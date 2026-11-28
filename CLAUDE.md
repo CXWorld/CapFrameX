@@ -1688,6 +1688,41 @@ drive root) or below any `\AppData\Local\Temp\`. `App.OnStartup` then explains i
 (`Appxaml_TemporaryFolder*`, in the configured language, else in the one of Windows) and exits before
 anything is written. Tests: `JsonSettingsStorageSaveFailureTest`, `TemporaryFolderStartTest`.
 
+## Crashes without a dialog
+
+A .NET exception that nothing handles is logged and shows the "Fatal Error" dialog
+(`SetupExceptionHandling`). A native crash, a stack overflow, heap corruption and a process another
+program ends stop CapFrameX before either. Issue 489 (2026-11-26) had nothing else: 1.9.1.5 on a fresh
+Windows 11 closed about 6 s after every start, silently, while the Info page still waited for the
+hardware detection. Two records cover such ends now:
+
+- **Session marker.** `CapFrameX.session.json` beside the logs (`SessionMarkerFile`; no `.log` name,
+  so the log roller keeps it) holds the PID, the process start, the version and a phase. `App` writes
+  it once the startup checks passed, before Prism builds anything, sets `ShuttingDown` at the start of
+  `ApplicationExit` and `WindowsSessionEnding` in `OnSessionEnding` (kept from then on: Windows cutting
+  the exit short is no failure of CapFrameX), and deletes it as the last step of `ApplicationExit`. A
+  start that finds one runs `UnexpectedExitReport` in the background: a warning that the previous
+  session ended without shutting down or did not finish its shutdown (an information after a Windows
+  shutdown), then what the Windows event log recorded since that session started, read from the named
+  event data, which do not depend on the language: Application Error 1000 and Application Hang 1002
+  of `CapFrameX.exe` with its PID (module, version, path, exception code and its name, offset), .NET
+  Runtime 1023/1025/1026 that name `CapFrameX.exe` (with the stack of a stack overflow), Kernel-Power
+  41 and BugCheck 1001 of the System log (PawnIO runs ring-0 code). Each of them ends the session, so
+  events more than 10 min after the first one belong to later sessions; at most five are written.
+  Without any, the report says that another program may have ended it. The update restart ends a
+  previous instance that hangs in its exit after 30 s; the next start then reports an unfinished
+  shutdown.
+- **Hardware detection steps.** `Computer.Detect` (LibreHardwareMonitorLib) logs `Hardware detection:
+  <step>` before SMBIOS is read and before each hardware group is created, whose constructors load
+  vendor libraries and drivers; CapFrameX runs SMBIOS, CPU, NVIDIA GPUs, AMD GPUs, Intel GPUs, Memory
+  and Storage. `SensorService` closes them with `Hardware detection finished in … ms: <hardware>`, and
+  the PmcReader plugin, which initializes beside them, logs its start and its end. A log that ends with
+  a step line was cut off in that step. PawnIO is installed or started in the first step that loads one
+  of its modules, the CPU on AMD and Intel processors.
+
+The current log file can be `CapFrameX_0NN.log`, so ask reporters for the whole `Logs` folder. Tests:
+`SessionMarkerTest`, `UnexpectedExitReportTest` (also runs both event log queries on the test machine).
+
 ## Autostart task
 
 "Autostart" registers the scheduled task `CapFrameX` (`AutostartTask`, `CapFrameX.ViewModel`): at the
