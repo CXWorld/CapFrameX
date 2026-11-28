@@ -26,6 +26,7 @@ using LibreHardwareMonitor.Hardware.Psu.Corsair;
 using LibreHardwareMonitor.Hardware.Psu.Msi;
 using LibreHardwareMonitor.Hardware.Simulation;
 using LibreHardwareMonitor.Hardware.Storage;
+using Serilog;
 
 namespace LibreHardwareMonitor.Hardware;
 
@@ -148,7 +149,7 @@ public class Computer : IComputer
             {
                 if (value)
                 {
-                    Add(new BatteryGroup(_settings));
+                    Add(Detect("Battery", () => new BatteryGroup(_settings)));
                 }
                 else
                 {
@@ -170,12 +171,12 @@ public class Computer : IComputer
             {
                 if (value)
                 {
-                    Add(new TBalancerGroup(_settings));
-                    Add(new HeatmasterGroup(_settings));
-                    Add(new AquaComputerGroup(_settings));
-                    Add(new AeroCoolGroup(_settings));
-                    Add(new NzxtGroup(_settings));
-                    Add(new RazerGroup(_settings));
+                    Add(Detect("T-Balancer controllers", () => new TBalancerGroup(_settings)));
+                    Add(Detect("Heatmaster controllers", () => new HeatmasterGroup(_settings)));
+                    Add(Detect("Aqua Computer controllers", () => new AquaComputerGroup(_settings)));
+                    Add(Detect("AeroCool controllers", () => new AeroCoolGroup(_settings)));
+                    Add(Detect("NZXT controllers", () => new NzxtGroup(_settings)));
+                    Add(Detect("Razer controllers", () => new RazerGroup(_settings)));
                 }
                 else
                 {
@@ -203,9 +204,9 @@ public class Computer : IComputer
                 if (value)
                 {
                     if (IsSimulationEnabled)
-                        Add(new SimulatedCpuGroup(_simulationConfiguration, _settings));
+                        Add(Detect("Simulated CPU", () => new SimulatedCpuGroup(_simulationConfiguration, _settings)));
                     else
-                        Add(new CpuGroup(_settings, _sensorConfig));
+                        Add(Detect("CPU", () => new CpuGroup(_settings, _sensorConfig)));
                 }
                 else
                 {
@@ -230,13 +231,13 @@ public class Computer : IComputer
                 {
                     if (IsSimulationEnabled)
                     {
-                        Add(new SimulatedGpuGroup(_simulationConfiguration, _settings));
+                        Add(Detect("Simulated GPU", () => new SimulatedGpuGroup(_simulationConfiguration, _settings)));
                     }
                     else
                     {
-                        Add(new NvidiaGroup(_settings, _sensorConfig));
-                        Add(new AmdGpuGroup(_settings, _sensorConfig));
-                        Add(new IntelGpuGroup(GetIntelCpus(), _settings, _sensorConfig));
+                        Add(Detect("NVIDIA GPUs", () => new NvidiaGroup(_settings, _sensorConfig)));
+                        Add(Detect("AMD GPUs", () => new AmdGpuGroup(_settings, _sensorConfig)));
+                        Add(Detect("Intel GPUs", () => new IntelGpuGroup(GetIntelCpus(), _settings, _sensorConfig)));
                     }
                 }
                 else
@@ -261,7 +262,7 @@ public class Computer : IComputer
             if (_open && value != _memoryEnabled)
             {
                 if (value)
-                    Add(new MemoryGroup(_settings, _sensorConfig));
+                    Add(Detect("Memory", () => new MemoryGroup(_settings, _sensorConfig)));
                 else
                     RemoveType<MemoryGroup>();
             }
@@ -279,7 +280,7 @@ public class Computer : IComputer
             if (_open && value != _motherboardEnabled)
             {
                 if (value)
-                    Add(new MotherboardGroup(_smbios, _settings));
+                    Add(Detect("Motherboard", () => new MotherboardGroup(_smbios, _settings)));
                 else
                     RemoveType<MotherboardGroup>();
             }
@@ -297,7 +298,7 @@ public class Computer : IComputer
             if (_open && value != _networkEnabled)
             {
                 if (value)
-                    Add(new NetworkGroup(_settings));
+                    Add(Detect("Network", () => new NetworkGroup(_settings)));
                 else
                     RemoveType<NetworkGroup>();
             }
@@ -316,8 +317,8 @@ public class Computer : IComputer
             {
                 if (value)
                 {
-                    Add(new CorsairPsuGroup(_settings));
-                    Add(new MsiPsuGroup(_settings));
+                    Add(Detect("Corsair PSUs", () => new CorsairPsuGroup(_settings)));
+                    Add(Detect("MSI PSUs", () => new MsiPsuGroup(_settings)));
                 }
                 else
                 {
@@ -339,7 +340,7 @@ public class Computer : IComputer
             if (_open && value != _storageEnabled)
             {
                 if (value)
-                    Add(new StorageGroup(_settings, _sensorConfig));
+                    Add(Detect("Storage", () => new StorageGroup(_settings, _sensorConfig)));
                 else
                     RemoveType<StorageGroup>();
             }
@@ -548,7 +549,7 @@ public class Computer : IComputer
         if (_open)
             return;
 
-        _smbios = new SMBios();
+        _smbios = Detect("SMBIOS", () => new SMBios());
 
         Mutexes.Open();
         OpCode.Open();
@@ -561,57 +562,68 @@ public class Computer : IComputer
     private void AddGroups()
     {
         if (_motherboardEnabled)
-            Add(new MotherboardGroup(_smbios, _settings));
+            Add(Detect("Motherboard", () => new MotherboardGroup(_smbios, _settings)));
 
         if (_cpuEnabled)
         {
             if (IsSimulationEnabled)
-                Add(new SimulatedCpuGroup(_simulationConfiguration, _settings));
+                Add(Detect("Simulated CPU", () => new SimulatedCpuGroup(_simulationConfiguration, _settings)));
             else
-                Add(new CpuGroup(_settings, _sensorConfig));
+                Add(Detect("CPU", () => new CpuGroup(_settings, _sensorConfig)));
         }
 
         if (_memoryEnabled)
-            Add(new MemoryGroup(_settings, _sensorConfig));
+            Add(Detect("Memory", () => new MemoryGroup(_settings, _sensorConfig)));
 
         if (_gpuEnabled)
         {
             if (IsSimulationEnabled)
             {
-                Add(new SimulatedGpuGroup(_simulationConfiguration, _settings));
+                Add(Detect("Simulated GPU", () => new SimulatedGpuGroup(_simulationConfiguration, _settings)));
             }
             else
             {
-                Add(new NvidiaGroup(_settings, _sensorConfig));
-                Add(new AmdGpuGroup(_settings, _sensorConfig));
-                Add(new IntelGpuGroup(GetIntelCpus(), _settings, _sensorConfig));
+                Add(Detect("NVIDIA GPUs", () => new NvidiaGroup(_settings, _sensorConfig)));
+                Add(Detect("AMD GPUs", () => new AmdGpuGroup(_settings, _sensorConfig)));
+                Add(Detect("Intel GPUs", () => new IntelGpuGroup(GetIntelCpus(), _settings, _sensorConfig)));
             }
         }
 
         if (_controllerEnabled)
         {
-            Add(new TBalancerGroup(_settings));
-            Add(new HeatmasterGroup(_settings));
-            Add(new AquaComputerGroup(_settings));
-            Add(new AeroCoolGroup(_settings));
-            Add(new NzxtGroup(_settings));
-            Add(new RazerGroup(_settings));
+            Add(Detect("T-Balancer controllers", () => new TBalancerGroup(_settings)));
+            Add(Detect("Heatmaster controllers", () => new HeatmasterGroup(_settings)));
+            Add(Detect("Aqua Computer controllers", () => new AquaComputerGroup(_settings)));
+            Add(Detect("AeroCool controllers", () => new AeroCoolGroup(_settings)));
+            Add(Detect("NZXT controllers", () => new NzxtGroup(_settings)));
+            Add(Detect("Razer controllers", () => new RazerGroup(_settings)));
         }
 
         if (_storageEnabled)
-            Add(new StorageGroup(_settings, _sensorConfig));
+            Add(Detect("Storage", () => new StorageGroup(_settings, _sensorConfig)));
 
         if (_networkEnabled)
-            Add(new NetworkGroup(_settings));
+            Add(Detect("Network", () => new NetworkGroup(_settings)));
 
         if (_psuEnabled)
         {
-            Add(new CorsairPsuGroup(_settings));
-            Add(new MsiPsuGroup(_settings));
+            Add(Detect("Corsair PSUs", () => new CorsairPsuGroup(_settings)));
+            Add(Detect("MSI PSUs", () => new MsiPsuGroup(_settings)));
         }
 
         if (_batteryEnabled)
-            Add(new BatteryGroup(_settings));
+            Add(Detect("Battery", () => new BatteryGroup(_settings)));
+    }
+
+    /// <summary>
+    /// Logs <paramref name="step" /> and runs <paramref name="create" />. Hardware groups initialize
+    /// vendor libraries and drivers in their constructors, where a native crash ends the process
+    /// without an exception, so the last of these lines in a log names the step that was running.
+    /// </summary>
+    private static T Detect<T>(string step, Func<T> create)
+    {
+        Log.Information("Hardware detection: {Step}", step);
+        return create();
     }
 
     private static void NewSection(TextWriter writer)

@@ -227,6 +227,7 @@ namespace CapFrameX.Sensor
             {
                 try
                 {
+                    var stopwatch = System.Diagnostics.Stopwatch.StartNew();
                     var simulationConfiguration = _appConfiguration.HardwareSimulationConfiguration;
                     _computer = simulationConfiguration != null
                         ? new Computer(simulationConfiguration, _sensorConfig)
@@ -236,6 +237,11 @@ namespace CapFrameX.Sensor
                     _computer.IsGpuEnabled = true;
                     _computer.IsMemoryEnabled = true;
                     _computer.IsStorageEnabled = true;
+
+                    // Closes the "Hardware detection: ..." lines of the steps: a log that ends with
+                    // one of them was cut off by a crash in that step.
+                    _logger.LogInformation("Hardware detection finished in {elapsedMs} ms: {hardware}",
+                        stopwatch.ElapsedMilliseconds, string.Join(", ", _computer.Hardware.Select(hardware => hardware.Name)));
                 }
                 catch (Exception ex)
                 {
@@ -557,9 +563,7 @@ namespace CapFrameX.Sensor
 
         private async Task<IPmcReaderSensorPlugin> InitializePmcReaderPluginAsync()
         {
-#if DEBUG
             var stopwatch = System.Diagnostics.Stopwatch.StartNew();
-#endif
             // Assembly loading and plugin construction can execute arbitrary plugin code, so they
             // belong to the asynchronous setup path as well as the expensive hardware discovery.
             var plugin = await Task.Run(() => TryLoadPmcReaderPlugin()).ConfigureAwait(false);
@@ -568,12 +572,12 @@ namespace CapFrameX.Sensor
 
             try
             {
+                // It reads ring-0 counters beside the hardware detection, so a log cut off by a
+                // crash has to show whether it was still initializing.
+                _logger.LogInformation("PmcReader plugin loaded, initializing.");
                 await plugin.InitializeAsync(_sensorUpdateSubject.AsObservable()).ConfigureAwait(false);
-#if DEBUG
-                stopwatch.Stop();
-                _logger.LogDebug("PmcReader plugin setup completed asynchronously in {elapsedMilliseconds:F2} ms.",
+                _logger.LogInformation("PmcReader plugin initialized in {elapsedMilliseconds:F0} ms.",
                     stopwatch.Elapsed.TotalMilliseconds);
-#endif
                 return plugin;
             }
             catch (Exception ex)
