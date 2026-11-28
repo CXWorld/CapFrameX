@@ -50,6 +50,11 @@ namespace CapFrameX
         // are skipped.
         private bool _startupAborted;
         private Mutex _mutex;
+        // Exists while this session runs. A start that finds the marker of an earlier session
+        // reports how that one ended, see BeginSessionMarker.
+        private SessionMarkerFile _sessionMarkerFile;
+        private SessionMarker _sessionMarker;
+        private static string _logDirectory;
 
         public App()
         {
@@ -228,6 +233,13 @@ namespace CapFrameX
 
                 if (_startupAborted)
                     return;
+
+                // From here on the session counts: a start that finds its marker knows that it
+                // ended without finishing its shutdown.
+                using (StartupPerformanceLogger.Measure("Session marker"))
+                {
+                    BeginSessionMarker();
+                }
 
                 using (StartupPerformanceLogger.Measure("OSD logging configuration"))
                 {
@@ -627,6 +639,8 @@ namespace CapFrameX
             if (!_isSingleInstance || _skipShutdownSequence)
                 return;
 
+            SetSessionPhase(SessionPhase.ShuttingDown);
+
             // The in-game hook disables itself when it sees CapFrameX exit (it holds a SYNCHRONIZE
             // handle to this process, polled from its Present hook). Until then it draws whatever
             // the feeds still offer, so withdraw the renderers before anything else: stopping
@@ -732,6 +746,110 @@ namespace CapFrameX
             {
                 Log.Logger.Error(ex, "Error while shutting down the web server.");
             }
+
+            // The last step: a session whose marker survives did not get this far.
+            EndSessionMarker();
+        }
+
+        /// <summary>
+        /// Writes the marker of this session and, when an earlier session left its own behind,
+        /// reports in the background how that one ended. A native crash or a stack overflow end
+        /// CapFrameX before the crash dialog or a log line, so the Windows event log is the only
+        /// record of the module and the exception code (<see cref="UnexpectedExitReport"/>).
+        /// </summary>
+        private void BeginSessionMarker()
+        {
+            if (_logDirectory == null)
+                return;
+
+            try
+            {
+                _sessionMarkerFile = new SessionMarkerFile(_logDirectory);
+
+                SessionMarker previous = null;
+                try
+                {
+                    previous = _sessionMarkerFile.Read();
+                }
+                catch (Exception ex)
+                {
+                    Log.Logger.Warning(ex, "The marker of the previous session could not be read.");
+                }
+
+                using (var process = Process.GetCurrentProcess())
+                {
+                    _sessionMarker = new SessionMarker(process.Id, process.StartTime.ToUniversalTime(),
+                        System.Reflection.Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? "unknown",
+                        SessionPhase.Running);
+                }
+                _sessionMarkerFile.Write(_sessionMarker);
+
+                if (previous != null)
+                {
+                    string executableName = Path.GetFileName(Environment.ProcessPath) ?? "CapFrameX.exe";
+                    _ = Task.Run(() =>
+                    {
+                        try
+                        {
+                            UnexpectedExitReport.Write(Log.Logger, previous, executableName, UnexpectedExitReport.ReadEvents);
+                        }
+                        catch (Exception ex)
+                        {
+                            Log.Logger.Error(ex, "Error while reporting how the previous session ended.");
+                        }
+                    });
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Logger.Warning(ex, "The session marker could not be written.");
+                _sessionMarkerFile = null;
+            }
+        }
+
+        /// <summary>
+        /// Records what the session does in its marker. A Windows shutdown stays recorded, so the
+        /// next start does not take the end Windows forced for a failed shutdown of CapFrameX.
+        /// </summary>
+        private void SetSessionPhase(SessionPhase phase)
+        {
+            if (_sessionMarkerFile == null || _sessionMarker == null
+                || _sessionMarker.Phase == SessionPhase.WindowsSessionEnding)
+                return;
+
+            try
+            {
+                _sessionMarker = _sessionMarker with { Phase = phase };
+                _sessionMarkerFile.Write(_sessionMarker);
+            }
+            catch (Exception ex)
+            {
+                Log.Logger.Warning(ex, "The session marker could not be updated.");
+            }
+        }
+
+        private void EndSessionMarker()
+        {
+            if (_sessionMarkerFile == null)
+                return;
+
+            try
+            {
+                _sessionMarkerFile.Delete();
+            }
+            catch (Exception ex)
+            {
+                Log.Logger.Warning(ex, "The session marker could not be deleted.");
+            }
+        }
+
+        /// <summary>
+        /// Windows ends the user session and may end CapFrameX before its shutdown finishes.
+        /// </summary>
+        protected override void OnSessionEnding(SessionEndingCancelEventArgs e)
+        {
+            SetSessionPhase(SessionPhase.WindowsSessionEnding);
+            base.OnSessionEnding(e);
         }
 
         private void PrepareApplicationStartup()
@@ -927,6 +1045,7 @@ namespace CapFrameX
                 if (!Directory.Exists(logPath))
                     Directory.CreateDirectory(logPath);
             }
+            _logDirectory = logPath;
 
             using (StartupPerformanceLogger.Measure("Serilog pipeline creation"))
             {
