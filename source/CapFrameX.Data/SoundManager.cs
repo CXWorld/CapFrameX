@@ -10,8 +10,22 @@ namespace CapFrameX.Data
 {
     public class SoundManager
     {
+        /// <summary>
+        /// The sounds a mode can play. Simple mode has no announcement for "no process" and "more
+        /// than one process" (<see cref="PlaySound"/> skips them).
+        /// </summary>
+        private static readonly (SoundMode Mode, Sound Sound)[] SoundFiles =
+        {
+            (SoundMode.Voice, Sound.CaptureStarted),
+            (SoundMode.Simple, Sound.CaptureStarted),
+            (SoundMode.Voice, Sound.CaptureStopped),
+            (SoundMode.Simple, Sound.CaptureStopped),
+            (SoundMode.Voice, Sound.MoreThanOneProcess),
+            (SoundMode.Voice, Sound.NoProcess),
+        };
+
         private readonly Dictionary<string, AudioFileReader> _audioFileDictionary
-            = new Dictionary<string, AudioFileReader>(6);
+            = new Dictionary<string, AudioFileReader>(SoundFiles.Length);
         private readonly object _playbackLock = new object();
         private readonly IAppConfiguration _configuration;
         private readonly ILogger<SoundManager> _logger;
@@ -64,45 +78,29 @@ namespace CapFrameX.Data
         {
             _configuration = configuration;
             _logger = logger;
-            string soundPath;
 
-            void addPlayer(string path)
+            foreach (var (mode, sound) in SoundFiles)
             {
+                var path = GetSoundFilePath(mode, sound);
                 try
                 {
-                    var audioFile = new AudioFileReader(path);
-                    _audioFileDictionary.Add(path, audioFile);
+                    _audioFileDictionary.Add(path, new AudioFileReader(path));
                 }
                 catch (Exception ex)
                 {
-                    _logger.LogError(ex, $"Error while add player {path}.");
+                    _logger.LogError(ex, "Error while loading the sound file {Path}.", path);
                 }
             }
-
-            // capture started (voice)
-            soundPath = Path.Combine("Sounds", SoundMode.Voice.ConvertToString(), $"{Sound.CaptureStarted.ConvertToString()}.mp3");
-            addPlayer(soundPath);
-
-            // capture started (simple)
-            soundPath = Path.Combine("Sounds", SoundMode.Simple.ConvertToString(), $"{Sound.CaptureStarted.ConvertToString()}.mp3");
-            addPlayer(soundPath);
-
-            // capture stopped (voice)
-            soundPath = Path.Combine("Sounds", SoundMode.Voice.ConvertToString(), $"{Sound.CaptureStopped.ConvertToString()}.mp3");
-            addPlayer(soundPath);
-
-            // capture stopped (simple)
-            soundPath = Path.Combine("Sounds", SoundMode.Simple.ConvertToString(), $"{Sound.CaptureStopped.ConvertToString()}.mp3");
-            addPlayer(soundPath);
-
-            // more than one process (voice)
-            soundPath = Path.Combine("Sounds", SoundMode.Voice.ConvertToString(), $"{Sound.MoreThanOneProcess.ConvertToString()}.mp3");
-            addPlayer(soundPath);
-
-            // no process detected (voice)
-            soundPath = Path.Combine("Sounds", SoundMode.Voice.ConvertToString(), $"{Sound.NoProcess.ConvertToString()}.mp3");
-            addPlayer(soundPath);
         }
+
+        /// <summary>
+        /// The sound file of a mode, in the Sounds folder beside the executable. Never relative to
+        /// the working directory: the autostart task of 1.8.x started CapFrameX in System32, as a
+        /// shortcut with another "Start in" folder or a launcher still can, and then every sound
+        /// failed to load (crash reports of 1.8.6.2).
+        /// </summary>
+        internal static string GetSoundFilePath(SoundMode mode, Sound sound)
+            => Path.Combine(AppContext.BaseDirectory, "Sounds", mode.ConvertToString(), $"{sound.ConvertToString()}.mp3");
 
         public void PlaySound(Sound sound)
         {
@@ -111,7 +109,7 @@ namespace CapFrameX.Data
 
             var currentSoundMode = SoundMode;
             double currentVolume = Volume;
-            var path = Path.Combine("Sounds", currentSoundMode.ConvertToString(), $"{sound.ConvertToString()}.mp3");
+            var path = GetSoundFilePath(currentSoundMode, sound);
 
             // Missing when the file could not be loaded at construction time. Reported instead of
             // thrown, so a missing sound file cannot take an ongoing capture with it.
