@@ -340,6 +340,17 @@ sensor poller treats it like an active overlay, so the hardware values in the AP
 The renderers follow `IsOverlayActive` alone. "Hide OSD on RTSS" (`HideOverlay`) is unrelated:
 it keeps the overlay *on* and only suppresses the RTSS output.
 
+### Embedded web server lifetime
+
+`EmbeddedWebServerHost` (`CapFrameX.ApiInterface`) runs the server that `WebserverFactory` creates
+from `App.OnStartup` to `ApplicationExit`: on the configured port, else on a free one
+(`HttpListenerException`), and `Dispose` cancels its `RunAsync` before it disposes it. Its task never
+faults. Before, `App` ran the server in a task nobody awaited, and disposing it while it waited for a
+request ended that task with an `ObjectDisposedException` from `HttpListener.EndGetContext`; the
+finalizer reported it minutes later through `TaskScheduler.UnobservedTaskException` as a fatal
+"Unhandled exception" (crash reports of 1.7.1.6). Tests: `EmbeddedWebServerHostTest` (the
+`HttpListenerMode.Microsoft` case is inconclusive unless http.sys lets the test listen on localhost).
+
 ### Overlay renderer selection
 
 `IAppConfiguration.OverlayRenderer` (`EOverlayRenderer`: `Rtss`, `InGame`, `HookFree`, `Off`) is the
@@ -1743,6 +1754,12 @@ last. The Task Scheduler's defaults for a new task do not suit CapFrameX, so the
 - **Execution time limit** none (`PT0S`). The default ends the task, and CapFrameX, after 72 hours.
 
 Tests: `AutostartTaskTest` (a definition only, nothing is registered), `StartupProcessPriorityTest`.
+
+The working directory is still nothing to rely on: a shortcut with another "Start in" folder or a
+launcher sets their own. Files beside the executable are found through `AppContext.BaseDirectory`.
+The task of 1.8.x had no working directory, so CapFrameX ran in System32 and every sound failed to
+load (crash reports of 1.8.6.2); `SoundManager.GetSoundFilePath` now builds absolute paths. Tests:
+`SoundManagerTest`.
 
 ## Record list folders
 
