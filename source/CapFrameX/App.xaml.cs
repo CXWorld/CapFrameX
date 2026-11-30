@@ -15,7 +15,6 @@ using CapFrameX.Remote;
 using CapFrameX.Updater;
 using CapFrameX.ViewModel;
 using DryIoc;
-using EmbedIO;
 using Newtonsoft.Json;
 using Prism.DryIoc;
 using Prism.Events;
@@ -41,7 +40,7 @@ namespace CapFrameX
     /// </summary>
     public partial class App : PrismApplication
     {
-        private WebServer _webServer;
+        private EmbeddedWebServerHost _webServer;
         private bool _isSingleInstance = true;
         // Set when the app exits before Prism initialization, so the shutdown sequence below has
         // nothing to tear down.
@@ -338,26 +337,21 @@ namespace CapFrameX
 
                 using (StartupPerformanceLogger.Measure("Embedded web server task scheduling"))
                 {
-                    _ = Task.Run(async () =>
-                    {
-                        try
+                    _webServer = new EmbeddedWebServerHost(
+                        useRandomPort =>
                         {
-                            using (StartupPerformanceLogger.Measure("Embedded web server creation"))
+                            using (StartupPerformanceLogger.Measure(useRandomPort
+                                ? "Embedded web server fallback creation"
+                                : "Embedded web server creation"))
                             {
-                                _webServer = WebserverFactory.CreateWebServer(Container, "http://*", false);
+                                return WebserverFactory.CreateWebServer(Container, "http://*", useRandomPort);
                             }
-                            await _webServer.RunAsync().ConfigureAwait(false);
-                        }
-                        catch (System.Net.HttpListenerException)
-                        {
-                            _webServer?.Dispose();
-                            using (StartupPerformanceLogger.Measure("Embedded web server fallback creation"))
-                            {
-                                _webServer = WebserverFactory.CreateWebServer(Container, "http://*", true);
-                            }
-                            await _webServer.RunAsync().ConfigureAwait(false);
-                        }
-                    });
+                        },
+                        new Microsoft.Extensions.Logging.Logger<EmbeddedWebServerHost>(
+                            Container.Resolve<Microsoft.Extensions.Logging.ILoggerFactory>()));
+
+                    // The host's task never faults, so it needs no observer.
+                    _ = Task.Run(_webServer.RunAsync);
                 }
 
 #if DEBUG
