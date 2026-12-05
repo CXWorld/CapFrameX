@@ -905,6 +905,55 @@ calls `MergeDesign`, `SelectedElements` and `OsdLocalization.ValueLabel`. Tests:
 `OverlaySelectionAndMergeTest`, `OverlayDesignerProfileHostTest` (`TheMergeDialog…`, `MergingAProfile…`,
 `AMergeTheDesignCannotHold…`).
 
+### Snapping and alignment guides
+
+Until 2026-12-05 a dragged tile snapped to the grid only, so tiles whose edges are on no grid line had
+to be aligned by typing coordinates (a user's report on X the same day). A moved tile now snaps to the
+other tiles of its level before the grid rounds it (`OsdTileSnapping`, OSD Controls, pure): with its
+edges to their edges, with its centre to their centres, to the edges and the centre of the canvas, at
+the design's gap beside a neighbour of its row or column, and at the distance two neighbours already
+keep (continued behind them or centred between them). A resized tile snaps with the moved edge and to
+the width or height of another tile. The nearest match within 6 preview pixels wins, at any zoom of
+the preview; an axis the pointer did not move on keeps its coordinate, and a match that would leave
+the canvas does not count. Lines over the preview show what the tile aligns with (`OsdSnapGuideLayer`,
+`Guides`): a dashed line from the first to the last tile on it, and a mark with end ticks for every
+distance or size that equals another. The drop lands where the outline was, because the outline and
+the drop ask the same method (`SnappedCanvasCandidate`).
+
+"Snap to tiles" on the Layout tab (on by default) switches it off for the editor session; it is not
+saved in the design, unlike "Snap to grid", so no design changes and the MCP tile document does not
+know it. Alt held during a drag or resize places freely by the grid. The original of a copy
+(Ctrl + drag) is a target, so a copy lines up with it; a moved tile is not its own. The arrow keys
+move the selected tiles of a canvas by one design unit, with Shift by one grid cell, while the preview
+has the keyboard focus, and a series of presses is one undo step. The prebuilt Controls must contain
+this change. Tests: `OverlayTileSnappingTest`; OSD: the editor demo's `--verify`
+(`SnappingVerification`), whose older gesture checks pass with the magnet on.
+
+### Group readings and member labels
+
+A group tile keeps the readings it was bound to. The group of a design made for another CPU (the
+P-cores of the Panther Lake starter on a Raptor Lake PC, the same report) showed its members as
+unavailable, Refresh found nothing to add, and only the design file or MCP could change it; the
+members' labels ("P C1 T1") could not be renamed in the editor either. The inspector's "Choose
+members" now has both:
+
+- **Readings of this PC.** A picker of every source group of this PC and of each core type of a group
+  that has several ("… · P cores"). Choosing one replaces the members
+  (`OsdDesignDocument.ReplaceGroupReadings`): the key takes the core type (`device|family|unit|P`), so
+  a later Refresh adds that type only; display, colors and width stay. Numbered members stay numbered
+  (1 … n), others get the labels of a new group. A bar group with a bar width keeps its rows while its
+  cells stay wide enough for their captions and wraps into more rows otherwise (sixteen P-core threads
+  in the 120 px tile of four: four rows of four), and the tile grows and moves the tiles below it. A
+  refused change leaves the design as it was. Refresh on such a group says where the picker is.
+- **Member labels.** The pencil beside a member selects it for the one label field below the list,
+  which names the reading it renames; "Number 1, 2, 3 …" labels the shown members in the order the
+  group shows them, "Default labels" gives every member the short name of its reading again. The label
+  field is a draft like every text of the inspector and follows its member through an undo.
+
+The Panther Lake starter itself stays bound to its CPU; the FUSION and BLUELINE starters bind any CPU
+of their family through roles. The prebuilt Controls must contain this change. Tests:
+`OverlayGroupReadingsTest`; OSD: the editor demo's `--verify` (`SnappingVerification`).
+
 ### Heatmap tiles
 
 A group tile with `GroupDisplay = "heatmap"` exports the native `heatmap` widget, one cell per

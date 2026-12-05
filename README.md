@@ -108,6 +108,8 @@ Besides the row overlay of **Overlay items**, the CapFrameX in-game and hook-fre
 - **Export…** and **Import…** share a design as a JSON file. An imported design is mapped onto the sensors of this PC, and the editor lists what it could not match.
 - **Ctrl + click** selects several tiles in the preview or the layer list. **Place into container** puts them into a new container of exactly their size; nothing moves, and the container then moves, scales and copies them as one.
 - **Merge…** adds tiles of another saved profile below the tiles of the design you are editing: all of them to merge two profiles, or just the containers and tiles you tick. They keep their arrangement and colors; scale, font, corner radius and tile opacity of your design apply. Nothing is saved until you save, and one Undo takes them out again.
+- A tile you move or resize **snaps to the other tiles**: to their edges and centers, to the center of the canvas, to the design's gap beside a neighbour, and to distances and sizes that other tiles already have. Lines in the preview show what it aligns with. Hold **Alt** to place it freely, or switch **Snap to tiles** off in **Layout**. With the preview focused, the **arrow keys** move the selected tiles by one unit, with **Shift** by one grid cell.
+- A **sensor group** (for example the core loads) of a design made for another CPU takes your own readings under **Choose members → Readings of this PC**, also one core type alone. The pencil beside a member renames it, and **Number 1, 2, 3 …** labels all members at once.
 
 ### OLED pixel orbit
 
