@@ -118,6 +118,78 @@ namespace CapFrameX.Test.Integration
             });
         }
 
+        [TestMethod]
+        // The design's scale of 0.65 at 100, 110, 150 and 200 % zoom. The X7 and X5 designs differ in their badge only.
+        [DataRow(0.65)]
+        [DataRow(0.715)]
+        [DataRow(0.975)]
+        [DataRow(1.3)]
+        public void BluelineTilesDoNotCutOffTheirTexts(double scale)
+        {
+            // The frame rate, its 1% low and the frame time stand beside the badge. Every tile fills and outlines
+            // its frame, and the next tile follows one gap below it, so no frame can grow in place. Each metric and
+            // text is therefore rendered alone, inside its container if it has one, without fill and outline, and
+            // must draw the same pixels with 8 units more room below it. The names carry descenders, the digits
+            // round bottoms.
+            var starter = OverlayDesignStarterCatalog.Profiles.Single(profile => profile.PresetId == "BLUELINE-Core-Ultra-X9");
+            string metrics = JsonConvert.SerializeObject(new Dictionary<string, object>
+            {
+                ["fpsCurrent"] = 888.0, ["fps1pctLow"] = 888.0, ["frametimeCurrent"] = 88.8,
+                ["cpuNameShort"] = "Ryzen 9 9950X3D", ["cpuLoad"] = 88.0, ["cpuTemp"] = 88.0, ["cpuPower"] = 888.0, ["ramUsed"] = 88.8,
+                ["gpuNameShort"] = "Arc Graphics", ["vramUsed"] = 88.8, ["gpuLoad"] = 88.0, ["gpuTemp"] = 88.0,
+                ["gpuClock"] = 8888.0, ["gpuPower"] = 888.0
+            });
+            var shippedDesign = OsdDesignDocument.FromJson(starter.DesignJson);
+            var texts = new List<(int Root, int Child)>();
+            for (int root = 0; root < shippedDesign.Tiles.Count; root++)
+            {
+                if (shippedDesign.Tiles[root].Kind is "metric" or "text") texts.Add((root, -1));
+                for (int child = 0; child < shippedDesign.Tiles[root].Children.Count; child++)
+                    if (shippedDesign.Tiles[root].Children[child].Kind is "metric" or "text") texts.Add((root, child));
+            }
+            Assert.AreEqual(16, texts.Count);
+            foreach (var (rootIndex, childIndex) in texts)
+            {
+                string label = null;
+                byte[] Render(double room, out int stride)
+                {
+                    var design = OsdDesignDocument.FromJson(starter.DesignJson);
+                    design.Scale = scale;
+                    for (int index = design.Tiles.Count - 1; index >= 0; index--)
+                        if (index != rootIndex) design.Tiles.RemoveAt(index);
+                    var root = design.Tiles[0];
+                    var tile = childIndex < 0 ? root : root.Children[childIndex];
+                    label = tile.Label;
+                    root.Y = 0;
+                    // The container is higher in both renders; only the text's own frame differs.
+                    if (childIndex >= 0) root.FrameHeight += 8;
+                    design.CanvasHeight = Math.Max(64, root.FrameHeight.Value + (childIndex < 0 ? 8 : 0));
+                    tile.FrameHeight += room;
+                    tile.BackgroundColor = "#00000000";
+                    tile.BorderWidth = 0;
+                    int width = (int)Math.Ceiling(design.Width * scale) + 48, height = (int)Math.Ceiling(design.CanvasHeight * scale) + 48;
+                    stride = width * 4;
+                    using var preview = new OsdPreview();
+                    Assert.IsTrue(preview.CreateBitmap(width, height));
+                    Assert.IsTrue(preview.LoadTemplateJson(design.ToJson()));
+                    Assert.IsTrue(preview.SetMetricsJson(metrics));
+                    var pixels = new byte[stride * height];
+                    var handle = GCHandle.Alloc(pixels, GCHandleType.Pinned);
+                    try
+                    {
+                        Assert.IsTrue(preview.RenderBitmap(handle.AddrOfPinnedObject(), pixels.Length, stride, .05));
+                    }
+                    finally { handle.Free(); }
+                    return pixels;
+                }
+                byte[] shipped = Render(0, out int rowBytes), roomy = Render(8, out _);
+                Assert.IsTrue(shipped.Any(value => value != 0), label + " must be rendered.");
+                var cutRows = Enumerable.Range(0, shipped.Length / rowBytes)
+                    .Where(row => !shipped.AsSpan(row * rowBytes, rowBytes).SequenceEqual(roomy.AsSpan(row * rowBytes, rowBytes))).ToArray();
+                Assert.AreEqual(0, cutRows.Length, $"{label} cuts off its text in the pixel rows {string.Join(", ", cutRows.Take(12))}.");
+            }
+        }
+
         // With more room below every metric and text the design must draw the same pixels.
         private static void AssertNoTileCutsOffItsText(string presetId, double zoom, IDictionary<string, object> metrics)
         {

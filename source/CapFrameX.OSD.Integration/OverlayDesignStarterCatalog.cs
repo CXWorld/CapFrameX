@@ -60,7 +60,7 @@ namespace CapFrameX.OSD.Integration
     /// </summary>
     public static class OverlayDesignStarterCatalog
     {
-        public const int Version = 36;
+        public const int Version = 37;
         private static readonly Lazy<IReadOnlyList<OverlayDesignStarterProfile>> Catalog = new Lazy<IReadOnlyList<OverlayDesignStarterProfile>>(Load);
         public static IReadOnlyList<OverlayDesignStarterProfile> Profiles => Catalog.Value;
 
@@ -130,7 +130,11 @@ namespace CapFrameX.OSD.Integration
                 (Id: "Blackwell-Thermals-RTX-5070", Version: 28),
                 (Id: "Blackwell-Thermals-RTX-5060", Version: 28),
                 (Id: "Panther-Lake-Arc-Aurora", Version: 6),
-                (Id: "BLUELINE-Nova-Lake", Version: 29),
+                // BLUELINE for the Core Ultra Series 4 badges. The X9 design is the former "BLUELINE - Nova
+                // Lake" of version twenty-nine and keeps its profile; X7 and X5 joined it.
+                (Id: "BLUELINE-Core-Ultra-X9", Version: 29),
+                (Id: "BLUELINE-Core-Ultra-X7", Version: 37),
+                (Id: "BLUELINE-Core-Ultra-X5", Version: 37),
                 // Anime artwork
                 (Id: "Anime-Cherry-Blossom", Version: 24),
                 (Id: "Anime-Neon-Night", Version: 24),
@@ -177,6 +181,8 @@ namespace CapFrameX.OSD.Integration
                 // of two pixels in opaque white: its one-pixel lines on a 35 % plot were hard to see over bright scenes.
                 // Version thirty-five drew both of its charts in green and wider, the frame times 1 and the counted
                 // frame rate 2 design units (the chart's own line width), as the maintainer set them up.
+                // Version thirty-seven rebuilt BLUELINE - Nova Lake around the Core Ultra X9 badge of Series 4,
+                // in the badge's colors, as BLUELINE - Core Ultra X9, and added the X7 and X5 designs.
                 // Never replace a renamed or edited profile.
                 string[] previousDesignHashes = entry.Id switch
                 {
@@ -219,6 +225,7 @@ namespace CapFrameX.OSD.Integration
                         "3246FFCF349F20977C404E787CA35449679879DE1E25C2CDCF519A1D37A76F65"
                     },
                     "Panther-Lake-Arc-Aurora" => new[] { "E717AF2FB7BDDF804AFF1918BA97CC560D251D648134522040A4F7591534C9ED" },
+                    "BLUELINE-Core-Ultra-X9" => new[] { "ACB258DC2C8A923F2B0AB4D539546F29E9A8C95423CC13C8DCC7E62BF9B0DDEA" },
                     "NVIDIA-GeForce-RTX-GREENLINE" => new[]
                     {
                         "81B0EB48109F19427A3B7A9DC54883EAC83ACAEDEDDC3D7E64BFD35F5E6DDF17",
@@ -247,12 +254,14 @@ namespace CapFrameX.OSD.Integration
                     "Slick-Overlay-Single-Line" => new[] { "84B344FF29DC86F8B318FEDEB12C47BF75897B4709659AC288F2482300D0E08A" },
                     _ => Array.Empty<string>()
                 };
-                // The generic designs replaced presets named after one CPU and GPU.
+                // The generic designs replaced presets named after one CPU and GPU; BLUELINE, named after the
+                // Nova Lake family at first, became one design per Core Ultra badge.
                 var (idPresetId, previousNames) = entry.Id switch
                 {
                     "RTX-50-Ryzen-3D-APEX" => ("RTX-5090-9800X3D-APEX", new[] { "APEX - RTX 5090 + 9800X3D" }),
                     "AMD-Ryzen-Radeon-REDLINE" => (entry.Id, new[] { "REDLINE - Ryzen 7 9800X3D + Radeon" }),
                     "RTX-50-Core-Ultra-FUSION-ARL" => ("RTX-5090-Core-Ultra-285K-FUSION", new[] { "FUSION - RTX 5090 + Core Ultra 9 285K" }),
+                    "BLUELINE-Core-Ultra-X9" => ("BLUELINE-Nova-Lake", new[] { "BLUELINE - Nova Lake" }),
                     _ => (entry.Id, Array.Empty<string>())
                 };
                 var (description, links) = About(entry.Id);

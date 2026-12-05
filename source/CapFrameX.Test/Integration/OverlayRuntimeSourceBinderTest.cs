@@ -170,11 +170,16 @@ namespace CapFrameX.Test.Integration
         }
 
         [TestMethod]
-        [DataRow("P8 E16 L4")]
-        [DataRow("P6 E12 L4")]
-        [DataRow("P4 E8 L4")]
-        [DataRow("P16 E32 L4")]
-        public void BluelineStarterShowsEveryCoreOfAnyNovaLakeCpu(string cores)
+        [DataRow("BLUELINE-Core-Ultra-X9", "P8 E16 L4")]
+        [DataRow("BLUELINE-Core-Ultra-X9", "P6 E12 L4")]
+        [DataRow("BLUELINE-Core-Ultra-X9", "P4 E8 L4")]
+        [DataRow("BLUELINE-Core-Ultra-X9", "P16 E32 L4")]
+        // The X7 and X5 designs differ from it in their badge only: the smallest and the largest processor.
+        [DataRow("BLUELINE-Core-Ultra-X7", "P4 E8 L4")]
+        [DataRow("BLUELINE-Core-Ultra-X7", "P16 E32 L4")]
+        [DataRow("BLUELINE-Core-Ultra-X5", "P4 E8 L4")]
+        [DataRow("BLUELINE-Core-Ultra-X5", "P16 E32 L4")]
+        public void BluelineStarterShowsEveryCoreOfAnyNovaLakeCpu(string presetId, string cores)
         {
             // Runs of cores per type, L for the LP-E cores: the leaked single compute tile configurations
             // and the dual compute tile flagship. Nova Lake has no Hyper-Threading.
@@ -190,7 +195,7 @@ namespace CapFrameX.Test.Integration
                 GroupKey = "cpu0/" + family.Item1, Category = "CPU", Unit = family.Item2, GroupOrder = index, IsAvailable = true,
                 CoreType = reading.Type, CoreIndex = reading.Core
             })).ToArray();
-            var starter = OverlayDesignStarterCatalog.Profiles.Single(profile => profile.PresetId == "BLUELINE-Nova-Lake");
+            var starter = OverlayDesignStarterCatalog.Profiles.Single(profile => profile.PresetId == presetId);
             AssertEditorParity(OsdDesignDocument.FromJson(starter.DesignJson), catalog, cores);
 
             var saved = JObject.Parse(OverlayRuntimeDesign.Parse(starter.Id, starter.Name, starter.DesignJson).TemplateJson);

@@ -223,6 +223,17 @@ column is only partly covered (alpha 64 of 255). Apart from that column its
 bitmap equals a browser's render of the same size (mean difference below 1 of
 255 levels per channel).
 
+The BLUELINE starters (`overlay-templates/BLUELINE-Core-Ultra-X9.json`, `-X7`
+and `-X5`) embed their badge as a PNG: the viewBox rendered through headless
+Microsoft Edge at 320 x 360 pixels, 2 pixels per design unit of the 160 x 180
+tile, inside a box with a corner radius of 24 pixels on a transparent page. An
+image tile draws its picture square, so the picture itself carries the rounded
+corners of the design's tiles (radius 12 design units). The designs take their
+colors from the badge: the brightest rectangles of its upper rows (`#3244E3`)
+and their mean (`#1226B0`), those of its lower rows (`#9A41D4`, `#522D9A`) and
+the ends of the lettering gradients (`#F2FDFF`, `#B7EEFF`, `#AAE0FE`,
+`#D0B7FF`).
+
 ## Anime starter profiles
 
 CHERRY BLOSSOM, NEON NIGHT and LUNAR (`overlay-templates/Anime-*.json`) embed
