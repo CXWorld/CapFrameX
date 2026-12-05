@@ -12,6 +12,37 @@ only prebuilts even when OSD sources are available.
 
 ## Build provenance
 
+### Snapping with alignment guides, group readings and member labels (2026-12-05)
+
+Controls was rebuilt (.NET SDK 11.0.100, `dotnet build CapFrameX.OSD.sln -c Release --no-incremental`)
+from OSD commit `d85a23d61dcae743a4e07919e14b38aba9f6ea54` (`main`, working tree clean), four commits
+on `0084f72`, the commit of the entry below, and names it as its product version. The changes are
+managed only: a moved or resized tile snaps to the other tiles of its level and shows alignment guides
+(`OsdTileSnapping`, `OsdSnapGuideLayer`, "Snap to tiles" on the Layout tab, Alt to place freely), the
+arrow keys move the selected tiles, a group tile takes the readings of this PC ("Readings of this PC",
+`OsdDesignDocument.ReplaceGroupReadings`), and the members of a group can be renamed and numbered. No
+native source changed, so the five native binaries stay those of the entry below. Interop stays as
+well: its sources are unchanged, and a rebuild differs only in the commit its product version names.
+The three editor catalogs for translators were copied along (17 new keys, `Editor_254` removed); the
+template catalogs and both Vulkan manifests are unchanged. The installed Vulkan layers need no update.
+
+Verification: the editor demo's `--verify` (1811 checks, 29 of them new in `SnappingVerification`) and
+`--verify-native` (1241 checks for 68 templates) passed with this build. A CapFrameX Release build with
+`CfxOsdFromSource=false` staged this Controls, the Interop and the native binaries of this folder into
+the app and the test output; with them all 3953 tests outside the `Integration` category passed,
+`OverlayTileSnappingTest` and `OverlayGroupReadingsTest` among them, as they did in a build from the
+sibling sources. The editor was looked at in rendered pictures of a test host; no drag was made by hand
+in the running app yet.
+
+| Updated component | SHA-256 |
+| --- | --- |
+| net11.0-windows\CapFrameX.OSD.Controls.dll | `3EA0A2AAED6932EA9BC0767DCCC65D00FE338C6E77C20D446D657D00C3DC4C2C` |
+| Localization\Editor.en.json | `F51940E71A798A91562899F2E76B23BEB03762E1E032DC0B5C9896D6E1792632` |
+| Localization\Editor.ko.json | `472AEFEB56319697A22612EEB635DE782D1C577196A286960EDBE9F800EA24BB` |
+| Localization\Editor.zh.json | `FC6489862D44EDB8EA685F002687BE647525DEF81C9373B0999156B6F0299A4E` |
+
+These are unsigned development binaries.
+
 ### Fresh rebuild of the merge (2026-11-22)
 
 The whole folder was rebuilt fresh from OSD commit `0084f7206c644d422f803f0e942d9726c049eacf` (`main`,
