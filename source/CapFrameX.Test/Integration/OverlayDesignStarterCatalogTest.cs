@@ -27,6 +27,7 @@ namespace CapFrameX.Test.Integration
             "DUOLINE-Radeon-Ryzen", "DUOLINE-GeForce-Ryzen", "DUOLINE-Radeon-Intel", "DUOLINE-GeForce-Intel", "DUOLINE-Arc-Intel"
         };
         private static readonly string[] BluelinePresetIds = { "BLUELINE-Core-Ultra-X9", "BLUELINE-Core-Ultra-X7", "BLUELINE-Core-Ultra-X5" };
+        private static readonly string[] BluelineCorePresetIds = { "BLUELINE-Core-9", "BLUELINE-Core-7", "BLUELINE-Core-5" };
         private string _folder;
         private string LibraryPath => Path.Combine(_folder, "OverlayDesigns", "profiles.json");
 
@@ -175,9 +176,17 @@ namespace CapFrameX.Test.Integration
                 Assert.AreEqual(0, starter.PreviousNames.Count, starter.PresetId);
                 Assert.AreEqual(37, starter.IntroducedInVersion, starter.PresetId);
             }
-            // The profile lists show the flagship first.
+            // The profile lists show the flagship first, and the designs of the Core 9, 7 and 5 after
+            // those of the Core Ultra X badges.
             var listed = OverlayDesignStarterCatalog.Profiles.Select(profile => profile.PresetId).ToList();
-            CollectionAssert.AreEqual(BluelinePresetIds, listed.Skip(listed.IndexOf(BluelinePresetIds[0])).Take(3).ToArray());
+            CollectionAssert.AreEqual(BluelinePresetIds.Concat(BluelineCorePresetIds).ToArray(),
+                listed.Skip(listed.IndexOf(BluelinePresetIds[0])).Take(6).ToArray());
+            foreach (string presetId in BluelineCorePresetIds)
+            {
+                var starter = OverlayDesignStarterCatalog.Profiles.Single(profile => profile.PresetId == presetId);
+                Assert.AreEqual(new OverlayDesignStarterProfile(presetId, starter.DesignJson).Id, starter.Id, presetId);
+                Assert.AreEqual((0, 37), (starter.PreviousNames.Count, starter.IntroducedInVersion), presetId);
+            }
 
             // A copy of the former design that was edited or renamed stays the user's own.
             var edited = new OverlayDesignProfile(starters[0].Id, "BLUELINE - Nova Lake", Design("minimal", 400), DateTime.UtcNow);
@@ -230,7 +239,7 @@ namespace CapFrameX.Test.Integration
                 30 => new[] { "Performance-Strip" },
                 32 => new[] { "AQUALINE-GeForce-RTX" },
                 36 => new[] { "Capture-Session" },
-                37 => new[] { "BLUELINE-Core-Ultra-X7", "BLUELINE-Core-Ultra-X5" },
+                37 => new[] { "BLUELINE-Core-Ultra-X7", "BLUELINE-Core-Ultra-X5" }.Concat(BluelineCorePresetIds).ToArray(),
                 _ =>new[] { "NVIDIA-GeForce-RTX-GREENLINE", "ICELINE-Vertical" }
             };
             CollectionAssert.AreEquivalent(expectedIds,
@@ -337,6 +346,9 @@ namespace CapFrameX.Test.Integration
         [DataRow("BLUELINE-Core-Ultra-X9", "BLUELINE - Core Ultra X9", true, 29)]
         [DataRow("BLUELINE-Core-Ultra-X7", "BLUELINE - Core Ultra X7", true, 37)]
         [DataRow("BLUELINE-Core-Ultra-X5", "BLUELINE - Core Ultra X5", true, 37)]
+        [DataRow("BLUELINE-Core-9", "BLUELINE - Core 9", true, 37)]
+        [DataRow("BLUELINE-Core-7", "BLUELINE - Core 7", true, 37)]
+        [DataRow("BLUELINE-Core-5", "BLUELINE - Core 5", true, 37)]
         [DataRow("OLED-Minimal", "OLED Minimal", false, 6)]
         [DataRow("Performance-Strip", "Performance Strip", false, 30)]
         [DataRow("Capture-Session", "Capture Session", true, 36)]
@@ -577,10 +589,13 @@ namespace CapFrameX.Test.Integration
         [DataRow("Blackwell-Thermals-RTX-5080", new[] { "gpuNameShort" })]
         [DataRow("Blackwell-Thermals-RTX-5070", new[] { "gpuNameShort" })]
         [DataRow("Blackwell-Thermals-RTX-5060", new[] { "gpuNameShort" })]
-        // The BLUELINE badge shows a tier, X9, X7 or X5; the model beside it is the installed one.
+        // The BLUELINE badge shows a tier, X9, X7 or X5, or 9, 7 or 5; the model beside it is the installed one.
         [DataRow("BLUELINE-Core-Ultra-X9", new[] { "gpuNameShort", "cpuNameShort" })]
         [DataRow("BLUELINE-Core-Ultra-X7", new[] { "gpuNameShort", "cpuNameShort" })]
         [DataRow("BLUELINE-Core-Ultra-X5", new[] { "gpuNameShort", "cpuNameShort" })]
+        [DataRow("BLUELINE-Core-9", new[] { "gpuNameShort", "cpuNameShort" })]
+        [DataRow("BLUELINE-Core-7", new[] { "gpuNameShort", "cpuNameShort" })]
+        [DataRow("BLUELINE-Core-5", new[] { "gpuNameShort", "cpuNameShort" })]
         [DataRow("Performance-Strip", new string[0])]
         [DataRow("Capture-Session", new string[0])]
         [DataRow("Anime-Cherry-Blossom", new string[0])]
@@ -908,21 +923,24 @@ namespace CapFrameX.Test.Integration
         }
 
         [TestMethod]
-        [DataRow("BLUELINE-Core-Ultra-X9", "X9")]
-        [DataRow("BLUELINE-Core-Ultra-X7", "X7")]
-        [DataRow("BLUELINE-Core-Ultra-X5", "X5")]
+        [DataRow("BLUELINE-Core-Ultra-X9", "Core Ultra X9")]
+        [DataRow("BLUELINE-Core-Ultra-X7", "Core Ultra X7")]
+        [DataRow("BLUELINE-Core-Ultra-X5", "Core Ultra X5")]
+        [DataRow("BLUELINE-Core-9", "Core 9")]
+        [DataRow("BLUELINE-Core-7", "Core 7")]
+        [DataRow("BLUELINE-Core-5", "Core 5")]
         public void BluelineStarterShowsItsBadgeAndTheLoadAndClockOfEveryCore(string presetId, string model)
         {
             var starter = OverlayDesignStarterCatalog.Profiles.Single(profile => profile.PresetId == presetId);
-            Assert.AreEqual("BLUELINE - Core Ultra " + model, starter.Name);
+            Assert.AreEqual("BLUELINE - " + model, starter.Name);
             var document = OsdDesignDocument.FromJson(starter.DesignJson);
             document.Validate();
             Assert.AreEqual(starter.DesignJson, OverlayRuntimeDesign.Canonicalize(document.ToJson()), "The starter is stored as the editor saves it.");
 
-            // The Core Ultra Series 4 badge of the model stands at the top left at the 8:9 of its artwork.
+            // The Series 4 badge of the model stands at the top left at the 8:9 of its artwork.
             // An image is drawn square, so the picture itself carries the rounded corners of the tiles.
             var badge = document.Tiles[0];
-            Assert.AreEqual(("image", "Core Ultra " + model + " badge", "contain"), (badge.Kind, badge.Label, badge.Fit));
+            Assert.AreEqual(("image", model + " badge", "contain"), (badge.Kind, badge.Label, badge.Fit));
             Assert.AreEqual((0.0, 0.0, 160.0, 180.0), (badge.X.Value, badge.Y.Value, badge.FrameWidth.Value, badge.FrameHeight.Value));
             var (width, height, pixels) = DecodePng(badge.DataUri);
             Assert.AreEqual((320, 360), (width, height));
@@ -940,10 +958,15 @@ namespace CapFrameX.Test.Integration
             foreach (var tile in new[] { document.Tiles[2], document.Tiles[4] })
                 Assert.AreEqual(badge.FrameHeight.Value, tile.Y.Value + tile.FrameHeight.Value, tile.Label);
 
-            // The badge sets the colors: the blue of the upper rows of its pattern for the P-cores, the violet
-            // of the lower rows for the E-cores, the pale blue of "Series 4" for the LP-E cores. Each of them,
-            // the header's and the GPU bar's fill and the text color are colors the picture shows.
-            string[] types = { "P", "E", "LPE" }, colors = { "#3244E3FF", "#9A41D4FF", "#AAE0FEFF" }, titles = { "#777AFFFF", "#D0B7FFFF", "#B7EEFFFF" };
+            // The badge sets the colors. A Core Ultra X badge: the blue of the upper rows of its pattern for the
+            // P-cores, the violet of the lower rows for the E-cores, the pale blue of "Series 4" for the LP-E
+            // cores. A Core badge: the light blue of its brightest rectangles at the upper left, the lavender
+            // its numeral ends in and the near-white "Series 4" begins with. Each of them, the header's and the
+            // GPU bar's fill and the text color are colors the picture shows.
+            string[] types = { "P", "E", "LPE" };
+            bool ultra = model.StartsWith("Core Ultra", StringComparison.Ordinal);
+            string[] colors = ultra ? new[] { "#3244E3FF", "#9A41D4FF", "#AAE0FEFF" } : new[] { "#3ABDF3FF", "#D0B7FEFF", "#EFFDFEFF" };
+            string[] titles = ultra ? new[] { "#777AFFFF", "#D0B7FFFF", "#B7EEFFFF" } : new[] { "#71DBFDFF", "#D0B7FEFF", "#EFFDFEFF" };
             var gpu = document.Tiles.Single(tile => tile.Key == "gpuNameShort");
             foreach (string color in colors.Concat(new[] { header.BackgroundColor, gpu.BackgroundColor, document.TextColor, document.Accent }))
             {
@@ -953,7 +976,7 @@ namespace CapFrameX.Test.Integration
             }
             Assert.AreEqual(colors[0], document.Accent);
             var chart = document.Tiles.Single(tile => tile.Kind == "chart");
-            Assert.AreEqual((OsdChartLine.StutterKind, colors[1]), (chart.ChartLines[1].Kind, chart.ChartLines[1].Color), "The stutter threshold in the badge's violet.");
+            Assert.AreEqual((OsdChartLine.StutterKind, colors[1]), (chart.ChartLines[1].Kind, chart.ChartLines[1].Color), "The stutter threshold in the color of the E-cores.");
 
             // The loads: a card per core type, as wide as the 8 + 16 + 4 cores of the single compute tile
             // flagship need, side by side in one container across the design, so all tiles below move alike
@@ -990,23 +1013,44 @@ namespace CapFrameX.Test.Integration
         }
 
         [TestMethod]
-        public void BluelineStartersDifferOnlyInTheirBadgeAndName()
+        [DataRow("Core Ultra X")]
+        [DataRow("Core ")]
+        public void BluelineStartersDifferOnlyInTheirBadgeAndName(string series)
         {
-            // One design for the three badges: only the picture and the model in the names change.
+            // One design for the three badges of a series: only the picture and the model in the names change.
+            string[] presetIds = series == "Core " ? BluelineCorePresetIds : BluelinePresetIds;
             string Neutral(string presetId)
             {
-                var design = JObject.Parse(OverlayDesignStarterCatalog.Profiles.Single(profile => profile.PresetId == presetId).DesignJson);
+                var starter = OverlayDesignStarterCatalog.Profiles.Single(profile => profile.PresetId == presetId);
+                string model = series + presetId.Substring(presetId.Length - 1);
+                Assert.AreEqual("BLUELINE - " + model, starter.Name);
+                var design = JObject.Parse(starter.DesignJson);
                 var badges = design.Descendants().OfType<JProperty>().Where(property => property.Name == "dataUri").ToArray();
                 Assert.IsTrue(badges.Length > 0, presetId);
                 foreach (var badge in badges) badge.Value = "badge";
-                return design.ToString(Formatting.None).Replace(presetId.Substring(presetId.Length - 2), "model");
+                return design.ToString(Formatting.None).Replace(model, "model");
             }
-            string flagship = Neutral(BluelinePresetIds[0]);
-            foreach (string presetId in BluelinePresetIds.Skip(1))
+            string flagship = Neutral(presetIds[0]);
+            foreach (string presetId in presetIds.Skip(1))
                 Assert.AreEqual(flagship, Neutral(presetId), presetId);
-            var pictures = BluelinePresetIds.Select(presetId => OsdDesignDocument.FromJson(
+            var pictures = presetIds.Select(presetId => OsdDesignDocument.FromJson(
                 OverlayDesignStarterCatalog.Profiles.Single(profile => profile.PresetId == presetId).DesignJson).Tiles[0].DataUri).ToArray();
             Assert.AreEqual(3, pictures.Distinct().Count());
+        }
+
+        [TestMethod]
+        public void BluelineSeriesShareTheirLayoutAndDifferInTheirColors()
+        {
+            // The designs of the Core 9, 7 and 5 are the design of the Core Ultra X badges in other colors:
+            // the same tiles in the same places with the same sources.
+            static string Layout(OsdDesignDocument document) => string.Join("|", document.EnumerateTiles().Select(tile => string.Join(",",
+                tile.Kind, tile.Key, tile.GroupKey, tile.X, tile.Y, tile.FrameWidth, tile.FrameHeight, tile.ValueSize, tile.LabelSize)));
+            var ultra = OsdDesignDocument.FromJson(OverlayDesignStarterCatalog.Profiles.Single(profile => profile.PresetId == BluelinePresetIds[0]).DesignJson);
+            var core = OsdDesignDocument.FromJson(OverlayDesignStarterCatalog.Profiles.Single(profile => profile.PresetId == BluelineCorePresetIds[0]).DesignJson);
+            Assert.AreEqual(Layout(ultra), Layout(core));
+            Assert.AreEqual((ultra.Width, ultra.CanvasHeight, ultra.Scale, ultra.FontFamily), (core.Width, core.CanvasHeight, core.Scale, core.FontFamily));
+            Assert.AreNotEqual(ultra.Accent, core.Accent);
+            Assert.AreNotEqual(ultra.TileColor, core.TileColor);
         }
 
         private static (int Width, int Height, byte[] Pixels) DecodePng(string dataUri)

@@ -119,7 +119,8 @@ namespace CapFrameX.Test.Integration
         }
 
         [TestMethod]
-        // The design's scale of 0.65 at 100, 110, 150 and 200 % zoom. The X7 and X5 designs differ in their badge only.
+        // The design's scale of 0.65 at 100, 110, 150 and 200 % zoom. The X7 and X5 designs differ in their badge only,
+        // those of the Core 9, 7 and 5 in their colors (BluelineSeriesShareTheirLayoutAndDifferInTheirColors).
         [DataRow(0.65)]
         [DataRow(0.715)]
         [DataRow(0.975)]

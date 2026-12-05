@@ -315,6 +315,17 @@ instead of an empty page. The overlay editor's importer draws the viewBox alone
 (911 x 1024 pixels, the last column partly covered) and agrees with a browser's
 render of that size within 1 of 255 levels per channel on average.
 
+The BLUELINE starters of these badges (`overlay-templates/BLUELINE-Core-9.json`,
+`-7` and `-5`) embed them as the X designs embed theirs: the viewBox rendered
+through headless Microsoft Edge at 320 x 360 pixels inside a box with a corner
+radius of 24 pixels on a transparent page. The designs take their colors from
+the badge, each one a color all three pictures show: the background's darkest
+blue (`#0040A3`), the mean of the rectangles at the lower left (`#0A7ACC`) and
+at the upper left (`#1E9AE1`), the brightest rectangle at the upper left
+(`#3ABDF3`) and of the whole badge (`#71DBFD`), the ends of `Series 4`
+(`#EFFDFE`, `#ABDEFD`), and the middle and the end of the numerals (`#BDF0FF`,
+`#D0B7FE`).
+
 ## Anime starter profiles
 
 CHERRY BLOSSOM, NEON NIGHT and LUNAR (`overlay-templates/Anime-*.json`) embed

@@ -135,6 +135,10 @@ namespace CapFrameX.OSD.Integration
                 (Id: "BLUELINE-Core-Ultra-X9", Version: 29),
                 (Id: "BLUELINE-Core-Ultra-X7", Version: 37),
                 (Id: "BLUELINE-Core-Ultra-X5", Version: 37),
+                // The same design for the Core 9, 7 and 5 of Series 4, in the colors of their badges.
+                (Id: "BLUELINE-Core-9", Version: 37),
+                (Id: "BLUELINE-Core-7", Version: 37),
+                (Id: "BLUELINE-Core-5", Version: 37),
                 // Anime artwork
                 (Id: "Anime-Cherry-Blossom", Version: 24),
                 (Id: "Anime-Neon-Night", Version: 24),
@@ -182,7 +186,8 @@ namespace CapFrameX.OSD.Integration
                 // Version thirty-five drew both of its charts in green and wider, the frame times 1 and the counted
                 // frame rate 2 design units (the chart's own line width), as the maintainer set them up.
                 // Version thirty-seven rebuilt BLUELINE - Nova Lake around the Core Ultra X9 badge of Series 4,
-                // in the badge's colors, as BLUELINE - Core Ultra X9, and added the X7 and X5 designs.
+                // in the badge's colors, as BLUELINE - Core Ultra X9, and added the X7 and X5 designs and those
+                // of the Core 9, 7 and 5.
                 // Never replace a renamed or edited profile.
                 string[] previousDesignHashes = entry.Id switch
                 {

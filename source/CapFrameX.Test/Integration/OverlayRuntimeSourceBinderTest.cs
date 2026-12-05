@@ -179,6 +179,13 @@ namespace CapFrameX.Test.Integration
         [DataRow("BLUELINE-Core-Ultra-X7", "P16 E32 L4")]
         [DataRow("BLUELINE-Core-Ultra-X5", "P4 E8 L4")]
         [DataRow("BLUELINE-Core-Ultra-X5", "P16 E32 L4")]
+        // The designs of the Core 9, 7 and 5 are the same design in the colors of their badges.
+        [DataRow("BLUELINE-Core-9", "P8 E16 L4")]
+        [DataRow("BLUELINE-Core-9", "P16 E32 L4")]
+        [DataRow("BLUELINE-Core-7", "P6 E12 L4")]
+        [DataRow("BLUELINE-Core-7", "P16 E32 L4")]
+        [DataRow("BLUELINE-Core-5", "P4 E8 L4")]
+        [DataRow("BLUELINE-Core-5", "P16 E32 L4")]
         public void BluelineStarterShowsEveryCoreOfAnyNovaLakeCpu(string presetId, string cores)
         {
             // Runs of cores per type, L for the LP-E cores: the leaked single compute tile configurations
