@@ -35,6 +35,7 @@ expanded locally. This lets the offline importer reject external resources.
 | `Intel/Intel-Core.svg` | [Wikimedia file page](https://commons.wikimedia.org/wiki/File:Intel_Core_2020_logo.svg), credited there to [Intel Core](https://www.intel.com/content/www/us/en/products/details/processors/core.html) | Original Intel Core 2020 badge. Source page marks it PD-textlogo, with trademark restrictions. |
 | `Intel/Intel-Core-Ultra-9.svg` | [CDRLogo file page](https://www.cdrlogo.com/logo/intel-core-ultra-9-logo), [SVG](https://cdn.cdrlogo.com/separate/intel-core-ultra-9-logo/intel-core-ultra-9-logo.svg) | Original Core Ultra **9** badge reproduced by a public logo archive. This is tier 9, not a generic Core Ultra badge. Source specifies reference and design use. |
 | `Intel/Intel-Core-Ultra.svg` | Same original source as `Intel-Core-Ultra-9.svg` above | Generic variant for every Core Ultra model: only the tier numeral 9 (the last path, class `fil9`) was removed. All other paths, colors and the viewBox are unchanged; the original version is retained. |
+| `Intel/Intel-Core-Ultra-X5-Series-4.svg`, `Intel/Intel-Core-Ultra-X7-Series-4.svg`, `Intel/Intel-Core-Ultra-X9-Series-4.svg` | Picture of the three badges supplied by the user on 2026-12-05; wordmark geometry of `Intel-Core-Ultra.svg` above | CapFrameX vector adaptations of the Core Ultra X5, X7 and X9 (Series 4) badges, one file per model; 768 x 864, of which the picture shows the upper 768. Not unmodified manufacturer downloads; see "Intel Core Ultra Series 4 badges" below. |
 
 Manufacturer brand rules continue to apply independently of a public archive's
 copyright classification: [NVIDIA](https://www.nvidia.com/en-gb/about-nvidia/legal-info/logo-brand-usage/),
@@ -143,6 +144,84 @@ The inset silver panel occupies approximately `(93, 101, 136, 125)`. The top
 Ryzen wordmark starts at `(73, 26)` with width 174. The inset AMD wordmark starts
 at `(99, 132)` with width 121; its Ryzen wordmark starts at `(98, 168)` with width
 124. The lower AMD wordmark starts at `(25, 265)` with width 119.
+
+## Intel Core Ultra Series 4 badges
+
+`Intel/Intel-Core-Ultra-X5-Series-4.svg`, `Intel/Intel-Core-Ultra-X7-Series-4.svg`
+and `Intel/Intel-Core-Ultra-X9-Series-4.svg` are CapFrameX vector adaptations of
+one picture that shows the Core Ultra X7, X9 and X5 (Series 4) badges side by
+side, supplied by the user on 2026-12-05. The picture carries the watermark of
+the Weibo account @笔电情报站; no Intel source of the artwork is recorded. The files
+are not unmodified manufacturer downloads, and the watermark is not reproduced.
+
+The picture shows the X9 badge at 768 x 768 pixels and the other two at 640
+pixels, cut off at one side. All three have the same background: laid over each
+other at a scale of 1.2, their rectangles agree within 0.06 pixels. So the three
+files share one background and differ only in the model lettering and its
+gradient. Where the watermark or the lettering of the X9 badge hides the
+background, it was taken from the other two badges.
+
+- Background: `#000003` under four radial gradients fitted to the picture, and
+  its pattern of rectangles as flat-colored polygons, 376 of them traced from
+  the picture. A rectangle that continues under lettering is drawn a few pixels
+  under it; what the lettering hides in all three badges is not drawn.
+- `intel`, `CORE` and `ULTRA` reuse the original path and polygon geometry of
+  `Intel/Intel-Core-Ultra.svg`. Their only adaptations are placement, uniform
+  scaling per word and a white fill. No wordmark lettering was redrawn.
+- `Series 4` and the model lettering were traced from the picture as vector
+  outlines, with linear gradients measured in it: the X of the X9 badge in all
+  three files, each numeral from its own badge.
+
+The picture ends inside the model lettering: its lower edge (y = 768) cuts off
+the last pixels of X, 5, 7 and 9, in all three badges. The badge of the files
+is 96 units taller (768 x 864), and everything below y = 768 is a CapFrameX
+continuation, not part of the picture:
+
+- The lettering ends on a baseline at y = 774. It follows from the numeral 9 of
+  `Intel/Intel-Core-Ultra-9.svg`, the same design with a straight tail, scaled
+  to the 9 of the picture. X, 7 and 9 end in a straight edge on the baseline, as
+  they begin at the top; the bowl of the 5 closes in a curve whose stroke is as
+  thick as at its top.
+- The rectangles of the lower band lie on a regular lattice (35 units in both
+  directions) and change length, width, direction and color evenly from row to
+  row. Three more rows (54 rectangles), the last one reaching up to six units
+  past the lower edge, continue this with a weighted linear fit
+  over the five rows above; applied to rows the picture shows, the fit places
+  their corners within 0.7 pixels on average one row ahead and 1.3 two rows
+  ahead.
+- The glow at the bottom right has its center on the new lower edge and grows
+  slightly brighter towards it. The other gradients are unchanged.
+- The height leaves as much room below the baseline as there is above
+  `Series 4` (90 units).
+
+The colors were measured in the picture; they do not claim to define Intel
+brand colors. The files are genuine SVGs without raster images, external
+resources, font references, text elements, clip paths or SVG filters. Rendered
+at the picture's resolution on 2026-12-05, their upper 768 rows differ from it
+by about 2 of 255 levels per channel on average (blue: 4.6), mostly at the
+picture's soft edges and compression halos. They were generated by tracing
+scripts that are not part of the repository, so changes are made in the SVG
+files.
+
+The badge is the viewBox (`0 0 768 864`). The root element has no `width` and
+`height` and sets `preserveAspectRatio="xMinYMin meet"`, and the artwork goes
+on outside the viewBox:
+
+- The background rectangle and its gradients span 3200 units, from 64 units
+  left of and above the canvas.
+- Four more rows of the pattern (72 rectangles) follow below the lower edge,
+  from the same fit. Past the third row its trend fades, each further row
+  adding 0.7 of the step before, so the rows settle instead of turning on.
+
+A program that shows a file by itself in a window of another shape (a browser
+tab, a preview pane) keeps the badge at the top left and fills the rest of its
+window with this continuation. With a fixed size of 768 x 864 it showed its
+empty page there, a white strip below the badge in a taller window. The
+overlay editor's importer takes the viewBox as the picture and draws nothing
+outside it: 910.2 x 1024 pixels in a bitmap of 911 x 1024, so the last pixel
+column is only partly covered (alpha 64 of 255). Apart from that column its
+bitmap equals a browser's render of the same size (mean difference below 1 of
+255 levels per channel).
 
 ## Anime starter profiles
 
