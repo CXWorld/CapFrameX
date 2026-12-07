@@ -1196,6 +1196,48 @@ gone from both (warning lines of the Windows run 185 -> 159); the other warnings
 **Known gaps.** The telemetry project's remaining package versions (CsWin32, System.Reactive, ...)
 still differ from `LibreHardwareMonitorLib`; that belongs to its next sync. EF Core 11 is still open.
 
+## 2026-12-07 - EF Core 11
+
+**Scope.** The last package the .NET 11 step left on 10.0.x.
+
+**Files.** `Microsoft.EntityFrameworkCore.Sqlite` (`Service.Data`), `.InMemory` (`Data.Tests`) and
+`.Design` (`CapFrameX.DatabaseTool`) from 10.0.1 to 11.0.0; the `SQLitePCLRaw.bundle_e_sqlite3`
+2.1.13 pin in `Service.Data` removed; `CapFrameXDbContextModelSnapshot.cs` regenerated; the Data
+README.
+
+**Design decisions.**
+- **No SQLitePCLRaw pin any more.** It lifted the native SQLite above the advisory (`<= 2.1.11`);
+  EF Core 11 itself requires `bundle_e_sqlite3` 3.0.5 or later, so the pin could only conflict
+  (`NU1605`) and lift nothing.
+- **The snapshot is committed regenerated**, as after the EF 10 upgrade. With `dotnet-ef` 11.0.0
+  (installed with `--tool-path`, not globally) `migrations list` finds the four migrations, and an
+  `add`/`remove` round trip produced an **empty** probe migration: the model matches the snapshot.
+  The snapshot differs only by EF 11's code generation: a file-scoped namespace, no BOM,
+  `ProductVersion` 11.0.0 and the new `LastMigrationId` override (`20260920180416_AddRecordImport`).
+  No table or column changed. EF 11 also puts the timestamp into the class name of a new migration
+  (`_20261207195510_ProbeEf11`).
+- **Trap, now in the Data README:** `migrations remove --no-build` loads the assembly built before
+  the `add`, so it removed `AddRecordImport` instead of the probe and reverted the snapshot to
+  `AddRecordMetrics`. Restored from git, then removed with a build. Never pass `--no-build` to
+  `remove`.
+
+**Verification.**
+- `dotnet test` of the Windows solution: 605 passed, 6 skipped on the first run. The run after the
+  snapshot regeneration had 604 passed and one failure: `HotkeyManagerTests.Debounce_WithCustomTime_ShouldRespectConfiguration`,
+  a wall-clock test (`Task.Delay(50)` against a 100 ms debounce, unchanged since 2026-09-20). Five
+  reruns of its project passed.
+- Linux solution: 495 passed.
+- `SchemaMigrationTests` and the API and record-index tests run migrations against real SQLite
+  files.
+- Publishes for `linux-x64` and `win-x64` carry `libe_sqlite3.so` and `e_sqlite3.dll` respectively,
+  each only its own, and no `BuildHost-*` folders.
+- **The last advisories are gone:** `CapFrameX.DatabaseTool` no longer pulls
+  `System.Security.Cryptography.Pkcs`/`.Xml` 9.0.0 (`NU1903`, `NU1902`), so neither solution reports
+  any `NU19xx`.
+
+**Known gaps.** The debounce test above measures wall-clock time and fails under load; it wants a
+`TimeProvider` like the `DemandRegistry` tests.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:

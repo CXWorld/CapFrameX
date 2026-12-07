@@ -6,7 +6,7 @@ Data access layer for CapFrameX using Entity Framework Core and SQLite.
 
 ### Database Technology
 - **SQLite** - Lightweight embedded database (~1MB)
-- **Entity Framework Core 10** - Code-first migrations
+- **Entity Framework Core 11** - Code-first migrations
 - **No Installation Required** - Database runs locally in app folder
 - **Cross-Platform** - Same code works on Windows, Linux, macOS
 
@@ -224,6 +224,10 @@ dotnet ef migrations add <Name> \
   --project CapFrameX.Service.Shared/src/CapFrameX.Service.Data \
   --startup-project CapFrameX.Service.Windows/tools/CapFrameX.DatabaseTool
 ```
+
+Run `migrations remove` without `--no-build`: it removes the last migration of the assembly it
+loads, so right after an `add` it would delete the migration before the new one and revert the
+snapshot to match.
 
 The services apply pending migrations themselves at start (`DatabaseMigrationService`), so nothing
 has to be run by hand on a user's machine.
