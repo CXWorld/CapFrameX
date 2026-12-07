@@ -48,6 +48,15 @@ public sealed class PersistedSettings
     public string Theme { get; set; } = "system";
 
     /// <summary>
+    /// Whether the interface follows the desktop it runs on, or looks the same everywhere.
+    /// </summary>
+    /// <remarks>
+    /// On by default, and so for settings written before it existed: a file without the value
+    /// keeps the initializer's.
+    /// </remarks>
+    public bool AdaptToDesktop { get; set; } = true;
+
+    /// <summary>
     /// Whether the user has been offered the first import.
     /// </summary>
     /// <remarks>

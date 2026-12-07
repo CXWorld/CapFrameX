@@ -161,6 +161,32 @@ public sealed class SettingsValidatorTests
     }
 
     [Fact]
+    public void The_interface_adapts_to_the_desktop_until_the_user_says_otherwise()
+    {
+        // Also what settings written before the value existed read as: a file without it keeps
+        // the initializer's.
+        Assert.True(new PersistedSettings().AdaptToDesktop);
+    }
+
+    [Fact]
+    public void Adapting_to_the_desktop_is_turned_off_by_itself_and_stays_off_through_other_changes()
+    {
+        var off = SettingsValidator.Validate(
+            new PersistedSettings(),
+            new AppSettingsPatch(Appearance: new AppearanceSettingsPatch(AdaptToDesktop: false))).Result!;
+
+        Assert.False(off.AdaptToDesktop);
+        Assert.Equal("system", off.Theme);
+
+        var themed = SettingsValidator.Validate(
+            off,
+            new AppSettingsPatch(Appearance: new AppearanceSettingsPatch("dark"))).Result!;
+
+        Assert.False(themed.AdaptToDesktop);
+        Assert.Equal("dark", themed.Theme);
+    }
+
+    [Fact]
     public void A_relative_capture_folder_is_refused()
     {
         // It would resolve against the service's working directory, which is not a place the user

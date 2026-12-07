@@ -25,7 +25,8 @@ public sealed record PathSettingsPatch(string? CaptureDirectory = null);
 
 /// <summary>Changes to how the frontend presents itself.</summary>
 /// <param name="Theme">One of <see cref="AppearanceThemes"/>.</param>
-public sealed record AppearanceSettingsPatch(string? Theme = null);
+/// <param name="AdaptToDesktop">Whether the interface follows the desktop it runs on.</param>
+public sealed record AppearanceSettingsPatch(string? Theme = null, bool? AdaptToDesktop = null);
 
 /// <summary>Changes to what the service remembers about importing.</summary>
 /// <param name="Offered">Whether the user has been offered the first import.</param>

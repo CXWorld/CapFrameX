@@ -35,7 +35,11 @@ public sealed record PathSettingsDto(string CaptureDirectory);
 /// window, the capture window and the overlay editor, which are separate pages.
 /// </remarks>
 /// <param name="Theme">One of <see cref="AppearanceThemes"/>.</param>
-public sealed record AppearanceSettingsDto(string Theme);
+/// <param name="AdaptToDesktop">
+/// Whether the interface follows the desktop it runs on - Windows 11, GNOME, KDE Plasma - or wears
+/// the same look everywhere. On unless the user turned it off.
+/// </param>
+public sealed record AppearanceSettingsDto(string Theme, bool AdaptToDesktop = true);
 
 /// <summary>The themes the frontend offers.</summary>
 public static class AppearanceThemes

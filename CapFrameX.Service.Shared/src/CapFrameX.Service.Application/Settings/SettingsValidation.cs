@@ -62,6 +62,11 @@ public static class SettingsValidator
             }
         }
 
+        if (patch.Appearance?.AdaptToDesktop is { } adaptToDesktop)
+        {
+            result.AdaptToDesktop = adaptToDesktop;
+        }
+
         if (patch.Import?.Offered is { } offered)
         {
             result.ImportOffered = offered;
@@ -88,6 +93,7 @@ public static class SettingsValidator
             LShapeMetric = settings.LShapeMetric,
             CaptureDirectory = settings.CaptureDirectory,
             Theme = settings.Theme,
+            AdaptToDesktop = settings.AdaptToDesktop,
             ImportOffered = settings.ImportOffered,
         };
     }

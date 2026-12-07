@@ -82,6 +82,19 @@ public sealed class SettingsEndpointTests(GuardedApiFactory factory)
     }
 
     [Fact]
+    public async Task The_look_adapts_to_the_desktop_until_it_is_turned_off()
+    {
+        Assert.True((await GetAsync()).Appearance.AdaptToDesktop);
+
+        var settings = await PatchAsync(new AppSettingsPatch(
+            Appearance: new AppearanceSettingsPatch(AdaptToDesktop: false)));
+
+        Assert.False(settings.Appearance.AdaptToDesktop);
+        Assert.Equal("system", settings.Appearance.Theme);
+        Assert.False((await GetAsync()).Appearance.AdaptToDesktop);
+    }
+
+    [Fact]
     public async Task A_change_is_written_where_it_survives_a_restart()
     {
         await PatchAsync(new AppSettingsPatch(Appearance: new AppearanceSettingsPatch("light")));

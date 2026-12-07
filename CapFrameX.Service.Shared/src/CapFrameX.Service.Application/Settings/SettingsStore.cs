@@ -251,7 +251,7 @@ public sealed class SettingsStore(
                     : [.. MetricCatalog.Default.Select(MetricCatalog.Key)],
                 LShapeMetric: settings.LShapeMetric),
             Paths: new PathSettingsDto(settings.CaptureDirectory ?? paths.CaptureDirectory),
-            Appearance: new AppearanceSettingsDto(settings.Theme),
+            Appearance: new AppearanceSettingsDto(settings.Theme, settings.AdaptToDesktop),
             Import: new ImportSettingsDto(settings.ImportOffered));
 
     /// <summary>
