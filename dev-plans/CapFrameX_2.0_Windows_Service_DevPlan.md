@@ -158,10 +158,11 @@ pages*, which is what the privilege boundary of section 4 needs.
 Placement rule: if a piece of code would work unchanged on Linux, it does not belong in this folder
 but in `CapFrameX.Service.Shared` behind a port.
 
-Reuse rule: legacy projects that are already `netstandard2.0`/`net10.0` after the 1.9.1 merge are
+Reuse rule: legacy projects that target `netstandard2.0` or the services' framework are
 **referenced**, not copied (`CapFrameX.Statistics.NetStandard`, `CapFrameX.Data.Session`,
 `CapFrameX.SystemInfo.NetStandard`, `CapFrameX.OSD.Integration`). WPF-bound projects are not
-referenced; behaviour is ported.
+referenced; behaviour is ported. The services therefore follow the .NET version of the legacy tree:
+1.9.3 moved it to `net11.0`, and the services moved with the 1.9.3 merge.
 
 ## 4. The elevated service is a privilege boundary
 

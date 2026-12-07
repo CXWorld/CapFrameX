@@ -132,7 +132,7 @@ and `CapFrameX.CefHost` / `CapFrameX.CefBridge` / `CapFrameX.WebUI` proposals ar
 
 ```
 CapFrameX.UI/                  Angular workspace (src/), native CEF host for Windows + Linux (host/), e2e tests
-CapFrameX.Service.Shared/      platform-neutral service core, net10.0, no OS-specific API:
+CapFrameX.Service.Shared/      platform-neutral service core, net11.0, no OS-specific API:
                                Contracts (DTOs = the API contract, source of the generated TypeScript types),
                                Core (domain + platform ports), Application, Records, Analysis, Data, Api (library),
                                conformance tests

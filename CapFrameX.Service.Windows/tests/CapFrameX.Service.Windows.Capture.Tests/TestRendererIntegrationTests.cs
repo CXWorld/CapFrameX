@@ -12,7 +12,7 @@ public class TestRendererIntegrationTests : IDisposable
 {
     private readonly PresentMonCaptureService _captureService;
     private Process? _testRendererProcess;
-    private const string TestRendererPath = @"..\..\..\..\CapFrameX.TestRenderer\bin\Debug\net10.0-windows\win-x64\CapFrameX.TestRenderer.exe";
+    private const string TestRendererPath = @"..\..\..\..\CapFrameX.TestRenderer\bin\Debug\net11.0-windows\win-x64\CapFrameX.TestRenderer.exe";
 
     public TestRendererIntegrationTests()
     {

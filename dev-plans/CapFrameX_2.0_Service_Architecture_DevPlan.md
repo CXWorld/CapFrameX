@@ -63,7 +63,7 @@ CapFrameX.UI/                                  the one frontend + its desktop sh
 |-- e2e/                                       Playwright suite, shared screenshot baseline
 `-- package.json, angular.json, ...
 
-CapFrameX.Service.Shared/                      net10.0, no OS-specific API
+CapFrameX.Service.Shared/                      net11.0, no OS-specific API
 |-- src/
 |   |-- CapFrameX.Service.Contracts            DTOs, event types, capability ids  = THE contract
 |   |-- CapFrameX.Service.Core                 domain model + platform ports (section 3)
@@ -76,7 +76,7 @@ CapFrameX.Service.Shared/                      net10.0, no OS-specific API
 |                                              controllers, SSE, WebSocket, token auth, problem-details
 `-- tests/                                     unit tests + API conformance suite (fake ports)
 
-CapFrameX.Service.Windows/                     net10.0-windows
+CapFrameX.Service.Windows/                     net11.0-windows
 |-- CapFrameX.Service.Windows.sln              includes ../CapFrameX.Service.Shared/src/*
 |-- src/
 |   |-- CapFrameX.Service.Windows              console app, started headless + elevated - composition root
@@ -90,7 +90,7 @@ CapFrameX.Service.Windows/                     net10.0-windows
 |-- tools/                                     CapFrameX.DatabaseTool
 `-- tests/                                     Capture, Telemetry, Input suites (moved), TestRenderer
 
-CapFrameX.Service.Linux/                       net10.0, RID linux-x64 (linux-arm64 later)
+CapFrameX.Service.Linux/                       net11.0, RID linux-x64 (linux-arm64 later)
 |-- CapFrameX.Service.Linux.sln                includes ../CapFrameX.Service.Shared/src/*
 |-- src/
 |   |-- CapFrameX.Service.Linux                console app, user process - composition root

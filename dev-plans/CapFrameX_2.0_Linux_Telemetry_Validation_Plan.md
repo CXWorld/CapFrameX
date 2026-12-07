@@ -71,7 +71,7 @@ Last updated: 2026-09-20
 ## 3. Method
 
 ### 3.1 Probe tool - `cfx-telemetry-probe`
-Small console tool, .NET `net10.0` (same runtime and file-access pattern the service will use, so
+Small console tool, .NET `net11.0` (same runtime and file-access pattern the service will use, so
 the latency numbers are representative), located at `CapFrameX.Service.Linux/tools/cfx-telemetry-probe`.
 - Enumerates every candidate source of 1.1/1.2, records presence, permissions, driver name and
   version, kernel version, lockdown state (`/sys/kernel/security/lockdown`), session type.

@@ -1136,6 +1136,42 @@ Either way 1.9.3's changes in the two libraries break no service test.
 LibreHardwareMonitorLib sync, the PresentMon binary and command line, and a 2.0 section in
 `CLAUDE.md`/`AGENTS.md`, which describe only the legacy application.
 
+## 2026-12-07 - The services move to .NET 11
+
+**Scope.** The framework question the 1.9.3 merge left open: decided for .NET 11, so the services keep
+referencing the legacy libraries instead of copying them.
+
+**Files.** The 30 service projects (`net11.0`, `net11.0-windows`); their packages on .NET's release
+train from 10.0.1 (one at 9.0.0) to 11.0.0; the service installer's launch condition and README; the
+test renderer path of `TestRendererIntegrationTests` and the capture tests' README; the framework
+folder in the native post-build copies and the installer's publish path; the framework lines of the
+architecture, Windows service, CEF and Linux telemetry plans, and the Windows service plan's reuse
+rule, which now says that the services follow the .NET version of the legacy tree.
+
+**Design decisions.**
+- .NET 11 is a standard-term release; the next long-term one is .NET 12. The services follow the
+  legacy tree, because they build two of its projects.
+- **EF Core stays on 10.0.1**, a long-term release that runs on .NET 11. EF Core 11 needs
+  `SQLitePCLRaw.bundle_e_sqlite3` 3.0.5 or later, above the 2.1.13 pin set against the advisory: a
+  new major in the data layer, and an EF upgrade regenerates the model snapshot (see the advisory
+  entry of 2026-09-20). It gets its own step with the migration round trip.
+- **`Microsoft.AspNetCore.OpenApi` stays on 10.0.1**: version 11 needs `Microsoft.OpenApi` 3.x above
+  the 2.12.2 pin, and Swashbuckle 10.1.0 is built against 2.x. Nothing in the services calls
+  `AddOpenApi`, `MapOpenApi` or Swashbuckle, so all three references are unused.
+
+**Verification.** `dotnet test CapFrameX.Service.Windows\CapFrameX.Service.Windows.sln`: 605 passed,
+6 skipped (the baseline before the merge). `dotnet test CapFrameX.Service.Linux\CapFrameX.Service.Linux.sln`:
+495 passed. `NU1903` remains only for `CapFrameX.DatabaseTool` (`System.Security.Cryptography.Pkcs`
+and `.Xml` 9.0.0, known). `NU1510` grows from 10 to 26 in the Windows solution: .NET 11 brings
+`Microsoft.Extensions.Hosting.Abstractions`, `Microsoft.Extensions.Logging.Abstractions` and
+`System.IO.FileSystem.AccessControl` itself.
+
+**Known gaps.** The native post-build copies (`src\CapFrameX.Service.Api`,
+`tests\CapFrameX.Service.Monitoring.Tests`) and the installer's `CapFrameX.Service.Overlay` and
+`misc\Benchlab_Service` paths name folders from before the 2026-09-20 restructure; only their
+framework changed. The installer is not part of the solution and was not built. Follow-ups: remove
+the unused OpenApi/Swashbuckle references and those `NU1510` names; EF Core 11 as its own step.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:
