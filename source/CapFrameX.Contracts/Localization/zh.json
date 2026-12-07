@@ -1941,6 +1941,50 @@
   // label starts in lower case, like the units "ms" and "min".
   "phrases": [
     {
+      "pattern": "\\bCPU PROCHOT Limit\\b",
+      "replacement": "CPU PROCHOT 限制"
+    },
+    {
+      "pattern": "\\bCPU Thermal Limit\\b",
+      "replacement": "CPU 温度限制"
+    },
+    {
+      "pattern": "\\bCPU Residency State Limit\\b",
+      "replacement": "CPU 驻留状态限制"
+    },
+    {
+      "pattern": "\\bCPU Average Thermal Limit\\b",
+      "replacement": "CPU 平均温度限制"
+    },
+    {
+      "pattern": "\\bCPU VR Thermal Limit\\b",
+      "replacement": "CPU VR 温度限制"
+    },
+    {
+      "pattern": "\\bCPU VR Current Limit\\b",
+      "replacement": "CPU VR 电流限制"
+    },
+    {
+      "pattern": "\\bCPU Electrical Limit\\b",
+      "replacement": "CPU 电气限制"
+    },
+    {
+      "pattern": "\\bCPU PL1 Limit\\b",
+      "replacement": "CPU PL1 限制"
+    },
+    {
+      "pattern": "\\bCPU PL2 Limit\\b",
+      "replacement": "CPU PL2 限制"
+    },
+    {
+      "pattern": "\\bCPU Max Turbo Limit\\b",
+      "replacement": "CPU 多核睿频限制"
+    },
+    {
+      "pattern": "\\bCPU Turbo Attenuation Limit\\b",
+      "replacement": "CPU 睿频衰减限制"
+    },
+    {
       "pattern": "^Aggregate$",
       "replacement": "汇总"
     },

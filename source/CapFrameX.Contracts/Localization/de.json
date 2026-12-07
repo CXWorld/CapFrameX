@@ -1944,6 +1944,50 @@
   // German compounds: a device prefix joins the noun with a hyphen ("GPU Core" -> "GPU-Kern").
   "phrases": [
     {
+      "pattern": "\\bCPU PROCHOT Limit\\b",
+      "replacement": "CPU-PROCHOT-Limit"
+    },
+    {
+      "pattern": "\\bCPU Thermal Limit\\b",
+      "replacement": "CPU-Temperaturlimit"
+    },
+    {
+      "pattern": "\\bCPU Residency State Limit\\b",
+      "replacement": "CPU-Residency-Limit"
+    },
+    {
+      "pattern": "\\bCPU Average Thermal Limit\\b",
+      "replacement": "CPU-Temperaturmittel-Limit"
+    },
+    {
+      "pattern": "\\bCPU VR Thermal Limit\\b",
+      "replacement": "CPU-VR-Temperaturlimit"
+    },
+    {
+      "pattern": "\\bCPU VR Current Limit\\b",
+      "replacement": "CPU-VR-Stromlimit"
+    },
+    {
+      "pattern": "\\bCPU Electrical Limit\\b",
+      "replacement": "CPU-Elektriklimit"
+    },
+    {
+      "pattern": "\\bCPU PL1 Limit\\b",
+      "replacement": "CPU-PL1-Limit"
+    },
+    {
+      "pattern": "\\bCPU PL2 Limit\\b",
+      "replacement": "CPU-PL2-Limit"
+    },
+    {
+      "pattern": "\\bCPU Max Turbo Limit\\b",
+      "replacement": "CPU-Mehrkern-Turbolimit"
+    },
+    {
+      "pattern": "\\bCPU Turbo Attenuation Limit\\b",
+      "replacement": "CPU-Turbo-Dämpfungslimit"
+    },
+    {
       "pattern": "ready to capture\\.\\.\\.",
       "replacement": "bereit zur Aufnahme..."
     },

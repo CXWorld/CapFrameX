@@ -71,6 +71,10 @@ internal sealed class IntelCpu : GenericCpu
     private readonly bool _hasOcMailboxClocks;
     private bool _effectiveClockPollingActive;
 
+    // One sensor per status bit of MSR_CORE_PERF_LIMIT_REASONS, in the order of
+    // IntelPerfLimitReasons.Reasons; empty where the register cannot be read.
+    private readonly Sensor[] _perfLimitReasonSensors = Array.Empty<Sensor>();
+
     public IntelCpu(int processorIndex, CpuId[][] cpuId, ISettings settings, ISensorConfig sensorConfig = null)
         : base(processorIndex, cpuId, settings, sensorConfig)
     {
@@ -763,6 +767,24 @@ internal sealed class IntelCpu : GenericCpu
             ActivateSensor(_coreVIDs[i]);
         }
 
+        // Performance limit reasons, 1 while the reason holds the cores back, else 0
+        // (like the NVIDIA GPU limits). A PawnIO IntelMSR module before 0.2.12 refuses
+        // the read, and so does a processor without the register: no sensors then.
+        // TryReadMsr, because ReadMsr reports a refused read as a value of 0.
+        if (IntelPerfLimitReasons.IsSupported(_family, _model) &&
+            _msrModule.TryReadMsr(IntelPerfLimitReasons.MsrCorePerfLimitReasons, out ulong _, _cpuId[0][0].Affinity))
+        {
+            int perfLimitSensorIndex = IntelPerfLimitReasons.FirstSensorIndex(_memoryGear?.Index);
+            _perfLimitReasonSensors = new Sensor[IntelPerfLimitReasons.Reasons.Count];
+            for (int i = 0; i < _perfLimitReasonSensors.Length; i++)
+            {
+                _perfLimitReasonSensors[i] = new Sensor(IntelPerfLimitReasons.Reasons[i].SensorName,
+                    perfLimitSensorIndex + i, SensorType.Factor, this, settings)
+                { PresentationSortKey = $"5_0_{i}" };
+                ActivateSensor(_perfLimitReasonSensors[i]);
+            }
+        }
+
         Update();
     }
 
@@ -1047,6 +1069,8 @@ internal sealed class IntelCpu : GenericCpu
                 _packageTemperature.Value = null;
             }
         }
+
+        UpdatePerfLimitReasons();
 
         bool shouldPollUncoreClock = SensorPolling.ShouldEvaluate(_sensorConfig, _uncoreClock);
         bool shouldPollImcSensors = ShouldEvaluateImcSensors();
@@ -1336,6 +1360,23 @@ internal sealed class IntelCpu : GenericCpu
             {
                 DeactivateSensor(_coreVIDs[i]);
             }
+        }
+    }
+
+    private void UpdatePerfLimitReasons()
+    {
+        if (!SensorPolling.ShouldEvaluateAny(_sensorConfig, _perfLimitReasonSensors))
+            return;
+
+        // Package scoped: read on the first thread of this processor, like the package
+        // temperature. A failed read leaves the sensors empty instead of reading 0.
+        bool read = _msrModule.TryReadMsr(IntelPerfLimitReasons.MsrCorePerfLimitReasons,
+            out ulong registerValue, _cpuId[0][0].Affinity);
+        for (int i = 0; i < _perfLimitReasonSensors.Length; i++)
+        {
+            _perfLimitReasonSensors[i].Value = read
+                ? IntelPerfLimitReasons.Reasons[i].IsActive(registerValue) ? 1 : 0
+                : null;
         }
     }
 

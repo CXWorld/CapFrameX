@@ -1746,6 +1746,50 @@
   },
   "phrases": [
     {
+      "pattern": "\\bCPU PROCHOT Limit\\b",
+      "replacement": "ЦП лимит PROCHOT"
+    },
+    {
+      "pattern": "\\bCPU Thermal Limit\\b",
+      "replacement": "ЦП лимит температуры"
+    },
+    {
+      "pattern": "\\bCPU Residency State Limit\\b",
+      "replacement": "ЦП лимит резидентности"
+    },
+    {
+      "pattern": "\\bCPU Average Thermal Limit\\b",
+      "replacement": "ЦП лимит средней температуры"
+    },
+    {
+      "pattern": "\\bCPU VR Thermal Limit\\b",
+      "replacement": "ЦП лимит температуры VR"
+    },
+    {
+      "pattern": "\\bCPU VR Current Limit\\b",
+      "replacement": "ЦП лимит тока VR"
+    },
+    {
+      "pattern": "\\bCPU Electrical Limit\\b",
+      "replacement": "ЦП электрический лимит"
+    },
+    {
+      "pattern": "\\bCPU PL1 Limit\\b",
+      "replacement": "ЦП лимит PL1"
+    },
+    {
+      "pattern": "\\bCPU PL2 Limit\\b",
+      "replacement": "ЦП лимит PL2"
+    },
+    {
+      "pattern": "\\bCPU Max Turbo Limit\\b",
+      "replacement": "ЦП лимит многоядерного турбо"
+    },
+    {
+      "pattern": "\\bCPU Turbo Attenuation Limit\\b",
+      "replacement": "ЦП лимит ослабления турбо"
+    },
+    {
       "pattern": "^Aggregate$",
       "replacement": "агрегация"
     },

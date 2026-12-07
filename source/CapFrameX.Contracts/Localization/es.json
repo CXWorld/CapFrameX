@@ -1941,6 +1941,50 @@
   // Spanish puts the device after the noun: "GPU Core" -> "Núcleo GPU".
   "phrases": [
     {
+      "pattern": "\\bCPU PROCHOT Limit\\b",
+      "replacement": "límite PROCHOT CPU"
+    },
+    {
+      "pattern": "\\bCPU Thermal Limit\\b",
+      "replacement": "límite térmico CPU"
+    },
+    {
+      "pattern": "\\bCPU Residency State Limit\\b",
+      "replacement": "límite de residencia CPU"
+    },
+    {
+      "pattern": "\\bCPU Average Thermal Limit\\b",
+      "replacement": "límite térmico medio CPU"
+    },
+    {
+      "pattern": "\\bCPU VR Thermal Limit\\b",
+      "replacement": "límite térmico VR CPU"
+    },
+    {
+      "pattern": "\\bCPU VR Current Limit\\b",
+      "replacement": "límite de corriente VR CPU"
+    },
+    {
+      "pattern": "\\bCPU Electrical Limit\\b",
+      "replacement": "límite eléctrico CPU"
+    },
+    {
+      "pattern": "\\bCPU PL1 Limit\\b",
+      "replacement": "límite PL1 CPU"
+    },
+    {
+      "pattern": "\\bCPU PL2 Limit\\b",
+      "replacement": "límite PL2 CPU"
+    },
+    {
+      "pattern": "\\bCPU Max Turbo Limit\\b",
+      "replacement": "límite turbo multinúcleo CPU"
+    },
+    {
+      "pattern": "\\bCPU Turbo Attenuation Limit\\b",
+      "replacement": "límite de atenuación turbo CPU"
+    },
+    {
       "pattern": "\\bDistance to TjMax\\b",
       "replacement": "distancia a TjMax"
     },

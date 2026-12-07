@@ -1941,6 +1941,50 @@
   // Korean replacements preserve units and technical abbreviations.
   "phrases": [
     {
+      "pattern": "\\bCPU PROCHOT Limit\\b",
+      "replacement": "CPU PROCHOT 제한"
+    },
+    {
+      "pattern": "\\bCPU Thermal Limit\\b",
+      "replacement": "CPU 온도 제한"
+    },
+    {
+      "pattern": "\\bCPU Residency State Limit\\b",
+      "replacement": "CPU 레지던시 제한"
+    },
+    {
+      "pattern": "\\bCPU Average Thermal Limit\\b",
+      "replacement": "CPU 평균 온도 제한"
+    },
+    {
+      "pattern": "\\bCPU VR Thermal Limit\\b",
+      "replacement": "CPU VR 온도 제한"
+    },
+    {
+      "pattern": "\\bCPU VR Current Limit\\b",
+      "replacement": "CPU VR 전류 제한"
+    },
+    {
+      "pattern": "\\bCPU Electrical Limit\\b",
+      "replacement": "CPU 전기적 제한"
+    },
+    {
+      "pattern": "\\bCPU PL1 Limit\\b",
+      "replacement": "CPU PL1 제한"
+    },
+    {
+      "pattern": "\\bCPU PL2 Limit\\b",
+      "replacement": "CPU PL2 제한"
+    },
+    {
+      "pattern": "\\bCPU Max Turbo Limit\\b",
+      "replacement": "CPU 멀티코어 터보 제한"
+    },
+    {
+      "pattern": "\\bCPU Turbo Attenuation Limit\\b",
+      "replacement": "CPU 터보 감쇠 제한"
+    },
+    {
       "pattern": "^Aggregate$",
       "replacement": "집계"
     },
