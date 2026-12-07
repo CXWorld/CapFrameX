@@ -9,6 +9,12 @@ import { defineConfig, devices } from '@playwright/test';
  * administrator rights and owns the database.
  *
  * Port 4200 is not a preference: it is the origin the service's guard accepts.
+ *
+ * `looks.spec.ts` is the exception to "not a mock": it is about the shell and the stylesheets, and
+ * answers the API from `stub-service.ts` so it runs where no service does.
+ *
+ * Set `CX_E2E_CHANNEL` (for example to `msedge` or `chrome`) to drive a browser that is installed
+ * instead of the build Playwright downloads.
  */
 export default defineConfig({
   testDir: './e2e',
@@ -25,6 +31,7 @@ export default defineConfig({
       use: {
         ...devices['Desktop Chrome'],
         viewport: { width: 1440, height: 900 },
+        channel: process.env['CX_E2E_CHANNEL'] || undefined,
       },
     },
   ],

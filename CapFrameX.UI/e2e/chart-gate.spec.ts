@@ -50,9 +50,10 @@ test.describe('chart gate', () => {
 
     await page.goto('/');
 
-    // Found by the text on it rather than through the search box: what is measured here is the
-    // chart, and a gate that depends on another feature reports that feature's bugs as its own.
-    const card = page.getByRole('option').filter({ hasText: largest.name });
+    // Found by its identity on the card rather than through the search box: what is measured here
+    // is the chart, and a gate that depends on another feature reports that feature's bugs as its
+    // own. Not by its text either - a card shows the game, and one game has many captures.
+    const card = page.locator(`cx-record-card[data-record-id="${largest.id}"]`);
     await expect(card).toHaveCount(1, { timeout: 15_000 });
     await card.scrollIntoViewIfNeeded();
 
