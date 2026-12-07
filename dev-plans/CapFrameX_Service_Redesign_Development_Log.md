@@ -1172,6 +1172,30 @@ and `.Xml` 9.0.0, known). `NU1510` grows from 10 to 26 in the Windows solution: 
 framework changed. The installer is not part of the solution and was not built. Follow-ups: remove
 the unused OpenApi/Swashbuckle references and those `NU1510` names; EF Core 11 as its own step.
 
+## 2026-12-07 - Unused and framework-provided package references removed
+
+**Scope.** The two clean-ups the .NET 11 step left: 16 package references in 8 projects.
+
+**Files.**
+- `Service.Api`: `Microsoft.AspNetCore.OpenApi`, `Microsoft.OpenApi` (the advisory pin) and
+  `Swashbuckle.AspNetCore`. No code used them; `AddEndpointsApiExplorer` comes from ASP.NET Core
+  itself. The UI plan's B4 relied on `Microsoft.AspNetCore.OpenApi` being referenced; it now says that
+  B4 adds it. Added at 11.0.0, it brings `Microsoft.OpenApi` 3.x, well above the advisory.
+- The references .NET 11 provides itself (`NU1510`): `Microsoft.Extensions.Logging.Abstractions` in
+  `Service.Data`, `Windows.Capture`, `Windows.Input` and their tests, `Microsoft.Extensions.Hosting.Abstractions`
+  in `Service.Data`, `System.Text.Json` in `Windows.Input`, `System.IO.FileSystem.AccessControl` in
+  `Windows.Platform`, and in `Windows.Telemetry` `Microsoft.Win32.Registry`,
+  `System.IO.FileSystem.AccessControl`, `System.Runtime.CompilerServices.Unsafe`,
+  `System.Security.Principal.Windows`, `System.Threading.AccessControl`. None of the five is
+  referenced by `LibreHardwareMonitorLib` of 1.9.3, so the telemetry project moves towards its
+  package list.
+
+**Verification.** Windows solution: 605 passed, 6 skipped; Linux solution: 495 passed. `NU1510` is
+gone from both (warning lines of the Windows run 185 -> 159); the other warnings are unchanged.
+
+**Known gaps.** The telemetry project's remaining package versions (CsWin32, System.Reactive, ...)
+still differ from `LibreHardwareMonitorLib`; that belongs to its next sync. EF Core 11 is still open.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:
