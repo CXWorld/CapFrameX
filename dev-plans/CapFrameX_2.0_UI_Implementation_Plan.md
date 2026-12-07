@@ -1,6 +1,6 @@
 # CapFrameX 2.0 UI - Implementation Plan
 
-Last updated: 2026-09-20
+Last updated: 2026-12-07
 
 > **Scope:** the concrete, startable work plan for the CapFrameX 2.0 frontend and the backend slices
 > it needs. It refines `CEF_Angular_CapFrameX_Next_DevPlan.md` (architecture, still authoritative
@@ -13,6 +13,20 @@ Last updated: 2026-09-20
 > Every view in 2.0 follows the layout, density, typography and component vocabulary of that
 > mockup. Where a legacy feature has no counterpart in the mockup, section 4 defines how it is
 > fitted into the mockup's pattern instead of inventing a second pattern.
+>
+> **Successor (2026-12-07, reviewed and well received; not signed off point by point):**
+> `dev-plans/mockups/capframex_2.0_ui_mockups.html` - Analysis, Capture, Overlay, Comparison,
+> Sensors, Settings and the compact Capture mode, each in a dark and a light theme and for
+> Windows 11, GNOME and KDE Plasma. It keeps the rail -> context list -> workspace pattern and is
+> generated from `dev-plans/mockups/src/` by `dev-plans/mockups/generate.mjs`. Where it departs from
+> sections 2.2-2.4 is listed in the development log entry of 2026-12-07; sections 2.2-2.4 are
+> rewritten from it when the first view is built to it.
+>
+> **Look (decided 2026-12-07, D11): the frontend adapts to the desktop** instead of looking
+> identical everywhere, which is what the platform requirement below still says. One code base, one
+> layout and one set of views remain; what follows the desktop is the shell's header, the surfaces,
+> the shapes of controls, the accent colour and the font (section 6.3). The mockup page shows the
+> adapted look per platform and, for comparison, the uniform one.
 >
 > The overlay (in-game OSD) has its own plan: `CapFrameX_2.0_Overlay_DevPlan.md`.
 >
@@ -600,7 +614,36 @@ CefSharp, the architecture plan's first preference, is Windows-only and therefor
 - Hotkey display names come from the service (key names and available modifiers differ).
 - Title bar: custom-drawn in the page on both platforms (drag region + window buttons from the
   bridge), so the shell looks the same under Windows, GNOME and KDE. Keep the native frame as a
-  setting for Linux tiling window managers.
+  setting for Linux tiling window managers. **Superseded by D11 for the default:** see the next
+  point; the uniform look with this title bar stays available as a setting.
+- **Skins (D11, 2026-12-07; implemented the same day).** The host describes the desktop before
+  any page script, beside the base URL and the token: `window.__CX__.desktop = { desktop, titleBar,
+  accentColor, windowButtons, windowButtonsSide }` - on Linux from `XDG_CURRENT_DESKTOP` and the
+  settings portal (`org.freedesktop.appearance`: `accent-color`); light or dark reaches the page as
+  `prefers-color-scheme`, the font as `system-ui`. `core/host/desktop.ts` reads the report and
+  distrusts it (an unknown desktop, a malformed colour and an unknown button are ignored);
+  `core/host/skin.ts` turns it into one attribute on the root element
+  (`data-cx-skin="windows | gnome | kde | cx"`) and, for GNOME and Plasma, the accent as
+  `--cx-accent`. A skin is a block of tokens in `src/styles/skins/` - colours and the control
+  tokens (`--cx-card-*`, `--cx-button-*`, `--cx-field-*`, `--cx-select-*`, ...) the kit draws
+  from. Where a token cannot say it - how the selected tab is marked, what a switch that is off
+  looks like, a joined button row - the variant lives with the component under
+  `:host-context([data-cx-skin=...])`: tabs, switch and segmented control, nothing else. Three
+  things differ in structure, all of them in `core/shell/`, none in a view: the header
+  (`shell-header.ts` - Windows and the uniform look: a title bar across the window; GNOME: a
+  header over the workspace pane, the logo on the rail, the list's heading as its pane's header;
+  KDE Plasma: a toolbar under the frame KWin draws), the place of the global state (status bar; on
+  GNOME a pill in the header, failures as a toast), and the window buttons, drawn only where the
+  page draws the frame (`titleBar: 'custom'`). A view says through its route data whether it
+  brings a context list, which is all the shell needs to place a pane's header. Without a host -
+  a browser tab during development - Windows is recognised from the user agent and a Linux desktop
+  is not guessed; `?cx-desktop=gnome&cx-titlebar=custom` names one, which is also how
+  `e2e/looks.spec.ts` would ask if it did not report it the host's way. Open: a desktop without a skin - Xfce,
+  Cinnamon, sway, Hyprland, COSMIC - is proposed to get the uniform look with the system's frame;
+  and whether the KDE skin reads the user's colour scheme or ships Breeze's two. The KDE reference
+  system (6.5) runs stock Breeze Dark and so does not settle it; a Plasma user who changed the
+  colours does. `features/*`, `ui/`
+  components' markup and `visualization/` stay free of platform checks, as before.
 
 ### 6.4 Services per platform
 Superseded on 2026-09-20 by the decision to implement **two services separately** over a shared
@@ -615,18 +658,30 @@ platforms before any capture work starts.
 
 ### 6.5 Build, test and packaging on both platforms
 - CI matrix `windows-latest` + `ubuntu-latest` from M0: `ng build`, unit tests, service tests,
-  Playwright suite (the screenshot baseline is shared - same engine, same bundled font).
+  Playwright suite (the screenshot baseline is shared - same engine, same bundled font). With D11
+  the shared baseline is the uniform look's; each skin gets its own, driven by a faked
+  `cxHost.desktop`, and the GNOME and KDE skins need their fonts on the runner (Inter is bundled,
+  Noto Sans is a package on Ubuntu).
 - Line endings and case: `.gitattributes` with `eol=lf` for `CapFrameX.UI/`; imports must match
   file-name case exactly (a wrong case builds on Windows and fails on Linux).
 - One solution per service (`CapFrameX.Service.Windows.sln`, `CapFrameX.Service.Linux.sln`), each
   including `CapFrameX.Service.Shared`; the Ubuntu runner never sees a Windows-only project.
-- Packaging: Windows - the WiX installer gains host + service + CEF runtime. Linux - **AppImage**
-  and **.deb** first (self-contained .NET service, CEF runtime, host); the daemon and the Vulkan
-  layer keep their existing install script because an implicit layer needs a manifest in a system
-  or user Vulkan layer directory. Flatpak is deferred: sandboxing conflicts with the layer manifest,
-  the daemon socket and sensor access.
-- Manual matrix per milestone: Windows 11; Ubuntu LTS (GNOME/Wayland), Fedora (GNOME/Wayland), one
-  KDE/X11 system; AMD/Mesa and NVIDIA proprietary.
+- Packaging: Windows - the WiX installer gains host + service + CEF runtime. Linux - **AppImage**,
+  an **Arch package** and **.deb** first (self-contained .NET service, CEF runtime, host); the
+  daemon and the Vulkan layer keep their existing install script because an implicit layer needs a
+  manifest in a system or user Vulkan layer directory. Flatpak is deferred: sandboxing conflicts
+  with the layer manifest, the daemon socket and sensor access. The Arch package (a PKGBUILD that
+  pacman installs on CachyOS and Arch) joined the first group on 2026-12-07 with the reference
+  system below.
+- Manual matrix per milestone: Windows 11; Ubuntu LTS (GNOME/Wayland), Fedora (GNOME/Wayland),
+  **CachyOS (KDE Plasma/Wayland) as the KDE reference system**; AMD/Mesa and NVIDIA proprietary.
+  CachyOS replaced the unnamed "one KDE/X11 system" on 2026-12-07: among Steam's Linux users it
+  trades the first place with SteamOS (16.4 % in the October 2026 survey) and it runs Plasma under
+  Wayland by default. Its Plasma is stock Breeze Dark (`cachyos-kde-settings`:
+  `ColorScheme=BreezeDark`, Breeze widget style and window decoration) with a panel layout and a
+  wallpaper of its own, so the dark side of the KDE skin is what its users see first. X11 is
+  covered on the same machine where a session still exists: Plasma's own if the installed Plasma
+  offers one, else another X11 desktop.
 
 ## 7. Milestones and work packages
 
@@ -697,6 +752,7 @@ The CEF host spike (H1) runs beside all of them.
 | D8 | Avalonia GUI in `capframex-linux` | **Decided 2026-09-20:** removed completely, after salvaging protocol, hardware and record-import knowledge (Linux plan section 2). The daemon is absorbed by the Linux service; the old capture layer is replaced by the Linux build of the `CapFrameX.OSD` Vulkan layer. | decided |
 | D9 | Home of the platform-neutral service core | **Decided 2026-09-20:** fourth top-level folder `CapFrameX.Service.Shared` next to `CapFrameX.UI`, `CapFrameX.Service.Windows`, `CapFrameX.Service.Linux` (architecture plan section 2) | decided |
 | D10 | Portable 2D rasteriser for the Linux OSD | Blend2D first, decided by spike X1 of the OSD plan | decided by measurement |
+| D11 | One look everywhere, or adapted to the desktop | **Decided 2026-12-07: adapted.** Windows 11 keeps the CapFrameX palette with Fluent control shapes and Segoe UI Variable; GNOME gets header bars, Adwaita surfaces and controls and no status bar; KDE Plasma gets KWin's title bar, a toolbar and Breeze surfaces and controls. Accent and font follow the desktop. Layout, views and charts are the same everywhere (6.3). "Adapt to the desktop" is a setting; off is the uniform look. Costs taken knowingly: three skins to keep, screenshot baselines per skin instead of one (6.5), text widths that differ per font. | decided |
 
 ## 10. Risks specific to this plan
 

@@ -105,7 +105,7 @@ serials, home paths, hostnames - verified by a test).
 | CPU | AMD Zen 3 / Zen 4 / Zen 5 (incl. X3D, dual-CCD), Intel 12th-14th gen hybrid, Arrow Lake; one laptop each vendor |
 | GPU | AMD RDNA2 / RDNA3 / RDNA4 (amdgpu), APU (Steam Deck or Phoenix/Strix - `gpu_metrics` v2/v3); Intel Arc Alchemist (i915) and Battlemage (xe); NVIDIA Turing-Blackwell on the proprietary driver **and** on the open kernel modules; one iGPU + dGPU system |
 | Kernel | oldest supported LTS of the distro matrix, current stable |
-| Distro / session | Ubuntu LTS (GNOME/Wayland), Fedora (GNOME/Wayland, Secure Boot + lockdown on), Arch (KDE/Wayland), one X11 session, SteamOS or Bazzite (gamescope) |
+| Distro / session | Ubuntu LTS (GNOME/Wayland), Fedora (GNOME/Wayland, Secure Boot + lockdown on), CachyOS (Arch-based, KDE Plasma/Wayland, `linux-cachyos` kernel; the KDE reference system of UI plan 6.5, in place of plain Arch), one X11 session, SteamOS or Bazzite (gamescope) |
 | Board sensors | one board each with `nct6775`-family, `it87`-family (incl. a chip needing the out-of-tree driver), `asus-ec-sensors` |
 
 ## 5. Expected design outcome (to be confirmed by the results)

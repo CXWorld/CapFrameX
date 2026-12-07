@@ -1067,6 +1067,320 @@ its timestamp before uPlot had drawn (fixed by marking from uPlot's `draw` hook)
 **Follow-up.** Re-run the gate against the Comparison view in M4. A sort control on the record list
 would make the 126,896-frame capture reachable, for the gate and for the user.
 
+## 2026-12-07 - Mockups for the main views, and the bundled font
+
+**Scope.** Work on 2.0 resumes after eleven weeks on 1.9.2 and 1.9.3. First the look: the central
+mockup shows one view in one theme, and the plan asks for a static mockup of every view before it is
+built (UI plan, section 10). This step adds them, as a proposal for a more modern interface that
+looks the same under Windows and Linux. Second, the font the plan decided on is now bundled (the
+open part of F1).
+
+**Files.** `dev-plans/mockups/src/` (`mockup.css`, `mockup.js`, `page.html`, `views/*.html`),
+`dev-plans/mockups/generate.mjs`, the generated `dev-plans/mockups/capframex_2.0_ui_mockups.html`;
+`CapFrameX.UI/package.json`, `package-lock.json`, `angular.json`, `src/styles/tokens.css`.
+
+**The mockup page.** One self-contained file with a switcher for seven views (Analysis, Capture
+while a run is recorded, the Overlay designer, Comparison, Sensors, Settings - Appearance, and the
+compact Capture mode of plan section 4a), two themes and three window frames. `generate.mjs` inlines
+the style sheet, the script, the Tabler icons the sources name and Inter's latin file, all taken
+from `CapFrameX.UI/node_modules`, so the page opens from disk. The state is in the URL
+(`#view=capture&theme=light&os=gnome`), and `&bare=1` shows the window alone at 1280 x 800, which
+is the form a screenshot baseline (F4) needs. Charts are drawn from seeded series, so every render
+is the same picture.
+
+**The platform switch has to show what it changes.** The application is meant to look the same on
+every platform, so a switch changes only the window buttons, the corners and the texts the service
+supplies per platform (`data-only` in the sources) - at the 30 to 50 % a preview pane scales the
+window to, that reads as "nothing changes", which is what the first review reported. The page now
+draws the desktop's own bar outside the window (Windows 11 taskbar, GNOME top bar, KDE Plasma
+panel), outlines what differs for three seconds after a switch and permanently with
+`Differences: Outline` (`&diff=on`), names the number of platform-specific texts of the view below
+the window, and offers the window at 100 % with scrolling (`&zoom=100`).
+
+**Pictures to publish.** `&shot=1` shows the window on the platform's desktop without the page's
+controls, labelled "UI concept · sample data" (`&label=0` leaves the label out): the games and the
+hardware in the mockups are real, the numbers are not, and a picture that travels should say so.
+`&bare=1&deco=1` is the window alone including the title bar KWin draws.
+
+**What it keeps.** Rail, context list, workspace; `cx-page-header`, chips, tabs, stat tiles and
+cards in that order; the status bar; capability reasons instead of hidden features (PMD without a
+device, HWiNFO on Linux, the tray icon on GNOME).
+
+**Where it departs from plan sections 2.2 to 2.4** - none of this is decided:
+
+- **Colours of CapFrameX instead of the host's.** The central mockup was written against a host
+  design system and inherited its warm greys. The proposal uses cool neutral surfaces, the brand blue
+  `#0271F9` as accent and the lime of the logo for "good". Dark is the first theme, light the second.
+- **Rail with labels, 64 px** instead of 52 px with icons only: nine destinations are too many to
+  learn from icons, and labels are what GNOME and KDE applications show too.
+- **Hairlines of 1 px** in a translucent colour, the fallback of section 2.2, from the start: a
+  0.5 px line is a matter of luck at 125 and 150 % under Linux.
+- **Weights 400, 500 and 600** (the plan has two): headings and the large values carry 600.
+- **A title bar with content**, 40 px: logo, view name, a search field for captures, games and
+  actions (`Ctrl K`, new: the plan has no such thing) and the app mode switch, which plan 4a puts
+  into the rail footer. The window buttons are drawn as the platform draws them: Windows 11, GNOME
+  (libadwaita) and KDE Plasma (Breeze).
+- **Nothing the compositor has to supply.** No Mica, no Acrylic, no backdrop blur: solid surfaces
+  and one shadow, so the picture is the same on every desktop.
+- **The context list is 272 px** by default (plan: 220, resizable from 188 to 360), with a sparkline
+  and the average on every record card rather than on the selected one.
+- **Analysis** adds the range brush under the chart and the percentile bars of 1.x beside the frame
+  pacing and latency cards. "Sensors" is no tab of the analysis here; whether a record's sensor data
+  belongs there or in the Sensor view is open.
+
+**Decision the same day (D11): the look adapts to the desktop.** Asked whether the application
+should look the same on every platform, as the proposal had it, the owner chose the stronger
+adaptation. The page now has two looks, `Adapted to the desktop` (default) and `Uniform`
+(`&look=uniform`), and three skins for the first:
+
+- **Windows 11** keeps the palette above and takes Fluent's shapes: 4 px controls, 8 px cards, the
+  short accent pill under the selected tab, the outlined switch, text fields with the stronger
+  bottom edge, Segoe UI Variable.
+- **GNOME** follows libadwaita: no title bar but a header bar per pane (logo over the rail, the
+  list's title over the list, search and window buttons over the workspace), no status bar - a
+  state pill in the header bar stands in for it and would open the rest -, Adwaita's surfaces and
+  9/12/15 px radii, borderless filled controls, a neutral selection instead of an accent-coloured
+  one, tabs as pills, headings in sentence case, GNOME's accent, Adwaita Sans (which is Inter).
+- **KDE Plasma** follows Breeze: the title bar is KWin's and lies outside the application's area
+  (the mockup window is 30 px taller for it, a `bare` screenshot leaves it out), a toolbar holds
+  capture, app mode, search and the menu, surfaces are Window/View/Header colours, cards are framed
+  views with 5 px corners, the selection is accent-tinted with an accent outline, the selected tab
+  carries the accent line on top, Noto Sans.
+
+A skin is tokens, control shapes and the shell's header. No view's markup knows it: the seven view
+templates are the same for all four looks, which is the constraint the implementation keeps (UI
+plan 6.3, D11). Noto Sans comes from `@fontsource-variable/noto-sans`, a development dependency
+that only the mockup generator reads; the application will ask for `system-ui`.
+
+Not decided by this: what a desktop without a skin gets (proposed: the uniform look in the
+system's frame), whether KDE's skin reads the user's colour scheme or ships Breeze's two, which
+side GNOME's window buttons are on when `button-layout` says left, and whether Windows 10 gets the
+Windows 11 skin.
+
+**The font is bundled.** `@fontsource-variable/inter` 5.3.1 (OFL-1.1) is in the build's styles;
+the builder copies its seven woff2 files (218 kB in all, each loaded only for its script through
+`unicode-range`, 48 kB for latin). The package names the family "Inter Variable", so `--cx-font`
+names that first. Korean and Chinese are not in Inter and fall through to the system face - a
+second bundled face for them is a decision of the localisation pass (M5).
+
+**Verification.**
+- `node dev-plans/mockups/generate.mjs`: 7 views, 76 icons, 264 kB.
+- Every view rendered headless (Playwright driving the installed Edge) at its window size: all
+  seven in each of the three adapted looks in the dark theme, all seven for GNOME and KDE in the
+  light theme, a selection in the uniform look. No script error, and no element larger than its box
+  apart from the record list, which scrolls.
+- `CapFrameX.UI`: `npm run build` (initial 80 kB transfer, budget 300), `npm run lint` clean,
+  `ng test` 20 passed.
+- `dotnet test CapFrameX.Service.Windows.sln` with the .NET 11 SDK: Api 110, Analysis 114, Records
+  70, Application 69, Capture 66 (6 skipped: they need PresentMon output), Shared 64, Input 47, Data
+  33, Telemetry 19, Platform 13 - none failed.
+
+**Found on the way.**
+- `release/2.0.0` is **536 commits behind `release/1.9.3`** (merge base 2026-09-23). The legacy tree
+  under `source/`, the PawnIO modules, PresentMon and the OSD prebuilts are those of 1.9.1; 1.9.3
+  targets .NET 11 while the services target `net10.0`. A merge is due before M2 touches capture,
+  telemetry or the overlay.
+- Playwright wants browser build 1243, this machine has 1200, so `npx playwright test` (the chart
+  gate) does not start until `npx playwright install` ran. The gate was not re-run.
+- npm 11 no longer runs install scripts unasked (`esbuild`, `lmdb`, `@parcel/watcher`,
+  `msgpackr-extract`). Build, lint and tests work without them.
+
+**Known gaps.** No mockup yet for Aggregation, Report, Cloud and the compact Overlay mode. The
+application still wears the tokens of the central mockup: nothing of the proposal is implemented.
+The skins are drawn from the toolkits' documented colours and metrics, not compared with a running
+GNOME or Plasma session - that comparison belongs to the first build on a Linux machine.
+F2 (kit showcase), F4 (screenshot diff), B4 and H1 are open as before.
+
+## 2026-12-07 - CachyOS is the KDE reference system
+
+**Scope.** Planning only. The owner asked what the plans say about CachyOS; they said nothing by
+name, and he decided to make it the reference system for KDE Plasma.
+
+**Files.** `CapFrameX_2.0_UI_Implementation_Plan.md` (6.3, 6.5),
+`CapFrameX_2.0_Linux_Service_DevPlan.md` (8, phase L0),
+`CapFrameX_2.0_Linux_Telemetry_Validation_Plan.md` (distro row).
+
+**Decision.** The manual matrix of the UI plan names CachyOS with KDE Plasma under Wayland where it
+had "one KDE/X11 system"; the telemetry matrix names it where it had plain Arch with KDE under
+Wayland; the Linux service's L0 has to start on it; an Arch package (PKGBUILD, with a `lib32-`
+companion for the 32-bit layer) joins AppImage and `.deb` in the first group of packages.
+
+**Why this one.** Among Steam's Linux users it trades the first place with SteamOS: 16.39 % against
+13.89 % in the October 2026 survey, behind SteamOS in July, August and, by one report, November
+([GamingOnLinux](https://www.gamingonlinux.com/2026/11/steam-survey-october-2026-shows-an-uptick-for-the-linux-user-share/),
+[Phoronix](https://phoronix.com/news/Steam-Survey-August-2026)). It runs Plasma under Wayland by
+default, which the UI plan's matrix did not cover at all. And it is the awkward case in two ways
+that are worth meeting early: MangoHud, Gamescope and GOverlay from its gaming packages, and
+Proton-CachyOS as the default Proton
+([CachyOS wiki](https://wiki.cachyos.org/de/configuration/gaming/)).
+
+**What was already covered.** MangoHud and Steam overlay coexistence and the gamescope session are
+in the OSD plan (X5), SteamOS and its read-only root in the Linux service plan (8). The CachyOS
+Handheld Edition, which starts into a gamescope session, is filed with the latter.
+
+**Verification.** Nothing was run on a CachyOS system. Its Plasma defaults were read the same day
+from `cachyos-kde-settings` (branch `develop`, `etc/skel/.config`): `ColorScheme=BreezeDark`, icons
+`breeze-dark`, `widgetStyle=Breeze`, the Breeze window decoration with its default buttons,
+animations at a quarter of their duration; a bottom panel with launcher, pager, icon tasks (system
+settings, file manager, browser), tray, clock and show desktop; the wallpaper `north.png`.
+
+**So the application looks on CachyOS as the dark side of the KDE skin does.** The mockup page has
+`Linux · CachyOS` as a platform (`&os=cachyos`): the KDE Plasma look, and around the window the
+panel as CachyOS lays it out. The backdrop is not its wallpaper, which was not seen.
+
+**Corrected.** This entry and the UI plan first said that CachyOS does not run stock Breeze. That
+was an inference from a forum thread and a caption in its wiki; the settings package says
+otherwise, and both texts were changed.
+
+**Follow-up.** The open question of D11 - whether the KDE skin reads the user's colour scheme - is
+not settled by this system, since it runs the stock one. A CachyOS installation is needed for H1
+(the CEF host spike) and for L0.
+
+## 2026-12-07 - The looks in the application
+
+**Scope.** The application wears what the mockups show: the new uniform look, and a look of its
+own on Windows 11, GNOME and KDE Plasma (decision D11). The shell, the kit and the two built views
+(Analysis, Settings) were moved over; the seven placeholder views got the shared workspace. The
+service gained the setting that turns adapting off.
+
+**Files.**
+- Tokens and skins: `src/styles/tokens.css` (rewritten), `src/styles/skins/{windows,gnome,kde}.css`,
+  `src/styles/controls.css` (buttons, fields, key caps), `src/styles/base.css`, `angular.json`.
+- Desktop and skin: `src/app/core/host/{desktop,skin,host-window}.ts`, `core/config/runtime-config.ts`.
+- Shell: `app.ts`, `app.config.ts`, `app.routes.ts`, `core/shell/{shell-header,window-buttons,
+  window-title,search-request,context-list,rail,rail-items,status-bar}.ts`.
+- Settings in the core: `core/settings/app-settings.ts`; `features/settings/settings-{store,view}.ts`.
+- Kit: `ui/{card,chip,page-header,stat-tile,tabs,record-card,search-field,sparkline}` moved onto
+  the control tokens; new `ui/{workspace,logo,ring,switch,segmented}`.
+- Views: `features/analysis/{analysis-view,record-library}.ts`, the seven placeholders,
+  `visualization/{chart,chart-colors}.ts`.
+- Service: `AppearanceSettingsDto`, `AppearanceSettingsPatch`, `PersistedSettings`,
+  `SettingsValidation`, `SettingsStore` (`AdaptToDesktop`, on by default).
+- Tests: `core/host/{desktop,skin}.spec.ts`, `ui/ring/ring.spec.ts`, `e2e/looks.spec.ts`,
+  `e2e/stub-service.ts`, `playwright.config.ts`; `SettingsValidatorTests`, `SettingsEndpointTests`.
+
+**How a skin is built.** A skin is a block of tokens. The kit no longer has colours or shapes of
+its own: cards read `--cx-card-*`, buttons `--cx-button-*`, fields `--cx-field-*`, a selected list
+entry `--cx-select-*`, the rail `--cx-rail-*`. Three components carry what a token cannot say
+under `:host-context([data-cx-skin=...])` - the mark of the selected tab, the switch, the segmented
+control. Structure differs only in `core/shell/`: one `ShellHeader` that is a title bar (uniform,
+Windows), a toolbar (Plasma) or the header of the workspace pane (GNOME); the status bar, which on
+GNOME only floats failures while the service's state moves into the header as a pill; and the
+window buttons, drawn where the page draws the frame. No view knows the platform.
+
+**Decisions taken while building.**
+- **A browser does not guess a Linux desktop.** Without a host, Windows is recognised from the user
+  agent; "Linux" stays `unknown` and gets the uniform look, because GNOME's look on a Plasma
+  desktop is worse than no adaptation. `?cx-desktop=` and `?cx-titlebar=custom` name one for
+  development. So on Linux nothing adapts until the host (H1) reports the desktop.
+- **Only what works is drawn.** The mockups' app mode switch, capture button, menu and the list's
+  sort and filter buttons are not in the header or the list yet; they come with their work
+  packages. The search field in the header and `Ctrl K` do work: they open Analysis and put the
+  cursor into the capture search.
+- **The settings moved into the core.** The theme used to apply only once the Settings view had
+  been opened, because the store that told the stylesheet lived with that view. `AppSettings` is
+  created at start-up with `Theme` and `Skin`, and listens for `settings.changed`.
+- **The look does not flicker at start.** Whether to adapt is the service's setting and arrives
+  after the first paint, so `Skin` remembers the last answer in `localStorage` and starts with it.
+- **The desktop's accent reaches GNOME and Plasma only.** Their accent tints are mixed from
+  `--cx-accent`; the uniform look and Windows have fixed tints, and a foreign fill colour would
+  not match them.
+- **Window buttons follow the desktop, not the skin**: with adapting off the interface is uniform,
+  the window it sits in is not.
+- **The window title is "<view> — CapFrameX"**, through a `TitleStrategy`, which is what a task bar
+  and KWin's title bar show.
+- **The bundle budget is 350 kB raw** (was 300). The shell now loads the settings and the event
+  stream at start, and the three skins are in the first style sheet: 314 kB raw, 87 kB transfer.
+  The plan's own limit is 300 kB transfer.
+
+**Verification.**
+- `npm run build` without warnings, `npm run lint` clean, `ng test` 40 passed (20 new).
+- `dotnet test` of `Service.Application.Tests` 71 and `Service.Api.Tests` 111 passed, with the new
+  cases for the setting.
+- `npx playwright test` with `CX_E2E_CHANNEL=msedge`: `looks.spec.ts` 11 passed - the header of
+  each look and where it lies, the window buttons with and without a custom frame, GNOME's pane
+  headers and missing status bar, the uniform look for an unknown desktop and with adapting off,
+  the switch in the settings, the light theme in each look, `Ctrl K`, no sideways scrolling. The
+  chart gate reported itself skipped: no service was running.
+- The pictures the test attaches were looked at for all three looks in dark, GNOME and Plasma in
+  light, and the Settings view in the Plasma look.
+
+**Not verified.**
+- **Against the real service** at the time of this entry: everything in the browser ran against
+  `stub-service.ts`. The run against the service followed the same day and has its own entry below.
+- **On Linux.** The GNOME and Plasma looks were rendered by Edge on Windows, with the fonts
+  Windows has: Adwaita Sans and Noto Sans fell back to the system face.
+
+**Known gaps.** The window buttons' side is read but they are always drawn at the end of the
+header. The Plasma skin ships Breeze's two schemes and does not read the user's. No screenshot
+baselines yet - the test attaches pictures but compares nothing (F4). From the mockups, not built:
+the range brush, the percentile bars, the record list's grouping and sorting, the views behind the
+placeholders.
+
+## 2026-12-07 - The new shell against the service, on a machine it had never run on
+
+**Scope.** The looks had only met a stubbed service. This run put the built frontend in front of
+the Windows service and the captures of this machine. The service had never been started here: no
+database, no `ServiceSettings.json`, twelve capture files in `Documents\CapFrameX\Captures` (the
+306 captures of the September entries are on another machine).
+
+**Files.** `Service.Application/Records/{RecordIndex,RecordIndexResult}.cs`, `RecordIndexTests.cs`;
+`CapFrameX.UI/e2e/{shell.spec,service,chart-gate.spec}.ts`; `ui/record-card/record-card.ts`,
+`features/analysis/analysis-view.ts`.
+
+**What the run found.**
+
+- **A folder with a copy of a capture indexed nothing at all.** Three of the twelve files are
+  copies - the capture that was uploaded and the download of it in `Cloud\`, under another name.
+  `Sessions.Hash` is unique, the scan added every file and saved once, and the first repeated
+  identity failed the save: `UNIQUE constraint failed: Sessions.Hash`, "Scanning ... failed", an
+  empty library beside a status bar that said the service was connected. Every 1.x user who ever
+  downloaded an own upload has such a folder. The scan now leaves a file out whose capture is
+  indexed already, as the importer always did, and reports how many (`RecordIndexResult.Duplicates`).
+  Removals are stored before additions, so a capture that was moved - a file that went and a file
+  that came with one identity - is still one record after one scan. Which of two copies is the
+  record is whichever the folder listing names first; when that file goes, the other takes its
+  place on the next scan. **Open:** a copy is read again on every scan, because nothing about it
+  is stored.
+- **The host does not build in Debug.** With the .NET 11 SDK (11.0.100; no 10 SDK is installed
+  here), `dotnet build` of `CapFrameX.Service.Windows.csproj` stops in the SDK's static web assets
+  targets: "The following scoped css bundles do not have matching endpoints:
+  _framework/Microsoft.NET.Sdk.BlazorWeb.HotReload...". Release builds. `dotnet test` on the
+  solution never builds the host, which is why the earlier entry's green test run did not show it.
+  Not investigated further; the merge branch moves the services to `net11.0`, where it has to be
+  looked at again.
+- **A list of file names is no list.** File-backed records are named after their file, and five
+  captures of one game were five cards reading "CapFrameX-DyingLightGa...". The card and the page
+  header now show the game the service reports (`gameName`), the file's name is the card's
+  tooltip, and the chart gate finds its card by `data-record-id` instead of by its text.
+- **A chip that says "unknown".** The service sends the API of a capture as a chip even where the
+  capture says `unknown`. Left as it is; it belongs to the chip rules of the service.
+
+**How the service was run.** It refuses to start without administrator rights, deliberately, and
+the shell this work runs in has none. So it was started through an elevated PowerShell (one UAC
+prompt per start, confirmed by the owner), which also ended it and removed the token and port
+files - a killed service does not revoke them itself. The database and `ServiceSettings.json` it
+created stay.
+
+**Verification.**
+- `dotnet test` of `Service.Application.Tests`: 75 passed (4 new: a copy beside its original, a
+  copy on later scans, the copy taking over when the indexed file goes, a moved capture).
+- The rebuilt service on the real folder: "9 added, 0 updated, 0 removed, 0 unreadable, 3 already
+  indexed under another name".
+- `npx playwright test` with `CX_E2E_CHANNEL=msedge` and the service running: 17 passed.
+  - **Chart gate**, on the largest capture here (24,726 frames, one run): first paint 47.0 ms and
+    18.7 ms in two runs (budget 150), 59.9 fps median during the drag, worst frame 16.9 and 17.0 ms
+    (budget 50 fps). The new shell costs the chart nothing.
+  - **`shell.spec.ts`** (new, skips itself without a service): the library lists what the service
+    has and the first capture opens with its chart and the tiles the settings ask for; each of the
+    three looks holds the real captures without scrolling sideways; turning "Adapt to the desktop"
+    off reaches the service, holds across a reload - the page starts uniform instead of adapting
+    first - and is put back.
+- `ng test` 40 passed, `npm run lint` clean, `npm run build` without warnings.
+
+**Not verified.** A large library: nine records say nothing about a list of hundreds. Linux, as
+before.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:

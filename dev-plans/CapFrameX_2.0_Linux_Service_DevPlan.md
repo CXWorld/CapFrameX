@@ -198,8 +198,10 @@ work, no sensor polling, no fdinfo sampling without a consumer. Specific to Linu
   (`lib32`/`i386` multiarch) - same shadowing concern as on Windows: both manifests share the layer
   name, so each must only be reachable by loaders of its bitness (distribution lib dirs handle it).
 - Service: self-contained .NET publish (`linux-x64`), installed with the host (UI plan 6.5);
-  `.deb` and AppImage first. The AppImage cannot install a system-wide layer - it offers a user-level
-  layer install on first start.
+  AppImage, an Arch package and `.deb` first. The AppImage cannot install a system-wide layer - it
+  offers a user-level layer install on first start. The Arch package is a PKGBUILD with a `lib32-`
+  companion for the 32-bit layer; it is what CachyOS, the KDE reference system of the UI plan, and
+  Arch install through pacman.
 - Helper: separate optional package (`capframex-telemetry-helper`) because it installs a root unit
   and a polkit rule.
 - **Flatpak Steam**: the game runs in Steam's sandbox; an implicit layer on the host is invisible
@@ -207,13 +209,20 @@ work, no sensor polling, no fdinfo sampling without a consumer. Specific to Linu
   (`org.freedesktop.Platform.VulkanLayer.*`, as MangoHud ships) plus a filesystem override for the
   socket directory. Planned after the first release; documented as a known limitation until then.
 - Steam Deck / SteamOS (read-only root, gamescope session): user-level install only; gamescope
-  affects hotkeys and overlay composition - part of the test matrix, not a separate code path.
+  affects hotkeys and overlay composition - part of the test matrix, not a separate code path. The
+  CachyOS Handheld Edition starts into a gamescope session of the same kind (forked from Valve's)
+  and belongs to this case: no desktop, so no window of ours - capture and overlay run through the
+  service and the layer alone (the UI plan's "No UI" mode).
+- CachyOS (reference system for KDE Plasma, UI plan 6.5): its gaming packages bring MangoHud,
+  Gamescope and GOverlay (`cachyos-gaming-applications`) and Proton-CachyOS as the default Proton.
+  A second implicit overlay layer and a Proton that is not Valve's are the normal case there, so
+  the coexistence tests of the OSD plan (X5) and the Proton title of L1 run on it.
 
 ## 9. Phases
 
 | Phase | Scope | Acceptance |
 |---|---|---|
-| **L0** | Salvage (section 2), delete `src/app`, move old layer + daemon to `native/legacy/`, `CapFrameX.Service.Linux` host + `Linux.Platform` ports (paths, trash, lifecycle, system info) | host starts as user on Ubuntu LTS and Fedora; conformance suite green; M1 of the UI plan (records + analysis) works, including import of old CSV captures |
+| **L0** | Salvage (section 2), delete `src/app`, move old layer + daemon to `native/legacy/`, `CapFrameX.Service.Linux` host + `Linux.Platform` ports (paths, trash, lifecycle, system info) | host starts as user on Ubuntu LTS, Fedora and CachyOS; conformance suite green; M1 of the UI plan (records + analysis) works, including import of old CSV captures |
 | **L1** | `Linux.Capture` as daemon client; `IFrameSource`; capture through the shared orchestrator; records in the shared JSON format | capture of a native Vulkan title and a Proton title from the Angular UI; record opens on Windows |
 | **L2** | Telemetry per accepted validation report; optional helper | sensors + well-known metrics live in UI and in records; unavailable metrics carry reasons |
 | **L3** | Protocol hardening, service becomes the layer server, daemon deleted, idle-cost rules for the layer | no daemon process; layer idle cost verified (section 7); reconnect after service restart |
