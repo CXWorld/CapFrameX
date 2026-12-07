@@ -49,17 +49,55 @@ All paths are relative to the application directory. You can use `./` or `.\` pr
 
 When running in portable mode, the following dependencies must be installed on the system:
 
-- **.NET 10.0 Desktop Runtime (x64)** - [Download](https://dotnet.microsoft.com/download/dotnet/10.0)
+- **.NET 11.0 Desktop Runtime (x64)** - [Download](https://dotnet.microsoft.com/download/dotnet/11.0) (CapFrameX 1.9.0 to 1.9.2: [.NET 10.0](https://dotnet.microsoft.com/download/dotnet/10.0))
 - **Visual C++ 2015-2022 Redistributable (x64)** - [Download](https://aka.ms/vs/17/release/vc_redist.x64.exe)
 
 The native .NET application host checks the Desktop Runtime before managed startup. Once CapFrameX
-starts, its dependency checker validates the expected .NET 10 Desktop Runtime and Visual C++ runtime.
+starts, its dependency checker validates the expected .NET 11 Desktop Runtime and Visual C++ runtime.
 
-## 1.9.1 development builds
+## Vulkan layer registration
 
-Installer and portable builds of **1.9.1.1-beta** include the in-game overlay again: keep the `hook` and `vulkan` folders, including their x86 subfolders, alongside the application. The `benchlab-service` folder contains the bundled service, which CapFrameX starts when needed; compatible separately installed services are also supported.
+Vulkan games show the in-game overlay through the CapFrameX Vulkan layer, which the Vulkan loader only
+finds through the registry. Extracting the portable package writes no registry values, so at startup
+the portable version compares the registration with the layers in its own `vulkan` folder (`vulkan` for
+x64, `vulkan\x86` for x86). When no CapFrameX layer is registered, when one bitness has none, or when
+the registered layer uses other files than this folder, it asks whether to register the layers of this
+folder. Layers of an installed CapFrameX with identical files count as a match.
 
-The installer registers the Vulkan layers for x64 and x86 in their respective HKLM registry views. Portable extraction does not register them; Vulkan integration requires the matching layers to be registered separately.
+**Yes** runs `vulkan\Register-CapFrameXVulkanLayer.ps1` with the rights of CapFrameX (it always runs
+elevated). The script:
+
+- registers the x64 manifest in the 64-bit view and the x86 manifest in the 32-bit view (`WOW6432Node`)
+  of `HKLM\SOFTWARE\Khronos\Vulkan\ImplicitLayers`,
+- disables every other CapFrameX layer registration there (value `1`, not deleted), because the loader
+  identifies the layer by its name and would otherwise pick one of them,
+- removes CapFrameX layer registrations from HKCU, which elevated games ignore and which break the
+  layer for the other bitness.
+
+An installed CapFrameX then uses the portable layers too, until you repair its installation. Restart
+Vulkan games that were running. **No** is remembered: CapFrameX asks again only when the layers of the
+folder or their registration change, for example after extracting a newer version or moving the folder.
+The Info tab shows the current registration.
+
+You can also run the script yourself from an elevated PowerShell; `-ValidateOnly` only shows the planned
+changes:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\vulkan\Register-CapFrameXVulkanLayer.ps1
+```
+
+Deleting the portable folder leaves its registration behind without a manifest; the Vulkan loader skips
+it. Repair an installed CapFrameX to enable its own registration again.
+
+## 1.9.2
+
+Installer and portable builds of **1.9.2.4** include the in-game overlay: keep the `hook` and `vulkan` folders, including their x86 subfolders, alongside the application. The `benchlab-service` folder contains the bundled service, which CapFrameX starts when needed; compatible separately installed services are also supported.
+
+The installer defaults to `C:\Program Files\CapFrameX`, with the x64 Vulkan layer and its manifest in `vulkan` and the x86 pair in `vulkan\x86` beneath that folder. It registers them in their respective HKLM registry views. Earlier installers used `C:\Program Files (x86)\CapFrameX`. Portable extraction does not register the layers; the portable version offers this at startup, see [Vulkan layer registration](#vulkan-layer-registration).
+
+The release bundles **CX-PresentMon 2.6.1**, the CapFrameX-maintained PresentMon build, with fixes for accumulating stale timing data, stalled output after frame-generation changes and display times under frame generation. All shipped Windows binaries must pass the [release signature checks](scripts/RELEASE_SIGNING.md).
+
+**PC Latency correction:** Disabling PC Latency in the settings does not fix the PresentMon tracking problem, contrary to our [earlier post on X](https://x.com/CapFrameX/status/2105998858019078230). Application-timing tracking remains active independently of this setting; the fix is included in the bundled CX-PresentMon 2.6.1.
 
 ## Updating to the revised v1.9.0 package
 

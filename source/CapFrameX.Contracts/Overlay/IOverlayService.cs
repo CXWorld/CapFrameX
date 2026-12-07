@@ -26,6 +26,9 @@ namespace CapFrameX.Contracts.Overlay
 
 		string RunHistoryAggregation { get; }
 
+		/// <summary>The run history with its numbers, for the run history tile; replaced as a whole on every change.</summary>
+		RunHistorySnapshot RunHistoryTable { get; }
+
 		void UpdateNumberOfRuns(int numberOfRuns);
 
 		void SetCaptureTimerValue(int t);
@@ -49,6 +52,10 @@ namespace CapFrameX.Contracts.Overlay
 		void ShutdownOverlayService();
 
 		IOverlayEntry GetSensorOverlayEntry(string identifier);
+		/// <summary>
+		/// Processed output for renderers and remote clients. Entries may be detached snapshots;
+		/// edit the profile through IOverlayEntryProvider rather than modifying this array.
+		/// </summary>
 		IOverlayEntry[] CurrentOverlayEntries { get; }
 		Action<IOverlayEntry[]> OSDUpdateNotifier { get; set; }
 	}

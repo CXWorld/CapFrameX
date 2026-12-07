@@ -1067,6 +1067,75 @@ its timestamp before uPlot had drawn (fixed by marking from uPlot's `draw` hook)
 **Follow-up.** Re-run the gate against the Comparison view in M4. A sort control on the record list
 would make the 126,896-frame capture reachable, for the gate and for the user.
 
+## 2026-12-07 - Merge of release/1.9.3
+
+**Scope.** `release/1.9.3` (`b8ad960c`) merged into `release/2.0.0` (`622d3da7`), so that milestone M2
+starts from the legacy tree, PresentMon, PawnIO modules and OSD prebuilts of 1.9.3. 2.0.0 was 536
+commits behind; the merge base is `537b53c0` (the 1.9.1 merge of 2026-09-23). Nothing was ported
+into the services.
+
+**Files.** Two conflicts, everything else merged cleanly:
+- `.gitignore`: 2.0.0's frontend entries and its `/temp/` section kept, 1.9.3's `/design-preview.bmp`
+  added, the second `/temp/` line dropped.
+- `README.md`: 1.9.3's text verbatim, with 2.0.0's branch paragraph and "Repository Structure"
+  section kept behind it - the one place where "README from 1.9.3" and "what only 2.0.0 has" meet.
+
+Without conflict: `source/`, `external/`, `scripts/`, `tools/`, `version/`, `overlay-templates/`,
+`.github/`, `CapFrameX.sln`, `CLAUDE.md` and `AGENTS.md` are 1.9.3's (2.0.0 had not changed the last
+two since the base). The only exception in `source/` is 2.0.0's comment in `Directory.Build.props`
+that also names `capframex-linux/`. `.gitmodules` is gone as on 1.9.3: the OSD is the sibling checkout
+plus `external/CapFrameX.OSD-prebuilt/`. The dev plans 2.0.0 dropped stay dropped, 1.9.3's five new
+ones arrive. The 2.0-only folders are unchanged.
+
+**Design decision - none taken, one needed: the services no longer restore.** 1.9.3 moved every
+project to .NET 11 ("Move CapFrameX to .NET 11", `021026c78`), including `CapFrameX.Data.Session`,
+`CapFrameX.Statistics.NetStandard` and `CapFrameX.Extensions.NetStandard`, which `Service.Records` and
+`Service.Analysis` reference from `source/`. The services target `net10.0`, so ten projects of the
+Windows solution (and the same ones of the Linux solution) fail with `NU1201`. The reuse rule of the
+Windows service plan ("legacy projects that are already `net10.0` are referenced, not copied")
+assumed one framework. Two fixes, both measured on the merge and reverted again:
+- the three legacy libraries multi-target `net10.0;net11.0` (three lines in `source/`, which then
+  differs from 1.9.3): 605 passed, 6 skipped;
+- the 30 service projects move to `net11.0`/`net11.0-windows` (STS instead of LTS; the installer,
+  the native post-build copies and the test renderer path still name `net10.0`): 605 passed,
+  6 skipped.
+
+Either way 1.9.3's changes in the two libraries break no service test.
+
+**Verification.**
+- `dotnet test CapFrameX.Service.Windows\CapFrameX.Service.Windows.sln`: restore fails, 18 `NU1201`,
+  no test runs (before the merge: 605 passed, 6 skipped).
+- `CapFrameX.UI`: `npm ci` (590 packages; audit reports 36 vulnerabilities, unchanged lock file),
+  `npm run build` green, `npm run lint` clean, `npx ng test --watch=false` 20 passed.
+- `msbuild source\CapFrameX\CapFrameX.csproj -restore /p:Configuration=Release /p:Platform=x64
+  /p:VisualStudioVersion=18.0`: 0 errors (NU1510, WFO2000 warnings; OSD from the prebuilts, the native
+  DLLs not built). `vstest.console` without the `Integration` category: 3984 passed, 3 failed - the
+  `PackageSignatureTest` cases that take the bundled `CX-PresentMon-2.6.1-x64.exe` as a signed sample;
+  1.9.3's tip bundles the build of December 4 before signing, byte-identical here, so 1.9.3 fails
+  them as well.
+
+**Sync status for M2** (the services copy, 1.9.3 changes since then):
+- `Windows.Telemetry` = `source/LibreHardwareMonitorLib` of 1.9.1 at `5b47af66` (2026-09-20,
+  `f20d2f66`); a normalised comparison finds no other difference than the port's adaptations
+  (literal PawnIO resource names, report title, encoding). Missing: 18 commits (without merges),
+  from `6af10ee7` (IGCL telemetry v1) and `c344958a` (AMD SmartShift), which reached 1.9.1 after the
+  sync, to `d853a7f0` (Intel performance limit reasons) on 1.9.3. They change 28 files, the project
+  file included, and add 6 (`AmdCpuTopology`, `CoreTypeClockSensor`, `IntelPerfLimitReasons`,
+  `RefreshThrottle`, `PawnIoDriverStatus`, `NativeMethods.json`). The next sync repeats the
+  transformation of the 2026-09-20 entry.
+- PawnIO: the driver and 21 of 22 modules are identical; `IntelMSR.bin` of release 0.2.12 is new
+  (the performance limit reasons need it).
+- PresentMon: the service bundles upstream 2.5.1, 1.9.3 its own signed CX-PresentMon 2.6.1 build
+  (to be re-signed for the build of December 4). The service's command line lacks
+  `--write_display_metadata` (display layer per frame, `62b58fc3`).
+- `CapFrameX.Statistics.NetStandard` and `CapFrameX.Data.Session` are referenced, not copied: their
+  1.9.3 changes (one-pass distribution, O(n) moving averages, `LayerIndex` per frame, filled sensor
+  gaps) take effect once the framework question is settled.
+
+**Follow-up.** Decide the framework fix above before anything else lands on 2.0.0. Then the
+LibreHardwareMonitorLib sync, the PresentMon binary and command line, and a 2.0 section in
+`CLAUDE.md`/`AGENTS.md`, which describe only the legacy application.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:

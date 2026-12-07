@@ -1,4 +1,4 @@
-﻿using CapFrameX.Contracts.Configuration;
+using CapFrameX.Contracts.Configuration;
 using CapFrameX.Contracts.Data;
 using CapFrameX.Contracts.Logging;
 using CapFrameX.Contracts.Overlay;
@@ -35,6 +35,8 @@ namespace CapFrameX.Overlay
         private readonly IRTSSService _rTSSService;
         private readonly IOverlayEntryCore _overlayEntryCore;
         private readonly ILogEntryManager _logEntryManager;
+        private readonly IRemoteOverlayDemand _remoteOverlayDemand;
+        private readonly IOverlayFrameMetrics _frameMetrics;
         private readonly EventLoopScheduler _overlayRefreshScheduler;
 
         private IDisposable _disposableCaptureTimer;
@@ -51,11 +53,18 @@ namespace CapFrameX.Overlay
         private bool[] _runHistoryOutlierFlags;
         private volatile bool[] _runHistoryOutlierFlagsSnapshot = Array.Empty<bool>();
         private volatile string _runHistoryAggregation = string.Empty;
+        // The metrics each completed run was measured in, parallel to _metricAnalysis.
+        private IList<(string Second, string Third)> _runMetricNames = new List<(string Second, string Third)>();
+        private IMetricAnalysis _runHistoryResult;
+        private volatile RunHistorySnapshot _runHistoryTable = RunHistorySnapshot.Empty;
         private int _numberOfRuns;
         private IList<IMetricAnalysis> _metricAnalysis = new List<IMetricAnalysis>();
         private ISubject<IOverlayEntry[]> _onDictionaryUpdated = new Subject<IOverlayEntry[]>();
         private readonly ISubject<Unit> _refreshRequested = Subject.Synchronize(new Subject<Unit>());
         private volatile bool _isServiceAlive = true;
+        // Written only by the serialized entry refresh (Concat) when a read fails.
+        private DateTime _lastEntryRefreshFailureLogUtc = DateTime.MinValue;
+        private int _suppressedEntryRefreshFailures;
 
         public bool IsOverlayActive => _appConfiguration.IsOverlayActive;
 
@@ -73,6 +82,8 @@ namespace CapFrameX.Overlay
 
         public string RunHistoryAggregation => _runHistoryAggregation;
 
+        public RunHistorySnapshot RunHistoryTable => _runHistoryTable;
+
         public IObservable<IOverlayEntry[]> OnDictionaryUpdated => _onDictionaryUpdated;
 
         public IOverlayEntry[] CurrentOverlayEntries { get; private set; } = Array.Empty<IOverlayEntry>();
@@ -88,7 +99,9 @@ namespace CapFrameX.Overlay
             IRecordManager recordManager,
             IRTSSService rTSSService,
             IOverlayEntryCore overlayEntryCore,
-            ILogEntryManager logEntryManager)
+            ILogEntryManager logEntryManager,
+            IRemoteOverlayDemand remoteOverlayDemand,
+            IOverlayFrameMetrics frameMetrics)
         {
             _statisticProvider = statisticProvider;
             _overlayEntryProvider = overlayEntryProvider;
@@ -97,6 +110,8 @@ namespace CapFrameX.Overlay
             _recordManager = recordManager;
             _sensorService = sensorService;
             _logEntryManager = logEntryManager;
+            _remoteOverlayDemand = remoteOverlayDemand;
+            _frameMetrics = frameMetrics;
             _rTSSService = rTSSService;
             _overlayEntryCore = overlayEntryCore;
             _overlayRefreshScheduler = new EventLoopScheduler(start =>
@@ -115,34 +130,34 @@ namespace CapFrameX.Overlay
             ThirdMetric = _appConfiguration.RunHistoryThirdMetric;
 
             bool isRTSSInstalled = _rTSSService.IsRTSSInstalled();
-            if (ShouldDefaultToHookFreeOverlay(isRTSSInstalled,
-                _appConfiguration.EnableHookFreeOverlay,
-                _appConfiguration.EnableHookOverlay))
+            if (ShouldReplaceUnavailableRtss(isRTSSInstalled, _appConfiguration.OverlayRenderer))
             {
-                // With neither CapFrameX renderer selected, the two false flags mean "RTSS".
-                // Do not leave a fresh or migrated configuration on a renderer that cannot exist:
-                // persist hook-free as the selected mode so the UI and every downstream consumer
-                // observe the same usable default. Explicit in-game/hook-free choices are preserved.
-                _appConfiguration.EnableHookFreeOverlay = true;
+                // Do not leave a configuration on a renderer that cannot exist: persist the default
+                // in-game renderer so the UI and every downstream consumer observe the same usable
+                // mode. Explicit in-game, hook-free and Off choices are preserved.
+                _appConfiguration.OverlayRenderer = EOverlayRenderer.InGame;
                 _logger.LogInformation(
-                    "RTSS is not installed. Selecting the CapFrameX hook-free overlay as the default renderer.");
+                    "RTSS is not installed. Selecting the CapFrameX in-game overlay as the default renderer.");
             }
+
+            _logger.LogInformation("Overlay renderer: {renderer}", _appConfiguration.OverlayRenderer);
 
             bool configuredOverlayActive = _appConfiguration.IsOverlayActive;
             bool initialOverlayActive = GetInitialOverlayActiveState(
                 configuredOverlayActive,
                 isRTSSInstalled,
-                _appConfiguration.EnableHookFreeOverlay,
-                _appConfiguration.EnableHookOverlay);
+                _appConfiguration.OverlayRenderer);
 
             if (configuredOverlayActive && !initialOverlayActive)
             {
-                // A saved configuration can still select RTSS. Do not retain an impossible
-                // active state when RTSS is absent: all consumers of the
-                // BehaviorSubject (including StateViewModel) must observe the same persisted state.
+                // Do not retain an active state that no renderer can show — a saved configuration
+                // can still select RTSS where it is absent, or the renderers are switched off:
+                // all consumers of the BehaviorSubject (including StateViewModel) must observe
+                // the same persisted state.
                 _appConfiguration.IsOverlayActive = false;
                 _logger.LogWarning(
-                    "Overlay was configured active, but the selected RTSS renderer is unavailable. Disabling the overlay.");
+                    "Overlay was configured active, but the selected renderer ({renderer}) cannot show it. Disabling the overlay.",
+                    _appConfiguration.OverlayRenderer);
             }
 
             IsOverlayActiveStream = new BehaviorSubject<bool>(initialOverlayActive);
@@ -161,25 +176,41 @@ namespace CapFrameX.Overlay
                         _rTSSService.ReleaseOSD();
                 });
 
-            // Overlay-renderer switch (RTSS / hook-free / in-game hook). React to BOTH flags and
-            // re-evaluate the COMBINED state — using the single changed value was wrong (turning one
-            // off while the other was on, or switching back to RTSS, was mishandled).
+            // Overlay-renderer switch (RTSS / in-game hook / hook-free / off). The configuration
+            // raises the renderer key first and each changed flag after it, all once the new
+            // selection is in place; DistinctUntilChanged turns that into one reaction per switch.
+            EOverlayRenderer previousRenderer = _appConfiguration.OverlayRenderer;
             _appConfiguration.OnValueChanged
-                .Where(x => x.key == nameof(IAppConfiguration.EnableHookFreeOverlay)
+                .Where(x => x.key == nameof(IAppConfiguration.OverlayRenderer)
+                         || x.key == nameof(IAppConfiguration.EnableHookFreeOverlay)
                          || x.key == nameof(IAppConfiguration.EnableHookOverlay))
-                .Select(_ => _appConfiguration.EnableHookFreeOverlay || _appConfiguration.EnableHookOverlay)
+                .Select(_ => _appConfiguration.OverlayRenderer)
                 .DistinctUntilChanged()
-                .Subscribe(useHook =>
+                .Subscribe(renderer =>
                 {
-                    _logger.LogInformation("Overlay renderer switch: hookFree={hf}, hook={h}, overlayActive={a} -> {mode}",
-                        _appConfiguration.EnableHookFreeOverlay, _appConfiguration.EnableHookOverlay,
-                        _appConfiguration.IsOverlayActive, useHook ? "hook (clear RTSS)" : "RTSS");
-                    if (useHook)
+                    bool wasRtss = previousRenderer == EOverlayRenderer.Rtss;
+                    previousRenderer = renderer;
+                    UpdateFrameMetricsDemand();
+                    RequestRefresh();
+                    _logger.LogInformation("Overlay renderer switch: {renderer}, overlayActive={a}",
+                        renderer, _appConfiguration.IsOverlayActive);
+                    if (renderer == EOverlayRenderer.Off)
+                    {
+                        // Nothing may render any more. Switching the overlay off releases RTSS
+                        // through the feed below, and every toggle follows the stream.
+                        if (_appConfiguration.IsOverlayActive && _isServiceAlive)
+                        {
+                            _appConfiguration.IsOverlayActive = false;
+                            IsOverlayActiveStream.OnNext(false);
+                        }
+                    }
+                    else if (renderer != EOverlayRenderer.Rtss)
                     {
                         // Keep the RTSS slot owned while its renderer may still be reading it. Clearing
                         // uses RTSS' dwBusy synchronization; ReleaseOSD zeroes the whole shared-memory
                         // entry and is reserved for a real overlay shutdown.
-                        _rTSSService.ClearOSD();
+                        if (wasRtss)
+                            _rTSSService.ClearOSD();
                     }
                     else if (_appConfiguration.IsOverlayActive && _isServiceAlive)
                     {
@@ -196,62 +227,92 @@ namespace CapFrameX.Overlay
                 .ContinueWith(t =>
                {
                    int rtssFeedLogState = -1; // logs only when the RTSS-feed decision flips (avoids per-tick spam)
-                   _overlayActiveStreamDisposable = IsOverlayActiveStream
+                   EntryFeedMode? loggedFeedMode = null;
+                   _overlayActiveStreamDisposable = SelectEntryFeedModes(IsOverlayActiveStream, _remoteOverlayDemand.IsActiveStream)
                        .Where(_ => _isServiceAlive)
-                       .Select(isActive =>
+                       .Select(mode =>
                        {
-                           if (isActive)
+                           _frameMetrics?.SetEnabled(mode != EntryFeedMode.Off &&
+                               _appConfiguration.OverlayRenderer != EOverlayRenderer.Rtss);
+                           if (mode != loggedFeedMode)
                            {
-                               // Serialize profile changes and regular ticks on the refresh thread.
-                               // FromAsync defers each read until the previous one has completed.
-                               var entryUpdates = _refreshRequested
-                                   .StartWith(Unit.Default)
-                                   .ObserveOn(_overlayRefreshScheduler)
-                                   .Select(_ => Observable.FromAsync(() => _overlayEntryProvider.GetOverlayEntries()))
-                                   .Concat();
-
-                               if (!_appConfiguration.EnableHookFreeOverlay && !_appConfiguration.EnableHookOverlay)
-                               {
-                                   // Deferred instead of awaited inline: this selector runs on the
-                                   // thread that pushed the value — the WPF dispatcher for the
-                                   // overlay hotkey and for the checkbox — while the RTSS check
-                                   // enumerates processes and may start RTSS. FromAsync preserves
-                                   // the ordering (entries only flow once RTSS is up) without
-                                   // blocking the caller, which .Wait() did.
-                                   return Observable
-                                       .FromAsync(cancellationToken => InitializeRTSSAsync(cancellationToken))
-                                       .SelectMany(_ => entryUpdates);
-                               }
-
-                               return entryUpdates;
+                               loggedFeedMode = mode;
+                               _logger.LogInformation("Overlay entry feed: {mode}", mode);
                            }
-                           else
+
+                           if (mode == EntryFeedMode.Off)
                            {
                                _rTSSService.ReleaseOSD();
-                               return Observable.Empty<IOverlayEntry[]>();
+                               return Observable.Empty<(IOverlayEntry[] Entries, bool MayFeedRtss)>();
                            }
+
+                           // Serialize profile changes and regular ticks on the refresh thread.
+                           // FromAsync defers each read until the previous one has completed.
+                           // A failed read skips its tick: the subscription below has no error
+                           // handler, so an error reaching it would be rethrown on the refresh
+                           // thread and terminate CapFrameX.
+                           var entryUpdates = _refreshRequested
+                               .StartWith(Unit.Default)
+                               .ObserveOn(_overlayRefreshScheduler)
+                               .Select(_ => Observable.FromAsync(() => _overlayEntryProvider.GetOverlayEntries())
+                                   .Catch((Exception ex) =>
+                                   {
+                                       LogEntryRefreshFailure(ex);
+                                       return Observable.Empty<IOverlayEntry[]>();
+                                   }))
+                               .Concat();
+
+                           if (mode == EntryFeedMode.RemoteOnly)
+                           {
+                               // The overlay is off, but a remote API client still reads the
+                               // entries. RTSS is released as in the Off mode and never fed.
+                               _rTSSService.ReleaseOSD();
+                               return entryUpdates.Select(entries => (Entries: entries, MayFeedRtss: false));
+                           }
+
+                           var overlayUpdates = entryUpdates.Select(entries => (Entries: entries, MayFeedRtss: true));
+
+                           if (_appConfiguration.OverlayRenderer == EOverlayRenderer.Rtss)
+                           {
+                               // Deferred instead of awaited inline: this selector runs on the
+                               // thread that pushed the value — the WPF dispatcher for the
+                               // overlay hotkey and for the checkbox — while the RTSS check
+                               // enumerates processes and may start RTSS. FromAsync preserves
+                               // the ordering (entries only flow once RTSS is up) without
+                               // blocking the caller, which .Wait() did.
+                               return Observable
+                                   .FromAsync(cancellationToken => InitializeRTSSAsync(cancellationToken))
+                                   .SelectMany(_ => overlayUpdates);
+                           }
+
+                           return overlayUpdates;
                        })
                        .Switch()
-                       .Subscribe(async entries =>
+                       .Subscribe(async update =>
                        {
+                           // Publish one completed scalar snapshot to HTTP, WebSocket and both
+                           // renderers. Profile entries remain editable and keep their RTSS macros.
+                           var entries = _frameMetrics?.ApplySnapshot(update.Entries) ?? update.Entries;
                            CurrentOverlayEntries = entries;
                            OSDUpdateNotifier(entries);
                            // Both CapFrameX renderers read CurrentOverlayEntries from this event.
                            // Publishing the raw tick first could make them render the old profile.
                            _onDictionaryUpdated.OnNext(entries);
 
-                           bool feedRtss = !overlayOnAPIOnly && !_appConfiguration.EnableHookFreeOverlay && !_appConfiguration.EnableHookOverlay;
+                           // IsOverlayActive is checked as well: an update already in flight when
+                           // the overlay is switched off must not refill the released RTSS slot.
+                           bool feedRtss = update.MayFeedRtss && _appConfiguration.FeedsRtss();
                            int feedState = feedRtss ? 1 : 0;
                            if (feedState != rtssFeedLogState)
                            {
                                rtssFeedLogState = feedState;
-                               _logger.LogInformation("RTSS feed {state} (apiOnly={api}, hookFree={hf}, hook={h})",
-                                   feedRtss ? "ON" : "OFF", overlayOnAPIOnly,
-                                   _appConfiguration.EnableHookFreeOverlay, _appConfiguration.EnableHookOverlay);
+                               _logger.LogInformation("RTSS feed {state} (overlay={active}, apiOnly={api}, renderer={renderer})",
+                                   feedRtss ? "ON" : "OFF", IsOverlayActive, overlayOnAPIOnly,
+                                   _appConfiguration.OverlayRenderer);
                            }
                            if (feedRtss)
                            {
-                               _rTSSService.SetOverlayEntries(entries.Where(entry => entry.IsEntryEnabled).ToArray());
+                               _rTSSService.SetOverlayEntries(SelectRtssEntries(entries));
                                await _rTSSService.CheckRTSSRunningAndRefresh();
                            }
                        });
@@ -271,7 +332,7 @@ namespace CapFrameX.Overlay
                         refreshTicks,
                         (DateTime.UtcNow, new Dictionary<ISensorEntry, float>()))
                        .Where(_ => _isServiceAlive)
-                       .Where((_, idx) => idx == 0 || IsOverlayActive)
+                       .Where((_, idx) => idx == 0 || IsOverlayActive || _remoteOverlayDemand.IsActive)
                        .Subscribe(sensorData =>
                        {
                            if (sensorData.Item2.Any())
@@ -283,9 +344,25 @@ namespace CapFrameX.Overlay
 
             _runHistory = Enumerable.Repeat("N/A", _numberOfRuns).ToList();
             PublishRunHistory();
-            PublishRunHistoryAggregation(string.Empty);
+            PublishRunHistoryAggregation(null);
             PublishRunHistoryOutlierFlags();
             _rTSSService.SetIsCaptureTimerActive(false);
+        }
+
+        // A persistent failure repeats on every refresh tick; report it at most every 10 s.
+        private void LogEntryRefreshFailure(Exception ex)
+        {
+            var now = DateTime.UtcNow;
+            if (now - _lastEntryRefreshFailureLogUtc < TimeSpan.FromSeconds(10))
+            {
+                _suppressedEntryRefreshFailures++;
+                return;
+            }
+
+            _logger.LogError(ex, "Overlay entry refresh failed; the tick was skipped ({suppressed} further failures since the last report).",
+                _suppressedEntryRefreshFailures);
+            _lastEntryRefreshFailureLogUtc = now;
+            _suppressedEntryRefreshFailures = 0;
         }
 
         /// <summary>
@@ -326,7 +403,7 @@ namespace CapFrameX.Overlay
             {
                 SetCaptureTimerValue((int)t);
 
-                if (IsOverlayActive)
+                if (_appConfiguration.FeedsRtss())
                     _rTSSService.Refresh();
 
                 if (t == 0)
@@ -336,16 +413,77 @@ namespace CapFrameX.Overlay
         }
 
         internal static bool GetInitialOverlayActiveState(bool configuredOverlayActive,
-            bool isRTSSInstalled, bool enableHookFreeOverlay, bool enableHookOverlay)
+            bool isRTSSInstalled, EOverlayRenderer renderer)
         {
             return configuredOverlayActive &&
-                (isRTSSInstalled || enableHookFreeOverlay || enableHookOverlay);
+                OverlayRendererSelection.CanShowOverlay(renderer, isRTSSInstalled);
         }
 
-        internal static bool ShouldDefaultToHookFreeOverlay(bool isRTSSInstalled,
-            bool enableHookFreeOverlay, bool enableHookOverlay)
+        internal enum EntryFeedMode
         {
-            return !isRTSSInstalled && !enableHookFreeOverlay && !enableHookOverlay;
+            Off,
+            /// <summary>Overlay switched off, entries refreshed for remote API clients only.</summary>
+            RemoteOnly,
+            Overlay
+        }
+
+        /// <summary>
+        /// Combines the overlay switch with the remote API demand. Every overlay value is passed on,
+        /// repeats included, because pushing true again is how a renderer switch re-drives the RTSS
+        /// initialization. A demand change only passes when it changes the mode, so a client
+        /// connecting to an active overlay does not run that initialization again.
+        /// </summary>
+        internal static IObservable<EntryFeedMode> SelectEntryFeedModes(
+            IObservable<bool> overlayActive,
+            IObservable<bool> remoteDemand)
+        {
+            return Observable.Defer(() =>
+            {
+                bool? active = null;
+                bool demand = false;
+                EntryFeedMode? lastMode = null;
+
+                // Merge serializes both sources, so the state above is never touched concurrently.
+                return Observable.Merge(
+                        overlayActive.Select(value => (FromOverlay: true, Value: value)),
+                        remoteDemand.DistinctUntilChanged().Select(value => (FromOverlay: false, Value: value)))
+                    .Select(change =>
+                    {
+                        if (change.FromOverlay)
+                            active = change.Value;
+                        else
+                            demand = change.Value;
+
+                        if (active == null)
+                            return (EntryFeedMode?)null;
+
+                        var mode = active.Value ? EntryFeedMode.Overlay
+                            : demand ? EntryFeedMode.RemoteOnly
+                            : EntryFeedMode.Off;
+                        bool emit = change.FromOverlay || mode != lastMode;
+                        lastMode = mode;
+                        return emit ? mode : (EntryFeedMode?)null;
+                    })
+                    .Where(mode => mode.HasValue)
+                    .Select(mode => mode.Value);
+            });
+        }
+
+        internal static bool ShouldReplaceUnavailableRtss(bool isRTSSInstalled, EOverlayRenderer renderer)
+        {
+            return !isRTSSInstalled && renderer == EOverlayRenderer.Rtss;
+        }
+
+        /// <summary>
+        /// The entries RTSS can draw: a row needs ShowOnOverlay, a graph only ShowGraph. Sensor
+        /// entries are enabled by default, so sending every enabled entry marshalled and
+        /// formatted hundreds of hidden ones on each refresh.
+        /// </summary>
+        internal static IOverlayEntry[] SelectRtssEntries(IEnumerable<IOverlayEntry> entries)
+        {
+            return entries
+                .Where(entry => entry.IsEntryEnabled && (entry.ShowOnOverlay || entry.ShowGraph))
+                .ToArray();
         }
 
         /// <summary>
@@ -381,7 +519,7 @@ namespace CapFrameX.Overlay
                 {
                     SetCaptureTimerValue((int)-t);
 
-                    if (IsOverlayActive)
+                    if (_appConfiguration.FeedsRtss())
                         _rTSSService.Refresh();
                 }
             });
@@ -392,7 +530,7 @@ namespace CapFrameX.Overlay
             _disposableDelayCountdown?.Dispose();
             _rTSSService.SetIsCaptureTimerActive(false);
 
-            if (IsOverlayActive)
+            if (_appConfiguration.FeedsRtss())
                 _rTSSService.Refresh();
         }
 
@@ -422,14 +560,13 @@ namespace CapFrameX.Overlay
 
         public void SetCaptureServiceStatus(string status)
         {
-            if (IsOverlayActive)
+            // Not gated on IsOverlayActive: remote API clients read the entry with the overlay
+            // off, and SetOverlayEntry only updates the RTSS entry list, like SetCaptureTimerValue.
+            var captureStatus = _overlayEntryProvider.GetOverlayEntry("CaptureServiceStatus");
+            if (captureStatus != null)
             {
-                var captureStatus = _overlayEntryProvider.GetOverlayEntry("CaptureServiceStatus");
-                if (captureStatus != null)
-                {
-                    captureStatus.Value = status;
-                    _rTSSService.SetOverlayEntry(captureStatus);
-                }
+                captureStatus.Value = status;
+                _rTSSService.SetOverlayEntry(captureStatus);
             }
         }
 
@@ -441,8 +578,9 @@ namespace CapFrameX.Overlay
             _frametimeHistory.Clear();
             _displaytimeHistory.Clear();
             _metricAnalysis.Clear();
+            _runMetricNames.Clear();
             PublishRunHistory();
-            PublishRunHistoryAggregation(string.Empty);
+            PublishRunHistoryAggregation(null);
             PublishRunHistoryOutlierFlags();
         }
 
@@ -468,17 +606,19 @@ namespace CapFrameX.Overlay
                     var validFrametimes = _frametimeHistory.Where((run, i) => _runHistoryOutlierFlags[i] == false);
                     var validDisplaytimes = _displaytimeHistory.Where((run, i) => _runHistoryOutlierFlags[i] == false);
                     var validMetricAnalysis = _metricAnalysis.Where((run, i) => _runHistoryOutlierFlags[i] == false);
+                    var validMetricNames = _runMetricNames.Where((run, i) => _runHistoryOutlierFlags[i] == false);
 
                     _runHistory = historyDefault.ToList();
                     _captureDataHistory = validCaptureData.ToList();
                     _frametimeHistory = validFrametimes.ToList();
                     _displaytimeHistory = validDisplaytimes.ToList();
                     _metricAnalysis = validMetricAnalysis.ToList();
+                    _runMetricNames = validMetricNames.ToList();
 
                     // local reset
                     _runHistoryOutlierFlags = Enumerable.Repeat(false, _numberOfRuns).ToArray();
                     PublishRunHistory();
-                    PublishRunHistoryAggregation(string.Empty);
+                    PublishRunHistoryAggregation(null);
                     PublishRunHistoryOutlierFlags();
                 }
                 else
@@ -494,6 +634,7 @@ namespace CapFrameX.Overlay
                     _appConfiguration.UseDisplayChangeMetrics, SecondMetric, ThirdMetric);
 
                 _metricAnalysis.Add(currentAnalysis);
+                _runMetricNames.Add((SecondMetric, ThirdMetric));
                 _runHistory[RunHistoryCount] = currentAnalysis.ResultString;
                 PublishRunHistory();
 
@@ -556,6 +697,7 @@ namespace CapFrameX.Overlay
             var snapshot = _runHistory.ToArray();
             _runHistorySnapshot = snapshot;
             _rTSSService.SetRunHistory(snapshot);
+            PublishRunHistoryTable();
         }
 
         private void PublishRunHistoryOutlierFlags()
@@ -563,12 +705,46 @@ namespace CapFrameX.Overlay
             var snapshot = _runHistoryOutlierFlags?.ToArray() ?? Array.Empty<bool>();
             _runHistoryOutlierFlagsSnapshot = snapshot;
             _rTSSService.SetRunHistoryOutlierFlags(snapshot);
+            PublishRunHistoryTable();
         }
 
-        private void PublishRunHistoryAggregation(string aggregation)
+        private void PublishRunHistoryAggregation(IMetricAnalysis aggregation)
         {
-            _runHistoryAggregation = aggregation ?? string.Empty;
+            _runHistoryResult = aggregation;
+            _runHistoryAggregation = aggregation?.ResultString ?? string.Empty;
             _rTSSService.SetRunHistoryAggregation(_runHistoryAggregation);
+            PublishRunHistoryTable();
+        }
+
+        // The run history tile's picture of the history, replaced as a whole. The deviations compare the
+        // metric and the median the outlier detection compares (GetOutlierAnalysis), so a run is an
+        // outlier exactly when its deviation exceeds the outlier percentage.
+        private void PublishRunHistoryTable()
+        {
+            var analyses = _metricAnalysis.ToArray();
+            var names = _runMetricNames.ToArray();
+            var flags = _runHistoryOutlierFlags ?? Array.Empty<bool>();
+            string reference = _appConfiguration.RelatedMetricOverlay;
+            Func<IMetricAnalysis, double> pick = reference == "Second" ? analysis => analysis.Second
+                : reference == "Third" ? analysis => analysis.Third : analysis => analysis.Average;
+            double median = double.NaN;
+            if (analyses.Length >= 2)
+            {
+                try { median = _statisticProvider.GetPQuantileSequence(analyses.Select(pick).ToList(), 0.5); }
+                catch (Exception) { median = double.NaN; }
+            }
+            var runs = analyses.Select((analysis, index) =>
+            {
+                double value = pick(analysis);
+                double deviation = double.IsFinite(median) && median > 0 && double.IsFinite(value)
+                    ? (value - median) / median * 100d : double.NaN;
+                var (second, third) = index < names.Length ? names[index] : (SecondMetric, ThirdMetric);
+                return new RunHistoryRun(analysis.Average, analysis.Second, analysis.Third, second, third,
+                    deviation, index < flags.Length && flags[index]);
+            }).ToArray();
+            var result = _runHistoryResult;
+            _runHistoryTable = new RunHistorySnapshot(_numberOfRuns, SecondMetric, ThirdMetric, reference, runs,
+                result == null ? null : new RunHistoryRun(result.Average, result.Second, result.Third, SecondMetric, ThirdMetric));
         }
 
         public IOverlayEntry GetSensorOverlayEntry(string identifier)
@@ -603,6 +779,15 @@ namespace CapFrameX.Overlay
             _sensorRefreshDisposable?.Dispose();
             _overlayActiveStreamDisposable?.Dispose();
             _overlayRefreshScheduler?.Dispose();
+            _frameMetrics?.Dispose();
+        }
+
+        private void UpdateFrameMetricsDemand()
+        {
+            // CapFrameX computes the frame scalars itself for every renderer but RTSS, which
+            // measures them on its own. With the renderers off, the remote API still needs them.
+            _frameMetrics?.SetEnabled(_isServiceAlive && (IsOverlayActive || _remoteOverlayDemand.IsActive) &&
+                _appConfiguration.OverlayRenderer != EOverlayRenderer.Rtss);
         }
 
         public void RequestRefresh()
@@ -650,12 +835,12 @@ namespace CapFrameX.Overlay
                 {
                     SetCaptureTimerValue((int)t);
 
-                    if (IsOverlayActive)
+                    if (_appConfiguration.FeedsRtss())
                         _rTSSService.Refresh();
                 });
         }
 
-        private string GetAggregation()
+        private IMetricAnalysis GetAggregation()
         {
             var concatedFrametimes = new List<double>(_frametimeHistory.Sum(set => set.Count));
             var concatedDisplaytimes = new List<double>(_displaytimeHistory.Sum(set => set.Count));
@@ -671,7 +856,7 @@ namespace CapFrameX.Overlay
             }
 
             return _statisticProvider.GetMetricAnalysis(concatedFrametimes, concatedDisplaytimes,
-                _appConfiguration.UseDisplayChangeMetrics, SecondMetric, ThirdMetric).ResultString;
+                _appConfiguration.UseDisplayChangeMetrics, SecondMetric, ThirdMetric);
         }
     }
 }

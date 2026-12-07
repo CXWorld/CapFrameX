@@ -53,7 +53,7 @@ namespace CapFrameX.OSD.Integration
                     return new HookOverlayStatus(EHookOverlayStatus.Waiting, pid, "Vulkan",
                         $"PID {pid}, Vulkan: waiting for consistent compatibility telemetry.");
                 }
-                if (!TryReadProcessIdentity(pid, out string name, out string path)) return null;
+                if (!TryReadTargetIdentity(pid, out string name, out string path)) return null;
                 _learnedStore.TryGet(name, snapshot.Signature, out HookLearnedProfileEntry learned);
                 bool reset = _vulkanSession?.HasPersistedOutcome == true && learned == null;
                 bool publish = _vulkanSession == null || !_vulkanSession.Matches(snapshot) || reset;
@@ -112,7 +112,7 @@ namespace CapFrameX.OSD.Integration
                     return new HookOverlayStatus(EHookOverlayStatus.Idle, pid, "Vulkan",
                         $"PID {pid}, Vulkan: waiting for fresh presents; no failure learned.");
                 return new HookOverlayStatus(session.Exhausted || session.AcknowledgementFailed
-                    ? EHookOverlayStatus.Fallback : session.Learned ? EHookOverlayStatus.Active : EHookOverlayStatus.Probing,
+                    ? EHookOverlayStatus.Unavailable : session.Learned ? EHookOverlayStatus.Active : EHookOverlayStatus.Probing,
                     pid, "Vulkan", $"PID {pid}, Vulkan: {session.Stage.DisplayName}; " +
                     $"stage {session.StageNumber}/{session.StageCount}, " +
                     $"{(session.Learned ? "verified" : "verifying fresh composited presents")}.",

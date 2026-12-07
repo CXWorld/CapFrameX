@@ -10,6 +10,7 @@ using CapFrameX.Data.Session.Converters;
 using CapFrameX.EventAggregation.Messages;
 using CapFrameX.Extensions;
 using CapFrameX.Extensions.NetStandard;
+using CapFrameX.PMD;
 using CapFrameX.PresentMonInterface;
 using CapFrameX.Statistics.NetStandard;
 using Microsoft.Extensions.Logging;
@@ -21,6 +22,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Reactive.Concurrency;
 using System.Reactive.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
@@ -36,6 +38,10 @@ namespace CapFrameX.Data
         private const string IGNOREFLAGMARKER = "//Ignore=true";
         private const int SESSION_CACHE_CAPACITY = 16;
         private const int RECORD_INFO_CACHE_CAPACITY = 4096;
+        // Interval of the sensor values imported from a CSV file (FrameView logs them once per frame).
+        // Native captures log every 250 ms (SensorLoggingRefreshPeriod default), and averages, the
+        // sensor tab's aggregation, chart points and file size all depend on the rate.
+        internal const double EmbeddedSensorInterval = 0.25;
         private sealed class SessionCacheEntry
         {
             public long Length;
@@ -57,6 +63,8 @@ namespace CapFrameX.Data
 
         private readonly TimeSpan _fileAccessIntervalTimespan = TimeSpan.FromMilliseconds(200);
         private readonly int _fileAccessIntervalRetryLimit = 50;
+        // Runs the waits and reads of GetFileRecordInfo; tests use a virtual clock.
+        internal IScheduler FileAccessScheduler { get; set; } = Scheduler.Default;
         private readonly ILogger<RecordManager> _logger;
         private readonly IAppConfiguration _appConfiguration;
         private readonly IRecordDirectoryObserver _recordObserver;
@@ -68,6 +76,8 @@ namespace CapFrameX.Data
         private readonly IEventAggregator _eventAggregator;
         private readonly ICaptureService _captureService;
         private readonly IHookOverlayStatusService _hookOverlayStatusService;
+        // Metadata of the records read so far, kept across runs; null keeps none.
+        private readonly RecordInfoIndex _recordInfoIndex;
         private readonly object _sessionCacheSync = new object();
         private readonly Dictionary<string, SessionCacheEntry> _sessionCache =
             new Dictionary<string, SessionCacheEntry>(StringComparer.OrdinalIgnoreCase);
@@ -87,9 +97,11 @@ namespace CapFrameX.Data
             IRTSSService rTSSService,
             IEventAggregator eventAggregator,
             ICaptureService captureService,
-            IHookOverlayStatusService hookOverlayStatusService)
+            IHookOverlayStatusService hookOverlayStatusService,
+            RecordInfoIndex recordInfoIndex = null)
         {
             _hookOverlayStatusService = hookOverlayStatusService;
+            _recordInfoIndex = recordInfoIndex;
             _logger = logger;
             _appConfiguration = appConfiguration;
             _recordObserver = recordObserver;
@@ -117,6 +129,11 @@ namespace CapFrameX.Data
             customMainboardInfo = customMainboardInfo ?? string.Empty;
             customGameName = customGameName ?? string.Empty;
             customComment = customComment ?? string.Empty;
+
+            // The views keep showing the session loaded before the edit; it takes the new values,
+            // so the record does not have to be parsed and analysed again for them.
+            var loadedSession = GetLoadedSession(recordInfo.FullPath);
+            bool motherboardWritten = true;
 
             try
             {
@@ -158,7 +175,8 @@ namespace CapFrameX.Data
                         // Motherboard — records written before the mainboard became editable may
                         // not carry the header at all, so skip it instead of losing the whole edit
                         int motherboardNameHeaderIndex = FindHeaderIndex(lines, "Motherboard");
-                        if (motherboardNameHeaderIndex > -1)
+                        motherboardWritten = motherboardNameHeaderIndex > -1;
+                        if (motherboardWritten)
                             lines[motherboardNameHeaderIndex] = $"{FileRecordInfo.HEADER_MARKER}Motherboard{FileRecordInfo.INFO_SEPERATOR}{customMainboardInfo}";
 
                         // GameName
@@ -199,12 +217,63 @@ namespace CapFrameX.Data
                         File.WriteAllLines(recordInfo.FullPath, headerLines.Concat(lines));
                         InvalidateSessionCache(recordInfo.FullPath);
                     }
+
+                    // CSV records have no resolution header.
+                    customResolution = null;
+                }
+                else
+                {
+                    return;
+                }
+
+                if (loadedSession?.Info is ISessionInfo info)
+                {
+                    info.Processor = customCpuInfo;
+                    info.GPU = customGpuInfo;
+                    info.SystemRam = customRamInfo;
+                    if (motherboardWritten)
+                        info.Motherboard = customMainboardInfo;
+                    info.GameName = customGameName;
+                    info.Comment = customComment;
+                    if (customResolution != null)
+                        info.ResolutionInfo = customResolution;
                 }
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error writing Lines");
             }
+        }
+
+        /// <summary>
+        /// The cached session of the file as it is on disk now, if one is still in use.
+        /// </summary>
+        private ISession GetLoadedSession(string path)
+        {
+            try
+            {
+                var fileInfo = new FileInfo(Path.GetFullPath(path));
+                if (!fileInfo.Exists)
+                    return null;
+
+                lock (_sessionCacheSync)
+                {
+                    if (_sessionCache.TryGetValue(fileInfo.FullName, out var entry)
+                        && entry.Length == fileInfo.Length
+                        && entry.LastWriteTimeUtcTicks == fileInfo.LastWriteTimeUtc.Ticks
+                        && entry.Session != null
+                        && entry.Session.TryGetTarget(out var session))
+                    {
+                        return session;
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogDebug(ex, "Unable to look up the cached session of {path}", path);
+            }
+
+            return null;
         }
 
         private int GetHeaderIndex(string[] lines, string headerEntry)
@@ -280,6 +349,8 @@ namespace CapFrameX.Data
                 systemInfos.Add(new SystemInfoEntry() { Key = "HAGS", Value = recordInfo.HAGS });
             if (!string.IsNullOrWhiteSpace(recordInfo.PresentationMode))
                 systemInfos.Add(new SystemInfoEntry() { Key = "Presentation Mode", Value = recordInfo.PresentationMode });
+            if (!string.IsNullOrWhiteSpace(recordInfo.DisplayLayer))
+                systemInfos.Add(new SystemInfoEntry() { Key = "Display Layer", Value = recordInfo.DisplayLayer });
             if (!string.IsNullOrWhiteSpace(recordInfo.Resolution))
                 systemInfos.Add(new SystemInfoEntry() { Key = "Resolution", Value = recordInfo.Resolution });
 
@@ -463,36 +534,29 @@ namespace CapFrameX.Data
 
         private ISession LoadSessionFromJSON(FileInfo fileInfo)
         {
-            try
+            using (var stream = new StreamReader(fileInfo.FullName))
             {
-                using (var stream = new StreamReader(fileInfo.FullName))
+                using (JsonReader jsonReader = new JsonTextReader(stream))
                 {
-                    using (JsonReader jsonReader = new JsonTextReader(stream))
+                    JsonSerializer serializer = new JsonSerializer();
+                    var session = serializer.Deserialize<Session.Classes.Session>(jsonReader);
+
+                    // Handle corrupt/incomplete JSON files (e.g., from disk full during write)
+                    if (session?.Runs == null)
                     {
-                        JsonSerializer serializer = new JsonSerializer();
-                        var session = serializer.Deserialize<Session.Classes.Session>(jsonReader);
-
-                        // Handle corrupt/incomplete JSON files (e.g., from disk full during write)
-                        if (session?.Runs == null)
-                        {
-                            _logger.LogWarning("Failed to load session from {path}: file is corrupt or incomplete", fileInfo.FullName);
-                            return null;
-                        }
-
-                        foreach (var sessionrun in session.Runs)
-                        {
-                            if (sessionrun.SensorData != null && sessionrun.SensorData2 == null)
-                            {
-                                SessionSensorDataConverter.ConvertToSensorData2(sessionrun);
-                            }
-                        }
-                        return session;
+                        _logger.LogWarning("Failed to load session from {path}: file is corrupt or incomplete", fileInfo.FullName);
+                        return null;
                     }
+
+                    foreach (var sessionrun in session.Runs)
+                    {
+                        if (sessionrun.SensorData != null && sessionrun.SensorData2 == null)
+                        {
+                            SessionSensorDataConverter.ConvertToSensorData2(sessionrun);
+                        }
+                    }
+                    return session;
                 }
-            }
-            catch (Exception ex)
-            {
-                throw;
             }
         }
 
@@ -580,7 +644,18 @@ namespace CapFrameX.Data
             return string.Empty;
         }
 
-        public async Task<IFileRecordInfo> GetFileRecordInfo(FileInfo fileInfo)
+        // PresentMon writes LayerIndex 0 for presents it has no display layer for; their PresentId of 0
+        // tells them apart from frames on layer 0. Files without a PresentId column keep every value.
+        private bool HasDisplayLayer(string[] values, int indexPresentId)
+        {
+            if (indexPresentId < 0)
+                return true;
+
+            return ulong.TryParse(GetStringFromArray(values, indexPresentId), NumberStyles.Integer, CultureInfo.InvariantCulture, out var presentId)
+                && presentId != 0;
+        }
+
+        public async Task<IFileRecordInfo> GetFileRecordInfo(FileInfo fileInfo, bool fileMayStillBeWritten = false)
         {
             fileInfo.Refresh();
             if (TryGetCachedRecordInfo(fileInfo, out var cachedRecordInfo))
@@ -590,7 +665,30 @@ namespace CapFrameX.Data
             long expectedLength = fileInfo.Length;
             long expectedLastWriteTimeUtcTicks = fileInfo.LastWriteTimeUtc.Ticks;
 
-            var recordInfo = await Observable.Timer(_fileAccessIntervalTimespan)
+            // A record read before, by this or an earlier run of the app, is listed from the
+            // index without reading the file, as long as the file still has the stamp it was
+            // read at.
+            if (_recordInfoIndex != null && _recordInfoIndex.TryGet(fileInfo.FullName,
+                    expectedLength, expectedLastWriteTimeUtcTicks, out var indexedEntry))
+            {
+                var indexedRecordInfo = FileRecordInfo.FromIndexEntry(fileInfo, indexedEntry);
+                ApplyProcessListGameName(indexedRecordInfo);
+                StoreRecordInfo(fileInfo, indexedRecordInfo, expectedLength, expectedLastWriteTimeUtcTicks);
+                return indexedRecordInfo;
+            }
+
+            // Only a file reported by a Created or Changed event may still be written, so only
+            // its first read waits. Waiting in front of every file made each record folder load
+            // take ceil(N / 30) x 200 ms. A retry after an IOException always waits.
+            bool firstAttempt = true;
+            var recordInfo = await Observable.Defer(() =>
+                {
+                    var delay = firstAttempt && !fileMayStillBeWritten
+                        ? TimeSpan.Zero
+                        : _fileAccessIntervalTimespan;
+                    firstAttempt = false;
+                    return Observable.Timer(delay, FileAccessScheduler);
+                })
                 .SelectMany(_ =>
                 {
                     switch (fileInfo.Extension)
@@ -627,26 +725,34 @@ namespace CapFrameX.Data
                     }
                 })
                 .Retry(_fileAccessIntervalRetryLimit)
-                .DefaultIfEmpty()
-                .Do(fileRecordInfo =>
-                {
-                    if (fileRecordInfo != null)
-                    {
-                        bool usesProcessListName = fileRecordInfo.ProcessName == fileRecordInfo.GameName
-                            || fileRecordInfo.GameName.IsNullOrEmpty();
-                        if (fileRecordInfo is FileRecordInfo concreteRecordInfo)
-                            concreteRecordInfo.UsesProcessListGameName = usesProcessListName;
-                        if (usesProcessListName)
-                            fileRecordInfo.GameName = GetGameNameFromProcessList(fileRecordInfo.ProcessName);
-                    }
-                });
+                .DefaultIfEmpty();
 
             if (recordInfo != null)
             {
-                StoreRecordInfo(fileInfo, recordInfo, expectedLength, expectedLastWriteTimeUtcTicks);
+                // The index keeps the game name as stored in the file; the process list's name
+                // is applied on every listing.
+                var indexEntry = (recordInfo as FileRecordInfo)?.ToIndexEntry();
+                ApplyProcessListGameName(recordInfo);
+                if (StoreRecordInfo(fileInfo, recordInfo, expectedLength, expectedLastWriteTimeUtcTicks)
+                    && indexEntry != null)
+                {
+                    _recordInfoIndex?.Store(fileInfo.FullName, expectedLength, expectedLastWriteTimeUtcTicks, indexEntry);
+                }
             }
 
             return recordInfo;
+        }
+
+        // The record list shows the process list's display name for a record whose stored game
+        // name is just its process name, and follows the list when the name changes.
+        private void ApplyProcessListGameName(IFileRecordInfo recordInfo)
+        {
+            bool usesProcessListName = recordInfo.ProcessName == recordInfo.GameName
+                || recordInfo.GameName.IsNullOrEmpty();
+            if (recordInfo is FileRecordInfo concreteRecordInfo)
+                concreteRecordInfo.UsesProcessListGameName = usesProcessListName;
+            if (usesProcessListName)
+                recordInfo.GameName = GetGameNameFromProcessList(recordInfo.ProcessName);
         }
 
         private IFileRecordInfo LoadRecordInfoFromJSON(FileInfo fileInfo)
@@ -824,14 +930,15 @@ namespace CapFrameX.Data
             return false;
         }
 
-        private void StoreRecordInfo(FileInfo fileInfo, IFileRecordInfo recordInfo,
+        /// <summary>False if the file changed while it was read; nothing is kept then.</summary>
+        private bool StoreRecordInfo(FileInfo fileInfo, IFileRecordInfo recordInfo,
             long expectedLength, long expectedLastWriteTimeUtcTicks)
         {
             fileInfo.Refresh();
             if (!fileInfo.Exists || fileInfo.Length != expectedLength
                 || fileInfo.LastWriteTimeUtc.Ticks != expectedLastWriteTimeUtcTicks)
             {
-                return;
+                return false;
             }
 
             string path = Path.GetFullPath(fileInfo.FullName);
@@ -851,6 +958,8 @@ namespace CapFrameX.Data
                     _recordInfoCache.Remove(oldest.Key);
                 }
             }
+
+            return true;
         }
 
         public async Task SavePresentmonRawToFile(IEnumerable<string> lines, string process, string recordDirectory = null)
@@ -888,7 +997,7 @@ namespace CapFrameX.Data
         }
 
         /// <summary>
-        /// Graphics API of the captured game — "DX11", "DX12", "Vulkan" — or "unknown".
+        /// Graphics API of the captured game — "D3D11", "D3D12", "Vulkan" — or "unknown".
         ///
         /// Same problem as the render resolution: RTSS answers only for processes it hooked
         /// itself and is not running at all while the in-game overlay renders, which is why this
@@ -1051,6 +1160,7 @@ namespace CapFrameX.Data
                         WinGameMode = winGameMode,
                         HAGS = hAGS,
                         PresentationMode = runs.GetPresentationMode(),
+                        DisplayLayer = runs.GetDisplayLayer(),
                         Comment = comment,
                         ResolutionInfo = resolutionInfo
                     }
@@ -1067,7 +1177,18 @@ namespace CapFrameX.Data
             }
         }
 
-        public async Task DuplicateSession(ISession session, bool inverse, double startTime = 0, double endTime = double.PositiveInfinity)
+        /// <summary>
+        /// The folder new records are written to now, or null while none is observed.
+        /// </summary>
+        public async Task<string> GetRecordDirectory()
+            => (await _recordObserver.ObservingDirectoryStream.Take(1))?.FullName;
+
+        /// <summary>
+        /// Saves the part of the record inside (or, inverse, outside) the range as a new record, in
+        /// <paramref name="recordDirectory"/> or, without one, in the folder observed when it is written.
+        /// </summary>
+        public async Task DuplicateSession(ISession session, bool inverse, double startTime = 0, double endTime = double.PositiveInfinity,
+            string recordDirectory = null)
         {
             if (session == null)
             {
@@ -1136,22 +1257,56 @@ namespace CapFrameX.Data
 
                     if (sourceSessionRun.SensorData2 != null)
                     {
-                        var sensorIndicesToKeep = DetermineIndicesToKeep(sourceSessionRun.SensorData2.MeasureTime.Values.ToArray());
-                        clone.Runs[sessionRunIndex].SensorData2 = new SessionSensorData2(initialAdd: false);
+                        var measureTimes = sourceSessionRun.SensorData2.MeasureTime.Values.ToArray();
+                        var sensorIndicesToKeep = DetermineIndicesToKeep(measureTimes);
+                        var clonedSensorData = new SessionSensorData2(initialAdd: false);
+                        clone.Runs[sessionRunIndex].SensorData2 = clonedSensorData;
                         foreach (var collection in sourceSessionRun.SensorData2)
                         {
 
-                            var clonedSensorEntry = new SessionSensorEntry(collection.Value.Name, collection.Value.Type);
+                            var clonedSensorEntry = new SessionSensorEntry(collection.Value.Name, collection.Value.Type)
+                            {
+                                StableIdentifier = collection.Value.StableIdentifier
+                            };
 
-                            if (collection.Value.Values.Count() >= sensorIndicesToKeep.LastOrDefault())
+                            // Values is a linked list: ElementAt walked it from the start for every kept
+                            // sample, O(n²) per sensor, which froze the UI for seconds on long captures.
+                            var values = collection.Value.Values.ToArray();
+                            // A sensor can miss its last slots, e.g. when a capture stopped between
+                            // AddMeasureTime and CompleteMeasure. Those slots become NaN, as
+                            // SessionSensorDataLive logs them, so the series stays aligned with MeasureTime
+                            // and keeps the values it has. A sensor without any value stays empty.
+                            if (values.Length > 0)
                             {
                                 foreach (var indexToKeep in sensorIndicesToKeep)
                                 {
-                                    clonedSensorEntry.Values.AddLast(collection.Value.Values.ElementAt(indexToKeep));
+                                    clonedSensorEntry.Values.AddLast(indexToKeep < values.Length ? values[indexToKeep] : double.NaN);
                                 }
                             }
 
                             clone.Runs[sessionRunIndex].SensorData2.Add(collection.Key, clonedSensorEntry);
+                        }
+
+                        // NormalizeStartTimesOfSessionRuns rebuilds MeasureTime as the running sum of
+                        // BetweenMeasureTime. Copied, a short BetweenMeasureTime left a cut with sensor
+                        // values but no time axis, and its first kept interval put the first sample one
+                        // logging interval after the first frame. The intervals are derived from the kept
+                        // measure times instead, which always cover the kept samples: each is the gap to the
+                        // preceding sample of the source, as SessionSensorDataLive logs it, and the first one
+                        // is the gap to the first kept frame, which the frames' normalization makes 0.
+                        if (!clonedSensorData.ContainsKey(nameof(SessionSensorData2.BetweenMeasureTime)))
+                            clonedSensorData.Add(nameof(SessionSensorData2.BetweenMeasureTime),
+                                new SessionSensorEntry(nameof(SessionSensorData2.BetweenMeasureTime), "Time"));
+                        var keptIntervals = clonedSensorData.BetweenMeasureTime.Values;
+                        keptIntervals.Clear();
+                        double firstFrameTime = dataIndicesToKeep.Length > 0
+                            ? sourceSessionRun.CaptureData.TimeInSeconds[dataIndicesToKeep[0]] : 0;
+                        for (int keptIndex = 0; keptIndex < sensorIndicesToKeep.Length; keptIndex++)
+                        {
+                            int sourceIndex = sensorIndicesToKeep[keptIndex];
+                            keptIntervals.AddLast(keptIndex == 0
+                                ? Math.Max(0, measureTimes[sourceIndex] - firstFrameTime)
+                                : measureTimes[sourceIndex] - (sourceIndex > 0 ? measureTimes[sourceIndex - 1] : 0));
                         }
                     }
 
@@ -1170,7 +1325,7 @@ namespace CapFrameX.Data
                 clone.Info.Id = Guid.NewGuid();
                 NormalizeStartTimesOfSessionRuns(clone.Runs);
                 clone.Info.Comment = $"(Cut) {clone.Info.Comment}";
-                var filePath = await GetOutputFilename(clone.Info.ProcessName.StripExeExtension(), null);
+                var filePath = await GetOutputFilename(clone.Info.ProcessName.StripExeExtension(), recordDirectory);
                 SaveSessionToFile(filePath, clone);
             }
             catch (Exception e)
@@ -1276,7 +1431,8 @@ namespace CapFrameX.Data
                 try
                 {
                     string mainWindoTitle = processes.First()?.MainWindowTitle?.TrimEnd();
-                    string fileDescription = processes.First()?.MainModule?.FileVersionInfo?.FileDescription?.TrimEnd();
+                    // From the file: protected processes (Ricochet) deny MainModule.
+                    string fileDescription = ProcessHelper.GetFileDescription(processes.First().Id);
 
                     // prefer file description
                     if (!fileDescription.IsNullOrEmpty())
@@ -1332,6 +1488,8 @@ namespace CapFrameX.Data
                 int indexmsCPUActive = -1;
                 int indexCPUStartQPCTime = -1;
                 int indexCPUStartQPCTimeInMs = -1;
+                int indexLayerIndex = -1;
+                int indexPresentId = -1;
 
                 string headerLine;
                 string firstLine = presentLines.First();
@@ -1356,10 +1514,10 @@ namespace CapFrameX.Data
                 };
 
                 // With FrameType and app timing enabled
-                // Application,ProcessID,SwapChainAddress,PresentRuntime,SyncInterval,PresentFlags,AllowsTearing,PresentMode,
+                // Application,ProcessID,SwapChainAddress,PresentRuntime,SyncInterval,PresentFlags,VidPnSourceId,LayerIndex,AllowsTearing,PresentMode,
                 // FrameType,TimeInSeconds,MsBetweenSimulationStart,MsBetweenPresents,MsBetweenDisplayChange,MsInPresentAPI,MsRenderPresentLatency,
                 // MsUntilDisplayed,MsPCLatency,CPUStartQPCTimeInMs,MsBetweenAppStart,MsCPUBusy,MsCPUWait,MsGPULatency,MsGPUTime,MsGPUBusy,
-                // MsGPUWait,MsAnimationError,AnimationTime,MsFlipDelay,MsInstrumentedLatency
+                // MsGPUWait,MsAnimationError,AnimationTime,MsFlipDelay,MsInstrumentedLatency,PresentId
 
                 string frameStartUnit = "s";
                 var metrics = Array.ConvertAll(headerLine.Split(','), p => p.Trim());
@@ -1448,6 +1606,14 @@ namespace CapFrameX.Data
                     {
                         indexCPUStartQPCTimeInMs = i;
                     }
+                    if (string.Compare(metrics[i], "LayerIndex") == 0)
+                    {
+                        indexLayerIndex = i;
+                    }
+                    if (string.Compare(metrics[i], "PresentId") == 0)
+                    {
+                        indexPresentId = i;
+                    }
                 }
 
                 var presentLineCount = dataLines.Count;
@@ -1462,6 +1628,11 @@ namespace CapFrameX.Data
                     captureData.PcLatency = new double[presentLineCount];
                 }
 
+                if (indexLayerIndex > -1)
+                {
+                    captureData.LayerIndex = Enumerable.Repeat(-1, presentLineCount).ToArray();
+                }
+
                 var presentModeMapping = Enum.GetValues(typeof(EPresentMode)).Cast<EPresentMode>()
                     .ToDictionary(e => e.GetDescription(), e => (int)e);
                 var requiredColumns = new bool[metrics.Length];
@@ -1470,8 +1641,30 @@ namespace CapFrameX.Data
                     indexPresentMode, indexMsInPresentAPI, indexDisplayTimes, indexQPCTimes,
                     indexRuntime, indexAllowsTearing, indexSyncInterval, indexFrameType,
                     indexPcLatency, indexMsAnimationError, indexmsGPUActive, indexmsCPUActive,
-                    indexCPUStartQPCTime, indexCPUStartQPCTimeInMs);
+                    indexCPUStartQPCTime, indexCPUStartQPCTimeInMs, indexLayerIndex, indexPresentId);
                 var values = new string[metrics.Length];
+
+                // Sampled hardware sensor columns embedded in the CSV (NVIDIA FrameView logs).
+                // Unrecognized files simply end up with an empty list here.
+                var sensorColumns = FrameViewSensorColumnMapper.MapColumns(metrics);
+                double[][] embeddedSensorValues = null;
+                if (sensorColumns.Count > 0)
+                {
+                    foreach (var sensorColumn in sensorColumns)
+                    {
+                        // Make the CSV parser materialize these columns as well
+                        if (sensorColumn.ColumnIndex >= 0 && sensorColumn.ColumnIndex < requiredColumns.Length)
+                            requiredColumns[sensorColumn.ColumnIndex] = true;
+                    }
+
+                    embeddedSensorValues = new double[sensorColumns.Count][];
+                    for (int i = 0; i < sensorColumns.Count; i++)
+                    {
+                        // Pre-fill with NaN so "NA" values and empty lines stay aligned
+                        // with the measure times.
+                        embeddedSensorValues[i] = Enumerable.Repeat(double.NaN, presentLineCount).ToArray();
+                    }
+                }
 
                 for (int lineIndex = 0; lineIndex < dataLines.Count; lineIndex++)
                 {
@@ -1629,6 +1822,30 @@ namespace CapFrameX.Data
                             captureData.CpuActive[lineIndex] = cpuActive;
                         }
                     }
+                    if (indexLayerIndex > -1 && HasDisplayLayer(values, indexPresentId))
+                    {
+                        if (int.TryParse(GetStringFromArray(values, indexLayerIndex), NumberStyles.Integer, CultureInfo.InvariantCulture, out var layerIndex))
+                        {
+                            captureData.LayerIndex[lineIndex] = layerIndex;
+                        }
+                    }
+                    if (embeddedSensorValues != null)
+                    {
+                        for (int i = 0; i < sensorColumns.Count; i++)
+                        {
+                            // Unparsable values ("NA" in unsupported metrics, empty cells) stay NaN
+                            if (double.TryParse(GetStringFromArray(values, sensorColumns[i].ColumnIndex), NumberStyles.Any, CultureInfo.InvariantCulture, out var embeddedSensorValue))
+                            {
+                                embeddedSensorValues[i][lineIndex] = embeddedSensorValue * sensorColumns[i].Factor;
+                            }
+                        }
+                    }
+                }
+
+                // No frame on a known layer: spare composed and older captures a -1 per frame.
+                if (captureData.LayerIndex.Length > 0 && captureData.LayerIndex.All(layer => layer < 0))
+                {
+                    captureData.LayerIndex = new int[0];
                 }
 
                 //Normalize times
@@ -1657,7 +1874,15 @@ namespace CapFrameX.Data
 
                 // Take over sensor data from CSV file
                 sessionRun.SensorData2 = new SessionSensorData2(initialAdd: true);
-                captureData.TimeInSeconds.ForEach(time => sessionRun.SensorData2["MeasureTime"].Values.AddLast(time));
+                if (sensorColumns.Count > 0)
+                {
+                    // Sampled hardware sensor columns (NVIDIA FrameView logs)
+                    AddEmbeddedSensorData(sessionRun.SensorData2, sensorColumns, embeddedSensorValues, captureData.TimeInSeconds);
+                }
+                else
+                {
+                    captureData.TimeInSeconds.ForEach(time => sessionRun.SensorData2["MeasureTime"].Values.AddLast(time));
+                }
 
                 sessionRun.CaptureData = captureData;
                 return sessionRun;
@@ -1668,6 +1893,144 @@ namespace CapFrameX.Data
                 throw;
             }
         }
+
+        /// <summary>
+        /// Adds the sampled hardware sensor columns of an imported CSV file (NVIDIA FrameView logs) to
+        /// the session sensor data, resampled onto <see cref="EmbeddedSensorInterval"/>, and fills
+        /// MeasureTime and BetweenMeasureTime, from which the run aggregation rebuilds MeasureTime.
+        /// Columns that never reported a value (e.g. PCAT power without a PCAT setup) are skipped.
+        /// Measured values are added ahead of the driver values, so the first-match lookups of
+        /// <see cref="SessionSensorData2"/> (GPU Power) take them whatever the column order.
+        /// </summary>
+        private static void AddEmbeddedSensorData(ISessionSensorData2 sensorData,
+            List<FrameViewSensorColumnMapper.SensorColumn> sensorColumns, double[][] frameValues, double[] frameTimes)
+        {
+            var (measureTimes, sensorValues) = ResampleSensorsToGrid(frameValues, frameTimes, EmbeddedSensorInterval);
+
+            int primaryGpu = FrameViewSensorColumnMapper.SelectPrimaryGpu(sensorColumns, sensorValues);
+            if (primaryGpu >= 0)
+                FrameViewSensorColumnMapper.NameGpuColumns(sensorColumns, primaryGpu);
+
+            // Each interval is the gap to the preceding measure time, as SessionSensorDataLive logs it,
+            // the first one the gap to the first frame. So in an aggregated record the first measure
+            // time of a run lies where the last cell of the run before ends instead of repeating its
+            // last measure time.
+            double previousMeasureTime = frameTimes.Length > 0 ? frameTimes[0] : 0;
+            foreach (var measureTime in measureTimes)
+            {
+                sensorData.MeasureTime.Values.AddLast(measureTime);
+                sensorData.BetweenMeasureTime.Values.AddLast(measureTime - previousMeasureTime);
+                previousMeasureTime = measureTime;
+            }
+
+            foreach (int i in Enumerable.Range(0, sensorColumns.Count).OrderBy(i => sensorColumns[i].IsMeasurement ? 0 : 1))
+            {
+                var values = sensorValues[i];
+                if (!values.Any(double.IsFinite))
+                    continue;
+
+                var sensorEntry = new SessionSensorEntry(sensorColumns[i].Name, sensorColumns[i].Type);
+                foreach (var value in values)
+                {
+                    sensorEntry.Values.AddLast(value);
+                }
+
+                sensorData.Add(sensorColumns[i].Key, sensorEntry);
+            }
+        }
+
+        /// <summary>
+        /// Resamples per-frame sensor series onto cells of <paramref name="step"/> that start at the
+        /// first frame: cell b covers [b·step, (b + 1)·step) after it, and its measure time is its
+        /// centre, where <see cref="PmdTimeSeriesResampler"/> centres a cell. Each value is the
+        /// time-weighted mean of the frame values within the cell, the resampling PMD power samples get:
+        /// frames are unevenly spaced, so they are weighted by their span instead of counting equally.
+        /// </summary>
+        /// <remarks>
+        /// <see cref="PmdTimeSeriesResampler"/> has no notion of missing samples, so NaN cells ("NA")
+        /// are dropped before the call. Dropping alone is not enough: the resampler extends the first
+        /// and last sample without limit and interpolates across a gap, which would turn a sensor
+        /// dropout into plausible looking data. A cell that holds no sample is therefore masked back to
+        /// NaN, the way <c>SessionSensorDataLive</c> logs a cycle without a reading. A column without
+        /// any value keeps a NaN series.
+        /// </remarks>
+        private static (double[] GriddedTimes, double[][] GriddedValues) ResampleSensorsToGrid(
+            double[][] sensorValues, double[] times, double step)
+        {
+            int frameCount = times.Length;
+            if (frameCount == 0 || sensorValues.Length == 0)
+                return (Array.Empty<double>(), sensorValues);
+
+            double startTime = times[0];
+            double endTime = times[frameCount - 1];
+            int binCount = (int)Math.Floor((endTime - startTime) / step) + 1;
+            if (binCount < 1)
+                binCount = 1;
+
+            var griddedTimes = new double[binCount];
+            for (int b = 0; b < binCount; b++)
+                griddedTimes[b] = startTime + (b + 0.5) * step;
+
+            var griddedValues = new double[sensorValues.Length][];
+            var sampleTimes = new List<double>(frameCount);
+            var sampleValues = new List<float>(frameCount);
+            var sampledBins = new bool[binCount];
+
+            for (int s = 0; s < sensorValues.Length; s++)
+            {
+                var source = sensorValues[s];
+                int count = Math.Min(frameCount, source.Length);
+
+                sampleTimes.Clear();
+                sampleValues.Clear();
+                Array.Clear(sampledBins, 0, binCount);
+
+                for (int i = 0; i < count; i++)
+                {
+                    if (double.IsNaN(source[i]))
+                        continue;
+
+                    sampleTimes.Add(times[i]);
+                    sampleValues.Add((float)source[i]);
+                    sampledBins[GetSampleBin(times[i], startTime, step, binCount)] = true;
+                }
+
+                griddedValues[s] = ResampleSeries(
+                    sampleTimes, sampleValues, griddedTimes[0], step, binCount, sampledBins);
+            }
+
+            return (griddedTimes, griddedValues);
+        }
+
+        /// <summary>
+        /// Resamples one sensor series onto the grid, keeping the cells without a sample empty.
+        /// </summary>
+        private static double[] ResampleSeries(List<double> sampleTimes, List<float> sampleValues,
+            double gridStart, double step, int binCount, bool[] sampledBins)
+        {
+            if (sampleTimes.Count == 0)
+                return EmptySeries(binCount);
+
+            var resampled = PmdTimeSeriesResampler.Resample(sampleTimes, sampleValues, gridStart, step, binCount);
+
+            var values = new double[binCount];
+            for (int b = 0; b < binCount; b++)
+                values[b] = sampledBins[b] ? resampled[b] : double.NaN;
+
+            return values;
+        }
+
+        // The cell whose span [b·step, (b + 1)·step) after the first frame holds the time.
+        private static int GetSampleBin(double time, double startTime, double step, int binCount)
+        {
+            int bin = (int)Math.Floor((time - startTime) / step);
+            if (bin < 0)
+                return 0;
+            return bin >= binCount ? binCount - 1 : bin;
+        }
+
+        private static double[] EmptySeries(int length)
+            => Enumerable.Repeat(double.NaN, length).ToArray();
 
         /// <summary>
         /// Filters present data lines to include only the dominant process and its dominant SwapChainAddress.
@@ -1954,7 +2317,7 @@ namespace CapFrameX.Data
             var buffer = new byte[256];
             var delimiter = new byte[] { (byte)',' };
 
-            using (var sha1 = new SHA1Managed())
+            using (var sha1 = SHA1.Create())
             {
                 for (int i = 0; i < lines.Count; i++)
                 {
@@ -2006,10 +2369,13 @@ namespace CapFrameX.Data
             {
                 foreach (var sessionRun in sessionRuns)
                 {
-                    var tmpMeasureTimeArray = new double[sessionRun.SensorData2.BetweenMeasureTimes.Count()];
-                    for (int i = 0; i < sessionRun.SensorData2.BetweenMeasureTimes.Count(); i++)
+                    // BetweenMeasureTimes copies the linked list into a new array on every access, and
+                    // the loop read it twice per sample: O(n²) time and allocations. Read it once.
+                    var betweenMeasureTimes = sessionRun.SensorData2.BetweenMeasureTimes;
+                    var tmpMeasureTimeArray = new double[betweenMeasureTimes.Length];
+                    for (int i = 0; i < betweenMeasureTimes.Length; i++)
                     {
-                        lastSensorMeasureTime += sessionRun.SensorData2.BetweenMeasureTimes[i];
+                        lastSensorMeasureTime += betweenMeasureTimes[i];
                         tmpMeasureTimeArray[i] = lastSensorMeasureTime;
                     }
                     sessionRun.SensorData2.MeasureTime.Values.Clear();
