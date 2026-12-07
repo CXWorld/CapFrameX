@@ -321,6 +321,79 @@ public sealed class RecordIndexTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task The_same_capture_in_two_files_is_one_record_and_the_scan_goes_on()
+    {
+        // What a cloud download leaves behind: the capture that was uploaded and the copy that
+        // came back, under another name. The identity is unique in the index, and the second file
+        // used to fail the whole scan - a library with nothing in it.
+        var capture = CaptureFixture.Capture();
+        var cloud = Path.Combine(_captures, "Cloud");
+        Directory.CreateDirectory(cloud);
+        Write("uploaded", capture);
+        File.WriteAllText(Path.Combine(cloud, "downloaded.json"), capture);
+        Write("another", CaptureFixture.Capture(game: "Doom"));
+
+        var result = await ScanAsync();
+
+        Assert.Equal(2, result.Added);
+        Assert.Equal(1, result.Duplicates);
+        Assert.Equal(0, result.Failed);
+        Assert.Equal(2, (await SessionsAsync()).Count);
+    }
+
+    [Fact]
+    public async Task A_copy_stays_out_of_the_index_on_every_later_scan()
+    {
+        var capture = CaptureFixture.Capture();
+        Write("original", capture);
+        Write("copy", capture);
+        await ScanAsync();
+
+        var again = await ScanAsync();
+
+        Assert.True(again.IsEmpty);
+        Assert.Equal(1, again.Duplicates);
+        Assert.Single(await SessionsAsync());
+    }
+
+    [Fact]
+    public async Task When_the_indexed_file_goes_its_copy_takes_its_place()
+    {
+        var capture = CaptureFixture.Capture();
+        var original = Write("original", capture);
+        var copy = Write("copy", capture);
+        await ScanAsync();
+        var indexed = Assert.Single(await SessionsAsync()).SourceFilePath;
+
+        File.Delete(indexed!);
+        var result = await ScanAsync();
+
+        Assert.Equal(1, result.Removed);
+        Assert.Equal(1, result.Added);
+        Assert.Equal(0, result.Duplicates);
+        Assert.Equal(indexed == original ? copy : original, Assert.Single(await SessionsAsync()).SourceFilePath);
+    }
+
+    [Fact]
+    public async Task A_capture_moved_to_another_folder_stays_one_record()
+    {
+        // To the scan a move is a file that went and a file that came, with the same identity.
+        var path = Write("moved", CaptureFixture.Capture());
+        await ScanAsync();
+
+        var folder = Path.Combine(_captures, "Archive");
+        Directory.CreateDirectory(folder);
+        var target = Path.Combine(folder, "moved.json");
+        File.Move(path, target);
+        var result = await ScanAsync();
+
+        Assert.Equal(1, result.Added);
+        Assert.Equal(1, result.Removed);
+        Assert.Equal(0, result.Duplicates);
+        Assert.Equal(target, Assert.Single(await SessionsAsync()).SourceFilePath);
+    }
+
+    [Fact]
     public async Task Every_record_lands_in_one_capture_suite()
     {
         Write("one", CaptureFixture.Capture("One"));

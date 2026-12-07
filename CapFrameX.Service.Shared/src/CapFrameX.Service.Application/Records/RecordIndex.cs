@@ -81,6 +81,19 @@ public sealed class RecordIndex
         var added = 0;
         var updated = 0;
         var failed = 0;
+        var duplicates = 0;
+
+        // Removals first, and stored: a capture that was moved is a file that went and a file that
+        // came with the same identity, and the one that came must not find the one that went.
+        if (plan.Removed.Count > 0)
+        {
+            foreach (var record in plan.Removed)
+            {
+                _context.Sessions.Remove(new Session { Id = record.Id });
+            }
+
+            await _context.SaveChangesAsync(cancellationToken);
+        }
 
         foreach (var file in plan.Added)
         {
@@ -91,6 +104,17 @@ public sealed class RecordIndex
             if (projection is null)
             {
                 failed++;
+                continue;
+            }
+
+            if (await IsIndexedAsync(projection.Hash, except: null, cancellationToken))
+            {
+                // The identity is unique in the index, and one file that repeats it used to fail
+                // the whole scan - an empty library for a folder that holds a cloud download.
+                _logger.LogInformation(
+                    "Record index: '{Path}' holds a capture that is already indexed under another name; left out.",
+                    file.Path);
+                duplicates++;
                 continue;
             }
 
@@ -124,25 +148,30 @@ public sealed class RecordIndex
                 continue;
             }
 
+            if (await IsIndexedAsync(projection.Hash, except: session.Id, cancellationToken))
+            {
+                // Rewritten into a capture another record already is. The row keeps the size and
+                // time it had, so the next scan looks at the file again.
+                duplicates++;
+                continue;
+            }
+
             Apply(session, projection, file);
             updated++;
         }
 
-        foreach (var record in plan.Removed)
-        {
-            _context.Sessions.Remove(new Session { Id = record.Id });
-        }
-
         await _context.SaveChangesAsync(cancellationToken);
 
-        var result = new RecordIndexResult(added, updated, plan.Removed.Count, failed);
+        var result = new RecordIndexResult(added, updated, plan.Removed.Count, failed, duplicates);
 
         _logger.LogInformation(
-            "Record index: {Added} added, {Updated} updated, {Removed} removed, {Failed} unreadable in '{Directory}'.",
+            "Record index: {Added} added, {Updated} updated, {Removed} removed, {Failed} unreadable, "
+            + "{Duplicates} already indexed under another name in '{Directory}'.",
             result.Added,
             result.Updated,
             result.Removed,
             result.Failed,
+            result.Duplicates,
             _options.CaptureDirectory);
 
         return result;
@@ -274,6 +303,24 @@ public sealed class RecordIndex
             RecordSummaryFactory.Create(read.Session, file.Path, _options.SparklinePoints),
             _analysis.Analyze(read.Session, ListMetrics).Metrics,
             read.Session.Hash);
+    }
+
+    /// <summary>
+    /// Whether a capture with this identity is in the index already - stored, or added earlier in
+    /// this scan - as another record than <paramref name="except"/>.
+    /// </summary>
+    private async Task<bool> IsIndexedAsync(string? hash, Guid? except, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(hash))
+        {
+            // A capture without an identity cannot repeat one.
+            return false;
+        }
+
+        var id = except ?? Guid.Empty;
+
+        return _context.Sessions.Local.Any(session => session.Hash == hash && session.Id != id)
+            || await _context.Sessions.AnyAsync(session => session.Hash == hash && session.Id != id, cancellationToken);
     }
 
     private static void Apply(Session session, Projection projection, RecordFile file)
