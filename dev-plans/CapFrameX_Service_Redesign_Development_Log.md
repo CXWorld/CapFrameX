@@ -1236,7 +1236,26 @@ README.
   any `NU19xx`.
 
 **Known gaps.** The debounce test above measures wall-clock time and fails under load; it wants a
-`TimeProvider` like the `DemandRegistry` tests.
+`TimeProvider` like the `DemandRegistry` tests (done in the next entry).
+
+## 2026-12-07 - The hotkey debounce on a fake clock
+
+**Scope.** The wall-clock debounce test the EF Core 11 step ran into.
+
+**Files.** `CapFrameX.Service.Windows.Input/HotkeyManager.cs`, `HotkeyManagerTests.cs` and the test
+project file.
+
+**Design decision.** `HotkeyManager` takes an optional `TimeProvider` (the system clock when null),
+as `DemandRegistry` does, and measures the debounce with `GetTimestamp`/`GetElapsedTime` instead of
+`Stopwatch`. Nothing outside the tests constructs it yet, so no caller changes. The tests run on
+`FakeTimeProvider` (`Microsoft.Extensions.TimeProvider.Testing` 9.10.0, the version `Shared.Tests`
+uses): time passes only where a test advances it. Before, `Debounce_WithCustomTime_ShouldRespectConfiguration`
+waited a real 50 ms against a 100 ms debounce and failed whenever the machine stretched that wait,
+and `TriggerHotkey_RapidFire_ShouldDebounce` slept 600 ms. A new test pins the boundary: one tick
+short of the configured time is still debounced, the configured time itself is not.
+
+**Verification.** The input tests 10 times in a row: 48 passed each time, about 0.1 s per run instead
+of about 1 s. Windows solution: 606 passed, 6 skipped. The Linux solution contains no input projects.
 
 ## Documentation Rules For Future Steps
 

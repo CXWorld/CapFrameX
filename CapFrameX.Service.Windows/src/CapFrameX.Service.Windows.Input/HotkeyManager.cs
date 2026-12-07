@@ -2,7 +2,6 @@ using CapFrameX.Service.Input.Contracts;
 using CapFrameX.Service.Input.Models;
 using Microsoft.Extensions.Logging;
 using System.Collections.Concurrent;
-using System.Diagnostics;
 using System.Text.Json;
 
 namespace CapFrameX.Service.Input;
@@ -15,6 +14,7 @@ public sealed class HotkeyManager : IHotkeyManager
 {
     private readonly ILogger<HotkeyManager> _logger;
     private readonly string _configurationFilePath;
+    private readonly TimeProvider _timeProvider;
     private readonly object _configLock = new();
 
     // Configuration
@@ -23,17 +23,21 @@ public sealed class HotkeyManager : IHotkeyManager
     // Handler management
     private readonly ConcurrentDictionary<HotkeyAction, Action> _handlers = new();
 
-    // Debounce tracking - maps each action to its last trigger time
+    // Debounce tracking - maps each action to the timestamp (_timeProvider) of its last trigger
     private readonly ConcurrentDictionary<HotkeyAction, long> _lastTriggerTimes = new();
 
     // Enable/disable state
     private volatile bool _isEnabled = true;
     private volatile bool _isDisposed;
 
-    public HotkeyManager(ILogger<HotkeyManager> logger, string? configurationFilePath = null)
+    /// <param name="timeProvider">Clock of the debounce; the system clock when null. Tests pass a
+    /// fake one so that debouncing does not depend on how fast the machine runs them.</param>
+    public HotkeyManager(ILogger<HotkeyManager> logger, string? configurationFilePath = null,
+        TimeProvider? timeProvider = null)
     {
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         _configurationFilePath = configurationFilePath ?? GetDefaultConfigPath();
+        _timeProvider = timeProvider ?? TimeProvider.System;
         _configuration = HotkeyConfiguration.CreateDefault();
     }
 
@@ -63,16 +67,15 @@ public sealed class HotkeyManager : IHotkeyManager
         }
 
         // Apply debouncing
-        var now = Stopwatch.GetTimestamp();
-        var debounceMs = _configuration.DebounceMilliseconds;
-        var debounceTicks = debounceMs * Stopwatch.Frequency / 1000;
+        var now = _timeProvider.GetTimestamp();
+        var debounce = TimeSpan.FromMilliseconds(_configuration.DebounceMilliseconds);
 
         if (_lastTriggerTimes.TryGetValue(action, out var lastTrigger))
         {
-            var elapsed = now - lastTrigger;
-            if (elapsed < debounceTicks)
+            var elapsed = _timeProvider.GetElapsedTime(lastTrigger, now);
+            if (elapsed < debounce)
             {
-                var remainingMs = (debounceTicks - elapsed) * 1000 / Stopwatch.Frequency;
+                var remainingMs = (long)(debounce - elapsed).TotalMilliseconds;
                 _logger.LogDebug("Hotkey {Action} debounced. {RemainingMs}ms remaining",
                     action, remainingMs);
                 return false;
