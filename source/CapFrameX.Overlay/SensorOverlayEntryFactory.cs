@@ -1,7 +1,7 @@
+using System;
 using CapFrameX.Contracts.Overlay;
 using CapFrameX.Contracts.Sensor;
 using LibreHardwareMonitor.Hardware;
-using System;
 
 namespace CapFrameX.Overlay
 {
@@ -46,7 +46,7 @@ namespace CapFrameX.Overlay
                     formatString = "{0,5:F1}";
                     break;
                 case SensorType.Voltage:
-                    formatString = "{0,5:F2}";
+                    formatString = "{0,5:F3}";
                     break;
                 case SensorType.Clock:
                     formatString = "{0,5:F0}";
@@ -199,6 +199,12 @@ namespace CapFrameX.Overlay
                 else if (name.Contains("Shared"))
                     name = name.Replace("GPU Mem Shared", "GPU Mem");
             }
+            else if (IsCpuPerformanceLimit(sensor))
+            {
+                // The Intel limit reasons ("CPU Thermal Limit", "CPU PL1 Limit", ...) keep their
+                // name: shortened like the GPU limits below, "CPU TL" would stand beside
+                // "CPU PL1 Limit".
+            }
             else if (name.Contains("Power Limit"))
             {
                 name = name.Replace("Power Limit", "PL");
@@ -252,6 +258,14 @@ namespace CapFrameX.Overlay
             }
 
             return name;
+        }
+
+        private static bool IsCpuPerformanceLimit(ISensorEntry sensor)
+        {
+            return sensor.HardwareType == nameof(HardwareType.Cpu)
+                && sensor.SensorType == nameof(SensorType.Factor)
+                && sensor.Name.StartsWith("CPU ", StringComparison.Ordinal)
+                && sensor.Name.EndsWith(" Limit", StringComparison.Ordinal);
         }
 
         public static string GetDescription(ISensorEntry sensor)
@@ -314,6 +328,15 @@ namespace CapFrameX.Overlay
                 case SensorType.Latency:
                     description = $"{sensor.Name} (ms)";
                     break;
+            }
+
+            if (sensor.HardwareType == nameof(HardwareType.Storage)
+                && !string.IsNullOrWhiteSpace(sensor.HardwareName))
+            {
+                var hardwareName = sensor.HardwareName.Trim();
+                description = description.StartsWith("Drive ", StringComparison.Ordinal)
+                    ? hardwareName + description.Substring("Drive".Length)
+                    : hardwareName + " " + description;
             }
 
             return description;

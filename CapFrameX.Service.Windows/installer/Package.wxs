@@ -16,7 +16,7 @@
 
     <MediaTemplate EmbedCab="yes" />
 
-    <!-- .NET 10 Runtime Check - Read version from registry -->
+    <!-- .NET 11 Runtime Check - Read version from registry -->
     <Property Id="DOTNET_VERSION">
       <RegistrySearch Id="DotNetVersionSearch"
                       Root="HKLM"
@@ -25,9 +25,9 @@
                       Type="raw" />
     </Property>
 
-    <!-- Launch condition: Check if version contains "10." (substring match) -->
-    <Launch Condition="(DOTNET_VERSION &gt;&lt; &quot;10.&quot;) OR Installed"
-            Message="This application requires .NET 10.0 Runtime or later. Please install .NET 10.0 Runtime from https://dotnet.microsoft.com/download/dotnet/10.0" />
+    <!-- Launch condition: Check if version contains "11." (substring match) -->
+    <Launch Condition="(DOTNET_VERSION &gt;&lt; &quot;11.&quot;) OR Installed"
+            Message="This application requires .NET 11.0 Runtime or later. Please install .NET 11.0 Runtime from https://dotnet.microsoft.com/download/dotnet/11.0" />
 
     <!-- UI -->
     <WixVariable Id="WixUILicenseRtf" Value="License.rtf" />

@@ -37,7 +37,7 @@ namespace CapFrameX.CustomInstallerActions
 
         /// <summary>
         /// Detects the required Desktop Runtime before the MSI launch conditions are evaluated.
-        /// This custom action targets .NET Framework 4.7.2, so it can run before the .NET 10 WPF
+        /// This custom action targets .NET Framework 4.7.2, so it can run before the .NET 11 WPF
         /// application and avoids relying on managed application startup for the prerequisite UX.
         /// </summary>
         [CustomAction]
@@ -193,6 +193,63 @@ namespace CapFrameX.CustomInstallerActions
                 startKey?.DeleteValue(APPNAME);
             }
             catch { session.Log("Error while cleaning registry or removing autostart!");}
+
+            return ActionResult.Success;
+        }
+
+        /// <summary>
+        /// Points an existing autostart task at the new install folder. An upgrade can move the
+        /// application (for example from "Program Files (x86)" to "Program Files"), and the task
+        /// would keep launching the removed executable until the app re-registers it on its next
+        /// start. A manual upgrade does not start the app (LAUNCHAPP defaults to 0), so the
+        /// installer has to repair the task itself, its priority and time limit included. If the
+        /// task does not exist, autostart was never enabled and there is nothing to do.
+        /// </summary>
+        [CustomAction]
+        public static ActionResult UpdateAutoStartTaskPath(Session session)
+        {
+            session.Log("Begin UpdateAutoStartTaskPath");
+
+            try
+            {
+                // Deferred actions cannot read installer properties directly, only CustomActionData.
+                var installFolder = session.CustomActionData["INSTALLFOLDER"];
+                var appPath = Path.Combine(installFolder, APPNAME + ".exe");
+
+                using (var ts = new TaskService())
+                using (var task = ts.GetTask(APPNAME))
+                {
+                    if (task == null)
+                    {
+                        session.Log("No autostart task found, nothing to update.");
+                        return ActionResult.Success;
+                    }
+
+                    var definition = task.Definition;
+                    foreach (var action in definition.Actions.OfType<ExecAction>())
+                    {
+                        action.Path = appPath;
+                        action.WorkingDirectory = installFolder;
+                    }
+
+                    // Tasks of older versions kept the Task Scheduler defaults: priority 7 (below
+                    // normal, inherited by PresentMon) and an end after 72 hours. The app sets the
+                    // same values when it registers the task (AutostartTask).
+                    definition.Settings.Priority = System.Diagnostics.ProcessPriorityClass.Normal;
+                    definition.Settings.ExecutionTimeLimit = TimeSpan.Zero;
+
+                    // Keep the task's user, logon type and run level as the app registered them.
+                    ts.RootFolder.RegisterTaskDefinition(APPNAME, definition, TaskCreation.Update,
+                        definition.Principal.UserId, null, definition.Principal.LogonType);
+
+                    session.Log("Autostart task now points to {0}", appPath);
+                }
+            }
+            catch (Exception ex)
+            {
+                // A stale autostart path is not worth failing an upgrade over.
+                session.Log("Could not update the autostart task: {0}", ex.Message);
+            }
 
             return ActionResult.Success;
         }

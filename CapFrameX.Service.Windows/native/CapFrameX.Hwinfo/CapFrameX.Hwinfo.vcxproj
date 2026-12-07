@@ -135,8 +135,8 @@
     </Link>
     <PostBuildEvent>
       <Command>
-        xcopy /y /d "$(ProjectDir)$(IntDir)CapFrameX.Hwinfo.dll" "$(SolutionDir)src\CapFrameX.Service.Api\bin\$(Configuration)\net10.0\"
-        xcopy /y /d "$(ProjectDir)$(IntDir)CapFrameX.Hwinfo.dll" "$(SolutionDir)tests\CapFrameX.Service.Monitoring.Tests\bin\$(Configuration)\net10.0\"
+        xcopy /y /d "$(ProjectDir)$(IntDir)CapFrameX.Hwinfo.dll" "$(SolutionDir)src\CapFrameX.Service.Api\bin\$(Configuration)\net11.0\"
+        xcopy /y /d "$(ProjectDir)$(IntDir)CapFrameX.Hwinfo.dll" "$(SolutionDir)tests\CapFrameX.Service.Monitoring.Tests\bin\$(Configuration)\net11.0\"
       </Command>
     </PostBuildEvent>
   </ItemDefinitionGroup>
@@ -161,8 +161,8 @@
     </Link>
     <PostBuildEvent>
       <Command>
-        xcopy /y /d "$(ProjectDir)$(IntDir)CapFrameX.Hwinfo.dll" "$(SolutionDir)src\CapFrameX.Service.Api\bin\$(Configuration)\net10.0\"
-        xcopy /y /d "$(ProjectDir)$(IntDir)CapFrameX.Hwinfo.dll" "$(SolutionDir)tests\CapFrameX.Service.Monitoring.Tests\bin\$(Configuration)\net10.0\"
+        xcopy /y /d "$(ProjectDir)$(IntDir)CapFrameX.Hwinfo.dll" "$(SolutionDir)src\CapFrameX.Service.Api\bin\$(Configuration)\net11.0\"
+        xcopy /y /d "$(ProjectDir)$(IntDir)CapFrameX.Hwinfo.dll" "$(SolutionDir)tests\CapFrameX.Service.Monitoring.Tests\bin\$(Configuration)\net11.0\"
       </Command>
     </PostBuildEvent>
   </ItemDefinitionGroup>

@@ -9,7 +9,7 @@ namespace CapFrameX.Test.PresentMonInterface
     [TestClass]
     public class PresentMonServiceConfigurationTest
     {
-        [DataTestMethod]
+        [TestMethod]
         [DataRow(false)]
         [DataRow(true)]
         public void ConfigParameterToArguments_DisablesInputTracking(bool redirected)
@@ -25,13 +25,27 @@ namespace CapFrameX.Test.PresentMonInterface
         }
 
         [TestMethod]
+        [DataRow(false)]
+        [DataRow(true)]
+        public void ConfigParameterToArguments_WritesDisplayMetadata(bool redirected)
+        {
+            var configuration = new PresentMonServiceConfiguration
+            {
+                RedirectOutputStream = redirected,
+                ProcessName = "game.exe",
+                OutputFilename = "capture.csv"
+            };
+
+            StringAssert.Contains(configuration.ConfigParameterToArguments(), "--write_display_metadata");
+        }
+
+        [TestMethod]
         public void ConfigParameterToArguments_DefaultsToTheShippedCircularBufferSize()
         {
             var configuration = new PresentMonServiceConfiguration { RedirectOutputStream = true };
 
             var arguments = configuration.ConfigParameterToArguments();
 
-            Assert.AreEqual(4096, PresentMonCircularBuffer.DefaultSize);
             StringAssert.Contains(arguments, "--set_circular_buffer_size 4096");
         }
 

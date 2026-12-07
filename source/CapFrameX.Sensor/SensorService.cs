@@ -31,6 +31,7 @@ namespace CapFrameX.Sensor
         private readonly ISensorConfig _sensorConfig;
         private readonly IRTSSService _rTSSService;
         private readonly IAppConfiguration _appConfiguration;
+        private readonly IRemoteOverlayDemand _remoteOverlayDemand;
         private readonly ILogger<SensorService> _logger;
         private readonly IDisposable _logDisposable;
         private readonly IDisposable _sensorPollTimerDisposable;
@@ -80,9 +81,11 @@ namespace CapFrameX.Sensor
 
         public SensorService(IAppConfiguration appConfig, ISensorConfig sensorConfig,
             IRTSSService rTSSService,
+            IRemoteOverlayDemand remoteOverlayDemand,
             ILogger<SensorService> logger)
         {
             _appConfiguration = appConfig;
+            _remoteOverlayDemand = remoteOverlayDemand;
             _sensorConfig = sensorConfig;
             _rTSSService = rTSSService;
             _logger = logger;
@@ -224,6 +227,7 @@ namespace CapFrameX.Sensor
             {
                 try
                 {
+                    var stopwatch = System.Diagnostics.Stopwatch.StartNew();
                     var simulationConfiguration = _appConfiguration.HardwareSimulationConfiguration;
                     _computer = simulationConfiguration != null
                         ? new Computer(simulationConfiguration, _sensorConfig)
@@ -233,6 +237,11 @@ namespace CapFrameX.Sensor
                     _computer.IsGpuEnabled = true;
                     _computer.IsMemoryEnabled = true;
                     _computer.IsStorageEnabled = true;
+
+                    // Closes the "Hardware detection: ..." lines of the steps: a log that ends with
+                    // one of them was cut off by a crash in that step.
+                    _logger.LogInformation("Hardware detection finished in {elapsedMs} ms: {hardware}",
+                        stopwatch.ElapsedMilliseconds, string.Join(", ", _computer.Hardware.Select(hardware => hardware.Name)));
                 }
                 catch (Exception ex)
                 {
@@ -447,27 +456,35 @@ namespace CapFrameX.Sensor
                     ?? Observable.Empty<(DateTime, Dictionary<ISensorEntry, float>)>());
         }
 
-        private bool HasActiveSensorConsumer()
+        internal bool HasActiveSensorConsumer()
         {
-            return IsOverlayActive
-                || (_isLoggingActive && UseSensorLogging)
-                || IsSensorWebsocketActive()
-                || _sensorConfig.EvaluateAllSensors;
+            return SelectSensorPollTimerState(
+                IsOverlayActive,
+                _remoteOverlayDemand.IsActive,
+                _isLoggingActive,
+                UseSensorLogging,
+                IsSensorWebsocketActive(),
+                _sensorConfig.EvaluateAllSensors);
         }
 
-        private bool ShouldPollHardwareSensors()
+        internal bool ShouldPollHardwareSensors()
         {
-            return (IsOverlayActive && _sensorConfig.HasSelectedOverlaySensors)
-                || (_isLoggingActive && UseSensorLogging)
-                || IsSensorWebsocketActive()
-                || _sensorConfig.EvaluateAllSensors;
+            return SelectHardwarePollingState(
+                IsOverlayActive,
+                _remoteOverlayDemand.IsActive,
+                _sensorConfig.HasSelectedOverlaySensors,
+                _isLoggingActive,
+                UseSensorLogging,
+                IsSensorWebsocketActive(),
+                _sensorConfig.EvaluateAllSensors);
         }
 
-        private bool ShouldPollPmcReaderSensors()
+        internal bool ShouldPollPmcReaderSensors()
         {
             bool websocketActive = IsSensorWebsocketActive();
             return SelectPmcReaderPollingState(
                 IsOverlayActive,
+                _remoteOverlayDemand.IsActive,
                 _sensorConfig.HasSelectedPmcOverlaySensors,
                 _isLoggingActive,
                 UseSensorLogging,
@@ -478,8 +495,42 @@ namespace CapFrameX.Sensor
                 _sensorConfig.EvaluateAllSensors);
         }
 
+        // The overlay entries, including the selected overlay sensors, have two consumers: the
+        // active overlay and remote API clients (IRemoteOverlayDemand), which read them with the
+        // overlay switched off.
+        internal static bool SelectSensorPollTimerState(
+            bool overlayActive,
+            bool remoteOverlayDemand,
+            bool loggingActive,
+            bool useSensorLogging,
+            bool websocketActive,
+            bool evaluateAllSensors)
+        {
+            return overlayActive
+                || remoteOverlayDemand
+                || (loggingActive && useSensorLogging)
+                || websocketActive
+                || evaluateAllSensors;
+        }
+
+        internal static bool SelectHardwarePollingState(
+            bool overlayActive,
+            bool remoteOverlayDemand,
+            bool hasSelectedOverlaySensors,
+            bool loggingActive,
+            bool useSensorLogging,
+            bool websocketActive,
+            bool evaluateAllSensors)
+        {
+            return ((overlayActive || remoteOverlayDemand) && hasSelectedOverlaySensors)
+                || (loggingActive && useSensorLogging)
+                || websocketActive
+                || evaluateAllSensors;
+        }
+
         internal static bool SelectPmcReaderPollingState(
             bool overlayActive,
+            bool remoteOverlayDemand,
             bool hasSelectedOverlayPmcSensors,
             bool loggingActive,
             bool useSensorLogging,
@@ -492,7 +543,7 @@ namespace CapFrameX.Sensor
             bool selectedLoggingConsumer = (loggingActive && useSensorLogging)
                 || (websocketActive && websocketActiveSensors);
 
-            return (overlayActive && hasSelectedOverlayPmcSensors)
+            return ((overlayActive || remoteOverlayDemand) && hasSelectedOverlayPmcSensors)
                 || (selectedLoggingConsumer && hasSelectedLoggingPmcSensors)
                 || (websocketActive && websocketAllSensors)
                 || evaluateAllSensors;
@@ -512,9 +563,7 @@ namespace CapFrameX.Sensor
 
         private async Task<IPmcReaderSensorPlugin> InitializePmcReaderPluginAsync()
         {
-#if DEBUG
             var stopwatch = System.Diagnostics.Stopwatch.StartNew();
-#endif
             // Assembly loading and plugin construction can execute arbitrary plugin code, so they
             // belong to the asynchronous setup path as well as the expensive hardware discovery.
             var plugin = await Task.Run(() => TryLoadPmcReaderPlugin()).ConfigureAwait(false);
@@ -523,12 +572,12 @@ namespace CapFrameX.Sensor
 
             try
             {
+                // It reads ring-0 counters beside the hardware detection, so a log cut off by a
+                // crash has to show whether it was still initializing.
+                _logger.LogInformation("PmcReader plugin loaded, initializing.");
                 await plugin.InitializeAsync(_sensorUpdateSubject.AsObservable()).ConfigureAwait(false);
-#if DEBUG
-                stopwatch.Stop();
-                _logger.LogDebug("PmcReader plugin setup completed asynchronously in {elapsedMilliseconds:F2} ms.",
+                _logger.LogInformation("PmcReader plugin initialized in {elapsedMilliseconds:F0} ms.",
                     stopwatch.Elapsed.TotalMilliseconds);
-#endif
                 return plugin;
             }
             catch (Exception ex)
@@ -842,6 +891,26 @@ namespace CapFrameX.Sensor
 
             // Driver I/O must not run under _lockComputer (see GetSensors).
             return gpu != null ? gpu.GetDriverVersion() : "Unknown";
+        }
+
+        /// <summary>
+        /// Reads cached DIMM identities from the existing SPD discovery, including late retries.
+        /// Enumerating these properties performs no driver or SMBus I/O.
+        /// </summary>
+        public IReadOnlyList<string> GetMemoryManufacturers()
+        {
+            IHardware[] hardware;
+            lock (_lockComputer)
+            {
+                hardware = _computer?.Hardware.ToArray() ?? Array.Empty<IHardware>();
+            }
+
+            return hardware
+                .Where(item => item.HardwareType == HardwareType.Memory)
+                .Select(item => item.Properties.TryGetValue("Manufacturer", out var manufacturer)
+                    ? manufacturer : string.Empty)
+                .Where(manufacturer => !string.IsNullOrWhiteSpace(manufacturer))
+                .ToArray();
         }
 
         public string GetCpuName()

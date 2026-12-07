@@ -5,7 +5,7 @@ This WiX installer package installs the CapFrameX Service as a Windows service.
 ## Features
 
 - **Service Installation**: Installs CapFrameX Service as a Windows service that starts automatically
-- **.NET 10 Runtime Check**: Validates that .NET 10 runtime is installed before installation
+- **.NET 11 Runtime Check**: Validates that .NET 11 runtime is installed before installation
 - **Complete Deployment**: Includes all necessary binaries (service DLLs and native hardware monitoring DLLs)
 - **Data Folders**: Creates application data folders for database and logs with proper permissions
 - **Automatic Service Recovery**: Configures the service to automatically restart on failure
@@ -13,7 +13,7 @@ This WiX installer package installs the CapFrameX Service as a Windows service.
 ## Prerequisites
 
 - WiX Toolset v6.0 or later
-- .NET 10 SDK
+- .NET 11 SDK
 - Visual Studio 2022 or MSBuild
 
 ## Building the Installer

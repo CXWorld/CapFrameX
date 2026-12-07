@@ -24,6 +24,7 @@ using System.Reactive.Linq;
 using System.Reactive.Subjects;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace CapFrameX.Overlay
@@ -79,6 +80,9 @@ namespace CapFrameX.Overlay
                 { HOOK_OVERLAY_STATUS_IDENTIFIER, config => config.EnableHookOverlay },
                 { FRAME_GENERATION_TECHNOLOGY_IDENTIFIER, config => config.EnableHookOverlay },
                 { FRAME_GENERATION_STATUS_IDENTIFIER, config => config.EnableHookOverlay },
+                { FRAME_GENERATION_VERSION_IDENTIFIER, config => config.EnableHookOverlay },
+                { FRAME_GENERATION_FACTOR_IDENTIFIER, config => config.EnableHookOverlay },
+                { UPSCALER_VERSION_IDENTIFIER, config => config.EnableHookOverlay },
                 { DISPLAY_TIME_IDENTIFIER, config => config.EnableHookFreeOverlay
                     || (config.EnableHookOverlay && config.HookOverlayUsePresentMonFrametimes) },
                 { PRESENT_RESOLUTION_IDENTIFIER, config => !config.EnableHookFreeOverlay },
@@ -94,8 +98,12 @@ namespace CapFrameX.Overlay
         private const string HOOK_OVERLAY_STATUS_IDENTIFIER = "HookOverlayStatus";
         private const string FRAME_GENERATION_TECHNOLOGY_IDENTIFIER = "FrameGenerationTechnology";
         private const string FRAME_GENERATION_STATUS_IDENTIFIER = "FrameGenerationStatus";
+        private const string FRAME_GENERATION_VERSION_IDENTIFIER = "FrameGenerationVersion";
+        private const string FRAME_GENERATION_FACTOR_IDENTIFIER = "FrameGenerationFactor";
+        private const string UPSCALER_VERSION_IDENTIFIER = "UpscalerVersion";
         private const string DISPLAY_TIME_IDENTIFIER = "DisplayTime";
         private const string PRESENT_RESOLUTION_IDENTIFIER = "Resolution";
+        private const string PRESENT_MODE_IDENTIFIER = "OnlinePresentMode";
         private const string DISPLAY_RESOLUTION_IDENTIFIER_PREFIX = "DisplayResolution:";
 
         private readonly ISensorService _sensorService;
@@ -109,6 +117,7 @@ namespace CapFrameX.Overlay
         private readonly IThreadAffinityController _threadAffinityController;
         private readonly Func<IReadOnlyList<DetectedDisplay>> _displayProvider;
         private readonly IOverlayProfileChangeTracker _profileChangeTracker;
+        private readonly IUpscalingTechnologyVersionService _upscalingTechnologyVersions;
 
         private readonly ILogger<OverlayEntryProvider> _logger;
         private readonly object _overlayEntriesGate = new object();
@@ -125,6 +134,10 @@ namespace CapFrameX.Overlay
 
         private BlockingCollection<IOverlayEntry> _overlayEntries;
         private double _ping = double.NaN;
+        private int _pingInFlight;
+        private long _lastPingTick;
+        private long _lastCpuUsageTick;
+        private double _cachedCpuUsage = double.NaN;
         private volatile int _currentProcessId;
         // Written by the status stream, read by the overlay refresh: the entry itself must not be
         // touched from the stream, it is replaced whenever a configuration is loaded or switched.
@@ -146,11 +159,12 @@ namespace CapFrameX.Overlay
             IPathService pathService,
             IHookOverlayStatusService hookOverlayStatusService,
             ILogger<OverlayEntryProvider> logger,
-            IOverlayProfileChangeTracker profileChangeTracker)
+            IOverlayProfileChangeTracker profileChangeTracker,
+            IUpscalingTechnologyVersionService upscalingTechnologyVersions)
             : this(sensorService, appConfiguration, eventAggregator, onlineMetricService,
                   systemInfo, rTSSService, sensorConfig, overlayEntryCore,
                   threadAffinityController, pathService, hookOverlayStatusService, logger,
-                  DisplayDetection.GetDisplays, profileChangeTracker)
+                  DisplayDetection.GetDisplays, profileChangeTracker, upscalingTechnologyVersions)
         {
         }
 
@@ -167,7 +181,8 @@ namespace CapFrameX.Overlay
             IHookOverlayStatusService hookOverlayStatusService,
             ILogger<OverlayEntryProvider> logger,
             Func<IReadOnlyList<DetectedDisplay>> displayProvider,
-            IOverlayProfileChangeTracker profileChangeTracker = null)
+            IOverlayProfileChangeTracker profileChangeTracker = null,
+            IUpscalingTechnologyVersionService upscalingTechnologyVersions = null)
         {
             _sensorService = sensorService;
             _appConfiguration = appConfiguration;
@@ -182,6 +197,7 @@ namespace CapFrameX.Overlay
             _logger = logger;
             _displayProvider = displayProvider ?? (() => Array.Empty<DetectedDisplay>());
             _profileChangeTracker = profileChangeTracker ?? new OverlayProfileChangeTracker();
+            _upscalingTechnologyVersions = upscalingTechnologyVersions;
 
             _hookOverlayStatus = hookOverlayStatusService?.Current;
             hookOverlayStatusService?.StatusStream
@@ -237,6 +253,7 @@ namespace CapFrameX.Overlay
                 UpdateThreadAffinityState();
                 UpdateNetworkPing();
                 UpdateHookOverlayStatus();
+                UpdateUpscalingTechnologyVersions();
 
                 if (updateFormats)
                 {
@@ -252,6 +269,75 @@ namespace CapFrameX.Overlay
             _identifierOverlayEntryDict.TryGetValue(identifier, out IOverlayEntry entry);
 
             return entry;
+        }
+
+        public async Task<IOverlayEntry[]> GetTelemetrySourcesAsync()
+        {
+            await _taskCompletionSource.Task.ConfigureAwait(false);
+            // Defaults are the authoritative catalog, including optional and renderer-gated rows.
+            // These detached objects never become the user's editable overlay profile.
+            var entries = OverlayUtils.GetOverlayEntryDefaults(_appConfiguration)
+                .Cast<IOverlayEntry>().ToList();
+            entries.AddRange(GetDetectedDisplays().Select(CreateDisplayResolutionEntry));
+            return entries.ToArray();
+        }
+
+        public IReadOnlyDictionary<string, object> GetTelemetryValues() => GetTelemetryValues(null);
+
+        public IReadOnlyDictionary<string, object> GetTelemetryValues(IReadOnlySet<string> identifiers)
+        {
+            bool Requested(string identifier) => identifiers == null || identifiers.Contains(identifier);
+
+            var values = new Dictionary<string, object>(StringComparer.Ordinal);
+            lock (_overlayEntriesGate)
+            {
+                foreach (string identifier in new[] { "CaptureServiceStatus", "CaptureTimer",
+                    "CustomCPU", "CustomGPU", "Mainboard", "CustomRAM", "OS", "GPUDriver" })
+                    if (Requested(identifier))
+                        values[identifier] = GetOverlayEntry(identifier)?.Value;
+                if (Requested("SystemTime"))
+                    values["SystemTime"] = DateTime.Now.ToString(ShowSystemTimeSeconds ? "HH:mm:ss" : "HH:mm");
+                if (Requested("CxAppCpuUsage"))
+                    values["CxAppCpuUsage"] = GetAppCpuUsage();
+                if (Requested("HookOverlayStatus"))
+                    values["HookOverlayStatus"] = HookOverlayStatusLabel.ForState(_appConfiguration.EnableHookOverlay
+                        ? _hookOverlayStatus?.State ?? EHookOverlayStatus.Waiting : EHookOverlayStatus.Disabled);
+                var targetHook = _currentProcessId > 0 && _hookOverlayStatus?.ProcessId == _currentProcessId
+                    ? _hookOverlayStatus : null;
+                if (Requested("Resolution"))
+                    values["Resolution"] = _appConfiguration.EnableHookOverlay
+                        ? targetHook?.RenderResolution
+                        : _appConfiguration.UsesRtss() && _currentProcessId > 0
+                            ? _rTSSService.GetResolution(_currentProcessId) : null;
+                if (Requested("GraphicsAPI"))
+                    values["GraphicsAPI"] = _appConfiguration.EnableHookOverlay ? targetHook?.RenderApi
+                        : _appConfiguration.UsesRtss() && _currentProcessId > 0
+                            ? _rTSSService.GetApiInfo(_currentProcessId) : null;
+                if (Requested(PRESENT_MODE_IDENTIFIER))
+                    values[PRESENT_MODE_IDENTIFIER] = PresentModeLabel.Shorten(_onlineMetricService?.GetOnlinePresentMode());
+                if (Requested(FRAME_GENERATION_VERSION_IDENTIFIER))
+                    values[FRAME_GENERATION_VERSION_IDENTIFIER] = GetFrameGenerationVersion();
+                if (Requested(FRAME_GENERATION_FACTOR_IDENTIFIER))
+                    values[FRAME_GENERATION_FACTOR_IDENTIFIER] = GetFrameGenerationFactor();
+                if (Requested(UPSCALER_VERSION_IDENTIFIER))
+                    values[UPSCALER_VERSION_IDENTIFIER] = GetUpscalerVersion();
+                if (identifiers == null || identifiers.Any(identifier =>
+                        identifier.StartsWith(DISPLAY_RESOLUTION_IDENTIFIER_PREFIX, StringComparison.Ordinal)))
+                    foreach (var display in GetDetectedDisplays())
+                        values[GetDisplayResolutionIdentifier(display.DeviceName)] = FormatDisplayResolution(display);
+                if ((Requested("BatteryLifePercent") || Requested("BatteryLifeRemaining"))
+                    && GetSystemPowerStatus(out var power))
+                {
+                    values["BatteryLifePercent"] = power.BatteryLifePercent == 255 ? null : (object)(double)power.BatteryLifePercent;
+                    values["BatteryLifeRemaining"] = power.BatteryLifeTime < 0 ? null : (object)(power.BatteryLifeTime / 60d);
+                }
+                if (Requested("Ping"))
+                {
+                    values["Ping"] = double.IsNaN(_ping) ? null : (object)_ping;
+                    SetPing();
+                }
+            }
+            return values;
         }
 
         public void MoveEntry(int sourceIndex, int targetIndex)
@@ -345,6 +431,7 @@ namespace CapFrameX.Overlay
                 {
                     entry.GroupFontSize = selectedEntry.GroupFontSize;
                     entry.ValueFontSize = selectedEntry.ValueFontSize;
+                    CopyValueDisplayMode(selectedEntry, entry);
                 }
                 entry.FormatChanged = true;
             }
@@ -371,6 +458,7 @@ namespace CapFrameX.Overlay
                 {
                     entry.GroupFontSize = selectedEntry.GroupFontSize;
                     entry.ValueFontSize = selectedEntry.ValueFontSize;
+                    CopyValueDisplayMode(selectedEntry, entry);
                 }
                 entry.FormatChanged = true;
             }
@@ -410,6 +498,7 @@ namespace CapFrameX.Overlay
                 if (checkboxes.Format)
                 {
                     entry.ValueFontSize = selectedEntry.ValueFontSize;
+                    CopyValueDisplayMode(selectedEntry, entry);
                 }
                 entry.FormatChanged = true;
             }
@@ -424,6 +513,12 @@ namespace CapFrameX.Overlay
             selectedEntry.UpperLimitColor = string.Empty;
             selectedEntry.LowerLimitColor = string.Empty;
             selectedEntry.FormatChanged = true;
+        }
+
+        private static void CopyValueDisplayMode(IOverlayEntry source, IOverlayEntry target)
+        {
+            if (source.SupportsPercentageBar && target.SupportsPercentageBar)
+                target.ValueDisplayMode = OverlayPercentageBar.GetDisplayMode(source);
         }
 
         public void SortOverlayEntriesByType()
@@ -455,7 +550,7 @@ namespace CapFrameX.Overlay
                     }).ThenBy(entry => entry.SortKey, new SortKeyComparer())
                     .ToList();
 
-                _overlayEntries = sortedEntries.ToBlockingCollection();
+                _overlayEntries = CreateEntryCollection(sortedEntries);
             }
 
             MarkPendingChanges();
@@ -465,12 +560,18 @@ namespace CapFrameX.Overlay
         {
             lock (_overlayEntriesGate)
             {
-                _overlayEntries = entries.ToList().ToBlockingCollection();
+                _overlayEntries = CreateEntryCollection(entries);
                 UpdateStates(resetEvaluate: false);
             }
 
             MarkPendingChanges();
         }
+
+        // ToBlockingCollection() returns null for an empty sequence. The entry list must never be
+        // null: every overlay refresh, sort and format pass enumerates it.
+        private static BlockingCollection<IOverlayEntry> CreateEntryCollection(IEnumerable<IOverlayEntry> entries)
+            => new BlockingCollection<IOverlayEntry>(
+                new ConcurrentQueue<IOverlayEntry>(entries ?? Enumerable.Empty<IOverlayEntry>()));
 
         private void UpdateStates(bool resetEvaluate)
         {
@@ -484,7 +585,8 @@ namespace CapFrameX.Overlay
                 _sensorConfig.SelectForOverlay(entry.Identifier, entry.ShowOnOverlay);
                 _identifierOverlayEntryDict.TryAdd(entry.Identifier, entry);
 
-                if (ONLINE_METRIC_NAMES.Contains(entry.Identifier) || entry.Identifier == "SystemTime"
+                if (ONLINE_METRIC_NAMES.Contains(entry.Identifier) || entry.Identifier == PRESENT_MODE_IDENTIFIER
+                    || entry.Identifier == "SystemTime"
                     || entry.Identifier == "BatteryLifePercent" || entry.Identifier == "BatteryLifeRemaining"
                     || entry.Identifier == "Ping" || entry.Identifier == "ThreadAffinityState" || entry.Identifier == "PCLatency")
                 {
@@ -835,7 +937,7 @@ namespace CapFrameX.Overlay
 
             HasHardwareChanged = hasChanges;
 
-            return configOverlayEntries.ToBlockingCollection();
+            return CreateEntryCollection(configOverlayEntries);
         }
 
         /// <summary>
@@ -859,6 +961,7 @@ namespace CapFrameX.Overlay
         private static void CopyFormatting(IOverlayEntry source, IOverlayEntry target)
         {
             target.ShowGraph = source.ShowGraph;
+            target.ValueDisplayMode = source.ValueDisplayMode;
             target.Color = source.Color;
             target.ValueFontSize = source.ValueFontSize;
             target.UpperLimitValue = source.UpperLimitValue;
@@ -964,7 +1067,7 @@ namespace CapFrameX.Overlay
                     return;
                 }
 
-                _overlayEntries = entries.ToBlockingCollection();
+                _overlayEntries = CreateEntryCollection(entries);
                 SynchronizeDisplayEntryState(previousDisplayEntries, entries);
                 HasHardwareChanged = true;
                 MarkPendingChanges();
@@ -1333,7 +1436,7 @@ namespace CapFrameX.Overlay
                 .ToList();
 
             ReconcileDisplayResolutionEntries(defaultEntries, GetDetectedDisplays());
-            var overlayEntries = defaultEntries.ToBlockingCollection();
+            var overlayEntries = CreateEntryCollection(defaultEntries);
 
             //log hardware configs
             _logger.LogInformation("Set overlay defaults");
@@ -1345,7 +1448,7 @@ namespace CapFrameX.Overlay
 
             // Sensor data
             _overlayEntryCore.OverlayEntryDict.Values.ForEach(sensor => overlayEntries.TryAdd(sensor.Clone()));
-            return await Task.FromResult(overlayEntries
+            return await Task.FromResult(CreateEntryCollection(overlayEntries
                 .OrderBy(entry =>
                 {
                     switch (entry.OverlayEntryType)
@@ -1367,8 +1470,7 @@ namespace CapFrameX.Overlay
                         default:
                             return 8;
                     }
-                }).ThenBy(entry => entry.SortKey, new SortKeyComparer())
-                .ToBlockingCollection());
+                }).ThenBy(entry => entry.SortKey, new SortKeyComparer())));
         }
 
         private void UpdateConfigGatedEntryState(string identifier, bool enabled)
@@ -1420,7 +1522,12 @@ namespace CapFrameX.Overlay
             // Take(1) here coupled every overlay refresh to another observable and could leave a
             // refresh pending when no PID value was available. Sensor values are likewise copied
             // from OverlayEntryCore's latest completed snapshot below; no hardware I/O occurs.
-            var currentFramerate = _rTSSService.GetCurrentFramerate(_currentProcessId);
+            // CapFrameX renderers and the remote API receive their PresentMon scalars together
+            // when OverlayService publishes the output snapshot. Only the RTSS renderer reads
+            // its shared memory; an unrelated RTSS instance must not supply CX's values.
+            var currentFramerate = !_appConfiguration.UsesRtss()
+                ? Tuple.Create(0.0, 0.0)
+                : _rTSSService.GetCurrentFramerate(_currentProcessId);
 
             foreach (var entry in _overlayEntries)
             {
@@ -1571,6 +1678,14 @@ namespace CapFrameX.Overlay
                 pcLatency.Value = Math.Round(_onlineMetricService.GetOnlinePcLatencyAverageValue(), 1, MidpointRounding.AwayFromZero);
             }
 
+            // Present mode
+            _identifierOverlayEntryDict.TryGetValue(PRESENT_MODE_IDENTIFIER, out IOverlayEntry presentMode);
+
+            if (presentMode != null && presentMode.ShowOnOverlay)
+            {
+                presentMode.Value = PresentModeLabel.Shorten(_onlineMetricService.GetOnlinePresentMode()) ?? "N/A";
+            }
+
             // Animation Error
             _identifierOverlayEntryDict.TryGetValue("OnlineAnimationError", out IOverlayEntry animationError);
 
@@ -1616,8 +1731,19 @@ namespace CapFrameX.Overlay
 
             if (cxCpuUsage != null)
             {
-                cxCpuUsage.Value = _systemInfo.GetCapFrameXAppCpuUsage();
+                cxCpuUsage.Value = GetAppCpuUsage();
             }
+        }
+
+        private double GetAppCpuUsage()
+        {
+            long now = Environment.TickCount64;
+            if (now - _lastCpuUsageTick >= 200)
+            {
+                _cachedCpuUsage = _systemInfo.GetCapFrameXAppCpuUsage();
+                _lastCpuUsageTick = now;
+            }
+            return _cachedCpuUsage;
         }
 
         private void UpdateResolution()
@@ -1627,8 +1753,9 @@ namespace CapFrameX.Overlay
             if (resolution != null && resolution.IsEntryEnabled && resolution.ShowOnOverlay)
             {
                 // The in-game renderer replaces this placeholder with the hooked swapchain's
-                // backbuffer extent. Querying RTSS here would publish a stale/unrelated value.
-                if (_appConfiguration.EnableHookOverlay)
+                // backbuffer extent. Querying RTSS here would publish a stale/unrelated value,
+                // and so would it with the renderers switched off.
+                if (!_appConfiguration.UsesRtss())
                 {
                     resolution.Value = "N/A";
                     return;
@@ -1654,6 +1781,37 @@ namespace CapFrameX.Overlay
                 ? HookOverlayStatusLabel.ForState(_hookOverlayStatus?.State ?? EHookOverlayStatus.Waiting)
                 : HookOverlayStatusLabel.ForState(EHookOverlayStatus.Disabled);
         }
+
+        private void UpdateUpscalingTechnologyVersions()
+        {
+            SetUpscalingTechnologyVersion(FRAME_GENERATION_VERSION_IDENTIFIER, GetFrameGenerationVersion);
+            SetUpscalingTechnologyVersion(FRAME_GENERATION_FACTOR_IDENTIFIER, GetFrameGenerationFactor);
+            SetUpscalingTechnologyVersion(UPSCALER_VERSION_IDENTIFIER, GetUpscalerVersion);
+        }
+
+        private void SetUpscalingTechnologyVersion(string identifier, Func<string> read)
+        {
+            _identifierOverlayEntryDict.TryGetValue(identifier, out IOverlayEntry entry);
+
+            if (entry != null && entry.ShowOnOverlay)
+            {
+                entry.Value = read() ?? "N/A";
+            }
+        }
+
+        // Only the in-game hook proves which upscaler and which frame generation a game runs, so
+        // the other renderers have no value. A runtime that is merely loaded names nothing.
+        private string GetUpscalerVersion()
+            => _appConfiguration.EnableHookOverlay && _currentProcessId > 0
+                ? _upscalingTechnologyVersions?.GetUpscalerVersion(_currentProcessId) : null;
+
+        private string GetFrameGenerationVersion()
+            => _appConfiguration.EnableHookOverlay && _currentProcessId > 0
+                ? _upscalingTechnologyVersions?.GetFrameGenerationVersion(_currentProcessId) : null;
+
+        private string GetFrameGenerationFactor()
+            => _appConfiguration.EnableHookOverlay && _currentProcessId > 0
+                ? _upscalingTechnologyVersions?.GetFrameGenerationFactor(_currentProcessId) : null;
 
         private void UpdateThreadAffinityState()
         {
@@ -2189,27 +2347,24 @@ namespace CapFrameX.Overlay
 
         private async void SetPing()
         {
-            Ping pingSender = new Ping();
+            // Classic refresh and the designer share this single bounded request; neither can
+            // start a second ping while one is pending or sample faster than once per second.
+            long now = Environment.TickCount64;
+            if (string.IsNullOrWhiteSpace(_appConfiguration.PingURL)
+                || now - Interlocked.Read(ref _lastPingTick) < 1000
+                || Interlocked.CompareExchange(ref _pingInFlight, 1, 0) != 0) return;
+            Interlocked.Exchange(ref _lastPingTick, now);
+            using Ping pingSender = new Ping();
             try
             {
-                await Task.Run(() =>
-                {
-                    PingReply reply = pingSender.Send(_appConfiguration.PingURL);
-                    if (reply.Status == IPStatus.Success)
-                    {
-                        _ping = Convert.ToDouble(reply.RoundtripTime);
-                    }
-                    else
-                    {
-                        _ping = double.NaN;
-                    }
-                });
+                PingReply reply = await pingSender.SendPingAsync(_appConfiguration.PingURL, 1000).ConfigureAwait(false);
+                _ping = reply.Status == IPStatus.Success ? reply.RoundtripTime : double.NaN;
             }
             catch
             {
                 _ping = double.NaN;
             }
-            ;
+            finally { Interlocked.Exchange(ref _pingInFlight, 0); }
         }
 
         public void UpdateOverlayEntryFormats()

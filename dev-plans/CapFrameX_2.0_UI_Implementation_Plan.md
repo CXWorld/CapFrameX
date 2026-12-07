@@ -540,7 +540,8 @@ Section 5.4 is complete.
 
 ### 5.5 Contract generation (WP-B4)
 - Emit the OpenAPI document at build time from `CapFrameX.Service.Shared/src/CapFrameX.Service.Api`
-  - one document for both platforms (`Microsoft.AspNetCore.OpenApi` is already referenced)
+  - one document for both platforms (B4 adds `Microsoft.AspNetCore.OpenApi`; the unused reference was
+    removed on 2026-12-07)
   and generate `CapFrameX.UI/src/app/data-access/generated/` with `openapi-typescript`
   (`npm run gen:api`). CI fails when the generated output differs from what is committed.
 - SSE/WebSocket payload types are part of the same document (listed as schemas) so events are

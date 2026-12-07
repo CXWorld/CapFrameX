@@ -1381,6 +1381,219 @@ created stay.
 **Not verified.** A large library: nine records say nothing about a list of hundreds. Linux, as
 before.
 
+## 2026-12-07 - Merge of release/1.9.3
+
+**Scope.** `release/1.9.3` (`b8ad960c`) merged into `release/2.0.0` (`622d3da7`), so that milestone M2
+starts from the legacy tree, PresentMon, PawnIO modules and OSD prebuilts of 1.9.3. 2.0.0 was 536
+commits behind; the merge base is `537b53c0` (the 1.9.1 merge of 2026-09-23). Nothing was ported
+into the services.
+
+**Files.** Two conflicts, everything else merged cleanly:
+- `.gitignore`: 2.0.0's frontend entries and its `/temp/` section kept, 1.9.3's `/design-preview.bmp`
+  added, the second `/temp/` line dropped.
+- `README.md`: 1.9.3's text verbatim, with 2.0.0's branch paragraph and "Repository Structure"
+  section kept behind it - the one place where "README from 1.9.3" and "what only 2.0.0 has" meet.
+
+Without conflict: `source/`, `external/`, `scripts/`, `tools/`, `version/`, `overlay-templates/`,
+`.github/`, `CapFrameX.sln`, `CLAUDE.md` and `AGENTS.md` are 1.9.3's (2.0.0 had not changed the last
+two since the base). The only exception in `source/` is 2.0.0's comment in `Directory.Build.props`
+that also names `capframex-linux/`. `.gitmodules` is gone as on 1.9.3: the OSD is the sibling checkout
+plus `external/CapFrameX.OSD-prebuilt/`. The dev plans 2.0.0 dropped stay dropped, 1.9.3's five new
+ones arrive. The 2.0-only folders are unchanged.
+
+**Design decision - none taken, one needed: the services no longer restore.** 1.9.3 moved every
+project to .NET 11 ("Move CapFrameX to .NET 11", `021026c78`), including `CapFrameX.Data.Session`,
+`CapFrameX.Statistics.NetStandard` and `CapFrameX.Extensions.NetStandard`, which `Service.Records` and
+`Service.Analysis` reference from `source/`. The services target `net10.0`, so ten projects of the
+Windows solution (and the same ones of the Linux solution) fail with `NU1201`. The reuse rule of the
+Windows service plan ("legacy projects that are already `net10.0` are referenced, not copied")
+assumed one framework. Two fixes, both measured on the merge and reverted again:
+- the three legacy libraries multi-target `net10.0;net11.0` (three lines in `source/`, which then
+  differs from 1.9.3): 605 passed, 6 skipped;
+- the 30 service projects move to `net11.0`/`net11.0-windows` (STS instead of LTS; the installer,
+  the native post-build copies and the test renderer path still name `net10.0`): 605 passed,
+  6 skipped.
+
+Either way 1.9.3's changes in the two libraries break no service test.
+
+**Verification.**
+- `dotnet test CapFrameX.Service.Windows\CapFrameX.Service.Windows.sln`: restore fails, 18 `NU1201`,
+  no test runs (before the merge: 605 passed, 6 skipped).
+- `CapFrameX.UI`: `npm ci` (590 packages; audit reports 36 vulnerabilities, unchanged lock file),
+  `npm run build` green, `npm run lint` clean, `npx ng test --watch=false` 20 passed.
+- `msbuild source\CapFrameX\CapFrameX.csproj -restore /p:Configuration=Release /p:Platform=x64
+  /p:VisualStudioVersion=18.0`: 0 errors (NU1510, WFO2000 warnings; OSD from the prebuilts, the native
+  DLLs not built). `vstest.console` without the `Integration` category: 3984 passed, 3 failed - the
+  `PackageSignatureTest` cases that take the bundled `CX-PresentMon-2.6.1-x64.exe` as a signed sample;
+  1.9.3's tip bundles the build of December 4 before signing, byte-identical here, so 1.9.3 fails
+  them as well.
+
+**Sync status for M2** (the services copy, 1.9.3 changes since then):
+- `Windows.Telemetry` = `source/LibreHardwareMonitorLib` of 1.9.1 at `5b47af66` (2026-09-20,
+  `f20d2f66`); a normalised comparison finds no other difference than the port's adaptations
+  (literal PawnIO resource names, report title, encoding). Missing: 18 commits (without merges),
+  from `6af10ee7` (IGCL telemetry v1) and `c344958a` (AMD SmartShift), which reached 1.9.1 after the
+  sync, to `d853a7f0` (Intel performance limit reasons) on 1.9.3. They change 28 files, the project
+  file included, and add 6 (`AmdCpuTopology`, `CoreTypeClockSensor`, `IntelPerfLimitReasons`,
+  `RefreshThrottle`, `PawnIoDriverStatus`, `NativeMethods.json`). The next sync repeats the
+  transformation of the 2026-09-20 entry.
+- PawnIO: the driver and 21 of 22 modules are identical; `IntelMSR.bin` of release 0.2.12 is new
+  (the performance limit reasons need it).
+- PresentMon: the service bundles upstream 2.5.1, 1.9.3 its own signed CX-PresentMon 2.6.1 build
+  (to be re-signed for the build of December 4). The service's command line lacks
+  `--write_display_metadata` (display layer per frame, `62b58fc3`).
+- `CapFrameX.Statistics.NetStandard` and `CapFrameX.Data.Session` are referenced, not copied: their
+  1.9.3 changes (one-pass distribution, O(n) moving averages, `LayerIndex` per frame, filled sensor
+  gaps) take effect once the framework question is settled.
+
+**Follow-up.** Decide the framework fix above before anything else lands on 2.0.0. Then the
+LibreHardwareMonitorLib sync, the PresentMon binary and command line, and a 2.0 section in
+`CLAUDE.md`/`AGENTS.md`, which describe only the legacy application.
+
+## 2026-12-07 - The services move to .NET 11
+
+**Scope.** The framework question the 1.9.3 merge left open: decided for .NET 11, so the services keep
+referencing the legacy libraries instead of copying them.
+
+**Files.** The 30 service projects (`net11.0`, `net11.0-windows`); their packages on .NET's release
+train from 10.0.1 (one at 9.0.0) to 11.0.0; the service installer's launch condition and README; the
+test renderer path of `TestRendererIntegrationTests` and the capture tests' README; the framework
+folder in the native post-build copies and the installer's publish path; the framework lines of the
+architecture, Windows service, CEF and Linux telemetry plans, and the Windows service plan's reuse
+rule, which now says that the services follow the .NET version of the legacy tree.
+
+**Design decisions.**
+- .NET 11 is a standard-term release; the next long-term one is .NET 12. The services follow the
+  legacy tree, because they build two of its projects.
+- **EF Core stays on 10.0.1**, a long-term release that runs on .NET 11. EF Core 11 needs
+  `SQLitePCLRaw.bundle_e_sqlite3` 3.0.5 or later, above the 2.1.13 pin set against the advisory: a
+  new major in the data layer, and an EF upgrade regenerates the model snapshot (see the advisory
+  entry of 2026-09-20). It gets its own step with the migration round trip.
+- **`Microsoft.AspNetCore.OpenApi` stays on 10.0.1**: version 11 needs `Microsoft.OpenApi` 3.x above
+  the 2.12.2 pin, and Swashbuckle 10.1.0 is built against 2.x. Nothing in the services calls
+  `AddOpenApi`, `MapOpenApi` or Swashbuckle, so all three references are unused.
+
+**Verification.** `dotnet test CapFrameX.Service.Windows\CapFrameX.Service.Windows.sln`: 605 passed,
+6 skipped (the baseline before the merge). `dotnet test CapFrameX.Service.Linux\CapFrameX.Service.Linux.sln`:
+495 passed. `NU1903` remains only for `CapFrameX.DatabaseTool` (`System.Security.Cryptography.Pkcs`
+and `.Xml` 9.0.0, known). `NU1510` grows from 10 to 26 in the Windows solution: .NET 11 brings
+`Microsoft.Extensions.Hosting.Abstractions`, `Microsoft.Extensions.Logging.Abstractions` and
+`System.IO.FileSystem.AccessControl` itself.
+
+**Known gaps.** The native post-build copies (`src\CapFrameX.Service.Api`,
+`tests\CapFrameX.Service.Monitoring.Tests`) and the installer's `CapFrameX.Service.Overlay` and
+`misc\Benchlab_Service` paths name folders from before the 2026-09-20 restructure; only their
+framework changed. The installer is not part of the solution and was not built. Follow-ups: remove
+the unused OpenApi/Swashbuckle references and those `NU1510` names; EF Core 11 as its own step.
+
+## 2026-12-07 - Unused and framework-provided package references removed
+
+**Scope.** The two clean-ups the .NET 11 step left: 16 package references in 8 projects.
+
+**Files.**
+- `Service.Api`: `Microsoft.AspNetCore.OpenApi`, `Microsoft.OpenApi` (the advisory pin) and
+  `Swashbuckle.AspNetCore`. No code used them; `AddEndpointsApiExplorer` comes from ASP.NET Core
+  itself. The UI plan's B4 relied on `Microsoft.AspNetCore.OpenApi` being referenced; it now says that
+  B4 adds it. Added at 11.0.0, it brings `Microsoft.OpenApi` 3.x, well above the advisory.
+- The references .NET 11 provides itself (`NU1510`): `Microsoft.Extensions.Logging.Abstractions` in
+  `Service.Data`, `Windows.Capture`, `Windows.Input` and their tests, `Microsoft.Extensions.Hosting.Abstractions`
+  in `Service.Data`, `System.Text.Json` in `Windows.Input`, `System.IO.FileSystem.AccessControl` in
+  `Windows.Platform`, and in `Windows.Telemetry` `Microsoft.Win32.Registry`,
+  `System.IO.FileSystem.AccessControl`, `System.Runtime.CompilerServices.Unsafe`,
+  `System.Security.Principal.Windows`, `System.Threading.AccessControl`. None of the five is
+  referenced by `LibreHardwareMonitorLib` of 1.9.3, so the telemetry project moves towards its
+  package list.
+
+**Verification.** Windows solution: 605 passed, 6 skipped; Linux solution: 495 passed. `NU1510` is
+gone from both (warning lines of the Windows run 185 -> 159); the other warnings are unchanged.
+
+**Known gaps.** The telemetry project's remaining package versions (CsWin32, System.Reactive, ...)
+still differ from `LibreHardwareMonitorLib`; that belongs to its next sync. EF Core 11 is still open.
+
+## 2026-12-07 - EF Core 11
+
+**Scope.** The last package the .NET 11 step left on 10.0.x.
+
+**Files.** `Microsoft.EntityFrameworkCore.Sqlite` (`Service.Data`), `.InMemory` (`Data.Tests`) and
+`.Design` (`CapFrameX.DatabaseTool`) from 10.0.1 to 11.0.0; the `SQLitePCLRaw.bundle_e_sqlite3`
+2.1.13 pin in `Service.Data` removed; `CapFrameXDbContextModelSnapshot.cs` regenerated; the Data
+README.
+
+**Design decisions.**
+- **No SQLitePCLRaw pin any more.** It lifted the native SQLite above the advisory (`<= 2.1.11`);
+  EF Core 11 itself requires `bundle_e_sqlite3` 3.0.5 or later, so the pin could only conflict
+  (`NU1605`) and lift nothing.
+- **The snapshot is committed regenerated**, as after the EF 10 upgrade. With `dotnet-ef` 11.0.0
+  (installed with `--tool-path`, not globally) `migrations list` finds the four migrations, and an
+  `add`/`remove` round trip produced an **empty** probe migration: the model matches the snapshot.
+  The snapshot differs only by EF 11's code generation: a file-scoped namespace, no BOM,
+  `ProductVersion` 11.0.0 and the new `LastMigrationId` override (`20260920180416_AddRecordImport`).
+  No table or column changed. EF 11 also puts the timestamp into the class name of a new migration
+  (`_20261207195510_ProbeEf11`).
+- **Trap, now in the Data README:** `migrations remove --no-build` loads the assembly built before
+  the `add`, so it removed `AddRecordImport` instead of the probe and reverted the snapshot to
+  `AddRecordMetrics`. Restored from git, then removed with a build. Never pass `--no-build` to
+  `remove`.
+
+**Verification.**
+- `dotnet test` of the Windows solution: 605 passed, 6 skipped on the first run. The run after the
+  snapshot regeneration had 604 passed and one failure: `HotkeyManagerTests.Debounce_WithCustomTime_ShouldRespectConfiguration`,
+  a wall-clock test (`Task.Delay(50)` against a 100 ms debounce, unchanged since 2026-09-20). Five
+  reruns of its project passed.
+- Linux solution: 495 passed.
+- `SchemaMigrationTests` and the API and record-index tests run migrations against real SQLite
+  files.
+- Publishes for `linux-x64` and `win-x64` carry `libe_sqlite3.so` and `e_sqlite3.dll` respectively,
+  each only its own, and no `BuildHost-*` folders.
+- **The last advisories are gone:** `CapFrameX.DatabaseTool` no longer pulls
+  `System.Security.Cryptography.Pkcs`/`.Xml` 9.0.0 (`NU1903`, `NU1902`), so neither solution reports
+  any `NU19xx`.
+
+**Known gaps.** The debounce test above measures wall-clock time and fails under load; it wants a
+`TimeProvider` like the `DemandRegistry` tests (done in the next entry).
+
+## 2026-12-07 - The hotkey debounce on a fake clock
+
+**Scope.** The wall-clock debounce test the EF Core 11 step ran into.
+
+**Files.** `CapFrameX.Service.Windows.Input/HotkeyManager.cs`, `HotkeyManagerTests.cs` and the test
+project file.
+
+**Design decision.** `HotkeyManager` takes an optional `TimeProvider` (the system clock when null),
+as `DemandRegistry` does, and measures the debounce with `GetTimestamp`/`GetElapsedTime` instead of
+`Stopwatch`. Nothing outside the tests constructs it yet, so no caller changes. The tests run on
+`FakeTimeProvider` (`Microsoft.Extensions.TimeProvider.Testing` 9.10.0, the version `Shared.Tests`
+uses): time passes only where a test advances it. Before, `Debounce_WithCustomTime_ShouldRespectConfiguration`
+waited a real 50 ms against a 100 ms debounce and failed whenever the machine stretched that wait,
+and `TriggerHotkey_RapidFire_ShouldDebounce` slept 600 ms. A new test pins the boundary: one tick
+short of the configured time is still debounced, the configured time itself is not.
+
+**Verification.** The input tests 10 times in a row: 48 passed each time, about 0.1 s per run instead
+of about 1 s. Windows solution: 606 passed, 6 skipped. The Linux solution contains no input projects.
+
+## 2026-12-07 - The two lines of the day joined
+
+**Scope.** `claude/musing-bell-8343be` - the merge of `release/1.9.3`, the services on .NET 11 and
+EF Core 11, the package clean-up and the debounce test - merged into `release/2.0.0`, which had
+meanwhile gained the mockups, the looks, the scan that leaves out copies and the setting that turns
+adapting off.
+
+**Conflicts.** One, in this log: both sides had added the day's entries in the same place. Both are
+kept, the looks first.
+
+**Verification on the merged tree.**
+- `dotnet test CapFrameX.Service.Windows.sln`: 613 passed, 6 skipped, none failed - the 606 of the
+  branch and the 7 new cases of the other side.
+- `CapFrameX.UI`: `npm run build` without warnings, `npm run lint` clean, `ng test` 40 passed,
+  `npx playwright test` 11 passed and 6 skipped (no service was running).
+- The legacy application was not built again here; the branch's own entry above has its numbers.
+
+**Still open: the service host does not build in Debug.** On `net11.0-windows` as on `net10.0`,
+with the .NET SDK 11.0.100: the static web assets targets stop with "scoped css bundles do not have
+matching endpoints ... BlazorWeb.HotReload". It builds with `-p:StaticWebAssetsEnabled=false`, and
+the host serves an API and no static file, so that property in the host's project file is the
+proposed fix. Not applied in this merge.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:

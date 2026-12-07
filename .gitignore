@@ -281,3 +281,6 @@ nul
 crash-report/
 /memory-dumps/
 /pmcreader-plugin/Zen5Log.txt
+
+# Native overlay design-test preview output
+/design-preview.bmp

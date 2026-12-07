@@ -1,5 +1,6 @@
 #pragma once
 #include "RTSSCoreControl.h"
+#include "RTSSFrameTimeRing.h"
 #include <msclr\lock.h>
 #include <string>
 
@@ -65,6 +66,13 @@ public:
 		{
 			{
 				msclr::lock l(m_lock);
+				_coreControl->RunHistoryLabels.clear();
+				for (size_t i = 0; i < _coreControl->RunHistory.size(); i++)
+				{
+					String^ label = String::Format("Run {0}:", static_cast<int>(i + 1));
+					_coreControl->RunHistoryLabels.push_back(RtssTextFormatter::Translate(label, GetACP()));
+				}
+				_coreControl->RunHistoryResultLabel = RtssTextFormatter::Translate("Result:", GetACP());
 				_coreControl->Refresh();
 			}
 		}
@@ -196,9 +204,21 @@ public:
 		}
 	}
 
+	// The entries Refresh renders. Read by tests; RTSS itself is never asked.
+	property int OverlayEntryCount
+	{
+		int get()
+		{
+			msclr::lock l(m_lock);
+			return static_cast<int>(_coreControl->OverlayEntries.size());
+		}
+	}
+
 	void SetOverlayEntries(array<IOverlayEntry^>^ overlayEntries)
 	{
-		if (overlayEntries == nullptr || overlayEntries->Length == 0)
+		// An empty list is a real state (every entry switched off) and must clear the rows;
+		// returning early left the last ones on screen.
+		if (overlayEntries == nullptr)
 			return;
 
 		try
@@ -216,9 +236,10 @@ public:
 					entry.Identifier = managedEntry->Identifier;
 					entry.Description = managedEntry->Description;
 					entry.ShowOnOverlay = managedEntry->ShowOnOverlay;
-					entry.GroupName = managedEntry->FormattedGroupName;
-					entry.Value = managedEntry->FormattedValue;
+					entry.GroupName = RtssTextFormatter::FormatGroupName(managedEntry, GetACP());
+					entry.Value = RtssTextFormatter::FormatValue(managedEntry, GetACP());
 					entry.ShowGraph = managedEntry->ShowGraph;
+					SetPercentageBarProperties(managedEntry, entry);
 
 					_coreControl->OverlayEntries.push_back(entry);
 				}
@@ -246,10 +267,11 @@ public:
 						// mapping member
 						_coreControl->OverlayEntries[i].Description = managedEntry->Description;
 						_coreControl->OverlayEntries[i].ShowOnOverlay = managedEntry->ShowOnOverlay;
-						_coreControl->OverlayEntries[i].GroupName = managedEntry->FormattedGroupName;
-						_coreControl->OverlayEntries[i].Value = managedEntry->FormattedValue;
+						_coreControl->OverlayEntries[i].GroupName = RtssTextFormatter::FormatGroupName(managedEntry, GetACP());
+						_coreControl->OverlayEntries[i].Value = RtssTextFormatter::FormatValue(managedEntry, GetACP());
 						_coreControl->OverlayEntries[i].ShowGraph = managedEntry->ShowGraph;
 						_coreControl->OverlayEntries[i].Color = managedEntry->Color;
+						SetPercentageBarProperties(managedEntry, _coreControl->OverlayEntries[i]);
 						break;
 					}
 				}
@@ -271,6 +293,21 @@ public:
 		return gcnew String(_coreControl->GetResolution((UINT)processId));
 	}
 
+	// Whether RTSS' shared memory carries a valid header, which RTSS writes when it starts and
+	// invalidates when it exits. Read-only, so it takes no lock.
+	bool IsSharedMemoryAvailable()
+	{
+		try
+		{
+			return _coreControl->IsSharedMemoryAvailable() != FALSE;
+		}
+		catch (SEHException^)
+		{
+			_exceptionAction->Invoke(gcnew Exception("Unmanaged Exception. Error while probing the RTSS shared memory."));
+			return false;
+		}
+	}
+
 	Tuple<double, double>^ GetCurrentFramerate(INT processId)
 	{
 		std::vector<float> result = _coreControl->GetCurrentFramerate((UINT)processId);
@@ -279,13 +316,25 @@ public:
 
 	array<float>^ GetFrameTimesInterval(INT processId, INT milliseconds)
 	{
-		std::vector<float> frameTimes = _coreControl->GetFrameTimesInterval((UINT)processId, (UINT)milliseconds);
-		array<float>^ frameTimesArray = gcnew array<float>(frameTimes.size());
-
-		pin_ptr<float> dest = &frameTimesArray[0];
-		std::memcpy(dest, &frameTimes[0], frameTimes.size() * sizeof(float));
-		return frameTimesArray;
+		return ToManagedArray(_coreControl->GetFrameTimesInterval((UINT)processId, (UINT)milliseconds));
 	}
+
+internal:
+	// RTSSFrameTimeRing::Collect on a ring CapFrameX.Test fills (see InternalsVisibleTo in the
+	// .cpp), with the interval in ms as GetFrameTimesInterval takes it.
+	static array<float>^ CollectRingFrameTimes(array<UInt32>^ ring, UInt32 position, UInt32 milliseconds)
+	{
+		if (ring == nullptr || ring->Length != static_cast<int>(RTSSFrameTimeRing::Size))
+			throw gcnew ArgumentException("The ring holds 1024 frame times.", "ring");
+
+		std::vector<DWORD> nativeRing(RTSSFrameTimeRing::Size);
+		for (int i = 0; i < ring->Length; i++)
+			nativeRing[i] = ring[i];
+
+		return ToManagedArray(RTSSFrameTimeRing::Collect(nativeRing.data(), position, 1000 * milliseconds));
+	}
+
+public:
 
 	void SetShowRunHistory(bool showRunHistory)
 	{
@@ -313,6 +362,32 @@ public:
 	}
 
 private:
+	static array<float>^ ToManagedArray(const std::vector<float>& frameTimes)
+	{
+		array<float>^ frameTimesArray = gcnew array<float>(static_cast<int>(frameTimes.size()));
+
+		// RTSS has no frame times of a process it does not track (not running, the game not
+		// hooked, a first frame of a second or more): pinning the first element of the empty
+		// array threw IndexOutOfRangeException on the capture heartbeat's thread, which ended
+		// the app (crash reports of 1.8.6.2 with CaptureRTSSFrameTimes on, 2026-11-17).
+		if (!frameTimes.empty())
+		{
+			pin_ptr<float> dest = &frameTimesArray[0];
+			std::memcpy(dest, frameTimes.data(), frameTimes.size() * sizeof(float));
+		}
+		return frameTimesArray;
+	}
+
+	static void SetPercentageBarProperties(IOverlayEntry^ managedEntry, OverlayEntry& entry)
+	{
+		entry.ValueDisplayMode = static_cast<OverlayValueDisplayMode>(
+			static_cast<int>(OverlayPercentageBar::GetDisplayMode(managedEntry)));
+		double value = 0.0;
+		entry.HasPercentageValue = OverlayPercentageBar::TryGetValue(managedEntry, value);
+		entry.PercentageValue = value;
+		entry.PercentageBarColor = OverlayPercentageBar::GetColor(managedEntry);
+	}
+
 	RTSSCoreControl* _coreControl;
 	Action<Exception^>^ _exceptionAction;
 	Object^ m_lock = gcnew Object();

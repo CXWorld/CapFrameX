@@ -1,20 +1,24 @@
 using CapFrameX.Service.Input.Models;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Time.Testing;
 
 namespace CapFrameX.Service.Input.Tests;
 
 /// <summary>
 /// Tests for the HotkeyManager service including debouncing.
+/// The debounce runs on a fake clock: time passes only where a test advances it, so the outcome
+/// does not depend on how long the machine takes between two triggers.
 /// </summary>
 public class HotkeyManagerTests : IDisposable
 {
+    private readonly FakeTimeProvider _time = new();
     private readonly HotkeyManager _manager;
     private readonly string _tempConfigPath;
 
     public HotkeyManagerTests()
     {
         _tempConfigPath = Path.Combine(Path.GetTempPath(), $"hotkeys_test_{Guid.NewGuid()}.json");
-        _manager = new HotkeyManager(NullLogger<HotkeyManager>.Instance, _tempConfigPath);
+        _manager = new HotkeyManager(NullLogger<HotkeyManager>.Instance, _tempConfigPath, _time);
     }
 
     [Fact]
@@ -82,7 +86,7 @@ public class HotkeyManagerTests : IDisposable
     }
 
     [Fact]
-    public async Task TriggerHotkey_RapidFire_ShouldDebounce()
+    public void TriggerHotkey_RapidFire_ShouldDebounce()
     {
         // Arrange
         var callCount = 0;
@@ -98,8 +102,8 @@ public class HotkeyManagerTests : IDisposable
         Assert.False(result2);
         Assert.False(result3);
 
-        // Wait for debounce to expire
-        await Task.Delay(600);
+        // Let the default debounce (500 ms) expire
+        _time.Advance(TimeSpan.FromMilliseconds(600));
 
         // Should work again
         var result4 = _manager.TriggerHotkey(HotkeyAction.Capture);
@@ -301,7 +305,7 @@ public class HotkeyManagerTests : IDisposable
     }
 
     [Fact]
-    public async Task Debounce_WithCustomTime_ShouldRespectConfiguration()
+    public void Debounce_WithCustomTime_ShouldRespectConfiguration()
     {
         // Arrange
         var callCount = 0;
@@ -311,18 +315,40 @@ public class HotkeyManagerTests : IDisposable
         _manager.RegisterHandler(HotkeyAction.Capture, () => callCount++);
 
         // Act
-        _manager.TriggerHotkey(HotkeyAction.Capture);
-        await Task.Delay(50); // Less than debounce
-        _manager.TriggerHotkey(HotkeyAction.Capture);
+        Assert.True(_manager.TriggerHotkey(HotkeyAction.Capture));
+        _time.Advance(TimeSpan.FromMilliseconds(50)); // Less than debounce
+        var second = _manager.TriggerHotkey(HotkeyAction.Capture);
 
         // Assert - Second trigger should be debounced
+        Assert.False(second);
         Assert.Equal(1, callCount);
 
-        // Wait for debounce to expire
-        await Task.Delay(60);
-        _manager.TriggerHotkey(HotkeyAction.Capture);
+        // Let the debounce expire: 110 ms after the first trigger
+        _time.Advance(TimeSpan.FromMilliseconds(60));
+        var third = _manager.TriggerHotkey(HotkeyAction.Capture);
 
         // Assert - Should trigger again
+        Assert.True(third);
+        Assert.Equal(2, callCount);
+    }
+
+    [Fact]
+    public void Debounce_EndsExactlyWhenTheConfiguredTimeHasPassed()
+    {
+        // Arrange
+        var callCount = 0;
+        var config = HotkeyConfiguration.CreateDefault();
+        config.DebounceMilliseconds = 100;
+        _manager.UpdateConfiguration(config);
+        _manager.RegisterHandler(HotkeyAction.Capture, () => callCount++);
+        _manager.TriggerHotkey(HotkeyAction.Capture);
+
+        // Act and assert - still debounced one tick before, free at the configured time
+        _time.Advance(TimeSpan.FromMilliseconds(100) - TimeSpan.FromTicks(1));
+        Assert.False(_manager.TriggerHotkey(HotkeyAction.Capture));
+
+        _time.Advance(TimeSpan.FromTicks(1));
+        Assert.True(_manager.TriggerHotkey(HotkeyAction.Capture));
         Assert.Equal(2, callCount);
     }
 

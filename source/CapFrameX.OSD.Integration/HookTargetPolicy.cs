@@ -4,6 +4,9 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.ServiceProcess;
+using System.Text;
+using System.Threading.Tasks;
 
 namespace CapFrameX.OSD.Integration
 {
@@ -11,14 +14,30 @@ namespace CapFrameX.OSD.Integration
     /// Shared renderer eligibility policy for both DXGI injection and Vulkan TargetPid publication.
     /// A failed or suspicious module scan disables the in-game renderer while leaving the
     /// hook-free overlay available. Clean results are cached briefly so startup races can recover.
+    /// Ricochet hides the module list even from an elevated CapFrameX, so it is recognized from
+    /// outside (<see cref="GetRicochetReason"/>). A denial that is final for the process (an
+    /// anti-cheat module, Ricochet, the injection blacklist) lets the hook-free renderer stand in
+    /// for the in-game one (<see cref="RequestsHookFreeFallback"/>).
     /// </summary>
     internal static class HookTargetPolicy
     {
         private const uint Th32csSnapModule = 0x00000008;
         private const uint Th32csSnapModule32 = 0x00000010;
+        private const uint ProcessQueryLimitedInformation = 0x00001000;
+        private const int ErrorAccessDenied = 5;
         private const int ErrorNoMoreFiles = 18;
         private const int ErrorBadLength = 24;
         private static readonly IntPtr InvalidHandleValue = new IntPtr(-1);
+        // Ricochet, the kernel anti-cheat of Call of Duty, denied the module scan to an elevated
+        // CapFrameX on 2026-10-25 (Xbox app: cod.exe, then sp26-cod.exe). Its driver ships with the
+        // game (Content\Randgrid.sys beside cod.exe, one folder above sp26\sp26-cod.exe), and the
+        // game starts it as a kernel driver service (atvi-randgrid_msstore for the Store build).
+        internal const string RicochetReasonPrefix = "Ricochet anti-cheat";
+        internal const string RicochetDriverFileName = "Randgrid.sys";
+        internal const string RicochetDriverServicePrefix = "atvi-randgrid";
+        internal const int RicochetDriverFolderLevels = 2;
+        internal const string AntiCheatReasonPrefix = "anti-cheat module ";
+        internal const string BlacklistReasonSuffix = " is on the in-game injection blacklist";
         private static readonly string[] AntiCheatMarkers =
         {
             "easyanticheat",
@@ -60,12 +79,13 @@ namespace CapFrameX.OSD.Integration
             "nvspcap",              // NVIDIA ShadowPlay / GeForce Experience
         };
 
-        private static readonly object Gate = new object();
-        private static readonly long CacheTicks = Math.Max(1, Stopwatch.Frequency * 2L);
-        private static int _cachedPid;
-        private static long _cacheUntil;
-        private static bool _cachedAllowed;
-        private static string _cachedReason;
+        // Verdicts are cached and refreshed off the caller's thread (HookTargetPolicyCache,
+        // HookTargetPolicySchedule): 2 s during the first half minute of a target, then 10 s; a
+        // final denial is kept for the process.
+        private static readonly HookTargetPolicyCache Cache = new HookTargetPolicyCache(
+            pid => new HookTargetPolicyCache.Verdict(EvaluateTarget(pid, out string reason), reason),
+            () => Environment.TickCount64,
+            work => Task.Run(work));
 
         [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
         private struct ModuleEntry32
@@ -98,6 +118,25 @@ namespace CapFrameX.OSD.Integration
         [DllImport("kernel32.dll", SetLastError = true)]
         private static extern bool CloseHandle(IntPtr handle);
 
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern IntPtr OpenProcess(uint access, bool inheritHandle, int processId);
+
+        [DllImport("kernel32.dll", EntryPoint = "QueryFullProcessImageNameW",
+            CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern bool QueryFullProcessImageName(IntPtr process, int flags,
+            StringBuilder name, ref int size);
+
+        /// <summary>Raised with the PID after a background evaluation changed its verdict.</summary>
+        internal static event Action<int> VerdictChanged
+        {
+            add => Cache.VerdictChanged += value;
+            remove => Cache.VerdictChanged -= value;
+        }
+
+        /// <summary>
+        /// The verdict for <paramref name="pid"/>. Evaluates on the calling thread only when no
+        /// verdict for the PID exists yet; a stale one is returned and refreshed in the background.
+        /// </summary>
         internal static bool IsAllowed(int pid, out string reason)
         {
             if (pid <= 0)
@@ -105,35 +144,40 @@ namespace CapFrameX.OSD.Integration
                 reason = "no target process";
                 return false;
             }
-
-            lock (Gate)
-            {
-                long now = Stopwatch.GetTimestamp();
-                if (_cachedPid == pid && now < _cacheUntil)
-                {
-                    reason = _cachedReason;
-                    return _cachedAllowed;
-                }
-
-                _cachedAllowed = EvaluateTarget(pid, out _cachedReason);
-                _cachedPid = pid;
-                _cacheUntil = now + CacheTicks;
-                reason = _cachedReason;
-                return _cachedAllowed;
-            }
+            return Cache.IsAllowed(pid, requireFresh: false, out reason);
         }
 
-        internal static void Invalidate(int pid)
+        /// <summary>
+        /// As <see cref="IsAllowed"/>, but a stale verdict is evaluated again on the calling
+        /// thread: right before an injection.
+        /// </summary>
+        internal static bool IsAllowedFresh(int pid, out string reason)
         {
-            lock (Gate)
+            if (pid <= 0)
             {
-                if (pid > 0 && pid != _cachedPid) return;
-                _cachedPid = 0;
-                _cacheUntil = 0;
-                _cachedAllowed = false;
-                _cachedReason = null;
+                reason = "no target process";
+                return false;
             }
+            return Cache.IsAllowed(pid, requireFresh: true, out reason);
         }
+
+        /// <summary>
+        /// The cached verdict without evaluating on the calling thread (the PresentMon row
+        /// paths). Without one it starts an evaluation in the background, returns false and
+        /// raises <see cref="VerdictChanged"/> when it is done.
+        /// </summary>
+        internal static bool TryGetVerdict(int pid, out bool allowed, out string reason)
+        {
+            if (pid <= 0)
+            {
+                allowed = false;
+                reason = "no target process";
+                return true;
+            }
+            return Cache.TryGetVerdict(pid, out allowed, out reason);
+        }
+
+        internal static void Invalidate(int pid) => Cache.Invalidate(pid);
 
         // A process can become visible a few milliseconds before its loader has exposed a stable
         // module list. Early injection retries these readiness failures immediately; a real policy
@@ -146,6 +190,60 @@ namespace CapFrameX.OSD.Integration
                 reason.StartsWith("module scan returned no modules", StringComparison.Ordinal) ||
                 reason.StartsWith("module enumeration failed", StringComparison.Ordinal);
         }
+
+        /// <summary>
+        /// True for block reasons that let the hook-free renderer stand in for the selected in-game
+        /// renderer: a denial that is final for the process while a desktop window is fine, that is
+        /// an anti-cheat module, Ricochet or the injection blacklist. A transient startup failure
+        /// (<see cref="IsTransientStartupFailure"/>) does not qualify: it often passes within seconds
+        /// of a start, and every switch would create or remove the hook-free window.
+        /// </summary>
+        internal static bool RequestsHookFreeFallback(string reason)
+            => !string.IsNullOrEmpty(reason) &&
+               (reason.StartsWith(RicochetReasonPrefix, StringComparison.Ordinal) ||
+                reason.StartsWith(AntiCheatReasonPrefix, StringComparison.Ordinal) ||
+                reason.EndsWith(BlacklistReasonSuffix, StringComparison.Ordinal));
+
+        internal static string GetAntiCheatReason(string moduleName, string marker)
+            => $"{AntiCheatReasonPrefix}'{moduleName}' matched '{marker}'";
+
+        /// <summary>
+        /// The block reason of a Ricochet title, or null: its driver ships with the game, or the
+        /// game denies the module scan while a Ricochet driver service runs. A denied scan alone
+        /// stays a plain failure, other protected processes deny it as well.
+        /// </summary>
+        internal static string GetRicochetReason(string driverBesideGame, int moduleScanError,
+            string runningDriverService)
+        {
+            if (!string.IsNullOrEmpty(driverBesideGame))
+                return $"{RicochetReasonPrefix} ({Path.GetFileName(driverBesideGame)} ships with the game)";
+            if (moduleScanError == ErrorAccessDenied && !string.IsNullOrEmpty(runningDriverService))
+                return $"{RicochetReasonPrefix} (driver service '{runningDriverService}' runs and " +
+                    "the game denied the module scan)";
+            return null;
+        }
+
+        /// <summary>
+        /// Ricochet's driver in the executable's folder or up to
+        /// <see cref="RicochetDriverFolderLevels"/> folders above it, else null. COD HQ starts each
+        /// title from a subfolder of the install that holds the driver.
+        /// </summary>
+        internal static string FindRicochetDriver(string executablePath, Func<string, bool> fileExists)
+        {
+            if (string.IsNullOrWhiteSpace(executablePath) || fileExists == null) return null;
+            string folder = Path.GetDirectoryName(executablePath);
+            for (int level = 0; level <= RicochetDriverFolderLevels && !string.IsNullOrEmpty(folder); level++)
+            {
+                string candidate = Path.Combine(folder, RicochetDriverFileName);
+                if (fileExists(candidate)) return candidate;
+                folder = Path.GetDirectoryName(folder);
+            }
+            return null;
+        }
+
+        internal static bool IsRicochetDriverService(string serviceName)
+            => !string.IsNullOrEmpty(serviceName) &&
+               serviceName.StartsWith(RicochetDriverServicePrefix, StringComparison.OrdinalIgnoreCase);
 
         internal static bool HasAntiCheatMarker(string moduleName, string path, out string marker)
         {
@@ -174,7 +272,7 @@ namespace CapFrameX.OSD.Integration
             {
                 if (string.Equals(normalized, candidate, StringComparison.OrdinalIgnoreCase))
                 {
-                    reason = $"process '{normalized}' is on the in-game injection blacklist";
+                    reason = $"process '{normalized}'{BlacklistReasonSuffix}";
                     return true;
                 }
             }
@@ -368,25 +466,95 @@ namespace CapFrameX.OSD.Integration
                 return false;
             }
 
-            return ScanModules(pid, out reason);
+            // Ahead of the scan, which Ricochet denies: the reason has to name it.
+            string driverBesideGame = TryReadImagePath(pid, out string imagePath)
+                ? FindRicochetDriver(imagePath, File.Exists)
+                : null;
+            if (driverBesideGame != null)
+            {
+                reason = GetRicochetReason(driverBesideGame, 0, null);
+                return false;
+            }
+
+            if (ScanModules(pid, out reason, out int scanError)) return true;
+            if (scanError == ErrorAccessDenied)
+                reason = GetRicochetReason(null, scanError, FindRunningRicochetDriverService()) ?? reason;
+            return false;
         }
 
-        private static bool ScanModules(int pid, out string reason)
+        // Process.MainModule needs the module access Ricochet denies; the image name only needs
+        // PROCESS_QUERY_LIMITED_INFORMATION, which it grants.
+        internal static bool TryReadImagePath(int pid, out string imagePath)
+        {
+            imagePath = null;
+            IntPtr process = OpenProcess(ProcessQueryLimitedInformation, false, pid);
+            if (process == IntPtr.Zero) return false;
+            try
+            {
+                var buffer = new StringBuilder(1024);
+                int length = buffer.Capacity;
+                if (!QueryFullProcessImageName(process, 0, buffer, ref length)) return false;
+                imagePath = buffer.ToString(0, length);
+                return true;
+            }
+            finally
+            {
+                CloseHandle(process);
+            }
+        }
+
+        // Only asked after a game denied the module scan. The driver list is one SCM call that
+        // needs no administrator rights.
+        private static string FindRunningRicochetDriverService()
+        {
+            ServiceController[] drivers;
+            try
+            {
+                drivers = ServiceController.GetDevices();
+            }
+            catch (Exception ex) when (ex is InvalidOperationException ||
+                                       ex is System.ComponentModel.Win32Exception)
+            {
+                return null;
+            }
+
+            try
+            {
+                foreach (ServiceController driver in drivers)
+                {
+                    if (!IsRicochetDriverService(driver.ServiceName)) continue;
+                    try
+                    {
+                        if (driver.Status == ServiceControllerStatus.Running) return driver.ServiceName;
+                    }
+                    catch (InvalidOperationException)
+                    {
+                    }
+                }
+                return null;
+            }
+            finally
+            {
+                foreach (ServiceController driver in drivers) driver.Dispose();
+            }
+        }
+
+        private static bool ScanModules(int pid, out string reason, out int snapshotError)
         {
             IntPtr snapshot = InvalidHandleValue;
-            int error = 0;
+            snapshotError = 0;
             for (int attempt = 0; attempt < 3; attempt++)
             {
                 snapshot = CreateToolhelp32Snapshot(Th32csSnapModule | Th32csSnapModule32,
                     unchecked((uint)pid));
                 if (snapshot != InvalidHandleValue) break;
-                error = Marshal.GetLastWin32Error();
-                if (error != ErrorBadLength) break;
+                snapshotError = Marshal.GetLastWin32Error();
+                if (snapshotError != ErrorBadLength) break;
             }
 
             if (snapshot == InvalidHandleValue)
             {
-                reason = $"module scan failed ({error})";
+                reason = $"module scan failed ({snapshotError})";
                 return false;
             }
 
@@ -406,7 +574,7 @@ namespace CapFrameX.OSD.Integration
                 {
                     if (HasAntiCheatMarker(entry.ModuleName, entry.ExePath, out string marker))
                     {
-                        reason = $"anti-cheat module '{entry.ModuleName}' matched '{marker}'";
+                        reason = GetAntiCheatReason(entry.ModuleName, marker);
                         return false;
                     }
                     entry.Size = (uint)Marshal.SizeOf<ModuleEntry32>();

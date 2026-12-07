@@ -139,7 +139,7 @@ This ensures the new capture service behaves identically to the legacy implement
 ### TestRenderer Path
 The integration tests look for TestRenderer at:
 ```
-..\..\..\..\CapFrameX.TestRenderer\bin\Debug\net10.0-windows\win-x64\CapFrameX.TestRenderer.exe
+..\..\..\..\CapFrameX.TestRenderer\bin\Debug\net11.0-windows\win-x64\CapFrameX.TestRenderer.exe
 ```
 
 This is relative to the test assembly output directory.
