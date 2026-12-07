@@ -22,29 +22,37 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core';
   styles: `
     :host {
       display: block;
-      padding: var(--cx-space-4) var(--cx-space-5);
-      border-radius: var(--cx-radius);
-      background: var(--cx-bg-subtle);
+      min-width: 0;
+      padding: var(--cx-space-4) var(--cx-space-6) 9px;
+      border: 1px solid var(--cx-card-border);
+      border-radius: var(--cx-card-radius);
+      background: var(--cx-card-bg);
+      box-shadow: var(--cx-card-shadow);
     }
 
     .label {
-      margin-bottom: 4px;
       color: var(--cx-text-muted);
-      font-size: var(--cx-text-11);
+      font-size: 11.5px;
     }
 
     .value {
       display: flex;
       align-items: baseline;
-      gap: 3px;
-      font-size: var(--cx-text-19);
-      font-weight: var(--cx-weight-medium);
+      gap: 4px;
+      margin-top: 2px;
+      font-family: var(--cx-font-display);
+      font-size: var(--cx-text-24);
+      font-weight: var(--cx-value-weight);
+      letter-spacing: -0.02em;
+      line-height: 1.2;
     }
 
     .unit {
       color: var(--cx-text-muted);
-      font-size: var(--cx-text-11);
+      font-family: var(--cx-font);
+      font-size: var(--cx-text-12);
       font-weight: var(--cx-weight-normal);
+      letter-spacing: 0;
     }
   `,
 })

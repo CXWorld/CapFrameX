@@ -3,8 +3,10 @@ import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/c
 import { Card } from '../../ui/card/card';
 import { Chip } from '../../ui/chip/chip';
 import { PageHeader } from '../../ui/page-header/page-header';
+import { Ring, RingSegment } from '../../ui/ring/ring';
 import { StatTile } from '../../ui/stat-tile/stat-tile';
 import { Tabs } from '../../ui/tabs/tabs';
+import { Workspace } from '../../ui/workspace/workspace';
 import { Chart } from '../../visualization/chart';
 import { AnalysisStore } from './analysis-store';
 import { ANALYSIS_TABS, AnalysisTab, SeriesStore } from './series-store';
@@ -14,21 +16,20 @@ import { RecordLibraryStore } from './record-library-store';
 /**
  * The analysis workspace: what one capture says about itself.
  *
- * The chart is WP-F6 and is not here yet; everything around it - the tiles, the chips, the frame
- * pacing and the latency card - reads the service's own analysis, so the numbers are the ones the
- * desktop application computes.
+ * The chart, the tiles, the chips, the frame pacing and the latency card all read the service's
+ * own analysis, so the numbers are the ones the desktop application computes.
  */
 @Component({
   selector: 'cx-analysis-view',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Card, Chart, Chip, PageHeader, RecordLibrary, StatTile, Tabs],
+  imports: [Card, Chart, Chip, PageHeader, RecordLibrary, Ring, StatTile, Tabs, Workspace],
   host: { class: 'cx-analysis-view' },
   template: `
     <cx-record-library />
 
-    <section class="workspace">
+    <cx-workspace>
       @if (record(); as open) {
-        <cx-page-header [heading]="open.summary.name" [subheading]="subheading()" />
+        <cx-page-header [heading]="open.summary.gameName || open.summary.name" [subheading]="subheading()" />
 
         @if (store.chips().length > 0) {
           <div class="chips">
@@ -64,14 +65,19 @@ import { RecordLibraryStore } from './record-library-store';
         <div class="cards">
           <cx-card heading="Frame pacing">
             @if (store.pacing(); as pacing) {
-              <p class="big">
-                {{ pacing.smoothPercent.toFixed(1) }}<span class="unit">% smooth</span>
-              </p>
-              <p class="sub">
-                {{ pacing.stutterPercent.toFixed(1) }}% stutter ·
-                {{ pacing.lowFpsPercent.toFixed(1) }}% low fps ·
-                {{ pacing.spikeCount }} spike{{ pacing.spikeCount === 1 ? '' : 's' }}
-              </p>
+              <div class="pacing">
+                <cx-ring [segments]="shares()" />
+                <div>
+                  <p class="big">
+                    {{ pacing.smoothPercent.toFixed(1) }}<span class="unit">% smooth</span>
+                  </p>
+                  <p class="sub">
+                    {{ pacing.stutterPercent.toFixed(1) }}% stutter ·
+                    {{ pacing.lowFpsPercent.toFixed(1) }}% low fps ·
+                    {{ pacing.spikeCount }} spike{{ pacing.spikeCount === 1 ? '' : 's' }}
+                  </p>
+                </div>
+              </div>
             } @else {
               <p class="sub">Not available.</p>
             }
@@ -91,7 +97,7 @@ import { RecordLibraryStore } from './record-library-store';
       } @else {
         <p class="empty">Select a capture to analyse it.</p>
       }
-    </section>
+    </cx-workspace>
   `,
   styles: `
     :host {
@@ -100,27 +106,25 @@ import { RecordLibraryStore } from './record-library-store';
       min-width: 0;
     }
 
-    .workspace {
-      display: flex;
-      flex: 1;
-      flex-direction: column;
-      gap: var(--cx-space-6);
-      min-width: 0;
-      padding: var(--cx-space-7);
-      overflow-y: auto;
-    }
-
     .chips {
       display: flex;
+      flex: none;
       flex-wrap: wrap;
       gap: var(--cx-space-2);
     }
 
+    /* The chart sits on a card of its own, like the tiles under it. */
     .chart-slot {
       display: flex;
+      flex: none;
       align-items: center;
       justify-content: center;
-      height: 220px;
+      height: 250px;
+      padding: var(--cx-space-3) var(--cx-space-3) var(--cx-space-2);
+      border: 1px solid var(--cx-card-border);
+      border-radius: var(--cx-card-radius);
+      background: var(--cx-card-bg);
+      box-shadow: var(--cx-card-shadow);
       color: var(--cx-text-faint);
       font-size: var(--cx-text-12);
     }
@@ -132,33 +136,45 @@ import { RecordLibraryStore } from './record-library-store';
 
     .tiles {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
-      gap: var(--cx-space-3);
+      flex: none;
+      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      gap: var(--cx-space-4);
     }
 
     .cards {
       display: grid;
+      flex: none;
       grid-template-columns: 1.3fr 1fr;
       gap: var(--cx-space-4);
     }
 
+    .pacing {
+      display: flex;
+      align-items: center;
+      gap: var(--cx-space-6);
+    }
+
     .big {
-      font-size: var(--cx-text-20);
-      font-weight: var(--cx-weight-medium);
+      font-family: var(--cx-font-display);
+      font-size: var(--cx-text-24);
+      font-weight: var(--cx-value-weight);
+      letter-spacing: -0.02em;
       line-height: 1.2;
     }
 
     .unit {
-      margin-left: 3px;
+      margin-left: 4px;
       color: var(--cx-text-muted);
+      font-family: var(--cx-font);
       font-size: var(--cx-text-12);
       font-weight: var(--cx-weight-normal);
+      letter-spacing: 0;
     }
 
     .sub {
       margin-top: 3px;
       color: var(--cx-text-muted);
-      font-size: var(--cx-text-11);
+      font-size: 11.5px;
     }
 
     .empty {
@@ -185,6 +201,21 @@ export class AnalysisView {
   });
 
   protected readonly record = computed(() => this.store.detail());
+
+  /** How the capture's time divides: smooth, stuttering, below the low-FPS threshold. */
+  protected readonly shares = computed<readonly RingSegment[]>(() => {
+    const pacing = this.store.pacing();
+
+    if (!pacing) {
+      return [];
+    }
+
+    return [
+      { percent: pacing.smoothPercent, color: 'var(--cx-good)' },
+      { percent: pacing.stutterPercent, color: 'var(--cx-alert)' },
+      { percent: pacing.lowFpsPercent, color: 'var(--cx-warn)' },
+    ];
+  });
 
   protected readonly subheading = computed(() => {
     const summary = this.library.selected();

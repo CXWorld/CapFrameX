@@ -38,7 +38,7 @@ h2,
 h3,
 h4 {
   margin: 0;
-  font-weight: var(--cx-weight-medium);
+  font-weight: var(--cx-weight-semibold);
 }
 
 p {
@@ -51,20 +51,6 @@ select,
 textarea {
   font: inherit;
   color: inherit;
-}
-
-input,
-select {
-  height: var(--cx-control-height);
-  padding: 0 var(--cx-space-3);
-  border: 0.5px solid var(--cx-line);
-  border-radius: var(--cx-radius);
-  background: var(--cx-bg);
-  color: var(--cx-text);
-}
-
-input::placeholder {
-  color: var(--cx-text-faint);
 }
 
 /*

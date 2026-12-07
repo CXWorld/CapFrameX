@@ -1,5 +1,7 @@
 import { Routes } from '@angular/router';
 
+import { CONTEXT_LIST } from './core/shell/context-list';
+
 /**
  * One lazy route per rail item, in the order the rail shows them.
  *
@@ -17,6 +19,7 @@ export const routes: Routes = [
   {
     path: 'analysis',
     title: 'Analysis',
+    data: { [CONTEXT_LIST]: true },
     loadComponent: () => import('./features/analysis/analysis-view').then((m) => m.AnalysisView),
   },
   {

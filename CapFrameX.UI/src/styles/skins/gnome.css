@@ -1,0 +1,120 @@
+/*
+ * GNOME, after libadwaita.
+ *
+ * Surfaces are Adwaita's window, sidebar and card colours. Controls are filled and borderless with
+ * 9px corners, cards have 12px corners and no outline, the selection is neutral rather than
+ * accent-coloured, headings are in sentence case and heavy. The accent is GNOME's blue unless the
+ * host reports the one the user chose (`Skin` then sets `--cx-accent` on the root element); what
+ * is derived from it is mixed here, so it follows.
+ *
+ * Every pane has a header bar of its own instead of one title bar across the window
+ * (`--cx-pane-header`), and there is no status bar: `core/shell/` draws that difference.
+ */
+
+:root[data-cx-skin="gnome"] {
+  --cx-font: "Adwaita Sans", "Inter Variable", "Inter", "Cantarell", system-ui, sans-serif;
+  --cx-font-display: var(--cx-font);
+
+  --cx-accent: #3584e4;
+  --cx-on-accent: #ffffff;
+
+  --cx-radius-sm: 6px;
+  --cx-radius: 9px;
+  --cx-radius-lg: 12px;
+
+  --cx-title-size: var(--cx-text-20);
+  --cx-title-weight: 800;
+  --cx-value-weight: 700;
+
+  --cx-card-border: transparent;
+  --cx-heading-size: 12.5px;
+  --cx-heading-weight: 700;
+  --cx-heading-transform: none;
+  --cx-heading-spacing: 0;
+  --cx-heading-color: var(--cx-text);
+
+  --cx-button-height: 34px;
+  --cx-button-bg: var(--cx-hover-strong);
+  --cx-button-bg-hover: var(--cx-line-strong);
+  --cx-button-border: transparent;
+  --cx-button-border-hover: transparent;
+  --cx-button-weight: 700;
+
+  --cx-field-height: 34px;
+  --cx-field-border: transparent;
+  --cx-field-edge: transparent;
+
+  --cx-item-radius: 9px;
+  --cx-select-bg: var(--cx-hover-strong);
+  --cx-select-border: transparent;
+  --cx-select-text: var(--cx-text);
+  --cx-rail-indicator: none;
+
+  --cx-chip-bg: var(--cx-hover-strong);
+  --cx-chip-border: transparent;
+  --cx-kbd-bg: var(--cx-hover-strong);
+  --cx-kbd-border: transparent;
+  --cx-kbd-radius: 5px;
+
+  --cx-control-height: 34px;
+  --cx-pane-header: 47px;
+
+  /* The header bar is the top of the pane: the list's own heading sits in it, the workspace
+     starts right below it. */
+  --cx-workspace-top: 6px;
+  --cx-list-top: 0px;
+  --cx-list-header: 47px;
+}
+
+:root[data-cx-skin="gnome"][data-cx-theme="dark"] {
+  --cx-bg: #222226;
+  --cx-bg-chrome: #2e2e32;
+  --cx-bg-panel: #28282c;
+  --cx-bg-subtle: #333338;
+  --cx-bg-raised: #3d3d42;
+  --cx-bg-inset: #1b1b1e;
+  --cx-bg-field: #38383d;
+  --cx-hover: rgb(255 255 255 / 0.07);
+  --cx-hover-strong: rgb(255 255 255 / 0.11);
+
+  --cx-text: #ffffff;
+  --cx-text-muted: #bcbcc2;
+  --cx-text-faint: #8d8d94;
+
+  --cx-text-accent: color-mix(in srgb, var(--cx-accent) 62%, #ffffff);
+  --cx-bg-accent: color-mix(in srgb, var(--cx-accent) 26%, transparent);
+  --cx-line-accent: color-mix(in srgb, var(--cx-accent) 60%, transparent);
+
+  --cx-line: rgb(255 255 255 / 0.08);
+  --cx-line-strong: rgb(255 255 255 / 0.16);
+
+  --cx-danger: #c01c28;
+}
+
+:root[data-cx-skin="gnome"][data-cx-theme="light"] {
+  --cx-bg: #fafafb;
+  --cx-bg-chrome: #ebebed;
+  --cx-bg-panel: #f3f3f5;
+  --cx-bg-subtle: #ffffff;
+  --cx-bg-raised: #ffffff;
+  --cx-bg-inset: #e4e4e7;
+  --cx-bg-field: #e9e9eb;
+  --cx-hover: rgb(0 0 6 / 0.06);
+  --cx-hover-strong: rgb(0 0 6 / 0.09);
+
+  --cx-text: #2e2e33;
+  --cx-text-muted: #606067;
+  --cx-text-faint: #8a8a91;
+
+  --cx-text-accent: color-mix(in srgb, var(--cx-accent) 82%, #000000);
+  --cx-bg-accent: color-mix(in srgb, var(--cx-accent) 15%, transparent);
+  --cx-line-accent: color-mix(in srgb, var(--cx-accent) 45%, transparent);
+
+  --cx-line: rgb(0 0 6 / 0.09);
+  --cx-line-strong: rgb(0 0 6 / 0.16);
+
+  --cx-danger: #e01b24;
+
+  /* An Adwaita card on a light window is white and lifted, not outlined. */
+  --cx-card-shadow: 0 0 0 1px rgb(0 0 6 / 0.04), 0 1px 3px 1px rgb(0 0 6 / 0.07), 0 2px 6px 2px rgb(0 0 6 / 0.03);
+}

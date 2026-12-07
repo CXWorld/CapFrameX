@@ -223,6 +223,9 @@ export interface PathSettingsDto {
 
 export interface AppearanceSettingsDto {
   theme: string;
+
+  /** Whether the interface follows the desktop it runs on, or looks the same everywhere. */
+  adaptToDesktop: boolean;
 }
 
 export interface ImportSettingsDto {
@@ -239,7 +242,7 @@ export interface AppSettingsDto {
 export interface AppSettingsPatch {
   analysis?: Partial<AnalysisSettingsDto>;
   paths?: { captureDirectory?: string };
-  appearance?: { theme?: string };
+  appearance?: { theme?: string; adaptToDesktop?: boolean };
   import?: { offered?: boolean };
 }
 

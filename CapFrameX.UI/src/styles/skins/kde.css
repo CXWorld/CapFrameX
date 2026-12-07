@@ -1,0 +1,109 @@
+/*
+ * KDE Plasma, after Breeze.
+ *
+ * Surfaces are the colour roles of the Breeze schemes: Window for the workspace, View for what
+ * holds content (cards are framed views), Header for the toolbar under the title bar KWin draws.
+ * Controls are outlined with 5px corners, the selection is tinted with the accent and outlined in
+ * it. The accent is Plasma's blue unless the host reports the user's; what is derived from it is
+ * mixed here, so it follows.
+ *
+ * These are Breeze Light and Breeze Dark as shipped. Reading the colour scheme a user changed is
+ * an open point of the UI plan (6.3).
+ */
+
+:root[data-cx-skin="kde"] {
+  --cx-font: "Noto Sans", system-ui, "Inter Variable", sans-serif;
+  --cx-font-display: var(--cx-font);
+
+  --cx-accent: #3daee9;
+
+  --cx-radius-sm: 3px;
+  --cx-radius: 5px;
+  --cx-radius-lg: 5px;
+
+  --cx-title-size: var(--cx-text-20);
+  --cx-title-weight: 500;
+
+  --cx-card-border: var(--cx-line-strong);
+  --cx-heading-size: 12.5px;
+  --cx-heading-transform: none;
+  --cx-heading-spacing: 0;
+  --cx-heading-color: var(--cx-text);
+
+  --cx-button-bg: var(--cx-bg-raised);
+  --cx-button-bg-hover: var(--cx-bg-raised);
+  --cx-button-border-hover: var(--cx-accent);
+  /* Breeze's default button: tinted with the accent and outlined in it, the text stays the text's. */
+  --cx-button-primary-bg: color-mix(in srgb, var(--cx-accent) 34%, var(--cx-bg-raised));
+  --cx-button-primary-border: var(--cx-accent);
+  --cx-button-primary-text: var(--cx-text);
+  --cx-button-danger-bg: color-mix(in srgb, var(--cx-danger) 36%, var(--cx-bg-raised));
+  --cx-button-danger-border: var(--cx-danger);
+  --cx-button-danger-text: var(--cx-text);
+
+  --cx-item-radius: 5px;
+  --cx-select-bg: var(--cx-bg-accent);
+  --cx-select-border: var(--cx-line-accent);
+  --cx-select-text: var(--cx-text);
+
+  /* The Header colour is the toolbar's; the rail and the status bar stand on the window's. */
+  --cx-rail-bg: var(--cx-bg);
+  --cx-rail-indicator: none;
+  --cx-rail-select-border: var(--cx-line-accent);
+  --cx-status-bg: var(--cx-bg);
+
+  --cx-chip-bg: transparent;
+  --cx-chip-border: var(--cx-line-strong);
+  --cx-chip-radius: 5px;
+  --cx-kbd-radius: 3px;
+
+  --cx-danger: #da4453;
+}
+
+:root[data-cx-skin="kde"][data-cx-theme="dark"] {
+  --cx-bg: #202326;
+  --cx-bg-chrome: #292c30;
+  --cx-bg-panel: #1b1e20;
+  --cx-bg-subtle: #141618;
+  --cx-bg-raised: #292c30;
+  --cx-bg-inset: #141618;
+  --cx-bg-field: #141618;
+  --cx-hover: color-mix(in srgb, var(--cx-accent) 14%, transparent);
+  --cx-hover-strong: rgb(255 255 255 / 0.1);
+
+  --cx-text: #fcfcfc;
+  --cx-text-muted: #a8b0b8;
+  --cx-text-faint: #7c858e;
+
+  --cx-on-accent: #ffffff;
+  --cx-text-accent: var(--cx-accent);
+  --cx-bg-accent: color-mix(in srgb, var(--cx-accent) 27%, transparent);
+  --cx-line-accent: var(--cx-accent);
+
+  --cx-line: rgb(255 255 255 / 0.11);
+  --cx-line-strong: rgb(255 255 255 / 0.2);
+}
+
+:root[data-cx-skin="kde"][data-cx-theme="light"] {
+  --cx-bg: #eff0f1;
+  --cx-bg-chrome: #dee0e2;
+  --cx-bg-panel: #f7f8f8;
+  --cx-bg-subtle: #ffffff;
+  --cx-bg-raised: #fcfcfc;
+  --cx-bg-inset: #ffffff;
+  --cx-bg-field: #ffffff;
+  --cx-hover: color-mix(in srgb, var(--cx-accent) 16%, transparent);
+  --cx-hover-strong: rgb(35 38 41 / 0.08);
+
+  --cx-text: #232629;
+  --cx-text-muted: #5a646d;
+  --cx-text-faint: #7f8a93;
+
+  --cx-on-accent: #ffffff;
+  --cx-text-accent: color-mix(in srgb, var(--cx-accent) 68%, #000000);
+  --cx-bg-accent: color-mix(in srgb, var(--cx-accent) 25%, transparent);
+  --cx-line-accent: var(--cx-accent);
+
+  --cx-line: rgb(35 38 41 / 0.13);
+  --cx-line-strong: rgb(35 38 41 / 0.26);
+}

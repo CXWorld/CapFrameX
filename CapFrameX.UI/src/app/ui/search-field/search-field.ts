@@ -28,6 +28,7 @@ import { Icon } from '../icon/icon';
     :host {
       position: relative;
       display: block;
+      flex: none;
     }
 
     cx-icon {
@@ -39,11 +40,10 @@ import { Icon } from '../icon/icon';
       transform: translateY(-50%);
     }
 
+    /* Height, border and surface are the field tokens', through the rule for every input. */
     input {
       width: 100%;
-      height: 30px;
-      padding-left: 28px;
-      font-size: var(--cx-text-12);
+      padding-left: 30px;
     }
   `,
 })

@@ -1,0 +1,23 @@
+/*
+ * Windows 11.
+ *
+ * The palette stays CapFrameX's - Windows has no one neutral every application wears - and the
+ * shapes become Fluent's: 4px controls, 8px cards, the system font. What tokens cannot express
+ * (the short accent line under the selected tab, the outlined switch) lives with the component,
+ * under `:host-context([data-cx-skin='windows'])`.
+ */
+
+:root[data-cx-skin="windows"] {
+  --cx-font: "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", "Inter Variable", system-ui, sans-serif;
+  --cx-font-display: "Segoe UI Variable Display", "Segoe UI Variable", "Segoe UI", "Inter Variable", system-ui, sans-serif;
+
+  --cx-radius-sm: 4px;
+  --cx-radius: 4px;
+  --cx-radius-lg: 8px;
+
+  --cx-item-radius: 5px;
+
+  /* Fluent's text box: a quiet outline and a stronger bottom edge. */
+  --cx-field-border: var(--cx-line);
+  --cx-field-edge: var(--cx-text-faint);
+}

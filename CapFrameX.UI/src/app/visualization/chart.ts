@@ -12,6 +12,7 @@ import {
 } from '@angular/core';
 import uPlot from 'uplot';
 
+import { Skin } from '../core/host/skin';
 import { Theme } from '../core/theme/theme';
 import { readChartColors } from './chart-colors';
 
@@ -211,6 +212,7 @@ export class Chart {
 
   private readonly host = viewChild.required<ElementRef<HTMLDivElement>>('host');
   private readonly theme = inject(Theme);
+  private readonly skin = inject(Skin);
 
   /** Where to put the marker, once the plot knows where its points are. */
   protected readonly markerAt = signal<{ left: number; top: number; label: string; flip: boolean } | null>(null);
@@ -230,12 +232,14 @@ export class Chart {
       this.build();
     });
 
-    // Data and theme both change what is on the canvas; neither can be pushed into uPlot without
-    // rebuilding its scales, so both go through the same path.
+    // Data, theme and skin all change what is on the canvas - a skin brings its own surfaces and
+    // font - and none can be pushed into uPlot without rebuilding its scales, so all three go
+    // through the same path.
     effect(() => {
       this.data();
       this.marker();
       this.theme.effective();
+      this.skin.name();
 
       if (this.plot) {
         this.build();
@@ -281,7 +285,7 @@ export class Chart {
       stroke: colors.axis,
       grid: { stroke: colors.grid, width: 1 },
       ticks: { stroke: colors.grid, width: 1 },
-      font: '11px "Inter", system-ui, sans-serif',
+      font: `11px ${colors.font}`,
     };
 
     this.plot = new uPlot(

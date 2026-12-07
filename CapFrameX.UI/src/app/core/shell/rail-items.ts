@@ -6,6 +6,9 @@ export interface RailItem {
   /** What it is called, for the tooltip and the accessible name. */
   readonly label: string;
 
+  /** What the rail prints under the icon, where the name is too long for it. */
+  readonly short?: string;
+
   /** The icon in the sprite. */
   readonly icon: string;
 
@@ -24,9 +27,9 @@ export const RAIL_ITEMS: readonly RailItem[] = [
   { path: '/capture', label: 'Capture', icon: 'camera' },
   { path: '/analysis', label: 'Analysis', icon: 'chart-line' },
   { path: '/overlay', label: 'Overlay', icon: 'eye' },
-  { path: '/comparison', label: 'Comparison', icon: 'arrows-left-right' },
-  { path: '/aggregation', label: 'Aggregation', icon: 'stack-2' },
-  { path: '/sensor', label: 'Sensor', icon: 'activity' },
+  { path: '/comparison', label: 'Comparison', short: 'Compare', icon: 'arrows-left-right' },
+  { path: '/aggregation', label: 'Aggregation', short: 'Aggregate', icon: 'stack-2' },
+  { path: '/sensor', label: 'Sensor', short: 'Sensors', icon: 'activity' },
   { path: '/report', label: 'Report', icon: 'file-description' },
   { path: '/cloud', label: 'Cloud', icon: 'cloud' },
   { path: '/settings', label: 'Settings', icon: 'settings', trailing: true },

@@ -31,7 +31,8 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
 
     path {
       fill: none;
-      stroke: var(--cx-series-1);
+      /* The first series colour unless whoever shows the strip says otherwise. */
+      stroke: var(--cx-sparkline, var(--cx-series-1));
       stroke-width: 1.1;
       stroke-linejoin: round;
 

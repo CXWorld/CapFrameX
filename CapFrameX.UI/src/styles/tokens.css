@@ -1,77 +1,110 @@
 /*
- * The design tokens, from section 2.3 of the UI implementation plan.
+ * The design tokens.
  *
- * Everything the interface draws reads these, so a theme change is a change here and nowhere else.
- * The mockup's own `--color-*` names are mapped onto them at the bottom, which is what lets the
- * reference page render the mockup markup unchanged.
+ * Everything the interface draws reads these, so a theme or a skin is a change here and in
+ * `skins/`, and nowhere else. This file is the uniform look: the one CapFrameX wears wherever it
+ * does not adapt to the desktop, and the base every skin starts from (UI plan 6.3, D11).
+ *
+ * Three groups:
+ *  - colours, type and spacing, as before;
+ *  - shapes of the kit's controls (`--cx-card-*`, `--cx-button-*`, `--cx-field-*`, ...). A skin
+ *    changes these instead of reaching into a component;
+ *  - the shell's measures.
  *
  * Dark is declared twice on purpose: once behind the media query for "follow the system", guarded
- * so an explicit light choice wins, and once for an explicit dark choice.
+ * so an explicit light choice wins and so the first paint is right before any script ran, and once
+ * for the attribute `Theme` sets. Skins only use the attribute, which is always there by the time
+ * a skin is.
+ *
+ * Hairlines are 1px in a translucent colour. Half a pixel is a matter of luck at 125 and 150 %
+ * under Linux.
  */
 
 :root {
   color-scheme: light dark;
 
-  /* Surfaces */
+  /* Surfaces: the window, its chrome (title bar, rail, status bar), the context list, cards,
+     what lies on a card, wells and the inside of a field. */
   --cx-bg: #ffffff;
-  --cx-bg-subtle: #f5f5f2;
-  --cx-bg-accent: #e6f1fb;
+  --cx-bg-chrome: #eef0f4;
+  --cx-bg-panel: #f6f7f9;
+  --cx-bg-subtle: #f3f5f8;
+  --cx-bg-raised: #ffffff;
+  --cx-bg-inset: #e8ebf0;
+  --cx-bg-field: #ffffff;
+  --cx-hover: rgb(15 23 42 / 0.05);
+  --cx-hover-strong: rgb(15 23 42 / 0.09);
 
   /* Text */
-  --cx-text: #1a1a19;
-  --cx-text-muted: #5f5e5a;
-  --cx-text-faint: #8e8d87;
-  --cx-text-accent: #185fa5;
+  --cx-text: #10141a;
+  --cx-text-muted: #4d5665;
+  --cx-text-faint: #7d8695;
 
-  /* Lines. Hairlines are translucent so they sit on any surface without a second value. */
-  --cx-line: rgb(0 0 0 / 0.1);
-  --cx-line-strong: rgb(0 0 0 / 0.22);
-  --cx-line-accent: #85b7eb;
+  /* The accent: as a fill, as what is written on that fill, as text, as a tint and as a line. */
+  --cx-accent: #0271f9;
+  --cx-on-accent: #ffffff;
+  --cx-text-accent: #0263dd;
+  --cx-bg-accent: rgb(2 113 249 / 0.09);
+  --cx-line-accent: rgb(2 113 249 / 0.38);
+
+  /* Lines */
+  --cx-line: rgb(15 23 42 / 0.09);
+  --cx-line-strong: rgb(15 23 42 / 0.17);
 
   /* States */
-  --cx-alert: #d85a30;
-  --cx-alert-bg: #faece7;
-  --cx-alert-text: #993c1d;
-  --cx-good: #1d9e75;
+  --cx-good: #2e9a1c;
+  --cx-good-bg: rgb(46 154 28 / 0.1);
+  --cx-warn: #a87400;
+  --cx-warn-bg: rgb(200 140 0 / 0.12);
+  --cx-alert: #d2472a;
+  --cx-alert-bg: rgb(210 71 42 / 0.1);
+  --cx-alert-text: #b23a20;
+  --cx-danger: #d2472a;
 
   /*
    * Series palette. Eight categories, because a comparison of more than eight records is a table
-   * rather than a chart. Checked against deuteranopia and protanopia by keeping the hues apart in
-   * lightness as well as in hue, so two lines never differ by hue alone.
+   * rather than a chart. Hues are kept apart in lightness as well, so two lines never differ by
+   * hue alone. No skin changes these: a comparison has to look the same for everybody.
    */
-  --cx-series-1: #185fa5;
+  --cx-series-1: #0271f9;
   --cx-series-2: #d85a30;
-  --cx-series-3: #1d9e75;
-  --cx-series-4: #8b5cd6;
-  --cx-series-5: #b8860b;
-  --cx-series-6: #2f9bb5;
+  --cx-series-3: #12936a;
+  --cx-series-4: #7c4fd0;
+  --cx-series-5: #a87708;
+  --cx-series-6: #1688a6;
   --cx-series-7: #c2185b;
   --cx-series-8: #5f6b7a;
 
   /* Shape */
+  --cx-radius-sm: 6px;
   --cx-radius: 8px;
   --cx-radius-lg: 12px;
   --cx-radius-pill: 999px;
 
   /*
-   * Type. One face on both platforms: the host font would be Segoe UI on Windows and whatever the
-   * distribution ships on Linux - different metrics, different line breaks, and screenshot tests
-   * that can never pass on both.
+   * Type. The uniform look bundles its face (`@fontsource-variable/inter`, OFL-1.1, in the build's
+   * styles), so it has the same metrics on every platform. The package names the family
+   * "Inter Variable" and ships one file per script with a unicode-range. Korean and Chinese are
+   * not in Inter and fall through to the system face. A skin names the desktop's own font first.
    */
-  --cx-font: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --cx-font: "Inter Variable", "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --cx-font-display: var(--cx-font);
   --cx-font-mono: "IBM Plex Mono", ui-monospace, "Cascadia Mono", monospace;
 
+  --cx-text-10: 10px;
   --cx-text-11: 11px;
   --cx-text-12: 12px;
   --cx-text-13: 13px;
   --cx-text-17: 17px;
   --cx-text-19: 19px;
   --cx-text-20: 20px;
+  --cx-text-24: 24px;
 
   --cx-weight-normal: 400;
   --cx-weight-medium: 500;
+  --cx-weight-semibold: 600;
 
-  /* Spacing, as the mockup uses it. */
+  /* Spacing */
   --cx-space-1: 2px;
   --cx-space-2: 6px;
   --cx-space-3: 8px;
@@ -80,88 +113,165 @@
   --cx-space-6: 14px;
   --cx-space-7: 18px;
 
-  /* Controls */
+  /* ---- Shapes of the kit's controls: what a skin changes ---- */
+
+  /* Titles and the large numbers */
+  --cx-title-size: var(--cx-text-19);
+  --cx-title-weight: var(--cx-weight-semibold);
+  --cx-value-weight: var(--cx-weight-semibold);
+
+  /* Cards and tiles, and the small heading over a card or a list section */
+  --cx-card-bg: var(--cx-bg-subtle);
+  --cx-card-border: var(--cx-line);
+  --cx-card-radius: var(--cx-radius-lg);
+  --cx-card-shadow: none;
+  --cx-heading-size: 10.5px;
+  --cx-heading-weight: var(--cx-weight-semibold);
+  --cx-heading-transform: uppercase;
+  --cx-heading-spacing: 0.06em;
+  --cx-heading-color: var(--cx-text-muted);
+
+  /* Buttons */
+  --cx-button-height: 30px;
+  --cx-button-radius: var(--cx-radius);
+  --cx-button-bg: var(--cx-bg-subtle);
+  --cx-button-bg-hover: var(--cx-bg-raised);
+  --cx-button-border: var(--cx-line-strong);
+  --cx-button-border-hover: var(--cx-line-strong);
+  --cx-button-weight: var(--cx-weight-medium);
+  --cx-button-primary-bg: var(--cx-accent);
+  --cx-button-primary-border: transparent;
+  --cx-button-primary-text: var(--cx-on-accent);
+  --cx-button-danger-bg: var(--cx-danger);
+  --cx-button-danger-border: transparent;
+  --cx-button-danger-text: #ffffff;
+
+  /* Text fields and the search box */
+  --cx-field-height: 30px;
+  --cx-field-radius: var(--cx-radius);
+  --cx-field-bg: var(--cx-bg-field);
+  --cx-field-border: var(--cx-line-strong);
+  --cx-field-edge: var(--cx-line-strong);
+
+  /* The selected entry of a list or of the rail */
+  --cx-item-radius: var(--cx-radius);
+  --cx-select-bg: var(--cx-bg-accent);
+  --cx-select-border: var(--cx-line-accent);
+  --cx-select-text: var(--cx-text-accent);
+
+  /* The rail and the status bar: their surface, and how the rail marks the open view - an accent
+     line beside it, an outline around it, or neither. */
+  --cx-rail-bg: var(--cx-bg-chrome);
+  --cx-rail-indicator: block;
+  --cx-rail-select-border: transparent;
+  --cx-status-bg: var(--cx-bg-chrome);
+
+  /* Chips and key caps */
+  --cx-chip-bg: var(--cx-bg-subtle);
+  --cx-chip-border: var(--cx-line);
+  --cx-chip-radius: var(--cx-radius-pill);
+  --cx-kbd-bg: var(--cx-bg-subtle);
+  --cx-kbd-border: var(--cx-line-strong);
+  --cx-kbd-radius: 4px;
+
+  /* ---- The shell ---- */
   --cx-control-height: 30px;
-  --cx-rail-width: 52px;
-  --cx-rail-button: 36px;
-  --cx-list-width: 188px;
+  --cx-rail-width: 64px;
+  --cx-rail-button: 48px;
+  --cx-list-width: 272px;
+  --cx-header-height: 40px;
+  --cx-status-height: 26px;
+
+  /* The height a header bar takes from the top of each pane. Zero wherever one bar spans the
+     window; the GNOME skin gives every pane its own. */
+  --cx-pane-header: 0px;
+
+  /* Above the first line of a workspace and of a context list, below a pane's header if any. */
+  --cx-workspace-top: 16px;
+  --cx-list-top: 12px;
+  --cx-list-header: 28px;
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-cx-theme="light"]) {
-    --cx-bg: #1a1a19;
-    --cx-bg-subtle: #242422;
-    --cx-bg-accent: #0f2c47;
+    --cx-bg: #0f1115;
+    --cx-bg-chrome: #0b0d10;
+    --cx-bg-panel: #12151a;
+    --cx-bg-subtle: #171b22;
+    --cx-bg-raised: #252b37;
+    --cx-bg-inset: #0a0c10;
+    --cx-bg-field: #0b0d11;
+    --cx-hover: rgb(255 255 255 / 0.06);
+    --cx-hover-strong: rgb(255 255 255 / 0.1);
 
-    --cx-text: #ecebe6;
-    --cx-text-muted: #a8a79f;
-    --cx-text-faint: #77766f;
-    --cx-text-accent: #85b7eb;
+    --cx-text: #e9ecf1;
+    --cx-text-muted: #a2abb8;
+    --cx-text-faint: #6c7583;
 
-    --cx-line: rgb(255 255 255 / 0.1);
-    --cx-line-strong: rgb(255 255 255 / 0.22);
-    --cx-line-accent: #2f6fb0;
+    --cx-text-accent: #4d9aff;
+    --cx-bg-accent: rgb(61 139 255 / 0.13);
+    --cx-line-accent: rgb(77 154 255 / 0.42);
 
-    --cx-alert: #f0997b;
-    --cx-alert-bg: #4a1f12;
-    --cx-alert-text: #f5c4b3;
-    --cx-good: #5dcaa5;
+    --cx-line: rgb(255 255 255 / 0.075);
+    --cx-line-strong: rgb(255 255 255 / 0.15);
 
-    --cx-series-1: #4c9be8;
-    --cx-series-2: #f0997b;
-    --cx-series-3: #5dcaa5;
+    --cx-good: #8ee53f;
+    --cx-good-bg: rgb(142 229 63 / 0.12);
+    --cx-warn: #f2b63c;
+    --cx-warn-bg: rgb(242 182 60 / 0.13);
+    --cx-alert: #ff7352;
+    --cx-alert-bg: rgb(255 115 82 / 0.14);
+    --cx-alert-text: #ff9c84;
+    --cx-danger: #d93f21;
+
+    --cx-series-1: #4d9aff;
+    --cx-series-2: #ff8a5c;
+    --cx-series-3: #4fd6a0;
     --cx-series-4: #b494ea;
-    --cx-series-5: #d9b04a;
-    --cx-series-6: #63c3da;
-    --cx-series-7: #e9749f;
+    --cx-series-5: #e3b84f;
+    --cx-series-6: #5ccbe0;
+    --cx-series-7: #f07aa6;
     --cx-series-8: #9aa5b1;
   }
 }
 
 :root[data-cx-theme="dark"] {
-  --cx-bg: #1a1a19;
-  --cx-bg-subtle: #242422;
-  --cx-bg-accent: #0f2c47;
+  --cx-bg: #0f1115;
+  --cx-bg-chrome: #0b0d10;
+  --cx-bg-panel: #12151a;
+  --cx-bg-subtle: #171b22;
+  --cx-bg-raised: #252b37;
+  --cx-bg-inset: #0a0c10;
+  --cx-bg-field: #0b0d11;
+  --cx-hover: rgb(255 255 255 / 0.06);
+  --cx-hover-strong: rgb(255 255 255 / 0.1);
 
-  --cx-text: #ecebe6;
-  --cx-text-muted: #a8a79f;
-  --cx-text-faint: #77766f;
-  --cx-text-accent: #85b7eb;
+  --cx-text: #e9ecf1;
+  --cx-text-muted: #a2abb8;
+  --cx-text-faint: #6c7583;
 
-  --cx-line: rgb(255 255 255 / 0.1);
-  --cx-line-strong: rgb(255 255 255 / 0.22);
-  --cx-line-accent: #2f6fb0;
+  --cx-text-accent: #4d9aff;
+  --cx-bg-accent: rgb(61 139 255 / 0.13);
+  --cx-line-accent: rgb(77 154 255 / 0.42);
 
-  --cx-alert: #f0997b;
-  --cx-alert-bg: #4a1f12;
-  --cx-alert-text: #f5c4b3;
-  --cx-good: #5dcaa5;
+  --cx-line: rgb(255 255 255 / 0.075);
+  --cx-line-strong: rgb(255 255 255 / 0.15);
 
-  --cx-series-1: #4c9be8;
-  --cx-series-2: #f0997b;
-  --cx-series-3: #5dcaa5;
+  --cx-good: #8ee53f;
+  --cx-good-bg: rgb(142 229 63 / 0.12);
+  --cx-warn: #f2b63c;
+  --cx-warn-bg: rgb(242 182 60 / 0.13);
+  --cx-alert: #ff7352;
+  --cx-alert-bg: rgb(255 115 82 / 0.14);
+  --cx-alert-text: #ff9c84;
+  --cx-danger: #d93f21;
+
+  --cx-series-1: #4d9aff;
+  --cx-series-2: #ff8a5c;
+  --cx-series-3: #4fd6a0;
   --cx-series-4: #b494ea;
-  --cx-series-5: #d9b04a;
-  --cx-series-6: #63c3da;
-  --cx-series-7: #e9749f;
+  --cx-series-5: #e3b84f;
+  --cx-series-6: #5ccbe0;
+  --cx-series-7: #f07aa6;
   --cx-series-8: #9aa5b1;
-}
-
-/*
- * The mockup's own names, mapped onto the tokens above. The mockup markup can then be rendered
- * unchanged, which is what makes the reference page a reference rather than a copy that drifts.
- */
-:root {
-  --color-background-primary: var(--cx-bg);
-  --color-background-secondary: var(--cx-bg-subtle);
-  --color-background-info: var(--cx-bg-accent);
-  --color-text-primary: var(--cx-text);
-  --color-text-secondary: var(--cx-text-muted);
-  --color-text-tertiary: var(--cx-text-faint);
-  --color-text-info: var(--cx-text-accent);
-  --color-border-tertiary: var(--cx-line);
-  --color-border-secondary: var(--cx-line-strong);
-  --color-border-info: var(--cx-line-accent);
-  --border-radius-md: var(--cx-radius);
-  --border-radius-lg: var(--cx-radius-lg);
 }

@@ -24,8 +24,13 @@
               }
             ],
             "styles": [
+              "node_modules/@fontsource-variable/inter/index.css",
               "src/styles/tokens.css",
-              "src/styles/base.css"
+              "src/styles/skins/windows.css",
+              "src/styles/skins/gnome.css",
+              "src/styles/skins/kde.css",
+              "src/styles/base.css",
+              "src/styles/controls.css"
             ]
           },
           "configurations": {
@@ -33,8 +38,8 @@
               "budgets": [
                 {
                   "type": "initial",
-                  "maximumWarning": "300kb",
-                  "maximumError": "400kb"
+                  "maximumWarning": "350kb",
+                  "maximumError": "450kb"
                 },
                 {
                   "type": "anyComponentStyle",

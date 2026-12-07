@@ -1,34 +1,28 @@
 import { HttpClient, httpResource } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
-import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Injectable, computed, inject, signal } from '@angular/core';
 
-import {
-  AppSettingsDto,
-  AppSettingsPatch,
-  ImportResultDto,
-  ImportSourcesResponse,
-} from '../../data-access/contracts';
+import { AppSettings } from '../../core/settings/app-settings';
+import { AppSettingsPatch, ImportResultDto, ImportSourcesResponse } from '../../data-access/contracts';
 import { RecordLibraryStore } from '../analysis/record-library-store';
-import { Theme, ThemePreference } from '../../core/theme/theme';
 
 /**
- * The user's settings, and what importing does.
+ * What the settings view works with: the user's settings, and what importing does.
  *
- * The service owns them - it validates a patch as a whole and answers with what the settings now
- * are - so this keeps no copy of its own beyond what the last answer said. A change takes effect
- * in the service at once, which is why the analysis recomputes without anything here asking it to.
+ * The settings themselves are the core's (`AppSettings`), because the shell needs the look before
+ * this view is ever opened. What is added here belongs to the view alone: where captures could be
+ * imported from, and the import.
  */
 @Injectable({ providedIn: 'root' })
 export class SettingsStore {
   private readonly http = inject(HttpClient);
-  private readonly theme = inject(Theme);
+  private readonly app = inject(AppSettings);
   private readonly library = inject(RecordLibraryStore);
 
-  private readonly resource = httpResource<AppSettingsDto>(() => '/api/settings');
   private readonly sourcesResource = httpResource<ImportSourcesResponse>(() => '/api/records/import/sources');
 
   /** Whether a change is on its way to the service. */
-  readonly saving = signal(false);
+  readonly saving = this.app.saving;
 
   /** Whether an import is running. */
   readonly importing = signal(false);
@@ -37,10 +31,10 @@ export class SettingsStore {
   readonly lastImport = signal<ImportResultDto | null>(null);
 
   /** The settings as the service last reported them. */
-  readonly settings = computed(() => (this.resource.hasValue() ? this.resource.value() : null));
+  readonly settings = this.app.settings;
 
   /** Whether the first answer is still on its way. */
-  readonly loading = this.resource.isLoading;
+  readonly loading = this.app.loading;
 
   /** Folders worth offering to import from. */
   readonly sources = computed(() =>
@@ -52,29 +46,9 @@ export class SettingsStore {
     this.sourcesResource.hasValue() ? this.sourcesResource.value().offered : true,
   );
 
-  constructor() {
-    // The service remembers the theme so it follows the user between the windows; the stylesheet
-    // has to be told what it says.
-    effect(() => {
-      const theme = this.settings()?.appearance.theme as ThemePreference | undefined;
-
-      if (theme) {
-        untracked(() => this.theme.prefer(theme));
-      }
-    });
-  }
-
   /** Sends a patch and keeps what the service answers. */
-  async save(patch: AppSettingsPatch): Promise<void> {
-    this.saving.set(true);
-
-    try {
-      // What the service answers is what the settings now are: it validates the patch as a
-      // whole, so a value it refused never reaches the form.
-      this.resource.set(await firstValueFrom(this.http.patch<AppSettingsDto>('/api/settings', patch)));
-    } finally {
-      this.saving.set(false);
-    }
+  save(patch: AppSettingsPatch): Promise<void> {
+    return this.app.save(patch);
   }
 
   /** Imports every capture in a folder. */

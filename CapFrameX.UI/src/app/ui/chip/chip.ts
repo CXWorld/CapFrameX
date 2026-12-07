@@ -10,11 +10,13 @@ import { ChangeDetectionStrategy, Component } from '@angular/core';
     :host {
       display: inline-flex;
       align-items: center;
-      padding: 3px var(--cx-space-2);
-      border-radius: var(--cx-radius-pill);
-      background: var(--cx-bg-subtle);
+      height: 24px;
+      padding: 0 9px;
+      border: 1px solid var(--cx-chip-border);
+      border-radius: var(--cx-chip-radius);
+      background: var(--cx-chip-bg);
       color: var(--cx-text-muted);
-      font-size: var(--cx-text-11);
+      font-size: 11.5px;
       white-space: nowrap;
     }
   `,

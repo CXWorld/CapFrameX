@@ -1,24 +1,23 @@
 import { ChangeDetectionStrategy, Component } from '@angular/core';
 
+import { PageHeader } from '../../ui/page-header/page-header';
+import { Workspace } from '../../ui/workspace/workspace';
+
 /** The overlay view. Placeholder until its work package lands. */
 @Component({
   selector: 'cx-overlay-view',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [PageHeader, Workspace],
   template: `
-    <section>
-      <h1>Overlay</h1>
-      <p>This view is not built yet.</p>
-    </section>
+    <cx-workspace>
+      <cx-page-header heading="Overlay" subheading="This view is not built yet." />
+    </cx-workspace>
   `,
   styles: `
-    section {
-      padding: var(--cx-space-7);
-      color: var(--cx-text-muted);
-    }
-
-    h1 {
-      font-size: var(--cx-text-17);
-      color: var(--cx-text);
+    :host {
+      display: flex;
+      flex: 1;
+      min-width: 0;
     }
   `,
 })

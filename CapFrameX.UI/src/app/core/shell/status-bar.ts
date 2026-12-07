@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 
+import { Skin } from '../host/skin';
 import { ErrorSurface } from '../http/error-surface';
 import { Icon } from '../../ui/icon/icon';
 import { ServiceStatus } from '../service/service-status';
@@ -9,12 +10,19 @@ import { ServiceStatus } from '../service/service-status';
  *
  * It answers one question at a glance - is the service there - and carries the failure surface,
  * because a refused request is the other thing a user needs to see without going looking for it.
+ *
+ * GNOME applications have no status bar. There the state of the service is a pill in the header
+ * bar, and this component only floats the failures over the bottom of the window, the way a
+ * libadwaita toast does.
  */
 @Component({
   selector: 'cx-status-bar',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [Icon],
-  host: { class: 'cx-status-bar' },
+  host: {
+    class: 'cx-status-bar',
+    '[class.floating]': "skin.name() === 'gnome'",
+  },
   template: `
     <span class="service" [class.online]="status.online()">
       <span class="dot" aria-hidden="true"></span>
@@ -39,13 +47,40 @@ import { ServiceStatus } from '../service/service-status';
     :host {
       display: flex;
       align-items: center;
+      flex: none;
       gap: var(--cx-space-3);
-      height: 26px;
+      height: var(--cx-status-height);
       padding: 0 var(--cx-space-5);
-      border-top: 0.5px solid var(--cx-line);
-      background: var(--cx-bg-subtle);
+      border-top: 1px solid var(--cx-line);
+      background: var(--cx-status-bg);
       color: var(--cx-text-muted);
       font-size: var(--cx-text-11);
+    }
+
+    :host(.floating) {
+      position: absolute;
+      z-index: 2;
+      bottom: var(--cx-space-5);
+      left: 50%;
+      height: auto;
+      padding: 0;
+      border: 0;
+      background: transparent;
+      transform: translateX(-50%);
+    }
+
+    :host(.floating) .service,
+    :host(.floating) .spacer {
+      display: none;
+    }
+
+    :host(.floating) .error {
+      padding: var(--cx-space-3) var(--cx-space-5);
+      border-radius: var(--cx-radius-lg);
+      background: var(--cx-bg-raised);
+      box-shadow: 0 6px 24px rgb(0 0 0 / 0.35);
+      color: var(--cx-text);
+      font-size: var(--cx-text-12);
     }
 
     .service {
@@ -102,6 +137,7 @@ import { ServiceStatus } from '../service/service-status';
   `,
 })
 export class StatusBar {
+  protected readonly skin = inject(Skin);
   protected readonly status = inject(ServiceStatus);
   protected readonly errors = inject(ErrorSurface);
 }

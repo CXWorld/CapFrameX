@@ -1,5 +1,7 @@
 import { InjectionToken } from '@angular/core';
 
+import { DesktopReport } from '../host/desktop';
+
 /**
  * What the frontend has to be told about the service it talks to.
  */
@@ -20,6 +22,9 @@ export interface RuntimeConfig {
 export interface CxHostGlobals {
   readonly apiBaseUrl?: string;
   readonly token?: string;
+
+  /** The desktop the window runs on; `core/host/desktop.ts` reads it. */
+  readonly desktop?: DesktopReport;
 }
 
 declare global {

@@ -1,13 +1,19 @@
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import {
   ApplicationConfig,
+  inject,
+  provideAppInitializer,
   provideBrowserGlobalErrorListeners,
   provideZonelessChangeDetection,
 } from '@angular/core';
-import { provideRouter, withComponentInputBinding } from '@angular/router';
+import { TitleStrategy, provideRouter, withComponentInputBinding } from '@angular/router';
 
 import { RUNTIME_CONFIG, readRuntimeConfig } from './core/config/runtime-config';
+import { Skin } from './core/host/skin';
 import { apiInterceptor } from './core/http/api.interceptor';
+import { AppSettings } from './core/settings/app-settings';
+import { WindowTitle } from './core/shell/window-title';
+import { Theme } from './core/theme/theme';
 import { routes } from './app.routes';
 
 export const appConfig: ApplicationConfig = {
@@ -19,11 +25,21 @@ export const appConfig: ApplicationConfig = {
     provideZonelessChangeDetection(),
 
     provideRouter(routes, withComponentInputBinding()),
+    { provide: TitleStrategy, useExisting: WindowTitle },
 
     // The interceptor is what turns '/api/...' into a request the service accepts, so no caller
     // has to know the base URL or the token.
     provideHttpClient(withInterceptors([apiInterceptor])),
 
     { provide: RUNTIME_CONFIG, useFactory: () => readRuntimeConfig() },
+
+    // The look is decided before the first view is drawn, not when something happens to ask: the
+    // theme and the skin put their attributes on the root element, and the settings tell both
+    // what the user chose as soon as the service answers.
+    provideAppInitializer(() => {
+      inject(Theme);
+      inject(Skin);
+      inject(AppSettings);
+    }),
   ],
 };

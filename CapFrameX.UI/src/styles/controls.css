@@ -1,0 +1,109 @@
+/*
+ * Native controls: buttons, text fields, key caps.
+ *
+ * Global rather than components, because they are the elements themselves - a `<button>` stays a
+ * button for the keyboard, for a form and for a screen reader. Their shapes come from the control
+ * tokens, so a skin changes them without a rule of its own here.
+ */
+
+.cx-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--cx-space-2);
+  height: var(--cx-button-height);
+  padding: 0 var(--cx-space-5);
+  border: 1px solid var(--cx-button-border);
+  border-radius: var(--cx-button-radius);
+  background: var(--cx-button-bg);
+  color: var(--cx-text);
+  font-size: var(--cx-text-12);
+  font-weight: var(--cx-button-weight);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.cx-button:hover:not(:disabled) {
+  border-color: var(--cx-button-border-hover);
+  background: var(--cx-button-bg-hover);
+}
+
+.cx-button.primary {
+  border-color: var(--cx-button-primary-border);
+  background: var(--cx-button-primary-bg);
+  color: var(--cx-button-primary-text);
+}
+
+.cx-button.danger {
+  border-color: var(--cx-button-danger-border);
+  background: var(--cx-button-danger-bg);
+  color: var(--cx-button-danger-text);
+}
+
+.cx-button.primary:hover:not(:disabled),
+.cx-button.danger:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+.cx-button.ghost {
+  border-color: transparent;
+  background: transparent;
+  color: var(--cx-text-muted);
+}
+
+.cx-button.ghost:hover:not(:disabled) {
+  border-color: transparent;
+  background: var(--cx-hover);
+  color: var(--cx-text);
+}
+
+.cx-button:disabled {
+  color: var(--cx-text-faint);
+  cursor: default;
+  opacity: 0.7;
+}
+
+/* A button that is only an icon. */
+.cx-icon-button {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--cx-radius-sm);
+  background: transparent;
+  color: var(--cx-text-muted);
+  cursor: pointer;
+}
+
+.cx-icon-button:hover {
+  background: var(--cx-hover);
+  color: var(--cx-text);
+}
+
+input,
+select {
+  height: var(--cx-field-height);
+  padding: 0 var(--cx-space-4);
+  border: 1px solid var(--cx-field-border);
+  border-bottom-color: var(--cx-field-edge);
+  border-radius: var(--cx-field-radius);
+  background: var(--cx-field-bg);
+  color: var(--cx-text);
+  font-size: var(--cx-text-12);
+}
+
+input::placeholder {
+  color: var(--cx-text-faint);
+}
+
+kbd {
+  padding: 3px 5px;
+  border: 1px solid var(--cx-kbd-border);
+  border-radius: var(--cx-kbd-radius);
+  background: var(--cx-kbd-bg);
+  color: var(--cx-text-muted);
+  font: var(--cx-weight-medium) var(--cx-text-10) / 1 var(--cx-font);
+  white-space: nowrap;
+}

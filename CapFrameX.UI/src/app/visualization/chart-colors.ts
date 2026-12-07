@@ -4,6 +4,9 @@ export interface ChartColors {
   readonly axis: string;
   readonly grid: string;
   readonly alert: string;
+
+  /** The font the interface is set in, which a skin changes. */
+  readonly font: string;
 }
 
 /** How many series colours the token layer defines. */
@@ -33,5 +36,6 @@ export function readChartColors(element: Element): ChartColors {
     axis: token('--cx-text-muted', '#5f5e5a'),
     grid: token('--cx-line', 'rgba(0,0,0,0.1)'),
     alert: token('--cx-alert', '#d85a30'),
+    font: style.fontFamily || 'system-ui, sans-serif',
   };
 }

@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 
-/** The title row every workspace starts with. */
+/** The title row every workspace starts with. Actions for the view go into its content. */
 @Component({
   selector: 'cx-page-header',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -17,18 +17,26 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core';
   styles: `
     :host {
       display: flex;
+      flex: none;
       align-items: center;
       justify-content: space-between;
       gap: var(--cx-space-5);
     }
 
+    .titles {
+      min-width: 0;
+    }
+
     h1 {
-      font-size: var(--cx-text-17);
-      font-weight: var(--cx-weight-medium);
+      font-family: var(--cx-font-display);
+      font-size: var(--cx-title-size);
+      font-weight: var(--cx-title-weight);
+      letter-spacing: -0.012em;
+      line-height: 1.25;
     }
 
     p {
-      margin-top: 2px;
+      margin-top: 1px;
       color: var(--cx-text-muted);
       font-size: var(--cx-text-12);
     }
