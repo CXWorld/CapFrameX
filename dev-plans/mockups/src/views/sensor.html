@@ -1,0 +1,91 @@
+<template id="v-sensor" data-rail="sensor" data-title="Sensors"
+  data-note="Sensors: hardware groups in the context list, live tiles and charts in the workspace. A source that a platform cannot offer stays visible with the service's reason instead of disappearing (PMD without a device, HWiNFO on Linux).">
+<aside class="list">
+  <div class="list-h">
+    <h2>Sensors <span class="count">52</span></h2>
+    <button class="ibtn" title="Refresh the hardware list"><i data-i="refresh"></i></button>
+  </div>
+  <label class="search"><i data-i="search"></i><input placeholder="Filter sensors"></label>
+  <div class="seg full"><button class="on">All</button><button>Logged</button><button>In overlay</button></div>
+
+  <p class="sect">Hardware</p>
+  <div class="items">
+    <a class="rc lead3"><span class="lead"><i data-i="cpu"></i></span><b>Core Ultra 9 285K</b><i class="tg on"></i><span class="m">CPU · 24 sensors · 9 logged</span><span></span></a>
+    <a class="rc lead3 on"><span class="lead"><i data-i="cpu-2"></i></span><b>GeForce RTX 5090</b><i class="tg on"></i><span class="m">GPU · 31 sensors · 11 logged</span><span></span></a>
+    <a class="rc lead3"><span class="lead"><i data-i="server-2"></i></span><b>32 GB DDR5-6400</b><i class="tg on"></i><span class="m">Memory · 6 sensors · 2 logged</span><span></span></a>
+    <a class="rc lead3"><span class="lead"><i data-i="database"></i></span><b>2 drives</b><i class="tg"></i><span class="m">Storage · 4 sensors</span><span></span></a>
+  </div>
+
+  <p class="sect">External sources</p>
+  <div class="items">
+    <a class="rc lead3 dim"><span class="lead"><i data-i="bolt"></i></span><b>PMD · Powenetics</b><span class="badge">n/a</span><span class="m">No device connected</span><span></span></a>
+    <a class="rc lead3" data-only="windows"><span class="lead"><i data-i="plug"></i></span><b>HWiNFO</b><i class="tg"></i><span class="m">Shared memory is off</span><span></span></a>
+    <a class="rc lead3 dim" data-only="linux"><span class="lead"><i data-i="plug"></i></span><b>HWiNFO</b><span class="badge">n/a</span><span class="m">Windows only</span><span></span></a>
+  </div>
+
+  <div class="list-f">
+    <span data-only="windows">PawnIO 2.2 · modules 0.2.12</span>
+    <span data-only="linux">hwmon · RAPL · NVML</span>
+    <span>250 ms</span>
+  </div>
+</aside>
+
+<main class="ws">
+  <header class="ph">
+    <div>
+      <h1>Sensors</h1>
+      <p class="sub">Polled every 250 ms · 22 of 52 logged with captures · 14 shown in the overlay</p>
+    </div>
+    <div class="act">
+      <button class="btn"><i data-i="adjustments-horizontal"></i>Polling</button>
+      <button class="btn"><i data-i="download"></i>Export CSV</button>
+    </div>
+  </header>
+
+  <div class="tabs">
+    <a class="tab on">Live</a><a class="tab">Capture statistics</a><a class="tab">Selection</a><a class="tab off" title="No PMD device connected">Power (PMD)</a>
+    <div class="tools"><span class="seg"><button>30 s</button><button class="on">2 min</button><button>10 min</button></span></div>
+  </div>
+
+  <div class="g c6">
+    <div class="tile sp"><p class="l"><i data-i="temperature"></i>GPU temp</p><p class="v">71<small>°C</small></p><svg class="spark" data-spark="42,71,0.8" data-fill="1"></svg></div>
+    <div class="tile sp"><p class="l"><i data-i="bolt"></i>GPU power</p><p class="v">412<small>W</small></p><svg class="spark" data-spark="51,412,26" data-fill="1"></svg></div>
+    <div class="tile sp"><p class="l"><i data-i="gauge"></i>GPU load</p><p class="v">98<small>%</small></p><svg class="spark" data-spark="44,97,1.5" data-fill="1"></svg></div>
+    <div class="tile sp"><p class="l"><i data-i="temperature"></i>CPU temp</p><p class="v">62<small>°C</small></p><svg class="spark" data-spark="43,62,1.8" data-fill="1" style="color:var(--series-3)"></svg></div>
+    <div class="tile sp"><p class="l"><i data-i="bolt"></i>CPU power</p><p class="v">118<small>W</small></p><svg class="spark" data-spark="52,118,14" data-fill="1" style="color:var(--series-3)"></svg></div>
+    <div class="tile sp"><p class="l"><i data-i="server-2"></i>VRAM used</p><p class="v">14.2<small>GB</small></p><svg class="spark" data-spark="45,14.2,0.1" data-fill="1" style="color:var(--series-4)"></svg></div>
+  </div>
+
+  <div class="g c2" style="height:196px;flex:none">
+    <section class="card">
+      <div class="card-h">Temperatures<span class="r lg"><span><i style="background:var(--series-2)"></i>GPU hot spot</span><span><i style="background:var(--series-1)"></i>GPU</span><span><i style="background:var(--series-3)"></i>CPU package</span></span></div>
+      <div class="chart fill" data-chart="sen-temp"></div>
+    </section>
+    <section class="card">
+      <div class="card-h">Power<span class="r lg"><span><i style="background:var(--series-1)"></i>GPU board</span><span><i style="background:var(--series-3)"></i>CPU package</span></span></div>
+      <div class="chart fill" data-chart="sen-power"></div>
+    </section>
+  </div>
+
+  <div class="g fill" style="grid-template-columns:1fr 1.45fr">
+    <section class="card">
+      <div class="card-h">CPU threads<span class="r">load in %</span></div>
+      <p class="cap">P cores</p>
+      <div class="heat"><span style="--p:92">92</span><span style="--p:74">74</span><span style="--p:61">61</span><span style="--p:55">55</span><span style="--p:48">48</span><span style="--p:33">33</span><span style="--p:27">27</span><span style="--p:21">21</span></div>
+      <p class="cap">E cores</p>
+      <div class="heat"><span style="--p:38">38</span><span style="--p:31">31</span><span style="--p:24">24</span><span style="--p:22">22</span><span style="--p:19">19</span><span style="--p:17">17</span><span style="--p:12">12</span><span style="--p:11">11</span><span style="--p:9">9</span><span style="--p:9">9</span><span style="--p:8">8</span><span style="--p:6">6</span><span style="--p:5">5</span><span style="--p:4">4</span><span style="--p:4">4</span><span style="--p:3">3</span></div>
+    </section>
+    <section class="card">
+      <div class="card-h">GeForce RTX 5090<span class="r">last 2 min</span></div>
+      <table class="tbl">
+        <tr><th>Sensor</th><th class="r">Now</th><th class="r">Min</th><th class="r">Avg</th><th class="r">Max</th><th class="c">Log</th><th class="c">Overlay</th></tr>
+        <tr><td>GPU Core</td><td class="r"><b>71 °C</b></td><td class="r">68</td><td class="r">70.4</td><td class="r">72</td><td class="c"><i class="cb on"></i></td><td class="c"><i class="cb on"></i></td></tr>
+        <tr><td>GPU Hot Spot</td><td class="r"><b>84 °C</b></td><td class="r">80</td><td class="r">83.1</td><td class="r">86</td><td class="c"><i class="cb on"></i></td><td class="c"><i class="cb"></i></td></tr>
+        <tr><td>GPU Memory Junction</td><td class="r"><b>78 °C</b></td><td class="r">74</td><td class="r">77.0</td><td class="r">80</td><td class="c"><i class="cb on"></i></td><td class="c"><i class="cb"></i></td></tr>
+        <tr><td>GPU Power</td><td class="r"><b>412 W</b></td><td class="r">366</td><td class="r">408.7</td><td class="r">447</td><td class="c"><i class="cb on"></i></td><td class="c"><i class="cb on"></i></td></tr>
+        <tr><td>GPU Fan</td><td class="r"><b>1,640 rpm</b></td><td class="r">1,580</td><td class="r">1,622</td><td class="r">1,700</td><td class="c"><i class="cb"></i></td><td class="c"><i class="cb"></i></td></tr>
+      </table>
+    </section>
+  </div>
+</main>
+</template>

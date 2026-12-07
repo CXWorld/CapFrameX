@@ -1,0 +1,100 @@
+<template id="v-comparison" data-rail="comparison" data-title="Comparison"
+  data-note="Comparison: the record library turns into a multi-select list, each chosen capture takes a series colour that it keeps in every chart, and a selection can be saved as a set. Bars show the difference to the baseline.">
+<aside class="list">
+  <div class="list-h">
+    <h2>Captures <span class="count">4 selected</span></h2>
+    <button class="ibtn" title="Sort"><i data-i="arrows-sort"></i></button>
+    <button class="ibtn" title="Clear the selection"><i data-i="x"></i></button>
+  </div>
+  <label class="search"><i data-i="search"></i><input value="cyberpunk"><kbd>/</kbd></label>
+
+  <p class="sect">Saved sets</p>
+  <div class="items">
+    <a class="rc nav on"><i data-i="bookmark"></i><b>285K core configurations</b><span class="count">4</span></a>
+    <a class="rc nav"><i data-i="bookmark"></i><b>RTX 5090 vs RX 9070 XT</b><span class="count">6</span></a>
+    <a class="rc nav"><i data-i="bookmark"></i><b>Driver 32.0.101.9175</b><span class="count">2</span></a>
+  </div>
+
+  <p class="sect">Cyberpunk 2077 <span>14</span></p>
+  <div class="items">
+    <a class="rc ms"><i class="cb on" style="--c:var(--series-1)"></i><b>8P + 16E</b><span class="v">104.8</span><span class="m">26 Oct · 20:18 · 60 s</span><svg class="spark" data-spark="31,9.5,1.5" style="color:var(--series-1)"></svg></a>
+    <a class="rc ms"><i class="cb on" style="--c:var(--series-2)"></i><b>8P + 8E</b><span class="v">103.1</span><span class="m">27 Oct · 07:57 · 60 s</span><svg class="spark" data-spark="32,9.7,1.7" style="color:var(--series-2)"></svg></a>
+    <a class="rc ms"><i class="cb on" style="--c:var(--series-3)"></i><b>8P + 0E</b><span class="v">97.1</span><span class="m">26 Oct · 20:46 · 60 s</span><svg class="spark" data-spark="33,10.3,2" style="color:var(--series-3)"></svg></a>
+    <a class="rc ms"><i class="cb on" style="--c:var(--series-4)"></i><b>6P + 0E</b><span class="v">77.1</span><span class="m">27 Oct · 08:27 · 60 s</span><svg class="spark" data-spark="34,13,3.6" style="color:var(--series-4)"></svg></a>
+    <a class="rc ms"><i class="cb"></i><b>5.5 GHz · 6 + 8</b><span class="v">101.4</span><span class="m">27 Oct · 10:13 · 60 s</span><svg class="spark" data-spark="35,9.9,1.6"></svg></a>
+    <a class="rc ms"><i class="cb"></i><b>Default cores</b><span class="v">104.2</span><span class="m">27 Oct · 13:54 · 60 s</span><svg class="spark" data-spark="36,9.6,1.5"></svg></a>
+    <a class="rc ms"><i class="cb"></i><b>200 MHz offset</b><span class="v">105.9</span><span class="m">16 Nov · 21:45 · 60 s</span><svg class="spark" data-spark="37,9.4,1.5"></svg></a>
+  </div>
+  <div class="list-f"><span>Up to 8 captures in a chart, more in the table</span></div>
+</aside>
+
+<main class="ws">
+  <header class="ph">
+    <div>
+      <h1>285K core configurations</h1>
+      <p class="sub">Cyberpunk 2077 · 4 captures · Core Ultra 9 285K, Radeon RX 7900 XTX · <i class="dot" style="background:var(--warn)"></i>modified</p>
+    </div>
+    <div class="act">
+      <button class="btn"><i data-i="share"></i>Export</button>
+      <button class="btn"><i data-i="copy"></i>Save as</button>
+      <button class="btn primary"><i data-i="device-floppy"></i>Save set</button>
+    </div>
+  </header>
+
+  <div class="tabs">
+    <a class="tab on">Bars</a><a class="tab">Frame times</a><a class="tab">L-shape</a><a class="tab">Variances</a><a class="tab">Distribution</a><a class="tab">Table</a>
+    <div class="tools">
+      <span class="input sm"><i data-i="sort-descending"></i>Sort: first metric<i data-i="chevron-down"></i></span>
+      <span class="input sm">Baseline: 8P + 16E<i data-i="chevron-down"></i></span>
+      <span class="opt"><i class="tg"></i>Group</span>
+    </div>
+  </div>
+
+  <div class="chips">
+    <span class="muted" style="font-size:11.5px">Metrics</span>
+    <span class="chip accent">Average<i data-i="x"></i></span>
+    <span class="chip accent" style="opacity:.82">1% percentile<i data-i="x"></i></span>
+    <span class="chip accent" style="opacity:.6">0.2% percentile<i data-i="x"></i></span>
+    <span class="chip"><i data-i="plus"></i>Add metric</span>
+    <span class="grow"></span>
+    <span class="muted" style="font-size:11.5px">FPS · source: presents</span>
+  </div>
+
+  <section class="card" style="padding:16px 18px">
+    <div class="cmp">
+      <div class="who"><i class="sw" style="background:var(--series-1)"></i><b>8P + 16E</b><span>26 Oct 2026 · 6,291 frames</span></div>
+      <div class="set3" style="--c:var(--series-1)"><div><i style="width:87.3%"></i>104.8</div><div><i style="width:64.8%"></i>77.8</div><div><i style="width:57.1%"></i>68.5</div></div>
+      <span class="badge" style="justify-self:end">baseline</span>
+
+      <div class="who"><i class="sw" style="background:var(--series-2)"></i><b>8P + 8E</b><span>27 Oct 2026 · 6,191 frames</span></div>
+      <div class="set3" style="--c:var(--series-2)"><div><i style="width:85.9%"></i>103.1</div><div><i style="width:59.8%"></i>71.7</div><div><i style="width:55%"></i>66.0</div></div>
+      <span class="badge bad" style="justify-self:end">−1.6 %</span>
+
+      <div class="who"><i class="sw" style="background:var(--series-3)"></i><b>8P + 0E</b><span>26 Oct 2026 · 5,828 frames</span></div>
+      <div class="set3" style="--c:var(--series-3)"><div><i style="width:80.9%"></i>97.1</div><div><i style="width:56.3%"></i>67.6</div><div><i style="width:52.2%"></i>62.6</div></div>
+      <span class="badge bad" style="justify-self:end">−7.3 %</span>
+
+      <div class="who"><i class="sw" style="background:var(--series-4)"></i><b>6P + 0E</b><span>27 Oct 2026 · 4,624 frames</span></div>
+      <div class="set3" style="--c:var(--series-4)"><div><i style="width:64.3%"></i>77.1</div><div><i style="width:35.5%"></i>42.6</div><div><i style="width:30.1%"></i>36.1</div></div>
+      <span class="badge bad" style="justify-self:end">−26.4 %</span>
+    </div>
+  </section>
+
+  <div class="g fill" style="grid-template-columns:1.25fr 1fr">
+    <section class="card">
+      <div class="card-h">Frame times<span class="r lg"><span><i style="background:var(--series-1)"></i>8P + 16E</span><span><i style="background:var(--series-2)"></i>8P + 8E</span><span><i style="background:var(--series-3)"></i>8P + 0E</span><span><i style="background:var(--series-4)"></i>6P + 0E</span></span></div>
+      <div class="chart fill" data-chart="cmp-ft"></div>
+    </section>
+    <section class="card">
+      <div class="card-h">Against the baseline</div>
+      <table class="tbl">
+        <tr><th>Capture</th><th class="r">Avg</th><th class="r">P1</th><th class="r">P0.2</th><th class="r">Stutter</th></tr>
+        <tr><td><i class="sw" style="background:var(--series-1)"></i> 8P + 16E</td><td class="r"><b>104.8</b></td><td class="r">77.8</td><td class="r">68.5</td><td class="r">0.2 %</td></tr>
+        <tr><td><i class="sw" style="background:var(--series-2)"></i> 8P + 8E</td><td class="r bad">−1.6 %</td><td class="r bad">−7.8 %</td><td class="r bad">−3.6 %</td><td class="r">0.3 %</td></tr>
+        <tr><td><i class="sw" style="background:var(--series-3)"></i> 8P + 0E</td><td class="r bad">−7.3 %</td><td class="r bad">−13.1 %</td><td class="r bad">−8.6 %</td><td class="r">0.4 %</td></tr>
+        <tr><td><i class="sw" style="background:var(--series-4)"></i> 6P + 0E</td><td class="r bad">−26.4 %</td><td class="r bad">−45.2 %</td><td class="r bad">−47.3 %</td><td class="r bad">3.8 %</td></tr>
+      </table>
+    </section>
+  </div>
+</main>
+</template>

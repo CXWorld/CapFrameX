@@ -1,0 +1,123 @@
+<template id="v-analysis" data-rail="analysis" data-title="Analysis"
+  data-note="Analysis: the central mockup's rail, context list and workspace, with the record library's sparklines and averages, the range brush under the chart and the percentile bars of 1.x. Every number comes from the service's analysis.">
+<aside class="list">
+  <div class="list-h">
+    <h2>Captures <span class="count">306</span></h2>
+    <button class="ibtn" title="Sort"><i data-i="arrows-sort"></i></button>
+    <button class="ibtn" title="Filter"><i data-i="filter"></i></button>
+    <button class="ibtn" title="Import captures"><i data-i="file-import"></i></button>
+  </div>
+  <label class="search"><i data-i="search"></i><input placeholder="Search captures"><kbd>/</kbd></label>
+  <div class="seg full"><button class="on">Recent</button><button>Game</button><button>Date</button></div>
+
+  <p class="sect">Today</p>
+  <div class="items">
+    <a class="rc on"><b>Cyberpunk 2077</b><span class="v">142<small>fps</small></span><span class="m">16:10 · 60 s · RT Overdrive, DLSS Q</span><svg class="spark" data-spark="7,7,1.9,33,13"></svg></a>
+    <a class="rc"><b>Cyberpunk 2077</b><span class="v">118<small>fps</small></span><span class="m">15:52 · 60 s · RT Ultra, native</span><svg class="spark" data-spark="8,8.5,2.2"></svg></a>
+    <a class="rc"><b>Doom: The Dark Ages</b><span class="v">211<small>fps</small></span><span class="m">14:31 · 30 s · FSR FG 2x</span><svg class="spark" data-spark="9,4.7,1.1"></svg></a>
+  </div>
+  <p class="sect">Yesterday</p>
+  <div class="items">
+    <a class="rc"><b>Kingdom Come: Deliverance II</b><span class="v">96<small>fps</small></span><span class="m">21:14 · 60 s · Kuttenberg</span><svg class="spark" data-spark="10,10.4,2.4,41,19"></svg></a>
+    <a class="rc"><b>S.T.A.L.K.E.R. 2</b><span class="v">87<small>fps</small></span><span class="m">20:40 · 3 runs aggregated</span><svg class="spark" data-spark="11,11.5,3.1"></svg></a>
+    <a class="rc"><b>Counter-Strike 2</b><span class="v">512<small>fps</small></span><span class="m">19:02 · 20 s · Dust II</span><svg class="spark" data-spark="12,1.95,0.7"></svg></a>
+  </div>
+  <p class="sect">This week</p>
+  <div class="items">
+    <a class="rc"><b>Mafia: The Old Country</b><span class="v">104<small>fps</small></span><span class="m">Thu · 60 s · FSR Quality</span><svg class="spark" data-spark="13,9.6,2"></svg></a>
+    <a class="rc"><b>Crysis Remastered</b><span class="v">133<small>fps</small></span><span class="m">Wed · 45 s · Can it run Crysis</span><svg class="spark" data-spark="14,7.5,2.6,20,15"></svg></a>
+    <a class="rc"><b>Dying Light: The Beast</b><span class="v">121<small>fps</small></span><span class="m">Tue · 60 s · XeSS-FG</span><svg class="spark" data-spark="15,8.3,1.8"></svg></a>
+    <a class="rc"><b>Metro Exodus Enhanced</b><span class="v">99<small>fps</small></span><span class="m">Mon · 25 s · Test</span><svg class="spark" data-spark="16,10.1,2.2"></svg></a>
+  </div>
+  <div class="list-f"><span>306 captures · 483 MB</span><a class="acc">Open folder</a></div>
+</aside>
+
+<main class="ws">
+  <header class="ph">
+    <div>
+      <h1>Cyberpunk 2077</h1>
+      <p class="sub">Captured today at 16:10 · 60.0 s · 8,538 frames · <a class="lnk">Run 2 of 3<i data-i="chevron-down"></i></a></p>
+    </div>
+    <div class="act">
+      <button class="btn"><i data-i="pencil"></i>Edit info</button>
+      <button class="btn"><i data-i="arrows-left-right"></i>Compare</button>
+      <button class="btn primary"><i data-i="download"></i>Export<i data-i="chevron-down"></i></button>
+    </div>
+  </header>
+
+  <div class="chips" style="flex-wrap:nowrap;overflow:hidden">
+    <span class="chip"><i data-i="cpu"></i>Core Ultra 9 285K</span>
+    <span class="chip"><i data-i="cpu-2"></i>RTX 5090</span>
+    <span class="chip">32 GB DDR5-6400</span>
+    <span class="chip">3840 × 2160</span>
+    <span class="chip" data-only="windows">D3D12 · Independent Flip</span>
+    <span class="chip" data-only="linux">Vulkan · vkd3d-proton</span>
+    <span class="chip accent"><i data-i="sparkles"></i>DLSS 310.4 · FG 2x</span>
+    <span class="chip" title="ReBAR, HAGS, Game Mode, driver">+4</span>
+  </div>
+
+  <div class="tabs">
+    <a class="tab on">Frame times</a><a class="tab">FPS</a><a class="tab">L-shape</a><a class="tab">Distribution</a><a class="tab">Display times</a><a class="tab">Input lag</a>
+    <div class="tools">
+      <span class="opt"><i class="tg on"></i>Moving average</span>
+      <span class="opt"><i class="tg on"></i>Stutter threshold</span>
+      <span class="input sm">Y: full fit<i data-i="chevron-down"></i></span>
+    </div>
+  </div>
+
+  <section class="card flush">
+    <div class="chart" data-chart="an-ft" style="height:206px;margin:6px 0 2px"></div>
+    <div class="brush"><svg class="spark" data-spark="7,7,1.9,33,13" data-fill="1"></svg><div class="bsel"></div></div>
+  </section>
+
+  <div class="g c5">
+    <div class="tile"><p class="l">Average</p><p class="v">142.3<small>fps</small></p><p class="s">7.03 ms</p></div>
+    <div class="tile"><p class="l">P95</p><p class="v">181.6<small>fps</small></p><p class="s">5.51 ms</p></div>
+    <div class="tile"><p class="l">1% low</p><p class="v">98.4<small>fps</small></p><p class="s">10.16 ms</p></div>
+    <div class="tile"><p class="l">0.1% low</p><p class="v">74.9<small>fps</small></p><p class="s">13.35 ms</p></div>
+    <div class="tile"><p class="l">Adaptive std. dev.</p><p class="v">11.8<small>fps</small></p><p class="s">window 500 ms</p></div>
+  </div>
+
+  <div class="g fill" style="grid-template-columns:1.15fr 1.25fr 1fr">
+    <section class="card">
+      <div class="card-h">Frame pacing<span class="r"><a class="ibtn" style="width:20px;height:20px" title="Thresholds"><i data-i="adjustments-horizontal"></i></a></span></div>
+      <div class="row" style="gap:14px">
+        <div data-ring="98.6,1,0.4" data-size="72" data-width="7"></div>
+        <div class="grow">
+          <p class="big">98.6<small>% smooth</small></p>
+          <div class="kv" style="margin-top:6px">
+            <i class="sw" style="background:var(--good)"></i><span>Smooth</span><b>59.2 s</b>
+            <i class="sw" style="background:var(--alert)"></i><span>Stuttering</span><b>0.6 s</b>
+            <i class="sw" style="background:var(--warn)"></i><span>Low FPS (&lt; 45)</span><b>0.2 s</b>
+          </div>
+        </div>
+      </div>
+      <p class="cap">3 spikes · largest 26.4 ms at 31.4 s</p>
+    </section>
+
+    <section class="card">
+      <div class="card-h">Percentiles<span class="r"><span class="seg"><button class="on">FPS</button><button>ms</button></span></span></div>
+      <div class="bars" style="gap:4px 10px">
+        <span class="n">P95</span><span class="b"><i style="width:91%"></i></span><span class="x">181.6</span>
+        <span class="n">Average</span><span class="b"><i style="width:71%"></i></span><span class="x">142.3</span>
+        <span class="n">P5</span><span class="b"><i style="width:56%"></i></span><span class="x">112.0</span>
+        <span class="n">P1</span><span class="b"><i style="width:51%"></i></span><span class="x">101.7</span>
+        <span class="n">1% low</span><span class="b"><i style="width:49%"></i></span><span class="x">98.4</span>
+        <span class="n">P0.2</span><span class="b"><i style="width:44%"></i></span><span class="x">88.3</span>
+        <span class="n">0.1% low</span><span class="b"><i style="width:37%"></i></span><span class="x">74.9</span>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-h">PC latency</div>
+      <p class="big">32.6<small>ms average</small></p>
+      <div class="kv">
+        <i class="sw" style="background:var(--series-1)"></i><span>P99</span><b>41.8 ms</b>
+        <i class="sw" style="background:var(--series-3)"></i><span>GPU busy</span><b>6.4 ms</b>
+        <i class="sw" style="background:var(--series-4)"></i><span>Animation error</span><b>0.9 ms</b>
+      </div>
+      <p class="cap" style="margin-top:auto">PresentMon PC latency, input to display</p>
+    </section>
+  </div>
+</main>
+</template>

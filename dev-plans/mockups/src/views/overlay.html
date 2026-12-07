@@ -1,0 +1,108 @@
+<template id="v-overlay" data-rail="overlay" data-title="Overlay"
+  data-note="Overlay designer: profiles and starters in the context list, the renderer's own preview in the middle (one picture on both platforms, since the preview is rendered by the OSD core), the inspector on the right. The delivery path is a capability: in-game hook, hook-free window and RTSS on Windows, the Vulkan layer on Linux.">
+<aside class="list">
+  <div class="list-h">
+    <h2>Overlays</h2>
+    <button class="ibtn" title="Import a design"><i data-i="file-import"></i></button>
+    <button class="ibtn" title="New overlay"><i data-i="plus"></i></button>
+  </div>
+  <label class="search"><i data-i="search"></i><input placeholder="Search overlays"></label>
+
+  <p class="sect">My overlays</p>
+  <div class="items">
+    <a class="rc on" style="grid-template-columns:38px minmax(0,1fr) auto"><i class="thumb" style="background:linear-gradient(180deg,#0271f9 0 22%,#0a101a 22%)"></i><b>Capture Session</b><kbd>Alt 1</kbd><span class="m">Tile design · 14 tiles</span><span></span></a>
+    <a class="rc" style="grid-template-columns:38px minmax(0,1fr) auto"><i class="thumb" style="background:linear-gradient(180deg,#232936 0 68%,#0a0c10 68%,#00ff40 70%,#0a0c10 74%)"></i><b>Performance Strip</b><kbd>Alt 2</kbd><span class="m">Full width · bottom edge</span><span></span></a>
+    <a class="rc" style="grid-template-columns:38px minmax(0,1fr) auto"><i class="thumb" style="background:repeating-linear-gradient(180deg,#151a22 0 4px,#2a3140 4px 5px)"></i><b>Classic rows</b><kbd>Alt 3</kbd><span class="m">42 entries · 3 groups</span><span></span></a>
+  </div>
+
+  <p class="sect">Starters <span>37</span></p>
+  <div class="items">
+    <a class="rc" style="grid-template-columns:38px minmax(0,1fr)"><i class="thumb" style="background:linear-gradient(135deg,#3244e3,#9a41d4)"></i><b>BLUELINE · Core Ultra X9</b><span class="m">CPU loads and clocks per core</span></a>
+    <a class="rc" style="grid-template-columns:38px minmax(0,1fr)"><i class="thumb" style="background:linear-gradient(180deg,#76b900 0 30%,#12161c 30% 52%,#ed1c24 52% 80%,#12161c 80%)"></i><b>DUOLINE · GeForce + Ryzen</b><span class="m">GPU above CPU, vendor colours</span></a>
+    <a class="rc" style="grid-template-columns:38px minmax(0,1fr)"><i class="thumb" style="background:linear-gradient(180deg,#081a20,#0d2a33);box-shadow:inset 0 0 0 1.5px #27e0d6"></i><b>AQUALINE · GeForce RTX</b><span class="m">Three outlined cards</span></a>
+    <a class="rc" style="grid-template-columns:38px minmax(0,1fr)"><i class="thumb" style="background:radial-gradient(circle at 50% 50%,#ff9a3c 0 18%,#3a1d10 19% 100%)"></i><b>BLACKWELL THERMALS</b><span class="m">Memory modules on the board</span></a>
+    <a class="rc" style="grid-template-columns:38px minmax(0,1fr)"><i class="thumb" style="background:#000;box-shadow:inset 0 0 0 1px #444"></i><b>OLED Minimal</b><span class="m">Pixel orbit, three values</span></a>
+  </div>
+  <div class="list-f"><span>Alt 1–3 switch the profile in game</span></div>
+</aside>
+
+<main class="ws">
+  <header class="ph">
+    <div>
+      <h1>Capture Session</h1>
+      <p class="sub"><i class="dot" style="background:var(--warn)"></i>Unsaved changes · applied live to Cyberpunk2077.exe</p>
+    </div>
+    <div class="act">
+      <button class="btn ghost"><i data-i="arrow-back-up"></i>Revert</button>
+      <button class="btn"><i data-i="copy"></i>Duplicate</button>
+      <button class="btn"><i data-i="share"></i>Export</button>
+      <button class="btn primary"><i data-i="device-floppy"></i>Save</button>
+    </div>
+  </header>
+
+  <div class="chips">
+    <span class="muted" style="font-size:11.5px">Renderer</span>
+    <span class="seg" data-only="windows"><button class="on"><i data-i="device-gamepad-2"></i>In-game</button><button>Hook-free window</button><button>RTSS</button><button>Off</button></span>
+    <span class="seg" data-only="linux"><button class="on"><i data-i="device-gamepad-2"></i>Vulkan layer</button><button>Off</button></span>
+    <span class="chip good"><i data-i="circle-check"></i>Drawing · <span data-only="windows">D3D12</span><span data-only="linux">Vulkan</span></span>
+    <span class="chip"><i data-i="eye"></i>Visible<kbd style="margin-left:2px">Alt O</kbd></span>
+    <span class="chip" data-only="linux"><i data-i="info-circle"></i>OpenGL titles: not supported yet</span>
+  </div>
+
+  <div class="tabs">
+    <a class="tab on">Design</a><a class="tab">Tiles</a><a class="tab">Behaviour</a><a class="tab">Classic rows</a>
+    <div class="tools">
+      <button class="ibtn" title="Undo"><i data-i="arrow-back-up"></i></button><button class="ibtn" title="Redo"><i data-i="arrow-forward-up"></i></button>
+      <span class="opt"><i class="tg on"></i>Snap to tiles</span>
+      <span class="opt"><i class="tg on"></i>Grid</span>
+    </div>
+  </div>
+
+  <div class="row fill" style="align-items:stretch;gap:12px">
+    <div class="canvas">
+      <i class="guide" style="left:22px;top:0;bottom:0;width:1px"></i>
+      <div class="osd">
+        <div class="oc oh"><svg width="16" height="16" viewBox="0 0 32 32"><path d="M14 9.5H9.2L6 12.7v6.6l3.2 3.2H14" fill="none" stroke="#fff" stroke-width="3.2" stroke-linejoin="round" stroke-linecap="round"/><path d="M16.5 9.5l10 13" stroke="#fff" stroke-width="3.2" stroke-linecap="round"/><path d="M26.5 9.5l-10 13" stroke="#8ee53f" stroke-width="3.2" stroke-linecap="round"/></svg>CAPTURE SESSION<span style="margin-left:auto;font-weight:500;letter-spacing:0">12 s</span></div>
+        <div class="oc"><div class="ogrid"><div><span class="ocap">Present mode</span><b style="font-size:11px">HW: Indep. Flip</b></div><div><span class="ocap">Frame gen</span><b style="font-size:11px">2x</b></div><div><span class="ocap">Upscaler</span><b style="font-size:11px">DLSS 310.4</b></div></div></div>
+        <div class="oc"><div class="row" style="align-items:flex-end;gap:16px"><div><span class="ocap">Frame rate</span><span class="ofps">143</span></div><div><span class="ocap">Frame time</span><span class="ofps">6.9<span style="font-size:13px;font-weight:500"> ms</span></span></div></div>
+          <div class="ogrid" style="margin-top:8px"><div><span class="ocap">Average</span><b>141.8</b></div><div><span class="ocap">1% low</span><b>99.2</b></div><div><span class="ocap">0.1% low</span><b>75.4</b></div><div><span class="ocap">GPU busy</span><b>6.4 ms</b></div><div><span class="ocap">PC latency</span><b>32.6 ms</b></div><div><span class="ocap">Stutter</span><b>0.9 %</b></div></div></div>
+        <div class="oc sel"><span class="dim">292 × 96</span><span class="ocap">Frame pacing</span><div class="chart" data-chart="osd" style="height:70px;margin-top:3px"></div></div>
+        <div class="oc"><div class="row" style="justify-content:space-between"><span class="ocap" style="color:#fff;font-weight:600;font-size:10.5px">Run history</span><span style="font-size:10px"><span style="color:#4d9aff">●</span> <span style="color:#8ea2bd">● ●</span> (1/3)</span></div>
+          <div class="ogrid" style="margin-top:4px;gap:2px 10px"><span class="ocap">Avg</span><span class="ocap">P1</span><span class="ocap">Δ P1</span><b style="font-size:11px">141.2</b><b style="font-size:11px">98.7</b><b style="font-size:11px">0.0 %</b></div></div>
+      </div>
+      <div class="ctools">
+        <span class="pill"><i data-i="zoom-out"></i>100 %<i data-i="zoom-in"></i></span>
+        <span class="pill"><i data-i="photo"></i>Backdrop: scene<i data-i="chevron-down"></i></span>
+        <span class="pill"><i data-i="device-desktop"></i>3840 × 2160</span>
+        <span class="grow"></span>
+        <span class="pill"><i data-i="flame"></i>Stress values<i class="tg" style="margin-left:2px"></i></span>
+      </div>
+    </div>
+
+    <section class="card insp">
+      <h5>Layout</h5>
+      <div class="row" style="align-items:flex-start;gap:12px">
+        <div class="anchor"><i class="on"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        <div class="col grow" style="gap:6px">
+          <div class="g c2" style="gap:6px"><span class="input sm">X<span class="end">20</span></span><span class="input sm">Y<span class="end">20</span></span></div>
+          <span class="opt"><i class="tg on"></i>Scale with resolution</span>
+        </div>
+      </div>
+      <div class="irow"><span>Zoom</span><span class="slider"><i style="width:40%"></i><b style="left:40%"></b></span><span class="val">100 %</span></div>
+      <div class="irow"><span>Tile opacity</span><span class="slider"><i style="width:90%"></i><b style="left:90%"></b></span><span class="val">90 %</span></div>
+      <div class="irow"><span>Font</span><span class="input sm grow">Bahnschrift<span class="end"><i data-i="chevron-down"></i></span></span></div>
+
+      <h5>Tile · Frame pacing <span class="badge acc" style="text-transform:none;letter-spacing:0">chart</span></h5>
+      <div class="irow"><span>Series</span><span class="input sm grow">Frame times<span class="end"><i data-i="chevron-down"></i></span></span></div>
+      <div class="irow"><span>Threshold</span><span class="input sm grow">Stutter × 2.5<span class="end"><i data-i="chevron-down"></i></span></span></div>
+      <div class="irow"><span>Line width</span><span class="slider"><i style="width:18%"></i><b style="left:18%"></b></span><span class="val">1.5</span></div>
+      <div class="irow"><span>Line colour</span><span class="colors"><i class="on" style="--c:#3fe06a"></i><i style="--c:#4d9aff"></i><i style="--c:#ffffff"></i><i style="--c:#f2b63c"></i><i style="--c:#ff7352"></i></span></div>
+      <div class="irow"><span>Grid lines</span><i class="tg on"></i><span class="grow"></span><span class="faint">labelled</span></div>
+
+      <h5>Size and position</h5>
+      <div class="g c4" style="gap:6px"><span class="input sm">X<span class="end">0</span></span><span class="input sm">Y<span class="end">210</span></span><span class="input sm">W<span class="end">292</span></span><span class="input sm">H<span class="end">96</span></span></div>
+      <div class="row" style="gap:6px;margin-top:auto"><button class="btn sm grow"><i data-i="stack-push"></i>To front</button><button class="btn sm grow"><i data-i="copy"></i>Duplicate</button><button class="btn sm" title="Remove"><i data-i="trash"></i></button></div>
+    </section>
+  </div>
+</main>
+</template>

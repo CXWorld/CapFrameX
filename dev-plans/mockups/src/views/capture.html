@@ -1,0 +1,115 @@
+<template id="v-capture" data-rail="capture" data-title="Capture" data-capturing="1"
+  data-note="Capture, while run 2 of 3 is being recorded: the context list is the process list with the automatic target on top, the workspace shows the state, the live frame times, the run history with aggregation and the settings of 1.x in one place.">
+<aside class="list">
+  <div class="list-h">
+    <h2>Processes <span class="count">3</span></h2>
+    <button class="ibtn" title="Refresh"><i data-i="refresh"></i></button>
+    <button class="ibtn" title="Ignore list"><i data-i="eye-off"></i></button>
+  </div>
+  <label class="search"><i data-i="search"></i><input placeholder="Filter processes"></label>
+
+  <p class="sect">Target <span class="badge acc" style="text-transform:none;letter-spacing:0">auto-selected</span></p>
+  <div class="items">
+    <a class="rc on"><b>Cyberpunk2077.exe</b><span class="v">143<small>fps</small></span>
+      <span class="m" data-only="windows">D3D12 · Hardware: Independent Flip</span><span class="m" data-only="linux">Vulkan · vkd3d-proton · Proton 10</span>
+      <svg class="spark" data-spark="21,6.9,1.7"></svg></a>
+  </div>
+
+  <p class="sect">Also presenting</p>
+  <div class="items">
+    <a class="rc"><b data-only="windows">steamwebhelper.exe</b><b data-only="linux">steamwebhelper</b><span class="v">60<small>fps</small></span><span class="m" data-only="windows">DXGI · Composed: Flip</span><span class="m" data-only="linux">Vulkan · composited</span><svg class="spark" data-spark="22,16.6,0.4"></svg></a>
+    <a class="rc"><b data-only="windows">Discord.exe</b><b data-only="linux">Discord</b><span class="v">12<small>fps</small></span><span class="m" data-only="windows">DXGI · Composed: Flip</span><span class="m" data-only="linux">OpenGL · composited</span><svg class="spark" data-spark="23,83,30"></svg></a>
+  </div>
+
+  <p class="sect">Ignored <a>Manage</a></p>
+  <div class="items">
+    <a class="rc dim"><b>38 processes</b><span class="v"></span><span class="m">Battle.net, 1Password, 3DMark, …</span></a>
+  </div>
+
+  <div class="list-f"><span>With several processes the game is picked by GPU load and foreground. Click one to pin it.</span></div>
+</aside>
+
+<main class="ws">
+  <header class="ph">
+    <div>
+      <h1>Capture</h1>
+      <p class="sub">Cyberpunk2077.exe · auto-selected from 3 processes ·
+        <span data-only="windows">PresentMon 2.5</span><span data-only="linux">Vulkan layer · VK_EXT_present_timing</span></p>
+    </div>
+    <div class="act">
+      <button class="btn ghost"><i data-i="history"></i>Reset history<kbd>Alt R</kbd></button>
+      <button class="btn danger lg"><i data-i="player-stop"></i>Stop capture<kbd>F11</kbd></button>
+    </div>
+  </header>
+
+  <section class="card" style="gap:12px">
+    <div class="row" style="gap:28px">
+      <div style="flex:none">
+        <div class="card-h"><i class="dot rec"></i><span class="bad">Recording</span>· run 2 of 3</div>
+        <p class="big" style="font-size:34px;margin-top:4px">12.4<small style="font-size:14px">/ 20.0 s</small></p>
+      </div>
+      <div class="g c4 grow" style="gap:0">
+        <div style="padding-left:18px;border-left:1px solid var(--line)"><p class="cap">Current</p><p class="big">143<small>fps</small></p></div>
+        <div style="padding-left:18px;border-left:1px solid var(--line)"><p class="cap">Average</p><p class="big">141.8<small>fps</small></p></div>
+        <div style="padding-left:18px;border-left:1px solid var(--line)"><p class="cap">1% low</p><p class="big">99.2<small>fps</small></p></div>
+        <div style="padding-left:18px;border-left:1px solid var(--line)"><p class="cap">Frame time</p><p class="big">6.9<small>ms</small></p></div>
+      </div>
+    </div>
+    <div class="prog"><i style="width:62%"></i></div>
+  </section>
+
+  <div class="g fill" style="grid-template-columns:minmax(0,1fr) 332px;grid-template-rows:minmax(0,1fr) auto">
+    <section class="card">
+      <div class="card-h">Live frame times
+        <span class="r lg"><span><i style="background:var(--series-1)"></i>Frame time</span><span><i style="background:var(--text);opacity:.55"></i>Moving average</span><span><i style="background:var(--alert)"></i>Now</span></span>
+      </div>
+      <div class="chart fill" data-chart="cap-live"></div>
+    </section>
+
+    <section class="card">
+      <div class="card-h"><i data-i="history"></i>Run history<span class="r"><i class="tg on"></i></span></div>
+      <table class="tbl">
+        <tr><th>Run</th><th class="r">Avg</th><th class="r">P1</th><th class="r">P0.2</th><th class="r">Δ P1</th></tr>
+        <tr><td>1 · 16:10:02</td><td class="r"><b>141.2</b></td><td class="r">98.7</td><td class="r">86.1</td><td class="r"><span class="badge good">0.0 %</span></td></tr>
+        <tr><td class="bad">2 · recording</td><td class="r"><b>141.8</b></td><td class="r">99.2</td><td class="r">–</td><td class="r"><span class="badge bad">live</span></td></tr>
+        <tr><td class="faint">3 · pending</td><td class="r faint">–</td><td class="r faint">–</td><td class="r faint">–</td><td></td></tr>
+      </table>
+      <div style="margin-top:auto">
+        <p class="cap">Result so far · 1 of 3 runs</p>
+        <div class="g c3" style="margin-top:4px">
+          <div><p class="big" style="font-size:20px">141.2<small>avg</small></p></div>
+          <div><p class="big" style="font-size:20px">98.7<small>P1</small></p></div>
+          <div><p class="big" style="font-size:20px">86.1<small>P0.2</small></p></div>
+        </div>
+      </div>
+      <div class="set" style="border-top:1px solid var(--line);padding-top:10px">
+        <div class="t"><b>Aggregate the runs</b><span>Mark and replace outliers above 3 % on P1</span></div><i class="tg on"></i>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-h"><i data-i="adjustments-horizontal"></i>Capture settings</div>
+      <div class="g" style="grid-template-columns:repeat(3,minmax(0,1fr)) 1.6fr">
+        <label class="field"><span>Hotkey</span><span class="input"><i data-i="keyboard"></i>F11</span></label>
+        <label class="field"><span>Capture time</span><span class="input">20<span class="end">s</span></span></label>
+        <label class="field"><span>Start delay</span><span class="input">0<span class="end">s</span></span></label>
+        <label class="field"><span>Hotkey sound</span><span class="input"><i data-i="volume"></i>Voice<span class="slider" style="margin-left:6px"><i style="width:25%"></i><b style="left:25%"></b></span><span class="end">25</span></span></label>
+      </div>
+      <div class="row" style="gap:12px">
+        <span class="opt"><i class="tg on"></i>Hide overlay while capturing</span>
+        <span class="opt"><i class="tg on"></i>Log sensors</span>
+        <span class="opt"><i class="tg"></i>Save aggregated result only</span>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-h"><i data-i="list-details"></i>Capture log</div>
+      <div class="log">
+        <div><time>16:09:41</time>Target Cyberpunk2077.exe (auto)</div>
+        <div><time>16:10:02</time>Run 1 saved · 20.0 s · 2,824 frames</div>
+        <div><time>16:10:31</time>Run 2 started by hotkey</div>
+      </div>
+    </section>
+  </div>
+</main>
+</template>

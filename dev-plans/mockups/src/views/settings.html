@@ -1,0 +1,121 @@
+<template id="v-settings" data-rail="settings" data-title="Settings"
+  data-note="Settings · Appearance: whether CapFrameX adapts to the desktop is a setting, on by default; the accent follows the desktop unless one is chosen. Window frame, autostart, tray and global hotkeys are described by the service per platform.">
+<aside class="list">
+  <div class="list-h"><h2>Settings</h2></div>
+  <label class="search"><i data-i="search"></i><input placeholder="Search settings"></label>
+  <div class="items" style="margin-top:4px">
+    <a class="rc nav"><i data-i="home"></i><b>General</b><span></span></a>
+    <a class="rc nav on"><i data-i="palette"></i><b>Appearance</b><span></span></a>
+    <a class="rc nav"><i data-i="camera"></i><b>Capture</b><span></span></a>
+    <a class="rc nav"><i data-i="chart-line"></i><b>Analysis</b><span></span></a>
+    <a class="rc nav"><i data-i="eye"></i><b>Overlay</b><span></span></a>
+    <a class="rc nav"><i data-i="activity"></i><b>Sensors</b><span></span></a>
+    <a class="rc nav"><i data-i="keyboard"></i><b>Hotkeys</b><span class="count">11</span></a>
+    <a class="rc nav"><i data-i="folder"></i><b>Paths and storage</b><span></span></a>
+    <a class="rc nav"><i data-i="cloud"></i><b>Account and cloud</b><span></span></a>
+    <a class="rc nav"><i data-i="arrow-up-circle"></i><b>Updates</b><span class="badge acc">2.0.1</span></a>
+    <a class="rc nav"><i data-i="info-circle"></i><b>About</b><span></span></a>
+  </div>
+  <div class="list-f">
+    <span data-only="windows">%appdata%\CapFrameX</span><span data-only="linux">~/.config/capframex</span>
+    <a class="acc">Open folder</a>
+  </div>
+</aside>
+
+<main class="ws">
+  <header class="ph">
+    <div>
+      <h1>Appearance</h1>
+      <p class="sub">How CapFrameX looks and where it sits on this system. Changes apply at once.</p>
+    </div>
+    <div class="act"><button class="btn ghost"><i data-i="arrow-back-up"></i>Reset this page</button></div>
+  </header>
+
+  <div class="g c2 fill" style="align-content:start;gap:12px">
+    <div class="col" style="gap:12px">
+      <section class="card">
+        <div class="card-h">Theme</div>
+        <div class="themes">
+          <a class="theme"><span class="pv" style="background:linear-gradient(90deg,#fff 50%,#0f1115 50%)"><i style="background:#8b93a1"></i><i style="background:rgb(128 128 128 / .18)"></i><i></i></span>System</a>
+          <a class="theme"><span class="pv" style="background:#fff"><i style="background:#eef0f4"></i><i style="background:#f6f7f9"></i><i></i></span>Light</a>
+          <a class="theme on"><span class="pv" style="background:#0f1115"><i style="background:#0b0d10"></i><i style="background:#171b22"></i><i></i></span>Dark</a>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-h">Accent</div>
+        <div class="swatches">
+          <i class="sys" style="--c:#0078d4" data-only="windows" title="The accent colour of Windows"></i>
+          <i class="sys on" style="--c:var(--accent-strong)" data-only="linux" title="The accent colour of the desktop"></i>
+          <i class="on" style="--c:#0271f9" data-only="windows"></i><i style="--c:#0271f9" data-only="linux"></i>
+          <i style="--c:#6fc92b"></i><i style="--c:#8b5cd6"></i><i style="--c:#e08a00"></i><i style="--c:#d6336c"></i>
+          <span class="grow"></span>
+          <span class="muted" style="font-size:11.5px" data-only="windows">CapFrameX blue</span>
+          <span class="muted" style="font-size:11.5px" data-only="gnome">GNOME's accent colour</span>
+          <span class="muted" style="font-size:11.5px" data-only="kde">Plasma's accent colour</span>
+        </div>
+        <p class="cap">The first swatch follows the desktop. Charts keep their own series palette, so a comparison looks the same for everybody.</p>
+      </section>
+
+      <section class="card">
+        <div class="card-h">Interface</div>
+        <div class="set"><div class="t"><b>Adapt to the desktop</b>
+          <span data-only="windows">Controls and font follow Windows 11. Off: the CapFrameX look in Inter, the same on every platform.</span>
+          <span data-only="gnome">Header bars, Adwaita surfaces and controls, the desktop's font. Off: the CapFrameX look, the same on every platform.</span>
+          <span data-only="kde">KWin's title bar, Breeze surfaces and controls, the desktop's font. Off: the CapFrameX look, the same on every platform.</span>
+        </div><i class="tg on" data-adapt></i></div>
+        <div class="set"><div class="t"><b>App mode</b><span>Capture and Overlay are compact windows over the same application.</span></div><span class="seg"><button class="on">Full</button><button>Capture</button><button>Overlay</button></span></div>
+        <div class="set"><div class="t"><b>Interface scale</b><span>Follows the display. Type and charts stay sharp at fractional scales.</span></div><span class="input sm" style="width:128px">System (150 %)<span class="end"><i data-i="chevron-down"></i></span></span></div>
+        <div class="set"><div class="t"><b>Language</b><span>Interface and overlay are set apart.</span></div><span class="input sm" style="width:128px">English<span class="end"><i data-i="chevron-down"></i></span></span></div>
+      </section>
+    </div>
+
+    <div class="col" style="gap:12px">
+      <section class="card">
+        <div class="card-h">Window</div>
+        <div class="set">
+          <div class="t"><b>Title bar</b>
+            <span data-only="windows">CapFrameX draws its own title bar. Snap layouts and the system menu keep working.</span>
+            <span data-only="gnome">Header bars as GNOME applications have them, with the window buttons GNOME is set to show.</span>
+            <span data-only="kde">KWin draws the title bar, so window rules, tiling scripts and the Breeze buttons apply. CapFrameX adds a toolbar.</span>
+          </div>
+          <span class="seg" data-only="windows"><button class="on">CapFrameX</button><button>System</button></span>
+          <span class="seg" data-only="gnome"><button class="on">Header bar</button><button>System</button></span>
+          <span class="seg" data-only="kde"><button>CapFrameX</button><button class="on">System</button></span>
+        </div>
+        <div class="set"><div class="t"><b>Remember size and position</b><span>Per display, also in the compact modes.</span></div><i class="tg on"></i></div>
+        <div class="set"><div class="t"><b>Keep on top in Capture mode</b><span>The compact window stays above a borderless game.</span></div><i class="tg"></i></div>
+      </section>
+
+      <section class="card">
+        <div class="card-h">System integration</div>
+        <div class="set">
+          <div class="t"><b>Start with the system</b>
+            <span data-only="windows">Scheduled task at logon. The service starts elevated without a UAC prompt.</span>
+            <span data-only="linux">systemd user unit capframex.service and ~/.config/autostart/capframex.desktop.</span>
+          </div><i class="tg on"></i>
+        </div>
+        <div class="set">
+          <div class="t"><b>Tray icon</b>
+            <span data-only="windows">Capture and overlay keep running when the window is closed.</span>
+            <span data-only="kde">Shown as a StatusNotifierItem. Capture and overlay keep running when the window is closed.</span>
+            <span data-only="gnome"><span class="bad">GNOME shows no tray icons without the AppIndicator extension.</span> Hotkeys, capture and overlay work without it.</span>
+          </div><i class="tg on" data-only="windows kde"></i><span class="badge warn" data-only="gnome">not available</span>
+        </div>
+        <div class="set">
+          <div class="t"><b>Global hotkeys</b>
+            <span data-only="windows">Low-level keyboard hook, checked by the hotkey witness.</span>
+            <span data-only="linux">Global Shortcuts portal of the desktop; evdev as a fallback for games that grab the keyboard.</span>
+          </div><span class="badge good">working</span>
+        </div>
+        <div class="set" data-only="linux">
+          <div class="t"><b>Vulkan layer</b><span>VK_LAYER_CAPFRAMEX_overlay is registered for this user in ~/.local/share/vulkan/implicit_layer.d.</span></div><span class="badge good">registered</span>
+        </div>
+        <div class="set" data-only="windows">
+          <div class="t"><b>Vulkan layer</b><span>VK_LAYER_CAPFRAMEX_overlay is registered for 64-bit and 32-bit games.</span></div><span class="badge good">registered</span>
+        </div>
+      </section>
+    </div>
+  </div>
+</main>
+</template>

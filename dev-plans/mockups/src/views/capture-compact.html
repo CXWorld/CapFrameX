@@ -1,0 +1,43 @@
+<template id="v-capture-compact" data-title="Capture" data-layout="compact" data-size="420x640" data-capturing="1"
+  data-note="App mode “Capture” (UI plan 4a, issue 396): the Capture view's control column as a compact window of its own, 420 × 640. No record library, no analysis; “Open in Analysis” switches to the full application.">
+<span class="input" style="height:36px;flex:none">
+  <i data-i="device-gamepad-2"></i><b style="font-weight:500">Cyberpunk2077.exe</b><span class="badge acc">auto</span>
+  <span class="end"><span data-only="windows">D3D12</span><span data-only="linux">Vulkan</span><i data-i="chevron-down"></i></span>
+</span>
+
+<section class="card" style="flex:none">
+  <div class="row" style="gap:16px">
+    <div class="ringbox">
+      <div data-ring="62" data-colors="var(--alert)" data-size="112" data-width="8"></div>
+      <div class="mid"><p class="big" style="font-size:26px">12.4</p><p class="cap">of 20 s</p></div>
+    </div>
+    <div class="grow">
+      <div class="card-h"><i class="dot rec"></i><span class="bad">Recording</span>· run 2 of 3</div>
+      <p class="big" style="font-size:38px;margin-top:6px">143<small style="font-size:14px">fps</small></p>
+      <p class="cap" style="margin-top:2px">6.9 ms · average 141.8 · 1% low 99.2</p>
+    </div>
+  </div>
+  <div class="chart" data-chart="cc-live" style="height:62px"></div>
+</section>
+
+<button class="btn danger lg" style="flex:none"><i data-i="player-stop"></i>Stop capture<kbd>F11</kbd></button>
+
+<div class="g c3" style="flex:none">
+  <label class="field"><span>Capture time</span><span class="input">20<span class="end">s</span></span></label>
+  <label class="field"><span>Start delay</span><span class="input">0<span class="end">s</span></span></label>
+  <label class="field"><span>Hotkey</span><span class="input"><i data-i="keyboard"></i>F11</span></label>
+</div>
+
+<section class="card fill">
+  <div class="card-h"><i data-i="history"></i>Last runs<span class="r"><span class="opt"><i class="tg on"></i>Aggregate</span></span></div>
+  <div class="runs">
+    <div><span class="faint">16:10:31</span><span class="bad">Run 2 · recording</span><b>141.8</b><span class="muted">99.2</span><i data-i="chevron-right"></i></div>
+    <div><span class="faint">16:10:02</span><span>Run 1 · 20.0 s</span><b>141.2</b><span class="muted">98.7</span><i data-i="chevron-right"></i></div>
+    <div><span class="faint">15:52:17</span><span>RT Ultra, native · 60 s</span><b>118.0</b><span class="muted">84.3</span><i data-i="chevron-right"></i></div>
+  </div>
+  <div class="row" style="margin-top:auto;justify-content:space-between">
+    <span class="cap">average · 1% low, in fps</span>
+    <a class="lnk">Open in Analysis<i data-i="arrow-up-right"></i></a>
+  </div>
+</section>
+</template>
