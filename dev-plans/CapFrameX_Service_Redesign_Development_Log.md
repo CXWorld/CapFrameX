@@ -1594,6 +1594,54 @@ matching endpoints ... BlazorWeb.HotReload". It builds with `-p:StaticWebAssetsE
 the host serves an API and no static file, so that property in the host's project file is the
 proposed fix. Not applied in this merge.
 
+## 2026-12-07 - The hosts build in Debug again
+
+**Scope.** The Debug build of the service hosts, open since the first run against the service.
+
+**Files.** `CapFrameX.Service.Windows.csproj`, `CapFrameX.Service.Linux.csproj`,
+`CapFrameX.Service.Api.csproj`.
+
+**Cause.** Not the host by itself, but a Web SDK project that references a Web SDK class library.
+In a Debug build the .NET SDK 11.0.100 gives every Web SDK project its hot reload script as a static
+web asset (`Microsoft.NET.Sdk.StaticWebAssets.HotReload.targets`, switched on by the Web SDK's
+`Sdk.Server.targets`), a class library too: the library's `staticwebassets.build.json` lists
+`_framework/Microsoft.NET.Sdk.BlazorWeb.HotReload.lib.module.js`. `CapFrameX.Service.Api` is such a
+library (`Microsoft.NET.Sdk.Web`, `OutputType` `Library`), both hosts reference it, and the host's
+build stops in `GenerateJSModuleManifestBuildStaticWebAssets` with "The following scoped css bundles
+do not have matching endpoints". Reproduced outside the repository: the empty web template builds in
+Debug; with a reference to an empty Web SDK library it fails with the same message; with the static
+web assets off in either of the two projects it builds. The script is Debug only, which is why
+Release always built. The Linux host failed the same way.
+
+**Design decision.** `StaticWebAssetsEnabled` is `false` in the three Web SDK projects, which is
+what the command line property of the earlier entries did. Nothing in the service serves a file: no
+`wwwroot`, no `UseStaticFiles`, no `MapStaticAssets`. One side would do - off in the library, it
+hands nothing on; off in a host, the host does not look - but both say what is true of the project:
+a host builds whatever library it references, and the library builds nothing nobody serves. A host
+that is to serve files one day turns its own switch on again and still builds, because of the
+library's. Not done: the library on `Microsoft.NET.Sdk` with a framework reference to
+`Microsoft.AspNetCore.App`, which is how a class library is meant to use ASP.NET Core and builds in
+the probe as well. It takes the Web SDK's implicit usings away from the project and is a step of its
+own.
+
+**What changes in the output.** The Release output of the Windows host loses
+`CapFrameX.Service.Api.staticwebassets.endpoints.json` and
+`CapFrameX.Service.Windows.staticwebassets.endpoints.json` (79 files before, 77 after), the published
+folder the second one (79, 78). The published one read
+`{"Version":1,"ManifestType":"Publish","Endpoints":[]}`; only `MapStaticAssets` reads such a file.
+
+**Verification.**
+- `dotnet build` of `CapFrameX.Service.Windows.sln` and `CapFrameX.Service.Linux.sln`, `-c Debug` and
+  `-c Release`: 0 errors each. Before, Debug ended with the one error in each solution.
+- `dotnet test` on the Debug builds: Windows solution 613 passed, 6 skipped; Linux solution 502
+  passed.
+- The Debug host loaded through `dotnet CapFrameX.Service.Windows.dll` without administrator rights
+  reaches its own check and ends with "not running with administrator rights", exit code 2.
+
+**Known gaps.** The Debug host was not run with administrator rights, so not against the frontend;
+neither was the Release host after this change. Whether the SDK's check is a reported fault that a
+later SDK fixes was not looked up; the comments in the project files quote the message.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:

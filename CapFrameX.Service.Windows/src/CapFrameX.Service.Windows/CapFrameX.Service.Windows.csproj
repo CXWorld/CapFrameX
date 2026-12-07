@@ -11,6 +11,10 @@
     <!-- A console application on purpose: started by the frontend it is launched headless, started
          on its own it keeps its console and its logs, which is the diagnostic path. -->
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- The service serves an API and no file. With the static web assets on, a Debug build with
+         the .NET 11 SDK stops at the hot reload script of a referenced Web SDK library ("scoped
+         css bundles do not have matching endpoints"); CapFrameX.Service.Api is one. -->
+    <StaticWebAssetsEnabled>false</StaticWebAssetsEnabled>
   </PropertyGroup>
 
   <ItemGroup>

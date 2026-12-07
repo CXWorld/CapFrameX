@@ -6,6 +6,10 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UserSecretsId>dotnet-CapFrameX.Service.Api-fba9320f-f06a-469f-a6ca-4a4bfbaa6884</UserSecretsId>
+    <!-- A library of endpoints without a file to serve. As a Web SDK project it would hand the
+         hosts the SDK's hot reload script in a Debug build, which they cannot build with (see the
+         hosts' project files). -->
+    <StaticWebAssetsEnabled>false</StaticWebAssetsEnabled>
   </PropertyGroup>
 
   <ItemGroup>
