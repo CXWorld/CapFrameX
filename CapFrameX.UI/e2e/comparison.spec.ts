@@ -52,6 +52,8 @@ test.describe('comparison', () => {
 
     await choose(page, 'cmp-1', 'cmp-3', 'cmp-2');
 
+    await page.getByRole('button', { name: /^Sort: / }).click();
+    await page.getByRole('menuitemradio', { name: 'Order chosen' }).click();
     await expect(rows(page).locator('b')).toHaveText(['8P + 16E', '8P + 0E', '8P + 8E']);
     await expect(page.locator('cx-comparison-header')).toContainText('Cyberpunk 2077 · 3 captures · Core Ultra 9 285K, Radeon RX 7900 XTX');
 
@@ -78,20 +80,21 @@ test.describe('comparison', () => {
     await open(page);
     await choose(page, 'cmp-1', 'cmp-8');
 
-    // Doom has no comment: it is named by when it was taken rather than by nothing.
-    await expect(rows(page).nth(0).locator('b')).toHaveText('8P + 16E');
-    await expect(rows(page).nth(1).locator('b')).toHaveText(/^\d+ \w{3} 2026, \d\d:\d\d$/);
+    // Doom has no comment: it is named by when it was taken rather than by nothing. It has the
+    // higher frame rate, so it comes first.
+    await expect(rows(page).nth(1).locator('b')).toHaveText('8P + 16E');
+    await expect(rows(page).nth(0).locator('b')).toHaveText(/^\d+ \w{3} 2026, \d\d:\d\d$/);
 
     // Captures of two games: the game moves into the line under the label.
-    await expect(rows(page).nth(1).locator('.meta')).toContainText('Doom: The Dark Ages');
+    await expect(rows(page).nth(0).locator('.meta')).toContainText('Doom: The Dark Ages');
 
     await page.getByRole('button', { name: /^Label: Comment/ }).click();
     await page.getByRole('menuitemradio', { name: 'GPU', exact: true }).first().click();
-    await expect(rows(page).locator('b')).toHaveText(['Radeon RX 7900 XTX', 'GeForce RTX 5090']);
+    await expect(rows(page).locator('b')).toHaveText(['GeForce RTX 5090', 'Radeon RX 7900 XTX']);
 
     await page.getByRole('button', { name: /^Label: GPU/ }).click();
-    await page.getByRole('group').nth(1).getByRole('menuitemradio', { name: 'GPU driver' }).click();
-    await expect(rows(page).locator('b')).toHaveText(['Radeon RX 7900 XTX · 25.11.1', 'GeForce RTX 5090 · 25.10.2']);
+    await page.getByRole('menu').getByRole('group').nth(1).getByRole('menuitemradio', { name: 'GPU driver' }).click();
+    await expect(rows(page).locator('b')).toHaveText(['GeForce RTX 5090 · 25.10.2', 'Radeon RX 7900 XTX · 25.11.1']);
     await expect(page.getByRole('button', { name: /^Label: GPU, GPU driver/ })).toBeVisible();
   });
 
@@ -118,6 +121,90 @@ test.describe('comparison', () => {
 
     await page.getByRole('button', { name: 'Clear the selection' }).click();
     await expect(page.getByText('Nothing to compare yet.')).toBeVisible();
+  });
+
+  test('the bars show the metrics of the comparison, ordered as asked, against the baseline', async ({ page }) => {
+    const service = await comparisonService(page, { desktop: { desktop: 'windows' } });
+
+    await open(page);
+    await choose(page, 'cmp-4', 'cmp-1', 'cmp-2');
+
+    // Highest first metric first; the baseline is the capture chosen first.
+    await expect(rows(page).locator('b')).toHaveText(['8P + 16E', '8P + 8E', '6P + 0E']);
+    await expect(rows(page).nth(2).locator('.badge')).toHaveText('baseline');
+    await expect(rows(page).nth(0).locator('.badge')).toHaveText(/^\+\d+\.\d %$/);
+    await expect(rows(page).nth(0).locator('.badge')).toHaveClass(/good/);
+    await expect(rows(page).nth(0).locator('.bar')).toHaveCount(3);
+    await expect(rows(page).nth(0).locator('.bar').first()).toContainText(/Average\s*\d+\.\d/);
+
+    // Every record's numbers come from its own analysis, without outlier removal, as 1.x compares.
+    const asked = service.requests.filter((url) => url.pathname.endsWith('/analysis'));
+
+    expect(new Set(asked.map((url) => url.pathname))).toEqual(
+      new Set(['/api/records/cmp-4/analysis', '/api/records/cmp-1/analysis', '/api/records/cmp-2/analysis']),
+    );
+    expect(asked.every((url) => url.searchParams.get('metrics') === 'average,p1,p0dot2')).toBe(true);
+    expect(asked.every((url) => url.searchParams.get('outliers') === 'None')).toBe(true);
+
+    const sortBy = async (entry: string) => {
+      await page.getByRole('button', { name: /^Sort: / }).click();
+      await page.getByRole('menuitemradio', { name: entry }).click();
+    };
+
+    await sortBy('Lowest first');
+    await expect(rows(page).locator('b')).toHaveText(['6P + 0E', '8P + 8E', '8P + 16E']);
+
+    await sortBy('Order chosen');
+    await expect(rows(page).locator('b')).toHaveText(['6P + 0E', '8P + 16E', '8P + 8E']);
+
+    // Labels sort as 1.x's alphanumeric comparer does: 8E before 16E.
+    await sortBy('Comment');
+    await sortBy('A to Z');
+    await expect(rows(page).locator('b')).toHaveText(['6P + 0E', '8P + 8E', '8P + 16E']);
+
+    await page.getByRole('button', { name: /^Baseline: 6P \+ 0E/ }).click();
+    await page.getByRole('menuitemradio', { name: '8P + 16E' }).click();
+    await expect(rows(page).nth(2).locator('.badge')).toHaveText('baseline');
+    await expect(rows(page).nth(0).locator('.badge')).toHaveText(/^−2\d\.\d %$/);
+    await expect(rows(page).nth(0).locator('.badge')).toHaveClass(/bad/);
+
+    // The row's own menu makes a capture the baseline too.
+    await page.getByRole('button', { name: 'More for 8P + 8E' }).click();
+    await page.getByRole('menuitem', { name: 'Use as baseline' }).click();
+    await expect(rows(page).nth(1).locator('.badge')).toHaveText('baseline');
+  });
+
+  test('metrics are taken out and added, and the numbers asked for again', async ({ page }) => {
+    const service = await comparisonService(page, { desktop: { desktop: 'windows' } });
+
+    await open(page);
+    await choose(page, 'cmp-1', 'cmp-2');
+
+    const chips = page.getByRole('group', { name: 'Metrics of the comparison' });
+
+    await chips.getByRole('button', { name: 'Remove 0.2% percentile' }).click();
+    await expect(rows(page).nth(0).locator('.bar')).toHaveCount(2);
+    await expect.poll(() => service.requests.at(-1)?.searchParams.get('metrics')).toBe('average,p1');
+
+    await chips.getByRole('button', { name: 'Add metric' }).click();
+    // A metric shown already is not offered again, nor one of the GPU's busy time.
+    await expect(page.getByRole('menuitem', { name: 'Average', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('menuitem', { name: 'GPU Active Average' })).toHaveCount(0);
+    await page.getByRole('menuitem', { name: 'Median' }).click();
+
+    await expect(chips).toContainText('Median');
+    await expect(rows(page).nth(0).locator('.bar')).toHaveCount(3);
+    await expect(chips.getByRole('button', { name: 'Add metric' })).toHaveCount(0);
+    await expect
+      .poll(() => service.requests.filter((url) => url.pathname.endsWith('/analysis')).at(-1)?.searchParams.get('metrics'))
+      .toBe('average,p1,median');
+
+    // An order by the third metric falls back to the first once the third is gone.
+    await page.getByRole('button', { name: /^Sort: / }).click();
+    await page.getByRole('menuitemradio', { name: /Third metric/ }).click();
+    await expect(page.getByRole('button', { name: /^Sort: third metric/ })).toBeVisible();
+    await chips.getByRole('button', { name: 'Remove Median' }).click();
+    await expect(page.getByRole('button', { name: /^Sort: first metric/ })).toBeVisible();
   });
 
   test('accessibility, with captures chosen and without', async ({ page }, testInfo) => {

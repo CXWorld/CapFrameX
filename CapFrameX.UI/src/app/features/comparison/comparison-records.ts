@@ -1,18 +1,37 @@
 import { Dialog } from '@angular/cdk/dialog';
 import { CdkContextMenuTrigger, CdkMenu, CdkMenuItem, CdkMenuTrigger } from '@angular/cdk/menu';
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 
 import { Icon } from '../../ui/icon/icon';
+import { niceCeiling } from '../../visualization/bar-list';
 import { ComparisonData, ComparisonEntry } from './comparison-data';
+import { difference, formatValue } from './comparison-format';
 import { ComparisonState } from './comparison-state';
 import { askName } from './name-dialog';
 
+/** How strongly the second and third metric's bar carries the capture's colour, as the mockup tints them. */
+const METRIC_OPACITY = [1, 0.62, 0.36];
+
+/** What one bar says: how long, and what it reads. */
+interface Bar {
+  readonly key: string;
+  readonly name: string;
+  readonly text: string;
+  readonly share: number;
+  readonly opacity: number;
+}
+
 /**
- * The chosen captures, one row each: the colour a capture has in every chart, its label, and
- * what it is.
+ * The chosen captures, one row each: the colour a capture has in every chart, its label, a bar for
+ * each of the comparison's metrics, and how far its first metric lies from the baseline's.
  *
- * A row's menu - the button at its end, or a right click on the row - renames the capture for this
- * comparison or takes it out. Clearing all of them is the record list's: the cross in its heading.
+ * Every bar of every capture is on one scale, which ends at a round number above the highest
+ * value, so the longest bar does not fill its row and a third metric's bar is read against the
+ * first's. The rows are in the comparison's order (`ComparisonData.sorted`).
+ *
+ * A row's menu - the button at its end, or a right click on the row - makes the capture the
+ * baseline, renames it for this comparison or takes it out. Clearing all of them is the record
+ * list's: the cross in its heading.
  */
 @Component({
   selector: 'cx-comparison-records',
@@ -21,25 +40,48 @@ import { askName } from './name-dialog';
   host: { class: 'cx-comparison-records' },
   template: `
     <ul class="rows" aria-label="Captures in this comparison">
-      @for (entry of data.entries(); track entry.id) {
-        <li class="row" [cdkContextMenuTriggerFor]="menu" [cdkContextMenuTriggerData]="{ $implicit: entry }">
+      @for (row of rows(); track row.entry.id) {
+        <li class="row" [cdkContextMenuTriggerFor]="menu" [cdkContextMenuTriggerData]="{ $implicit: row.entry }">
           <div class="who">
-            <i class="swatch" [style.background]="entry.color" aria-hidden="true"></i>
-            <b [attr.title]="entry.label">{{ entry.label }}</b>
-            @if (entry.problem; as problem) {
+            <i class="swatch" [style.background]="row.entry.color" aria-hidden="true"></i>
+            <b [attr.title]="row.entry.label">{{ row.entry.label }}</b>
+            @if (row.entry.problem; as problem) {
               <span class="meta problem" [attr.title]="problem">{{ problem }}</span>
             } @else {
-              <span class="meta" [attr.title]="entry.summary.name">{{ entry.meta }}</span>
+              <span class="meta" [attr.title]="row.entry.summary.name">{{ row.entry.meta }}</span>
             }
           </div>
+
+          <div class="bars" [class.loading]="row.entry.loading" [style.--bar]="row.entry.color">
+            @for (bar of row.bars; track bar.key) {
+              <div class="bar">
+                <i [style.width]="'calc((100% - 46px) * ' + bar.share + ')'" [style.opacity]="bar.opacity"></i>
+                <span><span class="cx-visually-hidden">{{ bar.name }} </span>{{ bar.text }}</span>
+              </div>
+            }
+          </div>
+
+          @if (row.baseline) {
+            <span class="badge">baseline</span>
+          } @else if (row.delta; as delta) {
+            <span
+              class="badge"
+              [class.good]="delta.tone === 'good'"
+              [class.bad]="delta.tone === 'bad'"
+              [attr.title]="'First metric against ' + baselineLabel()"
+              >{{ delta.text }}</span
+            >
+          } @else {
+            <span></span>
+          }
 
           <button
             #more
             type="button"
             class="cx-icon-button more"
-            [attr.aria-label]="'More for ' + entry.label"
+            [attr.aria-label]="'More for ' + row.entry.label"
             [cdkMenuTriggerFor]="menu"
-            [cdkMenuTriggerData]="{ $implicit: entry, button: more }"
+            [cdkMenuTriggerData]="{ $implicit: row.entry, button: more }"
           >
             <cx-icon name="dots" [size]="15" />
           </button>
@@ -49,6 +91,15 @@ import { askName } from './name-dialog';
 
     <ng-template #menu let-entry let-button="button">
       <div class="cx-menu" cdkMenu>
+        <button
+          type="button"
+          class="cx-menu-item"
+          cdkMenuItem
+          [cdkMenuItemDisabled]="entry.id === data.baseline()?.id"
+          (cdkMenuItemTriggered)="state.baseline.set(entry.id)"
+        >
+          Use as baseline
+        </button>
         <button type="button" class="cx-menu-item" cdkMenuItem (cdkMenuItemTriggered)="rename(entry, button)">
           Rename in this comparison…
         </button>
@@ -81,7 +132,7 @@ import { askName } from './name-dialog';
 
     .row {
       display: grid;
-      grid-template-columns: minmax(0, 1fr) 26px;
+      grid-template-columns: minmax(120px, 210px) minmax(0, 1fr) 62px 26px;
       gap: var(--cx-space-6);
       align-items: center;
     }
@@ -121,6 +172,58 @@ import { askName } from './name-dialog';
       color: var(--cx-alert-text);
     }
 
+    .bars {
+      display: grid;
+      gap: 3px;
+      min-width: 0;
+      transition: opacity 120ms;
+    }
+
+    .bars.loading {
+      opacity: 0.55;
+    }
+
+    .bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+      font-size: 11.5px;
+      font-variant-numeric: tabular-nums;
+      font-weight: var(--cx-weight-semibold);
+      white-space: nowrap;
+    }
+
+    .bar i {
+      flex: none;
+      height: 14px;
+      min-width: 2px;
+      border-radius: 4px;
+      background: var(--bar);
+    }
+
+    .badge {
+      justify-self: end;
+      padding: 2px 6px;
+      border-radius: 5px;
+      background: var(--cx-hover-strong);
+      color: var(--cx-text-muted);
+      font-size: 10.5px;
+      font-variant-numeric: tabular-nums;
+      font-weight: var(--cx-weight-semibold);
+      white-space: nowrap;
+    }
+
+    .badge.good {
+      background: var(--cx-good-bg);
+      color: var(--cx-good);
+    }
+
+    .badge.bad {
+      background: var(--cx-alert-bg);
+      color: var(--cx-alert-text);
+    }
+
     .more {
       width: 26px;
       height: 26px;
@@ -135,9 +238,36 @@ import { askName } from './name-dialog';
 })
 export class ComparisonRecords {
   protected readonly data = inject(ComparisonData);
+  protected readonly state = inject(ComparisonState);
 
-  private readonly state = inject(ComparisonState);
   private readonly dialog = inject(Dialog);
+
+  protected readonly baselineLabel = computed(() => this.data.baseline()?.label ?? '');
+
+  /** Each capture with its bars and its difference to the baseline, in the comparison's order. */
+  protected readonly rows = computed(() => {
+    const sorted = this.data.sorted();
+    const metrics = this.data.metrics();
+    const baseline = this.data.baseline();
+    const top = niceCeiling(Math.max(0, ...sorted.flatMap((entry) => entry.values.map((value) => value ?? 0))));
+
+    return sorted.map((entry) => ({
+      entry,
+      baseline: entry.id === baseline?.id,
+      delta: baseline ? difference(entry.values[0], baseline.values[0], metrics[0]?.key ?? '') : null,
+      bars: metrics.map<Bar>((metric, at) => {
+        const value = entry.values[at];
+
+        return {
+          key: metric.key,
+          name: metric.description,
+          text: formatValue(value),
+          share: value === null || top === 0 ? 0 : Math.min(1, Math.max(0, value) / top),
+          opacity: METRIC_OPACITY[at] ?? 0.3,
+        };
+      }),
+    }));
+  });
 
   /** Names one capture for this comparison; an empty name gives it its label back. */
   protected async rename(entry: ComparisonEntry, button?: HTMLElement): Promise<void> {

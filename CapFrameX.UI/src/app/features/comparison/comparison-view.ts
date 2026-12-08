@@ -1,11 +1,16 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 
 import { RecordLibrary } from '../../library/record-library';
+import { TabItem, Tabs } from '../../ui/tabs/tabs';
 import { Workspace } from '../../ui/workspace/workspace';
 import { ComparisonData } from './comparison-data';
 import { ComparisonHeader } from './comparison-header';
 import { ComparisonRecords } from './comparison-records';
 import { LabelMenu } from './label-menu';
+import { MetricChips } from './metric-chips';
+import { OrderTools } from './order-tools';
+
+const TABS: readonly TabItem[] = [{ id: 'bars', label: 'Bars' }];
 
 /**
  * The comparison: several captures side by side, each in the colour it keeps in every chart.
@@ -17,7 +22,7 @@ import { LabelMenu } from './label-menu';
 @Component({
   selector: 'cx-comparison-view',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ComparisonHeader, ComparisonRecords, LabelMenu, RecordLibrary, Workspace],
+  imports: [ComparisonHeader, ComparisonRecords, LabelMenu, MetricChips, OrderTools, RecordLibrary, Tabs, Workspace],
   providers: [ComparisonData],
   host: { class: 'cx-comparison-view' },
   template: `
@@ -27,9 +32,16 @@ import { LabelMenu } from './label-menu';
       <cx-comparison-header />
 
       @if (data.entries().length > 0) {
+        <div class="tab-row">
+          <cx-tabs [tabs]="tabs" selected="bars" label="Comparison views" />
+          <cx-order-tools />
+        </div>
+
         <div class="row">
+          <cx-metric-chips />
           <span class="grow"></span>
           <cx-label-menu />
+          <span class="source" title="1.x computes a comparison's numbers over the frames as presented">FPS · source: presents</span>
         </div>
 
         <cx-comparison-records />
@@ -51,17 +63,39 @@ import { LabelMenu } from './label-menu';
       min-width: 0;
     }
 
+    /* The tools sit at the end of the tab row, over the line under the tabs, as in the mockup. */
+    .tab-row {
+      position: relative;
+      flex: none;
+    }
+
+    cx-order-tools {
+      position: absolute;
+      right: 0;
+      bottom: 5px;
+    }
+
+    :host-context([data-cx-skin='gnome']) cx-order-tools {
+      bottom: 2px;
+    }
+
     .row {
       display: flex;
       flex: none;
       flex-wrap: wrap;
       align-items: center;
-      gap: var(--cx-space-2);
+      gap: var(--cx-space-2) var(--cx-space-4);
       min-width: 0;
     }
 
     .grow {
       flex: 1;
+    }
+
+    .source {
+      color: var(--cx-text-muted);
+      font-size: 11.5px;
+      white-space: nowrap;
     }
 
     .empty {
@@ -83,4 +117,5 @@ import { LabelMenu } from './label-menu';
 })
 export class ComparisonView {
   protected readonly data = inject(ComparisonData);
+  protected readonly tabs = TABS;
 }
