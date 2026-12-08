@@ -41,7 +41,7 @@ test.describe('the shell against the running service', () => {
 
     await page.goto('/analysis');
 
-    await expect(page.getByRole('option')).toHaveCount(Math.min(listed.total, PAGE_SIZE), { timeout: 15_000 });
+    await expect(page.getByRole('option').first()).toBeVisible({ timeout: 15_000 });
     await expect(page.locator('cx-record-library .count')).toHaveText(String(listed.total));
 
     // The first capture opens by itself: the game it recorded, its chart, the tiles the settings
@@ -65,7 +65,7 @@ test.describe('the shell against the running service', () => {
       await page.goto(`/analysis?cx-desktop=${desktop}&cx-titlebar=custom`);
 
       await expect(page.locator('html')).toHaveAttribute('data-cx-skin', desktop);
-      await expect(page.getByRole('option')).toHaveCount(Math.min(listed.total, PAGE_SIZE), { timeout: 15_000 });
+      await expect(page.getByRole('option').first()).toBeVisible({ timeout: 15_000 });
       await expect(page.locator('cx-chart canvas').first()).toBeVisible({ timeout: 15_000 });
       await expect(page.locator('cx-window-buttons button')).toHaveCount(3);
 

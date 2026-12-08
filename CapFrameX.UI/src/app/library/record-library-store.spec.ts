@@ -1,10 +1,11 @@
 import { provideHttpClient } from '@angular/common/http';
-import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideZonelessChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
 import { RUNTIME_CONFIG } from '../core/config/runtime-config';
-import { RecordLibraryStore } from './record-library-store';
+import { RecordSummaryDto } from '../data-access/contracts';
+import { PAGE_SIZE, RecordLibraryStore } from './record-library-store';
 
 /** jsdom has no EventSource, and the store opens the event stream when it is created. */
 class FakeEventSource {
@@ -15,6 +16,21 @@ class FakeEventSource {
   close(): void {
     // Nothing to close.
   }
+}
+
+/** A list of `count` records named by their place in it. */
+function records(count: number, from = 0): RecordSummaryDto[] {
+  return Array.from({ length: count }, (_, index) => ({
+    id: `r${from + index}`,
+    name: `record ${from + index}`,
+    createdAt: '2026-12-08T10:00:00Z',
+    durationSeconds: 60,
+    runCount: 1,
+    frameCount: 6000,
+    sparkline: [],
+    hasPcLatency: false,
+    hasDisplayChange: false,
+  }));
 }
 
 describe('RecordLibraryStore', () => {
@@ -39,6 +55,30 @@ describe('RecordLibraryStore', () => {
 
   afterEach(() => http.verify());
 
+  /** The one list request that is open, after the effects have had their tick. */
+  async function listRequest(): Promise<TestRequest> {
+    await TestBed.tick();
+
+    return http.expectOne((candidate) => candidate.url === '/api/records');
+  }
+
+  /** Types into the search box and waits until the typing counts as finished. */
+  async function typeAndWait(text: string): Promise<void> {
+    store.search.set(text);
+    await TestBed.tick();
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    await TestBed.tick();
+  }
+
+  /** Answers the list request with a page of the given records out of `total`. */
+  async function answer(request: TestRequest, page: RecordSummaryDto[], total: number): Promise<void> {
+    request.flush({ records: page, total });
+
+    // Twice: the first settles the answer, the second runs the effects that read it.
+    await TestBed.tick();
+    await TestBed.tick();
+  }
+
   it('asks the service for the records without being told to', async () => {
     // The list is the first thing the view shows, and nothing else triggers it.
     await TestBed.tick();
@@ -57,5 +97,141 @@ describe('RecordLibraryStore', () => {
 
     // Nothing selected would mean an empty workspace beside a full list.
     expect(store.selectedId()).toBe('a');
+  });
+
+  it('reads one page first, and the next when asked', async () => {
+    const first = await listRequest();
+
+    expect(first.request.params.get('take')).toBe(String(PAGE_SIZE));
+    expect(first.request.params.has('skip')).toBe(false);
+
+    await answer(first, records(PAGE_SIZE), 450);
+
+    expect(store.records().length).toBe(PAGE_SIZE);
+    expect(store.complete()).toBe(false);
+
+    store.loadMore();
+    const second = http.expectOne((candidate) => candidate.url === '/api/records');
+
+    expect(second.request.params.get('skip')).toBe(String(PAGE_SIZE));
+    await answer(second, records(PAGE_SIZE, PAGE_SIZE), 450);
+
+    expect(store.records().length).toBe(2 * PAGE_SIZE);
+    expect(store.records()[PAGE_SIZE].id).toBe(`r${PAGE_SIZE}`);
+  });
+
+  it('asks for one further page at a time, and none once the list is complete', async () => {
+    await answer(await listRequest(), records(PAGE_SIZE), PAGE_SIZE + 10);
+
+    store.loadMore();
+    store.loadMore();
+
+    const next = http.match((candidate) => candidate.url === '/api/records');
+    expect(next.length).toBe(1);
+
+    await answer(next[0], records(10, PAGE_SIZE), PAGE_SIZE + 10);
+    expect(store.complete()).toBe(true);
+
+    store.loadMore();
+    http.expectNone((candidate) => candidate.url === '/api/records');
+  });
+
+  it('does not list a record twice when a capture arrived between two pages', async () => {
+    await answer(await listRequest(), records(PAGE_SIZE), 2 * PAGE_SIZE + 1);
+
+    store.loadMore();
+
+    // One new capture moved every record a place down: the next page starts with the last one.
+    await answer(
+      http.expectOne((candidate) => candidate.url === '/api/records'),
+      records(PAGE_SIZE, PAGE_SIZE - 1),
+      2 * PAGE_SIZE + 1,
+    );
+
+    const ids = store.records().map((record) => record.id);
+
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it('drops a page that was on its way when the query changed', async () => {
+    await answer(await listRequest(), records(PAGE_SIZE), 1000);
+
+    store.loadMore();
+    const stale = http.expectOne((candidate) => candidate.url === '/api/records');
+
+    await typeAndWait('doom');
+
+    // The page for the old query was cancelled, and the new query starts over.
+    expect(stale.cancelled).toBe(true);
+
+    const fresh = await listRequest();
+
+    expect(fresh.request.params.get('search')).toBe('doom');
+    await answer(fresh, records(3, 900), 3);
+
+    expect(store.records().map((record) => record.id)).toEqual(['r900', 'r901', 'r902']);
+  });
+
+  it('asks again for as much as it holds when the records change, and keeps the list meanwhile', async () => {
+    await answer(await listRequest(), records(PAGE_SIZE), 1000);
+
+    store.loadMore();
+    await answer(http.expectOne((candidate) => candidate.url === '/api/records'), records(PAGE_SIZE, PAGE_SIZE), 1000);
+    store.loadMore();
+    await answer(http.expectOne((candidate) => candidate.url === '/api/records'), records(PAGE_SIZE, 2 * PAGE_SIZE), 1000);
+
+    store.refresh();
+
+    // Six hundred records, in the largest pages the service hands out.
+    const requests = http.match((candidate) => candidate.url === '/api/records');
+
+    expect(requests.map((request) => [request.request.params.get('skip'), request.request.params.get('take')])).toEqual([
+      ['0', '500'],
+      ['500', '100'],
+    ]);
+    expect(store.records().length).toBe(3 * PAGE_SIZE);
+    expect(store.loading()).toBe(false);
+
+    requests[0].flush({ records: records(500), total: 999 });
+    requests[1].flush({ records: records(100, 500), total: 999 });
+    await TestBed.tick();
+
+    expect(store.records().length).toBe(600);
+    expect(store.total()).toBe(999);
+  });
+
+  it('reads every page there is for a jump to the end', async () => {
+    await answer(await listRequest(), records(PAGE_SIZE), 1100);
+
+    const done = store.loadAll();
+
+    for (const [skip, count] of [
+      [PAGE_SIZE, 500],
+      [PAGE_SIZE + 500, 400],
+    ]) {
+      await TestBed.tick();
+      const request = http.expectOne((candidate) => candidate.url === '/api/records');
+
+      expect(request.request.params.get('skip')).toBe(String(skip));
+      expect(request.request.params.get('take')).toBe('500');
+      request.flush({ records: records(count, skip), total: 1100 });
+    }
+
+    await done;
+
+    expect(store.records().length).toBe(1100);
+    expect(store.complete()).toBe(true);
+    expect(store.loadingMore()).toBe(false);
+  });
+
+  it('keeps the open record when the list no longer holds it', async () => {
+    await answer(await listRequest(), records(5), 5);
+
+    store.select('r3');
+    await typeAndWait('nothing like it');
+    await answer(await listRequest(), [], 0);
+
+    // The workspace beside the list still shows what it showed.
+    expect(store.selected()?.id).toBe('r3');
   });
 });
