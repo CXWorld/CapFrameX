@@ -2492,6 +2492,109 @@ skipped - the seven that need the service. `ng lint` clean.
 
 **Known gaps.** The seven service tests were not run against the running service in this step.
 
+## 2026-12-08 - Aggregation, from the mockup through the service to the view (track "Aggregation")
+
+**Scope.** The Aggregation track of the second round, branch `claude/cx2-aggregation-38f14e`, four
+steps, one commit each: the mockup, the service, the view, the browser test. 1.x's aggregation page
+(`AggregationViewModel`, `AggregationView`, `RecordManager.SaveSessionRunsToFile`) is the model:
+several captures of one scene, each one a run, the outliers marked, the result saved as a new record.
+
+**Files.**
+- Mockup: `dev-plans/mockups/src/views/aggregation.html` (new), one line in `mockup.js` (the view
+  switcher), the generated page.
+- Service: `Analysis/RunComparison.cs` (new), `Application/Aggregation/*` (service, settings section,
+  registration), `Contracts/Aggregation/*`, `Api/Controllers/AggregationController.cs`; changed:
+  `Application/Capture/RunHistory.cs` (asks `RunComparison`), `ICaptureRecordWriter.cs` and
+  `LegacyCaptureRecordWriter.cs` (below). Tests: `Analysis.Tests/RunComparisonTests`,
+  `Application.Tests/Settings/AggregationSettingsTests`, `Api.Tests/Aggregation{ApiFactory,EndpointTests,RealCaptureTests}`.
+- View: `features/aggregation/*` (view, store, runs, deviation strip, result, options, save card,
+  model, two specs), `data-access/aggregation-{contracts,client}.ts`, `e2e/aggregation{.spec,-stub}.ts`.
+- Shared lines: one each in `AppSettingsDto`, `AppSettingsPatch` (and its `IsEmpty`),
+  `PersistedSettings`, `SettingsValidation` (apply and copy), `SettingsStore.Describe`; a `using` and
+  `AddCapFrameXAggregation()` in both hosts' `Program.cs`; `data: { [CONTEXT_LIST]: true }` on the
+  route in `app.routes.ts`. Nothing in `contracts.ts`, the stub, the sprite or the styles.
+
+**Design decisions.**
+- **One rule for the run history and the aggregation.** The outlier analysis lived in `RunHistory`.
+  It moved, unchanged, to `RunComparison` in the analysis project (`RunMetrics`, `RelatedMetric`;
+  measure, median, deviation, outliers), and the history asks it; its tests did not change. Flags come
+  from the provider's own `GetOutlierAnalysis`, the deviation is the same quantity with its sign.
+- **A record is one run**, measured over the frame times of all its runs, without a window or outlier
+  removal, as 1.x's table measures an entry. 1.x's "measure on display changes" option has no
+  counterpart in the service, so frame times only, as in the run history.
+- **What 1.x requires, and why a set cannot be aggregated.** A record must have frames and be of the
+  process of the first record that counts (1.x: the first dropped record decides, the others are
+  dropped silently). 2.0 keeps a capture that does not count in the table with the service's reason:
+  another game ("Recorded from Starfield.exe, the first capture from Cyberpunk2077.exe. An aggregate
+  holds the runs of one game."), no frames, unreadable, not in the library. Fewer than two runs that
+  count cannot be aggregated, and the preview says so in one of four sentences (nothing chosen, one
+  chosen, none counts, only one counts). Process names are compared without `.exe` and without case.
+- **With and without outliers, as 1.x's two buttons.** Where some runs but not all are outliers the
+  preview carries both results; saving takes `includeOutliers`. With no outlier, or only outliers,
+  every run counts, as in 1.x.
+- **The options are a settings section of their own** (`aggregation`: second and third metric,
+  related metric, percentage; 1.x's defaults P1, P0.2, second, 3 %, and 1.x's range of 1 to 9), apart
+  from the run history's as in 1.x. A request may name any of them; the preview reports what it used.
+  The columns offer the frame time metrics without the average, which always stands first.
+- **The preview is a POST that changes nothing**: the records travel in a body, in the order chosen.
+- **Saving reuses the capture's writer.** `CaptureRecordRequest` gained an optional `System`, copied
+  into the record as 1.x copies the first record's (device, CPU, GPU, RAM, board, OS, driver, app
+  version, API, ReBAR, game mode, HAGS, resolution). The writer now writes the display layer and
+  chains the sensor measure times as 1.x's `NormalizeStartTimesOfSessionRuns` does; before, chained
+  runs kept their own sensor times. The comment stays empty and the name is 1.x's capture name, without
+  1.x's `.exe.exe` (it passed a process name that already ended in `.exe`). The game name is the
+  first record's; 1.x asked a running process or its process list.
+- **The new record is indexed before the answer** (`RecordIndex.ScanAsync`, then `records.changed`),
+  so the answer carries the record the library lists and the view can open it in Analysis
+  (`RecordLibraryStore.select`, then `/analysis`). The same runs saved twice would be a second file
+  with the identity of the first, which the index leaves out; the service refuses it with 409 and the
+  `recordId` of the record that holds them.
+- **Leaving a run out by hand** is 1.x's Delete key: the row's button takes the capture out of the
+  library's choice. The view builds no choice of its own.
+- **The view** follows the mockup: the runs as a `cx-table` (name over when and how long; the three
+  metrics; the deviation as a badge, "outlier" in red; a remove button), a strip under it that draws
+  the rule (the band of the percentage around the median, a mark per run), the result as tiles with
+  the other result under each value, the options, and a card that says what the record will hold and
+  what the last save did. The mockup was aligned where building it decided otherwise: two-line
+  capture cells (one line cut the time off), and the icons the sprite has (`stack-2`,
+  `file-description`) instead of two new ones in a file every track regenerates.
+
+**Verification.**
+- Services, .NET SDK 11.0.100: Windows solution 1006 passed, 6 skipped (963 and 6 at the base);
+  Linux solution 807 passed (764). New: 14 for the rule, 10 for the settings section, 19 over the API,
+  one of them the parity test with real captures.
+- The numbers are 1.x's: every test computes the expected values the way `AggregationViewModel` does
+  (one `GetMetricAnalysis` per record over all its frames, `GetOutlierAnalysis`, the concatenated
+  frames for the result), over capture files written in 1.x's format and indexed by the record index.
+  The saved record's own `/analysis` equals the preview's result. The real-capture test copied the
+  running user's captures into the test's folder - three of Dying Light: The Beast and three of
+  Tempest, one with three runs, all with sensor data - and checked the preview, the outliers, the
+  result, and the written file's runs, frame times and chained frame and sensor times. It skips where
+  no two captures of one game exist.
+- UI: `ng build` without warning, initial 361.23 kB raw / 99.34 kB transfer (360.95 / 99.23 as the
+  joined state's entry records it), the aggregation chunk 33.8 kB / 8.6 kB. `ng lint` clean. `ng test` 243 passed (226).
+- Browser: `CX_E2E_CHANNEL=msedge CX_E2E_PORT=4251 npx playwright test` 167 passed, 7 skipped (152 and
+  7 at the base; the seven need the real service), the `kit` project included. `e2e/aggregation.spec.ts` (15): an empty choice and one, runs with their
+  metrics and median, an outlier with the result without and with it, a capture of another game, a
+  set that cannot be aggregated with Save disabled and the reason, removing a run, options sent and
+  kept, saving, saving again, opening the record in Analysis, axe with no choice, with runs, after a
+  save and with a refused set, and the six looks at 1280x800 with nothing cut off and nothing
+  scrolling. The pictures were compared with the mockup rendered the same way.
+
+**Known gaps.**
+- Nothing ran against the real service, which was running and left alone: no preview of the user's
+  library through the running service, no file written into the real capture folder, no
+  `records.changed` reaching a running frontend. The real captures were read only as copies in the
+  test host.
+- Should the folder watcher's own scan run at the moment a save indexes its file, one of the two can
+  fail; the record is written either way, and the answer then has no record and the view says the
+  library will list it.
+- The options are in the view only; the settings pages have no Aggregation page.
+- The choice is the library's one choice for every view, as the round decided to leave it until the
+  merge.
+- 1.x's result line ("Avg=… FPS | P1=…") is not shown as a line; the tiles carry the same numbers.
+- A preview of many long captures reads each one (through the session cache); not measured.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:
