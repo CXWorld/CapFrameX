@@ -79,11 +79,21 @@ public sealed class LiveStreamEndpointTests : IAsyncLifetime
             await Task.Delay(5);
         }
 
-        _factory.Time.Advance(TimeSpan.FromMilliseconds(100));
-
+        // The target's subscription is up a moment before the topic listens to it, so the frames
+        // above may all pass before it does. A game keeps presenting; so does the test, until a
+        // batch arrives.
         var buffer = new byte[256 * 1024];
-        using var receive = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-        var result = await socket.ReceiveAsync(buffer, receive.Token);
+        var receiving = socket.ReceiveAsync(new ArraySegment<byte>(buffer), CancellationToken.None);
+        var waitUntil = DateTime.UtcNow.AddSeconds(8);
+
+        while (!receiving.IsCompleted)
+        {
+            Assert.True(DateTime.UtcNow < waitUntil, "no batch arrived");
+            _factory.Source.Present(4242, 10, TimeSpan.FromMilliseconds(70));
+            await Task.Delay(10);
+        }
+
+        var result = await receiving;
 
         using var message = JsonDocument.Parse(Encoding.UTF8.GetString(buffer, 0, result.Count));
         Assert.Equal("capture.live", message.RootElement.GetProperty("topic").GetString());
