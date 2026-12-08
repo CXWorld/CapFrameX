@@ -19,9 +19,17 @@ function read(name: string): string {
   return existsSync(path) ? readFileSync(path, 'utf8').trim() : '';
 }
 
-/** Whether a service is running for these tests to talk to. */
+/**
+ * Whether a service is running for these tests to talk to.
+ *
+ * Only a run on the default port can: the service's guard accepts the origin of port 4200 and no
+ * other, so a run that serves the build elsewhere (`CX_E2E_PORT`) would find the token and then be
+ * refused with every request. Such a run answers the API itself and leaves the service alone.
+ */
 export function serviceIsRunning(): boolean {
-  return read('service.token') !== '';
+  const ownPort = Number(process.env['CX_E2E_PORT']) || 0;
+
+  return (ownPort === 0 || ownPort === 4200) && read('service.token') !== '';
 }
 
 /** Asks the running service something, the way the frontend would. */

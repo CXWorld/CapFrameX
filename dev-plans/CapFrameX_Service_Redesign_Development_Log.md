@@ -2447,6 +2447,51 @@ list; it is regenerated from the merged list each time, and the kit page's icon 
 - Not built in this round: Comparison, Aggregation, Report, Overlay, Cloud, the "Compare" button of
   the analysis header, the compact Overlay window.
 
+## 2026-12-08 - The second round: Comparison, Aggregation, Report
+
+**Scope.** The three views that work on several records are built next, again as parallel tracks on
+branches cut from `release/2.0.0`, under the rules of the first round (entry "The next views in
+five tracks"). This entry is the commit they are cut from. Overlay and Cloud are not in this round:
+the overlay needs its backend (W9) and decisions about the tile designer first, Cloud the
+connection to the web service.
+
+**The tracks, and what each owns.**
+- **Comparison** - `features/comparison/` and, in the services, the saved comparison sets
+  (`Application/Comparison`, `Contracts/Comparison`, a controller of its own, the entities and the
+  one database migration of this round): the chosen records in one colour each, bar chart, frame
+  times, L-shape and table, saving a set. Its mockup exists.
+- **Aggregation** - `features/aggregation/` with `Application/Aggregation`,
+  `Contracts/Aggregation` and a controller of its own: the runs with their deviation and outlier
+  marks, the aggregated result, saving it as a new record. Its mockup comes first.
+- **Report** - `features/report/` with a controller of its own if it needs one: the metric table
+  over the chosen records, the column picker, copying and CSV. Its mockup comes first.
+
+All three take their records from the record library in its selection of several
+(`<cx-record-library selection="multiple">`, `RecordLibraryStore.selectedRecords()`).
+
+**Open, on purpose: one selection or three.** The chosen records live in the library's store, so
+today the three views would share them: what is chosen in Comparison is chosen in Report. 1.x keeps
+a list per view. The tracks build on the store's selection as it is; whether each view gets its
+own is decided when all three exist and switching between them can be tried, and it is a change
+in the store, not in the views.
+
+**Files.** `CapFrameX.UI/e2e/service.ts`, `e2e/looks.spec.ts`, `e2e/navigation.spec.ts`.
+
+**Design decisions.**
+- **The tests that need the real service run on the default port only.** A session's run serves
+  the build on a port of its own (`CX_E2E_PORT`), and the service's guard accepts the origin of
+  port 4200 and no other. With a service running on the machine - which it is now, for the first
+  time during a round - such a run found the token, did not skip, and would have been refused with
+  every request. `serviceIsRunning()` now says no for a run on another port.
+- **The view without a list, for the two tests that need one, is Cloud.** It was Report, which
+  gets its list in this round.
+
+**Verification.** With the service running: `CX_E2E_PORT=4219 npx playwright test` of
+`looks.spec.ts`, `navigation.spec.ts`, `shell.spec.ts` and `chart-gate.spec.ts`: 19 passed, 7
+skipped - the seven that need the service. `ng lint` clean.
+
+**Known gaps.** The seven service tests were not run against the running service in this step.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:
