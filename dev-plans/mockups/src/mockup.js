@@ -40,6 +40,7 @@
   const VIEWS = [
     ['analysis', 'Analysis'], ['capture', 'Capture'], ['overlay', 'Overlay'], ['comparison', 'Comparison'],
     ['sensor', 'Sensors'], ['settings', 'Settings'], ['capture-compact', 'Capture mode (compact)'],
+    ['aggregation', 'Aggregation'],
   ];
   const THEMES = [['dark', 'Dark'], ['light', 'Light']];
   const PLATFORMS = [['windows', 'Windows 11'], ['gnome', 'Linux · GNOME'], ['kde', 'Linux · KDE Plasma'], ['cachyos', 'Linux · CachyOS']];
