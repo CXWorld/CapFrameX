@@ -8,6 +8,7 @@ import {
   computed,
   effect,
   inject,
+  input,
   signal,
   untracked,
   viewChild,
@@ -50,6 +51,24 @@ const GROUPINGS: readonly SegmentedOption[] = [
  * and inside it a cursor - the active card - moves with the arrow keys, Page Up and Page Down,
  * Home and End; Enter or Space opens the card under it. The arrow down key in the search field
  * moves into the list. End reads every page first, so it lands on the last record there is.
+ *
+ * ## Choosing several records
+ *
+ *     <cx-record-library selection="multiple" [seriesColors]="true" />
+ *
+ * `selection` is `single` by default: a click or Enter opens one record, the store's `selectedId`.
+ * With `multiple` the list chooses any number for a view that works on several, and that view
+ * reads them from `RecordLibraryStore`: `selectedIds()` and `selectedRecords()` in the order they
+ * were chosen, `clearSelection()` to start over. The list then works like a file manager's:
+ * - a click chooses that record alone, a click on its box adds it or takes it out, Ctrl+click
+ *   too, Shift+click chooses the range from the last record chosen, Ctrl+Shift+click adds it;
+ * - Space or Enter adds or removes the record under the cursor, Shift with a movement key
+ *   chooses the range from the last record chosen to where the cursor lands;
+ * - the heading counts the chosen records and offers to clear them.
+ * The open record is left alone: the view decides what, if anything, it opens.
+ *
+ * `seriesColors` gives the n-th chosen record the n-th series colour (`--cx-series-1` to `-8`, then
+ * round again) on its box and sparkline, as a comparison draws it in every chart.
  */
 @Component({
   selector: 'cx-record-library',
@@ -72,7 +91,9 @@ const GROUPINGS: readonly SegmentedOption[] = [
     <header>
       <h2>
         Captures
-        @if (!store.loading() && store.total() > 0) {
+        @if (multiple() && store.selectedIds().length > 0) {
+          <span class="count">{{ store.selectedIds().length }} selected</span>
+        } @else if (!store.loading() && store.total() > 0) {
           <span class="count">{{ store.total() }}</span>
         }
       </h2>
@@ -97,6 +118,18 @@ const GROUPINGS: readonly SegmentedOption[] = [
       >
         <cx-icon name="filter" [size]="16" />
       </button>
+
+      @if (multiple() && store.selectedIds().length > 0) {
+        <button
+          type="button"
+          class="cx-icon-button"
+          title="Clear the selection"
+          aria-label="Clear the selection"
+          (click)="store.clearSelection()"
+        >
+          <cx-icon name="x" [size]="16" />
+        </button>
+      }
     </header>
 
     <cx-search-field [(value)]="store.search" placeholder="Search captures" (keydown.arrowdown)="enterList($event)" />
@@ -141,6 +174,7 @@ const GROUPINGS: readonly SegmentedOption[] = [
         aria-label="Captures"
         tabindex="0"
         [class.keyboard]="keyboard()"
+        [attr.aria-multiselectable]="multiple() ? 'true' : null"
         [attr.aria-activedescendant]="active() === null ? null : optionId(active()!)"
         [cxRowHeights]="heights()"
         (focus)="arrive()"
@@ -158,10 +192,13 @@ const GROUPINGS: readonly SegmentedOption[] = [
               [record]="row.record"
               [when]="row.when"
               [titledBy]="row.titledBy"
-              [selected]="row.record.id === store.selectedId()"
+              [selected]="!multiple() && row.record.id === store.selectedId()"
+              [checkable]="multiple()"
+              [checked]="multiple() && store.isChosen(row.record.id)"
+              [color]="colorOf(row.record.id)"
               [class.active]="row.record.id === active()"
               [style.height.px]="cardHeight"
-              (click)="open(row.record.id)"
+              (click)="pick(row.record.id, $event)"
             />
           } @else if (row.kind === 'section') {
             <p class="section">
@@ -389,6 +426,25 @@ const GROUPINGS: readonly SegmentedOption[] = [
 export class RecordLibrary {
   protected readonly store = inject(RecordLibraryStore);
 
+  /** One record opens, or several are chosen; see the comment above. */
+  readonly selection = input<'single' | 'multiple'>('single');
+
+  /** Whether chosen records carry the series colour they have in the charts. */
+  readonly seriesColors = input(false);
+
+  protected readonly multiple = computed(() => this.selection() === 'multiple');
+
+  /** The series colour of each chosen record, by id. */
+  private readonly colors = computed(() => {
+    const colors = new Map<string, string>();
+
+    if (this.multiple() && this.seriesColors()) {
+      this.store.selectedIds().forEach((id, index) => colors.set(id, `var(--cx-series-${(index % 8) + 1})`));
+    }
+
+    return colors;
+  });
+
   private readonly request = inject(SearchRequest);
   private readonly injector = inject(Injector);
   private readonly field = viewChild(SearchField);
@@ -480,10 +536,25 @@ export class RecordLibrary {
     return `cx-record-${id}`;
   }
 
-  /** Opens a record from a click: the cursor goes where the pointer went. */
-  protected open(id: string): void {
+  protected colorOf(id: string): string | null {
+    return this.colors().get(id) ?? null;
+  }
+
+  /** A click on a card: the cursor goes where the pointer went, and the record opens or is chosen. */
+  protected pick(id: string, event: MouseEvent): void {
+    const cursor = this.active();
+
     this.active.set(id);
-    this.store.select(id);
+
+    if (!this.multiple()) {
+      this.store.select(id);
+    } else if (event.shiftKey) {
+      this.store.selectRange(id, event.ctrlKey || event.metaKey, cursor);
+    } else if (event.ctrlKey || event.metaKey || (event.target as Element | null)?.closest('[data-check]')) {
+      this.store.toggle(id);
+    } else {
+      this.store.selectOnly(id);
+    }
   }
 
   /** The list took the keyboard: the cursor starts on the open record, or the first one. */
@@ -516,7 +587,7 @@ export class RecordLibrary {
       return;
     }
 
-    const handled = this.move(event.key);
+    const handled = this.move(event.key, event.shiftKey);
 
     if (handled) {
       event.preventDefault();
@@ -524,31 +595,35 @@ export class RecordLibrary {
     }
   }
 
-  /** What a key does in the list; whether it did anything. */
-  private move(key: string): boolean {
+  /** What a key does in the list; whether it did anything. With Shift, a movement chooses a range. */
+  private move(key: string, extend = false): boolean {
     const records = this.store.records();
     const at = records.findIndex((record) => record.id === this.active());
     const page = Math.max(1, Math.floor((this.viewport()?.getViewportSize() ?? 0) / RECORD_ROW_HEIGHT) - 1);
 
     switch (key) {
       case 'ArrowDown':
-        return this.goTo(at < 0 ? 0 : at + 1);
+        return this.goTo(at < 0 ? 0 : at + 1, extend);
       case 'ArrowUp':
-        return this.goTo(at < 0 ? 0 : at - 1);
+        return this.goTo(at < 0 ? 0 : at - 1, extend);
       case 'PageDown':
-        return this.goTo(at + page);
+        return this.goTo(at + page, extend);
       case 'PageUp':
-        return this.goTo(at - page);
+        return this.goTo(at - page, extend);
       case 'Home':
-        return this.goTo(0);
+        return this.goTo(0, extend);
       case 'End':
-        void this.store.loadAll().then(() => this.goTo(this.store.records().length - 1));
+        void this.store.loadAll().then(() => this.goTo(this.store.records().length - 1, extend));
 
         return true;
       case 'Enter':
       case ' ':
         if (this.active() !== null) {
-          this.store.select(this.active()!);
+          if (this.multiple()) {
+            this.store.toggle(this.active()!);
+          } else {
+            this.store.select(this.active()!);
+          }
         }
 
         return true;
@@ -557,8 +632,11 @@ export class RecordLibrary {
     }
   }
 
-  /** Puts the cursor on the record at a place in the list, within its ends, and shows it. */
-  private goTo(index: number): boolean {
+  /**
+   * Puts the cursor on the record at a place in the list, within its ends, and shows it. In a list
+   * that chooses several, `extend` chooses the range from the last record chosen to there.
+   */
+  private goTo(index: number, extend = false): boolean {
     const records = this.store.records();
 
     if (records.length === 0) {
@@ -566,8 +644,13 @@ export class RecordLibrary {
     }
 
     const id = records[Math.min(records.length - 1, Math.max(0, index))].id;
+    const cursor = this.active();
 
     this.active.set(id);
+
+    if (extend && this.multiple()) {
+      this.store.selectRange(id, false, cursor);
+    }
 
     // After the next render: the virtual list takes the heights of rows that just arrived - the
     // pages End read - only then, and scrolling before it would scroll the list it had.

@@ -76,6 +76,15 @@ const BY_GAME = new Set(['game', '-game']);
  * The order and the sections go together: sections by date need the list in date order, sections
  * by game in game order, and an order by frame rate has none. Choosing one sets the other to fit
  * (`setSort`, `setGrouping`), so the list never shows a section twice because the order left it.
+ *
+ * Two selections, for two kinds of view:
+ * - **the open record** (`selectedId`, `selected`, `select`): one, what Analysis shows. Something is
+ *   always open once the list has a record.
+ * - **the chosen records** (`selectedIds`, `selectedRecords`, `toggle`, `selectOnly`, `selectRange`,
+ *   `clearSelection`): any number, in the order they were chosen, for the views that work on
+ *   several - Comparison, Aggregation, Report. They outlast a search, a filter and another order:
+ *   a comparison is put together from several searches. There is one such selection for every
+ *   view; a view that wants its own clears it when it opens.
  */
 @Injectable({ providedIn: 'root' })
 export class RecordLibraryStore {
@@ -123,6 +132,12 @@ export class RecordLibraryStore {
   /** The open record as it was when it was opened, for when the list no longer holds it. */
   private readonly opened = signal<RecordSummaryDto | null>(null);
 
+  /** The chosen records, as they were when chosen: the list may no longer hold them. */
+  private readonly chosen = signal<readonly RecordSummaryDto[]>([]);
+
+  /** Where a range chosen with Shift begins: the record chosen or toggled last. */
+  private anchor: string | null = null;
+
   /** The records the list holds so far, in the order the service gave them. */
   readonly records = computed<readonly RecordSummaryDto[]>(() => this.loaded().records);
 
@@ -137,6 +152,14 @@ export class RecordLibraryStore {
 
   /** Whether every record that matches is in `records`. */
   readonly complete = computed(() => this.records().length >= this.total());
+
+  /** The chosen records, in the order they were chosen. */
+  readonly selectedRecords = this.chosen.asReadonly();
+
+  /** The ids of the chosen records, in the order they were chosen. */
+  readonly selectedIds = computed<readonly string[]>(() => this.chosen().map((record) => record.id));
+
+  private readonly chosenIds = computed(() => new Set(this.selectedIds()));
 
   /** The open record, or nothing. */
   readonly selected = computed(() => {
@@ -314,6 +337,81 @@ export class RecordLibraryStore {
   select(id: string): void {
     this.selectedId.set(id);
     this.opened.set(this.records().find((record) => record.id === id) ?? null);
+  }
+
+  /** Whether a record is among the chosen ones. */
+  isChosen(id: string): boolean {
+    return this.chosenIds().has(id);
+  }
+
+  /** Chooses a record, or takes it out of the choice: a click with Ctrl, a click on its box. */
+  toggle(id: string): void {
+    const record = this.find(id);
+
+    this.anchor = id;
+
+    if (this.isChosen(id)) {
+      this.chosen.update((chosen) => chosen.filter((candidate) => candidate.id !== id));
+    } else if (record) {
+      this.chosen.update((chosen) => [...chosen, record]);
+    }
+  }
+
+  /** Chooses this record and no other: a plain click. */
+  selectOnly(id: string): void {
+    const record = this.find(id);
+
+    this.anchor = id;
+    this.chosen.set(record ? [record] : []);
+  }
+
+  /**
+   * Chooses every record from the last one chosen to this one, in the order of the list: a click
+   * with Shift. `additive` keeps what was chosen besides (Ctrl and Shift together); otherwise the
+   * range is the whole choice. The range's start stays where it was, so a second Shift-click
+   * changes the range rather than starting another.
+   *
+   * Without a start - nothing chosen yet - the range begins at `start`, where the list's cursor
+   * was. Without either, or with a start the list no longer holds, it chooses this record alone.
+   */
+  selectRange(id: string, additive = false, start: string | null = null): void {
+    const records = this.records();
+    const to = records.findIndex((record) => record.id === id);
+    const begin = this.anchor ?? start;
+    const from = begin === null ? -1 : records.findIndex((record) => record.id === begin);
+
+    this.anchor = begin;
+
+    if (to < 0) {
+      return;
+    }
+
+    if (from < 0) {
+      this.selectOnly(id);
+
+      return;
+    }
+
+    const range = records.slice(Math.min(from, to), Math.max(from, to) + 1);
+
+    if (additive) {
+      const inRange = new Set(range.map((record) => record.id));
+      const kept = this.chosen().filter((record) => !inRange.has(record.id));
+
+      this.chosen.set([...kept, ...range]);
+    } else {
+      this.chosen.set(range);
+    }
+  }
+
+  /** Chooses nothing. */
+  clearSelection(): void {
+    this.anchor = null;
+    this.chosen.set([]);
+  }
+
+  private find(id: string): RecordSummaryDto | undefined {
+    return this.records().find((record) => record.id === id) ?? this.chosen().find((record) => record.id === id);
   }
 
   /** Starts the list over for a new query. */

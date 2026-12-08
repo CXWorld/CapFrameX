@@ -28,10 +28,15 @@ export type RecordTitle = 'game' | 'comment';
  * rather than the file's name: a folder of captures of one game is a column of file names that
  * differ only past the point where they are cut off. The file's name is the tooltip. The second
  * line is when, how long and the user's comment, which is what tells two captures of one game
- * apart. Every card
- * carries its sparkline: small and in the faint text colour it reads as texture, not as a wall of
- * ink, and it is what tells two captures of the same game apart before either is opened. Only the
- * selected one is drawn in the accent.
+ * apart. Every card carries its sparkline: small and in the faint text colour it reads as texture,
+ * not as a wall of ink, and it is what tells two captures of the same game apart before either is
+ * opened. Only the selected one is drawn in the accent.
+ *
+ * In a list that chooses several, a card is `checkable`: a box in front of it says whether it is
+ * chosen (`checked`), in the colour it has in the charts (`color`) where it has one. The box is a
+ * picture, not a control of its own - the card is the option the keyboard and a screen reader know
+ * - so a click on it reaches whoever listens to the card. That listener can tell a click on the box
+ * by its target: `(event.target as Element).closest('[data-check]')`.
  */
 @Component({
   selector: 'cx-record-card',
@@ -40,13 +45,19 @@ export type RecordTitle = 'game' | 'comment';
   host: {
     class: 'cx-record-card',
     '[class.selected]': 'selected()',
+    '[class.checkable]': 'checkable()',
+    '[class.checked]': 'checkable() && checked()',
+    '[style.--cx-record-color]': 'color()',
     '[attr.aria-current]': 'selected() ? "true" : null',
     '[attr.title]': 'tooltip()',
     '[attr.data-record-id]': 'record().id',
     role: 'option',
-    '[attr.aria-selected]': 'selected()',
+    '[attr.aria-selected]': 'checkable() ? checked() : selected()',
   },
   template: `
+    @if (checkable()) {
+      <span class="check" data-check aria-hidden="true"></span>
+    }
     <p class="title">{{ title() }}</p>
     <p class="value">
       @if (average() !== null) {
@@ -119,6 +130,47 @@ export type RecordTitle = 'game' | 'comment';
       color: var(--cx-text-muted);
     }
 
+    /* The box in front of a card that can be chosen, spanning both lines. */
+    :host(.checkable) {
+      grid-template-columns: 16px minmax(0, 1fr) auto;
+    }
+
+    .check {
+      display: inline-grid;
+      grid-row: span 2;
+      place-items: center;
+      width: 15px;
+      height: 15px;
+      border: 1.5px solid var(--cx-line-strong);
+      border-radius: 4px;
+    }
+
+    :host(.checked) {
+      --cx-sparkline: var(--cx-record-color, var(--cx-text-accent));
+    }
+
+    :host(.checked) .check {
+      border-color: var(--cx-record-color, var(--cx-accent));
+      background: var(--cx-record-color, var(--cx-accent));
+    }
+
+    :host(.checked) .check::after {
+      content: '';
+      width: 7px;
+      height: 4px;
+      border: solid #ffffff;
+      border-width: 0 0 1.6px 1.6px;
+      transform: translateY(-1px) rotate(-45deg);
+    }
+
+    :host-context([data-cx-skin='gnome']) .check {
+      border-radius: 5px;
+    }
+
+    :host-context([data-cx-skin='kde']) .check {
+      border-radius: 3px;
+    }
+
     .spark {
       justify-self: end;
       width: 56px;
@@ -135,6 +187,15 @@ export class RecordCard {
 
   /** What the card is titled by; see `RecordTitle`. */
   readonly titledBy = input<RecordTitle>('game');
+
+  /** Whether the card has a box that says whether it is chosen. */
+  readonly checkable = input(false);
+
+  /** Whether it is chosen. */
+  readonly checked = input(false);
+
+  /** Its colour in the charts, for the box and the sparkline while it is chosen: any CSS colour. */
+  readonly color = input<string | null>(null);
 
   /** What the capture is called in the list: the game, or the file's name where no game is recorded. */
   protected readonly title = computed(() => {

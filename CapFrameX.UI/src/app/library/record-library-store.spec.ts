@@ -288,6 +288,77 @@ describe('RecordLibraryStore', () => {
     expect((await listRequest()).request.params.has('game')).toBe(false);
   });
 
+  describe('choosing several records', () => {
+    beforeEach(async () => answer(await listRequest(), records(10), 10));
+
+    it('keeps them in the order they were chosen, apart from the open record', () => {
+      store.toggle('r4');
+      store.toggle('r1');
+      store.toggle('r7');
+
+      expect(store.selectedIds()).toEqual(['r4', 'r1', 'r7']);
+      expect(store.selectedRecords().map((record) => record.name)).toEqual(['record 4', 'record 1', 'record 7']);
+      expect(store.isChosen('r1')).toBe(true);
+
+      // Choosing is not opening.
+      expect(store.selectedId()).toBe('r0');
+
+      store.toggle('r1');
+      expect(store.selectedIds()).toEqual(['r4', 'r7']);
+    });
+
+    it('chooses one record alone with a plain click', () => {
+      store.toggle('r4');
+      store.toggle('r5');
+      store.selectOnly('r2');
+
+      expect(store.selectedIds()).toEqual(['r2']);
+    });
+
+    it('chooses a range from the last record chosen, either way round', () => {
+      store.selectOnly('r3');
+      store.selectRange('r6');
+
+      expect(store.selectedIds()).toEqual(['r3', 'r4', 'r5', 'r6']);
+
+      // A second Shift-click moves the end of the same range rather than starting another.
+      store.selectRange('r1');
+
+      expect(store.selectedIds()).toEqual(['r1', 'r2', 'r3']);
+    });
+
+    it('adds a range to what was chosen besides with Ctrl and Shift', () => {
+      store.toggle('r0');
+      store.toggle('r5');
+      store.selectRange('r7', true);
+
+      expect(store.selectedIds()).toEqual(['r0', 'r5', 'r6', 'r7']);
+    });
+
+    it('starts a range where the cursor was while nothing is chosen', () => {
+      store.selectRange('r4', false, 'r2');
+
+      expect(store.selectedIds()).toEqual(['r2', 'r3', 'r4']);
+
+      store.clearSelection();
+      store.selectRange('r4');
+
+      // No start at all: the record alone.
+      expect(store.selectedIds()).toEqual(['r4']);
+    });
+
+    it('outlasts a search, which a comparison is put together from', async () => {
+      store.toggle('r2');
+      await typeAndWait('something else');
+      await answer(await listRequest(), records(3, 100), 3);
+
+      store.toggle('r101');
+
+      expect(store.selectedIds()).toEqual(['r2', 'r101']);
+      expect(store.selectedRecords()[0].name).toBe('record 2');
+    });
+  });
+
   it('keeps the open record when the list no longer holds it', async () => {
     await answer(await listRequest(), records(5), 5);
 
