@@ -195,6 +195,13 @@ export class ComparisonChart {
   protected readonly chart = computed<MultiChartData | null>(
     () => {
       const kind = this.kind();
+
+      // All curves at once: eight captures arrive one after another, and a chart of up to a
+      // million points rebuilt for each of them would spend the time the last one is waited for.
+      if (kind === 'frametimes' && this.data.curvesLoading()) {
+        return null;
+      }
+
       const series = kind === 'frametimes' ? this.overTimeSeries() : this.analysisSeries(kind);
 
       if (series.length === 0) {

@@ -18,6 +18,10 @@ import { Skin } from '../core/host/skin';
 import { Theme } from '../core/theme/theme';
 import { readChartColors, readToken } from './chart-colors';
 import { ChartWindow, PlotBox, normalizeWindow, sameWindow } from './chart-window';
+import { domainOfAll, foldColumns, lastIndexAtOrBefore } from './multi-chart-geometry';
+
+/** The width of a curve, in CSS pixels, as cx-chart draws its lines. */
+const LINE_WIDTH = 1.2;
 
 /** One curve, on an x axis of its own. */
 export interface MultiChartSeries {
@@ -347,6 +351,7 @@ export class MultiChart {
       return series.color ? readToken(element, series.color, palette) : palette;
     });
     const points = data.series.reduce((sum, series) => sum + series.x.length, 0);
+    const renderer = new CurveRenderer(Math.max(1, Math.round(LINE_WIDTH * devicePixelRatio)));
 
     let ready = false;
 
@@ -364,6 +369,7 @@ export class MultiChart {
         height,
         legend: { show: false },
         hooks: {
+          drawSeries: [(u, index) => renderer.draw(u, index, strokes[index - 1])],
           draw: [
             (u) => {
               this.washOutsideRange(u, colors.wash);
@@ -405,12 +411,12 @@ export class MultiChart {
           ...data.series.map((series, index) => ({
             label: series.label,
             stroke: strokes[index],
-            width: 1.2,
+            width: LINE_WIDTH,
             facets: [
               { scale: 'x', auto: true },
               { scale: 'y', auto: true },
             ],
-            paths: uPlot.paths.linear!(),
+            paths: renderer.paths,
             points: { show: false },
           })),
         ],
@@ -514,39 +520,80 @@ interface Readout {
   readonly lines: readonly { label: string; value: string; color: string }[];
 }
 
-/** The last index whose x is at or before `value`, by bisection; -1 before the first. */
-function lastIndexAtOrBefore(x: ArrayLike<number>, value: number): number {
-  let low = 0;
-  let high = x.length - 1;
-  let found = -1;
+const linear = uPlot.paths.linear!();
 
-  while (low <= high) {
-    const middle = (low + high) >> 1;
+/**
+ * How a curve is drawn: uPlot's line where it has room, one filled pixel column per column where it
+ * does not.
+ *
+ * Eight captures of a hundred thousand frames are eight curves with dozens of frames to every pixel
+ * of the plot. Stroked as lines, as uPlot draws them, every column is a zigzag of antialiased
+ * segments, and rasterising eight such paths made a pan miss a frame in two (measured: from two
+ * curves on, while one stayed smooth). So where a curve has more points on screen than the plot has
+ * pixels, each pixel column becomes one filled rectangle from the lowest to the highest value of its
+ * frames - and of the last frame before them, so neighbouring columns touch and the curve stays one
+ * line. That is the same envelope uPlot strokes for a crowded column, drawn as an axis-aligned fill,
+ * which costs the canvas next to nothing. A frame-time spike stays a spike. Zoomed in to fewer
+ * points than pixels, the curve is uPlot's line again.
+ *
+ * The visible stretch is found by bisection, one point beyond either edge, because in this data mode
+ * uPlot hands a path builder the whole of every curve however far the chart is zoomed in.
+ */
+class CurveRenderer {
+  /** The columns of each crowded curve, by series index: x, top and height, in canvas pixels. */
+  private readonly columns = new Map<number, Float32Array>();
 
-    if (x[middle] <= value) {
-      found = middle;
-      low = middle + 1;
-    } else {
-      high = middle - 1;
+  constructor(private readonly lineWidth: number) {}
+
+  readonly paths = (plot: uPlot, seriesIndex: number): uPlot.Series.Paths | null => {
+    const [x, y] = plot.data[seriesIndex] as unknown as readonly [Float64Array, Float64Array];
+    const { min: xMin, max: xMax } = plot.scales['x'];
+    const { min: yMin, max: yMax } = plot.scales['y'];
+
+    this.columns.delete(seriesIndex);
+
+    if (xMin === undefined || xMax === undefined || yMin === undefined || yMax === undefined || x.length === 0 || xMax <= xMin) {
+      return null;
     }
-  }
 
-  return found;
-}
+    const from = Math.max(0, lastIndexAtOrBefore(x, xMin));
+    const to = Math.min(x.length - 1, lastIndexAtOrBefore(x, xMax) + 1);
+    const { left, top, width, height } = plot.bbox;
 
-/** From the first x of any curve to the last of any. */
-export function domainOfAll(series: readonly MultiChartSeries[]): ChartWindow | null {
-  let start = Infinity;
-  let end = -Infinity;
-
-  for (const curve of series) {
-    if (curve.x.length > 0) {
-      start = Math.min(start, curve.x[0]);
-      end = Math.max(end, curve.x[curve.x.length - 1]);
+    if (to - from + 1 <= width) {
+      return to > from ? linear(plot, seriesIndex, from, to) : null;
     }
-  }
 
-  return Number.isFinite(start) && Number.isFinite(end) && end > start ? { start, end } : null;
+    this.columns.set(seriesIndex, foldColumns(x, y, from, to, { left, top, width, height, xMin, xMax, yMin, yMax }));
+
+    return null;
+  };
+
+  /** Draws the columns of a crowded curve, inside the plot, in the curve's colour. */
+  readonly draw = (plot: uPlot, seriesIndex: number, color: string): void => {
+    const columns = this.columns.get(seriesIndex);
+
+    if (!columns) {
+      return;
+    }
+
+    const context = plot.ctx;
+    const { left, top, width, height } = plot.bbox;
+    const thickness = this.lineWidth;
+    const half = thickness / 2;
+
+    context.save();
+    context.beginPath();
+    context.rect(left, top, width, height);
+    context.clip();
+    context.fillStyle = color;
+
+    for (let at = 0; at < columns.length; at += 3) {
+      context.fillRect(columns[at] - half, columns[at + 1] - half, thickness, Math.max(columns[at + 2], 0) + thickness);
+    }
+
+    context.restore();
+  };
 }
 
 function zeroRange(_: uPlot, min: number, max: number): uPlot.Range.MinMax {

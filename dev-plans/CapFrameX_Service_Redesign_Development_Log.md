@@ -2492,6 +2492,144 @@ skipped - the seven that need the service. `ng lint` clean.
 
 **Known gaps.** The seven service tests were not run against the running service in this step.
 
+## 2026-12-08 - Comparison: from the saved sets in the service to the view (track "Comparison")
+
+**Scope.** The Comparison track of the second round (branch `claude/cx2-comparison-658d08`, cut from
+`e9bb6ad2`). All six steps of its brief, each committed on its own: the view on the library's
+selection with labels; the bars; the curves (frame times, frame rate, L-shape, distribution); the
+table; the saved sets in the service and in the view; the eight-run half of the chart gate.
+
+**Files.** Frontend: `features/comparison/` (`comparison-{view,state,data,labels,sort,format,requests,
+header,records,chart,table,navigator}.ts`, `keyed-requests.ts`, `saved-sets.ts`, `saved-sets-list.ts`,
+`label-menu.ts`, `metric-chips.ts`, `order-tools.ts`, `curve-tools.ts`, `name-dialog.ts`,
+`tool-styles.ts`, specs for labels, sort and format, and the loader), `visualization/multi-chart.ts`
+and `multi-chart-geometry.ts` (new, no feature knowledge) with a spec, `data-access/comparison-client.ts`
+and `comparison-contracts.ts`, `e2e/comparison{.spec,-fixture,-gate.spec}.ts`. Service:
+`Data/Models/ComparisonSet{,Item}.cs`, `CapFrameXDbContext` (two entities), migration
+`20261208192316_AddComparisonSets`, `Contracts/Comparison/ComparisonSetDtos.cs`,
+`Application/Comparison/ComparisonSets.cs`, `ComparisonSetRules.cs`, `ComparisonExtensions.cs`,
+`Api/Controllers/ComparisonsController.cs`; tests `ComparisonEndpointTests`, `ComparisonSetsTests`,
+`ComparisonSetSchemaTests`; the data project's README. Outside the track, lines added only:
+`app.routes.ts` (the route's `CONTEXT_LIST`), `core/bridge/bridge-events.ts` (`comparisons.changed`
+among the types the page listens to - the service's event reaches no page otherwise),
+`library/record-library.ts` (a `cxListSection` content slot), `library/record-library-store.ts`
+(`choose(records)`) with a test, `tools/build-icon-sprite.mjs` and `public/icons.svg` (alert-triangle,
+bookmark, copy, device-floppy, dots, plus, sort-ascending, sort-descending, tag - 56 icons; on a
+conflict, merge the name lists and run the script), `BridgeEventTypes.cs` (`ComparisonsChanged`),
+both hosts' `Program.cs` and `GuardedApiFactory` (`AddCapFrameXComparisons()`),
+`SchemaMigrationTests` (two table names).
+
+**Design decisions.**
+- **The comparison is the library's selection, in the order chosen**, and the n-th capture keeps
+  the n-th series colour in the list and every chart. Everything else - labels, metrics, order,
+  baseline, range, curve, the open set - is `ComparisonState` (root, plain signals), so leaving the
+  view and coming back finds it as it was. What is asked of the service is `ComparisonData`, which the
+  view provides: a loader per kind of request (`KeyedRequests`) asks for each record's detail,
+  analysis and frames side by side, only for a record that was added, and cancels what was taken out.
+  Nothing is read while another view has the shared selection.
+- **Labels are 1.x's two choices** (`EComparisonContext`: date and time, CPU, GPU, RAM, comment, GPU
+  driver, API) plus the game, joined ("8P + 16E · RTX 5090"). The default is the comment, not 1.x's
+  date and time, because the mockup names its captures so and a comparison is usually of one game
+  with one setting changed; a capture whose facts say nothing is named by when it was taken. A name
+  typed for one capture in the comparison wins and is saved with a set (the item's `Label`).
+- **The numbers are each record's own analysis** (`/api/records/{id}/analysis`), asked for the
+  metrics shown, **without outlier removal**, as 1.x's comparison computes
+  (`GetFrametimeTimeWindow(..., ERemoveOutlierMethod.None)`); the GPU-busy metrics are not offered,
+  as in 1.x. No endpoint for several records was needed: the requests run in parallel. Changing a
+  metric asks every record again and keeps the old bars meanwhile, so nothing blinks.
+- **Bars, order and baseline as 1.x has them.** Up to three metrics (average, P1, P0.2 by default) on
+  one scale ending at a round number; ordered by the first, second or third metric, the comment, the
+  CPU or the GPU (labels with their numbers as numbers, 1.x's alphanumeric comparer), highest first,
+  optionally grouped by game - and by the order chosen, which a set keeps. A capture without the
+  value goes last either way. 1.x's relative mode (hover or pin a bar, read every value as a share of
+  it) became a baseline: the first chosen unless another is picked; every other row says how far its
+  first metric lies from it ("−1.6 %"), and the table says it for every metric.
+- **One chart for several captures, beside `cx-chart`.** Captures have their frames at different
+  instants; joining them onto one x axis would make eight curves of 800k points each, mostly gaps.
+  `cx-multi-chart` uses uPlot's second data mode (a pair of arrays per curve) and otherwise behaves as
+  `cx-chart`: drag to zoom, a marked range washed out around, token colours that follow theme and
+  skin, a readout that finds each curve's frame by bisection, a draw mark for the gate. The overview
+  under the frame-time chart is the analysis view's brush over the longest capture.
+- **A range cuts the same seconds out of every capture**, as 1.x's range slider does, through the
+  analysis' own `start`/`end`; it is set from the chart, as in the analysis view.
+- **The URL holds the tab and the open set** (`?set=…&tab=lshape`); a link opens the set on its saved
+  tab unless the URL names one; through the rail the view opens what was open. **The records of an
+  unsaved comparison are not in the URL**: they are the selection the three views of this round
+  share, and a URL of this view that rewrote it would decide the open question of one selection or
+  three; what is meant to outlast a reload or to travel is a saved set; and eight ids are an address
+  of 300 characters.
+- **Saved sets** (`/api/comparisons`: list, get, create, patch, duplicate, delete). A set stores
+  references and the view's arrangement (`OptionsJson`, `SchemaVersion`), never numbers. Names are
+  unique whatever their case (a `NOCASE` unique index, checked first for a readable 409). A save names
+  the revision it was made against and is refused when the set was saved meanwhile, in another
+  window, rather than written over. Every change is announced as `comparisons.changed`.
+- **A deleted record stays in its sets.** `ComparisonSetItem.RecordId` has no foreign key: deleting
+  a capture must not change a saved comparison behind the user's back. The item is read back without
+  a record, counted as missing in the list, and keeps the caption it was saved with; the view names
+  it and offers to take it out, and until then a save keeps it.
+- **"Modified"** compares what a save would write with what was saved: records, their names, metrics,
+  labels, order, baseline, range. Another tab or the frame rate instead of the frame times is saved
+  with a set but does not make it modified. Clearing every capture closes the open set.
+- **The CDK keeps a menu's context from its first opening** (`CdkMenuTrigger.getMenuContentPortal`
+  reuses the portal while the template is the same). A row menu bound to a set kept the set's name
+  from before a rename; the menus are bound to ids and look the object up when an entry is chosen.
+
+**What the gate found.** The first build passed the plan's two numbers - medians of 59.9 and
+59.5 fps - and still missed every other frame of a pan: 77 to 79 of about 210 frames over 20 ms, the
+worst 150 to 200 ms. The median hid it, as it had hidden the list's pages; the test now also fails
+on more than five frames over 20 ms. A CPU profile of the pan was 87 % idle, and walking only the
+visible stretch of each curve changed nothing: the cost was rasterising stroked paths of thousands of
+antialiased segments (one curve: 1 slow frame; two: 34; four and eight: 41, on 60 pan steps). Where a
+curve has more points on screen than the plot has pixels, it is now drawn as one filled 1-pixel-wide
+column per pixel from its lowest to its highest value - the envelope uPlot strokes for a crowded
+column, as an axis-aligned fill - and as uPlot's line where it has room. Afterwards: 0 or 1 slow frames
+for 1, 2, 4 and 8 curves.
+
+**Verification.**
+- **Chart gate, eight runs of 100,000 frames** (`e2e/comparison-gate.spec.ts`, headless Edge on
+  Intel Arc B390 through ANGLE/D3D11, 1280x800, stubbed data), three runs: first paint 57.9 to
+  73.8 ms after the last series arrived (20.6 to 25.9 ms building uPlot and drawing 800,000 points;
+  budget 150 ms); drag-zoom 59.9 fps median, 1 frame over 20 ms (the release, 66.5 to 66.9 ms); pan
+  with the overview 59.9 fps median over 231 to 253 frames, 0 to 1 frames over 20 ms, worst 17.3 to
+  38.3 ms, 77 redraws. In the full run and the final one: first paint 63.6 and 73.4 ms, zoom 0 and 1
+  frames over 20 ms, pan 3 and 1. **Budget met**; section 2.5 of the UI plan now records it.
+- `ng build` without warnings; initial 360.99 kB raw / 99.24 kB transfer (360.95 / 99.23 at the base),
+  the comparison chunk 74.6 kB raw / 18.5 kB transfer. `ng lint` clean. `ng test` 253 passed (226 at
+  the base: labels, order and formatting, the loader, the chart's column folding, `choose`).
+- `npx playwright test` with `CX_E2E_CHANNEL=msedge CX_E2E_PORT=4241`: 171 passed, 7 skipped (152 / 7
+  at the base; the seven need the real service), the kit project included.
+  `comparison.spec.ts` (18): choosing and colours, the label menu, renaming and removing, the bars with
+  their requests, order and baseline, the metric chips, the tabs and the URL, frame times and frame
+  rate with a range, the table beyond eight captures, saving, saving again, closing, opening,
+  renaming, duplicating and deleting a set, a link to a set with a deleted capture, a taken name and a
+  set saved meanwhile, axe with captures and without (contrast recorded, not failed), and six looks
+  at 1280x800 that fail when the page scrolls sideways or the workspace scrolls.
+- `dotnet test`: `CapFrameX.Service.Windows.sln` 990 passed, 6 skipped (963 / 6 at the base: 16
+  endpoint tests, 5 application tests, 6 schema tests); `CapFrameX.Service.Linux.sln` 791 passed (764).
+- Looked at, 1280x800: the bars with the saved sets open in Windows, GNOME and KDE Plasma, dark and
+  light, beside `comparison.html` rendered the same way; the frame-time chart with a range, the
+  L-shape, the table of ten captures, a set modified, a set with a deleted capture, eight runs of
+  100,000 frames.
+
+**Known gaps.**
+- **Nothing ran against the real service**: no set was written to the real database, the migration
+  was applied only to test databases, and no real capture was compared - the numbers in the pictures
+  are the fixture's, not the service's. The gate measured stubbed frames.
+- **The migration was scaffolded without the `dotnet-ef` tool**, which is not installed here, through
+  EF's design-time services from a throwaway console project (README of the data project). The tests
+  migrate real SQLite files with it; `dotnet ef migrations list` was not run.
+- **Not built**: the mockup's **Variances** tab (1.x's `GetVariancePercentages` has no endpoint; numbers
+  computed in the page would not be the provider's), the **Export** button, 1.x's custom chart title,
+  legend font size and per-record colour picker, and **"source: display changes"** (1.x can compute a
+  comparison from display times; the analysis endpoint computes from presents, which the view says).
+- **The last opened set is not reopened after a restart** of the application (CEF plan section 6): it
+  would need a setting of this view, which was left out to keep the shared settings types untouched.
+  Within a run the set stays open across views and in the URL.
+- The selection is still one for every view; this view closes its open set when the selection is
+  cleared, which another view's "clear" would do as well.
+- The frame-time curves of up to eight captures; a ninth and later capture is in the bars and the
+  table only (the legend says how many).
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:

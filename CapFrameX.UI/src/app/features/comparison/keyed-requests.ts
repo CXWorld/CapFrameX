@@ -7,7 +7,7 @@ import { describeError } from '../../core/http/problem-details';
 /** Where one request stands. */
 export type Answer<T> =
   | { readonly state: 'loading' }
-  | { readonly state: 'ready'; readonly value: T; readonly receivedAt: number }
+  | { readonly state: 'ready'; readonly value: T }
   | { readonly state: 'failed'; readonly reason: string };
 
 /**
@@ -109,7 +109,7 @@ export class KeyedRequests<T> {
     }
 
     const request = this.fetch(address).subscribe({
-      next: (value) => this.put(address, { state: 'ready', value, receivedAt: performance.now() }),
+      next: (value) => this.put(address, { state: 'ready', value }),
       error: (failure: unknown) => {
         this.pending.delete(address);
         this.put(address, { state: 'failed', reason: explain(failure) });

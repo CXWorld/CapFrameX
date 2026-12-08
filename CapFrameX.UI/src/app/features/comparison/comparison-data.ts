@@ -228,11 +228,6 @@ export class ComparisonData {
     return this.charted().some((entry) => answers.get(seriesAddress(entry.id))?.state === 'loading');
   });
 
-  /** When the last frames arrived, for the chart gate. */
-  readonly curvesReceivedAt = computed(() =>
-    Math.max(0, ...[...this.frames.answers().values()].map((answer) => (answer.state === 'ready' ? answer.receivedAt : 0))),
-  );
-
   /** The captures in the order of the bars and the table. */
   readonly sorted = computed(() => sortEntries(this.entries(), this.state.sort()));
 
