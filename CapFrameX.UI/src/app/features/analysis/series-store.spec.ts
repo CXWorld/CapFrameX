@@ -164,4 +164,44 @@ describe('SeriesStore', () => {
   it('multiplies the moving average by the stuttering factor', () => {
     expect(Array.from(stutterThreshold([4, 8], 2.5))).toEqual([10, 20]);
   });
+
+  it('says why a capture has no display times or input lag, instead of drawing nothing', async () => {
+    series.show('displaytimes');
+    await open('abc');
+    http.expectOne('/api/records/abc').flush({
+      chips: [],
+      runs: [{ index: 0, durationSeconds: 4, frameCount: 5, hasPcLatency: false, hasDisplayChange: false, hasGpuActive: false }],
+    });
+    http.expectOne('/api/records/abc/series?kinds=frametimes,displaychange').flush({ ...SERIES, displayChange: null });
+    await TestBed.tick();
+
+    expect(series.chart()).toBeNull();
+    expect(series.missing()).toContain('no display times');
+
+    series.show('inputlag');
+    await TestBed.tick();
+    expect(series.missing()).toBeNull();
+
+    http.expectOne('/api/records/abc/series?kinds=pclatency,inputlag').flush({ ...SERIES, pcLatency: [null, null, null, null, null], inputLag: null });
+    await TestBed.tick();
+
+    expect(series.chart()).toBeNull();
+    expect(series.missing()).toContain('neither');
+  });
+
+  it('draws the estimate between its bounds where the capture has it', async () => {
+    series.show('inputlag');
+    await open('abc');
+    http.expectOne('/api/records/abc/series?kinds=pclatency,inputlag').flush({
+      ...SERIES,
+      pcLatency: [30, 31, null, 29, 30],
+      inputLag: [null, 18, 19, null, 18],
+      inputLagLowerBound: [null, 11, 12, null, 11],
+      inputLagUpperBound: [null, 25, 26, null, 25],
+    });
+    await TestBed.tick();
+
+    expect(series.chart()?.series.map((line) => line.label)).toEqual(['PC latency', 'Input lag estimate', 'Upper bound', 'Lower bound']);
+    expect(series.overview()?.values).toEqual([30, 31, null, 29, 30]);
+  });
 });

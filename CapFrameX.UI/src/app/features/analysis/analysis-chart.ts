@@ -30,6 +30,8 @@ import { SeriesStore } from './series-store';
           (viewChange)="series.setView($event)"
           (plotBox)="box.set($event)"
         />
+      } @else if (series.missing(); as reason) {
+        <p class="placeholder">{{ reason }}</p>
       } @else if (series.loading()) {
         <p class="placeholder">Loading…</p>
       } @else {
@@ -84,8 +86,10 @@ import { SeriesStore } from './series-store';
     }
 
     .placeholder {
+      max-width: 52ch;
       color: var(--cx-text-faint);
       font-size: var(--cx-text-12);
+      text-align: center;
     }
   `,
 })

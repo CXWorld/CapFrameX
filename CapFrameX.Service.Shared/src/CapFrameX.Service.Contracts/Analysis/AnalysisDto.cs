@@ -74,6 +74,19 @@ public sealed record FramePacingDto(
 /// </param>
 public sealed record FrameTimingsDto(double? GpuBusyMs, double? AnimationErrorMs);
 
+/// <summary>
+/// CapFrameX 1.x's input lag estimate, averaged over the analysed frames.
+/// </summary>
+/// <remarks>
+/// What 1.x's synchronization view computes from present and display times, without the offset
+/// its users type in for the input device and the system: that part is not measured, and a number
+/// that includes it would look measured.
+/// </remarks>
+/// <param name="ExpectedMs">The middle of the two bounds.</param>
+/// <param name="LowerBoundMs">The time from the present call until the frame was displayed.</param>
+/// <param name="UpperBoundMs">From the previous displayed frame's present call until this one was displayed.</param>
+public sealed record InputLagDto(double ExpectedMs, double LowerBoundMs, double UpperBoundMs);
+
 /// <summary>Input-to-display latency, where the capture recorded it.</summary>
 /// <param name="AverageMs">Mean latency.</param>
 /// <param name="P99Ms">99th percentile.</param>
@@ -112,6 +125,10 @@ public sealed record AnalysisThresholdsDto(
 /// when the request asked for the details.
 /// </param>
 /// <param name="Timings">GPU-busy and animation error averages; only with the details.</param>
+/// <param name="InputLag">
+/// 1.x's input lag estimate, or <c>null</c> where the capture lacks the present and display times
+/// it is computed from; only with the details.
+/// </param>
 public sealed record AnalysisDto(
     IReadOnlyList<MetricDto> Metrics,
     FramePacingDto FramePacing,
@@ -121,4 +138,5 @@ public sealed record AnalysisDto(
     AnalysisWindowDto Window,
     AnalysisThresholdsDto Thresholds,
     IReadOnlyList<MetricDto>? Percentiles = null,
-    FrameTimingsDto? Timings = null);
+    FrameTimingsDto? Timings = null,
+    InputLagDto? InputLag = null);

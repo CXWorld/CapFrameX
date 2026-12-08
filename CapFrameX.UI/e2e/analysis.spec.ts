@@ -307,6 +307,47 @@ test.describe('analysis chart options', () => {
   });
 });
 
+test.describe('analysis synchronization tabs', () => {
+  test('display times are drawn beside the frame times', async ({ page }) => {
+    const service = await analysisService(page, { desktop: { desktop: 'windows' } });
+
+    await open(page);
+    await page.getByRole('tab', { name: 'Display times' }).click();
+
+    await expect.poll(async () => (await lastDraw(page)).series).toBe(2);
+    expect(seriesRequests(service.requests).at(-1)!.searchParams.get('kinds')).toBe('frametimes,displaychange');
+    await expect(page.locator('cx-chart-brush')).toBeVisible();
+  });
+
+  test('input lag draws PresentMon latency and the estimate of 1.x between its bounds', async ({ page }, testInfo) => {
+    const service = await analysisService(page, { desktop: { desktop: 'windows' } });
+
+    await open(page);
+    await page.getByRole('tab', { name: 'Input lag' }).click();
+
+    await expect.poll(async () => (await lastDraw(page)).series).toBe(4);
+    expect(seriesRequests(service.requests).at(-1)!.searchParams.get('kinds')).toBe('pclatency,inputlag');
+    await expect(page.locator('cx-chart-toolbar')).toContainText('Estimate 18.2 ms');
+    await expect(page.locator('cx-chart-toolbar')).toContainText('11.1–25.3 ms');
+    await picture(page, testInfo, 'analysis-input-lag');
+  });
+
+  test('a capture without the data says why instead of drawing nothing', async ({ page }) => {
+    await analysisService(page, { desktop: { desktop: 'windows' } });
+    await open(page, '/analysis');
+    await page.locator('cx-record-card[data-record-id="record-2"]').click();
+    await expect(page.locator('cx-page-header')).toContainText('3,000 frames');
+
+    await page.getByRole('tab', { name: 'Display times' }).click();
+    await expect(page.locator('cx-analysis-chart')).toContainText('This capture has no display times');
+    await expect(page.locator('cx-chart-brush')).toHaveCount(0);
+
+    await page.getByRole('tab', { name: 'Input lag' }).click();
+    await expect(page.locator('cx-analysis-chart')).toContainText('neither PresentMon');
+    await expect(page.locator('cx-chart-toolbar')).not.toContainText('Estimate');
+  });
+});
+
 test.describe('analysis runs', () => {
   test('a record of several runs opens on all of them, and one can be chosen', async ({ page }, testInfo) => {
     const service = await analysisService(page, { desktop: { desktop: 'windows' } });

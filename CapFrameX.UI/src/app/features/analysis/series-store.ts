@@ -10,21 +10,33 @@ import { seriesUrl } from './analysis-requests';
 import { AnalysisStore } from './analysis-store';
 
 /** Which curve the workspace is showing. */
-export type AnalysisTab = 'frametimes' | 'fps' | 'lshape' | 'distribution';
+export type AnalysisTab = 'frametimes' | 'fps' | 'lshape' | 'distribution' | 'displaytimes' | 'inputlag';
 
-/** The tabs, in the order the mockup shows them. */
+/**
+ * The tabs, in the order the mockup shows them. The last two are 1.x's synchronization view,
+ * which 2.0 folds into the analysis (UI plan, section 4).
+ */
 export const ANALYSIS_TABS: readonly { readonly id: AnalysisTab; readonly label: string }[] = [
   { id: 'frametimes', label: 'Frame times' },
   { id: 'fps', label: 'FPS' },
   { id: 'lshape', label: 'L-shape' },
   { id: 'distribution', label: 'Distribution' },
+  { id: 'displaytimes', label: 'Display times' },
+  { id: 'inputlag', label: 'Input lag' },
 ];
 
 /** The curves a tab draws over time, and so the columns it asks the service for. */
 const TIME_TABS: Partial<Record<AnalysisTab, readonly string[]>> = {
   frametimes: ['frametimes'],
   fps: ['fps'],
+  displaytimes: ['frametimes', 'displaychange'],
+  inputlag: ['pclatency', 'inputlag'],
 };
+
+/** Whether a column holds a value anywhere: the service sends a column of gaps for one it lacks. */
+function hasValues(values: readonly (number | null)[] | null | undefined): values is readonly (number | null)[] {
+  return !!values && values.some((value) => value !== null);
+}
 
 /** How the y axis of a curve over time is scaled: from zero, or fitted to what is in view. */
 export type YScale = 'full' | 'fit';
@@ -130,11 +142,50 @@ export class SeriesStore {
         return this.frametimeChart();
       case 'fps':
         return this.fromSeries('fps', 'FPS', 'fps');
+      case 'displaytimes':
+        return this.displayChart();
+      case 'inputlag':
+        return this.inputLagChart();
       case 'lshape':
         return this.fromPoints('lShape', 'Frame time', '%', 'ms');
       default:
         return this.fromPoints('distribution', 'Share of the time', 'ms', '%');
     }
+  });
+
+  /**
+   * Why the open tab has nothing to draw, where the capture lacks what it needs; `null` while it
+   * may still arrive or where nothing is missing.
+   */
+  readonly missing = computed<string | null>(() => {
+    const runs = this.analysedRuns();
+
+    if (runs.length === 0) {
+      return null;
+    }
+
+    switch (this.tab()) {
+      case 'displaytimes':
+        return runs.every((run) => run.hasDisplayChange)
+          ? null
+          : 'This capture has no display times: it was recorded without the time between display changes.';
+      case 'inputlag': {
+        const response = this.response();
+
+        return !response || runs.some((run) => run.hasPcLatency) || hasValues(response.inputLag)
+          ? null
+          : 'This capture carries neither PresentMon\'s PC latency nor the present and display times the input lag estimate is made of.';
+      }
+      default:
+        return null;
+    }
+  });
+
+  private readonly analysedRuns = computed(() => {
+    const runs = this.analysis.runs();
+    const run = this.analysis.run();
+
+    return run === null ? runs : runs.filter((candidate) => candidate.index === run);
   });
 
   /** The whole run, small, for the brush. */
@@ -207,6 +258,48 @@ export class SeriesStore {
     }
 
     return { ...chart, series: [...chart.series, ...extra] };
+  }
+
+  /** Frame times beside display times, as 1.x's synchronization view drew them. */
+  private displayChart(): ChartData | null {
+    const chart = this.fromSeries('frametimes', 'Frame time', 'ms');
+    const display = this.response()?.displayChange;
+
+    return chart && hasValues(display)
+      ? { ...chart, series: [...chart.series, { label: 'Display time', values: display, color: 'series-2' }] }
+      : null;
+  }
+
+  /**
+   * PresentMon's PC latency where the capture has it, and 1.x's input lag estimate between its
+   * bounds where the capture has the present and display times it is made of.
+   */
+  private inputLagChart(): ChartData | null {
+    const response = this.response();
+
+    if (!response) {
+      return null;
+    }
+
+    const series: ChartSeries[] = [];
+
+    if (hasValues(response.pcLatency)) {
+      series.push({ label: 'PC latency', values: response.pcLatency, color: 'series-1' });
+    }
+
+    if (hasValues(response.inputLag)) {
+      series.push({ label: 'Input lag estimate', values: response.inputLag, color: 'series-3', width: 1.4 });
+
+      if (response.inputLagUpperBound) {
+        series.push({ label: 'Upper bound', values: response.inputLagUpperBound, color: 'text-faint', dash: [3, 3], width: 1 });
+      }
+
+      if (response.inputLagLowerBound) {
+        series.push({ label: 'Lower bound', values: response.inputLagLowerBound, color: 'text-faint', dash: [3, 3], width: 1 });
+      }
+    }
+
+    return series.length > 0 ? { x: Float64Array.from(response.time), series, xUnit: 's', yUnit: 'ms' } : null;
   }
 
   private fromSeries(kind: 'frametimes' | 'fps', label: string, unit: string): ChartData | null {

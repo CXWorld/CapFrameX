@@ -3,6 +3,7 @@ import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/c
 
 import { Icon } from '../../ui/icon/icon';
 import { Switch } from '../../ui/switch/switch';
+import { AnalysisStore } from './analysis-store';
 import { SeriesStore } from './series-store';
 
 /**
@@ -26,6 +27,16 @@ import { SeriesStore } from './series-store';
       <span class="option">
         <cx-switch label="Stutter threshold" [(checked)]="series.stutterLine" />
         <span aria-hidden="true">Stutter threshold</span>
+      </span>
+    }
+
+    @if (series.tab() === 'inputlag' && inputLag(); as lag) {
+      <span
+        class="estimate"
+        title="CapFrameX 1.x's estimate from present and display times, averaged over the analysed frames; without an offset for the input device"
+      >
+        Estimate {{ lag.expectedMs.toFixed(1) }} ms
+        <span class="bounds">{{ lag.lowerBoundMs.toFixed(1) }}–{{ lag.upperBoundMs.toFixed(1) }} ms</span>
       </span>
     }
 
@@ -78,6 +89,18 @@ import { SeriesStore } from './series-store';
       white-space: nowrap;
     }
 
+    .estimate {
+      color: var(--cx-text);
+      font-size: 11.5px;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .bounds {
+      margin-left: 4px;
+      color: var(--cx-text-faint);
+    }
+
     .scale {
       display: inline-flex;
       align-items: center;
@@ -101,6 +124,10 @@ import { SeriesStore } from './series-store';
 })
 export class ChartToolbar {
   protected readonly series = inject(SeriesStore);
+  private readonly store = inject(AnalysisStore);
+
+  /** 1.x's input lag estimate over the analysed frames, for the Input lag tab. */
+  protected readonly inputLag = computed(() => this.store.analysis()?.inputLag ?? null);
 
   protected readonly scaleLabel = computed(() => (this.series.yScale() === 'full' ? 'Full' : 'Fit'));
 }

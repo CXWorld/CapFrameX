@@ -181,6 +181,19 @@ public sealed class AnalysisEndpointTests(GuardedApiFactory factory) : IClassFix
     }
 
     [Fact]
+    public async Task The_input_lag_tab_asks_for_its_columns_and_gets_an_answer()
+    {
+        // Whether the estimate has values depends on the capture; the columns are named either way.
+        var id = await SeedAsync();
+        using var client = factory.CreateCaller();
+
+        var response = await client.GetAsync($"/api/records/{id}/series?kinds=pclatency,inputlag");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.NotEmpty((await response.Content.ReadFromJsonAsync<SeriesResponse>(Json))!.Time);
+    }
+
+    [Fact]
     public async Task The_series_carries_the_moving_average_the_stutter_threshold_is_drawn_from()
     {
         var id = await SeedAsync();

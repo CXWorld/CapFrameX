@@ -18,6 +18,15 @@ namespace CapFrameX.Service.Contracts.Analysis;
 /// CapFrameX 1.x's moving average of the frame times, the line its frame time chart draws; a frame
 /// above the stuttering factor times this value counts as stutter.
 /// </param>
+/// <param name="InputLag">
+/// 1.x's input lag estimate per displayed frame, from present and display times; null where a
+/// frame was dropped or the estimate has no frame before it to start from.
+/// </param>
+/// <param name="InputLagLowerBound">The estimate's lower bound: the frame's time until it was displayed.</param>
+/// <param name="InputLagUpperBound">
+/// Its upper bound: the time since the previous displayed frame left the present call, the frames
+/// dropped in between, and this frame's own time until displayed.
+/// </param>
 public sealed record SeriesResponse(
     double[] Time,
     double[]? Frametimes,
@@ -25,7 +34,10 @@ public sealed record SeriesResponse(
     double?[]? DisplayChange,
     double?[]? PcLatency,
     AnalysisWindowDto Window,
-    double[]? MovingAverage = null);
+    double[]? MovingAverage = null,
+    double?[]? InputLag = null,
+    double?[]? InputLagLowerBound = null,
+    double?[]? InputLagUpperBound = null);
 
 /// <summary>The curves a caller can ask for.</summary>
 public static class SeriesKinds
@@ -45,9 +57,12 @@ public static class SeriesKinds
     /// <summary>The moving average of the frame times, which the stutter threshold is a multiple of.</summary>
     public const string MovingAverage = "movingaverage";
 
+    /// <summary>1.x's input lag estimate with its lower and upper bound: three columns.</summary>
+    public const string InputLag = "inputlag";
+
     /// <summary>What a caller gets without naming any.</summary>
     public static IReadOnlyList<string> Default { get; } = [Frametimes];
 
     /// <summary>Every kind this service can produce.</summary>
-    public static IReadOnlyList<string> All { get; } = [Frametimes, Fps, DisplayChange, PcLatency, MovingAverage];
+    public static IReadOnlyList<string> All { get; } = [Frametimes, Fps, DisplayChange, PcLatency, MovingAverage, InputLag];
 }
