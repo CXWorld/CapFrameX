@@ -1,6 +1,7 @@
 import { CdkMenu, CdkMenuGroup, CdkMenuItemRadio, CdkMenuTrigger } from '@angular/cdk/menu';
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 
+import { RecordEditor } from '../../library/record-editor';
 import { RecordLibraryStore } from '../../library/record-library-store';
 import { Icon } from '../../ui/icon/icon';
 import { PageHeader } from '../../ui/page-header/page-header';
@@ -52,6 +53,10 @@ import { SeriesStore } from './series-store';
       </p>
 
       <div class="actions">
+        <button #editButton type="button" class="cx-button ghost" [disabled]="!store.detail()" (click)="edit(editButton)">
+          <cx-icon name="pencil" [size]="15" />
+          Edit info
+        </button>
         <button
           type="button"
           class="cx-button"
@@ -160,6 +165,7 @@ export class AnalysisHeader {
   protected readonly navigator = inject(AnalysisNavigator);
 
   private readonly library = inject(RecordLibraryStore);
+  private readonly editor = inject(RecordEditor);
 
   protected readonly duration = formatDuration;
   protected readonly frames = formatFrames;
@@ -202,6 +208,15 @@ export class AnalysisHeader {
 
     return range ? formatRange(range) : '';
   });
+
+  /** Opens the record's "Edit info". What it changes reaches this view through the store. */
+  protected edit(button: HTMLElement): void {
+    const id = this.library.selectedId();
+
+    if (id !== null) {
+      void this.editor.edit(id, { returnFocusTo: button });
+    }
+  }
 
   protected setRange(): void {
     const view = this.series.view();

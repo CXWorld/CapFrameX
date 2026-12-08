@@ -5,6 +5,7 @@ import { TestBed } from '@angular/core/testing';
 
 import { RUNTIME_CONFIG } from '../../core/config/runtime-config';
 import { AnalysisStore } from './analysis-store';
+import { RecordEditor } from '../../library/record-editor';
 import { RecordLibraryStore } from '../../library/record-library-store';
 
 /** jsdom has no EventSource, and the library store opens the event stream when it is created. */
@@ -62,6 +63,31 @@ describe('AnalysisStore', () => {
     expect(store.chips()).toEqual([{ key: 'gpu', label: 'RTX 5090' }]);
     expect(store.metrics()[0].value).toBe(113);
     expect(store.loading()).toBe(false);
+  });
+
+  it('reads the open record again after it was edited, and leaves another one alone', async () => {
+    const editor = TestBed.inject(RecordEditor);
+
+    library.select('abc');
+    await TestBed.tick();
+    http.expectOne('/api/records/abc').flush({ chips: [{ key: 'game', label: 'Old name' }] });
+    http.expectOne('/api/records/abc/analysis').flush({ metrics: [] });
+    await TestBed.tick();
+
+    // Edited from the list while another record is open: nothing of this view changed.
+    editor.lastChange.set({ id: 'other', kind: 'saved' });
+    await TestBed.tick();
+    http.expectNone('/api/records/abc');
+
+    // The open one: the title and the chips come from the detail, so the detail is asked again.
+    // The numbers are not: nothing "Edit info" changes is something they are computed from.
+    editor.lastChange.set({ id: 'abc', kind: 'saved' });
+    await TestBed.tick();
+    http.expectOne('/api/records/abc').flush({ chips: [{ key: 'game', label: 'New name' }] });
+    http.expectNone('/api/records/abc/analysis');
+    await TestBed.tick();
+
+    expect(store.chips()).toEqual([{ key: 'game', label: 'New name' }]);
   });
 
   it('follows the selection to another record', async () => {

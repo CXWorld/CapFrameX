@@ -143,6 +143,50 @@ test.describe('analysis', () => {
     await expect(page.getByRole('button', { name: 'Set as analysis range' })).toBeEnabled();
     expect(analysisRequests(service.requests)).toHaveLength(asked);
   });
+
+  test('"Edit info" opens the editor of the record list, and what is saved shows in the header and the list', async ({ page }) => {
+    await analysisService(page, { desktop: { desktop: 'windows' } });
+
+    // The save is answered with the record as the fixture describes it, one field changed, and so
+    // is every later question about it: the view has to ask again to show the new name.
+    let detail: { summary: { gameName: string | null } } | null = null;
+    let saved = false;
+
+    await page.route(/\/api\/records\/[^/?]+$/, async (route) => {
+      const request = route.request();
+
+      if (request.method() === 'PATCH' && detail) {
+        saved = true;
+        detail = { ...detail, summary: { ...detail.summary, gameName: request.postDataJSON().gameName } };
+
+        return route.fulfill({ json: detail });
+      }
+
+      return request.method() === 'GET' && saved ? route.fulfill({ json: detail }) : route.fallback();
+    });
+
+    const asked = page.waitForResponse(
+      (response) => /\/api\/records\/[^/?]+$/.test(response.url()) && response.request().method() === 'GET',
+    );
+
+    await open(page);
+    detail = await (await asked).json();
+
+    const button = page.getByRole('button', { name: 'Edit info' });
+
+    await button.click();
+
+    const dialog = page.getByRole('dialog', { name: 'Edit info' });
+
+    await expect(dialog).toBeVisible();
+    await dialog.locator('input[name="gameName"]').fill('Cyberpunk 2077, patch 2.3');
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    await expect(dialog).toHaveCount(0);
+
+    await expect(page.locator('cx-analysis-header h1')).toHaveText('Cyberpunk 2077, patch 2.3');
+    await expect(page.locator('cx-record-library')).toContainText('Cyberpunk 2077, patch 2.3');
+    await expect(button).toBeFocused();
+  });
 });
 
 test.describe('analysis tiles', () => {

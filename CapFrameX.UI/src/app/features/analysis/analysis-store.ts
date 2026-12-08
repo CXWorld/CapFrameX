@@ -1,8 +1,9 @@
 import { httpResource } from '@angular/common/http';
-import { Injectable, computed, inject, linkedSignal, signal } from '@angular/core';
+import { Injectable, computed, effect, inject, linkedSignal, signal, untracked } from '@angular/core';
 
 import { AnalysisDetailsDto } from '../../data-access/analysis-contracts';
 import { RecordDetailDto } from '../../data-access/contracts';
+import { RecordEditor } from '../../library/record-editor';
 import { RecordLibraryStore } from '../../library/record-library-store';
 import { AnalysisLocation, AnalysisRange, NO_LOCATION } from './analysis-location';
 import { analysisUrl } from './analysis-requests';
@@ -25,6 +26,7 @@ import { MetricStore } from './metric-store';
 export class AnalysisStore {
   private readonly library = inject(RecordLibraryStore);
   private readonly tiles = inject(MetricStore);
+  private readonly editor = inject(RecordEditor);
 
   /** What the address bar names. Set by the view, which owns the route. */
   readonly location = signal<AnalysisLocation>(NO_LOCATION);
@@ -114,6 +116,19 @@ export class AnalysisStore {
 
   /** Latency, where the capture carries it. */
   readonly latency = computed(() => this.analysis()?.pcLatency ?? null);
+
+  constructor() {
+    // A record edited anywhere - from the list's menu, or through this view's "Edit info" - is read
+    // again: its title and its chips come from the detail, and the list only replaces its own line.
+    // The numbers stay: nothing "Edit info" changes is something they are computed from.
+    effect(() => {
+      const change = this.editor.lastChange();
+
+      if (change?.kind === 'saved' && change.id === untracked(() => this.library.selectedId())) {
+        untracked(() => this.detailResource.reload());
+      }
+    });
+  }
 
   /** Reads both again, after the record was edited. */
   refresh(): void {
