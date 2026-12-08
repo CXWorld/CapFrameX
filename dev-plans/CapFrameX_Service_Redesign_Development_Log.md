@@ -2892,10 +2892,11 @@ places of the name list, which merges without a conflict and would have put one 
 twice. The list is sorted now and holds every name once (60 icons).
 
 **Design decision: every view has a choice of its own.** The chosen records lived in the library's
-store once, so Comparison, Aggregation and Report shared them. With all three views built the
-walk between them shows what that costs: a comparison of four captures, opened from a saved set, is
-four runs of different scenes to the aggregation, which says so and offers "Clear" - and clearing
-there emptied the comparison, and marked its set as modified. 1.x keeps a list per view. The store
+store once, so Comparison, Aggregation and Report shared them. With all three views built, their
+code says what that costs: a comparison of four captures, opened from a saved set, is four runs of
+different scenes to the aggregation, which refuses them and offers "Clear" - and its clear emptied
+the one choice there was, the comparison's with it. Read from the code, not tried in the browser
+before the change. 1.x keeps a list per view. The store
 now keeps a choice per scope: `RecordLibraryStore.selection('comparison')` hands a view its own
 (`records`, `ids`, `toggle`, `clear`, `choose`), and the list is told the same name
 (`<cx-record-library selection="multiple" scope="comparison">`). A scope is named on both sides
