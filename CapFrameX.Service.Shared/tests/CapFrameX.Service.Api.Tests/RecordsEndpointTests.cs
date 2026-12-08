@@ -52,6 +52,20 @@ public sealed class RecordsEndpointTests(GuardedApiFactory factory) : IClassFixt
         Assert.Equal(2, record.RunCount);
         Assert.Equal([16.6, 16.7], record.Sparkline);
         Assert.True(record.HasDisplayChange);
+        Assert.Equal("RT Overdrive, DLSS Quality", record.Comment);
+    }
+
+    [Fact]
+    public async Task A_capture_without_a_comment_has_none_rather_than_an_empty_one()
+    {
+        var record = Record("Cyberpunk 2077", @"C:\c\plain.json");
+        record.Comment = "  ";
+        await SeedAsync(record);
+        using var client = factory.CreateCaller();
+
+        var response = await client.GetFromJsonAsync<RecordsListResponse>("/api/records", Json);
+
+        Assert.Null(Assert.Single(response!.Records).Comment);
     }
 
     [Fact]
@@ -174,6 +188,7 @@ ever-existed.json");
             Id = Guid.NewGuid(),
             GameName = game,
             ProcessName = process,
+            Comment = "RT Overdrive, DLSS Quality",
             Processor = "Ryzen 9 9950X",
             Gpu = "RTX 5090",
             Os = "Windows 11",

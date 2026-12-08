@@ -116,15 +116,16 @@ public sealed class RecordLibrary(CapFrameXDbContext context)
         {
             var term = request.Search.Trim().ToLowerInvariant();
 
-            // Game, process and the file the record came from. The last one matters because the
-            // list shows a file name: searching for what is on screen has to find it, and the
-            // record's display name is derived from that path.
+            // Game, process, comment and the file the record came from. The comment and the file
+            // matter because the list shows them: searching for what is on screen has to find it,
+            // and the record's display name is derived from that path.
             //
             // Not LIKE: the text comes from a search box, where '%' and '_' are characters rather
             // than wildcards.
             query = query.Where(record =>
                 record.GameName.ToLower().Contains(term) ||
                 record.ProcessName.ToLower().Contains(term) ||
+                (record.Comment != null && record.Comment.ToLower().Contains(term)) ||
                 (record.SourceFilePath != null && record.SourceFilePath.ToLower().Contains(term)) ||
                 (record.ImportedFrom != null && record.ImportedFrom.ToLower().Contains(term)));
         }
@@ -159,11 +160,13 @@ public sealed class RecordLibrary(CapFrameXDbContext context)
     /// Orders the page.
     /// </summary>
     /// <remarks>
-    /// Two things the obvious version gets wrong. A record whose metric was never computed sorts
+    /// Three things the obvious version gets wrong. A record whose metric was never computed sorts
     /// last either way rather than heading the list on an ascending sort, because "not measured" is
-    /// not "slowest". And every order ends in the identity: without a tiebreaker the database may
-    /// return equal rows in any order it likes, and a page boundary would then repeat one record
-    /// and skip another.
+    /// not "slowest". Captures of one game or process come newest first, whichever way the names
+    /// run: the list groups them under the name, and a group is read like the list without one.
+    /// And every order ends in the identity: without a tiebreaker the database may return equal
+    /// rows in any order it likes, and a page boundary would then repeat one record and skip
+    /// another.
     /// </remarks>
     private static IQueryable<Session> Order(IQueryable<Session> query, RecordListRequest request)
     {
@@ -171,12 +174,12 @@ public sealed class RecordLibrary(CapFrameXDbContext context)
 
         var ordered = request.Sort switch
         {
-            RecordSortField.Game => down
+            RecordSortField.Game => (down
                 ? query.OrderByDescending(record => record.GameName)
-                : query.OrderBy(record => record.GameName),
-            RecordSortField.Process => down
+                : query.OrderBy(record => record.GameName)).ThenByDescending(record => record.CreatedAt),
+            RecordSortField.Process => (down
                 ? query.OrderByDescending(record => record.ProcessName)
-                : query.OrderBy(record => record.ProcessName),
+                : query.OrderBy(record => record.ProcessName)).ThenByDescending(record => record.CreatedAt),
             RecordSortField.Duration => Measured(
                 query, record => record.DurationSeconds == null, record => record.DurationSeconds, down),
             RecordSortField.Frames => Measured(

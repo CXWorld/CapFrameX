@@ -35,7 +35,8 @@ public static class RecordProjection
             HasDisplayChange: record.HasDisplayChange,
             AverageFps: record.AverageFps,
             P1Fps: record.P1Fps,
-            P99Fps: record.P99Fps);
+            P99Fps: record.P99Fps,
+            Comment: NullIfBlank(record.Comment));
     }
 
     /// <summary>Where the capture behind a record lives.</summary>
