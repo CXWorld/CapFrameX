@@ -10,6 +10,7 @@ import { ComparisonHeader } from './comparison-header';
 import { ComparisonNavigator } from './comparison-navigator';
 import { ComparisonRecords } from './comparison-records';
 import { COMPARISON_TABS, ComparisonState, ComparisonTab } from './comparison-state';
+import { ComparisonTable } from './comparison-table';
 import { CurveTools } from './curve-tools';
 import { LabelMenu } from './label-menu';
 import { MetricChips } from './metric-chips';
@@ -24,8 +25,8 @@ import { OrderTools } from './order-tools';
  *
  * The tabs, as the mockup has them: the bars with the frame times and the differences under them;
  * the frame times or the frame rate over time, with an overview to zoom and pan and the range every
- * number is cut to; the L-shape; the distribution. Which tab is open is in the URL
- * (`ComparisonNavigator`).
+ * number is cut to; the L-shape; the distribution; the table of every capture by metric, beyond
+ * the eight a chart draws. Which tab is open is in the URL (`ComparisonNavigator`).
  */
 @Component({
   selector: 'cx-comparison-view',
@@ -34,6 +35,7 @@ import { OrderTools } from './order-tools';
     ComparisonChart,
     ComparisonHeader,
     ComparisonRecords,
+    ComparisonTable,
     CurveTools,
     Icon,
     LabelMenu,
@@ -74,6 +76,9 @@ import { OrderTools } from './order-tools';
             @case ('bars') {
               <cx-order-tools class="tools" />
             }
+            @case ('table') {
+              <cx-order-tools class="tools" />
+            }
             @case ('frametimes') {
               <cx-curve-tools class="tools" />
             }
@@ -81,12 +86,12 @@ import { OrderTools } from './order-tools';
         </div>
 
         <div class="row">
-          @if (navigator.tab() === 'bars') {
+          @if (navigator.tab() === 'bars' || navigator.tab() === 'table') {
             <cx-metric-chips />
           }
           <span class="grow"></span>
           <cx-label-menu />
-          @if (navigator.tab() === 'bars') {
+          @if (navigator.tab() === 'bars' || navigator.tab() === 'table') {
             <span class="source" title="1.x computes a comparison's numbers over the frames as presented">FPS · source: presents</span>
           }
         </div>
@@ -96,6 +101,7 @@ import { OrderTools } from './order-tools';
             <cx-comparison-records />
             <div class="below">
               <cx-comparison-chart kind="frametimes" />
+              <cx-comparison-table />
             </div>
           }
           @case ('frametimes') {
@@ -106,6 +112,9 @@ import { OrderTools } from './order-tools';
           }
           @case ('distribution') {
             <cx-comparison-chart class="fill" kind="distribution" />
+          }
+          @case ('table') {
+            <cx-comparison-table class="table" shape="values" />
           }
         }
       } @else {
@@ -182,9 +191,14 @@ import { OrderTools } from './order-tools';
     .below {
       display: grid;
       flex: 1;
-      grid-template-columns: minmax(0, 1fr);
+      grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
       gap: var(--cx-space-4);
       min-height: 220px;
+    }
+
+    .table {
+      flex: none;
+      max-height: 100%;
     }
 
     .fill {

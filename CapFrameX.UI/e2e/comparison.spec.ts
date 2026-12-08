@@ -307,6 +307,36 @@ test.describe('comparison', () => {
     await expect(page.locator('cx-comparison-header')).not.toContainText('Range');
   });
 
+  test('the table lists every capture by metric, with the difference to the baseline', async ({ page }, testInfo) => {
+    await comparisonService(page, { desktop: { desktop: 'windows', titleBar: 'custom' } });
+    await open(page);
+    await choose(page, 'cmp-4', 'cmp-1', 'cmp-2');
+
+    // Under the bars: the baseline's values, the differences of the others.
+    const differences = page.getByRole('table', { name: 'Against the baseline' });
+
+    await expect(differences.getByRole('columnheader')).toHaveText(['Capture', 'Avg', 'P1', 'P0.2', 'Stutter']);
+    await expect(differences.getByRole('row', { name: /6P \+ 0E/ }).getByRole('cell').first()).toHaveText(/^\s*\d+\.\d\s*$/);
+    await expect(differences.getByRole('row', { name: /8P \+ 16E/ }).getByRole('cell').first()).toHaveText(/^\s*\+\d+\.\d %\s*$/);
+
+    // Every capture in its own table, beyond the eight a chart draws.
+    await choose(page, 'cmp-1', 'cmp-2', 'cmp-3', 'cmp-4', 'cmp-5', 'cmp-6', 'cmp-7', 'cmp-8', 'cmp-9', 'cmp-10');
+
+    await expect(page.locator('cx-record-library h2 .count')).toHaveText('10 selected');
+    await expect(page.locator('cx-comparison-chart .legend .more')).toHaveText('+2 in the table');
+
+    await page.getByRole('tablist', { name: 'Comparison views' }).getByRole('tab', { name: 'Table' }).click();
+    await expect(page).toHaveURL(/tab=table/);
+
+    const table = page.getByRole('table', { name: 'Captures by metric' });
+
+    await expect(table.getByRole('row')).toHaveCount(11);
+    await expect(table.getByRole('columnheader')).toHaveText(['Capture', 'Avg', 'P1', 'P0.2', 'Stutter', 'Frames']);
+    await expect(table.getByRole('row', { name: /S\.T\.A\.L\.K\.E\.R\. 2|Dust II/ }).first().getByRole('cell').first()).toContainText(/\d+\.\d\s*[+−]\d+\.\d %/);
+    await expect(table.getByRole('row', { name: /baseline/ })).toHaveCount(1);
+    await picture(page, testInfo, 'comparison-table');
+  });
+
   test('accessibility, with captures chosen and without', async ({ page }, testInfo) => {
     await comparisonService(page, { desktop: { desktop: 'windows', titleBar: 'custom' }, theme: 'dark' });
     await open(page);

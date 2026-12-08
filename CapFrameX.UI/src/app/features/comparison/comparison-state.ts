@@ -5,13 +5,14 @@ import { ComparisonRange } from './comparison-requests';
 import { ComparisonSort, DEFAULT_SORT } from './comparison-sort';
 
 /** The views of a comparison, as its tabs name them in the URL. */
-export type ComparisonTab = 'bars' | 'frametimes' | 'lshape' | 'distribution';
+export type ComparisonTab = 'bars' | 'frametimes' | 'lshape' | 'distribution' | 'table';
 
 export const COMPARISON_TABS: readonly { id: ComparisonTab; label: string }[] = [
   { id: 'bars', label: 'Bars' },
   { id: 'frametimes', label: 'Frame times' },
   { id: 'lshape', label: 'L-shape' },
   { id: 'distribution', label: 'Distribution' },
+  { id: 'table', label: 'Table' },
 ];
 
 /** Whether a string names a tab, for what the URL says. */
