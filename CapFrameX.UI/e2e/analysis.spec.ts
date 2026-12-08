@@ -1,0 +1,152 @@
+import { Locator, Page, TestInfo, expect, test } from '@playwright/test';
+
+import { analysisService } from './analysis-fixture';
+
+/**
+ * The analysis workspace, driven the way a user drives it, against `analysis-fixture.ts`.
+ *
+ * What is checked is the view's side of the bargain: which requests it sends for a range, a run or
+ * a metric, that the URL keeps them, and that what the service answers is what is shown. The
+ * statistics themselves are the service's and are tested there.
+ */
+
+const SIZE = { width: 1280, height: 800 };
+
+async function picture(page: Page, testInfo: TestInfo, name: string): Promise<void> {
+  const path = testInfo.outputPath(`${name}.png`);
+
+  await page.screenshot({ path });
+  await testInfo.attach(name, { path, contentType: 'image/png' });
+}
+
+async function open(page: Page, path = '/analysis'): Promise<void> {
+  await page.setViewportSize(SIZE);
+  await page.goto(path);
+  await expect(page.locator('cx-chart canvas').first()).toBeVisible();
+  await expect(page.locator('cx-chart-brush')).toBeVisible();
+}
+
+/** A tile, by the label it carries. */
+function tile(page: Page, label: string): Locator {
+  return page.locator('.tiles > *').filter({ has: page.getByText(label, { exact: true }) });
+}
+
+/** Drags a grip of the brush to a fraction of the brush's width. */
+async function dragGrip(page: Page, grip: 'start' | 'end', to: number): Promise<void> {
+  const brush = (await page.locator('cx-chart-brush').boundingBox())!;
+  const handle = (await page.locator(`cx-chart-brush .grip.${grip}`).boundingBox())!;
+  const y = brush.y + brush.height / 2;
+
+  await page.mouse.move(handle.x + handle.width / 2, y);
+  await page.mouse.down();
+  await page.mouse.move(brush.x + brush.width * to, y, { steps: 8 });
+  await page.mouse.up();
+}
+
+function analysisRequests(requests: URL[]): URL[] {
+  return requests.filter((url) => url.pathname.endsWith('/analysis'));
+}
+
+test.describe('analysis', () => {
+  test('the brush picks a part of the run, and setting it as the range recomputes the numbers', async ({ page }) => {
+    const service = await analysisService(page, { desktop: { desktop: 'windows' } });
+
+    await open(page);
+
+    const average = tile(page, 'Average');
+    const before = await average.textContent();
+    const setRange = page.getByRole('button', { name: 'Set as analysis range' });
+
+    await expect(setRange).toBeDisabled();
+
+    // Zooming is a view, not an analysis: no request goes out for it.
+    const asked = analysisRequests(service.requests).length;
+
+    await dragGrip(page, 'end', 0.55);
+    await dragGrip(page, 'start', 0.3);
+    await expect(setRange).toBeEnabled();
+    expect(analysisRequests(service.requests)).toHaveLength(asked);
+
+    await setRange.click();
+
+    await expect(page).toHaveURL(/record=record-1/);
+    await expect(page).toHaveURL(/start=\d/);
+    await expect(page).toHaveURL(/end=\d/);
+    await expect(page.locator('cx-page-header')).toContainText(/Range \d+\.\d–\d+\.\d s/);
+    await expect(average).not.toHaveText(before!);
+
+    const last = analysisRequests(service.requests).at(-1)!;
+
+    expect(Number(last.searchParams.get('start'))).toBeGreaterThan(0);
+    expect(Number(last.searchParams.get('end'))).toBeGreaterThan(Number(last.searchParams.get('start')));
+    await expect(setRange).toBeDisabled();
+  });
+
+  test('a range survives a reload, and resetting it analyses the whole run again', async ({ page }, testInfo) => {
+    const service = await analysisService(page, { desktop: { desktop: 'windows' } });
+
+    await open(page, '/analysis?record=record-1&start=5&end=12.5');
+
+    await expect(page.locator('cx-page-header')).toContainText('Range 5.0–12.5 s');
+
+    const asked = analysisRequests(service.requests).at(-1)!;
+
+    expect(asked.searchParams.get('start')).toBe('5');
+    expect(asked.searchParams.get('end')).toBe('12.5');
+
+    await page.reload();
+    await expect(page.locator('cx-page-header')).toContainText('Range 5.0–12.5 s');
+
+    // The brush opens on the range: its selection covers that part of the run, not all of it.
+    const brush = (await page.locator('cx-chart-brush').boundingBox())!;
+    const selection = (await page.locator('cx-chart-brush .selection').boundingBox())!;
+
+    expect(selection.width).toBeLessThan(brush.width * 0.5);
+    await picture(page, testInfo, 'analysis-range');
+
+    await page.getByRole('button', { name: 'Reset the analysis range' }).click();
+
+    await expect(page).not.toHaveURL(/start=/);
+    await expect(page.locator('cx-page-header')).not.toContainText('Range');
+    expect(analysisRequests(service.requests).at(-1)!.searchParams.has('start')).toBe(false);
+  });
+
+  test('a drag across the chart zooms it and moves the brush, without new numbers', async ({ page }) => {
+    const service = await analysisService(page, { desktop: { desktop: 'windows' } });
+
+    await open(page);
+
+    const asked = analysisRequests(service.requests).length;
+    const overlay = (await page.locator('cx-chart .u-over').first().boundingBox())!;
+    const y = overlay.y + overlay.height / 2;
+
+    await page.mouse.move(overlay.x + overlay.width * 0.2, y);
+    await page.mouse.down();
+    await page.mouse.move(overlay.x + overlay.width * 0.4, y, { steps: 10 });
+    await page.mouse.up();
+
+    const brush = (await page.locator('cx-chart-brush').boundingBox())!;
+    const selection = (await page.locator('cx-chart-brush .selection').boundingBox())!;
+
+    expect(selection.width).toBeLessThan(brush.width * 0.4);
+    await expect(page.getByRole('button', { name: 'Set as analysis range' })).toBeEnabled();
+    expect(analysisRequests(service.requests)).toHaveLength(asked);
+  });
+});
+
+test.describe('analysis looks', () => {
+  for (const desktop of ['windows', 'gnome', 'kde']) {
+    for (const theme of ['dark', 'light'] as const) {
+      test(`${desktop}, ${theme}: nothing is cut off at 1280 x 800`, async ({ page }, testInfo) => {
+        await analysisService(page, { desktop: { desktop, titleBar: 'custom' }, theme });
+        await open(page);
+        await expect(tile(page, 'Average')).toBeVisible();
+
+        const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+
+        expect(overflow).toBe(0);
+        await picture(page, testInfo, `analysis-${desktop}-${theme}`);
+      });
+    }
+  }
+});

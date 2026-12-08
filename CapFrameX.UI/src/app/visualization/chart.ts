@@ -7,20 +7,43 @@ import {
   effect,
   inject,
   input,
+  output,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import uPlot from 'uplot';
 
 import { Skin } from '../core/host/skin';
 import { Theme } from '../core/theme/theme';
-import { readChartColors } from './chart-colors';
+import { readChartColors, readToken } from './chart-colors';
+import { ChartWindow, PlotBox, domainOf, normalizeWindow, sameWindow } from './chart-window';
 
 /** One curve. */
 export interface ChartSeries {
   readonly label: string;
   readonly values: Float64Array | readonly (number | null)[];
+
+  /**
+   * A colour token without its `--cx-` prefix - `series-3`, `alert`, `text-faint`. Without one the
+   * curve takes the next colour of the series palette.
+   */
+  readonly color?: string;
+
+  /** Dash and gap lengths in CSS pixels, for a line that marks rather than measures. */
+  readonly dash?: readonly number[];
+
+  /** Line width in CSS pixels. */
+  readonly width?: number;
 }
+
+/**
+ * How the y axis is scaled.
+ *
+ * `zero` reads every value against zero, which is how a frame time is read; `fit` spends the whole
+ * height on the values in view, which is how a small variation becomes visible.
+ */
+export type ChartYAxis = 'zero' | 'fit';
 
 /** What to draw. */
 export interface ChartData {
@@ -35,6 +58,15 @@ export interface ChartData {
 
   /** What the y axis measures. */
   readonly yLabel?: string;
+
+  /**
+   * The unit of the x axis, written after its last value ("60 s") instead of a label under it.
+   * The compact form the analysis uses; `xLabel` is for a chart with room to spare.
+   */
+  readonly xUnit?: string;
+
+  /** The unit of the y axis, written above it ("ms") instead of a label beside it. */
+  readonly yUnit?: string;
 }
 
 /** A single point worth pointing at. */
@@ -61,6 +93,10 @@ export interface ChartMarker {
   template: `
     <div #host class="plot"></div>
 
+    @if (data().yUnit; as unit) {
+      <span class="y-unit">{{ unit }}</span>
+    }
+
     @if (markerAt(); as at) {
       <span class="marker-dot" [style.left.px]="at.left" [style.top.px]="at.top"></span>
       <span class="marker" [class.flip]="at.flip" [style.left.px]="at.left" [style.top.px]="at.top">
@@ -77,6 +113,15 @@ export interface ChartMarker {
     .plot {
       width: 100%;
       height: 100%;
+    }
+
+    .y-unit {
+      position: absolute;
+      top: -2px;
+      left: 6px;
+      color: var(--cx-text-muted);
+      font-size: var(--cx-text-11);
+      pointer-events: none;
     }
 
     /*
@@ -207,8 +252,23 @@ export class Chart {
   /** A point worth pointing at - the worst spike, usually. */
   readonly marker = input<ChartMarker | null>(null);
 
-  /** Whether the y axis starts at zero. */
-  readonly zeroBased = input(true);
+  /** How the y axis is scaled. */
+  readonly yAxis = input<ChartYAxis>('zero');
+
+  /** The stretch of the x axis on screen; `null` shows all of it. */
+  readonly view = input<ChartWindow | null>(null);
+
+  /** A stretch to mark: everything outside it is drawn washed out. */
+  readonly range = input<ChartWindow | null>(null);
+
+  /**
+   * The user zoomed: a drag across the plot, or a double click that shows everything again
+   * (`null`). Not emitted for a change of `view`, so a parent that binds both sees no echo.
+   */
+  readonly viewChange = output<ChartWindow | null>();
+
+  /** Where the curves are drawn, so something under the chart can line up with them. */
+  readonly plotBox = output<PlotBox>();
 
   private readonly host = viewChild.required<ElementRef<HTMLDivElement>>('host');
   private readonly theme = inject(Theme);
@@ -219,6 +279,7 @@ export class Chart {
 
   private plot: uPlot | null = null;
   private observer: ResizeObserver | null = null;
+  private lastBox: PlotBox | null = null;
 
   /** Name of the mark left when a chart finishes drawing. Read by the chart gate. */
   static readonly DrawnMark = 'cx-chart-drawn';
@@ -238,12 +299,28 @@ export class Chart {
     effect(() => {
       this.data();
       this.marker();
+      this.yAxis();
       this.theme.effective();
       this.skin.name();
 
       if (this.plot) {
         this.build();
       }
+    });
+
+    // The view and the marked range change during a drag on the brush, many times a second: they
+    // move the existing scale and repaint, and never rebuild.
+    effect(() => {
+      const view = this.view();
+
+      if (this.plot) {
+        this.applyView(this.plot, view);
+      }
+    });
+
+    effect(() => {
+      this.range();
+      this.plot?.redraw(false);
     });
 
     inject(DestroyRef).onDestroy(() => {
@@ -277,6 +354,13 @@ export class Chart {
     const started = performance.now();
     const data = this.data();
     const colors = readChartColors(element);
+    const domain = domainOf(data.x);
+    const yAxis = this.yAxis();
+
+    // Until uPlot reports itself ready, its scales are its own business: the first ones it sets
+    // are the whole data range, and taking that for a zoom would throw away the view a caller
+    // asked for.
+    let ready = false;
 
     this.plot?.destroy();
     element.replaceChildren();
@@ -301,7 +385,8 @@ export class Chart {
           // constructor schedules work, and a mark taken there reports a draw that has not
           // happened yet.
           draw: [
-            () => {
+            (u) => {
+              this.washOutsideRange(u, colors.wash);
               this.lastBuildMs = performance.now() - started;
               performance.mark(Chart.DrawnMark, {
                 detail: {
@@ -312,9 +397,29 @@ export class Chart {
               });
             },
           ],
-          ready: [() => this.placeMarker()],
-          setScale: [() => this.placeMarker()],
-          setSize: [() => this.placeMarker()],
+          ready: [
+            (u) => {
+              ready = true;
+              this.applyView(u, untracked(this.view));
+              this.placeMarker();
+              this.reportPlotBox(u);
+            },
+          ],
+          setScale: [
+            (u, key) => {
+              this.placeMarker();
+
+              if (ready && key === 'x') {
+                this.reportView(u, domain);
+              }
+            },
+          ],
+          setSize: [
+            (u) => {
+              this.placeMarker();
+              this.reportPlotBox(u);
+            },
+          ],
         },
         // No `cursor` option on purpose. uPlot merges it shallowly, so passing a partial
         // `drag` replaces the whole default object - and losing `dist: 0` alone makes
@@ -324,18 +429,31 @@ export class Chart {
           // Seconds from the start of the capture, not a point in time: without this uPlot reads
           // the axis as unix timestamps and labels it 1/1/1970.
           x: { time: false },
-          y: { range: this.zeroBased() ? (_, min, max) => [Math.min(0, min), max] : undefined },
+          y: { range: yAxis === 'zero' ? zeroRange : fitRange },
         },
         axes: [
-          { ...axis, label: data.xLabel, labelSize: data.xLabel ? 18 : 0 },
-          { ...axis, label: data.yLabel, labelSize: data.yLabel ? 22 : 0, size: 48 },
+          {
+            ...axis,
+            label: data.xUnit ? undefined : data.xLabel,
+            labelSize: data.xLabel && !data.xUnit ? 18 : 0,
+            values: data.xUnit ? withUnitAtEnd(data.xUnit) : undefined,
+          },
+          {
+            ...axis,
+            label: data.yUnit ? undefined : data.yLabel,
+            labelSize: data.yLabel && !data.yUnit ? 22 : 0,
+            size: data.yUnit ? 44 : 48,
+          },
         ],
         series: [
           {},
           ...data.series.map((series, index) => ({
             label: series.label,
-            stroke: colors.series[index % colors.series.length],
-            width: 1.2,
+            stroke: series.color
+              ? readToken(element, series.color, colors.series[index % colors.series.length])
+              : colors.series[index % colors.series.length],
+            width: series.width ?? 1.2,
+            dash: series.dash ? [...series.dash] : undefined,
             points: { show: false },
           })),
         ],
@@ -344,6 +462,62 @@ export class Chart {
       element,
     );
 
+  }
+
+  /**
+   * Moves the x scale to the view a caller asked for.
+   *
+   * Inside `batch`, which commits at once: uPlot otherwise applies a scale in a microtask, and the
+   * hook that reports zooms would then compare against a view that has already moved on.
+   */
+  private applyView(plot: uPlot, view: ChartWindow | null): void {
+    const domain = domainOf(this.data().x);
+    const target = normalizeWindow(view, domain) ?? domain;
+
+    if (!target || sameWindow(currentWindow(plot), target)) {
+      return;
+    }
+
+    plot.batch(() => plot.setScale('x', { min: target.start, max: target.end }));
+  }
+
+  /** Tells the caller about a zoom that did not come from it. */
+  private reportView(plot: uPlot, domain: ChartWindow | null): void {
+    const shown = normalizeWindow(currentWindow(plot), domain);
+
+    if (!sameWindow(shown, normalizeWindow(untracked(this.view), domain))) {
+      this.viewChange.emit(shown);
+    }
+  }
+
+  private reportPlotBox(plot: uPlot): void {
+    const box = { left: plot.over.offsetLeft, width: plot.over.clientWidth };
+
+    if (box.width > 0 && (this.lastBox?.left !== box.left || this.lastBox?.width !== box.width)) {
+      this.lastBox = box;
+      this.plotBox.emit(box);
+    }
+  }
+
+  /** Washes out what lies outside the marked range, over the curves already drawn. */
+  private washOutsideRange(plot: uPlot, wash: string): void {
+    const range = untracked(this.range);
+
+    if (!range) {
+      return;
+    }
+
+    const { left, top, width, height } = plot.bbox;
+    const from = Math.min(Math.max(plot.valToPos(range.start, 'x', true), left), left + width);
+    const to = Math.min(Math.max(plot.valToPos(range.end, 'x', true), left), left + width);
+    const context = plot.ctx;
+
+    context.save();
+    context.fillStyle = wash;
+    context.globalAlpha = 0.62;
+    context.fillRect(left, top, from - left, height);
+    context.fillRect(to, top, left + width - to, height);
+    context.restore();
   }
 
   /**
@@ -388,6 +562,38 @@ export class Chart {
 
 /** Width reserved right of a marker for its label, in CSS pixels; room for "1234 ms spike". */
 const MarkerLabelRoom = 96;
+
+/** Frame times and frame rates are read against zero, with a little room above the highest. */
+function zeroRange(_: uPlot, min: number, max: number): uPlot.Range.MinMax {
+  return [Math.min(0, min), max > 0 ? max * 1.04 : 1];
+}
+
+/** The values in view, using the whole height, with a margin so no curve touches the frame. */
+function fitRange(_: uPlot, min: number, max: number): uPlot.Range.MinMax {
+  if (!Number.isFinite(min) || !Number.isFinite(max)) {
+    return [0, 1];
+  }
+
+  const margin = (max - min) * 0.08 || Math.abs(max) * 0.05 || 1;
+
+  return [min - margin, max + margin];
+}
+
+/** Axis values as uPlot writes them, with the unit after the last one: "0 10 20 … 60 s". */
+function withUnitAtEnd(unit: string): (plot: uPlot, splits: number[]) => string[] {
+  return (_, splits) => {
+    const step = splits.length > 1 ? Math.abs(splits[1] - splits[0]) : 1;
+    const digits = step >= 1 ? 0 : Math.min(3, Math.ceil(-Math.log10(step)));
+
+    return splits.map((value, index) => (index === splits.length - 1 ? `${value.toFixed(digits)} ${unit}` : value.toFixed(digits)));
+  };
+}
+
+function currentWindow(plot: uPlot): ChartWindow | null {
+  const { min, max } = plot.scales['x'];
+
+  return min !== undefined && max !== undefined && max > min ? { start: min, end: max } : null;
+}
 
 function within(value: number, min: number | undefined, max: number | undefined): boolean {
   return min !== undefined && max !== undefined && value >= min && value <= max;

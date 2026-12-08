@@ -1,0 +1,127 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { provideZonelessChangeDetection } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+
+import { RUNTIME_CONFIG } from '../../core/config/runtime-config';
+import { RecordLibraryStore } from '../../library/record-library-store';
+import { AnalysisStore } from './analysis-store';
+import { SeriesStore } from './series-store';
+
+/** jsdom has no EventSource, and the library store opens the event stream when it is created. */
+class FakeEventSource {
+  close(): void {
+    // Nothing to close.
+  }
+}
+
+const SERIES = {
+  time: [0, 1, 2, 3, 4],
+  frametimes: [7, 7.2, 6.9, 30, 7],
+  window: { startSeconds: 0, endSeconds: 4, frameCount: 5, run: null },
+};
+
+describe('SeriesStore', () => {
+  let series: SeriesStore;
+  let analysis: AnalysisStore;
+  let library: RecordLibraryStore;
+  let http: HttpTestingController;
+
+  beforeEach(() => {
+    (globalThis as { EventSource?: unknown }).EventSource = FakeEventSource;
+
+    TestBed.configureTestingModule({
+      providers: [
+        provideZonelessChangeDetection(),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: RUNTIME_CONFIG, useValue: { apiBaseUrl: 'http://127.0.0.1:17337', token: 't' } },
+      ],
+    });
+
+    series = TestBed.inject(SeriesStore);
+    analysis = TestBed.inject(AnalysisStore);
+    library = TestBed.inject(RecordLibraryStore);
+    http = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => {
+    http.match((request) => request.url === '/api/records').forEach((request) => request.flush({ records: [], total: 0 }));
+    // The detail and the analysis of every record opened; a request a later selection cancelled
+    // cannot be answered any more.
+    http
+      .match((request) => /^\/api\/records\/[^/]+(\/analysis.*)?$/.test(request.url))
+      .filter((request) => !request.cancelled)
+      .forEach((request) => request.flush({}));
+    http.verify();
+  });
+
+  async function open(id: string): Promise<void> {
+    library.select(id);
+    await TestBed.tick();
+  }
+
+  it('asks for the whole run of the curve that is showing', async () => {
+    analysis.location.set({ record: 'abc', run: 1, range: { start: 1, end: 3 } });
+    await open('abc');
+
+    http.expectOne('/api/records/abc/series?run=1&kinds=frametimes').flush(SERIES);
+    await TestBed.tick();
+
+    expect(series.chart()?.x.length).toBe(5);
+    expect(series.overview()?.values.length).toBe(5);
+  });
+
+  it('asks for nothing on a tab the analysis already drew', async () => {
+    series.show('lshape');
+    await open('abc');
+
+    http.expectNone((request) => request.url.includes('/series'));
+    expect(series.overview()).toBeNull();
+    expect(series.overTime()).toBe(false);
+  });
+
+  it('opens on the analysis range, and returns there when the range changes', async () => {
+    analysis.location.set({ record: 'abc', run: null, range: { start: 1, end: 3 } });
+    await open('abc');
+    http.expectOne('/api/records/abc/series?kinds=frametimes').flush(SERIES);
+
+    expect(series.view()).toEqual({ start: 1, end: 3 });
+    expect(series.viewIsNewRange()).toBe(false);
+
+    series.setView({ start: 0.5, end: 2 });
+    expect(series.viewIsNewRange()).toBe(true);
+
+    analysis.location.set({ record: 'abc', run: null, range: null });
+    expect(series.view()).toBeNull();
+    expect(series.viewIsNewRange()).toBe(false);
+  });
+
+  it('shows all of another record', async () => {
+    await open('abc');
+    http.expectOne('/api/records/abc/series?kinds=frametimes').flush(SERIES);
+    series.setView({ start: 1, end: 2 });
+
+    await open('def');
+    http.expectOne('/api/records/def/series?kinds=frametimes').flush(SERIES);
+
+    expect(series.view()).toBeNull();
+  });
+
+  it('points at the worst spike on the frame time curve only', async () => {
+    await open('abc');
+    http.expectOne('/api/records/abc/series?kinds=frametimes').flush(SERIES);
+    http.expectOne('/api/records/abc/analysis').flush({
+      metrics: [],
+      framePacing: { smoothPercent: 99, stutterPercent: 1, lowFpsPercent: 0, spikeCount: 1, worstSpike: { timeSeconds: 3, milliseconds: 30 } },
+    });
+    await TestBed.tick();
+
+    expect(series.marker()).toEqual({ x: 3, y: 30, label: '30 ms spike' });
+
+    series.show('fps');
+    expect(series.marker()).toBeNull();
+    await TestBed.tick();
+    http.expectOne('/api/records/abc/series?kinds=fps').flush({ ...SERIES, fps: [140, 139, 145, 33, 142] });
+  });
+});
