@@ -7,6 +7,21 @@
     <ProjectReference Include="..\CapFrameX.Service.Records\CapFrameX.Service.Records.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- CapFrameX 1.x's process list: the launchers and tools never captured by default, and the
+         games it knows. Embedded where it lies, so both applications agree on both. -->
+    <EmbeddedResource Include="..\..\..\source\CapFrameX.Data\ProcessList\Processes.json"
+                      LogicalName="CapFrameX.Service.Application.Capture.Processes.json" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- 1.x's capture announcements, shipped beside the service as they shipped beside 1.x
+         (Sounds/Voice, Sounds/Simple). Linked where they lie, not copied into the tree. -->
+    <Content Include="..\..\..\source\CapFrameX.PresentMonInterface\Sounds\**\*.mp3"
+             Link="Sounds\%(RecursiveDir)%(Filename)%(Extension)"
+             CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>

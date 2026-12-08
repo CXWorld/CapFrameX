@@ -66,6 +66,9 @@ public static class CapFrameXApiExtensions
         // lend administrator rights to whatever asked for it.
         app.UseMiddleware<LocalApiGuardMiddleware>();
 
+        // Behind the guard: the live stream (/api/stream) is a WebSocket.
+        app.UseWebSockets();
+
         app.MapControllers();
 
         return app;

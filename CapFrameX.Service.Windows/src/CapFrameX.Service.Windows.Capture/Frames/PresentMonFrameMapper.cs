@@ -27,6 +27,11 @@ public sealed class PresentMonFrameMapper
     private readonly int _msCpuBusy;
     private readonly int _msPcLatency;
     private readonly int _msAnimationError;
+    private readonly int _cpuStartQpcTimeInMs;
+    private readonly int _presentRuntime;
+    private readonly int _syncInterval;
+    private readonly int _allowsTearing;
+    private readonly int _msInPresentApi;
 
     /// <summary>Creates a mapper for one column layout.</summary>
     /// <param name="layout">Layout read from the PresentMon header.</param>
@@ -50,6 +55,11 @@ public sealed class PresentMonFrameMapper
         _msCpuBusy = layout.IndexOf(PresentMonColumns.MsCpuBusy);
         _msPcLatency = layout.IndexOf(PresentMonColumns.MsPcLatency);
         _msAnimationError = layout.IndexOf(PresentMonColumns.MsAnimationError);
+        _cpuStartQpcTimeInMs = layout.IndexOf(PresentMonColumns.CpuStartQpcTimeInMs);
+        _presentRuntime = layout.IndexOf(PresentMonColumns.PresentRuntime);
+        _syncInterval = layout.IndexOf(PresentMonColumns.SyncInterval);
+        _allowsTearing = layout.IndexOf(PresentMonColumns.AllowsTearing);
+        _msInPresentApi = layout.IndexOf(PresentMonColumns.MsInPresentApi);
 
         var renderPresentLatency = layout.IndexOf(PresentMonColumns.MsRenderPresentLatency);
         _msUntilRenderComplete = renderPresentLatency >= 0
@@ -81,8 +91,14 @@ public sealed class PresentMonFrameMapper
             return false;
         }
 
+        // The frame's start on the performance counter where PresentMon writes it: the shared
+        // capture compares frame times with the moment of a request on that clock, as 1.x compares
+        // CPUStartQPCTime with QueryPerformanceCounter. TimeInSeconds counts from the trace's start
+        // and is only the fallback for output without the column.
+        var start = Number(row, _cpuStartQpcTimeInMs) is { } qpcMs ? qpcMs / 1000d : Number(row, _timeInSeconds);
+
         if (!int.TryParse(Text(row, _processId), NumberStyles.Integer, CultureInfo.InvariantCulture, out var processId) ||
-            Number(row, _timeInSeconds) is not { } timeInSeconds ||
+            start is not { } timeInSeconds ||
             Number(row, _msBetweenPresents) is not { } msBetweenPresents)
         {
             return false;
@@ -103,6 +119,15 @@ public sealed class PresentMonFrameMapper
             PresentMode = Text(row, _presentMode),
             FrameType = Text(row, _frameType),
             SwapChainId = SwapChainId(row),
+            Runtime = Text(row, _presentRuntime),
+            MsInPresentApi = Number(row, _msInPresentApi),
+            SyncInterval = int.TryParse(Text(row, _syncInterval), NumberStyles.Integer, CultureInfo.InvariantCulture, out var sync) ? sync : null,
+            AllowsTearing = Text(row, _allowsTearing) switch
+            {
+                "1" => true,
+                "0" => false,
+                _ => null,
+            },
         };
 
         return true;

@@ -4,6 +4,9 @@ public static class BridgeEventTypes
 {
     public const string AppHeartbeat = "app.heartbeat";
     public const string CaptureStatusChanged = "capture.statusChanged";
+
+    /// <summary>The run history changed; the payload is the history as it now is.</summary>
+    public const string CaptureHistoryChanged = "capture.historyChanged";
     public const string SensorsSnapshot = "sensors.snapshot";
     public const string SensorsDeviceChanged = "sensors.deviceChanged";
     public const string RecordsChanged = "records.changed";

@@ -27,7 +27,14 @@ public sealed class PresentMonFrameMapperTests
         Assert.True(mapper.TryMap(Split(Row), out var frame));
 
         Assert.Equal(15240, frame.ProcessId);
-        Assert.Equal(12.5, frame.TimeInSeconds);
+
+        // The CPU start on the performance counter, CPUStartQPCTimeInMs = 1234.5 ms, not the trace
+        // time of the TimeInSeconds column: the capture compares it with the time of a request.
+        Assert.Equal(1.2345, frame.TimeInSeconds);
+        Assert.Equal("DXGI", frame.Runtime);
+        Assert.Equal(0.42, frame.MsInPresentApi);
+        Assert.Equal(0, frame.SyncInterval);
+        Assert.True(frame.AllowsTearing);
         Assert.Equal(16.62, frame.MsBetweenPresents);
         Assert.Equal(16.60, frame.MsBetweenDisplayChange);
         Assert.Equal(7.81, frame.MsUntilRenderComplete);
@@ -105,7 +112,6 @@ public sealed class PresentMonFrameMapperTests
 
     [Theory]
     [InlineData(1, "not-a-number")]
-    [InlineData(9, "NA")]
     [InlineData(11, "")]
     public void Row_without_a_usable_mandatory_value_is_not_a_frame(int index, string raw)
     {
@@ -114,6 +120,28 @@ public sealed class PresentMonFrameMapperTests
         row[index] = raw;
 
         Assert.False(mapper.TryMap(row, out _));
+    }
+
+    [Fact]
+    public void A_row_without_any_start_time_is_not_a_frame()
+    {
+        var mapper = Mapper(PresentMonColumnLayoutTests.HeaderWithPcLatency);
+        var row = Split(Row);
+        row[9] = "NA";
+        row[17] = "NA";
+
+        Assert.False(mapper.TryMap(row, out _));
+    }
+
+    [Fact]
+    public void Without_the_performance_counter_time_the_trace_time_is_the_start()
+    {
+        var mapper = Mapper(PresentMonColumnLayoutTests.HeaderWithPcLatency);
+        var row = Split(Row);
+        row[17] = "NA";
+
+        Assert.True(mapper.TryMap(row, out var frame));
+        Assert.Equal(12.5, frame.TimeInSeconds);
     }
 
     [Fact]
@@ -140,7 +168,7 @@ public sealed class PresentMonFrameMapperTests
             Assert.True(mapper.TryMap(Split(Row), out var frame));
 
             Assert.Equal(16.62, frame.MsBetweenPresents);
-            Assert.Equal(12.5, frame.TimeInSeconds);
+            Assert.Equal(1.2345, frame.TimeInSeconds);
         }
         finally
         {

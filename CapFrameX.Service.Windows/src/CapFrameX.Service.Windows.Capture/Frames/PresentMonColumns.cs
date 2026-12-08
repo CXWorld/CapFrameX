@@ -52,6 +52,25 @@ public static class PresentMonColumns
     /// <summary>Animation error for the frame, in milliseconds.</summary>
     public const string MsAnimationError = "MsAnimationError";
 
+    /// <summary>Presentation runtime: DXGI, D3D9, Other.</summary>
+    public const string PresentRuntime = "PresentRuntime";
+
+    /// <summary>Sync interval the application presented with.</summary>
+    public const string SyncInterval = "SyncInterval";
+
+    /// <summary>Whether the swap chain allows tearing, 0 or 1.</summary>
+    public const string AllowsTearing = "AllowsTearing";
+
+    /// <summary>Time spent inside the present call, in milliseconds.</summary>
+    public const string MsInPresentApi = "MsInPresentAPI";
+
+    /// <summary>
+    /// The frame's CPU start on the performance counter, in milliseconds (<c>--qpc_time_ms</c>):
+    /// the clock the service measures with, unlike <see cref="TimeInSeconds"/>, which counts from
+    /// the start of PresentMon's trace.
+    /// </summary>
+    public const string CpuStartQpcTimeInMs = "CPUStartQPCTimeInMs";
+
     /// <summary>Marker PresentMon writes into the first column when it reports an error.</summary>
     public const string ErrorMarker = "<error>";
 

@@ -1,4 +1,5 @@
 using CapFrameX.Service.Api;
+using CapFrameX.Service.Application.Capture;
 using CapFrameX.Service.Application.Records;
 using CapFrameX.Service.Application.Settings;
 using CapFrameX.Service.Application.Telemetry;
@@ -54,6 +55,12 @@ builder.Services.AddSingleton<IFileTrash>(new XdgFileTrash());
 builder.Services.AddCapFrameXTelemetry(
     "The Linux telemetry source (hwmon, RAPL, NVML) is not part of this service yet.");
 builder.Services.AddSingleton<ICapabilitySource, LinuxSensorSourceCapabilities>();
+
+builder.Services.AddSingleton<IFrameSource>(new UnavailableFrameSource(
+    "Capture on Linux takes its frames from the CapFrameX Vulkan layer, and this service does not talk to it yet."));
+builder.Services.AddSingleton<IHotkeyBackend>(new UnavailableHotkeyBackend(
+    "Global hotkeys on Linux go through the desktop's global shortcuts portal, which this service does not use yet."));
+builder.Services.AddCapFrameXCapture();
 builder.Services.AddCapFrameXApi(new CapFrameXApiOptions { Token = token, Port = port });
 
 var app = builder.Build();
