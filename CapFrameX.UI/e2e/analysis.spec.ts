@@ -348,6 +348,34 @@ test.describe('analysis synchronization tabs', () => {
   });
 });
 
+test.describe('analysis chips', () => {
+  test('the chips keep to one row, and "+n" stands for the rest', async ({ page }) => {
+    await analysisService(page, { desktop: { desktop: 'windows' } });
+    await open(page);
+
+    const chips = page.locator('cx-analysis-chips .row');
+    const more = chips.getByRole('button', { name: /more:/ });
+
+    await expect(more).toBeVisible();
+
+    const shown = await chips.locator('cx-chip').count();
+    const hidden = Number((await more.textContent())!.trim().slice(1));
+
+    expect(shown + hidden).toBe(8);
+    await expect(more).toHaveAttribute('title', /ReBAR · HAGS · Game Mode$/);
+
+    // One row: every chip and the "+n" on the same line.
+    const boxes = await chips.locator('cx-chip, button').evaluateAll((elements) => elements.map((element) => element.getBoundingClientRect().top));
+
+    expect(new Set(boxes).size).toBe(1);
+
+    await more.click();
+    await expect(chips.locator('cx-chip')).toHaveCount(8);
+    await chips.getByRole('button', { name: 'Less' }).click();
+    await expect(chips.locator('cx-chip')).toHaveCount(shown);
+  });
+});
+
 test.describe('analysis runs', () => {
   test('a record of several runs opens on all of them, and one can be chosen', async ({ page }, testInfo) => {
     const service = await analysisService(page, { desktop: { desktop: 'windows' } });

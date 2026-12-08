@@ -1,11 +1,11 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 
 import { RecordLibrary } from '../../library/record-library';
-import { Chip } from '../../ui/chip/chip';
 import { Tabs } from '../../ui/tabs/tabs';
 import { Workspace } from '../../ui/workspace/workspace';
 import { AnalysisCards } from './analysis-cards';
 import { AnalysisChart } from './analysis-chart';
+import { AnalysisChips } from './analysis-chips';
 import { AnalysisHeader } from './analysis-header';
 import { AnalysisNavigator } from './analysis-navigator';
 import { AnalysisStore } from './analysis-store';
@@ -23,7 +23,7 @@ import { ANALYSIS_TABS, AnalysisTab, SeriesStore } from './series-store';
 @Component({
   selector: 'cx-analysis-view',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [AnalysisCards, AnalysisChart, AnalysisHeader, ChartToolbar, Chip, MetricTiles, RecordLibrary, Tabs, Workspace],
+  imports: [AnalysisCards, AnalysisChart, AnalysisChips, AnalysisHeader, ChartToolbar, MetricTiles, RecordLibrary, Tabs, Workspace],
   providers: [AnalysisNavigator],
   host: { class: 'cx-analysis-view' },
   template: `
@@ -34,11 +34,7 @@ import { ANALYSIS_TABS, AnalysisTab, SeriesStore } from './series-store';
         <cx-analysis-header />
 
         @if (store.chips().length > 0) {
-          <div class="chips">
-            @for (chip of store.chips(); track chip.key) {
-              <cx-chip>{{ chip.label }}</cx-chip>
-            }
-          </div>
+          <cx-analysis-chips />
         }
 
         <div class="tab-row">
@@ -68,13 +64,6 @@ import { ANALYSIS_TABS, AnalysisTab, SeriesStore } from './series-store';
       display: flex;
       flex: 1;
       min-width: 0;
-    }
-
-    .chips {
-      display: flex;
-      flex: none;
-      flex-wrap: wrap;
-      gap: var(--cx-space-2);
     }
 
     /* The toolbar sits at the end of the tab row, over the line under the tabs, as in the mockup. */
