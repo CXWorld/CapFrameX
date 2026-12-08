@@ -1,11 +1,13 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject } from '@angular/core';
 
+import { AppMode } from '../../core/shell/app-mode';
 import { Icon } from '../../ui/icon/icon';
 import { PageHeader } from '../../ui/page-header/page-header';
 import { Workspace } from '../../ui/workspace/workspace';
 import { LiveChart } from '../../visualization/live-chart';
 import { CaptureHistory } from './capture-history';
 import { CaptureLog } from './capture-log';
+import { CapturePanel } from './capture-panel';
 import { CaptureProcesses } from './capture-processes';
 import { CaptureSettings } from './capture-settings';
 import { CaptureState } from './capture-state';
@@ -35,9 +37,29 @@ const REASONS: Readonly<Record<string, string>> = {
 @Component({
   selector: 'cx-capture-view',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CaptureHistory, CaptureLog, CaptureProcesses, CaptureSettings, CaptureState, Icon, LiveChart, PageHeader, Workspace],
-  host: { class: 'cx-capture-view' },
+  imports: [
+    CaptureHistory,
+    CaptureLog,
+    CapturePanel,
+    CaptureProcesses,
+    CaptureSettings,
+    CaptureState,
+    Icon,
+    LiveChart,
+    PageHeader,
+    Workspace,
+  ],
+  host: { class: 'cx-capture-view', '[class.compact]': 'mode.compact()' },
   template: `
+    @if (mode.compact()) {
+      <!-- The compact Capture window (UI plan 4a): the control column alone, the process list
+           folded into its target picker. The page heading stays for whoever reads by headings;
+           the window's title bar already shows the name. -->
+      <cx-workspace>
+        <cx-page-header class="cx-visually-hidden" heading="Capture" [subheading]="subheading()" />
+        <cx-capture-panel />
+      </cx-workspace>
+    } @else {
     <cx-capture-processes />
 
     <cx-workspace>
@@ -96,12 +118,20 @@ const REASONS: Readonly<Record<string, string>> = {
         <cx-capture-log />
       </div>
     </cx-workspace>
+    }
   `,
   styles: `
     :host {
       display: flex;
       flex: 1;
       min-width: 0;
+    }
+
+    /* The panel brings its own spacing; the workspace only scrolls it where the window is short,
+       and starts below a header bar that lies over it (GNOME). */
+    :host(.compact) cx-workspace {
+      padding: var(--cx-pane-header) 0 0;
+      gap: 0;
     }
 
     .actions {
@@ -211,6 +241,7 @@ const REASONS: Readonly<Record<string, string>> = {
 })
 export class CaptureView {
   protected readonly store = inject(CaptureStore);
+  protected readonly mode = inject(AppMode);
 
   constructor() {
     // The view's route is active while the view exists: holding the store for its lifetime is

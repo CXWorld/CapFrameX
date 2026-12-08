@@ -1,7 +1,8 @@
-import { CdkMenu, CdkMenuItem, CdkMenuTrigger } from '@angular/cdk/menu';
+import { CdkMenu, CdkMenuItemRadio, CdkMenuTrigger } from '@angular/cdk/menu';
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { Router } from '@angular/router';
 
+import { AppMode } from '../../core/shell/app-mode';
 import { Icon } from '../../ui/icon/icon';
 import { Ring, RingSegment } from '../../ui/ring/ring';
 import { LiveChart } from '../../visualization/live-chart';
@@ -21,11 +22,12 @@ import { CaptureStore } from './capture-store';
 @Component({
   selector: 'cx-capture-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CaptureHistory, CaptureSettings, CdkMenu, CdkMenuItem, CdkMenuTrigger, Icon, LiveChart, RouterLink, Ring],
+  imports: [CaptureHistory, CaptureSettings, CdkMenu, CdkMenuItemRadio, CdkMenuTrigger, Icon, LiveChart, Ring],
   host: { class: 'cx-capture-panel', '[attr.data-state]': 'store.state()' },
   template: `
-    <button type="button" class="target" [cdkMenuTriggerFor]="targets" [disabled]="!store.available()" aria-label="Capture target">
+    <button type="button" class="target" [cdkMenuTriggerFor]="targets" [disabled]="!store.available()">
       <cx-icon name="device-gamepad-2" [size]="16" />
+      <span class="cx-visually-hidden">Capture target:</span>
       <b>{{ store.target()?.processName ?? (store.available() ? 'No target' : 'Capture unavailable') }}</b>
       @if (store.target(); as target) {
         <span class="badge">{{ target.pinned ? 'pinned' : 'auto' }}</span>
@@ -37,11 +39,25 @@ import { CaptureStore } from './capture-store';
     </button>
 
     <ng-template #targets>
-      <div class="cx-menu" cdkMenu>
-        <button type="button" class="cx-menu-item" cdkMenuItem (cdkMenuItemTriggered)="store.unpin()">Choose automatically</button>
+      <div class="cx-menu" cdkMenu aria-label="Capture target">
+        <button
+          type="button"
+          class="cx-menu-item"
+          cdkMenuItemRadio
+          [cdkMenuItemChecked]="!store.target()?.pinned"
+          (cdkMenuItemTriggered)="store.unpin()"
+        >
+          Choose automatically
+        </button>
         <hr class="cx-menu-separator" />
         @for (process of candidates(); track process.processId) {
-          <button type="button" class="cx-menu-item" cdkMenuItem (cdkMenuItemTriggered)="store.pin(process.processId)">
+          <button
+            type="button"
+            class="cx-menu-item"
+            cdkMenuItemRadio
+            [cdkMenuItemChecked]="!!store.target()?.pinned && store.target()?.processId === process.processId"
+            (cdkMenuItemTriggered)="store.pin(process.processId)"
+          >
             {{ process.name }} · {{ process.framesPerSecond.toFixed(0) }} fps
           </button>
         } @empty {
@@ -94,12 +110,12 @@ import { CaptureStore } from './capture-store';
 
     <cx-capture-settings variant="compact" />
 
-    <cx-capture-history class="runs" variant="list" [live]="store.live()" />
-
-    <p class="footer">
-      <span class="caption">average · {{ secondName() }}, in fps</span>
-      <a routerLink="/analysis">Open in Analysis<cx-icon name="arrow-up-right" [size]="13" /></a>
-    </p>
+    <cx-capture-history class="runs" variant="list" [live]="store.live()">
+      <p class="footer">
+        <span class="caption">average · {{ secondName() }}, in fps</span>
+        <a href="/analysis" (click)="openInAnalysis($event)">Open in Analysis<cx-icon name="arrow-up-right" [size]="13" /></a>
+      </p>
+    </cx-capture-history>
   `,
   styles: `
     :host {
@@ -296,7 +312,7 @@ import { CaptureStore } from './capture-store';
       flex: none;
       align-items: center;
       justify-content: space-between;
-      margin-top: calc(-1 * var(--cx-space-3));
+      margin-top: auto;
     }
 
     .footer a {
@@ -311,6 +327,9 @@ import { CaptureStore } from './capture-store';
 })
 export class CapturePanel {
   protected readonly store = inject(CaptureStore);
+
+  private readonly mode = inject(AppMode);
+  private readonly router = inject(Router);
 
   constructor() {
     inject(DestroyRef).onDestroy(this.store.acquire());
@@ -390,6 +409,16 @@ export class CapturePanel {
 
     return !this.store.busy() && this.store.available() && (state === 'armed' || state === 'capturing' || state === 'delay');
   });
+
+  /**
+   * "Open in Analysis": the runs are records, and records are read in the full window. The mode
+   * switch keeps the view it is on, so the analysis is asked for after it.
+   */
+  protected async openInAnalysis(event: Event): Promise<void> {
+    event.preventDefault();
+    await this.mode.choose('full');
+    await this.router.navigateByUrl('/analysis');
+  }
 
   protected number(value: number | null | undefined, digits: number): string {
     return value === null || value === undefined || !Number.isFinite(value) ? '–' : value.toFixed(digits);

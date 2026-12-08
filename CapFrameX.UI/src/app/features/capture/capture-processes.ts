@@ -52,49 +52,54 @@ import { CaptureStore } from './capture-store';
 
     <cx-search-field [(value)]="store.filter" placeholder="Filter processes" />
 
-    <div class="sections" role="listbox" aria-label="Processes">
+    <div class="sections">
       @if (!store.available()) {
         <p class="note">{{ store.unavailableReason() ?? 'This service cannot capture.' }}</p>
       } @else if (store.processes() === null) {
         <p class="note">Asking the service…</p>
       } @else {
-        <p class="section">
+        <h3 class="section" id="cx-capture-target">
           Target
           @if (store.target(); as target) {
             <span class="badge">{{ target.pinned ? 'pinned' : 'auto-selected' }}</span>
           }
-        </p>
+        </h3>
         @if (store.listedTarget(); as target) {
-          <cx-capture-process-card [process]="target" tabindex="0" (ignoreToggled)="toggleIgnore($event)" />
+          <div role="list" aria-labelledby="cx-capture-target">
+            <cx-capture-process-card [process]="target" (ignoreToggled)="toggleIgnore($event)" />
+          </div>
         } @else {
           <p class="note">{{ noTarget() }}</p>
         }
 
         @if (store.alsoPresenting().length > 0) {
-          <p class="section">Also presenting</p>
-          @for (process of store.alsoPresenting(); track process.processId) {
-            <cx-capture-process-card
-              [process]="process"
-              tabindex="0"
-              (click)="store.pin(process.processId)"
-              (keydown.enter)="store.pin(process.processId)"
-              (keydown.space)="store.pin(process.processId)"
-              (ignoreToggled)="toggleIgnore($event)"
-            />
-          }
+          <h3 class="section" id="cx-capture-others">Also presenting</h3>
+          <div role="list" class="cards" aria-labelledby="cx-capture-others">
+            @for (process of store.alsoPresenting(); track process.processId) {
+              <cx-capture-process-card
+                [process]="process"
+                (picked)="store.pin($event.processId)"
+                (ignoreToggled)="toggleIgnore($event)"
+              />
+            }
+          </div>
         }
 
-        <p class="section">
+        <h3 class="section" id="cx-capture-ignored">
           Ignored
-          <button type="button" class="link" (click)="managing.set(!managing())">
+          <button type="button" class="link" [attr.aria-expanded]="managing()" aria-controls="cx-capture-ignore-list" (click)="managing.set(!managing())">
             {{ managing() ? 'Done' : 'Manage' }}
           </button>
-        </p>
-        @for (process of store.ignoredPresenting(); track process.processId) {
-          <cx-capture-process-card [process]="process" tabindex="0" (ignoreToggled)="toggleIgnore($event)" />
+        </h3>
+        @if (store.ignoredPresenting().length > 0) {
+          <div role="list" class="cards" aria-labelledby="cx-capture-ignored">
+            @for (process of store.ignoredPresenting(); track process.processId) {
+              <cx-capture-process-card [process]="process" (ignoreToggled)="toggleIgnore($event)" />
+            }
+          </div>
         }
         @if (managing()) {
-          <ul class="names" aria-label="Ignored processes">
+          <ul class="names" id="cx-capture-ignore-list" aria-label="Ignored processes">
             @for (name of ignoredNames(); track name) {
               <li>
                 <span>{{ name }}</span>
@@ -175,6 +180,12 @@ import { CaptureStore } from './capture-store';
       min-height: 0;
       padding-bottom: var(--cx-space-4);
       overflow-y: auto;
+    }
+
+    .cards {
+      display: flex;
+      flex-direction: column;
+      gap: var(--cx-space-1);
     }
 
     .section {

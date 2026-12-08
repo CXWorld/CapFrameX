@@ -120,6 +120,7 @@ interface HistoryRow {
           <li class="pending"><span class="what">No runs yet.</span></li>
         }
       </ul>
+      <ng-content />
     }
   `,
   styles: `

@@ -1,5 +1,6 @@
 import { Page, TestInfo, expect, test } from '@playwright/test';
 
+import { expectNoViolations } from './axe';
 import { stubService } from './stub-service';
 
 /**
@@ -124,7 +125,10 @@ function liveBatch(state: string): Record<string, unknown> {
 }
 
 /** Answers the capture's endpoints and the capabilities, after the shared stub. */
-async function stubCapture(page: Page, options: { state?: string; unavailable?: string } = {}): Promise<CaptureFixture> {
+async function stubCapture(
+  page: Page,
+  options: { state?: string; unavailable?: string; processes?: 'some' | 'none' } = {},
+): Promise<CaptureFixture> {
   const fixture: CaptureFixture = {
     state: options.unavailable
       ? status('idle', { available: false, unavailableReason: options.unavailable, target: null, source: 'none' })
@@ -174,11 +178,15 @@ async function stubCapture(page: Page, options: { state?: string; unavailable?: 
 
     switch (`${request.method()} ${path}`) {
       case 'GET /api/capture/state':
-        return json(fixture.state);
+        return json(options.processes === 'none' ? { ...fixture.state, state: 'idle', target: null } : fixture.state);
       case 'GET /api/capture/processes':
+        if (options.unavailable) {
+          return json({ processes: [], target: null, ignoredNames: [], watching: false });
+        }
+
         return json(
-          options.unavailable
-            ? { processes: [], target: null, ignoredNames: [], watching: false }
+          options.processes === 'none'
+            ? { processes: [], target: null, ignoredNames: ['Battle.net', '1Password', '3DMark', 'Discord'], watching: true }
             : { processes: PROCESSES, target: TARGET, ignoredNames: ['Battle.net', '1Password', '3DMark', 'Discord'], watching: true },
         );
       case 'PUT /api/capture/target': {
@@ -369,6 +377,159 @@ test.describe('capture', () => {
         expect(overflow).toBeLessThanOrEqual(0);
 
         await picture(page, testInfo, `capture-${desktop}-${theme}`);
+      });
+    }
+  }
+});
+
+test.describe('capture, accessibility', () => {
+  test('axe finds nothing with processes listed, with none, with the ignore list open and without capture', async ({ page }, testInfo) => {
+    await stubService(page, { desktop: { desktop: 'windows', titleBar: 'custom' } });
+    await stubCapture(page, { state: 'capturing' });
+    await page.goto('/capture');
+    await expect(page.locator('cx-capture-process-card')).toHaveCount(3);
+    await expect(page.locator('cx-live-chart canvas')).toHaveCount(1);
+    await expectNoViolations(page, testInfo, 'capture-processes');
+
+    // The ignore list opened for editing.
+    await page.getByRole('button', { name: 'Manage' }).click();
+    await expect(page.getByRole('list', { name: 'Ignored processes' })).toBeVisible();
+    await expectNoViolations(page, testInfo, 'capture-manage');
+  });
+
+  test('axe finds nothing when nothing presents', async ({ page }, testInfo) => {
+    await stubService(page, { desktop: { desktop: 'gnome', titleBar: 'custom' }, theme: 'light' });
+    await stubCapture(page, { processes: 'none' });
+    await page.goto('/capture');
+    await expect(page.locator('cx-capture-processes')).toContainText('No process is presenting');
+    await expectNoViolations(page, testInfo, 'capture-none');
+  });
+
+  test('axe finds nothing when the service cannot capture', async ({ page }, testInfo) => {
+    await stubService(page, { desktop: { desktop: 'kde' } });
+    await stubCapture(page, { unavailable: 'Capture on Linux takes its frames from the CapFrameX Vulkan layer.' });
+    await page.goto('/capture');
+    await expect(page.locator('cx-capture-processes')).toContainText('Vulkan layer');
+    await expectNoViolations(page, testInfo, 'capture-unavailable');
+  });
+
+  test('the cards are buttons in lists: one captures the process, the eye ignores it', async ({ page }) => {
+    await stubService(page, { desktop: { desktop: 'windows' } });
+    const fixture = await stubCapture(page);
+    await page.goto('/capture');
+
+    const others = page.getByRole('list', { name: 'Also presenting' });
+
+    await others.getByRole('button', { name: /^Capture steamwebhelper/ }).press('Enter');
+    await expect.poll(() => fixture.pinned).toEqual([1880]);
+
+    await expect(page.getByRole('list', { name: /Target/ }).getByRole('button', { name: /the capture target/ })).toHaveAttribute('aria-current', 'true');
+    await expect(page.getByRole('button', { name: 'Ignore steamwebhelper' })).toBeAttached();
+    await expect(page.getByRole('list', { name: 'Ignored' }).getByRole('button', { name: /^Discord/ })).toBeDisabled();
+  });
+});
+
+test.describe('capture, the rail', () => {
+  test('an available capture opens from the rail', async ({ page }) => {
+    await stubService(page, { desktop: { desktop: 'windows' } });
+    await stubCapture(page);
+    await page.goto('/analysis');
+
+    const entry = page.locator('cx-rail').getByRole('link', { name: 'Capture' });
+
+    await expect(entry).not.toHaveAttribute('aria-disabled');
+    await entry.click();
+    await expect(page).toHaveURL(/\/capture$/);
+    await expect(page.locator('cx-capture-process-card')).toHaveCount(3);
+  });
+
+  test('an unavailable capture is disabled on the rail with the reason, and the view says it too', async ({ page }) => {
+    const reason = 'Capture on Linux takes its frames from the CapFrameX Vulkan layer, and this service does not talk to it yet.';
+
+    await stubService(page, { desktop: { desktop: 'gnome' } });
+    await stubCapture(page, { unavailable: reason });
+    await page.goto('/analysis');
+
+    const entry = page.locator('cx-rail').getByRole('link', { name: 'Capture' });
+
+    await expect(entry).toHaveAttribute('aria-disabled', 'true');
+    await expect(entry).toHaveAccessibleDescription(reason);
+
+    // A deep link still opens the view, which says why itself.
+    await page.goto('/capture');
+    await expect(page.locator('cx-page-header')).toContainText(reason);
+  });
+});
+
+test.describe('capture, the compact window', () => {
+  const COMPACT = { width: 420, height: 640 };
+
+  test('is the control column: target, ring, live numbers, start and stop, three settings, the last runs', async ({ page }) => {
+    await page.setViewportSize(COMPACT);
+    await stubService(page, { desktop: { desktop: 'windows', titleBar: 'custom' } });
+    const fixture = await stubCapture(page);
+    await page.goto('/capture?cx-mode=capture');
+
+    await expect(page.locator('html')).toHaveAttribute('data-cx-layout', 'compact');
+    await expect(page.locator('cx-capture-processes')).toHaveCount(0);
+
+    const panel = page.locator('cx-capture-panel');
+
+    await expect(panel.getByRole('button', { name: /Capture target: Cyberpunk2077/ })).toBeVisible();
+    await expect(panel.locator('cx-ring')).toBeVisible();
+    await expect(panel.getByLabel('Capture time in seconds, 0 records until stopped')).toHaveValue('20');
+    await expect(panel.getByLabel('Start delay in seconds')).toHaveValue('0');
+    await expect(panel.getByLabel('Capture hotkey')).toHaveValue('F11');
+    await expect(panel.locator('cx-capture-history')).toContainText('Run 1 · 20.0 s');
+
+    // Nothing runs off the narrow window.
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(overflow).toBe(0);
+
+    // The process list is folded into the picker.
+    await panel.getByRole('button', { name: /Capture target/ }).click();
+    await page.getByRole('menuitemradio', { name: /steamwebhelper/ }).click();
+    await expect.poll(() => fixture.pinned).toEqual([1880]);
+
+    await panel.getByRole('button', { name: /Start capture/ }).click();
+    await expect(panel).toHaveAttribute('data-state', 'capturing');
+    await expect(panel.getByRole('button', { name: /Stop capture/ })).toBeVisible();
+  });
+
+  test('"Open in Analysis" switches to the full window at the analysis', async ({ page }) => {
+    await page.setViewportSize(COMPACT);
+    await stubService(page, { desktop: { desktop: 'windows', titleBar: 'custom' } });
+    await stubCapture(page);
+    await page.goto('/capture?cx-mode=capture');
+
+    await page.getByRole('link', { name: 'Open in Analysis' }).click();
+
+    await expect(page).toHaveURL(/\/analysis$/);
+    await expect(page.locator('html')).toHaveAttribute('data-cx-layout', 'full');
+  });
+
+  test('axe finds nothing in the compact window', async ({ page }, testInfo) => {
+    await page.setViewportSize(COMPACT);
+    await stubService(page, { desktop: { desktop: 'windows', titleBar: 'custom' } });
+    await stubCapture(page, { state: 'capturing' });
+    await page.goto('/capture?cx-mode=capture');
+    await expect(page.locator('cx-capture-panel cx-live-chart canvas')).toHaveCount(1);
+
+    await expectNoViolations(page, testInfo, 'capture-compact');
+  });
+
+  for (const desktop of ['windows', 'gnome', 'kde'] as const) {
+    for (const theme of ['dark', 'light'] as const) {
+      test(`compact looks: ${desktop}, ${theme}`, async ({ page }, testInfo) => {
+        await page.setViewportSize(COMPACT);
+        await stubService(page, { desktop: { desktop, titleBar: desktop === 'kde' ? undefined : 'custom' }, theme });
+        await stubCapture(page, { state: 'capturing' });
+        await page.goto('/capture?cx-mode=capture');
+
+        await expect(page.locator('cx-capture-panel cx-live-chart canvas')).toHaveCount(1);
+        await expect(page.locator('cx-capture-panel')).toContainText('143');
+
+        await picture(page, testInfo, `capture-compact-${desktop}-${theme}`);
       });
     }
   }

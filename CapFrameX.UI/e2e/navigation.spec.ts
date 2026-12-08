@@ -155,8 +155,8 @@ test.describe('the context list', () => {
 
   test('a view without a list has no edge to drag, nor has a compact window', async ({ page }) => {
     await stubService(page, { desktop: { desktop: 'windows' } });
-    await page.goto('/capture');
-    await expect(page.locator('cx-page-header')).toContainText('Capture');
+    await page.goto('/report');
+    await expect(page.locator('cx-page-header')).toContainText('Report');
     await expect(page.getByRole('separator', { name: 'Width of the list' })).toHaveCount(0);
 
     await page.goto('/settings?cx-mode=capture');

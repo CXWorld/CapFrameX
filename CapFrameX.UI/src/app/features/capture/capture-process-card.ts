@@ -8,8 +8,10 @@ import { Sparkline } from '../../ui/sparkline/sparkline';
  * One presenting process in the capture's list: its name, its frame rate, how it presents, and the
  * shape of its last frames.
  *
- * Built like the library's record card, so the two context lists read alike. The action on the
- * right - ignore, or watch again - shows on hover and on focus.
+ * Built like the library's record card, so the two context lists read alike - but as a list item
+ * holding two buttons rather than as an option: the card captures the process, the eye beside it
+ * puts the process on the ignore list or takes it off, and an option may not hold a control of its
+ * own. The eye shows on hover and on focus. An ignored process is not offered for capture.
  */
 @Component({
   selector: 'cx-capture-process-card',
@@ -17,24 +19,41 @@ import { Sparkline } from '../../ui/sparkline/sparkline';
   imports: [Icon, Sparkline],
   host: {
     class: 'cx-capture-process-card',
-    role: 'option',
+    role: 'listitem',
     '[class.target]': 'process().isTarget',
     '[class.ignored]': 'process().ignored',
-    '[attr.aria-selected]': 'process().isTarget',
-    '[attr.title]': 'tooltip()',
     '[attr.data-pid]': 'process().processId',
   },
   template: `
-    <p class="title">{{ title() }}</p>
-    <p class="value">
-      @if (!process().ignored) {
-        {{ fps() }}<span class="unit">fps</span>
+    <button
+      type="button"
+      class="pick"
+      [attr.title]="tooltip()"
+      [attr.aria-current]="process().isTarget ? 'true' : null"
+      [disabled]="process().ignored"
+      (click)="picked.emit(process())"
+    >
+      <!-- The name is the card's own text, so what is read is what is shown; the hidden words say
+           what pressing it does. -->
+      <span class="title">
+        @if (!process().isTarget && !process().ignored) {
+          <span class="cx-visually-hidden">Capture </span>
+        }
+        {{ title() }}
+        @if (process().isTarget) {
+          <span class="cx-visually-hidden">, the capture target,</span>
+        }
+      </span>
+      <span class="value">
+        @if (!process().ignored) {
+          {{ fps() }}<span class="unit">fps</span>
+        }
+      </span>
+      <span class="meta">{{ meta() }}</span>
+      @if (process().recentFrameTimes.length > 1 && !process().ignored) {
+        <cx-sparkline class="spark" [points]="process().recentFrameTimes" [width]="56" [height]="15" />
       }
-    </p>
-    <p class="meta">{{ meta() }}</p>
-    @if (process().recentFrameTimes.length > 1 && !process().ignored) {
-      <cx-sparkline class="spark" [points]="process().recentFrameTimes" [width]="56" [height]="15" />
-    }
+    </button>
     <button
       type="button"
       class="action"
@@ -48,33 +67,54 @@ import { Sparkline } from '../../ui/sparkline/sparkline';
   styles: `
     :host {
       position: relative;
-      display: grid;
+      display: block;
       flex: none;
-      grid-template-columns: minmax(0, 1fr) auto;
-      align-items: center;
-      gap: 1px var(--cx-space-4);
-      padding: 7px var(--cx-space-4);
-      border: 1px solid transparent;
-      border-radius: var(--cx-item-radius);
-      cursor: pointer;
 
       --cx-sparkline: var(--cx-text-faint);
     }
 
-    :host(:hover),
-    :host(:focus-visible) {
+    .pick {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 1px var(--cx-space-4);
+      width: 100%;
+      padding: 7px var(--cx-space-4);
+      border: 1px solid transparent;
+      border-radius: var(--cx-item-radius);
+      background: transparent;
+      color: inherit;
+      font: inherit;
+      text-align: left;
+      cursor: pointer;
+    }
+
+    .pick:disabled {
+      cursor: default;
+    }
+
+    :host(:hover) .pick,
+    .pick:focus-visible {
       background: var(--cx-hover);
     }
 
-    :host(.target) {
+    :host(.target) .pick {
       border-color: var(--cx-select-border);
       background: var(--cx-select-bg);
+    }
 
+    :host(.target) {
       --cx-sparkline: var(--cx-text-accent);
     }
 
     :host(.ignored) {
       color: var(--cx-text-faint);
+    }
+
+    .title,
+    .meta {
+      display: block;
+      min-width: 0;
     }
 
     .title {
@@ -113,6 +153,7 @@ import { Sparkline } from '../../ui/sparkline/sparkline';
     }
 
     .spark {
+      display: block;
       justify-self: end;
       width: 56px;
       height: 15px;
@@ -149,6 +190,9 @@ export class CaptureProcessCard {
 
   /** Asks to put the process on the ignore list, or to take it off. */
   readonly ignoreToggled = output<CaptureProcessDto>();
+
+  /** Asks to capture this process. */
+  readonly picked = output<CaptureProcessDto>();
 
   /** The executable, as the frame source names it; the game's name is in the tooltip. */
   protected readonly title = computed(() => this.process().name);
