@@ -43,6 +43,12 @@ export interface StubRecord {
 export interface Library {
   readonly records: StubRecord[];
   readonly listRequests: URL[];
+
+  /** The bodies of the edits the page sent, by record. */
+  readonly edits: { id: string; patch: Record<string, string> }[];
+
+  /** The records the page deleted. */
+  readonly deleted: string[];
 }
 
 /** Frame times that wander and jitter like a capture's, the same for the same index every run. */
@@ -126,6 +132,8 @@ export async function stubLibrary(page: Page, size: number): Promise<Library> {
   const library: Library = {
     records: Array.from({ length: size }, (_, index) => record(index, now)),
     listRequests: [],
+    edits: [],
+    deleted: [],
   };
 
   await page.route(
@@ -166,15 +174,51 @@ export async function stubLibrary(page: Page, size: number): Promise<Library> {
     },
   );
 
-  // One record, as the analysis view opens it. The analysis and the series are the shared stub's.
+  // One record: read as the analysis view and the editor open it, changed, deleted. The analysis
+  // and the series are the shared stub's. Changes stay, so the list reads them back.
   await page.route(
     (url) => /^\/api\/records\/record-\d+$/.test(url.pathname),
     async (route) => {
-      const id = new URL(route.request().url()).pathname.split('/').pop();
-      const found = library.records.find((candidate) => candidate.id === id);
+      const request = route.request();
+      const id = new URL(request.url()).pathname.split('/').pop()!;
+      const index = library.records.findIndex((candidate) => candidate.id === id);
+      const found = library.records[index];
 
       if (!found) {
-        return route.fulfill({ status: 404, contentType: 'application/json', body: '{"title":"Record not found."}' });
+        return route.fulfill({
+          status: 404,
+          contentType: 'application/problem+json',
+          body: JSON.stringify({ title: 'Record not found.', status: 404 }),
+        });
+      }
+
+      if (request.method() === 'DELETE') {
+        library.records.splice(index, 1);
+        library.deleted.push(id);
+
+        return route.fulfill({ status: 204 });
+      }
+
+      if (request.method() === 'PATCH') {
+        const patch = request.postDataJSON() as Record<string, string>;
+
+        library.edits.push({ id, patch });
+
+        if (patch['gameName'] !== undefined) {
+          found.gameName = patch['gameName'] || null;
+        }
+
+        if (patch['comment'] !== undefined) {
+          found.comment = patch['comment'] || null;
+        }
+
+        if (patch['processor'] !== undefined) {
+          found.processor = patch['processor'];
+        }
+
+        if (patch['gpu'] !== undefined) {
+          found.gpu = patch['gpu'];
+        }
       }
 
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(detail(found)) });

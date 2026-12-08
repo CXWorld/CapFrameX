@@ -1,4 +1,11 @@
-import { CdkMenu, CdkMenuGroup, CdkMenuItemRadio, CdkMenuTrigger } from '@angular/cdk/menu';
+import {
+  CdkContextMenuTrigger,
+  CdkMenu,
+  CdkMenuGroup,
+  CdkMenuItem,
+  CdkMenuItemRadio,
+  CdkMenuTrigger,
+} from '@angular/cdk/menu';
 import { CdkVirtualForOf, CdkVirtualScrollViewport } from '@angular/cdk/scrolling';
 import {
   ChangeDetectionStrategy,
@@ -19,6 +26,7 @@ import { Icon } from '../ui/icon/icon';
 import { RecordCard } from '../ui/record-card/record-card';
 import { SearchField } from '../ui/search-field/search-field';
 import { Segmented, SegmentedOption } from '../ui/segmented/segmented';
+import { RecordEditor } from './record-editor';
 import { LIBRARY_SORTS, RecordLibraryStore } from './record-library-store';
 import { LibraryGrouping, LibraryRow, RECORD_GAP, RECORD_ROW_HEIGHT, buildRows, rowHeight } from './record-rows';
 import { RowHeights } from './row-heights';
@@ -51,6 +59,7 @@ const GROUPINGS: readonly SegmentedOption[] = [
  * and inside it a cursor - the active card - moves with the arrow keys, Page Up and Page Down,
  * Home and End; Enter or Space opens the card under it. The arrow down key in the search field
  * moves into the list. End reads every page first, so it lands on the last record there is.
+ * F2 edits the record under the cursor and Delete deletes it, as the card's context menu does.
  *
  * ## Choosing several records
  *
@@ -74,8 +83,10 @@ const GROUPINGS: readonly SegmentedOption[] = [
   selector: 'cx-record-library',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    CdkContextMenuTrigger,
     CdkMenu,
     CdkMenuGroup,
+    CdkMenuItem,
     CdkMenuItemRadio,
     CdkMenuTrigger,
     CdkVirtualForOf,
@@ -198,6 +209,9 @@ const GROUPINGS: readonly SegmentedOption[] = [
               [color]="colorOf(row.record.id)"
               [class.active]="row.record.id === active()"
               [style.height.px]="cardHeight"
+              [cdkContextMenuTriggerFor]="cardMenu"
+              [cdkContextMenuTriggerData]="{ $implicit: row.record.id }"
+              (cdkMenuOpened)="active.set(row.record.id)"
               (click)="pick(row.record.id, $event)"
             />
           } @else if (row.kind === 'section') {
@@ -213,6 +227,21 @@ const GROUPINGS: readonly SegmentedOption[] = [
         </div>
       </cdk-virtual-scroll-viewport>
     }
+
+    <ng-template #cardMenu let-id>
+      <div class="cx-menu" cdkMenu>
+        @if (!multiple()) {
+          <button type="button" class="cx-menu-item" cdkMenuItem (cdkMenuItemTriggered)="store.select(id)">Open</button>
+        }
+        <button type="button" class="cx-menu-item" cdkMenuItem (cdkMenuItemTriggered)="edit(id)">
+          Edit info…<kbd>F2</kbd>
+        </button>
+        <hr class="cx-menu-separator" />
+        <button type="button" class="cx-menu-item" cdkMenuItem (cdkMenuItemTriggered)="remove(id)">
+          Delete…<kbd>Del</kbd>
+        </button>
+      </div>
+    </ng-template>
 
     <ng-template #sortMenu>
       <div class="cx-menu" cdkMenu>
@@ -416,6 +445,11 @@ const GROUPINGS: readonly SegmentedOption[] = [
       font-size: var(--cx-text-11);
     }
 
+    .cx-menu-item kbd {
+      margin-left: auto;
+      padding-left: var(--cx-space-4);
+    }
+
     /* Hundreds of games do not fit a menu's height. */
     .games {
       max-height: min(420px, 60vh);
@@ -425,6 +459,8 @@ const GROUPINGS: readonly SegmentedOption[] = [
 })
 export class RecordLibrary {
   protected readonly store = inject(RecordLibraryStore);
+
+  private readonly editor = inject(RecordEditor);
 
   /** One record opens, or several are chosen; see the comment above. */
   readonly selection = input<'single' | 'multiple'>('single');
@@ -582,8 +618,42 @@ export class RecordLibrary {
     }
   }
 
+  /** Opens "Edit info"; the focus comes back to the list rather than to a menu that is gone. */
+  protected edit(id: string): void {
+    void this.editor.edit(id, { returnFocusTo: this.viewport()?.elementRef.nativeElement });
+  }
+
+  /** Asks, then deletes; the cursor moves to the record that takes the deleted one's place. */
+  protected remove(id: string): void {
+    const records = this.store.records();
+    const at = records.findIndex((record) => record.id === id);
+
+    void this.editor.remove(id, { returnFocusTo: this.viewport()?.elementRef.nativeElement }).then((deleted) => {
+      if (deleted && this.active() === id) {
+        const next = records[at + 1] ?? records[at - 1];
+
+        this.active.set(next?.id ?? null);
+      }
+    });
+  }
+
   protected key(event: KeyboardEvent): void {
     if (event.altKey || event.ctrlKey || event.metaKey) {
+      return;
+    }
+
+    const id = this.active();
+
+    if ((event.key === 'F2' || event.key === 'Delete') && id !== null) {
+      event.preventDefault();
+      this.keyboard.set(true);
+
+      if (event.key === 'F2') {
+        this.edit(id);
+      } else {
+        this.remove(id);
+      }
+
       return;
     }
 

@@ -1,7 +1,9 @@
+import { Dialog } from '@angular/cdk/dialog';
 import { CdkMenu, CdkMenuGroup, CdkMenuItem, CdkMenuItemRadio, CdkMenuTrigger } from '@angular/cdk/menu';
-import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 
 import { Card } from '../ui/card/card';
+import { confirm } from '../ui/dialog/dialog';
 import { PageHeader } from '../ui/page-header/page-header';
 import { Workspace } from '../ui/workspace/workspace';
 
@@ -80,6 +82,25 @@ import { Workspace } from '../ui/workspace/workspace';
           </tbody>
         </table>
       </cx-card>
+
+      <cx-card heading="Dialog">
+        <div class="cx-dialog">
+          <header class="cx-dialog-header">
+            <h2 class="cx-dialog-title">Edit info</h2>
+            <p class="cx-dialog-subtitle">cyberpunk-ultra · 8 Dec 2026, 16:10</p>
+          </header>
+          <div class="cx-dialog-body">
+            <label class="cx-field"><span>Game</span><input value="Cyberpunk 2077" /></label>
+            <label class="cx-field"><span>Comment</span><textarea rows="2">RT Overdrive, DLSS Quality</textarea></label>
+          </div>
+          <footer class="cx-dialog-actions">
+            <button type="button" class="cx-button danger start" (click)="ask()">Delete…</button>
+            <button type="button" class="cx-button">Cancel</button>
+            <button type="button" class="cx-button primary">Save</button>
+          </footer>
+        </div>
+        <p class="answer">Delete… opens a confirmation. Answered: {{ answer() }}</p>
+      </cx-card>
     </cx-workspace>
   `,
   styles: `
@@ -93,11 +114,37 @@ import { Workspace } from '../ui/workspace/workspace';
       display: flex;
       gap: var(--cx-space-3);
     }
+
+    .cx-dialog {
+      max-width: 440px;
+    }
+
+    .answer {
+      margin-top: var(--cx-space-4);
+      color: var(--cx-text-muted);
+      font-size: var(--cx-text-11);
+    }
   `,
 })
 export class KitView {
   protected readonly sorts = ['Newest', 'Game', 'Average'] as const;
   protected readonly sort = signal<(typeof this.sorts)[number]>('Newest');
+
+  private readonly dialog = inject(Dialog);
+
+  /** What the confirmation was answered, as the dialog's caller receives it. */
+  protected readonly answer = signal('nothing yet');
+
+  protected async ask(): Promise<void> {
+    const yes = await confirm(this.dialog, {
+      title: 'Delete this capture?',
+      message: 'Cyberpunk 2077, captured 8 Dec 2026, 16:10, is moved to the trash, where it can be restored from.',
+      confirm: 'Delete',
+      danger: true,
+    });
+
+    this.answer.set(yes ? 'Delete' : 'Cancel');
+  }
 
   protected readonly runs = [
     { name: 'Run 1', average: 143.2, low: 97.4, frames: 8590 },

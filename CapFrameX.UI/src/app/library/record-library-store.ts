@@ -339,6 +339,52 @@ export class RecordLibraryStore {
     this.opened.set(this.records().find((record) => record.id === id) ?? null);
   }
 
+  /**
+   * Shows what an edit changed, wherever the record is - in the list, open, chosen - without
+   * waiting for the service's `records.changed`, which reloads the list a moment later.
+   */
+  replace(record: RecordSummaryDto): void {
+    const swap = (candidate: RecordSummaryDto) => (candidate.id === record.id ? record : candidate);
+
+    this.loaded.update((loaded) => ({ ...loaded, records: loaded.records.map(swap) }));
+    this.chosen.update((chosen) => chosen.map(swap));
+
+    if (this.opened()?.id === record.id) {
+      this.opened.set(record);
+    }
+  }
+
+  /**
+   * Takes a deleted record out of the list and the choice at once. Were it open, the record now in
+   * its place opens - the next one, or the one before at the end of the list - so the workspace
+   * does not go on showing a capture that is in the trash.
+   */
+  forget(id: string): void {
+    const records = this.records();
+    const at = records.findIndex((record) => record.id === id);
+
+    this.loaded.update((loaded) => ({
+      records: loaded.records.filter((record) => record.id !== id),
+      total: at < 0 ? loaded.total : Math.max(0, loaded.total - 1),
+    }));
+    this.chosen.update((chosen) => chosen.filter((record) => record.id !== id));
+
+    if (this.anchor === id) {
+      this.anchor = null;
+    }
+
+    if (this.selectedId() === id) {
+      const next = records[at + 1] ?? records[at - 1];
+
+      if (next && at >= 0) {
+        this.select(next.id);
+      } else {
+        this.selectedId.set(null);
+        this.opened.set(null);
+      }
+    }
+  }
+
   /** Whether a record is among the chosen ones. */
   isChosen(id: string): boolean {
     return this.chosenIds().has(id);

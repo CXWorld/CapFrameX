@@ -359,6 +359,40 @@ describe('RecordLibraryStore', () => {
     });
   });
 
+  describe('changes made in this window', () => {
+    beforeEach(async () => answer(await listRequest(), records(5), 5));
+
+    it('shows an edit wherever the record is, before the service says it changed', () => {
+      store.select('r2');
+      store.toggle('r2');
+
+      store.replace({ ...records(1, 2)[0], comment: 'DLSS Quality' });
+
+      expect(store.records()[2].comment).toBe('DLSS Quality');
+      expect(store.selected()?.comment).toBe('DLSS Quality');
+      expect(store.selectedRecords()[0].comment).toBe('DLSS Quality');
+    });
+
+    it('takes a deleted record out, and opens the one that takes its place', () => {
+      store.select('r2');
+      store.toggle('r2');
+      store.toggle('r3');
+
+      store.forget('r2');
+
+      expect(store.records().map((record) => record.id)).toEqual(['r0', 'r1', 'r3', 'r4']);
+      expect(store.total()).toBe(4);
+      expect(store.selectedIds()).toEqual(['r3']);
+      expect(store.selectedId()).toBe('r3');
+
+      // At the end of the list the one before it opens.
+      store.select('r4');
+      store.forget('r4');
+
+      expect(store.selectedId()).toBe('r3');
+    });
+  });
+
   it('keeps the open record when the list no longer holds it', async () => {
     await answer(await listRequest(), records(5), 5);
 

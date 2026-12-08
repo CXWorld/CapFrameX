@@ -212,6 +212,159 @@ test.describe('record library: the keyboard', () => {
   });
 });
 
+test.describe('record library: editing and deleting', () => {
+  test.use({ viewport: { width: 1280, height: 800 } });
+
+  test('edits a record from its context menu, and sends only what changed', async ({ page }) => {
+    await stubService(page);
+    const library = await stubLibrary(page, 40);
+    const target = library.records[2];
+
+    await page.goto('/analysis');
+
+    const card = page.locator(`cx-record-card[data-record-id="${target.id}"]`);
+
+    await card.click({ button: 'right' });
+    await page.getByRole('menuitem', { name: /Edit info/ }).click();
+
+    const dialog = page.getByRole('dialog', { name: 'Edit info' });
+
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByLabel('Game')).toHaveValue(target.gameName!);
+    await expect(dialog.getByLabel('Processor')).toHaveValue(target.processor);
+
+    // Nothing changed, nothing to save.
+    await expect(dialog.getByRole('button', { name: 'Save' })).toBeDisabled();
+
+    await dialog.getByLabel('Comment').fill('RT Overdrive, DLSS Quality');
+    await dialog.getByLabel('Graphics card').fill('RTX 5090 (undervolted)');
+    await dialog.getByRole('button', { name: 'Save' }).click();
+
+    await expect(dialog).toBeHidden();
+    expect(library.edits).toEqual([
+      { id: target.id, patch: { comment: 'RT Overdrive, DLSS Quality', gpu: 'RTX 5090 (undervolted)' } },
+    ]);
+
+    // The card says it at once.
+    await expect(card).toContainText('RT Overdrive, DLSS Quality');
+  });
+
+  test('edits the record under the cursor with F2, and Escape leaves it as it was', async ({ page }) => {
+    await stubService(page);
+    const library = await stubLibrary(page, 40);
+
+    await page.goto('/analysis');
+
+    const list = page.locator('cx-record-library [role="listbox"]');
+
+    await page.locator('cx-record-library cx-search-field input').focus();
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('F2');
+
+    const dialog = page.getByRole('dialog', { name: 'Edit info' });
+
+    await expect(dialog.getByLabel('Game')).toHaveValue(library.records[1].gameName!);
+    await expect(dialog.getByLabel('Game')).toBeFocused();
+
+    await dialog.getByLabel('Game').fill('Something else');
+    await page.keyboard.press('Escape');
+
+    await expect(dialog).toBeHidden();
+    expect(library.edits).toEqual([]);
+
+    // The focus is back in the list, on the same card.
+    await expect(list).toBeFocused();
+    await expect(list).toHaveAttribute('aria-activedescendant', `cx-record-${library.records[1].id}`);
+  });
+
+  test('deletes the record under the cursor after asking, and opens the one that takes its place', async ({ page }) => {
+    await stubService(page);
+    const library = await stubLibrary(page, 40);
+    const [first, second] = library.records;
+
+    await page.goto('/analysis');
+
+    const list = page.locator('cx-record-library [role="listbox"]');
+
+    await expect(page.locator('cx-page-header h1')).toHaveText(first.gameName!);
+    await page.locator('cx-record-library cx-search-field input').focus();
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Delete');
+
+    const question = page.getByRole('alertdialog', { name: 'Delete this capture?' });
+
+    await expect(question).toContainText('moved to the trash');
+
+    // Enter out of habit answers "Cancel", which has the focus.
+    await page.keyboard.press('Enter');
+    await expect(question).toBeHidden();
+    expect(library.deleted).toEqual([]);
+
+    await page.keyboard.press('Delete');
+    await question.getByRole('button', { name: 'Delete' }).click();
+
+    await expect(page.locator(`cx-record-card[data-record-id="${first.id}"]`)).toHaveCount(0);
+    expect(library.deleted).toEqual([first.id]);
+    await expect(page.locator('cx-record-library .count')).toHaveText('39');
+
+    // The open record was deleted: the next one opens, and the cursor is on it.
+    await expect(page.locator('cx-page-header h1')).toHaveText(second.gameName!);
+    await expect(list).toHaveAttribute('aria-activedescendant', `cx-record-${second.id}`);
+    await expect(list).toBeFocused();
+  });
+
+  test('deletes from the editor, asking over it, and says in place what the service refused', async ({ page }) => {
+    await stubService(page);
+    const library = await stubLibrary(page, 40);
+    const target = library.records[4];
+
+    await page.route(`**/api/records/${library.records[5].id}`, (route) =>
+      route.request().method() === 'PATCH'
+        ? route.fulfill({
+            status: 409,
+            contentType: 'application/problem+json',
+            body: JSON.stringify({
+              title: 'The capture behind this record could not be changed.',
+              detail: 'The file is read-only.',
+              status: 409,
+            }),
+          })
+        : route.fallback(),
+    );
+
+    await page.goto('/analysis');
+
+    // A refusal stays in the dialog, with the service's reason.
+    await page.locator(`cx-record-card[data-record-id="${library.records[5].id}"]`).click({ button: 'right' });
+    await page.getByRole('menuitem', { name: /Edit info/ }).click();
+
+    const dialog = page.getByRole('dialog', { name: 'Edit info' });
+
+    await dialog.getByLabel('Comment').fill('new');
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    await expect(dialog.getByRole('alert')).toHaveText(/could not be changed\. The file is read-only\./);
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+
+    // Delete from the editor: "No" comes back to the editor, "Delete" closes both.
+    await page.locator(`cx-record-card[data-record-id="${target.id}"]`).click({ button: 'right' });
+    await page.getByRole('menuitem', { name: /Edit info/ }).click();
+    await dialog.getByRole('button', { name: 'Delete…' }).click();
+
+    const question = page.getByRole('alertdialog', { name: 'Delete this capture?' });
+
+    await question.getByRole('button', { name: 'Cancel' }).click();
+    await expect(dialog).toBeVisible();
+
+    await dialog.getByRole('button', { name: 'Delete…' }).click();
+    await question.getByRole('button', { name: 'Delete' }).click();
+
+    await expect(dialog).toBeHidden();
+    expect(library.deleted).toEqual([target.id]);
+    await expect(page.locator(`cx-record-card[data-record-id="${target.id}"]`)).toHaveCount(0);
+  });
+});
+
 interface ScrollRun {
   readonly median: number;
   readonly worst: number;
