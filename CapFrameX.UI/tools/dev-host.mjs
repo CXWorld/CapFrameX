@@ -13,11 +13,16 @@
 import { createReadStream, existsSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { homedir } from 'node:os';
-import { dirname, extname, join, normalize } from 'node:path';
+import { dirname, extname, join, normalize, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const root = join(here, '..', 'dist', 'capframex-ui', 'browser');
+
+// The production build unless CX_DIST names another output folder (relative to CapFrameX.UI):
+// the browser tests serve a development build as well, for the kit page only it has.
+const root = process.env.CX_DIST
+  ? resolve(here, '..', process.env.CX_DIST)
+  : join(here, '..', 'dist', 'capframex-ui', 'browser');
 
 // Port 4200 because that is the origin the service's guard accepts during development.
 // CX_E2E_PORT names another one for browser tests that answer the API themselves: two checkouts

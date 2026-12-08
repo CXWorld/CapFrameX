@@ -27,7 +27,7 @@ test.describe('the rail', () => {
 
     // The overlay was never named by the service: it is not assumed.
     await expect(rail.getByRole('link', { name: 'Overlay' })).toHaveAccessibleDescription('The service does not offer this.');
-    await expect(rail.getByRole('link', { name: 'Sensor' })).not.toHaveAttribute('aria-disabled');
+    await expect(rail.getByRole('link', { name: 'Sensors' })).not.toHaveAttribute('aria-disabled');
 
     // Playwright refuses to click what says it is disabled; a user can, and nothing happens.
     await capture.click({ force: true });
@@ -65,7 +65,7 @@ test.describe('the rail', () => {
 
     await page.keyboard.press('ArrowDown');
     await page.keyboard.press('ArrowDown');
-    await expect(page.locator('cx-rail').getByRole('link', { name: 'Comparison' })).toBeFocused();
+    await expect(page.locator('cx-rail').getByRole('link', { name: 'Compare' })).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(page).toHaveURL(/\/comparison$/);
 

@@ -3,10 +3,10 @@ export interface RailItem {
   /** The route it activates. */
   readonly path: string;
 
-  /** What it is called, for the tooltip and the accessible name. */
+  /** What it is called, for the tooltip, the window title and the menus. */
   readonly label: string;
 
-  /** What the rail prints under the icon, where the name is too long for it. */
+  /** What the rail prints under the icon, and so its accessible name, where the name is too long. */
   readonly short?: string;
 
   /** The icon in the sprite. */

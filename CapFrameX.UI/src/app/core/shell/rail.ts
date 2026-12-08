@@ -17,6 +17,9 @@ import { RailEntry, RailState } from './rail-state';
  * bottom and is not a view like the others. Above it, the switch of the app mode; the mode decides
  * which entries the rail shows.
  *
+ * An entry is named by what it prints - "Compare", not "Comparison" - so speech input can say what
+ * it sees (WCAG 2.5.3); the full name is the tooltip.
+ *
  * One stop in the tab order: Tab enters at the open view and leaves for the list, the arrow keys
  * move inside (a roving tabindex, as the tabs have). An entry whose capability the service does
  * not offer can still be reached - a screen reader has to find it to hear why it cannot be opened
@@ -65,7 +68,7 @@ import { RailEntry, RailState } from './rail-state';
         [attr.role]="entry.available ? null : 'link'"
         [attr.aria-disabled]="entry.available ? null : 'true'"
         [attr.aria-current]="entry.item.path === activePath() ? 'page' : null"
-        [attr.aria-label]="entry.item.label"
+        [attr.aria-label]="entry.item.short ?? entry.item.label"
         [attr.aria-describedby]="entry.reason ? reasonId(entry) : null"
         [attr.aria-keyshortcuts]="entry.position <= 9 ? 'Control+' + entry.position : null"
         [attr.title]="tooltip(entry)"
