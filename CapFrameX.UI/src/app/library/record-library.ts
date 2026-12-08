@@ -1,6 +1,17 @@
 import { CdkMenu, CdkMenuGroup, CdkMenuItemRadio, CdkMenuTrigger } from '@angular/cdk/menu';
 import { CdkVirtualForOf, CdkVirtualScrollViewport } from '@angular/cdk/scrolling';
-import { ChangeDetectionStrategy, Component, computed, effect, inject, untracked, viewChild } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  Injector,
+  afterNextRender,
+  computed,
+  effect,
+  inject,
+  signal,
+  untracked,
+  viewChild,
+} from '@angular/core';
 
 import { SearchRequest } from '../core/shell/search-request';
 import { Icon } from '../ui/icon/icon';
@@ -34,6 +45,11 @@ const GROUPINGS: readonly SegmentedOption[] = [
  *
  * Above the list: the order and the game filter as menus in the heading, the search, and the
  * sections - recent, by game, by date - as a row of their own, as the mockup draws them.
+ *
+ * The keyboard: the list is one stop in the tab order (a `listbox` with `aria-activedescendant`),
+ * and inside it a cursor - the active card - moves with the arrow keys, Page Up and Page Down,
+ * Home and End; Enter or Space opens the card under it. The arrow down key in the search field
+ * moves into the list. End reads every page first, so it lands on the last record there is.
  */
 @Component({
   selector: 'cx-record-library',
@@ -83,7 +99,7 @@ const GROUPINGS: readonly SegmentedOption[] = [
       </button>
     </header>
 
-    <cx-search-field [(value)]="store.search" placeholder="Search captures" />
+    <cx-search-field [(value)]="store.search" placeholder="Search captures" (keydown.arrowdown)="enterList($event)" />
 
     <cx-segmented
       [stretch]="true"
@@ -119,7 +135,18 @@ const GROUPINGS: readonly SegmentedOption[] = [
         }
       </p>
     } @else {
-      <cdk-virtual-scroll-viewport class="records" role="listbox" aria-label="Captures" [cxRowHeights]="heights()">
+      <cdk-virtual-scroll-viewport
+        class="records"
+        role="listbox"
+        aria-label="Captures"
+        tabindex="0"
+        [class.keyboard]="keyboard()"
+        [attr.aria-activedescendant]="active() === null ? null : optionId(active()!)"
+        [cxRowHeights]="heights()"
+        (focus)="arrive()"
+        (keydown)="key($event)"
+        (mousedown)="keyboard.set(false)"
+      >
         <div
           *cdkVirtualFor="let row of rows(); trackBy: trackRow; templateCacheSize: 40"
           class="row"
@@ -127,15 +154,14 @@ const GROUPINGS: readonly SegmentedOption[] = [
         >
           @if (row.kind === 'record') {
             <cx-record-card
+              [id]="optionId(row.record.id)"
               [record]="row.record"
               [when]="row.when"
               [titledBy]="row.titledBy"
               [selected]="row.record.id === store.selectedId()"
+              [class.active]="row.record.id === active()"
               [style.height.px]="cardHeight"
-              tabindex="0"
-              (click)="store.select(row.record.id)"
-              (keydown.enter)="store.select(row.record.id)"
-              (keydown.space)="store.select(row.record.id)"
+              (click)="open(row.record.id)"
             />
           } @else if (row.kind === 'section') {
             <p class="section">
@@ -288,6 +314,16 @@ const GROUPINGS: readonly SegmentedOption[] = [
       scrollbar-width: thin;
     }
 
+    /* The list is one stop in the tab order; the card the keys are on carries the ring instead. */
+    .records:focus-visible {
+      outline: 0;
+    }
+
+    .records.keyboard:focus cx-record-card.active {
+      outline: 2px solid var(--cx-text-accent);
+      outline-offset: -2px;
+    }
+
     .records ::ng-deep .cdk-virtual-scroll-content-wrapper {
       right: 0;
       left: 0;
@@ -354,8 +390,10 @@ export class RecordLibrary {
   protected readonly store = inject(RecordLibraryStore);
 
   private readonly request = inject(SearchRequest);
+  private readonly injector = inject(Injector);
   private readonly field = viewChild(SearchField);
   private readonly viewport = viewChild(CdkVirtualScrollViewport);
+  private readonly rowHeights = viewChild(RowHeights);
 
   /** The requests there were when this list appeared; only a later one is meant for it. */
   private seen = this.request.count();
@@ -374,6 +412,25 @@ export class RecordLibrary {
   protected readonly rowHeight = rowHeight;
 
   protected readonly trackRow = (_: number, row: LibraryRow) => row.key;
+
+  /** The record the keys are on, by id: the cursor, not the selection. */
+  protected readonly active = signal<string | null>(null);
+
+  /** Whether the list was last used from the keyboard, which is when the cursor is drawn. */
+  protected readonly keyboard = signal(false);
+
+  /** Where each record's row is. */
+  private readonly rowOf = computed(() => {
+    const rows = new Map<string, number>();
+
+    this.rows().forEach((row, index) => {
+      if (row.kind === 'record') {
+        rows.set(row.key, index);
+      }
+    });
+
+    return rows;
+  });
 
   constructor() {
     // The header's search field and Ctrl+K ask for the keyboard from anywhere in the application.
@@ -416,6 +473,130 @@ export class RecordLibrary {
 
   protected group(grouping: string): void {
     this.store.setGrouping(grouping as LibraryGrouping);
+  }
+
+  /** The element id of a record's card, for `aria-activedescendant`. */
+  protected optionId(id: string): string {
+    return `cx-record-${id}`;
+  }
+
+  /** Opens a record from a click: the cursor goes where the pointer went. */
+  protected open(id: string): void {
+    this.active.set(id);
+    this.store.select(id);
+  }
+
+  /** The list took the keyboard: the cursor starts on the open record, or the first one. */
+  protected arrive(): void {
+    const records = this.store.records();
+
+    if (this.active() !== null && this.rowOf().has(this.active()!)) {
+      return;
+    }
+
+    const selected = this.store.selectedId();
+
+    this.active.set(selected !== null && this.rowOf().has(selected) ? selected : (records[0]?.id ?? null));
+  }
+
+  /** From the search field into the list. */
+  protected enterList(event: Event): void {
+    const list = this.viewport()?.elementRef.nativeElement;
+
+    if (list) {
+      event.preventDefault();
+      this.keyboard.set(true);
+      list.focus();
+      this.reveal(this.active());
+    }
+  }
+
+  protected key(event: KeyboardEvent): void {
+    if (event.altKey || event.ctrlKey || event.metaKey) {
+      return;
+    }
+
+    const handled = this.move(event.key);
+
+    if (handled) {
+      event.preventDefault();
+      this.keyboard.set(true);
+    }
+  }
+
+  /** What a key does in the list; whether it did anything. */
+  private move(key: string): boolean {
+    const records = this.store.records();
+    const at = records.findIndex((record) => record.id === this.active());
+    const page = Math.max(1, Math.floor((this.viewport()?.getViewportSize() ?? 0) / RECORD_ROW_HEIGHT) - 1);
+
+    switch (key) {
+      case 'ArrowDown':
+        return this.goTo(at < 0 ? 0 : at + 1);
+      case 'ArrowUp':
+        return this.goTo(at < 0 ? 0 : at - 1);
+      case 'PageDown':
+        return this.goTo(at + page);
+      case 'PageUp':
+        return this.goTo(at - page);
+      case 'Home':
+        return this.goTo(0);
+      case 'End':
+        void this.store.loadAll().then(() => this.goTo(this.store.records().length - 1));
+
+        return true;
+      case 'Enter':
+      case ' ':
+        if (this.active() !== null) {
+          this.store.select(this.active()!);
+        }
+
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  /** Puts the cursor on the record at a place in the list, within its ends, and shows it. */
+  private goTo(index: number): boolean {
+    const records = this.store.records();
+
+    if (records.length === 0) {
+      return true;
+    }
+
+    const id = records[Math.min(records.length - 1, Math.max(0, index))].id;
+
+    this.active.set(id);
+
+    // After the next render: the virtual list takes the heights of rows that just arrived - the
+    // pages End read - only then, and scrolling before it would scroll the list it had.
+    afterNextRender(() => this.reveal(id), { injector: this.injector });
+
+    return true;
+  }
+
+  /** Scrolls as little as it takes to show a record's card, or the top of the list for the first. */
+  private reveal(id: string | null): void {
+    const viewport = this.viewport();
+    const strategy = this.rowHeights()?.strategy;
+    const row = id === null ? undefined : this.rowOf().get(id);
+
+    if (!viewport || !strategy || row === undefined) {
+      return;
+    }
+
+    // The first card is shown with its section's label above it.
+    const top = row <= 1 ? 0 : strategy.offsetOf(row);
+    const bottom = strategy.offsetOf(row + 1);
+    const scrolled = viewport.measureScrollOffset();
+    const size = viewport.getViewportSize();
+
+    if (top < scrolled) {
+      viewport.scrollToOffset(top);
+    } else if (bottom > scrolled + size) {
+      viewport.scrollToOffset(bottom - size);
+    }
   }
 
   private approach(renderedEnd: number): void {

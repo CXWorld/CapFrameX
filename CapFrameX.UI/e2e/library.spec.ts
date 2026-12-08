@@ -147,6 +147,71 @@ test.describe('record library: order, sections and the game filter', () => {
   });
 });
 
+test.describe('record library: the keyboard', () => {
+  test.use({ viewport: { width: 1280, height: 800 } });
+
+  test('is one stop in the tab order, with a cursor the arrow keys, Home and End move and Enter opens', async ({ page }) => {
+    await stubService(page);
+    const library = await stubLibrary(page, 306);
+
+    await page.goto('/analysis');
+
+    const list = page.locator('cx-record-library [role="listbox"]');
+    const search = page.locator('cx-record-library cx-search-field input');
+    const newest = library.records;
+
+    await expect(list.getByRole('option').first()).toBeVisible();
+
+    // No card is a tab stop of its own: the list is one.
+    await expect(list.locator('cx-record-card[tabindex]')).toHaveCount(0);
+
+    // The arrow down key leads from the search field into the list, onto the open record.
+    await search.focus();
+    await page.keyboard.press('ArrowDown');
+
+    await expect(list).toBeFocused();
+    await expect(list).toHaveAttribute('aria-activedescendant', `cx-record-${newest[0].id}`);
+
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowDown');
+
+    await expect(list).toHaveAttribute('aria-activedescendant', `cx-record-${newest[3].id}`);
+
+    // The cursor is not the selection: only Enter opens.
+    await expect(page.locator('cx-record-card[aria-selected="true"]')).toHaveAttribute('data-record-id', newest[0].id);
+    await page.keyboard.press('Enter');
+    await expect(page.locator('cx-record-card[aria-selected="true"]')).toHaveAttribute('data-record-id', newest[3].id);
+    await expect(page.locator('cx-page-header h1')).toHaveText(newest[3].gameName!);
+
+    // End reads every page and lands on the last record there is; Home goes back.
+    await page.keyboard.press('End');
+
+    const oldest = newest.at(-1)!;
+
+    await expect(list).toHaveAttribute('aria-activedescendant', `cx-record-${oldest.id}`);
+    await expect(page.locator(`cx-record-card[data-record-id="${oldest.id}"]`)).toBeInViewport();
+
+    await page.keyboard.press('Home');
+    await expect(list).toHaveAttribute('aria-activedescendant', `cx-record-${newest[0].id}`);
+    await expect(page.locator(`cx-record-card[data-record-id="${newest[0].id}"]`)).toBeInViewport();
+
+    // Page down moves by what is in view, not by one.
+    await page.keyboard.press('PageDown');
+    const paged = await list.getAttribute('aria-activedescendant');
+
+    expect(newest.findIndex((record) => `cx-record-${record.id}` === paged)).toBeGreaterThan(5);
+
+    // Tab leaves the list rather than walking its cards; Shift+Tab comes back to it.
+    await page.keyboard.press('Tab');
+    await expect(list).not.toBeFocused();
+    expect(await page.evaluate(() => document.activeElement?.closest('[role="listbox"]') === null)).toBe(true);
+
+    await page.keyboard.press('Shift+Tab');
+    await expect(list).toBeFocused();
+  });
+});
+
 interface ScrollRun {
   readonly median: number;
   readonly worst: number;
