@@ -134,6 +134,67 @@ test.describe('analysis', () => {
   });
 });
 
+test.describe('analysis runs', () => {
+  test('a record of several runs opens on all of them, and one can be chosen', async ({ page }, testInfo) => {
+    const service = await analysisService(page, { desktop: { desktop: 'windows' } });
+
+    await open(page);
+
+    const header = page.locator('cx-page-header');
+    const chooser = page.getByRole('button', { name: 'Choose the run to analyse' });
+
+    await expect(chooser).toHaveText(/All 3 runs/);
+    expect(analysisRequests(service.requests).at(-1)!.searchParams.has('run')).toBe(false);
+
+    await chooser.click();
+    await expect(page.getByRole('menuitemradio', { name: /All 3 runs together/ })).toHaveAttribute('aria-checked', 'true');
+    await picture(page, testInfo, 'analysis-runs');
+    await page.getByRole('menuitemradio', { name: /Run 2/ }).click();
+
+    await expect(page).toHaveURL(/record=record-1/);
+    await expect(page).toHaveURL(/run=2/);
+    await expect(chooser).toHaveText(/Run 2 of 3/);
+    await expect(header).toContainText('2,300 frames');
+
+    // The service counts runs from zero; the link counts them as people do.
+    const analysis = analysisRequests(service.requests).at(-1)!;
+    const series = service.requests.filter((url) => url.pathname.endsWith('/series')).at(-1)!;
+
+    expect(analysis.searchParams.get('run')).toBe('1');
+    expect(series.searchParams.get('run')).toBe('1');
+
+    await page.reload();
+    await expect(chooser).toHaveText(/Run 2 of 3/);
+
+    await chooser.click();
+    await page.getByRole('menuitemradio', { name: /All 3 runs together/ }).click();
+    await expect(page).not.toHaveURL(/run=/);
+    await expect(header).toContainText('7,200 frames');
+  });
+
+  test('choosing a run starts it without the range of another one', async ({ page }) => {
+    await analysisService(page, { desktop: { desktop: 'windows' } });
+    await open(page, '/analysis?record=record-1&start=5&end=12');
+
+    await page.getByRole('button', { name: 'Choose the run to analyse' }).click();
+    await page.getByRole('menuitemradio', { name: /Run 3/ }).click();
+
+    await expect(page).toHaveURL(/run=3/);
+    await expect(page).not.toHaveURL(/start=/);
+  });
+
+  test('a record of one run has nothing to choose, and another record opens whole', async ({ page }) => {
+    await analysisService(page, { desktop: { desktop: 'windows' } });
+    await open(page, '/analysis?record=record-1&run=2');
+
+    await page.locator('cx-record-card[data-record-id="record-2"]').click();
+
+    await expect(page).not.toHaveURL(/run=/);
+    await expect(page.getByRole('button', { name: 'Choose the run to analyse' })).toHaveCount(0);
+    await expect(page.locator('cx-page-header')).toContainText('3,000 frames');
+  });
+});
+
 test.describe('analysis looks', () => {
   for (const desktop of ['windows', 'gnome', 'kde']) {
     for (const theme of ['dark', 'light'] as const) {
