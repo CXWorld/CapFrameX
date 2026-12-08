@@ -47,7 +47,8 @@ test.describe('the rail', () => {
 
     for (const [index, path] of expected.entries()) {
       await page.keyboard.press(`Control+${index + 1}`);
-      await expect(page).toHaveURL(new RegExp(`/${path}$`));
+      // Settings opens at its first page.
+      await expect(page).toHaveURL(new RegExp(`/${path}(/[a-z]+)?$`));
     }
   });
 
@@ -159,7 +160,7 @@ test.describe('the context list', () => {
     await expect(page.getByRole('separator', { name: 'Width of the list' })).toHaveCount(0);
 
     await page.goto('/settings?cx-mode=capture');
-    await expect(page.locator('cx-page-header')).toContainText('Settings');
+    await expect(page.locator('cx-page-header')).toContainText('Appearance');
     await expect(page.getByRole('separator', { name: 'Width of the list' })).toHaveCount(0);
   });
 });

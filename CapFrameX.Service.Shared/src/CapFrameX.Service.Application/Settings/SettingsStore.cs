@@ -81,6 +81,9 @@ public sealed class SettingsStore(
         }
     }
 
+    /// <summary>The settings a fresh installation starts with, on this platform.</summary>
+    public AppSettingsDto Defaults => Describe(new PersistedSettings());
+
     /// <summary>
     /// Reads the settings file and puts what it says into effect.
     /// </summary>

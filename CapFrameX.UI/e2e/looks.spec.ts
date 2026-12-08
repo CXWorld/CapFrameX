@@ -172,7 +172,7 @@ test.describe('looks', () => {
   test('Ctrl+K puts the cursor in the capture search from any view', async ({ page }) => {
     await stubService(page, { desktop: { desktop: 'windows' } });
     await page.goto('/settings');
-    await expect(page.locator('cx-page-header')).toContainText('Settings');
+    await expect(page.locator('cx-page-header')).toContainText('Appearance');
 
     await page.keyboard.press('Control+k');
 

@@ -87,7 +87,7 @@ export class App {
   private readonly hasContextList = toSignal(
     this.router.events.pipe(
       filter((event) => event instanceof NavigationEnd),
-      map(() => deepest(this.router.routerState.snapshot.root).data[CONTEXT_LIST] === true),
+      map(() => chain(this.router.routerState.snapshot.root).some((route) => route.data[CONTEXT_LIST] === true)),
     ),
     { initialValue: false },
   );
@@ -129,6 +129,10 @@ export class App {
   }
 }
 
-function deepest(route: ActivatedRouteSnapshot): ActivatedRouteSnapshot {
-  return route.firstChild ? deepest(route.firstChild) : route;
+/**
+ * The routes from the root to the open view. A view with pages of its own (Settings) says it has a
+ * list on its own route, which its pages' routes do not inherit.
+ */
+function chain(route: ActivatedRouteSnapshot): ActivatedRouteSnapshot[] {
+  return route.firstChild ? [route, ...chain(route.firstChild)] : [route];
 }

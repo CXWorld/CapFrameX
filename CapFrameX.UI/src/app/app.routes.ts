@@ -65,7 +65,8 @@ export const routes: Routes = [
   {
     path: 'settings',
     title: 'Settings',
-    loadComponent: () => import('./features/settings/settings-view').then((m) => m.SettingsView),
+    data: { [CONTEXT_LIST]: true },
+    loadChildren: () => import('./features/settings/settings.routes').then((m) => m.SETTINGS_ROUTES),
   },
   { path: '**', redirectTo: toModeStart },
 ];

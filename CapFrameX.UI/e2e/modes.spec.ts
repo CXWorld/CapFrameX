@@ -58,9 +58,9 @@ test.describe('app modes', () => {
 
     // The mode's entries, counted from one: Capture, Settings.
     await page.keyboard.press('Control+2');
-    await expect(page).toHaveURL(/\/settings$/);
+    await expect(page).toHaveURL(/\/settings\/appearance$/);
     await page.keyboard.press('Control+3');
-    await expect(page).toHaveURL(/\/settings$/);
+    await expect(page).toHaveURL(/\/settings\/appearance$/);
 
     await page.goto('/comparison?cx-mode=capture');
     await expect(page).toHaveURL(/\/capture$/);
