@@ -2873,6 +2873,71 @@ for 1, 2, 4 and 8 curves.
 - The frame-time curves of up to eight captures; a ninth and later capture is in the bars and the
   table only (the legend says how many).
 
+## 2026-12-08 - The second round joined, and a choice of records per view
+
+**Scope.** The three branches of the second round merged into `release/2.0.0`, one merge commit per
+track, each built and tested before it was committed, and the decision the round had left open:
+whether the views that work on several records share one choice. What each track built is in its
+own entry above.
+
+**Order, and where the branches met.**
+- **Report**: no conflict.
+- **Aggregation**: the settings types (the report section beside the aggregation section), the
+  mockup's list of views and its generated page, this log.
+- **Comparison**: both hosts' `Program.cs`, the icon sprite, this log.
+
+The mockup page is generated from its sources and was generated again rather than merged. The icon
+sprite was regenerated as in the first round; two tracks had added `alert-triangle` in different
+places of the name list, which merges without a conflict and would have put one id into the sprite
+twice. The list is sorted now and holds every name once (60 icons).
+
+**Design decision: every view has a choice of its own.** The chosen records lived in the library's
+store once, so Comparison, Aggregation and Report shared them. With all three views built the
+walk between them shows what that costs: a comparison of four captures, opened from a saved set, is
+four runs of different scenes to the aggregation, which says so and offers "Clear" - and clearing
+there emptied the comparison, and marked its set as modified. 1.x keeps a list per view. The store
+now keeps a choice per scope: `RecordLibraryStore.selection('comparison')` hands a view its own
+(`records`, `ids`, `toggle`, `clear`, `choose`), and the list is told the same name
+(`<cx-record-library selection="multiple" scope="comparison">`). A scope is named on both sides
+rather than switched in the store, so nothing depends on which view is open or on what was created
+first: a saved set that opens while the view is still being built chooses into the comparison's
+scope and no other. An edit and a delete reach a record in every choice. The scope without a name
+remains for a caller that names none.
+
+**Files.** `library/record-library-store.ts`, `record-library.ts` and the store's spec; the stores
+and views of `features/comparison`, `features/aggregation` and `features/report` (the scope, where
+they read and change the choice); `e2e/selection.spec.ts` (new); in the merges
+`tools/build-icon-sprite.mjs`, `public/icons.svg`, `dev/kit-view.ts` (its icon list),
+`dev-plans/mockups/src/mockup.js` and the generated page.
+
+**Verification on the joined state.** The service was running on the machine, so the browser tests
+ran on a port of their own (`CX_E2E_PORT=4219`).
+- `ng build` without warning, initial 361.64 kB raw and 99.48 kB transfer. `ng lint` clean.
+- `ng test`: 292 passed. Three of them are new, for the choice per scope: two scopes that do not
+  see each other, a range that starts where its own scope chose last, an edit and a delete that
+  reach every choice.
+- `npx playwright test`: 204 passed, 7 skipped (those need the service on the default port). One
+  is new: two captures chosen in Comparison are not chosen in Aggregation or in Report, and are
+  still chosen on the way back.
+- `dotnet test`: Windows solution 1113 passed and 6 skipped, Linux solution 914 passed. Run before
+  the change to the choice, which touched the frontend only.
+- Looked at, from the pictures the browser tests keep: Comparison with a saved set open (Windows
+  dark), Aggregation with an outlier and a capture of another game (GNOME light), the Report over
+  eighteen captures (KDE dark).
+
+**Known gaps.**
+- **Nothing ran against the real service.** It was running in the build of the first round, which
+  has none of the three new endpoints; the views were not opened against it. No comparison set was
+  written to the real database, no aggregate into the real capture folder, no report asked over
+  the real library.
+- **Comparison**, as its entry says: no Variances tab (it needs an endpoint), no export, no
+  "display changes" source, and the last set is not opened again after a restart.
+- **The options of the three views are in the views only**: the settings have no page for them.
+- **`ui/menu-keep-open`** came with the report's column picker and fixes two habits of the CDK menu
+  (a ticked entry closed the menu; a submenu just opened by the pointer closed again on a click).
+  The other menus with ticked entries do not use it yet.
+- Not built: Overlay and Cloud.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:
