@@ -40,6 +40,10 @@ public static class CaptureExtensions
         services.AddSingleton<ICapabilitySource, CaptureCapabilities>();
         services.AddSingleton<ILiveTopic, CaptureLiveTopic>();
 
+        // Registers the capture and reset hotkeys when the host has a backend; without one it does nothing.
+        services.TryAddSingleton<CaptureHotkeys>();
+        services.AddHostedService(provider => provider.GetRequiredService<CaptureHotkeys>());
+
         return services;
     }
 }

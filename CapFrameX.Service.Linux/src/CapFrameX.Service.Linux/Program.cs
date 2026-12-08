@@ -52,6 +52,8 @@ builder.Services.AddCapFrameXAnalysis();
 builder.Services.AddSingleton<IFileTrash>(new XdgFileTrash());
 builder.Services.AddSingleton<IFrameSource>(new UnavailableFrameSource(
     "Capture on Linux takes its frames from the CapFrameX Vulkan layer, and this service does not talk to it yet."));
+builder.Services.AddSingleton<IHotkeyBackend>(new UnavailableHotkeyBackend(
+    "Global hotkeys on Linux go through the desktop's global shortcuts portal, which this service does not use yet."));
 builder.Services.AddCapFrameXCapture();
 builder.Services.AddCapFrameXApi(new CapFrameXApiOptions { Token = token, Port = port });
 

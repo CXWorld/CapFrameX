@@ -23,6 +23,7 @@
     <ProjectReference Include="..\..\..\CapFrameX.Service.Shared\src\CapFrameX.Service.Data\CapFrameX.Service.Data.csproj" />
     <ProjectReference Include="..\CapFrameX.Service.Windows.Platform\CapFrameX.Service.Windows.Platform.csproj" />
     <ProjectReference Include="..\CapFrameX.Service.Windows.Capture\CapFrameX.Service.Windows.Capture.csproj" />
+    <ProjectReference Include="..\CapFrameX.Service.Windows.Input\CapFrameX.Service.Windows.Input.csproj" />
   </ItemGroup>
 
 </Project>

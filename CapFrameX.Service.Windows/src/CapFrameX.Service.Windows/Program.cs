@@ -1,6 +1,7 @@
 using CapFrameX.Service.Api;
 using CapFrameX.Service.Application.Capture;
 using CapFrameX.Service.Capture.FrameSource;
+using CapFrameX.Service.Input;
 using CapFrameX.Service.Application.Records;
 using CapFrameX.Service.Application.Settings;
 using Microsoft.Extensions.DependencyInjection;
@@ -66,6 +67,7 @@ builder.Services.AddSingleton<IFileTrash>(new WindowsFileTrash());
 builder.Services.AddSingleton<IPresentMonLauncher, PresentMonLauncher>();
 builder.Services.AddSingleton<IProcessInspector, Win32ProcessInspector>();
 builder.Services.AddSingleton<IFrameSource, PresentMonFrameSource>();
+builder.Services.AddSingleton<IHotkeyBackend, Win32HotkeyBackend>();
 builder.Services.AddCapFrameXCapture();
 builder.Services.AddCapFrameXApi(new CapFrameXApiOptions { Token = token, Port = port });
 
