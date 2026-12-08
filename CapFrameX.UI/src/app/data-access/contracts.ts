@@ -239,6 +239,7 @@ export interface AppSettingsDto {
   appearance: AppearanceSettingsDto;
   import: ImportSettingsDto;
   window?: import('./window-settings').WindowSettingsDto;
+  report?: import('./report-contracts').ReportSettingsDto;
 }
 
 export interface AppSettingsPatch {
@@ -247,6 +248,7 @@ export interface AppSettingsPatch {
   appearance?: { theme?: string; adaptToDesktop?: boolean };
   import?: { offered?: boolean };
   window?: import('./window-settings').WindowSettingsPatch;
+  report?: import('./report-contracts').ReportSettingsPatch;
 }
 
 export interface ImportSourceDto {

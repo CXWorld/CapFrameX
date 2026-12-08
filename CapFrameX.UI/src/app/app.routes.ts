@@ -57,6 +57,7 @@ export const routes: Routes = [
   {
     path: 'report',
     title: 'Report',
+    data: { [CONTEXT_LIST]: true },
     loadComponent: () => import('./features/report/report-view').then((m) => m.ReportView),
   },
   {
