@@ -1,6 +1,6 @@
 # CapFrameX 2.0 UI - Implementation Plan
 
-Last updated: 2026-12-07
+Last updated: 2026-12-08
 
 > **Scope:** the concrete, startable work plan for the CapFrameX 2.0 frontend and the backend slices
 > it needs. It refines `CEF_Angular_CapFrameX_Next_DevPlan.md` (architecture, still authoritative
@@ -156,10 +156,14 @@ grid-template-columns: 52px | 188px | minmax(0, 1fr)      min-height 560px, base
   they disappear).
 
 Deliberate extensions of the mockup (documented so they are not mistaken for drift):
-1. The context list is **resizable, 188-360px**, default 220px, persisted per user. 188px is the
-   mockup's minimum; real record names and the multi-select aggregation workflow need more.
-2. A **status bar** (24px) below the grid: service connection, capture state, active process,
-   elevation state, update indicator. The mockup has no place for global state.
+1. The context list is **resizable, 220-420px**, the skin's width (272px) until dragged, one width
+   for every view, kept by the page (built 2026-12-08, `core/shell/list-{width,splitter}.ts`). The
+   first mockup's 188-360px was for its narrower card; below 220 a record's name is narrower than
+   its average and sparkline, above 420 the smallest full window keeps less than 800 for the
+   workspace. A double click or Enter on the edge resets it.
+2. A **status bar** (26px) below the grid: service connection, capture state, active process,
+   elevation state, update indicator, and the app mode (4a). The mockup has no place for global
+   state.
 3. **Dark theme.** The mockup shows light; CapFrameX is used next to games. Both themes ship, the
    default follows the system.
 
@@ -200,7 +204,7 @@ them through a `ThemeService` so canvas renderers follow theme switches.
 | Component | Mockup class | Notes |
 |---|---|---|
 | `cx-shell` | `.cx-mock` | grid, rail, resizable list slot, workspace slot, status bar |
-| `cx-rail`, `cx-rail-button` | `.cx-side` | router links, tooltip + `aria-label`, keyboard `Ctrl+1..9` |
+| `cx-rail`, `cx-rail-button` | `.cx-side` | router links, tooltip + `aria-label`, keyboard `Ctrl+1..9`; one tab stop, arrow keys inside; an entry whose capability is not available stays, disabled, with the service's reason (built 2026-12-08) |
 | `cx-search-field` | `.cx-search` | debounced, `/` focuses |
 | `cx-list-section` | `.cx-lbl` | Recent / by game / by date grouping |
 | `cx-record-card` | `.cx-cap` | title, meta, optional sparkline, selected/multi-selected states |
@@ -211,6 +215,7 @@ them through a `ThemeService` so canvas renderers follow theme switches.
 | `cx-tabs` | `.cx-tabs` | underline tabs, roving tabindex |
 | `cx-stat-tile` | `.cx-stat` | label, value, unit; configurable metric |
 | `cx-card` | `.cx-bcard` | titled secondary-background card |
+| `cx-setting-row` | `.set` | a setting's name and hint beside its control (settings view, 2026-12-08) |
 | `cx-ring` | inline `<svg>` | percentage ring (frame pacing) |
 | `cx-chart` | inline `<svg>` | canvas chart host, see 2.5 |
 | `cx-chart-annotation` | spike marker | point + dashed drop line + label pill |
@@ -349,16 +354,25 @@ evaluated nor loaded.
 | Mode | Rail | Window | Purpose |
 |---|---|---|---|
 | **Full** | all items | 1280x800 default, three-column layout of the mockup | benchmarking and analysis |
-| **Capture** | Capture, Settings | compact single-column window (~420x560): target process, hotkey, duration/delay, state + countdown, live FPS/frametime sparkline, last runs with average / 1 % low, "open in Analysis" (switches to Full) | FrameView/FRAPS-style capturing |
+| **Capture** | Capture, Settings | compact single-column window (420x640, `capture-compact.html`): target process, hotkey, duration/delay, state + countdown, live FPS/frametime sparkline, last runs with average / 1 % low, "open in Analysis" (switches to Full) | FrameView/FRAPS-style capturing |
 | **Overlay** | Overlay, Sensor, Settings | compact window (~480x640): profile list, on/off, accent/scale quick controls, module toggles, preview | in-game overlay only |
 | **No UI** | - | host not running; tray icon + hotkeys of the service | the lightest state: capture and overlay keep working |
 
 Rules:
 - A mode is a **persisted UI profile**: `{ railItems, windowLayout, startRoute }`. Switching is a
   menu entry in the rail footer and takes effect immediately - routes of hidden items are simply not
-  navigable; nothing is uninstalled or disabled in the service.
-- Start parameter `--mode=full|capture|overlay` for the host (shortcuts, autostart); last used mode
-  is the default. Service autostart at logon never opens a window.
+  navigable; nothing is uninstalled or disabled in the service. Built 2026-12-08
+  (`core/shell/app-mode{,s}.ts`): the switch is also in the settings (Appearance) and in the main menu
+  of a compact window's header, which has a button back to Full. A switch is saved in the service's
+  settings (`window.mode`) and in the page for the first paint; a switch to a compact mode opens its
+  start view, a switch to Full keeps the open one.
+- Start parameter `--mode=full|capture|overlay` for the host (shortcuts, autostart), handed to the
+  page as `window.__CX__.mode` (`?cx-mode=` in a browser tab); last used mode is the default. A start
+  parameter is not saved as the last used mode, so a shortcut does not change what a plain start
+  opens. Service autostart at logon never opens a window.
+- The compact frame is the header, the view and a status bar with the service's state and the mode
+  (none on GNOME), no rail and no context list; the root element carries `data-cx-layout="compact"`.
+  The page asks the host for the window size through `cxHost.window.setLayout` (6.2).
 - The compact layouts reuse the `ui/` kit and the feature components of the full views (the Capture
   mode window is the Capture view's control column without the context list); no mode-specific
   feature code. Each compact layout gets a static mockup in `dev-plans/mockups/` first.
@@ -595,6 +609,7 @@ CefSharp, the architecture plan's first preference, is Windows-only and therefor
   | Bridge call | Windows | Linux |
   |---|---|---|
   | window minimise / maximise / close, title-bar drag region | CEF Views | CEF Views |
+  | window layout of an app mode (`cxHost.window.setLayout({ mode, layout, width, height })`, 4a): resize, or restore the size the user left that mode's window at | CEF Views | CEF Views |
   | open file / folder, save file | CEF file dialog (native) | CEF file dialog (GTK / portal) |
   | reveal record in file manager | `explorer /select,` | `org.freedesktop.FileManager1.ShowItems` over D-Bus, fallback `xdg-open` on the folder |
   | open external URL | `ShellExecute` | `xdg-open` |
@@ -639,7 +654,9 @@ CefSharp, the architecture plan's first preference, is Windows-only and therefor
   header over the workspace pane, the logo on the rail, the list's heading as its pane's header;
   KDE Plasma: a toolbar under the frame KWin draws), the place of the global state (status bar; on
   GNOME a pill in the header, failures as a toast), and the window buttons, drawn only where the
-  page draws the frame (`titleBar: 'custom'`). A view says through its route data whether it
+  page draws the frame (`titleBar: 'custom'`), in the desktop's order and on its side
+  (`windowButtonsSide`; on GNOME at the start of the workspace pane's header, since the list's
+  header is the view's). A view says through its route data whether it
   brings a context list, which is all the shell needs to place a pane's header. Without a host -
   a browser tab during development - Windows is recognised from the user agent and a Linux desktop
   is not guessed; `?cx-desktop=gnome&cx-titlebar=custom` names one, which is also how

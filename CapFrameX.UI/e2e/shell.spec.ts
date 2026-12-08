@@ -10,6 +10,7 @@ interface RecordsPage {
 interface Settings {
   analysis: { metrics: string[] };
   appearance: { theme: string; adaptToDesktop: boolean };
+  window?: { mode: string };
 }
 
 /** What the record library asks for. */
@@ -102,6 +103,33 @@ test.describe('the shell against the running service', () => {
     } finally {
       // Whatever happened above, the user's setting is what it was.
       await patch('/api/settings', { appearance: { adaptToDesktop: before.appearance.adaptToDesktop } });
+    }
+  });
+
+  test('a switch of the app mode goes through the service and opens the next start in it', async ({ page }) => {
+    const before = await api<Settings>('/api/settings');
+
+    test.skip(before.window === undefined, 'This service does not know the app modes yet.');
+    test.skip(before.window!.mode !== 'full', 'The service is not in the full mode; nothing is changed.');
+
+    try {
+      await page.goto('/analysis');
+      await page.locator('cx-rail').getByRole('button', { name: 'App mode: Full' }).click();
+      await page.getByRole('menuitemradio', { name: 'Capture' }).click();
+
+      await expect(page.locator('html')).toHaveAttribute('data-cx-layout', 'compact');
+      await expect.poll(async () => (await api<Settings>('/api/settings')).window?.mode).toBe('capture');
+
+      // A fresh page without the page's own memory: the service's word alone opens it compact.
+      await page.evaluate(() => localStorage.clear());
+      await page.goto('/');
+      await expect(page).toHaveURL(/\/capture$/);
+      await expect(page.locator('html')).toHaveAttribute('data-cx-layout', 'compact');
+
+      await page.locator('cx-shell-header').getByRole('button', { name: 'Switch to the full application' }).click();
+      await expect.poll(async () => (await api<Settings>('/api/settings')).window?.mode).toBe('full');
+    } finally {
+      await patch('/api/settings', { window: { mode: before.window!.mode } });
     }
   });
 });

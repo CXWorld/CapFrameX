@@ -6,7 +6,7 @@ import { Page, TestInfo, expect } from '@playwright/test';
  *
  * Every rule fails the test but one. Colour contrast is recorded instead - attached to the run as
  * JSON and noted on the test - because what it finds is the palette, not the markup: the third
- * text tier (`--cx-text-faint`) of every look sits between 2.7 and 4.8 to 1 on its surfaces, and
+ * text tier (`--cx-text-faint`) of every look sits between 2.5 and 4.5 to 1 on its surfaces, and
  * lifting it to 4.5 makes it the second tier on the light themes. That is a decision about the
  * looks (D11) for whoever owns them, logged on 2026-12-08 with the numbers; until it is taken, a
  * contrast finding is a known one and does not hide a broken name or role behind it.

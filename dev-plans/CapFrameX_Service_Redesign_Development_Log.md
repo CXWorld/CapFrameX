@@ -1721,6 +1721,156 @@ the import lines of the analysis and settings stores, UI plan section 3.
 the production build, which has no kit route. How the kit page gets a permanent check is the shell
 track's to decide.
 
+## 2026-12-08 - The shell track: capabilities, app modes, the list's width, settings by category, the kit
+
+**Scope.** The shell track of the five (entry above): a rail that follows what the service can do,
+the app modes of plan 4a (F9), a context list whose width can be dragged, the settings by category
+as the mockup draws them (F8), the kit's showcase with a spec per component and an axe check (F2),
+and the window buttons on the side the desktop reports. Branch `claude/cx2-shell-ca7e77`, seven
+commits on `ac8cbd6c`.
+
+**Files.**
+- Shell: `core/shell/{rail,rail-state,rail-items,app-mode,app-modes,mode-switch,list-width,
+  list-splitter,shell-header,status-bar,window-buttons,context-list,shell-testing}.ts`, `app.ts`,
+  `app.config.ts`, `app.routes.ts`; specs `rail`, `rail-state`, `app-mode`, `list-width`.
+- Host: `core/host/{start-mode,host-window}.ts` (`start-mode.spec.ts`), one line in
+  `core/config/runtime-config.ts` (`CxHostGlobals.mode`).
+- Settings: `features/settings/` - `settings.routes.ts`, `settings-view.ts` (now the frame),
+  `settings-{categories,page-header,pages,store}.ts`, `{appearance,analysis,paths,about}-page.ts`,
+  `theme-picker.ts`.
+- Kit: `ui/setting-row/` (new), a spec for each of the fifteen `ui/` components, focus fixes in
+  `ui/segmented` and `ui/tabs`, `dev/kit-view.ts`.
+- Contracts: `data-access/{window-settings,app-paths}.ts`, one line each in `contracts.ts`.
+- Tests and tools: `e2e/{navigation,modes,settings,kit,accessibility}.spec.ts`, `e2e/{axe,shell-stub}.ts`,
+  `looks.spec.ts` and `shell.spec.ts` extended; `playwright.config.ts`, `tools/dev-host.mjs`,
+  `tools/build-icon-sprite.mjs` and `public/icons.svg` (six icons), `package.json` (`@axe-core/playwright`
+  4.14.1, devDependency).
+- Service: `Contracts/Settings/WindowSettings.cs`, `Contracts/App/AppPathsDto.cs`,
+  `Application/Settings/PersistedWindowSettings.cs`; one section each in `AppSettingsDto`,
+  `AppSettingsPatch`, `PersistedSettings`, `SettingsValidation`, `SettingsStore` (and its `Defaults`);
+  `SettingsController` (`GET /api/settings/defaults`), `AppController` (`GET /api/app/paths`); tests
+  `WindowSettingsTests`, `WindowSettingsEndpointTests`, `SettingsPagesEndpointTests`.
+
+**Design decisions.**
+- **Which rail entry needs which capability.** Capture `capture`, Sensor `telemetry`, Overlay
+  `overlay` (`RailItem.capability`); the views that read records need only the service, Cloud the
+  CapFrameX server. An entry whose capability is not `available` stays in the rail, keeps its place in
+  the keyboard order and cannot be opened; its tooltip and accessible description are the service's
+  reason, else "Not available yet." for `planned`, "The service does not offer this." for an id the
+  service never named, and "Waiting for the service." before it answered. The route itself stays
+  open - the Capture mode starts there, and the view has to say the reason as well (plan 6.3).
+  **Today's service names none of the three ids**, so against it Capture, Sensor and Overlay are
+  disabled until the capture and sensor tracks report them; a note in the tracks' shared folder says so.
+- **The rail is one tab stop** (a roving tabindex, the arrow keys, Home and End, wrapping), and
+  `Ctrl+1..9` open the mode's entries by the key's place (`Digit1`, so AZERTY works). An entry is
+  named by what it prints ("Compare", tooltip "Comparison"): axe's `label-content-name-mismatch`
+  (WCAG 2.5.3) found the old names. The mode menu at the rail's foot is a stop of its own, because it
+  is a menu button and the arrow keys open it.
+- **A mode is a profile** (`core/shell/app-modes.ts`): rail entries, layout, window size, start
+  route. Full shows everything at 1280 by 800; Capture shows Capture and Settings, Overlay Overlay,
+  Sensor and Settings, both compact (420 by 640 as `capture-compact.html`, 480 by 640 as the plan
+  says; the Overlay mockup is still to be drawn). Settings is in every mode, so none is a trap.
+- **Where the mode comes from:** the host's start parameter (`window.__CX__.mode`; `?cx-mode=` in a
+  browser tab, read in `core/host/start-mode.ts` as the desktop is), else the service's setting, else
+  the page's own copy. A switch by the user is saved in a new `window` section of the service's
+  settings and in the page's storage, which exists only so the first paint is in the right layout.
+  A start parameter is not saved - a "CapFrameX Capture" shortcut must not change what a plain start
+  opens - and holds until the user switches.
+- **Hidden views do not match.** `withAppModes` (applied in `app.config.ts`) puts a `canMatch` on
+  the route of every rail entry, so the routes table stays a list of views, and the redirects go to
+  the mode's start (`toModeStart`). A switch to a compact mode opens its start view; a switch to Full
+  keeps the open one. The kit route is not the mode's to forbid.
+- **The compact frame** is the header, the view and a status bar that keeps the service's state and
+  the mode, as the mockup draws it (`capture-compact.html` has that bar on Windows and Plasma, none on
+  GNOME); no rail, no list. The header has a button back to Full and a main menu with the mode's
+  views and the modes. The shell sets `data-cx-layout="compact"` and asks the host for the size
+  through `cxHost.window.setLayout({ mode, layout, width, height })` (`core/host/host-window.ts`),
+  which a host that remembers the user's size may override and a browser tab lacks. A view with a
+  list leaves it out in a compact window (`context-list.ts` says so); Settings then picks its
+  category from a select.
+- **The mode menu is deferred** (`@defer (on immediate)`): the CDK overlay it brings would have put
+  the first bundle 57 kB over its budget of 350 kB. It arrives as a 78 kB chunk a frame later.
+- **One list width for every view**, 220 to 420 pixels, the skin's width (272) until dragged, kept
+  in the page's storage: it belongs to this window on this screen, not to the user's settings. The
+  plan's 188 to 360 was for the first mockup's card; below 220 a record's name is narrower than its
+  average and sparkline, above 420 the smallest full window keeps less than 800 for the workspace.
+  The splitter is an ARIA window splitter after the workspace in the tab order (arrows, Shift for
+  larger steps, Home, End, Enter or a double click to reset) and lies over the list's border, so no
+  view changed for it.
+- **Settings are pages under `/settings/<page>`** (`settings.routes.ts`, loaded as children of the
+  shared route, which now says it has a list). Listed are only the categories with settings:
+  Appearance (theme as the mockup's pictures, adapting, the app mode), Analysis (every option the
+  service has except the tiles, which the analysis view chooses), Paths and storage (capture folder,
+  import), About (the service's version and folders). The search finds a page by the names of the
+  settings on it. **Reset this page** puts back what the service says a fresh installation has
+  (`GET /api/settings/defaults`), instead of a copy of the defaults that drifts; the capture folder
+  is reset with the empty string, the service's word for "this platform's own". About reads the
+  folders from `GET /api/app/paths`, as text: opening one is a host call that does not exist yet.
+- **Not built: the accent picker and the interface scale.** Neither is a setting, and an accent
+  would work in two looks of four: the uniform and Windows looks have fixed tints rather than tints
+  mixed from `--cx-accent`. Doing it completely means those tints, a setting and all three skins. Nor
+  the mockup's Language, Window and System integration cards, which have nothing behind them yet.
+- **The kit page is checked in a development build.** `playwright.config.ts` has a second project,
+  `kit`, whose web server builds one into `dist/capframex-ui-kit` (`ng build --configuration
+  development --output-path ...`) and serves it on the next port (`tools/dev-host.mjs` takes
+  `CX_DIST`); `kit.spec.ts` runs there, everything else against the production build. The build costs
+  every run some seconds; `CX_E2E_KIT=0` leaves it out.
+- **axe** (`e2e/axe.ts`) runs over the kit page and six main routes in every look and theme, and a
+  compact window, against WCAG 2.1 A and AA. Every rule fails the test except colour contrast, which
+  is attached to the run and noted on the test: it found the palette, not the markup (next point).
+  `CX_E2E_CONTRAST=1` makes it fail as well.
+- **Colour contrast is the owner's decision.** axe reported 535 elements below 4.5:1 over all its
+  pages in one run; 507 are the third text tier (`--cx-text-faint`): uniform dark `#6c7583` at 3.0 to
+  4.2, uniform light `#7d8695` 3.0 to 3.7, GNOME dark `#8d8d94` 2.7 to 4.5, GNOME light `#8a8a91` 2.5
+  to 3.4, Plasma dark `#7c858e` 2.7 to 4.5, Plasma light `#7f8a93` 2.7 to 3.5 (the lowest on a
+  selected or raised surface). The values that reach 4.5 on the window, chrome, panel, card and field
+  surfaces are `#7b838f`, `#676e7a`, `#a1a1a7`, `#69696e`, `#8b939b`, `#5c646b` - on the light
+  themes that is the second tier (Plasma light's muted is `#5a646d`), so the three tiers would become
+  two. The other 28: white on the primary button (4.43; 3.76 on GNOME's own `#3584e4`) and on the
+  danger button (4.48), the accent label of the selected rail entry in the uniform light look (4.29),
+  GNOME's key caps (4.38 dark, 4.21 light). The token files are shared and the looks are D11's; left
+  as they are.
+- **Segmented and tabs move the keyboard** with the arrow keys: the selection moved and the focus
+  ring stayed on the old button. The theme picker does the same.
+- **The window buttons follow `windowButtonsSide`.** On GNOME with the buttons on the left,
+  libadwaita would put them in the sidebar's header bar; the list's header is the view's, so they
+  start the workspace pane's header, as in a window without a sidebar.
+
+**Verification.**
+- `ng build`: no warning; initial 343.78 kB raw, 94.48 kB transfer (317.26 and 87.76 at the base);
+  the mode menu a lazy 77.74 kB chunk, the settings a lazy 35 kB one.
+- `ng lint` clean; `ng test` 100 passed (43 at the base): the rail and its state, the modes and the
+  start parameter, the list width, and one spec for each `ui/` component.
+- `CX_E2E_CHANNEL=msedge CX_E2E_PORT=4215 npx playwright test`: 57 passed, 7 skipped, 1.5 minutes
+  with the development build of the kit project (11 and 6 at the base); the seven skipped are
+  `shell.spec.ts` and the chart gate, which need a running service - one of them the new case for
+  the app mode.
+- Services, .NET SDK 11.0.100: Windows solution 628 passed and 6 skipped (613 and 6 at the base), Linux
+  solution 517 passed (502): the window section (9), its endpoint (3), the defaults and paths
+  endpoints (3). `dotnet build` of both solutions: no error; the Linux one's two warnings were there
+  before (`PosixSecretFileWriter`, `ServicePortTests`).
+- Looked at: the compact frame at 420 by 640 in the three looks, dark and light, against
+  `capture-compact.html`; the settings' Appearance page at 1280 by 800 in the three looks and both
+  themes against `settings.html`; the mode menu; the kit page in every look; the window buttons on
+  the left on GNOME.
+
+**Known gaps.**
+- **Nothing ran against the real service or a host**: no elevation here. The mode's round trip
+  through the service is covered by the service's tests and a new `shell.spec.ts` case that skips
+  without a service; `cxHost.window.setLayout` has no host to answer it, and `__CX__.mode` was set
+  by the test the way the host will.
+- Colour contrast, above. The capture, telemetry and overlay capability ids, above.
+- `Ctrl+1..9` were only sent through Playwright, which hands them to the page. In a browser tab
+  that a person drives, Chrome keeps them for its own tabs; the desktop window has none, and that is
+  where the shortcuts are meant for. Not tried by hand.
+- The compact contents of Capture and Overlay are the capture and overlay tracks'; Sensor in the
+  Overlay mode has to leave its list out in a compact window, as `context-list.ts` asks.
+- No `F6` between the rail, the list and the workspace; Tab reaches all three.
+- Merge points: `ui/tabs` (the focus fix; the analysis track may add inputs), the specs of
+  `ui/record-card` and `ui/search-field` (the library track's components), `dev/kit-view.ts` (the
+  library track's dialog card), `public/icons.svg` (generated: run `tools/build-icon-sprite.mjs`
+  after merging the name lists), `contracts.ts` and the service's settings types (one line each).
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:
