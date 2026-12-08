@@ -1723,14 +1723,16 @@ track's to decide.
 
 ## 2026-12-08 - Capture: from the service to the view (track "Capture")
 
-**Scope.** Steps 1 to 6 of the capture track on `claude/cx2-capture-24b7a5`: the capture lifecycle in
-the shared core, `/api/capture`, the capture view, the live stream, PresentMon behind `IFrameSource`,
-records in the 1.x format. Step 7 (hotkeys through `IHotkeyBackend`) is not done.
+**Scope.** The seven steps of the capture track on `claude/cx2-capture-24b7a5`: the capture lifecycle
+in the shared core, `/api/capture`, the capture view, the live stream, PresentMon behind
+`IFrameSource`, records in the 1.x format, hotkeys through `IHotkeyBackend`.
 
 **Files.** Shared: `Application/Capture/*`, `Contracts/Capture/*`, `Contracts/Frames` (FrameSample fields,
-`ProcessActivity`), `Core/Frames/*`, `Core/Platform/{IFrameSource,ICapabilityReporter,HotkeyGesture}.cs`,
+`ProcessActivity`), `Core/Frames/*`, `Core/Platform/{IFrameSource,HotkeyGesture}.cs`, `Core/Capabilities/ICapabilitySource.cs` (the sensors
+track's, byte for byte),
 `Core/Bridge/ILiveTopic.cs`, `Api/Controllers/{CaptureController,StreamController,CapabilitiesController}.cs`,
-`Api/Services/LiveStreamSession.cs`. Windows: `Windows.Capture/FrameSource/*`, the column mapper. UI:
+`Api/Services/LiveStreamSession.cs`. Windows: `Windows.Capture/FrameSource/*`, the column mapper,
+`Windows.Input/Win32HotkeyBackend.cs`. UI:
 `features/capture/*`, `data-access/{capture-contracts,capture-client,live-stream}.ts`,
 `visualization/live-chart.ts`, `e2e/capture.spec.ts`. Shared lines: see "Known gaps".
 
@@ -1750,27 +1752,35 @@ records in the 1.x format. Step 7 (hotkeys through `IHotkeyBackend`) is not done
   `Processes.json` (embedded where it lies) plus the user's changes in `CaptureIgnoreList.json`;
   `RunHistory` keeps slots, `GetOutlierAnalysis`, replace/ignore and aggregation.
 - **Capture settings** are a settings section of their own (1.x defaults, run history on).
-- **Capabilities** come from `ICapabilityReporter`s, so `capture` and `frames.*` follow the registered
-  source and its reason. Linux registers an unavailable source with its reason.
+- **Capabilities** come from `ICapabilitySource`s (the sensors track's interface, adopted so both
+  branches add the same file), so `capture`, `frames.*` and `hotkeys` follow what the host registered,
+  with its reason. Linux registers an unavailable frame source and hotkey backend with their reasons.
+- **Hotkeys.** `CaptureHotkeys` registers the capture and reset gestures of the settings at start and
+  on change; a press goes through the orchestrator like the button. A registered capture hotkey holds
+  the process list lease, so PresentMon runs while the service runs, as in 1.x - the price of
+  capturing from the press on with no frontend. Windows: `RegisterHotKey` on a message thread without
+  a window, `MOD_NOREPEAT`, 250 ms debounce; it sees no other key, unlike 1.x's keyboard hook.
 - **Live stream** `/api/stream`: WebSocket, topics (`ILiveTopic`), JSON text batches at 15 Hz (not
   binary: a batch is a few kB on loopback); `capture.live` carries frames and a port of
   `OnlineMetricService`/`OnlineFpsWindow` (equal to the provider to the bit).
 - **View**: one root store held by the view; the control column (`CapturePanel`) stands alone for the
   compact mode; the live chart is a uPlot instance updated with `setData` beside `chart.ts`.
 
-**Verification.** Windows solution: 727 passed, 6 skipped (613 + 114 new); Linux solution builds,
-its shared suites pass (Shared 158, Api 129). UI: `ng build` without warnings (initial 317.6 kB),
+**Verification.** Windows solution: 750 passed, 6 skipped (613 at the base); Linux solution: 621
+passed (502). `RegisterHotKey` was exercised for real (register, refuse a taken gesture, release);
+no key was pressed. The live stream API test was flaky (the target's subscription is up a moment
+before the topic listens): fixed in the test, 25 runs without a failure. UI: `ng build` without warnings (initial 317.6 kB),
 `ng lint` clean, `ng test` 51 passed, `playwright test` (msedge, port 4213) 24 passed, 6 skipped;
 screenshots of the view in Windows, GNOME, KDE, dark and light at 1280x800, compared with
 `capture.html`; the panel at 420x640 compared with `capture-compact.html` through a temporary route.
 
 **Known gaps.**
 - Never run against the real PresentMon, a game or elevation: the adapter is tested on replayed output.
-- Step 7 (hotkeys) not built; the capture hotkey is only a setting so far.
+- No hotkey was pressed for real; no sound plays on a press (the setting is stored).
 - Records carry no CPU/GPU/RAM (no system information port) and no sensor data (`ICaptureSensorLog`
   is the sensors track's hook). Hotkey sound and overlay hiding are stored, not acted on.
 - Shared files changed: settings types (one line each), `BridgeEventTypes`, both `Program.cs`, the
-  Windows host csproj, `CapFrameXApiExtensions` (`UseWebSockets`), `CapabilitiesController`,
+  Windows host csproj (references Windows.Capture and Windows.Input), `CapFrameXApiExtensions` (`UseWebSockets`), `CapabilitiesController`,
   `app.routes.ts` (CONTEXT_LIST), `e2e/looks.spec.ts` (`/capture` -> `/report`), icon sprite,
   Application.csproj (embedded `Processes.json`), two test csproj (TimeProvider.Testing).
 
