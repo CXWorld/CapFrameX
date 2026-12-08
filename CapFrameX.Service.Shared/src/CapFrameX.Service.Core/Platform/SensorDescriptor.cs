@@ -17,4 +17,38 @@ public sealed record SensorDescriptor(
     string HardwareName,
     string Unit,
     string? MetricKey = null,
-    TimeSpan? MinInterval = null);
+    TimeSpan? MinInterval = null)
+{
+    /// <summary>
+    /// Id of the hardware the sensor belongs to. Two cards of the same model have the same name
+    /// and different ids, so this is what sensors are grouped by.
+    /// </summary>
+    public string HardwareId { get; init; } = HardwareName;
+
+    /// <summary>What kind of hardware it is, one of the <c>SensorHardwareKinds</c> of the contracts.</summary>
+    public string HardwareKind { get; init; } = "other";
+
+    /// <summary>What the sensor measures, in lower case: <c>temperature</c>, <c>power</c>, <c>load</c>, ...</summary>
+    public string Type { get; init; } = string.Empty;
+
+    /// <summary>
+    /// Whether captures log it until the user says otherwise. The source decides, because the
+    /// defaults are a platform's names: on Windows they are the sensors CapFrameX 1.x logged.
+    /// </summary>
+    public bool LoggedByDefault { get; init; }
+
+    /// <summary>
+    /// Where a per-core or per-thread CPU reading sits, so its readings can be grouped by core
+    /// type; <c>null</c> for every other sensor.
+    /// </summary>
+    public CpuTopology? Topology { get; init; }
+}
+
+/// <summary>Where a per-core or per-thread CPU reading sits.</summary>
+/// <param name="CoreType">
+/// The core type as the processor reports it: <c>P</c>, <c>E</c>, <c>LPE</c> on hybrid Intel
+/// processors, <c>P</c>, <c>D</c>, <c>LP</c> on hybrid AMD ones, empty where all cores are alike.
+/// </param>
+/// <param name="Core">The core's number, from 1.</param>
+/// <param name="Thread">The thread's number within its core, from 1, or <c>null</c> for a per-core reading.</param>
+public sealed record CpuTopology(string CoreType, int Core, int? Thread = null);

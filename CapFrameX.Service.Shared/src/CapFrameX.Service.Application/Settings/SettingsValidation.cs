@@ -72,6 +72,11 @@ public static class SettingsValidator
             result.ImportOffered = offered;
         }
 
+        if (patch.Sensors is { } sensors)
+        {
+            Telemetry.SensorSettingsRules.Apply(sensors, result, errors);
+        }
+
         return new SettingsValidation(errors, errors.Count == 0 ? result : null);
     }
 
@@ -95,6 +100,8 @@ public static class SettingsValidator
             Theme = settings.Theme,
             AdaptToDesktop = settings.AdaptToDesktop,
             ImportOffered = settings.ImportOffered,
+            SensorPollingIntervalMs = settings.SensorPollingIntervalMs,
+            SensorLogging = new(settings.SensorLogging, StringComparer.Ordinal),
         };
     }
 

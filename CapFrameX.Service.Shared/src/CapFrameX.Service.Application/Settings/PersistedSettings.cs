@@ -64,4 +64,10 @@ public sealed class PersistedSettings
     /// asked again every time they open the application.
     /// </remarks>
     public bool ImportOffered { get; set; }
+
+    /// <summary>How often sensors are read while something needs them, in milliseconds.</summary>
+    public int SensorPollingIntervalMs { get; set; } = 250;
+
+    /// <summary>The user's changes to which sensors captures log, by sensor id.</summary>
+    public Dictionary<string, bool> SensorLogging { get; set; } = new(StringComparer.Ordinal);
 }
