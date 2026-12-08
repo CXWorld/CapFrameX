@@ -9,8 +9,17 @@ import { CONTEXT_LIST } from './core/shell/context-list';
  * overlay editor a preview renderer, and neither belongs in the bundle somebody waits for before
  * the window appears.
  */
+/**
+ * The kit's showcase, for whoever builds a view. `ngDevMode` is a constant the production build
+ * sets to false, so neither the route nor its chunk is part of what ships.
+ */
+const DEV_ROUTES: Routes = ngDevMode
+  ? [{ path: 'dev/kit', title: 'Kit', loadComponent: () => import('./dev/kit-view').then((m) => m.KitView) }]
+  : [];
+
 export const routes: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'analysis' },
+  ...DEV_ROUTES,
   {
     path: 'capture',
     title: 'Capture',

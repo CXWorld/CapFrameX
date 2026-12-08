@@ -4,7 +4,7 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 
 import { AppSettings } from '../../core/settings/app-settings';
 import { AppSettingsPatch, ImportResultDto, ImportSourcesResponse } from '../../data-access/contracts';
-import { RecordLibraryStore } from '../analysis/record-library-store';
+import { RecordLibraryStore } from '../../library/record-library-store';
 
 /**
  * What the settings view works with: the user's settings, and what importing does.

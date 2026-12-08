@@ -3,7 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { provideZonelessChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
-import { RUNTIME_CONFIG } from '../../core/config/runtime-config';
+import { RUNTIME_CONFIG } from '../core/config/runtime-config';
 import { RecordLibraryStore } from './record-library-store';
 
 /** jsdom has no EventSource, and the store opens the event stream when it is created. */

@@ -2,7 +2,7 @@ import { httpResource } from '@angular/common/http';
 import { Injectable, computed, inject } from '@angular/core';
 
 import { AnalysisDto, RecordDetailDto } from '../../data-access/contracts';
-import { RecordLibraryStore } from './record-library-store';
+import { RecordLibraryStore } from '../../library/record-library-store';
 
 /**
  * The open record: what it is, and what the numbers say about it.

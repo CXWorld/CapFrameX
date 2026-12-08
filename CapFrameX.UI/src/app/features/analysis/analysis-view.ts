@@ -10,8 +10,8 @@ import { Workspace } from '../../ui/workspace/workspace';
 import { Chart } from '../../visualization/chart';
 import { AnalysisStore } from './analysis-store';
 import { ANALYSIS_TABS, AnalysisTab, SeriesStore } from './series-store';
-import { RecordLibrary } from './record-library';
-import { RecordLibraryStore } from './record-library-store';
+import { RecordLibrary } from '../../library/record-library';
+import { RecordLibraryStore } from '../../library/record-library-store';
 
 /**
  * The analysis workspace: what one capture says about itself.

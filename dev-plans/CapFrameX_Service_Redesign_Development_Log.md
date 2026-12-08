@@ -1642,6 +1642,75 @@ folder the second one (79, 78). The published one read
 neither was the Release host after this change. Whether the SDK's check is a reported fault that a
 later SDK fixes was not looked up; the comments in the project files quote the message.
 
+## 2026-12-08 - The next views in five tracks, and what they share
+
+**Scope.** The views after Analysis are built in parallel: five tracks, each in a worktree and on a
+branch of its own, cut from `release/2.0.0` and merged back one by one. This entry is the commit
+they are cut from - what two of them would otherwise each have added - and the split itself.
+
+**The tracks, and what each owns.** A track changes files outside its own only where it has to,
+and then as little as possible.
+- **Analysis workspace** - `features/analysis/`, `visualization/`: the analysis range, percentile
+  bars, tiles whose metric can be chosen, the run selector, export, the display time and input lag
+  tabs.
+- **Record library** - `library/`, `ui/record-card`, `ui/search-field`: sorting, the game filter,
+  grouping, a list that scrolls thousands of records, selecting several, editing and deleting a
+  record, the import offer.
+- **Capture** - `features/capture/` and, in the services, the capture lifecycle, its API and the
+  Windows frame source (`Application/Capture`, `Contracts/Capture`, `CaptureController`,
+  `Windows.Capture`): process list, capture settings, live graph and tiles, the compact layout.
+- **Sensors** - `features/sensor/` and the telemetry side of the services (`Application/Telemetry`,
+  `Contracts/Telemetry`, a sensors controller, `Windows.Telemetry` as `ITelemetrySource`): sensor
+  groups, live values, what is logged.
+- **Shell, modes, settings, kit** - `core/shell/`, `core/host/`, `app.ts`, `features/settings/`,
+  `ui/` apart from the library's two components, `dev/`: the app modes (plan 4a, F9), a rail that
+  follows the capabilities, settings by category, the kit's showcase with a spec per component.
+
+Not in this round: Comparison, Aggregation and Report, which need the library's selection of
+several records and, the last two, a mockup first; Overlay, whose backend is W9; Cloud.
+
+**Files.** `CapFrameX.UI/package.json` and its lock file, `angular.json`, `src/styles/controls.css`,
+`src/styles/tokens.css`, `src/app/app.routes.ts`, `src/app/library/` (moved), `src/app/dev/kit-view.ts`,
+the import lines of the analysis and settings stores, UI plan section 3.
+
+**Design decisions.**
+- **The CDK is added once, here** (`@angular/cdk` 21.2.14, the kit decision of plan 2.4), with its
+  overlay stylesheet in the build. Three tracks need it, and three branches that each change
+  `package-lock.json` do not merge.
+- **A menu is the CDK's behaviour and four global classes** (`.cx-menu`, `.cx-menu-item`,
+  `.cx-menu-label`, `.cx-menu-separator` in `controls.css`): focus, arrow keys, Escape and closing
+  on a click elsewhere come with `cdkMenu`. Global and not a component, like the buttons, because
+  the CDK renders the panel outside the component that declares it. The ticked entry is marked from
+  `aria-checked`, so a radio and a checkbox entry need no class. `--cx-popup-shadow` is the one
+  shadow of what floats over the window.
+- **A table of values is `<table class="cx-table">`**, numbers in cells of class `num`.
+- **The record library is `src/app/library/`**, no longer part of the analysis feature: it is the
+  context list of four views, and features do not import each other - which `settings-store.ts`
+  already did. Moved with its store and spec; nothing else about it changed.
+- **`/dev/kit` shows the shared controls**, so far the menu and the table. The route is declared
+  under `ngDevMode`, a constant the production build sets to false: neither the route nor its chunk
+  ships.
+- **What keeps the branches apart.** A track's contracts and client go into files of its own under
+  `data-access/`, not into `contracts.ts`; its browser test answers its endpoints with a route of
+  its own, registered after `stubService`, instead of extending the stub; a settings section is a
+  type and a file of its own, so the shared settings types gain one line per track; nobody but the
+  shell track adds a package.
+
+**Verification.**
+- `ng build`: no warning, initial 317.26 kB raw and 87.76 kB transfer (313 and 87 before), no
+  `kit-view` chunk; the development build has one.
+- `ng lint` clean, `ng test` 40 passed, `npx playwright test` 11 passed and 6 skipped (no service
+  was running).
+- The kit page in a development build, driven in Windows, GNOME and KDE Plasma, dark and light: the
+  menu opens, the chosen entry reads `aria-checked`, arrow down and Enter choose the next one and
+  close it, a disabled entry reads `aria-disabled`, Escape closes; the twelve pictures were looked
+  at. Found that way: a menu entry inside a `cdkMenuGroup` was as wide as its text, so the tick
+  stood beside the word instead of at the menu's edge - a button does not stretch as a block.
+
+**Known gaps.** The kit check ran from a temporary spec and was not kept: the browser tests serve
+the production build, which has no kit route. How the kit page gets a permanent check is the shell
+track's to decide.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:

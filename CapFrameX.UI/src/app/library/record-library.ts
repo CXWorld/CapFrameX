@@ -1,8 +1,8 @@
 import { ChangeDetectionStrategy, Component, effect, inject, viewChild } from '@angular/core';
 
-import { SearchRequest } from '../../core/shell/search-request';
-import { RecordCard } from '../../ui/record-card/record-card';
-import { SearchField } from '../../ui/search-field/search-field';
+import { SearchRequest } from '../core/shell/search-request';
+import { RecordCard } from '../ui/record-card/record-card';
+import { SearchField } from '../ui/search-field/search-field';
 import { RecordLibraryStore } from './record-library-store';
 
 /**

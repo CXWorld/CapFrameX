@@ -107,3 +107,127 @@ kbd {
   font: var(--cx-weight-medium) var(--cx-text-10) / 1 var(--cx-font);
   white-space: nowrap;
 }
+
+/*
+ * Menus.
+ *
+ * How a menu behaves is the CDK's (`@angular/cdk/menu`): `cdkMenuTriggerFor` on the button that
+ * opens it, `cdkMenu` on the panel, `cdkMenuItem`, `cdkMenuItemRadio` or `cdkMenuItemCheckbox` on
+ * its entries - which brings the focus handling, the arrow keys, Escape and closing on a click
+ * elsewhere. These classes are only how it looks, and they are global because the CDK renders the
+ * panel outside the component that declares it. `/dev/kit` shows one.
+ */
+
+.cx-menu {
+  display: flex;
+  flex-direction: column;
+  min-width: 176px;
+  max-width: 320px;
+  padding: 4px;
+  border: 1px solid var(--cx-line-strong);
+  border-radius: var(--cx-radius);
+  background: var(--cx-bg-raised);
+  box-shadow: var(--cx-popup-shadow);
+}
+
+.cx-menu-item {
+  display: flex;
+  align-items: center;
+  gap: var(--cx-space-3);
+  /* A button takes the width of its text unless told otherwise, also as a block; inside a
+     `cdkMenuGroup` nothing stretches it. */
+  width: 100%;
+  min-height: 28px;
+  padding: 0 var(--cx-space-4);
+  border: 0;
+  border-radius: var(--cx-radius-sm);
+  background: transparent;
+  color: var(--cx-text);
+  font-size: var(--cx-text-12);
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.cx-menu-item:hover,
+.cx-menu-item:focus-visible {
+  outline: 0;
+  background: var(--cx-hover);
+}
+
+.cx-menu-item[aria-disabled="true"] {
+  background: transparent;
+  color: var(--cx-text-faint);
+  cursor: default;
+}
+
+/* The chosen entry of a radio group, and a ticked checkbox entry. */
+.cx-menu-item[aria-checked="true"]::after {
+  content: "";
+  width: 9px;
+  height: 5px;
+  margin-left: auto;
+  border-bottom: 1.5px solid var(--cx-text-accent);
+  border-left: 1.5px solid var(--cx-text-accent);
+  transform: translate(2px, -1px) rotate(-45deg);
+}
+
+.cx-menu-label {
+  padding: var(--cx-space-2) var(--cx-space-4) var(--cx-space-1);
+  color: var(--cx-text-faint);
+  font-size: var(--cx-text-11);
+}
+
+.cx-menu-separator {
+  height: 1px;
+  margin: 4px 0;
+  border: 0;
+  background: var(--cx-line);
+}
+
+/*
+ * Tables of values: `<table class="cx-table">`.
+ *
+ * A number goes into a cell of class `num`, heading and value alike: right-aligned and in tabular
+ * figures, so a column of them can be read down. A row of class `selected` is the chosen one.
+ */
+
+.cx-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--cx-text-12);
+}
+
+.cx-table th {
+  height: 28px;
+  padding: 0 var(--cx-space-4);
+  border-bottom: 1px solid var(--cx-line-strong);
+  color: var(--cx-text-muted);
+  font-size: var(--cx-text-11);
+  font-weight: var(--cx-weight-medium);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.cx-table td {
+  height: 30px;
+  padding: 0 var(--cx-space-4);
+  border-bottom: 1px solid var(--cx-line);
+}
+
+.cx-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.cx-table tbody tr:hover td {
+  background: var(--cx-hover);
+}
+
+.cx-table tbody tr.selected td {
+  background: var(--cx-select-bg);
+}
+
+.cx-table .num {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}

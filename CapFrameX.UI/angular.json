@@ -25,6 +25,7 @@
             ],
             "styles": [
               "node_modules/@fontsource-variable/inter/index.css",
+              "node_modules/@angular/cdk/overlay-prebuilt.css",
               "src/styles/tokens.css",
               "src/styles/skins/windows.css",
               "src/styles/skins/gnome.css",

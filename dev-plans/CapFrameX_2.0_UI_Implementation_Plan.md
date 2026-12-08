@@ -276,11 +276,15 @@ src/app/
   data-access/     generated DTOs + API clients, SSE/WS clients, signal stores per feature
   ui/              the cx-* component kit from 2.4 (no feature knowledge)
   visualization/   cx-chart (uPlot host), adapters, annotation layer, theme bridge
+  library/         the record library: the context list of Analysis, Comparison, Aggregation and Report
   features/        capture/ analysis/ overlay/ comparison/ aggregation/ sensor/ report/ cloud/ settings/
-src/styles/        tokens.css, base.css
+  dev/             the kit's showcase (`/dev/kit`), development builds only
+src/styles/        tokens.css, skins/, base.css, controls.css (buttons, fields, menus, tables)
 ```
 - Every feature is a lazy route; rail order = route order. `features/*` may import `ui`,
-  `visualization`, `data-access`; never each other.
+  `visualization`, `data-access`, `library`; never each other. (`library/` since 2026-12-08: the
+  record list had lived in `features/analysis/`, where the settings feature already reached for
+  its store.)
 - State: signal stores per feature (`RecordLibraryStore`, `AnalysisStore`, ...). No global state
   library (architecture plan, section 6).
 - Environment: `API_BASE_URL` and the session token are injected at start-up (`window.__CX__` set

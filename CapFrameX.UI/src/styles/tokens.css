@@ -125,6 +125,10 @@
   --cx-card-border: var(--cx-line);
   --cx-card-radius: var(--cx-radius-lg);
   --cx-card-shadow: none;
+
+  /* What floats over the window: a menu, a popover. One shadow for both themes: it is black at a
+     strength that still shows on a dark surface and does not weigh on a light one. */
+  --cx-popup-shadow: 0 8px 24px rgb(0 0 0 / 0.22), 0 1px 3px rgb(0 0 0 / 0.14);
   --cx-heading-size: 10.5px;
   --cx-heading-weight: var(--cx-weight-semibold);
   --cx-heading-transform: uppercase;

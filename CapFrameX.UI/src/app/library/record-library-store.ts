@@ -3,8 +3,8 @@ import { Injectable, computed, effect, inject, signal, untracked } from '@angula
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { filter } from 'rxjs';
 
-import { BridgeEvents } from '../../core/bridge/bridge-events';
-import { RecordSummaryDto, RecordsListResponse } from '../../data-access/contracts';
+import { BridgeEvents } from '../core/bridge/bridge-events';
+import { RecordSummaryDto, RecordsListResponse } from '../data-access/contracts';
 
 /** How long the list waits after a keystroke before asking the service. */
 const SEARCH_DEBOUNCE_MS = 200;

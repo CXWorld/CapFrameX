@@ -4,7 +4,7 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 import { ChartData } from '../../visualization/chart';
 import { SeriesResponse } from '../../data-access/contracts';
 import { AnalysisStore } from './analysis-store';
-import { RecordLibraryStore } from './record-library-store';
+import { RecordLibraryStore } from '../../library/record-library-store';
 
 /** Which curve the workspace is showing. */
 export type AnalysisTab = 'frametimes' | 'fps' | 'lshape' | 'distribution';

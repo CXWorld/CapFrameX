@@ -5,7 +5,7 @@ import { TestBed } from '@angular/core/testing';
 
 import { RUNTIME_CONFIG } from '../../core/config/runtime-config';
 import { AnalysisStore } from './analysis-store';
-import { RecordLibraryStore } from './record-library-store';
+import { RecordLibraryStore } from '../../library/record-library-store';
 
 /** jsdom has no EventSource, and the library store opens the event stream when it is created. */
 class FakeEventSource {
