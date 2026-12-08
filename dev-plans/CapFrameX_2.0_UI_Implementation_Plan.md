@@ -260,7 +260,9 @@ webfont, no CDN (offline rule, CSP).
   - **The largest capture in the database (126,896 frames) is not what was measured**, because the
     record list loads one page of 200 newest-first and has no sort control, so a user cannot open
     it either. The gate measures the largest capture the UI can actually reach (107,442) and prints
-    both numbers.
+    both numbers. *Since 2026-12-08* every record is reachable and the list sorts: the gate orders
+    it by frames and opens the largest capture in the database. Not re-run yet - it needs the
+    service.
 
   Writing the gate found two genuine product bugs, neither visible from the application: a partial
   `cursor.drag` option replaced uPlot's defaults (losing `dist: 0`, which makes `rawDX >= drag.dist`

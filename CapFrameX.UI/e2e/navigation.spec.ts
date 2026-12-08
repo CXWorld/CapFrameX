@@ -75,7 +75,8 @@ test.describe('the rail', () => {
     await page.keyboard.press('Tab');
     await expect(page.locator('cx-rail').getByRole('button', { name: 'App mode: Full' })).toBeFocused();
     await page.keyboard.press('Tab');
-    await expect(page.getByRole('searchbox', { name: 'Search captures' })).toBeFocused();
+    // Which control of the record list that is belongs to the list; here it only has to be in it.
+    await expect(page.locator('cx-record-library :focus')).toHaveCount(1);
   });
 });
 

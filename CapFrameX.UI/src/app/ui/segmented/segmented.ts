@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 
 /** One choice. */
 export interface SegmentedOption {
@@ -25,7 +25,7 @@ export interface SegmentedOption {
           role="radio"
           [class.active]="option.id === selected()"
           [attr.aria-checked]="option.id === selected()"
-          [attr.tabindex]="option.id === selected() ? 0 : -1"
+          [attr.tabindex]="option.id === focusable() ? 0 : -1"
           (click)="selectedChange.emit(option.id)"
           (keydown.arrowright)="move(1, $event)"
           (keydown.arrowleft)="move(-1, $event)"
@@ -150,6 +150,16 @@ export class Segmented {
   readonly stretch = input(false);
 
   readonly selectedChange = output<string>();
+
+  /**
+   * The option the Tab key reaches: the chosen one, or the first while none is - a group without
+   * a stop in the tab order could not be reached from the keyboard at all.
+   */
+  protected readonly focusable = computed(() => {
+    const options = this.options();
+
+    return options.some((option) => option.id === this.selected()) ? this.selected() : options[0]?.id;
+  });
 
   protected move(step: number, event: Event): void {
     const options = this.options();

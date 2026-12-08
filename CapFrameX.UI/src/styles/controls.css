@@ -231,3 +231,122 @@ kbd {
   font-variant-numeric: tabular-nums;
   text-align: right;
 }
+
+/*
+ * Dialogs.
+ *
+ * How a dialog behaves is the CDK's (`@angular/cdk/dialog`): it traps the focus, closes on Escape
+ * and on a click beside it, and gives the focus back where it was. `ui/dialog/dialog.ts` holds the
+ * options every dialog opens with (`DIALOG_OPTIONS`) and a confirmation dialog for the common case.
+ * These classes are only how it looks, global for the same reason as the menu's: the CDK renders
+ * the dialog outside the component that opens it.
+ *
+ *     <form class="cx-dialog">
+ *       <header class="cx-dialog-header"><h2 class="cx-dialog-title">…</h2></header>
+ *       <div class="cx-dialog-body">… <label class="cx-field"><span>Label</span><input /></label> …</div>
+ *       <footer class="cx-dialog-actions">
+ *         <button class="cx-button danger start">Delete…</button>
+ *         <button class="cx-button">Cancel</button><button class="cx-button primary">Save</button>
+ *       </footer>
+ *     </form>
+ *
+ * `/dev/kit` shows one.
+ */
+
+.cx-dialog-backdrop {
+  background: rgb(0 0 0 / 0.42);
+}
+
+.cx-dialog {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-height: calc(100vh - 64px);
+  border: 1px solid var(--cx-line-strong);
+  border-radius: var(--cx-radius-lg);
+  background: var(--cx-bg-raised);
+  box-shadow: var(--cx-popup-shadow);
+  color: var(--cx-text);
+  overflow: hidden;
+}
+
+.cx-dialog-header {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--cx-space-7) var(--cx-space-7) var(--cx-space-4);
+}
+
+.cx-dialog-title {
+  font-size: 15px;
+  font-weight: var(--cx-title-weight);
+}
+
+.cx-dialog-subtitle {
+  overflow: hidden;
+  color: var(--cx-text-muted);
+  font-size: var(--cx-text-12);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cx-dialog-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--cx-space-5);
+  min-height: 0;
+  padding: var(--cx-space-2) var(--cx-space-7) var(--cx-space-7);
+  overflow-y: auto;
+  color: var(--cx-text-muted);
+  font-size: var(--cx-text-12);
+  line-height: 1.5;
+}
+
+/* The buttons, at the end; one marked `start` - a destructive one beside the others - at the start. */
+.cx-dialog-actions {
+  display: flex;
+  flex: none;
+  justify-content: flex-end;
+  gap: var(--cx-space-3);
+  padding: var(--cx-space-5) var(--cx-space-7);
+  border-top: 1px solid var(--cx-line);
+  background: var(--cx-bg-subtle);
+}
+
+.cx-dialog-actions .start {
+  margin-right: auto;
+}
+
+/* A field with its label above it: in a dialog, in a form. */
+.cx-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  color: var(--cx-text-muted);
+  font-size: var(--cx-text-11);
+}
+
+.cx-field input,
+.cx-field textarea {
+  width: 100%;
+}
+
+textarea {
+  min-height: 60px;
+  padding: var(--cx-space-2) var(--cx-space-4);
+  border: 1px solid var(--cx-field-border);
+  border-bottom-color: var(--cx-field-edge);
+  border-radius: var(--cx-field-radius);
+  background: var(--cx-field-bg);
+  color: var(--cx-text);
+  font-size: var(--cx-text-12);
+  line-height: 1.45;
+  resize: vertical;
+}
+
+textarea::placeholder {
+  color: var(--cx-text-faint);
+}

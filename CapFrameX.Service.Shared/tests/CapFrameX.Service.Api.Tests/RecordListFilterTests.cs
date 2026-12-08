@@ -143,6 +143,35 @@ public sealed class RecordListFilterTests(GuardedApiFactory factory)
         Assert.Equal(first, page.Records[0].GameName);
     }
 
+    [Theory]
+    [InlineData("game")]
+    [InlineData("-game")]
+    public async Task Captures_of_one_game_come_newest_first_whichever_way_the_games_run(string sort)
+    {
+        // The list groups them under the game's name, and a group reads like the list without one.
+        await SeedAsync(
+            Row("Doom", Monday, comment: "oldest"),
+            Row("Doom", Monday.AddDays(2), comment: "newest"),
+            Row("Doom", Monday.AddDays(1), comment: "between"));
+
+        var page = await ListAsync($"?sort={sort}");
+
+        Assert.Equal(["newest", "between", "oldest"], page.Records.Select(record => record.Comment));
+    }
+
+    [Fact]
+    public async Task The_search_finds_what_a_comment_says()
+    {
+        // The list shows the comment beside the time, so searching for what is on screen finds it.
+        await SeedAsync(
+            Row("Cyberpunk 2077", Monday, comment: "RT Overdrive, DLSS Quality"),
+            Row("Cyberpunk 2077", Monday.AddDays(1), comment: "native"));
+
+        var page = await ListAsync("?search=dlss");
+
+        Assert.Equal("RT Overdrive, DLSS Quality", Assert.Single(page.Records).Comment);
+    }
+
     [Fact]
     public async Task Sorting_by_a_metric_puts_the_fastest_first()
     {
@@ -229,11 +258,12 @@ public sealed class RecordListFilterTests(GuardedApiFactory factory)
     private static string Iso(DateTime moment) =>
         Uri.EscapeDataString(new DateTimeOffset(moment).ToString("O"));
 
-    private static Session Row(string game, DateTime createdAt, double? averageFps = 83.4) =>
+    private static Session Row(string game, DateTime createdAt, double? averageFps = 83.4, string? comment = null) =>
         new()
         {
             Id = Guid.NewGuid(),
             GameName = game,
+            Comment = comment,
             ProcessName = "game.exe",
             Processor = "Ryzen 9 9950X",
             Gpu = "RTX 5090",

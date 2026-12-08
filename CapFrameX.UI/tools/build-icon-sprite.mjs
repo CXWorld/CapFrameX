@@ -22,6 +22,7 @@ const icons = [
   'arrow-back-up',
   'arrow-up-right',
   'arrows-left-right',
+  'arrows-sort',
   'battery-2',
   'bolt',
   'box',
@@ -39,6 +40,8 @@ const icons = [
   'eye',
   'eye-off',
   'file-description',
+  'file-import',
+  'filter',
   'folder',
   'gauge',
   'history',
@@ -49,6 +52,7 @@ const icons = [
   'menu-2',
   'network',
   'palette',
+  'pencil',
   'player-record',
   'player-stop',
   'plug',
@@ -58,6 +62,7 @@ const icons = [
   'settings',
   'stack-2',
   'temperature',
+  'trash',
   'x',
 ];
 

@@ -11,7 +11,7 @@ import { stubService } from './stub-service';
  * that each section is drawn, in every look and theme, and that axe finds nothing there.
  */
 
-const SECTIONS = ['buttons', 'fields', 'choices', 'tabs', 'tiles', 'charts', 'records', 'settings', 'icons', 'menu', 'table'];
+const SECTIONS = ['buttons', 'fields', 'choices', 'tabs', 'tiles', 'charts', 'records', 'settings', 'icons', 'menu', 'table', 'dialog'];
 
 async function picture(page: Page, testInfo: TestInfo, name: string): Promise<void> {
   const path = testInfo.outputPath(`${name}.png`);

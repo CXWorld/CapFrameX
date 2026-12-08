@@ -6,9 +6,6 @@ import { api, serviceIsRunning } from './service';
 const FIRST_PAINT_BUDGET_MS = 150;
 const INTERACTION_BUDGET_FPS = 50;
 
-/** What the record library asks for, so the test measures what the list can open. */
-const PAGE_SIZE = 200;
-
 interface RecordSummary {
   id: string;
   name: string;
@@ -33,22 +30,17 @@ test.describe('chart gate', () => {
   test.skip(!serviceIsRunning(), 'No CapFrameX service is running.');
 
   test('the largest capture paints quickly and stays smooth under a drag', async ({ page }) => {
-    // The list loads one page, newest first, and has no sort control yet - so the biggest capture
-    // in the database is not necessarily one a user can open. The gate measures the biggest one
-    // that is reachable, and reports the other number so the gap is on the record.
-    const shown = await api<RecordsPage>(`/api/records?take=${PAGE_SIZE}`);
-    const biggestOverall = await api<RecordsPage>('/api/records?take=1&sort=-frames');
-
-    const largest = shown.records.reduce((a, b) => (b.frameCount > a.frameCount ? b : a));
+    // The largest capture in the database: the list can be ordered by frames, which puts it first.
+    const largest = (await api<RecordsPage>('/api/records?take=1&sort=-frames')).records[0];
 
     expect(largest, 'the service has no records to measure').toBeTruthy();
-    console.log(
-      `largest reachable capture: ${largest.name} - ${largest.frameCount} frames in ` +
-        `${largest.runCount} run(s); largest in the database: ` +
-        `${biggestOverall.records[0].frameCount} frames`,
-    );
+    console.log(`largest capture: ${largest.name} - ${largest.frameCount} frames in ${largest.runCount} run(s)`);
 
     await page.goto('/');
+
+    // The list is virtual and only has the cards in view in the page.
+    await page.getByRole('button', { name: 'Sort captures' }).click();
+    await page.getByRole('menuitemradio', { name: 'Most frames' }).click();
 
     // Found by its identity on the card rather than through the search box: what is measured here
     // is the chart, and a gate that depends on another feature reports that feature's bugs as its

@@ -19,6 +19,10 @@ namespace CapFrameX.Service.Contracts.Records;
 /// <param name="AverageFps">Average frame rate, once the record has been analysed.</param>
 /// <param name="P1Fps">1st percentile frame rate, once the record has been analysed.</param>
 /// <param name="P99Fps">99th percentile frame rate, once the record has been analysed.</param>
+/// <param name="Comment">
+/// What the user noted about the capture - settings, scene, driver. The list shows it beside the
+/// time, because it is what tells two captures of one game apart.
+/// </param>
 public sealed record RecordSummaryDto(
     Guid Id,
     string Name,
@@ -35,4 +39,5 @@ public sealed record RecordSummaryDto(
     bool HasDisplayChange,
     double? AverageFps,
     double? P1Fps,
-    double? P99Fps);
+    double? P99Fps,
+    string? Comment = null);
