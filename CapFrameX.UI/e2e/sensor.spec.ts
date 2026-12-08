@@ -327,6 +327,13 @@ test.describe('sensors', () => {
     await expect(pmd).toBeDisabled();
     await expect(pmd).toHaveAttribute('title', 'No device connected');
 
+    // The arrow keys reach it as they reach every tab, and it does not open.
+    await page.getByRole('tab', { name: 'Selection' }).click();
+    await expect(page.getByRole('tab', { name: 'Selection' })).toHaveAttribute('aria-selected', 'true');
+    await page.keyboard.press('ArrowRight');
+    await expect(page.getByRole('tab', { name: 'Selection' })).toHaveAttribute('aria-selected', 'true');
+    await page.getByRole('tab', { name: 'Live' }).click();
+
     // Another device opens its own table.
     await list.getByRole('option').nth(0).click();
     await expect(page.locator('cx-sensor-live .table h4')).toHaveText('Core Ultra 9 285K');

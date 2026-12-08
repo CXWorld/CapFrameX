@@ -246,8 +246,15 @@ export class SensorView {
     return `${polled} · ${logged} of ${total} logged with captures`;
   });
 
-  /** Opens a tab; only the live one keeps the sensors read. */
+  /**
+   * Opens a tab; only the live one keeps the sensors read. A tab that cannot be chosen is not
+   * opened: the arrow keys of the tab row reach it as they reach every tab.
+   */
   protected open(tab: SensorTab): void {
+    if (this.tabs().find((item) => item.id === tab)?.disabled) {
+      return;
+    }
+
     this.tab.set(tab);
     void this.store.setLive(tab === 'live');
   }

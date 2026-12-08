@@ -41,19 +41,6 @@ export interface SegmentedOption {
       flex: none;
     }
 
-    /* As wide as its container, the choices sharing the width - a filter at the top of a list. */
-    :host(.stretch) {
-      display: block;
-    }
-
-    :host(.stretch) [role='radiogroup'] {
-      display: flex;
-    }
-
-    :host(.stretch) button {
-      flex: 1;
-    }
-
     [role='radiogroup'] {
       display: inline-flex;
       gap: 2px;
@@ -78,6 +65,19 @@ export interface SegmentedOption {
 
     button:hover {
       color: var(--cx-text);
+    }
+
+    /* Across the whole width, the options sharing it: a row of its own above a list. */
+    :host(.stretch) {
+      display: block;
+    }
+
+    :host(.stretch) [role='radiogroup'] {
+      display: flex;
+    }
+
+    :host(.stretch) button {
+      flex: 1;
     }
 
     button.active {
@@ -146,7 +146,7 @@ export class Segmented {
   readonly selected = input.required<string>();
   readonly label = input('Options');
 
-  /** Whether it takes the whole width of its container. */
+  /** Whether it spans the width it is given, the options sharing it evenly. */
   readonly stretch = input(false);
 
   readonly selectedChange = output<string>();

@@ -157,15 +157,8 @@ export class Tabs {
       return;
     }
 
-    // Wraps, so the arrow keys never dead-end, and passes over a tab that cannot be chosen.
-    for (let offset = 1; offset < tabs.length; offset++) {
-      const next = tabs[(current + step * offset + tabs.length * offset) % tabs.length];
-
-      if (!next.disabled) {
-        this.selectedChange.emit(next.id);
-
-        return;
-      }
-    }
+    // Wraps, so the arrow keys never dead-end.
+    const next = (current + step + tabs.length) % tabs.length;
+    this.selectedChange.emit(tabs[next].id);
   }
 }
