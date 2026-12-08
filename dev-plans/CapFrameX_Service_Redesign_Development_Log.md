@@ -1721,16 +1721,16 @@ the import lines of the analysis and settings stores, UI plan section 3.
 the production build, which has no kit route. How the kit page gets a permanent check is the shell
 track's to decide.
 
-## 2026-12-08 - The analysis workspace: range, runs, tiles, bars, options, synchronization tabs, chips
+## 2026-12-08 - The analysis workspace: range, runs, tiles, bars, options, synchronization tabs, chips, export
 
-**Scope.** The Analysis track of the five (branch `claude/cx2-analysis-8e22c1`). Steps 1 to 7 of its
-brief are done and committed one by one; step 8, the export menu, is not started.
+**Scope.** The Analysis track of the five (branch `claude/cx2-analysis-8e22c1`). All eight steps of its
+brief are done, each committed on its own, followed by a commit that fits the workspace into 1280x800.
 
 **Files.** Frontend: `features/analysis/` (`analysis-{view,store,chart,header,cards,chips,location,
-requests,navigator,format}.ts`, `series-store.ts`, `metric-{store,tiles}.ts`, `chart-toolbar.ts`),
-`visualization/` (`chart.ts`, `chart-colors.ts`, `chart-window.ts`, `brush.ts`, `brush-geometry.ts`,
-`bar-list.ts`), `data-access/analysis-contracts.ts`, `e2e/analysis{.spec,-fixture}.ts`, specs beside
-each. Service: `Service.Analysis` (`AnalysisService`, `AnalysisRequest`, `MetricCatalog`),
+requests,navigator,format,export}.ts`, `series-store.ts`, `metric-{store,tiles}.ts`, `chart-toolbar.ts`,
+`export-menu.ts`), `visualization/` (`chart.ts`, `chart-colors.ts`, `chart-window.ts`, `brush.ts`,
+`brush-geometry.ts`, `bar-list.ts`), `data-access/analysis-contracts.ts`, `e2e/analysis{.spec,-fixture}.ts`,
+specs beside each. Service: `Service.Analysis` (`AnalysisService`, `AnalysisRequest`, `MetricCatalog`),
 `Contracts/Analysis` (`AnalysisDto`, `SeriesResponse`), `Api/Controllers/AnalysisController.cs` (new),
 the analysis action of `RecordsController`; tests in `Analysis.Tests` (new `InputLagTests`) and
 `Api.Tests`. Outside the track: `ui/page-header/page-header.ts` (an optional `[cxSubheading]` content
@@ -1750,8 +1750,8 @@ slot) and `Api.Tests/SettingsEndpointTests.cs` (the default tile list has five e
   abbreviation. `GET /api/analysis/metrics` lists what a tile may show; a choice patches
   `analysis.metrics`, which the analysis request now names.
 - **What only the view draws is opt-in** (`AnalysisRequest.IncludeDetails`): percentile bars (P99 to
-  the 0.1% low, nine rows - the median was dropped to fit 1280x800), GPU-busy and animation error
-  averages, the input lag averages. The record index, which analyses every capture, does not pay.
+  the 0.1% low, nine rows; the median stays a tile), GPU-busy and animation error averages, the input
+  lag averages. The record index, which analyses every capture, does not pay.
 - **Pacing seconds** are the provider's sums recovered from its percentages; a parity test recomputes
   them the way the provider adds them.
 - **Moving average** is a series kind (`movingaverage`, the provider's `GetMovingAverage` over the
@@ -1759,23 +1759,34 @@ slot) and `Api.Tests/SettingsEndpointTests.cs` (the default tile list has five e
   the start of a narrower range the line can differ from the analysis's for one filter width.
 - **Input lag** is 1.x's `CalculateInputLagTimes`, put back on its frames (`inputlag` kind) and averaged
   over the window, **without 1.x's typed-in device offset** (default 10 ms): it is not measured.
+- **The workspace fits 1280x800 without scrolling** in Windows, GNOME and KDE Plasma, light and dark.
+  Nine percentile rows where the mockup draws seven ran 33 to 35 px past the window under a status bar;
+  the bar rows are denser (14 px lines, 2 px apart) and the plot 14 px shorter (200 px) instead of
+  dropping rows. The looks tests now fail when the workspace scrolls.
+- **Export** writes what the view shows (`analysis-export.ts`, plain functions): the chart as a PNG of
+  uPlot's canvas laid on the card's surface (the spike marker and the line labels are DOM and are not
+  in it), the analysed run as CSV under 1.x's and PresentMon's column names (`TimeInSeconds`,
+  `MsBetweenPresents`, `MsBetweenDisplayChange`, `MsPCLatency`), the record as JSON with its analysis
+  and frames, the statistics to the clipboard tab-separated as 1.x copies them. The frames for the files
+  are asked for when one is chosen. A file is a browser download; the desktop host has to turn that
+  into a save dialog.
 
-**Verification.** `ng build` without warnings; `ng lint` clean; `ng test` 96 passed (43 at the base);
-`npx playwright test` with `CX_E2E_CHANNEL=msedge CX_E2E_PORT=4211`: 34 passed, 6 skipped (the
-real-service specs), of them 24 in `analysis.spec.ts` (range, reload, reset, chart zoom, runs, metric
-picker, cards, options, readout, both new tabs, chips, six looks). Per project: Analysis.Tests 168
-(114 at the base), Api.Tests 114 (111), Application.Tests 75. Pictures at 1280x800 in the three skins
-and both themes were looked at for steps 1 to 6.
+**Verification.** `ng build` without warnings, initial 323.8 kB raw / 88.9 kB transfer (317.3 / 87.8
+at the base; under the 350 kB budget), the analysis chunk 205 kB raw / 57 kB transfer (80.6 / 28.2:
+the CDK menu and the new parts). `ng lint` clean; `ng test` 100 passed (43 at the base);
+`npx playwright test` with `CX_E2E_CHANNEL=msedge CX_E2E_PORT=4211`: 39 passed, 6 skipped (the
+real-service specs), of them 28 in `analysis.spec.ts` (range, reload, reset, chart zoom, runs, metric
+picker, cards, options, readout, both new tabs, chips, export of each kind, six looks without
+scrolling). `dotnet test` on the final service code: `CapFrameX.Service.Windows.sln` 670 passed, 6
+skipped (613 / 6 at the base); `CapFrameX.Service.Linux.sln` 559 passed (502). The pictures at 1280x800
+were looked at in all six looks after the fit.
 
 **Not verified / known gaps.**
-- **Step 8, the export menu (PNG, CSV, JSON, statistics to the clipboard), is not built.**
-- The full Windows and Linux solutions were not re-run after the last service change; only the
-  projects above.
-- The looks after step 7 (chips on one row) were not looked at; before it the bottom cards ran below
-  800 px and the workspace scrolled. Whether everything now fits at 1280x800 in GNOME and KDE is open.
-- Nothing ran against the real service or real captures (`chart-gate.spec.ts` skipped); the brush is
-  a separate canvas so the gate's draw marks stay the main chart's.
-- No setting for 1.x's input lag offset; no run separators on the aggregated chart.
+- Nothing ran against the real service or real captures (`chart-gate.spec.ts` skipped); the brush is a
+  separate canvas so the gate's draw marks stay the main chart's.
+- Downloads were checked in Edge; the CEF host's handling of a download is not built yet.
+- No setting for 1.x's input lag offset; no run separators on the aggregated chart; the chart PNG
+  leaves out the DOM labels.
 
 ## Documentation Rules For Future Steps
 
