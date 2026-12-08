@@ -77,6 +77,11 @@ public static class SettingsValidator
             PersistedWindowSettings.Apply(window, result.Window, errors);
         }
 
+        if (patch.Sensors is { } sensors)
+        {
+            Telemetry.SensorSettingsRules.Apply(sensors, result, errors);
+        }
+
         return new SettingsValidation(errors, errors.Count == 0 ? result : null);
     }
 
@@ -101,6 +106,8 @@ public static class SettingsValidator
             AdaptToDesktop = settings.AdaptToDesktop,
             ImportOffered = settings.ImportOffered,
             Window = settings.Window?.Copy() ?? new(),
+            SensorPollingIntervalMs = settings.SensorPollingIntervalMs,
+            SensorLogging = new(settings.SensorLogging, StringComparer.Ordinal),
         };
     }
 

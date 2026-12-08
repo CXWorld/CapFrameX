@@ -308,7 +308,7 @@ view; the workspace always starts with `cx-page-header` + chips + tabs.
 |---|---|---|---|---|
 | **Analysis** | record library: search, Recent / Game / Date grouping, virtual scroll | **exactly the mockup**: Frame times, FPS, L-shape, Distribution; 4 stat tiles; Frame pacing + PC latency cards; Export | `DataView`, `DataViewModel` | **M1** |
 | **Capture** | running processes (filtered, ignore list), selected target on top | capture settings (duration, delay, hotkey, run history/aggregation), live frametime graph, live stat tiles, logger | `CaptureView` | M2 |
-| **Sensor** | sensor groups (CPU, GPU, RAM, ...) with enable toggles | live values table, per-record sensor charts and statistics | `SensorView` | M2 |
+| **Sensor** | hardware with sensor and logged counts and a log switch, All / Logged filter, external sources (PMD, HWiNFO) with the service's reason; the record library while Capture statistics is open | Live (tiles, temperature and power charts over 30 s / 2 min / 10 min, thread loads by core type, table per device with now, min, avg, max and the log switch), Capture statistics of a record, Selection, Power (PMD) - built 2026-12-08 | `SensorView` | M2 |
 | **Overlay** | preset / profile list | editor + live preview - see overlay plan | `OverlayView` | M3 |
 | **Comparison** | record library with multi-select + "Saved sets" section | bar chart / frame times / L-shape / table; Save / Save As (persistent comparison sets, architecture plan section 6) | `ComparisonView` | M4 |
 | **Aggregation** | record library, multi-select | run table with outlier flags, aggregate result, save as new record | `AggregationView` | M4 |
@@ -319,7 +319,8 @@ view; the workspace always starts with `cx-page-header` + chips + tabs.
 Legacy views **not** on the mockup rail:
 - **Synchronization** (`SynchronizationView`: display times, input lag approximation) -> tabs inside
   Analysis ("Display times", "Input lag"), not a rail item.
-- **PMD** (`PmdView`) -> tab group inside Sensor, shown only when the `pmd` capability is available.
+- **PMD** (`PmdView`) -> the Power (PMD) tab inside Sensor, disabled with the service's reason while
+  the `pmd` capability is not available (since 2026-12-08, as the sensor mockup shows it).
 - **StateView** -> the status bar. **ControlView** (record tree, record info editing) -> the context
   list + a record detail drawer (comment, custom CPU/GPU/RAM strings, game name).
 
@@ -625,8 +626,9 @@ CefSharp, the architecture plan's first preference, is Windows-only and therefor
 ### 6.3 Frontend rules that keep one code base
 - **Capability-driven UI.** `GET /api/capabilities` decides what is shown. A rail item or tab whose
   capability is `unavailable` stays visible but disabled with the reason from the service (no
-  silent gaps between platforms); purely platform-bound surfaces - RTSS, PMD hardware, the in-game
-  hook settings - are hidden where the capability can never exist. The frontend contains **no**
+  silent gaps between platforms); purely platform-bound surfaces - RTSS, the in-game hook settings -
+  are hidden where the capability can never exist. The sensor sources PMD and HWiNFO are not: the
+  sensor view lists them with the reason on every platform, as its mockup does (2026-12-08). The frontend contains **no**
   platform checks outside `core/host/`.
 - Bundled font (2.3), bundled icons, no system-font or system-colour dependence; theme detection
   through `prefers-color-scheme`, which CEF maps from both platforms.

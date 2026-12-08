@@ -256,7 +256,8 @@ public sealed class SettingsStore(
             Paths: new PathSettingsDto(settings.CaptureDirectory ?? paths.CaptureDirectory),
             Appearance: new AppearanceSettingsDto(settings.Theme, settings.AdaptToDesktop),
             Import: new ImportSettingsDto(settings.ImportOffered),
-            Window: (settings.Window ?? new()).Describe());
+            Window: (settings.Window ?? new()).Describe(),
+            Sensors: Telemetry.SensorSettingsRules.Describe(settings));
 
     /// <summary>
     /// Records that the user has been offered the first import, so they are not asked again.

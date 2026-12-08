@@ -1,12 +1,16 @@
 using CapFrameX.Service.Api;
 using CapFrameX.Service.Application.Records;
 using CapFrameX.Service.Application.Settings;
+using CapFrameX.Service.Application.Telemetry;
+using CapFrameX.Service.Core.Capabilities;
 using Microsoft.Extensions.DependencyInjection;
 using CapFrameX.Service.Core.Platform;
 using CapFrameX.Service.Data;
 using CapFrameX.Service.Core.Security;
 using CapFrameX.Service.Windows.Host;
 using CapFrameX.Service.Windows.Platform;
+using CapFrameX.Service.Monitoring.Telemetry;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Hosting;
 using System.Net;
 using System.Net.Sockets;
@@ -60,6 +64,13 @@ builder.Services.AddCapFrameXRecordIndex(paths);
 builder.Services.AddCapFrameXRecordWatcher();
 builder.Services.AddCapFrameXAnalysis();
 builder.Services.AddSingleton<IFileTrash>(new WindowsFileTrash());
+// A factory, so the telemetry assembly is loaded - and the hardware detected - with the first
+// question about sensors rather than with the service (architecture plan 8.2).
+builder.Services.AddSingleton<ITelemetrySource>(provider => new LhmTelemetrySource(
+    isElevated: () => privileges.IsElevated,
+    logger: provider.GetRequiredService<ILogger<LhmTelemetrySource>>()));
+builder.Services.AddCapFrameXTelemetry();
+builder.Services.AddSingleton<ICapabilitySource, WindowsSensorSourceCapabilities>();
 builder.Services.AddCapFrameXApi(new CapFrameXApiOptions { Token = token, Port = port });
 
 var app = builder.Build();

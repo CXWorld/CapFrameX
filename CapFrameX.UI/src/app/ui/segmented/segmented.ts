@@ -16,6 +16,7 @@ export interface SegmentedOption {
 @Component({
   selector: 'cx-segmented',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { '[class.stretch]': 'stretch()' },
   template: `
     <div role="radiogroup" [attr.aria-label]="label()">
       @for (option of options(); track option.id) {
@@ -64,6 +65,19 @@ export interface SegmentedOption {
 
     button:hover {
       color: var(--cx-text);
+    }
+
+    /* Across the whole width, the options sharing it: a row of its own above a list. */
+    :host(.stretch) {
+      display: block;
+    }
+
+    :host(.stretch) [role='radiogroup'] {
+      display: flex;
+    }
+
+    :host(.stretch) button {
+      flex: 1;
     }
 
     button.active {
@@ -131,6 +145,9 @@ export class Segmented {
   readonly options = input.required<readonly SegmentedOption[]>();
   readonly selected = input.required<string>();
   readonly label = input('Options');
+
+  /** Whether it spans the width it is given, the options sharing it evenly. */
+  readonly stretch = input(false);
 
   readonly selectedChange = output<string>();
 

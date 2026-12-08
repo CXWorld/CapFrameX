@@ -102,6 +102,25 @@ For the full service redesign, monitoring should be exposed through a provider b
 - Linux providers can later register Linux-native sensor sources.
 - Unsupported providers report unavailable capabilities instead of preventing service startup.
 
+## Behind the platform port (2026-12-08)
+
+`Telemetry/LhmTelemetrySource.cs` implements `ITelemetrySource` (`CapFrameX.Service.Core`), and the
+Windows host registers it as a factory, so this assembly loads with the first question about sensors.
+
+- Creating it touches nothing; the first catalogue request detects CPU, GPUs, memory and storage, the
+  groups CapFrameX 1.x enables. A read updates only the hardware holding a requested sensor, and
+  `DemandSensorConfig` makes the hardware classes evaluate their expensive readings for requested
+  sensors only (first sight excepted, as in 1.x).
+- `Telemetry/LhmSensorMapping.cs` maps names onto the catalogue: hardware kind, unit, the well-known
+  metric (the names 1.x's `SessionSensorData2` summarises), the 1.x default selection
+  (`GetIsDefaultActiveSensor`) and the core type of per-core loads and clocks.
+- `telemetry.lowlevel` comes from `PawnIoProbe`, which opens the device and reads the package's version
+  without touching the `PawnIo` class: its static constructor installs the driver.
+- Tested against the simulated hardware (`LhmTelemetrySourceTests`) and the mapping's names
+  (`LhmSensorMappingTests`). Never read from real hardware through this adapter: values against 1.9.x
+  on one machine, PawnIO's start and its failure reasons (HVCI, blocklist, a pending restart), the
+  ADLX shutdown order on a Radeon, and the cost of a read are open (W7).
+
 ## Known Gaps
 
 - `IntelOOBMSM.bin` is not yet present in the legacy resource tree. The project is ready for it.

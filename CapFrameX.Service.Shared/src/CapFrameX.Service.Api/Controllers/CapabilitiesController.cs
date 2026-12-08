@@ -1,12 +1,17 @@
 using System.Runtime.InteropServices;
 using CapFrameX.Service.Contracts.Capabilities;
+using CapFrameX.Service.Core.Capabilities;
 using Microsoft.AspNetCore.Mvc;
 
 namespace CapFrameX.Service.Api.Controllers;
 
+/// <summary>What the service can do on this machine, and why not where it cannot.</summary>
+/// <param name="sources">
+/// What modules and hosts report about themselves, listed after the fixed entries below.
+/// </param>
 [ApiController]
 [Route("api/capabilities")]
-public sealed class CapabilitiesController : ControllerBase
+public sealed class CapabilitiesController(IEnumerable<ICapabilitySource> sources) : ControllerBase
 {
     [HttpGet]
     public ActionResult<CapabilitiesResponse> Get()
@@ -51,6 +56,8 @@ public sealed class CapabilitiesController : ControllerBase
                     ? "The capframex-linux Vulkan provider still needs to be wired into the service."
                     : "Linux Vulkan layer capture is only relevant on Linux.")
         };
+
+        capabilities.AddRange(sources.SelectMany(source => source.GetCapabilities()));
 
         return Ok(new CapabilitiesResponse(
             GetPlatform(),

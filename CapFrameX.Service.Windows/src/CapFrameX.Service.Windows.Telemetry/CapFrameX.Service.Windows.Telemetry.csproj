@@ -108,4 +108,9 @@
     <PackageReference Include="Mono.Posix.NETStandard" Version="1.0.0" />
     <PackageReference Include="System.Reactive" Version="6.1.0" />
   </ItemGroup>
+
+  <ItemGroup>
+    <!-- The platform port this library implements (Telemetry/LhmTelemetrySource.cs). -->
+    <ProjectReference Include="..\..\..\CapFrameX.Service.Shared\src\CapFrameX.Service.Core\CapFrameX.Service.Core.csproj" />
+  </ItemGroup>
 </Project>

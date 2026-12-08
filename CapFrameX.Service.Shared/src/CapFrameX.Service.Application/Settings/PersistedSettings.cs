@@ -67,4 +67,10 @@ public sealed class PersistedSettings
 
     /// <summary>How the frontend's window is laid out: the app mode.</summary>
     public PersistedWindowSettings Window { get; set; } = new();
+
+    /// <summary>How often sensors are read while something needs them, in milliseconds.</summary>
+    public int SensorPollingIntervalMs { get; set; } = 250;
+
+    /// <summary>The user's changes to which sensors captures log, by sensor id.</summary>
+    public Dictionary<string, bool> SensorLogging { get; set; } = new(StringComparer.Ordinal);
 }

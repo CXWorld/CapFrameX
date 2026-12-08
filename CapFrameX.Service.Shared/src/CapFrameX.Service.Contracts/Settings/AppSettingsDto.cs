@@ -69,9 +69,11 @@ public sealed record ImportSettingsDto(bool Offered);
 /// <param name="Appearance">How the frontend presents itself.</param>
 /// <param name="Import">What the service remembers about importing.</param>
 /// <param name="Window">How the frontend's window is laid out.</param>
+/// <param name="Sensors">How often sensors are read, and which ones captures log.</param>
 public sealed record AppSettingsDto(
     AnalysisSettingsDto Analysis,
     PathSettingsDto Paths,
     AppearanceSettingsDto Appearance,
     ImportSettingsDto Import,
-    WindowSettingsDto Window);
+    WindowSettingsDto Window,
+    SensorSettingsDto Sensors);

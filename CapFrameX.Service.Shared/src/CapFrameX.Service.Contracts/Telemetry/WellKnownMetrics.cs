@@ -31,6 +31,9 @@ public static class WellKnownMetrics
     /// <summary>GPU temperature in degrees Celsius.</summary>
     public const string GpuTemperature = "gpu.temp";
 
+    /// <summary>The hottest point of the GPU die in degrees Celsius, where the GPU reports one.</summary>
+    public const string GpuHotSpot = "gpu.temp.hotspot";
+
     /// <summary>GPU core clock in megahertz.</summary>
     public const string GpuClock = "gpu.clock";
 
