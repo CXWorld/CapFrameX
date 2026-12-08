@@ -1,5 +1,5 @@
 import { SensorDto, SensorsResponse } from '../../data-access/sensor-contracts';
-import { CHARTED_METRICS, formatTile, formatValue, sensorFor, threadGroups } from './sensor-model';
+import { CHARTED_METRICS, formatTile, formatValue, sensorFor, threadGroups, toCsv } from './sensor-model';
 
 function sensor(id: string, extra: Partial<SensorDto> = {}): SensorDto {
   return { id, name: id, type: 'load', unit: '%', metricKey: null, logged: false, loggedByDefault: false, ...extra };
@@ -57,5 +57,22 @@ describe('sensor model', () => {
   it('draws every metric a tile or a chart needs, once', () => {
     expect(CHARTED_METRICS).toContain('gpu.temp.hotspot');
     expect(new Set(CHARTED_METRICS).size).toBe(CHARTED_METRICS.length);
+  });
+
+  it('writes CSV a spreadsheet reads the same in every locale', () => {
+    const csv = toCsv(
+      [
+        { device: 'GPU, the big one', sensor: sensor('t0', { name: 'GPU "Core"', type: 'temperature', unit: '°C', logged: true }), now: 71.25, statistics: { minimum: 68, average: 70.4444, maximum: 72 } },
+        { device: 'CPU', sensor: sensor('x'), now: null, statistics: null },
+      ],
+      120,
+    );
+
+    expect(csv.split('\r\n')).toEqual([
+      'Device,Sensor,Type,Unit,Now,Min (120 s),Avg (120 s),Max (120 s),Logged,Id',
+      '"GPU, the big one","GPU ""Core""",temperature,°C,71.25,68,70.444,72,yes,t0',
+      'CPU,x,load,%,,,,,no,x',
+      '',
+    ]);
   });
 });

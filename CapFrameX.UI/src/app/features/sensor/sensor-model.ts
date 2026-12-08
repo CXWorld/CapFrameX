@@ -178,3 +178,58 @@ export function formatTile(value: number | null | undefined, type: string): stri
 export function loggedCount(device: SensorDeviceDto): number {
   return device.sensors.filter((sensor) => sensor.logged).length;
 }
+
+/** One line of the CSV export. */
+export interface CsvRow {
+  readonly device: string;
+  readonly sensor: SensorDto;
+  readonly now: number | null;
+  readonly statistics: SensorStatistics | null;
+}
+
+/**
+ * The live table as CSV: one line per sensor, with its device, the latest value and the
+ * statistics over the window. Plain numbers with a decimal point, whatever the locale, so a
+ * spreadsheet or a script reads them the same everywhere.
+ */
+export function toCsv(rows: readonly CsvRow[], windowSeconds: number): string {
+  const header = [
+    'Device',
+    'Sensor',
+    'Type',
+    'Unit',
+    'Now',
+    `Min (${windowSeconds} s)`,
+    `Avg (${windowSeconds} s)`,
+    `Max (${windowSeconds} s)`,
+    'Logged',
+    'Id',
+  ];
+
+  const lines = rows.map((row) =>
+    [
+      row.device,
+      row.sensor.name,
+      row.sensor.type,
+      row.sensor.unit,
+      plain(row.now),
+      plain(row.statistics?.minimum),
+      plain(row.statistics?.average),
+      plain(row.statistics?.maximum),
+      row.sensor.logged ? 'yes' : 'no',
+      row.sensor.id,
+    ]
+      .map(quote)
+      .join(','),
+  );
+
+  return [header.map(quote).join(','), ...lines].join('\r\n') + '\r\n';
+}
+
+function plain(value: number | null | undefined): string {
+  return value === null || value === undefined || !Number.isFinite(value) ? '' : String(Math.round(value * 1000) / 1000);
+}
+
+function quote(field: string): string {
+  return /[",\r\n]/.test(field) ? `"${field.replace(/"/g, '""')}"` : field;
+}

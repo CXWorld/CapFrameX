@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+
 import { Page, Request, TestInfo, expect, test } from '@playwright/test';
 
 import { stubService } from './stub-service';
@@ -407,6 +409,32 @@ test.describe('sensors', () => {
     await expect(page.locator('cx-sensor-list')).toBeVisible();
     await expect.poll(() => service.leases.length).toBe(2);
     await expect(page.locator('cx-sensor-live .tile').first()).toContainText('71');
+  });
+
+  test('Export CSV saves every sensor the filter shows, with its value and statistics', async ({ page }) => {
+    await stubService(page, { desktop: { desktop: 'windows' } });
+    await stubSensors(page);
+    await page.goto('/sensor');
+    await expect(page.locator('cx-sensor-live .tile').first()).toContainText('71');
+
+    const download = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Export CSV' }).click();
+    const file = await download;
+
+    expect(file.suggestedFilename()).toMatch(/^capframex-sensors-\d{8}-\d{6}\.csv$/);
+
+    const lines = readFileSync((await file.path())!, 'utf8').trimEnd().split('\r\n');
+
+    expect(lines[0]).toBe('Device,Sensor,Type,Unit,Now,Min (120 s),Avg (120 s),Max (120 s),Logged,Id');
+    expect(lines).toHaveLength(38);
+    expect(lines).toContain('GeForce RTX 5090,GPU Core,temperature,°C,71,67.45,70.29,73.84,yes,/gpu/0/temperature/0');
+
+    // The filter narrows the file as it narrows the table.
+    await page.getByRole('radio', { name: 'Logged' }).click();
+    const logged = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Export CSV' }).click();
+
+    expect(readFileSync((await (await logged).path())!, 'utf8').trimEnd().split('\r\n')).toHaveLength(11);
   });
 
   for (const desktop of ['windows', 'gnome', 'kde']) {

@@ -59,6 +59,10 @@ type SensorTab = 'live' | 'statistics' | 'selection' | 'pmd';
             <cx-icon name="adjustments-horizontal" [size]="15" />
             Polling
           </button>
+          <button type="button" class="cx-button" [disabled]="store.counts().total === 0" (click)="exportCsv()">
+            <cx-icon name="download" [size]="15" />
+            Export CSV
+          </button>
         </div>
       </cx-page-header>
 
@@ -252,5 +256,20 @@ export class SensorView {
     const device = this.store.devices().find((candidate) => candidate.id === deviceId);
 
     return device ? this.store.visibleSensors(device).map((sensor) => ({ sensor, now: null, statistics: null })) : [];
+  }
+
+  /** Saves the table as CSV, as a download. */
+  protected exportCsv(): void {
+    const blob = new Blob([this.store.csv()], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    const stamp = new Date().toISOString().slice(0, 19).replace(/[-:]/g, '').replace('T', '-');
+
+    link.href = url;
+    link.download = `capframex-sensors-${stamp}.csv`;
+    link.click();
+
+    // After the click has handed the file over; revoking at once can cancel it in some engines.
+    setTimeout(() => URL.revokeObjectURL(url), 0);
   }
 }

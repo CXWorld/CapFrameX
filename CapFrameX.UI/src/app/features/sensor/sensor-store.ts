@@ -14,7 +14,7 @@ import {
   SensorsResponse,
 } from '../../data-access/sensor-contracts';
 import { SensorsClient } from '../../data-access/sensors-client';
-import { CHARTED_METRICS, SensorStatistics, WINDOWS, sensorFor } from './sensor-model';
+import { CHARTED_METRICS, CsvRow, SensorStatistics, WINDOWS, sensorFor, toCsv } from './sensor-model';
 
 /** Which sensors the list and the tables show. */
 export type SensorFilter = 'all' | 'logged';
@@ -257,6 +257,20 @@ export class SensorStore {
   /** Asks the service for its hardware again. */
   async refresh(): Promise<void> {
     this.catalog.set(await firstValueFrom(this.client.refresh()));
+  }
+
+  /** The sensors the filter shows, with what they read, as CSV. */
+  csv(): string {
+    const rows: CsvRow[] = this.devices().flatMap((device) =>
+      this.visibleSensors(device).map((sensor) => ({
+        device: device.name,
+        sensor,
+        now: this.valueOf(sensor.id),
+        statistics: this.statisticsOf(sensor.id),
+      })),
+    );
+
+    return toCsv(rows, this.windowSeconds());
   }
 
   private async change(patch: SensorSettingsPatch): Promise<void> {
