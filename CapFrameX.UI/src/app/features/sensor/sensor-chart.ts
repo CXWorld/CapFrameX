@@ -18,7 +18,7 @@ import { Theme } from '../../core/theme/theme';
 import { readChartColors } from '../../visualization/chart-colors';
 
 /** One line of a live chart. */
-export interface LiveLine {
+export interface SensorChartLine {
   readonly label: string;
   /** The token of its colour, such as `--cx-series-1`. */
   readonly color: string;
@@ -37,7 +37,7 @@ export interface LiveLine {
  * clock says; a history shorter than the window starts part of the way along.
  */
 @Component({
-  selector: 'cx-live-chart',
+  selector: 'cx-sensor-chart',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div #host class="plot"></div>
@@ -66,47 +66,47 @@ export interface LiveLine {
       pointer-events: none;
     }
 
-    ::ng-deep cx-live-chart .uplot,
-    ::ng-deep cx-live-chart .uplot * {
+    ::ng-deep cx-sensor-chart .uplot,
+    ::ng-deep cx-sensor-chart .uplot * {
       box-sizing: border-box;
     }
 
-    ::ng-deep cx-live-chart .u-wrap {
+    ::ng-deep cx-sensor-chart .u-wrap {
       position: relative;
       user-select: none;
     }
 
-    ::ng-deep cx-live-chart .u-over,
-    ::ng-deep cx-live-chart .u-under {
+    ::ng-deep cx-sensor-chart .u-over,
+    ::ng-deep cx-sensor-chart .u-under {
       position: absolute;
     }
 
-    ::ng-deep cx-live-chart .u-axis {
+    ::ng-deep cx-sensor-chart .u-axis {
       position: absolute;
     }
 
-    ::ng-deep cx-live-chart .uplot canvas {
+    ::ng-deep cx-sensor-chart .uplot canvas {
       display: block;
       position: relative;
       width: 100%;
       height: 100%;
     }
 
-    ::ng-deep cx-live-chart .u-legend,
-    ::ng-deep cx-live-chart .u-cursor-x,
-    ::ng-deep cx-live-chart .u-cursor-y,
-    ::ng-deep cx-live-chart .u-cursor-pt,
-    ::ng-deep cx-live-chart .u-select {
+    ::ng-deep cx-sensor-chart .u-legend,
+    ::ng-deep cx-sensor-chart .u-cursor-x,
+    ::ng-deep cx-sensor-chart .u-cursor-y,
+    ::ng-deep cx-sensor-chart .u-cursor-pt,
+    ::ng-deep cx-sensor-chart .u-select {
       display: none;
     }
   `,
 })
-export class LiveChart {
+export class SensorChart {
   /** When each reading was taken, in milliseconds since the Unix epoch. */
   readonly times = input.required<readonly number[]>();
 
   /** The lines, each with one value per time. */
-  readonly lines = input.required<readonly LiveLine[]>();
+  readonly lines = input.required<readonly SensorChartLine[]>();
 
   /** How many seconds the x axis spans. */
   readonly windowSeconds = input.required<number>();

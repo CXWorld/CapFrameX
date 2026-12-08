@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 
 import { Icon } from '../../ui/icon/icon';
-import { LiveChart, LiveLine } from './live-chart';
+import { SensorChart, SensorChartLine } from './sensor-chart';
 import {
   ChartLineDefinition,
   POWER_LINES,
@@ -39,7 +39,7 @@ const SPARK_HEIGHT = 22;
 @Component({
   selector: 'cx-sensor-live',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Icon, LiveChart, SensorTable],
+  imports: [Icon, SensorChart, SensorTable],
   template: `
     <div class="tiles">
       @for (tile of tiles(); track tile.label) {
@@ -72,7 +72,7 @@ const SPARK_HEIGHT = 22;
           </span>
         </div>
         @if (temperatures().length > 0) {
-          <cx-live-chart
+          <cx-sensor-chart
             [times]="store.series().times"
             [lines]="temperatures()"
             [windowSeconds]="store.windowSeconds()"
@@ -93,7 +93,7 @@ const SPARK_HEIGHT = 22;
           </span>
         </div>
         @if (power().length > 0) {
-          <cx-live-chart
+          <cx-sensor-chart
             [times]="store.series().times"
             [lines]="power()"
             [windowSeconds]="store.windowSeconds()"
@@ -290,7 +290,7 @@ const SPARK_HEIGHT = 22;
       vertical-align: middle;
     }
 
-    cx-live-chart {
+    cx-sensor-chart {
       flex: 1;
     }
 
@@ -410,7 +410,7 @@ export class SensorLive {
   });
 
   /** The lines of a chart that this machine has a sensor for. */
-  private lines(definitions: readonly ChartLineDefinition[]): LiveLine[] {
+  private lines(definitions: readonly ChartLineDefinition[]): SensorChartLine[] {
     const series = this.store.series();
 
     return definitions.flatMap((definition) => {

@@ -320,7 +320,7 @@ test.describe('sensors', () => {
 
     await expect(page.locator('cx-sensor-live .heat span')).toHaveCount(24);
     await expect(page.locator('cx-sensor-live .caption')).toHaveText(['P cores', 'E cores']);
-    await expect(page.locator('cx-live-chart canvas').first()).toBeVisible();
+    await expect(page.locator('cx-sensor-chart canvas').first()).toBeVisible();
 
     // The PMD tab is there, and says why it cannot be opened.
     const pmd = page.getByRole('tab', { name: 'Power (PMD)' });
@@ -453,7 +453,7 @@ test.describe('sensors', () => {
 
         await expect(page.locator('html')).toHaveAttribute('data-cx-skin', desktop);
         await expect(page.locator('cx-sensor-live .tile').first()).toContainText('71');
-        await expect(page.locator('cx-live-chart canvas').first()).toBeVisible();
+        await expect(page.locator('cx-sensor-chart canvas').first()).toBeVisible();
 
         const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
         expect(overflow, 'the page scrolls sideways').toBe(0);
