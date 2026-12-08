@@ -2492,6 +2492,146 @@ skipped - the seven that need the service. `ng lint` clean.
 
 **Known gaps.** The seven service tests were not run against the running service in this step.
 
+## 2026-12-08 - The report, from the mockup through the service to the view (track "Report")
+
+**Scope.** The report track of the second round: one row per chosen capture, its description and
+its metrics in columns, to copy into a spreadsheet or a review (UI plan 4; 1.x's `ReportViewModel`,
+`ReportInfo`, `ReportView`). Five steps, each committed: the mockup, the service, the view, the
+measurement with 200 rows, the browser test. Branch `claude/cx2-report-c0d27b`, cut from `e9bb6ad2`.
+
+**Files.**
+- Mockup: `dev-plans/mockups/src/views/report.html` (new), one line in `mockup.js` (`VIEWS`), the
+  generated page.
+- Service: `Contracts/Report/` (`ReportDto.cs`, `ReportSettingsDto.cs`), `Application/Report/`
+  (`ReportBuilder`, `ReportColumns`, `ReportRows`, `ReportSensors`, `ReportAverage`,
+  `PersistedReportSettings`, `ReportExtensions`), `Analysis/ReportStatistics.cs` (new file beside the
+  analysis), `Api/Controllers/ReportController.cs`; tests `Analysis.Tests/ReportStatisticsTests.cs`,
+  `Application.Tests/Report/*` (five files), `Api.Tests/ReportApiFactory.cs`, `ReportEndpointTests.cs`.
+- Frontend: `features/report/` (`report-view`, `report-store`, `report-table`, `report-columns-menu`,
+  `report-format`, specs for the store and the format), `data-access/report-contracts.ts`,
+  `ui/menu-keep-open/` (new, with a spec), `core/host/save-file.ts` (moved out of the analysis),
+  `e2e/report.spec.ts`, `e2e/report-stub.ts`.
+- Shared lines: `AppSettingsDto` and `AppSettingsPatch` (the section before `Capture`; `IsEmpty`
+  gains `&& Report is null` on a line of its own, so the line before it lost its semicolon),
+  `PersistedSettings`, `SettingsValidation` (`Validate`, `Copy`), `SettingsStore.Describe`, both hosts'
+  `Program.cs` (a `using` and `AddCapFrameXReport()`), `contracts.ts` (`report?` on the settings and the
+  patch), `app.routes.ts` (the route's `CONTEXT_LIST`), `tools/build-icon-sprite.mjs` and
+  `public/icons.svg` (six icons: alert-triangle, arrow-down, arrow-up, chevron-right, columns-3, copy),
+  `features/analysis/export-menu.ts` (saves through `core/host/save-file.ts`).
+
+**Design decisions.**
+- **One request for the whole report.** `POST /api/report { ids, usePmdValues? }` answers every
+  column of 1.x's report for every record, in the order asked, with 1.x's row of averages: fifty
+  captures are one request, not a hundred. A POST because fifty ids do not belong in a query string;
+  at most 1,000. Every column is computed whatever is shown - the numbers are cheap next to reading
+  the capture - so switching a column on needs no request. A record that is not indexed, cannot be
+  read or has no frames keeps its row with its description and the reason (1.x left it out), and
+  the average leaves it out. The captures are read through the sensors track's
+  `RecordSensorStatistics` (the analysis's reader and cache), a scope each and up to eight at once;
+  the descriptions come from the index in one query.
+- **The frame rate columns are 1.x's report, not 1.x's analysis.** `ReportStatistics` (new, in
+  `CapFrameX.Service.Analysis`) computes what `GetReportInfoFromRecordInfo` computes: every run's
+  positive, finite frame times as one sequence, no time window, no outlier removal whatever the
+  analysis is set to - so a report and the analysis of the same capture differ where outliers are
+  removed, as they do in 1.x. Every number comes from `FrametimeStatisticProvider`; the animation
+  error, GPU-busy average and deviation, app latency, duration and frames per 10 W are 1.x's formulas
+  and roundings. Where 1.x wrote 0 or `NaN` for what a capture cannot give - frames per watt without
+  power, an app latency without display times - the cell is empty. Parity tests write 1.x's formulas
+  out and compare, on hand-built captures and on the 12 captures in this PC's capture folder.
+- **The sensor columns read the sensors view's statistics, chosen by 1.x's names.** `ReportSensors`
+  picks each column's sensor out of `CaptureSensorStatistics` by the rules of 1.x's
+  `SessionSensorData2` ("CPU Max" load, the clock named exactly "CPU Max", "CPU Package" power and
+  temperature, "GPU Core" load, clock and temperature, the board power before Intel's "GPU TDP",
+  "GPU TBP Sim"). So the report and the Sensors view's capture statistics show the same number for
+  the same sensor. That is not 1.x's report to the last place: 1.x turned every reading into a whole
+  number before averaging and showed whole watts; this averages the readings and rounds as the sensor
+  statistics do, power to one place - and the frames per 10 W follow that power. A capture without
+  sensor data leaves the columns empty where 1.x wrote 0. With "Power from PMD" (1.x's "Use PMD
+  values") the power columns and frames per watt come from the capture's PMD readings, as in 1.x.
+- **The row of averages is 1.x's**: at least two rows, every number column, `Math.Round(average, 1)`
+  (a half to the even place), counts and text left out. A column one row cannot fill has no average
+  rather than an average of the others under the name of all - 1.x's `NaN` did the same for its
+  frame metrics. It stays below the rows when they are ordered.
+- **Columns, order and the switches are a settings section of its own** (`report.columns`,
+  `report.showAverageRow`, `report.usePmdValues`; `resetColumns` in a patch). The columns are stored
+  only once changed, so a later default reaches everybody who never chose; a key from a newer version
+  is skipped, not refused. Defaults are 1.x's: 21 columns, no average row, no PMD. The game is the
+  first column and always shown.
+- **The table** is `cx-table` in a frame that scrolls itself: the heading row (`top`), the game
+  (`left`, a row header) and the row of averages (`bottom`) are sticky, the rest scrolls under them;
+  separate borders, because a collapsed border stays behind a sticky cell. The frame is a `region`
+  and one tab stop, so the arrow keys scroll it. A heading is a button that sorts - up first, then
+  down, as 1.x - with `aria-sort`; its context menu (right click, Shift+F10) sorts either way, puts
+  the rows back in the order chosen, moves the column left or right, hides it. Cells are written once
+  per answer or column change, so a new order moves rows. Found by the looks test: the visually
+  hidden "no value" texts are absolutely positioned and, without a positioned ancestor, widened the
+  page by 1,000 pixels; the frame is the containing block now.
+- **The column picker is a menu of groups**, as the mockup draws it: capture, frame rate, frame
+  timing, power, sensors, each with a submenu of checkbox entries and how many are shown, and "Reset
+  to the default columns". The CDK closes a menu on every click, also on a checkbox, and toggles a
+  submenu on a click right after the pointer opened it - so the click that follows the pointer closed
+  it again. `ui/menu-keep-open` (`cxMenuKeepOpen`, no feature knowledge) takes the click first: a
+  checkbox entry switches and the menu stays, an open submenu stays open. A column shown again goes
+  beside its neighbour in the catalogue, not at the end.
+- **Copy and CSV.** Copy is a menu: with the headings or the rows only, tab-separated, a line per
+  row, the average last, headed with 1.x's names ("Average FPS", "1% low average FPS") so a sheet
+  made from either lines up, numbers in the column's places with the reader's decimal separator (1.x
+  wrote `CurrentCulture`), days as `2026-10-26` and times as `20:18`, which a spreadsheet reads in
+  every language. Save CSV writes commas, a point, RFC 4180 quotes and CRLF, as the analysis's CSV.
+  Saving a file moved from the analysis's export menu to `core/host/save-file.ts`: a download in a
+  browser, the host's save dialog later; the analysis's tests are unchanged and green.
+- **The selection is the library's.** `<cx-record-library selection="multiple" />` is the list;
+  `selectedIds()` is the rows' order. The last report stays on screen while the next is asked for, so
+  choosing one more capture adds a row instead of blanking the table; a capture taken out leaves at
+  once. `records.changed` asks again. Nothing chosen: the workspace says how to choose.
+- **Measured, and left plain** (`report.spec.ts`, 200 rows of all 40 columns, headless Edge at
+  1280 x 800, eight runs on a PC shared with the other two tracks' runs): scrolling across and down
+  at a fling's speed 59.9 fps median over 480 frames, worst frame 17 to 33 ms, at most one over 20
+  ms; the rows in the page 75 to 190 ms after the answer, the frame that shows them 205 to 555 ms
+  after it; a new order moved by Angular within 9 to 38 ms and drawn after 100 to 290 ms. Scrolling
+  does not stutter, so the rows are not virtual. A new order and
+  the first frame are the browser restyling and repainting 8,000 cells - Angular's part of a sort is
+  about 10 ms - and neither the sticky cells nor fixed column widths changed it (tried: rows not
+  sticky, nothing sticky, `table-layout: fixed` with measured widths). Should reports of hundreds of
+  captures become usual, windowed rows with measured column widths are the next step.
+
+**Verification.**
+- Mockup: generated with `generate.mjs`, rendered `#view=report&bare=1` at 1280 x 800 in Windows,
+  GNOME and KDE Plasma, dark and light, at the start and scrolled (Playwright through Edge); no element
+  outside the window, the pictures looked at. Fixed after looking: the count chip wrapped on GNOME.
+- Services, .NET SDK 11.0.100: `CapFrameX.Service.Windows.sln` 1043 passed, 6 skipped (963 and 6 at
+  the base); `CapFrameX.Service.Linux.sln` 844 passed (764). The 80 new: 41 in `Analysis.Tests` (1.x's
+  formulas for every frame rate column, two runs with a zero and a `NaN`, outliers left in, rounding,
+  animation error, GPU-busy, duration, frames per 10 W, PMD, app latency, and one over the 12 captures
+  of this PC's folder - not skipped here), 33 in `Application.Tests` (columns and 1.x's headings and
+  defaults, sensor rules, the row of averages, the settings section, a row), 6 API tests (one request
+  in order with an unknown and a sensorless record and the average, duplicates, no records, 400s, 401,
+  the settings section). No warning from the new code.
+- UI: `ng build` without a warning, initial 361.33 kB raw and 99.33 kB transfer (360.95 and 99.23 at
+  the base), the `report-view` chunk 24.30 kB raw, 6.82 kB transfer; `ng lint` clean; `ng test` 245
+  passed (226; 19 new: format 9, store 7, `cxMenuKeepOpen` 3); `CX_E2E_CHANNEL=msedge
+  CX_E2E_PORT=4261 npx playwright test`, the `kit` project included: 169 passed, 7 skipped (152 and 7;
+  17 new in `report.spec.ts`), the seven those that need a running service.
+- Looked at, from the pictures the looks test keeps: the report at 1280 x 800 in Windows, GNOME and
+  KDE Plasma, dark and light, at the start, scrolled and with the picker open, beside the mockup's.
+
+**Known gaps.**
+- **Nothing ran against the real service or a real host.** The report endpoint ran in the API tests'
+  test host and the parity tests on the captures of this PC's capture folder (12 files, all with
+  sensor data and PMD keys, all with GPU-busy times); the view ran against stubs. Not tried: a report
+  over the real database, a capture imported into the database rather than read from its file, the
+  clipboard and a download in the CEF host.
+- **What 1.x's report has that this one does not:** dropping files or folders onto the table (the
+  records come from the library, which imports), removing a row with Delete (taking it out of the
+  library's choice does that), 1.x's "use display times" (`UseDisplayChangeMetrics`) and "GPU TBP
+  sim for GPU FPS/W" (`UseTBPSim`), which are not settings of 2.0 - the report computes 1.x's
+  defaults, frame times and GPU power. The sensor columns and the frames per watt differ from 1.x's
+  report by its whole-number rounding (above).
+- **The one selection for three views** stays as the second round left it: what is chosen in the
+  report is chosen in Comparison and Aggregation.
+- The kit page's icon list (`dev/kit-view.ts`, not this track's) does not list the six new icons.
+- Contrast is recorded, not failed, as the accessibility helper does for every view.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:

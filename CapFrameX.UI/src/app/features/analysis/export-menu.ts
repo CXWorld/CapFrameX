@@ -3,6 +3,7 @@ import { HttpClient } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, input, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 
+import { saveFile } from '../../core/host/save-file';
 import { AnalysisSeriesDto } from '../../data-access/analysis-contracts';
 import { Icon } from '../../ui/icon/icon';
 import { Chart } from '../../visualization/chart';
@@ -158,15 +159,8 @@ export class ExportMenu {
     }
 
     const name = exportFileName(detail, this.scope(), extension);
-    const link = document.createElement('a');
-    const url = URL.createObjectURL(file);
 
-    link.href = url;
-    link.download = name;
-    link.click();
-
-    // The download has its own reference by the time the next task runs.
-    setTimeout(() => URL.revokeObjectURL(url), 0);
+    saveFile(file, name);
     this.say(`Saved ${name}`);
   }
 

@@ -82,6 +82,11 @@ public static class SettingsValidator
             Telemetry.SensorSettingsRules.Apply(sensors, result, errors);
         }
 
+        if (patch.Report is { } report)
+        {
+            Report.PersistedReportSettings.Apply(report, result.Report, errors);
+        }
+
         if (patch.Capture is { } capture)
         {
             Capture.CaptureSettingsValidator.Apply(capture, result.Capture, errors);
@@ -113,6 +118,7 @@ public static class SettingsValidator
             Window = settings.Window?.Copy() ?? new(),
             SensorPollingIntervalMs = settings.SensorPollingIntervalMs,
             SensorLogging = new(settings.SensorLogging, StringComparer.Ordinal),
+            Report = (settings.Report ?? new()).Copy(),
             Capture = (settings.Capture ?? new()).Copy(),
         };
     }
