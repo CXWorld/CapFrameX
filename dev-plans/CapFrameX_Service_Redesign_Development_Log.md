@@ -1671,6 +1671,7 @@ several records and, the last two, a mockup first; Overlay, whose backend is W9;
 
 **Files.** `CapFrameX.UI/package.json` and its lock file, `angular.json`, `src/styles/controls.css`,
 `src/styles/tokens.css`, `src/app/app.routes.ts`, `src/app/library/` (moved), `src/app/dev/kit-view.ts`,
+`src/app/core/service/capabilities.ts`,
 the import lines of the analysis and settings stores, UI plan section 3.
 
 **Design decisions.**
@@ -1687,6 +1688,11 @@ the import lines of the analysis and settings stores, UI plan section 3.
 - **The record library is `src/app/library/`**, no longer part of the analysis feature: it is the
   context list of four views, and features do not import each other - which `settings-store.ts`
   already did. Moved with its store and spec; nothing else about it changed.
+- **One place asks what the service can do** (`core/service/capabilities.ts`): the rail, the
+  capture view and the sensor view all have to show a capability that is not available with the
+  service's reason (plan 6.3), and nothing in the frontend read `/api/capabilities` yet. Until the
+  service answered nothing counts as available and nothing has a reason. The frontend may start
+  before the service; the store asks again when the status light turns on.
 - **`/dev/kit` shows the shared controls**, so far the menu and the table. The route is declared
   under `ngDevMode`, a constant the production build sets to false: neither the route nor its chunk
   ships.
@@ -1699,8 +1705,8 @@ the import lines of the analysis and settings stores, UI plan section 3.
 **Verification.**
 - `ng build`: no warning, initial 317.26 kB raw and 87.76 kB transfer (313 and 87 before), no
   `kit-view` chunk; the development build has one.
-- `ng lint` clean, `ng test` 40 passed, `npx playwright test` 11 passed and 6 skipped (no service
-  was running).
+- `ng lint` clean, `ng test` 43 passed (40 and the 3 of the capabilities store), `npx playwright test`
+  11 passed and 6 skipped (no service was running).
 - The kit page in a development build, driven in Windows, GNOME and KDE Plasma, dark and light: the
   menu opens, the chosen entry reads `aria-checked`, arrow down and Enter choose the next one and
   close it, a disabled entry reads `aria-disabled`, Escape closes; the twelve pictures were looked
