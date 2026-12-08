@@ -47,6 +47,7 @@ public static class TelemetryExtensions
         });
 
         services.AddSingleton<ICapabilitySource, TelemetryCapabilities>();
+        services.AddScoped<RecordSensorStatistics>();
 
         return services;
     }

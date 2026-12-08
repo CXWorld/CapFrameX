@@ -169,6 +169,33 @@ describe('SensorStore', () => {
     http.expectOne((request) => request.method === 'DELETE').flush(null);
   });
 
+  it('lets go of the lease on a tab without live values and takes a new one back on the live tab', async () => {
+    await open();
+    http.expectOne((request) => request.url === '/api/sensors/leases').flush({ id: 'L1', expiresInMs: 30000, windowSeconds: 120, sensorCount: 2 });
+    await settle();
+    http.expectOne((request) => request.url === '/api/sensors/history').flush({ times: [], series: [] });
+    await settle();
+
+    void store.setLive(false);
+    await settle();
+
+    expect(http.expectOne((request) => request.method === 'DELETE').request.url).toBe('/api/sensors/leases/L1');
+    expect(store.live()).toBe(false);
+
+    void store.setLive(true);
+    await settle();
+
+    http.expectOne((request) => request.method === 'POST').flush({ id: 'L2', expiresInMs: 30000, windowSeconds: 120, sensorCount: 2 });
+    await settle();
+    http.expectOne((request) => request.url === '/api/sensors/history').flush({ times: [], series: [] });
+    await settle();
+
+    expect(store.live()).toBe(true);
+
+    injector.destroy();
+    expect(http.expectOne((request) => request.method === 'DELETE').request.url).toBe('/api/sensors/leases/L2');
+  });
+
   it('takes no lease and says why where the machine cannot read sensors', async () => {
     await open({ ...CATALOG, telemetry: { state: 'unavailable', reason: 'PawnIO is not installed.' }, devices: [] });
 

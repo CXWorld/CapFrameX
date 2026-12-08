@@ -184,6 +184,51 @@ async function stubSensors(page: Page, options: { telemetry?: { state: string; r
     return route.fulfill(json({}, 404));
   });
 
+  // What a recorded capture's sensors read; the second record's GPU ran hotter.
+  await page.route('**/api/records/*/sensors', (route) => {
+    const id = new URL(route.request().url()).pathname.split('/')[3];
+    const hot = id === 'record-2' ? 6 : 0;
+    const stat = (id: string, name: string, type: string, unit: string, minimum: number, average: number, maximum: number) => ({
+      id,
+      name,
+      type,
+      unit,
+      minimum,
+      average,
+      maximum,
+      samples: 240,
+    });
+
+    return route.fulfill(
+      json({
+        recordId: id,
+        runCount: 1,
+        devices: [
+          {
+            id: '/intelcpu/0',
+            name: 'Core Ultra 9 285K',
+            kind: 'cpu',
+            sensors: [
+              stat('/intelcpu/0/load/0', 'CPU Total', 'load', '%', 18, 31, 64),
+              stat('/intelcpu/0/power/0', 'CPU Package', 'power', 'W', 88.1, 118.4, 141.9),
+              stat('/intelcpu/0/temperature/0', 'CPU Package', 'temperature', '°C', 55, 62, 71),
+            ],
+          },
+          {
+            id: '/gpu-nvidia/0',
+            name: 'GeForce RTX 5090',
+            kind: 'gpu',
+            sensors: [
+              stat('/gpu-nvidia/0/temperature/0', 'GPU Core', 'temperature', '°C', 64 + hot, 71 + hot, 74 + hot),
+              stat('/gpu-nvidia/0/power/0', 'GPU Power', 'power', 'W', 366.2, 408.7, 447.1),
+              stat('/gpu-nvidia/0/load/0', 'GPU Core', 'load', '%', 91, 98, 100),
+            ],
+          },
+        ],
+      }),
+    );
+  });
+
   await page.route('**/api/events**', (route) => {
     const sensors = all();
     const payload = {
@@ -331,6 +376,37 @@ test.describe('sensors', () => {
     await expect(page.locator('cx-sensor-list')).toContainText('The Linux telemetry source is not part of this service yet.');
     await page.waitForTimeout(500);
     expect(service.leases).toHaveLength(0);
+  });
+
+  test('the capture statistics show what the sensors read during the capture chosen in the library', async ({ page }, testInfo) => {
+    await stubService(page, { desktop: { desktop: 'windows', titleBar: 'custom' } });
+    const service = await stubSensors(page);
+    await page.goto('/sensor');
+    await expect.poll(() => service.leases.length).toBe(1);
+
+    await page.getByRole('tab', { name: 'Capture statistics' }).click();
+
+    // A tab without live values lets the sensors go.
+    await expect.poll(() => service.releases.length).toBe(1);
+
+    // While the statistics are open, the records are the list.
+    await expect(page.locator('cx-record-library').getByRole('option')).toHaveCount(8);
+    await expect(page.locator('cx-sensor-list')).toHaveCount(0);
+
+    const cards = page.locator('cx-capture-statistics .card');
+    await expect(cards).toHaveCount(2);
+    await expect(cards.nth(1).locator('h4')).toHaveText('GeForce RTX 5090');
+    await expect(cards.nth(1).locator('tbody tr').first()).toContainText('64');
+    await picture(page, testInfo, 'sensor-capture-statistics');
+
+    await page.locator('cx-record-library').getByRole('option').nth(1).click();
+    await expect(cards.nth(1).locator('tbody tr').first()).toContainText('70');
+
+    // Back on the live tab the hardware is the list again, and the sensors are read again.
+    await page.getByRole('tab', { name: 'Live' }).click();
+    await expect(page.locator('cx-sensor-list')).toBeVisible();
+    await expect.poll(() => service.leases.length).toBe(2);
+    await expect(page.locator('cx-sensor-live .tile').first()).toContainText('71');
   });
 
   for (const desktop of ['windows', 'gnome', 'kde']) {

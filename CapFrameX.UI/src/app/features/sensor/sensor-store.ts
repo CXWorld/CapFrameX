@@ -54,6 +54,9 @@ export class SensorStore {
   private starting = false;
   private stopped = false;
 
+  /** Whether the view shows live values; a tab that does not lets the lease go. */
+  private wanted = true;
+
   /** The hardware, its sensors and what is logged; nothing until the service answered. */
   readonly catalog = signal<SensorsResponse | null>(null);
 
@@ -141,7 +144,7 @@ export class SensorStore {
     effect(() => {
       if (this.status.online()) {
         untracked(() => {
-          if (!this.live() && !this.starting) {
+          if (!this.live() && !this.starting && (this.wanted || !this.catalog())) {
             void this.start();
           }
         });
@@ -201,6 +204,24 @@ export class SensorStore {
     }
 
     await this.loadHistory();
+  }
+
+  /**
+   * Whether the view shows live values. Off, the lease goes - the service reads nothing for a tab
+   * that shows none - and on again, a new one is taken.
+   */
+  async setLive(on: boolean): Promise<void> {
+    this.wanted = on;
+
+    if (!on) {
+      this.releaseLease();
+
+      return;
+    }
+
+    if (!this.live() && !this.starting && this.catalog()?.telemetry.state === 'available') {
+      await this.acquire();
+    }
   }
 
   /** Logs a sensor with captures, or stops logging it. */
@@ -267,7 +288,9 @@ export class SensorStore {
         return;
       }
 
-      await this.acquire();
+      if (this.wanted) {
+        await this.acquire();
+      }
     } catch {
       // The service is not there yet. The status light turning on starts this again.
       this.loading.set(false);
@@ -280,7 +303,8 @@ export class SensorStore {
     try {
       const lease = await firstValueFrom(this.client.acquire({ windowSeconds: this.windowSeconds() }));
 
-      if (this.stopped) {
+      // The view closed, or left the live tab, while the lease was on its way.
+      if (this.stopped || !this.wanted) {
         this.client.release(lease.id).subscribe({ error: () => undefined });
 
         return;
@@ -350,7 +374,10 @@ export class SensorStore {
 
   private stop(): void {
     this.stopped = true;
+    this.releaseLease();
+  }
 
+  private releaseLease(): void {
     if (this.renewal !== null) {
       clearInterval(this.renewal);
       this.renewal = null;
@@ -361,6 +388,8 @@ export class SensorStore {
       this.client.release(this.leaseId).subscribe({ error: () => undefined });
       this.leaseId = null;
     }
+
+    this.live.set(false);
   }
 
   private apply(snapshot: SensorSnapshotDto): void {

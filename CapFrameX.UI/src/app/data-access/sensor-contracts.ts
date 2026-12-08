@@ -106,3 +106,29 @@ export interface SensorHistoryDto {
   times: number[];
   series: SensorSeriesDto[];
 }
+
+/** What one sensor read during a recorded capture. */
+export interface RecordSensorStatisticsDto {
+  id: string;
+  name: string;
+  type: string;
+  unit: string;
+  minimum: number | null;
+  average: number | null;
+  maximum: number | null;
+  samples: number;
+}
+
+export interface RecordSensorDeviceDto {
+  id: string;
+  name: string;
+  kind: SensorHardwareKind | string;
+  sensors: RecordSensorStatisticsDto[];
+}
+
+/** `GET /api/records/{id}/sensors`. */
+export interface RecordSensorsResponse {
+  recordId: string;
+  runCount: number;
+  devices: RecordSensorDeviceDto[];
+}

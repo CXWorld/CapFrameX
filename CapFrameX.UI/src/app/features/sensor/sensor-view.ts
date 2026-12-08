@@ -2,18 +2,20 @@ import { CdkMenu, CdkMenuGroup, CdkMenuItemRadio, CdkMenuTrigger } from '@angula
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 
 import { Capabilities } from '../../core/service/capabilities';
+import { RecordLibrary } from '../../library/record-library';
 import { Icon } from '../../ui/icon/icon';
 import { PageHeader } from '../../ui/page-header/page-header';
 import { Segmented, SegmentedOption } from '../../ui/segmented/segmented';
 import { TabItem, Tabs } from '../../ui/tabs/tabs';
 import { Workspace } from '../../ui/workspace/workspace';
+import { CaptureStatistics } from './capture-statistics';
 import { POLLING_INTERVALS, WINDOWS } from './sensor-model';
 import { SensorList } from './sensor-list';
 import { SensorLive } from './sensor-live';
 import { SensorStore } from './sensor-store';
 import { SensorTable } from './sensor-table';
 
-type SensorTab = 'live' | 'selection' | 'pmd';
+type SensorTab = 'live' | 'statistics' | 'selection' | 'pmd';
 
 /**
  * The sensor view: the hardware in the context list, what it reads in the workspace.
@@ -25,12 +27,14 @@ type SensorTab = 'live' | 'selection' | 'pmd';
   selector: 'cx-sensor-view',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    CaptureStatistics,
     CdkMenu,
     CdkMenuGroup,
     CdkMenuItemRadio,
     CdkMenuTrigger,
     Icon,
     PageHeader,
+    RecordLibrary,
     Segmented,
     SensorList,
     SensorLive,
@@ -41,7 +45,12 @@ type SensorTab = 'live' | 'selection' | 'pmd';
   providers: [SensorStore],
   host: { class: 'cx-sensor-view' },
   template: `
-    <cx-sensor-list />
+    <!-- The capture statistics are about a record, so while they are open the records are the list. -->
+    @if (tab() === 'statistics') {
+      <cx-record-library />
+    } @else {
+      <cx-sensor-list />
+    }
 
     <cx-workspace>
       <cx-page-header heading="Sensors" [subheading]="subheading()">
@@ -73,7 +82,7 @@ type SensorTab = 'live' | 'selection' | 'pmd';
       </ng-template>
 
       <div class="tab-row">
-        <cx-tabs [tabs]="tabs()" [selected]="tab()" label="Sensor views" (selectedChange)="tab.set($any($event))" />
+        <cx-tabs [tabs]="tabs()" [selected]="tab()" label="Sensor views" (selectedChange)="open($any($event))" />
         @if (tab() === 'live') {
           <cx-segmented
             [options]="windows"
@@ -91,6 +100,9 @@ type SensorTab = 'live' | 'selection' | 'pmd';
           } @else {
             <p class="empty">{{ store.loading() ? 'Loading…' : (store.liveError() ?? 'The service is not answering.') }}</p>
           }
+        }
+        @case ('statistics') {
+          <cx-capture-statistics />
         }
         @case ('selection') {
           <div class="selection">
@@ -203,6 +215,7 @@ export class SensorView {
    */
   protected readonly tabs = computed<readonly TabItem[]>(() => [
     { id: 'live', label: 'Live' },
+    { id: 'statistics', label: 'Capture statistics' },
     { id: 'selection', label: 'Selection' },
     {
       id: 'pmd',
@@ -228,6 +241,12 @@ export class SensorView {
 
     return `${polled} · ${logged} of ${total} logged with captures`;
   });
+
+  /** Opens a tab; only the live one keeps the sensors read. */
+  protected open(tab: SensorTab): void {
+    this.tab.set(tab);
+    void this.store.setLive(tab === 'live');
+  }
 
   protected selectionRows(deviceId: string) {
     const device = this.store.devices().find((candidate) => candidate.id === deviceId);
