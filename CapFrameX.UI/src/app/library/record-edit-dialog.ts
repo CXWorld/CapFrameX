@@ -152,7 +152,9 @@ export class RecordEditDialog {
   protected readonly subtitle = computed(() => {
     const summary = this.detail()?.summary ?? this.data.summary;
 
-    return summary ? `${summary.name} · ${new Date(summary.createdAt).toLocaleString()}` : '';
+    const when = (value: string) => new Date(value).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+
+    return summary ? `${summary.name} · ${when(summary.createdAt)}` : '';
   });
 
   /** The fields whose value differs from what the record says, as the patch sends them. */

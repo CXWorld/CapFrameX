@@ -141,11 +141,13 @@ describe('RecordLibrary', () => {
     expect(card(element, 'r1').getAttribute('aria-selected')).toBe('true');
     expect(card(element, 'r2').getAttribute('aria-selected')).toBe('false');
     expect(element.querySelector('.count')!.textContent!.trim()).toBe('2 selected');
+    expect(element.querySelector('footer')!.textContent!.trim()).toBe('2 selected · 6 captures');
 
     await click(element.querySelector('button[aria-label="Clear the selection"]')!);
 
     expect(store.selectedIds()).toEqual([]);
     expect(element.querySelector('.count')!.textContent!.trim()).toBe('6');
+    expect(element.querySelector('footer')!.textContent!.trim()).toBe('6 captures');
   });
 
   it('gives each chosen record its series colour, in the order they were chosen', async () => {

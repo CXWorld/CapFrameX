@@ -30,6 +30,9 @@ test.describe('record library', () => {
     await expect(list.getByRole('option').first()).toBeVisible();
     await expect(page.locator('cx-record-library .count')).toHaveText(String(LIBRARY_SIZE));
 
+    // The footer counts them too; it gives no size, which the service cannot say cheaply.
+    await expect(page.locator('cx-record-library footer')).toHaveText(`${LIBRARY_SIZE.toLocaleString('en-US')} captures`);
+
     // Only what is in view is in the page, whatever the library holds.
     const rendered = await list.getByRole('option').count();
 

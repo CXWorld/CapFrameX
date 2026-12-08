@@ -279,6 +279,12 @@ const GROUPINGS: readonly SegmentedOption[] = [
       </cdk-virtual-scroll-viewport>
     }
 
+    <footer>
+      @if (!store.loading()) {
+        <span>{{ footnote() }}</span>
+      }
+    </footer>
+
     <ng-template #cardMenu let-id>
       <div class="cx-menu" cdkMenu>
         @if (!multiple()) {
@@ -561,6 +567,26 @@ const GROUPINGS: readonly SegmentedOption[] = [
       font-size: var(--cx-text-11);
     }
 
+    /* The count under the list, as wide as the pane, as the mockup draws it. Neither the size of the
+       captures nor "Open folder": see footnote. */
+    footer {
+      display: flex;
+      flex: none;
+      justify-content: space-between;
+      gap: var(--cx-space-3);
+      min-height: 32px;
+      margin: 0 calc(-1 * var(--cx-space-4));
+      padding: 8px 16px 9px;
+      border-top: 1px solid var(--cx-line);
+      color: var(--cx-text-faint);
+      font-size: var(--cx-text-11);
+      line-height: 1.4;
+    }
+
+    :host-context([data-cx-skin='gnome']) footer {
+      border-top: 0;
+    }
+
     .cx-menu-item kbd {
       margin-left: auto;
       padding-left: var(--cx-space-4);
@@ -608,6 +634,22 @@ export class RecordLibrary {
 
   /** The requests there were when this list appeared; only a later one is meant for it. */
   private seen = this.request.count();
+
+  /**
+   * The footer: how many captures match, and how many are chosen in a list that chooses several.
+   *
+   * The mockup also gives their size and an "Open folder" link. The size is left out because the
+   * service cannot say it cheaply: a capture it found in its folder has a file size in the index,
+   * an imported one is stored as text in the database and has none, and summing that text would
+   * read every capture. Opening a folder is the desktop host's to do, and there is no host yet.
+   */
+  protected readonly footnote = computed(() => {
+    const total = this.store.total();
+    const count = `${total.toLocaleString()} ${total === 1 ? 'capture' : 'captures'}`;
+    const chosen = this.store.selectedIds().length;
+
+    return this.multiple() && chosen > 0 ? `${chosen} selected · ${count}` : count;
+  });
 
   protected readonly groupings = GROUPINGS;
   protected readonly sorts = LIBRARY_SORTS;
