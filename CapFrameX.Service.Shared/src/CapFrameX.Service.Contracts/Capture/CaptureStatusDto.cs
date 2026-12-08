@@ -58,3 +58,35 @@ public static class CaptureStates
 /// <param name="Text">What happened.</param>
 /// <param name="Level"><c>info</c>, <c>warning</c> or <c>error</c>.</param>
 public sealed record CaptureLogEntryDto(DateTimeOffset At, string Text, string Level);
+
+/// <summary>The target's live numbers, from the frames of the live window.</summary>
+/// <param name="Current">Frame rate over the last second.</param>
+/// <param name="Average">Average frame rate over the window.</param>
+/// <param name="OnePercentLow">1% low average over the window.</param>
+/// <param name="P1">1% percentile over the window.</param>
+/// <param name="FrameTime">Mean frame time over the last second, in milliseconds.</param>
+/// <param name="WindowSeconds">How long the window is.</param>
+/// <param name="WindowFrames">How many frames it holds.</param>
+public sealed record CaptureLiveMetricsDto(
+    double? Current,
+    double? Average,
+    double? OnePercentLow,
+    double? P1,
+    double? FrameTime,
+    double WindowSeconds,
+    int WindowFrames);
+
+/// <summary>One batch of the live stream's <c>capture.live</c> topic.</summary>
+/// <param name="ProcessId">The process the frames belong to.</param>
+/// <param name="Times">When each frame started, in seconds on the frames' clock.</param>
+/// <param name="FrameTimes">Each frame's time in milliseconds.</param>
+/// <param name="Metrics">The live numbers, as of this batch.</param>
+/// <param name="CaptureStartSeconds">When the running capture started, on the frames' clock; <c>null</c> without one.</param>
+/// <param name="State">The state of the capture.</param>
+public sealed record CaptureLiveBatchDto(
+    int ProcessId,
+    double[] Times,
+    double[] FrameTimes,
+    CaptureLiveMetricsDto Metrics,
+    double? CaptureStartSeconds,
+    string State);

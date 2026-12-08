@@ -6,8 +6,11 @@ import { BridgeEvents } from '../../core/bridge/bridge-events';
 import { describeError } from '../../core/http/problem-details';
 import { Capabilities } from '../../core/service/capabilities';
 import { CaptureClient } from '../../data-access/capture-client';
+import { LiveStream } from '../../data-access/live-stream';
 import {
   CaptureHistoryDto,
+  CaptureLiveBatch,
+  CaptureLiveMetrics,
   CaptureLogEntryDto,
   CaptureProcessDto,
   CaptureProcessesDto,
@@ -21,6 +24,27 @@ export const PROCESS_POLL_MS = 1000;
 
 /** How often a running capture's clock moves on screen. */
 const TICK_MS = 100;
+
+/** Seconds of frames the live chart shows while no capture runs. */
+export const LIVE_WINDOW_SECONDS = 20;
+
+/** Seconds of frames kept while a capture runs; a longer capture shows its last minute. */
+const LIVE_CAPTURE_SECONDS = 60;
+
+/** Frames the moving average spans. */
+const MOVING_AVERAGE_FRAMES = 20;
+
+/** What the live chart draws: x in seconds from the chart's left edge. */
+export interface LiveChartData {
+  readonly x: Float64Array;
+  readonly frameTimes: Float64Array;
+  readonly movingAverage: Float64Array;
+  /** Where "now" is on x. */
+  readonly now: number;
+  /** The x range shown. */
+  readonly min: number;
+  readonly max: number;
+}
 
 /**
  * The capture as the views see it: its state, the processes, the run history, the settings and
@@ -41,8 +65,25 @@ export class CaptureStore {
   private readonly client = inject(CaptureClient);
   private readonly bridge = inject(BridgeEvents);
   private readonly capabilities = inject(Capabilities);
+  private readonly stream = inject(LiveStream);
 
   private holders = 0;
+  private liveSubscription: Subscription | null = null;
+  private liveTimes: number[] = [];
+  private liveFrameTimes: number[] = [];
+  private liveProcessId = 0;
+
+  /** Whether a view holds the store. */
+  private readonly held = signal(false);
+
+  /** The target's live numbers, from the stream. */
+  readonly live = signal<CaptureLiveMetrics | null>(null);
+
+  /** Counts the batches, so what is drawn from them knows when to draw again. */
+  private readonly liveVersion = signal(0);
+
+  /** When the running capture started, on the frames' clock. */
+  private readonly captureStartSeconds = signal<number | null>(null);
   private poll: ReturnType<typeof setInterval> | null = null;
   private ticker: ReturnType<typeof setInterval> | null = null;
   private events: Subscription | null = null;
@@ -165,7 +206,64 @@ export class CaptureStore {
   /** How many processes present, ignored ones included. */
   readonly presentingCount = computed(() => this.processes()?.processes.length ?? 0);
 
+  /**
+   * The live chart's data: the frames since the capture started while one runs, the last
+   * {@link LIVE_WINDOW_SECONDS} otherwise, with their moving average.
+   */
+  readonly liveChart = computed<LiveChartData | null>(() => {
+    this.liveVersion();
+
+    const times = this.liveTimes;
+    const frameTimes = this.liveFrameTimes;
+
+    if (times.length === 0) {
+      return null;
+    }
+
+    const latest = times[times.length - 1];
+    const start = this.captureStartSeconds();
+    const status = this.status();
+    const capturing = start !== null && (status?.state === 'capturing' || status?.state === 'processing');
+    const origin = capturing ? start : latest - LIVE_WINDOW_SECONDS;
+    const span = capturing ? Math.max(status?.captureTimeSeconds || LIVE_WINDOW_SECONDS, latest - start) : LIVE_WINDOW_SECONDS;
+
+    let first = 0;
+
+    while (first < times.length && times[first] < origin) {
+      first++;
+    }
+
+    const count = times.length - first;
+    const x = new Float64Array(count);
+    const y = new Float64Array(count);
+    const average = new Float64Array(count);
+    let sum = 0;
+
+    for (let index = 0; index < count; index++) {
+      const frame = frameTimes[first + index];
+
+      x[index] = times[first + index] - origin;
+      y[index] = frame;
+      sum += frame;
+
+      if (index >= MOVING_AVERAGE_FRAMES) {
+        sum -= frameTimes[first + index - MOVING_AVERAGE_FRAMES];
+      }
+
+      average[index] = sum / Math.min(index + 1, MOVING_AVERAGE_FRAMES);
+    }
+
+    return { x, frameTimes: y, movingAverage: average, now: latest - origin, min: 0, max: span };
+  });
+
   constructor() {
+    // The stream runs while a view shows the capture and there is a target to watch.
+    effect(() => {
+      const wanted = this.held() && this.available() && this.target() !== null;
+
+      untracked(() => (wanted ? this.watchLive() : this.unwatchLive()));
+    });
+
     // The clock only moves while it has something to count.
     effect(() => {
       const ticking = this.running();
@@ -188,6 +286,7 @@ export class CaptureStore {
   acquire(): () => void {
     if (++this.holders === 1) {
       this.connect();
+      this.held.set(true);
     }
 
     let released = false;
@@ -197,6 +296,7 @@ export class CaptureStore {
         released = true;
 
         if (--this.holders === 0) {
+          this.held.set(false);
           this.disconnect();
         }
       }
@@ -284,6 +384,58 @@ export class CaptureStore {
 
     this.events?.unsubscribe();
     this.events = null;
+  }
+
+  private watchLive(): void {
+    if (this.liveSubscription) {
+      return;
+    }
+
+    this.liveSubscription = this.stream.topic<CaptureLiveBatch>('capture.live').subscribe((batch) => this.receive(batch));
+  }
+
+  private unwatchLive(): void {
+    this.liveSubscription?.unsubscribe();
+    this.liveSubscription = null;
+    this.liveTimes = [];
+    this.liveFrameTimes = [];
+    this.live.set(null);
+    this.liveVersion.update((version) => version + 1);
+  }
+
+  /** Takes a batch in and keeps the frames the chart can show. */
+  private receive(batch: CaptureLiveBatch): void {
+    if (batch.processId !== this.liveProcessId) {
+      this.liveProcessId = batch.processId;
+      this.liveTimes = [];
+      this.liveFrameTimes = [];
+    }
+
+    for (let index = 0; index < batch.times.length; index++) {
+      this.liveTimes.push(batch.times[index]);
+      this.liveFrameTimes.push(batch.frameTimes[index]);
+    }
+
+    if (this.liveTimes.length > 0) {
+      const latest = this.liveTimes[this.liveTimes.length - 1];
+      const keepFrom = batch.captureStartSeconds !== null
+        ? Math.max(batch.captureStartSeconds - 1, latest - LIVE_CAPTURE_SECONDS)
+        : latest - LIVE_WINDOW_SECONDS - 1;
+      let drop = 0;
+
+      while (drop < this.liveTimes.length && this.liveTimes[drop] < keepFrom) {
+        drop++;
+      }
+
+      if (drop > 0) {
+        this.liveTimes.splice(0, drop);
+        this.liveFrameTimes.splice(0, drop);
+      }
+    }
+
+    this.captureStartSeconds.set(batch.captureStartSeconds);
+    this.live.set(batch.metrics);
+    this.liveVersion.update((version) => version + 1);
   }
 
   private pollProcesses(): void {

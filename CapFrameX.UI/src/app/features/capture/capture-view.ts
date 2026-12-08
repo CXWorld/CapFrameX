@@ -3,6 +3,7 @@ import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject } from
 import { Icon } from '../../ui/icon/icon';
 import { PageHeader } from '../../ui/page-header/page-header';
 import { Workspace } from '../../ui/workspace/workspace';
+import { LiveChart } from '../../visualization/live-chart';
 import { CaptureHistory } from './capture-history';
 import { CaptureLog } from './capture-log';
 import { CaptureProcesses } from './capture-processes';
@@ -34,7 +35,7 @@ const REASONS: Readonly<Record<string, string>> = {
 @Component({
   selector: 'cx-capture-view',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CaptureHistory, CaptureLog, CaptureProcesses, CaptureSettings, CaptureState, Icon, PageHeader, Workspace],
+  imports: [CaptureHistory, CaptureLog, CaptureProcesses, CaptureSettings, CaptureState, Icon, LiveChart, PageHeader, Workspace],
   host: { class: 'cx-capture-view' },
   template: `
     <cx-capture-processes />
@@ -71,17 +72,26 @@ const REASONS: Readonly<Record<string, string>> = {
         </div>
       </cx-page-header>
 
-      <cx-capture-state />
+      <cx-capture-state [live]="store.live()" />
 
       <div class="grid">
         <section class="live">
           <div class="card-h">
             <h4>Live frame times</h4>
+            <span class="legend" aria-hidden="true">
+              <span><i class="series"></i>Frame time</span>
+              <span><i class="average"></i>Moving average</span>
+              <span><i class="now"></i>Now</span>
+            </span>
           </div>
-          <p class="placeholder">{{ liveNote() }}</p>
+          @if (store.liveChart(); as chart) {
+            <cx-live-chart [data]="chart" />
+          } @else {
+            <p class="placeholder">{{ liveNote() }}</p>
+          }
         </section>
 
-        <cx-capture-history />
+        <cx-capture-history [live]="store.live()" />
         <cx-capture-settings />
         <cx-capture-log />
       </div>
@@ -152,6 +162,44 @@ const REASONS: Readonly<Record<string, string>> = {
       font-weight: var(--cx-heading-weight);
       letter-spacing: var(--cx-heading-spacing);
       text-transform: var(--cx-heading-transform);
+    }
+
+    .legend {
+      display: flex;
+      gap: var(--cx-space-5);
+      color: var(--cx-text-muted);
+      font-size: var(--cx-text-11);
+      letter-spacing: 0;
+      text-transform: none;
+    }
+
+    .legend span {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .legend i {
+      width: 10px;
+      height: 2px;
+      border-radius: 1px;
+    }
+
+    .legend .series {
+      background: var(--cx-series-1);
+    }
+
+    .legend .average {
+      background: var(--cx-text);
+      opacity: 0.55;
+    }
+
+    .legend .now {
+      background: var(--cx-alert);
+    }
+
+    cx-live-chart {
+      flex: 1;
     }
 
     .placeholder {

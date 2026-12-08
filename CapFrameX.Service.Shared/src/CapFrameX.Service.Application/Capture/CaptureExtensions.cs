@@ -1,4 +1,5 @@
 using CapFrameX.Service.Application.Demand;
+using CapFrameX.Service.Core.Bridge;
 using CapFrameX.Service.Core.Platform;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -33,6 +34,7 @@ public static class CaptureExtensions
         services.TryAddSingleton<CaptureProcessList>();
         services.TryAddSingleton<CaptureOrchestrator>();
         services.AddSingleton<ICapabilityReporter, CaptureCapabilityReporter>();
+        services.AddSingleton<ILiveTopic, CaptureLiveTopic>();
 
         return services;
     }

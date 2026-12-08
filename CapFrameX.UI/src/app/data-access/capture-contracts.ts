@@ -163,6 +163,25 @@ export interface CaptureLiveMetrics {
   readonly average: number | null;
   /** 1% low average over the live window. */
   readonly onePercentLow: number | null;
+  /** 1% percentile over the live window. */
+  readonly p1?: number | null;
   /** Frame time over the last second, in milliseconds. */
   readonly frameTime: number | null;
+  /** How long the live window is. */
+  readonly windowSeconds?: number;
+  /** How many frames it holds. */
+  readonly windowFrames?: number;
+}
+
+/** One batch of the stream's `capture.live` topic. */
+export interface CaptureLiveBatch {
+  readonly processId: number;
+  /** When each frame started, in seconds on the service's clock. */
+  readonly times: readonly number[];
+  /** Each frame's time, in milliseconds. */
+  readonly frameTimes: readonly number[];
+  readonly metrics: CaptureLiveMetrics;
+  /** When the running capture started, on the same clock. */
+  readonly captureStartSeconds: number | null;
+  readonly state: CaptureState;
 }

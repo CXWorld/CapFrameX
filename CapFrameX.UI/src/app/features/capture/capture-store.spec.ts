@@ -2,9 +2,10 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideZonelessChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { Subject } from 'rxjs';
+import { NEVER, Subject } from 'rxjs';
 
 import { BridgeEvent, BridgeEvents } from '../../core/bridge/bridge-events';
+import { LiveStream } from '../../data-access/live-stream';
 import { CaptureProcessDto, CaptureStatusDto } from '../../data-access/capture-contracts';
 import { CaptureStore } from './capture-store';
 
@@ -58,6 +59,7 @@ describe('CaptureStore', () => {
         provideHttpClient(),
         provideHttpClientTesting(),
         { provide: BridgeEvents, useValue: { connect: () => undefined, events } },
+        { provide: LiveStream, useValue: { topic: () => NEVER } },
       ],
     });
 

@@ -94,6 +94,35 @@ function status(state: string, extra: Record<string, unknown> = {}): Record<stri
   };
 }
 
+/** The frames of a capture 12.4 s in, at about 143 fps, with a few spikes: what the stream would send. */
+function liveBatch(state: string): Record<string, unknown> {
+  const start = 1000;
+  const times: number[] = [];
+  const frameTimes: number[] = [];
+  let time = start - 0.5;
+  let index = 0;
+
+  while (time < start + 12.4) {
+    const wobble = Math.sin(index * 0.37) * 0.45 + Math.sin(index * 0.071) * 0.35;
+    const spike = index % 431 === 200 ? 3.6 : index % 977 === 500 ? 2.2 : 0;
+    const frame = 6.9 + wobble + spike;
+
+    time += frame / 1000;
+    times.push(Number(time.toFixed(5)));
+    frameTimes.push(Number(frame.toFixed(3)));
+    index++;
+  }
+
+  return {
+    processId: 4242,
+    times,
+    frameTimes,
+    metrics: { current: 143, average: 141.8, onePercentLow: 99.2, p1: 101.4, frameTime: 6.9, windowSeconds: 20, windowFrames: times.length },
+    captureStartSeconds: state === 'capturing' ? start : null,
+    state,
+  };
+}
+
 /** Answers the capture's endpoints and the capabilities, after the shared stub. */
 async function stubCapture(page: Page, options: { state?: string; unavailable?: string } = {}): Promise<CaptureFixture> {
   const fixture: CaptureFixture = {
@@ -122,6 +151,17 @@ async function stubCapture(page: Page, options: { state?: string; unavailable?: 
       }),
     }),
   );
+
+  // The live stream: one batch as soon as the view subscribes.
+  await page.routeWebSocket('**/api/stream**', (socket) => {
+    socket.onMessage((message) => {
+      const command = JSON.parse(String(message)) as { subscribe?: string };
+
+      if (command.subscribe === 'capture.live' && !options.unavailable) {
+        socket.send(JSON.stringify({ topic: 'capture.live', payload: liveBatch(String(fixture.state['state'])) }));
+      }
+    });
+  });
 
   await page.route('**/api/capture/**', async (route) => {
     const request = route.request();
@@ -238,6 +278,21 @@ test.describe('capture', () => {
     expect(fixture.stops).toBe(1);
   });
 
+  test('draws the stream: the live frame times, the numbers in the banner and the run being recorded', async ({ page }) => {
+    await stubService(page, { desktop: { desktop: 'windows' } });
+    await stubCapture(page, { state: 'capturing' });
+    await page.goto('/capture');
+
+    const state = page.locator('cx-capture-state');
+
+    await expect(state).toContainText('143');
+    await expect(state).toContainText('141.8');
+    await expect(state).toContainText('99.2');
+    await expect(state).toContainText('6.9');
+    await expect(page.locator('cx-live-chart canvas')).toHaveCount(1);
+    await expect(page.locator('cx-capture-history tr.live')).toContainText('141.8');
+  });
+
   test('shows the run history with the result so far', async ({ page }) => {
     await stubService(page, { desktop: { desktop: 'windows' } });
     await stubCapture(page);
@@ -288,6 +343,8 @@ test.describe('capture', () => {
         await expect(page.locator('cx-capture-process-card')).toHaveCount(3);
         await expect(page.locator('cx-capture-state')).toHaveAttribute('data-state', 'capturing');
         await expect(page.locator('cx-capture-history')).toContainText('141.2');
+        await expect(page.locator('cx-live-chart canvas')).toHaveCount(1);
+        await expect(page.locator('cx-capture-state')).toContainText('99.2');
 
         // Nothing of the view may run off the window at the reference size.
         const overflow = await page.locator('cx-workspace').evaluate((element) => element.scrollWidth - element.clientWidth);

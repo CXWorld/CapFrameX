@@ -139,6 +139,18 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
         }
     }
 
+    /// <summary>When the running capture started, on the frames' clock; <c>null</c> without one.</summary>
+    public double? CaptureStartSeconds
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _state is CaptureStates.Capturing or CaptureStates.Processing ? _startSeconds : null;
+            }
+        }
+    }
+
     /// <summary>The capture log, oldest first.</summary>
     public IReadOnlyList<CaptureLogEntryDto> Log
     {

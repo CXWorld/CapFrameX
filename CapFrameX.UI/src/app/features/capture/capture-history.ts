@@ -35,11 +35,22 @@ interface HistoryRow {
     <div class="card-h">
       <cx-icon name="history" [size]="15" />
       <h4>{{ variant() === 'list' ? 'Last runs' : 'Run history' }}</h4>
-      <cx-switch
-        label="Keep runs in the history"
-        [checked]="history()?.enabled ?? false"
-        (checkedChange)="store.saveSettings({ useRunHistory: $event })"
-      />
+      @if (variant() === 'list') {
+        <span class="inline">
+          <cx-switch
+            label="Aggregate the runs"
+            [checked]="history()?.aggregate ?? false"
+            (checkedChange)="store.saveSettings({ aggregate: $event })"
+          />
+          Aggregate
+        </span>
+      } @else {
+        <cx-switch
+          label="Keep runs in the history"
+          [checked]="history()?.enabled ?? false"
+          (checkedChange)="store.saveSettings({ useRunHistory: $event })"
+        />
+      }
     </div>
 
     @if (variant() === 'table') {
@@ -138,6 +149,16 @@ interface HistoryRow {
       font-weight: var(--cx-heading-weight);
       letter-spacing: var(--cx-heading-spacing);
       text-transform: var(--cx-heading-transform);
+    }
+
+    .inline {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--cx-space-3);
+      color: var(--cx-text);
+      font-size: var(--cx-text-12);
+      letter-spacing: 0;
+      text-transform: none;
     }
 
     .cx-table th:first-child,
