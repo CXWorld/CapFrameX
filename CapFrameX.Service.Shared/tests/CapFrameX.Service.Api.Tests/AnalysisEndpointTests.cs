@@ -53,6 +53,12 @@ public sealed class AnalysisEndpointTests(GuardedApiFactory factory) : IClassFix
         Assert.All(analysis.Metrics, metric => Assert.NotNull(metric.Milliseconds));
         Assert.Equal("P5", analysis.Metrics.Single(metric => metric.Key == "p95").MillisecondsLabel);
         Assert.Equal(500, analysis.Thresholds.AdaptiveStdWindowMs);
+
+        // What only the analysis view draws comes with its endpoint.
+        Assert.Equal("p99", analysis.Percentiles![0].Key);
+        Assert.Equal("zerodotOnePercentLowAverage", analysis.Percentiles[^1].Key);
+        Assert.NotNull(analysis.Timings);
+        Assert.True(analysis.FramePacing.SmoothSeconds > 0);
         Assert.Equal(RecordSeed.FrameCount, analysis.Window.FrameCount);
         Assert.NotEmpty(analysis.LShape);
         Assert.NotEmpty(analysis.Distribution);

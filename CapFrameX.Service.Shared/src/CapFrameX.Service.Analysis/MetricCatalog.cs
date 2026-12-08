@@ -77,6 +77,29 @@ public static class MetricCatalog
     ];
 
     /// <summary>
+    /// The percentile bars of the analysis view, top to bottom.
+    /// </summary>
+    /// <remarks>
+    /// The rows of 1.x's statistics chart from P99 down to the 0.1% low, in its order. The
+    /// extremes and the integrals stay tiles a user can choose, because a bar for the single
+    /// fastest frame says little and would set the scale for all the others; the median as well,
+    /// because nine rows are what fits beside the frame pacing at the smallest window the view is
+    /// drawn for, and it lies next to the average.
+    /// </remarks>
+    public static IReadOnlyList<EMetric> Percentiles { get; } =
+    [
+        EMetric.P99,
+        EMetric.P95,
+        EMetric.Average,
+        EMetric.P5,
+        EMetric.P1,
+        EMetric.OnePercentLowAverage,
+        EMetric.P0dot2,
+        EMetric.P0dot1,
+        EMetric.ZerodotOnePercentLowAverage,
+    ];
+
+    /// <summary>
     /// What CapFrameX 1.x calls each statistic when it shows them over frame times.
     /// </summary>
     /// <remarks>

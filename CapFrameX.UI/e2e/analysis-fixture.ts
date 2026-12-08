@@ -91,7 +91,6 @@ const MS_LABELS: Record<string, string> = {
 const PERCENTILES = [
   'p99',
   'p95',
-  'median',
   'average',
   'p5',
   'p1',

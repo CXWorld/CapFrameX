@@ -1,11 +1,10 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 
 import { RecordLibrary } from '../../library/record-library';
-import { Card } from '../../ui/card/card';
 import { Chip } from '../../ui/chip/chip';
-import { Ring, RingSegment } from '../../ui/ring/ring';
 import { Tabs } from '../../ui/tabs/tabs';
 import { Workspace } from '../../ui/workspace/workspace';
+import { AnalysisCards } from './analysis-cards';
 import { AnalysisChart } from './analysis-chart';
 import { AnalysisHeader } from './analysis-header';
 import { AnalysisNavigator } from './analysis-navigator';
@@ -23,7 +22,7 @@ import { ANALYSIS_TABS, AnalysisTab, SeriesStore } from './series-store';
 @Component({
   selector: 'cx-analysis-view',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [AnalysisChart, AnalysisHeader, Card, Chip, MetricTiles, RecordLibrary, Ring, Tabs, Workspace],
+  imports: [AnalysisCards, AnalysisChart, AnalysisHeader, Chip, MetricTiles, RecordLibrary, Tabs, Workspace],
   providers: [AnalysisNavigator],
   host: { class: 'cx-analysis-view' },
   template: `
@@ -50,38 +49,9 @@ import { ANALYSIS_TABS, AnalysisTab, SeriesStore } from './series-store';
 
         <cx-analysis-chart />
 
-        <cx-metric-tiles class="tiles" />
+        <cx-metric-tiles />
 
-        <div class="cards" [class.refreshing]="store.refreshing()">
-          <cx-card heading="Frame pacing">
-            @if (store.pacing(); as pacing) {
-              <div class="pacing">
-                <cx-ring [segments]="shares()" />
-                <div>
-                  <p class="big">
-                    {{ pacing.smoothPercent.toFixed(1) }}<span class="unit">% smooth</span>
-                  </p>
-                  <p class="sub">
-                    {{ pacing.stutterPercent.toFixed(1) }}% stutter ·
-                    {{ pacing.lowFpsPercent.toFixed(1) }}% low fps ·
-                    {{ pacing.spikeCount }} spike{{ pacing.spikeCount === 1 ? '' : 's' }}
-                  </p>
-                </div>
-              </div>
-            } @else {
-              <p class="sub">Not available.</p>
-            }
-          </cx-card>
-
-          <cx-card heading="PC latency">
-            @if (store.latency(); as latency) {
-              <p class="big">{{ latency.averageMs.toFixed(1) }}<span class="unit">ms</span></p>
-              <p class="sub">PresentMon PC latency, input to display</p>
-            } @else {
-              <p class="sub">This capture does not carry latency.</p>
-            }
-          </cx-card>
-        </div>
+        <cx-analysis-cards />
       } @else if (store.loading()) {
         <p class="empty">Loading…</p>
       } @else {
@@ -103,48 +73,6 @@ import { ANALYSIS_TABS, AnalysisTab, SeriesStore } from './series-store';
       gap: var(--cx-space-2);
     }
 
-    /* New numbers are on their way: the old ones stay, a little fainter, rather than blinking out. */
-    .refreshing {
-      opacity: 0.6;
-      transition: opacity 120ms 150ms;
-    }
-
-    .cards {
-      display: grid;
-      flex: none;
-      grid-template-columns: 1.3fr 1fr;
-      gap: var(--cx-space-4);
-    }
-
-    .pacing {
-      display: flex;
-      align-items: center;
-      gap: var(--cx-space-6);
-    }
-
-    .big {
-      font-family: var(--cx-font-display);
-      font-size: var(--cx-text-24);
-      font-weight: var(--cx-value-weight);
-      letter-spacing: -0.02em;
-      line-height: 1.2;
-    }
-
-    .unit {
-      margin-left: 4px;
-      color: var(--cx-text-muted);
-      font-family: var(--cx-font);
-      font-size: var(--cx-text-12);
-      font-weight: var(--cx-weight-normal);
-      letter-spacing: 0;
-    }
-
-    .sub {
-      margin-top: 3px;
-      color: var(--cx-text-muted);
-      font-size: 11.5px;
-    }
-
     .empty {
       margin: auto;
       color: var(--cx-text-faint);
@@ -157,21 +85,6 @@ export class AnalysisView {
   protected readonly tabs = ANALYSIS_TABS;
 
   protected readonly record = computed(() => this.store.detail());
-
-  /** How the capture's time divides: smooth, stuttering, below the low-FPS threshold. */
-  protected readonly shares = computed<readonly RingSegment[]>(() => {
-    const pacing = this.store.pacing();
-
-    if (!pacing) {
-      return [];
-    }
-
-    return [
-      { percent: pacing.smoothPercent, color: 'var(--cx-good)' },
-      { percent: pacing.stutterPercent, color: 'var(--cx-alert)' },
-      { percent: pacing.lowFpsPercent, color: 'var(--cx-warn)' },
-    ];
-  });
 
   constructor() {
     // Created with the view and gone with it: the URL is only followed while the route is open.

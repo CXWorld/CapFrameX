@@ -54,12 +54,25 @@ public sealed record SpikeDto(double TimeSeconds, double Milliseconds);
 /// <param name="LowFpsPercent">Time in frames that were slow without being stutter.</param>
 /// <param name="SpikeCount">How many frames count as stutter.</param>
 /// <param name="WorstSpike">The longest of them, or <c>null</c> when there is none.</param>
+/// <param name="SmoothSeconds">The smooth share as time: seconds of the analysed frames.</param>
+/// <param name="StutterSeconds">The stuttering share as time.</param>
+/// <param name="LowFpsSeconds">The low-FPS share as time.</param>
 public sealed record FramePacingDto(
     double SmoothPercent,
     double StutterPercent,
     double LowFpsPercent,
     int SpikeCount,
-    SpikeDto? WorstSpike);
+    SpikeDto? WorstSpike,
+    double SmoothSeconds = 0,
+    double StutterSeconds = 0,
+    double LowFpsSeconds = 0);
+
+/// <summary>What the frames spent their time on, beside the latency.</summary>
+/// <param name="GpuBusyMs">Mean GPU-busy time, or <c>null</c> where the capture has no such column.</param>
+/// <param name="AnimationErrorMs">
+/// Mean absolute animation error, or <c>null</c> where the capture has no such column.
+/// </param>
+public sealed record FrameTimingsDto(double? GpuBusyMs, double? AnimationErrorMs);
 
 /// <summary>Input-to-display latency, where the capture recorded it.</summary>
 /// <param name="AverageMs">Mean latency.</param>
@@ -94,6 +107,11 @@ public sealed record AnalysisThresholdsDto(
 /// <param name="Distribution">How the frame times are distributed.</param>
 /// <param name="Window">What stretch of the capture this covers.</param>
 /// <param name="Thresholds">What it was told to assume.</param>
+/// <param name="Percentiles">
+/// The percentile bars, from P99 down to the 0.1% low, each with its frame time statistic; only
+/// when the request asked for the details.
+/// </param>
+/// <param name="Timings">GPU-busy and animation error averages; only with the details.</param>
 public sealed record AnalysisDto(
     IReadOnlyList<MetricDto> Metrics,
     FramePacingDto FramePacing,
@@ -101,4 +119,6 @@ public sealed record AnalysisDto(
     IReadOnlyList<PointDto> LShape,
     IReadOnlyList<PointDto> Distribution,
     AnalysisWindowDto Window,
-    AnalysisThresholdsDto Thresholds);
+    AnalysisThresholdsDto Thresholds,
+    IReadOnlyList<MetricDto>? Percentiles = null,
+    FrameTimingsDto? Timings = null);

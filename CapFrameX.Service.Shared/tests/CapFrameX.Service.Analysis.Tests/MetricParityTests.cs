@@ -138,6 +138,57 @@ public sealed class MetricParityTests
     }
 
     [Fact]
+    public void The_percentile_bars_are_the_desktop_app_statistics_in_both_units()
+    {
+        var session = Captures.Of(Captures.Run(AnalysisServiceTests.Uneven()));
+        var provider = new FrametimeStatisticProvider(Settings);
+        var frametimes = session.GetFrametimeTimeWindow(0, End(session), Settings);
+
+        var bars = new AnalysisService(Settings)
+            .Analyze(session, new AnalysisRequest { IncludeDetails = true })
+            .Percentiles!;
+
+        Assert.Equal(MetricCatalog.Percentiles.Select(MetricCatalog.Key), bars.Select(bar => bar.Key));
+
+        foreach (var (metric, bar) in MetricCatalog.Percentiles.Zip(bars))
+        {
+            Assert.Equal(provider.GetFpsMetricValue(frametimes, metric), bar.Value);
+            Assert.Equal(provider.GetFrametimeMetricValue(frametimes, MetricCatalog.FrametimeCounterpart(metric)), bar.Milliseconds);
+        }
+    }
+
+    [Fact]
+    public void The_frame_pacing_times_are_the_seconds_the_desktop_app_adds_up()
+    {
+        // 1.x sums the stuttering frames and divides by all of them; the service returns that sum
+        // as well, in seconds. Recomputed here the way the provider does it, not through it.
+        var session = Captures.Of(Captures.Run(AnalysisServiceTests.Uneven()));
+        var provider = new FrametimeStatisticProvider(Settings);
+        var frametimes = session.GetFrametimeTimeWindow(0, End(session), Settings);
+        var average = provider.GetMovingAverage(frametimes);
+        var stuttering = 0d;
+        var lowFps = 0d;
+
+        for (var i = 0; i < average.Count; i++)
+        {
+            if (frametimes[i] > Settings.StutteringFactor * average[i])
+            {
+                stuttering += frametimes[i];
+            }
+            else if (1000 / frametimes[i] < Settings.StutteringThreshold)
+            {
+                lowFps += frametimes[i];
+            }
+        }
+
+        var pacing = new AnalysisService(Settings).Analyze(session, new AnalysisRequest()).FramePacing;
+
+        Assert.Equal(stuttering / 1000d, pacing.StutterSeconds, 9);
+        Assert.Equal(lowFps / 1000d, pacing.LowFpsSeconds, 9);
+        Assert.Equal(frametimes.Sum() / 1000d, pacing.SmoothSeconds + pacing.StutterSeconds + pacing.LowFpsSeconds, 9);
+    }
+
+    [Fact]
     public void The_l_shape_is_the_desktop_app_curve()
     {
         var session = Captures.Of(Captures.Run(AnalysisServiceTests.Uneven()));

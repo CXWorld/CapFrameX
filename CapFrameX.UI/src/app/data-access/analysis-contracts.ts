@@ -69,7 +69,7 @@ export interface AnalysisDetailsDto extends AnalysisDto {
   thresholds: AnalysisThresholdsDetailsDto;
   framePacing: FramePacingDetailsDto;
 
-  /** The percentile bars, from P99 down to the 0.1% low. */
+  /** The percentile bars, from P99 down to the 0.1% low, as the service orders them. */
   percentiles?: AnalysisMetricDto[] | null;
   timings?: FrameTimingsDto | null;
   inputLag?: InputLagDto | null;

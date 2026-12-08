@@ -186,6 +186,57 @@ test.describe('analysis tiles', () => {
   });
 });
 
+test.describe('analysis cards', () => {
+  test('the percentile bars read in frame rate or in the frame time statistics of 1.x', async ({ page }) => {
+    await analysisService(page, { desktop: { desktop: 'windows' } });
+    await open(page);
+
+    const bars = page.getByRole('list', { name: 'Percentiles in frames per second' });
+
+    await expect(bars.getByRole('listitem')).toHaveCount(9);
+    await expect(bars.getByRole('listitem').first()).toHaveAccessibleName(/^P99: \d+\.\d$/);
+    await expect(bars.getByRole('listitem').last()).toHaveAccessibleName(/^0\.1% low: /);
+
+    await page.getByRole('radio', { name: 'ms' }).click();
+
+    const frametimes = page.getByRole('list', { name: 'Percentiles in milliseconds' });
+
+    // P99 of the frame rate stands over the frame time P1, the 0.1% low over the slowest tenth
+    // of a percent of the frames - as 1.x names them.
+    await expect(frametimes.getByRole('listitem').first()).toHaveAccessibleName(/^P1: \d+\.\d$/);
+    await expect(frametimes.getByRole('listitem').last()).toHaveAccessibleName(/^0\.1% High Average: /);
+  });
+
+  test('frame pacing says how long the capture was smooth, stuttering and slow', async ({ page }) => {
+    await analysisService(page, { desktop: { desktop: 'windows' } });
+    await open(page);
+
+    const pacing = page.locator('cx-card', { hasText: 'Frame pacing' });
+
+    await expect(pacing).toContainText('98.6% smooth');
+    await expect(pacing).toContainText(/Smooth\s*\d+\.\d s\s*98\.6 %/);
+    await expect(pacing).toContainText(/Stuttering\s*\d+\.\d s\s*1\.0 %/);
+    await expect(pacing).toContainText('Low FPS (< 25)');
+    await expect(pacing).toContainText(/1 spike · largest \d+\.\d ms at \d+\.\d s/);
+  });
+
+  test('a capture without latency says so, and still shows what it has', async ({ page }) => {
+    await analysisService(page, { desktop: { desktop: 'windows' } });
+    await open(page);
+
+    const latency = page.locator('cx-card', { hasText: 'PC latency' });
+
+    await expect(latency).toContainText(/\d+\.\d\s*ms average/);
+    await expect(latency).toContainText('GPU busy6.4 ms');
+
+    await page.locator('cx-record-card[data-record-id="record-2"]').click();
+
+    await expect(latency).toContainText('n/a');
+    await expect(latency).toContainText('This capture carries no PC latency');
+    await expect(latency).not.toContainText('P99');
+  });
+});
+
 test.describe('analysis runs', () => {
   test('a record of several runs opens on all of them, and one can be chosen', async ({ page }, testInfo) => {
     const service = await analysisService(page, { desktop: { desktop: 'windows' } });

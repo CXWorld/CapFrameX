@@ -191,6 +191,48 @@ public sealed class AnalysisServiceTests
     }
 
     [Fact]
+    public void The_details_come_only_when_they_are_asked_for()
+    {
+        // The record index analyses every capture it reads; it asks for three numbers, not for
+        // the bars of a view it never shows.
+        var session = Captures.Of(Captures.Run(Uneven(), gpuActive: Uneven()));
+
+        var plain = Analyze(session, new AnalysisRequest());
+        var detailed = Analyze(session, new AnalysisRequest { IncludeDetails = true });
+
+        Assert.Null(plain.Percentiles);
+        Assert.Null(plain.Timings);
+        Assert.Equal(MetricCatalog.Percentiles.Count, detailed.Percentiles!.Count);
+        Assert.NotNull(detailed.Timings);
+    }
+
+    [Fact]
+    public void The_gpu_busy_average_is_the_one_of_the_gpu_column()
+    {
+        var busy = Uneven().Select(frame => frame * 0.6).ToArray();
+        var session = Captures.Of(Captures.Run(Uneven(), gpuActive: busy));
+        var expected = new FrametimeStatisticProvider(Settings).GetFrametimeMetricValue(busy, EMetric.GpuActiveAverage);
+
+        var timings = Analyze(session, new AnalysisRequest { IncludeDetails = true }).Timings!;
+
+        Assert.Equal(expected, timings.GpuBusyMs);
+        Assert.Null(timings.AnimationErrorMs);
+    }
+
+    [Fact]
+    public void The_animation_error_is_averaged_as_magnitudes()
+    {
+        var run = Captures.Run(Captures.Steady(count: 4));
+
+        run.CaptureData.AnimationError = [2, -2, 1, -3];
+
+        var timings = Analyze(Captures.Of(run), new AnalysisRequest { IncludeDetails = true }).Timings!;
+
+        Assert.Equal(2d, timings.AnimationErrorMs);
+        Assert.Null(timings.GpuBusyMs);
+    }
+
+    [Fact]
     public void A_capture_without_latency_reports_none()
     {
         var analysis = Analyze(Captures.Of(Captures.Run(Captures.Steady())), new AnalysisRequest());

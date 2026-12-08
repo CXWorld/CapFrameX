@@ -55,7 +55,9 @@ public sealed class AnalysisService
                 _settings.StutteringFactor,
                 _settings.StutteringThreshold,
                 request.OutlierMethod.ToString(),
-                _settings.IntervalAverageWindowTime));
+                _settings.IntervalAverageWindowTime),
+            Percentiles: request.IncludeDetails ? Percentiles(frametimes) : null,
+            Timings: request.IncludeDetails ? Timings(scoped, start, end, request.OutlierMethod) : null);
     }
 
     /// <summary>Returns the curves behind the chart.</summary>
@@ -207,6 +209,46 @@ public sealed class AnalysisService
         }
     }
 
+    private IReadOnlyList<MetricDto> Percentiles(IList<double> frametimes)
+    {
+        var bars = new List<MetricDto>(MetricCatalog.Percentiles.Count);
+
+        foreach (var metric in MetricCatalog.Percentiles)
+        {
+            bars.Add(Describe(metric, frametimes));
+        }
+
+        return bars;
+    }
+
+    /// <summary>
+    /// The GPU-busy and the animation error averages, as 1.x's statistics list computes them.
+    /// </summary>
+    /// <remarks>
+    /// GPU-busy is read the way the GPU metrics read it, outlier method included; the animation
+    /// error is averaged as magnitudes, because an error of -2 ms and one of +2 ms are both 2 ms
+    /// off, not nothing.
+    /// </remarks>
+    private FrameTimingsDto Timings(ISession session, double start, double end, ERemoveOutlierMethod outliers)
+    {
+        var gpuActive = GpuActive(session, start, end, outliers);
+        double? gpuBusy = gpuActive.Count == 0 ? null : FrametimeValue(gpuActive, EMetric.GpuActiveAverage);
+
+        double? animationError = null;
+
+        if (session.Runs is { Count: > 0 } runs && runs.All(run => run?.CaptureData?.AnimationError is { Length: > 0 }))
+        {
+            var magnitudes = session.GetAnimationErrorTimeWindow(start, end).Select(Math.Abs).ToList();
+
+            animationError = magnitudes.Count == 0 ? null : FrametimeValue(magnitudes, EMetric.Average);
+        }
+
+        return new FrameTimingsDto(Clean(gpuBusy), Clean(animationError));
+    }
+
+    private static double? Clean(double? value) =>
+        value is { } number && double.IsFinite(number) ? number : null;
+
     private IList<double> GpuActive(ISession session, double start, double end, ERemoveOutlierMethod outliers)
     {
         // A capture without the column is not an error; the metric simply has no value.
@@ -224,6 +266,10 @@ public sealed class AnalysisService
         {
             return new FramePacingDto(0, 0, 0, 0, null);
         }
+
+        // The shares as time: the provider returns percentages of the summed frame times, so the
+        // same sum turns them back into the seconds it added up.
+        var seconds = frametimes.Sum() / 1000d;
 
         var stutter = _provider.GetStutteringTimePercentage(frametimes, _settings.StutteringFactor);
         var lowFps = _provider.GetLowFPSTimePercentage(
@@ -252,12 +298,17 @@ public sealed class AnalysisService
             }
         }
 
+        var smooth = 100d - (stutter + lowFps);
+
         return new FramePacingDto(
-            SmoothPercent: 100d - (stutter + lowFps),
+            SmoothPercent: smooth,
             StutterPercent: stutter,
             LowFpsPercent: lowFps,
             SpikeCount: count,
-            WorstSpike: worst < 0 ? null : new SpikeDto(points[worst].X, points[worst].Y));
+            WorstSpike: worst < 0 ? null : new SpikeDto(points[worst].X, points[worst].Y),
+            SmoothSeconds: seconds * smooth / 100d,
+            StutterSeconds: seconds * stutter / 100d,
+            LowFpsSeconds: seconds * lowFps / 100d);
     }
 
     private PcLatencyDto? Latency(ISession session, double start, double end)
