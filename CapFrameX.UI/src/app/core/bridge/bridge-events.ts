@@ -16,6 +16,22 @@ export interface BridgeEvent<T = unknown> {
 export type BridgeConnection = 'idle' | 'connecting' | 'open' | 'reconnecting';
 
 /**
+ * The event types the service sends, as `BridgeEventTypes.cs` names them.
+ *
+ * The service writes every event with an `event:` line, and an `EventSource` hands a named event
+ * only to listeners of that name - `onmessage` sees unnamed ones alone. So each type is listened
+ * for by name; a type the service gains has to be added here to reach `events`.
+ */
+export const BRIDGE_EVENT_TYPES: readonly string[] = [
+  'app.heartbeat',
+  'capture.statusChanged',
+  'sensors.snapshot',
+  'sensors.deviceChanged',
+  'records.changed',
+  'settings.changed',
+];
+
+/**
  * The service's event stream.
  *
  * Server-sent events rather than a socket: everything here goes one way, and an `EventSource`
@@ -80,6 +96,14 @@ export class BridgeEvents {
     };
 
     source.onmessage = (event) => this.receive(event);
+
+    // A stand-in without listeners - the specs' fake stream - gets the unnamed events alone.
+    if (typeof source.addEventListener === 'function') {
+      for (const type of BRIDGE_EVENT_TYPES) {
+        source.addEventListener(type, (event) => this.receive(event as MessageEvent<string>));
+      }
+    }
+
     source.onerror = () => this.reconnect();
   }
 

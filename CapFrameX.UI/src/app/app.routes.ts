@@ -49,6 +49,7 @@ export const routes: Routes = [
   {
     path: 'sensor',
     title: 'Sensor',
+    data: { [CONTEXT_LIST]: true },
     loadComponent: () => import('./features/sensor/sensor-view').then((m) => m.SensorView),
   },
   {

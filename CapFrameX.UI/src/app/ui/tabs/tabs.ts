@@ -4,6 +4,12 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
 export interface TabItem {
   readonly id: string;
   readonly label: string;
+
+  /** Whether it cannot be chosen - a feature this machine cannot offer. */
+  readonly disabled?: boolean;
+
+  /** Why not, shown as its tooltip. */
+  readonly reason?: string | null;
 }
 
 /**
@@ -28,6 +34,8 @@ export interface TabItem {
           [class.active]="tab.id === selected()"
           [attr.aria-selected]="tab.id === selected()"
           [attr.tabindex]="tab.id === selected() ? 0 : -1"
+          [disabled]="tab.disabled ?? false"
+          [attr.title]="tab.reason ?? null"
           (click)="selectedChange.emit(tab.id)"
           (keydown.arrowright)="move(1)"
           (keydown.arrowleft)="move(-1)"
@@ -71,6 +79,11 @@ export interface TabItem {
     button.active {
       border-bottom-color: var(--cx-text-accent);
       color: var(--cx-text);
+    }
+
+    button:disabled {
+      color: var(--cx-text-faint);
+      cursor: default;
     }
 
     /* Windows: the pivot's short accent line instead of an underline across the tab. */
@@ -144,8 +157,15 @@ export class Tabs {
       return;
     }
 
-    // Wraps, so the arrow keys never dead-end.
-    const next = (current + step + tabs.length) % tabs.length;
-    this.selectedChange.emit(tabs[next].id);
+    // Wraps, so the arrow keys never dead-end, and passes over a tab that cannot be chosen.
+    for (let offset = 1; offset < tabs.length; offset++) {
+      const next = tabs[(current + step * offset + tabs.length * offset) % tabs.length];
+
+      if (!next.disabled) {
+        this.selectedChange.emit(next.id);
+
+        return;
+      }
+    }
   }
 }
