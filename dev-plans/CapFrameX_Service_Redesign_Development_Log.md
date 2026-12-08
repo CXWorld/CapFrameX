@@ -1721,6 +1721,62 @@ the import lines of the analysis and settings stores, UI plan section 3.
 the production build, which has no kit route. How the kit page gets a permanent check is the shell
 track's to decide.
 
+## 2026-12-08 - The analysis workspace: range, runs, tiles, bars, options, synchronization tabs, chips
+
+**Scope.** The Analysis track of the five (branch `claude/cx2-analysis-8e22c1`). Steps 1 to 7 of its
+brief are done and committed one by one; step 8, the export menu, is not started.
+
+**Files.** Frontend: `features/analysis/` (`analysis-{view,store,chart,header,cards,chips,location,
+requests,navigator,format}.ts`, `series-store.ts`, `metric-{store,tiles}.ts`, `chart-toolbar.ts`),
+`visualization/` (`chart.ts`, `chart-colors.ts`, `chart-window.ts`, `brush.ts`, `brush-geometry.ts`,
+`bar-list.ts`), `data-access/analysis-contracts.ts`, `e2e/analysis{.spec,-fixture}.ts`, specs beside
+each. Service: `Service.Analysis` (`AnalysisService`, `AnalysisRequest`, `MetricCatalog`),
+`Contracts/Analysis` (`AnalysisDto`, `SeriesResponse`), `Api/Controllers/AnalysisController.cs` (new),
+the analysis action of `RecordsController`; tests in `Analysis.Tests` (new `InputLagTests`) and
+`Api.Tests`. Outside the track: `ui/page-header/page-header.ts` (an optional `[cxSubheading]` content
+slot) and `Api.Tests/SettingsEndpointTests.cs` (the default tile list has five entries now).
+
+**Design decisions.**
+- **The chart and the brush show the whole run; the range is marked, not cut out.** Zooming and the
+  brush change only the view; "Set as analysis range" sends `start`/`end`. Record, run (counted from
+  one) and range are query parameters; a record opened whole leaves the URL `/analysis`, because the
+  list's selection already says which one is open (and `looks.spec.ts` expects that URL).
+- **Requests are keyed on URL strings.** `httpResource` asks again for every new request object; two
+  equal strings do not.
+- **A tile's millisecond line is 1.x's frame time statistic**, `GetFrametimeMetricValue` with Max and
+  Min turned around, not 1000 over the rate. Parity tests pin it for every metric, in a window and with
+  outliers removed. The adaptive standard deviation is the fifth default tile.
+- **Tiles speak the mockup's vocabulary** (`MetricDto.Name`, "1% low"); `Label` keeps 1.x's
+  abbreviation. `GET /api/analysis/metrics` lists what a tile may show; a choice patches
+  `analysis.metrics`, which the analysis request now names.
+- **What only the view draws is opt-in** (`AnalysisRequest.IncludeDetails`): percentile bars (P99 to
+  the 0.1% low, nine rows - the median was dropped to fit 1280x800), GPU-busy and animation error
+  averages, the input lag averages. The record index, which analyses every capture, does not pay.
+- **Pacing seconds** are the provider's sums recovered from its percentages; a parity test recomputes
+  them the way the provider adds them.
+- **Moving average** is a series kind (`movingaverage`, the provider's `GetMovingAverage` over the
+  series' frames); the stutter threshold is it times the stuttering factor. Over the whole run, so near
+  the start of a narrower range the line can differ from the analysis's for one filter width.
+- **Input lag** is 1.x's `CalculateInputLagTimes`, put back on its frames (`inputlag` kind) and averaged
+  over the window, **without 1.x's typed-in device offset** (default 10 ms): it is not measured.
+
+**Verification.** `ng build` without warnings; `ng lint` clean; `ng test` 96 passed (43 at the base);
+`npx playwright test` with `CX_E2E_CHANNEL=msedge CX_E2E_PORT=4211`: 34 passed, 6 skipped (the
+real-service specs), of them 24 in `analysis.spec.ts` (range, reload, reset, chart zoom, runs, metric
+picker, cards, options, readout, both new tabs, chips, six looks). Per project: Analysis.Tests 168
+(114 at the base), Api.Tests 114 (111), Application.Tests 75. Pictures at 1280x800 in the three skins
+and both themes were looked at for steps 1 to 6.
+
+**Not verified / known gaps.**
+- **Step 8, the export menu (PNG, CSV, JSON, statistics to the clipboard), is not built.**
+- The full Windows and Linux solutions were not re-run after the last service change; only the
+  projects above.
+- The looks after step 7 (chips on one row) were not looked at; before it the bottom cards ran below
+  800 px and the workspace scrolled. Whether everything now fits at 1280x800 in GNOME and KDE is open.
+- Nothing ran against the real service or real captures (`chart-gate.spec.ts` skipped); the brush is
+  a separate canvas so the gate's draw marks stay the main chart's.
+- No setting for 1.x's input lag offset; no run separators on the aggregated chart.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:
