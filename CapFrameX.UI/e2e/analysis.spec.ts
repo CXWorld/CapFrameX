@@ -225,7 +225,7 @@ test.describe('analysis cards', () => {
     await expect(pacing).toContainText('98.6% smooth');
     await expect(pacing).toContainText(/Smooth\s*\d+\.\d s\s*98\.6 %/);
     await expect(pacing).toContainText(/Stuttering\s*\d+\.\d s\s*1\.0 %/);
-    await expect(pacing).toContainText('Low FPS (< 25)');
+    await expect(pacing).toContainText('Low FPS < 25');
     await expect(pacing).toContainText(/1 spike · largest \d+\.\d ms at \d+\.\d s/);
   });
 
@@ -448,6 +448,15 @@ test.describe('analysis looks', () => {
         const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 
         expect(overflow).toBe(0);
+
+        // Nothing below the window either: the workspace fits as the mockup does, without scrolling.
+        const below = await page.evaluate(() => {
+          const workspace = document.querySelector('cx-workspace')!;
+
+          return workspace.scrollHeight - workspace.clientHeight;
+        });
+
+        expect(below).toBe(0);
         await picture(page, testInfo, `analysis-${desktop}-${theme}`);
       });
     }

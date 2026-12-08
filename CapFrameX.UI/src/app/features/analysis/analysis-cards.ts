@@ -50,7 +50,7 @@ const UNITS: readonly SegmentedOption[] = [
             <div class="kv">
               @for (row of pacingRows(); track row.label) {
                 <i class="swatch" [style.background]="row.color"></i>
-                <span>{{ row.label }}</span>
+                <span class="name" [attr.title]="row.label">{{ row.label }}</span>
                 <b>{{ row.seconds }}</b>
                 <span class="share">{{ row.percent }}</span>
               }
@@ -168,8 +168,8 @@ const UNITS: readonly SegmentedOption[] = [
 
     .kv {
       display: grid;
-      grid-template-columns: auto 1fr auto auto;
-      gap: 5px 8px;
+      grid-template-columns: auto minmax(0, 1fr) auto auto;
+      gap: 5px 7px;
       align-items: center;
       margin-top: 6px;
       color: var(--cx-text-muted);
@@ -178,13 +178,22 @@ const UNITS: readonly SegmentedOption[] = [
 
     .kv b {
       color: var(--cx-text);
+      white-space: nowrap;
       font-variant-numeric: tabular-nums;
       font-weight: var(--cx-weight-medium);
       text-align: right;
     }
 
+    /* One line each, also in GNOME's wider font: a label cut short keeps its title. */
+    .name {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
     .share {
-      min-width: 3.2em;
+      min-width: 2.9em;
+      white-space: nowrap;
       color: var(--cx-text-faint);
       font-variant-numeric: tabular-nums;
       text-align: right;
@@ -255,7 +264,7 @@ export class AnalysisCards {
     return [
       row('Smooth', 'var(--cx-good)', pacing.smoothSeconds, pacing.smoothPercent),
       row('Stuttering', 'var(--cx-alert)', pacing.stutterSeconds, pacing.stutterPercent),
-      row(threshold ? `Low FPS (< ${threshold})` : 'Low FPS', 'var(--cx-warn)', pacing.lowFpsSeconds, pacing.lowFpsPercent),
+      row(threshold ? `Low FPS < ${threshold}` : 'Low FPS', 'var(--cx-warn)', pacing.lowFpsSeconds, pacing.lowFpsPercent),
     ];
   });
 

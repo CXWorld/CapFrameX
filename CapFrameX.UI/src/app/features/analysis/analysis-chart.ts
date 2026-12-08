@@ -70,7 +70,7 @@ import { SeriesStore } from './series-store';
       display: flex;
       align-items: center;
       justify-content: center;
-      height: 214px;
+      height: 200px;
       padding: var(--cx-space-3) var(--cx-space-3) var(--cx-space-1);
     }
 

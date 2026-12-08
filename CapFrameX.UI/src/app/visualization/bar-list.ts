@@ -31,12 +31,14 @@ export interface BarItem {
     }
   `,
   styles: `
+    /* Dense: a list of nine rows has to stand beside cards of three at the smallest window. */
     :host {
       display: grid;
       grid-template-columns: auto minmax(0, 1fr) auto;
-      gap: 4px 10px;
+      gap: 2px 10px;
       align-items: center;
       font-size: 11.5px;
+      line-height: 14px;
     }
 
     .row {
