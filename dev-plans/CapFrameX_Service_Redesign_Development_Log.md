@@ -1721,6 +1721,155 @@ the import lines of the analysis and settings stores, UI plan section 3.
 the production build, which has no kit route. How the kit page gets a permanent check is the shell
 track's to decide.
 
+## 2026-12-08 - The record library: every record, sections, keyboard, several at once, editing
+
+**Scope.** The record-library track of the five (work package F5, UI plan 2.4 and 4): the context
+list of Analysis, and next of Comparison, Aggregation and Report, from a flat list of the 200
+newest records to the list `analysis.html` and `comparison.html` draw. Seven steps, one commit each,
+on `claude/cx2-library-1d0468`: paging behind a virtual list; sections, order and the game filter;
+the keyboard; choosing several records; editing and deleting, with the application's dialog
+pattern; the first-import offer; the footer. One commit in the service between the first two.
+
+**Files.** Mine: `CapFrameX.UI/src/app/library/` (`record-library.ts`, `record-library-store.ts`,
+`record-rows.ts`, `row-heights.ts`, `record-editor.ts`, `record-edit-dialog.ts`, `record-wording.ts`,
+`import-offer.ts`, a spec for each but the wording), `ui/record-card/`, `ui/dialog/dialog.ts` (new,
+no feature knowledge), `data-access/record-changes-client.ts`, `data-access/import-client.ts`,
+`e2e/library.spec.ts`, `e2e/library-stub.ts`. Outside them, added lines only: `data-access/contracts.ts`
+(`comment` on the summary), `src/styles/controls.css` (the dialog section), `dev/kit-view.ts` (one
+card), `ui/segmented/segmented.ts` (an optional `stretch` input; a tab stop while no option is
+chosen), `public/icons.svg` and `tools/build-icon-sprite.mjs` (five icons; on a conflict, run the
+script again), `e2e/shell.spec.ts` (two lines), `e2e/chart-gate.spec.ts` (it sorts before it looks).
+Service: `RecordSummaryDto` (`Comment`, last and optional), `RecordProjection`, `RecordLibrary`
+(search and order), `RecordListFilterTests`, `RecordsEndpointTests`.
+
+**Design decisions.**
+- **Pages as the user approaches them, not all of them.** The first page of 200 comes with every
+  query (search, game, order); the next when the rendered rows come within 40 of the end of what is
+  loaded; End reads the rest in the service's largest pages (500). A query has a generation, and a
+  page of an older one is dropped. A refresh on `records.changed` asks again for as many records as
+  the list holds, in pages of 500 side by side, and keeps the list on screen meanwhile - before, a
+  reload blanked it - so a user deep in the list stays there. A page that overlaps the one before (a
+  capture arrived between them) adds no record twice.
+- **Rows of given heights rather than measured ones.** The CDK's fixed-size strategy holds one item
+  size, the list has two (a card, a section label) and its experimental autosize strategy measures
+  rows as they render, which makes the scrollbar jump. `RowHeightScrollStrategy` takes every row's
+  height (card 50 + 2 gap, label 34, the first label 28, the row that waits for the next page 36),
+  keeps prefix sums and finds the row at a position by binary search, so five thousand rows cost a
+  scroll event what fifty do; it draws 480 px beyond either edge and again only once less than 240
+  px is left. A card's height is therefore fixed, not whatever its text needs.
+- **An order and its sections go together.** Recent (today, yesterday, this week, last week, earlier
+  this month, then per month; weeks start on Monday), Date (per day) and Game sections need the list
+  in date or game order; an order by frame rate has no sections, and the Recent/Game/Date row then
+  shows none chosen. Choosing one sets the other (`setSort`, `setGrouping`), keeping the direction
+  where it can. The sort menu offers newest, oldest, game both ways, highest average, highest P1,
+  longest, most frames - the measured ones only downwards, because the service puts a record without
+  the value last either way. A game section says how many captures it holds once it is complete.
+- **A card leaves out what its section says.** Under Today a card gives the time, under This week the
+  weekday, under a month the date; under a game's label it is titled by its comment, as in
+  `comparison.html`. The second line is when, how long (or how many runs) and the comment. The
+  comment was not in the summary: the service now sends it, finds it with the search (what is on
+  screen has to be findable) and orders a game's captures newest first instead of by identity.
+- **The open record changes only when nothing is open.** It used to switch to the first record
+  whenever the list did not hold it; with pages, a record missing from the first page of a new
+  order is not a record gone, and a search changes what the list shows, not what the user opened.
+- **The keyboard has a cursor, not the selection.** The list is one stop in the tab order, a
+  `listbox` with `aria-activedescendant`; arrows, Page Up/Down, Home and End move the cursor, Enter or
+  Space opens. Opening on every arrow press would read every record passed. Arrow down leads from the
+  search into the list; Ctrl+K stays the shell's. End reads all pages and scrolls after the next
+  render, because the virtual list takes the new rows' heights only then.
+- **Several records, as a file manager chooses them.** `<cx-record-library selection="multiple">`:
+  a click chooses one, Ctrl+click and the card's box add or remove, Shift+click chooses the range from
+  the record toggled last (also one just taken out, as Explorer does), Ctrl+Shift adds the range,
+  Space and Shift with the movement keys do it from the keyboard. The store holds the chosen records
+  in the order they were chosen, apart from the open record, and they outlast a search: a comparison
+  is put together from several. `seriesColors` gives the n-th the n-th series colour. There is one
+  such choice for the application; a view that wants its own clears it when it opens. The API is in
+  the component's comment.
+- **The dialog pattern: the CDK's behaviour, global classes for the look.** As the menu is done:
+  `@angular/cdk/dialog` traps the focus, closes on Escape and gives the focus back; `.cx-dialog`,
+  `-header`, `-title`, `-subtitle`, `-body`, `-actions` (a `start` button on the left), `-backdrop`
+  and `.cx-field` in `controls.css` are the look; `ui/dialog` holds `DIALOG_OPTIONS` and a generic
+  confirmation whose harmless answer has the focus. A confirmation opens over the dialog that asks
+  it, so "Cancel" returns to it. Requests from a dialog are silent (`record-changes-client.ts`): the
+  dialog says what failed beside what caused it, and the status bar would say it twice.
+- **Editing and deleting from anywhere.** "Edit info" sends only the fields that changed (game,
+  comment, and the processor, graphics card and memory strings 1.x called custom); delete asks,
+  names the record and says the capture goes to the trash - one word for every platform, since the
+  frontend does not ask which one it runs on. Both come from a context menu on every card, F2 and
+  Delete on the cursor, and `RecordEditor`, which a view uses for the record it shows. The list shows
+  the change at once (`replace`, `forget`) instead of waiting for `records.changed`; a deleted open
+  record is replaced by the one that takes its place. `RecordEditor.lastChange` is for a view that
+  holds more of a record than the list does.
+- **The first import is offered once, where the captures are listed.** On the first start of 2.0 on a
+  machine that had 1.x the list is empty while 1.x's folders are full. The list names the folders the
+  service suggests with their counts and offers Import or Not now; the service remembers the answer
+  (`settings.import.offered`), and the heading's import button brings the offer back while there is
+  something to import. Folders are imported one after the other - the service dedupes by capture,
+  and two folders that overlap would race - and the result is told together: imported, already in
+  the library, failed, with the first reason. The suggestions are read when the list first appears,
+  silently; the settings are taken only when Not now needs them.
+- **The footer counts, and stops there.** The mockup gives the captures' size and "Open folder". The
+  size is left out because the service cannot say it cheaply: a capture found in the service's folder
+  has a file size in the index, an imported one is text in the database with none, and summing that
+  text would read every capture. Opening a folder is the desktop host's to do, and there is none yet.
+- **The chart gate sorts before it looks.** A virtual list has only the cards in view in the page, so
+  the gate orders the list by frames, which puts the largest capture first. It now measures the
+  largest capture in the database rather than in the first page: the gap section 2.5 of the UI plan
+  records is closed, once the gate runs again against the service.
+
+**What the measurement found.** The 60 fps test (below) after the sections arrived: 59.9 fps median
+down, but 27 frames over 20 ms and one of 200 ms while pages loaded. The row builder wrote a month's
+name for every record of every page with `toLocaleDateString`, which builds an `Intl.DateTimeFormat`
+per call - tens of microseconds, times five thousand, once per page. Labels are now written only
+where a section begins, every date in the list and on the cards with a formatter made once: 0 frames
+over 20 ms. The median had hidden it, so the test also fails on more than five frames over 20 ms.
+
+**Verification.**
+- `ng build`: no warning. Initial 337.35 kB raw and 91.93 kB transfer, against 317.26 and 87.80
+  built from `ac8cbd6c` the same way. The application's own code in the initial chunks is the same
+  25.1 kB; what grew is `@angular/core` (+11.4 kB) and `rxjs` (+6.9 kB: the schedulers and operators
+  the CDK's scrolling, overlay and menu use), which the builder places with the initial code although
+  only the lazy analysis view uses them. Under the 350 kB warning; worth a look should it get close.
+  The analysis view's chunk went from 80.58 to 231.22 kB (the CDK's scrolling, menu and dialog).
+- `ng lint` clean; `ng test` 88 passed (43 at the base): row builder 10, strategy 7, store 19 (one of
+  them from before), component 5, editor 2, import offer 3.
+- `npx playwright test` with `CX_E2E_CHANNEL=msedge CX_E2E_PORT=4212`: 22 passed, 6 skipped (no
+  service running). `e2e/library.spec.ts` adds 11: the scroll measurement, order and sections, the
+  game filter, the keyboard, editing from the context menu, F2 and Escape, deleting with the
+  question, deleting from the editor with a refused save shown in place, and three for the import
+  offer - all against `library-stub.ts`, a stubbed library of any size with list, games, detail, edit
+  and delete.
+- **5,000 records at 60 fps** (headless Edge, 1280x800, 60 Hz, `scrollTop` moved by 8,000 px/s from
+  inside the page, 260k px each way): final state, two runs - down while reading pages 59.9 fps median
+  over 1,951 and 1,952 frames, worst frame 17.3 and 19.5 ms; up with everything loaded 59.9 fps over
+  1,951 frames, worst 17.9 and 18.2 ms; no frame over 20 ms in any of the four passes. 25 list
+  requests for 5,000 records, 19 cards in the page at the start, 833-835 different records heading
+  the rendered rows over a pass - the rows kept moving, so the frame rate is not that of a list that
+  stopped drawing.
+- Services: `dotnet test` of `CapFrameX.Service.Windows.sln` 617 passed, 6 skipped (613 at the base;
+  +4: a game's captures newest first both ways, the search finding a comment, a blank comment sent as
+  none); `CapFrameX.Service.Linux.sln` 506 passed (502).
+- Looked at, 1280x800, Windows, GNOME and KDE Plasma, dark and light, against the mockups rendered
+  the same way: the list beside `analysis.html` (heading with sort and filter, search, Recent/Game/
+  Date, sections, cards, footer; GNOME's footer without a line, as drawn), the list choosing several
+  beside `comparison.html` (through a temporary switch of the analysis view's list, not committed),
+  the sections scrolled, Date, the filtered list with its chip, the sort, filter and context menus,
+  the editor, the question over it and the import offer with its result. Fixed after looking: the
+  editor's subtitle gave seconds.
+
+**Known gaps.**
+- Nothing ran against the real service, which needs administrator rights and was not started: the
+  list over real captures, an edit written into a capture file, a delete into the trash, an import
+  from real 1.x folders, and the chart gate's new way to its card. Nor in CEF.
+- The scroll measurement moves `scrollTop` from script; a wheel or a dragged scrollbar goes through
+  the compositor and was not measured.
+- The analysis view has no "Edit info" button yet and does not read its record again after an edit:
+  `RecordEditor.edit` and `lastChange` are there for the analysis track.
+- `comparison.html` has saved sets and no Recent/Game/Date row; both are the Comparison view's to
+  decide. The mockup's `/` key hint in the search box is not drawn, because no key binds it.
+- No section label stays at the top while its section is scrolled, the order and the sections are not
+  kept across a restart, and weeks always start on Monday.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:
