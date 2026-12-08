@@ -40,6 +40,7 @@
   const VIEWS = [
     ['analysis', 'Analysis'], ['capture', 'Capture'], ['overlay', 'Overlay'], ['comparison', 'Comparison'],
     ['sensor', 'Sensors'], ['settings', 'Settings'], ['capture-compact', 'Capture mode (compact)'],
+    ['aggregation', 'Aggregation'],
     ['report', 'Report'],
   ];
   const THEMES = [['dark', 'Dark'], ['light', 'Light']];

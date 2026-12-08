@@ -48,6 +48,7 @@ public sealed record ImportSettingsPatch(bool? Offered = null);
 /// <param name="Sensors">Changes to the sensor settings.</param>
 /// <param name="Report">Changes to the report settings.</param>
 /// <param name="Capture">Changes to the capture settings.</param>
+/// <param name="Aggregation">Changes to the aggregation options.</param>
 public sealed record AppSettingsPatch(
     AnalysisSettingsPatch? Analysis = null,
     PathSettingsPatch? Paths = null,
@@ -56,10 +57,12 @@ public sealed record AppSettingsPatch(
     WindowSettingsPatch? Window = null,
     SensorSettingsPatch? Sensors = null,
     Report.ReportSettingsPatch? Report = null,
-    Capture.CaptureSettingsPatch? Capture = null)
+    Capture.CaptureSettingsPatch? Capture = null,
+    Aggregation.AggregationSettingsPatch? Aggregation = null)
 {
     /// <summary>Whether the patch asks for anything at all.</summary>
     public bool IsEmpty => Analysis is null && Paths is null && Appearance is null && Import is null
         && Window is null && Sensors is null && Capture is null
-        && Report is null;
+        && Report is null
+        && Aggregation is null;
 }

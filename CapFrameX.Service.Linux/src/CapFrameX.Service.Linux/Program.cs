@@ -1,4 +1,5 @@
 using CapFrameX.Service.Api;
+using CapFrameX.Service.Application.Aggregation;
 using CapFrameX.Service.Application.Capture;
 using CapFrameX.Service.Application.Records;
 using CapFrameX.Service.Application.Report;
@@ -52,6 +53,7 @@ builder.Services.AddCapFrameXDatabase(paths);
 builder.Services.AddCapFrameXRecordIndex(paths);
 builder.Services.AddCapFrameXRecordWatcher();
 builder.Services.AddCapFrameXAnalysis();
+builder.Services.AddCapFrameXAggregation();
 builder.Services.AddSingleton<IFileTrash>(new XdgFileTrash());
 builder.Services.AddCapFrameXTelemetry(
     "The Linux telemetry source (hwmon, RAPL, NVML) is not part of this service yet.");

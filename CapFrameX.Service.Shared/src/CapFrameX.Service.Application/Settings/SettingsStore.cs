@@ -266,6 +266,7 @@ public sealed class SettingsStore(
             Window: (settings.Window ?? new()).Describe(),
             Sensors: Telemetry.SensorSettingsRules.Describe(settings),
             Report: (settings.Report ?? new()).Describe(),
+            Aggregation: Aggregation.AggregationSettingsValidator.Describe(settings.Aggregation),
             Capture: Capture.CaptureSettingsValidator.Describe(settings.Capture));
 
     /// <summary>

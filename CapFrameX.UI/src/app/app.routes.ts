@@ -46,6 +46,7 @@ export const routes: Routes = [
   {
     path: 'aggregation',
     title: 'Aggregation',
+    data: { [CONTEXT_LIST]: true },
     loadComponent: () => import('./features/aggregation/aggregation-view').then((m) => m.AggregationView),
   },
   {

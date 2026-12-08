@@ -1281,6 +1281,120 @@ html.shot[data-distro="cachyos"] .stage { background: radial-gradient(55% 70% at
 </section>
 </template>
 
+<template id="v-aggregation" data-rail="aggregation" data-title="Aggregation"
+  data-note="Aggregation: the record library chooses several captures, and each one counts as a run. A run further from the median of the runs than the outlier percentage is marked; the result is shown without and with the outliers, as 1.x offers both. A capture of another game stays in the table, left out with the reason. Saving writes a new record in the 1.x format into the capture folder, and the library lists it.">
+<aside class="list">
+  <div class="list-h">
+    <h2>Captures <span class="count">5 selected</span></h2>
+    <button class="ibtn" title="Sort"><i data-i="arrows-sort"></i></button>
+    <button class="ibtn" title="Filter by game"><i data-i="filter"></i></button>
+    <button class="ibtn" title="Clear the selection"><i data-i="x"></i></button>
+  </div>
+  <label class="search"><i data-i="search"></i><input placeholder="Search captures"></label>
+  <div class="seg full"><button>Recent</button><button class="on">Game</button><button>Date</button></div>
+
+  <p class="sect">Cyberpunk 2077 <span>6</span></p>
+  <div class="items">
+    <a class="rc ms"><i class="cb on"></i><b>RT Ultra, DLSS Q</b><span class="v">141.6</span><span class="m">Today · 16:02 · 60 s</span><svg class="spark" data-spark="71,7.1,1.6"></svg></a>
+    <a class="rc ms"><i class="cb on"></i><b>RT Ultra, DLSS Q</b><span class="v">141.2</span><span class="m">Today · 16:04 · 60 s</span><svg class="spark" data-spark="72,7.1,1.7"></svg></a>
+    <a class="rc ms"><i class="cb on"></i><b>RT Ultra, DLSS Q</b><span class="v">136.9</span><span class="m">Today · 16:06 · 60 s</span><svg class="spark" data-spark="73,7.3,2.6,30,15"></svg></a>
+    <a class="rc ms"><i class="cb on"></i><b>RT Ultra, DLSS Q</b><span class="v">142.0</span><span class="m">Today · 16:08 · 60 s</span><svg class="spark" data-spark="74,7,1.6"></svg></a>
+    <a class="rc ms"><i class="cb"></i><b>RT Overdrive, native</b><span class="v">71.4</span><span class="m">Yesterday · 21:30 · 60 s</span><svg class="spark" data-spark="75,14,3.1"></svg></a>
+    <a class="rc ms"><i class="cb"></i><b>3 runs aggregated</b><span class="v">139.8</span><span class="m">Mon · 180 s</span><svg class="spark" data-spark="76,7.2,1.8"></svg></a>
+  </div>
+  <p class="sect">Starfield <span>2</span></p>
+  <div class="items">
+    <a class="rc ms"><i class="cb on"></i><b>New Atlantis</b><span class="v">88.3</span><span class="m">Today · 15:40 · 60 s</span><svg class="spark" data-spark="77,11.3,2.4"></svg></a>
+    <a class="rc ms"><i class="cb"></i><b>Akila City</b><span class="v">94.0</span><span class="m">Today · 15:31 · 60 s</span><svg class="spark" data-spark="78,10.6,2.2"></svg></a>
+  </div>
+  <div class="list-f"><span>Each chosen capture is a run. Runs of one game are aggregated.</span></div>
+</aside>
+
+<main class="ws">
+  <header class="ph">
+    <div>
+      <h1>Cyberpunk 2077</h1>
+      <p class="sub">Cyberpunk2077.exe · 4 of 5 captures count · <span class="bad">1 outlier on P1, beyond 3 %</span></p>
+    </div>
+    <div class="act">
+      <button class="btn ghost"><i data-i="x"></i>Clear</button>
+      <button class="btn primary"><i data-i="stack-2"></i>Save as new record</button>
+    </div>
+  </header>
+
+  <div class="g fill" style="grid-template-columns:minmax(0,1fr) 288px">
+    <div style="display:flex;flex-direction:column;gap:10px;min-width:0;min-height:0">
+      <section class="card fill">
+        <div class="card-h"><i data-i="stack-2"></i>Runs<span class="r muted">Median P1 · 98.9 fps</span></div>
+        <table class="tbl">
+          <tr><th>Capture</th><th class="r">Avg</th><th class="r">P1</th><th class="r">P0.2</th><th class="r">Δ P1</th><th></th></tr>
+          <tr><td style="line-height:1.3"><b style="font-weight:500None;display:block">RT Ultra, DLSS Q</b><span class="faint" style="font-size:11px">16:02 · 8,496 frames</span></td><td class="r"><b>141.6</b></td><td class="r">99.1</td><td class="r">86.4</td><td class="r"><span class="badge good">+0.2 %</span></td><td class="r"><button class="ibtn" title="Remove from the aggregation"><i data-i="x"></i></button></td></tr>
+          <tr><td style="line-height:1.3"><b style="font-weight:500None;display:block">RT Ultra, DLSS Q</b><span class="faint" style="font-size:11px">16:04 · 8,472 frames</span></td><td class="r"><b>141.2</b></td><td class="r">98.7</td><td class="r">86.1</td><td class="r"><span class="badge good">−0.2 %</span></td><td class="r"><button class="ibtn" title="Remove from the aggregation"><i data-i="x"></i></button></td></tr>
+          <tr><td style="line-height:1.3"><b style="font-weight:500;text-decoration:line-through;display:block">RT Ultra, DLSS Q</b><span class="faint" style="font-size:11px">16:06 · 8,214 frames</span></td><td class="r"><b>136.9</b></td><td class="r">92.4</td><td class="r">71.8</td><td class="r"><span class="badge bad">−6.6 % · outlier</span></td><td class="r"><button class="ibtn" title="Remove from the aggregation"><i data-i="x"></i></button></td></tr>
+          <tr><td style="line-height:1.3"><b style="font-weight:500None;display:block">RT Ultra, DLSS Q</b><span class="faint" style="font-size:11px">16:08 · 8,520 frames</span></td><td class="r"><b>142.0</b></td><td class="r">99.6</td><td class="r">87.0</td><td class="r"><span class="badge good">+0.7 %</span></td><td class="r"><button class="ibtn" title="Remove from the aggregation"><i data-i="x"></i></button></td></tr>
+          <tr><td class="faint" colspan="5"><b style="font-weight:500">New Atlantis</b> · left out: Recorded from Starfield.exe, the first capture from Cyberpunk2077.exe. An aggregate holds the runs of one game.</td><td class="r"><button class="ibtn" title="Remove from the aggregation"><i data-i="x"></i></button></td></tr>
+        </table>
+        <div style="margin-top:auto">
+          <div class="row"><p class="cap grow">Deviation of P1 from the median</p><span class="lg"><span><i style="background:var(--good)"></i>within 3 %</span><span><i style="background:var(--alert)"></i>outlier</span></span></div>
+          <div style="position:relative;height:30px;margin-top:8px;border-radius:5px;background:var(--bg-inset)">
+            <i style="position:absolute;top:0;bottom:0;left:31.25%;width:37.5%;background:var(--good-bg);border-left:1px dashed var(--good);border-right:1px dashed var(--good)"></i>
+            <i style="position:absolute;top:4px;bottom:4px;left:50%;width:1px;background:var(--text-3)"></i>
+            <i title="16:02 · +0.2 %" style="position:absolute;top:10px;left:51.25%;width:10px;height:10px;margin-left:-5px;border-radius:50%;background:var(--good);box-shadow:0 0 0 2px var(--bg-inset)"></i>
+            <i title="16:04 · −0.2 %" style="position:absolute;top:10px;left:48.75%;width:10px;height:10px;margin-left:-5px;border-radius:50%;background:var(--good);box-shadow:0 0 0 2px var(--bg-inset)"></i>
+            <i title="16:08 · +0.7 %" style="position:absolute;top:10px;left:54.4%;width:10px;height:10px;margin-left:-5px;border-radius:50%;background:var(--good);box-shadow:0 0 0 2px var(--bg-inset)"></i>
+            <i title="16:06 · −6.6 % · outlier" style="position:absolute;top:10px;left:8.75%;width:10px;height:10px;margin-left:-5px;border-radius:50%;background:var(--alert);box-shadow:0 0 0 2px var(--bg-inset)"></i>
+          </div>
+          <div style="position:relative;height:14px;margin-top:4px;font-size:10px;color:var(--text-3)">
+            <span style="position:absolute;left:0">−8 %</span>
+            <span style="position:absolute;left:31.25%;transform:translateX(-50%)">−3 %</span>
+            <span style="position:absolute;left:50%;transform:translateX(-50%)">98.9 fps</span>
+            <span style="position:absolute;left:68.75%;transform:translateX(-50%)">+3 %</span>
+            <span style="position:absolute;right:0">+8 %</span>
+          </div>
+          <p class="cap" style="margin-top:6px">A run whose P1 lies more than 3 % from the median of the runs is an outlier: CapFrameX 1.x's rule, and 1.x's numbers.</p>
+        </div>
+      </section>
+
+      <div class="row">
+        <p class="cap grow">Aggregated result · 3 of 4 runs · 25,488 frames · 180.0 s</p>
+        <span class="seg"><button class="on">Without outliers</button><button>With outliers</button></span>
+      </div>
+      <div class="g c4">
+        <div class="tile"><p class="l">Average</p><p class="v">141.6<small>fps</small></p><p class="s">With outliers 140.4</p></div>
+        <div class="tile"><p class="l">P1</p><p class="v">99.0<small>fps</small></p><p class="s">With outliers 97.3</p></div>
+        <div class="tile"><p class="l">P0.2</p><p class="v">86.4<small>fps</small></p><p class="s">With outliers 83.0</p></div>
+        <div class="tile"><p class="l">Runs</p><p class="v">3<small>of 4</small></p><p class="s">1 outlier left out</p></div>
+      </div>
+    </div>
+
+    <div style="display:flex;flex-direction:column;gap:10px;min-width:0;min-height:0">
+      <section class="card">
+        <div class="card-h"><i data-i="adjustments-horizontal"></i>Options</div>
+        <label class="field"><span>Second metric</span><span class="input">P1<span class="end"><i data-i="chevron-down"></i></span></span></label>
+        <label class="field"><span>Third metric</span><span class="input">P0.2<span class="end"><i data-i="chevron-down"></i></span></span></label>
+        <div class="field"><span>Outliers are measured on</span><span class="seg full"><button>Average</button><button class="on">P1</button><button>P0.2</button></span></div>
+        <label class="field"><span>Outlier beyond</span><span class="input">3 %<span class="end"><i data-i="chevron-down"></i></span></span></label>
+      </section>
+
+      <section class="card fill">
+        <div class="card-h"><i data-i="file-description"></i>New record</div>
+        <p class="muted" style="font-size:11.5px;line-height:1.45">Written into the capture folder in the format of CapFrameX 1.x: the runs that count, one after the other, and the system of the first capture.</p>
+        <div class="kv" style="grid-template-columns:auto 1fr">
+          <span>Runs</span><b>3 captures, without the outlier</b>
+          <span>Length</span><b>180.0 s · 25,488 frames</b>
+          <span>System</span><b>Core Ultra 9 285K · RTX 5090</b>
+        </div>
+        <div style="border-top:1px solid var(--line);padding-top:10px;margin-top:auto;display:flex;flex-direction:column;gap:3px;min-width:0">
+          <b style="font-weight:500;font-size:12.5px"><i class="dot" style="margin-right:6px"></i>Saved at 15:58 · 3 runs aggregated</b>
+          <span class="cap" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">CapFrameX-Cyberpunk2077.exe-2026-12-08T155812.json</span>
+          <a class="lnk" style="margin-top:3px">Open in Analysis<i data-i="arrow-up-right"></i></a>
+        </div>
+      </section>
+    </div>
+  </div>
+</main>
+</template>
+
 <template id="v-report" data-rail="report" data-title="Report"
   data-note="Report: one row per chosen capture - the record library chooses several, in the order they were chosen - and its description and metrics in columns, to copy into a spreadsheet or a review. The heading row and the game stay in place while the table scrolls inside its card, the average row stays at the bottom. A click on a heading sorts by it. Columns: which ones and in which order are a setting of their own; the picker groups the 39 columns, a heading's menu moves or hides its column. Copy puts the table on the clipboard tab-separated, with or without the heading row, as 1.x copies it; Save CSV writes a file. Nothing chosen: the workspace says to choose captures in the list.">
 <aside class="list">
@@ -1480,6 +1594,7 @@ html.shot[data-distro="cachyos"] .stage { background: radial-gradient(55% 70% at
   const VIEWS = [
     ['analysis', 'Analysis'], ['capture', 'Capture'], ['overlay', 'Overlay'], ['comparison', 'Comparison'],
     ['sensor', 'Sensors'], ['settings', 'Settings'], ['capture-compact', 'Capture mode (compact)'],
+    ['aggregation', 'Aggregation'],
     ['report', 'Report'],
   ];
   const THEMES = [['dark', 'Dark'], ['light', 'Light']];

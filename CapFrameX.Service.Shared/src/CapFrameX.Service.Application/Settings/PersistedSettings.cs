@@ -79,4 +79,7 @@ public sealed class PersistedSettings
 
     /// <summary>The capture settings, a section of their own.</summary>
     public Capture.PersistedCaptureSettings Capture { get; set; } = new();
+
+    /// <summary>The aggregation options, a section of their own.</summary>
+    public Aggregation.PersistedAggregationSettings Aggregation { get; set; } = new();
 }

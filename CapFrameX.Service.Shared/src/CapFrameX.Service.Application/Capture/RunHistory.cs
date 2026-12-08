@@ -1,8 +1,6 @@
 using CapFrameX.Data.Session.Contracts;
 using CapFrameX.Service.Analysis;
 using CapFrameX.Service.Contracts.Capture;
-using CapFrameX.Statistics.NetStandard;
-using CapFrameX.Statistics.NetStandard.Contracts;
 
 namespace CapFrameX.Service.Application.Capture;
 
@@ -36,16 +34,18 @@ public sealed record RunHistoryOutcome(int Index, IReadOnlyList<CapturedRun>? Ag
 /// <item>The deviation of every run is the analysis' own quantity, so a run is flagged exactly when its
 /// deviation exceeds the percentage.</item>
 /// </list>
+/// Measuring and the outlier rule are <see cref="RunComparison"/>'s, which the aggregation of saved
+/// records uses as well.
 /// Thread-safe.
 /// </remarks>
 public sealed class RunHistory
 {
-    private readonly FrametimeStatisticProvider _provider;
+    private readonly RunComparison _comparison;
     private readonly ICaptureSettings _settings;
     private readonly Lock _gate = new();
     private readonly List<Entry> _entries = [];
     private bool[] _outliers = [];
-    private Analysis? _aggregated;
+    private RunMetrics? _aggregated;
     private string? _aggregatedFileName;
     private (int Slots, string Second, string Third) _shape;
 
@@ -56,7 +56,7 @@ public sealed class RunHistory
     {
         ArgumentNullException.ThrowIfNull(analysis);
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
-        _provider = new FrametimeStatisticProvider(analysis);
+        _comparison = new RunComparison(analysis);
         _shape = Shape(settings.Current);
 
         // A history of three runs is not one of five, and P1 values are not P0.2 values: a change of
@@ -164,9 +164,9 @@ public sealed class RunHistory
 
             if (settings.Aggregate && _entries.Count == settings.HistoryRuns)
             {
-                _outliers = _provider.GetOutlierAnalysis(
-                    [.. _entries.Select(entry => (IMetricAnalysis)entry.Analysis.ToMetricAnalysis())],
-                    Related(settings.RelatedMetric),
+                _outliers = _comparison.Outliers(
+                    [.. _entries.Select(entry => entry.Analysis)],
+                    RunComparison.ParseRelated(settings.RelatedMetric),
                     settings.OutlierPercentage);
 
                 var outlierCount = _outliers.Count(flag => flag);
@@ -248,34 +248,12 @@ public sealed class RunHistory
 
     private CaptureHistoryDto Describe(CaptureSettingsDto settings)
     {
-        var related = Related(settings.RelatedMetric);
-        Func<Analysis, double> pick = related switch
-        {
-            "Second" => analysis => analysis.Second,
-            "Third" => analysis => analysis.Third,
-            _ => analysis => analysis.Average,
-        };
-
-        var median = double.NaN;
-
-        if (_entries.Count >= 2)
-        {
-            try
-            {
-                median = _provider.GetPQuantileSequence(_entries.Select(entry => pick(entry.Analysis)).ToList(), 0.5);
-            }
-            catch (Exception exception) when (exception is ArgumentException or InvalidOperationException)
-            {
-                median = double.NaN;
-            }
-        }
+        var related = RunComparison.ParseRelated(settings.RelatedMetric);
+        var median = _comparison.Median([.. _entries.Select(entry => entry.Analysis)], related);
 
         var runs = _entries.Select((entry, index) =>
         {
-            var value = pick(entry.Analysis);
-            double? deviation = double.IsFinite(median) && median > 0 && double.IsFinite(value)
-                ? (value - median) / median * 100d
-                : null;
+            var deviation = RunComparison.Deviation(entry.Analysis.Pick(related), median);
 
             return new CaptureRunDto(
                 index + 1,
@@ -317,33 +295,14 @@ public sealed class RunHistory
             _aggregatedFileName);
     }
 
-    private Analysis Measure(IList<double> frametimes, CaptureSettingsDto settings)
-    {
-        if (frametimes.Count == 0)
-        {
-            return new Analysis(double.NaN, double.NaN, double.NaN);
-        }
-
-        var result = _provider.GetMetricAnalysis(
+    private RunMetrics Measure(IList<double> frametimes, CaptureSettingsDto settings) =>
+        _comparison.Measure(
             frametimes,
-            frametimes,
-            useDisplayChangeMetrics: false,
-            RunHistoryMetrics.Parse(settings.SecondMetric).ToString(),
-            RunHistoryMetrics.Parse(settings.ThirdMetric).ToString());
-
-        return new Analysis(result.Average, result.Second, result.Third);
-    }
+            RunHistoryMetrics.Parse(settings.SecondMetric),
+            RunHistoryMetrics.Parse(settings.ThirdMetric));
 
     private static bool ReplacesOutliers(CaptureSettingsDto settings) =>
         settings.Aggregate && string.Equals(settings.OutlierHandling, "replace", StringComparison.OrdinalIgnoreCase);
-
-    /// <summary>The related metric in the spelling 1.x's outlier analysis expects.</summary>
-    private static string Related(string related) => related.ToLowerInvariant() switch
-    {
-        "second" => "Second",
-        "third" => "Third",
-        _ => "Average",
-    };
 
     private static (int, string, string) Shape(CaptureSettingsDto settings) =>
         (settings.HistoryRuns, settings.SecondMetric, settings.ThirdMetric);
@@ -351,10 +310,5 @@ public sealed class RunHistory
     /// <summary>A value JSON can carry: the provider answers NaN for what it cannot compute.</summary>
     private static double Clean(double value) => double.IsFinite(value) ? value : 0;
 
-    private sealed record Entry(CapturedRun Run, Analysis Analysis, string? FileName = null);
-
-    private sealed record Analysis(double Average, double Second, double Third)
-    {
-        public MetricAnalysis ToMetricAnalysis() => new() { Average = Average, Second = Second, Third = Third };
-    }
+    private sealed record Entry(CapturedRun Run, RunMetrics Analysis, string? FileName = null);
 }

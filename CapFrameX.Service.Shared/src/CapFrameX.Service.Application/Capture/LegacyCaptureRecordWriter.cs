@@ -25,10 +25,12 @@ namespace CapFrameX.Service.Application.Capture;
 /// Two captures within one second do not overwrite each other, as 1.x's did.</item>
 /// <item>Several runs - an aggregated history - are copied and their start times chained by their
 /// frame times, as 1.x's <c>NormalizeStartTimesOfSessionRuns</c> does, so the record reads as one
-/// timeline; sensor data is kept only where every run has some.</item>
+/// timeline; sensor data is kept only where every run has some, its measure times chained the same
+/// way.</item>
 /// <item>What describes the machine (CPU, GPU, RAM, driver) comes from a system information port
 /// this service does not have yet; until then those fields stay empty, and the record says so by
-/// leaving them out rather than by guessing.</item>
+/// leaving them out rather than by guessing. Runs taken from saved records bring theirs
+/// (<see cref="CaptureRecordRequest.System"/>), which 1.x copies from the first one.</item>
 /// </list>
 /// </remarks>
 public sealed class LegacyCaptureRecordWriter : ICaptureRecordWriter
@@ -106,22 +108,56 @@ public sealed class LegacyCaptureRecordWriter : ICaptureRecordWriter
             ? request.ProcessName
             : request.ProcessName + ".exe";
 
+        var info = new SessionInfo
+        {
+            Id = Guid.NewGuid(),
+            ProcessName = processName,
+            GameName = request.GameName ?? Path.GetFileNameWithoutExtension(processName),
+            CreationDate = request.CapturedAt.UtcDateTime,
+            AppVersion = typeof(LegacyCaptureRecordWriter).Assembly.GetName().Version,
+            ApiInfo = runs.Select(run => run.PresentMonRuntime).FirstOrDefault(),
+            PresentationMode = runs.Any(run => run.CaptureData.PresentMode.Length > 0) ? runs.GetPresentationMode() : null,
+            DisplayLayer = runs.GetDisplayLayer(),
+            Comment = request.Comment ?? string.Empty,
+        };
+
+        if (request.System is { } system)
+        {
+            // The fields 1.x's SaveSessionRunsToFile copies from the first record it aggregates.
+            info.DeviceName = system.DeviceName;
+            info.Processor = system.Processor;
+            info.GPU = system.GPU;
+            info.SystemRam = system.SystemRam;
+            info.Motherboard = system.Motherboard;
+            info.OS = system.OS;
+            info.GPUDriverVersion = system.GPUDriverVersion;
+            info.AppVersion = system.AppVersion;
+            info.ApiInfo = system.ApiInfo;
+            info.ResizableBar = system.ResizableBar;
+            info.WinGameMode = system.WinGameMode;
+            info.HAGS = system.HAGS;
+            info.ResolutionInfo = system.ResolutionInfo;
+        }
+
         return new Session
         {
-            Hash = Sha1(string.Join(",", runs.Select(run => run.Hash).Order(StringComparer.Ordinal))),
+            Hash = Identity(runs),
             Runs = [.. runs],
-            Info = new SessionInfo
-            {
-                Id = Guid.NewGuid(),
-                ProcessName = processName,
-                GameName = request.GameName ?? Path.GetFileNameWithoutExtension(processName),
-                CreationDate = request.CapturedAt.UtcDateTime,
-                AppVersion = typeof(LegacyCaptureRecordWriter).Assembly.GetName().Version,
-                ApiInfo = runs.Select(run => run.PresentMonRuntime).FirstOrDefault(),
-                PresentationMode = runs.Any(run => run.CaptureData.PresentMode.Length > 0) ? runs.GetPresentationMode() : null,
-                Comment = request.Comment ?? string.Empty,
-            },
+            Info = info,
         };
+    }
+
+    /// <summary>The identity a record of these runs is written with.</summary>
+    /// <remarks>
+    /// 1.x's: the hashes of the runs, sorted and joined. The index refuses a second record of the
+    /// same identity, so a caller can ask before it writes whether the record already exists.
+    /// </remarks>
+    /// <param name="runs">The runs.</param>
+    public static string Identity(IEnumerable<ISessionRun> runs)
+    {
+        ArgumentNullException.ThrowIfNull(runs);
+
+        return Sha1(string.Join(",", runs.Select(run => run.Hash).Order(StringComparer.Ordinal)));
     }
 
     /// <summary>
@@ -145,12 +181,37 @@ public sealed class LegacyCaptureRecordWriter : ICaptureRecordWriter
             }
         }
 
-        // Sensor data only where every run carries some, as in 1.x.
-        if (copies.Any(run => run.SensorData2 is null))
+        // Sensor data only where every run carries some, as in 1.x, and then on the same timeline: its
+        // measure times are rebuilt as the running sum of the intervals between them.
+        if (copies.Any(run => run.SensorData2 is null || !run.SensorData2.ContainsKey(nameof(SessionSensorData2.BetweenMeasureTime))))
         {
             foreach (var run in copies)
             {
                 run.SensorData2 = null;
+            }
+        }
+        else
+        {
+            var measured = 0d;
+
+            foreach (var run in copies)
+            {
+                var sensors = run.SensorData2!;
+                var intervals = sensors.BetweenMeasureTime.Values.ToArray();
+
+                if (!sensors.ContainsKey(nameof(SessionSensorData2.MeasureTime)))
+                {
+                    sensors.Add(nameof(SessionSensorData2.MeasureTime), new SessionSensorEntry(nameof(SessionSensorData2.MeasureTime), "Time"));
+                }
+
+                var times = sensors.MeasureTime.Values;
+                times.Clear();
+
+                foreach (var interval in intervals)
+                {
+                    measured += interval;
+                    times.AddLast(measured);
+                }
             }
         }
 
