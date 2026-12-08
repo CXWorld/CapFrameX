@@ -58,7 +58,9 @@ public sealed class PresentMonRealOutputTests
         Assert.True(mapper.TryMap(ObservedRow.Split(','), out var frame));
 
         Assert.Equal(28204, frame.ProcessId);
-        Assert.Equal(435.6989, frame.TimeInSeconds);
+        // CPUStartQPCTimeInMs 85754722.1368, in seconds: the performance counter's clock.
+        Assert.Equal(85754.7221368, frame.TimeInSeconds, 7);
+        Assert.Equal("D3D9", frame.Runtime);
         Assert.Equal(107.91250000000001, frame.MsBetweenPresents);
         Assert.Equal(107.7923, frame.MsCpuBusy);
         Assert.Equal(0d, frame.MsGpuBusy);
