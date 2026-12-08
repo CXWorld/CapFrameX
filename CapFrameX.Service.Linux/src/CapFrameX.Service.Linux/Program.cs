@@ -1,6 +1,7 @@
 using CapFrameX.Service.Api;
 using CapFrameX.Service.Application.Capture;
 using CapFrameX.Service.Application.Records;
+using CapFrameX.Service.Application.Report;
 using CapFrameX.Service.Application.Settings;
 using CapFrameX.Service.Application.Telemetry;
 using CapFrameX.Service.Core.Capabilities;
@@ -61,6 +62,7 @@ builder.Services.AddSingleton<IFrameSource>(new UnavailableFrameSource(
 builder.Services.AddSingleton<IHotkeyBackend>(new UnavailableHotkeyBackend(
     "Global hotkeys on Linux go through the desktop's global shortcuts portal, which this service does not use yet."));
 builder.Services.AddCapFrameXCapture();
+builder.Services.AddCapFrameXReport();
 builder.Services.AddCapFrameXApi(new CapFrameXApiOptions { Token = token, Port = port });
 
 var app = builder.Build();

@@ -3,6 +3,7 @@ using CapFrameX.Service.Application.Capture;
 using CapFrameX.Service.Capture.FrameSource;
 using CapFrameX.Service.Input;
 using CapFrameX.Service.Application.Records;
+using CapFrameX.Service.Application.Report;
 using CapFrameX.Service.Application.Settings;
 using CapFrameX.Service.Application.Telemetry;
 using CapFrameX.Service.Core.Capabilities;
@@ -82,6 +83,7 @@ builder.Services.AddSingleton<IFrameSource, PresentMonFrameSource>();
 builder.Services.AddSingleton<IHotkeyBackend, Win32HotkeyBackend>();
 builder.Services.AddSingleton<ISoundPlayer, WindowsSoundPlayer>();
 builder.Services.AddCapFrameXCapture();
+builder.Services.AddCapFrameXReport();
 builder.Services.AddCapFrameXApi(new CapFrameXApiOptions { Token = token, Port = port });
 
 var app = builder.Build();

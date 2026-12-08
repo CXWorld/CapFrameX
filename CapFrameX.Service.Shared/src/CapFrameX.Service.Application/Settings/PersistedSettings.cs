@@ -74,6 +74,9 @@ public sealed class PersistedSettings
     /// <summary>The user's changes to which sensors captures log, by sensor id.</summary>
     public Dictionary<string, bool> SensorLogging { get; set; } = new(StringComparer.Ordinal);
 
+    /// <summary>The report settings, a section of their own.</summary>
+    public Report.PersistedReportSettings Report { get; set; } = new();
+
     /// <summary>The capture settings, a section of their own.</summary>
     public Capture.PersistedCaptureSettings Capture { get; set; } = new();
 }
