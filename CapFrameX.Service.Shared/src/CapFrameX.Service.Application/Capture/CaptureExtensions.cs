@@ -1,5 +1,6 @@
 using CapFrameX.Service.Application.Demand;
 using CapFrameX.Service.Core.Bridge;
+using CapFrameX.Service.Records;
 using CapFrameX.Service.Core.Platform;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -10,7 +11,8 @@ namespace CapFrameX.Service.Application.Capture;
 public static class CaptureExtensions
 {
     /// <summary>
-    /// Registers the capture lifecycle. A host registers its <see cref="IFrameSource"/> first - the
+    /// Registers the capture lifecycle, which writes its records into the folder of the record index
+    /// (so the host registers that too). A host registers its <see cref="IFrameSource"/> first - the
     /// Windows host PresentMon, a host without one an <see cref="UnavailableFrameSource"/> with its
     /// reason; without either the capture reports itself unavailable.
     /// </summary>
@@ -26,7 +28,8 @@ public static class CaptureExtensions
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddSingleton<DemandRegistry>(provider => new DemandRegistry(provider.GetRequiredService<TimeProvider>()));
         services.TryAddSingleton<IFrameSource>(new UnavailableFrameSource("This service has no frame source."));
-        services.TryAddSingleton<ICaptureRecordWriter, NoCaptureRecordWriter>();
+        services.TryAddSingleton<RecordFileWriter>();
+        services.TryAddSingleton<ICaptureRecordWriter, LegacyCaptureRecordWriter>();
         services.TryAddSingleton(_ => ProcessCatalog.LoadEmbedded());
         services.TryAddSingleton<CaptureIgnoreList>();
         services.TryAddSingleton<ICaptureSettings, StoredCaptureSettings>();

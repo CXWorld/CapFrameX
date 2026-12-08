@@ -83,7 +83,7 @@ public static class CaptureSessionBuilder
                 .Append('\n');
         }
 
-        return Convert.ToHexStringLower(SHA1.HashData(Encoding.UTF8.GetBytes(builder.ToString())));
+        return Convert.ToHexString(SHA1.HashData(Encoding.UTF8.GetBytes(builder.ToString())));
     }
 
     private static string Description(EPresentMode mode)
