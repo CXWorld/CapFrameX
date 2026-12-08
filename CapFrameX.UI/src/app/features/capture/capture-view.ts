@@ -1,16 +1,90 @@
-import { ChangeDetectionStrategy, Component } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject } from '@angular/core';
 
+import { Icon } from '../../ui/icon/icon';
 import { PageHeader } from '../../ui/page-header/page-header';
 import { Workspace } from '../../ui/workspace/workspace';
+import { CaptureHistory } from './capture-history';
+import { CaptureLog } from './capture-log';
+import { CaptureProcesses } from './capture-processes';
+import { CaptureSettings } from './capture-settings';
+import { CaptureState } from './capture-state';
+import { CaptureStore } from './capture-store';
 
-/** The capture view. Placeholder until its work package lands. */
+/** How the automatic selection's reasons read in the header. */
+const REASONS: Readonly<Record<string, string>> = {
+  pinned: 'pinned',
+  onlyCandidate: 'the only process presenting',
+  gpuDominant: 'busiest on the GPU',
+  previousTarget: 'kept from before',
+  lastForeground: 'last in the foreground',
+  foregroundAtCapture: 'in the foreground',
+  onlyActive: 'the only one presenting lately',
+  knownGame: 'a known game',
+  presentsLikeAGame: 'presents like a game',
+  sameExecutable: 'one executable',
+};
+
+/**
+ * The capture view: the presenting processes beside the capture of the one that is the target -
+ * its state and live numbers, the live frame times, the run history, the settings and the log.
+ *
+ * The view holds the capture store while it is open, which keeps the process list polled and the
+ * service's frame source running; leaving the view lets both go.
+ */
 @Component({
   selector: 'cx-capture-view',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PageHeader, Workspace],
+  imports: [CaptureHistory, CaptureLog, CaptureProcesses, CaptureSettings, CaptureState, Icon, PageHeader, Workspace],
+  host: { class: 'cx-capture-view' },
   template: `
+    <cx-capture-processes />
+
     <cx-workspace>
-      <cx-page-header heading="Capture" subheading="This view is not built yet." />
+      <cx-page-header heading="Capture" [subheading]="subheading()">
+        <div class="actions">
+          <button
+            type="button"
+            class="cx-button ghost"
+            [disabled]="!store.history()?.runs?.length"
+            (click)="store.resetHistory()"
+          >
+            <cx-icon name="history" [size]="15" />
+            Reset history
+            @if (store.settings()?.resetHistoryHotkey; as key) {
+              <kbd>{{ key }}</kbd>
+            }
+          </button>
+          <button
+            type="button"
+            class="cx-button large"
+            [class.primary]="!store.running()"
+            [class.danger]="store.running()"
+            [disabled]="!canPress()"
+            (click)="store.toggle()"
+          >
+            <cx-icon [name]="store.running() ? 'player-stop' : 'player-record'" [size]="16" />
+            {{ buttonLabel() }}
+            @if (store.settings()?.hotkey; as key) {
+              <kbd>{{ key }}</kbd>
+            }
+          </button>
+        </div>
+      </cx-page-header>
+
+      <cx-capture-state />
+
+      <div class="grid">
+        <section class="live">
+          <div class="card-h">
+            <h4>Live frame times</h4>
+          </div>
+          <p class="placeholder">{{ liveNote() }}</p>
+        </section>
+
+        <cx-capture-history />
+        <cx-capture-settings />
+        <cx-capture-log />
+      </div>
     </cx-workspace>
   `,
   styles: `
@@ -19,6 +93,131 @@ import { Workspace } from '../../ui/workspace/workspace';
       flex: 1;
       min-width: 0;
     }
+
+    .actions {
+      display: flex;
+      flex: none;
+      align-items: center;
+      gap: var(--cx-space-4);
+    }
+
+    .cx-button.large {
+      height: 36px;
+      padding: 0 var(--cx-space-6);
+      font-size: var(--cx-text-13);
+    }
+
+    .cx-button.large kbd {
+      border-color: rgb(255 255 255 / 0.3);
+      background: rgb(255 255 255 / 0.16);
+      color: inherit;
+    }
+
+    .cx-button:disabled kbd {
+      opacity: 0.6;
+    }
+
+    .grid {
+      display: grid;
+      flex: 1;
+      grid-template-columns: minmax(0, 1fr) 332px;
+      grid-template-rows: minmax(250px, 1fr) auto;
+      gap: var(--cx-space-5);
+      min-height: 480px;
+    }
+
+    .live {
+      display: flex;
+      flex-direction: column;
+      gap: var(--cx-space-4);
+      min-width: 0;
+      min-height: 0;
+      padding: var(--cx-space-5) var(--cx-space-6);
+      border: 1px solid var(--cx-card-border);
+      border-radius: var(--cx-card-radius);
+      background: var(--cx-card-bg);
+      box-shadow: var(--cx-card-shadow);
+    }
+
+    .card-h {
+      display: flex;
+      align-items: center;
+      gap: var(--cx-space-3);
+      color: var(--cx-heading-color);
+    }
+
+    h4 {
+      flex: 1;
+      font-size: var(--cx-heading-size);
+      font-weight: var(--cx-heading-weight);
+      letter-spacing: var(--cx-heading-spacing);
+      text-transform: var(--cx-heading-transform);
+    }
+
+    .placeholder {
+      margin: auto;
+      color: var(--cx-text-faint);
+      font-size: var(--cx-text-12);
+    }
   `,
 })
-export class CaptureView {}
+export class CaptureView {
+  protected readonly store = inject(CaptureStore);
+
+  constructor() {
+    // The view's route is active while the view exists: holding the store for its lifetime is
+    // holding it while the route is active, and lets it go when the user moves on.
+    inject(DestroyRef).onDestroy(this.store.acquire());
+  }
+
+  protected readonly subheading = computed(() => {
+    const target = this.store.target();
+    const source = this.store.status()?.source;
+    const parts: string[] = [];
+
+    if (!this.store.available()) {
+      return this.store.unavailableReason() ?? 'This service cannot capture.';
+    }
+
+    if (target) {
+      const reason = REASONS[target.reason] ?? target.reason;
+      parts.push(target.processName);
+      parts.push(target.pinned ? 'pinned' : target.candidates > 1 ? `auto-selected from ${target.candidates} processes` : reason);
+    } else {
+      parts.push('No target');
+    }
+
+    if (source) {
+      parts.push(source);
+    }
+
+    return parts.join(' · ');
+  });
+
+  protected readonly canPress = computed(() => {
+    if (this.store.busy() || !this.store.available()) {
+      return false;
+    }
+
+    const state = this.store.state();
+
+    return state === 'armed' || state === 'capturing' || state === 'delay';
+  });
+
+  protected readonly buttonLabel = computed(() => {
+    switch (this.store.state()) {
+      case 'capturing':
+        return 'Stop capture';
+      case 'delay':
+        return 'Cancel';
+      case 'processing':
+        return 'Processing…';
+      default:
+        return 'Start capture';
+    }
+  });
+
+  protected readonly liveNote = computed(() =>
+    this.store.state() === 'idle' ? 'The frame times of the target appear here.' : 'Waiting for frames…',
+  );
+}

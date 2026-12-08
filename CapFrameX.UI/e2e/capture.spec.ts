@@ -1,0 +1,300 @@
+import { Page, TestInfo, expect, test } from '@playwright/test';
+
+import { stubService } from './stub-service';
+
+/**
+ * The capture view against a stubbed service: the process list, the state, start and stop, the run
+ * history and the settings, and a service that cannot capture.
+ *
+ * The capture's endpoints are answered here, by routes registered after the shared stub, so the
+ * stub stays the shell's and the looks'.
+ */
+
+test.use({ viewport: { width: 1280, height: 800 } });
+
+const AS_OF = '2026-12-08T16:10:31Z';
+
+interface CaptureFixture {
+  state: Record<string, unknown>;
+  starts: number;
+  stops: number;
+  pinned: number[];
+  patches: Record<string, unknown>[];
+}
+
+function sparkline(base: number, jitter: number): number[] {
+  return Array.from({ length: 48 }, (_, index) => base + Math.sin(index * 1.7) * jitter + (index % 7 === 0 ? jitter : 0));
+}
+
+const PROCESSES = [
+  { processId: 4242, name: 'Cyberpunk2077', gameName: 'Cyberpunk 2077', graphicsApi: 'DXGI', presentMode: 'Hardware: Independent Flip', framesPerSecond: 143, gpuBusyShare: 0.92, idleSeconds: 0, hasGeneratedFrames: false, recentFrameTimes: sparkline(6.9, 0.6), ignored: false, isTarget: true },
+  { processId: 1880, name: 'steamwebhelper', gameName: null, graphicsApi: 'DXGI', presentMode: 'Composed: Flip', framesPerSecond: 60, gpuBusyShare: 0.03, idleSeconds: 0, hasGeneratedFrames: false, recentFrameTimes: sparkline(16.6, 0.3), ignored: false, isTarget: false },
+  { processId: 9120, name: 'Discord', gameName: null, graphicsApi: 'DXGI', presentMode: 'Composed: Flip', framesPerSecond: 12, gpuBusyShare: 0.01, idleSeconds: 0, hasGeneratedFrames: false, recentFrameTimes: sparkline(83, 20), ignored: true, isTarget: false },
+];
+
+const TARGET = { processId: 4242, processName: 'Cyberpunk2077', pinned: false, reason: 'gpuDominant', detail: 'GPU busy 92 %', candidates: 2 };
+
+const SETTINGS = {
+  hotkey: 'F11',
+  resetHistoryHotkey: 'Alt+R',
+  captureTimeSeconds: 20,
+  startDelaySeconds: 0,
+  hotkeySound: 'voice',
+  hotkeySoundVolume: 25,
+  hideOverlayWhileCapturing: true,
+  logSensors: true,
+  useRunHistory: true,
+  historyRuns: 3,
+  secondMetric: 'p1',
+  thirdMetric: 'p0dot2',
+  aggregate: true,
+  saveAggregationOnly: false,
+  outlierHandling: 'replace',
+  outlierPercentage: 3,
+  relatedMetric: 'second',
+};
+
+const HISTORY = {
+  enabled: true,
+  slots: 3,
+  secondMetric: 'p1',
+  thirdMetric: 'p0dot2',
+  relatedMetric: 'second',
+  outlierPercentage: 3,
+  aggregate: true,
+  runs: [
+    { index: 1, capturedAt: '2026-12-08T16:10:02Z', processName: 'Cyberpunk2077', durationSeconds: 20, frameCount: 2824, average: 141.2, second: 98.7, third: 86.1, deviationPercent: null, outlier: false, fileName: 'CapFrameX-Cyberpunk2077.exe-2026-12-08T171002.json' },
+  ],
+  resultSoFar: { average: 141.2, second: 98.7, third: 86.1, runs: 1 },
+  aggregated: null,
+  aggregatedFileName: null,
+};
+
+const LOG = [
+  { at: '2026-12-08T16:09:41Z', text: 'Target Cyberpunk2077 (auto)', level: 'info' },
+  { at: '2026-12-08T16:10:02Z', text: 'Run 1 saved · 20.0 s · 2,824 frames', level: 'info' },
+  { at: '2026-12-08T16:10:31Z', text: 'Capturing Cyberpunk2077 for 20.0 s', level: 'info' },
+];
+
+function status(state: string, extra: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    state,
+    available: true,
+    unavailableReason: null,
+    source: 'PresentMon 2.5.1',
+    target: TARGET,
+    captureTimeSeconds: 20,
+    elapsedSeconds: state === 'capturing' ? 12.4 : null,
+    delayRemainingSeconds: null,
+    run: state === 'capturing' ? 2 : null,
+    runs: 3,
+    asOf: AS_OF,
+    message: null,
+    ...extra,
+  };
+}
+
+/** Answers the capture's endpoints and the capabilities, after the shared stub. */
+async function stubCapture(page: Page, options: { state?: string; unavailable?: string } = {}): Promise<CaptureFixture> {
+  const fixture: CaptureFixture = {
+    state: options.unavailable
+      ? status('idle', { available: false, unavailableReason: options.unavailable, target: null, source: 'none' })
+      : status(options.state ?? 'armed'),
+    starts: 0,
+    stops: 0,
+    pinned: [],
+    patches: [],
+  };
+
+  await page.route('**/api/capabilities', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        platform: 'windows',
+        osDescription: 'Windows 11',
+        processArchitecture: 'X64',
+        capabilities: [
+          options.unavailable
+            ? { id: 'capture', name: 'Frame capture', state: 'unavailable', scope: 'capture', reason: options.unavailable }
+            : { id: 'capture', name: 'Frame capture (PresentMon 2.5.1)', state: 'available', scope: 'capture', reason: null },
+        ],
+      }),
+    }),
+  );
+
+  await page.route('**/api/capture/**', async (route) => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    const json = (body: unknown, code = 200) =>
+      route.fulfill({ status: code, contentType: 'application/json', body: JSON.stringify(body) });
+
+    switch (`${request.method()} ${path}`) {
+      case 'GET /api/capture/state':
+        return json(fixture.state);
+      case 'GET /api/capture/processes':
+        return json(
+          options.unavailable
+            ? { processes: [], target: null, ignoredNames: [], watching: false }
+            : { processes: PROCESSES, target: TARGET, ignoredNames: ['Battle.net', '1Password', '3DMark', 'Discord'], watching: true },
+        );
+      case 'PUT /api/capture/target': {
+        const { processId } = request.postDataJSON() as { processId: number };
+        fixture.pinned.push(processId);
+
+        return json({ processes: PROCESSES, target: { ...TARGET, processId, pinned: true, reason: 'pinned' }, ignoredNames: [], watching: true });
+      }
+      case 'GET /api/capture/history':
+        return json(HISTORY);
+      case 'GET /api/capture/settings':
+        return json(SETTINGS);
+      case 'PATCH /api/capture/settings':
+        fixture.patches.push(request.postDataJSON() as Record<string, unknown>);
+
+        return json({ ...SETTINGS, ...(request.postDataJSON() as object) });
+      case 'GET /api/capture/log':
+        return json(LOG);
+      case 'POST /api/capture/start':
+        fixture.starts++;
+
+        if (options.unavailable) {
+          return json({ title: 'The capture did not start.', detail: options.unavailable, status: 409 }, 409);
+        }
+
+        fixture.state = status('capturing', { elapsedSeconds: 0, run: 2 });
+
+        return json(fixture.state, 202);
+      case 'POST /api/capture/stop':
+        fixture.stops++;
+        fixture.state = status('processing');
+
+        return json(fixture.state, 202);
+      default:
+        return json({}, 404);
+    }
+  });
+
+  return fixture;
+}
+
+async function picture(page: Page, testInfo: TestInfo, name: string): Promise<void> {
+  const path = testInfo.outputPath(`${name}.png`);
+
+  await page.screenshot({ path });
+  await testInfo.attach(name, { path, contentType: 'image/png' });
+}
+
+test.describe('capture', () => {
+  test('lists the processes with the target on top, the others below and the ignored ones apart', async ({ page }) => {
+    await stubService(page, { desktop: { desktop: 'windows', titleBar: 'custom' } });
+    await stubCapture(page);
+    await page.goto('/capture');
+
+    const list = page.locator('cx-capture-processes');
+    const cards = list.locator('cx-capture-process-card');
+
+    await expect(cards).toHaveCount(3);
+    await expect(cards.nth(0)).toContainText('Cyberpunk2077');
+    await expect(cards.nth(0)).toHaveClass(/target/);
+    await expect(list).toContainText('auto-selected');
+    await expect(cards.nth(1)).toContainText('steamwebhelper');
+    await expect(cards.nth(2)).toHaveClass(/ignored/);
+    await expect(list).toContainText('4 processes');
+
+    // The context list stands where the record library stands in the analysis view.
+    const box = (await list.boundingBox())!;
+    expect(box.width).toBe(272);
+  });
+
+  test('pins a process by clicking it', async ({ page }) => {
+    await stubService(page, { desktop: { desktop: 'windows' } });
+    const fixture = await stubCapture(page);
+    await page.goto('/capture');
+
+    await page.locator('cx-capture-process-card', { hasText: 'steamwebhelper' }).click();
+
+    await expect.poll(() => fixture.pinned).toEqual([1880]);
+  });
+
+  test('starts and stops a capture and shows its state', async ({ page }) => {
+    await stubService(page, { desktop: { desktop: 'windows' } });
+    const fixture = await stubCapture(page);
+    await page.goto('/capture');
+
+    const state = page.locator('cx-capture-state');
+    await expect(state).toHaveAttribute('data-state', 'armed');
+    await expect(state).toContainText('Ready');
+
+    await page.getByRole('button', { name: /Start capture/ }).click();
+
+    await expect(state).toHaveAttribute('data-state', 'capturing');
+    await expect(state).toContainText('run 2 of 3');
+    await expect(page.locator('cx-capture-history')).toContainText('2 · recording');
+    expect(fixture.starts).toBe(1);
+
+    await page.getByRole('button', { name: /Stop capture/ }).click();
+
+    await expect(state).toHaveAttribute('data-state', 'processing');
+    expect(fixture.stops).toBe(1);
+  });
+
+  test('shows the run history with the result so far', async ({ page }) => {
+    await stubService(page, { desktop: { desktop: 'windows' } });
+    await stubCapture(page);
+    await page.goto('/capture');
+
+    const history = page.locator('cx-capture-history');
+
+    await expect(history.locator('th')).toHaveText(['Run', 'Avg', 'P1', 'P0.2', 'Δ P1']);
+    await expect(history.locator('tbody tr')).toHaveCount(3);
+    await expect(history).toContainText('141.2');
+    await expect(history).toContainText('3 · pending');
+    await expect(history).toContainText('Result so far · 1 of 3 runs');
+    await expect(history).toContainText('Mark and replace outliers above 3 % on P1');
+  });
+
+  test('sends a changed setting to the service', async ({ page }) => {
+    await stubService(page, { desktop: { desktop: 'windows' } });
+    const fixture = await stubCapture(page);
+    await page.goto('/capture');
+
+    const time = page.getByLabel('Capture time in seconds, 0 records until stopped');
+    await expect(time).toHaveValue('20');
+    await time.fill('60');
+    await time.press('Enter');
+
+    await expect.poll(() => fixture.patches).toEqual([{ captureTimeSeconds: 60 }]);
+  });
+
+  test('a service that cannot capture says why, and the button stays disabled', async ({ page }) => {
+    const reason = 'Capture on Linux takes its frames from the CapFrameX Vulkan layer, and this service does not talk to it yet.';
+
+    await stubService(page, { desktop: { desktop: 'gnome', titleBar: 'custom' } });
+    await stubCapture(page, { unavailable: reason });
+    await page.goto('/capture');
+
+    await expect(page.locator('cx-capture-processes')).toContainText(reason);
+    await expect(page.locator('cx-page-header')).toContainText(reason);
+    await expect(page.getByRole('button', { name: /Start capture/ })).toBeDisabled();
+  });
+
+  for (const desktop of ['windows', 'gnome', 'kde'] as const) {
+    for (const theme of ['dark', 'light'] as const) {
+      test(`looks: ${desktop}, ${theme}`, async ({ page }, testInfo) => {
+        await stubService(page, { desktop: { desktop, titleBar: desktop === 'kde' ? undefined : 'custom' }, theme });
+        await stubCapture(page, { state: 'capturing' });
+        await page.goto('/capture');
+
+        await expect(page.locator('cx-capture-process-card')).toHaveCount(3);
+        await expect(page.locator('cx-capture-state')).toHaveAttribute('data-state', 'capturing');
+        await expect(page.locator('cx-capture-history')).toContainText('141.2');
+
+        // Nothing of the view may run off the window at the reference size.
+        const overflow = await page.locator('cx-workspace').evaluate((element) => element.scrollWidth - element.clientWidth);
+        expect(overflow).toBeLessThanOrEqual(0);
+
+        await picture(page, testInfo, `capture-${desktop}-${theme}`);
+      });
+    }
+  }
+});

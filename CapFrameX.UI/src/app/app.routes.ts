@@ -23,6 +23,7 @@ export const routes: Routes = [
   {
     path: 'capture',
     title: 'Capture',
+    data: { [CONTEXT_LIST]: true },
     loadComponent: () => import('./features/capture/capture-view').then((m) => m.CaptureView),
   },
   {
