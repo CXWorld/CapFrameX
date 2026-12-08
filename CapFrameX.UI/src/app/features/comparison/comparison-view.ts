@@ -1,16 +1,19 @@
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, effect, inject } from '@angular/core';
 
 import { RecordLibrary } from '../../library/record-library';
-import { TabItem, Tabs } from '../../ui/tabs/tabs';
+import { Icon } from '../../ui/icon/icon';
+import { Tabs } from '../../ui/tabs/tabs';
 import { Workspace } from '../../ui/workspace/workspace';
+import { ComparisonChart } from './comparison-chart';
 import { ComparisonData } from './comparison-data';
 import { ComparisonHeader } from './comparison-header';
+import { ComparisonNavigator } from './comparison-navigator';
 import { ComparisonRecords } from './comparison-records';
+import { COMPARISON_TABS, ComparisonState, ComparisonTab } from './comparison-state';
+import { CurveTools } from './curve-tools';
 import { LabelMenu } from './label-menu';
 import { MetricChips } from './metric-chips';
 import { OrderTools } from './order-tools';
-
-const TABS: readonly TabItem[] = [{ id: 'bars', label: 'Bars' }];
 
 /**
  * The comparison: several captures side by side, each in the colour it keeps in every chart.
@@ -18,33 +21,93 @@ const TABS: readonly TabItem[] = [{ id: 'bars', label: 'Bars' }];
  * Which captures is the record library's selection of several, in the order they were chosen - a
  * click chooses one, Ctrl+click and the card's box add and remove, as the list's comment says. The
  * n-th chosen capture takes the n-th series colour, in the list and here alike.
+ *
+ * The tabs, as the mockup has them: the bars with the frame times and the differences under them;
+ * the frame times or the frame rate over time, with an overview to zoom and pan and the range every
+ * number is cut to; the L-shape; the distribution. Which tab is open is in the URL
+ * (`ComparisonNavigator`).
  */
 @Component({
   selector: 'cx-comparison-view',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ComparisonHeader, ComparisonRecords, LabelMenu, MetricChips, OrderTools, RecordLibrary, Tabs, Workspace],
-  providers: [ComparisonData],
+  imports: [
+    ComparisonChart,
+    ComparisonHeader,
+    ComparisonRecords,
+    CurveTools,
+    Icon,
+    LabelMenu,
+    MetricChips,
+    OrderTools,
+    RecordLibrary,
+    Tabs,
+    Workspace,
+  ],
+  providers: [ComparisonData, ComparisonNavigator],
   host: { class: 'cx-comparison-view' },
   template: `
     <cx-record-library selection="multiple" [seriesColors]="true" />
 
     <cx-workspace>
-      <cx-comparison-header />
+      <cx-comparison-header>
+        @if (state.range(); as range) {
+          <span class="range" cxStatus>
+            <span class="dot" aria-hidden="true">·</span>
+            Range {{ range.start.toFixed(1) }}–{{ range.end.toFixed(1) }} s
+            <button
+              type="button"
+              class="cx-icon-button reset"
+              aria-label="Reset the range"
+              title="Compute every number over all of each capture again"
+              (click)="data.resetRange()"
+            >
+              <cx-icon name="x" [size]="13" />
+            </button>
+          </span>
+        }
+      </cx-comparison-header>
 
       @if (data.entries().length > 0) {
         <div class="tab-row">
-          <cx-tabs [tabs]="tabs" selected="bars" label="Comparison views" />
-          <cx-order-tools />
+          <cx-tabs [tabs]="tabs" [selected]="navigator.tab()" label="Comparison views" (selectedChange)="show($event)" />
+          @switch (navigator.tab()) {
+            @case ('bars') {
+              <cx-order-tools class="tools" />
+            }
+            @case ('frametimes') {
+              <cx-curve-tools class="tools" />
+            }
+          }
         </div>
 
         <div class="row">
-          <cx-metric-chips />
+          @if (navigator.tab() === 'bars') {
+            <cx-metric-chips />
+          }
           <span class="grow"></span>
           <cx-label-menu />
-          <span class="source" title="1.x computes a comparison's numbers over the frames as presented">FPS · source: presents</span>
+          @if (navigator.tab() === 'bars') {
+            <span class="source" title="1.x computes a comparison's numbers over the frames as presented">FPS · source: presents</span>
+          }
         </div>
 
-        <cx-comparison-records />
+        @switch (navigator.tab()) {
+          @case ('bars') {
+            <cx-comparison-records />
+            <div class="below">
+              <cx-comparison-chart kind="frametimes" />
+            </div>
+          }
+          @case ('frametimes') {
+            <cx-comparison-chart class="fill" kind="frametimes" [brush]="true" />
+          }
+          @case ('lshape') {
+            <cx-comparison-chart class="fill" kind="lshape" />
+          }
+          @case ('distribution') {
+            <cx-comparison-chart class="fill" kind="distribution" />
+          }
+        }
       } @else {
         <div class="empty">
           <p class="lead">Nothing to compare yet.</p>
@@ -69,13 +132,13 @@ const TABS: readonly TabItem[] = [{ id: 'bars', label: 'Bars' }];
       flex: none;
     }
 
-    cx-order-tools {
+    .tools {
       position: absolute;
       right: 0;
       bottom: 5px;
     }
 
-    :host-context([data-cx-skin='gnome']) cx-order-tools {
+    :host-context([data-cx-skin='gnome']) .tools {
       bottom: 2px;
     }
 
@@ -98,6 +161,37 @@ const TABS: readonly TabItem[] = [{ id: 'bars', label: 'Bars' }];
       white-space: nowrap;
     }
 
+    .range {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      color: var(--cx-text-accent);
+      font-weight: var(--cx-weight-medium);
+    }
+
+    .range .dot {
+      color: var(--cx-text-muted);
+    }
+
+    .reset {
+      width: 18px;
+      height: 18px;
+    }
+
+    /* What lies under the bars fills the window, and keeps a chart's height where it cannot. */
+    .below {
+      display: grid;
+      flex: 1;
+      grid-template-columns: minmax(0, 1fr);
+      gap: var(--cx-space-4);
+      min-height: 220px;
+    }
+
+    .fill {
+      flex: 1;
+      min-height: 260px;
+    }
+
     .empty {
       max-width: 46ch;
       margin: auto;
@@ -117,5 +211,23 @@ const TABS: readonly TabItem[] = [{ id: 'bars', label: 'Bars' }];
 })
 export class ComparisonView {
   protected readonly data = inject(ComparisonData);
-  protected readonly tabs = TABS;
+  protected readonly state = inject(ComparisonState);
+  protected readonly navigator = inject(ComparisonNavigator);
+  protected readonly tabs = COMPARISON_TABS;
+
+  constructor() {
+    // The frames are read once a tab that draws them is open, and kept from then on.
+    effect(() => {
+      const tab = this.navigator.tab();
+
+      if (tab === 'bars' || tab === 'frametimes') {
+        this.data.wantFrames();
+      }
+    });
+  }
+
+  /** Used by the tabs' output, which carries a plain string. */
+  protected show(tab: string): void {
+    this.navigator.show(tab as ComparisonTab);
+  }
 }

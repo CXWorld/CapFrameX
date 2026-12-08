@@ -1,7 +1,26 @@
 import { Injectable, signal } from '@angular/core';
 
 import { DEFAULT_LABEL, LabelChoice } from './comparison-labels';
+import { ComparisonRange } from './comparison-requests';
 import { ComparisonSort, DEFAULT_SORT } from './comparison-sort';
+
+/** The views of a comparison, as its tabs name them in the URL. */
+export type ComparisonTab = 'bars' | 'frametimes' | 'lshape' | 'distribution';
+
+export const COMPARISON_TABS: readonly { id: ComparisonTab; label: string }[] = [
+  { id: 'bars', label: 'Bars' },
+  { id: 'frametimes', label: 'Frame times' },
+  { id: 'lshape', label: 'L-shape' },
+  { id: 'distribution', label: 'Distribution' },
+];
+
+/** Whether a string names a tab, for what the URL says. */
+export function isComparisonTab(value: string | null | undefined): value is ComparisonTab {
+  return COMPARISON_TABS.some((tab) => tab.id === value);
+}
+
+/** What the curves over time show: the frame times, or their reciprocal. */
+export type CurveKind = 'frametimes' | 'fps';
 
 /** The metrics a comparison opens with: 1.x's first, second and third (`ComparisonViewModel`). */
 export const DEFAULT_METRICS: readonly string[] = ['average', 'p1', 'p0dot2'];
@@ -37,6 +56,18 @@ export class ComparisonState {
 
   /** The capture the others are measured against, by record id; the first chosen while unset. */
   readonly baseline = signal<string | null>(null);
+
+  /**
+   * The seconds every capture is cut to, as 1.x's range slider cuts them, or nothing for all of
+   * each. One range for all: a comparison is of the same benchmark scene, run several times.
+   */
+  readonly range = signal<ComparisonRange | null>(null);
+
+  /** What the chart over time shows. */
+  readonly curve = signal<CurveKind>('frametimes');
+
+  /** The tab last open, so the view opens on it again when it is entered without one in the URL. */
+  readonly tab = signal<ComparisonTab>('bars');
 
   /** Names one capture, or with an empty name gives it the label of the others again. */
   rename(id: string, name: string): void {

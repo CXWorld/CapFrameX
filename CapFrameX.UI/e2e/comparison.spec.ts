@@ -34,7 +34,12 @@ async function choose(page: Page, ...ids: string[]): Promise<void> {
     await card(page, id).click({ modifiers: index === 0 ? [] : ['Control'] });
   }
 
-  await expect(rows(page)).toHaveCount(ids.length);
+  await expect(page.locator('cx-record-library h2 .count')).toHaveText(`${ids.length} selected`);
+}
+
+/** What the comparison's chart drew last, from the mark it leaves in the performance timeline. */
+async function lastDraw(page: Page): Promise<{ points: number; series: number; buildMs: number } | undefined> {
+  return page.evaluate(() => (performance.getEntriesByName('cx-multi-chart-drawn').at(-1) as PerformanceMark | undefined)?.detail);
 }
 
 async function open(page: Page, path = '/comparison'): Promise<void> {
@@ -205,6 +210,101 @@ test.describe('comparison', () => {
     await expect(page.getByRole('button', { name: /^Sort: third metric/ })).toBeVisible();
     await chips.getByRole('button', { name: 'Remove Median' }).click();
     await expect(page.getByRole('button', { name: /^Sort: first metric/ })).toBeVisible();
+  });
+
+  test('the tabs draw every capture in its colour, and the URL keeps the tab', async ({ page }, testInfo) => {
+    const service = await comparisonService(page, { desktop: { desktop: 'windows', titleBar: 'custom' } });
+
+    await open(page);
+    await choose(page, 'cmp-1', 'cmp-2', 'cmp-3', 'cmp-4');
+
+    // The bars come with the frame times of the four captures under them.
+    await expect.poll(() => lastDraw(page).then((draw) => draw?.series)).toBe(4);
+    expect(service.requests.filter((url) => url.pathname.endsWith('/series'))).toHaveLength(4);
+
+    const tabs = page.getByRole('tablist', { name: 'Comparison views' });
+
+    await tabs.getByRole('tab', { name: 'L-shape' }).click();
+    await expect(page).toHaveURL(/\/comparison\?tab=lshape$/);
+    await expect(page.locator('cx-comparison-chart h4')).toHaveText('L-shape');
+    await expect.poll(() => lastDraw(page).then((draw) => draw?.points)).toBe(4 * 50);
+    await picture(page, testInfo, 'comparison-lshape');
+
+    await page.reload();
+    await choose(page, 'cmp-1', 'cmp-2', 'cmp-3', 'cmp-4');
+    await expect(tabs.getByRole('tab', { name: 'L-shape' })).toHaveAttribute('aria-selected', 'true');
+
+    await tabs.getByRole('tab', { name: 'Distribution' }).click();
+    await expect(page).toHaveURL(/tab=distribution/);
+    await expect.poll(() => lastDraw(page).then((draw) => draw?.points)).toBe(4 * 30);
+
+    // Back from another view through the rail, the comparison opens on the tab it was left on.
+    await page.getByRole('link', { name: 'Analysis' }).click();
+    await page.getByRole('link', { name: 'Compare' }).click();
+    await expect(page).toHaveURL(/tab=distribution/);
+
+    await tabs.getByRole('tab', { name: 'Bars' }).click();
+    await expect(page).toHaveURL(/\/comparison$/);
+
+    // Frames are read where a tab draws them, once per visit of the view, not again for every tab:
+    // four for the bars at the start, none for the L-shape and the distribution, four for the bars
+    // after the reload.
+    await expect.poll(() => lastDraw(page).then((draw) => draw?.series)).toBe(4);
+    expect(service.requests.filter((url) => url.pathname.endsWith('/series') && url.search === '?kinds=frametimes')).toHaveLength(8);
+  });
+
+  test('frame times and frame rate over time, and a range that cuts every capture', async ({ page }, testInfo) => {
+    const service = await comparisonService(page, { desktop: { desktop: 'windows', titleBar: 'custom' } });
+
+    await open(page, '/comparison?tab=frametimes');
+    await choose(page, 'cmp-1', 'cmp-4');
+
+    const chart = page.locator('cx-comparison-chart');
+
+    await expect(chart.locator('h4')).toHaveText('Frame times');
+    await expect.poll(() => lastDraw(page).then((draw) => draw?.series)).toBe(2);
+    await expect(chart.locator('cx-chart-brush')).toBeVisible();
+
+    await page.getByRole('radio', { name: 'FPS' }).click();
+    await expect(chart.locator('h4')).toHaveText('Frame rate');
+    await expect(chart.locator('.y-unit')).toHaveText('fps');
+
+    // The pointer reads every curve at its own frame.
+    const plot = (await chart.locator('.u-over').boundingBox())!;
+
+    await page.mouse.move(plot.x + plot.width * 0.4, plot.y + plot.height / 2);
+    await expect(chart.locator('.readout .line')).toHaveCount(2);
+    await expect(chart.locator('.readout')).toContainText('8P + 16E');
+
+    const setRange = page.getByRole('button', { name: 'Set as range' });
+
+    await expect(setRange).toBeDisabled();
+
+    // A drag across the chart zooms; setting it as the range asks every record for that stretch.
+    await page.mouse.move(plot.x + plot.width * 0.25, plot.y + plot.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(plot.x + plot.width * 0.6, plot.y + plot.height / 2, { steps: 8 });
+    await page.mouse.up();
+    await expect(setRange).toBeEnabled();
+    await setRange.click();
+
+    await expect(page.locator('cx-comparison-header')).toContainText(/Range \d+\.\d–\d+\.\d s/);
+
+    const ranged = () =>
+      service.requests.filter((url) => url.pathname.endsWith('/analysis') && url.searchParams.has('start'));
+
+    await expect.poll(() => new Set(ranged().map((url) => url.pathname)).size).toBe(2);
+
+    const start = Number(ranged().at(-1)!.searchParams.get('start'));
+    const end = Number(ranged().at(-1)!.searchParams.get('end'));
+
+    expect(start).toBeGreaterThan(5);
+    expect(end).toBeLessThan(55);
+    expect(ranged().every((url) => url.searchParams.get('start') === String(start))).toBe(true);
+    await picture(page, testInfo, 'comparison-frametimes');
+
+    await page.getByRole('button', { name: 'Reset the range' }).click();
+    await expect(page.locator('cx-comparison-header')).not.toContainText('Range');
   });
 
   test('accessibility, with captures chosen and without', async ({ page }, testInfo) => {

@@ -1,19 +1,34 @@
 import { httpResource } from '@angular/common/http';
 import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 
-import { AnalysisDetailsDto, MetricInfoDto } from '../../data-access/analysis-contracts';
+import { AnalysisDetailsDto, AnalysisSeriesDto, MetricInfoDto } from '../../data-access/analysis-contracts';
 import { ComparisonClient } from '../../data-access/comparison-client';
 import { RecordDetailDto, RecordSummaryDto } from '../../data-access/contracts';
 import { RecordEditor } from '../../library/record-editor';
 import { RecordLibraryStore } from '../../library/record-library-store';
+import { ChartWindow } from '../../visualization/chart-window';
 import { contextValue, formatDate, formatFrames, labelOf } from './comparison-labels';
-import { analysisAddress, detailAddress } from './comparison-requests';
+import { analysisAddress, detailAddress, round, seriesAddress } from './comparison-requests';
 import { sortEntries } from './comparison-sort';
 import { ComparisonState } from './comparison-state';
 import { KeyedRequests } from './keyed-requests';
 
 /** How many series colours there are, and so how many captures a chart draws. */
 export const SERIES_COLORS = 8;
+
+/** The frames of one capture, as typed arrays a chart takes without copying. */
+export interface CaptureCurve {
+  readonly entry: ComparisonEntry;
+
+  /** Seconds from the start of the capture, one per frame. */
+  readonly time: Float64Array;
+
+  /** Milliseconds between presents. */
+  readonly frametimes: Float64Array;
+
+  /** Their reciprocal, frames per second. */
+  readonly fps: Float64Array;
+}
 
 /** One chosen capture, as every part of the comparison shows it. */
 export interface ComparisonEntry {
@@ -100,8 +115,9 @@ export class ComparisonData {
 
   private readonly analysisAddresses = computed(() => {
     const metrics = this.state.metrics();
+    const range = this.state.range();
 
-    return new Map(this.records().map((record) => [record.id, analysisAddress(record.id, metrics, null)]));
+    return new Map(this.records().map((record) => [record.id, analysisAddress(record.id, metrics, range)]));
   });
 
   private readonly analyses = new KeyedRequests<AnalysisDetailsDto>(
@@ -172,6 +188,50 @@ export class ComparisonData {
       };
     });
   });
+
+  /**
+   * The captures a chart draws: the first eight chosen, one per series colour. More than eight
+   * curves in one chart cannot be told apart; the table lists every capture.
+   */
+  readonly charted = computed(() => this.entries().slice(0, SERIES_COLORS));
+
+  /**
+   * Whether a chart of frames was shown. Their frames are read from then on, and kept while their
+   * records are chosen: a hundred thousand frames per capture are not worth reading again for
+   * every switch between tabs.
+   */
+  private readonly framesWanted = signal(false);
+
+  private readonly frames = new KeyedRequests<AnalysisSeriesDto>(
+    () => (this.framesWanted() ? this.charted().map((entry) => seriesAddress(entry.id)) : []),
+    (address) => this.client.series(address),
+  );
+
+  /** Typed arrays made once per answer, not once per change of label or colour. */
+  private readonly typed = new WeakMap<AnalysisSeriesDto, { time: Float64Array; frametimes: Float64Array; fps: Float64Array }>();
+
+  /** The frames of every charted capture that has arrived, in the order chosen. */
+  readonly curves = computed<readonly CaptureCurve[]>(() => {
+    const answers = this.frames.answers();
+
+    return this.charted().flatMap((entry) => {
+      const answer = answers.get(seriesAddress(entry.id));
+
+      return answer?.state === 'ready' ? [{ entry, ...this.arrays(answer.value) }] : [];
+    });
+  });
+
+  /** Whether frames of a charted capture are still on their way. */
+  readonly curvesLoading = computed(() => {
+    const answers = this.frames.answers();
+
+    return this.charted().some((entry) => answers.get(seriesAddress(entry.id))?.state === 'loading');
+  });
+
+  /** When the last frames arrived, for the chart gate. */
+  readonly curvesReceivedAt = computed(() =>
+    Math.max(0, ...[...this.frames.answers().values()].map((answer) => (answer.state === 'ready' ? answer.receivedAt : 0))),
+  );
 
   /** The captures in the order of the bars and the table. */
   readonly sorted = computed(() => sortEntries(this.entries(), this.state.sort()));
@@ -249,6 +309,39 @@ export class ComparisonData {
     });
   }
 
+  /**
+   * The stretch of the captures on screen in the chart over time; `null` shows all of them. A
+   * view, not a range: zooming changes what is drawn, "Set as range" what is computed.
+   */
+  readonly view = signal<ChartWindow | null>(null);
+
+  /** Whether the view on screen is something else than the range every number is cut to. */
+  readonly viewIsNewRange = computed(() => {
+    const view = this.view();
+    const range = this.state.range();
+
+    return view !== null && (range === null || round(view.start) !== round(range.start) || round(view.end) !== round(range.end));
+  });
+
+  /** Cuts every capture to the seconds on screen. */
+  setRangeFromView(): void {
+    const view = this.view();
+
+    if (view) {
+      this.state.range.set({ start: round(view.start), end: round(view.end) });
+    }
+  }
+
+  /** Computes every number over all of each capture again. */
+  resetRange(): void {
+    this.state.range.set(null);
+  }
+
+  /** Reads the frames of the charted captures, from now on. */
+  wantFrames(): void {
+    this.framesWanted.set(true);
+  }
+
   /** Takes one capture out of the comparison. */
   remove(id: string): void {
     if (this.library.isChosen(id)) {
@@ -259,5 +352,24 @@ export class ComparisonData {
   /** Takes every capture out. */
   clear(): void {
     this.library.clearSelection();
+  }
+
+  private arrays(series: AnalysisSeriesDto): { time: Float64Array; frametimes: Float64Array; fps: Float64Array } {
+    let arrays = this.typed.get(series);
+
+    if (!arrays) {
+      const frametimes = Float64Array.from(series.frametimes ?? []);
+      const fps = new Float64Array(frametimes.length);
+
+      // 1000 over each frame time, as the service's own frame rate curve is computed.
+      for (let at = 0; at < frametimes.length; at++) {
+        fps[at] = 1000 / frametimes[at];
+      }
+
+      arrays = { time: Float64Array.from(series.time), frametimes, fps };
+      this.typed.set(series, arrays);
+    }
+
+    return arrays;
   }
 }
