@@ -94,7 +94,8 @@ public sealed class AnalysisService
                 ? Aligned(scoped.GetDisplayChangeTimePointsTimeWindow(start, end, _settings), time)
                 : null,
             PcLatency: kinds.Contains(SeriesKinds.PcLatency) ? Aligned(LatencyPoints(scoped, start, end), time) : null,
-            Window: new AnalysisWindowDto(start, end, time.Length, request.Run));
+            Window: new AnalysisWindowDto(start, end, time.Length, request.Run),
+            MovingAverage: kinds.Contains(SeriesKinds.MovingAverage) ? MovingAverage(frametimes) : null);
     }
 
     /// <summary>
@@ -380,6 +381,18 @@ public sealed class AnalysisService
 
         return curve;
     }
+
+    /// <summary>
+    /// The moving average 1.x's frame time chart draws, over the frames this series holds.
+    /// </summary>
+    /// <remarks>
+    /// The same filter the stutter share is computed with. Over the series' frames - the whole run,
+    /// as the chart asks - rather than the analysis window, so near the start of a narrower analysis
+    /// range the line can differ from the average the analysis judged by, for as many frames as the
+    /// filter is wide (about 26 at 7 ms).
+    /// </remarks>
+    private double[] MovingAverage(double[] frametimes) =>
+        frametimes.Length == 0 ? [] : [.. _provider.GetMovingAverage(frametimes)];
 
     private static double[] Fps(IList<double> frametimes)
     {

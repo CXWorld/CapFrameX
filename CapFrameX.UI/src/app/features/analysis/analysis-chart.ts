@@ -1,7 +1,7 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, signal, viewChild } from '@angular/core';
 
 import { ChartBrush } from '../../visualization/brush';
-import { Chart, ChartYAxis } from '../../visualization/chart';
+import { Chart } from '../../visualization/chart';
 import { PlotBox } from '../../visualization/chart-window';
 import { AnalysisStore } from './analysis-store';
 import { SeriesStore } from './series-store';
@@ -24,7 +24,7 @@ import { SeriesStore } from './series-store';
         <cx-chart
           [data]="chart"
           [marker]="series.marker()"
-          [yAxis]="yAxis()"
+          [yAxis]="series.yAxis()"
           [view]="series.overTime() ? series.view() : null"
           [range]="series.overTime() ? store.range() : null"
           (viewChange)="series.setView($event)"
@@ -97,12 +97,6 @@ export class AnalysisChart {
   protected readonly box = signal<PlotBox>({ left: 56, width: 0 });
 
   private readonly chart = viewChild(Chart);
-
-  /**
-   * Frame times and frame rate are read against zero; the L-shape and the distribution are fitted.
-   * A percentile curve forced to start at zero wastes most of its height on empty space.
-   */
-  protected readonly yAxis = computed<ChartYAxis>(() => (this.series.overTime() ? 'zero' : 'fit'));
 
   /** The chart on screen, for an export of its picture. */
   current(): Chart | undefined {

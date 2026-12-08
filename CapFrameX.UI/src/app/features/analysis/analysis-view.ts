@@ -9,6 +9,7 @@ import { AnalysisChart } from './analysis-chart';
 import { AnalysisHeader } from './analysis-header';
 import { AnalysisNavigator } from './analysis-navigator';
 import { AnalysisStore } from './analysis-store';
+import { ChartToolbar } from './chart-toolbar';
 import { MetricTiles } from './metric-tiles';
 import { ANALYSIS_TABS, AnalysisTab, SeriesStore } from './series-store';
 
@@ -22,7 +23,7 @@ import { ANALYSIS_TABS, AnalysisTab, SeriesStore } from './series-store';
 @Component({
   selector: 'cx-analysis-view',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [AnalysisCards, AnalysisChart, AnalysisHeader, Chip, MetricTiles, RecordLibrary, Tabs, Workspace],
+  imports: [AnalysisCards, AnalysisChart, AnalysisHeader, ChartToolbar, Chip, MetricTiles, RecordLibrary, Tabs, Workspace],
   providers: [AnalysisNavigator],
   host: { class: 'cx-analysis-view' },
   template: `
@@ -40,12 +41,15 @@ import { ANALYSIS_TABS, AnalysisTab, SeriesStore } from './series-store';
           </div>
         }
 
-        <cx-tabs
-          [tabs]="tabs"
-          [selected]="series.tab()"
-          label="Analysis charts"
-          (selectedChange)="series.show(asTab($event))"
-        />
+        <div class="tab-row">
+          <cx-tabs
+            [tabs]="tabs"
+            [selected]="series.tab()"
+            label="Analysis charts"
+            (selectedChange)="series.show(asTab($event))"
+          />
+          <cx-chart-toolbar />
+        </div>
 
         <cx-analysis-chart />
 
@@ -71,6 +75,18 @@ import { ANALYSIS_TABS, AnalysisTab, SeriesStore } from './series-store';
       flex: none;
       flex-wrap: wrap;
       gap: var(--cx-space-2);
+    }
+
+    /* The toolbar sits at the end of the tab row, over the line under the tabs, as in the mockup. */
+    .tab-row {
+      position: relative;
+      flex: none;
+    }
+
+    cx-chart-toolbar {
+      position: absolute;
+      right: 0;
+      bottom: 5px;
     }
 
     .empty {

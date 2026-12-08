@@ -43,6 +43,15 @@ async function dragGrip(page: Page, grip: 'start' | 'end', to: number): Promise<
   await page.mouse.up();
 }
 
+/** What the chart drew last, from the mark it leaves in the performance timeline. */
+async function lastDraw(page: Page): Promise<{ points: number; series: number; yMin: number; yMax: number }> {
+  return page.evaluate(() => (performance.getEntriesByName('cx-chart-drawn').at(-1) as PerformanceMark).detail);
+}
+
+function seriesRequests(requests: URL[]): URL[] {
+  return requests.filter((url) => url.pathname.endsWith('/series'));
+}
+
 function analysisRequests(requests: URL[]): URL[] {
   return requests.filter((url) => url.pathname.endsWith('/analysis'));
 }
@@ -234,6 +243,67 @@ test.describe('analysis cards', () => {
     await expect(latency).toContainText('n/a');
     await expect(latency).toContainText('This capture carries no PC latency');
     await expect(latency).not.toContainText('P99');
+  });
+});
+
+test.describe('analysis chart options', () => {
+  test('the frame time chart draws the moving average and the stutter threshold, each on its own switch', async ({ page }) => {
+    const service = await analysisService(page, { desktop: { desktop: 'windows' } });
+
+    await open(page);
+
+    await expect(page.locator('cx-chart .tag')).toHaveText('Stutter threshold · 2.5 × average');
+    expect((await lastDraw(page)).series).toBe(3);
+    expect(seriesRequests(service.requests).at(-1)!.searchParams.get('kinds')).toBe('frametimes,movingaverage');
+
+    const asked = seriesRequests(service.requests).length;
+
+    await page.getByRole('switch', { name: 'Moving average' }).click();
+    await expect.poll(async () => (await lastDraw(page)).series).toBe(2);
+
+    // The threshold still needs the average, so nothing is asked again.
+    expect(seriesRequests(service.requests)).toHaveLength(asked);
+
+    await page.getByRole('switch', { name: 'Stutter threshold' }).click();
+    await expect.poll(async () => (await lastDraw(page)).series).toBe(1);
+    await expect(page.locator('cx-chart .tag')).toHaveCount(0);
+    expect(seriesRequests(service.requests).at(-1)!.searchParams.get('kinds')).toBe('frametimes');
+  });
+
+  test('the y axis reads from zero, or fits the curve in view', async ({ page }) => {
+    await analysisService(page, { desktop: { desktop: 'windows' } });
+    await open(page);
+
+    expect((await lastDraw(page)).yMin).toBe(0);
+
+    await page.getByRole('button', { name: 'Scale of the y axis' }).click();
+    await page.getByRole('menuitemradio', { name: 'Fit to the curve in view' }).click();
+
+    await expect(page.getByRole('button', { name: 'Scale of the y axis' })).toHaveText(/Y: Fit/);
+    await expect.poll(async () => (await lastDraw(page)).yMin).toBeGreaterThan(0);
+
+    // The frame rate is a curve over time too; the L-shape has no such choice.
+    await page.getByRole('tab', { name: 'FPS' }).click();
+    await expect(page.getByRole('switch', { name: 'Moving average' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Scale of the y axis' })).toBeVisible();
+    await page.getByRole('tab', { name: 'L-shape' }).click();
+    await expect(page.getByRole('button', { name: 'Scale of the y axis' })).toHaveCount(0);
+  });
+
+  test('the pointer reads the curves at the frame under it', async ({ page }, testInfo) => {
+    await analysisService(page, { desktop: { desktop: 'windows' } });
+    await open(page);
+
+    const overlay = (await page.locator('cx-chart .u-over').first().boundingBox())!;
+
+    await page.mouse.move(overlay.x + overlay.width * 0.3, overlay.y + overlay.height * 0.5);
+
+    const readout = page.locator('cx-chart .readout');
+
+    await expect(readout).toContainText(/\d+\.\d\d s/);
+    await expect(readout).toContainText(/Frame time\s*\d+\.\d+ ms/);
+    await expect(readout).toContainText('Moving average');
+    await picture(page, testInfo, 'analysis-readout');
   });
 });
 

@@ -1,9 +1,9 @@
 import { httpResource } from '@angular/common/http';
 import { Injectable, computed, inject, linkedSignal, signal } from '@angular/core';
 
-import { SeriesResponse } from '../../data-access/contracts';
+import { AnalysisSeriesDto } from '../../data-access/analysis-contracts';
 import { RecordLibraryStore } from '../../library/record-library-store';
-import { ChartData } from '../../visualization/chart';
+import { ChartData, ChartSeries, ChartYAxis } from '../../visualization/chart';
 import { ChartWindow } from '../../visualization/chart-window';
 import { roundSeconds } from './analysis-location';
 import { seriesUrl } from './analysis-requests';
@@ -25,6 +25,25 @@ const TIME_TABS: Partial<Record<AnalysisTab, readonly string[]>> = {
   frametimes: ['frametimes'],
   fps: ['fps'],
 };
+
+/** How the y axis of a curve over time is scaled: from zero, or fitted to what is in view. */
+export type YScale = 'full' | 'fit';
+
+/**
+ * The stutter threshold: a frame above it counts as stutter.
+ *
+ * The service's moving average times the service's stuttering factor - the rule its frame pacing
+ * applies, drawn as 1.x's frame time chart draws it.
+ */
+export function stutterThreshold(movingAverage: ArrayLike<number>, factor: number): Float64Array {
+  const threshold = new Float64Array(movingAverage.length);
+
+  for (let index = 0; index < movingAverage.length; index++) {
+    threshold[index] = movingAverage[index] * factor;
+  }
+
+  return threshold;
+}
 
 /** What the brush under the chart draws: the first curve of the tab, over the whole run. */
 export interface Overview {
@@ -54,6 +73,27 @@ export class SeriesStore {
   /** Whether the tab draws over time, so that it has a brush and a range. */
   readonly overTime = computed(() => TIME_TABS[this.tab()] !== undefined);
 
+  /** Whether the frame time chart draws 1.x's moving average. */
+  readonly movingAverage = signal(true);
+
+  /** Whether the frame time chart draws the stutter threshold. */
+  readonly stutterLine = signal(true);
+
+  /** How a curve over time is scaled. */
+  readonly yScale = signal<YScale>('full');
+
+  /** The scale the chart draws with: curves over time as chosen, the others fitted. */
+  readonly yAxis = computed<ChartYAxis>(() => (this.overTime() && this.yScale() === 'full' ? 'zero' : 'fit'));
+
+  /** The columns the tab needs: the moving average only while one of its lines is on. */
+  private readonly kinds = computed<readonly string[] | undefined>(() => {
+    const kinds = TIME_TABS[this.tab()];
+
+    return kinds && this.tab() === 'frametimes' && (this.movingAverage() || this.stutterLine())
+      ? [...kinds, 'movingaverage']
+      : kinds;
+  });
+
   /**
    * The stretch of the run on screen; `null` is all of it.
    *
@@ -71,12 +111,12 @@ export class SeriesStore {
 
   private readonly request = computed(() => {
     const id = this.library.selectedId();
-    const kinds = TIME_TABS[this.tab()];
+    const kinds = this.kinds();
 
     return id === null || !kinds ? undefined : seriesUrl(id, this.analysis.run(), kinds);
   });
 
-  private readonly series = httpResource<SeriesResponse>(() => this.request());
+  private readonly series = httpResource<AnalysisSeriesDto>(() => this.request());
 
   /** Whether the curve is still on its way. */
   readonly loading = computed(() => this.series.isLoading() || this.analysis.loading());
@@ -87,7 +127,7 @@ export class SeriesStore {
   readonly chart = computed<ChartData | null>(() => {
     switch (this.tab()) {
       case 'frametimes':
-        return this.fromSeries('frametimes', 'Frame time', 'ms');
+        return this.frametimeChart();
       case 'fps':
         return this.fromSeries('fps', 'FPS', 'fps');
       case 'lshape':
@@ -134,6 +174,39 @@ export class SeriesStore {
   /** Shows another stretch of the run, without touching the numbers. */
   setView(view: ChartWindow | null): void {
     this.view.set(view);
+  }
+
+  /**
+   * The frame times, with the moving average and the stutter threshold where they are on and
+   * have arrived. Drawn in that order, so the threshold lies over the curve it judges.
+   */
+  private frametimeChart(): ChartData | null {
+    const chart = this.fromSeries('frametimes', 'Frame time', 'ms');
+    const average = this.response()?.movingAverage;
+    const factor = this.analysis.analysis()?.thresholds.stutteringFactor;
+
+    if (!chart || !average) {
+      return chart;
+    }
+
+    const extra: ChartSeries[] = [];
+
+    if (this.movingAverage()) {
+      extra.push({ label: 'Moving average', values: Float64Array.from(average), color: 'text-muted', width: 1.5 });
+    }
+
+    if (this.stutterLine() && factor) {
+      extra.push({
+        label: 'Stutter threshold',
+        values: stutterThreshold(average, factor),
+        color: 'alert',
+        dash: [5, 4],
+        width: 1.2,
+        tag: `Stutter threshold · ${factor} × average`,
+      });
+    }
+
+    return { ...chart, series: [...chart.series, ...extra] };
   }
 
   private fromSeries(kind: 'frametimes' | 'fps', label: string, unit: string): ChartData | null {

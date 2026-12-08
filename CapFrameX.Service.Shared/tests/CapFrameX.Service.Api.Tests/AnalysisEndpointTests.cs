@@ -181,6 +181,19 @@ public sealed class AnalysisEndpointTests(GuardedApiFactory factory) : IClassFix
     }
 
     [Fact]
+    public async Task The_series_carries_the_moving_average_the_stutter_threshold_is_drawn_from()
+    {
+        var id = await SeedAsync();
+        using var client = factory.CreateCaller();
+
+        var series = await client.GetFromJsonAsync<SeriesResponse>(
+            $"/api/records/{id}/series?kinds=frametimes,movingaverage", Json);
+
+        Assert.NotNull(series?.MovingAverage);
+        Assert.Equal(series.Time.Length, series.MovingAverage.Length);
+    }
+
+    [Fact]
     public async Task A_curve_the_service_does_not_have_is_refused()
     {
         var id = await SeedAsync();

@@ -35,6 +35,9 @@ export interface ChartSeries {
 
   /** Line width in CSS pixels. */
   readonly width?: number;
+
+  /** A label written at the right end of the line, for a line that marks a limit. */
+  readonly tag?: string;
 }
 
 /**
@@ -102,6 +105,19 @@ export interface ChartMarker {
       <span class="marker" [class.flip]="at.flip" [style.left.px]="at.left" [style.top.px]="at.top">
         {{ at.label }}
       </span>
+    }
+
+    @for (tag of tags(); track tag.text) {
+      <span class="tag" [style.left.px]="tag.left" [style.top.px]="tag.top" [style.color]="tag.color">{{ tag.text }}</span>
+    }
+
+    @if (readout(); as readout) {
+      <div class="readout" [class.flip]="readout.flip" [style.left.px]="readout.left" [style.top.px]="readout.top">
+        <b>{{ readout.title }}</b>
+        @for (line of readout.lines; track line.label) {
+          <span class="line"><i [style.background]="line.color"></i>{{ line.label }}<em>{{ line.value }}</em></span>
+        }
+      </div>
     }
   `,
   styles: `
@@ -243,6 +259,67 @@ export interface ChartMarker {
     .marker.flip {
       transform: translate(calc(-100% - 7px), -50%);
     }
+
+    /* At the right end of a line that marks a limit, just above it. */
+    .tag {
+      position: absolute;
+      transform: translate(-100%, calc(-100% - 3px));
+      padding: 0 4px;
+      border-radius: 3px;
+      background: var(--cx-card-bg);
+      font-size: var(--cx-text-10);
+      pointer-events: none;
+      white-space: nowrap;
+    }
+
+    /* What is under the pointer, beside it. */
+    .readout {
+      display: flex;
+      position: absolute;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 132px;
+      transform: translate(12px, 8px);
+      padding: 6px 9px;
+      border: 1px solid var(--cx-line-strong);
+      border-radius: var(--cx-radius);
+      background: var(--cx-bg-raised);
+      box-shadow: var(--cx-popup-shadow);
+      color: var(--cx-text-muted);
+      font-size: var(--cx-text-11);
+      pointer-events: none;
+      z-index: 2;
+    }
+
+    .readout.flip {
+      transform: translate(calc(-100% - 12px), 8px);
+    }
+
+    .readout b {
+      color: var(--cx-text);
+      font-weight: var(--cx-weight-semibold);
+    }
+
+    .readout .line {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .readout i {
+      width: 8px;
+      height: 2px;
+      border-radius: 1px;
+    }
+
+    .readout em {
+      margin-left: auto;
+      padding-left: 10px;
+      color: var(--cx-text);
+      font-style: normal;
+      font-variant-numeric: tabular-nums;
+      font-weight: var(--cx-weight-medium);
+    }
   `,
 })
 export class Chart {
@@ -276,6 +353,12 @@ export class Chart {
 
   /** Where to put the marker, once the plot knows where its points are. */
   protected readonly markerAt = signal<{ left: number; top: number; label: string; flip: boolean } | null>(null);
+
+  /** The labels at the right ends of lines that carry one. */
+  protected readonly tags = signal<readonly { left: number; top: number; text: string; color: string }[]>([]);
+
+  /** What is under the pointer. */
+  protected readonly readout = signal<Readout | null>(null);
 
   private plot: uPlot | null = null;
   private observer: ResizeObserver | null = null;
@@ -357,6 +440,15 @@ export class Chart {
     const domain = domainOf(data.x);
     const yAxis = this.yAxis();
 
+    const strokes = data.series.map((series, index) => {
+      const palette = colors.series[index % colors.series.length];
+
+      return series.color ? readToken(element, series.color, palette) : palette;
+    });
+
+    this.tags.set([]);
+    this.readout.set(null);
+
     // Until uPlot reports itself ready, its scales are its own business: the first ones it sets
     // are the whole data range, and taking that for a zoom would throw away the view a caller
     // asked for.
@@ -393,6 +485,8 @@ export class Chart {
                   points: data.x.length,
                   series: data.series.length,
                   buildMs: this.lastBuildMs,
+                  yMin: u.scales['y']?.min,
+                  yMax: u.scales['y']?.max,
                 },
               });
             },
@@ -401,13 +495,14 @@ export class Chart {
             (u) => {
               ready = true;
               this.applyView(u, untracked(this.view));
-              this.placeMarker();
+              this.placeLabels(strokes);
               this.reportPlotBox(u);
             },
           ],
+          setCursor: [(u) => this.readAt(u, strokes)],
           setScale: [
             (u, key) => {
-              this.placeMarker();
+              this.placeLabels(strokes);
 
               if (ready && key === 'x') {
                 this.reportView(u, domain);
@@ -416,7 +511,7 @@ export class Chart {
           ],
           setSize: [
             (u) => {
-              this.placeMarker();
+              this.placeLabels(strokes);
               this.reportPlotBox(u);
             },
           ],
@@ -449,9 +544,7 @@ export class Chart {
           {},
           ...data.series.map((series, index) => ({
             label: series.label,
-            stroke: series.color
-              ? readToken(element, series.color, colors.series[index % colors.series.length])
-              : colors.series[index % colors.series.length],
+            stroke: strokes[index],
             width: series.width ?? 1.2,
             dash: series.dash ? [...series.dash] : undefined,
             points: { show: false },
@@ -520,6 +613,71 @@ export class Chart {
     context.restore();
   }
 
+  /** The marker, and the tags at the right ends of lines that carry one. */
+  private placeLabels(strokes: readonly string[]): void {
+    this.placeMarker();
+
+    const plot = this.plot;
+    const data = this.data();
+    const { min, max } = plot?.scales['x'] ?? {};
+    const y = plot?.scales['y'];
+
+    if (!plot || min === undefined || max === undefined || !y || y.min === undefined || y.max === undefined) {
+      this.tags.set([]);
+
+      return;
+    }
+
+    const last = lastIndexAtOrBefore(data.x, max);
+    const tags: { left: number; top: number; text: string; color: string }[] = [];
+
+    data.series.forEach((series, index) => {
+      const value = last < 0 ? null : series.values[last];
+
+      if (series.tag && value !== null && value !== undefined && value >= y.min! && value <= y.max!) {
+        tags.push({
+          left: plot.over.offsetLeft + plot.over.clientWidth - 4,
+          top: plot.over.offsetTop + plot.valToPos(value, 'y'),
+          text: series.tag,
+          color: strokes[index],
+        });
+      }
+    });
+
+    this.tags.set(tags);
+  }
+
+  /** Fills the readout from uPlot's cursor: the x value and every curve's value at it. */
+  private readAt(plot: uPlot, strokes: readonly string[]): void {
+    const index = plot.cursor.idx;
+    const left = plot.cursor.left ?? -1;
+
+    if (index === null || index === undefined || left < 0) {
+      this.readout.set(null);
+
+      return;
+    }
+
+    const data = this.data();
+    const xUnit = data.xUnit ? ` ${data.xUnit}` : '';
+    const yUnit = data.yUnit ? ` ${data.yUnit}` : '';
+    const lines = data.series.flatMap((series, at) => {
+      const value = series.values[index];
+
+      return value === null || value === undefined || !Number.isFinite(value)
+        ? []
+        : [{ label: series.label, value: `${value.toFixed(value >= 100 ? 1 : 2)}${yUnit}`, color: strokes[at] }];
+    });
+
+    this.readout.set({
+      left: plot.over.offsetLeft + left,
+      top: plot.over.offsetTop + (plot.cursor.top ?? 0),
+      flip: left > plot.over.clientWidth - 160,
+      title: `${Number(data.x[index]).toFixed(2)}${xUnit}`,
+      lines,
+    });
+  }
+
   /**
    * Puts the marker over the point it names.
    *
@@ -558,6 +716,35 @@ export class Chart {
 
     this.markerAt.set({ left, top, label: marker.label, flip });
   }
+}
+
+/** What the readout beside the pointer shows. */
+interface Readout {
+  readonly left: number;
+  readonly top: number;
+  readonly flip: boolean;
+  readonly title: string;
+  readonly lines: readonly { label: string; value: string; color: string }[];
+}
+
+/** The last index whose x is at or before `value`, by bisection; the axis is sorted. */
+export function lastIndexAtOrBefore(x: ArrayLike<number>, value: number): number {
+  let low = 0;
+  let high = x.length - 1;
+  let found = -1;
+
+  while (low <= high) {
+    const middle = (low + high) >> 1;
+
+    if (x[middle] <= value) {
+      found = middle;
+      low = middle + 1;
+    } else {
+      high = middle - 1;
+    }
+  }
+
+  return found;
 }
 
 /** Width reserved right of a marker for its label, in CSS pixels; room for "1234 ms spike". */

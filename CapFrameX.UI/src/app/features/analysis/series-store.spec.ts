@@ -6,7 +6,7 @@ import { TestBed } from '@angular/core/testing';
 import { RUNTIME_CONFIG } from '../../core/config/runtime-config';
 import { RecordLibraryStore } from '../../library/record-library-store';
 import { AnalysisStore } from './analysis-store';
-import { SeriesStore } from './series-store';
+import { SeriesStore, stutterThreshold } from './series-store';
 
 /** jsdom has no EventSource, and the library store opens the event stream when it is created. */
 class FakeEventSource {
@@ -67,7 +67,7 @@ describe('SeriesStore', () => {
     analysis.location.set({ record: 'abc', run: 1, range: { start: 1, end: 3 } });
     await open('abc');
 
-    http.expectOne('/api/records/abc/series?run=1&kinds=frametimes').flush(SERIES);
+    http.expectOne('/api/records/abc/series?run=1&kinds=frametimes,movingaverage').flush(SERIES);
     await TestBed.tick();
 
     expect(series.chart()?.x.length).toBe(5);
@@ -86,7 +86,7 @@ describe('SeriesStore', () => {
   it('opens on the analysis range, and returns there when the range changes', async () => {
     analysis.location.set({ record: 'abc', run: null, range: { start: 1, end: 3 } });
     await open('abc');
-    http.expectOne('/api/records/abc/series?kinds=frametimes').flush(SERIES);
+    http.expectOne('/api/records/abc/series?kinds=frametimes,movingaverage').flush(SERIES);
 
     expect(series.view()).toEqual({ start: 1, end: 3 });
     expect(series.viewIsNewRange()).toBe(false);
@@ -101,18 +101,18 @@ describe('SeriesStore', () => {
 
   it('shows all of another record', async () => {
     await open('abc');
-    http.expectOne('/api/records/abc/series?kinds=frametimes').flush(SERIES);
+    http.expectOne('/api/records/abc/series?kinds=frametimes,movingaverage').flush(SERIES);
     series.setView({ start: 1, end: 2 });
 
     await open('def');
-    http.expectOne('/api/records/def/series?kinds=frametimes').flush(SERIES);
+    http.expectOne('/api/records/def/series?kinds=frametimes,movingaverage').flush(SERIES);
 
     expect(series.view()).toBeNull();
   });
 
   it('points at the worst spike on the frame time curve only', async () => {
     await open('abc');
-    http.expectOne('/api/records/abc/series?kinds=frametimes').flush(SERIES);
+    http.expectOne('/api/records/abc/series?kinds=frametimes,movingaverage').flush(SERIES);
     http.expectOne('/api/records/abc/analysis').flush({
       metrics: [],
       framePacing: { smoothPercent: 99, stutterPercent: 1, lowFpsPercent: 0, spikeCount: 1, worstSpike: { timeSeconds: 3, milliseconds: 30 } },
@@ -125,5 +125,43 @@ describe('SeriesStore', () => {
     expect(series.marker()).toBeNull();
     await TestBed.tick();
     http.expectOne('/api/records/abc/series?kinds=fps').flush({ ...SERIES, fps: [140, 139, 145, 33, 142] });
+  });
+
+  it('draws the moving average and the stutter threshold from the service, while they are on', async () => {
+    await open('abc');
+    http.expectOne('/api/records/abc/series?kinds=frametimes,movingaverage').flush({ ...SERIES, movingAverage: [7, 7.1, 7, 14, 7.2] });
+    http.expectOne('/api/records/abc/analysis').flush({
+      metrics: [],
+      thresholds: { stutteringFactor: 2.5, stutteringThreshold: 25, outlierMethod: 'None' },
+    });
+    await TestBed.tick();
+
+    expect(series.chart()?.series.map((line) => line.label)).toEqual(['Frame time', 'Moving average', 'Stutter threshold']);
+    expect(Array.from(series.chart()!.series[2].values)).toEqual([17.5, 17.75, 17.5, 35, 18]);
+
+    series.movingAverage.set(false);
+    expect(series.chart()?.series.map((line) => line.label)).toEqual(['Frame time', 'Stutter threshold']);
+
+    // Neither line on: the average is no longer asked for.
+    series.stutterLine.set(false);
+    await TestBed.tick();
+    http.expectOne('/api/records/abc/series?kinds=frametimes').flush(SERIES);
+    await TestBed.tick();
+    expect(series.chart()?.series).toHaveLength(1);
+  });
+
+  it('scales curves over time as chosen, and fits the others', () => {
+    expect(series.yAxis()).toBe('zero');
+
+    series.yScale.set('fit');
+    expect(series.yAxis()).toBe('fit');
+
+    series.yScale.set('full');
+    series.show('lshape');
+    expect(series.yAxis()).toBe('fit');
+  });
+
+  it('multiplies the moving average by the stuttering factor', () => {
+    expect(Array.from(stutterThreshold([4, 8], 2.5))).toEqual([10, 20]);
   });
 });

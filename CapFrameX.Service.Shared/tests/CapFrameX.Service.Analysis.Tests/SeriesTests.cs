@@ -43,6 +43,23 @@ public sealed class SeriesTests
         Assert.Equal(60, series.Fps!.Length);
         Assert.Equal(60, series.DisplayChange!.Length);
         Assert.Equal(60, series.PcLatency!.Length);
+        Assert.Equal(60, series.MovingAverage!.Length);
+    }
+
+    [Fact]
+    public void The_moving_average_is_the_line_the_desktop_app_draws()
+    {
+        // The frame time chart of 1.x draws the provider's moving average of the frames it shows,
+        // and the stutter rule compares each frame against the same filter.
+        var frametimes = AnalysisServiceTests.Uneven();
+        var expected = new CapFrameX.Statistics.NetStandard.FrametimeStatisticProvider(Settings).GetMovingAverage(frametimes);
+
+        var series = Series(
+            Captures.Of(Captures.Run(frametimes)),
+            new SeriesRequest { Kinds = [SeriesKinds.MovingAverage] });
+
+        Assert.Equal(expected, series.MovingAverage!);
+        Assert.Null(series.Frametimes);
     }
 
     [Fact]
