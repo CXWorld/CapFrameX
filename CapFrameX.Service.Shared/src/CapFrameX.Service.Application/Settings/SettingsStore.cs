@@ -265,6 +265,7 @@ public sealed class SettingsStore(
             Import: new ImportSettingsDto(settings.ImportOffered),
             Window: (settings.Window ?? new()).Describe(),
             Sensors: Telemetry.SensorSettingsRules.Describe(settings),
+            Aggregation: Aggregation.AggregationSettingsValidator.Describe(settings.Aggregation),
             Capture: Capture.CaptureSettingsValidator.Describe(settings.Capture));
 
     /// <summary>

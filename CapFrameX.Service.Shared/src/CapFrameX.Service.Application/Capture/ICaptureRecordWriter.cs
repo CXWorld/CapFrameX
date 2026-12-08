@@ -8,12 +8,18 @@ namespace CapFrameX.Service.Application.Capture;
 /// <param name="Runs">The runs: one for a capture, several for an aggregated history.</param>
 /// <param name="CapturedAt">When the (last) run was recorded.</param>
 /// <param name="Comment">A comment for the record, if any.</param>
+/// <param name="System">
+/// The machine the record describes - processor, graphics card, memory, driver and the like - when
+/// the runs come from records that already say it, as an aggregate of saved captures does; else
+/// those fields stay empty.
+/// </param>
 public sealed record CaptureRecordRequest(
     string ProcessName,
     string? GameName,
     IReadOnlyList<ISessionRun> Runs,
     DateTimeOffset CapturedAt,
-    string? Comment = null);
+    string? Comment = null,
+    ISessionInfo? System = null);
 
 /// <summary>Writes a finished capture as a record the library and CapFrameX 1.x read.</summary>
 public interface ICaptureRecordWriter

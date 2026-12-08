@@ -87,6 +87,11 @@ public static class SettingsValidator
             Capture.CaptureSettingsValidator.Apply(capture, result.Capture, errors);
         }
 
+        if (patch.Aggregation is { } aggregation)
+        {
+            Aggregation.AggregationSettingsValidator.Apply(aggregation, result.Aggregation, errors);
+        }
+
         return new SettingsValidation(errors, errors.Count == 0 ? result : null);
     }
 
@@ -114,6 +119,7 @@ public static class SettingsValidator
             SensorPollingIntervalMs = settings.SensorPollingIntervalMs,
             SensorLogging = new(settings.SensorLogging, StringComparer.Ordinal),
             Capture = (settings.Capture ?? new()).Copy(),
+            Aggregation = (settings.Aggregation ?? new()).Copy(),
         };
     }
 

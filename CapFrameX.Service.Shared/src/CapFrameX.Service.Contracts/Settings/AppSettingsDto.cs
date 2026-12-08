@@ -70,6 +70,7 @@ public sealed record ImportSettingsDto(bool Offered);
 /// <param name="Import">What the service remembers about importing.</param>
 /// <param name="Window">How the frontend's window is laid out.</param>
 /// <param name="Sensors">How often sensors are read, and which ones captures log.</param>
+/// <param name="Aggregation">How saved captures are aggregated; see <see cref="Aggregation.AggregationSettingsDto"/>.</param>
 /// <param name="Capture">The capture settings; see <see cref="Capture.CaptureSettingsDto"/>.</param>
 public sealed record AppSettingsDto(
     AnalysisSettingsDto Analysis,
@@ -78,4 +79,5 @@ public sealed record AppSettingsDto(
     ImportSettingsDto Import,
     WindowSettingsDto Window,
     SensorSettingsDto Sensors,
+    Aggregation.AggregationSettingsDto Aggregation,
     Capture.CaptureSettingsDto? Capture = null);
