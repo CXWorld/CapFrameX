@@ -2361,6 +2361,92 @@ were looked at in all six looks after the fit.
 - No setting for 1.x's input lag offset; no run separators on the aggregated chart; the chart PNG
   leaves out the DOM labels.
 
+## 2026-12-08 - The five tracks joined
+
+**Scope.** The five branches of the entry "The next views in five tracks" merged into
+`release/2.0.0`, one merge commit per track, each built and tested before it was committed. What
+follows is what only showed once two tracks stood beside each other; what each track built is in
+its own entry above.
+
+**Order, and where the branches met.**
+- **Shell**: no conflict.
+- **Sensors**: the five settings types (the window section beside the sensor section), the icon
+  sprite, this log.
+- **Capture**: the settings types again, both hosts' `Program.cs`, the Windows host's project file,
+  the sprite, this log. The resolved merge failed eight browser tests, so it did not go into
+  `release/2.0.0`: it was kept as a commit of its own, the capture branch was moved onto it, and
+  the track made that state green before its branch was merged.
+- **Sensors again**, for the compact window: no conflict.
+- **Record library**: the segmented control (the library's tab stop, the shell's focus move), the
+  kit page (the dialog card became a section of the shell track's grid), the sprite, this log.
+- **Analysis**: this log.
+
+The rules of the split held where they were followed. Contracts in files of their own, browser
+tests with routes of their own and settings sections of their own left one line per track to
+merge. The icon sprite conflicted in every merge, because it is one generated file and one name
+list; it is regenerated from the merged list each time, and the kit page's icon list follows it
+(47 icons).
+
+**What the tracks could not see alone.**
+- **The capture view's process list was no list a screen reader could use**: a `listbox` that held
+  notes, headings and buttons, no option at all while the service was asked, and an ignore button
+  inside every option. The shell track's accessibility check was the first to look at it. The
+  capture track rebuilt it as lists of buttons under headings.
+- **The analysis view met the same check for the first time.** The brush's two grips sat inside
+  the selection, and a slider may not hold another control: they lie over it now. The y scale
+  button was named "Scale of the y axis" while it shows "Y: Full": its name starts with what it
+  shows.
+- **Compact windows.** The shell track built the frame, the capture and the sensors track each
+  their view, and neither view knew the frame. Both now follow it: no context list, the choice
+  folded into the workspace. The compact Capture window is the mockup's; the compact sensor view
+  has no mockup and is the sensors track's proposal.
+- **Tests that described the neighbour as it used to be.** A shell test took `/capture` for a view
+  without a list. A rail test expected the search field to be the first stop of the record list,
+  which has its sort and filter buttons before it now: the test asks for a stop inside the list.
+  The accessibility check waited for `cx-stat-tile` on the analysis view, which draws its own
+  tiles now. The library's import test asked the page for its one status line, and the analysis
+  view's export menu has one too.
+- **"Edit info" was offered by one track and wanted by another.** The analysis header has the
+  button now; it opens the library's `RecordEditor`. The analysis store reads the record's detail
+  again after a save, from wherever it was made - the header, the list's menu, F2 - because the
+  title and the chips come from the detail and the list only replaces its own line.
+- **The initial bundle is 360.95 kB, 99.23 kB in transfer**, and the build warned at 350. None of
+  the growth is a view that should have been lazy: measured after the library's merge, at 359 kB,
+  the bundle was Angular's core (144 kB), the router (75), `common` (30), rxjs (25) and the shell
+  (27), and the lazy views' use of the CDK keeps more of the first and the fourth alive. The plan's limit is 300 kB in transfer. The warning moves to
+  400 kB, the error to 500.
+
+**Verification on the joined state.**
+- `ng build` without warning, `ng lint` clean, `ng test` 226 passed.
+- `npx playwright test`: 152 passed, 7 skipped (those need a running service). The run includes
+  the kit page on a development build and the accessibility check of the main routes.
+- `dotnet test`: Windows solution 963 passed and 6 skipped, Linux solution 764 passed. Run before
+  the "Edit info" wiring, which touched the frontend only.
+- Looked at, from the pictures the browser tests keep: Analysis (Windows dark, KDE light), Capture
+  while recording (Windows dark), the compact Capture window (GNOME dark), Sensors (Windows dark),
+  Settings (GNOME light).
+
+**Known gaps.**
+- **Nothing here ran against the real service**, PresentMon, a game, a pressed hotkey or real
+  sensors, and no hotkey sound was heard. Every track says so for its part; the joined state adds
+  nothing to that.
+- **A capture written by 2.0 carries no sensor data.** The capture defines `ICaptureSensorLog` and
+  asks it at the start and the end of a run; nothing implements it. The sensors view already
+  chooses which sensors are logged, so this is the next thing the two halves owe each other.
+- **Contrast.** The accessibility check records what is below 4.5:1 and does not fail on it. On
+  the shell track's branch that was 535 elements, 507 of them in `--cx-text-faint`; the joined
+  state, with four views more, was not counted. Whether the faintest text gets darker is a
+  decision about the looks.
+- **Two live charts.** `visualization/live-chart.ts` (capture) and
+  `features/sensor/sensor-chart.ts` are both uPlot charts fed with new data; one could serve both.
+- **`ui/stat-tile` is used by the kit page only**, since the analysis view draws tiles that carry
+  a second value and a menu.
+- **The shared stub of the browser tests answers the analysis as it was before this round**, so
+  the looks pictures show "Not available" for the percentiles. The analysis track's own fixture
+  has the current shape.
+- Not built in this round: Comparison, Aggregation, Report, Overlay, Cloud, the "Compare" button of
+  the analysis header, the compact Overlay window.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:
