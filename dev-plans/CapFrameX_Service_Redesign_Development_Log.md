@@ -2067,6 +2067,33 @@ screenshots of the view in Windows, GNOME, KDE, dark and light at 1280x800, comp
   `app.routes.ts` (CONTEXT_LIST), `e2e/looks.spec.ts` (`/capture` -> `/report`), icon sprite,
   Application.csproj (embedded `Processes.json`), two test csproj (TimeProvider.Testing).
 
+**After the merge with the shell and sensors tracks** (`merge/cx2-capture`, `69ab746b`, taken over
+from the coordinating session). On the merged tree 8 browser tests failed: the shell track's
+accessibility check found `aria-required-children` on the process list in all seven of its runs - a
+`listbox` whose children were section labels, notes and buttons, and none at all while nothing was
+listed; its options also held the ignore button (`nested-interactive`, which the shared stub never
+reached because it lists no process) - and `navigation.spec.ts` used `/capture` as a view without a
+list. What was done:
+- The process list is lists under headings: each item a button that captures the process
+  (`aria-current` on the target) and the eye beside it. The card's name is its own text with a hidden
+  "Capture" in front, because an `aria-label` that replaced the visible text is axe's
+  `label-content-name-mismatch`. Ignored processes are disabled items.
+- The compact Capture window (plan 4a, `capture-compact.html`): in the app mode Capture the view is the
+  control column alone - target picker (a CDK menu of radio items) in place of the process list, ring,
+  live numbers, start and stop, capture time, start delay, hotkey, last runs, "Open in Analysis"
+  (`AppMode.choose('full')`, then `/analysis`). A hidden page heading keeps the view's name for readers
+  by heading. Found by its pictures: on GNOME the header bar lies over the workspace, and a compact
+  padding of 0 hid the picker under it.
+- New browser tests: axe with processes, without, with "Manage" open, without capture and in the
+  compact window; the rail entry enabled by an available `capture` and disabled with the service's
+  reason by an unavailable one, the view still saying it; the compact window at 420x640 in the three
+  looks and both themes, compared with the mockup.
+
+Numbers on the merged tree after that: `ng build` without warning, lint clean, 120 unit tests,
+browser tests 99 passed and 7 skipped (port 4221, the `kit` project included; 76 / 8 failed / 7 before);
+Windows solution 902 passed, 6 skipped; Linux solution 703 passed.
+
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:
