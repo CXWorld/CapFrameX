@@ -70,10 +70,12 @@ public sealed record ImportSettingsDto(bool Offered);
 /// <param name="Import">What the service remembers about importing.</param>
 /// <param name="Window">How the frontend's window is laid out.</param>
 /// <param name="Sensors">How often sensors are read, and which ones captures log.</param>
+/// <param name="Capture">The capture settings; see <see cref="Capture.CaptureSettingsDto"/>.</param>
 public sealed record AppSettingsDto(
     AnalysisSettingsDto Analysis,
     PathSettingsDto Paths,
     AppearanceSettingsDto Appearance,
     ImportSettingsDto Import,
     WindowSettingsDto Window,
-    SensorSettingsDto Sensors);
+    SensorSettingsDto Sensors,
+    Capture.CaptureSettingsDto? Capture = null);

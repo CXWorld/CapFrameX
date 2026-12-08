@@ -26,6 +26,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\..\CapFrameX.Service.Shared\src\CapFrameX.Service.Contracts\CapFrameX.Service.Contracts.csproj" />
+    <!-- The frame source port and the per-process statistics both platforms share. -->
+    <ProjectReference Include="..\..\..\CapFrameX.Service.Shared\src\CapFrameX.Service.Core\CapFrameX.Service.Core.csproj" />
   </ItemGroup>
 
 </Project>

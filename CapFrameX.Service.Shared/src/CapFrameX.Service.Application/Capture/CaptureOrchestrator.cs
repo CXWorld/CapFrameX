@@ -1,0 +1,790 @@
+using System.Globalization;
+using CapFrameX.Data.Session.Contracts;
+using CapFrameX.Service.Contracts.Bridge;
+using CapFrameX.Service.Contracts.Capture;
+using CapFrameX.Service.Contracts.Frames;
+using CapFrameX.Service.Core.Bridge;
+using CapFrameX.Service.Core.Platform;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+
+namespace CapFrameX.Service.Application.Capture;
+
+/// <summary>What a capture command came to.</summary>
+/// <param name="Accepted">Whether it was carried out.</param>
+/// <param name="Problem">Why not, in words; <c>null</c> when it was.</param>
+/// <param name="Status">The status after it.</param>
+public sealed record CaptureCommandResult(bool Accepted, string? Problem, CaptureStatusDto Status);
+
+/// <summary>
+/// The capture lifecycle: idle, armed, delay, capturing, processing - one capture at a time, the same
+/// transitions for the API, the hotkey and the view.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>Armed</b> means the target's frames arrive: the orchestrator subscribes to the target as soon as
+/// there is one, so a capture starts at the request rather than after a frame source started up, and
+/// the last <see cref="ArchiveLength"/> frames before the request are at hand. That is CapFrameX 1.x's
+/// archive: PresentMon reports a frame after it was presented, so the frame in flight at the request
+/// arrives after it.
+/// </para>
+/// <para>
+/// A capture is cut by the frames' own clock, not by when they arrived: the start is the moment of
+/// the request (after the delay), and the stop waits <see cref="GatherLateFrames"/> for the frames
+/// that were still under way, as 1.x does. <see cref="CaptureWindow"/> then cuts them, the run goes
+/// into the <see cref="RunHistory"/> and is written by the <see cref="ICaptureRecordWriter"/>.
+/// </para>
+/// </remarks>
+public sealed class CaptureOrchestrator : IAsyncDisposable
+{
+    /// <summary>Frames kept from before a capture starts.</summary>
+    public const int ArchiveLength = 500;
+
+    /// <summary>How long a stopped capture keeps taking frames that are still under way.</summary>
+    public static readonly TimeSpan GatherLateFrames = TimeSpan.FromMilliseconds(2500);
+
+    /// <summary>Lines the capture log keeps.</summary>
+    public const int LogLength = 50;
+
+    private readonly IFrameSource _source;
+    private readonly CaptureProcessList _processes;
+    private readonly RunHistory _history;
+    private readonly ICaptureSettings _settings;
+    private readonly ICaptureRecordWriter _writer;
+    private readonly ProcessCatalog _catalog;
+    private readonly IBridgeEventPublisher _events;
+    private readonly ICaptureSensorLog? _sensorLog;
+    private readonly CaptureSounds? _sounds;
+    private readonly TimeProvider _time;
+    private readonly ILogger _logger;
+
+    private readonly Lock _gate = new();
+    private readonly Queue<FrameSample> _archive = new(ArchiveLength);
+    private readonly LinkedList<CaptureLogEntryDto> _log = new();
+    private readonly List<Action<FrameSample>> _frameListeners = [];
+    private Action<FrameSample>[] _listenerSnapshot = [];
+
+    private string _state = CaptureStates.Idle;
+    private CaptureTargetDto? _target;
+    private Subscription? _subscription;
+    private List<FrameSample>? _buffer;
+    private CaptureTargetDto? _captureTarget;
+    private long _startTimestamp;
+    private double _startSeconds;
+    private double _definedSeconds;
+    private long _delayEndTimestamp;
+    private int _run;
+    private string? _message;
+    private CancellationTokenSource? _delay;
+    private ITimer? _autoStop;
+    private Task _work = Task.CompletedTask;
+    private long _framesReceived;
+    private bool _disposed;
+
+    /// <summary>Creates the orchestrator; it follows the target of <paramref name="processes"/>.</summary>
+    public CaptureOrchestrator(
+        IFrameSource source,
+        CaptureProcessList processes,
+        RunHistory history,
+        ICaptureSettings settings,
+        ICaptureRecordWriter writer,
+        ProcessCatalog catalog,
+        IBridgeEventPublisher events,
+        TimeProvider? time = null,
+        ILogger<CaptureOrchestrator>? logger = null,
+        ICaptureSensorLog? sensorLog = null,
+        CaptureSounds? sounds = null)
+    {
+        _source = source ?? throw new ArgumentNullException(nameof(source));
+        _processes = processes ?? throw new ArgumentNullException(nameof(processes));
+        _history = history ?? throw new ArgumentNullException(nameof(history));
+        _settings = settings ?? throw new ArgumentNullException(nameof(settings));
+        _writer = writer ?? throw new ArgumentNullException(nameof(writer));
+        _catalog = catalog ?? throw new ArgumentNullException(nameof(catalog));
+        _events = events ?? throw new ArgumentNullException(nameof(events));
+        _sensorLog = sensorLog;
+        _sounds = sounds;
+        _time = time ?? TimeProvider.System;
+        _logger = logger ?? NullLogger<CaptureOrchestrator>.Instance;
+
+        _processes.TargetChanged += OnTargetChanged;
+        _history.Changed += history => _events.Publish(BridgeEventTypes.CaptureHistoryChanged, history);
+        _settings.Changed += _ => Publish();
+    }
+
+    /// <summary>Frames of the target received so far; for tests and diagnostics.</summary>
+    public long FramesReceived => Interlocked.Read(ref _framesReceived);
+
+    /// <summary>The source this orchestrator captures from.</summary>
+    public FrameSourceInfo Source => _source.Info;
+
+    /// <summary>The work under way - a delay, the processing of a stopped capture - for whoever has to wait for it.</summary>
+    public Task Work
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _work;
+            }
+        }
+    }
+
+    /// <summary>Where the capture stands.</summary>
+    public CaptureStatusDto Status
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return Describe();
+            }
+        }
+    }
+
+    /// <summary>When the running capture started, on the frames' clock; <c>null</c> without one.</summary>
+    public double? CaptureStartSeconds
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _state is CaptureStates.Capturing or CaptureStates.Processing ? _startSeconds : null;
+            }
+        }
+    }
+
+    /// <summary>The capture log, oldest first.</summary>
+    public IReadOnlyList<CaptureLogEntryDto> Log
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return [.. _log];
+            }
+        }
+    }
+
+    /// <summary>Raised with every change of the status, outside the lock.</summary>
+    public event Action<CaptureStatusDto>? StatusChanged;
+
+    /// <summary>
+    /// Hands every frame of the target to a listener - the live metrics, the live stream - until the
+    /// returned handle is disposed. Called on the thread that reads the frame source; keep it short.
+    /// </summary>
+    /// <param name="listener">Receives each frame.</param>
+    public IDisposable AddFrameListener(Action<FrameSample> listener)
+    {
+        ArgumentNullException.ThrowIfNull(listener);
+
+        lock (_gate)
+        {
+            _frameListeners.Add(listener);
+            _listenerSnapshot = [.. _frameListeners];
+        }
+
+        return new Removal(() =>
+        {
+            lock (_gate)
+            {
+                _frameListeners.Remove(listener);
+                _listenerSnapshot = [.. _frameListeners];
+            }
+        });
+    }
+
+    /// <summary>Starts a capture of the target, after the start delay if one is set.</summary>
+    public Task<CaptureCommandResult> StartAsync()
+    {
+        CaptureCommandResult result;
+        var began = false;
+
+        lock (_gate)
+        {
+            if (Refuse() is { } problem)
+            {
+                return Task.FromResult(new CaptureCommandResult(false, problem, Describe()));
+            }
+
+            var settings = _settings.Current;
+            _captureTarget = _target;
+            _definedSeconds = settings.CaptureTimeSeconds;
+            _run = _history.NextIndex();
+            _processes.HoldTarget(true);
+
+            if (settings.StartDelaySeconds > 0)
+            {
+                _state = CaptureStates.Delay;
+                _delay = new CancellationTokenSource();
+                _delayEndTimestamp = _time.GetTimestamp() + (long)(settings.StartDelaySeconds * _time.TimestampFrequency);
+                _work = DelayThenBeginAsync(TimeSpan.FromSeconds(settings.StartDelaySeconds), _delay.Token);
+                AddLog($"Capture delay of {Seconds(settings.StartDelaySeconds)} started", "info");
+            }
+            else
+            {
+                Begin(settings);
+                began = true;
+            }
+
+            result = new CaptureCommandResult(true, null, Describe());
+        }
+
+        Publish();
+
+        if (began)
+        {
+            _sounds?.Play(CaptureSound.CaptureStarted);
+        }
+
+        return Task.FromResult(result);
+    }
+
+    /// <summary>Stops the running capture, or cancels a capture that waits out its delay.</summary>
+    public Task<CaptureCommandResult> StopAsync() => StopAsync(automatic: false);
+
+    /// <summary>What the capture hotkey does: start when armed, stop or cancel otherwise.</summary>
+    public Task<CaptureCommandResult> ToggleAsync()
+    {
+        string state;
+
+        lock (_gate)
+        {
+            state = _state;
+        }
+
+        return state is CaptureStates.Capturing or CaptureStates.Delay ? StopAsync() : StartAsync();
+    }
+
+    /// <inheritdoc />
+    public async ValueTask DisposeAsync()
+    {
+        Subscription? subscription;
+
+        lock (_gate)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _disposed = true;
+            _processes.TargetChanged -= OnTargetChanged;
+            _delay?.Cancel();
+            _autoStop?.Dispose();
+            subscription = _subscription;
+            _subscription = null;
+        }
+
+        if (subscription is not null)
+        {
+            await subscription.DisposeAsync();
+        }
+    }
+
+    private Task<CaptureCommandResult> StopAsync(bool automatic)
+    {
+        CaptureCommandResult result;
+        var stopped = false;
+
+        lock (_gate)
+        {
+            if (_state == CaptureStates.Delay)
+            {
+                _delay?.Cancel();
+                _delay = null;
+                _state = _subscription is null ? CaptureStates.Idle : CaptureStates.Armed;
+                _captureTarget = null;
+                _processes.HoldTarget(false);
+                _message = "Capture canceled.";
+                AddLog("Capture canceled", "info");
+                result = new CaptureCommandResult(true, null, Describe());
+            }
+            else if (_state != CaptureStates.Capturing)
+            {
+                return Task.FromResult(new CaptureCommandResult(false, "No capture is running.", Describe()));
+            }
+            else
+            {
+                var elapsed = _time.GetElapsedTime(_startTimestamp).TotalSeconds;
+                _autoStop?.Dispose();
+                _autoStop = null;
+                _state = CaptureStates.Processing;
+                AddLog(automatic ? "Capture time reached" : "Capture stopped", "info");
+                _work = ProcessAsync(elapsed);
+                result = new CaptureCommandResult(true, null, Describe());
+                stopped = true;
+            }
+        }
+
+        Publish();
+
+        if (stopped)
+        {
+            _sounds?.Play(CaptureSound.CaptureStopped);
+        }
+
+        return Task.FromResult(result);
+    }
+
+    /// <summary>Why a capture cannot start now; <c>null</c> when it can. Called under the lock.</summary>
+    private string? Refuse()
+    {
+        if (_disposed)
+        {
+            return "The capture is shutting down.";
+        }
+
+        if (!_source.Availability.IsAvailable)
+        {
+            return _source.Availability.Reason ?? "This service cannot capture.";
+        }
+
+        return _state switch
+        {
+            CaptureStates.Delay or CaptureStates.Capturing => "A capture is already running.",
+            CaptureStates.Processing => "The last capture is still being processed.",
+            _ when _target is null => NoTargetReason(),
+            _ when _subscription is null => "The target's frames do not arrive yet.",
+            _ => null,
+        };
+    }
+
+    private string NoTargetReason()
+    {
+        var current = _processes.Current;
+
+        if (!current.Watching)
+        {
+            return "No process is being watched; open the capture view or register the capture hotkey.";
+        }
+
+        return current.Processes.Count(process => !process.Ignored) > 1
+            ? "Several processes present and none can be chosen automatically; pick one in the process list."
+            : "No process is presenting.";
+    }
+
+    private async Task DelayThenBeginAsync(TimeSpan delay, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await Task.Delay(delay, _time, cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        lock (_gate)
+        {
+            if (_state != CaptureStates.Delay || cancellationToken.IsCancellationRequested)
+            {
+                return;
+            }
+
+            _delay = null;
+            Begin(_settings.Current);
+        }
+
+        Publish();
+        _sounds?.Play(CaptureSound.CaptureStarted);
+    }
+
+    /// <summary>Starts recording. Called under the lock.</summary>
+    private void Begin(CaptureSettingsDto settings)
+    {
+        _state = CaptureStates.Capturing;
+        _startTimestamp = _time.GetTimestamp();
+        _startSeconds = Seconds(_startTimestamp);
+        _definedSeconds = settings.CaptureTimeSeconds;
+        _buffer = new List<FrameSample>(Math.Max(ArchiveLength * 4, (int)(Math.Max(1, _definedSeconds) * 200)));
+        _buffer.AddRange(_archive);
+        _message = null;
+
+        if (_definedSeconds > 0)
+        {
+            _autoStop = _time.CreateTimer(_ => _ = StopAsync(automatic: true), null, TimeSpan.FromSeconds(_definedSeconds), Timeout.InfiniteTimeSpan);
+        }
+
+        if (settings.LogSensors && _sensorLog is not null)
+        {
+            _ = StartSensorLogAsync();
+        }
+
+        var name = _captureTarget?.ProcessName ?? "?";
+        AddLog(_definedSeconds > 0
+            ? $"Capturing {name} for {Seconds(_definedSeconds)}"
+            : $"Capturing {name} until stopped", "info");
+        _logger.LogInformation("Capture of {Process} (PID {ProcessId}) started.", name, _captureTarget?.ProcessId);
+    }
+
+    private async Task StartSensorLogAsync()
+    {
+        try
+        {
+            await _sensorLog!.StartAsync();
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            _logger.LogWarning(exception, "The sensor log could not be started.");
+        }
+    }
+
+    private async Task ProcessAsync(double elapsedSeconds)
+    {
+        // Frames still under way at the stop arrive after it.
+        await Task.Delay(GatherLateFrames, _time);
+
+        List<FrameSample> frames;
+        CaptureTargetDto? target;
+        double startSeconds;
+        double definedSeconds;
+
+        lock (_gate)
+        {
+            frames = _buffer ?? [];
+            _buffer = null;
+            target = _captureTarget;
+            startSeconds = _startSeconds;
+            definedSeconds = _definedSeconds;
+        }
+
+        string message;
+        var level = "info";
+
+        try
+        {
+            message = await FinishAsync(frames, target, new CaptureWindowRequest(startSeconds, elapsedSeconds, definedSeconds));
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            _logger.LogError(exception, "Processing the capture failed.");
+            message = "Processing the capture failed: " + exception.Message;
+            level = "error";
+        }
+
+        CaptureTargetDto? follow;
+
+        lock (_gate)
+        {
+            _captureTarget = null;
+            _state = _subscription is null ? CaptureStates.Idle : CaptureStates.Armed;
+            _message = message;
+            _processes.HoldTarget(false);
+            AddLog(message, message.StartsWith("No ", StringComparison.Ordinal) ? "warning" : level);
+
+            // The target may have changed while the capture held the old one.
+            follow = _subscription?.ProcessId != _target?.ProcessId ? _target : null;
+        }
+
+        Publish();
+
+        if (follow is not null || (_target is null && _subscription is not null))
+        {
+            await FollowTargetAsync(_target);
+        }
+    }
+
+    private async Task<string> FinishAsync(List<FrameSample> frames, CaptureTargetDto? target, CaptureWindowRequest request)
+    {
+        var cut = CaptureWindow.Cut(frames, request);
+        ISessionSensorData2? sensors = null;
+
+        if (_sensorLog is not null && _settings.Current.LogSensors)
+        {
+            sensors = await _sensorLog.StopAsync(cut.Frames.Count > 0 ? cut.Frames[^1].TimeInSeconds : 0);
+        }
+
+        if (cut.Error is { } error || target is null)
+        {
+            _logger.LogWarning("Capture produced no run: {Error}", cut.Error);
+
+            return "No run was written: " + (cut.Error ?? "the capture had no target.");
+        }
+
+        if (cut.DroppedSwapChainFrames > 0)
+        {
+            _logger.LogInformation("Capture: {Count} frames of other swap chains were left out.", cut.DroppedSwapChainFrames);
+        }
+
+        var run = CaptureSessionBuilder.BuildRun(cut.Frames, _source.Info);
+        run.SensorData2 = sensors;
+
+        var duration = cut.Frames[^1].TimeInSeconds;
+        var captured = new CapturedRun(_time.GetUtcNow(), target.ProcessName, run, duration);
+        var outcome = _history.Add(captured);
+        var settings = _settings.Current;
+        var gameName = _catalog.GameName(target.ProcessName);
+        var summary = $"{Seconds(duration)} · {cut.Frames.Count.ToString("N0", CultureInfo.InvariantCulture)} frames";
+
+        var writeSingle = !(settings.UseRunHistory && settings.Aggregate && settings.SaveAggregationOnly);
+        string? written = null;
+
+        if (writeSingle)
+        {
+            written = await _writer.WriteAsync(new CaptureRecordRequest(target.ProcessName, gameName, [run], captured.CapturedAt));
+
+            if (written is not null && outcome.Index > 0)
+            {
+                _history.SetFileName(outcome.Index, Path.GetFileName(written));
+            }
+        }
+
+        if (outcome.AggregatedRuns is { } aggregated)
+        {
+            var file = await _writer.WriteAsync(new CaptureRecordRequest(
+                target.ProcessName, gameName, [.. aggregated.Select(entry => entry.Run)], captured.CapturedAt));
+
+            if (file is not null)
+            {
+                _history.SetAggregatedFileName(Path.GetFileName(file));
+            }
+
+            lock (_gate)
+            {
+                AddLog(outcome.Message, "info");
+            }
+        }
+        else if (outcome.Index > 0 && outcome.Message.StartsWith("Aggregation outliers", StringComparison.Ordinal))
+        {
+            lock (_gate)
+            {
+                AddLog(outcome.Message, "warning");
+            }
+        }
+
+        var label = outcome.Index > 0 ? $"Run {outcome.Index}" : "Capture";
+
+        return written is not null
+            ? $"{label} saved · {summary}"
+            : writeSingle ? $"{label} recorded but not written · {summary}" : $"{label} recorded · {summary}";
+    }
+
+    private void OnTargetChanged(CaptureTargetDto? target)
+    {
+        _ = FollowTargetAsync(target);
+    }
+
+    /// <summary>Subscribes to the new target's frames, unless a capture holds the old one.</summary>
+    private async Task FollowTargetAsync(CaptureTargetDto? target)
+    {
+        Subscription? previous;
+
+        lock (_gate)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _target = target;
+
+            // A capture keeps its subscription until it is processed; the new target is taken up after.
+            if (_state is CaptureStates.Delay or CaptureStates.Capturing or CaptureStates.Processing)
+            {
+                return;
+            }
+
+            if (_subscription?.ProcessId == target?.ProcessId)
+            {
+                return;
+            }
+
+            previous = _subscription;
+            _subscription = null;
+            _archive.Clear();
+            _state = CaptureStates.Idle;
+        }
+
+        if (previous is not null)
+        {
+            await previous.DisposeAsync();
+        }
+
+        if (target is not null && _source.Availability.IsAvailable)
+        {
+            try
+            {
+                var subscription = await _source.SubscribeAsync(target.ProcessId);
+                var started = new Subscription(subscription);
+
+                lock (_gate)
+                {
+                    if (_disposed || _target?.ProcessId != target.ProcessId || _subscription is not null)
+                    {
+                        _ = started.DisposeAsync();
+
+                        return;
+                    }
+
+                    _subscription = started;
+
+                    if (_state == CaptureStates.Idle)
+                    {
+                        _state = CaptureStates.Armed;
+                    }
+
+                    started.Pump = PumpAsync(started);
+                }
+
+                AddLogLocked($"Target {target.ProcessName} ({(target.Pinned ? "pinned" : "auto")})");
+            }
+            catch (Exception exception) when (exception is not OutOfMemoryException)
+            {
+                _logger.LogWarning(exception, "Could not subscribe to the frames of {Process}.", target.ProcessName);
+            }
+        }
+
+        Publish();
+    }
+
+    private async Task PumpAsync(Subscription subscription)
+    {
+        try
+        {
+            await foreach (var frame in subscription.Inner.Frames.WithCancellation(subscription.Cancellation))
+            {
+                Action<FrameSample>[] listeners;
+
+                lock (_gate)
+                {
+                    if (_buffer is not null && ReferenceEquals(_subscription, subscription))
+                    {
+                        _buffer.Add(frame);
+                    }
+
+                    if (_archive.Count == ArchiveLength)
+                    {
+                        _archive.Dequeue();
+                    }
+
+                    _archive.Enqueue(frame);
+                    listeners = _listenerSnapshot;
+                }
+
+                Interlocked.Increment(ref _framesReceived);
+
+                foreach (var listener in listeners)
+                {
+                    try
+                    {
+                        listener(frame);
+                    }
+                    catch (Exception exception) when (exception is not OutOfMemoryException)
+                    {
+                        _logger.LogWarning(exception, "A frame listener failed.");
+                    }
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Disposed.
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            _logger.LogWarning(exception, "The frames of process {ProcessId} stopped arriving.", subscription.ProcessId);
+        }
+    }
+
+    /// <summary>The status. Called under the lock.</summary>
+    private CaptureStatusDto Describe()
+    {
+        var settings = _settings.Current;
+        double? elapsed = null;
+        double? delayRemaining = null;
+
+        if (_state == CaptureStates.Capturing)
+        {
+            elapsed = _time.GetElapsedTime(_startTimestamp).TotalSeconds;
+        }
+        else if (_state == CaptureStates.Delay)
+        {
+            delayRemaining = Math.Max(0, (_delayEndTimestamp - _time.GetTimestamp()) / (double)_time.TimestampFrequency);
+        }
+
+        var running = _state is CaptureStates.Delay or CaptureStates.Capturing or CaptureStates.Processing;
+
+        return new CaptureStatusDto(
+            _state,
+            _source.Availability.IsAvailable,
+            _source.Availability.Reason,
+            $"{_source.Info.Name} {_source.Info.Version}".Trim(),
+            running ? _captureTarget : _target,
+            running ? _definedSeconds : settings.CaptureTimeSeconds,
+            elapsed,
+            delayRemaining,
+            running && _run > 0 ? _run : null,
+            settings.HistoryRuns,
+            _time.GetUtcNow(),
+            _message);
+    }
+
+    private void Publish()
+    {
+        var status = Status;
+
+        StatusChanged?.Invoke(status);
+        _events.Publish(BridgeEventTypes.CaptureStatusChanged, status);
+    }
+
+    /// <summary>Adds a log line. Called under the lock.</summary>
+    private void AddLog(string text, string level)
+    {
+        _log.AddLast(new CaptureLogEntryDto(_time.GetUtcNow(), text, level));
+
+        while (_log.Count > LogLength)
+        {
+            _log.RemoveFirst();
+        }
+    }
+
+    private void AddLogLocked(string text)
+    {
+        lock (_gate)
+        {
+            AddLog(text, "info");
+        }
+    }
+
+    private double Seconds(long timestamp) => timestamp / (double)_time.TimestampFrequency;
+
+    private static string Seconds(double seconds) => seconds.ToString("0.0", CultureInfo.InvariantCulture) + " s";
+
+    private sealed class Subscription(IFrameSubscription inner) : IAsyncDisposable
+    {
+        private readonly CancellationTokenSource _cancellation = new();
+
+        public IFrameSubscription Inner { get; } = inner;
+
+        public int ProcessId => Inner.ProcessId;
+
+        public CancellationToken Cancellation => _cancellation.Token;
+
+        public Task Pump { get; set; } = Task.CompletedTask;
+
+        public async ValueTask DisposeAsync()
+        {
+            await _cancellation.CancelAsync();
+            await Inner.DisposeAsync();
+
+            try
+            {
+                await Pump;
+            }
+            catch (OperationCanceledException)
+            {
+                // Expected.
+            }
+
+            _cancellation.Dispose();
+        }
+    }
+
+    private sealed class Removal(Action remove) : IDisposable
+    {
+        private Action? _remove = remove;
+
+        public void Dispose() => Interlocked.Exchange(ref _remove, null)?.Invoke();
+    }
+}

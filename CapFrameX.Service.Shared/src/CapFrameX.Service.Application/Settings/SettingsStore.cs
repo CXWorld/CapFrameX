@@ -64,6 +64,12 @@ public sealed class SettingsStore(
     private PersistedSettings _settings = new();
     private bool _loaded;
 
+    /// <summary>
+    /// Raised after a change was applied, with the settings as they now are, for what has to act on a
+    /// setting at once rather than read it the next time: the hotkeys, the run history.
+    /// </summary>
+    public event Action<AppSettingsDto>? Changed;
+
     /// <summary>Where the settings file lives.</summary>
     public string Path => System.IO.Path.Combine(paths.ConfigurationDirectory, FileName);
 
@@ -138,6 +144,7 @@ public sealed class SettingsStore(
         }
 
         var described = Describe(updated);
+        Changed?.Invoke(described);
         events.Publish(BridgeEventTypes.SettingsChanged, described);
         logger.LogInformation("Settings changed.");
 
@@ -257,7 +264,8 @@ public sealed class SettingsStore(
             Appearance: new AppearanceSettingsDto(settings.Theme, settings.AdaptToDesktop),
             Import: new ImportSettingsDto(settings.ImportOffered),
             Window: (settings.Window ?? new()).Describe(),
-            Sensors: Telemetry.SensorSettingsRules.Describe(settings));
+            Sensors: Telemetry.SensorSettingsRules.Describe(settings),
+            Capture: Capture.CaptureSettingsValidator.Describe(settings.Capture));
 
     /// <summary>
     /// Records that the user has been offered the first import, so they are not asked again.

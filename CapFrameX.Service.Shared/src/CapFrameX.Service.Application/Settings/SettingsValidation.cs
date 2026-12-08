@@ -82,6 +82,11 @@ public static class SettingsValidator
             Telemetry.SensorSettingsRules.Apply(sensors, result, errors);
         }
 
+        if (patch.Capture is { } capture)
+        {
+            Capture.CaptureSettingsValidator.Apply(capture, result.Capture, errors);
+        }
+
         return new SettingsValidation(errors, errors.Count == 0 ? result : null);
     }
 
@@ -108,6 +113,7 @@ public static class SettingsValidator
             Window = settings.Window?.Copy() ?? new(),
             SensorPollingIntervalMs = settings.SensorPollingIntervalMs,
             SensorLogging = new(settings.SensorLogging, StringComparer.Ordinal),
+            Capture = (settings.Capture ?? new()).Copy(),
         };
     }
 

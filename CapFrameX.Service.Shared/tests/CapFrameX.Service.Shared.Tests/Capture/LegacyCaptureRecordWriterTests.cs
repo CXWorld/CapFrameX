@@ -1,0 +1,66 @@
+using CapFrameX.Data.Session.Classes;
+using CapFrameX.Service.Application.Capture;
+using CapFrameX.Service.Application.Records;
+using CapFrameX.Service.Records;
+
+namespace CapFrameX.Service.Shared.Tests.Capture;
+
+/// <summary>A capture written as a 1.x record, read back by the reader the record index uses.</summary>
+public sealed class LegacyCaptureRecordWriterTests : IDisposable
+{
+    private readonly string _folder = Path.Combine(Path.GetTempPath(), "cfx-writer-" + Guid.NewGuid().ToString("N"));
+
+    public void Dispose()
+    {
+        try { Directory.Delete(_folder, recursive: true); } catch (IOException) { }
+    }
+
+    private static SessionRun Run(int frames, double ms)
+    {
+        var data = new SessionCaptureData(frames);
+
+        for (var i = 0; i < frames; i++)
+        {
+            data.MsBetweenPresents[i] = ms;
+            data.TimeInSeconds[i] = i * ms / 1000;
+            data.PresentMode[i] = 3;
+        }
+
+        return new SessionRun { Hash = "H" + frames, PresentMonRuntime = "PresentMon 2.5.1", CaptureData = data };
+    }
+
+    [Fact]
+    public async Task A_written_capture_is_a_record_the_index_reads()
+    {
+        var writer = new LegacyCaptureRecordWriter(new RecordIndexOptions { CaptureDirectory = _folder }, new RecordFileWriter());
+
+        var path = await writer.WriteAsync(new CaptureRecordRequest("Game", "A Game", [Run(200, 10)], DateTimeOffset.UtcNow));
+
+        Assert.NotNull(path);
+        Assert.Matches(@"CapFrameX-Game\.exe-\d{4}-\d{2}-\d{2}T\d{6}\.json$", Path.GetFileName(path));
+
+        var read = await new RecordFileReader().ReadAsync(path!);
+        var session = read.Session!;
+        Assert.Equal("Game.exe", session.Info.ProcessName);
+        Assert.Equal("A Game", session.Info.GameName);
+        Assert.Equal(200, Assert.Single(session.Runs).CaptureData.MsBetweenPresents.Length);
+
+        // A second capture within the same second does not overwrite the first.
+        var second = await writer.WriteAsync(new CaptureRecordRequest("Game", null, [Run(100, 10)], DateTimeOffset.UtcNow));
+        Assert.NotEqual(path, second);
+    }
+
+    [Fact]
+    public void Several_runs_are_chained_on_one_timeline_without_touching_the_originals()
+    {
+        var writer = new LegacyCaptureRecordWriter(new RecordIndexOptions { CaptureDirectory = _folder }, new RecordFileWriter());
+        var first = Run(100, 10);
+        var second = Run(100, 10);
+
+        var session = writer.Build(new CaptureRecordRequest("Game", null, [first, second], DateTimeOffset.UtcNow));
+
+        Assert.Equal(2, session.Runs.Count);
+        Assert.Equal(1.0, session.Runs[1].CaptureData.TimeInSeconds[0], 6);
+        Assert.Equal(0, second.CaptureData.TimeInSeconds[0]);
+    }
+}

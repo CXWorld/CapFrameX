@@ -46,15 +46,17 @@ public sealed record ImportSettingsPatch(bool? Offered = null);
 /// <param name="Import">Changes to what the service remembers about importing.</param>
 /// <param name="Window">Changes to how the frontend's window is laid out.</param>
 /// <param name="Sensors">Changes to the sensor settings.</param>
+/// <param name="Capture">Changes to the capture settings.</param>
 public sealed record AppSettingsPatch(
     AnalysisSettingsPatch? Analysis = null,
     PathSettingsPatch? Paths = null,
     AppearanceSettingsPatch? Appearance = null,
     ImportSettingsPatch? Import = null,
     WindowSettingsPatch? Window = null,
-    SensorSettingsPatch? Sensors = null)
+    SensorSettingsPatch? Sensors = null,
+    Capture.CaptureSettingsPatch? Capture = null)
 {
     /// <summary>Whether the patch asks for anything at all.</summary>
     public bool IsEmpty => Analysis is null && Paths is null && Appearance is null && Import is null
-        && Window is null && Sensors is null;
+        && Window is null && Sensors is null && Capture is null;
 }

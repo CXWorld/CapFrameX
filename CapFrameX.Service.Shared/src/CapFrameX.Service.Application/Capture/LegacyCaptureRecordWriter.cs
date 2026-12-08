@@ -1,0 +1,175 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
+using CapFrameX.Data.Session.Classes;
+using CapFrameX.Data.Session.Contracts;
+using CapFrameX.Service.Application.Records;
+using CapFrameX.Service.Records;
+using CapFrameX.Statistics.NetStandard;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+using Newtonsoft.Json;
+
+namespace CapFrameX.Service.Application.Capture;
+
+/// <summary>
+/// Writes a finished capture as a CapFrameX record: the JSON format of 1.x, into the capture folder
+/// the record index watches.
+/// </summary>
+/// <remarks>
+/// <list type="bullet">
+/// <item>The model is 1.x's own (<c>CapFrameX.Data.Session</c>) and the writer the one that saves
+/// edits (<see cref="RecordFileWriter"/>), so 1.9.x opens a 2.0 capture as one of its own, and the
+/// library lists it as soon as the file is there.</item>
+/// <item>The name is 1.x's: <c>CapFrameX-&lt;process&gt;.exe-&lt;yyyy-MM-ddTHHmmss&gt;.json</c>, local time.
+/// Two captures within one second do not overwrite each other, as 1.x's did.</item>
+/// <item>Several runs - an aggregated history - are copied and their start times chained by their
+/// frame times, as 1.x's <c>NormalizeStartTimesOfSessionRuns</c> does, so the record reads as one
+/// timeline; sensor data is kept only where every run has some.</item>
+/// <item>What describes the machine (CPU, GPU, RAM, driver) comes from a system information port
+/// this service does not have yet; until then those fields stay empty, and the record says so by
+/// leaving them out rather than by guessing.</item>
+/// </list>
+/// </remarks>
+public sealed class LegacyCaptureRecordWriter : ICaptureRecordWriter
+{
+    private readonly RecordIndexOptions _index;
+    private readonly RecordFileWriter _files;
+    private readonly TimeProvider _time;
+    private readonly ILogger _logger;
+
+    /// <summary>Creates the writer.</summary>
+    /// <param name="index">Where the capture folder is, and the indexer to tell.</param>
+    /// <param name="files">The file writer the record library saves edits with.</param>
+    /// <param name="time">The clock of the file name and the creation date.</param>
+    /// <param name="logger">Records what was written.</param>
+    public LegacyCaptureRecordWriter(
+        RecordIndexOptions index,
+        RecordFileWriter files,
+        TimeProvider? time = null,
+        ILogger<LegacyCaptureRecordWriter>? logger = null)
+    {
+        _index = index ?? throw new ArgumentNullException(nameof(index));
+        _files = files ?? throw new ArgumentNullException(nameof(files));
+        _time = time ?? TimeProvider.System;
+        _logger = logger ?? NullLogger<LegacyCaptureRecordWriter>.Instance;
+    }
+
+    /// <summary>The file name 1.x gives a capture.</summary>
+    /// <param name="processName">The executable, without extension.</param>
+    /// <param name="localTime">When, in local time.</param>
+    public static string FileName(string processName, DateTime localTime)
+    {
+        var name = processName.Contains('?', StringComparison.Ordinal) ? string.Empty : processName;
+
+        return $"CapFrameX-{name}.exe-{localTime.ToString("yyyy-MM-dd'T'HHmmss", CultureInfo.InvariantCulture)}.json";
+    }
+
+    /// <inheritdoc />
+    public async Task<string?> WriteAsync(CaptureRecordRequest request, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        if (request.Runs.Count == 0)
+        {
+            return null;
+        }
+
+        var session = Build(request);
+        var directory = _index.CaptureDirectory;
+
+        Directory.CreateDirectory(directory);
+
+        var path = FreePath(directory, FileName(request.ProcessName, _time.GetLocalNow().DateTime));
+        await _files.SaveAsync(path, session, cancellationToken);
+
+        _logger.LogInformation(
+            "Capture written to '{Path}': {Runs} run(s), {Frames} frames.",
+            path,
+            session.Runs.Count,
+            session.Runs.Sum(run => run.CaptureData.MsBetweenPresents.Length));
+
+        // The watcher sees the new file too; this makes sure the list does not wait for it.
+        _index.Invalidate();
+
+        return path;
+    }
+
+    /// <summary>The record as it is written.</summary>
+    /// <param name="request">What was captured.</param>
+    public Session Build(CaptureRecordRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        var runs = request.Runs.Count > 1 ? Chain(request.Runs) : [.. request.Runs.Cast<SessionRun>()];
+        var processName = request.ProcessName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
+            ? request.ProcessName
+            : request.ProcessName + ".exe";
+
+        return new Session
+        {
+            Hash = Sha1(string.Join(",", runs.Select(run => run.Hash).Order(StringComparer.Ordinal))),
+            Runs = [.. runs],
+            Info = new SessionInfo
+            {
+                Id = Guid.NewGuid(),
+                ProcessName = processName,
+                GameName = request.GameName ?? Path.GetFileNameWithoutExtension(processName),
+                CreationDate = request.CapturedAt.UtcDateTime,
+                AppVersion = typeof(LegacyCaptureRecordWriter).Assembly.GetName().Version,
+                ApiInfo = runs.Select(run => run.PresentMonRuntime).FirstOrDefault(),
+                PresentationMode = runs.Any(run => run.CaptureData.PresentMode.Length > 0) ? runs.GetPresentationMode() : null,
+                Comment = request.Comment ?? string.Empty,
+            },
+        };
+    }
+
+    /// <summary>
+    /// Copies the runs and chains their start times by their frame times, as 1.x does before it
+    /// writes several runs into one record.
+    /// </summary>
+    private static List<SessionRun> Chain(IReadOnlyList<ISessionRun> runs)
+    {
+        // A copy: the runs also sit in the history, which must keep its own times.
+        var copies = JsonConvert.DeserializeObject<List<SessionRun>>(JsonConvert.SerializeObject(runs)) ?? [];
+        var start = 0d;
+
+        foreach (var run in copies)
+        {
+            var data = run.CaptureData;
+
+            for (var i = 0; i < data.MsBetweenPresents.Length; i++)
+            {
+                data.TimeInSeconds[i] = start;
+                start += 1E-03 * data.MsBetweenPresents[i];
+            }
+        }
+
+        // Sensor data only where every run carries some, as in 1.x.
+        if (copies.Any(run => run.SensorData2 is null))
+        {
+            foreach (var run in copies)
+            {
+                run.SensorData2 = null;
+            }
+        }
+
+        return copies;
+    }
+
+    private static string FreePath(string directory, string fileName)
+    {
+        var path = Path.Combine(directory, fileName);
+        var stem = Path.GetFileNameWithoutExtension(fileName);
+
+        for (var number = 2; File.Exists(path); number++)
+        {
+            path = Path.Combine(directory, $"{stem}-{number}.json");
+        }
+
+        return path;
+    }
+
+    /// <summary>1.x's <c>GetSha1</c>: upper-case hex of the ASCII text.</summary>
+    private static string Sha1(string value) => Convert.ToHexString(SHA1.HashData(Encoding.ASCII.GetBytes(value)));
+}
