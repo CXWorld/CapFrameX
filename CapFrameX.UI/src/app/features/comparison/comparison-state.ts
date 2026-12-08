@@ -1,5 +1,6 @@
 import { Injectable, signal } from '@angular/core';
 
+import { ComparisonSetItemDto } from '../../data-access/comparison-contracts';
 import { DEFAULT_LABEL, LabelChoice } from './comparison-labels';
 import { ComparisonRange } from './comparison-requests';
 import { ComparisonSort, DEFAULT_SORT } from './comparison-sort';
@@ -22,6 +23,21 @@ export function isComparisonTab(value: string | null | undefined): value is Comp
 
 /** What the curves over time show: the frame times, or their reciprocal. */
 export type CurveKind = 'frametimes' | 'fps';
+
+/** The saved set the comparison on screen was opened from, or last saved as. */
+export interface OpenSet {
+  readonly id: string;
+  readonly name: string;
+
+  /** The revision it was read or saved at; a save sends it, so a newer one is not written over. */
+  readonly revision: number;
+
+  /** Its records the library no longer has. A save keeps them until the user takes them out. */
+  readonly missing: readonly ComparisonSetItemDto[];
+
+  /** What the comparison was when it was opened or saved, to tell whether it changed since. */
+  readonly snapshot: string;
+}
 
 /** The metrics a comparison opens with: 1.x's first, second and third (`ComparisonViewModel`). */
 export const DEFAULT_METRICS: readonly string[] = ['average', 'p1', 'p0dot2'];
@@ -69,6 +85,9 @@ export class ComparisonState {
 
   /** The tab last open, so the view opens on it again when it is entered without one in the URL. */
   readonly tab = signal<ComparisonTab>('bars');
+
+  /** The saved set that is open, or nothing for a comparison that was never saved. */
+  readonly openSet = signal<OpenSet | null>(null);
 
   /** Names one capture, or with an empty name gives it the label of the others again. */
   rename(id: string, name: string): void {

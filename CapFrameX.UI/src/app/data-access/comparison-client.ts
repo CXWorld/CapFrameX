@@ -4,6 +4,12 @@ import { Observable } from 'rxjs';
 
 import { silently } from '../core/http/silent';
 import { AnalysisDetailsDto, AnalysisSeriesDto, MetricInfoDto } from './analysis-contracts';
+import {
+  ComparisonSetDto,
+  ComparisonSetSummaryDto,
+  CreateComparisonSetRequest,
+  UpdateComparisonSetRequest,
+} from './comparison-contracts';
 import { RecordDetailDto } from './contracts';
 
 /**
@@ -36,5 +42,31 @@ export class ComparisonClient {
   /** The metrics the service computes, as a picker offers them. */
   metrics(): Observable<MetricInfoDto[]> {
     return this.http.get<MetricInfoDto[]>('/api/analysis/metrics');
+  }
+
+  /* The saved sets. The changes are silent: the dialog that asked for one says why it failed. */
+
+  sets(): Observable<ComparisonSetSummaryDto[]> {
+    return this.http.get<ComparisonSetSummaryDto[]>('/api/comparisons');
+  }
+
+  set(id: string): Observable<ComparisonSetDto> {
+    return this.http.get<ComparisonSetDto>(`/api/comparisons/${encodeURIComponent(id)}`, { context: silently() });
+  }
+
+  createSet(request: CreateComparisonSetRequest): Observable<ComparisonSetDto> {
+    return this.http.post<ComparisonSetDto>('/api/comparisons', request, { context: silently() });
+  }
+
+  updateSet(id: string, request: UpdateComparisonSetRequest): Observable<ComparisonSetDto> {
+    return this.http.patch<ComparisonSetDto>(`/api/comparisons/${encodeURIComponent(id)}`, request, { context: silently() });
+  }
+
+  duplicateSet(id: string, name: string): Observable<ComparisonSetDto> {
+    return this.http.post<ComparisonSetDto>(`/api/comparisons/${encodeURIComponent(id)}/duplicate`, { name }, { context: silently() });
+  }
+
+  deleteSet(id: string): Observable<void> {
+    return this.http.delete<void>(`/api/comparisons/${encodeURIComponent(id)}`, { context: silently() });
   }
 }

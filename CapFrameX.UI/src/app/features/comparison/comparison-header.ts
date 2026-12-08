@@ -2,13 +2,15 @@ import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/c
 
 import { PageHeader } from '../../ui/page-header/page-header';
 import { ComparisonData } from './comparison-data';
+import { SavedSets } from './saved-sets';
 
 /**
  * The title of the comparison and what it holds.
  *
- * The subheading says what the captures have in common, as the mockup writes it: the game, how
- * many captures, and the processors and graphics cards they were taken on, each named once.
- * Actions for the comparison go into the content.
+ * The title is the open set's name. The subheading says what the captures have in common, as the
+ * mockup writes it: the game, how many captures, and the processors and graphics cards they were
+ * taken on, each named once - and whether the comparison changed since its set was saved. Actions
+ * for the comparison go into the content.
  */
 @Component({
   selector: 'cx-comparison-header',
@@ -19,6 +21,9 @@ import { ComparisonData } from './comparison-data';
     <cx-page-header [heading]="heading()">
       <p class="subheading" cxSubheading>
         <span>{{ facts() }}</span>
+        @if (sets.modified()) {
+          <span class="modified" title="Changed since it was saved"><i aria-hidden="true"></i>modified</span>
+        }
         <ng-content select="[cxStatus]" />
       </p>
 
@@ -49,13 +54,31 @@ import { ComparisonData } from './comparison-data';
       flex: none;
       gap: 6px;
     }
+
+    .modified {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .modified::before {
+      content: '·';
+    }
+
+    .modified i {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--cx-warn);
+    }
   `,
 })
 export class ComparisonHeader {
   private readonly data = inject(ComparisonData);
+  protected readonly sets = inject(SavedSets);
 
-  /** The title: what the view is, until a comparison has a name of its own. */
-  protected readonly heading = computed(() => 'Comparison');
+  /** The title: the saved set's name where one is open, else what the view is. */
+  protected readonly heading = computed(() => this.sets.open()?.name ?? 'Comparison');
 
   /** "Cyberpunk 2077 · 4 captures · Core Ultra 9 285K, Radeon RX 7900 XTX". */
   protected readonly facts = computed(() => {

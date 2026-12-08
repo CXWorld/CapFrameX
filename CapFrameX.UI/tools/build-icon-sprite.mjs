@@ -18,6 +18,7 @@ const target = join(here, '..', 'public', 'icons.svg');
 /** Every icon the interface refers to by name. */
 const icons = [
   'activity',
+  'alert-triangle',
   'adjustments-horizontal',
   'arrow-back-up',
   'arrow-up-right',
@@ -25,6 +26,7 @@ const icons = [
   'arrows-sort',
   'battery-2',
   'bolt',
+  'bookmark',
   'box',
   'camera',
   'chart-line',
@@ -32,9 +34,11 @@ const icons = [
   'chevron-down',
   'circuit-cell',
   'cloud',
+  'copy',
   'cpu',
   'cpu-2',
   'database',
+  'device-floppy',
   'device-gamepad-2',
   'dots',
   'download',

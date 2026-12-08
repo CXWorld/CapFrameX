@@ -125,9 +125,22 @@ interface TableRow {
       width: 100%;
     }
 
+    /* A row's heading reads as one of its cells: the table's lines and hover, the text's weight. */
     th[scope='row'] {
+      height: 30px;
+      border-bottom-color: var(--cx-line);
+      color: var(--cx-text);
+      font-size: var(--cx-text-12);
       font-weight: var(--cx-weight-normal);
       text-align: left;
+    }
+
+    tbody tr:last-child th {
+      border-bottom: 0;
+    }
+
+    tbody tr:hover th {
+      background: var(--cx-hover);
     }
 
     .who {

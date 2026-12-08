@@ -1,7 +1,7 @@
 import { Locator, Page, TestInfo, expect, test } from '@playwright/test';
 
 import { expectNoViolations } from './axe';
-import { comparisonService } from './comparison-fixture';
+import { StoredSet, comparisonService } from './comparison-fixture';
 
 /**
  * The comparison view, driven the way a user drives it, against `comparison-fixture.ts`.
@@ -12,6 +12,22 @@ import { comparisonService } from './comparison-fixture';
  */
 
 const SIZE = { width: 1280, height: 800 };
+
+/** The saved sets of the mockup's list. */
+const MOCKUP_SETS: StoredSet[] = [
+  ['set-1', '285K core configurations', ['cmp-1', 'cmp-2', 'cmp-3', 'cmp-4']],
+  ['set-2', 'RTX 5090 vs RX 9070 XT', ['cmp-8', 'cmp-1', 'cmp-5', 'cmp-6', 'cmp-7', 'cmp-2']],
+  ['set-3', 'Driver 32.0.101.9175', ['cmp-1', 'cmp-6']],
+].map(([id, name, records]) => ({
+  id: id as string,
+  name: name as string,
+  description: null,
+  createdAt: '2026-11-20T10:00:00Z',
+  updatedAt: '2026-11-20T10:00:00Z',
+  revision: 1,
+  options: { metrics: ['average', 'p1', 'p0dot2'], tab: 'bars' },
+  items: (records as string[]).map((recordId) => ({ recordId, label: null, caption: null })),
+}));
 
 async function picture(page: Page, testInfo: TestInfo, name: string): Promise<void> {
   const path = testInfo.outputPath(`${name}.png`);
@@ -337,6 +353,182 @@ test.describe('comparison', () => {
     await picture(page, testInfo, 'comparison-table');
   });
 
+  test('a comparison is saved as a set, saved again, closed, opened, renamed, copied and deleted', async ({ page }, testInfo) => {
+    const service = await comparisonService(page, { desktop: { desktop: 'windows', titleBar: 'custom' } });
+
+    await open(page);
+
+    const sets = page.locator('cx-saved-sets-list');
+    const header = page.locator('cx-comparison-header');
+
+    await expect(sets).toContainText('Nothing saved yet.');
+
+    await choose(page, 'cmp-1', 'cmp-2', 'cmp-3', 'cmp-4');
+    await page.getByRole('group', { name: 'Metrics of the comparison' }).getByRole('button', { name: 'Remove 0.2% percentile' }).click();
+    await page.getByRole('button', { name: 'More for 8P + 8E' }).click();
+    await page.getByRole('menuitem', { name: 'Use as baseline' }).click();
+
+    await page.getByRole('button', { name: 'Save set' }).click();
+
+    const dialog = page.getByRole('dialog', { name: 'Save the comparison' });
+
+    await expect(dialog.getByLabel('Name of the set')).toHaveValue('Cyberpunk 2077');
+    await dialog.getByLabel('Name of the set').fill('285K core configurations');
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    await expect(dialog).toHaveCount(0);
+
+    await expect(header.locator('h1')).toHaveText('285K core configurations');
+    await expect(page).toHaveURL(/set=set-1/);
+    await expect(sets.getByRole('button', { name: /^285K core configurations/ })).toHaveAttribute('aria-current', 'true');
+    await expect(sets.locator('.count')).toHaveText('4');
+    await expect(page.getByRole('button', { name: 'Save set' })).toBeDisabled();
+
+    // What was saved: the records in the order chosen, and how they are shown.
+    const stored = service.sets[0];
+
+    expect(stored.items.map((item) => item.recordId)).toEqual(['cmp-1', 'cmp-2', 'cmp-3', 'cmp-4']);
+    expect(stored.items[1].caption).toBe('Cyberpunk 2077 · 8P + 8E');
+    expect(stored.options).toMatchObject({ metrics: ['average', 'p1'], baseline: 'cmp-2', labelFirst: 'comment', sort: 'metric-1' });
+
+    // A change makes it modified; looking at another tab does not.
+    await page.getByRole('tablist', { name: 'Comparison views' }).getByRole('tab', { name: 'L-shape' }).click();
+    await expect(header).not.toContainText('modified');
+    await page.getByRole('tablist', { name: 'Comparison views' }).getByRole('tab', { name: 'Bars' }).click();
+    await page.getByRole('button', { name: /^Sort: / }).click();
+    await page.getByRole('menuitemradio', { name: 'Lowest first' }).click();
+    await expect(header).toContainText('modified');
+    await picture(page, testInfo, 'comparison-saved-modified');
+
+    await page.getByRole('button', { name: 'Save set' }).click();
+    await expect(header).not.toContainText('modified');
+
+    const update = service.requests.filter((url) => url.pathname === '/api/comparisons/set-1').at(-1);
+
+    expect(update).toBeTruthy();
+    expect(service.sets[0].revision).toBe(2);
+    expect(service.sets[0].options).toMatchObject({ descending: false });
+
+    // An empty comparison is no set.
+    await page.getByRole('button', { name: 'Clear the selection' }).click();
+    await expect(header.locator('h1')).toHaveText('Comparison');
+    await expect(page).not.toHaveURL(/set=/);
+
+    // Opening it chooses its records in its order and arranges the view as it was saved.
+    await sets.getByRole('button', { name: /^285K core configurations/ }).click();
+    await expect(page.locator('cx-record-library h2 .count')).toHaveText('4 selected');
+    await expect(header.locator('h1')).toHaveText('285K core configurations');
+    await expect(rows(page).nth(0).locator('.bar')).toHaveCount(2);
+    await expect(page.getByRole('button', { name: /^Baseline: 8P \+ 8E/ })).toBeVisible();
+    await expect(rows(page).locator('b')).toHaveText(['6P + 0E', '8P + 0E', '8P + 8E', '8P + 16E']);
+    await expect(header).not.toContainText('modified');
+
+    await page.getByRole('button', { name: 'More for the set 285K core configurations' }).click();
+    await page.getByRole('menuitem', { name: 'Rename…' }).click();
+    await page.getByRole('dialog', { name: 'Rename the set' }).getByLabel('Name of the set').fill('Core configurations');
+    await page.getByRole('dialog', { name: 'Rename the set' }).getByRole('button', { name: 'Rename' }).click();
+    await expect(header.locator('h1')).toHaveText('Core configurations');
+    await expect(sets).toContainText('Core configurations');
+
+    await page.getByRole('button', { name: 'More for the set Core configurations' }).click();
+    await page.getByRole('menuitem', { name: 'Duplicate…' }).click();
+    await page.getByRole('dialog', { name: 'Duplicate the set' }).getByRole('button', { name: 'Duplicate' }).click();
+    await expect(sets.locator('li')).toHaveCount(2);
+    await expect(sets).toContainText('Core configurations (copy)');
+    await picture(page, testInfo, 'comparison-saved-sets');
+
+    await page.getByRole('button', { name: 'More for the set Core configurations', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Delete…' }).click();
+    await page.getByRole('alertdialog', { name: 'Delete this set?' }).getByRole('button', { name: 'Delete' }).click();
+    await expect(sets.locator('li')).toHaveCount(1);
+    await expect(header.locator('h1')).toHaveText('Comparison');
+    await expect(page).not.toHaveURL(/set=/);
+    // Its captures stay chosen: deleting a set deletes no capture.
+    await expect(page.locator('cx-record-library h2 .count')).toHaveText('4 selected');
+  });
+
+  test('a link opens a set on its tab, and a capture it lost is named and taken out', async ({ page }, testInfo) => {
+    const set: StoredSet = {
+      id: 'set-7',
+      name: 'Driver 25.11.1',
+      description: null,
+      createdAt: '2026-12-01T10:00:00Z',
+      updatedAt: '2026-12-01T10:00:00Z',
+      revision: 3,
+      options: { metrics: ['average', 'p1'], tab: 'lshape', labelFirst: 'comment', labelSecond: 'none' },
+      items: [
+        { recordId: 'cmp-2', label: null, caption: 'Cyberpunk 2077 · 8P + 8E' },
+        { recordId: 'cmp-3', label: 'Without E-cores', caption: 'Cyberpunk 2077 · Without E-cores' },
+        { recordId: 'cmp-1', label: 'All cores', caption: 'Cyberpunk 2077 · All cores' },
+      ],
+    };
+    const service = await comparisonService(page, { desktop: { desktop: 'windows', titleBar: 'custom' }, sets: [set] });
+
+    service.gone.add('cmp-3');
+
+    await page.setViewportSize(SIZE);
+    await page.goto('/comparison?set=set-7');
+
+    await expect(page.locator('cx-comparison-header h1')).toHaveText('Driver 25.11.1');
+    await expect(page).toHaveURL(/tab=lshape/);
+    await expect(page.locator('cx-record-library h2 .count')).toHaveText('2 selected');
+    await expect(page.locator('cx-saved-sets-list')).toContainText('1 gone');
+
+    const missing = page.getByRole('status').filter({ hasText: 'no longer in the library' });
+
+    await expect(missing).toContainText('One capture of this set is no longer in the library: Without E-cores.');
+    await picture(page, testInfo, 'comparison-missing');
+
+    // The order of the set, and the names it gave.
+    await page.getByRole('tablist', { name: 'Comparison views' }).getByRole('tab', { name: 'Bars' }).click();
+    await page.getByRole('button', { name: /^Sort: / }).click();
+    await page.getByRole('menuitemradio', { name: 'Order chosen' }).click();
+    await expect(rows(page).locator('b')).toHaveText(['8P + 8E', 'All cores']);
+
+    await missing.getByRole('button', { name: 'Take it out of the set' }).click();
+    await expect(missing).toHaveCount(0);
+    expect(service.sets[0].items.map((item) => item.recordId)).toEqual(['cmp-2', 'cmp-1']);
+    expect(service.sets[0].revision).toBe(4);
+  });
+
+  test('a name that is taken is refused where it was typed, and a set saved meanwhile is not written over', async ({ page }) => {
+    const service = await comparisonService(page, {
+      desktop: { desktop: 'windows', titleBar: 'custom' },
+      sets: [
+        {
+          id: 'set-1',
+          name: 'Taken',
+          description: null,
+          createdAt: '2026-12-01T10:00:00Z',
+          updatedAt: '2026-12-01T10:00:00Z',
+          revision: 1,
+          options: {},
+          items: [{ recordId: 'cmp-1', label: null, caption: null }],
+        },
+      ],
+    });
+
+    await open(page);
+    await choose(page, 'cmp-1', 'cmp-2');
+    await page.getByRole('button', { name: 'Save as' }).click();
+
+    const dialog = page.getByRole('dialog', { name: 'Save the comparison' });
+
+    await dialog.getByLabel('Name of the set').fill('taken');
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    await expect(dialog.getByRole('alert')).toContainText('"taken" is taken');
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    expect(service.sets).toHaveLength(1);
+
+    // Opened here, saved from another window meanwhile, changed here: the save is refused.
+    await page.locator('cx-saved-sets-list').getByRole('button', { name: /^Taken/ }).click();
+    await expect(page.locator('cx-comparison-header h1')).toHaveText('Taken');
+    service.sets[0].revision = 5;
+    await choose(page, 'cmp-1', 'cmp-4');
+    await page.getByRole('button', { name: 'Save set' }).click();
+    await expect(page.getByText('The set changed meanwhile.')).toBeVisible();
+    expect(service.sets[0].items.map((item) => item.recordId)).toEqual(['cmp-1']);
+  });
+
   test('accessibility, with captures chosen and without', async ({ page }, testInfo) => {
     await comparisonService(page, { desktop: { desktop: 'windows', titleBar: 'custom' }, theme: 'dark' });
     await open(page);
@@ -352,9 +544,12 @@ test.describe('comparison looks', () => {
   for (const desktop of ['windows', 'gnome', 'kde']) {
     for (const theme of ['dark', 'light'] as const) {
       test(`${desktop}, ${theme}: nothing is cut off at 1280 x 800`, async ({ page }, testInfo) => {
-        await comparisonService(page, { desktop: { desktop, titleBar: 'custom' }, theme });
-        await open(page);
-        await choose(page, 'cmp-1', 'cmp-2', 'cmp-3', 'cmp-4');
+        // As the mockup draws it: three saved sets, the first of them open, with its four captures.
+        await comparisonService(page, { desktop: { desktop, titleBar: 'custom' }, theme, sets: MOCKUP_SETS });
+        await page.setViewportSize(SIZE);
+        await page.goto('/comparison?set=set-1');
+        await expect(page.locator('cx-record-library h2 .count')).toHaveText('4 selected');
+        await expect(page.locator('cx-comparison-table tbody tr')).toHaveCount(4);
 
         const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 

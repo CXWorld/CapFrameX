@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, effect, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, untracked } from '@angular/core';
 
 import { RecordLibrary } from '../../library/record-library';
 import { Icon } from '../../ui/icon/icon';
@@ -15,6 +15,8 @@ import { CurveTools } from './curve-tools';
 import { LabelMenu } from './label-menu';
 import { MetricChips } from './metric-chips';
 import { OrderTools } from './order-tools';
+import { SavedSets } from './saved-sets';
+import { SavedSetsList } from './saved-sets-list';
 
 /**
  * The comparison: several captures side by side, each in the colour it keeps in every chart.
@@ -42,13 +44,16 @@ import { OrderTools } from './order-tools';
     MetricChips,
     OrderTools,
     RecordLibrary,
+    SavedSetsList,
     Tabs,
     Workspace,
   ],
-  providers: [ComparisonData, ComparisonNavigator],
+  providers: [ComparisonData, SavedSets, ComparisonNavigator],
   host: { class: 'cx-comparison-view' },
   template: `
-    <cx-record-library selection="multiple" [seriesColors]="true" />
+    <cx-record-library selection="multiple" [seriesColors]="true">
+      <cx-saved-sets-list cxListSection />
+    </cx-record-library>
 
     <cx-workspace>
       <cx-comparison-header>
@@ -67,7 +72,40 @@ import { OrderTools } from './order-tools';
             </button>
           </span>
         }
+
+        <button
+          #saveAsButton
+          type="button"
+          class="cx-button"
+          [disabled]="data.entries().length === 0 || sets.saving()"
+          (click)="saveAs(saveAsButton)"
+        >
+          <cx-icon name="copy" [size]="15" />
+          Save as
+        </button>
+        <button
+          #saveButton
+          type="button"
+          class="cx-button primary"
+          [disabled]="!canSave()"
+          [attr.title]="sets.open() ? 'Save the comparison into ' + sets.open()!.name : 'Save the comparison as a set'"
+          (click)="save(saveButton)"
+        >
+          <cx-icon name="device-floppy" [size]="15" />
+          Save set
+        </button>
       </cx-comparison-header>
+
+      @if (missing().length > 0) {
+        <div class="missing" role="status">
+          <cx-icon name="alert-triangle" [size]="15" />
+          <span class="text">
+            {{ missing().length === 1 ? 'One capture' : missing().length + ' captures' }} of this set
+            {{ missing().length === 1 ? 'is' : 'are' }} no longer in the library: {{ missingNames() }}.
+          </span>
+          <button type="button" class="cx-button ghost" (click)="sets.dropMissing()">Take {{ missing().length === 1 ? 'it' : 'them' }} out of the set</button>
+        </div>
+      }
 
       @if (data.entries().length > 0) {
         <div class="tab-row">
@@ -170,6 +208,34 @@ import { OrderTools } from './order-tools';
       white-space: nowrap;
     }
 
+    .missing {
+      display: flex;
+      flex: none;
+      align-items: center;
+      gap: var(--cx-space-3);
+      padding: var(--cx-space-3) var(--cx-space-5);
+      border-radius: var(--cx-radius);
+      background: var(--cx-warn-bg);
+      color: var(--cx-text);
+      font-size: var(--cx-text-12);
+    }
+
+    .missing cx-icon {
+      flex: none;
+      color: var(--cx-warn);
+    }
+
+    .missing .text {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .missing .cx-button {
+      flex: none;
+      height: 26px;
+      font-size: 11.5px;
+    }
+
     .range {
       display: inline-flex;
       align-items: center;
@@ -227,9 +293,35 @@ export class ComparisonView {
   protected readonly data = inject(ComparisonData);
   protected readonly state = inject(ComparisonState);
   protected readonly navigator = inject(ComparisonNavigator);
+  protected readonly sets = inject(SavedSets);
   protected readonly tabs = COMPARISON_TABS;
 
+  /** The open set's records the library no longer has. */
+  protected readonly missing = computed(() => this.sets.open()?.missing ?? []);
+
+  protected readonly missingNames = computed(() =>
+    this.missing()
+      .map((item) => item.label || item.caption || 'a capture without a name')
+      .join(', '),
+  );
+
+  /** A set to save into that changed, or a comparison that was never saved. */
+  protected readonly canSave = computed(
+    () => this.data.entries().length > 0 && !this.sets.saving() && (this.sets.open() === null || this.sets.modified()),
+  );
+
   constructor() {
+    // An empty comparison is no set: clearing every capture lets go of the open one.
+    effect(() => {
+      const empty = this.data.entries().length === 0;
+
+      untracked(() => {
+        if (empty && this.state.openSet() && this.sets.opening() === null) {
+          this.navigator.closeSet();
+        }
+      });
+    });
+
     // The frames are read once a tab that draws them is open, and kept from then on.
     effect(() => {
       const tab = this.navigator.tab();
@@ -238,6 +330,18 @@ export class ComparisonView {
         this.data.wantFrames();
       }
     });
+  }
+
+  protected async save(button: HTMLElement): Promise<void> {
+    if (await this.sets.save(button)) {
+      this.navigator.followOpenSet();
+    }
+  }
+
+  protected async saveAs(button: HTMLElement): Promise<void> {
+    if (await this.sets.saveAs(button)) {
+      this.navigator.followOpenSet();
+    }
   }
 
   /** Used by the tabs' output, which carries a plain string. */

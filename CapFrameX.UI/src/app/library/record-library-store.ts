@@ -81,7 +81,7 @@ const BY_GAME = new Set(['game', '-game']);
  * - **the open record** (`selectedId`, `selected`, `select`): one, what Analysis shows. Something is
  *   always open once the list has a record.
  * - **the chosen records** (`selectedIds`, `selectedRecords`, `toggle`, `selectOnly`, `selectRange`,
- *   `clearSelection`): any number, in the order they were chosen, for the views that work on
+ *   `clearSelection`, `choose`): any number, in the order they were chosen, for the views that work on
  *   several - Comparison, Aggregation, Report. They outlast a search, a filter and another order:
  *   a comparison is put together from several searches. There is one such selection for every
  *   view; a view that wants its own clears it when it opens.
@@ -454,6 +454,18 @@ export class RecordLibraryStore {
   clearSelection(): void {
     this.anchor = null;
     this.chosen.set([]);
+  }
+
+  /**
+   * Chooses exactly these records, in this order: a saved comparison being opened. They need not
+   * be in the list - a search may hide them, or a page not read yet hold them - which is why the
+   * records come whole rather than by id. A record named twice is chosen once.
+   */
+  choose(records: readonly RecordSummaryDto[]): void {
+    const seen = new Set<string>();
+
+    this.anchor = null;
+    this.chosen.set(records.filter((record) => !seen.has(record.id) && seen.add(record.id)));
   }
 
   private find(id: string): RecordSummaryDto | undefined {

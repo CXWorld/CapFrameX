@@ -4,7 +4,7 @@ import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/c
 
 import { Icon } from '../../ui/icon/icon';
 import { niceCeiling } from '../../visualization/bar-list';
-import { ComparisonData, ComparisonEntry } from './comparison-data';
+import { ComparisonData } from './comparison-data';
 import { difference, formatValue } from './comparison-format';
 import { ComparisonState } from './comparison-state';
 import { askName } from './name-dialog';
@@ -41,7 +41,7 @@ interface Bar {
   template: `
     <ul class="rows" aria-label="Captures in this comparison">
       @for (row of rows(); track row.entry.id) {
-        <li class="row" [cdkContextMenuTriggerFor]="menu" [cdkContextMenuTriggerData]="{ $implicit: row.entry }">
+        <li class="row" [cdkContextMenuTriggerFor]="menu" [cdkContextMenuTriggerData]="{ $implicit: row.entry.id }">
           <div class="who">
             <i class="swatch" [style.background]="row.entry.color" aria-hidden="true"></i>
             <b [attr.title]="row.entry.label">{{ row.entry.label }}</b>
@@ -81,7 +81,7 @@ interface Bar {
             class="cx-icon-button more"
             [attr.aria-label]="'More for ' + row.entry.label"
             [cdkMenuTriggerFor]="menu"
-            [cdkMenuTriggerData]="{ $implicit: row.entry, button: more }"
+            [cdkMenuTriggerData]="{ $implicit: row.entry.id, button: more }"
           >
             <cx-icon name="dots" [size]="15" />
           </button>
@@ -89,22 +89,23 @@ interface Bar {
       }
     </ul>
 
-    <ng-template #menu let-entry let-button="button">
+    <!-- By id: the CDK keeps a menu's context from its first opening, and a label may change since. -->
+    <ng-template #menu let-id let-button="button">
       <div class="cx-menu" cdkMenu>
         <button
           type="button"
           class="cx-menu-item"
           cdkMenuItem
-          [cdkMenuItemDisabled]="entry.id === data.baseline()?.id"
-          (cdkMenuItemTriggered)="state.baseline.set(entry.id)"
+          [cdkMenuItemDisabled]="id === data.baseline()?.id"
+          (cdkMenuItemTriggered)="state.baseline.set(id)"
         >
           Use as baseline
         </button>
-        <button type="button" class="cx-menu-item" cdkMenuItem (cdkMenuItemTriggered)="rename(entry, button)">
+        <button type="button" class="cx-menu-item" cdkMenuItem (cdkMenuItemTriggered)="rename(id, button)">
           Rename in this comparison…
         </button>
         <hr class="cx-menu-separator" />
-        <button type="button" class="cx-menu-item" cdkMenuItem (cdkMenuItemTriggered)="data.remove(entry.id)">
+        <button type="button" class="cx-menu-item" cdkMenuItem (cdkMenuItemTriggered)="data.remove(id)">
           Remove from the comparison
         </button>
       </div>
@@ -270,7 +271,13 @@ export class ComparisonRecords {
   });
 
   /** Names one capture for this comparison; an empty name gives it its label back. */
-  protected async rename(entry: ComparisonEntry, button?: HTMLElement): Promise<void> {
+  protected async rename(id: string, button?: HTMLElement): Promise<void> {
+    const entry = this.data.entries().find((candidate) => candidate.id === id);
+
+    if (!entry) {
+      return;
+    }
+
     const name = await askName(this.dialog, {
       title: 'Name this capture',
       subtitle: entry.summary.name,
