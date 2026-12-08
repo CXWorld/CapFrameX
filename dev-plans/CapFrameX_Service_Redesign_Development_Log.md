@@ -1721,6 +1721,131 @@ the import lines of the analysis and settings stores, UI plan section 3.
 the production build, which has no kit route. How the kit page gets a permanent check is the shell
 track's to decide.
 
+## 2026-12-08 - Sensors, from the service to the view
+
+**Scope.** The sensors track of the five (entry above): the telemetry side of the services and the
+Sensor view, in six steps, each committed on its own - the catalogue, selection, on-demand polling
+and statistics in the shared core; the API; the view; the Windows source behind the port; the
+statistics of a recorded capture; the CSV export of the live table. Branch
+`claude/cx2-sensors-0a9276`.
+
+**Files.**
+- `CapFrameX.Service.Shared`: `Application/Telemetry/` (new: `SensorHub`, `SensorHistory`,
+  `SensorCatalog`, `SensorSettingsRules`, `TelemetryCapabilities`, `UnavailableTelemetrySource`,
+  `CaptureSensorStatistics`, `RecordSensorStatistics`, `TelemetryExtensions`),
+  `Contracts/Telemetry/` (`SensorCatalogDto`, `SensorLiveDto`, `RecordSensorsDto`; `WellKnownMetrics`
+  gains `gpu.temp.hotspot`), `Contracts/Settings/SensorSettingsDto.cs`,
+  `Core/Capabilities/ICapabilitySource.cs`, `Core/Platform/ITelemetrySource.cs` and
+  `SensorDescriptor.cs`, `Api/Controllers/SensorsController.cs` and `RecordSensorsController.cs`;
+  one line each in `CapabilityIds`, `CapabilitiesController`, the settings types (`AppSettingsDto`,
+  `AppSettingsPatch`, `PersistedSettings`, `SettingsValidation`, `SettingsStore`).
+- `CapFrameX.Service.Windows`: `Windows.Telemetry/Telemetry/` (new: `LhmTelemetrySource`,
+  `LhmSensorMapping`, `DemandSensorConfig`, `PawnIoProbe`), its csproj (references `Service.Core`),
+  `PORTING_STATUS.md`, `Windows.Platform/WindowsSensorSourceCapabilities.cs`, the host's `Program.cs`
+  and csproj. `CapFrameX.Service.Linux`: `Linux.Platform/LinuxSensorSourceCapabilities.cs`, `Program.cs`.
+- `CapFrameX.UI`: `features/sensor/` (view, store, list, live tab, table, live chart, capture
+  statistics, model, specs), `data-access/sensor-contracts.ts`, `sensors-client.ts`, `e2e/sensor.spec.ts`;
+  shared: `app.routes.ts` (the route's `CONTEXT_LIST`), `core/bridge/bridge-events.ts` (+ spec),
+  `ui/segmented` (`stretch`), `ui/tabs` (a tab's `disabled` and `reason`), the icon sprite (14 icons).
+
+**Design decisions.**
+- **Demand per sensor, through the registry.** `SensorHub` reads exactly the sensors with a lease on
+  `DemandKeys.Sensor(id)`; without one there is no timer, no read and no history (architecture plan
+  8.1). A capture that logs sensors, later the overlay, takes registry leases; the view cannot hold
+  one across HTTP requests, so it holds one of the hub's (`/api/sensors/leases`), which holds the
+  registry leases for it and runs out after 30 s unless renewed (every 10 s) - a window that closes
+  without saying so stops the reading too. The registry's 5 s grace keeps a quick switch of views
+  from restarting anything.
+- **Live values on the existing event stream**, as `sensors.snapshot`, only while a view lease is
+  held and at most four a second (a read at 100 ms makes the history finer, not the stream faster).
+  A snapshot carries the latest values and, per window a lease asked for (30 s, 2 min, 10 min), the
+  minimum, mean and maximum the service computed; `/api/sensors/history` answers a chart's window
+  from the same rings. The capture track builds the high-frequency WebSocket; this needed none.
+- **Readings kept as one time line plus a ring per sensor** (`SensorHistory`), growing rather than
+  sized for the shortest interval: ten minutes at 250 ms are 2,400 ticks per sensor, at 100 ms six
+  times that. Statistics are the plain mean, minimum and maximum, as 1.x reports a capture's sensors.
+- **The selection is the user's changes to the defaults**, a settings section of its own
+  (`sensors.pollingIntervalMs`, `sensors.logged`), not a full list: a new card brings its sensors
+  in with their defaults. The defaults are the source's - on Windows exactly 1.x's
+  `GetIsDefaultActiveSensor` - so a first 2.0 capture logs what a 1.x one did. The interval is
+  100 to 10,000 ms, 250 by default as in 1.x; the most demanding lease may ask for less.
+- **The port says what the catalogue needs**: hardware id and kind, the sensor's type, its default,
+  and where a per-core reading sits (`CpuTopology`: core type, core, thread), plus
+  `LowLevelAvailability` and a footer description. A source must be cheap to create and touch no
+  hardware until the first catalogue request.
+- **Capabilities from where they are known.** `ICapabilitySource`: the capabilities endpoint appends
+  what every registered one reports. `telemetry` and `telemetry.lowlevel` come from the source on
+  both platforms; each host reports PMD and HWiNFO (`telemetry.hwinfo`, new id) with a reason - on
+  Windows "not supported by this service yet", on Linux "Windows only". The Linux host registers no
+  source and says why. The capture track can register its capabilities the same way.
+- **Windows: the LHM port behind the port.** `LhmTelemetrySource` detects the groups 1.x enables
+  (CPU, GPUs, memory, storage), updates only the hardware that holds a requested sensor, and gives
+  the hardware classes a sensor config (`DemandSensorConfig`) that evaluates expensive readings for
+  requested sensors only, first sight excepted as in 1.x. `LhmSensorMapping` maps the names onto
+  kinds, units, well-known metrics (the names 1.x summarises a capture by) and core types.
+  `telemetry.lowlevel` comes from `PawnIoProbe`, which opens the PawnIO device and reads the
+  package's version without the library's `PawnIo` class: its static constructor installs the
+  driver. The host registers the source as a factory, so the assembly loads with the first question
+  about sensors.
+- **A capture's statistics through the record analyzer**, in a controller of its own
+  (`/api/records/{id}/sensors`): the same reader and cache as the analysis, the rules of 1.x's
+  `SensorReport` (all runs as one sequence, a sensor only some runs logged left out, its rounding).
+  A capture stores sensors by id only, so the hardware is the id without its last two parts and its
+  name comes from the capture's system information.
+- **The view's store is the view's** (`providers`), so its lease starts with the view and ends with
+  it, and only the Live tab keeps it: Capture statistics and Selection show no live values and let
+  it go. The live chart is a uPlot of its own fed by `setData`: the analysis chart rebuilds on every
+  change, which is right for a capture opened once and wrong four times a second. Tiles and charts
+  bind to well-known metrics, never to platform names; the thread loads group by the core type the
+  service reports. A device's switch in the list logs its default sensors, or all of them where it
+  has none, and off none. The Overlay column and the "In overlay" filter wait for the overlay.
+- **The event stream had never delivered a typed event.** The service writes every event with an
+  `event:` line, and an `EventSource` hands a named event only to listeners of that name;
+  `BridgeEvents` listened through `onmessage` alone, so `records.changed` and `settings.changed`
+  never arrived either. It now listens for the types `BridgeEventTypes` names
+  (`BRIDGE_EVENT_TYPES`); a new type is added there too. It tolerates a stand-in without listeners,
+  so the specs' fake streams in the library and analysis tracks keep working unchanged.
+
+**Verification.**
+- `CapFrameX.Service.Windows.sln`: 733 passed, 6 skipped (613 and 6 at the base; 120 new: 32 hub,
+  history, catalogue and capture statistics, 6 settings, 19 API including the guard, 63 Windows
+  telemetry). `CapFrameX.Service.Linux.sln`: 559 passed (502; 57 new). Both build without a warning
+  from the new code.
+- The on-demand promise is tested on a fake clock (`SensorHubTests`): nothing is read for a minute
+  without a lease, a released lease stops the reads after the grace period, an unrenewed one runs out,
+  another consumer's registry lease reads without putting anything on the stream, at most four
+  snapshots a second at 100 ms. `FakeTimeProvider.Advance` sets the clock to the end before it fires
+  the timers, so the tests step the clock in 50 ms.
+- The Windows source against LibreHardwareMonitor's simulated hardware (a 14900K, 8 P + 16 E cores,
+  and an RTX 4090): the real hardware classes and detection, no driver. A read of the GPU leaves the
+  processor's sensors unread. Found that way: `(double)(decimal)float` no longer rounds to seven
+  digits on .NET 11 (4.410322666168213 for 4.4103227f); values now go through the float's shortest text.
+- `CapFrameX.UI`: `ng build` without a warning, initial 322.55 kB raw and 89.90 kB transfer (317.26
+  and 87.78 at the base: the icon component and the status service moved into chunks of their own,
+  shared with the lazy sensor chunk), `sensor-view` 118.83 kB raw and 28.48 kB transfer with uPlot;
+  `ng lint` clean; `ng test` 55 passed (43 and 12 new); `npx playwright test` with
+  `CX_E2E_CHANNEL=msedge CX_E2E_PORT=4214` 24 passed and 6 skipped (11 and 13 new). `e2e/sensor.spec.ts`
+  answers its endpoints and the event stream itself, the stream as the service writes it: the view
+  takes no lease before it opens, one when it opens and releases it when it closes or leaves the
+  Live tab, takes none and says why without telemetry, filters, switches logging, renews with a new
+  window, shows a capture's statistics with the record library as its list, and exports CSV.
+- Pictures at 1280 x 800 in Windows, GNOME and KDE Plasma, dark and light, looked at beside the
+  mockup's: the same layout, density and vocabulary in each skin; no sideways scrolling.
+
+**Known gaps.**
+- **Never read from real hardware, and the service never ran** (no elevation on this machine):
+  sensor values against 1.9.x on one machine (W7's acceptance), PawnIO's start and its failure
+  reasons (HVCI, the blocklist, a pending restart, a version too old - the probe cannot see the last),
+  the ADLX shutdown order on a Radeon, the cost of a read, the frontend against a real service's
+  sensors. The idle budget and the loaded-module guard of architecture plan 8.2 are not measured.
+- Captures do not log sensors yet: the selection is stored and `SensorHub.GetLoggedSensorIdsAsync`
+  answers it, but writing `SensorData2` belongs to the capture lifecycle.
+- The history holds what was read since the first lease, so a chart starts empty; a snapshot reaches
+  every window on the stream (a store without a lease ignores it).
+- PMD and HWiNFO are reported, not implemented; the PMD tab is disabled with the service's reason.
+  No Linux source exists; its plan is `CapFrameX_2.0_Linux_Telemetry_Validation_Plan.md`.
+- The route's title is still "Sensor" (the rail and the title bar), the mockup's is "Sensors".
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:
