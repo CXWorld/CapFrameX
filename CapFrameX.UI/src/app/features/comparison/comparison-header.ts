@@ -1,0 +1,81 @@
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+
+import { PageHeader } from '../../ui/page-header/page-header';
+import { ComparisonData } from './comparison-data';
+
+/**
+ * The title of the comparison and what it holds.
+ *
+ * The subheading says what the captures have in common, as the mockup writes it: the game, how
+ * many captures, and the processors and graphics cards they were taken on, each named once.
+ * Actions for the comparison go into the content.
+ */
+@Component({
+  selector: 'cx-comparison-header',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [PageHeader],
+  host: { class: 'cx-comparison-header' },
+  template: `
+    <cx-page-header [heading]="heading()">
+      <p class="subheading" cxSubheading>
+        <span>{{ facts() }}</span>
+        <ng-content select="[cxStatus]" />
+      </p>
+
+      <div class="actions">
+        <ng-content />
+      </div>
+    </cx-page-header>
+  `,
+  styles: `
+    :host {
+      display: block;
+      flex: none;
+    }
+
+    .subheading {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0 6px;
+      min-height: 18px;
+      margin-top: 1px;
+      color: var(--cx-text-muted);
+      font-size: var(--cx-text-12);
+    }
+
+    .actions {
+      display: flex;
+      flex: none;
+      gap: 6px;
+    }
+  `,
+})
+export class ComparisonHeader {
+  private readonly data = inject(ComparisonData);
+
+  /** The title: what the view is, until a comparison has a name of its own. */
+  protected readonly heading = computed(() => 'Comparison');
+
+  /** "Cyberpunk 2077 · 4 captures · Core Ultra 9 285K, Radeon RX 7900 XTX". */
+  protected readonly facts = computed(() => {
+    const entries = this.data.entries();
+
+    if (entries.length === 0) {
+      return 'Choose captures in the list to compare them.';
+    }
+
+    const games = new Set(entries.map((entry) => entry.game));
+    const { cpus, gpus } = this.data.hardware();
+    const hardware = [...cpus.slice(0, 2), ...gpus.slice(0, 2)];
+    const more = cpus.length + gpus.length - hardware.length;
+
+    return [
+      games.size === 1 ? [...games][0] : `${games.size} games`,
+      `${entries.length} ${entries.length === 1 ? 'capture' : 'captures'}`,
+      hardware.length > 0 ? hardware.join(', ') + (more > 0 ? ` and ${more} more` : '') : null,
+    ]
+      .filter((part) => !!part)
+      .join(' · ');
+  });
+}

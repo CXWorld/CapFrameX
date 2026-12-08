@@ -41,6 +41,7 @@ export const routes: Routes = [
   {
     path: 'comparison',
     title: 'Comparison',
+    data: { [CONTEXT_LIST]: true },
     loadComponent: () => import('./features/comparison/comparison-view').then((m) => m.ComparisonView),
   },
   {
