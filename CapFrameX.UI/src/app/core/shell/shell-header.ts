@@ -1,5 +1,5 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 
 import { Icon } from '../../ui/icon/icon';
 import { Logo } from '../../ui/logo/logo';
@@ -22,6 +22,11 @@ import { WindowTitle } from './window-title';
  *    workspace (the shell says where it starts), the logo moves to the rail and the list brings
  *    its own. With no status bar on GNOME, the state of the service is a pill here.
  *
+ * The window buttons sit at the end the desktop keeps them at. On GNOME with the buttons on the
+ * left, libadwaita would put them into the header of the sidebar; here that header is the list's,
+ * which belongs to the view, so they start the workspace pane's header instead - as they do in a
+ * window without a sidebar.
+ *
  * In the compact layout of an app mode the header is the window's only chrome, as
  * `capture-compact.html` draws it: no search, a button back to the full application, and a main
  * menu that holds the mode's views and the modes. On GNOME the view's name is the header bar's
@@ -41,6 +46,10 @@ import { WindowTitle } from './window-title';
   },
   template: `
     <div class="lead">
+      @if (buttonsAtStart()) {
+        <cx-window-buttons side="start" />
+      }
+
       @if (mode.compact() && (skin.name() === 'gnome' || skin.name() === 'kde')) {
         <ng-container [ngTemplateOutlet]="fullButton" />
       } @else if (skin.name() !== 'gnome') {
@@ -87,8 +96,8 @@ import { WindowTitle } from './window-title';
         }
       }
 
-      @if (skin.drawsTitleBar()) {
-        <cx-window-buttons />
+      @if (skin.drawsTitleBar() && !buttonsAtStart()) {
+        <cx-window-buttons side="end" />
       }
     </div>
 
@@ -145,6 +154,7 @@ import { WindowTitle } from './window-title';
     .lead {
       display: flex;
       align-items: center;
+      align-self: stretch;
       min-width: 0;
     }
 
@@ -311,6 +321,15 @@ export class ShellHeader {
   protected readonly status = inject(ServiceStatus);
   protected readonly search = inject(SearchRequest);
   protected readonly mode = inject(AppMode);
+
+  /**
+   * Whether the window buttons go at the start of the header: where the page draws the frame and
+   * the desktop keeps them on the left (GNOME's `gtk-decoration-layout`, Plasma's title bar
+   * buttons), as the host reports it.
+   */
+  protected readonly buttonsAtStart = computed(
+    () => this.skin.drawsTitleBar() && this.skin.desktop.windowButtonsSide === 'left',
+  );
 
   protected toFull(): void {
     void this.mode.choose('full');

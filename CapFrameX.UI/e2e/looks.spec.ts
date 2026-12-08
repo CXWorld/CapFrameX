@@ -45,6 +45,41 @@ test.describe('looks', () => {
     await picture(page, testInfo, 'windows');
   });
 
+  test('the window buttons sit where the desktop keeps them, in its order', async ({ page }, testInfo) => {
+    // GNOME set to "close,minimize,maximize:" - the buttons on the left, close first.
+    await stubService(page, {
+      desktop: { desktop: 'gnome', titleBar: 'custom', windowButtons: ['close', 'minimize', 'maximize'], windowButtonsSide: 'left' },
+    });
+    await page.goto('/analysis');
+    await expect(page.getByRole('option')).toHaveCount(8);
+
+    const header = page.locator('cx-shell-header');
+    const buttons = header.locator('cx-window-buttons button');
+    const search = (await header.getByRole('button', { name: /Search captures/ }).boundingBox())!;
+    const close = (await header.getByRole('button', { name: 'Close' }).boundingBox())!;
+
+    await expect(buttons).toHaveCount(3);
+    expect(await buttons.evaluateAll((all) => all.map((button) => button.getAttribute('aria-label')))).toEqual([
+      'Close',
+      'Minimize',
+      'Maximize',
+    ]);
+    expect(close.x + close.width).toBeLessThan(search.x);
+    // They start the workspace pane's header, which still starts where the list ends.
+    expect(close.x).toBeGreaterThanOrEqual(RAIL + LIST);
+    await picture(page, testInfo, 'gnome-buttons-left');
+
+    // The same desktop with the buttons on the right, as GNOME has them by default.
+    await stubService(page, { desktop: { desktop: 'gnome', titleBar: 'custom', windowButtonsSide: 'right' } });
+    await page.goto('/analysis');
+    await expect(page.getByRole('option')).toHaveCount(8);
+
+    const right = (await header.getByRole('button', { name: 'Close' }).boundingBox())!;
+
+    expect(right.x).toBeGreaterThan(search.x + search.width);
+    expect(right.x + right.width).toBeGreaterThan(page.viewportSize()!.width - 40);
+  });
+
   test('in a browser tab nobody draws window buttons', async ({ page }) => {
     await stubService(page, { desktop: { desktop: 'windows' } });
     await page.goto('/analysis');
