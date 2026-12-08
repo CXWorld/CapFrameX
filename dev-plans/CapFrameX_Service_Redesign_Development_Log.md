@@ -1725,14 +1725,14 @@ track's to decide.
 
 **Scope.** The seven steps of the capture track on `claude/cx2-capture-24b7a5`: the capture lifecycle
 in the shared core, `/api/capture`, the capture view, the live stream, PresentMon behind
-`IFrameSource`, records in the 1.x format, hotkeys through `IHotkeyBackend`.
+`IFrameSource`, records in the 1.x format, hotkeys through `IHotkeyBackend`, and the hotkey sound.
 
 **Files.** Shared: `Application/Capture/*`, `Contracts/Capture/*`, `Contracts/Frames` (FrameSample fields,
 `ProcessActivity`), `Core/Frames/*`, `Core/Platform/{IFrameSource,HotkeyGesture}.cs`, `Core/Capabilities/ICapabilitySource.cs` (the sensors
 track's, byte for byte),
 `Core/Bridge/ILiveTopic.cs`, `Api/Controllers/{CaptureController,StreamController,CapabilitiesController}.cs`,
 `Api/Services/LiveStreamSession.cs`. Windows: `Windows.Capture/FrameSource/*`, the column mapper,
-`Windows.Input/Win32HotkeyBackend.cs`. UI:
+`Windows.Input/{Win32HotkeyBackend,WindowsSoundPlayer}.cs`, `Core/Platform/ISoundPlayer.cs`. UI:
 `features/capture/*`, `data-access/{capture-contracts,capture-client,live-stream}.ts`,
 `visualization/live-chart.ts`, `e2e/capture.spec.ts`. Shared lines: see "Known gaps".
 
@@ -1760,14 +1760,21 @@ track's, byte for byte),
   the process list lease, so PresentMon runs while the service runs, as in 1.x - the price of
   capturing from the press on with no frontend. Windows: `RegisterHotKey` on a message thread without
   a window, `MOD_NOREPEAT`, 250 ms debounce; it sees no other key, unlike 1.x's keyboard hook.
+- **Hotkey sound.** `CaptureSounds` plays 1.x's own files (`source/CapFrameX.PresentMonInterface/Sounds`,
+  linked into the service output) by 1.x's rules: voice for start, stop, "no process" and "more than one
+  process", tones (`sound`, 1.x's "Simple") for start and stop only, a preview when sound or volume
+  change. A start is announced after its delay. Playing is the `ISoundPlayer` port; Windows uses
+  NAudio's `WaveOut` (3.3.0, the version 1.x pins), one sound at a time, never throwing. Without a
+  player `capture.sound` is unavailable with its reason and the view disables the setting.
 - **Live stream** `/api/stream`: WebSocket, topics (`ILiveTopic`), JSON text batches at 15 Hz (not
   binary: a batch is a few kB on loopback); `capture.live` carries frames and a port of
   `OnlineMetricService`/`OnlineFpsWindow` (equal to the provider to the bit).
 - **View**: one root store held by the view; the control column (`CapturePanel`) stands alone for the
   compact mode; the live chart is a uPlot instance updated with `setData` beside `chart.ts`.
 
-**Verification.** Windows solution: 750 passed, 6 skipped (613 at the base); Linux solution: 621
-passed (502). `RegisterHotKey` was exercised for real (register, refuse a taken gesture, release);
+**Verification.** Windows solution: 767 passed, 6 skipped (613 at the base); Linux solution: 631
+passed (502). UI: 51 unit tests, 25 browser tests passed, 6 skipped. The six sound files decode with
+NAudio in a test; nothing is played by a test. `RegisterHotKey` was exercised for real (register, refuse a taken gesture, release);
 no key was pressed. The live stream API test was flaky (the target's subscription is up a moment
 before the topic listens): fixed in the test, 25 runs without a failure. UI: `ng build` without warnings (initial 317.6 kB),
 `ng lint` clean, `ng test` 51 passed, `playwright test` (msedge, port 4213) 24 passed, 6 skipped;
@@ -1776,7 +1783,8 @@ screenshots of the view in Windows, GNOME, KDE, dark and light at 1280x800, comp
 
 **Known gaps.**
 - Never run against the real PresentMon, a game or elevation: the adapter is tested on replayed output.
-- No hotkey was pressed for real; no sound plays on a press (the setting is stored).
+- No hotkey was pressed for real, and no sound was heard: playback through `WaveOut` is untested.
+  Linux plays no sound (no player yet).
 - Records carry no CPU/GPU/RAM (no system information port) and no sensor data (`ICaptureSensorLog`
   is the sensors track's hook). Hotkey sound and overlay hiding are stored, not acted on.
 - Shared files changed: settings types (one line each), `BridgeEventTypes`, both `Program.cs`, the
