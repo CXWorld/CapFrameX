@@ -357,6 +357,21 @@ describe('RecordLibraryStore', () => {
       expect(store.selectedIds()).toEqual(['r2', 'r101']);
       expect(store.selectedRecords()[0].name).toBe('record 2');
     });
+
+    it('chooses given records in their order, also ones the list does not hold', () => {
+      store.toggle('r1');
+
+      const elsewhere = { ...records(1, 500)[0] };
+
+      store.choose([store.records()[6], elsewhere, store.records()[2], store.records()[6]]);
+
+      expect(store.selectedIds()).toEqual(['r6', 'r500', 'r2']);
+      expect(store.isChosen('r1')).toBe(false);
+
+      // The range starts afresh: nothing was toggled since.
+      store.selectRange('r4');
+      expect(store.selectedIds()).toEqual(['r4']);
+    });
   });
 
   describe('changes made in this window', () => {

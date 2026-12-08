@@ -79,6 +79,11 @@ const GROUPINGS: readonly SegmentedOption[] = [
  *
  * `seriesColors` gives the n-th chosen record the n-th series colour (`--cx-series-1` to `-8`, then
  * round again) on its box and sparkline, as a comparison draws it in every chart.
+ *
+ * A view may put a section of its own between the search and the captures - the comparison's saved
+ * sets - as content marked `cxListSection`:
+ *
+ *     <cx-record-library selection="multiple"><cx-saved-sets cxListSection /></cx-record-library>
  */
 @Component({
   selector: 'cx-record-library',
@@ -216,6 +221,9 @@ const GROUPINGS: readonly SegmentedOption[] = [
         </button>
       </section>
     }
+
+    <!-- A view's own section above the captures: the comparison's saved sets. -->
+    <ng-content select="[cxListSection]" />
 
     @if (store.loading()) {
       <p class="note">Loading…</p>

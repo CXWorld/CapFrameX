@@ -41,6 +41,16 @@ case it has no source file and its runs carry the data.
   - Hardware metrics: AvgCpuTemp, AvgGpuTemp, AvgCpuPower, AvgGpuPower, AvgCpuUsage, AvgGpuUsage
 - Based on legacy `ISessionRun`, `ISessionCaptureData`, `ISessionSensorData`
 
+#### ComparisonSet and ComparisonSetItem
+- A comparison saved under a name (unique, case ignored): its records in order, the user's name
+  for each, and the comparison view's options as JSON (`OptionsJson`, shape `SchemaVersion`)
+- `Revision` counts saves, so a save made against an older one is refused instead of written over
+- An item names its record by `RecordId` **without** a foreign key to `Sessions`: a record deleted
+  from the library stays in the sets that name it and is reported as missing; `Caption` keeps what
+  it was called so the view can say which one is gone
+- Numbers and frames are never stored; the view asks the analysis again when a set is opened
+- Served by `Application/Comparison/ComparisonSets` under `/api/comparisons`
+
 ### Repository Pattern
 
 RESTful repository interfaces and implementations:
@@ -229,6 +239,14 @@ Run `migrations remove` without `--no-build`: it removes the last migration of t
 loads, so right after an `add` it would delete the migration before the new one and revert the
 snapshot to match.
 
+Without the `dotnet-ef` tool, a migration can be scaffolded through EF's own design-time services
+from a small console project that references this one and `Microsoft.EntityFrameworkCore.Design`:
+`AddEntityFrameworkDesignTimeServices`, `AddDbContextDesignTimeServices(context)`,
+`SqliteDesignTimeServices.ConfigureDesignTimeServices`, then `IMigrationsScaffolder.ScaffoldMigration`
+and `Save`. `AddComparisonSets` was made that way; EF 11's scaffolder named the class after the
+migration id (`_20261208192316_AddComparisonSets`), renamed to `AddComparisonSets` like the others -
+EF finds a migration by its `[Migration]` id, not by its class name.
+
 The services apply pending migrations themselves at start (`DatabaseMigrationService`), so nothing
 has to be run by hand on a user's machine.
 
@@ -239,6 +257,8 @@ has to be run by hand on a user's machine.
 - **Suites** - Benchmark suite collections
 - **Sessions** - Individual benchmark sessions
 - **SessionRuns** - Individual runs within sessions
+- **ComparisonSets** - Saved comparisons
+- **ComparisonSetItems** - The records of a saved comparison, in order
 
 ### Relationships
 
@@ -249,6 +269,10 @@ Suite (1) ──→ (N) Sessions
 ```
 
 All relationships use cascade delete.
+
+```
+ComparisonSet (1) ──→ (N) ComparisonSetItems ··· RecordId (no foreign key) ··· Session
+```
 
 ### Indexes
 

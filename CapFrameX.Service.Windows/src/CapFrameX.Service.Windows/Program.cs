@@ -3,6 +3,7 @@ using CapFrameX.Service.Application.Aggregation;
 using CapFrameX.Service.Application.Capture;
 using CapFrameX.Service.Capture.FrameSource;
 using CapFrameX.Service.Input;
+using CapFrameX.Service.Application.Comparison;
 using CapFrameX.Service.Application.Records;
 using CapFrameX.Service.Application.Report;
 using CapFrameX.Service.Application.Settings;
@@ -69,6 +70,7 @@ builder.Services.AddCapFrameXRecordIndex(paths);
 builder.Services.AddCapFrameXRecordWatcher();
 builder.Services.AddCapFrameXAnalysis();
 builder.Services.AddCapFrameXAggregation();
+builder.Services.AddCapFrameXComparisons();
 builder.Services.AddSingleton<IFileTrash>(new WindowsFileTrash());
 // A factory, so the telemetry assembly is loaded - and the hardware detected - with the first
 // question about sensors rather than with the service (architecture plan 8.2).

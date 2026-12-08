@@ -29,6 +29,7 @@ export const BRIDGE_EVENT_TYPES: readonly string[] = [
   'sensors.deviceChanged',
   'records.changed',
   'settings.changed',
+  'comparisons.changed',
 ];
 
 /**

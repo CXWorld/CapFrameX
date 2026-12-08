@@ -255,8 +255,14 @@ webfont, no CDN (offline rule, CSP).
   confirmed**; no WebGL renderer needs evaluating.
 
   Two limits of this measurement, both of them real:
-  - **The 8-run comparison half of the gate is not measured.** The Comparison view is M4, so there
-    is nothing to drive yet. This has to be re-run when it exists.
+  - **The 8-run comparison half of the gate** was measured on 2026-12-08, against stubbed captures
+    (`CapFrameX.UI/e2e/comparison-gate.spec.ts`: eight runs of 100,000 frames in one chart, headless
+    Edge on an Intel Arc B390): first paint 58-74 ms after the last series arrived (budget 150),
+    drag-zoom and pan with the overview 59.9 fps median, at most one frame over 20 ms. **Passed** -
+    but only after the comparison chart (`visualization/multi-chart.ts`) drew a curve with more points
+    than pixels as filled pixel columns: stroked as uPlot draws lines, two or more such curves missed
+    every other frame of a pan while the median still read 59.5 fps, so the test counts the frames
+    over 20 ms as well. Not re-run with real captures; the service was not available to this track.
   - **The largest capture in the database (126,896 frames) is not what was measured**, because the
     record list loads one page of 200 newest-first and has no sort control, so a user cannot open
     it either. The gate measures the largest capture the UI can actually reach (107,442) and prints
@@ -312,7 +318,7 @@ view; the workspace always starts with `cx-page-header` + chips + tabs.
 | **Capture** | running processes (filtered, ignore list), selected target on top | capture settings (duration, delay, hotkey, run history/aggregation), live frametime graph, live stat tiles, logger | `CaptureView` | M2 |
 | **Sensor** | hardware with sensor and logged counts and a log switch, All / Logged filter, external sources (PMD, HWiNFO) with the service's reason; the record library while Capture statistics is open | Live (tiles, temperature and power charts over 30 s / 2 min / 10 min, thread loads by core type, table per device with now, min, avg, max and the log switch), Capture statistics of a record, Selection, Power (PMD) - built 2026-12-08 | `SensorView` | M2 |
 | **Overlay** | preset / profile list | editor + live preview - see overlay plan | `OverlayView` | M3 |
-| **Comparison** | record library with multi-select + "Saved sets" section | bar chart / frame times / L-shape / table; Save / Save As (persistent comparison sets, architecture plan section 6) | `ComparisonView` | M4 |
+| **Comparison** | record library with multi-select + "Saved sets" section | bars against a baseline, frame times / FPS with the range of every capture, L-shape, distribution, table; Save / Save As (persistent comparison sets, `/api/comparisons`) - built 2026-12-08; Variances and Export not yet | `ComparisonView` | M4 |
 | **Aggregation** | record library, multi-select | run table with outlier flags, aggregate result, save as new record | `AggregationView` | M4 |
 | **Report** | record library, multi-select | metric table, column picker, copy / CSV / clipboard export | `ReportView` | M4 |
 | **Cloud** | own uploads / downloads | upload, download by id, share link | `CloudView` | M5 |
