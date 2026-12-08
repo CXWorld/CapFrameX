@@ -13,6 +13,12 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- The capture's announcements play through NAudio's WaveOut, as in 1.x (same version as
+         source/Directory.Packages.props). -->
+    <PackageReference Include="NAudio" Version="3.3.0" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- IHotkeyBackend and the platform-neutral gesture it registers. -->
     <ProjectReference Include="..\..\..\CapFrameX.Service.Shared\src\CapFrameX.Service.Core\CapFrameX.Service.Core.csproj" />
   </ItemGroup>

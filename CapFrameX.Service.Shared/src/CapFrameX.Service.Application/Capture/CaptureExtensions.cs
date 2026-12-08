@@ -35,6 +35,7 @@ public static class CaptureExtensions
         services.TryAddSingleton<CaptureIgnoreList>();
         services.TryAddSingleton<ICaptureSettings, StoredCaptureSettings>();
         services.TryAddSingleton<RunHistory>();
+        services.TryAddSingleton<CaptureSounds>();
         services.TryAddSingleton<CaptureProcessList>();
         services.TryAddSingleton<CaptureOrchestrator>();
         services.AddSingleton<ICapabilitySource, CaptureCapabilities>();

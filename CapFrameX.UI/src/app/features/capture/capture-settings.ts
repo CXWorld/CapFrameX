@@ -1,5 +1,6 @@
-import { ChangeDetectionStrategy, Component, inject, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 
+import { Capabilities } from '../../core/service/capabilities';
 import { CaptureSettingsPatch } from '../../data-access/capture-contracts';
 import { Icon } from '../../ui/icon/icon';
 import { Switch } from '../../ui/switch/switch';
@@ -72,11 +73,12 @@ import { CaptureStore } from './capture-store';
           </span>
         </label>
         @if (variant() === 'card') {
-          <label class="field">
+          <label class="field" [attr.title]="soundReason()">
             <span>Hotkey sound</span>
-            <span class="input sound">
+            <span class="input sound" [class.off]="soundReason() !== null">
               <select
                 aria-label="Hotkey sound"
+                [disabled]="soundReason() !== null"
                 [value]="settings.hotkeySound"
                 (change)="send({ hotkeySound: $any($event.target).value }, $event)"
               >
@@ -89,7 +91,7 @@ import { CaptureStore } from './capture-store';
                 min="0"
                 max="100"
                 aria-label="Hotkey sound volume"
-                [disabled]="settings.hotkeySound === 'none'"
+                [disabled]="settings.hotkeySound === 'none' || soundReason() !== null"
                 [value]="settings.hotkeySoundVolume"
                 (change)="send({ hotkeySoundVolume: number($event) }, $event)"
               />
@@ -224,6 +226,10 @@ import { CaptureStore } from './capture-store';
       cursor: pointer;
     }
 
+    .input.off {
+      opacity: 0.55;
+    }
+
     .end {
       flex: none;
       color: var(--cx-text-faint);
@@ -251,6 +257,18 @@ import { CaptureStore } from './capture-store';
 })
 export class CaptureSettings {
   protected readonly store = inject(CaptureStore);
+
+  private readonly capabilities = inject(Capabilities);
+
+  /**
+   * Why the service plays no sound, in its words; nothing where it does, or while it has not said.
+   * A press then still captures, it just makes no noise.
+   */
+  protected readonly soundReason = computed(() => {
+    const capability = this.capabilities.find('capture.sound');
+
+    return capability && capability.state !== 'available' ? (capability.reason ?? 'This service plays no sounds.') : null;
+  });
 
   /** The whole card (the capture view), or the three fields of the compact window. */
   readonly variant = input<'card' | 'compact'>('card');

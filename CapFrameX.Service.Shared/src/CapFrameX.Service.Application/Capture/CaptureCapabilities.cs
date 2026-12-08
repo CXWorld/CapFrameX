@@ -11,7 +11,8 @@ namespace CapFrameX.Service.Application.Capture;
 /// </summary>
 /// <param name="source">The host's frame source.</param>
 /// <param name="hotkeys">The host's hotkey backend, if it has one.</param>
-public sealed class CaptureCapabilities(IFrameSource source, IHotkeyBackend? hotkeys = null) : ICapabilitySource
+/// <param name="sounds">The host's sound player, if it has one.</param>
+public sealed class CaptureCapabilities(IFrameSource source, IHotkeyBackend? hotkeys = null, ISoundPlayer? sounds = null) : ICapabilitySource
 {
     private static readonly (FrameMetrics Metric, string Key, string Name)[] Metrics =
     [
@@ -24,6 +25,9 @@ public sealed class CaptureCapabilities(IFrameSource source, IHotkeyBackend? hot
         (FrameMetrics.AnimationError, "animationError", "Animation error"),
         (FrameMetrics.FrameType, "frameType", "Frame type (frame generation)"),
     ];
+
+    /// <summary>The capability of the hotkey sound.</summary>
+    public const string CaptureSoundCapability = "capture.sound";
 
     /// <inheritdoc />
     public IEnumerable<CapabilityDto> GetCapabilities()
@@ -49,6 +53,17 @@ public sealed class CaptureCapabilities(IFrameSource source, IHotkeyBackend? hot
                 "capture",
                 delivered ? null : availability.IsAvailable ? $"{source.Info.Name} does not deliver it." : availability.Reason);
         }
+
+        // The hotkey sound: a host without a player is silent and says so, so the setting is not
+        // offered as if it did something.
+        var playable = sounds?.Availability ?? PlatformAvailability.Unavailable("This service plays no sounds yet.");
+
+        yield return new CapabilityDto(
+            CaptureSoundCapability,
+            "Capture announcements",
+            playable.IsAvailable ? CapabilityStates.Available : CapabilityStates.Unavailable,
+            "capture",
+            playable.Reason);
 
         if (hotkeys is not null)
         {

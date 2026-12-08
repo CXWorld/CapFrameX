@@ -147,6 +147,9 @@ async function stubCapture(page: Page, options: { state?: string; unavailable?: 
           options.unavailable
             ? { id: 'capture', name: 'Frame capture', state: 'unavailable', scope: 'capture', reason: options.unavailable }
             : { id: 'capture', name: 'Frame capture (PresentMon 2.5.1)', state: 'available', scope: 'capture', reason: null },
+          options.unavailable
+            ? { id: 'capture.sound', name: 'Capture announcements', state: 'unavailable', scope: 'capture', reason: 'This service plays no sounds yet.' }
+            : { id: 'capture.sound', name: 'Capture announcements', state: 'available', scope: 'capture', reason: null },
         ],
       }),
     }),
@@ -331,6 +334,21 @@ test.describe('capture', () => {
     await expect(page.locator('cx-capture-processes')).toContainText(reason);
     await expect(page.locator('cx-page-header')).toContainText(reason);
     await expect(page.getByRole('button', { name: /Start capture/ })).toBeDisabled();
+
+    // No player: the sound setting says why instead of pretending to do something.
+    await expect(page.getByLabel('Hotkey sound', { exact: true })).toBeDisabled();
+    await expect(page.locator('cx-capture-settings label[title]')).toHaveAttribute('title', 'This service plays no sounds yet.');
+  });
+
+  test('a changed sound volume goes to the service, which plays it as a preview', async ({ page }) => {
+    await stubService(page, { desktop: { desktop: 'windows' } });
+    const fixture = await stubCapture(page);
+    await page.goto('/capture');
+
+    await expect(page.getByLabel('Hotkey sound', { exact: true })).toBeEnabled();
+    await page.getByLabel('Hotkey sound volume').fill('60');
+
+    await expect.poll(() => fixture.patches).toEqual([{ hotkeySoundVolume: 60 }]);
   });
 
   for (const desktop of ['windows', 'gnome', 'kde'] as const) {

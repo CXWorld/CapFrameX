@@ -30,6 +30,7 @@ public sealed class CaptureHotkeys : IHostedService, IAsyncDisposable
     private readonly RunHistory _history;
     private readonly CaptureProcessList _processes;
     private readonly ICaptureSettings _settings;
+    private readonly CaptureSounds? _sounds;
     private readonly ILogger _logger;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly List<IAsyncDisposable> _registrations = [];
@@ -44,13 +45,15 @@ public sealed class CaptureHotkeys : IHostedService, IAsyncDisposable
         CaptureProcessList processes,
         ICaptureSettings settings,
         IHotkeyBackend? backend = null,
-        ILogger<CaptureHotkeys>? logger = null)
+        ILogger<CaptureHotkeys>? logger = null,
+        CaptureSounds? sounds = null)
     {
         _capture = capture ?? throw new ArgumentNullException(nameof(capture));
         _history = history ?? throw new ArgumentNullException(nameof(history));
         _processes = processes ?? throw new ArgumentNullException(nameof(processes));
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
         _backend = backend;
+        _sounds = sounds;
         _logger = logger ?? NullLogger<CaptureHotkeys>.Instance;
     }
 
@@ -185,6 +188,15 @@ public sealed class CaptureHotkeys : IHostedService, IAsyncDisposable
         if (!result.Accepted)
         {
             _logger.LogInformation("Capture hotkeys: nothing to do - {Problem}", result.Problem);
+
+            // Whoever pressed the hotkey is in a game and sees no view; the voice says why nothing
+            // started, as in 1.x. A refusal for another reason - a capture still being processed -
+            // has no announcement.
+            if (result.Status.Target is null && result.Status.Available)
+            {
+                var candidates = _processes.Current.Processes.Count(process => !process.Ignored);
+                _sounds?.Play(candidates > 1 ? CaptureSound.MoreThanOneProcess : CaptureSound.NoProcess);
+            }
         }
     }
 

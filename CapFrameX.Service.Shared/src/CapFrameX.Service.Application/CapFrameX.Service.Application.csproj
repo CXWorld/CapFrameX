@@ -14,6 +14,14 @@
                       LogicalName="CapFrameX.Service.Application.Capture.Processes.json" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- 1.x's capture announcements, shipped beside the service as they shipped beside 1.x
+         (Sounds/Voice, Sounds/Simple). Linked where they lie, not copied into the tree. -->
+    <Content Include="..\..\..\source\CapFrameX.PresentMonInterface\Sounds\**\*.mp3"
+             Link="Sounds\%(RecursiveDir)%(Filename)%(Extension)"
+             CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>

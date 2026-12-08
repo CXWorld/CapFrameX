@@ -68,6 +68,7 @@ builder.Services.AddSingleton<IPresentMonLauncher, PresentMonLauncher>();
 builder.Services.AddSingleton<IProcessInspector, Win32ProcessInspector>();
 builder.Services.AddSingleton<IFrameSource, PresentMonFrameSource>();
 builder.Services.AddSingleton<IHotkeyBackend, Win32HotkeyBackend>();
+builder.Services.AddSingleton<ISoundPlayer, WindowsSoundPlayer>();
 builder.Services.AddCapFrameXCapture();
 builder.Services.AddCapFrameXApi(new CapFrameXApiOptions { Token = token, Port = port });
 

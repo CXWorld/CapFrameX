@@ -54,6 +54,7 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
     private readonly ProcessCatalog _catalog;
     private readonly IBridgeEventPublisher _events;
     private readonly ICaptureSensorLog? _sensorLog;
+    private readonly CaptureSounds? _sounds;
     private readonly TimeProvider _time;
     private readonly ILogger _logger;
 
@@ -91,7 +92,8 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
         IBridgeEventPublisher events,
         TimeProvider? time = null,
         ILogger<CaptureOrchestrator>? logger = null,
-        ICaptureSensorLog? sensorLog = null)
+        ICaptureSensorLog? sensorLog = null,
+        CaptureSounds? sounds = null)
     {
         _source = source ?? throw new ArgumentNullException(nameof(source));
         _processes = processes ?? throw new ArgumentNullException(nameof(processes));
@@ -101,6 +103,7 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
         _catalog = catalog ?? throw new ArgumentNullException(nameof(catalog));
         _events = events ?? throw new ArgumentNullException(nameof(events));
         _sensorLog = sensorLog;
+        _sounds = sounds;
         _time = time ?? TimeProvider.System;
         _logger = logger ?? NullLogger<CaptureOrchestrator>.Instance;
 
@@ -195,6 +198,7 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
     public Task<CaptureCommandResult> StartAsync()
     {
         CaptureCommandResult result;
+        var began = false;
 
         lock (_gate)
         {
@@ -220,12 +224,18 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
             else
             {
                 Begin(settings);
+                began = true;
             }
 
             result = new CaptureCommandResult(true, null, Describe());
         }
 
         Publish();
+
+        if (began)
+        {
+            _sounds?.Play(CaptureSound.CaptureStarted);
+        }
 
         return Task.FromResult(result);
     }
@@ -275,6 +285,7 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
     private Task<CaptureCommandResult> StopAsync(bool automatic)
     {
         CaptureCommandResult result;
+        var stopped = false;
 
         lock (_gate)
         {
@@ -302,10 +313,16 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
                 AddLog(automatic ? "Capture time reached" : "Capture stopped", "info");
                 _work = ProcessAsync(elapsed);
                 result = new CaptureCommandResult(true, null, Describe());
+                stopped = true;
             }
         }
 
         Publish();
+
+        if (stopped)
+        {
+            _sounds?.Play(CaptureSound.CaptureStopped);
+        }
 
         return Task.FromResult(result);
     }
@@ -370,6 +387,7 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
         }
 
         Publish();
+        _sounds?.Play(CaptureSound.CaptureStarted);
     }
 
     /// <summary>Starts recording. Called under the lock.</summary>
