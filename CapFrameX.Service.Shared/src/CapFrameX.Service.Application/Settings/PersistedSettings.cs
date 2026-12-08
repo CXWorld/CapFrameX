@@ -64,4 +64,7 @@ public sealed class PersistedSettings
     /// asked again every time they open the application.
     /// </remarks>
     public bool ImportOffered { get; set; }
+
+    /// <summary>The capture settings, a section of their own.</summary>
+    public Capture.PersistedCaptureSettings Capture { get; set; } = new();
 }

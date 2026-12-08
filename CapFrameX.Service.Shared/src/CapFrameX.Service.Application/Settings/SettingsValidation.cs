@@ -72,6 +72,11 @@ public static class SettingsValidator
             result.ImportOffered = offered;
         }
 
+        if (patch.Capture is { } capture)
+        {
+            Capture.CaptureSettingsValidator.Apply(capture, result.Capture, errors);
+        }
+
         return new SettingsValidation(errors, errors.Count == 0 ? result : null);
     }
 
@@ -95,6 +100,7 @@ public static class SettingsValidator
             Theme = settings.Theme,
             AdaptToDesktop = settings.AdaptToDesktop,
             ImportOffered = settings.ImportOffered,
+            Capture = (settings.Capture ?? new()).Copy(),
         };
     }
 

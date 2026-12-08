@@ -14,7 +14,19 @@ public readonly record struct FrameSample
     /// <summary>Process that issued the present.</summary>
     public int ProcessId { get; init; }
 
-    /// <summary>Monotonic time stamp in seconds, relative to the start of the source.</summary>
+    /// <summary>
+    /// When the frame started on the CPU, in seconds on the machine's monotonic clock - the clock
+    /// <see cref="TimeProvider.GetTimestamp"/> of <see cref="TimeProvider.System"/> reads: the
+    /// performance counter on Windows, which is what PresentMon's <c>CPUStartQPCTimeInMs</c> counts,
+    /// and <c>CLOCK_MONOTONIC</c> on Linux.
+    /// </summary>
+    /// <remarks>
+    /// One clock for the frames and for the service is what lets a capture start at the moment it
+    /// was asked for: the frame in flight at the request is found by comparing this value with the
+    /// time of the request, as CapFrameX 1.x compares <c>CPUStartQPCTime</c> with
+    /// <c>QueryPerformanceCounter</c>. The value is not relative to anything; only differences mean
+    /// something.
+    /// </remarks>
     public double TimeInSeconds { get; init; }
 
     /// <summary>Interval between this present and the previous one, in milliseconds.</summary>
@@ -52,4 +64,16 @@ public readonly record struct FrameSample
 
     /// <summary>Swap chain this present belongs to.</summary>
     public ulong? SwapChainId { get; init; }
+
+    /// <summary>Time spent inside the present call, in milliseconds.</summary>
+    public double? MsInPresentApi { get; init; }
+
+    /// <summary>Whether the swap chain allows tearing.</summary>
+    public bool? AllowsTearing { get; init; }
+
+    /// <summary>Sync interval the application presented with.</summary>
+    public int? SyncInterval { get; init; }
+
+    /// <summary>Presentation runtime as the source names it, for example <c>DXGI</c> or <c>D3D9</c>.</summary>
+    public string? Runtime { get; init; }
 }

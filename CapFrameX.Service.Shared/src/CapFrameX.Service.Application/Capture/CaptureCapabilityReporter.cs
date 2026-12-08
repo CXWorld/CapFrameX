@@ -1,0 +1,62 @@
+using CapFrameX.Service.Contracts.Capabilities;
+using CapFrameX.Service.Contracts.Frames;
+using CapFrameX.Service.Core.Platform;
+
+namespace CapFrameX.Service.Application.Capture;
+
+/// <summary>
+/// Reports whether this service can capture, and which optional frame metrics its source delivers
+/// (<c>frames.gpuBusy</c>, <c>frames.pcLatency</c>, ...), from the frame source the host registered.
+/// </summary>
+/// <param name="source">The host's frame source.</param>
+/// <param name="hotkeys">The host's hotkey backend, if it has one.</param>
+public sealed class CaptureCapabilityReporter(IFrameSource source, IHotkeyBackend? hotkeys = null) : ICapabilityReporter
+{
+    private static readonly (FrameMetrics Metric, string Key, string Name)[] Metrics =
+    [
+        (FrameMetrics.DisplayChange, "displayChange", "Display change intervals"),
+        (FrameMetrics.RenderComplete, "renderComplete", "Time until render complete"),
+        (FrameMetrics.UntilDisplayed, "untilDisplayed", "Time until displayed"),
+        (FrameMetrics.GpuBusy, "gpuBusy", "GPU busy time"),
+        (FrameMetrics.CpuBusy, "cpuBusy", "CPU busy time"),
+        (FrameMetrics.PcLatency, "pcLatency", "PC latency"),
+        (FrameMetrics.AnimationError, "animationError", "Animation error"),
+        (FrameMetrics.FrameType, "frameType", "Frame type (frame generation)"),
+    ];
+
+    /// <inheritdoc />
+    public IEnumerable<CapabilityDto> Report()
+    {
+        var availability = source.Availability;
+        var name = availability.IsAvailable ? $"Frame capture ({source.Info.Name} {source.Info.Version})".Replace(" )", ")") : "Frame capture";
+
+        yield return new CapabilityDto(
+            CapabilityIds.Capture,
+            name,
+            availability.IsAvailable ? CapabilityStates.Available : CapabilityStates.Unavailable,
+            "capture",
+            availability.Reason);
+
+        foreach (var (metric, key, label) in Metrics)
+        {
+            var delivered = availability.IsAvailable && source.Info.AvailableMetrics.HasFlag(metric);
+
+            yield return new CapabilityDto(
+                CapabilityIds.FrameMetric(key),
+                label,
+                delivered ? CapabilityStates.Available : CapabilityStates.Unavailable,
+                "capture",
+                delivered ? null : availability.IsAvailable ? $"{source.Info.Name} does not deliver it." : availability.Reason);
+        }
+
+        if (hotkeys is not null)
+        {
+            yield return new CapabilityDto(
+                CapabilityIds.Hotkeys,
+                "Global hotkeys",
+                hotkeys.Availability.IsAvailable ? CapabilityStates.Available : CapabilityStates.Unavailable,
+                "input",
+                hotkeys.Availability.Reason);
+        }
+    }
+}

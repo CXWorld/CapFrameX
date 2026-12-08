@@ -1,5 +1,7 @@
+using CapFrameX.Service.Application.Capture;
 using CapFrameX.Service.Contracts.Capture;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace CapFrameX.Service.Api.Controllers;
 
@@ -10,16 +12,9 @@ public sealed class CaptureController : ControllerBase
     [HttpGet("status")]
     public ActionResult<CaptureStatusDto> GetStatus()
     {
-        var isWindows = OperatingSystem.IsWindows();
+        var capture = HttpContext.RequestServices.GetService<CaptureOrchestrator>();
 
-        return Ok(new CaptureStatusDto(
-            "idle",
-            isWindows ? "presentmon" : null,
-            false,
-            null,
-            null,
-            isWindows
-                ? "PresentMon is not registered in the platform-neutral API host yet."
-                : "No Linux capture provider is registered yet."));
+        return Ok(capture?.Status ?? new CaptureStatusDto(
+            CaptureStates.Idle, false, "Capture is not part of this host.", null, null, 0, null, null, null, 0, DateTimeOffset.UtcNow, null));
     }
 }

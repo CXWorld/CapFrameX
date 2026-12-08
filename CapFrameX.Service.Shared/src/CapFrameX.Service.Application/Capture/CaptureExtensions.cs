@@ -1,0 +1,39 @@
+using CapFrameX.Service.Application.Demand;
+using CapFrameX.Service.Core.Platform;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+
+namespace CapFrameX.Service.Application.Capture;
+
+/// <summary>Registers the capture with a composition root.</summary>
+public static class CaptureExtensions
+{
+    /// <summary>
+    /// Registers the capture lifecycle. A host registers its <see cref="IFrameSource"/> first - the
+    /// Windows host PresentMon, a host without one an <see cref="UnavailableFrameSource"/> with its
+    /// reason; without either the capture reports itself unavailable.
+    /// </summary>
+    /// <remarks>
+    /// Everything is a singleton and nothing is constructed at start-up: the frame source starts only
+    /// when the process list is demanded (architecture plan 8).
+    /// </remarks>
+    /// <param name="services">The host's service collection.</param>
+    public static IServiceCollection AddCapFrameXCapture(this IServiceCollection services)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+
+        services.TryAddSingleton(TimeProvider.System);
+        services.TryAddSingleton<DemandRegistry>(provider => new DemandRegistry(provider.GetRequiredService<TimeProvider>()));
+        services.TryAddSingleton<IFrameSource>(new UnavailableFrameSource("This service has no frame source."));
+        services.TryAddSingleton<ICaptureRecordWriter, NoCaptureRecordWriter>();
+        services.TryAddSingleton(_ => ProcessCatalog.LoadEmbedded());
+        services.TryAddSingleton<CaptureIgnoreList>();
+        services.TryAddSingleton<ICaptureSettings, StoredCaptureSettings>();
+        services.TryAddSingleton<RunHistory>();
+        services.TryAddSingleton<CaptureProcessList>();
+        services.TryAddSingleton<CaptureOrchestrator>();
+        services.AddSingleton<ICapabilityReporter, CaptureCapabilityReporter>();
+
+        return services;
+    }
+}

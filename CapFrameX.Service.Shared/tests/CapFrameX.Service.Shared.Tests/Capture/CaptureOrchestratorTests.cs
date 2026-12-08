@@ -1,0 +1,284 @@
+using CapFrameX.Service.Analysis;
+using CapFrameX.Service.Application.Capture;
+using CapFrameX.Service.Application.Demand;
+using CapFrameX.Service.Contracts.Bridge;
+using CapFrameX.Service.Contracts.Capture;
+using CapFrameX.Service.Contracts.Frames;
+using CapFrameX.Service.Core.Platform;
+using Microsoft.Extensions.Time.Testing;
+
+namespace CapFrameX.Service.Shared.Tests.Capture;
+
+/// <summary>
+/// The capture lifecycle on a fake frame source and a fake clock: idle, armed, delay, capturing,
+/// processing, and what a finished capture leaves behind.
+/// </summary>
+public sealed class CaptureOrchestratorTests : IAsyncLifetime
+{
+    private const int GamePid = 4242;
+
+    private readonly FakeTimeProvider _time = new(new DateTimeOffset(2026, 12, 8, 16, 10, 0, TimeSpan.Zero));
+    private readonly DemandRegistry _demand;
+    private readonly FakeFrameSource _source;
+    private readonly FakeCaptureSettings _settings = new();
+    private readonly RecordingEvents _events = new();
+    private readonly RecordingWriter _writer = new();
+    private readonly CaptureProcessList _list;
+    private readonly RunHistory _history;
+    private readonly CaptureOrchestrator _capture;
+    private IDisposable? _lease;
+
+    public CaptureOrchestratorTests()
+    {
+        _demand = new DemandRegistry(_time, TimeSpan.FromSeconds(5));
+        _source = new FakeFrameSource(_time);
+        var catalog = new ProcessCatalog([], new Dictionary<string, string?>());
+        _list = new CaptureProcessList(_source, new CaptureIgnoreList(catalog), catalog, _demand, _time);
+        _history = new RunHistory(new AnalysisSettings(), _settings);
+        _capture = new CaptureOrchestrator(_source, _list, _history, _settings, _writer, catalog, _events, _time);
+    }
+
+    public Task InitializeAsync() => Task.CompletedTask;
+
+    public async Task DisposeAsync()
+    {
+        _lease?.Dispose();
+        await _capture.DisposeAsync();
+        await _list.DisposeAsync();
+        _demand.Dispose();
+    }
+
+    private async Task ArmAsync()
+    {
+        _source.Processes.Add(new PresentingProcess(GamePid, "Game", "DXGI") { Activity = Activities.Of() });
+        _lease = _list.Acquire();
+
+        await Eventually.True(() => _capture.Status.State == CaptureStates.Armed, "the capture never armed");
+        await Eventually.True(() => _source.SubscriptionsOf(GamePid).Count == 1, "nothing subscribed to the target");
+    }
+
+    /// <summary>Presents and waits until the capture has read every frame.</summary>
+    private async Task PresentAsync(TimeSpan duration, double frameMs = 10)
+    {
+        var expected = _capture.FramesReceived + (long)Math.Round(duration.TotalMilliseconds / frameMs);
+        _source.Present(GamePid, frameMs, duration);
+
+        await Eventually.True(() => _capture.FramesReceived >= expected, "frames went missing");
+    }
+
+    [Fact]
+    public void Without_a_target_the_capture_is_idle_and_says_why_it_cannot_start()
+    {
+        var result = _capture.StartAsync().Result;
+
+        Assert.False(result.Accepted);
+        Assert.Equal(CaptureStates.Idle, result.Status.State);
+        Assert.Contains("watched", result.Problem);
+    }
+
+    [Fact]
+    public async Task An_unavailable_source_refuses_with_its_reason()
+    {
+        _source.Availability = PlatformAvailability.Unavailable("No frame source on this platform yet.");
+
+        var result = await _capture.StartAsync();
+
+        Assert.False(result.Accepted);
+        Assert.Equal("No frame source on this platform yet.", result.Problem);
+        Assert.False(result.Status.Available);
+    }
+
+    [Fact]
+    public async Task A_target_arms_the_capture()
+    {
+        await ArmAsync();
+
+        var status = _capture.Status;
+        Assert.Equal(GamePid, status.Target?.ProcessId);
+        Assert.Equal("FakeMon 1.0", status.Source);
+        Assert.Contains(_events.Events, e => e.Type == BridgeEventTypes.CaptureStatusChanged);
+    }
+
+    [Fact]
+    public async Task A_timed_capture_runs_its_time_and_leaves_a_run_in_the_history_and_a_record()
+    {
+        _settings.Set(new CaptureSettingsPatch(CaptureTimeSeconds: 2));
+        await ArmAsync();
+        await PresentAsync(TimeSpan.FromSeconds(1));
+
+        var started = await _capture.StartAsync();
+
+        Assert.True(started.Accepted);
+        Assert.Equal(CaptureStates.Capturing, started.Status.State);
+        Assert.Equal(1, started.Status.Run);
+
+        // The capture time runs out on the clock; the frames keep coming for the late-frame wait.
+        await PresentAsync(TimeSpan.FromSeconds(2));
+        await Eventually.True(() => _capture.Status.State == CaptureStates.Processing, "the capture time did not stop it");
+
+        await PresentAsync(CaptureOrchestrator.GatherLateFrames);
+        await _capture.Work;
+
+        var status = _capture.Status;
+        Assert.Equal(CaptureStates.Armed, status.State);
+        Assert.StartsWith("Run 1 saved", status.Message);
+
+        var run = Assert.Single(_history.Snapshot().Runs);
+        Assert.Equal(2.0, run.DurationSeconds, 2);
+        Assert.Equal(100, run.Average, 0);
+        Assert.Equal("record-1.json", run.FileName);
+
+        var written = Assert.Single(_writer.Requests);
+        Assert.Equal("Game", written.ProcessName);
+        Assert.Equal("FakeMon 1.0", written.Runs[0].PresentMonRuntime);
+    }
+
+    [Fact]
+    public async Task A_capture_until_stopped_ends_at_the_stop()
+    {
+        _settings.Set(new CaptureSettingsPatch(CaptureTimeSeconds: 0));
+        await ArmAsync();
+        await PresentAsync(TimeSpan.FromSeconds(1));
+
+        await _capture.StartAsync();
+        await PresentAsync(TimeSpan.FromSeconds(3));
+
+        var stopped = await _capture.StopAsync();
+        Assert.Equal(CaptureStates.Processing, stopped.Status.State);
+
+        await PresentAsync(CaptureOrchestrator.GatherLateFrames);
+        await _capture.Work;
+
+        var run = Assert.Single(_history.Snapshot().Runs);
+        Assert.Equal(3.0, run.DurationSeconds, 1);
+    }
+
+    [Fact]
+    public async Task The_start_delay_counts_down_before_the_capture_starts()
+    {
+        _settings.Set(new CaptureSettingsPatch(StartDelaySeconds: 3, CaptureTimeSeconds: 1));
+        await ArmAsync();
+
+        var result = await _capture.StartAsync();
+
+        Assert.Equal(CaptureStates.Delay, result.Status.State);
+        Assert.Equal(3, result.Status.DelayRemainingSeconds!.Value, 3);
+
+        await PresentAsync(TimeSpan.FromSeconds(1));
+        Assert.Equal(2, _capture.Status.DelayRemainingSeconds!.Value, 2);
+
+        await PresentAsync(TimeSpan.FromSeconds(2.01));
+        await Eventually.True(() => _capture.Status.State == CaptureStates.Capturing, "the delay never ended");
+    }
+
+    [Fact]
+    public async Task Stopping_during_the_delay_cancels_the_capture()
+    {
+        _settings.Set(new CaptureSettingsPatch(StartDelaySeconds: 5));
+        await ArmAsync();
+        await _capture.StartAsync();
+
+        var stopped = await _capture.StopAsync();
+
+        Assert.Equal(CaptureStates.Armed, stopped.Status.State);
+        Assert.Equal("Capture canceled.", stopped.Status.Message);
+
+        _time.Advance(TimeSpan.FromSeconds(10));
+        Assert.Equal(CaptureStates.Armed, _capture.Status.State);
+        Assert.Empty(_writer.Requests);
+    }
+
+    [Fact]
+    public async Task One_capture_at_a_time()
+    {
+        await ArmAsync();
+        await _capture.StartAsync();
+
+        var second = await _capture.StartAsync();
+
+        Assert.False(second.Accepted);
+        Assert.Equal("A capture is already running.", second.Problem);
+    }
+
+    [Fact]
+    public async Task The_hotkey_starts_and_stops()
+    {
+        _settings.Set(new CaptureSettingsPatch(CaptureTimeSeconds: 0));
+        await ArmAsync();
+        await PresentAsync(TimeSpan.FromSeconds(1));
+
+        Assert.Equal(CaptureStates.Capturing, (await _capture.ToggleAsync()).Status.State);
+        await PresentAsync(TimeSpan.FromSeconds(1));
+        Assert.Equal(CaptureStates.Processing, (await _capture.ToggleAsync()).Status.State);
+    }
+
+    [Fact]
+    public async Task Frames_from_before_the_request_do_not_count()
+    {
+        _settings.Set(new CaptureSettingsPatch(CaptureTimeSeconds: 1));
+        await ArmAsync();
+
+        // Five seconds at 50 fps before the request, then 100 fps: only the 100 fps frames count.
+        await PresentAsync(TimeSpan.FromSeconds(5), frameMs: 20);
+
+        // The request falls between two frames, as it does in a game: the last 50 fps frame is the
+        // one in flight, and the cut drops it.
+        _time.Advance(TimeSpan.FromMilliseconds(5));
+        await _capture.StartAsync();
+        await PresentAsync(TimeSpan.FromSeconds(1));
+        await PresentAsync(CaptureOrchestrator.GatherLateFrames);
+        await _capture.Work;
+
+        var run = Assert.Single(_history.Snapshot().Runs);
+        Assert.Equal(100, run.Average, 1);
+    }
+
+    [Fact]
+    public async Task Without_frames_in_the_window_no_run_is_written()
+    {
+        _settings.Set(new CaptureSettingsPatch(CaptureTimeSeconds: 1));
+        await ArmAsync();
+        await _capture.StartAsync();
+
+        _time.Advance(TimeSpan.FromSeconds(1));
+        await Eventually.True(() => _capture.Status.State == CaptureStates.Processing);
+        _time.Advance(CaptureOrchestrator.GatherLateFrames);
+        await _capture.Work;
+
+        Assert.StartsWith("No run was written", _capture.Status.Message);
+        Assert.Empty(_writer.Requests);
+        Assert.Contains(_capture.Log, entry => entry.Level == "warning");
+    }
+
+    [Fact]
+    public async Task Saving_the_aggregation_only_writes_one_record_for_the_whole_history()
+    {
+        _settings.Set(new CaptureSettingsPatch(CaptureTimeSeconds: 1, HistoryRuns: 2, Aggregate: true, SaveAggregationOnly: true));
+        await ArmAsync();
+
+        for (var run = 0; run < 2; run++)
+        {
+            await PresentAsync(TimeSpan.FromSeconds(0.5));
+            await _capture.StartAsync();
+            await PresentAsync(TimeSpan.FromSeconds(1));
+            await PresentAsync(CaptureOrchestrator.GatherLateFrames);
+            await _capture.Work;
+        }
+
+        var written = Assert.Single(_writer.Requests);
+        Assert.Equal(2, written.Runs.Count);
+        Assert.Equal("record-1.json", _history.Snapshot().AggregatedFileName);
+    }
+
+    [Fact]
+    public async Task Every_frame_of_the_target_reaches_a_listener()
+    {
+        var seen = 0;
+        using var listener = _capture.AddFrameListener(_ => Interlocked.Increment(ref seen));
+
+        await ArmAsync();
+        await PresentAsync(TimeSpan.FromSeconds(1));
+
+        Assert.Equal(100, Volatile.Read(ref seen));
+    }
+}
