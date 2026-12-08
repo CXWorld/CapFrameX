@@ -60,9 +60,15 @@ describe('RecordLibrary', () => {
     fixture = TestBed.createComponent(RecordLibrary);
     fixture.componentRef.setInput('selection', selection);
     fixture.componentRef.setInput('seriesColors', seriesColors);
-    await fixture.whenStable();
+
+    // A tick rather than waiting for stability: the import offer's question is pending until it is
+    // answered below.
+    await TestBed.tick();
 
     http.expectOne((request) => request.url === '/api/records').flush({ records: records(6), total: 6 });
+
+    // The import offer asks what could be imported when the list appears; nothing, here.
+    http.expectOne('/api/records/import/sources').flush({ sources: [], offered: true });
     await fixture.whenStable();
 
     return fixture.nativeElement as HTMLElement;

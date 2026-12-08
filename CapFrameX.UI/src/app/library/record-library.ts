@@ -26,6 +26,7 @@ import { Icon } from '../ui/icon/icon';
 import { RecordCard } from '../ui/record-card/record-card';
 import { SearchField } from '../ui/search-field/search-field';
 import { Segmented, SegmentedOption } from '../ui/segmented/segmented';
+import { ImportOffer } from './import-offer';
 import { RecordEditor } from './record-editor';
 import { LIBRARY_SORTS, RecordLibraryStore } from './record-library-store';
 import { LibraryGrouping, LibraryRow, RECORD_GAP, RECORD_ROW_HEIGHT, buildRows, rowHeight } from './record-rows';
@@ -130,6 +131,18 @@ const GROUPINGS: readonly SegmentedOption[] = [
         <cx-icon name="filter" [size]="16" />
       </button>
 
+      @if (offer.sources().length > 0 && !offer.shown() && !offer.importing()) {
+        <button
+          type="button"
+          class="cx-icon-button"
+          title="Import captures"
+          aria-label="Import captures"
+          (click)="offer.reopen()"
+        >
+          <cx-icon name="file-import" [size]="16" />
+        </button>
+      }
+
       @if (multiple() && store.selectedIds().length > 0) {
         <button
           type="button"
@@ -164,6 +177,44 @@ const GROUPINGS: readonly SegmentedOption[] = [
         <span>{{ game }}</span>
         <cx-icon name="x" [size]="13" />
       </button>
+    }
+
+    @if (offer.shown()) {
+      <section class="offer" aria-labelledby="cx-import-offer">
+        <p id="cx-import-offer" class="offer-title">Captures from CapFrameX 1.x</p>
+        <p>CapFrameX 1.x kept captures here. Import them into the library?</p>
+        <ul>
+          @for (source of offer.sources(); track source.path) {
+            <li [title]="source.path">
+              <span class="origin">{{ source.origin }}</span>
+              <span class="size">{{ source.captureCount }}</span>
+            </li>
+          }
+        </ul>
+        <div class="offer-actions">
+          <button type="button" class="cx-button primary" (click)="offer.accept()">Import</button>
+          <button type="button" class="cx-button ghost" (click)="offer.decline()">Not now</button>
+        </div>
+      </section>
+    } @else if (offer.importing()) {
+      <section class="offer" role="status">
+        <p class="offer-title">Importing captures…</p>
+      </section>
+    } @else if (offer.result(); as result) {
+      <section class="offer" role="status" aria-labelledby="cx-import-result">
+        <p id="cx-import-result" class="offer-title">Import finished</p>
+        <p>
+          {{ result.imported }} imported · {{ result.alreadyKnown }} already in the library ·
+          {{ result.failed }} failed
+        </p>
+        @if (result.errors.length > 0) {
+          <p class="offer-error" [title]="result.errors.join('
+')">{{ result.errors[0] }}</p>
+        }
+        <button type="button" class="cx-icon-button close" aria-label="Close" (click)="offer.dismiss()">
+          <cx-icon name="x" [size]="14" />
+        </button>
+      </section>
     }
 
     @if (store.loading()) {
@@ -364,6 +415,71 @@ const GROUPINGS: readonly SegmentedOption[] = [
       color: var(--cx-text-muted);
     }
 
+    /* The import offer and what it did: a tinted note above the list, until it is answered. */
+    .offer {
+      position: relative;
+      display: flex;
+      flex: none;
+      flex-direction: column;
+      gap: var(--cx-space-2);
+      padding: var(--cx-space-4) var(--cx-space-5);
+      border: 1px solid var(--cx-select-border);
+      border-radius: var(--cx-item-radius);
+      background: var(--cx-bg-accent);
+      color: var(--cx-text-muted);
+      font-size: var(--cx-text-11);
+      line-height: 1.45;
+    }
+
+    .offer-title {
+      color: var(--cx-text);
+      font-size: var(--cx-text-12);
+      font-weight: var(--cx-weight-semibold);
+    }
+
+    .offer ul {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    .offer li {
+      display: flex;
+      justify-content: space-between;
+      gap: var(--cx-space-3);
+      color: var(--cx-text);
+    }
+
+    .offer .origin {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .offer-actions {
+      display: flex;
+      gap: var(--cx-space-2);
+      margin-top: var(--cx-space-1);
+    }
+
+    .offer-error {
+      overflow: hidden;
+      color: var(--cx-alert-text);
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .offer .close {
+      position: absolute;
+      top: 6px;
+      right: 6px;
+      width: 24px;
+      height: 24px;
+    }
+
     .note {
       padding: var(--cx-space-2) var(--cx-space-2) 0;
       color: var(--cx-text-faint);
@@ -462,6 +578,9 @@ export class RecordLibrary {
 
   private readonly editor = inject(RecordEditor);
 
+  /** The first import, offered here once. */
+  protected readonly offer = inject(ImportOffer);
+
   /** One record opens, or several are chosen; see the comment above. */
   readonly selection = input<'single' | 'multiple'>('single');
 
@@ -525,6 +644,8 @@ export class RecordLibrary {
   });
 
   constructor() {
+    this.offer.watch();
+
     // The header's search field and Ctrl+K ask for the keyboard from anywhere in the application.
     effect(() => {
       const count = this.request.count();

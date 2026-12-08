@@ -198,9 +198,14 @@ test.describe('record library: the keyboard', () => {
 
     // Page down moves by what is in view, not by one.
     await page.keyboard.press('PageDown');
-    const paged = await list.getAttribute('aria-activedescendant');
 
-    expect(newest.findIndex((record) => `cx-record-${record.id}` === paged)).toBeGreaterThan(5);
+    await expect
+      .poll(async () => {
+        const paged = await list.getAttribute('aria-activedescendant');
+
+        return newest.findIndex((record) => `cx-record-${record.id}` === paged);
+      })
+      .toBeGreaterThan(5);
 
     // Tab leaves the list rather than walking its cards; Shift+Tab comes back to it.
     await page.keyboard.press('Tab');
@@ -362,6 +367,106 @@ test.describe('record library: editing and deleting', () => {
     await expect(dialog).toBeHidden();
     expect(library.deleted).toEqual([target.id]);
     await expect(page.locator(`cx-record-card[data-record-id="${target.id}"]`)).toHaveCount(0);
+  });
+});
+
+test.describe('record library: the first import', () => {
+  test.use({ viewport: { width: 1280, height: 800 } });
+
+  const SOURCES = [
+    { path: 'C:\Users\someone\Documents\CapFrameX\Captures', origin: 'CapFrameX 1.x captures', captureCount: 306 },
+    { path: 'D:\Benchmarks', origin: 'CapFrameX 1.x observed folder', captureCount: 12 },
+  ];
+
+  /** Suggestions the user was not asked about yet, an import that answers per folder, the settings. */
+  async function stubImport(page: Page, offered = false) {
+    const seen = { imports: [] as string[], settings: [] as unknown[] };
+
+    await page.route('**/api/records/import/sources', (route) =>
+      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ sources: SOURCES, offered }) }),
+    );
+
+    await page.route('**/api/records/import', async (route) => {
+      const { path } = route.request().postDataJSON() as { path: string };
+
+      seen.imports.push(path);
+
+      const body = path.startsWith('C:')
+        ? { imported: 300, alreadyKnown: 4, failed: 2, total: 306, errors: ['run-17.json: the file is not a capture.'] }
+        : { imported: 0, alreadyKnown: 12, failed: 0, total: 12, errors: [] };
+
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+    });
+
+    await page.route('**/api/settings', async (route) => {
+      if (route.request().method() === 'PATCH') {
+        seen.settings.push(route.request().postDataJSON());
+      }
+
+      await route.fallback();
+    });
+
+    return seen;
+  }
+
+  test('offers the folders of CapFrameX 1.x once, imports them on request and says what it did', async ({ page }) => {
+    await stubService(page);
+    await stubLibrary(page, 40);
+    const seen = await stubImport(page);
+
+    await page.goto('/analysis');
+
+    const offer = page.getByRole('region', { name: 'Captures from CapFrameX 1.x' });
+
+    await expect(offer).toBeVisible();
+    await expect(offer).toContainText('CapFrameX 1.x captures306');
+    await expect(offer).toContainText('CapFrameX 1.x observed folder12');
+
+    await offer.getByRole('button', { name: 'Import' }).click();
+
+    // One folder after the other, and what they did together.
+    const result = page.getByRole('status');
+
+    await expect(result).toContainText('300 imported · 16 already in the library · 2 failed');
+    await expect(result).toContainText('run-17.json: the file is not a capture.');
+    expect(seen.imports).toEqual(SOURCES.map((source) => source.path));
+
+    await result.getByRole('button', { name: 'Close' }).click();
+    await expect(result).toBeHidden();
+    await expect(offer).toBeHidden();
+  });
+
+  test('"Not now" is remembered by the service, and the heading brings the offer back', async ({ page }) => {
+    await stubService(page);
+    await stubLibrary(page, 40);
+    const seen = await stubImport(page);
+
+    await page.goto('/analysis');
+
+    const offer = page.getByRole('region', { name: 'Captures from CapFrameX 1.x' });
+
+    await offer.getByRole('button', { name: 'Not now' }).click();
+
+    await expect(offer).toBeHidden();
+    await expect.poll(() => seen.settings).toEqual([{ import: { offered: true } }]);
+    expect(seen.imports).toEqual([]);
+
+    await page.getByRole('button', { name: 'Import captures' }).click();
+    await expect(offer).toBeVisible();
+  });
+
+  test('says nothing when the user was asked before', async ({ page }) => {
+    await stubService(page);
+    await stubLibrary(page, 40);
+    await stubImport(page, true);
+
+    await page.goto('/analysis');
+
+    await expect(page.locator('cx-record-card').first()).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Captures from CapFrameX 1.x' })).toHaveCount(0);
+
+    // The button in the heading still offers it.
+    await expect(page.getByRole('button', { name: 'Import captures' })).toBeVisible();
   });
 });
 
