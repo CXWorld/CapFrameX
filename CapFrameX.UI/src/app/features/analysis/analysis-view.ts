@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, viewChild } from '@angular/core';
 
 import { RecordLibrary } from '../../library/record-library';
 import { Tabs } from '../../ui/tabs/tabs';
@@ -10,6 +10,7 @@ import { AnalysisHeader } from './analysis-header';
 import { AnalysisNavigator } from './analysis-navigator';
 import { AnalysisStore } from './analysis-store';
 import { ChartToolbar } from './chart-toolbar';
+import { ExportMenu } from './export-menu';
 import { MetricTiles } from './metric-tiles';
 import { ANALYSIS_TABS, AnalysisTab, SeriesStore } from './series-store';
 
@@ -23,7 +24,18 @@ import { ANALYSIS_TABS, AnalysisTab, SeriesStore } from './series-store';
 @Component({
   selector: 'cx-analysis-view',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [AnalysisCards, AnalysisChart, AnalysisChips, AnalysisHeader, ChartToolbar, MetricTiles, RecordLibrary, Tabs, Workspace],
+  imports: [
+    AnalysisCards,
+    AnalysisChart,
+    AnalysisChips,
+    AnalysisHeader,
+    ChartToolbar,
+    ExportMenu,
+    MetricTiles,
+    RecordLibrary,
+    Tabs,
+    Workspace,
+  ],
   providers: [AnalysisNavigator],
   host: { class: 'cx-analysis-view' },
   template: `
@@ -31,7 +43,9 @@ import { ANALYSIS_TABS, AnalysisTab, SeriesStore } from './series-store';
 
     <cx-workspace>
       @if (record()) {
-        <cx-analysis-header />
+        <cx-analysis-header>
+          <cx-export-menu [chart]="chart()" />
+        </cx-analysis-header>
 
         @if (store.chips().length > 0) {
           <cx-analysis-chips />
@@ -90,6 +104,11 @@ export class AnalysisView {
   protected readonly tabs = ANALYSIS_TABS;
 
   protected readonly record = computed(() => this.store.detail());
+
+  private readonly chartCard = viewChild(AnalysisChart);
+
+  /** The chart on screen, for the export of its picture. */
+  protected readonly chart = computed(() => this.chartCard()?.current());
 
   constructor() {
     // Created with the view and gone with it: the URL is only followed while the route is open.

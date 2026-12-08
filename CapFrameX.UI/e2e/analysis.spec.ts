@@ -1,4 +1,6 @@
-import { Locator, Page, TestInfo, expect, test } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
+
+import { Download, Locator, Page, TestInfo, expect, test } from '@playwright/test';
 
 import { analysisService } from './analysis-fixture';
 
@@ -373,6 +375,84 @@ test.describe('analysis chips', () => {
     await expect(chips.locator('cx-chip')).toHaveCount(8);
     await chips.getByRole('button', { name: 'Less' }).click();
     await expect(chips.locator('cx-chip')).toHaveCount(shown);
+  });
+});
+
+test.describe('analysis export', () => {
+  /** Chooses an entry of the Export menu and waits for the file it hands to the browser. */
+  async function exportFile(page: Page, entry: string): Promise<{ download: Download; content: Buffer }> {
+    await page.getByRole('button', { name: 'Export' }).click();
+
+    const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('menuitem', { name: entry }).click()]);
+
+    return { download, content: await readFile((await download.path())!) };
+  }
+
+  test('the chart is saved as a picture of what is on screen', async ({ page }, testInfo) => {
+    await analysisService(page, { desktop: { desktop: 'windows' } });
+    await open(page);
+
+    await page.getByRole('button', { name: 'Export' }).click();
+    await expect(page.getByRole('menuitem')).toHaveText(['Chart as PNG', 'Run as CSV', 'Record as JSON', 'Copy statistics']);
+    await picture(page, testInfo, 'analysis-export-menu');
+    await page.keyboard.press('Escape');
+
+    const { download, content } = await exportFile(page, 'Chart as PNG');
+
+    expect(download.suggestedFilename()).toMatch(/^Cyberpunk-2077_2026-11-\d\d_\d{4}\.png$/);
+    expect(content.subarray(1, 4).toString('ascii')).toBe('PNG');
+    expect(content.length).toBeGreaterThan(10_000);
+    await expect(page.locator('cx-export-menu .status')).toContainText('Saved Cyberpunk-2077');
+  });
+
+  test('the analysed run is saved as CSV, one row per frame', async ({ page }) => {
+    const service = await analysisService(page, { desktop: { desktop: 'windows' } });
+
+    await open(page, '/analysis?record=record-1&run=2');
+
+    const { download, content } = await exportFile(page, 'Run as CSV');
+    const lines = content.toString('utf8').trimEnd().split('\r\n');
+
+    expect(download.suggestedFilename()).toMatch(/_run-2\.csv$/);
+    expect(lines[0]).toBe('TimeInSeconds,MsBetweenPresents,MsBetweenDisplayChange,MsPCLatency');
+    expect(lines).toHaveLength(2300 + 1);
+
+    const asked = service.requests.filter((url) => url.pathname.endsWith('/series')).at(-1)!;
+
+    expect(asked.searchParams.get('run')).toBe('1');
+    expect(asked.searchParams.get('kinds')).toBe('frametimes,displaychange,pclatency');
+  });
+
+  test('the record is saved as JSON with its analysis and its frames', async ({ page }) => {
+    await analysisService(page, { desktop: { desktop: 'windows' } });
+    await open(page, '/analysis?record=record-1&start=5&end=12.5');
+
+    const { download, content } = await exportFile(page, 'Record as JSON');
+    const json = JSON.parse(content.toString('utf8'));
+
+    expect(download.suggestedFilename()).toMatch(/_5\.0-12\.5s\.json$/);
+    expect(json.record.summary.id).toBe('record-1');
+    expect(json.range).toEqual({ start: 5, end: 12.5 });
+    expect(json.analysis.window.startSeconds).toBe(5);
+    expect(json.frames.frametimes).toHaveLength(7200);
+  });
+
+  test('the statistics go to the clipboard, a line each', async ({ page }) => {
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+    await analysisService(page, { desktop: { desktop: 'windows' } });
+    await open(page);
+
+    await page.getByRole('button', { name: 'Export' }).click();
+    await page.getByRole('menuitem', { name: 'Copy statistics' }).click();
+
+    await expect(page.locator('cx-export-menu .status')).toHaveText('Statistics copied');
+
+    const text = await page.evaluate(() => navigator.clipboard.readText());
+
+    expect(text).toMatch(/^Average\t\d+\.\d fps\t\d+\.\d ms$/m);
+    expect(text).toMatch(/^Adaptive std\. dev\.\t/m);
+    expect(text).toMatch(/^Smooth\t98\.6 %\t\d+\.\d s$/m);
+    expect(text).toMatch(/^PC latency average\t\d+\.\d ms$/m);
   });
 });
 

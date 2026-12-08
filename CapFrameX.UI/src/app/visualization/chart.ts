@@ -558,6 +558,38 @@ export class Chart {
   }
 
   /**
+   * The chart as a PNG, as it is on screen: the curves, the axes and the zoom.
+   *
+   * On the surface the chart lies on, because uPlot's canvas is transparent and a transparent
+   * picture pasted into a document of the other theme loses its axes. The marker and the labels
+   * are DOM, not canvas, and are not in it. `null` before anything was drawn.
+   */
+  toPng(): Promise<Blob | null> {
+    const plot = this.plot;
+
+    if (!plot) {
+      return Promise.resolve(null);
+    }
+
+    const source = plot.ctx.canvas;
+    const canvas = document.createElement('canvas');
+    const context = canvas.getContext('2d');
+
+    canvas.width = source.width;
+    canvas.height = source.height;
+
+    if (!context) {
+      return Promise.resolve(null);
+    }
+
+    context.fillStyle = readChartColors(this.host().nativeElement).wash;
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(source, 0, 0);
+
+    return new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+  }
+
+  /**
    * Moves the x scale to the view a caller asked for.
    *
    * Inside `batch`, which commits at once: uPlot otherwise applies a scale in a microtask, and the
