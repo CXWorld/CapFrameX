@@ -101,7 +101,7 @@ describe('ReportStore', () => {
         provideHttpClient(),
         provideHttpClientTesting(),
         { provide: RUNTIME_CONFIG, useValue: { apiBaseUrl: 'http://127.0.0.1:17337', token: 't' } },
-        { provide: RecordLibraryStore, useValue: { selectedIds: chosen } },
+        { provide: RecordLibraryStore, useValue: { selection: () => ({ ids: chosen }) } },
         { provide: AppSettings, useValue: settings },
         { provide: BridgeEvents, useValue: { events } },
       ],

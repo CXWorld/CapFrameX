@@ -1,5 +1,5 @@
 import { httpResource } from '@angular/common/http';
-import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Injectable, Signal, computed, effect, inject, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Observable, Subscription, filter, firstValueFrom, forkJoin, map } from 'rxjs';
 
@@ -83,9 +83,31 @@ const BY_GAME = new Set(['game', '-game']);
  * - **the chosen records** (`selectedIds`, `selectedRecords`, `toggle`, `selectOnly`, `selectRange`,
  *   `clearSelection`, `choose`): any number, in the order they were chosen, for the views that work on
  *   several - Comparison, Aggregation, Report. They outlast a search, a filter and another order:
- *   a comparison is put together from several searches. There is one such selection for every
- *   view; a view that wants its own clears it when it opens.
+ *   a comparison is put together from several searches. Every view has a choice of its own, named
+ *   by a scope (`selection('comparison')`, and `scope="comparison"` on the list): emptying the
+ *   runs to aggregate must not empty the comparison somebody put together a view further.
  */
+/** One view's choice of several records: what `RecordLibraryStore.selection(scope)` hands out. */
+export interface RecordSelection {
+  /** The chosen records, in the order they were chosen. */
+  readonly records: Signal<readonly RecordSummaryDto[]>;
+
+  /** Their ids, in the same order. */
+  readonly ids: Signal<readonly string[]>;
+
+  /** Chooses a record, or takes it out of the choice. */
+  toggle(id: string): void;
+
+  /** Chooses nothing. */
+  clear(): void;
+
+  /** Chooses exactly these records, in this order. */
+  choose(records: readonly RecordSummaryDto[]): void;
+}
+
+/** What a scope has chosen before anything was: one array, so reading it twice is no change. */
+const NONE_CHOSEN: readonly RecordSummaryDto[] = [];
+
 @Injectable({ providedIn: 'root' })
 export class RecordLibraryStore {
   private readonly bridge = inject(BridgeEvents);
@@ -132,11 +154,16 @@ export class RecordLibraryStore {
   /** The open record as it was when it was opened, for when the list no longer holds it. */
   private readonly opened = signal<RecordSummaryDto | null>(null);
 
-  /** The chosen records, as they were when chosen: the list may no longer hold them. */
-  private readonly chosen = signal<readonly RecordSummaryDto[]>([]);
+  /**
+   * The chosen records of every scope, as they were when chosen: the list may no longer hold them.
+   * The scope without a name is the one a caller gets who names none.
+   */
+  private readonly choices = signal<ReadonlyMap<string, readonly RecordSummaryDto[]>>(new Map());
 
-  /** Where a range chosen with Shift begins: the record chosen or toggled last. */
-  private anchor: string | null = null;
+  /** Where a range chosen with Shift begins, per scope: the record chosen or toggled last. */
+  private readonly anchors = new Map<string, string>();
+
+  private readonly selections = new Map<string, RecordSelection>();
 
   /** The records the list holds so far, in the order the service gave them. */
   readonly records = computed<readonly RecordSummaryDto[]>(() => this.loaded().records);
@@ -153,13 +180,15 @@ export class RecordLibraryStore {
   /** Whether every record that matches is in `records`. */
   readonly complete = computed(() => this.records().length >= this.total());
 
-  /** The chosen records, in the order they were chosen. */
-  readonly selectedRecords = this.chosen.asReadonly();
+  /** The chosen records of the scope without a name, in the order they were chosen. */
+  readonly selectedRecords = computed(() => this.chosen(''));
 
-  /** The ids of the chosen records, in the order they were chosen. */
-  readonly selectedIds = computed<readonly string[]>(() => this.chosen().map((record) => record.id));
+  /** Their ids, in the same order. */
+  readonly selectedIds = computed<readonly string[]>(() => this.selectedRecords().map((record) => record.id));
 
-  private readonly chosenIds = computed(() => new Set(this.selectedIds()));
+  private readonly chosenIds = computed(
+    () => new Map([...this.choices()].map(([scope, records]) => [scope, new Set(records.map((record) => record.id))])),
+  );
 
   /** The open record, or nothing. */
   readonly selected = computed(() => {
@@ -347,7 +376,7 @@ export class RecordLibraryStore {
     const swap = (candidate: RecordSummaryDto) => (candidate.id === record.id ? record : candidate);
 
     this.loaded.update((loaded) => ({ ...loaded, records: loaded.records.map(swap) }));
-    this.chosen.update((chosen) => chosen.map(swap));
+    this.choices.update((choices) => new Map([...choices].map(([scope, chosen]) => [scope, chosen.map(swap)])));
 
     if (this.opened()?.id === record.id) {
       this.opened.set(record);
@@ -367,10 +396,14 @@ export class RecordLibraryStore {
       records: loaded.records.filter((record) => record.id !== id),
       total: at < 0 ? loaded.total : Math.max(0, loaded.total - 1),
     }));
-    this.chosen.update((chosen) => chosen.filter((record) => record.id !== id));
+    this.choices.update(
+      (choices) => new Map([...choices].map(([scope, chosen]) => [scope, chosen.filter((record) => record.id !== id)])),
+    );
 
-    if (this.anchor === id) {
-      this.anchor = null;
+    for (const [scope, anchor] of this.anchors) {
+      if (anchor === id) {
+        this.anchors.delete(scope);
+      }
     }
 
     if (this.selectedId() === id) {
@@ -385,30 +418,53 @@ export class RecordLibraryStore {
     }
   }
 
-  /** Whether a record is among the chosen ones. */
-  isChosen(id: string): boolean {
-    return this.chosenIds().has(id);
+  /**
+   * The choice of one view, by its scope. The same object every time, so a view keeps it; what it
+   * reads are signals, so a view sees its choice change whoever changed it - the list, or itself.
+   */
+  selection(scope: string): RecordSelection {
+    let selection = this.selections.get(scope);
+
+    if (!selection) {
+      const records = computed(() => this.chosen(scope));
+
+      selection = {
+        records,
+        ids: computed<readonly string[]>(() => records().map((record) => record.id)),
+        toggle: (id) => this.toggle(id, scope),
+        clear: () => this.clearSelection(scope),
+        choose: (chosen) => this.choose(chosen, scope),
+      };
+      this.selections.set(scope, selection);
+    }
+
+    return selection;
+  }
+
+  /** Whether a record is among the chosen ones of a scope. */
+  isChosen(id: string, scope = ''): boolean {
+    return this.chosenIds().get(scope)?.has(id) ?? false;
   }
 
   /** Chooses a record, or takes it out of the choice: a click with Ctrl, a click on its box. */
-  toggle(id: string): void {
-    const record = this.find(id);
+  toggle(id: string, scope = ''): void {
+    const record = this.find(id, scope);
 
-    this.anchor = id;
+    this.anchors.set(scope, id);
 
-    if (this.isChosen(id)) {
-      this.chosen.update((chosen) => chosen.filter((candidate) => candidate.id !== id));
+    if (this.isChosen(id, scope)) {
+      this.setChosen(scope, this.chosen(scope).filter((candidate) => candidate.id !== id));
     } else if (record) {
-      this.chosen.update((chosen) => [...chosen, record]);
+      this.setChosen(scope, [...this.chosen(scope), record]);
     }
   }
 
   /** Chooses this record and no other: a plain click. */
-  selectOnly(id: string): void {
-    const record = this.find(id);
+  selectOnly(id: string, scope = ''): void {
+    const record = this.find(id, scope);
 
-    this.anchor = id;
-    this.chosen.set(record ? [record] : []);
+    this.anchors.set(scope, id);
+    this.setChosen(scope, record ? [record] : []);
   }
 
   /**
@@ -420,20 +476,24 @@ export class RecordLibraryStore {
    * Without a start - nothing chosen yet - the range begins at `start`, where the list's cursor
    * was. Without either, or with a start the list no longer holds, it chooses this record alone.
    */
-  selectRange(id: string, additive = false, start: string | null = null): void {
+  selectRange(id: string, additive = false, start: string | null = null, scope = ''): void {
     const records = this.records();
     const to = records.findIndex((record) => record.id === id);
-    const begin = this.anchor ?? start;
+    const begin = this.anchors.get(scope) ?? start;
     const from = begin === null ? -1 : records.findIndex((record) => record.id === begin);
 
-    this.anchor = begin;
+    if (begin === null) {
+      this.anchors.delete(scope);
+    } else {
+      this.anchors.set(scope, begin);
+    }
 
     if (to < 0) {
       return;
     }
 
     if (from < 0) {
-      this.selectOnly(id);
+      this.selectOnly(id, scope);
 
       return;
     }
@@ -442,18 +502,18 @@ export class RecordLibraryStore {
 
     if (additive) {
       const inRange = new Set(range.map((record) => record.id));
-      const kept = this.chosen().filter((record) => !inRange.has(record.id));
+      const kept = this.chosen(scope).filter((record) => !inRange.has(record.id));
 
-      this.chosen.set([...kept, ...range]);
+      this.setChosen(scope, [...kept, ...range]);
     } else {
-      this.chosen.set(range);
+      this.setChosen(scope, range);
     }
   }
 
   /** Chooses nothing. */
-  clearSelection(): void {
-    this.anchor = null;
-    this.chosen.set([]);
+  clearSelection(scope = ''): void {
+    this.anchors.delete(scope);
+    this.setChosen(scope, []);
   }
 
   /**
@@ -461,15 +521,23 @@ export class RecordLibraryStore {
    * be in the list - a search may hide them, or a page not read yet hold them - which is why the
    * records come whole rather than by id. A record named twice is chosen once.
    */
-  choose(records: readonly RecordSummaryDto[]): void {
+  choose(records: readonly RecordSummaryDto[], scope = ''): void {
     const seen = new Set<string>();
 
-    this.anchor = null;
-    this.chosen.set(records.filter((record) => !seen.has(record.id) && seen.add(record.id)));
+    this.anchors.delete(scope);
+    this.setChosen(scope, records.filter((record) => !seen.has(record.id) && seen.add(record.id)));
   }
 
-  private find(id: string): RecordSummaryDto | undefined {
-    return this.records().find((record) => record.id === id) ?? this.chosen().find((record) => record.id === id);
+  private chosen(scope: string): readonly RecordSummaryDto[] {
+    return this.choices().get(scope) ?? NONE_CHOSEN;
+  }
+
+  private setChosen(scope: string, records: readonly RecordSummaryDto[]): void {
+    this.choices.update((choices) => new Map(choices).set(scope, records));
+  }
+
+  private find(id: string, scope: string): RecordSummaryDto | undefined {
+    return this.records().find((record) => record.id === id) ?? this.chosen(scope).find((record) => record.id === id);
   }
 
   /** Starts the list over for a new query. */

@@ -25,6 +25,11 @@ class FakeLibrary {
     this.selectedIds.set([]);
   }
 
+  /** The store asks for its own choice by scope; here there is one choice, whatever it is called. */
+  selection(): { ids: () => readonly string[]; toggle: (id: string) => void; clear: () => void } {
+    return { ids: this.selectedIds, toggle: (id) => this.toggle(id), clear: () => this.clearSelection() };
+  }
+
   select(id: string): void {
     this.opened.push(id);
   }

@@ -28,7 +28,7 @@ import { ReportTable } from './report-table';
   providers: [ReportStore],
   host: { class: 'cx-report-view' },
   template: `
-    <cx-record-library selection="multiple" />
+    <cx-record-library selection="multiple" scope="report" />
 
     <cx-workspace>
       <cx-page-header heading="Report" [subheading]="subheading()">

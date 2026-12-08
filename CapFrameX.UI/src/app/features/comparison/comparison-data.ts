@@ -94,8 +94,11 @@ export class ComparisonData {
   private readonly client = inject(ComparisonClient);
   private readonly editor = inject(RecordEditor);
 
+  /** This view's own choice in the library: the list beside it is given the same scope. */
+  private readonly choice = this.library.selection('comparison');
+
   /** The chosen records, in the order they were chosen. */
-  readonly records = this.library.selectedRecords;
+  readonly records = this.choice.records;
 
   private readonly catalogResource = httpResource<MetricInfoDto[]>(() => '/api/analysis/metrics');
 
@@ -339,14 +342,14 @@ export class ComparisonData {
 
   /** Takes one capture out of the comparison. */
   remove(id: string): void {
-    if (this.library.isChosen(id)) {
-      this.library.toggle(id);
+    if (this.choice.ids().includes(id)) {
+      this.choice.toggle(id);
     }
   }
 
   /** Takes every capture out. */
   clear(): void {
-    this.library.clearSelection();
+    this.choice.clear();
   }
 
   private arrays(series: AnalysisSeriesDto): { time: Float64Array; frametimes: Float64Array; fps: Float64Array } {

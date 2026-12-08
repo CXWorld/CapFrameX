@@ -64,12 +64,14 @@ const GROUPINGS: readonly SegmentedOption[] = [
  *
  * ## Choosing several records
  *
- *     <cx-record-library selection="multiple" [seriesColors]="true" />
+ *     <cx-record-library selection="multiple" scope="comparison" [seriesColors]="true" />
  *
  * `selection` is `single` by default: a click or Enter opens one record, the store's `selectedId`.
- * With `multiple` the list chooses any number for a view that works on several, and that view
- * reads them from `RecordLibraryStore`: `selectedIds()` and `selectedRecords()` in the order they
- * were chosen, `clearSelection()` to start over. The list then works like a file manager's:
+ * With `multiple` the list chooses any number for a view that works on several. Every such view
+ * has a choice of its own, named by `scope`, and reads it from the store under the same name:
+ * `RecordLibraryStore.selection('comparison')` gives `records()` and `ids()` in the order they
+ * were chosen, `toggle(id)`, `clear()` and `choose(records)`. The list then works like a file
+ * manager's:
  * - a click chooses that record alone, a click on its box adds it or takes it out, Ctrl+click
  *   too, Shift+click chooses the range from the last record chosen, Ctrl+Shift+click adds it;
  * - Space or Enter adds or removes the record under the cursor, Shift with a movement key
@@ -108,8 +110,8 @@ const GROUPINGS: readonly SegmentedOption[] = [
     <header>
       <h2>
         Captures
-        @if (multiple() && store.selectedIds().length > 0) {
-          <span class="count">{{ store.selectedIds().length }} selected</span>
+        @if (multiple() && chosenIds().length > 0) {
+          <span class="count">{{ chosenIds().length }} selected</span>
         } @else if (!store.loading() && store.total() > 0) {
           <span class="count">{{ store.total() }}</span>
         }
@@ -148,13 +150,13 @@ const GROUPINGS: readonly SegmentedOption[] = [
         </button>
       }
 
-      @if (multiple() && store.selectedIds().length > 0) {
+      @if (multiple() && chosenIds().length > 0) {
         <button
           type="button"
           class="cx-icon-button"
           title="Clear the selection"
           aria-label="Clear the selection"
-          (click)="store.clearSelection()"
+          (click)="store.clearSelection(scope())"
         >
           <cx-icon name="x" [size]="16" />
         </button>
@@ -264,7 +266,7 @@ const GROUPINGS: readonly SegmentedOption[] = [
               [titledBy]="row.titledBy"
               [selected]="!multiple() && row.record.id === store.selectedId()"
               [checkable]="multiple()"
-              [checked]="multiple() && store.isChosen(row.record.id)"
+              [checked]="multiple() && store.isChosen(row.record.id, scope())"
               [color]="colorOf(row.record.id)"
               [class.active]="row.record.id === active()"
               [style.height.px]="cardHeight"
@@ -621,6 +623,16 @@ export class RecordLibrary {
   /** Whether chosen records carry the series colour they have in the charts. */
   readonly seriesColors = input(false);
 
+  /**
+   * Whose choice this list shows and edits, where it chooses several. Every view names its own and
+   * reads it from the store under the same name (`RecordLibraryStore.selection(scope)`), so one
+   * view's choice is not another's.
+   */
+  readonly scope = input('');
+
+  /** The ids chosen in this list's scope, in the order they were chosen. */
+  protected readonly chosenIds = computed(() => this.store.selection(this.scope()).ids());
+
   protected readonly multiple = computed(() => this.selection() === 'multiple');
 
   /** The series colour of each chosen record, by id. */
@@ -628,7 +640,7 @@ export class RecordLibrary {
     const colors = new Map<string, string>();
 
     if (this.multiple() && this.seriesColors()) {
-      this.store.selectedIds().forEach((id, index) => colors.set(id, `var(--cx-series-${(index % 8) + 1})`));
+      this.chosenIds().forEach((id, index) => colors.set(id, `var(--cx-series-${(index % 8) + 1})`));
     }
 
     return colors;
@@ -654,7 +666,7 @@ export class RecordLibrary {
   protected readonly footnote = computed(() => {
     const total = this.store.total();
     const count = `${total.toLocaleString()} ${total === 1 ? 'capture' : 'captures'}`;
-    const chosen = this.store.selectedIds().length;
+    const chosen = this.chosenIds().length;
 
     return this.multiple() && chosen > 0 ? `${chosen} selected · ${count}` : count;
   });
@@ -756,11 +768,11 @@ export class RecordLibrary {
     if (!this.multiple()) {
       this.store.select(id);
     } else if (event.shiftKey) {
-      this.store.selectRange(id, event.ctrlKey || event.metaKey, cursor);
+      this.store.selectRange(id, event.ctrlKey || event.metaKey, cursor, this.scope());
     } else if (event.ctrlKey || event.metaKey || (event.target as Element | null)?.closest('[data-check]')) {
-      this.store.toggle(id);
+      this.store.toggle(id, this.scope());
     } else {
-      this.store.selectOnly(id);
+      this.store.selectOnly(id, this.scope());
     }
   }
 
@@ -861,7 +873,7 @@ export class RecordLibrary {
       case ' ':
         if (this.active() !== null) {
           if (this.multiple()) {
-            this.store.toggle(this.active()!);
+            this.store.toggle(this.active()!, this.scope());
           } else {
             this.store.select(this.active()!);
           }
@@ -890,7 +902,7 @@ export class RecordLibrary {
     this.active.set(id);
 
     if (extend && this.multiple()) {
-      this.store.selectRange(id, false, cursor);
+      this.store.selectRange(id, false, cursor, this.scope());
     }
 
     // After the next render: the virtual list takes the heights of rows that just arrived - the

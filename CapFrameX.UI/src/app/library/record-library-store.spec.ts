@@ -372,6 +372,55 @@ describe('RecordLibraryStore', () => {
       store.selectRange('r4');
       expect(store.selectedIds()).toEqual(['r4']);
     });
+
+    it('keeps a choice per view: what one scope chooses, another does not see', () => {
+      const comparison = store.selection('comparison');
+      const aggregation = store.selection('aggregation');
+
+      comparison.toggle('r1');
+      comparison.toggle('r5');
+      aggregation.toggle('r2');
+
+      expect(comparison.ids()).toEqual(['r1', 'r5']);
+      expect(aggregation.ids()).toEqual(['r2']);
+      expect(store.isChosen('r5', 'comparison')).toBe(true);
+      expect(store.isChosen('r5', 'aggregation')).toBe(false);
+
+      // Emptying the runs to aggregate leaves the comparison as it was put together.
+      aggregation.clear();
+      expect(aggregation.ids()).toEqual([]);
+      expect(comparison.records().map((record) => record.name)).toEqual(['record 1', 'record 5']);
+
+      // A caller that names no scope has one too, and it is none of the views'.
+      expect(store.selectedIds()).toEqual([]);
+
+      // The same choice every time it is asked for, so a view can keep it.
+      expect(store.selection('comparison')).toBe(comparison);
+    });
+
+    it('starts a range where its own scope chose last, not where another one did', () => {
+      store.toggle('r8', 'report');
+      store.toggle('r2', 'comparison');
+
+      store.selectRange('r4', false, null, 'comparison');
+
+      expect(store.selection('comparison').ids()).toEqual(['r2', 'r3', 'r4']);
+      expect(store.selection('report').ids()).toEqual(['r8']);
+    });
+
+    it('takes a deleted record out of every choice, and shows an edit in every one', () => {
+      store.toggle('r3', 'comparison');
+      store.toggle('r3', 'report');
+      store.toggle('r4', 'report');
+
+      store.replace({ ...store.records()[3], gameName: 'Renamed' });
+      expect(store.selection('comparison').records()[0].gameName).toBe('Renamed');
+      expect(store.selection('report').records()[0].gameName).toBe('Renamed');
+
+      store.forget('r3');
+      expect(store.selection('comparison').ids()).toEqual([]);
+      expect(store.selection('report').ids()).toEqual(['r4']);
+    });
   });
 
   describe('changes made in this window', () => {

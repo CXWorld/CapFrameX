@@ -56,8 +56,8 @@ export class ReportStore {
   private readonly settings = inject(AppSettings);
   private readonly bridge = inject(BridgeEvents);
 
-  /** The chosen records, in the order they were chosen. */
-  readonly ids = this.library.selectedIds;
+  /** The chosen records, in the order they were chosen: this view's own choice in the library. */
+  readonly ids = this.library.selection('report').ids;
 
   private readonly section = computed(() => this.settings.settings()?.report ?? null);
 

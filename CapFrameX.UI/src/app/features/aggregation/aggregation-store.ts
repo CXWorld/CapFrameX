@@ -70,8 +70,11 @@ export class AggregationStore {
   /** What the user set here; what is not set here is the settings', which the preview reports. */
   private readonly chosenOptions = signal<Partial<AggregationOptions>>({});
 
+  /** This view's own choice in the library: the list beside it is given the same scope. */
+  private readonly choice = this.library.selection('aggregation');
+
   /** The chosen records, in the order chosen. */
-  readonly ids = this.library.selectedIds;
+  readonly ids = this.choice.ids;
 
   /** The last preview the service gave. */
   readonly preview = signal<AggregationPreviewDto | null>(null);
@@ -141,14 +144,14 @@ export class AggregationStore {
 
   /** Takes a capture out of the aggregation: out of the library's choice, as 1.x's Delete key does. */
   remove(id: string): void {
-    if (this.library.isChosen(id)) {
-      this.library.toggle(id);
+    if (this.ids().includes(id)) {
+      this.choice.toggle(id);
     }
   }
 
   /** Empties the choice. */
   clear(): void {
-    this.library.clearSelection();
+    this.choice.clear();
   }
 
   /** Writes the aggregate as a new record. */

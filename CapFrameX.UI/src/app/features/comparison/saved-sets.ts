@@ -318,7 +318,7 @@ export class SavedSets {
       descending: sort.descending,
       grouped: sort.grouped,
       // Only a baseline that is one of the records: the first is the baseline anyway.
-      baseline: baseline !== null && this.library.isChosen(baseline) ? baseline : null,
+      baseline: baseline !== null && this.library.isChosen(baseline, 'comparison') ? baseline : null,
       tab: this.state.tab(),
       rangeStart: range?.start ?? null,
       rangeEnd: range?.end ?? null,
@@ -336,7 +336,7 @@ export class SavedSets {
 
     return {
       items: [
-        ...this.library.selectedIds().map((id) => [id, custom.get(id) ?? null] as const),
+        ...this.library.selection('comparison').ids().map((id) => [id, custom.get(id) ?? null] as const),
         ...(this.open()?.missing ?? []).map((item) => [item.recordId, item.label ?? null] as const),
       ],
       options,
@@ -349,7 +349,7 @@ export class SavedSets {
     const present = items.filter((item): item is typeof item & { record: RecordSummaryDto } => !!item.record);
     const options = set.options;
 
-    this.library.choose(present.map((item) => item.record));
+    this.library.selection('comparison').choose(present.map((item) => item.record));
     this.state.customLabels.set(new Map(present.filter((item) => !!item.label).map((item) => [item.recordId, item.label!])));
     this.state.label.set({
       first: isLabelContext(options.labelFirst) && options.labelFirst !== 'none' ? options.labelFirst : DEFAULT_LABEL.first,

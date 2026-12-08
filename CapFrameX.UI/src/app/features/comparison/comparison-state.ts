@@ -49,7 +49,7 @@ export const MAXIMUM_METRICS = 3;
  * How the comparison is set up, apart from which records are in it.
  *
  * Which records are compared is the record library's selection, in the order they were chosen
- * (`RecordLibraryStore.selectedRecords`). Everything else a user arranges about a comparison - how
+ * (`RecordLibraryStore.selection('comparison')`). Everything else a user arranges about a comparison - how
  * its captures are named, which metrics the bars show, how they are ordered, which capture the
  * others are measured against - lives here, for the application's lifetime: going to another view
  * and back finds the comparison as it was left.

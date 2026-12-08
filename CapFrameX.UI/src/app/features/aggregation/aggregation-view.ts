@@ -36,7 +36,7 @@ import { AggregationStore } from './aggregation-store';
   providers: [AggregationStore],
   host: { class: 'cx-aggregation-view' },
   template: `
-    <cx-record-library selection="multiple" />
+    <cx-record-library selection="multiple" scope="aggregation" />
 
     <cx-workspace>
       <cx-page-header [heading]="heading()">

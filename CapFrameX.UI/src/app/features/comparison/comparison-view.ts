@@ -51,7 +51,7 @@ import { SavedSetsList } from './saved-sets-list';
   providers: [ComparisonData, SavedSets, ComparisonNavigator],
   host: { class: 'cx-comparison-view' },
   template: `
-    <cx-record-library selection="multiple" [seriesColors]="true">
+    <cx-record-library selection="multiple" scope="comparison" [seriesColors]="true">
       <cx-saved-sets-list cxListSection />
     </cx-record-library>
 
