@@ -175,6 +175,10 @@ public sealed class RecordsController(
             OutlierMethod = string.IsNullOrWhiteSpace(outliers) ? defaults.OutlierMethod : method,
             Metrics = wanted ?? defaults.Metrics,
             LShapeMetric = string.IsNullOrWhiteSpace(lshape) ? defaults.LShapeMetric : lShapeMetric,
+
+            // The view that calls this draws the percentile bars and the timings; the index,
+            // which analyses every capture for three numbers, does not come through here.
+            IncludeDetails = true,
         };
 
         try

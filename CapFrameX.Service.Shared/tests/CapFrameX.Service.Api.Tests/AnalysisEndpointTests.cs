@@ -47,9 +47,18 @@ public sealed class AnalysisEndpointTests(GuardedApiFactory factory) : IClassFix
         var analysis = await client.GetFromJsonAsync<AnalysisDto>($"/api/records/{id}/analysis", Json);
 
         Assert.NotNull(analysis);
-        Assert.Equal(["average", "p95", "onePercentLowAverage", "zerodotOnePercentLowAverage"],
+        Assert.Equal(["average", "p95", "onePercentLowAverage", "zerodotOnePercentLowAverage", "adaptiveStd"],
             analysis.Metrics.Select(metric => metric.Key));
         Assert.All(analysis.Metrics, metric => Assert.NotNull(metric.Value));
+        Assert.All(analysis.Metrics, metric => Assert.NotNull(metric.Milliseconds));
+        Assert.Equal("P5", analysis.Metrics.Single(metric => metric.Key == "p95").MillisecondsLabel);
+        Assert.Equal(500, analysis.Thresholds.AdaptiveStdWindowMs);
+
+        // What only the analysis view draws comes with its endpoint.
+        Assert.Equal("p99", analysis.Percentiles![0].Key);
+        Assert.Equal("zerodotOnePercentLowAverage", analysis.Percentiles[^1].Key);
+        Assert.NotNull(analysis.Timings);
+        Assert.True(analysis.FramePacing.SmoothSeconds > 0);
         Assert.Equal(RecordSeed.FrameCount, analysis.Window.FrameCount);
         Assert.NotEmpty(analysis.LShape);
         Assert.NotEmpty(analysis.Distribution);
@@ -65,6 +74,19 @@ public sealed class AnalysisEndpointTests(GuardedApiFactory factory) : IClassFix
             $"/api/records/{id}/analysis?metrics=p1,max,average", Json);
 
         Assert.Equal(["p1", "max", "average"], analysis!.Metrics.Select(metric => metric.Key));
+    }
+
+    [Fact]
+    public async Task The_metrics_a_tile_may_show_are_listed()
+    {
+        using var client = factory.CreateCaller();
+
+        var metrics = await client.GetFromJsonAsync<MetricInfoDto[]>("/api/analysis/metrics", Json);
+
+        Assert.NotNull(metrics);
+        Assert.Contains(metrics, metric => metric.Key == "adaptiveStd" && metric.Source == "frametimes");
+        Assert.Contains(metrics, metric => metric.Key == "gpuActiveP1" && metric.Source == "gpuActive");
+        Assert.DoesNotContain(metrics, metric => metric.Key == "cpuFpsPerWatt");
     }
 
     [Fact]
@@ -156,6 +178,32 @@ public sealed class AnalysisEndpointTests(GuardedApiFactory factory) : IClassFix
         Assert.NotNull(series.PcLatency);
         Assert.Null(series.Frametimes);
         Assert.All(series.Time, time => Assert.InRange(time, 0, 1));
+    }
+
+    [Fact]
+    public async Task The_input_lag_tab_asks_for_its_columns_and_gets_an_answer()
+    {
+        // Whether the estimate has values depends on the capture; the columns are named either way.
+        var id = await SeedAsync();
+        using var client = factory.CreateCaller();
+
+        var response = await client.GetAsync($"/api/records/{id}/series?kinds=pclatency,inputlag");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.NotEmpty((await response.Content.ReadFromJsonAsync<SeriesResponse>(Json))!.Time);
+    }
+
+    [Fact]
+    public async Task The_series_carries_the_moving_average_the_stutter_threshold_is_drawn_from()
+    {
+        var id = await SeedAsync();
+        using var client = factory.CreateCaller();
+
+        var series = await client.GetFromJsonAsync<SeriesResponse>(
+            $"/api/records/{id}/series?kinds=frametimes,movingaverage", Json);
+
+        Assert.NotNull(series?.MovingAverage);
+        Assert.Equal(series.Time.Length, series.MovingAverage.Length);
     }
 
     [Fact]

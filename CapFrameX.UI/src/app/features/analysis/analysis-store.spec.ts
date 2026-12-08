@@ -37,6 +37,8 @@ describe('AnalysisStore', () => {
   });
 
   afterEach(() => {
+    // The tile row is a setting; the store asks for the settings on its own.
+    http.match((request) => request.url === '/api/settings').forEach((request) => request.flush({}));
     // The library asks for the list on its own; this is not what these tests are about.
     http.match((request) => request.url === '/api/records').forEach((request) => request.flush({ records: [], total: 0 }));
     http.verify();
@@ -89,5 +91,81 @@ describe('AnalysisStore', () => {
     expect(store.detail()).toBeNull();
     expect(store.metrics()).toEqual([]);
     expect(store.pacing()).toBeNull();
+  });
+
+  it('asks for the run and the range the location names', async () => {
+    library.select('abc');
+    store.location.set({ record: 'abc', run: 1, range: { start: 2, end: 8.5 } });
+    await TestBed.tick();
+
+    http.expectOne('/api/records/abc').flush({ chips: [] });
+    http.expectOne('/api/records/abc/analysis?run=1&start=2&end=8.5').flush({ metrics: [] });
+
+    expect(store.run()).toBe(1);
+    expect(store.range()).toEqual({ start: 2, end: 8.5 });
+  });
+
+  it('ignores a location written for another record', async () => {
+    store.location.set({ record: 'other', run: 2, range: { start: 1, end: 2 } });
+    library.select('abc');
+    await TestBed.tick();
+
+    http.expectOne('/api/records/abc').flush({ chips: [] });
+    http.expectOne('/api/records/abc/analysis').flush({ metrics: [] });
+
+    expect(store.run()).toBeNull();
+    expect(store.range()).toBeNull();
+  });
+
+  it('keeps the numbers of the open record while the next ones are on their way', async () => {
+    library.select('abc');
+    await TestBed.tick();
+    http.expectOne('/api/records/abc').flush({ chips: [] });
+    http.expectOne('/api/records/abc/analysis').flush({ metrics: [{ key: 'average', label: 'Average', value: 140, unit: 'fps' }] });
+    await TestBed.tick();
+
+    // What the view does on every change detection; the store keeps what was last read.
+    expect(store.metrics()[0].value).toBe(140);
+
+    store.location.set({ record: 'abc', run: null, range: { start: 1, end: 5 } });
+    await TestBed.tick();
+
+    expect(store.metrics()[0].value).toBe(140);
+    expect(store.refreshing()).toBe(true);
+
+    http.expectOne('/api/records/abc/analysis?start=1&end=5').flush({ metrics: [{ key: 'average', label: 'Average', value: 120, unit: 'fps' }] });
+    await TestBed.tick();
+
+    expect(store.metrics()[0].value).toBe(120);
+    expect(store.refreshing()).toBe(false);
+  });
+
+  it('starts another record from nothing rather than from the numbers of the last one', async () => {
+    library.select('abc');
+    await TestBed.tick();
+    http.expectOne('/api/records/abc').flush({ chips: [] });
+    http.expectOne('/api/records/abc/analysis').flush({ metrics: [{ key: 'average', label: 'Average', value: 140, unit: 'fps' }] });
+    await TestBed.tick();
+
+    library.select('def');
+    await TestBed.tick();
+
+    expect(store.metrics()).toEqual([]);
+
+    http.expectOne('/api/records/def').flush({ chips: [] });
+    http.expectOne('/api/records/def/analysis').flush({ metrics: [] });
+  });
+
+  it('does not ask again for a location that says the same thing', async () => {
+    library.select('abc');
+    store.location.set({ record: 'abc', run: null, range: { start: 1, end: 5 } });
+    await TestBed.tick();
+    http.expectOne('/api/records/abc').flush({ chips: [] });
+    http.expectOne('/api/records/abc/analysis?start=1&end=5').flush({ metrics: [] });
+
+    store.location.set({ record: 'abc', run: null, range: { start: 1, end: 5 } });
+    await TestBed.tick();
+
+    http.expectNone((request) => request.url.includes('/analysis'));
   });
 });

@@ -5,6 +5,9 @@ export interface ChartColors {
   readonly grid: string;
   readonly alert: string;
 
+  /** The surface the chart lies on, laid over what is outside a marked range to wash it out. */
+  readonly wash: string;
+
   /** The font the interface is set in, which a skin changes. */
   readonly font: string;
 }
@@ -36,6 +39,17 @@ export function readChartColors(element: Element): ChartColors {
     axis: token('--cx-text-muted', '#5f5e5a'),
     grid: token('--cx-line', 'rgba(0,0,0,0.1)'),
     alert: token('--cx-alert', '#d85a30'),
+    wash: token('--cx-card-bg', '#f3f5f8'),
     font: style.fontFamily || 'system-ui, sans-serif',
   };
+}
+
+/**
+ * One colour token, by its name without the `--cx-` prefix.
+ *
+ * For a curve that names its colour - the stutter threshold is the alert colour wherever it is
+ * drawn - rather than taking the next one of the palette.
+ */
+export function readToken(element: Element, name: string, fallback: string): string {
+  return getComputedStyle(element).getPropertyValue(`--cx-${name}`).trim() || fallback;
 }

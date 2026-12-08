@@ -49,6 +49,10 @@ internal static class Captures
                 MsBetweenDisplayChange = displayChange is null ? [] : [.. displayChange],
                 PcLatency = pcLatency is null ? [] : [.. pcLatency],
                 GpuActive = gpuActive is null ? [] : [.. gpuActive],
+
+                // Empty, as a capture file without the column reads; the constructor would leave
+                // zeros, which look like a capture that measured no error at all.
+                AnimationError = [],
             },
         };
     }

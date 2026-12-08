@@ -65,6 +65,44 @@ public sealed class MetricParityTests
         Assert.Equal(Expected(session, metric, start: 1, end: 4), Actual(session, metric, request));
     }
 
+    [Theory]
+    [MemberData(nameof(FrametimeMetrics))]
+    public void The_frame_time_under_a_metric_is_the_one_the_desktop_app_lists_in_milliseconds(EMetric metric)
+    {
+        // 1.x's statistics list in milliseconds: the provider's frame time path, with the extremes
+        // turned around - the longest frame stands under the lowest frame rate.
+        var session = Captures.Of(Captures.Run(AnalysisServiceTests.Uneven()));
+        var frametimes = session.GetFrametimeTimeWindow(0, End(session), Settings);
+        var expected = new FrametimeStatisticProvider(Settings)
+            .GetFrametimeMetricValue(frametimes, MetricCatalog.FrametimeCounterpart(metric));
+
+        var described = new AnalysisService(Settings)
+            .Analyze(session, new AnalysisRequest { Metrics = [metric] })
+            .Metrics
+            .Single();
+
+        Assert.Equal(expected, described.Milliseconds);
+    }
+
+    [Theory]
+    [MemberData(nameof(FrametimeMetrics))]
+    public void The_frame_time_under_a_metric_follows_the_window_and_the_outliers(EMetric metric)
+    {
+        var session = Captures.Of(Captures.Run(AnalysisServiceTests.Uneven()));
+        var frametimes = session.GetFrametimeTimeWindow(1, 4, Settings, ERemoveOutlierMethod.DeciPercentile);
+        var expected = new FrametimeStatisticProvider(Settings)
+            .GetFrametimeMetricValue(frametimes, MetricCatalog.FrametimeCounterpart(metric));
+        var request = new AnalysisRequest
+        {
+            Metrics = [metric],
+            StartSeconds = 1,
+            EndSeconds = 4,
+            OutlierMethod = ERemoveOutlierMethod.DeciPercentile,
+        };
+
+        Assert.Equal(expected, new AnalysisService(Settings).Analyze(session, request).Metrics.Single().Milliseconds);
+    }
+
     [Fact]
     public void The_sequence_the_service_analyses_is_the_one_the_desktop_app_analyses()
     {
@@ -97,6 +135,57 @@ public sealed class MetricParityTests
         Assert.Equal(
             provider.GetLowFPSTimePercentage(frametimes, Settings.StutteringFactor, Settings.StutteringThreshold),
             pacing.LowFpsPercent);
+    }
+
+    [Fact]
+    public void The_percentile_bars_are_the_desktop_app_statistics_in_both_units()
+    {
+        var session = Captures.Of(Captures.Run(AnalysisServiceTests.Uneven()));
+        var provider = new FrametimeStatisticProvider(Settings);
+        var frametimes = session.GetFrametimeTimeWindow(0, End(session), Settings);
+
+        var bars = new AnalysisService(Settings)
+            .Analyze(session, new AnalysisRequest { IncludeDetails = true })
+            .Percentiles!;
+
+        Assert.Equal(MetricCatalog.Percentiles.Select(MetricCatalog.Key), bars.Select(bar => bar.Key));
+
+        foreach (var (metric, bar) in MetricCatalog.Percentiles.Zip(bars))
+        {
+            Assert.Equal(provider.GetFpsMetricValue(frametimes, metric), bar.Value);
+            Assert.Equal(provider.GetFrametimeMetricValue(frametimes, MetricCatalog.FrametimeCounterpart(metric)), bar.Milliseconds);
+        }
+    }
+
+    [Fact]
+    public void The_frame_pacing_times_are_the_seconds_the_desktop_app_adds_up()
+    {
+        // 1.x sums the stuttering frames and divides by all of them; the service returns that sum
+        // as well, in seconds. Recomputed here the way the provider does it, not through it.
+        var session = Captures.Of(Captures.Run(AnalysisServiceTests.Uneven()));
+        var provider = new FrametimeStatisticProvider(Settings);
+        var frametimes = session.GetFrametimeTimeWindow(0, End(session), Settings);
+        var average = provider.GetMovingAverage(frametimes);
+        var stuttering = 0d;
+        var lowFps = 0d;
+
+        for (var i = 0; i < average.Count; i++)
+        {
+            if (frametimes[i] > Settings.StutteringFactor * average[i])
+            {
+                stuttering += frametimes[i];
+            }
+            else if (1000 / frametimes[i] < Settings.StutteringThreshold)
+            {
+                lowFps += frametimes[i];
+            }
+        }
+
+        var pacing = new AnalysisService(Settings).Analyze(session, new AnalysisRequest()).FramePacing;
+
+        Assert.Equal(stuttering / 1000d, pacing.StutterSeconds, 9);
+        Assert.Equal(lowFps / 1000d, pacing.LowFpsSeconds, 9);
+        Assert.Equal(frametimes.Sum() / 1000d, pacing.SmoothSeconds + pacing.StutterSeconds + pacing.LowFpsSeconds, 9);
     }
 
     [Fact]

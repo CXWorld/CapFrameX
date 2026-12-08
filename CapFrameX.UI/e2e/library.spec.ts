@@ -428,7 +428,7 @@ test.describe('record library: the first import', () => {
     await offer.getByRole('button', { name: 'Import' }).click();
 
     // One folder after the other, and what they did together.
-    const result = page.getByRole('status');
+    const result = page.locator('cx-record-library').getByRole('status');
 
     await expect(result).toContainText('300 imported · 16 already in the library · 2 failed');
     await expect(result).toContainText('run-17.json: the file is not a capture.');

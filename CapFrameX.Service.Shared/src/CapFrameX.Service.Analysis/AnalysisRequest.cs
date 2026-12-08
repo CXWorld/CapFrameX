@@ -33,6 +33,16 @@ public sealed record AnalysisRequest
     /// is the slow one.
     /// </remarks>
     public ELShapeMetrics LShapeMetric { get; init; } = ELShapeMetrics.Frametimes;
+
+    /// <summary>
+    /// Whether to add what only the analysis view draws: the percentile bars, the GPU-busy and
+    /// animation error averages and the input lag estimate.
+    /// </summary>
+    /// <remarks>
+    /// Off by default, because the record index analyses every capture it reads for three numbers,
+    /// and ten more percentiles and a pass over the display times for each would only slow it.
+    /// </remarks>
+    public bool IncludeDetails { get; init; }
 }
 
 /// <summary>What one series call asks for.</summary>

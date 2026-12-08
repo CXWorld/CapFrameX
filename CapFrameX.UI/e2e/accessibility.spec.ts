@@ -16,7 +16,7 @@ const ROUTES = ['/analysis', '/capture', '/settings/appearance', '/settings/anal
 async function ready(page: Page, route: string): Promise<void> {
   if (route === '/analysis') {
     await expect(page.getByRole('option')).toHaveCount(8);
-    await expect(page.locator('cx-stat-tile').first()).toBeVisible();
+    await expect(page.locator('cx-metric-tiles')).toBeVisible();
   } else {
     await expect(page.locator('cx-page-header h1')).toBeVisible();
   }

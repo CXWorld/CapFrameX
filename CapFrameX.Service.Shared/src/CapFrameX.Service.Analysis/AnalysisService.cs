@@ -54,7 +54,11 @@ public sealed class AnalysisService
             Thresholds: new AnalysisThresholdsDto(
                 _settings.StutteringFactor,
                 _settings.StutteringThreshold,
-                request.OutlierMethod.ToString()));
+                request.OutlierMethod.ToString(),
+                _settings.IntervalAverageWindowTime),
+            Percentiles: request.IncludeDetails ? Percentiles(frametimes) : null,
+            Timings: request.IncludeDetails ? Timings(scoped, start, end, request.OutlierMethod) : null,
+            InputLag: request.IncludeDetails ? InputLag(scoped, start, end) : null);
     }
 
     /// <summary>Returns the curves behind the chart.</summary>
@@ -83,6 +87,8 @@ public sealed class AnalysisService
             frametimes[i] = points[i].Y;
         }
 
+        var inputLag = kinds.Contains(SeriesKinds.InputLag) ? InputLagPoints(scoped) : null;
+
         return new SeriesResponse(
             Time: time,
             Frametimes: kinds.Contains(SeriesKinds.Frametimes) ? frametimes : null,
@@ -91,7 +97,11 @@ public sealed class AnalysisService
                 ? Aligned(scoped.GetDisplayChangeTimePointsTimeWindow(start, end, _settings), time)
                 : null,
             PcLatency: kinds.Contains(SeriesKinds.PcLatency) ? Aligned(LatencyPoints(scoped, start, end), time) : null,
-            Window: new AnalysisWindowDto(start, end, time.Length, request.Run));
+            Window: new AnalysisWindowDto(start, end, time.Length, request.Run),
+            MovingAverage: kinds.Contains(SeriesKinds.MovingAverage) ? MovingAverage(frametimes) : null,
+            InputLag: inputLag is null ? null : Aligned(inputLag.Value.Expected, time),
+            InputLagLowerBound: inputLag is null ? null : Aligned(inputLag.Value.Lower, time),
+            InputLagUpperBound: inputLag is null ? null : Aligned(inputLag.Value.Upper, time));
     }
 
     /// <summary>
@@ -171,13 +181,170 @@ public sealed class AnalysisService
                 sequence = frametimes;
             }
 
-            metrics.Add(MetricCatalog.Describe(
-                metric,
-                sequence.Count == 0 ? null : _provider.GetFpsMetricValue(sequence, metric)));
+            metrics.Add(Describe(metric, sequence));
         }
 
         return metrics;
     }
+
+    /// <summary>One metric over frame rate and, beneath it, over frame times.</summary>
+    private MetricDto Describe(EMetric metric, IList<double> sequence) =>
+        sequence.Count == 0
+            ? MetricCatalog.Describe(metric, null)
+            : MetricCatalog.Describe(
+                metric,
+                _provider.GetFpsMetricValue(sequence, metric),
+                FrametimeValue(sequence, MetricCatalog.FrametimeCounterpart(metric)));
+
+    /// <summary>
+    /// A frame time statistic, or nothing where the provider cannot compute one.
+    /// </summary>
+    /// <remarks>
+    /// Unlike its frame rate twin, the provider's frame time path has no guard of its own: the
+    /// adaptive standard deviation of a single frame divides by zero, and that is a missing number,
+    /// not a failed analysis.
+    /// </remarks>
+    private double? FrametimeValue(IList<double> sequence, EMetric metric)
+    {
+        try
+        {
+            return _provider.GetFrametimeMetricValue(sequence, metric);
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or InvalidDataException or ArgumentException)
+        {
+            return null;
+        }
+    }
+
+    private IReadOnlyList<MetricDto> Percentiles(IList<double> frametimes)
+    {
+        var bars = new List<MetricDto>(MetricCatalog.Percentiles.Count);
+
+        foreach (var metric in MetricCatalog.Percentiles)
+        {
+            bars.Add(Describe(metric, frametimes));
+        }
+
+        return bars;
+    }
+
+    /// <summary>
+    /// The GPU-busy and the animation error averages, as 1.x's statistics list computes them.
+    /// </summary>
+    /// <remarks>
+    /// GPU-busy is read the way the GPU metrics read it, outlier method included; the animation
+    /// error is averaged as magnitudes, because an error of -2 ms and one of +2 ms are both 2 ms
+    /// off, not nothing.
+    /// </remarks>
+    private FrameTimingsDto Timings(ISession session, double start, double end, ERemoveOutlierMethod outliers)
+    {
+        var gpuActive = GpuActive(session, start, end, outliers);
+        double? gpuBusy = gpuActive.Count == 0 ? null : FrametimeValue(gpuActive, EMetric.GpuActiveAverage);
+
+        double? animationError = null;
+
+        if (session.Runs is { Count: > 0 } runs && runs.All(run => run?.CaptureData?.AnimationError is { Length: > 0 }))
+        {
+            var magnitudes = session.GetAnimationErrorTimeWindow(start, end).Select(Math.Abs).ToList();
+
+            animationError = magnitudes.Count == 0 ? null : FrametimeValue(magnitudes, EMetric.Average);
+        }
+
+        return new FrameTimingsDto(Clean(gpuBusy), Clean(animationError));
+    }
+
+    private static double? Clean(double? value) =>
+        value is { } number && double.IsFinite(number) ? number : null;
+
+    /// <summary>The input lag estimate averaged over the window, or nothing the capture cannot give.</summary>
+    private static InputLagDto? InputLag(ISession session, double start, double end)
+    {
+        if (InputLagPoints(session) is not { } points)
+        {
+            return null;
+        }
+
+        static double[] Inside(IList<Point> values, double start, double end) =>
+            [.. values.Where(point => point.X >= start && point.X <= end).Select(point => point.Y)];
+
+        var expected = Inside(points.Expected, start, end);
+        var lower = Inside(points.Lower, start, end);
+        var upper = Inside(points.Upper, start, end);
+
+        return expected.Length == 0 || lower.Length == 0 || upper.Length == 0
+            ? null
+            : new InputLagDto(expected.Average(), lower.Average(), upper.Average());
+    }
+
+    /// <summary>
+    /// 1.x's input lag estimate, each value at the time of the frame it belongs to.
+    /// </summary>
+    /// <remarks>
+    /// <c>SessionExtensions.CalculateInputLagTimes</c> returns one value per displayed frame, run
+    /// after run, and skips the dropped ones; walking the frames in the same order puts each value
+    /// back on its frame. The first displayed frame of a run has no frame before it to measure
+    /// from, and its estimate is <c>NaN</c>: it is left out, which a chart draws as a gap.
+    /// </remarks>
+    private static (IList<Point> Expected, IList<Point> Lower, IList<Point> Upper)? InputLagPoints(ISession session)
+    {
+        if (!HasInputLagColumns(session))
+        {
+            return null;
+        }
+
+        var values = new[]
+        {
+            session.CalculateInputLagTimes(EInputLagType.Expected),
+            session.CalculateInputLagTimes(EInputLagType.LowerBound),
+            session.CalculateInputLagTimes(EInputLagType.UpperBound),
+        };
+        var points = new[] { new List<Point>(), new List<Point>(), new List<Point>() };
+        var next = 0;
+
+        foreach (var run in session.Runs)
+        {
+            var data = run.CaptureData;
+
+            for (var i = 0; i < data.MsBetweenPresents.Length && next < values[0].Count; i++)
+            {
+                if (data.Dropped[i])
+                {
+                    continue;
+                }
+
+                for (var kind = 0; kind < values.Length; kind++)
+                {
+                    var value = values[kind][next];
+
+                    if (double.IsFinite(value))
+                    {
+                        points[kind].Add(new Point(data.TimeInSeconds[i], value));
+                    }
+                }
+
+                next++;
+            }
+        }
+
+        return (points[0], points[1], points[2]);
+    }
+
+    /// <summary>
+    /// Whether every run carries the columns the estimate is made of, and one of them a display time.
+    /// </summary>
+    /// <remarks>
+    /// 1.x's calculation indexes them by frame and would throw on a capture whose columns are
+    /// shorter than its frame times; a capture that never recorded a display time would give an
+    /// estimate made of zeros.
+    /// </remarks>
+    private static bool HasInputLagColumns(ISession session) =>
+        session.Runs is { Count: > 0 } runs &&
+        runs.All(run => run?.CaptureData is { MsBetweenPresents: { Length: > 0 } presents } data &&
+            data.TimeInSeconds?.Length >= presents.Length &&
+            data.Dropped?.Length >= presents.Length &&
+            data.MsUntilDisplayed?.Length >= presents.Length &&
+            data.MsInPresentAPI?.Length >= presents.Length) &&
+        runs.Any(run => run.CaptureData.MsUntilDisplayed.Any(value => value > 0));
 
     private IList<double> GpuActive(ISession session, double start, double end, ERemoveOutlierMethod outliers)
     {
@@ -196,6 +363,10 @@ public sealed class AnalysisService
         {
             return new FramePacingDto(0, 0, 0, 0, null);
         }
+
+        // The shares as time: the provider returns percentages of the summed frame times, so the
+        // same sum turns them back into the seconds it added up.
+        var seconds = frametimes.Sum() / 1000d;
 
         var stutter = _provider.GetStutteringTimePercentage(frametimes, _settings.StutteringFactor);
         var lowFps = _provider.GetLowFPSTimePercentage(
@@ -224,12 +395,17 @@ public sealed class AnalysisService
             }
         }
 
+        var smooth = 100d - (stutter + lowFps);
+
         return new FramePacingDto(
-            SmoothPercent: 100d - (stutter + lowFps),
+            SmoothPercent: smooth,
             StutterPercent: stutter,
             LowFpsPercent: lowFps,
             SpikeCount: count,
-            WorstSpike: worst < 0 ? null : new SpikeDto(points[worst].X, points[worst].Y));
+            WorstSpike: worst < 0 ? null : new SpikeDto(points[worst].X, points[worst].Y),
+            SmoothSeconds: seconds * smooth / 100d,
+            StutterSeconds: seconds * stutter / 100d,
+            LowFpsSeconds: seconds * lowFps / 100d);
     }
 
     private PcLatencyDto? Latency(ISession session, double start, double end)
@@ -301,6 +477,18 @@ public sealed class AnalysisService
 
         return curve;
     }
+
+    /// <summary>
+    /// The moving average 1.x's frame time chart draws, over the frames this series holds.
+    /// </summary>
+    /// <remarks>
+    /// The same filter the stutter share is computed with. Over the series' frames - the whole run,
+    /// as the chart asks - rather than the analysis window, so near the start of a narrower analysis
+    /// range the line can differ from the average the analysis judged by, for as many frames as the
+    /// filter is wide (about 26 at 7 ms).
+    /// </remarks>
+    private double[] MovingAverage(double[] frametimes) =>
+        frametimes.Length == 0 ? [] : [.. _provider.GetMovingAverage(frametimes)];
 
     private static double[] Fps(IList<double> frametimes)
     {

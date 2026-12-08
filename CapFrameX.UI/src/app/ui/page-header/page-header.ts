@@ -1,6 +1,11 @@
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 
-/** The title row every workspace starts with. Actions for the view go into its content. */
+/**
+ * The title row every workspace starts with. Actions for the view go into its content.
+ *
+ * A subheading with controls in it - a link that opens a menu - goes into the content as an
+ * element marked `cxSubheading`, which takes the place of the plain `subheading` text.
+ */
 @Component({
   selector: 'cx-page-header',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -11,6 +16,7 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core';
       @if (subheading()) {
         <p>{{ subheading() }}</p>
       }
+      <ng-content select="[cxSubheading]" />
     </div>
     <ng-content />
   `,
