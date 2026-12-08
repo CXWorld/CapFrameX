@@ -1,6 +1,6 @@
 import { signal } from '@angular/core';
 
-import { CapabilityDto } from '../../data-access/contracts';
+import { AppSettingsDto, AppSettingsPatch, CapabilityDto } from '../../data-access/contracts';
 
 /**
  * A capabilities store that answers what a test says, without a service.
@@ -34,5 +34,27 @@ export class FakeCapabilities {
   answer(capabilities: CapabilityDto[]): void {
     this.all.set(capabilities);
     this.known.set(true);
+  }
+}
+
+/**
+ * The settings as the service would hold them, without a service: provide it as `AppSettings`.
+ *
+ * Only what the shell reads - the settings and saving a patch - and every patch is kept, so a test
+ * can say what would have been sent.
+ */
+export class FakeSettings {
+  readonly settings = signal<AppSettingsDto | null>(null);
+  readonly saving = signal(false);
+  readonly loading = signal(false);
+  readonly saved: AppSettingsPatch[] = [];
+
+  async save(patch: AppSettingsPatch): Promise<void> {
+    this.saved.push(patch);
+  }
+
+  /** What the service says the app mode is. */
+  remember(mode: string): void {
+    this.settings.set({ window: { mode } } as AppSettingsDto);
   }
 }

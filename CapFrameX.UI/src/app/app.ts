@@ -3,6 +3,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRouteSnapshot, NavigationEnd, Router, RouterOutlet } from '@angular/router';
 import { filter, map } from 'rxjs';
 
+import { AppMode } from './core/shell/app-mode';
 import { CONTEXT_LIST } from './core/shell/context-list';
 import { Rail } from './core/shell/rail';
 import { RailState } from './core/shell/rail-state';
@@ -19,6 +20,11 @@ import { StatusBar } from './core/shell/status-bar';
  *
  * The one thing the shell has to know about that column is whether it is there: on GNOME the
  * header lies over the workspace pane alone, so it starts after the list where a view has one.
+ *
+ * The app mode decides the frame (UI plan 4a). A compact mode's window is one column: the header
+ * and the view, no rail, and a status bar that keeps only the service's state and the mode - as
+ * `capture-compact.html` draws it. The views see `data-cx-layout="compact"` on the root element
+ * and leave their context list out.
  */
 @Component({
   selector: 'cx-root',
@@ -31,7 +37,9 @@ import { StatusBar } from './core/shell/status-bar';
   template: `
     <cx-shell-header [style.--cx-header-left]="headerLeft()" />
     <div class="frame">
-      <cx-rail />
+      @if (!mode.compact()) {
+        <cx-rail />
+      }
       <main class="workspace">
         <router-outlet />
       </main>
@@ -63,6 +71,7 @@ export class App {
   private readonly router = inject(Router);
   private readonly search = inject(SearchRequest);
   private readonly rail = inject(RailState);
+  protected readonly mode = inject(AppMode);
 
   private readonly hasContextList = toSignal(
     this.router.events.pipe(
@@ -72,10 +81,14 @@ export class App {
     { initialValue: false },
   );
 
-  /** Where a header that belongs to the workspace pane starts. */
-  protected readonly headerLeft = computed(() =>
-    this.hasContextList() ? 'calc(var(--cx-rail-width) + var(--cx-list-width))' : 'var(--cx-rail-width)',
-  );
+  /** Where a header that belongs to the workspace pane starts. A compact window is one pane. */
+  protected readonly headerLeft = computed(() => {
+    if (this.mode.compact()) {
+      return '0px';
+    }
+
+    return this.hasContextList() ? 'calc(var(--cx-rail-width) + var(--cx-list-width))' : 'var(--cx-rail-width)';
+  });
 
   protected searchCaptures(event: Event): void {
     // The browser's own Ctrl+K puts the cursor in its address bar.

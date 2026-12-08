@@ -252,7 +252,8 @@ public sealed class SettingsStore(
                 LShapeMetric: settings.LShapeMetric),
             Paths: new PathSettingsDto(settings.CaptureDirectory ?? paths.CaptureDirectory),
             Appearance: new AppearanceSettingsDto(settings.Theme, settings.AdaptToDesktop),
-            Import: new ImportSettingsDto(settings.ImportOffered));
+            Import: new ImportSettingsDto(settings.ImportOffered),
+            Window: (settings.Window ?? new()).Describe());
 
     /// <summary>
     /// Records that the user has been offered the first import, so they are not asked again.

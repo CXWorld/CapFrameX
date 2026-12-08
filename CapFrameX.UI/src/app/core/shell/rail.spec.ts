@@ -3,8 +3,9 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 
 import { Capabilities } from '../service/capabilities';
+import { AppSettings } from '../settings/app-settings';
 import { Rail } from './rail';
-import { FakeCapabilities } from './shell-testing';
+import { FakeCapabilities, FakeSettings } from './shell-testing';
 
 describe('Rail', () => {
   let capabilities: FakeCapabilities;
@@ -14,13 +15,17 @@ describe('Rail', () => {
     capabilities = new FakeCapabilities();
 
     TestBed.configureTestingModule({
+      imports: [Rail],
       providers: [
         provideZonelessChangeDetection(),
         provideRouter([{ path: '**', children: [] }]),
         { provide: Capabilities, useValue: capabilities },
+        { provide: AppSettings, useValue: new FakeSettings() },
       ],
     });
 
+    // The mode switch at the rail's foot is deferred, which needs the components compiled first.
+    await TestBed.compileComponents();
     await TestBed.inject(Router).navigateByUrl('/analysis');
     fixture = TestBed.createComponent(Rail);
     await fixture.whenStable();

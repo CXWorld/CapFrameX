@@ -25,6 +25,9 @@ export interface CxHostGlobals {
 
   /** The desktop the window runs on; `core/host/desktop.ts` reads it. */
   readonly desktop?: DesktopReport;
+
+  /** The app mode to start in (`full`, `capture`, `overlay`); `core/host/start-mode.ts` reads it. */
+  readonly mode?: string;
 }
 
 declare global {

@@ -1,5 +1,6 @@
 import { Routes } from '@angular/router';
 
+import { toModeStart } from './core/shell/app-mode';
 import { CONTEXT_LIST } from './core/shell/context-list';
 
 /**
@@ -18,7 +19,7 @@ const DEV_ROUTES: Routes = ngDevMode
   : [];
 
 export const routes: Routes = [
-  { path: '', pathMatch: 'full', redirectTo: 'analysis' },
+  { path: '', pathMatch: 'full', redirectTo: toModeStart },
   ...DEV_ROUTES,
   {
     path: 'capture',
@@ -66,5 +67,5 @@ export const routes: Routes = [
     title: 'Settings',
     loadComponent: () => import('./features/settings/settings-view').then((m) => m.SettingsView),
   },
-  { path: '**', redirectTo: 'analysis' },
+  { path: '**', redirectTo: toModeStart },
 ];

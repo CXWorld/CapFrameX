@@ -3,8 +3,9 @@ import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 
 import { Capabilities } from '../service/capabilities';
+import { AppSettings } from '../settings/app-settings';
 import { NOT_OFFERED, RailState, WAITING_FOR_SERVICE } from './rail-state';
-import { FakeCapabilities } from './shell-testing';
+import { FakeCapabilities, FakeSettings } from './shell-testing';
 
 describe('RailState', () => {
   let capabilities: FakeCapabilities;
@@ -19,6 +20,7 @@ describe('RailState', () => {
         provideZonelessChangeDetection(),
         provideRouter([{ path: '**', children: [] }]),
         { provide: Capabilities, useValue: capabilities },
+        { provide: AppSettings, useValue: new FakeSettings() },
       ],
     });
 

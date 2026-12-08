@@ -5,6 +5,7 @@ import { RouterLink } from '@angular/router';
 import { Icon } from '../../ui/icon/icon';
 import { Logo } from '../../ui/logo/logo';
 import { Skin } from '../host/skin';
+import { ModeSwitch } from './mode-switch';
 import { RailEntry, RailState } from './rail-state';
 
 /**
@@ -13,7 +14,8 @@ import { RailEntry, RailState } from './rail-state';
  * An icon over a short label for each view: nine destinations are too many to learn from icons
  * alone, and a labelled rail is what both Windows applications and the Linux desktops show. The
  * list is ordered once in `RAIL_ITEMS` and rendered in two groups, because Settings belongs at the
- * bottom and is not a view like the others.
+ * bottom and is not a view like the others. Above it, the switch of the app mode; the mode decides
+ * which entries the rail shows.
  *
  * One stop in the tab order: Tab enters at the open view and leaves for the list, the arrow keys
  * move inside (a roving tabindex, as the tabs have). An entry whose capability the service does
@@ -27,7 +29,7 @@ import { RailEntry, RailState } from './rail-state';
 @Component({
   selector: 'cx-rail',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Icon, Logo, NgTemplateOutlet, RouterLink],
+  imports: [Icon, Logo, ModeSwitch, NgTemplateOutlet, RouterLink],
   host: { class: 'cx-rail' },
   template: `
     @if (skin.name() === 'gnome') {
@@ -41,6 +43,13 @@ import { RailEntry, RailState } from './rail-state';
     </nav>
 
     <div class="spacer"></div>
+
+    <!-- Deferred: the menu brings the CDK's overlay, which the first paint does not need. -->
+    @defer (on immediate) {
+      <cx-mode-switch variant="rail" />
+    } @placeholder {
+      <span class="mode-slot"></span>
+    }
 
     <nav aria-label="Application">
       @for (entry of trailing(); track entry.item.path) {
@@ -157,6 +166,12 @@ import { RailEntry, RailState } from './rail-state';
 
     .spacer {
       flex: 1;
+    }
+
+    .mode-slot {
+      display: block;
+      flex: none;
+      height: var(--cx-rail-button);
     }
   `,
 })

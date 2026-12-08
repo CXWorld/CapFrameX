@@ -68,9 +68,11 @@ test.describe('the rail', () => {
     await page.keyboard.press('Enter');
     await expect(page).toHaveURL(/\/comparison$/);
 
-    // One more Tab leaves the rail for the view.
+    // The app mode's menu button is a stop of its own at the rail's foot; the next Tab is the view.
     await page.locator('cx-rail').getByRole('link', { name: 'Analysis' }).click();
     await expect(page.getByRole('option')).toHaveCount(8);
+    await page.keyboard.press('Tab');
+    await expect(page.locator('cx-rail').getByRole('button', { name: 'App mode: Full' })).toBeFocused();
     await page.keyboard.press('Tab');
     await expect(page.getByRole('searchbox', { name: 'Search captures' })).toBeFocused();
   });

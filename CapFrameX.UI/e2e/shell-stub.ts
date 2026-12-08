@@ -37,3 +37,17 @@ export async function answerCapabilities(page: Page, capabilities: StubCapabilit
     }),
   );
 }
+
+/**
+ * Lets the host name the app mode to start in, as `window.__CX__.mode`.
+ *
+ * Call after `stubService`: its init script defines `__CX__`, this one runs after it and adds the
+ * mode to what it defined.
+ */
+export async function nameStartMode(page: Page, mode: string): Promise<void> {
+  await page.addInitScript((startMode) => {
+    const globals = { ...window.__CX__, mode: startMode };
+
+    Object.defineProperty(window, '__CX__', { configurable: true, get: () => globals, set: () => undefined });
+  }, mode);
+}

@@ -237,6 +237,7 @@ export interface AppSettingsDto {
   paths: PathSettingsDto;
   appearance: AppearanceSettingsDto;
   import: ImportSettingsDto;
+  window?: import('./window-settings').WindowSettingsDto;
 }
 
 export interface AppSettingsPatch {
@@ -244,6 +245,7 @@ export interface AppSettingsPatch {
   paths?: { captureDirectory?: string };
   appearance?: { theme?: string; adaptToDesktop?: boolean };
   import?: { offered?: boolean };
+  window?: import('./window-settings').WindowSettingsPatch;
 }
 
 export interface ImportSourceDto {

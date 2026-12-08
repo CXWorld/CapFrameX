@@ -2,6 +2,9 @@ import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/cor
 
 import { DesktopKind } from '../../core/host/desktop';
 import { Skin } from '../../core/host/skin';
+import { AppMode } from '../../core/shell/app-mode';
+import { APP_MODES } from '../../core/shell/app-modes';
+import { AppModeName } from '../../data-access/window-settings';
 import { Card } from '../../ui/card/card';
 import { PageHeader } from '../../ui/page-header/page-header';
 import { Segmented, SegmentedOption } from '../../ui/segmented/segmented';
@@ -71,6 +74,19 @@ interface AnalysisNumbers {
                 label="Adapt to the desktop"
                 [checked]="settings.appearance.adaptToDesktop"
                 (checkedChange)="saveAdapt($event)"
+              />
+            </div>
+
+            <div class="setting">
+              <div class="about">
+                <p class="name">App mode</p>
+                <p class="hint">Capture and Overlay are compact windows over the same application.</p>
+              </div>
+              <cx-segmented
+                [options]="modes"
+                [selected]="mode.current()"
+                label="App mode"
+                (selectedChange)="chooseMode($event)"
               />
             </div>
           </cx-card>
@@ -311,6 +327,8 @@ export class SettingsView {
   protected readonly store = inject(SettingsStore);
   protected readonly themes = THEMES;
   protected readonly folder = signal('');
+  protected readonly mode = inject(AppMode);
+  protected readonly modes: readonly SegmentedOption[] = APP_MODES.map((mode) => ({ id: mode.id, label: mode.label }));
 
   /** What adapting means on the desktop this window runs on. */
   protected readonly adapting = ADAPTING[inject(Skin).desktop.desktop];
@@ -321,6 +339,10 @@ export class SettingsView {
 
   protected saveTheme(theme: string): void {
     void this.store.save({ appearance: { theme } });
+  }
+
+  protected chooseMode(mode: string): void {
+    void this.mode.choose(mode as AppModeName);
   }
 
   protected saveAdapt(adaptToDesktop: boolean): void {

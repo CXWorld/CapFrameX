@@ -44,12 +44,14 @@ public sealed record ImportSettingsPatch(bool? Offered = null);
 /// <param name="Paths">Changes to where the service looks for captures.</param>
 /// <param name="Appearance">Changes to how the frontend presents itself.</param>
 /// <param name="Import">Changes to what the service remembers about importing.</param>
+/// <param name="Window">Changes to how the frontend's window is laid out.</param>
 public sealed record AppSettingsPatch(
     AnalysisSettingsPatch? Analysis = null,
     PathSettingsPatch? Paths = null,
     AppearanceSettingsPatch? Appearance = null,
-    ImportSettingsPatch? Import = null)
+    ImportSettingsPatch? Import = null,
+    WindowSettingsPatch? Window = null)
 {
     /// <summary>Whether the patch asks for anything at all.</summary>
-    public bool IsEmpty => Analysis is null && Paths is null && Appearance is null && Import is null;
+    public bool IsEmpty => Analysis is null && Paths is null && Appearance is null && Import is null && Window is null;
 }
