@@ -77,3 +77,89 @@ test.describe('the rail', () => {
     await expect(page.getByRole('searchbox', { name: 'Search captures' })).toBeFocused();
   });
 });
+
+test.describe('the context list', () => {
+  /** How wide the list is drawn. Polled: a change is drawn on the next frame, not at once. */
+  async function listWidth(page: import('@playwright/test').Page): Promise<number> {
+    return (await page.locator('cx-record-library').boundingBox())!.width;
+  }
+
+  test('its edge can be dragged within limits, is remembered, and a double click resets it', async ({ page }) => {
+    await stubService(page, { desktop: { desktop: 'windows' } });
+    await page.goto('/analysis');
+    await expect(page.getByRole('option')).toHaveCount(8);
+
+    const splitter = page.getByRole('separator', { name: 'Width of the list' });
+
+    await expect.poll(() => listWidth(page)).toBe(272);
+    await expect(splitter).toHaveAttribute('aria-valuenow', '272');
+
+    const box = (await splitter.boundingBox())!;
+    const x = box.x + box.width / 2;
+    const y = box.y + 200;
+
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 60, y, { steps: 6 });
+    await page.mouse.up();
+
+    await expect.poll(() => listWidth(page)).toBe(332);
+    await expect(splitter).toHaveAttribute('aria-valuenow', '332');
+
+    // The GNOME header and every other view read the same width.
+    await page.reload();
+    await expect(page.getByRole('option')).toHaveCount(8);
+    await expect.poll(() => listWidth(page)).toBe(332);
+
+    // Past the limit, it stops at it.
+    const moved = (await splitter.boundingBox())!;
+    await page.mouse.move(moved.x + 3, y);
+    await page.mouse.down();
+    await page.mouse.move(moved.x + 600, y, { steps: 6 });
+    await page.mouse.up();
+    await expect.poll(() => listWidth(page)).toBe(420);
+
+    await splitter.dblclick();
+    await expect.poll(() => listWidth(page)).toBe(272);
+  });
+
+  test('the keyboard reaches the edge after the workspace and moves it', async ({ page }) => {
+    await stubService(page, { desktop: { desktop: 'windows' } });
+    await page.goto('/analysis');
+    await expect(page.getByRole('option')).toHaveCount(8);
+
+    const splitter = page.getByRole('separator', { name: 'Width of the list' });
+
+    await splitter.focus();
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('Shift+ArrowRight');
+    await expect.poll(() => listWidth(page)).toBe(272 + 8 + 40);
+
+    await page.keyboard.press('Home');
+    await expect.poll(() => listWidth(page)).toBe(220);
+
+    await page.keyboard.press('Enter');
+    await expect.poll(() => listWidth(page)).toBe(272);
+  });
+
+  test('on GNOME the header of the workspace pane starts where the list now ends', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('cx.list-width', '300'));
+    await stubService(page, { desktop: { desktop: 'gnome' } });
+    await page.goto('/analysis');
+    await expect(page.getByRole('option')).toHaveCount(8);
+
+    await expect.poll(() => listWidth(page)).toBe(300);
+    expect((await page.locator('cx-shell-header').boundingBox())!.x).toBe(64 + 300);
+  });
+
+  test('a view without a list has no edge to drag, nor has a compact window', async ({ page }) => {
+    await stubService(page, { desktop: { desktop: 'windows' } });
+    await page.goto('/capture');
+    await expect(page.locator('cx-page-header')).toContainText('Capture');
+    await expect(page.getByRole('separator', { name: 'Width of the list' })).toHaveCount(0);
+
+    await page.goto('/settings?cx-mode=capture');
+    await expect(page.locator('cx-page-header')).toContainText('Settings');
+    await expect(page.getByRole('separator', { name: 'Width of the list' })).toHaveCount(0);
+  });
+});

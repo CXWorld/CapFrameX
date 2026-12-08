@@ -5,6 +5,8 @@ import { filter, map } from 'rxjs';
 
 import { AppMode } from './core/shell/app-mode';
 import { CONTEXT_LIST } from './core/shell/context-list';
+import { ListSplitter } from './core/shell/list-splitter';
+import { ListWidth } from './core/shell/list-width';
 import { Rail } from './core/shell/rail';
 import { RailState } from './core/shell/rail-state';
 import { SearchRequest } from './core/shell/search-request';
@@ -21,6 +23,9 @@ import { StatusBar } from './core/shell/status-bar';
  * The one thing the shell has to know about that column is whether it is there: on GNOME the
  * header lies over the workspace pane alone, so it starts after the list where a view has one.
  *
+ * Its right edge is the shell's too: the list's width can be dragged, and the shell sets it as
+ * `--cx-list-width` for every view (`ListWidth`).
+ *
  * The app mode decides the frame (UI plan 4a). A compact mode's window is one column: the header
  * and the view, no rail, and a status bar that keeps only the service's state and the mode - as
  * `capture-compact.html` draws it. The views see `data-cx-layout="compact"` on the root element
@@ -29,8 +34,9 @@ import { StatusBar } from './core/shell/status-bar';
 @Component({
   selector: 'cx-root',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Rail, RouterOutlet, ShellHeader, StatusBar],
+  imports: [ListSplitter, Rail, RouterOutlet, ShellHeader, StatusBar],
   host: {
+    '[style.--cx-list-width.px]': 'listWidth.chosen()',
     '(document:keydown.control.k)': 'searchCaptures($event)',
     '(document:keydown)': 'openByShortcut($event)',
   },
@@ -40,9 +46,12 @@ import { StatusBar } from './core/shell/status-bar';
       @if (!mode.compact()) {
         <cx-rail />
       }
-      <main class="workspace">
+      <main class="workspace" id="cx-workspace">
         <router-outlet />
       </main>
+      @if (resizableList()) {
+        <cx-list-splitter />
+      }
     </div>
     <cx-status-bar />
   `,
@@ -55,6 +64,7 @@ import { StatusBar } from './core/shell/status-bar';
     }
 
     .frame {
+      position: relative;
       display: flex;
       flex: 1;
       min-height: 0;
@@ -72,6 +82,7 @@ export class App {
   private readonly search = inject(SearchRequest);
   private readonly rail = inject(RailState);
   protected readonly mode = inject(AppMode);
+  protected readonly listWidth = inject(ListWidth);
 
   private readonly hasContextList = toSignal(
     this.router.events.pipe(
@@ -80,6 +91,9 @@ export class App {
     ),
     { initialValue: false },
   );
+
+  /** Whether the open view has a list whose edge can be dragged: never in a compact window. */
+  protected readonly resizableList = computed(() => this.hasContextList() && !this.mode.compact());
 
   /** Where a header that belongs to the workspace pane starts. A compact window is one pane. */
   protected readonly headerLeft = computed(() => {
