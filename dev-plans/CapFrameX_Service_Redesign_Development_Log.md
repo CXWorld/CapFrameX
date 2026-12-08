@@ -1994,7 +1994,59 @@ statistics of a recorded capture; the CSV export of the live table. Branch
   every window on the stream (a store without a lease ignores it).
 - PMD and HWiNFO are reported, not implemented; the PMD tab is disabled with the service's reason.
   No Linux source exists; its plan is `CapFrameX_2.0_Linux_Telemetry_Validation_Plan.md`.
-- The route's title is still "Sensor" (the rail and the title bar), the mockup's is "Sensors".
+- The route's title is still "Sensor" (the title bar); the rail and the mockup say "Sensors".
+
+**Afterwards, on the merged state (`release/2.0.0` at `b206e148`): the compact window, accessibility,
+the rail.** The shell track's app modes made `/sensor?cx-mode=overlay` a real place - the Overlay mode's
+480 x 640 window, whose entries are Overlay, Sensor and Settings - and the sensor view did not know it.
+
+- **The compact window** (`data-cx-layout="compact"`, the shell's contract in `core/shell/context-list.ts`).
+  No context list and no page header - the window's header names the view, as in
+  `capture-compact.html`. The list's choice is folded into a field at the top of the workspace
+  (`sensor-picker.ts`), drawn like that mockup's process picker: the device's icon, its name, its kind
+  as a badge and its counts, and a menu (the kit's CDK menu) with every device, the All / Logged filter
+  and the external sources, PMD and HWiNFO disabled there with the service's reason as the list shows
+  them. Below it one line with the polling state, the window (30 s, 2 min, 10 min) and an options menu
+  that holds the polling interval and Export CSV. The live tab follows in one column: three tiles to a
+  row, the two charts one below the other at 160 pixels, the chosen device's table before the thread
+  loads, and the workspace scrolls instead of every card. Decided: the compact window shows the live
+  tab alone. Capture statistics need the record library and the Selection tab the width of a table per
+  device; both are in the full window, which the header opens, and the live table's log switch already
+  changes the selection device by device. When another window switches to the Overlay mode while this
+  one shows another tab, the view stays - Sensor belongs to the mode - and opens the live tab, and with
+  it the lease; a browser test drives that switch through `settings.changed`. The layout is the shell's
+  attribute (`:host-context([data-cx-layout=...])`); the view reads `AppMode.compact` to leave the list,
+  the header and the tabs out.
+- **Accessibility**, through the shell track's `e2e/axe.ts`, with sensors listed: the live tab, the
+  capture statistics, the selection and the polling menu in the full window; the compact window with
+  its picker closed and open; a machine without sensors. Two findings, both fixed. A device in the list
+  was an `option` holding its log switch - a control inside an option (`nested-interactive`); the list
+  is now a list of a button that opens the device beside the switch, `aria-current` on the open one. The
+  picker's `aria-label` did not contain its visible text (`label-content-name-mismatch`); it now says
+  "Hardware:" visually hidden in front of what is written. Contrast is recorded, not failed, as the
+  helper does for every view.
+- **The rail.** The shell enables the Sensor entry when `telemetry` is available: the entry opens the
+  view; unavailable, it is `aria-disabled`, its title and its accessible description are the service's
+  reason, and a click neither navigates nor takes a lease.
+- **Smaller.** The hardware's icons, kind names, meta line and external sources moved into
+  `sensor-labels.ts`, read by the list and the picker. Passing over a disabled tab stays the view's (the
+  shell's `move()` now moves the focus): a tab that cannot be chosen is not opened.
+
+Verification on the branch, merged state included: `ng build` without a warning, initial 344.28 kB raw
+and 94.82 kB transfer (344.35 and 94.90 before), `sensor-view` 53.95 kB raw and 12.88 kB transfer;
+`ng lint` clean; `ng test` 115 passed (112 and 3 for the labels); `npx playwright test` with
+`CX_E2E_CHANNEL=msedge CX_E2E_PORT=4231`, the `kit` project included, 83 passed and 7 skipped (70 and 7
+before; 13 new: the compact window 2 - the picker and the mode switch from another window -, its
+looks 6, accessibility 3, the rail 2). The compact pictures at
+480 x 640 in Windows, GNOME and KDE Plasma, dark and light, top and scrolled to the end, were looked at:
+no element wider than the window, the field and the cards in each skin's shapes.
+`CapFrameX.Service.Windows.sln` 748 passed and 6 skipped, `CapFrameX.Service.Linux.sln` 574 passed:
+no service code changed.
+
+Still open: no mockup of the compact Overlay window exists, so its sensor part follows the compact
+Capture mockup's vocabulary and the decisions above; whoever draws the Overlay window's mockup may move
+things. The axe run covers the Windows look; the markup is the same in the others, their contrast
+is not recorded here.
 
 ## 2026-12-08 - Capture: from the service to the view (track "Capture")
 

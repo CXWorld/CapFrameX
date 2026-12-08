@@ -1,7 +1,8 @@
-import { CdkMenu, CdkMenuGroup, CdkMenuItemRadio, CdkMenuTrigger } from '@angular/cdk/menu';
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { CdkMenu, CdkMenuGroup, CdkMenuItem, CdkMenuItemRadio, CdkMenuTrigger } from '@angular/cdk/menu';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
 
 import { Capabilities } from '../../core/service/capabilities';
+import { AppMode } from '../../core/shell/app-mode';
 import { RecordLibrary } from '../../library/record-library';
 import { Icon } from '../../ui/icon/icon';
 import { PageHeader } from '../../ui/page-header/page-header';
@@ -12,6 +13,7 @@ import { CaptureStatistics } from './capture-statistics';
 import { POLLING_INTERVALS, WINDOWS } from './sensor-model';
 import { SensorList } from './sensor-list';
 import { SensorLive } from './sensor-live';
+import { SensorPicker } from './sensor-picker';
 import { SensorStore } from './sensor-store';
 import { SensorTable } from './sensor-table';
 
@@ -22,6 +24,13 @@ type SensorTab = 'live' | 'statistics' | 'selection' | 'pmd';
  *
  * The store is the view's own (`providers`), so the live values are asked for when the view opens
  * and let go when it closes; with the view closed the service reads nothing for it.
+ *
+ * In the compact window of the Overlay app mode (`data-cx-layout="compact"`, 480 pixels wide) the
+ * view has no context list (`core/shell/context-list.ts`) and no tabs: the hardware is chosen in a
+ * field at the top of the workspace, as the compact Capture mockup chooses its process, and the
+ * live tab follows in one column. A capture's statistics need the record library and the
+ * selection of every device needs the width; both are in the full window, one click away in the
+ * header.
  */
 @Component({
   selector: 'cx-sensor-view',
@@ -30,6 +39,7 @@ type SensorTab = 'live' | 'statistics' | 'selection' | 'pmd';
     CaptureStatistics,
     CdkMenu,
     CdkMenuGroup,
+    CdkMenuItem,
     CdkMenuItemRadio,
     CdkMenuTrigger,
     Icon,
@@ -38,6 +48,7 @@ type SensorTab = 'live' | 'statistics' | 'selection' | 'pmd';
     Segmented,
     SensorList,
     SensorLive,
+    SensorPicker,
     SensorTable,
     Tabs,
     Workspace,
@@ -46,13 +57,73 @@ type SensorTab = 'live' | 'statistics' | 'selection' | 'pmd';
   host: { class: 'cx-sensor-view' },
   template: `
     <!-- The capture statistics are about a record, so while they are open the records are the list. -->
-    @if (tab() === 'statistics') {
+    @if (compact()) {
+      <!-- A compact window has no list; the picker below folds it into the workspace. -->
+    } @else if (tab() === 'statistics') {
       <cx-record-library />
     } @else {
       <cx-sensor-list />
     }
 
-    <cx-workspace>
+    <cx-workspace [class.compact]="compact()">
+      @if (compact()) {
+        <cx-sensor-picker />
+
+        <div class="compact-bar">
+          <p class="caption">{{ compactCaption() }}</p>
+          <cx-segmented
+            [options]="windows"
+            [selected]="'' + store.windowSeconds()"
+            label="Window"
+            (selectedChange)="store.setWindow(+$event)"
+          />
+          <button
+            type="button"
+            class="cx-icon-button"
+            aria-label="Polling and export"
+            title="Polling and export"
+            [cdkMenuTriggerFor]="options"
+            [disabled]="!store.catalog()"
+          >
+            <cx-icon name="adjustments-horizontal" [size]="16" />
+          </button>
+        </div>
+
+        <ng-template #options>
+          <div class="cx-menu" cdkMenu>
+            <div class="cx-menu-label">Read the sensors every</div>
+            <div cdkMenuGroup>
+              @for (interval of intervals; track interval) {
+                <button
+                  type="button"
+                  class="cx-menu-item"
+                  cdkMenuItemRadio
+                  [cdkMenuItemChecked]="store.catalog()?.pollingIntervalMs === interval"
+                  (cdkMenuItemTriggered)="store.setPollingInterval(interval)"
+                >
+                  {{ interval < 1000 ? interval + ' ms' : interval / 1000 + ' s' }}
+                </button>
+              }
+            </div>
+            <hr class="cx-menu-separator" />
+            <button
+              type="button"
+              class="cx-menu-item"
+              cdkMenuItem
+              [cdkMenuItemDisabled]="store.counts().total === 0"
+              (cdkMenuItemTriggered)="exportCsv()"
+            >
+              Export CSV
+            </button>
+          </div>
+        </ng-template>
+
+        @if (store.live() || store.counts().total > 0) {
+          <cx-sensor-live />
+        } @else {
+          <p class="empty">{{ store.loading() ? 'Loading…' : (store.liveError() ?? 'The service is not answering.') }}</p>
+        }
+      } @else {
       <cx-page-header heading="Sensors" [subheading]="subheading()">
         <div class="actions">
           <button type="button" class="cx-button" [cdkMenuTriggerFor]="polling" [disabled]="!store.catalog()">
@@ -134,6 +205,7 @@ type SensorTab = 'live' | 'statistics' | 'selection' | 'pmd';
           </div>
         }
       }
+      }
     </cx-workspace>
   `,
   styles: `
@@ -141,6 +213,29 @@ type SensorTab = 'live' | 'statistics' | 'selection' | 'pmd';
       display: flex;
       flex: 1;
       min-width: 0;
+    }
+
+    /* One column of 480 pixels: the compact Capture mockup's margins and rhythm. */
+    cx-workspace.compact {
+      gap: var(--cx-space-4);
+      padding: calc(var(--cx-pane-header) + var(--cx-space-5)) var(--cx-space-5) var(--cx-space-5);
+    }
+
+    .compact-bar {
+      display: flex;
+      flex: none;
+      align-items: center;
+      gap: var(--cx-space-3);
+    }
+
+    .caption {
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      color: var(--cx-text-muted);
+      font-size: var(--cx-text-12);
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
 
     .actions {
@@ -208,6 +303,10 @@ type SensorTab = 'live' | 'statistics' | 'selection' | 'pmd';
 export class SensorView {
   protected readonly store = inject(SensorStore);
   private readonly capabilities = inject(Capabilities);
+  private readonly mode = inject(AppMode);
+
+  /** Whether the window is the single column of a compact app mode. */
+  protected readonly compact = this.mode.compact;
 
   protected readonly tab = signal<SensorTab>('live');
   protected readonly intervals = POLLING_INTERVALS;
@@ -228,6 +327,28 @@ export class SensorView {
       reason: this.capabilities.reason('pmd') ?? 'Not available',
     },
   ]);
+
+  constructor() {
+    // The compact window shows the live tab alone; switching to it from another tab opens that one.
+    effect(() => {
+      if (this.compact()) {
+        untracked(() => this.open('live'));
+      }
+    });
+  }
+
+  /** The subheading for the compact window, where the header says the view's name. */
+  protected readonly compactCaption = computed(() => {
+    const catalog = this.store.catalog();
+
+    if (!catalog || catalog.telemetry.state !== 'available') {
+      return this.subheading();
+    }
+
+    const { total, logged } = this.store.counts();
+
+    return `${this.store.live() ? `${catalog.pollingIntervalMs} ms` : 'Not polled'} · ${logged} of ${total} logged`;
+  });
 
   protected readonly subheading = computed(() => {
     const catalog = this.store.catalog();
