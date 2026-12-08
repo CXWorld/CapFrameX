@@ -5,6 +5,7 @@ import { filter, map } from 'rxjs';
 
 import { CONTEXT_LIST } from './core/shell/context-list';
 import { Rail } from './core/shell/rail';
+import { RailState } from './core/shell/rail-state';
 import { SearchRequest } from './core/shell/search-request';
 import { ShellHeader } from './core/shell/shell-header';
 import { StatusBar } from './core/shell/status-bar';
@@ -25,6 +26,7 @@ import { StatusBar } from './core/shell/status-bar';
   imports: [Rail, RouterOutlet, ShellHeader, StatusBar],
   host: {
     '(document:keydown.control.k)': 'searchCaptures($event)',
+    '(document:keydown)': 'openByShortcut($event)',
   },
   template: `
     <cx-shell-header [style.--cx-header-left]="headerLeft()" />
@@ -60,6 +62,7 @@ import { StatusBar } from './core/shell/status-bar';
 export class App {
   private readonly router = inject(Router);
   private readonly search = inject(SearchRequest);
+  private readonly rail = inject(RailState);
 
   private readonly hasContextList = toSignal(
     this.router.events.pipe(
@@ -78,6 +81,24 @@ export class App {
     // The browser's own Ctrl+K puts the cursor in its address bar.
     event.preventDefault();
     this.search.ask();
+  }
+
+  /**
+   * `Ctrl+1` to `Ctrl+9` open the rail's entries in order.
+   *
+   * By the key's place rather than its character: on an AZERTY keyboard the digits are shifted,
+   * and the shortcut is the first key of the row either way. The keypad counts too.
+   */
+  protected openByShortcut(event: KeyboardEvent): void {
+    const digit = /^(?:Digit|Numpad)([1-9])$/.exec(event.code)?.[1];
+
+    if (!digit || !event.ctrlKey || event.altKey || event.shiftKey || event.metaKey) {
+      return;
+    }
+
+    // In a browser tab the same keys switch tabs; the desktop window has no tabs to switch.
+    event.preventDefault();
+    this.rail.open(Number(digit));
   }
 }
 
