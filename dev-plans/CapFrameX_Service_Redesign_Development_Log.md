@@ -1671,7 +1671,7 @@ several records and, the last two, a mockup first; Overlay, whose backend is W9;
 
 **Files.** `CapFrameX.UI/package.json` and its lock file, `angular.json`, `src/styles/controls.css`,
 `src/styles/tokens.css`, `src/app/app.routes.ts`, `src/app/library/` (moved), `src/app/dev/kit-view.ts`,
-`src/app/core/service/capabilities.ts`,
+`src/app/core/service/capabilities.ts`, `playwright.config.ts`, `tools/dev-host.mjs`,
 the import lines of the analysis and settings stores, UI plan section 3.
 
 **Design decisions.**
@@ -1696,6 +1696,10 @@ the import lines of the analysis and settings stores, UI plan section 3.
 - **`/dev/kit` shows the shared controls**, so far the menu and the table. The route is declared
   under `ngDevMode`, a constant the production build sets to false: neither the route nor its chunk
   ships.
+- **The browser tests take a port** (`CX_E2E_PORT`, read by `playwright.config.ts` and
+  `tools/dev-host.mjs`). They served the build on 4200 and reused a host that was already there:
+  two worktrees tested at the same time would have tested one build. With a port of its own a run
+  reuses nothing. 4200 stays the default, because it is the origin the service's guard accepts.
 - **What keeps the branches apart.** A track's contracts and client go into files of its own under
   `data-access/`, not into `contracts.ts`; its browser test answers its endpoints with a route of
   its own, registered after `stubService`, instead of extending the stub; a settings section is a
@@ -1706,7 +1710,7 @@ the import lines of the analysis and settings stores, UI plan section 3.
 - `ng build`: no warning, initial 317.26 kB raw and 87.76 kB transfer (313 and 87 before), no
   `kit-view` chunk; the development build has one.
 - `ng lint` clean, `ng test` 43 passed (40 and the 3 of the capabilities store), `npx playwright test`
-  11 passed and 6 skipped (no service was running).
+  11 passed and 6 skipped (no service was running); the looks again with `CX_E2E_PORT=4219`, 11 passed.
 - The kit page in a development build, driven in Windows, GNOME and KDE Plasma, dark and light: the
   menu opens, the chosen entry reads `aria-checked`, arrow down and Enter choose the next one and
   close it, a disabled entry reads `aria-disabled`, Escape closes; the twelve pictures were looked

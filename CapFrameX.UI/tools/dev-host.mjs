@@ -20,7 +20,9 @@ const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, '..', 'dist', 'capframex-ui', 'browser');
 
 // Port 4200 because that is the origin the service's guard accepts during development.
-const PORT = 4200;
+// CX_E2E_PORT names another one for browser tests that answer the API themselves: two checkouts
+// tested at the same time would otherwise share one host, and one of them the other's build.
+const PORT = Number(process.env.CX_E2E_PORT) || 4200;
 
 const types = {
   '.html': 'text/html; charset=utf-8',

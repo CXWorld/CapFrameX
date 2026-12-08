@@ -15,14 +15,21 @@ import { defineConfig, devices } from '@playwright/test';
  *
  * Set `CX_E2E_CHANNEL` (for example to `msedge` or `chrome`) to drive a browser that is installed
  * instead of the build Playwright downloads.
+ *
+ * Set `CX_E2E_PORT` to serve the build somewhere else than on 4200, for the tests that answer the
+ * API themselves. A second checkout tested at the same time would otherwise find the first one's
+ * dev host on 4200 and test that build; with a port of its own nothing is reused.
  */
+const ownPort = Number(process.env['CX_E2E_PORT']) || 0;
+const port = ownPort || 4200;
+
 export default defineConfig({
   testDir: './e2e',
   fullyParallel: false,
   workers: 1,
   reporter: [['list']],
   use: {
-    baseURL: 'http://localhost:4200',
+    baseURL: `http://localhost:${port}`,
     trace: 'retain-on-failure',
   },
   projects: [
@@ -37,8 +44,8 @@ export default defineConfig({
   ],
   webServer: {
     command: 'node tools/dev-host.mjs',
-    url: 'http://localhost:4200',
-    reuseExistingServer: true,
+    url: `http://localhost:${port}`,
+    reuseExistingServer: ownPort === 0,
     timeout: 30_000,
   },
 });
