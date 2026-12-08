@@ -1,5 +1,6 @@
 using CapFrameX.Service.Contracts.Capabilities;
 using CapFrameX.Service.Contracts.Frames;
+using CapFrameX.Service.Core.Capabilities;
 using CapFrameX.Service.Core.Platform;
 
 namespace CapFrameX.Service.Application.Capture;
@@ -10,7 +11,7 @@ namespace CapFrameX.Service.Application.Capture;
 /// </summary>
 /// <param name="source">The host's frame source.</param>
 /// <param name="hotkeys">The host's hotkey backend, if it has one.</param>
-public sealed class CaptureCapabilityReporter(IFrameSource source, IHotkeyBackend? hotkeys = null) : ICapabilityReporter
+public sealed class CaptureCapabilities(IFrameSource source, IHotkeyBackend? hotkeys = null) : ICapabilitySource
 {
     private static readonly (FrameMetrics Metric, string Key, string Name)[] Metrics =
     [
@@ -25,7 +26,7 @@ public sealed class CaptureCapabilityReporter(IFrameSource source, IHotkeyBacken
     ];
 
     /// <inheritdoc />
-    public IEnumerable<CapabilityDto> Report()
+    public IEnumerable<CapabilityDto> GetCapabilities()
     {
         var availability = source.Availability;
         var name = availability.IsAvailable ? $"Frame capture ({source.Info.Name} {source.Info.Version})".Replace(" )", ")") : "Frame capture";

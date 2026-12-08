@@ -1,13 +1,17 @@
 using System.Runtime.InteropServices;
 using CapFrameX.Service.Contracts.Capabilities;
-using CapFrameX.Service.Core.Platform;
+using CapFrameX.Service.Core.Capabilities;
 using Microsoft.AspNetCore.Mvc;
 
 namespace CapFrameX.Service.Api.Controllers;
 
+/// <summary>What the service can do on this machine, and why not where it cannot.</summary>
+/// <param name="sources">
+/// What modules and hosts report about themselves, listed after the fixed entries below.
+/// </param>
 [ApiController]
 [Route("api/capabilities")]
-public sealed class CapabilitiesController(IEnumerable<ICapabilityReporter> reporters) : ControllerBase
+public sealed class CapabilitiesController(IEnumerable<ICapabilitySource> sources) : ControllerBase
 {
     [HttpGet]
     public ActionResult<CapabilitiesResponse> Get()
@@ -36,9 +40,7 @@ public sealed class CapabilitiesController(IEnumerable<ICapabilityReporter> repo
                     : "RTSS overlay output is Windows-only."),
         };
 
-        // What the host registered brings its own entries: the capture reports whether its frame
-        // source can run here, and why not.
-        capabilities.AddRange(reporters.SelectMany(reporter => reporter.Report()));
+        capabilities.AddRange(sources.SelectMany(source => source.GetCapabilities()));
 
         return Ok(new CapabilitiesResponse(
             GetPlatform(),
