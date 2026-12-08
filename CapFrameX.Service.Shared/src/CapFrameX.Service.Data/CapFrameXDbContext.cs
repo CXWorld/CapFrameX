@@ -17,6 +17,8 @@ public class CapFrameXDbContext : DbContext
     public DbSet<Suite> Suites => Set<Suite>();
     public DbSet<Session> Sessions => Set<Session>();
     public DbSet<SessionRun> SessionRuns => Set<SessionRun>();
+    public DbSet<ComparisonSet> ComparisonSets => Set<ComparisonSet>();
+    public DbSet<ComparisonSetItem> ComparisonSetItems => Set<ComparisonSetItem>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -123,6 +125,40 @@ public class CapFrameXDbContext : DbContext
 
             // How a capture's runs are read back in the order they were recorded.
             entity.HasIndex(e => new { e.SessionId, e.RunIndex });
+        });
+
+        // Configure ComparisonSet: a saved comparison of records it refers to, not owns.
+        modelBuilder.Entity<ComparisonSet>(entity =>
+        {
+            entity.HasKey(e => e.Id);
+
+            // Unique as the user reads it: "Driver test" and "driver test" are one name in a list.
+            entity.Property(e => e.Name).IsRequired().HasMaxLength(200).UseCollation("NOCASE");
+            entity.Property(e => e.Description).HasMaxLength(1000);
+            entity.Property(e => e.OptionsJson).IsRequired();
+            entity.Property(e => e.CreatedAt).IsRequired();
+            entity.Property(e => e.UpdatedAt).IsRequired();
+
+            entity.HasIndex(e => e.Name).IsUnique();
+
+            entity.HasMany(e => e.Items)
+                .WithOne(e => e.Set)
+                .HasForeignKey(e => e.SetId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // Configure ComparisonSetItem. RecordId deliberately has no foreign key to Sessions: a
+        // deleted record stays in the sets that name it, reported as missing.
+        modelBuilder.Entity<ComparisonSetItem>(entity =>
+        {
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Label).HasMaxLength(200);
+            entity.Property(e => e.Caption).HasMaxLength(300);
+
+            entity.HasIndex(e => new { e.SetId, e.Position }).IsUnique();
+
+            // Which sets name a record.
+            entity.HasIndex(e => e.RecordId);
         });
     }
 }

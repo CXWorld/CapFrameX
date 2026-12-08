@@ -1,3 +1,4 @@
+using CapFrameX.Service.Application.Comparison;
 using CapFrameX.Service.Application.Records;
 using CapFrameX.Service.Core.Platform;
 using CapFrameX.Service.Core.Security;
@@ -71,6 +72,7 @@ public sealed class GuardedApiFactory : IAsyncLifetime
         // The analysis endpoints read the capture behind a record, which the hosts wire up the
         // same way.
         builder.Services.AddCapFrameXAnalysis();
+        builder.Services.AddCapFrameXComparisons();
         builder.Services.AddSingleton<IFileTrash>(Trash);
 
         // The index, but not the folder watcher: editing a record has to re-read it at once, while

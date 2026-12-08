@@ -16,4 +16,7 @@ public static class BridgeEventTypes
     /// did not make the change does not have to ask.
     /// </summary>
     public const string SettingsChanged = "settings.changed";
+
+    /// <summary>A saved comparison set was created, changed or deleted; the payload names it.</summary>
+    public const string ComparisonsChanged = "comparisons.changed";
 }

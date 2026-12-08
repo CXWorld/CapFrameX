@@ -15,12 +15,85 @@ partial class CapFrameXDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20260920180416_AddRecordImport";
+    public override string LastMigrationId => "20261208192316_AddComparisonSets";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
 #pragma warning disable 612, 618
         modelBuilder.HasAnnotation("ProductVersion", "11.0.0");
+
+        modelBuilder.Entity("CapFrameX.Service.Data.Models.ComparisonSet", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Description")
+                    .HasMaxLength(1000)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("TEXT")
+                    .UseCollation("NOCASE");
+
+                b.Property<string>("OptionsJson")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
+
+                b.Property<int>("Revision")
+                    .HasColumnType("INTEGER");
+
+                b.Property<int>("SchemaVersion")
+                    .HasColumnType("INTEGER");
+
+                b.Property<DateTime>("UpdatedAt")
+                    .HasColumnType("TEXT");
+
+                b.HasKey("Id");
+
+                b.HasIndex("Name")
+                    .IsUnique();
+
+                b.ToTable("ComparisonSets");
+            });
+
+        modelBuilder.Entity("CapFrameX.Service.Data.Models.ComparisonSetItem", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Caption")
+                    .HasMaxLength(300)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Label")
+                    .HasMaxLength(200)
+                    .HasColumnType("TEXT");
+
+                b.Property<int>("Position")
+                    .HasColumnType("INTEGER");
+
+                b.Property<Guid>("RecordId")
+                    .HasColumnType("TEXT");
+
+                b.Property<Guid>("SetId")
+                    .HasColumnType("TEXT");
+
+                b.HasKey("Id");
+
+                b.HasIndex("RecordId");
+
+                b.HasIndex("SetId", "Position")
+                    .IsUnique();
+
+                b.ToTable("ComparisonSetItems");
+            });
 
         modelBuilder.Entity("CapFrameX.Service.Data.Models.Session", b =>
             {
@@ -334,6 +407,17 @@ partial class CapFrameXDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("Suites");
             });
 
+        modelBuilder.Entity("CapFrameX.Service.Data.Models.ComparisonSetItem", b =>
+            {
+                b.HasOne("CapFrameX.Service.Data.Models.ComparisonSet", "Set")
+                    .WithMany("Items")
+                    .HasForeignKey("SetId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.Navigation("Set");
+            });
+
         modelBuilder.Entity("CapFrameX.Service.Data.Models.Session", b =>
             {
                 b.HasOne("CapFrameX.Service.Data.Models.Suite", "Suite")
@@ -354,6 +438,11 @@ partial class CapFrameXDbContextModelSnapshot : ModelSnapshot
                     .IsRequired();
 
                 b.Navigation("Session");
+            });
+
+        modelBuilder.Entity("CapFrameX.Service.Data.Models.ComparisonSet", b =>
+            {
+                b.Navigation("Items");
             });
 
         modelBuilder.Entity("CapFrameX.Service.Data.Models.Session", b =>

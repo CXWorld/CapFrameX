@@ -42,6 +42,8 @@ public sealed class SchemaMigrationTests : IDisposable
     [InlineData("Suites")]
     [InlineData("Sessions")]
     [InlineData("SessionRuns")]
+    [InlineData("ComparisonSets")]
+    [InlineData("ComparisonSetItems")]
     public async Task Migration_creates_the_expected_table(string table)
     {
         await using var context = Context();
