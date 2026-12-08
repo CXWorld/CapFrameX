@@ -9,10 +9,11 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace CapFrameX.Service.Application.Telemetry;
 
-/// <summary>Why a lease could not be taken.</summary>
-/// <param name="Lease">The lease, when it was taken.</param>
-/// <param name="Error">Why not, phrased for the user.</param>
-public readonly record struct SensorLeaseResult(SensorLeaseDto? Lease, string? Error);
+/// <summary>A lease, or why there is none.</summary>
+/// <param name="Lease">The lease, when it was taken or renewed.</param>
+/// <param name="Error">Why not, phrased for the user; <c>null</c> for a lease that has ended.</param>
+/// <param name="Invalid">Whether the request itself was at fault, rather than the machine.</param>
+public readonly record struct SensorLeaseResult(SensorLeaseDto? Lease, string? Error, bool Invalid = false);
 
 /// <summary>
 /// Reads the sensors while somebody needs them, and not otherwise.
@@ -197,7 +198,7 @@ public sealed class SensorHub : IAsyncDisposable
 
         if (!TryWindow(request.WindowSeconds, out var window, out var windowError))
         {
-            return new SensorLeaseResult(null, windowError);
+            return new SensorLeaseResult(null, windowError, Invalid: true);
         }
 
         if (!_source.Availability.IsAvailable)
@@ -257,7 +258,7 @@ public sealed class SensorHub : IAsyncDisposable
 
         if (windowSeconds is not null && !TryWindow(windowSeconds, out window, out var windowError))
         {
-            return new SensorLeaseResult(null, windowError);
+            return new SensorLeaseResult(null, windowError, Invalid: true);
         }
 
         lock (_gate)

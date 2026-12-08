@@ -1,6 +1,8 @@
 using CapFrameX.Service.Api;
 using CapFrameX.Service.Application.Records;
 using CapFrameX.Service.Application.Settings;
+using CapFrameX.Service.Application.Telemetry;
+using CapFrameX.Service.Core.Capabilities;
 using Microsoft.Extensions.DependencyInjection;
 using CapFrameX.Service.Core.Platform;
 using CapFrameX.Service.Data;
@@ -60,6 +62,8 @@ builder.Services.AddCapFrameXRecordIndex(paths);
 builder.Services.AddCapFrameXRecordWatcher();
 builder.Services.AddCapFrameXAnalysis();
 builder.Services.AddSingleton<IFileTrash>(new WindowsFileTrash());
+builder.Services.AddCapFrameXTelemetry();
+builder.Services.AddSingleton<ICapabilitySource, WindowsSensorSourceCapabilities>();
 builder.Services.AddCapFrameXApi(new CapFrameXApiOptions { Token = token, Port = port });
 
 var app = builder.Build();

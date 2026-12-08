@@ -31,6 +31,9 @@ public static class CapabilityIds
     /// <summary>Power measurement device integration; Windows only.</summary>
     public const string Pmd = "pmd";
 
+    /// <summary>Sensors read from HWiNFO's shared memory; Windows only.</summary>
+    public const string Hwinfo = "telemetry.hwinfo";
+
     /// <summary>Prefix for per-frame-metric capabilities, for example <c>frames.gpuBusy</c>.</summary>
     public const string FrameMetricPrefix = "frames.";
 
