@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using CapFrameX.Service.Contracts.App;
+using CapFrameX.Service.Core.Platform;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Hosting;
 
@@ -51,6 +52,12 @@ public sealed class AppController : ControllerBase
             RuntimeInformation.ProcessArchitecture.ToString(),
             GetPlatform()));
     }
+
+    /// <summary>Where the service keeps its settings, data and logs.</summary>
+    /// <param name="paths">The folders of this platform or of the portable installation.</param>
+    [HttpGet("paths")]
+    public ActionResult<AppPathsDto> GetPaths([FromServices] IAppPaths paths) =>
+        Ok(new AppPathsDto(paths.ConfigurationDirectory, paths.DataDirectory, paths.LogDirectory, paths.IsPortable));
 
     private static string GetPlatform()
     {

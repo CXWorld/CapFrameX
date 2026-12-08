@@ -2,15 +2,25 @@ import { HttpClient, httpResource } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { Injectable, computed, inject, signal } from '@angular/core';
 
+import { silently } from '../../core/http/silent';
 import { AppSettings } from '../../core/settings/app-settings';
-import { AppSettingsPatch, ImportResultDto, ImportSourcesResponse } from '../../data-access/contracts';
+import { AppPathsDto } from '../../data-access/app-paths';
+import {
+  AppSettingsDto,
+  AppSettingsPatch,
+  AppVersionDto,
+  ImportResultDto,
+  ImportSourcesResponse,
+} from '../../data-access/contracts';
 import { RecordLibraryStore } from '../../library/record-library-store';
 
 /**
- * What the settings view works with: the user's settings, and what importing does.
+ * What the settings view works with: the user's settings, what they start as, and what importing
+ * does.
  *
  * The settings themselves are the core's (`AppSettings`), because the shell needs the look before
- * this view is ever opened. What is added here belongs to the view alone: where captures could be
+ * this view is ever opened. What is added here belongs to the view alone: the defaults "Reset this
+ * page" goes back to, the service's version and folders for About, where captures could be
  * imported from, and the import.
  */
 @Injectable({ providedIn: 'root' })
@@ -20,6 +30,17 @@ export class SettingsStore {
   private readonly library = inject(RecordLibraryStore);
 
   private readonly sourcesResource = httpResource<ImportSourcesResponse>(() => '/api/records/import/sources');
+
+  // Silent, all three: a service from before an endpoint existed leaves a part of a page empty,
+  // which the page says, rather than an error nobody can act on.
+  private readonly defaultsResource = httpResource<AppSettingsDto>(() => ({
+    url: '/api/settings/defaults',
+    context: silently(),
+  }));
+
+  private readonly versionResource = httpResource<AppVersionDto>(() => ({ url: '/api/app/version', context: silently() }));
+
+  private readonly pathsResource = httpResource<AppPathsDto>(() => ({ url: '/api/app/paths', context: silently() }));
 
   /** Whether a change is on its way to the service. */
   readonly saving = this.app.saving;
@@ -35,6 +56,18 @@ export class SettingsStore {
 
   /** Whether the first answer is still on its way. */
   readonly loading = this.app.loading;
+
+  /** What a fresh installation starts with, or nothing while the service has not said. */
+  readonly defaults = computed(() => (this.defaultsResource.hasValue() ? this.defaultsResource.value() : null));
+
+  /** The service's version, or nothing while it has not said. */
+  readonly version = computed(() => (this.versionResource.hasValue() ? this.versionResource.value() : null));
+
+  /** Where the service keeps its files, or nothing while it has not said. */
+  readonly paths = computed(() => (this.pathsResource.hasValue() ? this.pathsResource.value() : null));
+
+  /** Whether the service answered about its folders, one way or the other. */
+  readonly pathsSettled = computed(() => !this.pathsResource.isLoading());
 
   /** Folders worth offering to import from. */
   readonly sources = computed(() =>

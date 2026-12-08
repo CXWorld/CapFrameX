@@ -26,8 +26,8 @@ export interface SegmentedOption {
           [attr.aria-checked]="option.id === selected()"
           [attr.tabindex]="option.id === selected() ? 0 : -1"
           (click)="selectedChange.emit(option.id)"
-          (keydown.arrowright)="move(1)"
-          (keydown.arrowleft)="move(-1)"
+          (keydown.arrowright)="move(1, $event)"
+          (keydown.arrowleft)="move(-1, $event)"
         >
           {{ option.label }}
         </button>
@@ -134,7 +134,7 @@ export class Segmented {
 
   readonly selectedChange = output<string>();
 
-  protected move(step: number): void {
+  protected move(step: number, event: Event): void {
     const options = this.options();
     const current = options.findIndex((option) => option.id === this.selected());
 
@@ -142,6 +142,14 @@ export class Segmented {
       return;
     }
 
-    this.selectedChange.emit(options[(current + step + options.length) % options.length].id);
+    const next = (current + step + options.length) % options.length;
+
+    this.selectedChange.emit(options[next].id);
+    focusSibling(event, next);
   }
+}
+
+/** Moves the keyboard to the button at that place: in a radio group it goes with the choice. */
+function focusSibling(event: Event, index: number): void {
+  (event.currentTarget as HTMLElement).parentElement?.querySelectorAll<HTMLElement>('button')[index]?.focus();
 }

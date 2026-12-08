@@ -12,6 +12,7 @@ import { RUNTIME_CONFIG, readRuntimeConfig } from './core/config/runtime-config'
 import { Skin } from './core/host/skin';
 import { apiInterceptor } from './core/http/api.interceptor';
 import { AppSettings } from './core/settings/app-settings';
+import { AppMode, withAppModes } from './core/shell/app-mode';
 import { WindowTitle } from './core/shell/window-title';
 import { Theme } from './core/theme/theme';
 import { routes } from './app.routes';
@@ -24,7 +25,9 @@ export const appConfig: ApplicationConfig = {
     // several times a second. Zone.js would re-check the whole tree on every timer the charts use.
     provideZonelessChangeDetection(),
 
-    provideRouter(routes, withComponentInputBinding()),
+    // The app mode decides which views can be opened at all (UI plan 4a): the routes of the rail
+    // entries it hides do not match.
+    provideRouter(withAppModes(routes), withComponentInputBinding()),
     { provide: TitleStrategy, useExisting: WindowTitle },
 
     // The interceptor is what turns '/api/...' into a request the service accepts, so no caller
@@ -34,12 +37,13 @@ export const appConfig: ApplicationConfig = {
     { provide: RUNTIME_CONFIG, useFactory: () => readRuntimeConfig() },
 
     // The look is decided before the first view is drawn, not when something happens to ask: the
-    // theme and the skin put their attributes on the root element, and the settings tell both
-    // what the user chose as soon as the service answers.
+    // theme, the skin and the app mode put their attributes on the root element, and the settings
+    // tell all three what the user chose as soon as the service answers.
     provideAppInitializer(() => {
       inject(Theme);
       inject(Skin);
       inject(AppSettings);
+      inject(AppMode);
     }),
   ],
 };

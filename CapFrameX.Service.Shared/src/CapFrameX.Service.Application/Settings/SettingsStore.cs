@@ -81,6 +81,9 @@ public sealed class SettingsStore(
         }
     }
 
+    /// <summary>The settings a fresh installation starts with, on this platform.</summary>
+    public AppSettingsDto Defaults => Describe(new PersistedSettings());
+
     /// <summary>
     /// Reads the settings file and puts what it says into effect.
     /// </summary>
@@ -252,7 +255,8 @@ public sealed class SettingsStore(
                 LShapeMetric: settings.LShapeMetric),
             Paths: new PathSettingsDto(settings.CaptureDirectory ?? paths.CaptureDirectory),
             Appearance: new AppearanceSettingsDto(settings.Theme, settings.AdaptToDesktop),
-            Import: new ImportSettingsDto(settings.ImportOffered));
+            Import: new ImportSettingsDto(settings.ImportOffered),
+            Window: (settings.Window ?? new()).Describe());
 
     /// <summary>
     /// Records that the user has been offered the first import, so they are not asked again.

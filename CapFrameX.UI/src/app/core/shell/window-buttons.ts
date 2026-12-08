@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 
 import { WindowButton } from '../host/desktop';
 import { HostWindow } from '../host/host-window';
@@ -44,8 +44,8 @@ const LABELS: Record<WindowButton, string> = {
 /**
  * The window buttons, for a window whose title bar the page draws.
  *
- * They are the desktop's buttons in the desktop's order - the host reports both - so a frameless
- * window still closes where its user's other windows close. Which look they take follows the
+ * They are the desktop's buttons in the desktop's order and on its side - the host reports all
+ * three - so a frameless window still closes where its user's other windows close. Which look they take follows the
  * desktop, not the skin: with "adapt to the desktop" off the interface is uniform, the window it
  * sits in is not.
  */
@@ -53,7 +53,7 @@ const LABELS: Record<WindowButton, string> = {
   selector: 'cx-window-buttons',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
-    '[class]': 'look()',
+    '[class]': 'look() + " " + side()',
   },
   template: `
     @for (button of buttons(); track button.name) {
@@ -123,6 +123,11 @@ const LABELS: Record<WindowButton, string> = {
       padding: 0 12px 0 6px;
     }
 
+    /* At the start the room between the edge and the buttons is on the other side. */
+    :host(.gnome.start) {
+      padding: 0 6px 0 12px;
+    }
+
     :host(.gnome) button {
       width: 24px;
       height: 24px;
@@ -137,6 +142,10 @@ const LABELS: Record<WindowButton, string> = {
     :host(.kde) {
       gap: 4px;
       padding: 0 8px 0 4px;
+    }
+
+    :host(.kde.start) {
+      padding: 0 4px 0 8px;
     }
 
     :host(.kde) button {
@@ -158,6 +167,9 @@ const LABELS: Record<WindowButton, string> = {
 export class WindowButtons {
   private readonly skin = inject(Skin);
   private readonly hostWindow = inject(HostWindow);
+
+  /** Which end of the header they are at; only the room around them differs. */
+  readonly side = input<'start' | 'end'>('end');
 
   /** Whose buttons these are. */
   protected readonly look = computed(() => {

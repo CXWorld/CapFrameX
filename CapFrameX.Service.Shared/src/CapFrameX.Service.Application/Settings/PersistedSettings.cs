@@ -64,4 +64,7 @@ public sealed class PersistedSettings
     /// asked again every time they open the application.
     /// </remarks>
     public bool ImportOffered { get; set; }
+
+    /// <summary>How the frontend's window is laid out: the app mode.</summary>
+    public PersistedWindowSettings Window { get; set; } = new();
 }

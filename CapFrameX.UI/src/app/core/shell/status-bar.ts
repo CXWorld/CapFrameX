@@ -4,12 +4,17 @@ import { Skin } from '../host/skin';
 import { ErrorSurface } from '../http/error-surface';
 import { Icon } from '../../ui/icon/icon';
 import { ServiceStatus } from '../service/service-status';
+import { AppMode } from './app-mode';
 
 /**
  * The status bar along the bottom.
  *
  * It answers one question at a glance - is the service there - and carries the failure surface,
  * because a refused request is the other thing a user needs to see without going looking for it.
+ *
+ * It also names the app mode (UI plan 4a), at its end, where the mockups put the version: a
+ * window that leaves views out should say that it does. A compact window keeps these two and
+ * nothing else.
  *
  * GNOME applications have no status bar. There the state of the service is a pill in the header
  * bar, and this component only floats the failures over the bottom of the window, the way a
@@ -42,6 +47,11 @@ import { ServiceStatus } from '../service/service-status';
         </button>
       </span>
     }
+
+    <span class="mode">
+      <cx-icon [name]="mode.profile().icon" [size]="13" />
+      Mode: <b>{{ mode.profile().label }}</b>
+    </span>
   `,
   styles: `
     :host {
@@ -70,7 +80,8 @@ import { ServiceStatus } from '../service/service-status';
     }
 
     :host(.floating) .service,
-    :host(.floating) .spacer {
+    :host(.floating) .spacer,
+    :host(.floating) .mode {
       display: none;
     }
 
@@ -102,6 +113,22 @@ import { ServiceStatus } from '../service/service-status';
 
     .spacer {
       flex: 1;
+    }
+
+    .mode {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+    }
+
+    .mode cx-icon {
+      color: var(--cx-text-faint);
+    }
+
+    .mode b {
+      color: var(--cx-text);
+      font-weight: var(--cx-weight-medium);
     }
 
     .error {
@@ -140,4 +167,5 @@ export class StatusBar {
   protected readonly skin = inject(Skin);
   protected readonly status = inject(ServiceStatus);
   protected readonly errors = inject(ErrorSurface);
+  protected readonly mode = inject(AppMode);
 }

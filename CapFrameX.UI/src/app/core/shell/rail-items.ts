@@ -3,10 +3,10 @@ export interface RailItem {
   /** The route it activates. */
   readonly path: string;
 
-  /** What it is called, for the tooltip and the accessible name. */
+  /** What it is called, for the tooltip, the window title and the menus. */
   readonly label: string;
 
-  /** What the rail prints under the icon, where the name is too long for it. */
+  /** What the rail prints under the icon, and so its accessible name, where the name is too long. */
   readonly short?: string;
 
   /** The icon in the sprite. */
@@ -14,22 +14,33 @@ export interface RailItem {
 
   /** Whether it sits at the bottom, away from the views. */
   readonly trailing?: boolean;
+
+  /**
+   * The capability (`/api/capabilities`) the view cannot work without, where there is one.
+   *
+   * Only a view that is useless without a part of the service names one: Capture needs a frame
+   * source, Sensor the telemetry, Overlay the overlay. The views that read records - Analysis,
+   * Comparison, Aggregation, Report - need nothing but the service itself, which every platform
+   * has, and Cloud talks to the CapFrameX server. An entry whose capability is not available stays
+   * in the rail, cannot be opened and says the service's reason (UI plan 6.3).
+   */
+  readonly capability?: string;
 }
 
 /**
  * The rail, in the order the mockup shows it.
  *
  * This list is the navigation: the router's routes are declared in the same order, and
- * `Ctrl+1..9` counts down it. Adding a view means adding it here and in `app.routes.ts`, and
- * nowhere else.
+ * `Ctrl+1..9` counts down the entries the app mode shows. Adding a view means adding it here and
+ * in `app.routes.ts`, and nowhere else.
  */
 export const RAIL_ITEMS: readonly RailItem[] = [
-  { path: '/capture', label: 'Capture', icon: 'camera' },
+  { path: '/capture', label: 'Capture', icon: 'camera', capability: 'capture' },
   { path: '/analysis', label: 'Analysis', icon: 'chart-line' },
-  { path: '/overlay', label: 'Overlay', icon: 'eye' },
+  { path: '/overlay', label: 'Overlay', icon: 'eye', capability: 'overlay' },
   { path: '/comparison', label: 'Comparison', short: 'Compare', icon: 'arrows-left-right' },
   { path: '/aggregation', label: 'Aggregation', short: 'Aggregate', icon: 'stack-2' },
-  { path: '/sensor', label: 'Sensor', short: 'Sensors', icon: 'activity' },
+  { path: '/sensor', label: 'Sensor', short: 'Sensors', icon: 'activity', capability: 'telemetry' },
   { path: '/report', label: 'Report', icon: 'file-description' },
   { path: '/cloud', label: 'Cloud', icon: 'cloud' },
   { path: '/settings', label: 'Settings', icon: 'settings', trailing: true },

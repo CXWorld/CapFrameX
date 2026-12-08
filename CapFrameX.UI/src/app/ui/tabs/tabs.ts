@@ -29,8 +29,8 @@ export interface TabItem {
           [attr.aria-selected]="tab.id === selected()"
           [attr.tabindex]="tab.id === selected() ? 0 : -1"
           (click)="selectedChange.emit(tab.id)"
-          (keydown.arrowright)="move(1)"
-          (keydown.arrowleft)="move(-1)"
+          (keydown.arrowright)="move(1, $event)"
+          (keydown.arrowleft)="move(-1, $event)"
         >
           {{ tab.label }}
         </button>
@@ -136,7 +136,7 @@ export class Tabs {
 
   readonly selectedChange = output<string>();
 
-  protected move(step: number): void {
+  protected move(step: number, event: Event): void {
     const tabs = this.tabs();
     const current = tabs.findIndex((tab) => tab.id === this.selected());
 
@@ -147,5 +147,8 @@ export class Tabs {
     // Wraps, so the arrow keys never dead-end.
     const next = (current + step + tabs.length) % tabs.length;
     this.selectedChange.emit(tabs[next].id);
+
+    // The keyboard goes with the selection, or its ring would stay on a tab that is no longer it.
+    (event.currentTarget as HTMLElement).parentElement?.querySelectorAll<HTMLElement>('button')[next]?.focus();
   }
 }

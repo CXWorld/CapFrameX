@@ -29,6 +29,7 @@
     "@angular/build": "^21.2.24",
     "@angular/cli": "^21.2.24",
     "@angular/compiler-cli": "^21.2.23",
+    "@axe-core/playwright": "^4.14.1",
     "@eslint/js": "^9.39.5",
     "@fontsource-variable/noto-sans": "^5.3.1",
     "@playwright/test": "^1.63.0",

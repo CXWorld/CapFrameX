@@ -18,6 +18,7 @@ const target = join(here, '..', 'public', 'icons.svg');
 /** Every icon the interface refers to by name. */
 const icons = [
   'activity',
+  'arrow-back-up',
   'arrows-left-right',
   'camera',
   'chart-line',
@@ -27,6 +28,11 @@ const icons = [
   'download',
   'eye',
   'file-description',
+  'folder',
+  'info-circle',
+  'layout-sidebar',
+  'menu-2',
+  'palette',
   'search',
   'settings',
   'stack-2',

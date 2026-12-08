@@ -68,8 +68,10 @@ public sealed record ImportSettingsDto(bool Offered);
 /// <param name="Paths">Where the service looks for captures.</param>
 /// <param name="Appearance">How the frontend presents itself.</param>
 /// <param name="Import">What the service remembers about importing.</param>
+/// <param name="Window">How the frontend's window is laid out.</param>
 public sealed record AppSettingsDto(
     AnalysisSettingsDto Analysis,
     PathSettingsDto Paths,
     AppearanceSettingsDto Appearance,
-    ImportSettingsDto Import);
+    ImportSettingsDto Import,
+    WindowSettingsDto Window);

@@ -22,6 +22,14 @@ public sealed class SettingsController(SettingsStore settings) : ControllerBase
     [HttpGet]
     public ActionResult<AppSettingsDto> Get() => Ok(settings.Current);
 
+    /// <summary>Returns the settings a fresh installation starts with.</summary>
+    /// <remarks>
+    /// So "Reset this page" in the frontend puts back what the service would choose, instead of a
+    /// copy of the defaults that drifts from these.
+    /// </remarks>
+    [HttpGet("defaults")]
+    public ActionResult<AppSettingsDto> GetDefaults() => Ok(settings.Defaults);
+
     /// <summary>Changes the settings.</summary>
     /// <remarks>
     /// A section left out is left alone, and so is a field inside one. The whole patch is checked
