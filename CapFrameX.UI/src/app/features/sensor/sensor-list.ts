@@ -7,40 +7,8 @@ import { SearchField } from '../../ui/search-field/search-field';
 import { Segmented, SegmentedOption } from '../../ui/segmented/segmented';
 import { Switch } from '../../ui/switch/switch';
 import { loggedCount } from './sensor-model';
+import { deviceMeta, externalSources, hardwareIcon } from './sensor-labels';
 import { SensorFilter, SensorStore } from './sensor-store';
-
-/** The icon of each kind of hardware. */
-const ICONS: Readonly<Record<string, string>> = {
-  cpu: 'cpu',
-  gpu: 'cpu-2',
-  memory: 'server-2',
-  storage: 'database',
-  motherboard: 'circuit-cell',
-  network: 'network',
-  battery: 'battery-2',
-  psu: 'plug',
-};
-
-/** What each kind of hardware is called in the meta line. */
-const KINDS: Readonly<Record<string, string>> = {
-  cpu: 'CPU',
-  gpu: 'GPU',
-  memory: 'Memory',
-  storage: 'Storage',
-  motherboard: 'Mainboard',
-  network: 'Network',
-  battery: 'Battery',
-  psu: 'Power supply',
-};
-
-/** A source of readings beside the hardware, as the service reports it. */
-interface ExternalSource {
-  readonly id: string;
-  readonly name: string;
-  readonly icon: string;
-  readonly available: boolean;
-  readonly note: string;
-}
 
 /**
  * The context list of the sensor view: the hardware, how many sensors each has and how many are
@@ -86,46 +54,46 @@ interface ExternalSource {
       } @else if (store.devices().length === 0) {
         <p class="note">{{ emptyNote() }}</p>
       } @else {
-        <div class="items" role="listbox" aria-label="Hardware">
+        <!-- A button to open a device and its switch side by side, not one inside the other: a
+             control inside a list option is one a screen reader cannot reach as such. -->
+        <ul class="items" aria-label="Hardware">
           @for (device of store.devices(); track device.id) {
-            <div
-              class="item"
-              role="option"
-              tabindex="0"
-              [class.selected]="device.id === store.selectedDevice()?.id"
-              [attr.aria-selected]="device.id === store.selectedDevice()?.id"
-              (click)="store.select(device.id)"
-              (keydown.enter)="store.select(device.id)"
-              (keydown.space)="store.select(device.id)"
-            >
-              <span class="lead"><cx-icon [name]="icon(device.kind)" [size]="15" /></span>
-              <b class="name" [attr.title]="device.name">{{ device.name }}</b>
+            <li class="item device" [class.selected]="device.id === store.selectedDevice()?.id">
+              <button
+                type="button"
+                class="open"
+                [attr.aria-current]="device.id === store.selectedDevice()?.id ? 'true' : null"
+                [attr.title]="device.name"
+                (click)="store.select(device.id)"
+              >
+                <span class="lead"><cx-icon [name]="icon(device.kind)" [size]="15" /></span>
+                <b class="name">{{ device.name }}</b>
+                <span class="meta">{{ meta(device) }}</span>
+              </button>
               <cx-switch
                 [checked]="logged(device) > 0"
                 [label]="'Log ' + device.name + ' with captures'"
                 [disabled]="store.saving()"
                 (checkedChange)="store.setDeviceLogged(device, $event)"
-                (click)="$event.stopPropagation()"
               />
-              <span class="meta">{{ meta(device) }}</span>
-            </div>
+            </li>
           }
-        </div>
+        </ul>
       }
 
       <p class="section">External sources</p>
-      <div class="items">
+      <ul class="items" aria-label="External sources">
         @for (source of sources(); track source.id) {
-          <div class="item" [class.dim]="!source.available" [attr.title]="source.note">
+          <li class="item source" [class.dim]="!source.available" [attr.title]="source.note">
             <span class="lead"><cx-icon [name]="source.icon" [size]="15" /></span>
             <b class="name">{{ source.name }}</b>
             @if (!source.available) {
               <span class="badge">n/a</span>
             }
             <span class="meta">{{ source.note }}</span>
-          </div>
+          </li>
         }
-      </div>
+      </ul>
     </div>
 
     <footer>
@@ -211,6 +179,9 @@ interface ExternalSource {
       display: flex;
       flex-direction: column;
       gap: var(--cx-space-1);
+      margin: 0;
+      padding: 0;
+      list-style: none;
     }
 
     .item {
@@ -223,12 +194,30 @@ interface ExternalSource {
       border-radius: var(--cx-item-radius);
     }
 
-    .item[role='option'] {
-      cursor: pointer;
+    /* A device: the button that opens it fills the row up to the switch. */
+    .item.device {
+      grid-template-columns: minmax(0, 1fr) auto;
+      padding: 0 var(--cx-space-4) 0 0;
     }
 
-    .item[role='option']:hover {
+    .item.device:hover {
       background: var(--cx-hover);
+    }
+
+    .open {
+      display: grid;
+      grid-template-columns: 30px minmax(0, 1fr);
+      align-items: center;
+      gap: 1px var(--cx-space-4);
+      min-width: 0;
+      padding: 7px 0 7px var(--cx-space-4);
+      border: 0;
+      border-radius: var(--cx-item-radius);
+      background: transparent;
+      color: inherit;
+      font: inherit;
+      text-align: left;
+      cursor: pointer;
     }
 
     .item.selected {
@@ -260,7 +249,7 @@ interface ExternalSource {
     }
 
     .meta {
-      grid-column: 2 / 4;
+      grid-column: 2 / -1;
       overflow: hidden;
       color: var(--cx-text-faint);
       font-size: var(--cx-text-11);
@@ -306,10 +295,7 @@ export class SensorList {
   ];
 
   /** PMD and HWiNFO, as the service's capabilities describe them. */
-  protected readonly sources = computed<readonly ExternalSource[]>(() => [
-    this.source('pmd', 'PMD', 'bolt'),
-    this.source('telemetry.hwinfo', 'HWiNFO', 'plug'),
-  ]);
+  protected readonly sources = computed(() => externalSources(this.capabilities));
 
   protected readonly emptyNote = computed(() => {
     const catalog = this.store.catalog();
@@ -326,7 +312,7 @@ export class SensorList {
   });
 
   protected icon(kind: string): string {
-    return ICONS[kind] ?? 'box';
+    return hardwareIcon(kind);
   }
 
   protected logged(device: SensorDeviceDto): number {
@@ -334,26 +320,6 @@ export class SensorList {
   }
 
   protected meta(device: SensorDeviceDto): string {
-    const logged = loggedCount(device);
-    const parts = [KINDS[device.kind] ?? 'Other', `${device.sensors.length} sensor${device.sensors.length === 1 ? '' : 's'}`];
-
-    if (logged > 0) {
-      parts.push(`${logged} logged`);
-    }
-
-    return parts.join(' · ');
-  }
-
-  private source(id: string, name: string, icon: string): ExternalSource {
-    const known = this.capabilities.known();
-    const available = this.capabilities.available(id);
-
-    return {
-      id,
-      name,
-      icon,
-      available,
-      note: available ? 'Connected' : known ? (this.capabilities.reason(id) ?? 'Not available') : 'Asking the service…',
-    };
+    return deviceMeta(device);
   }
 }

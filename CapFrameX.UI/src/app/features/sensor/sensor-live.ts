@@ -348,6 +348,52 @@ const SPARK_HEIGHT = 22;
         grid-template-columns: repeat(3, minmax(0, 1fr));
       }
     }
+
+    /*
+     * The compact window of the Overlay app mode: one column of 480 pixels. Three tiles to a row,
+     * the charts and the cards one below the other, the chosen device's table before the thread
+     * loads, and the workspace scrolls instead of every card.
+     */
+    :host-context([data-cx-layout='compact']) {
+      flex: none;
+      gap: var(--cx-space-4);
+    }
+
+    :host-context([data-cx-layout='compact']) .tiles {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: var(--cx-space-3);
+    }
+
+    :host-context([data-cx-layout='compact']) .tile {
+      padding: var(--cx-space-3) var(--cx-space-4) 24px;
+    }
+
+    :host-context([data-cx-layout='compact']) .value {
+      font-size: var(--cx-text-20);
+    }
+
+    :host-context([data-cx-layout='compact']) .charts {
+      grid-template-columns: minmax(0, 1fr);
+      height: auto;
+    }
+
+    :host-context([data-cx-layout='compact']) .charts .card {
+      height: 160px;
+    }
+
+    :host-context([data-cx-layout='compact']) .bottom {
+      grid-template-columns: minmax(0, 1fr);
+      flex: none;
+      min-height: 0;
+    }
+
+    :host-context([data-cx-layout='compact']) .table {
+      order: -1;
+    }
+
+    :host-context([data-cx-layout='compact']) .card-body {
+      overflow: visible;
+    }
   `,
 })
 export class SensorLive {

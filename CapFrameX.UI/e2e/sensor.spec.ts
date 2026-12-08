@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 
 import { Page, Request, TestInfo, expect, test } from '@playwright/test';
 
+import { expectNoViolations } from './axe';
 import { stubService } from './stub-service';
 
 /**
@@ -89,11 +90,14 @@ interface SensorService {
   readonly renewals: Request[];
   readonly releases: Request[];
   readonly patches: unknown[];
+
+  /** Events the stream sends once, on its next connection, after the snapshot: `[type, payload]`. */
+  readonly pending: [string, unknown][];
 }
 
 async function stubSensors(page: Page, options: { telemetry?: { state: string; reason?: string } } = {}): Promise<SensorService> {
   const state = catalog();
-  const service: SensorService = { leases: [], renewals: [], releases: [], patches: [] };
+  const service: SensorService = { leases: [], renewals: [], releases: [], patches: [], pending: [] };
 
   if (options.telemetry) {
     state.telemetry = options.telemetry as typeof state.telemetry;
@@ -253,7 +257,16 @@ async function stubSensors(page: Page, options: { telemetry?: { state: string; r
     return route.fulfill({
       status: 200,
       contentType: 'text/event-stream',
-      body: `retry: 5000\n\nid: 1\nevent: sensors.snapshot\ndata: ${JSON.stringify(envelope)}\n\n`,
+      body:
+        `retry: 5000\n\nid: 1\nevent: sensors.snapshot\ndata: ${JSON.stringify(envelope)}\n\n` +
+        service.pending
+          .splice(0)
+          .map(([type, payload], index) => {
+            const event = { type, version: 1, sequence: index + 2, timestamp: envelope.timestamp, payload };
+
+            return `id: ${index + 2}\nevent: ${type}\ndata: ${JSON.stringify(event)}\n\n`;
+          })
+          .join(''),
     });
   });
 
@@ -299,9 +312,10 @@ test.describe('sensors', () => {
     await page.goto('/sensor');
 
     const list = page.locator('cx-sensor-list');
-    await expect(list.getByRole('option')).toHaveCount(4);
+    await expect(list.locator('.device')).toHaveCount(4);
     await expect(list.locator('h2 .count')).toHaveText('37');
-    await expect(list.getByRole('option').nth(1)).toContainText('GPU · 7 sensors · 6 logged');
+    await expect(list.locator('.device').nth(1)).toContainText('GPU · 7 sensors · 6 logged');
+    await expect(list.getByRole('button', { name: /GeForce RTX 5090/ })).toHaveAttribute('aria-current', 'true');
     await expect(list).toContainText('No device connected');
     await expect(list).toContainText('Shared memory is off');
     await expect(list.locator('footer')).toContainText('PawnIO 2.2 · modules 0.2.12');
@@ -335,7 +349,7 @@ test.describe('sensors', () => {
     await page.getByRole('tab', { name: 'Live' }).click();
 
     // Another device opens its own table.
-    await list.getByRole('option').nth(0).click();
+    await list.getByRole('button', { name: /Core Ultra 9 285K/ }).click();
     await expect(page.locator('cx-sensor-live .table h4')).toHaveText('Core Ultra 9 285K');
   });
 
@@ -347,7 +361,7 @@ test.describe('sensors', () => {
     await expect(page.locator('cx-sensor-table tbody tr')).toHaveCount(7);
 
     await page.getByRole('radio', { name: 'Logged' }).click();
-    await expect(page.locator('cx-sensor-list').getByRole('option')).toHaveCount(3);
+    await expect(page.locator('cx-sensor-list .device')).toHaveCount(3);
     await expect(page.locator('cx-sensor-table tbody tr')).toHaveCount(6);
 
     await page.getByRole('radio', { name: 'All' }).click();
@@ -462,4 +476,190 @@ test.describe('sensors', () => {
       });
     }
   }
+
+  test.describe('in the compact window of the Overlay mode', () => {
+    test.use({ viewport: { width: 480, height: 640 } });
+
+    test('no context list: the hardware is a picker, and the live values follow in one column', async ({ page }) => {
+      await stubService(page, { desktop: { desktop: 'windows', titleBar: 'custom' } });
+      const service = await stubSensors(page);
+      await page.goto('/sensor?cx-mode=overlay');
+
+      await expect(page.locator('html')).toHaveAttribute('data-cx-layout', 'compact');
+      await expect(page.locator('cx-sensor-live .tile').first()).toContainText('71');
+      await expect(page.locator('cx-sensor-list')).toHaveCount(0);
+      await expect(page.locator('cx-record-library')).toHaveCount(0);
+      await expect(page.getByRole('tablist')).toHaveCount(0);
+      expect(service.leases).toHaveLength(1);
+
+      // The first GPU is chosen, as in the full window.
+      const picker = page.getByRole('button', { name: /^Hardware: GeForce RTX 5090/ });
+      await expect(picker).toContainText('GPU');
+      await expect(page.locator('cx-sensor-live .table h4')).toHaveText('GeForce RTX 5090');
+
+      // One column: three tiles to a row, the charts one below the other, the table before the threads.
+      const tiles = page.locator('cx-sensor-live .tile');
+      const first = (await tiles.nth(0).boundingBox())!;
+      const fourth = (await tiles.nth(3).boundingBox())!;
+      expect(fourth.y).toBeGreaterThan(first.y + first.height - 1);
+      expect(fourth.x).toBe(first.x);
+
+      const charts = page.locator('cx-sensor-live .charts .card');
+      expect((await charts.nth(1).boundingBox())!.y).toBeGreaterThan((await charts.nth(0).boundingBox())!.y);
+      expect((await page.locator('cx-sensor-live .threads').boundingBox())!.y).toBeGreaterThan(
+        (await page.locator('cx-sensor-live .table').boundingBox())!.y,
+      );
+
+      // The menu holds what the list held: the devices, the filter and the external sources.
+      await picker.click();
+      const menu = page.getByRole('menu');
+      await expect(menu.getByRole('menuitemradio')).toHaveCount(6);
+      await expect(menu.getByRole('menuitem', { name: /PMD/ })).toHaveAttribute('aria-disabled', 'true');
+      await expect(menu).toContainText('No device connected');
+
+      await menu.getByRole('menuitemradio', { name: /Core Ultra 9 285K/ }).click();
+      await expect(page.locator('cx-sensor-live .table h4')).toHaveText('Core Ultra 9 285K');
+
+      await page.getByRole('button', { name: /^Hardware:/ }).click();
+      await page.getByRole('menuitemradio', { name: 'Logged sensors' }).click();
+      await expect(page.locator('cx-sensor-table tbody tr')).toHaveCount(3);
+
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      expect(overflow, 'the page scrolls sideways').toBe(0);
+    });
+
+    test('another window switching to the Overlay mode turns a tab without live values into the live one', async ({ page }) => {
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await stubService(page, { desktop: { desktop: 'windows' } });
+      const service = await stubSensors(page);
+      await page.goto('/sensor');
+      await expect.poll(() => service.leases.length).toBe(1);
+
+      await page.getByRole('tab', { name: 'Capture statistics' }).click();
+      await expect.poll(() => service.releases.length).toBe(1);
+
+      // Another window switches the mode: the service keeps it with the settings and announces
+      // the change, and this window reads the settings again.
+      const settings = await page.evaluate(() => fetch('/api/settings').then((response) => response.json()));
+      const switched = { ...settings, window: { mode: 'overlay' } };
+
+      await page.route('**/api/settings', (route) =>
+        route.request().method() === 'GET'
+          ? route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(switched) })
+          : route.fallback(),
+      );
+      service.pending.push(['settings.changed', switched]);
+
+      // Sensor belongs to the Overlay mode, so the view stays - in the compact layout, live.
+      await expect(page.locator('html')).toHaveAttribute('data-cx-layout', 'compact', { timeout: 10_000 });
+      await expect(page).toHaveURL(/\/sensor$/);
+      await expect(page.locator('cx-record-library')).toHaveCount(0);
+      await expect(page.locator('cx-sensor-live .tile').first()).toContainText('71');
+      await expect.poll(() => service.leases.length).toBe(2);
+    });
+
+    for (const desktop of ['windows', 'gnome', 'kde']) {
+      for (const theme of ['dark', 'light'] as const) {
+        test(`the compact ${desktop} look, ${theme}`, async ({ page }, testInfo) => {
+          await stubService(page, { desktop: { desktop, titleBar: desktop === 'kde' ? 'system' : 'custom' }, theme });
+          await stubSensors(page);
+          await page.goto('/sensor?cx-mode=overlay');
+
+          await expect(page.locator('html')).toHaveAttribute('data-cx-skin', desktop);
+          await expect(page.locator('html')).toHaveAttribute('data-cx-layout', 'compact');
+          await expect(page.locator('cx-sensor-live .tile').first()).toContainText('71');
+          await expect(page.locator('cx-sensor-chart canvas').first()).toBeVisible();
+
+          const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+          expect(overflow, 'the page scrolls sideways').toBe(0);
+
+          await picture(page, testInfo, `sensor-compact-${desktop}-${theme}`);
+
+          // What lies below the fold: the chosen device's table, then the thread loads.
+          await page.locator('cx-workspace').evaluate((workspace) => workspace.scrollTo(0, workspace.scrollHeight));
+          await picture(page, testInfo, `sensor-compact-${desktop}-${theme}-end`);
+        });
+      }
+    }
+  });
+
+  test.describe('accessibility, with sensors listed', () => {
+    test('the full window: live values, capture statistics and the selection', async ({ page }, testInfo) => {
+      await stubService(page, { desktop: { desktop: 'windows', titleBar: 'custom' } });
+      await stubSensors(page);
+      await page.goto('/sensor');
+      await expect(page.locator('cx-sensor-table tbody tr')).toHaveCount(7);
+      await expect(page.locator('cx-sensor-chart canvas').first()).toBeVisible();
+
+      await expectNoViolations(page, testInfo, 'sensor-live');
+
+      await page.getByRole('tab', { name: 'Capture statistics' }).click();
+      await expect(page.locator('cx-capture-statistics .card')).toHaveCount(2);
+      await expectNoViolations(page, testInfo, 'sensor-capture-statistics');
+
+      await page.getByRole('tab', { name: 'Selection' }).click();
+      await expect(page.locator('.selection .card')).toHaveCount(4);
+      await expectNoViolations(page, testInfo, 'sensor-selection');
+
+      // The polling menu, open over the page.
+      await page.getByRole('button', { name: 'Polling' }).click();
+      await expect(page.getByRole('menu')).toBeVisible();
+      await expectNoViolations(page, testInfo, 'sensor-polling-menu');
+    });
+
+    test('the compact window, and its picker open', async ({ page }, testInfo) => {
+      await page.setViewportSize({ width: 480, height: 640 });
+      await stubService(page, { desktop: { desktop: 'windows', titleBar: 'custom' } });
+      await stubSensors(page);
+      await page.goto('/sensor?cx-mode=overlay');
+      await expect(page.locator('cx-sensor-table tbody tr')).toHaveCount(7);
+
+      await expectNoViolations(page, testInfo, 'sensor-compact');
+
+      await page.getByRole('button', { name: /^Hardware:/ }).click();
+      await expect(page.getByRole('menu')).toBeVisible();
+      await expectNoViolations(page, testInfo, 'sensor-compact-picker');
+    });
+
+    test('a machine without sensors', async ({ page }, testInfo) => {
+      await stubService(page, { desktop: { desktop: 'windows', titleBar: 'custom' } });
+      await stubSensors(page, { telemetry: { state: 'unavailable', reason: 'PawnIO is not installed.' } });
+      await page.goto('/sensor');
+      await expect(page.locator('cx-page-header')).toContainText('PawnIO is not installed.');
+
+      await expectNoViolations(page, testInfo, 'sensor-unavailable');
+    });
+  });
+
+  test.describe('the rail entry follows the telemetry capability', () => {
+    test('available: the entry opens the view', async ({ page }) => {
+      await stubService(page, { desktop: { desktop: 'windows', titleBar: 'custom' } });
+      await stubSensors(page);
+      await page.goto('/analysis');
+
+      const entry = page.getByRole('link', { name: 'Sensors' });
+      await expect(entry).not.toHaveAttribute('aria-disabled', 'true');
+      await entry.click();
+
+      await expect(page).toHaveURL(/\/sensor$/);
+      await expect(page.locator('cx-page-header h1')).toHaveText('Sensors');
+    });
+
+    test("unavailable: the entry is disabled and says the service's reason", async ({ page }) => {
+      const reason = 'The Linux telemetry source (hwmon, RAPL, NVML) is not part of this service yet.';
+
+      await stubService(page, { desktop: { desktop: 'windows', titleBar: 'custom' } });
+      const service = await stubSensors(page, { telemetry: { state: 'unavailable', reason } });
+      await page.goto('/analysis');
+
+      const entry = page.getByRole('link', { name: 'Sensors' });
+      await expect(entry).toHaveAttribute('aria-disabled', 'true');
+      await expect(entry).toHaveAccessibleDescription(reason);
+      await expect(entry).toHaveAttribute('title', new RegExp(reason.replace(/[()]/g, '\\$&')));
+
+      await entry.click({ force: true });
+      await expect(page).toHaveURL(/\/analysis$/);
+      expect(service.leases).toHaveLength(0);
+    });
+  });
 });
