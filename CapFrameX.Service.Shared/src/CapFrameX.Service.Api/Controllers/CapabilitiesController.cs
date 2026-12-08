@@ -1,31 +1,23 @@
 using System.Runtime.InteropServices;
 using CapFrameX.Service.Contracts.Capabilities;
+using CapFrameX.Service.Core.Platform;
 using Microsoft.AspNetCore.Mvc;
 
 namespace CapFrameX.Service.Api.Controllers;
 
 [ApiController]
 [Route("api/capabilities")]
-public sealed class CapabilitiesController : ControllerBase
+public sealed class CapabilitiesController(IEnumerable<ICapabilityReporter> reporters) : ControllerBase
 {
     [HttpGet]
     public ActionResult<CapabilitiesResponse> Get()
     {
         var isWindows = OperatingSystem.IsWindows();
-        var isLinux = OperatingSystem.IsLinux();
 
         var capabilities = new List<CapabilityDto>
         {
             new("bridge.http", "HTTP API", CapabilityStates.Available, "frontend"),
             new("bridge.events.sse", "Server-sent bridge events", CapabilityStates.Available, "frontend"),
-            new(
-                "capture.presentmon",
-                "PresentMon capture provider",
-                isWindows ? CapabilityStates.Planned : CapabilityStates.Unavailable,
-                "capture",
-                isWindows
-                    ? "Provider assembly is intentionally not registered by the platform-neutral API yet."
-                    : "PresentMon is a Windows provider."),
             new(
                 "monitoring.pawnio",
                 "PawnIO hardware access",
@@ -42,15 +34,11 @@ public sealed class CapabilitiesController : ControllerBase
                 isWindows
                     ? "Overlay integration remains a Windows provider and is not part of the frontend bridge."
                     : "RTSS overlay output is Windows-only."),
-            new(
-                "capture.vulkanLayer.linux",
-                "Linux Vulkan layer capture provider",
-                isLinux ? CapabilityStates.Planned : CapabilityStates.Unavailable,
-                "capture",
-                isLinux
-                    ? "The capframex-linux Vulkan provider still needs to be wired into the service."
-                    : "Linux Vulkan layer capture is only relevant on Linux.")
         };
+
+        // What the host registered brings its own entries: the capture reports whether its frame
+        // source can run here, and why not.
+        capabilities.AddRange(reporters.SelectMany(reporter => reporter.Report()));
 
         return Ok(new CapabilitiesResponse(
             GetPlatform(),

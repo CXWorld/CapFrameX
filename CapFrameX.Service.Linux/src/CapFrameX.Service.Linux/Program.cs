@@ -1,4 +1,5 @@
 using CapFrameX.Service.Api;
+using CapFrameX.Service.Application.Capture;
 using CapFrameX.Service.Application.Records;
 using CapFrameX.Service.Application.Settings;
 using Microsoft.Extensions.DependencyInjection;
@@ -49,6 +50,9 @@ builder.Services.AddCapFrameXRecordIndex(paths);
 builder.Services.AddCapFrameXRecordWatcher();
 builder.Services.AddCapFrameXAnalysis();
 builder.Services.AddSingleton<IFileTrash>(new XdgFileTrash());
+builder.Services.AddSingleton<IFrameSource>(new UnavailableFrameSource(
+    "Capture on Linux takes its frames from the CapFrameX Vulkan layer, and this service does not talk to it yet."));
+builder.Services.AddCapFrameXCapture();
 builder.Services.AddCapFrameXApi(new CapFrameXApiOptions { Token = token, Port = port });
 
 var app = builder.Build();

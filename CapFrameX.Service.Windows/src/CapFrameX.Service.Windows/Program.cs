@@ -1,4 +1,5 @@
 using CapFrameX.Service.Api;
+using CapFrameX.Service.Application.Capture;
 using CapFrameX.Service.Application.Records;
 using CapFrameX.Service.Application.Settings;
 using Microsoft.Extensions.DependencyInjection;
@@ -60,6 +61,8 @@ builder.Services.AddCapFrameXRecordIndex(paths);
 builder.Services.AddCapFrameXRecordWatcher();
 builder.Services.AddCapFrameXAnalysis();
 builder.Services.AddSingleton<IFileTrash>(new WindowsFileTrash());
+builder.Services.AddSingleton<IFrameSource>(new UnavailableFrameSource("PresentMon is not wired into this service yet."));
+builder.Services.AddCapFrameXCapture();
 builder.Services.AddCapFrameXApi(new CapFrameXApiOptions { Token = token, Port = port });
 
 var app = builder.Build();
