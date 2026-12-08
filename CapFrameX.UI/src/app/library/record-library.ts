@@ -1,15 +1,25 @@
+import { CdkMenu, CdkMenuGroup, CdkMenuItemRadio, CdkMenuTrigger } from '@angular/cdk/menu';
 import { CdkVirtualForOf, CdkVirtualScrollViewport } from '@angular/cdk/scrolling';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, untracked, viewChild } from '@angular/core';
 
 import { SearchRequest } from '../core/shell/search-request';
+import { Icon } from '../ui/icon/icon';
 import { RecordCard } from '../ui/record-card/record-card';
 import { SearchField } from '../ui/search-field/search-field';
-import { RecordLibraryStore } from './record-library-store';
-import { LibraryRow, RECORD_GAP, RECORD_ROW_HEIGHT, buildRows, rowHeight } from './record-rows';
+import { Segmented, SegmentedOption } from '../ui/segmented/segmented';
+import { LIBRARY_SORTS, RecordLibraryStore } from './record-library-store';
+import { LibraryGrouping, LibraryRow, RECORD_GAP, RECORD_ROW_HEIGHT, buildRows, rowHeight } from './record-rows';
 import { RowHeights } from './row-heights';
 
 /** How close to the end of what is loaded, in rows, the next page is asked for. */
 const LOOKAHEAD_ROWS = 40;
+
+/** The groupings the row under the search offers; the list without sections comes from an order. */
+const GROUPINGS: readonly SegmentedOption[] = [
+  { id: 'recent', label: 'Recent' },
+  { id: 'game', label: 'Game' },
+  { id: 'date', label: 'Date' },
+];
 
 /**
  * The context list of the analysis view: every capture the service knows.
@@ -21,11 +31,26 @@ const LOOKAHEAD_ROWS = 40;
  * The list is virtual: only the rows in view and a margin around them are in the page, so five
  * thousand captures cost what twenty do. Every row has a known height for that (`record-rows.ts`),
  * which is why a card's height is fixed rather than whatever its text needs.
+ *
+ * Above the list: the order and the game filter as menus in the heading, the search, and the
+ * sections - recent, by game, by date - as a row of their own, as the mockup draws them.
  */
 @Component({
   selector: 'cx-record-library',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CdkVirtualForOf, CdkVirtualScrollViewport, RecordCard, RowHeights, SearchField],
+  imports: [
+    CdkMenu,
+    CdkMenuGroup,
+    CdkMenuItemRadio,
+    CdkMenuTrigger,
+    CdkVirtualForOf,
+    CdkVirtualScrollViewport,
+    Icon,
+    RecordCard,
+    RowHeights,
+    SearchField,
+    Segmented,
+  ],
   host: { class: 'cx-record-library' },
   template: `
     <header>
@@ -35,9 +60,51 @@ const LOOKAHEAD_ROWS = 40;
           <span class="count">{{ store.total() }}</span>
         }
       </h2>
+
+      <button
+        type="button"
+        class="cx-icon-button"
+        title="Sort"
+        aria-label="Sort captures"
+        [cdkMenuTriggerFor]="sortMenu"
+      >
+        <cx-icon name="arrows-sort" [size]="16" />
+      </button>
+      <button
+        type="button"
+        class="cx-icon-button"
+        title="Filter by game"
+        aria-label="Filter by game"
+        [class.on]="store.game() !== null"
+        [cdkMenuTriggerFor]="gameMenu"
+        (cdkMenuOpened)="store.loadGames()"
+      >
+        <cx-icon name="filter" [size]="16" />
+      </button>
     </header>
 
     <cx-search-field [(value)]="store.search" placeholder="Search captures" />
+
+    <cx-segmented
+      [stretch]="true"
+      [options]="groupings"
+      [selected]="store.grouping()"
+      label="Group captures"
+      (selectedChange)="group($event)"
+    />
+
+    @if (store.game(); as game) {
+      <button
+        type="button"
+        class="filter"
+        title="Show every game"
+        [attr.aria-label]="'Show every game, not only ' + game"
+        (click)="store.setGame(null)"
+      >
+        <span>{{ game }}</span>
+        <cx-icon name="x" [size]="13" />
+      </button>
+    }
 
     @if (store.loading()) {
       <p class="note">Loading…</p>
@@ -45,16 +112,24 @@ const LOOKAHEAD_ROWS = 40;
       <p class="note">
         @if (store.search()) {
           Nothing matches “{{ store.search() }}”.
+        } @else if (store.game()) {
+          No captures of {{ store.game() }}.
         } @else {
           No captures yet. Import some from the settings view.
         }
       </p>
     } @else {
       <cdk-virtual-scroll-viewport class="records" role="listbox" aria-label="Captures" [cxRowHeights]="heights()">
-        <div *cdkVirtualFor="let row of rows(); trackBy: trackRow" class="row" [style.height.px]="rowHeight(row)">
+        <div
+          *cdkVirtualFor="let row of rows(); trackBy: trackRow; templateCacheSize: 40"
+          class="row"
+          [style.height.px]="rowHeight(row)"
+        >
           @if (row.kind === 'record') {
             <cx-record-card
               [record]="row.record"
+              [when]="row.when"
+              [titledBy]="row.titledBy"
               [selected]="row.record.id === store.selectedId()"
               [style.height.px]="cardHeight"
               tabindex="0"
@@ -62,12 +137,66 @@ const LOOKAHEAD_ROWS = 40;
               (keydown.enter)="store.select(row.record.id)"
               (keydown.space)="store.select(row.record.id)"
             />
+          } @else if (row.kind === 'section') {
+            <p class="section">
+              <span class="label">{{ row.label }}</span>
+              @if (row.count !== null) {
+                <span class="size">{{ row.count }}</span>
+              }
+            </p>
           } @else {
             <p class="more">Loading more…</p>
           }
         </div>
       </cdk-virtual-scroll-viewport>
     }
+
+    <ng-template #sortMenu>
+      <div class="cx-menu" cdkMenu>
+        <div class="cx-menu-label">Sort by</div>
+        <div cdkMenuGroup>
+          @for (option of sorts; track option.sort) {
+            <button
+              type="button"
+              class="cx-menu-item"
+              cdkMenuItemRadio
+              [cdkMenuItemChecked]="store.sort() === option.sort"
+              (cdkMenuItemTriggered)="store.setSort(option.sort)"
+            >
+              {{ option.label }}
+            </button>
+          }
+        </div>
+      </div>
+    </ng-template>
+
+    <ng-template #gameMenu>
+      <div class="cx-menu games" cdkMenu>
+        <div class="cx-menu-label">Show</div>
+        <div cdkMenuGroup>
+          <button
+            type="button"
+            class="cx-menu-item"
+            cdkMenuItemRadio
+            [cdkMenuItemChecked]="store.game() === null"
+            (cdkMenuItemTriggered)="store.setGame(null)"
+          >
+            Every game
+          </button>
+          @for (game of store.games(); track game) {
+            <button
+              type="button"
+              class="cx-menu-item"
+              cdkMenuItemRadio
+              [cdkMenuItemChecked]="store.game() === game"
+              (cdkMenuItemTriggered)="store.setGame(game)"
+            >
+              {{ game }}
+            </button>
+          }
+        </div>
+      </div>
+    </ng-template>
   `,
   styles: `
     :host {
@@ -86,12 +215,14 @@ const LOOKAHEAD_ROWS = 40;
       display: flex;
       flex: none;
       align-items: center;
+      gap: var(--cx-space-1);
       height: var(--cx-list-header);
       padding-left: var(--cx-space-2);
     }
 
     h2 {
       display: flex;
+      flex: 1;
       align-items: center;
       gap: 7px;
       font-size: var(--cx-text-13);
@@ -105,6 +236,40 @@ const LOOKAHEAD_ROWS = 40;
       color: var(--cx-text-muted);
       font-size: var(--cx-text-11);
       font-weight: var(--cx-weight-medium);
+    }
+
+    /* A filter that narrows the list is marked, so an empty-looking list explains itself. */
+    .cx-icon-button.on {
+      background: var(--cx-select-bg);
+      color: var(--cx-text-accent);
+    }
+
+    .filter {
+      display: inline-flex;
+      flex: none;
+      align-self: flex-start;
+      align-items: center;
+      gap: var(--cx-space-2);
+      max-width: 100%;
+      height: 24px;
+      padding: 0 var(--cx-space-3) 0 var(--cx-space-4);
+      border: 1px solid var(--cx-select-border);
+      border-radius: var(--cx-radius-pill);
+      background: var(--cx-select-bg);
+      color: var(--cx-text);
+      font-size: 11.5px;
+      cursor: pointer;
+    }
+
+    .filter span {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .filter cx-icon {
+      flex: none;
+      color: var(--cx-text-muted);
     }
 
     .note {
@@ -133,13 +298,55 @@ const LOOKAHEAD_ROWS = 40;
     .row {
       display: flex;
       flex-direction: column;
+      justify-content: flex-end;
+    }
+
+    .row:has(cx-record-card) {
       justify-content: flex-start;
     }
 
+    /* A section label sits low in its row: close to the cards it heads, apart from the ones above. */
+    .section {
+      display: flex;
+      justify-content: space-between;
+      gap: var(--cx-space-3);
+      padding: 0 var(--cx-space-2) var(--cx-space-3);
+      color: var(--cx-text-faint);
+      font-size: var(--cx-heading-size);
+      font-weight: var(--cx-heading-weight);
+      letter-spacing: var(--cx-heading-spacing);
+      line-height: 15px;
+      text-transform: var(--cx-heading-transform);
+    }
+
+    .section .label {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .section .size {
+      flex: none;
+      font-weight: var(--cx-weight-medium);
+    }
+
+    /* The desktops write their headings larger; a list's section label stays a step below them. */
+    :host-context([data-cx-skin='gnome']) .section,
+    :host-context([data-cx-skin='kde']) .section {
+      font-size: 11.5px;
+    }
+
     .more {
-      padding: var(--cx-space-3) var(--cx-space-2) 0;
+      align-self: stretch;
+      padding: var(--cx-space-3) var(--cx-space-2);
       color: var(--cx-text-faint);
       font-size: var(--cx-text-11);
+    }
+
+    /* Hundreds of games do not fit a menu's height. */
+    .games {
+      max-height: min(420px, 60vh);
+      overflow-y: auto;
     }
   `,
 })
@@ -153,10 +360,16 @@ export class RecordLibrary {
   /** The requests there were when this list appeared; only a later one is meant for it. */
   private seen = this.request.count();
 
+  protected readonly groupings = GROUPINGS;
+  protected readonly sorts = LIBRARY_SORTS;
+
   /** A card fills its row but the gap below it. */
   protected readonly cardHeight = RECORD_ROW_HEIGHT - RECORD_GAP;
 
-  protected readonly rows = computed(() => buildRows(this.store.records(), this.store.complete()));
+  protected readonly rows = computed(() =>
+    buildRows(this.store.records(), this.store.grouping(), this.store.complete()),
+  );
+
   protected readonly heights = computed(() => this.rows().map(rowHeight));
   protected readonly rowHeight = rowHeight;
 
@@ -199,6 +412,10 @@ export class RecordLibrary {
         }
       });
     });
+  }
+
+  protected group(grouping: string): void {
+    this.store.setGrouping(grouping as LibraryGrouping);
   }
 
   private approach(renderedEnd: number): void {

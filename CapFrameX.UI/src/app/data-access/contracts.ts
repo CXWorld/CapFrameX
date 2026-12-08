@@ -66,6 +66,7 @@ export interface RecordSummaryDto {
   averageFps?: number | null;
   p1Fps?: number | null;
   p99Fps?: number | null;
+  comment?: string | null;
 }
 
 export interface RecordsListResponse {

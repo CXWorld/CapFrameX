@@ -4,11 +4,31 @@ import { RecordSummaryDto } from '../../data-access/contracts';
 import { Sparkline } from '../sparkline/sparkline';
 
 /**
+ * How a card says when the capture was taken.
+ *
+ * A list in sections already says part of it - "Today", a month, a game - and a card that says it
+ * again only pushes the comment off its line. `time` is "16:10", `weekday` "Thu", `date` "26 Oct",
+ * `datetime` "26 Oct · 16:10"; a date outside the current year carries the year.
+ */
+export type RecordWhen = 'time' | 'weekday' | 'date' | 'datetime';
+
+/**
+ * What a card is titled by.
+ *
+ * `game` is the default. Under a section that already names the game, `comment` titles it by what
+ * the user noted - "8P + 16E", "RT Overdrive" - or by the file's name where there is no comment,
+ * and the second line leaves the comment out.
+ */
+export type RecordTitle = 'game' | 'comment';
+
+/**
  * One capture in the library list.
  *
  * The game and when on the left, the average and the shape of the capture on the right. The game
  * rather than the file's name: a folder of captures of one game is a column of file names that
- * differ only past the point where they are cut off. The file's name is the tooltip. Every card
+ * differ only past the point where they are cut off. The file's name is the tooltip. The second
+ * line is when, how long and the user's comment, which is what tells two captures of one game
+ * apart. Every card
  * carries its sparkline: small and in the faint text colour it reads as texture, not as a wall of
  * ink, and it is what tells two captures of the same game apart before either is opened. Only the
  * selected one is drawn in the accent.
@@ -21,7 +41,7 @@ import { Sparkline } from '../sparkline/sparkline';
     class: 'cx-record-card',
     '[class.selected]': 'selected()',
     '[attr.aria-current]': 'selected() ? "true" : null',
-    '[attr.title]': 'record().name',
+    '[attr.title]': 'tooltip()',
     '[attr.data-record-id]': 'record().id',
     role: 'option',
     '[attr.aria-selected]': 'selected()',
@@ -110,8 +130,20 @@ export class RecordCard {
   readonly record = input.required<RecordSummaryDto>();
   readonly selected = input(false);
 
+  /** How much of when the capture was taken the card says; see `RecordWhen`. */
+  readonly when = input<RecordWhen>('datetime');
+
+  /** What the card is titled by; see `RecordTitle`. */
+  readonly titledBy = input<RecordTitle>('game');
+
   /** What the capture is called in the list: the game, or the file's name where no game is recorded. */
-  protected readonly title = computed(() => this.record().gameName || this.record().name);
+  protected readonly title = computed(() => {
+    const record = this.record();
+
+    return this.titledBy() === 'comment'
+      ? record.comment?.trim() || record.name
+      : record.gameName || record.name;
+  });
 
   /** The average frame rate without decimals: the list is for telling captures apart, not for reading results. */
   protected readonly average = computed(() => {
@@ -122,28 +154,75 @@ export class RecordCard {
 
   protected readonly meta = computed(() => {
     const record = this.record();
-    const when = new Date(record.createdAt);
-    const parts = [formatDay(when), formatTime(when)];
+    const parts = [formatWhen(new Date(record.createdAt), this.when())];
 
-    if (record.durationSeconds > 0) {
-      parts.push(`${Math.round(record.durationSeconds)} s`);
+    // A capture of several runs is read as their aggregate, so the runs say more than the length.
+    if (record.runCount > 1) {
+      parts.push(`${record.runCount} runs`);
+    } else if (record.durationSeconds > 0) {
+      parts.push(formatDuration(record.durationSeconds));
+    }
+
+    const comment = record.comment?.trim();
+
+    if (comment && this.titledBy() === 'game') {
+      parts.push(comment);
     }
 
     return parts.join(' · ');
   });
+
+  /** The file's name, and the comment in full: on the card it is often cut off. */
+  protected readonly tooltip = computed(() => {
+    const record = this.record();
+    const comment = record.comment?.trim();
+
+    return comment ? `${record.name}
+${comment}` : record.name;
+  });
 }
 
-function formatDay(when: Date): string {
+/**
+ * Made once: a formatter made for every call is what makes formatting a date slow, and a scrolling
+ * list formats a few dates every frame.
+ */
+const TIME = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' });
+const WEEKDAY = new Intl.DateTimeFormat(undefined, { weekday: 'short' });
+const DATE = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short' });
+const DATE_OF_YEAR = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+
+function formatWhen(when: Date, style: RecordWhen): string {
+  switch (style) {
+    case 'time':
+      return formatTime(when);
+    case 'weekday':
+      return WEEKDAY.format(when);
+    case 'date':
+      return formatDate(when);
+    default:
+      return `${isToday(when) ? 'Today' : formatDate(when)} · ${formatTime(when)}`;
+  }
+}
+
+function formatDate(when: Date): string {
+  return (when.getFullYear() === new Date().getFullYear() ? DATE : DATE_OF_YEAR).format(when);
+}
+
+function isToday(when: Date): boolean {
   const today = new Date();
-  const sameDay =
+
+  return (
     when.getFullYear() === today.getFullYear() &&
     when.getMonth() === today.getMonth() &&
-    when.getDate() === today.getDate();
-
-  // "Today" is what a user scanning a list of this morning's runs actually reads for.
-  return sameDay ? 'Today' : when.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+    when.getDate() === today.getDate()
+  );
 }
 
 function formatTime(when: Date): string {
-  return when.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+  return TIME.format(when);
+}
+
+/** Seconds up to two minutes, whole minutes beyond. */
+function formatDuration(seconds: number): string {
+  return seconds < 120 ? `${Math.round(seconds)} s` : `${Math.round(seconds / 60)} min`;
 }

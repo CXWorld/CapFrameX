@@ -45,6 +45,32 @@ export interface Library {
   readonly listRequests: URL[];
 }
 
+/** Frame times that wander and jitter like a capture's, the same for the same index every run. */
+function sparkline(index: number, base: number): number[] {
+  let state = (index + 1) * 2654435761;
+  const random = () => {
+    state = (state ^ (state << 13)) >>> 0;
+    state = (state ^ (state >>> 17)) >>> 0;
+    state = (state ^ (state << 5)) >>> 0;
+
+    return state / 4294967296;
+  };
+
+  let wander = 0;
+  const points = Array.from({ length: 64 }, () => {
+    wander = (wander + (random() - 0.5) * 0.12) * 0.9;
+
+    return base * (1 + wander + (random() - 0.5) * 0.18);
+  });
+
+  // A stutter in every other capture, where the sparkline shows one.
+  if (index % 2 === 0) {
+    points[20 + (index % 30)] = base * 3.2;
+  }
+
+  return points;
+}
+
 function record(index: number, now: number): StubRecord {
   const game = GAMES[index % GAMES.length];
   const averageFps = 60 + ((index * 37) % 240);
@@ -56,12 +82,13 @@ function record(index: number, now: number): StubRecord {
     gameName: game,
     processName: null,
     comment: index % 3 === 0 ? `Run ${index + 1}, preset ${['Low', 'High', 'Ultra'][index % 3]}` : null,
-    // One capture every 40 minutes, newest first, ending an hour before the test runs.
-    createdAt: new Date(now - 3_600_000 - index * 2_400_000).toISOString(),
+    // Newest first, an hour before the test runs, then further and further apart: a few a day at
+    // first, about two years back at the five thousandth - so every kind of section turns up.
+    createdAt: new Date(now - 3_600_000 * (1 + index * 0.7 + index * index * 0.0006)).toISOString(),
     durationSeconds: [20, 30, 60][index % 3],
     runCount: 1,
     frameCount: Math.round(averageFps * 60),
-    sparkline: Array.from({ length: 64 }, (_, point) => base * (1 + 0.15 * Math.sin(point / 3 + index))),
+    sparkline: sparkline(index, base),
     processor: 'Core Ultra 9 285K',
     gpu: 'GeForce RTX 5090',
     hasPcLatency: false,
@@ -102,6 +129,16 @@ export async function stubLibrary(page: Page, size: number): Promise<Library> {
   };
 
   await page.route(
+    (url) => url.pathname === '/api/records/games',
+    (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify([...new Set(library.records.map((candidate) => candidate.gameName ?? ''))].filter(Boolean).sort()),
+      }),
+  );
+
+  await page.route(
     (url) => url.pathname === '/api/records',
     async (route) => {
       const url = new URL(route.request().url());
@@ -129,5 +166,49 @@ export async function stubLibrary(page: Page, size: number): Promise<Library> {
     },
   );
 
+  // One record, as the analysis view opens it. The analysis and the series are the shared stub's.
+  await page.route(
+    (url) => /^\/api\/records\/record-\d+$/.test(url.pathname),
+    async (route) => {
+      const id = new URL(route.request().url()).pathname.split('/').pop();
+      const found = library.records.find((candidate) => candidate.id === id);
+
+      if (!found) {
+        return route.fulfill({ status: 404, contentType: 'application/json', body: '{"title":"Record not found."}' });
+      }
+
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(detail(found)) });
+    },
+  );
+
   return library;
+}
+
+/** What `GET /api/records/{id}` answers for a stubbed record. */
+export function detail(record: StubRecord) {
+  return {
+    summary: record,
+    info: {
+      gameName: record.gameName,
+      comment: record.comment,
+      processor: record.processor,
+      gpu: record.gpu,
+      systemRam: '32 GB DDR5-6400',
+    },
+    runs: [
+      {
+        index: 0,
+        durationSeconds: record.durationSeconds,
+        frameCount: record.frameCount,
+        hasPcLatency: false,
+        hasDisplayChange: false,
+        hasGpuActive: false,
+      },
+    ],
+    chips: [
+      { key: 'cpu', label: record.processor },
+      { key: 'gpu', label: record.gpu },
+    ],
+    source: { filePath: null, fileSize: null, modifiedUtc: null, indexVersion: 2 },
+  };
 }

@@ -69,6 +69,81 @@ test.describe('record library', () => {
 
     expect(down.median).toBeGreaterThanOrEqual(58);
     expect(up.median).toBeGreaterThanOrEqual(58);
+
+    // The median hides a stall: formatting every section label anew for each page cost 27 frames
+    // of more than 20 ms and one of 200 while the median stayed at 59.9. A few slow frames are the
+    // machine's; more are the list's.
+    expect(down.slow).toBeLessThanOrEqual(5);
+    expect(up.slow).toBeLessThanOrEqual(5);
+  });
+});
+
+test.describe('record library: order, sections and the game filter', () => {
+  test.use({ viewport: { width: 1280, height: 800 } });
+
+  test('divides the list by when, by game and by day, and orders it from a menu', async ({ page }) => {
+    await stubService(page);
+    const library = await stubLibrary(page, 306);
+
+    await page.goto('/analysis');
+
+    const list = page.locator('cx-record-library');
+    const sections = list.locator('.section .label');
+
+    // Recent first: the newest capture was taken an hour ago.
+    await expect(sections.first()).toHaveText(/today/i);
+
+    // The card's second line: when, how long, and the comment where there is one.
+    await expect(list.locator('cx-record-card').first()).toContainText('Run 1, preset Low');
+
+    await list.getByRole('radio', { name: 'Game' }).click();
+
+    await expect.poll(() => library.listRequests.at(-1)?.searchParams.get('sort')).toBe('game');
+    await expect(sections.first()).toHaveText('Counter-Strike 2');
+
+    // Under a game's label a card is titled by what the user noted, not by the game again.
+    const counterStrike = library.records.filter((record) => record.gameName === 'Counter-Strike 2');
+
+    await expect(list.locator('cx-record-card .title').first()).toHaveText(counterStrike[0].comment ?? counterStrike[0].name);
+
+    // A game's section says how many captures it holds once the next one has begun.
+    await expect(list.locator('.section').first().locator('.size')).toHaveText(String(counterStrike.length));
+
+    await list.getByRole('radio', { name: 'Date' }).click();
+    await expect.poll(() => library.listRequests.at(-1)?.searchParams.get('sort')).toBe('-created');
+
+    // An order by frame rate has no sections, and the segmented row says so by choosing none.
+    await list.getByRole('button', { name: 'Sort captures' }).click();
+    await page.getByRole('menuitemradio', { name: 'Highest average' }).click();
+
+    await expect.poll(() => library.listRequests.at(-1)?.searchParams.get('sort')).toBe('-averagefps');
+    await expect(sections).toHaveCount(0);
+    await expect(list.getByRole('radio', { checked: true })).toHaveCount(0);
+
+    const fastest = Math.max(...library.records.map((record) => record.averageFps));
+
+    await expect(list.locator('cx-record-card').first()).toContainText(String(Math.round(fastest)));
+  });
+
+  test('narrows the list to one game from the filter, and back', async ({ page }) => {
+    await stubService(page);
+    const library = await stubLibrary(page, 306);
+
+    await page.goto('/analysis');
+
+    const list = page.locator('cx-record-library');
+    const doom = library.records.filter((record) => record.gameName === 'Doom: The Dark Ages').length;
+
+    await list.getByRole('button', { name: 'Filter by game' }).click();
+    await page.getByRole('menuitemradio', { name: 'Doom: The Dark Ages' }).click();
+
+    await expect(list.locator('.count')).toHaveText(String(doom));
+    await expect(list.locator('cx-record-card .title').first()).toHaveText('Doom: The Dark Ages');
+    expect(library.listRequests.at(-1)?.searchParams.get('game')).toBe('Doom: The Dark Ages');
+
+    // The filter shows itself, and takes itself away.
+    await list.getByRole('button', { name: 'Show every game' }).click();
+    await expect(list.locator('.count')).toHaveText('306');
   });
 });
 

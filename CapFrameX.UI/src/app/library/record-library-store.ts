@@ -1,3 +1,4 @@
+import { httpResource } from '@angular/common/http';
 import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Observable, Subscription, filter, firstValueFrom, forkJoin, map } from 'rxjs';
@@ -5,6 +6,7 @@ import { Observable, Subscription, filter, firstValueFrom, forkJoin, map } from 
 import { BridgeEvents } from '../core/bridge/bridge-events';
 import { RecordSummaryDto, RecordsListResponse } from '../data-access/contracts';
 import { RecordQuery, RecordsClient } from '../data-access/records-client';
+import { LibraryGrouping } from './record-rows';
 
 /** How long the list waits after a keystroke before asking the service. */
 const SEARCH_DEBOUNCE_MS = 200;
@@ -23,6 +25,36 @@ interface Loaded {
 
 const NOTHING: Loaded = { records: [], total: 0 };
 
+/** The order the list opens with, and the service's default: newest first. */
+export const NEWEST_FIRST = '-created';
+
+/** An order the list offers: the service's `sort` parameter, and what the menu calls it. */
+export interface LibrarySort {
+  readonly sort: string;
+  readonly label: string;
+}
+
+/**
+ * The orders the sort menu offers.
+ *
+ * The measured ones run one way only: nobody looks for their slowest capture first, and a capture
+ * that was never measured goes last either way (the service's rule), so the other direction would
+ * open with those.
+ */
+export const LIBRARY_SORTS: readonly LibrarySort[] = [
+  { sort: '-created', label: 'Newest first' },
+  { sort: 'created', label: 'Oldest first' },
+  { sort: 'game', label: 'Game, A to Z' },
+  { sort: '-game', label: 'Game, Z to A' },
+  { sort: '-averagefps', label: 'Highest average' },
+  { sort: '-p1fps', label: 'Highest P1' },
+  { sort: '-duration', label: 'Longest' },
+  { sort: '-frames', label: 'Most frames' },
+];
+
+const BY_DATE = new Set(['created', '-created']);
+const BY_GAME = new Set(['game', '-game']);
+
 /**
  * The record library: what is in it, what is selected, and what the user narrowed it to.
  *
@@ -40,6 +72,10 @@ const NOTHING: Loaded = { records: [], total: 0 };
  * It reloads on `records.changed`, so importing or deleting a record - in this window or another
  * one - shows up without anybody pressing refresh. A reload asks again for as much as was there, so
  * a user deep in the list stays where they were.
+ *
+ * The order and the sections go together: sections by date need the list in date order, sections
+ * by game in game order, and an order by frame rate has none. Choosing one sets the other to fit
+ * (`setSort`, `setGrouping`), so the list never shows a section twice because the order left it.
  */
 @Injectable({ providedIn: 'root' })
 export class RecordLibraryStore {
@@ -55,8 +91,29 @@ export class RecordLibraryStore {
   /** Which record is open, by id. */
   readonly selectedId = signal<string | null>(null);
 
+  /** The one game the list is narrowed to, or nothing for all of them. */
+  readonly game = signal<string | null>(null);
+
+  /** The order, as the service's `sort` parameter. */
+  readonly sort = signal(NEWEST_FIRST);
+
+  /** How the list is divided into sections. */
+  readonly grouping = signal<LibraryGrouping>('recent');
+
   /** What the service is asked: everything a page depends on except where it starts. */
-  private readonly query = computed<RecordQuery>(() => ({ search: this.settledSearch() }));
+  private readonly query = computed<RecordQuery>(() => ({
+    search: this.settledSearch(),
+    game: this.game() ?? undefined,
+    sort: this.sort(),
+  }));
+
+  /** Whether anybody asked for the games: the list is read when the filter is opened, not before. */
+  private readonly gamesWanted = signal(false);
+
+  private readonly gamesResource = httpResource<string[]>(() => (this.gamesWanted() ? '/api/records/games' : undefined));
+
+  /** Every game the library holds, for the filter. Empty until `loadGames` was called. */
+  readonly games = computed(() => (this.gamesResource.hasValue() ? this.gamesResource.value() : []));
 
   private readonly loaded = signal<Loaded>(NOTHING);
   private generation = 0;
@@ -102,7 +159,13 @@ export class RecordLibraryStore {
         filter((event) => event.type === 'records.changed'),
         takeUntilDestroyed(),
       )
-      .subscribe(() => this.refresh());
+      .subscribe(() => {
+        this.refresh();
+
+        if (this.gamesWanted()) {
+          this.gamesResource.reload();
+        }
+      });
 
     // Typing narrows the list, but not on every keystroke: each one would cancel the request the
     // one before it started.
@@ -121,11 +184,14 @@ export class RecordLibraryStore {
     });
 
     // Opening the view with nothing selected would show an empty workspace beside a full list.
+    //
+    // Only then: a search, a filter or another order changes what the list shows, not what the
+    // user opened - and with pages, a record missing from the first one is not a record gone.
     effect(() => {
       const records = this.records();
 
       untracked(() => {
-        if (records.length > 0 && !records.some((record) => record.id === this.selectedId())) {
+        if (records.length > 0 && this.selectedId() === null) {
           this.select(records[0].id);
         }
       });
@@ -203,6 +269,44 @@ export class RecordLibraryStore {
       if (generation === this.generation) {
         this.loadingMore.set(false);
       }
+    }
+  }
+
+  /** Orders the list, and divides it the way that order allows. */
+  setSort(sort: string): void {
+    this.sort.set(sort);
+
+    if (BY_GAME.has(sort)) {
+      this.grouping.set('game');
+    } else if (!BY_DATE.has(sort)) {
+      this.grouping.set('none');
+    } else if (this.grouping() !== 'date') {
+      this.grouping.set('recent');
+    }
+  }
+
+  /** Divides the list, and orders it the way those sections need, keeping the direction it had. */
+  setGrouping(grouping: LibraryGrouping): void {
+    this.grouping.set(grouping);
+
+    if (grouping === 'game' && !BY_GAME.has(this.sort())) {
+      this.sort.set('game');
+    } else if ((grouping === 'recent' || grouping === 'date') && !BY_DATE.has(this.sort())) {
+      this.sort.set(NEWEST_FIRST);
+    }
+  }
+
+  /** Narrows the list to one game, or with nothing to every game again. */
+  setGame(game: string | null): void {
+    this.game.set(game);
+  }
+
+  /** Reads the games the library holds, again if they were read before. */
+  loadGames(): void {
+    if (this.gamesWanted()) {
+      this.gamesResource.reload();
+    } else {
+      this.gamesWanted.set(true);
     }
   }
 

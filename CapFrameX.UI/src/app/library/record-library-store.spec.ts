@@ -224,6 +224,70 @@ describe('RecordLibraryStore', () => {
     expect(store.loadingMore()).toBe(false);
   });
 
+  it('asks for the order chosen, and divides the list the way that order allows', async () => {
+    await answer(await listRequest(), records(3), 3);
+
+    store.setSort('-averagefps');
+    const fastest = await listRequest();
+
+    expect(fastest.request.params.get('sort')).toBe('-averagefps');
+
+    // Sections by date would cut an order by frame rate into pieces.
+    expect(store.grouping()).toBe('none');
+    await answer(fastest, records(3), 3);
+
+    store.setSort('game');
+    expect(store.grouping()).toBe('game');
+    await answer(await listRequest(), records(3), 3);
+
+    store.setSort('created');
+    expect(store.grouping()).toBe('recent');
+    await answer(await listRequest(), records(3), 3);
+  });
+
+  it('orders the list the way a grouping needs, keeping the direction where it can', async () => {
+    await answer(await listRequest(), records(3), 3);
+
+    store.setSort('created');
+    await answer(await listRequest(), records(3), 3);
+
+    // Oldest first stays oldest first: days are days either way round.
+    store.setGrouping('date');
+    expect(store.sort()).toBe('created');
+    http.expectNone((candidate) => candidate.url === '/api/records');
+
+    store.setGrouping('game');
+    expect(store.sort()).toBe('game');
+    await answer(await listRequest(), records(3), 3);
+
+    store.setGrouping('recent');
+    expect(store.sort()).toBe('-created');
+    await answer(await listRequest(), records(3), 3);
+  });
+
+  it('narrows the list to one game, and reads the games only when asked', async () => {
+    await answer(await listRequest(), records(3), 3);
+
+    // The filter's menu was never opened: nothing asked for the games.
+    http.expectNone('/api/records/games');
+
+    store.loadGames();
+    await TestBed.tick();
+    http.expectOne('/api/records/games').flush(['Cyberpunk 2077', 'Doom']);
+    await TestBed.tick();
+
+    expect(store.games()).toEqual(['Cyberpunk 2077', 'Doom']);
+
+    store.setGame('Doom');
+    const narrowed = await listRequest();
+
+    expect(narrowed.request.params.get('game')).toBe('Doom');
+    await answer(narrowed, records(1), 1);
+
+    store.setGame(null);
+    expect((await listRequest()).request.params.has('game')).toBe(false);
+  });
+
   it('keeps the open record when the list no longer holds it', async () => {
     await answer(await listRequest(), records(5), 5);
 

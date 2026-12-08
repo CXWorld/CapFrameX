@@ -19,6 +19,7 @@ const target = join(here, '..', 'public', 'icons.svg');
 const icons = [
   'activity',
   'arrows-left-right',
+  'arrows-sort',
   'camera',
   'chart-line',
   'check',
@@ -27,9 +28,13 @@ const icons = [
   'download',
   'eye',
   'file-description',
+  'file-import',
+  'filter',
+  'pencil',
   'search',
   'settings',
   'stack-2',
+  'trash',
   'x',
 ];
 
