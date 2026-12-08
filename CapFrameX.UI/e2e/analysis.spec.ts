@@ -26,9 +26,9 @@ async function open(page: Page, path = '/analysis'): Promise<void> {
   await expect(page.locator('cx-chart-brush')).toBeVisible();
 }
 
-/** A tile, by the label it carries. */
-function tile(page: Page, label: string): Locator {
-  return page.locator('.tiles > *').filter({ has: page.getByText(label, { exact: true }) });
+/** A tile, by the metric it shows. */
+function tile(page: Page, name: string): Locator {
+  return page.locator('cx-metric-tiles').getByRole('group', { name, exact: true });
 }
 
 /** Drags a grip of the brush to a fraction of the brush's width. */
@@ -53,7 +53,7 @@ test.describe('analysis', () => {
 
     await open(page);
 
-    const average = tile(page, 'Average');
+    const average = tile(page, 'Average').locator('.value');
     const before = await average.textContent();
     const setRange = page.getByRole('button', { name: 'Set as analysis range' });
 
@@ -131,6 +131,58 @@ test.describe('analysis', () => {
     expect(selection.width).toBeLessThan(brush.width * 0.4);
     await expect(page.getByRole('button', { name: 'Set as analysis range' })).toBeEnabled();
     expect(analysisRequests(service.requests)).toHaveLength(asked);
+  });
+});
+
+test.describe('analysis tiles', () => {
+  test('a tile shows the rate with the frame time under it, and the adaptive deviation its window', async ({ page }) => {
+    await analysisService(page, { desktop: { desktop: 'windows' } });
+    await open(page);
+
+    await expect(page.locator('cx-metric-tiles').getByRole('group')).toHaveCount(5);
+    await expect(tile(page, 'Average')).toContainText(/\d+\.\d fps/);
+    await expect(tile(page, 'Average')).toContainText(/\d+\.\d ms/);
+    await expect(tile(page, 'Adaptive std. dev.')).toContainText('window 500 ms');
+  });
+
+  test('the metric of a tile is chosen from a menu and kept in the settings', async ({ page }, testInfo) => {
+    const service = await analysisService(page, { desktop: { desktop: 'windows' } });
+    const patches: unknown[] = [];
+
+    page.on('request', (request) => {
+      if (request.method() === 'PATCH' && request.url().endsWith('/api/settings')) {
+        patches.push(request.postDataJSON());
+      }
+    });
+
+    await open(page);
+    await page.getByRole('button', { name: 'P95: choose the metric of this tile' }).click();
+    await expect(page.getByRole('menuitemradio', { name: 'P95' })).toHaveAttribute('aria-checked', 'true');
+    await picture(page, testInfo, 'analysis-metric-menu');
+
+    // A capture without GPU-busy times cannot give those metrics; they stay, disabled.
+    await expect(page.getByRole('menuitemradio', { name: /GPU busy average/ })).toHaveAttribute('aria-disabled', 'true');
+
+    await page.getByRole('menuitemradio', { name: 'P1', exact: true }).click();
+
+    await expect(tile(page, 'P1')).toBeVisible();
+    await expect(tile(page, 'P95')).toHaveCount(0);
+    expect(patches.at(-1)).toEqual({
+      analysis: { metrics: ['average', 'p1', 'onePercentLowAverage', 'zerodotOnePercentLowAverage', 'adaptiveStd'] },
+    });
+    expect(analysisRequests(service.requests).at(-1)!.searchParams.get('metrics')).toBe(
+      'average,p1,onePercentLowAverage,zerodotOnePercentLowAverage,adaptiveStd',
+    );
+
+    // A metric already on another tile changes places with the one it replaces.
+    await page.getByRole('button', { name: 'P1: choose the metric of this tile' }).click();
+    await page.getByRole('menuitemradio', { name: 'Average', exact: true }).click();
+
+    await expect(page.locator('cx-metric-tiles').getByRole('group').first()).toHaveAccessibleName('P1');
+    expect(service.settings.analysis.metrics.slice(0, 2)).toEqual(['p1', 'average']);
+
+    await page.reload();
+    await expect(page.locator('cx-metric-tiles').getByRole('group').first()).toHaveAccessibleName('P1');
   });
 });
 

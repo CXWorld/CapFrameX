@@ -10,7 +10,36 @@ public readonly record struct PointDto(double X, double Y);
 /// <param name="Label">Short label as CapFrameX has always written it.</param>
 /// <param name="Value">The value, or <c>null</c> where the capture does not allow it.</param>
 /// <param name="Unit">Unit of the value.</param>
-public sealed record MetricDto(string Key, string Label, double? Value, string Unit);
+/// <param name="Milliseconds">
+/// The same statistic over frame times, as CapFrameX 1.x computes it when its statistics are shown
+/// in milliseconds - the frame time P5 under the frame rate P95, the average of the slowest
+/// percent under the 1% low. Not simply 1000 over <paramref name="Value"/>: a percentile of the
+/// reciprocals is not the reciprocal of the percentile.
+/// </param>
+/// <param name="MillisecondsLabel">What 1.x calls that frame time statistic ("P5", "1% High Average").</param>
+/// <param name="Name">
+/// What the analysis view writes on a tile ("1% low", "Adaptive std. dev."): the vocabulary of the
+/// 2.0 mockups, where <paramref name="Label"/> keeps 1.x's abbreviations ("1% Low Avg").
+/// </param>
+public sealed record MetricDto(
+    string Key,
+    string Label,
+    double? Value,
+    string Unit,
+    double? Milliseconds = null,
+    string? MillisecondsLabel = null,
+    string? Name = null);
+
+/// <summary>A metric the service can compute, for a picker.</summary>
+/// <param name="Key">Stable identifier, as an analysis request names it.</param>
+/// <param name="Label">Short label as CapFrameX has always written it.</param>
+/// <param name="Source">
+/// What it is computed from: <c>frametimes</c>, or <c>gpuActive</c> for the metrics that need the
+/// GPU-busy column, which not every capture has.
+/// </param>
+/// <param name="Name">What a tile calls it, as <see cref="MetricDto.Name"/>.</param>
+/// <param name="Description">What it is, spelled out ("1% low average").</param>
+public sealed record MetricInfoDto(string Key, string Label, string Source, string Name, string Description);
 
 /// <summary>Where a single frame took far longer than its neighbours.</summary>
 /// <param name="TimeSeconds">When it happened, measured from the start of the capture.</param>
@@ -48,10 +77,14 @@ public sealed record AnalysisWindowDto(double StartSeconds, double EndSeconds, i
 /// <param name="StutteringFactor">How far above its local average a frame counts as stutter.</param>
 /// <param name="StutteringThreshold">Frame rate below which a frame counts as low FPS.</param>
 /// <param name="OutlierMethod">How outliers were removed, if at all.</param>
+/// <param name="AdaptiveStdWindowMs">
+/// The time window of the moving average the adaptive standard deviation is measured against.
+/// </param>
 public sealed record AnalysisThresholdsDto(
     double StutteringFactor,
     double StutteringThreshold,
-    string OutlierMethod);
+    string OutlierMethod,
+    int AdaptiveStdWindowMs = 0);
 
 /// <summary>One capture analysed.</summary>
 /// <param name="Metrics">The numbers the tiles show, in the order they were asked for.</param>

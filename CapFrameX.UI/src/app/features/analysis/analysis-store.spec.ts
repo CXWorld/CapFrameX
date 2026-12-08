@@ -37,6 +37,8 @@ describe('AnalysisStore', () => {
   });
 
   afterEach(() => {
+    // The tile row is a setting; the store asks for the settings on its own.
+    http.match((request) => request.url === '/api/settings').forEach((request) => request.flush({}));
     // The library asks for the list on its own; this is not what these tests are about.
     http.match((request) => request.url === '/api/records').forEach((request) => request.flush({ records: [], total: 0 }));
     http.verify();

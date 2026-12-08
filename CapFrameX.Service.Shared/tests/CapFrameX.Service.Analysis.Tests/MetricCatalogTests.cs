@@ -96,6 +96,52 @@ public sealed class MetricCatalogTests
     }
 
     [Fact]
+    public void The_tiles_open_with_the_adaptive_standard_deviation_beside_the_four_rates()
+    {
+        Assert.Equal(
+            [EMetric.Average, EMetric.P95, EMetric.OnePercentLowAverage, EMetric.ZerodotOnePercentLowAverage, EMetric.AdaptiveStd],
+            MetricCatalog.Default);
+    }
+
+    [Theory]
+    [InlineData(EMetric.P95, EMetric.P95, "P5")]
+    [InlineData(EMetric.P1, EMetric.P1, "P99")]
+    [InlineData(EMetric.OnePercentLowAverage, EMetric.OnePercentLowAverage, "1% High Average")]
+    [InlineData(EMetric.Max, EMetric.Min, "Min")]
+    [InlineData(EMetric.Min, EMetric.Max, "Max")]
+    public void The_frame_time_under_a_rate_is_named_as_the_desktop_app_names_it(EMetric metric, EMetric counterpart, string label)
+    {
+        Assert.Equal(counterpart, MetricCatalog.FrametimeCounterpart(metric));
+        Assert.Equal(label, MetricCatalog.FrametimeLabel(metric));
+    }
+
+    [Fact]
+    public void The_default_tiles_speak_the_vocabulary_of_the_mockups()
+    {
+        Assert.Equal(
+            ["Average", "P95", "1% low", "0.1% low", "Adaptive std. dev."],
+            MetricCatalog.Default.Select(MetricCatalog.Name));
+        Assert.All(MetricCatalog.Supported, metric => Assert.False(string.IsNullOrWhiteSpace(MetricCatalog.Name(metric))));
+    }
+
+    [Fact]
+    public void Every_metric_has_a_frame_time_name()
+    {
+        Assert.All(MetricCatalog.Supported, metric => Assert.False(string.IsNullOrWhiteSpace(MetricCatalog.FrametimeLabel(metric))));
+    }
+
+    [Fact]
+    public void The_picker_lists_exactly_what_an_analysis_accepts()
+    {
+        var listed = MetricCatalog.Describe();
+
+        Assert.Equal(MetricCatalog.Supported.Select(MetricCatalog.Key), listed.Select(metric => metric.Key));
+        Assert.All(listed, metric => Assert.True(MetricCatalog.TryParse(metric.Key, out _)));
+        Assert.Equal("gpuActive", listed.Single(metric => metric.Key == "gpuActiveAverage").Source);
+        Assert.Equal("frametimes", listed.Single(metric => metric.Key == "average").Source);
+    }
+
+    [Fact]
     public void A_metric_carries_the_label_CapFrameX_has_always_used()
     {
         var described = MetricCatalog.Describe(EMetric.OnePercentLowAverage, 50);

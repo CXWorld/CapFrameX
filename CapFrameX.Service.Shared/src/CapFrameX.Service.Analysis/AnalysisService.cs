@@ -54,7 +54,8 @@ public sealed class AnalysisService
             Thresholds: new AnalysisThresholdsDto(
                 _settings.StutteringFactor,
                 _settings.StutteringThreshold,
-                request.OutlierMethod.ToString()));
+                request.OutlierMethod.ToString(),
+                _settings.IntervalAverageWindowTime));
     }
 
     /// <summary>Returns the curves behind the chart.</summary>
@@ -171,12 +172,39 @@ public sealed class AnalysisService
                 sequence = frametimes;
             }
 
-            metrics.Add(MetricCatalog.Describe(
-                metric,
-                sequence.Count == 0 ? null : _provider.GetFpsMetricValue(sequence, metric)));
+            metrics.Add(Describe(metric, sequence));
         }
 
         return metrics;
+    }
+
+    /// <summary>One metric over frame rate and, beneath it, over frame times.</summary>
+    private MetricDto Describe(EMetric metric, IList<double> sequence) =>
+        sequence.Count == 0
+            ? MetricCatalog.Describe(metric, null)
+            : MetricCatalog.Describe(
+                metric,
+                _provider.GetFpsMetricValue(sequence, metric),
+                FrametimeValue(sequence, MetricCatalog.FrametimeCounterpart(metric)));
+
+    /// <summary>
+    /// A frame time statistic, or nothing where the provider cannot compute one.
+    /// </summary>
+    /// <remarks>
+    /// Unlike its frame rate twin, the provider's frame time path has no guard of its own: the
+    /// adaptive standard deviation of a single frame divides by zero, and that is a missing number,
+    /// not a failed analysis.
+    /// </remarks>
+    private double? FrametimeValue(IList<double> sequence, EMetric metric)
+    {
+        try
+        {
+            return _provider.GetFrametimeMetricValue(sequence, metric);
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or InvalidDataException or ArgumentException)
+        {
+            return null;
+        }
     }
 
     private IList<double> GpuActive(ISession session, double start, double end, ERemoveOutlierMethod outliers)

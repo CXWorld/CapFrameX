@@ -67,7 +67,7 @@ public sealed class SettingsEndpointTests(GuardedApiFactory factory)
         var settings = await GetAsync();
 
         Assert.Equal(
-            ["average", "p95", "onePercentLowAverage", "zerodotOnePercentLowAverage"],
+            ["average", "p95", "onePercentLowAverage", "zerodotOnePercentLowAverage", "adaptiveStd"],
             settings.Analysis.Metrics);
     }
 

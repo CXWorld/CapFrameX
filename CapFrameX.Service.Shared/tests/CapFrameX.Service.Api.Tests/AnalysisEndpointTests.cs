@@ -47,9 +47,12 @@ public sealed class AnalysisEndpointTests(GuardedApiFactory factory) : IClassFix
         var analysis = await client.GetFromJsonAsync<AnalysisDto>($"/api/records/{id}/analysis", Json);
 
         Assert.NotNull(analysis);
-        Assert.Equal(["average", "p95", "onePercentLowAverage", "zerodotOnePercentLowAverage"],
+        Assert.Equal(["average", "p95", "onePercentLowAverage", "zerodotOnePercentLowAverage", "adaptiveStd"],
             analysis.Metrics.Select(metric => metric.Key));
         Assert.All(analysis.Metrics, metric => Assert.NotNull(metric.Value));
+        Assert.All(analysis.Metrics, metric => Assert.NotNull(metric.Milliseconds));
+        Assert.Equal("P5", analysis.Metrics.Single(metric => metric.Key == "p95").MillisecondsLabel);
+        Assert.Equal(500, analysis.Thresholds.AdaptiveStdWindowMs);
         Assert.Equal(RecordSeed.FrameCount, analysis.Window.FrameCount);
         Assert.NotEmpty(analysis.LShape);
         Assert.NotEmpty(analysis.Distribution);
@@ -65,6 +68,19 @@ public sealed class AnalysisEndpointTests(GuardedApiFactory factory) : IClassFix
             $"/api/records/{id}/analysis?metrics=p1,max,average", Json);
 
         Assert.Equal(["p1", "max", "average"], analysis!.Metrics.Select(metric => metric.Key));
+    }
+
+    [Fact]
+    public async Task The_metrics_a_tile_may_show_are_listed()
+    {
+        using var client = factory.CreateCaller();
+
+        var metrics = await client.GetFromJsonAsync<MetricInfoDto[]>("/api/analysis/metrics", Json);
+
+        Assert.NotNull(metrics);
+        Assert.Contains(metrics, metric => metric.Key == "adaptiveStd" && metric.Source == "frametimes");
+        Assert.Contains(metrics, metric => metric.Key == "gpuActiveP1" && metric.Source == "gpuActive");
+        Assert.DoesNotContain(metrics, metric => metric.Key == "cpuFpsPerWatt");
     }
 
     [Fact]

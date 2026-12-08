@@ -65,6 +65,44 @@ public sealed class MetricParityTests
         Assert.Equal(Expected(session, metric, start: 1, end: 4), Actual(session, metric, request));
     }
 
+    [Theory]
+    [MemberData(nameof(FrametimeMetrics))]
+    public void The_frame_time_under_a_metric_is_the_one_the_desktop_app_lists_in_milliseconds(EMetric metric)
+    {
+        // 1.x's statistics list in milliseconds: the provider's frame time path, with the extremes
+        // turned around - the longest frame stands under the lowest frame rate.
+        var session = Captures.Of(Captures.Run(AnalysisServiceTests.Uneven()));
+        var frametimes = session.GetFrametimeTimeWindow(0, End(session), Settings);
+        var expected = new FrametimeStatisticProvider(Settings)
+            .GetFrametimeMetricValue(frametimes, MetricCatalog.FrametimeCounterpart(metric));
+
+        var described = new AnalysisService(Settings)
+            .Analyze(session, new AnalysisRequest { Metrics = [metric] })
+            .Metrics
+            .Single();
+
+        Assert.Equal(expected, described.Milliseconds);
+    }
+
+    [Theory]
+    [MemberData(nameof(FrametimeMetrics))]
+    public void The_frame_time_under_a_metric_follows_the_window_and_the_outliers(EMetric metric)
+    {
+        var session = Captures.Of(Captures.Run(AnalysisServiceTests.Uneven()));
+        var frametimes = session.GetFrametimeTimeWindow(1, 4, Settings, ERemoveOutlierMethod.DeciPercentile);
+        var expected = new FrametimeStatisticProvider(Settings)
+            .GetFrametimeMetricValue(frametimes, MetricCatalog.FrametimeCounterpart(metric));
+        var request = new AnalysisRequest
+        {
+            Metrics = [metric],
+            StartSeconds = 1,
+            EndSeconds = 4,
+            OutlierMethod = ERemoveOutlierMethod.DeciPercentile,
+        };
+
+        Assert.Equal(expected, new AnalysisService(Settings).Analyze(session, request).Metrics.Single().Milliseconds);
+    }
+
     [Fact]
     public void The_sequence_the_service_analyses_is_the_one_the_desktop_app_analyses()
     {

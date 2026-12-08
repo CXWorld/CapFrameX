@@ -4,13 +4,13 @@ import { RecordLibrary } from '../../library/record-library';
 import { Card } from '../../ui/card/card';
 import { Chip } from '../../ui/chip/chip';
 import { Ring, RingSegment } from '../../ui/ring/ring';
-import { StatTile } from '../../ui/stat-tile/stat-tile';
 import { Tabs } from '../../ui/tabs/tabs';
 import { Workspace } from '../../ui/workspace/workspace';
 import { AnalysisChart } from './analysis-chart';
 import { AnalysisHeader } from './analysis-header';
 import { AnalysisNavigator } from './analysis-navigator';
 import { AnalysisStore } from './analysis-store';
+import { MetricTiles } from './metric-tiles';
 import { ANALYSIS_TABS, AnalysisTab, SeriesStore } from './series-store';
 
 /**
@@ -23,7 +23,7 @@ import { ANALYSIS_TABS, AnalysisTab, SeriesStore } from './series-store';
 @Component({
   selector: 'cx-analysis-view',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [AnalysisChart, AnalysisHeader, Card, Chip, RecordLibrary, Ring, StatTile, Tabs, Workspace],
+  imports: [AnalysisChart, AnalysisHeader, Card, Chip, MetricTiles, RecordLibrary, Ring, Tabs, Workspace],
   providers: [AnalysisNavigator],
   host: { class: 'cx-analysis-view' },
   template: `
@@ -50,11 +50,7 @@ import { ANALYSIS_TABS, AnalysisTab, SeriesStore } from './series-store';
 
         <cx-analysis-chart />
 
-        <div class="tiles" [class.refreshing]="store.refreshing()">
-          @for (metric of store.metrics(); track metric.key) {
-            <cx-stat-tile [label]="metric.label" [value]="metric.value" [unit]="metric.unit" [digits]="1" />
-          }
-        </div>
+        <cx-metric-tiles class="tiles" />
 
         <div class="cards" [class.refreshing]="store.refreshing()">
           <cx-card heading="Frame pacing">
@@ -105,13 +101,6 @@ import { ANALYSIS_TABS, AnalysisTab, SeriesStore } from './series-store';
       flex: none;
       flex-wrap: wrap;
       gap: var(--cx-space-2);
-    }
-
-    .tiles {
-      display: grid;
-      flex: none;
-      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-      gap: var(--cx-space-4);
     }
 
     /* New numbers are on their way: the old ones stay, a little fainter, rather than blinking out. */

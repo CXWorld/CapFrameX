@@ -46,6 +46,8 @@ describe('SeriesStore', () => {
   });
 
   afterEach(() => {
+    // The tile row is a setting; the store asks for the settings on its own.
+    http.match((request) => request.url === '/api/settings').forEach((request) => request.flush({}));
     http.match((request) => request.url === '/api/records').forEach((request) => request.flush({ records: [], total: 0 }));
     // The detail and the analysis of every record opened; a request a later selection cancelled
     // cannot be answered any more.

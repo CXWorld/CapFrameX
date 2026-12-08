@@ -32,7 +32,27 @@ interface FakeRecord {
   readonly chips: { key: string; label: string }[];
 }
 
+/** 1.x's abbreviations, as the service's `label` carries them. */
 const LABELS: Record<string, string> = {
+  max: 'Max',
+  p99: 'P99',
+  p95: 'P95',
+  average: 'Avg',
+  median: 'Med',
+  p5: 'P5',
+  p1: 'P1',
+  p0dot2: 'P0.2',
+  p0dot1: 'P0.1',
+  onePercentLowAverage: '1% Low Avg',
+  zerodotTwoPercentLowAverage: '0.2% Low Avg',
+  zerodotOnePercentLowAverage: '0.1% Low Avg',
+  min: 'Min',
+  adaptiveStd: 'Adp STDEV',
+  gpuActiveAverage: 'GPU Avg',
+};
+
+/** What a tile calls them, as the service's `name` carries it. */
+const NAMES: Record<string, string> = {
   max: 'Max',
   p99: 'P99',
   p95: 'P95',
@@ -46,8 +66,8 @@ const LABELS: Record<string, string> = {
   zerodotTwoPercentLowAverage: '0.2% low',
   zerodotOnePercentLowAverage: '0.1% low',
   min: 'Min',
-  adaptiveStd: 'Adaptive STDEV',
-  gpuActiveAverage: 'GPU Busy Average',
+  adaptiveStd: 'Adaptive std. dev.',
+  gpuActiveAverage: 'GPU busy average',
 };
 
 const MS_LABELS: Record<string, string> = {
@@ -235,8 +255,9 @@ function describe(key: string, frames: number[]) {
     label: LABELS[key] ?? key,
     value: value === null ? null : round(value),
     unit: 'fps',
-    milliseconds: ms === null ? null : round(ms, 2),
+    milliseconds: ms === null ? null : round(ms, 1),
     millisecondsLabel: MS_LABELS[key] ?? key,
+    name: NAMES[key] ?? key,
   };
 }
 
@@ -337,7 +358,13 @@ export async function analysisService(page: Page, options: StubOptions = {}): Pr
     if (path === '/api/analysis/metrics') {
       return json(
         route,
-        Object.keys(LABELS).map((key) => ({ key, label: LABELS[key], source: key.startsWith('gpu') ? 'gpuActive' : 'frametimes' })),
+        Object.keys(LABELS).map((key) => ({
+          key,
+          label: LABELS[key],
+          name: NAMES[key],
+          description: `${NAMES[key]}, spelled out`,
+          source: key.startsWith('gpu') ? 'gpuActive' : 'frametimes',
+        })),
       );
     }
 
