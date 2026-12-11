@@ -12,6 +12,47 @@ only prebuilts even when OSD sources are available.
 
 ## Build provenance
 
+### Fresh rebuild for 1.9.3 (2026-12-11)
+
+The whole folder was rebuilt fresh from OSD commit `d85a23d61dcae743a4e07919e14b38aba9f6ea54` (`main`,
+working tree clean), the commit of the entry below, on the Panther Lake development PC (Core Ultra X7
+358H, Arc B390): all five native trees clean (VS 2026/v145 with MSVC 14.52, `RelWithDebInfo`,
+`--clean-first`, x64 and x86), then Controls and Interop (.NET SDK 11.0.100,
+`dotnet build CapFrameX.OSD.sln -c Release --no-incremental`), and every file was copied. No source
+changed: the native sources are those of `0084f72` (the fresh rebuild of 2026-11-22), the managed ones
+those of the entry below. The binaries differ because these builds are not reproducible byte for byte;
+Interop now names `d85a23d` as its product version instead of `0084f72`. The catalogs here and both
+Vulkan manifests are unchanged.
+
+Verification: all 17 core CTests pass, `chart_gpu_raster` included (on this PC's Arc B390). The 38 hook
+CTests and the 10 Vulkan CTests pass on x64 and x86, all without compiler warnings; the link step of both
+layers reports LNK4199 for three delay-load options without imports (`d3d12.dll`, `dxgi.dll`,
+`windowscodecs.dll`). The editor demo's `--verify` (1811 checks) and `--verify-native` (1241 checks for 68
+templates) passed with these builds. A CapFrameX Release rebuild of `release/1.9.3` (`b8ad960c`) with
+`CfxOsdFromSource=false` staged exactly these seven binaries into the app output and ran the tests outside
+the `Integration` category: 3984 of 3987 passed. The three failures are the `Verify_*` tests of
+`PackageSignatureTest`, which fail since `b8ad960c` because its `CX-PresentMon-2.6.1-x64.exe` is not
+signed yet.
+
+The installed layers in `C:\Program Files\CapFrameX\vulkan` and `vulkan\x86` of this PC (the only
+CapFrameX registrations in both HKLM views) were replaced by those of this entry; the replaced ones
+(`392E8A68…`, `C652D122…`, those of the target size entry of 2026-11-22, without the run history
+tables) are in `backup-pre-fresh-1.9.3-rebuild-20261211-154304` beside them. vkcube loaded the installed
+x64 layer and the x86 `cfx_vk_host` the installed x86 layer; no game ran with these binaries yet.
+
+| Updated component | SHA-256 |
+| --- | --- |
+| native\cfx_osd_core.dll | `B5E822B53429AEC99F1C4FF96589E4DB1FAC478E4A6F1DBFDF9C79AF0AE213DB` |
+| native\cfx_osd_hook.dll | `071396F3E1008818D0E4877A82FC3494D2FD2C089E5E92AD48524D6378CDB17D` |
+| native\x86\cfx_osd_hook.dll | `0AE8E619AD00419EF08AB4EE945642ACB45551F3D5B2FF4E5E965EF1B4C75540` |
+| native\vk\cfx_osd_vklayer.dll | `8A4D8A38A0B88DBAB612B86C7ACE55C49D4C7A33FE484E377678A1D2C0ADB6B0` |
+| native\vk\x86\cfx_osd_vklayer.dll | `CFD2AE2ADCE389CD8D48669DEA31A58543F340A58444626A1C08040D3C176AEA` |
+| net11.0-windows\CapFrameX.OSD.Controls.dll | `7F11CF912CF94A0A41790618063E640E2F3D547EA188F154C36885A21B65C990` |
+| net11.0-windows\CapFrameX.OSD.Interop.dll | `55994BFEB97EAB935C8408BB2361E56D09003B8503A8BB5CB20C5ECC52256D44` |
+
+Learned compatibility profiles are bound to the hook build hash, so CapFrameX re-verifies learned
+routes once with these hooks. These are unsigned development binaries.
+
 ### Snapping with alignment guides, group readings and member labels (2026-12-05)
 
 Controls was rebuilt (.NET SDK 11.0.100, `dotnet build CapFrameX.OSD.sln -c Release --no-incremental`)
