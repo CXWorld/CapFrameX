@@ -167,6 +167,8 @@ namespace CapFrameX.Contracts.Overlay
         public bool IsAvailable { get; set; }
         /// <summary>The sensor family (see <see cref="OverlayDesignSourceGroupInfo.Key"/>) this reading belongs to.</summary>
         public string GroupKey { get; set; }
+        /// <summary>The CPU core type of a core or thread reading: P, E, LPE, D or LP; null for every other reading.</summary>
+        public string CoreType { get; set; }
     }
 
     public sealed class OverlayDesignSourceGroupInfo
@@ -178,6 +180,11 @@ namespace CapFrameX.Contracts.Overlay
         public string Device { get; set; }
         public string Unit { get; set; }
         public int MemberCount { get; set; }
+        /// <summary>
+        /// The CPU core types among the members, when there are several. <see cref="Key"/> followed by
+        /// "|" and one of them ("…|P") is the group key of that core type alone.
+        /// </summary>
+        public IReadOnlyList<string> CoreTypes { get; set; }
     }
 
     public sealed class OverlayDesignTemplateInfo

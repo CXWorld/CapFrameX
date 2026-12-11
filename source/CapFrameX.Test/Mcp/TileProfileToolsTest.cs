@@ -1,6 +1,7 @@
 using CapFrameX.Contracts.Overlay;
 using CapFrameX.Mcp;
 using CapFrameX.Mcp.Tools;
+using CapFrameX.View.OverlayDesignAuthoring;
 using DryIoc;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Moq;
@@ -37,8 +38,13 @@ namespace CapFrameX.Test.Mcp
             Assert.IsTrue(registry.TryGet("cfx_edit_tile_profile", out var edit));
             var operations = edit.InputSchema["properties"]["operations"];
             Assert.AreEqual("array", (string)operations["type"]);
-            CollectionAssert.Contains(operations["items"]["properties"]["op"]["enum"].Values<string>().ToArray(), "updateTile");
+            var properties = operations["items"]["properties"];
+            CollectionAssert.AreEqual(OverlayTileDocument.OperationNames.ToArray(), properties["op"]["enum"].Values<string>().ToArray(),
+                "The schema names the operations the tile document applies.");
+            CollectionAssert.AreEqual(OverlayTileDocument.PresetNames.ToArray(), properties["preset"]["enum"].Values<string>().ToArray());
             StringAssert.Contains((string)operations["description"], "applied in order");
+            foreach (string name in OverlayTileDocument.OperationNames)
+                StringAssert.Contains(edit.Description, name, $"The tool description has to name {name}.");
         }
 
         [TestMethod]

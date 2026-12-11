@@ -314,11 +314,50 @@ namespace CapFrameX.View.OverlayDesignAuthoring
             return findings;
         }
 
+        /// <summary>Every edit operation, as clients spell it.</summary>
+        public static IReadOnlyList<string> OperationNames { get; } = new[]
+        {
+            "setDocument", "addTile", "updateTile", "removeTile", "moveTile", "duplicateTile", "resetColors",
+            "copyStyle", "placeIntoContainer", "trimContainer", "resizeContainer", "mergeProfile", "addPreset",
+            "setGroupReadings", "numberGroupMembers", "resetGroupMemberLabels", "fitGroupToContent",
+            "setBarOrientation", "enableCanvas"
+        };
+
+        /// <summary>The editor palette's composed tiles that addPreset adds.</summary>
+        public static IReadOnlyList<string> PresetNames { get; } = new[]
+        {
+            OsdChartPresets.StutterChartsKind, OsdLogoPresets.BannerKind, OsdLogoPresets.LogoKind
+        };
+
+        // The editor's own commands: they run on its model, so a design changes exactly as in the editor.
+        private static readonly IReadOnlyDictionary<string, Action<OsdDesignDocument, JObject, OverlayTileEditContext>> ModelOperations =
+            new Dictionary<string, Action<OsdDesignDocument, JObject, OverlayTileEditContext>>(StringComparer.Ordinal)
+            {
+                ["copystyle"] = CopyStyle,
+                ["placeintocontainer"] = PlaceIntoContainer,
+                ["trimcontainer"] = TrimContainer,
+                ["resizecontainer"] = ResizeContainer,
+                ["mergeprofile"] = MergeProfile,
+                ["addpreset"] = AddPreset,
+                ["setgroupreadings"] = SetGroupReadings,
+                ["numbergroupmembers"] = NumberGroupMembers,
+                ["resetgroupmemberlabels"] = ResetGroupMemberLabels,
+                ["fitgrouptocontent"] = FitGroupToContent,
+                ["setbarorientation"] = SetBarOrientation,
+                ["enablecanvas"] = (document, _, _) => EnableMeasuredCanvas(document)
+            };
+
         /// <summary>
         /// Applies edit operations to a tile document (as returned by <see cref="ToJson"/>) and
         /// returns the edited copy. Each operation sees the result of the previous ones.
         /// </summary>
-        public static JObject ApplyOperations(JObject document, JArray operations)
+        public static JObject ApplyOperations(JObject document, JArray operations) => ApplyOperations(document, operations, null);
+
+        /// <param name="context">
+        /// What the editor's commands need beyond the document: this machine's readings and the saved
+        /// profiles. Null leaves them empty.
+        /// </param>
+        public static JObject ApplyOperations(JObject document, JArray operations, OverlayTileEditContext context)
         {
             ArgumentNullException.ThrowIfNull(document);
             if (operations == null || operations.Count == 0)
@@ -328,27 +367,59 @@ namespace CapFrameX.View.OverlayDesignAuthoring
             {
                 if (operations[index] is not JObject operation)
                     throw Error($"Operation {index} must be an object such as {{\"op\": \"updateTile\", \"path\": \"0\", \"values\": {{...}}}}.");
-                string op = ((string)operation["op"] ?? "").Replace("_", "", StringComparison.Ordinal);
-                string context = $"Operation {index} ({operation["op"]})";
+                string op = ((string)operation["op"] ?? "").Replace("_", "", StringComparison.Ordinal).ToLowerInvariant();
+                string name = $"Operation {index} ({operation["op"]})";
                 try
                 {
-                    switch (op.ToLowerInvariant())
+                    switch (op)
                     {
                         case "setdocument": SetDocument(result, operation); break;
                         case "addtile": AddTile(result, operation); break;
                         case "updatetile": UpdateTile(result, operation); break;
                         case "removetile": RemoveTile(result, operation); break;
                         case "movetile": MoveTile(result, operation); break;
+                        case "duplicatetile": DuplicateTile(result, operation); break;
+                        case "resetcolors": ResetColors(result, operation); break;
                         default:
-                            throw Error("'op' must be setDocument, addTile, updateTile, removeTile or moveTile.");
+                            if (!ModelOperations.TryGetValue(op, out var edit))
+                                throw Error("'op' must be one of " + string.Join(", ", OperationNames) + ".");
+                            result = EditModel(result, operation, context ?? new OverlayTileEditContext(), edit);
+                            break;
                     }
                 }
                 catch (OverlayDesignAuthoringException error)
                 {
-                    throw Error(context + ": " + error.Message, error);
+                    throw Error(name + ": " + error.Message, error);
                 }
             }
             return result;
+        }
+
+        /// <summary>
+        /// Runs one of the editor's commands: the document as it stands becomes the editor's model, laid
+        /// out and validated as a saved one, the command changes it, and the model becomes the document again.
+        /// </summary>
+        private static JObject EditModel(JObject json, JObject operation, OverlayTileEditContext context,
+            Action<OsdDesignDocument, JObject, OverlayTileEditContext> edit)
+        {
+            OsdDesignDocument document;
+            try
+            {
+                document = FromJson(json, context.Name, context.Sources, context.Warnings);
+            }
+            catch (OverlayDesignAuthoringException error)
+            {
+                throw Error("the design has to be valid before this operation. " + error.Message, error);
+            }
+            try
+            {
+                edit(document, operation, context);
+            }
+            catch (Exception error) when (IsEditorError(error))
+            {
+                throw Error(error.Message, error);
+            }
+            return ToJson(document);
         }
 
         private static void SetDocument(JObject document, JObject operation)
@@ -415,6 +486,237 @@ namespace CapFrameX.View.OverlayDesignAuthoring
             }
             target.Insert(ReadIndex(operation, target.Count), tile);
         }
+
+        private static void DuplicateTile(JObject document, JObject operation)
+        {
+            var (siblings, tile) = Locate(document, RequirePath(operation));
+            var copy = StripPaths((JObject)tile.DeepClone());
+            // Like a new tile, the copy takes the first free spot; its children keep their places inside it.
+            copy.Remove("x");
+            copy.Remove("y");
+            siblings.Insert(siblings.IndexOf(tile) + 1, copy);
+        }
+
+        private static void ResetColors(JObject document, JObject operation)
+        {
+            var (_, tile) = Locate(document, RequirePath(operation));
+            foreach (string field in OsdTileStyle.Fields) tile.Remove(field);
+        }
+
+        private static void CopyStyle(OsdDesignDocument document, JObject operation, OverlayTileEditContext context)
+        {
+            var tile = TileAt(document, operation);
+            OsdTileStyle.CopyToSameKind(tile, document.TilesFor(document.GetParent(tile)));
+        }
+
+        private static void PlaceIntoContainer(OsdDesignDocument document, JObject operation, OverlayTileEditContext context)
+        {
+            var paths = operation["paths"] as JArray ?? (operation["path"] != null ? new JArray(operation["path"]) : null);
+            if (paths == null || paths.Count == 0)
+                throw Error("'paths' must list the tiles to place, for example [\"0\", \"1\"]; they share one level.");
+            var tiles = paths.Select(token => Resolve(document, ReadPath(token))).ToArray();
+            // A container needs a canvas, as in the editor; the tiles keep the places the renderer gave them.
+            EnableMeasuredCanvas(document);
+            var container = document.GroupIntoContainer(tiles);
+            string label = ReadString(operation, "label", "operation");
+            if (!string.IsNullOrWhiteSpace(label)) container.Label = label;
+        }
+
+        private static void TrimContainer(OsdDesignDocument document, JObject operation, OverlayTileEditContext context) =>
+            document.TrimContainer(TileAt(document, operation, "container"));
+
+        private static void ResizeContainer(OsdDesignDocument document, JObject operation, OverlayTileEditContext context)
+        {
+            var tile = TileAt(document, operation, "container");
+            double? width = ReadDouble(operation, "width", "operation"), height = ReadDouble(operation, "height", "operation");
+            if (!width.HasValue && !height.HasValue) throw Error("Give the container's new 'width', 'height' or both.");
+            bool scale = ReadBool(operation, "scaleContents", "operation") ?? true;
+            var frame = document.TileFrame(tile);
+            double padding = 2 * document.EffectivePadding(tile);
+            if (scale && width.HasValue != height.HasValue && frame.Width > padding && frame.Height > padding)
+            {
+                // As a typed size in the editor: the other side follows, so the contents scale evenly.
+                double factor = width.HasValue ? (width.Value - padding) / (frame.Width - padding) : (height.Value - padding) / (frame.Height - padding);
+                if (width.HasValue) height = Math.Round((frame.Height - padding) * factor + padding, 2);
+                else width = Math.Round((frame.Width - padding) * factor + padding, 2);
+            }
+            document.ResizeContainer(tile, width ?? frame.Width, height ?? frame.Height, scale);
+        }
+
+        private static void MergeProfile(OsdDesignDocument document, JObject operation, OverlayTileEditContext context)
+        {
+            string profile = RequireString(operation, "profile");
+            if (context.LoadProfile == null) throw Error("Saved profiles are not available here.");
+            var source = context.LoadProfile(profile);
+            OsdDesignTile[] chosen = null;
+            var tiles = operation["tiles"];
+            if (tiles != null && tiles.Type != JTokenType.Null)
+            {
+                if (tiles is not JArray indexes || indexes.Count == 0)
+                    throw Error("'tiles' lists top-level tile indexes of the other profile, for example [0, 2]; omit it for all of its tiles.");
+                chosen = indexes.Select(token =>
+                {
+                    if (!int.TryParse(ReadPath(token), NumberStyles.None, CultureInfo.InvariantCulture, out int index) || index >= source.Tiles.Count)
+                        throw Error($"'{profile}' has no top-level tile '{token}'; it has {source.Tiles.Count}.");
+                    return source.Tiles[index];
+                }).Distinct().ToArray();
+            }
+            // As in the editor: roles and portable keys take this machine's readings, and a flow design,
+            // on either side, is laid out with the renderer's measurements first.
+            source.BindPresetSources(context.Sources);
+            EnableMeasuredCanvas(source);
+            EnableMeasuredCanvas(document);
+            document.Merge(source, chosen);
+        }
+
+        private static void AddPreset(OsdDesignDocument document, JObject operation, OverlayTileEditContext context)
+        {
+            string preset = RequireString(operation, "preset");
+            string parentPath = ReadString(operation, "parent", "operation")?.Trim();
+            var parent = string.IsNullOrEmpty(parentPath) ? null : Resolve(document, parentPath);
+            if (parent != null && parent.Kind != "container")
+                throw Error($"Tile '{parentPath}' is not a container; only containers hold other tiles.");
+            var siblings = document.TilesFor(parent);
+            int index = ReadIndex(operation, siblings.Count);
+            // The room the editor offers a dropped preset: the canvas, or the container's inner area.
+            var available = parent != null ? document.CanvasSize(parent)
+                : new Size(document.Width, document.IsCanvas ? document.CanvasHeight : 320);
+            OsdDesignTile[] tiles;
+            if (preset == OsdChartPresets.StutterChartsKind)
+                tiles = document.IsCanvas ? new[] { OsdChartPresets.CreateStutterCharts(available.Width, available.Height) }
+                    : OsdChartPresets.CreateStutterChartTiles(document.Columns);
+            else if (OsdLogoPresets.IsLogoKind(preset))
+                tiles = new[]
+                {
+                    document.IsCanvas
+                        ? OsdLogoPresets.CreateCanvasTile(preset, available.Width, parent == null ? double.PositiveInfinity : available.Height)
+                        : OsdLogoPresets.CreateGridTile(preset, document)
+                };
+            else
+                throw Error("'preset' must be one of " + string.Join(", ", PresetNames) + ".");
+            foreach (var tile in tiles)
+            {
+                // Placed like a new tile: the first free spot.
+                tile.X = null;
+                tile.Y = null;
+                siblings.Insert(index++, tile);
+            }
+        }
+
+        private static void SetGroupReadings(OsdDesignDocument document, JObject operation, OverlayTileEditContext context)
+        {
+            var tile = TileAt(document, operation, "group");
+            string groupKey = RequireString(operation, "groupKey");
+            var sources = context.Sources ?? Array.Empty<OsdTelemetrySource>();
+            var group = FindGroup(OsdSourceGroup.Build(sources.Where(source => source.IsAvailable)), groupKey, out string coreType)
+                ?? throw Error($"No sensor family has the groupKey '{groupKey}'. List the families with cfx_list_tile_sources.");
+            string requested = ReadString(operation, "coreType", "operation");
+            if (requested != null)
+                coreType = NormalizeCoreType(requested) ?? throw Error("'coreType' must be P, E, LPE, D or LP.");
+            document.ReplaceGroupReadings(tile, group, coreType);
+        }
+
+        private static void NumberGroupMembers(OsdDesignDocument document, JObject operation, OverlayTileEditContext context) =>
+            document.NumberGroupMembers(TileAt(document, operation, "group"));
+
+        private static void ResetGroupMemberLabels(OsdDesignDocument document, JObject operation, OverlayTileEditContext context) =>
+            document.ResetGroupMemberLabels(TileAt(document, operation, "group"), context.Sources);
+
+        private static void FitGroupToContent(OsdDesignDocument document, JObject operation, OverlayTileEditContext context) =>
+            document.FitGroupToContent(TileAt(document, operation, "group"));
+
+        private static void SetBarOrientation(OsdDesignDocument document, JObject operation, OverlayTileEditContext context)
+        {
+            var tile = TileAt(document, operation, "bar");
+            string orientation = RequireString(operation, "orientation");
+            if (orientation != "horizontal" && orientation != "vertical")
+                throw Error("'orientation' must be \"horizontal\" or \"vertical\".");
+            bool vertical = orientation == "vertical";
+            // The editor keeps a turned frame inside its canvas, which is tall there. A canvas fitted to
+            // its tiles makes room first, so the bar becomes as tall as it was long.
+            if (vertical && !tile.IsVerticalBar && document.IsCanvas && document.GetParent(tile) == null && tile.FrameWidth.HasValue)
+            {
+                double step = Math.Max(1, document.GridSize);
+                double bottom = Math.Ceiling(((tile.Y ?? 0) + tile.FrameWidth.Value) / step) * step;
+                document.CanvasHeight = Math.Max(document.CanvasHeight, Math.Min(4096, bottom));
+            }
+            document.SetBarOrientation(tile, vertical);
+        }
+
+        /// <summary>
+        /// Turns a flow design into a canvas as the editor does: every tile keeps the frame the renderer
+        /// measured for it. Without the native renderer the editor's own estimate lays the tiles out.
+        /// A canvas stays as it is.
+        /// </summary>
+        public static void EnableMeasuredCanvas(OsdDesignDocument document)
+        {
+            ArgumentNullException.ThrowIfNull(document);
+            if (document.IsCanvas) return;
+            try
+            {
+                using var native = new CapFrameX.OSD.Interop.OsdPreview();
+                if (native.CreateBitmap(800, 2000) && native.LoadTemplateJson(document.ToJson()))
+                {
+                    var bounds = new CapFrameX.OSD.Interop.OsdPreviewTileRect[OsdDesignDocument.MaximumTiles];
+                    if (native.GetLayout(out var layout, bounds) == document.Tiles.Count && layout.Scale > 0)
+                    {
+                        double scale = layout.Scale * document.Scale;
+                        document.EnableCanvas(bounds.Take(document.Tiles.Count).Select(b => new Rect(
+                            (b.X - layout.X) / scale, (b.Y - layout.Y) / scale, b.Width / scale, b.Height / scale)).ToArray());
+                        return;
+                    }
+                }
+            }
+            catch (Exception error) when (error is DllNotFoundException || error is EntryPointNotFoundException || error is BadImageFormatException)
+            {
+            }
+            document.EnableCanvas();
+        }
+
+        private static OsdDesignTile TileAt(OsdDesignDocument document, JObject operation, string kind = null)
+        {
+            string path = RequirePath(operation);
+            var tile = Resolve(document, path);
+            if (kind != null && tile.Kind != kind)
+                throw Error($"Tile '{path}' is a {tile.Kind} tile; this operation needs a {kind} tile.");
+            return tile;
+        }
+
+        /// <summary>
+        /// The sensor family a group key names. A key may end in one CPU core type ("…|P"), as the editor
+        /// stores a group of that type; <paramref name="coreType"/> is then that type and the family the rest.
+        /// </summary>
+        private static OsdSourceGroup FindGroup(IReadOnlyList<OsdSourceGroup> groups, string groupKey, out string coreType)
+        {
+            coreType = null;
+            var group = groups.FirstOrDefault(candidate => candidate.Key == groupKey);
+            int separator = groupKey?.LastIndexOf('|') ?? -1;
+            if (group != null || separator < 0) return group;
+            string type = NormalizeCoreType(groupKey.Substring(separator + 1));
+            if (type == null) return null;
+            string family = groupKey.Substring(0, separator);
+            group = groups.FirstOrDefault(candidate => candidate.Key == family);
+            if (group != null) coreType = type;
+            return group;
+        }
+
+        /// <summary>The CPU core types a reading can belong to, as the editor spells them.</summary>
+        public static string NormalizeCoreType(string value) => value?.Trim().ToUpperInvariant() switch
+        {
+            "P" => "P", "E" => "E", "LPE" => "LPE", "D" => "D", "LP" => "LP", _ => null
+        };
+
+        private static string RequireString(JObject operation, string field) =>
+            ReadString(operation, field, "operation") is string value && !string.IsNullOrWhiteSpace(value) ? value.Trim()
+                : throw Error($"'{field}' is required.");
+
+        // A tile path, or a tile index given as a number.
+        private static string ReadPath(JToken token) => token?.Type switch
+        {
+            JTokenType.String => ((string)token).Trim(),
+            JTokenType.Integer => ((long)token).ToString(CultureInfo.InvariantCulture),
+            _ => throw Error("Tiles are named by their path, for example \"0\" or \"2/1\".")
+        };
 
         private static (JArray Siblings, JObject Tile) Locate(JObject document, string path)
         {
@@ -550,10 +852,21 @@ namespace CapFrameX.View.OverlayDesignAuthoring
                 // replaces them, so a role without members has nothing to lay out.
                 if (string.IsNullOrWhiteSpace(groupKey) || groupKey.StartsWith("role:", StringComparison.Ordinal))
                     throw Error($"Tile {path}: a group tile needs 'groupKey' (a sensor family from cfx_list_tile_sources) or 'groupMembers'.");
-                var group = groups.FirstOrDefault(candidate => candidate.Key == groupKey)
+                var group = FindGroup(groups, groupKey, out string coreType)
                     ?? throw Error($"Tile {path}: no sensor family has the groupKey '{groupKey}'. List the families with cfx_list_tile_sources.");
                 int span = json["columnSpan"]?.Type == JTokenType.Integer ? (int)json["columnSpan"] : 1;
-                var template = JObject.Parse(JsonSerializer.Serialize(group.CreateTile(span), TileJsonOptions));
+                var created = group.CreateTile(span);
+                if (coreType != null)
+                {
+                    // One core type of the family: the group the editor's reading picker makes of it.
+                    created.GroupMembers = created.GroupMembers.Where(member => NormalizeCoreType(member.CoreType) == coreType).ToList();
+                    if (created.GroupMembers.Count == 0)
+                        throw Error($"Tile {path}: the sensor family of '{groupKey}' has no readings of the core type {coreType}.");
+                    created.Key = created.GroupKey = group.Key + "|" + coreType;
+                    created.GroupByCoreType = null;
+                    created.GroupColumns = created.GroupMembers.Count > 8 ? 4 : 2;
+                }
+                var template = JObject.Parse(JsonSerializer.Serialize(created, TileJsonOptions));
                 template.Remove("children");
                 // Explicit fields win over the family's defaults.
                 foreach (var property in json.Properties()) template[property.Name] = property.Value.DeepClone();
@@ -846,5 +1159,24 @@ namespace CapFrameX.View.OverlayDesignAuthoring
 
         private static OverlayDesignAuthoringException Error(string message, Exception inner = null) =>
             inner == null ? new OverlayDesignAuthoringException(message) : new OverlayDesignAuthoringException(message, inner);
+    }
+
+    /// <summary>What the editor's commands among the edit operations work with beyond the tile document.</summary>
+    public sealed class OverlayTileEditContext
+    {
+        /// <summary>The profile's name; null keeps the document's.</summary>
+        public string Name { get; init; }
+
+        /// <summary>This machine's readings: group families, default member labels and the bindings of a merged profile.</summary>
+        public IReadOnlyList<OsdTelemetrySource> Sources { get; init; } = Array.Empty<OsdTelemetrySource>();
+
+        /// <summary>
+        /// Returns the design of a saved profile, named by its ID or name, for mergeProfile. It throws an
+        /// <see cref="OverlayDesignAuthoringException"/> for a profile that does not exist. Null: no profiles.
+        /// </summary>
+        public Func<string, OsdDesignDocument> LoadProfile { get; init; }
+
+        /// <summary>Receives non-fatal findings of the layout, for example a canvas that grew.</summary>
+        public ICollection<string> Warnings { get; init; }
     }
 }

@@ -115,6 +115,42 @@ namespace CapFrameX.Test.Integration
         }
 
         [TestMethod]
+        public async Task EditorCommandsWorkOnTheSavedProfilesAndThisMachinesReadings()
+        {
+            await _service.CreateProfileAsync("Base", TwoMetrics, null, null);
+            await _service.CreateProfileAsync("Extra", @"{ ""width"": 320, ""tiles"": [ { ""kind"": ""text"", ""text"": ""Extra"" } ] }", null, null);
+            var family = (await _service.GetSourcesAsync()).Groups.Single();
+            Assert.IsNull(family.CoreTypes, "A family of one core type offers none.");
+
+            var edited = await _service.EditProfileAsync("Base", @"[
+                { ""op"": ""mergeProfile"", ""profile"": ""extra"" },
+                { ""op"": ""addTile"", ""tile"": { ""kind"": ""group"", ""groupKey"": """ + family.Key + @""", ""columnSpan"": 2 } },
+                { ""op"": ""numberGroupMembers"", ""path"": ""3"" },
+                { ""op"": ""placeIntoContainer"", ""paths"": [""0"", ""1""] } ]");
+
+            Assert.AreEqual(5, edited.Profile.TileCount, "A container of the two metrics, the merged text and the group.");
+            var tiles = (JArray)JObject.Parse((await _service.GetProfileAsync("Base")).DocumentJson)["tiles"];
+            Assert.AreEqual("container", (string)tiles[0]["kind"]);
+            Assert.AreEqual(2, ((JArray)tiles[0]["children"]).Count);
+            Assert.AreEqual("Extra", (string)tiles[1]["text"], "The other profile is found by its name.");
+            CollectionAssert.AreEqual(new[] { "1", "2", "3", "4" }, tiles[2]["groupMembers"].Select(member => (string)member["label"]).ToArray());
+
+            var missing = await Assert.ThrowsExactlyAsync<OverlayDesignAuthoringException>(() =>
+                _service.EditProfileAsync("Base", @"[ { ""op"": ""mergeProfile"", ""profile"": ""Nowhere"" } ]"));
+            StringAssert.Contains(missing.Message, "Operation 0 (mergeProfile)");
+            StringAssert.Contains(missing.Message, "There is no tile profile 'Nowhere'");
+
+            // A hybrid CPU: the catalog names the core types, and a family key with one of them is a group of it.
+            _telemetry.Hybrid = true;
+            var catalog = await _service.GetSourcesAsync();
+            CollectionAssert.AreEqual(new[] { "P", "E" }, catalog.Groups.Single().CoreTypes.ToArray());
+            Assert.AreEqual("E", catalog.Sources.Single(source => source.Name == "Core #3").CoreType);
+            var cores = await _service.CreateProfileAsync("Cores", @"{ ""tiles"": [ { ""kind"": ""group"", ""groupKey"": """ + family.Key + @"|E"" } ] }", null, null);
+            var members = JObject.Parse(cores.DocumentJson)["tiles"][0]["groupMembers"];
+            CollectionAssert.AreEqual(new[] { "sensor:core2", "sensor:core3" }, members.Select(member => (string)member["key"]).ToArray());
+        }
+
+        [TestMethod]
         public async Task UnsavedEditorChangesBlockEveryLibraryChange()
         {
             var created = await _service.CreateProfileAsync("Guarded", TwoMetrics, null, null);
@@ -267,6 +303,9 @@ namespace CapFrameX.Test.Integration
                     new Dictionary<string, double?> { ["sensor:fps"] = 144, ["sensor:gpu"] = 61 }));
             }
 
+            /// <summary>The four cores are two P-cores and two E-cores.</summary>
+            public bool Hybrid { get; set; }
+
             public IObservable<OverlayTelemetrySnapshot> Snapshots => _snapshots.AsObservable();
 
             public Task<IReadOnlyList<OverlayTelemetrySource>> GetSourcesAsync()
@@ -280,7 +319,8 @@ namespace CapFrameX.Test.Integration
                     sources.Add(new OverlayTelemetrySource
                     {
                         Id = "sensor:core" + core, Name = "Core #" + core, Unit = "MHz", Category = "Processor",
-                        HardwareName = "Test CPU", DeviceKey = "device:cpu", GroupKey = "core-clocks", GroupName = "Core clocks", GroupOrder = core
+                        HardwareName = "Test CPU", DeviceKey = "device:cpu", GroupKey = "core-clocks", GroupName = "Core clocks", GroupOrder = core,
+                        CoreType = !Hybrid ? null : core < 2 ? "P" : "E"
                     });
                 return Task.FromResult<IReadOnlyList<OverlayTelemetrySource>>(sources);
             }

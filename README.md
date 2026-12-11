@@ -303,7 +303,7 @@ Claude can design tile overlay profiles for you: the designs of the tile editor 
 | `cfx_list_tile_sources` | Readings a tile can show on this machine (FPS, temperatures, clocks, ...) and sensor families for group tiles. |
 | `cfx_get_tile_profile` | One profile as a tile document. |
 | `cfx_create_tile_profile` | A new profile from a document, a template, or a copy. |
-| `cfx_update_tile_profile` / `cfx_edit_tile_profile` | Replace the whole design, or apply targeted edits (add, change, move, remove tiles) atomically. |
+| `cfx_update_tile_profile` / `cfx_edit_tile_profile` | Replace the whole design, or apply targeted edits atomically: add, change, move, copy and remove tiles, and the editor's own commands (place tiles into a container, trim or resize it, merge another profile, add the stutter charts or the CapFrameX logo, copy a tile's style, give a group the readings of another sensor family or of one CPU core type). |
 | `cfx_rename_tile_profile` / `cfx_delete_tile_profile` | Rename or delete a profile. |
 | `cfx_render_tile_profile` | A PNG of the profile drawn by the real OSD renderer, with live or demo values. |
 | `cfx_activate_tile_profile` / `cfx_deactivate_tile_profile` | Show the profile on the OSD, or return to the classic row overlay. |

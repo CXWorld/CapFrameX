@@ -178,7 +178,10 @@ Kinds:
 - image: PNG or JPEG. dataUri (""data:image/png;base64,..."", at most 512 KB and 2048 x 2048 px),
   fit (contain, cover, stretch), opacity (0..1).
 - group: many readings of one sensor family, e.g. every CPU core clock or thread load. Set groupKey to
-  a family key from cfx_list_tile_sources and the members are filled in. groupDisplay (metric, bar
+  a family key from cfx_list_tile_sources and the members are filled in; a family that lists
+  coreTypes there also takes its key followed by ""|P"" (or E, LPE, D, LP) for the readings of that
+  core type alone. To give an existing group other readings, use the setGroupReadings operation.
+  groupDisplay (metric, bar
   or heatmap), groupColumns (1..32), groupBarOrientation (horizontal, vertical), groupShowValues,
   groupShowLabels, groupByCoreType (a row per CPU core type), groupBarWidth, groupBarHeight,
   minimum and maximum (bar range), unit, digits, valueSize. groupMembers lists
@@ -247,7 +250,53 @@ previous one, so removing tile 1 shifts later paths.
 - updateTile: values merge into the tile; null removes a field (default value, or automatic frame).
 - moveTile: to `index` within `parent` (default: the top level). A change of parent re-places the tile.
 - removeTile: removes the tile and its children.
+- duplicateTile: a copy of the tile at `path` (with its children) becomes the next layer above it and
+  takes the first free spot; give it its place with updateTile.
+- resetColors: every color of the tile at `path` returns to its default.
 Later tiles draw over earlier ones: index order is the layer order.
+
+The commands of the tile editor work as they do there. Each needs a design that is valid at that
+point, and changes it the way the editor's button does:
+
+    [
+      { ""op"": ""placeIntoContainer"", ""paths"": [""0"", ""1""], ""label"": ""GPU card"" },
+      { ""op"": ""resizeContainer"", ""path"": ""0"", ""width"": 240 },
+      { ""op"": ""mergeProfile"", ""profile"": ""Capture Session"", ""tiles"": [5] },
+      { ""op"": ""setGroupReadings"", ""path"": ""3"", ""groupKey"": ""<family key>|P"" },
+      { ""op"": ""addPreset"", ""preset"": ""cfxBanner"", ""index"": 0 }
+    ]
+
+- placeIntoContainer: the tiles at `paths` (one level, one is enough) move into a new container that
+  is exactly their bounding box, transparent and without padding, so nothing moves or looks
+  different. It takes the layer of the topmost tile (their paths change) and `label` as its name.
+- trimContainer: the container at `path` shrinks to its children plus its padding; they keep their
+  places on the screen.
+- resizeContainer: `width`, `height` or both for the container at `path`. Its contents scale with it,
+  evenly when only one side is given (the other follows); `scaleContents` false changes the frame
+  only and refuses a size that would cut off a child. Setting frameWidth with updateTile never
+  scales the children.
+- mergeProfile: adds copies of the top-level tiles of the saved profile `profile` (all of them, or
+  those at the indexes in `tiles`) below this design's tiles. They keep their arrangement and their
+  look: what a tile left to its profile's defaults becomes its own. Scale, font, corner radius and
+  tile opacity stay this design's; the canvas grows as needed.
+- addPreset: a composed tile of the editor's palette as `preset`, at `index` within `parent` like
+  addTile: stutterCharts (frame times and display times, each with its stutter threshold, in one
+  container), cfxBanner (the CapFrameX banner across the whole width, 5:1) or cfxLogo (the square
+  CapFrameX logo).
+- copyStyle: the colors and border of the tile at `path`, a chart also its line widths, go to every
+  tile of its kind on the same level (groups: of the same display).
+- setGroupReadings: the group at `path` takes the readings of the sensor family `groupKey`, or of one
+  CPU core type of it (`coreType`, or a key ending in ""|P""). Display, colors and width stay,
+  numbered members stay numbered, and the tile grows for more members. This rebinds a group made
+  for another CPU.
+- numberGroupMembers: labels the shown members of the group at `path` 1, 2, 3, ...
+- resetGroupMemberLabels: gives every member of the group at `path` the short name of its reading
+  again (""P C1 T1"").
+- fitGroupToContent: the group at `path` becomes as tall as its members need, also shorter.
+- setBarOrientation: `orientation` ""horizontal"" or ""vertical"" for the bar at `path`; unlike
+  updateTile it turns the frame along.
+- enableCanvas: turns a grid design into a canvas whose tiles keep the frames the renderer gave
+  them. Setting layout to canvas with setDocument places the tiles anew instead.
 
 ## Design advice
 

@@ -299,6 +299,262 @@ namespace CapFrameX.Test.Integration
         }
 
         [TestMethod]
+        public void TilesMoveIntoAContainerWhereTheyStandAndACopyTakesAFreeSpot()
+        {
+            var start = OverlayTileDocument.FromJson(JObject.Parse(@"{ ""width"": 320, ""tiles"": [
+                { ""kind"": ""metric"", ""key"": ""fps"", ""label"": ""FPS"" },
+                { ""kind"": ""metric"", ""key"": ""frametime"", ""label"": ""Frame time"" },
+                { ""kind"": ""chart"", ""columnSpan"": 2, ""frameHeight"": 120 } ] }"), "Card", NoSources);
+            var frames = start.Tiles.Select(start.AbsoluteTileFrame).ToArray();
+
+            var placed = Edit(start, @"[ { ""op"": ""placeIntoContainer"", ""paths"": [""0"", ""1""], ""label"": ""Readings"" } ]");
+
+            Assert.AreEqual(2, placed.Tiles.Count, "The container takes the layer of the topmost tile it holds.");
+            var card = placed.Tiles[0];
+            Assert.AreEqual(("container", "Readings", 2), (card.Kind, card.Label, card.Children.Count));
+            AssertFrame(System.Windows.Rect.Union(frames[0], frames[1]), placed.TileFrame(card), "The container is the bounding box of its tiles.");
+            AssertFrame(frames[0], placed.AbsoluteTileFrame(card.Children[0]), "A placed tile stays where it was.");
+            AssertFrame(frames[1], placed.AbsoluteTileFrame(card.Children[1]), "A placed tile stays where it was.");
+            AssertFrame(frames[2], placed.AbsoluteTileFrame(placed.Tiles[1]), "The other tiles do not move.");
+
+            var copied = Edit(start, @"[ { ""op"": ""duplicateTile"", ""path"": ""0"" } ]");
+            Assert.AreEqual(4, copied.Tiles.Count);
+            Assert.AreEqual("FPS", copied.Tiles[1].Label, "The copy is the layer above its original.");
+            var copy = copied.TileFrame(copied.Tiles[1]);
+            copy.Inflate(-.1, -.1);
+            Assert.IsFalse(copied.Tiles.Where((_, index) => index != 1).Any(tile => copied.TileFrame(tile).IntersectsWith(copy)),
+                "The copy takes a free spot.");
+
+            var level = Assert.ThrowsExactly<OverlayDesignAuthoringException>(() => Edit(placed,
+                @"[ { ""op"": ""placeIntoContainer"", ""paths"": [""0/0"", ""1""] } ]"));
+            StringAssert.Contains(level.Message, "Operation 0 (placeIntoContainer)");
+        }
+
+        [TestMethod]
+        public void AContainerIsTrimmedAndResizedAsInTheEditor()
+        {
+            var start = OverlayTileDocument.FromJson(JObject.Parse(@"{ ""width"": 320, ""canvasHeight"": 240, ""tiles"": [
+                { ""kind"": ""container"", ""x"": 0, ""y"": 0, ""frameWidth"": 300, ""frameHeight"": 200, ""padding"": 10, ""children"": [
+                    { ""kind"": ""text"", ""text"": ""A"", ""x"": 20, ""y"": 30, ""frameWidth"": 100, ""frameHeight"": 80 } ] } ] }"), "Box", NoSources);
+            var child = start.AbsoluteTileFrame(start.Tiles[0].Children[0]);
+
+            var trimmed = Edit(start, @"[ { ""op"": ""trimContainer"", ""path"": ""0"" } ]");
+            AssertFrame(new System.Windows.Rect(20, 30, 120, 100), trimmed.TileFrame(trimmed.Tiles[0]), "The frame is the child plus the padding.");
+            AssertFrame(child, trimmed.AbsoluteTileFrame(trimmed.Tiles[0].Children[0]), "The child keeps its place on the screen.");
+
+            // One side given: the other follows, so the contents scale evenly.
+            var scaled = Edit(start, @"[ { ""op"": ""resizeContainer"", ""path"": ""0"", ""width"": 160 } ]");
+            AssertFrame(new System.Windows.Rect(0, 0, 160, 110), scaled.TileFrame(scaled.Tiles[0]), "Half the inner width takes half the inner height.");
+            AssertFrame(new System.Windows.Rect(10, 15, 50, 40), scaled.TileFrame(scaled.Tiles[0].Children[0]), "The child scales with its container.");
+            Assert.AreEqual(14, scaled.Tiles[0].Children[0].ValueSize, "The text scales too.");
+
+            var framed = Edit(start, @"[ { ""op"": ""resizeContainer"", ""path"": ""0"", ""width"": 200, ""scaleContents"": false } ]");
+            AssertFrame(new System.Windows.Rect(0, 0, 200, 200), framed.TileFrame(framed.Tiles[0]), "Without scaling only the given side changes.");
+            AssertFrame(new System.Windows.Rect(20, 30, 100, 80), framed.TileFrame(framed.Tiles[0].Children[0]), "The child stays as it is.");
+            var cut = Assert.ThrowsExactly<OverlayDesignAuthoringException>(() => Edit(start,
+                @"[ { ""op"": ""resizeContainer"", ""path"": ""0"", ""width"": 100, ""scaleContents"": false } ]"));
+            StringAssert.Contains(cut.Message, "Operation 0 (resizeContainer)");
+        }
+
+        [TestMethod]
+        public void AnotherProfilesTilesAreMergedBelowWithTheirLook()
+        {
+            var start = OverlayTileDocument.FromJson(JObject.Parse(@"{ ""width"": 320, ""accent"": ""#00FF00FF"", ""tiles"": [
+                { ""kind"": ""metric"", ""key"": ""fps"", ""label"": ""FPS"" } ] }"), "Base", NoSources);
+            var other = OverlayTileDocument.FromJson(JObject.Parse(@"{ ""width"": 240, ""accent"": ""#FF0000FF"", ""tiles"": [
+                { ""kind"": ""text"", ""text"": ""Other"" }, { ""kind"": ""metric"", ""key"": ""frametime"", ""label"": ""Second"" } ] }"), "Other", NoSources);
+            var context = new OverlayTileEditContext
+            {
+                LoadProfile = name => name == "Other" ? OsdDesignDocument.FromJson(other.ToJson())
+                    : throw new OverlayDesignAuthoringException($"There is no tile profile '{name}'.")
+            };
+            double bottom = start.TileFrame(start.Tiles[0]).Bottom;
+
+            var all = Edit(start, @"[ { ""op"": ""mergeProfile"", ""profile"": ""Other"" } ]", context);
+            Assert.AreEqual(3, all.Tiles.Count);
+            Assert.AreEqual("Other", all.Tiles[1].Text);
+            Assert.IsTrue(all.Tiles.Skip(1).All(tile => tile.Y >= bottom), "The added tiles stand below the design's own.");
+            Assert.AreEqual("#FF0000FF", OsdTileStyle.Resolve(all, all.Tiles[1], OsdTileStyle.Primary), true,
+                "A color the tile left to its profile's accent becomes its own.");
+            Assert.AreEqual("#00FF00FF", all.Accent, "The design keeps its own defaults.");
+
+            var one = Edit(start, @"[ { ""op"": ""mergeProfile"", ""profile"": ""Other"", ""tiles"": [1] } ]", context);
+            Assert.AreEqual(2, one.Tiles.Count);
+            Assert.AreEqual("Second", one.Tiles[1].Label);
+
+            var missing = Assert.ThrowsExactly<OverlayDesignAuthoringException>(() => Edit(start,
+                @"[ { ""op"": ""mergeProfile"", ""profile"": ""Nowhere"" } ]", context));
+            StringAssert.Contains(missing.Message, "Operation 0 (mergeProfile)");
+            StringAssert.Contains(missing.Message, "'Nowhere'");
+            var index = Assert.ThrowsExactly<OverlayDesignAuthoringException>(() => Edit(start,
+                @"[ { ""op"": ""mergeProfile"", ""profile"": ""Other"", ""tiles"": [2] } ]", context));
+            StringAssert.Contains(index.Message, "no top-level tile");
+        }
+
+        [TestMethod]
+        public void AGroupTakesTheReadingsOfOneCoreTypeAndItsMembersAreRelabelled()
+        {
+            var sources = new List<OsdTelemetrySource>();
+            for (int thread = 0; thread < 8; thread++)
+                sources.Add(new OsdTelemetrySource
+                {
+                    Key = "sensor:cpu%2Fload%2F" + thread, Name = "CPU Core #" + (thread + 1), Unit = "%", Category = "Processor",
+                    DeviceName = "Test CPU", DeviceKey = "device:cpu", GroupKey = "thread-loads", GroupName = "Thread loads",
+                    GroupOrder = thread, CoreType = thread < 4 ? "P" : "E", CoreIndex = thread
+                });
+            string family = OsdSourceGroup.Build(sources).Single().Key;
+            var context = new OverlayTileEditContext { Sources = sources };
+            string[] Keys(OsdDesignTile tile) => tile.GroupMembers.Select(member => member.Key).ToArray();
+            string[] Labels(OsdDesignTile tile) => tile.GroupMembers.Select(member => member.Label).ToArray();
+            var performance = sources.Take(4).Select(source => source.Key).ToArray();
+            var efficiency = sources.Skip(4).Select(source => source.Key).ToArray();
+
+            // A new group of one core type: the family's key with the type, as the editor stores it.
+            var start = OverlayTileDocument.FromJson(JObject.Parse(@"{ ""width"": 320, ""tiles"": [
+                { ""kind"": ""group"", ""groupKey"": """ + family + @"|P"", ""columnSpan"": 2 } ] }"), "Cores", sources);
+            Assert.AreEqual(family + "|P", start.Tiles[0].GroupKey);
+            CollectionAssert.AreEqual(performance, Keys(start.Tiles[0]));
+            var defaults = Labels(start.Tiles[0]);
+
+            var swapped = Edit(start, @"[ { ""op"": ""setGroupReadings"", ""path"": ""0"", ""groupKey"": """ + family + @"|E"" },
+                { ""op"": ""numberGroupMembers"", ""path"": ""0"" } ]", context);
+            Assert.AreEqual(family + "|E", swapped.Tiles[0].GroupKey);
+            CollectionAssert.AreEqual(efficiency, Keys(swapped.Tiles[0]));
+            CollectionAssert.AreEqual(new[] { "1", "2", "3", "4" }, Labels(swapped.Tiles[0]));
+
+            var back = Edit(swapped, @"[ { ""op"": ""setGroupReadings"", ""path"": ""0"", ""groupKey"": """ + family + @""", ""coreType"": ""p"" } ]", context);
+            CollectionAssert.AreEqual(performance, Keys(back.Tiles[0]));
+            CollectionAssert.AreEqual(new[] { "1", "2", "3", "4" }, Labels(back.Tiles[0]), "Numbered members stay numbered.");
+
+            var named = Edit(back, @"[ { ""op"": ""resetGroupMemberLabels"", ""path"": ""0"" } ]", context);
+            CollectionAssert.AreEqual(defaults, Labels(named.Tiles[0]), "Every member has the short name of its reading again.");
+
+            var whole = Edit(back, @"[ { ""op"": ""setGroupReadings"", ""path"": ""0"", ""groupKey"": """ + family + @""" } ]", context);
+            Assert.AreEqual(8, whole.Tiles[0].GroupMembers.Count);
+            Assert.IsTrue(whole.TileFrame(whole.Tiles[0]).Height >= back.TileFrame(back.Tiles[0]).Height, "The tile holds every member.");
+
+            var unknown = Assert.ThrowsExactly<OverlayDesignAuthoringException>(() => Edit(start,
+                @"[ { ""op"": ""setGroupReadings"", ""path"": ""0"", ""groupKey"": ""device:gpu|fans|RPM"" } ]", context));
+            StringAssert.Contains(unknown.Message, "cfx_list_tile_sources");
+            var empty = Assert.ThrowsExactly<OverlayDesignAuthoringException>(() => OverlayTileDocument.FromJson(JObject.Parse(
+                @"{ ""tiles"": [ { ""kind"": ""group"", ""groupKey"": """ + family + @"|LPE"" } ] }"), "Cores", sources));
+            StringAssert.Contains(empty.Message, "core type LPE");
+        }
+
+        [TestMethod]
+        public void ATilesStyleIsCopiedToItsKindAndReset()
+        {
+            var start = OverlayTileDocument.FromJson(JObject.Parse(@"{ ""width"": 320, ""tiles"": [
+                { ""kind"": ""metric"", ""key"": ""fps"", ""label"": ""FPS"", ""valueColor"": ""#FF0000FF"", ""backgroundColor"": ""#101010FF"", ""borderWidth"": 2 },
+                { ""kind"": ""metric"", ""key"": ""frametime"", ""label"": ""Frame time"" },
+                { ""kind"": ""text"", ""text"": ""Title"" } ] }"), "Style", NoSources);
+
+            var copied = Edit(start, @"[ { ""op"": ""copyStyle"", ""path"": ""0"" } ]");
+            Assert.AreEqual(("#FF0000FF", "#101010FF"), (copied.Tiles[1].ValueColor, copied.Tiles[1].BackgroundColor));
+            Assert.AreEqual(2.0, copied.Tiles[1].BorderWidth, "The border goes along with the colors.");
+            Assert.IsNull(copied.Tiles[2].BackgroundColor, "Only tiles of the same kind take the style.");
+
+            var reset = Edit(copied, @"[ { ""op"": ""resetColors"", ""path"": ""0"" } ]");
+            Assert.IsNull(reset.Tiles[0].ValueColor);
+            Assert.IsNull(reset.Tiles[0].BackgroundColor);
+            Assert.AreEqual("#FF0000FF", reset.Tiles[1].ValueColor, "The other tiles keep their colors.");
+        }
+
+        [TestMethod]
+        public void PalettePresetsAreAddedAndAFlowDesignBecomesACanvas()
+        {
+            var canvas = OverlayTileDocument.FromJson(JObject.Parse(@"{ ""width"": 320, ""tiles"": [
+                { ""kind"": ""metric"", ""key"": ""fps"", ""label"": ""FPS"" },
+                { ""kind"": ""bar"", ""key"": ""gpuLoad"", ""label"": ""GPU"", ""frameWidth"": 200 } ] }"), "Presets", NoSources);
+
+            var added = Edit(canvas, @"[ { ""op"": ""addPreset"", ""preset"": ""stutterCharts"" },
+                { ""op"": ""addPreset"", ""preset"": ""cfxBanner"", ""index"": 0 } ]");
+            Assert.AreEqual(4, added.Tiles.Count);
+            var banner = added.Tiles[0];
+            Assert.AreEqual("image", banner.Kind);
+            StringAssert.StartsWith(banner.DataUri, "data:image/png;base64,");
+            Assert.AreEqual(320.0, banner.FrameWidth, "The banner spans the canvas.");
+            Assert.AreEqual(64.0, banner.FrameHeight, "The banner keeps its ratio of 5:1.");
+            var charts = added.Tiles[3];
+            Assert.AreEqual(("container", 2), (charts.Kind, charts.Children.Count));
+            Assert.IsTrue(charts.Children.All(chart => chart.Kind == "chart" && chart.ChartLines.Count == 2 && chart.ChartLines[1].IsStutter));
+            CollectionAssert.AreEqual(new[] { "frametimes", "displaytimes" }, charts.Children.Select(chart => chart.Key).ToArray());
+            var frames = added.Tiles.Select(added.TileFrame).ToArray();
+            for (int first = 0; first < frames.Length; first++)
+                for (int second = first + 1; second < frames.Length; second++)
+                {
+                    var inner = frames[second];
+                    inner.Inflate(-.1, -.1);
+                    Assert.IsFalse(frames[first].IntersectsWith(inner), $"Tiles {first} and {second} overlap.");
+                }
+
+            // A bar turns with its frame: as tall as it was long.
+            var bar = canvas.TileFrame(canvas.Tiles[1]);
+            var turned = Edit(canvas, @"[ { ""op"": ""setBarOrientation"", ""path"": ""1"", ""orientation"": ""vertical"" } ]");
+            Assert.IsTrue(turned.Tiles[1].IsVerticalBar);
+            Assert.AreEqual(bar.Width, turned.Tiles[1].FrameHeight);
+            Assert.IsTrue(turned.Tiles[1].FrameWidth < bar.Width);
+
+            var grid = OverlayTileDocument.FromJson(JObject.Parse(@"{ ""layout"": ""grid"", ""columns"": 2, ""tiles"": [
+                { ""kind"": ""metric"", ""key"": ""fps"", ""label"": ""FPS"" },
+                { ""kind"": ""metric"", ""key"": ""frametime"", ""label"": ""Frame time"" } ] }"), "Flow", NoSources);
+            var flowing = Edit(grid, @"[ { ""op"": ""addPreset"", ""preset"": ""stutterCharts"" } ]");
+            Assert.IsFalse(flowing.IsCanvas, "A flow design gets the two charts as tiles and stays one.");
+            Assert.AreEqual(4, flowing.Tiles.Count);
+            Assert.IsTrue(flowing.Tiles.Skip(2).All(chart => chart.Kind == "chart" && chart.ColumnSpan == 2));
+
+            var frozen = Edit(grid, @"[ { ""op"": ""enableCanvas"" } ]");
+            Assert.IsTrue(frozen.IsCanvas);
+            Assert.AreEqual(frozen.Tiles[0].Y, frozen.Tiles[1].Y, "Two tiles of a two-column flow stay side by side.");
+            Assert.IsTrue(frozen.Tiles[1].X >= frozen.TileFrame(frozen.Tiles[0]).Right);
+
+            var preset = Assert.ThrowsExactly<OverlayDesignAuthoringException>(() => Edit(canvas, @"[ { ""op"": ""addPreset"", ""preset"": ""ryzen9Badge"" } ]"));
+            StringAssert.Contains(preset.Message, "cfxBanner");
+        }
+
+        [TestMethod]
+        public void EditorCommandsNeedAValidDesignAndTheGuideNamesEveryOperation()
+        {
+            var document = OverlayTileDocument.ToJson(OverlayTileDocument.FromJson(
+                JObject.Parse(@"{ ""tiles"": [ { ""kind"": ""metric"" } ] }"), "Ops", NoSources));
+
+            var invalid = Assert.ThrowsExactly<OverlayDesignAuthoringException>(() => OverlayTileDocument.ApplyOperations(document, JArray.Parse(
+                @"[ { ""op"": ""updateTile"", ""path"": ""0"", ""values"": { ""digits"": 9 } }, { ""op"": ""enableCanvas"" } ]")));
+            StringAssert.Contains(invalid.Message, "Operation 1 (enableCanvas)");
+            StringAssert.Contains(invalid.Message, "valid before this operation");
+
+            var kind = Assert.ThrowsExactly<OverlayDesignAuthoringException>(() => OverlayTileDocument.ApplyOperations(document,
+                JArray.Parse(@"[ { ""op"": ""trimContainer"", ""path"": ""0"" } ]")));
+            StringAssert.Contains(kind.Message, "needs a container tile");
+
+            var unknown = Assert.ThrowsExactly<OverlayDesignAuthoringException>(() => OverlayTileDocument.ApplyOperations(document,
+                JArray.Parse(@"[ { ""op"": ""alignTiles"" } ]")));
+            foreach (string name in OverlayTileDocument.OperationNames)
+            {
+                StringAssert.Contains(unknown.Message, name);
+                StringAssert.Contains(OverlayTileDesignGuide.Text, "- " + name + ":", $"The guide has to describe {name}.");
+            }
+        }
+
+        // Applies the operations and checks that the editor opens the result unchanged.
+        private static OsdDesignDocument Edit(OsdDesignDocument document, string operations, OverlayTileEditContext context = null)
+        {
+            var edited = OverlayTileDocument.ApplyOperations(OverlayTileDocument.ToJson(document), JArray.Parse(operations), context);
+            var result = OverlayTileDocument.FromJson(edited, document.Name, context?.Sources ?? NoSources);
+            string json = result.ToJson();
+            Assert.AreEqual(json, OsdDesignDocument.FromJson(json).ToJson(), "The result must open in the editor unchanged.");
+            return result;
+        }
+
+        private static void AssertFrame(System.Windows.Rect expected, System.Windows.Rect actual, string message)
+        {
+            Assert.AreEqual(expected.X, actual.X, 1e-6, message);
+            Assert.AreEqual(expected.Y, actual.Y, 1e-6, message);
+            Assert.AreEqual(expected.Width, actual.Width, 1e-6, message);
+            Assert.AreEqual(expected.Height, actual.Height, 1e-6, message);
+        }
+
+        [TestMethod]
         public void ExplicitFramesBeyondTheCanvasGrowItWithAWarning()
         {
             var warnings = new List<string>();

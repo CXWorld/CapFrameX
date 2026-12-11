@@ -1499,7 +1499,28 @@ unrelated edits.
   it has edits), and `IOverlayDesignService.RefreshProfiles` lets an active design update on screen.
 - **Binding**: semantic keys and template roles bind to this machine's sources through
   `BindPresetSources`, as when the editor applies a template; `groupKey` set to an
-  `OsdSourceGroup` key fills a group's members. Omitted canvas frames are laid out by column.
+  `OsdSourceGroup` key fills a group's members, and a key that ends in a CPU core type
+  (`device|family|unit|P`, as the editor's reading picker stores it) takes the members of that type
+  alone. The source catalog names a reading's `coreType` and a family's `coreTypes` (only when it has
+  several, as the picker). Omitted canvas frames are laid out by column.
+- **Edit operations** (`OverlayTileDocument.ApplyOperations`, names in `OperationNames`): `setDocument`,
+  `addTile`, `updateTile`, `removeTile`, `moveTile`, `duplicateTile` and `resetColors` change the tile
+  document's JSON. The editor's commands run on its model (`ModelOperations`, since 2026-12-12): the
+  document as it stands becomes an `OsdDesignDocument` (`FromJson`: laid out, bound, validated, so the
+  design has to be valid at that point), the model method runs, and `ToJson` makes it the document
+  again. They are `placeIntoContainer` (`GroupIntoContainer`), `trimContainer`, `resizeContainer` (one
+  side given takes the other along, as a typed size in the editor), `mergeProfile` (`Merge`; the other
+  profile comes from `OverlayTileEditContext.LoadProfile`, bound and measured as `MergeDesign` does),
+  `addPreset` (`stutterCharts`, `cfxBanner`, `cfxLogo`; the Ryzen badges are internal to the Controls),
+  `copyStyle`, `setGroupReadings` (`ReplaceGroupReadings`), `numberGroupMembers`,
+  `resetGroupMemberLabels`, `fitGroupToContent`, `setBarOrientation` and `enableCanvas`
+  (`EnableMeasuredCanvas`, the editor's measured conversion, which creating from a template uses too).
+  Two deliberate differences from the editor: a locked tile is no obstacle, as for every MCP edit, and
+  `setBarOrientation` lets a top-level canvas grow first, because a canvas fitted to its tiles would
+  cut the turned bar short. A new operation needs its name in `OperationNames`, in the schema and the
+  description of `cfx_edit_tile_profile` and a `- name:` entry in the guide; `TileProfileToolsTest` and
+  `OverlayTileDocumentTest` compare all four. Not covered: import and export of design files, images
+  from a file path or an SVG, undo, and aligning or distributing tiles.
 - **Guide**: `cfx_get_tile_design_guide` returns `OverlayTileDesignGuide`. Update it when the
   Controls assembly adds widget kinds, fields or ranges; the field list at its end is generated.
 - **MCP infrastructure**: a tool may return `McpToolResult` for several content blocks (the render
