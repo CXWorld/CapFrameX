@@ -12,6 +12,38 @@ only prebuilts even when OSD sources are available.
 
 ## Build provenance
 
+### Vulkan layer version 2, manifests without `_v1` (2026-12-12)
+
+Both Vulkan manifests carry `implementation_version` 2. They had 1 from the layer's first manifest (OSD
+`d64502f`, 2026-07-10) through every release up to 1.9.2, although the layer changed in nearly all of
+them. The number is the layer's version: CapFrameX's Info tab reads "Version 2", `vulkaninfo` "version 2".
+It rises by one for every release whose layer differs from the previous release's (OSD repo CLAUDE.md,
+beside the registration rules). The change was made in the OSD repo's `vk_layer/cfx_osd_vklayer.json`
+and copied into both manifests here. No binary changed; the DLLs are those of the entry below.
+
+The manifests are named `cfx_osd_vklayer.json` now, as the OSD build emits them, instead of
+`cfx_osd_vklayer_v1.json`. The suffix came with the first installer integration (2026-07-12) as a
+"versioned manifest" without a recorded reason, and nothing read it: the loader identifies the layer by
+the name inside. The installer's registry components got new GUIDs, since the value names are their key
+paths. Every release with the layer (1.9.0 on) purges all `cfx_osd_vklayer*.json` registrations before it
+writes its own, so an update from 1.9.2 and a rollback to it both end with one registration per view.
+An incremental build removes the `_v1` manifests from an output folder it built before (IncrementalClean;
+Visual Studio's Debug build on the development PC did).
+
+On the RX 9070 XT PC (Ryzen 7 9800X3D), the installed layers in `C:\Program Files\CapFrameX\vulkan` and
+`vulkan\x86` (the only CapFrameX registrations in both HKLM views) were replaced by the DLLs of the entry
+below and by these manifests, under their new name: both registrations name `cfx_osd_vklayer.json`, the
+`_v1` registrations and files are gone. The replaced files (`6DC34EF3…`, `FB8E397D…`, those of the entry
+of 2026-11-14, and both manifests with version 1) and exports of both `ImplicitLayers` views from before
+the rename are in `backup-pre-fresh-1.9.3-rebuild-20261212-092703` beside them. Both loaders report
+version 2; vkcube loaded the installed x64 layer and CapFrameX.Test's `cfx_vulkan_x86` the installed x86
+layer.
+
+| Updated component | SHA-256 |
+| --- | --- |
+| native\vk\cfx_osd_vklayer.json | `E74D7E4F4386AFFC2146858F0AEF0DBFC723A8B3CF6CFBBB4D0157783398F680` |
+| native\vk\x86\cfx_osd_vklayer.json | `E74D7E4F4386AFFC2146858F0AEF0DBFC723A8B3CF6CFBBB4D0157783398F680` |
+
 ### Fresh rebuild for 1.9.3 (2026-12-11)
 
 The whole folder was rebuilt fresh from OSD commit `d85a23d61dcae743a4e07919e14b38aba9f6ea54` (`main`,
@@ -3026,14 +3058,15 @@ As of the frame-generation telemetry rebuild (2026-10-14):
 - `native/x86/` — x86 DXGI hook. The hook DLL alone: `HookInjector` resolves the target's 32-bit
   `LoadLibraryW` from the x64 app, so no separate 32-bit injector is shipped
 - `native/MinHook.LICENSE.txt` — BSD license for MinHook, statically linked into both DXGI hooks
-- `native/vk/` — x64 Vulkan implicit layer + versioned loader manifest
+- `native/vk/` — x64 Vulkan implicit layer + loader manifest (`cfx_osd_vklayer.json`; up to 1.9.2
+  `cfx_osd_vklayer_v1.json`)
 - `native/vk/x86/` — the same pair for 32-bit Vulkan games
 
 Both manifests are byte-identical; only their folder decides which DLL the loader picks up,
 because `library_path` inside them is relative. Keep each DLL next to its manifest.
 
 The current installer defaults to `C:\Program Files\CapFrameX`. It installs
-`cfx_osd_vklayer.dll` and `cfx_osd_vklayer_v1.json` in
+`cfx_osd_vklayer.dll` and `cfx_osd_vklayer.json` in
 `C:\Program Files\CapFrameX\vulkan` for x64 and
 `C:\Program Files\CapFrameX\vulkan\x86` for x86. Earlier installers used
 `C:\Program Files (x86)\CapFrameX`.
@@ -3072,8 +3105,8 @@ Pop-Location
 
 Then copy the managed bridge, core, x64/x86 hooks, and both Vulkan layers/manifests from their
 `RelWithDebInfo` outputs into the matching folders above, and record the matching OSD commit
-and payload hashes in this document. The Vulkan manifest is renamed on the way in: the build emits `cfx_osd_vklayer.json`,
-this tree keeps the versioned `cfx_osd_vklayer_v1.json`.
+and payload hashes in this document. The Vulkan manifests keep the name the build emits,
+`cfx_osd_vklayer.json`.
 
 Copy those files one by one, never a whole `RelWithDebInfo` folder: the build outputs also
 hold the ctest executables and `cfx_inject.exe`. That injector was deliberately dropped when
@@ -3085,10 +3118,12 @@ compiles `vk_layer/src` with its shaders, the core sources (`${CFX_OSD_CORE_SRC}
 feed sources listed in `HOOK_SHARED_SRC` (`vk_layer/CMakeLists.txt`). After a change to any of them,
 the `vk` DLLs here carry new code, but Vulkan games keep loading the registered copies, normally
 `C:\Program Files\CapFrameX\vulkan` and `vulkan\x86`. Copy both new `cfx_osd_vklayer.dll` there
-(elevated; the manifests stay), or register this checkout's payload as described below, and keep a
-backup of the replaced DLLs. A change to another `hook_poc` header alone does not change the layer's
-behavior, only `CFX_VK_COMPATIBILITY_BUILD`, the build hash CapFrameX binds learned Vulkan profiles to;
-updating the installed copies is optional then.
+(elevated), or register this checkout's payload as described below, and keep a backup of the replaced
+DLLs. The manifests there only change with the layer's version: the first layer change after a release
+raises `implementation_version` by one, in the OSD repo's `vk_layer/cfx_osd_vklayer.json` and in both
+manifests here, and then both manifests go to Program Files too. A change to another `hook_poc`
+header alone does not change the layer's behavior, only `CFX_VK_COMPATIBILITY_BUILD`, the build hash
+CapFrameX binds learned Vulkan profiles to; updating the installed copies is optional then.
 
 For Vulkan runtime tests, also check the manifest paths registered in both HKLM registry views.
 The loader uses the DLL beside each registered manifest, even when CapFrameX runs from its

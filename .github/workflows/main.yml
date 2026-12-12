@@ -229,8 +229,8 @@ jobs:
             "CapFrameX.Hwinfo.dll", "CapFrameX.IGCL.dll", "CapFrameX.ADLX.dll",
             "cfx_osd_core.dll",
             "hook\cfx_osd_hook.dll", "hook\x86\cfx_osd_hook.dll", "hook\MinHook.LICENSE.txt",
-            "vulkan\cfx_osd_vklayer.dll", "vulkan\cfx_osd_vklayer_v1.json",
-            "vulkan\x86\cfx_osd_vklayer.dll", "vulkan\x86\cfx_osd_vklayer_v1.json",
+            "vulkan\cfx_osd_vklayer.dll", "vulkan\cfx_osd_vklayer.json",
+            "vulkan\x86\cfx_osd_vklayer.dll", "vulkan\x86\cfx_osd_vklayer.json",
             "vulkan\Register-CapFrameXVulkanLayer.ps1",
             "benchlab-service\BL_Service.exe", "benchlab-service\appsettings.json",
             "benchlab-service\LICENSE-BENCHLAB-Service.txt", "benchlab-service\VERSION"

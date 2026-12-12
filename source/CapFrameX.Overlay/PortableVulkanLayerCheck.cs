@@ -74,7 +74,7 @@ namespace CapFrameX.Overlay
         public const string ScriptFileName = "Register-CapFrameXVulkanLayer.ps1";
 
         private const string LayerFolderName = "vulkan";
-        private const string ManifestFileName = "cfx_osd_vklayer_v1.json";
+        private const string ManifestFileName = "cfx_osd_vklayer.json";
 
         public static string GetScriptPath(string appDirectory)
             => Path.Combine(appDirectory, LayerFolderName, ScriptFileName);

@@ -192,13 +192,13 @@
     <CfxOsdVulkanDllPath Condition="'$(CfxOsdVulkanDllPath)' == '' And '$(CfxOsdFromSource)' == 'true' And Exists('$(_CfxOsdSourceDir)CapFrameX.OSD\vk_layer\build\bin\RelWithDebInfo\cfx_osd_vklayer.dll')">$(_CfxOsdSourceDir)CapFrameX.OSD\vk_layer\build\bin\RelWithDebInfo\cfx_osd_vklayer.dll</CfxOsdVulkanDllPath>
     <CfxOsdVulkanDllPath Condition="'$(CfxOsdVulkanDllPath)' == '' And Exists('$(MSBuildThisFileDirectory)..\..\external\CapFrameX.OSD-prebuilt\native\vk\cfx_osd_vklayer.dll')">$(MSBuildThisFileDirectory)..\..\external\CapFrameX.OSD-prebuilt\native\vk\cfx_osd_vklayer.dll</CfxOsdVulkanDllPath>
     <CfxOsdVulkanManifestPath Condition="'$(CfxOsdVulkanManifestPath)' == '' And '$(CfxOsdFromSource)' == 'true' And Exists('$(_CfxOsdSourceDir)CapFrameX.OSD\vk_layer\cfx_osd_vklayer.json')">$(_CfxOsdSourceDir)CapFrameX.OSD\vk_layer\cfx_osd_vklayer.json</CfxOsdVulkanManifestPath>
-    <CfxOsdVulkanManifestPath Condition="'$(CfxOsdVulkanManifestPath)' == '' And Exists('$(MSBuildThisFileDirectory)..\..\external\CapFrameX.OSD-prebuilt\native\vk\cfx_osd_vklayer_v1.json')">$(MSBuildThisFileDirectory)..\..\external\CapFrameX.OSD-prebuilt\native\vk\cfx_osd_vklayer_v1.json</CfxOsdVulkanManifestPath>
+    <CfxOsdVulkanManifestPath Condition="'$(CfxOsdVulkanManifestPath)' == '' And Exists('$(MSBuildThisFileDirectory)..\..\external\CapFrameX.OSD-prebuilt\native\vk\cfx_osd_vklayer.json')">$(MSBuildThisFileDirectory)..\..\external\CapFrameX.OSD-prebuilt\native\vk\cfx_osd_vklayer.json</CfxOsdVulkanManifestPath>
     <CfxOsdVulkanDllPathX86 Condition="'$(CfxOsdVulkanDllPathX86)' == '' And '$(CfxOsdFromSource)' == 'true' And Exists('$(_CfxOsdSourceDir)CapFrameX.OSD\vk_layer\build-x86\bin\RelWithDebInfo\cfx_osd_vklayer.dll')">$(_CfxOsdSourceDir)CapFrameX.OSD\vk_layer\build-x86\bin\RelWithDebInfo\cfx_osd_vklayer.dll</CfxOsdVulkanDllPathX86>
     <CfxOsdVulkanDllPathX86 Condition="'$(CfxOsdVulkanDllPathX86)' == '' And Exists('$(MSBuildThisFileDirectory)..\..\external\CapFrameX.OSD-prebuilt\native\vk\x86\cfx_osd_vklayer.dll')">$(MSBuildThisFileDirectory)..\..\external\CapFrameX.OSD-prebuilt\native\vk\x86\cfx_osd_vklayer.dll</CfxOsdVulkanDllPathX86>
     <!-- Byte-identical to the x64 manifest, but a separate source file: MSBuild deduplicates
          Content items by Include, so one file cannot be staged to two link targets. -->
     <CfxOsdVulkanManifestPathX86 Condition="'$(CfxOsdVulkanManifestPathX86)' == '' And '$(CfxOsdFromSource)' == 'true' And Exists('$(_CfxOsdSourceDir)CapFrameX.OSD\vk_layer\build-x86\bin\RelWithDebInfo\cfx_osd_vklayer.json')">$(_CfxOsdSourceDir)CapFrameX.OSD\vk_layer\build-x86\bin\RelWithDebInfo\cfx_osd_vklayer.json</CfxOsdVulkanManifestPathX86>
-    <CfxOsdVulkanManifestPathX86 Condition="'$(CfxOsdVulkanManifestPathX86)' == '' And Exists('$(MSBuildThisFileDirectory)..\..\external\CapFrameX.OSD-prebuilt\native\vk\x86\cfx_osd_vklayer_v1.json')">$(MSBuildThisFileDirectory)..\..\external\CapFrameX.OSD-prebuilt\native\vk\x86\cfx_osd_vklayer_v1.json</CfxOsdVulkanManifestPathX86>
+    <CfxOsdVulkanManifestPathX86 Condition="'$(CfxOsdVulkanManifestPathX86)' == '' And Exists('$(MSBuildThisFileDirectory)..\..\external\CapFrameX.OSD-prebuilt\native\vk\x86\cfx_osd_vklayer.json')">$(MSBuildThisFileDirectory)..\..\external\CapFrameX.OSD-prebuilt\native\vk\x86\cfx_osd_vklayer.json</CfxOsdVulkanManifestPathX86>
   </PropertyGroup>
   <!-- PreserveNewest, not Always: unlike the hook — which games load as a content-hashed copy
        under LocalAppData, never from here — the registered layer is loaded straight out of this
@@ -213,7 +213,7 @@
   </ItemGroup>
   <ItemGroup Condition="'$(CfxOsdVulkanManifestPath)' != ''">
     <Content Include="$(CfxOsdVulkanManifestPath)">
-      <Link>vulkan\cfx_osd_vklayer_v1.json</Link>
+      <Link>vulkan\cfx_osd_vklayer.json</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
   </ItemGroup>
@@ -225,7 +225,7 @@
   </ItemGroup>
   <ItemGroup Condition="'$(CfxOsdVulkanManifestPathX86)' != ''">
     <Content Include="$(CfxOsdVulkanManifestPathX86)">
-      <Link>vulkan\x86\cfx_osd_vklayer_v1.json</Link>
+      <Link>vulkan\x86\cfx_osd_vklayer.json</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
   </ItemGroup>
