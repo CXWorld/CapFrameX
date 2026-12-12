@@ -194,23 +194,25 @@ namespace CapFrameX.OSD.Integration
             string reason;
 
             HookCompatibilityStage pending = learnedCurrent ? learned.PendingStage() : null;
-            if (IsSupported(pending, evidence) &&
-                CanReuseLearnedStage(pending, catalogStage, ladder))
+            // What the ladder may start with of the entry's stages, null when nothing.
+            pending = IsSupported(pending, evidence)
+                ? ResolveLearnedStart(pending, catalogStage, ladder)
+                : null;
+            learnedStage = ResolveLearnedStart(learnedStage, catalogStage, ladder);
+            if (pending != null)
             {
                 startIndex = IndexOfOrInsert(ladder, pending);
                 reason = $"learned profile scheduled stage {startIndex + 1}/{ladder.Count} " +
                     $"({pending.DisplayName}) for this launch";
             }
-            else if (learnedCurrent && learned.Verified && learnedStage != null &&
-                     CanReuseLearnedStage(learnedStage, catalogStage, ladder))
+            else if (learnedCurrent && learned.Verified && learnedStage != null)
             {
                 // A verification is the preferred entry point, not proof that every other
                 // route failed. Keep the remaining ladder for subsequent routing changes.
                 startIndex = IndexOfOrInsert(ladder, learnedStage);
                 reason = $"learned profile ({learned.EvidenceSignature})";
             }
-            else if (learnedStage != null && !learnedCurrent &&
-                     CanReuseLearnedStage(learnedStage, catalogStage, ladder))
+            else if (learnedStage != null && !learnedCurrent)
             {
                 // The hook changed underneath a learned entry: re-verify from the stage that
                 // used to work rather than from the very beginning.
@@ -297,19 +299,36 @@ namespace CapFrameX.OSD.Integration
             return learned.PendingStage() ?? (learned.Verified ? learned.ToStage() : null);
         }
 
-        private static bool CanReuseLearnedStage(HookCompatibilityStage stage,
+        /// <summary>
+        /// The stage the ladder may start with for a learned <paramref name="stage"/>, or null.
+        /// Without a catalog profile that is the stage itself, modifiers included. A catalog
+        /// profile removed the earlier routes and owns its exact flags and its injection timing:
+        /// a learned stage starts the ladder when it is on it or comes after the catalog's stage,
+        /// never before it. A stage without early injection was learned by a launch the hook
+        /// joined late and carries no timing of its own, so it runs under the catalog's. That way
+        /// the routing a late launch verified starts the next launch with the profile's early
+        /// injection, and a learned escalation also starts a ladder that was planned before the
+        /// game loaded what puts the stage on it (an early attach scans when the gate module
+        /// maps). Until 2026-12-12 only a stage on the ladder counted: The Last Caretaker, profile
+        /// generic + early injection, started on the profile's stage although the stage without
+        /// the FidelityFX lifecycle hooks was learned, and drew through the FidelityFX proxy until
+        /// frame generation moved it again.
+        /// </summary>
+        private static HookCompatibilityStage ResolveLearnedStart(HookCompatibilityStage stage,
             HookCompatibilityStage catalogStage, IReadOnlyList<HookCompatibilityStage> ladder)
         {
-            if (catalogStage == null) return true;
-            // The catalog removed earlier routes and owns its exact flags and timing. A learned
-            // entry may reuse that stage or a remaining escalation, but must not insert an old
-            // route or timing override before the catalog. Without a catalog, learned modifiers
-            // retain their existing behaviour.
+            if (stage == null || catalogStage == null) return stage;
             foreach (HookCompatibilityStage candidate in ladder)
             {
-                if (candidate.SameRouting(stage)) return true;
+                if (candidate.SameRouting(stage)) return stage;
             }
-            return false;
+            HookCompatibilityStage start = stage.RequiresEarlyInjection
+                ? stage
+                : new HookCompatibilityStage(stage.Id, stage.Flags,
+                    catalogStage.EarlyInjectionModule, catalogStage.InjectionDelay, stage.Source);
+            // The catalog's own routing under another timing is the catalog's stage.
+            if (start.SameRouting(catalogStage)) return null;
+            return Rank(start) > Rank(catalogStage) ? start : null;
         }
 
         /// <summary>
@@ -468,6 +487,13 @@ namespace CapFrameX.OSD.Integration
                         if (early) return Exhausted();
                         return Escalate((HookCompatibilityStageId.GenericNoFfxLifecycle, true));
 
+                    case HookCompatibilityVerdict.DrawsBeforeFrameGeneration:
+                        // Only the stage without the FidelityFX lifecycle hooks draws on the
+                        // Presents of the runtime. The generic stage before it would draw through
+                        // the same proxy again, and another injection timing changes nothing.
+                        if (id == HookCompatibilityStageId.GenericNoFfxLifecycle) return Exhausted();
+                        return Escalate((HookCompatibilityStageId.GenericNoFfxLifecycle, early));
+
                     case HookCompatibilityVerdict.EarlyInjectionRequired:
                         if (early) return Exhausted();
                         return Escalate((id, true));
@@ -584,6 +610,30 @@ namespace CapFrameX.OSD.Integration
             if (ladder.Count == plan.Ladder.Count && startIndex == plan.StartIndex) return plan;
             return new HookCompatibilityStagePlan(ladder, startIndex, plan.Reason,
                 plan.ProbingEnabled, evidence);
+        }
+
+        /// <summary>
+        /// The plan with the stage without the FidelityFX lifecycle hooks for the injection timing
+        /// of <paramref name="current"/>, or <paramref name="plan"/> itself when its ladder has
+        /// that stage. The ladder only holds it when the module scan found FidelityFX, and an
+        /// early attach scans before the game loaded its libraries (The Last Caretaker on
+        /// 2026-12-12: one launch planned with FSR-FG as evidence, another with d3d12.dll alone).
+        /// A draw through a FidelityFX proxy proves the runtime better than any module list.
+        /// </summary>
+        internal static HookCompatibilityStagePlan WithFidelityFxFreeStage(
+            HookCompatibilityStagePlan plan, HookCompatibilityStage current)
+        {
+            if (plan == null || plan.IsEmpty || !plan.ProbingEnabled || current == null ||
+                current.Id == HookCompatibilityStageId.GenericNoFfxLifecycle ||
+                TryIndexOf(plan.Ladder, HookCompatibilityStageId.GenericNoFfxLifecycle,
+                    current.RequiresEarlyInjection, out _))
+                return plan;
+            var ladder = new List<HookCompatibilityStage>(plan.Ladder);
+            InsertByRank(ladder, HookCompatibilityStage.Create(
+                HookCompatibilityStageId.GenericNoFfxLifecycle, current.EarlyInjectionModule,
+                current.InjectionDelay));
+            return new HookCompatibilityStagePlan(ladder, ladder.IndexOf(plan.StartStage),
+                plan.Reason, plan.ProbingEnabled, plan.Evidence);
         }
 
         internal static bool TryIndexOf(IReadOnlyList<HookCompatibilityStage> ladder,

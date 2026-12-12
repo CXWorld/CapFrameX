@@ -156,6 +156,35 @@ namespace CapFrameX.Test.Integration
         }
 
         [TestMethod]
+        public void ShowingTheOverlay_PublishesTheSettingsWithTheTarget()
+        {
+            // The Last Caretaker, 2026-12-12: the show after a capture wrote the game's PID with no
+            // entries and no flags until the next tick. A hook that read that snapshot switched to
+            // its own presents, which clears its charts, and to 100 % zoom for that moment.
+            using var context = new PublisherContext(hookEnabled: true, overlayActive: true);
+            context.UsePresentMonFrametimes();
+            context.Pids.OnNext(GamePid);
+            context.Tick();
+            uint settings = context.PublishedFlags();
+            Assert.AreEqual(HookMetricsChannel.FlagPresentMonGraph,
+                settings & HookMetricsChannel.FlagPresentMonGraph);
+            Assert.AreEqual(HookMetricsChannel.FlagZoom, settings & HookMetricsChannel.FlagZoom);
+
+            context.SetOverlayActive(false);
+            Assert.AreEqual(0, context.PublishedTargetPid());
+            Assert.AreEqual(settings, context.PublishedFlags(), "Hiding withdraws the target, not the settings.");
+
+            context.SetOverlayActive(true);
+            Assert.AreEqual(GamePid, context.PublishedTargetPid());
+            Assert.AreEqual(settings, context.PublishedFlags(),
+                "The show publishes the settings with the target, before the next tick.");
+
+            context.Pids.OnNext(OtherGamePid);
+            Assert.AreEqual(OtherGamePid, context.PublishedTargetPid());
+            Assert.AreEqual(settings, context.PublishedFlags(), "A new target keeps the settings.");
+        }
+
+        [TestMethod]
         public void SwitchingTheHookOff_StopsTheChecksAndWithdrawsTheChannel()
         {
             using var context = new PublisherContext(hookEnabled: true, overlayActive: true);
@@ -212,6 +241,9 @@ namespace CapFrameX.Test.Integration
             }
 
             public void Tick() => _entries.OnNext(Array.Empty<IOverlayEntry>());
+
+            public void UsePresentMonFrametimes()
+                => _configuration.Object.HookOverlayUsePresentMonFrametimes = true;
 
             public void SetHookEnabled(bool enabled)
             {

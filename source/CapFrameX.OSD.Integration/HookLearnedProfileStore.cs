@@ -120,6 +120,28 @@ namespace CapFrameX.OSD.Integration
                     PendingEarlyInjectionModule,
                     TimeSpan.FromMilliseconds(Math.Max(0, PendingInjectionDelayMs)), "learned");
 
+        /// <summary>
+        /// The stage to store for an outcome of <paramref name="stage"/>. A launch the hook joined
+        /// late runs a stage with early injection without it
+        /// (<see cref="HookCompatibilityStagePlanner.Plan"/>), so what that launch finds out is about
+        /// the routing, not about the injection timing: an entry that holds the same routing with
+        /// early injection keeps it. Until 2026-12-12 the late run replaced it. A CapFrameX started
+        /// next to the running game then cost the entry its early injection: The Last Caretaker
+        /// started its next launch on the profile's stage again instead of the learned one, and a
+        /// title without a profile lost its early-injection target with it.
+        /// </summary>
+        internal HookCompatibilityStage StageToRecord(HookCompatibilityStage stage,
+            HookAttachMode attachMode)
+        {
+            if (stage == null || attachMode != HookAttachMode.Late || stage.RequiresEarlyInjection)
+                return stage;
+            HookCompatibilityStage held = ToStage();
+            return held.RequiresEarlyInjection && held.Id == stage.Id && held.Flags == stage.Flags &&
+                   held.InjectionDelay == stage.InjectionDelay
+                ? held
+                : stage;
+        }
+
         internal void SetStage(HookCompatibilityStage stage)
         {
             StageId = stage.Id;

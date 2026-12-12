@@ -99,6 +99,8 @@ namespace CapFrameX.OSD.Integration
         private IntPtr _view = IntPtr.Zero;
         private int _seq;
         private int _targetPid = -1;
+        // The header flags of the last snapshot: settings, not data of a process (see SetTargetPid).
+        private uint _flags;
         // Last entry count we warned about, so an over-long entry set logs once per configuration
         // change instead of on every publish tick. -1 = nothing reported yet.
         private int _lastTruncationWarnCount = -1;
@@ -259,6 +261,7 @@ namespace CapFrameX.OSD.Integration
                 Marshal.WriteInt32(_view, OffEntryCount, count);
                 Marshal.WriteInt32(_view, OffTargetPid, targetPid);
                 _targetPid = targetPid;
+                _flags = flags;
                 if (recordBytes > 0) Marshal.Copy(_records, 0, IntPtr.Add(_view, HeaderSize), recordBytes);
                 Marshal.Copy(_font, 0, IntPtr.Add(_view, OffFontFamily), SzFontFamily);
 
@@ -279,10 +282,13 @@ namespace CapFrameX.OSD.Integration
                 Marshal.WriteInt32(_view, OffSeq, _seq);
                 Thread.MemoryBarrier();
 
-                // Never leave the previous process' entries addressable under a new PID.
+                // Never leave the previous process' entries addressable under a new PID. The flags
+                // stay: they carry settings (graph source, zoom, replay buffer, opacity), and a hook
+                // that reads flags 0 switches to its own presents, which clears its charts, and to
+                // 100 % zoom until the next snapshot.
                 Marshal.WriteInt32(_view, OffTargetPid, targetPid);
                 Marshal.WriteInt32(_view, OffEntryCount, 0);
-                Marshal.WriteInt32(_view, OffFlags, 0);
+                Marshal.WriteInt32(_view, OffFlags, unchecked((int)_flags));
                 Marshal.WriteInt64(_view, OffWriteQpc, 0);
                 _targetPid = targetPid;
 

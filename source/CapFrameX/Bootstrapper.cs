@@ -228,6 +228,9 @@ namespace CapFrameX
                         rtssService.ProcessIdStream,
                         _pixelOrbit,
                         () => _overlayDesignService?.CurrentDesign);
+                    // Both publishers exist now: a show raises the hook's visibility only after
+                    // they published for it, a hide hides the hook before they withdraw.
+                    _hookOverlayManager.ShowAfterPublishers();
                 }
 
                 // PresentMon graph source for the hook: stream the SAME per-frame frametime +

@@ -84,6 +84,18 @@ witness"). It needs no administrator rights but an unlocked interactive desktop 
 window is not elevated above the test process; otherwise it reports itself inconclusive. The presses
 go to the foreground window, so do not type meanwhile.
 
+The other tests may run beside a running CapFrameX and its game. What the app shares with its
+hooks is system-wide, so a test never creates it under the live name: the metrics, placement and
+frametime mappings get names of their own through the internal constructors of their publishers
+(`Local\…Test_<guid>`), the design channel is a fake, and the visibility event comes through the
+internal constructor of `HookOverlayManager` (`HookOverlayStatusEvaluatorTest.NewManager`). An
+event or mapping that exists is opened as it is. Until 2026-12-12 every manager a test built opened
+`Global\CfxOsdOverlayVisible` and reset it, as a manager without a target does at construction: a
+test run hid the in-game overlay of the running app until its visibility changed again (The Last
+Caretaker: `overlay hidden` in `cfxhook.log` at the second the tests started, no cause in
+`CapFrameX.log`). A new test that needs a manager or a publisher takes those constructors. Test:
+`HookOverlayStatusEvaluatorTest` (`TheManagerOfATestHidesAndShowsItsOwnVisibilityEvent`).
+
 ### Measure CPU load
 `scripts\Measure-CpuLoad.ps1` (elevated, no CapFrameX running) measures the CPU time and cycles of
 CapFrameX.exe and its PresentMon process without capturing: `Idle`, `PresentMon` (game running,
@@ -406,6 +418,27 @@ hide) kept of the hidden time. The core then re-anchors its replay on the newest
 the samples from before the hide and then jumped over the gap: the hook-free one because its feed
 followed the visibility, the in-game ones once they kept their instance through the hide.
 
+The show publishes the whole metrics snapshot with the target (`HookMetricsPublisher.OnOverlayActiveChanged`,
+`PublishEntriesLocked`), and `HookMetricsChannel.SetTargetPid` withdraws only the entries, never the
+header flags: they are settings (graph source, zoom, opacity, replay buffer), and the hook and the
+Vulkan layer apply every flag word they read. Until 2026-12-12 the show wrote the game's PID with no
+entries and flags 0 until the next tick; a hook that read that snapshot switched to its own presents,
+which clears the charts, and to 100 % zoom, then back. After two of four captures in The Last
+Caretaker the charts started empty and stood still for about 3 s (`cfx_osd.log`: `structure changed:
+46 -> 0 entries`, `charts resume … delay=0`). Test: `HookMetricsPublisherTest`
+(`ShowingTheOverlay_PublishesTheSettingsWithTheTarget`).
+
+A hide still withdraws the data: the metrics channel's target becomes 0 and the design channel is
+disabled, and the Vulkan layer, which reads no visibility event, hides only through that. So the
+order around the visibility event decides what the hook reads. All three react to the same
+`IsOverlayActive` notification, synchronously and in subscription order, and `HookOverlayManager`
+is created before both publishers. A hide therefore hides the hook first; the show raises the
+visibility only after the publishers published, through the subscription
+`HookOverlayManager.ShowAfterPublishers` adds, which `Bootstrapper` calls after creating them.
+Until 2026-12-12 the show raised it first, and after one of three captures the hook read the hide
+state for about 20 ms: "custom design cleared -> classic entries", the design parsed again. Test:
+`HookOverlayStatusEvaluatorTest` (`TheShowRaisesTheVisibilityAfterThePublishers_TheHideBeforeThem`).
+
 ### Hook-free stand-in: Direct3D 9, anti-cheat and blacklist
 
 Only the selected renderer draws: an in-game overlay that cannot run leaves the game without an
@@ -597,11 +630,17 @@ row and for `GetTelemetryValues`; the texts come from `UpscalingVersionText` (pu
   module of each version. The scan runs in the background, only while that technique is on, again
   after 2 s while its library is missing and after 30 s otherwise; the caller gets the last finished
   scan.
-- **The frame generation factor** is measured, because nothing says it: the NVIDIA app overrides
-  the factor a game asks for, a dynamic factor changes by itself, and PresentMon marks every frame
-  of DLSS and FSR frame generation `Application` (all 2.9 million frames of the 130 capture files
-  on the development PC). The hook counts the frames that reach the display (native Presents) and
-  the frames the game renders, and publishes both about four times per second
+- **The frame generation factor** is measured, because nothing says it for every technique: the
+  NVIDIA app overrides the factor a game asks for, a dynamic factor changes by itself, and
+  PresentMon names generated frames only where the runtime or the driver reports them. Its
+  `FrameType` reads "Intel XeSS-FG" for XeSS-FG on any card, "AMD AFMF" for AFMF and, on a Radeon,
+  "AMD FSR-FG" for FSR frame generation: 2602 of the 5203 frames of The Last Caretaker with FSR 4
+  on an RX 9070 XT (2026-12-12). CX-PresentMon builds before named those frames "AMD FSR FG" or
+  "Unknown" (Mafia: The Old Country and Resident Evil Requiem on 2026-10-31), which
+  `PresentMonProcessList.IsGeneratedFrame` still counts as generated. DLSS frame generation and,
+  on a GeForce, FSR frame generation stay `Application`: all 2.9 million frames of the 130 capture
+  files of the RTX 5090 PC (2026-11-21). The hook counts the frames that reach the display (native
+  Presents) and the frames the game renders, and publishes both about four times per second
   (`Local\CfxOsdHookFrameCountsV1_<pid>`, 80 bytes, `HookFrameCountsProbe`; OSD repo CLAUDE.md,
   "Frame generation factor"). `FrameGenerationFactorTracker` (pure) divides the differences of two
   publications about 2 s apart (at least 900 ms; publications are kept 10 s for a slow refresh).
@@ -1421,8 +1460,22 @@ settings are ignored. All of it is pure and unit-tested; the manager only execut
   FSR-FG modules, a `dxgi.dll` outside System32/SysWOW64 (OptiScaler), duplicate FidelityFX loader copies.
   Late attach with FG evidence starts on generic; loader duplicates or a dxgi proxy start on generic-without-FFX;
   a catalog entry is always stage 1 and the ladder continues after it. A learned stage (pending, verified,
-  or from an older hook build) only starts at a route that ladder still contains (`CanReuseLearnedStage`),
-  never before a catalog/user profile. A verified entry is the start stage; the rest of the ladder stays.
+  or from an older hook build) starts the ladder when the ladder holds it or when it comes after the
+  catalog's stage, never before a catalog/user profile (`ResolveLearnedStart`). A stage without early
+  injection was learned by a launch the hook joined late and carries no timing of its own: under a
+  catalog profile it runs with the catalog's injection timing. A verified entry is the start stage; the
+  rest of the ladder stays. Until 2026-12-12 only a stage on the ladder counted, and the ladder of an
+  early attach may be planned before the game loaded what puts the stage on it. The Last Caretaker
+  (profile generic + early injection) had the stage without the FidelityFX lifecycle hooks learned
+  and still started on the profile's stage, drawing through the FidelityFX proxy until frame
+  generation moved it again. The entry had also lost its early injection: a CapFrameX started next to
+  the running game runs an early stage without it and stored that stage (18:02 `… + no FidelityFX
+  lifecycle hooks + early injection`, 18:04 the same without, 18:36 the next launch `[catalog]`). A
+  late launch now keeps the early injection of an entry that holds the same routing
+  (`HookLearnedProfileEntry.StageToRecord`, applied in `RecordStageOutcome`); for a title without a
+  profile the entry's early stage is also what registers its early-injection target. Tests:
+  `HookCompatibilityStagePlannerTest` (`Plan_ALearnedRoutingAfterTheCatalog…`,
+  `Plan_ALearnedRoutingBeforeTheCatalog…`, `StageToRecord_ALateLaunchKeepsTheEarlyInjection…`).
   Exhaustion belongs to the observed run: it runs without an overlay and the entry is marked
   exhausted, but the next launch probes again. There is no reset in the UI: delete
   `HookCompatibilityProfiles.learned.json` while CapFrameX is closed (the store loads once and rewrites it).
@@ -1441,6 +1494,38 @@ settings are ignored. All of it is pure and unit-tested; the manager only execut
   keeps `verified` until a real failure revokes it, because an unverified entry is not reused on the next
   launch and quitting a game passes through exactly such a moment. A reconfirmation that changes nothing
   is not written (`HookLearnedProfileEntry.RecordsVerifiedOutcome`) and logs its verdict at Debug.
+  A generic stage verifies with present coverage of the generic route, or with confirmed render
+  progress through a FidelityFX proxy (`FidelityFxProxyRouteSource`, the route the render progress
+  block names): while a FidelityFX replacement swapchain owns presentation, the hook draws only
+  through that proxy on its creation queue, by design. Until 2026-12-12 such draws never counted: The
+  Last Caretaker with FSR-FG, injected early, drew for two minutes without a verdict, and the first
+  `ResizeBuffers` after the stage budget restarted the render progress check and failed the stage
+  with `RendererStalled` (the hook log shows `native D3D12 FidelityFX session … submitted overlay`
+  until CapFrameX hid it). Test: `HookFrameGenerationSwitchTest`
+  (`DrawsThroughTheFidelityFxProxy_VerifyAGenericStage`).
+  That proof only holds while the proxy passes every frame through. With FSR frame generation on
+  (`FgTechnology` FSR, `FgActivity` active) the proxy's Present is still the application's: the
+  hook draws once per rendered frame, into the frame the runtime generates from, and what the
+  generated frames show of it is up to the game's integration. In The Last Caretaker (FSR 4 frame
+  generation, same day) the overlay flickered while the hook drew steadily (`frame counts in 2.0 s:
+  displayed 320, proxy presents 160`). Such draws
+  (`HookCompatibilityVerdictClassifier.DrawsBeforeFrameGeneration`) verify no stage and, after 2 s
+  (`ProbeBeforeFrameGenerationMs`: a context rebuild switches the frame generation off and on
+  within milliseconds), end one with `DrawsBeforeFrameGeneration`, a verified one too. The next
+  stage is the one without the FidelityFX lifecycle hooks of the same injection timing, whatever
+  the stage: only it draws on the Presents of the runtime (in `cfxhook.log` a process under flags
+  `0xC` keeps `generic D3D12 profile Present coverage` at every attempt submitted after
+  `FidelityFX frame-generation control ON accepted`, on the runtime's presenter thread). The
+  session starts that clock only while the hook can
+  take the stage live (`StageAfterFrameGeneration`); otherwise the draws stay, because a restart or
+  no overlay would be worse. A ladder planned before the game loaded FidelityFX lacks the stage (an
+  early attach: one launch of the game planned with `[FSR-FG, d3d12]`, another with `[d3d12]` and
+  one stage), so the session adds it (`HookCompatibilityStagePlanner.WithFidelityFxFreeStage`): a
+  draw through a FidelityFX proxy proves the runtime better than a module list. Tests:
+  `HookFrameGenerationSwitchTest` (`DrawsThroughTheFidelityFxProxy_MoveToTheRuntimesPresents…`,
+  `…_StayWithoutAStageTheHookCanTakeLive`), `HookCompatibilityStagePlannerTest`
+  (`ResolveEscalation_DrawsBeforeFrameGeneration…`, `WithFidelityFxFreeStage_…`),
+  `HookCompatibilityVerdictClassifierTest` (`Classify_DrawsBeforeARunningFrameGeneration…`).
 - **Generic route on a D3D11 title**: Metro 2033 Redux imports `amd_fidelityfx_dx12.dll` (evidence
   `FSR-FG`) and presents D3D11. On a Radeon with FSR selected it also had `d3d12.dll` loaded, so a
   late attach starts on the generic route. The hook picks the renderer per swapchain like RTSS: under
@@ -1490,7 +1575,9 @@ settings are ignored. All of it is pure and unit-tested; the manager only execut
   the first scans see; at most `MaxProbeRearmsPerProcess` times) and re-plans through
   `HookCompatibilityStagePlanner.Replan` when the evidence signature really changed. `Replan` keeps the
   stage the hook is running in the ladder and never starts below it, so what the re-probe learns
-  describes what is actually in effect.
+  describes what is actually in effect. The re-probe lifts the old session's fallback: the fallback
+  hides the hook, a hidden hook yields only inconclusive samples, and until 2026-12-12 the new stage
+  was therefore never judged and the overlay stayed off until CapFrameX restarted.
 - **Status polling**: the timer runs at 1 s and at 250 ms while a session probes or reconfirms. A
   paused target (overlay hidden, hook idle or dormant, no Presents) answers `Inconclusive`, and every
   pause of a learned route turns into a reconfirmation, so such a session is polled at 1 s until it
