@@ -138,6 +138,54 @@ namespace CapFrameX.Test.Integration
         }
 
         [TestMethod]
+        public void ForeignPresenterUnderAnEarlyProfileRunLate_EscalatesLiveInsteadOfAskingForARestart()
+        {
+            // The Last Caretaker on 2026-12-12: CapFrameX started next to the running game, whose
+            // profile is generic + early injection, and the resident hook had stood down under FSR-FG
+            // on the generic route. The session asked for a restart for generic + early injection.
+            var catalog = new HookCompatibilityProfile("VoyageSteam-Win64-Shipping.exe",
+                enableXeFgNativePresentQueueRoute: false, enableGenericD3D12PresentRoute: true,
+                disableFidelityFxSwapchainLifecycleHooks: false, TimeSpan.Zero,
+                earlyInjectionModule: "d3d12.dll", source: "test");
+            HookCompatibilityStagePlan plan = HookCompatibilityStagePlanner.Plan(
+                HookCompatibilityStagePlannerTest.Evidence(xefg: true, ffxFg: true, d3d12: true,
+                    attach: HookAttachMode.Late), catalog, null, "hash", true);
+            var session = new HookCompatibilityProbeSession(17120, plan);
+            Assert.AreEqual("Generic", session.CurrentStage.Key);
+            session.OnInjectionSucceeded(1000);
+
+            var standDown = new NativeHookStatusSnapshot
+            {
+                Version = 2,
+                LiveReloadCapabilities = 0xE,
+                AppliedFlags = (uint)NativeHookCompatibilityFlags.EnableGenericD3D12PresentRoute,
+                Api = NativeHookApi.D3D12,
+                LastDeclineReason = NativeHookDeclineReason.FidelityFxOwnsPresentation,
+                Flags = Armed | NativeHookStatusFlags.PresentSeen | NativeHookStatusFlags.ForeignPresenter
+            };
+            IReadOnlyList<HookProbeAction> actions = ObserveRendering(session, true, standDown,
+                EHookOverlayStatus.Initializing, 1010);
+
+            Assert.IsFalse(session.RestartPending);
+            Assert.AreEqual("GenericNoFfxLifecycle", session.CurrentStage.Key);
+            Assert.AreEqual(2, session.StageNumber);
+            CollectionAssert.AreEqual(
+                new[] { HookProbeActionKind.LogVerdict, HookProbeActionKind.EscalateLive,
+                        HookProbeActionKind.PublishStage, HookProbeActionKind.SetFallback },
+                actions.Select(a => a.Kind).ToArray());
+            Assert.AreEqual(HookCompatibilityStageId.GenericNoFfxLifecycle,
+                actions.Single(a => a.Kind == HookProbeActionKind.PublishStage).Stage.Id);
+
+            // If that stage stands down as well, the restart for early injection follows.
+            var applied = standDown;
+            applied.AppliedFlags = (uint)(NativeHookCompatibilityFlags.EnableGenericD3D12PresentRoute |
+                NativeHookCompatibilityFlags.DisableFidelityFxSwapchainLifecycleHooks);
+            ObserveRendering(session, true, applied, EHookOverlayStatus.Initializing, 1300);
+            Assert.IsTrue(session.RestartPending);
+            Assert.AreEqual("GenericNoFfxLifecycle+early", session.PendingStage.Key);
+        }
+
+        [TestMethod]
         public void LiveEscalation_FallsBackToARestartWhenTheHookNeverEchoes()
         {
             HookCompatibilityProbeSession session = Session(streamline: true);

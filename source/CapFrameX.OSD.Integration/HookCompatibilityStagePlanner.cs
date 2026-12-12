@@ -261,7 +261,20 @@ namespace CapFrameX.OSD.Integration
             HookCompatibilityStage start = ladder[startIndex];
             if (start.RequiresEarlyInjection && evidence.AttachMode == HookAttachMode.Late)
             {
-                startIndex = IndexOfOrInsert(ladder, start.WithEarlyInjection(null));
+                HookCompatibilityStage lateStart = start.WithEarlyInjection(null);
+                IndexOfOrInsert(ladder, lateStart);
+                // The same holds for every early stage after it: this launch can only run their
+                // routing without early injection, and the hook may take it live. A profile with
+                // early injection keeps only early stages, so the first failure asked for a
+                // restart although a later routing was left to try in the running game (The Last
+                // Caretaker with FSR-FG on 2026-12-12: generic + early, then generic without the
+                // FidelityFX lifecycle hooks + early).
+                foreach (HookCompatibilityStage later in new List<HookCompatibilityStage>(ladder))
+                {
+                    if (later.RequiresEarlyInjection && Rank(later) > Rank(start))
+                        InsertIfMissing(ladder, later.WithEarlyInjection(null));
+                }
+                startIndex = ladder.IndexOf(lateStart);
                 reason += "; the game was already running, so this launch runs it without " +
                     "early injection";
             }
@@ -433,13 +446,26 @@ namespace CapFrameX.OSD.Integration
 
                     case HookCompatibilityVerdict.ForeignPresenter:
                     case HookCompatibilityVerdict.RendererStalled:
-                        if (early) return Exhausted();
-                        if (vendor) return Escalate((HookCompatibilityStageId.Generic, false),
-                            (HookCompatibilityStageId.GenericNoFfxLifecycle, false),
-                            (HookCompatibilityStageId.Generic, true));
+                        // The route stood down or never drew. Continue on the next routing of
+                        // the same injection timing (vendor-aware, generic, generic without the
+                        // FidelityFX lifecycle hooks), which a hook that advertises the bits takes
+                        // live; a FidelityFX replacement swapchain that owns presentation is what
+                        // the last one exists for. Only a late stage then falls back to early
+                        // injection, which takes a restart. An early stage used to end the ladder
+                        // here, before the later early routes were tried.
+                        if (vendor)
+                            return early
+                                ? Escalate((HookCompatibilityStageId.Generic, true),
+                                    (HookCompatibilityStageId.GenericNoFfxLifecycle, true))
+                                : Escalate((HookCompatibilityStageId.Generic, false),
+                                    (HookCompatibilityStageId.GenericNoFfxLifecycle, false),
+                                    (HookCompatibilityStageId.Generic, true));
                         if (id == HookCompatibilityStageId.Generic)
-                            return Escalate((HookCompatibilityStageId.GenericNoFfxLifecycle, false),
-                                (HookCompatibilityStageId.Generic, true));
+                            return early
+                                ? Escalate((HookCompatibilityStageId.GenericNoFfxLifecycle, true))
+                                : Escalate((HookCompatibilityStageId.GenericNoFfxLifecycle, false),
+                                    (HookCompatibilityStageId.Generic, true));
+                        if (early) return Exhausted();
                         return Escalate((HookCompatibilityStageId.GenericNoFfxLifecycle, true));
 
                     case HookCompatibilityVerdict.EarlyInjectionRequired:
@@ -586,6 +612,24 @@ namespace CapFrameX.OSD.Integration
                     return i;
                 }
             }
+            return InsertByRank(ladder, stage);
+        }
+
+        // Unlike IndexOfOrInsert, a stage of the same routing already on the ladder stays as it
+        // is (its source and the object the session compares against).
+        private static void InsertIfMissing(List<HookCompatibilityStage> ladder,
+            HookCompatibilityStage stage)
+        {
+            foreach (HookCompatibilityStage candidate in ladder)
+            {
+                if (candidate.SameRouting(stage)) return;
+            }
+            InsertByRank(ladder, stage);
+        }
+
+        private static int InsertByRank(List<HookCompatibilityStage> ladder,
+            HookCompatibilityStage stage)
+        {
             int index = ladder.FindIndex(candidate => Rank(candidate) > Rank(stage));
             if (index < 0) index = ladder.Count;
             ladder.Insert(index, stage);

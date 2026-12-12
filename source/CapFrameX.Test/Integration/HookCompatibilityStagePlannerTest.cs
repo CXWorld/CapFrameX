@@ -265,6 +265,108 @@ namespace CapFrameX.Test.Integration
         }
 
         [TestMethod]
+        public void Plan_LateAttachOffersTheLaterRoutesOfAnEarlyProfileWithoutEarlyInjection()
+        {
+            // The Last Caretaker on 2026-12-12: its profile is generic + early injection, and a
+            // CapFrameX started next to the running game found FSR-FG presenting. The ladder held
+            // only early stages after the late run of the profile, so the stand-down asked for a
+            // restart, although the hook could drop the FidelityFX claim in the running game.
+            var catalog = new HookCompatibilityProfile("VoyageSteam-Win64-Shipping.exe",
+                enableXeFgNativePresentQueueRoute: false, enableGenericD3D12PresentRoute: true,
+                disableFidelityFxSwapchainLifecycleHooks: false, TimeSpan.Zero,
+                earlyInjectionModule: "d3d12.dll", source: "test");
+            HookTargetEvidence late = Evidence(xefg: true, ffxFg: true, d3d12: true);
+            // The second start of the day planned from the restart the first one had scheduled.
+            HookLearnedProfileEntry pending = Entry(HookCompatibilityStageId.Generic,
+                verified: false, hash: Hash);
+            pending.SetPending(HookCompatibilityStage.Create(HookCompatibilityStageId.Generic,
+                HookCompatibilityStagePlanner.GateModuleD3D12), "restart");
+            var snapshot = new NativeHookStatusSnapshot { Version = 2, LiveReloadCapabilities = 0xE };
+
+            foreach (HookLearnedProfileEntry learned in new[] { null, pending })
+            {
+                HookCompatibilityStagePlan plan = HookCompatibilityStagePlanner.Plan(late, catalog,
+                    learned, Hash, true);
+
+                CollectionAssert.AreEqual(
+                    new[] { "Generic", "GenericNoFfxLifecycle", "Generic+early",
+                            "GenericNoFfxLifecycle+early" },
+                    plan.Ladder.Select(s => s.Key).ToArray());
+                Assert.AreEqual("Generic", plan.StartStage.Key);
+                StringAssert.Contains(plan.Reason, "without early injection");
+
+                var tried = new HashSet<string>(StringComparer.Ordinal) { plan.StartStage.Key };
+                HookCompatibilityStage next = HookCompatibilityStagePlanner.ResolveEscalation(
+                    plan.StartStage, HookCompatibilityVerdict.ForeignPresenter, snapshot, late,
+                    plan.Ladder, tried, out _);
+                Assert.AreEqual("GenericNoFfxLifecycle", next.Key);
+                Assert.IsTrue(HookCompatibilityStagePlanner.CanEscalateLive(plan.StartStage, next,
+                    snapshot), "the running hook takes the FidelityFX lifecycle bit live");
+
+                // Only after it does early injection, and with it a restart, come next.
+                tried.Add(next.Key);
+                Assert.AreEqual("GenericNoFfxLifecycle+early",
+                    HookCompatibilityStagePlanner.ResolveEscalation(next,
+                        HookCompatibilityVerdict.ForeignPresenter, snapshot, late, plan.Ladder,
+                        tried, out _)?.Key);
+            }
+        }
+
+        [TestMethod]
+        public void ResolveEscalation_AnEarlyStageThatStoodDownContinuesOnTheLaterEarlyRoutes()
+        {
+            // The same game launched while CapFrameX watched it: the profile's early stage ran from
+            // the start, FSR-FG took presentation over, and the re-plan for the new evidence kept
+            // the stage in effect. An early stage used to end the ladder there.
+            var catalog = new HookCompatibilityProfile("VoyageSteam-Win64-Shipping.exe",
+                enableXeFgNativePresentQueueRoute: false, enableGenericD3D12PresentRoute: true,
+                disableFidelityFxSwapchainLifecycleHooks: false, TimeSpan.Zero,
+                earlyInjectionModule: "d3d12.dll", source: "test");
+            HookTargetEvidence early = Evidence(xefg: true, ffxFg: true, d3d12: true,
+                attach: HookAttachMode.Early);
+            HookCompatibilityStagePlan plan = HookCompatibilityStagePlanner.Replan(early, catalog,
+                null, Hash, true, HookCompatibilityStage.FromCatalog(catalog));
+            var snapshot = new NativeHookStatusSnapshot { Version = 2, LiveReloadCapabilities = 0xE };
+
+            CollectionAssert.AreEqual(new[] { "Generic+early", "GenericNoFfxLifecycle+early" },
+                plan.Ladder.Select(s => s.Key).ToArray());
+            foreach (HookCompatibilityVerdict verdict in new[]
+                { HookCompatibilityVerdict.ForeignPresenter, HookCompatibilityVerdict.RendererStalled })
+            {
+                HookCompatibilityStage next = HookCompatibilityStagePlanner.ResolveEscalation(
+                    plan.StartStage, verdict, snapshot, early, plan.Ladder,
+                    new HashSet<string>(StringComparer.Ordinal) { plan.StartStage.Key }, out _);
+                Assert.AreEqual("GenericNoFfxLifecycle+early", next.Key);
+                Assert.IsTrue(HookCompatibilityStagePlanner.CanEscalateLive(plan.StartStage, next,
+                    snapshot), "the injection timing stays, so the step needs no restart");
+            }
+
+            // Vendor-aware early stages continue the same way, in ladder order.
+            IReadOnlyList<HookCompatibilityStage> ladder =
+                HookCompatibilityStagePlanner.BuildLadder(early, null);
+            HookCompatibilityStage vendorEarly = ladder.Single(s => s.Key == "VendorAware+early");
+            var triedVendor = new HashSet<string>(StringComparer.Ordinal) { vendorEarly.Key };
+            Assert.AreEqual("Generic+early", HookCompatibilityStagePlanner.ResolveEscalation(
+                vendorEarly, HookCompatibilityVerdict.ForeignPresenter, snapshot, early, ladder,
+                triedVendor, out _)?.Key);
+            triedVendor.Add("Generic+early");
+            Assert.AreEqual("GenericNoFfxLifecycle+early", HookCompatibilityStagePlanner.ResolveEscalation(
+                vendorEarly, HookCompatibilityVerdict.ForeignPresenter, snapshot, early, ladder,
+                triedVendor, out _)?.Key);
+
+            // Without FidelityFX evidence there is no later early route: the ladder ends.
+            HookTargetEvidence gateOnly = Evidence(d3d12: true, attach: HookAttachMode.Early);
+            HookCompatibilityStagePlan withoutFfx = HookCompatibilityStagePlanner.Plan(gateOnly,
+                catalog, null, Hash, true);
+            Assert.AreEqual(1, withoutFfx.Ladder.Count);
+            Assert.IsNull(HookCompatibilityStagePlanner.ResolveEscalation(withoutFfx.StartStage,
+                HookCompatibilityVerdict.ForeignPresenter, snapshot, gateOnly, withoutFfx.Ladder,
+                new HashSet<string>(StringComparer.Ordinal) { withoutFfx.StartStage.Key },
+                out bool exhausted));
+            Assert.IsTrue(exhausted);
+        }
+
+        [TestMethod]
         public void LearnedStartStage_IsTheStagePlanStartsTheEntryWith()
         {
             // The manager registers early-injection targets from LearnedStartStage; an entry from
@@ -529,7 +631,7 @@ namespace CapFrameX.Test.Integration
                 HookCompatibilityVerdict.OsdCreateFailed, snapshot, evidence, ladder, tried,
                 out bool exhausted));
             Assert.IsFalse(exhausted);
-            // An early stage that still fails has nowhere to go.
+            // The last early route that still fails has nowhere to go.
             Assert.IsNull(HookCompatibilityStagePlanner.ResolveEscalation(ladder[5],
                 HookCompatibilityVerdict.ForeignPresenter, snapshot, evidence, ladder, tried,
                 out exhausted));

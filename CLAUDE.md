@@ -1467,7 +1467,21 @@ settings are ignored. All of it is pure and unit-tested; the manager only execut
   and the injection delay still need a fresh process: `ScheduleRestart` sets status `RestartPending`, the
   session runs without an overlay, the next stage is persisted as pending and applied on the next
   launch. The session waits up to 3 s for the hook to echo the flags in `AppliedFlags` before it judges the
-  new stage; no echo → restart.
+  new stage; no echo → restart. A stage that stood down or stalled (`ForeignPresenter`, `RendererStalled`)
+  continues on the next routing of the same injection timing, vendor-aware → generic → generic without
+  the FidelityFX lifecycle hooks, which the hook takes live; only a late stage then falls back to early
+  injection. A late launch under an early stage also gets the late run of every early stage after it
+  (`HookCompatibilityStagePlanner.Plan`). Until 2026-12-12 an early stage ended the ladder there, and a
+  profile with early injection left only early stages after its late run: The Last Caretaker with
+  FSR-FG (profile generic + early injection, a FidelityFX replacement swapchain owning presentation)
+  asked for a game restart for the very stage that had already run early in that process, while the
+  lifecycle switch, the stage meant for that case, was never tried. The hook's `ForeignPresenter` stays
+  set until a draw succeeds, a routing bit changes or the runtime gives presentation back, so a
+  CapFrameX started next to the game judges its first stage at the first sample by what the resident
+  hook saw under the same flags. Tests: `HookCompatibilityStagePlannerTest`
+  (`Plan_LateAttachOffersTheLaterRoutesOfAnEarlyProfileWithoutEarlyInjection`,
+  `ResolveEscalation_AnEarlyStageThatStoodDownContinuesOnTheLaterEarlyRoutes`),
+  `HookCompatibilityProbeSessionTest` (`ForeignPresenterUnderAnEarlyProfileRunLate_…`).
 - **A frame-generation switch inside the running game** is the case the ladder alone cannot see: the probe
   settled minutes earlier, and a new runtime taking over presentation stands the hook down for good.
   `TryRearmProbeOnEvidenceChange` re-scans the target's modules while the overlay is down (after
