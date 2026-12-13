@@ -709,14 +709,14 @@ evaluation failed (OSD repo CLAUDE.md, "Never patch `nvngx_dlssg.dll`"), which i
 still comes from the module scan. The PC has no Radeon: whether a context behind the driver's FSR 4
 upgrade reports 4.x is unverified.
 
-The Vulkan path ran in no game either (2026-12-12, RX 9070 XT). Checked: the built layers (x64 and
+The Vulkan path was first checked without a game (2026-12-12, RX 9070 XT): the built layers (x64 and
 x86) in the Vulkan test host, which loads a stand-in FidelityFX library while it presents and
 prepares one frame per three presents: the layer armed its hooks at the load, reported FSR frame
 generation as on, counted 3.00 displayed frames per prepared one and named the provider of the
 dispatched context, and the host exited cleanly (OSD CTest `vulkan_frame_generation_telemetry`).
 The hooks arm with MinHook on the three FidelityFX libraries of Doom: The Dark Ages, calls through
 the armed exports reach them, and they list FSR 3.1.6 for the upscaler and the frame generation
-(file versions 4.1.2 and 4.0.2), so the entries should read "FSR 3.1.6" there.
+(file versions 4.1.2 and 4.0.2).
 CapFrameX.Test's `tools\verify-osd-vulkan-frame-generation.ps1` runs the whole chain with the classes
 of this repository: its Vulkan application calls stand-ins for FidelityFX, Streamline and the DLSS
 and XeSS upscalers the way a game does, the staged layer observes them, and a harness that
@@ -725,12 +725,28 @@ reads `FrameGenerationTelemetryReader` and `UpscalingTechnologyVersionService` e
 the overlay refresh does. 21 cases per architecture passed on x64 and x86 (2026-12-13): FSR at 2x,
 3x and 4x, recognized from the frame counters after a switch the layer could not see, a library
 that loads late, one that is loaded and never called, the game switching on and off, DLSS through
-Streamline, every upscaler, and the kill switch. Unverified: the game itself, above all that every
-present of its frame generation passes the layer (the stand-in application presents every frame
-itself, from one thread); a real DLSS frame generation in a Vulkan game (a GeForce was not at
-hand) and its version; the Vulkan evaluation exports of the real DLSS and XeSS libraries (the
-Direct3D exports of the same libraries tolerate the patch); PresentMon's `FrameType` in a Vulkan
-game.
+Streamline, every upscaler, and the kill switch.
+
+One game ran with it: Doom: The Dark Ages on the RX 9070 XT (2026-12-13, the installed layers
+replaced with the build of OSD `c22c900`). `cfx_vklayer.log` of the run: the layer activated for
+the game and logged `frame generation telemetry armed (vulkan layer)` 0.2 s later, with its hooks
+on Streamline, FidelityFX and XeSS, whose libraries the game loads on a Radeon too. When the game
+switched FSR frame generation on, `FSR-FG control ON accepted` followed, and the dispatched
+contexts named provider 4.1.2 for the upscaler and 4.0.2 for the frame generation: the file
+versions of the two libraries, not the 3.1.6 both list, which the entries had been expected to
+read. The layer followed three more switches (off and on within 30 ms, off and on across a new
+swapchain, off), every Vulkan verdict of CapFrameX was `Success`, and the maintainer saw the
+frame generation recognized in the overlay. The run ended after seven minutes when the PC went
+down hard (Kernel-Power 41 without a bugcheck code, no dump): every log stops mid-stream, the
+game presented 180 frames per second up to the last line, and nothing in the logs names a cause,
+so the layer is neither implicated nor cleared and the run has to be repeated. Unverified: the
+factor in a game, that is whether every present of a frame generation passes the layer (the
+stand-in application presents every frame itself, from one thread; in Doom the layer saw 120 to
+136 presents per second with the frame generation on, and the rendered frames are in no log); a
+real DLSS frame generation in a Vulkan game (a GeForce was not at hand) and its version; the
+Vulkan evaluation exports of the real DLSS and XeSS libraries under an evaluation (the Direct3D
+exports of the same libraries tolerate the patch, and the XeSS hooks armed in Doom, where FSR
+upscaled); PresentMon's `FrameType` in a Vulkan game.
 
 Tests: `HookFidelityFxVersionProbeTest`, `HookUpscalerUseProbeTest`,
 `HookFrameCountsProbeTest`, `FrameGenerationFactorTrackerTest`, `UpscalingVersionTextTest`,
