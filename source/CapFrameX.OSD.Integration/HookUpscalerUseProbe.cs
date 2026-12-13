@@ -40,10 +40,13 @@ namespace CapFrameX.OSD.Integration
     /// <summary>
     /// Reads which DLSS and XeSS libraries the in-game hook saw the game evaluate
     /// (<c>Local\CfxOsdHookUpscalerUseV1_&lt;pid&gt;</c>, upscaler_runtime_use.cpp). A side channel
-    /// beside the hook status block: a hook from before it simply has no such mapping.
+    /// beside the hook status block: a hook from before it simply has no such mapping. The
+    /// Vulkan layer publishes the same for the Vulkan evaluations of those libraries
+    /// (<c>Local\CfxOsdVkUpscalerUseV1_&lt;pid&gt;</c>).
     /// </summary>
     internal static class HookUpscalerUseProbe
     {
+        private const string Block = "UpscalerUse";
         internal const int Size = 72;
         internal const int Magic = 0x31555543; // CUU1
         internal const int Version = 1;
@@ -54,17 +57,19 @@ namespace CapFrameX.OSD.Integration
         internal const int LastUseOffset = 0;
         internal const int VersionOffset = 8;
 
-        internal static string MappingName(int pid) => $"Local\\CfxOsdHookUpscalerUseV1_{pid}";
+        internal static string MappingName(int pid, ETelemetryHost host = ETelemetryHost.Hook)
+            => TelemetryChannel.MappingName(host, Block, pid);
 
         /// <summary>
         /// False without the mapping, which is the normal state for every process without a
         /// current hook, and while the hook is writing.
         /// </summary>
-        internal static bool TryRead(int pid, out HookUpscalerUses uses)
+        internal static bool TryRead(int pid, out HookUpscalerUses uses,
+            ETelemetryHost host = ETelemetryHost.Hook)
         {
             uses = default;
             return pid > 0 &&
-                   HookSideChannel.TryCopy(MappingName(pid), Size, PublicationOffset,
+                   HookSideChannel.TryCopy(MappingName(pid, host), Size, PublicationOffset,
                        out byte[] block) &&
                    TryParse(block, pid, out uses);
         }

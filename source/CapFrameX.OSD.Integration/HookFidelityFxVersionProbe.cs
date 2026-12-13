@@ -53,9 +53,12 @@ namespace CapFrameX.OSD.Integration
     /// Reads which FSR versions the in-game hook saw the game dispatch
     /// (<c>Local\CfxOsdHookFidelityFxV1_&lt;pid&gt;</c>, fidelityfx_provider_version.cpp). A side
     /// channel beside the hook status block: a hook from before it simply has no such mapping.
+    /// The Vulkan layer publishes the same for the FidelityFX Vulkan libraries of a Vulkan game
+    /// (<c>Local\CfxOsdVkFidelityFxV1_&lt;pid&gt;</c>).
     /// </summary>
     internal static class HookFidelityFxVersionProbe
     {
+        private const string Block = "FidelityFx";
         internal const int Size = 136;
         internal const int Magic = 0x31564643; // CFV1
         internal const int Version = 1;
@@ -68,17 +71,19 @@ namespace CapFrameX.OSD.Integration
         internal const int SourceOffset = 16;
         internal const int NameOffset = 24;
 
-        internal static string MappingName(int pid) => $"Local\\CfxOsdHookFidelityFxV1_{pid}";
+        internal static string MappingName(int pid, ETelemetryHost host = ETelemetryHost.Hook)
+            => TelemetryChannel.MappingName(host, Block, pid);
 
         /// <summary>
         /// False without the mapping, which is the normal state for every process without a
         /// current hook, and while the hook is writing.
         /// </summary>
-        internal static bool TryRead(int pid, out HookFidelityFxVersions versions)
+        internal static bool TryRead(int pid, out HookFidelityFxVersions versions,
+            ETelemetryHost host = ETelemetryHost.Hook)
         {
             versions = default;
             return pid > 0 &&
-                   HookSideChannel.TryCopy(MappingName(pid), Size, PublicationOffset,
+                   HookSideChannel.TryCopy(MappingName(pid, host), Size, PublicationOffset,
                        out byte[] block) &&
                    TryParse(block, pid, out versions);
         }

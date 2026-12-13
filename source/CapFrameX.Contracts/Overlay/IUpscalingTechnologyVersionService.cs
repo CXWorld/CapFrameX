@@ -3,8 +3,8 @@ namespace CapFrameX.Contracts.Overlay
     /// <summary>
     /// Names the upscaler and the frame generation a game runs, with their versions. Only what is
     /// proven to be in use is named: a runtime that is merely loaded into the process reports
-    /// nothing. The proof comes from the in-game hook, so both values are null for a process the
-    /// hook is not attached to.
+    /// nothing. The proof comes from the in-game renderer, the hook in a Direct3D game and the
+    /// Vulkan layer in a Vulkan game, so every value is null for a process neither one runs in.
     /// </summary>
     public interface IUpscalingTechnologyVersionService
     {

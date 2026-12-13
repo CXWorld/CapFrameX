@@ -578,9 +578,10 @@ issue 481) name what the target runs, as "FSR 3.1.5", "DLSS 310.7.130", "DLSS RR
 display per rendered one ("2x", "3x", "4x"), in the classic rows, tile designs (semantic keys
 `upscalerVersion`, `frameGenerationVersion`, `frameGenerationFactor`) and the remote API. Only what
 is proven to run is named, never what is merely loaded or set: games load the libraries of
-every technique they ship. The proof comes from the in-game hook, so both entries are renderer-gated
-like `FrameGenerationTechnology` and `FrameGenerationStatus` and read "N/A" with RTSS, the hook-free
-window and the Vulkan layer. Unlike those two, which the hook's OSD substitutes in its classic rows,
+every technique they ship. The proof comes from the in-game renderer, the hook in a Direct3D game
+and the Vulkan layer in a Vulkan game (see "Vulkan games" below), so the entries are renderer-gated
+like `FrameGenerationTechnology` and `FrameGenerationStatus` and read "N/A" with RTSS and the
+hook-free window. Unlike those two, which the hook's and the layer's OSD substitute in their classic rows,
 CapFrameX fills in these values: `OverlayEntryProvider` asks `IUpscalingTechnologyVersionService`
 (`UpscalingTechnologyVersionService`, `CapFrameX.OSD.Integration`) for the target PID, for a shown
 row and for `GetTelemetryValues`; the texts come from `UpscalingVersionText` (pure).
@@ -664,7 +665,34 @@ row and for `GetTelemetryValues`; the texts come from `UpscalingVersionText` (pu
   cursor in Control Resonant), and one decimal in between ("2.5x": a dynamic factor, the seconds
   after a switch). The value needs regular calls: the measurement spans them, so the first value
   comes with the third refresh.
-- **Not covered:** FSR 1, 2 and 3.0 linked into the game, Vulkan titles, DirectSR, the DLSS
+- **Vulkan games** never get the hook (`DXGI injection … suppressed (recent Vulkan presents)`), so
+  until 2026-12-12 all five entries were empty or "N/A" there, also with frame generation on (Doom:
+  The Dark Ages on an RX 9070 XT). The Vulkan layer now hosts the same observers (OSD repo
+  CLAUDE.md, "Frame generation telemetry in the Vulkan layer"): once it activated for the target
+  PID it patches the same exports of the FidelityFX Vulkan libraries (`amd_fidelityfx_loader_vk.dll`,
+  which Doom imports, `amd_fidelityfx_vk.dll`, `amd_fidelityfx_framegeneration_vk.dll`,
+  `amd_fidelityfx_upscaler_vk.dll`), of `sl.interposer.dll` and the Vulkan evaluation exports of the
+  DLSS and XeSS upscaler libraries (`NVSDK_NGX_VULKAN_EvaluateFeature`, `xessVKExecute`), and counts
+  every `vkQueuePresentKHR` as a displayed frame: the presenter of a frame generation presents the
+  generated frames through the same call. It publishes the hook's three blocks under names of its
+  own (`Local\CfxOsdVkFrameCountsV1_<pid>`, `…VkFidelityFxV1…`, `…VkUpscalerUseV1…`; a process may
+  hold the hook too, and each host counts for itself) and, having no status block, the state in
+  `Local\CfxOsdVkFrameGenerationV1_<pid>` (`FrameGenerationStateProbe`, 48 bytes: the side channels'
+  header, the GetTickCount64 of the publication as heartbeat, technology, activity, the armed
+  providers, the revision). `FrameGenerationTelemetryReader` picks the telemetry of a process: the
+  layer's while its state is at most 3 s old, else the hook's while its heartbeat is. The layer
+  comes first because it only publishes in a game that presents through Vulkan, where it sees every
+  displayed frame and the game's Vulkan libraries. `UpscalingTechnologyVersionService` reads the
+  frame counts and versions of the host that reported the state (`ETelemetryHost`; the factor
+  starts over when the host changes), `OverlayTelemetryService` the tile values of the technology
+  and the status, and the layer's OSD substitutes those two in its classic rows as the hook's does.
+  The layer must contain this change: games load the registered copies under
+  `C:\Program Files\CapFrameX\vulkan` (and `vulkan\x86`), which have to be replaced and the game
+  restarted; an older layer publishes none of the blocks and the entries stay "N/A". OsdDebug.json
+  `"vkNoFgTelemetry"` (or `CFX_VK_NO_FG_TELEMETRY=1`) keeps the observers out of a game.
+  PresentMon is not used: the Doom captures of the RX 9070 XT hold only `Application` frames, and
+  nobody recorded whether frame generation was on.
+- **Not covered:** FSR 1, 2 and 3.0 linked into the game, DirectSR, the DLSS
   preset, driver-side frame generation (AFMF, Smooth Motion: nothing is presented in the game's
   process) and the factor of Streamline 1.x titles on the generic route (no frame tokens). A hook
   from before this change has none of the three mappings, so the prebuilt hooks must contain them.
@@ -679,10 +707,38 @@ second for DLSS 4x.
 **DLSS frame generation must not be hooked at its own library**: with `nvngx_dlssg.dll` patched every
 evaluation failed (OSD repo CLAUDE.md, "Never patch `nvngx_dlssg.dll`"), which is why its version
 still comes from the module scan. The PC has no Radeon: whether a context behind the driver's FSR 4
-upgrade reports 4.x is unverified. Tests: `HookFidelityFxVersionProbeTest`, `HookUpscalerUseProbeTest`,
+upgrade reports 4.x is unverified.
+
+The Vulkan path ran in no game either (2026-12-12, RX 9070 XT). Checked: the built layers (x64 and
+x86) in the Vulkan test host, which loads a stand-in FidelityFX library while it presents and
+prepares one frame per three presents: the layer armed its hooks at the load, reported FSR frame
+generation as on, counted 3.00 displayed frames per prepared one and named the provider of the
+dispatched context, and the host exited cleanly (OSD CTest `vulkan_frame_generation_telemetry`).
+The hooks arm with MinHook on the three FidelityFX libraries of Doom: The Dark Ages, calls through
+the armed exports reach them, and they list FSR 3.1.6 for the upscaler and the frame generation
+(file versions 4.1.2 and 4.0.2), so the entries should read "FSR 3.1.6" there.
+CapFrameX.Test's `tools\verify-osd-vulkan-frame-generation.ps1` runs the whole chain with the classes
+of this repository: its Vulkan application calls stand-ins for FidelityFX, Streamline and the DLSS
+and XeSS upscalers the way a game does, the staged layer observes them, and a harness that
+references `CapFrameX.OSD.Integration` (`InternalsVisibleTo` `CapFrameX.VulkanFrameGenerationHarness`)
+reads `FrameGenerationTelemetryReader` and `UpscalingTechnologyVersionService` every half second, as
+the overlay refresh does. 21 cases per architecture passed on x64 and x86 (2026-12-13): FSR at 2x,
+3x and 4x, recognized from the frame counters after a switch the layer could not see, a library
+that loads late, one that is loaded and never called, the game switching on and off, DLSS through
+Streamline, every upscaler, and the kill switch. Unverified: the game itself, above all that every
+present of its frame generation passes the layer (the stand-in application presents every frame
+itself, from one thread); a real DLSS frame generation in a Vulkan game (a GeForce was not at
+hand) and its version; the Vulkan evaluation exports of the real DLSS and XeSS libraries (the
+Direct3D exports of the same libraries tolerate the patch); PresentMon's `FrameType` in a Vulkan
+game.
+
+Tests: `HookFidelityFxVersionProbeTest`, `HookUpscalerUseProbeTest`,
 `HookFrameCountsProbeTest`, `FrameGenerationFactorTrackerTest`, `UpscalingVersionTextTest`,
-`FrameGenerationRuntimeModulesTest`, `UpscalingVersionEntryTest`; native: `fidelityfx_provider_version`,
-`upscaler_runtime_use`, `frame_generation_counts`.
+`FrameGenerationRuntimeModulesTest`, `UpscalingVersionEntryTest`, `FrameGenerationTelemetryTest`,
+`UpscalingTechnologyVersionServiceTest`; native: `fidelityfx_provider_version`,
+`upscaler_runtime_use`, `frame_generation_counts`, `frame_generation_telemetry`,
+`vulkan_frame_generation_telemetry` (vk_layer); CapFrameX.Test:
+`verify-osd-vulkan-frame-generation.ps1`.
 
 ### Online FPS metrics
 

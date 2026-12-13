@@ -622,15 +622,13 @@ namespace CapFrameX.OSD.Integration
             }
             var hook = IsRequired(MetricPrefix + "FrameGenerationTechnology")
                 || IsRequired(MetricPrefix + "FrameGenerationStatus") ? _hookStatus?.Current : null;
+            // The telemetry of the in-game renderer, while it sees frames: the Vulkan layer's in a
+            // Vulkan game, else the hook's (heartbeat at most 3 s old on the native clock).
             if (hook != null && hook.ProcessId > 0 && hook.State != EHookOverlayStatus.Disabled
-                && HookStatusProbe.TryRead(hook.ProcessId, out var native, out _)
-                // The hook stamps its heartbeat with GetTickCount64, which counts sleep time;
-                // Environment.TickCount64 does not since .NET 11.
-                && HookStatusProbe.GetHeartbeatAgeMilliseconds(native.LastHeartbeatTickMs, HookStatusProbe.CurrentTickCount)
-                    is >= 0 and <= 3000)
+                && FrameGenerationTelemetryReader.TryRead(hook.ProcessId, out var frameGeneration))
             {
-                textValues["metric/FrameGenerationTechnology"] = HookOverlayStatusEvaluator.DescribeFrameGenerationTechnology(native.FgTechnology);
-                textValues["metric/FrameGenerationStatus"] = native.FgActivity == 2 ? "On" : native.FgActivity == 1 ? "Off" : null;
+                textValues["metric/FrameGenerationTechnology"] = HookOverlayStatusEvaluator.DescribeFrameGenerationTechnology(frameGeneration.Technology);
+                textValues["metric/FrameGenerationStatus"] = frameGeneration.Activity == 2 ? "On" : frameGeneration.Activity == 1 ? "Off" : null;
             }
             return new OverlayTelemetrySnapshot(timestamp, values, textValues);
 
