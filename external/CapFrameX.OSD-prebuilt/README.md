@@ -12,6 +12,59 @@ only prebuilts even when OSD sources are available.
 
 ## Build provenance
 
+### Frame generation telemetry in the Vulkan layer (2026-12-13)
+
+The five native binaries were rebuilt from OSD commit `549ac93e6e06ab5c4223132b7aeea9bf42473a1d`
+(`main`, working tree clean) on the RTX 5090 PC: the core (`build`), both hooks (`hook_poc\build`,
+`hook_poc\build-x86`) and both layers (`vk_layer\build`, `vk_layer\build-x86`), `RelWithDebInfo`,
+incremental, VS 2026/v145 with MSVC 14.52. Against `d85a23d`, the source of the binaries of the fresh
+rebuild below, three commits changed native sources:
+
+- **Frame generation telemetry in the Vulkan layer** (`c22c900`). Once the layer activated for the
+  target PID it observes FidelityFX, Streamline and the Vulkan evaluation exports of the DLSS and XeSS
+  upscalers, counts every `vkQueuePresentKHR` and publishes `Local\CfxOsdVk…V1_<pid>`. CapFrameX's frame
+  generation and upscaler entries need it in Vulkan games (CapFrameX CLAUDE.md, "Upscaler and frame
+  generation versions, frame generation factor"). The layer compiles the hook's telemetry units, which
+  the commit changed so that either host can run them; the hook keeps its mapping names
+  (`Local\CfxOsdHook…V1_<pid>`).
+- **Present results logged only when they change** (`53cc25b`, layer only). With `CFX_VKLAYER_LOG=1`,
+  Doom: The Dark Ages wrote one line per `VK_SUBOPTIMAL_KHR` present before, 36586 lines in 3.5 minutes.
+- **The chart layer of a row block that leaves out its graphs** (`7728e0a`), in the core's `Scene.cpp`,
+  which the hooks and the layers compile too. The in-game producers rastered the whole panel on every
+  chart tick before: 974 instead of 40 rasters per 10 s for a Hybrid Benchmark with a 160 px row block.
+
+Controls and Interop were not rebuilt: no managed source changed since `d85a23d`. The catalogs and both
+Vulkan manifests are unchanged.
+
+Verification: 16 of the 17 core CTests pass; `chart_gpu_raster` fails ("retracing a line must not
+accumulate opacity"), as it does on this PC's RTX 5090 with unchanged sources (entry of 2026-11-22). The
+38 hook CTests and the 12 Vulkan CTests pass on x64 and x86, `vulkan_frame_generation_telemetry` and
+`vulkan_present_result_log` among them, all without compiler warnings. The link step of both layers
+reports LNK4199 for the same three delay-load options as in the fresh rebuild below. The editor demo's
+`--verify` (1811 checks) and `--verify-native` (1241 checks for 68 templates) passed with this core. No
+game ran with these binaries. The Doom run of 2026-12-13 recorded in CapFrameX's CLAUDE.md used a build
+of `c22c900` on the RX 9070 XT PC.
+
+The installed layers in `C:\Program Files\CapFrameX\vulkan` and `vulkan\x86` of the RTX 5090 PC were
+replaced by those of this entry. They hold the only CapFrameX registrations in both HKLM views. The
+replaced DLLs (`B3299A4D…`, `CF3E6F09…`, those of the fresh rebuild of 2026-11-22) are in
+`backup-pre-vk-fg-telemetry-20261213-104743` beside them. The manifests there were then switched to the
+version-2 `cfx_osd_vklayer.json`, as on the RX 9070 XT PC: both registrations name it, and the `_v1`
+registrations and files are gone. The `_v1` manifests and exports of both `ImplicitLayers` views are in
+`backup-pre-manifest-v2-20261213-105723`. vkcube loaded the installed x64 layer and the x86
+`cfx_vk_host` the installed x86 layer.
+
+| Updated component | SHA-256 |
+| --- | --- |
+| native\cfx_osd_core.dll | `92DD59CD62E191E6BA2E4F252ED457B5470A18DF540A33008B9D4A8150B1C676` |
+| native\cfx_osd_hook.dll | `AF969A86AA1F6FE0AEB09241A329CB80F7B0ABC371E8E5322D11171D1BF7EE73` |
+| native\x86\cfx_osd_hook.dll | `E66833D52AA3001288CFC996BCC07638C03C60C2CAEE51FC9BB489635343BBE8` |
+| native\vk\cfx_osd_vklayer.dll | `553F850BDC75FBEFCF5171789C947622CE63ADB9B7158157995E593A62CBBE50` |
+| native\vk\x86\cfx_osd_vklayer.dll | `45A4BCC65ED928E20C4E2C8492305ECF695BE7570CF420227B0EE4AE9C1095FD` |
+
+Learned compatibility profiles are bound to the hook build hash, so CapFrameX re-verifies learned
+routes once with these hooks. These are unsigned development binaries.
+
 ### Vulkan layer version 2, manifests without `_v1` (2026-12-12)
 
 Both Vulkan manifests carry `implementation_version` 2. They had 1 from the layer's first manifest (OSD
