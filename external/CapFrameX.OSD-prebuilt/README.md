@@ -12,6 +12,64 @@ only prebuilts even when OSD sources are available.
 
 ## Build provenance
 
+### Value sizes up to 128, gauge value sizes and larger gauges (2026-12-15)
+
+The core, both hooks and Controls were rebuilt from OSD commit `b3587b1bfbb1730548ed56af39a8fe6407e7d9e8`
+(`main`, one commit on `549ac93`; built from the working tree that was committed unchanged right after):
+the core (`build`) and both hooks (`hook_poc\build`, `hook_poc\build-x86`), `RelWithDebInfo`,
+incremental, VS 2026/v145 with MSVC 14.52, and Controls with .NET SDK 11.0.101 (`dotnet build
+CapFrameX.OSD.sln -c Release --no-incremental`), which names `b3587b1` as its product version. The
+three native trees had to be configured anew: their caches still named MSVC 14.51, which Visual Studio
+no longer has.
+
+- **Value / text size up to 128** (Controls): a metric's, text's, icon's and run history's size is
+  10..128 design units instead of 10..72 (`OsdDesignDocument.MinimumValueSize`/`MaximumValueSize`);
+  × the largest design scale of 2 that is the renderer's 256. Asked for by a user whose own tool
+  creates designs and who scaled whole designs up to get larger values.
+- **A gauge's value size** (core and Controls): a gauge drew its value in the theme font size (14 ×
+  scale) whatever its size. Its optional `"valueSize"` (`GaugeWidget::valueSize`; the editor's
+  `OsdDesignTile.GaugeValueSize`, "Value size" under "Gauge arc", 10..128, MCP `gaugeValueSize`) draws
+  it in that size, its line grown around the ring's centre, and shrinks it to the tile's width and the
+  diameter. Without it the scene carries no `valueSize` and the gauge draws as before.
+- **Larger gauges in a grid** (Controls): a gauge's height, its diameter, goes up to 512
+  (`MaximumGaugeHeight`, the renderer's 1024 at scale 2); every other kind but a row block stays at 240.
+
+A Controls build without this change rejects designs with `gaugeValueSize`, a value size above 72 or a
+grid gauge above 240; older renderers draw a gauge's value in the theme size.
+
+**The Vulkan layers were not rebuilt.** `vk_layer` needs the LunarG Vulkan SDK, which this PC does not
+have. The layers compile the core sources, so the two here (those of 2026-12-13, `553F850B…`,
+`45A4BCC6…`) lack the gauge value size: Vulkan games draw a gauge's value in the theme size until they
+are rebuilt from `b3587b1` or later on a PC with the SDK. Value sizes up to 128 and larger gauges need
+no new layer (its limits are 256 and 1024). The installed layers were not touched. Interop (its
+sources are unchanged since `d85a23d`), both Vulkan manifests and the catalogs are unchanged: the new
+field takes the existing "Value size" text (`Editor_102`).
+
+Verification: all 17 core CTests pass, among them `design` with 707 checks (the new
+`gaugeValueSizeTests`: parsing, export, zoom, range, and in raster pictures a larger, centred value
+that shrinks to fit its tile). Of the 38 hook CTests 37 pass on x64 and x86, without compiler warnings;
+`hook_log_thread_exit` fails on both because its child process takes longer than 5 s to exit from this
+PC's drive D:. The same test built from `549ac93` fails there as well, and both pass in 0.3 s from C:.
+The editor demo's `--verify` (1823 checks) and `--verify-native` (1244 checks for 68 templates) passed
+with these builds. A CapFrameX Release build of `release/1.9.3` with `CfxOsdFromSource=false` staged
+exactly this core and Controls and the unchanged Interop into the test output and ran the tests outside
+the `Integration` category: 4051 of 4052 passed, among them the gauge value size and grid height through
+the MCP tile document and a whole design file imported over MCP. The failure,
+`GenericStarterBindsOnEveryMachineAsTheDesignerBindsIt` for one simulated PC, is the test's export
+replacing the `design.json` it had just read (`File.Move` denied, most likely a scanner holding the
+file); of two reruns of `OverlayDesignTransferTest` (571 tests) one passed whole, one failed the same
+case. Neither the test nor the export changed here.
+
+| Updated component | SHA-256 |
+| --- | --- |
+| native\cfx_osd_core.dll | `95FDE2514C2B94F4EDC4BE0859C0B4DD79847BCF9530832104786D0794CDF242` |
+| native\cfx_osd_hook.dll | `AE85E0D3BEF13FF684340E7B281E2DEF343010BCE49701C110CB81F0CC855491` |
+| native\x86\cfx_osd_hook.dll | `883BA891A81CA41314DEBDF8103CA97E6DBA5773FEC45916A60DDAB8806816E2` |
+| net11.0-windows\CapFrameX.OSD.Controls.dll | `8C3BFD1BF0CBC070729114FA55FD6ED030CF8704811D672A6362484A7F663C6F` |
+
+Learned compatibility profiles are bound to the hook build hash, so CapFrameX re-verifies learned
+routes once with these hooks. These are unsigned development binaries.
+
 ### Frame generation telemetry in the Vulkan layer (2026-12-13)
 
 The five native binaries were rebuilt from OSD commit `549ac93e6e06ab5c4223132b7aeea9bf42473a1d`
