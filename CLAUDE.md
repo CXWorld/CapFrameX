@@ -739,7 +739,9 @@ swapchain, off), every Vulkan verdict of CapFrameX was `Success`, and the mainta
 frame generation recognized in the overlay. The run ended after seven minutes when the PC went
 down hard (Kernel-Power 41 without a bugcheck code, no dump): every log stops mid-stream, the
 game presented 180 frames per second up to the last line, and nothing in the logs names a cause,
-so the layer is neither implicated nor cleared and the run has to be repeated. Unverified: the
+so the layer is neither implicated nor cleared and the run has to be repeated. The maintainer
+tested the layer's telemetry again before the 1.9.3 release and reported no errors (2026-12-15; the
+runs are not recorded here). Unverified: the
 factor in a game, that is whether every present of a frame generation passes the layer (the
 stand-in application presents every frame itself, from one thread; in Doom the layer saw 120 to
 136 presents per second with the frame generation on, and the rendered frames are in no log); a

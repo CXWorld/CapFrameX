@@ -12,6 +12,33 @@ only prebuilts even when OSD sources are available.
 
 ## Build provenance
 
+### Signed 1.9.3 release build (2026-12-15)
+
+For the CapFrameX 1.9.3 release (build 1.9.3.2) all five native DLLs, Interop and Controls were
+rebuilt from a clean checkout of OSD commit `b3587b1bfbb1730548ed56af39a8fe6407e7d9e8` (`main`): the
+native trees in fresh CMake output directories (VS 2026/v145, `RelWithDebInfo`, x64 and Win32, Vulkan
+SDK 1.4.335.0), Interop in `Release|x64` for `net11.0-windows`, Controls by the CapFrameX Release
+build from the sibling checkout. The sources are those of the entries below; the Vulkan layers, which
+the entry of 2026-12-15 could not rebuild, are from the same commit now. Every file carries the
+CapFrameX publisher's Certum signature (`C0D5481E2ACBB9DD104A825A81EECF55557BA783`) with an RFC 3161
+timestamp. Both Vulkan manifests, the catalogs and the MinHook license are unchanged.
+
+Verification, with these binaries (before signing) staged into the test output: the native CTest
+suites passed 117 of 117 tests (17 core, 38 per hook bitness, 12 per layer bitness) in the complete
+run; in a first run one of the 707 checks of the core's `design` test failed (two full repaints of
+the run history tile differed in 2 pixels by up to 8 levels), and six repetitions of that test
+passed. The CapFrameX suite passed 4052 of 4052 tests without the `Integration` category.
+
+| Updated component | SHA-256 |
+| --- | --- |
+| native\cfx_osd_core.dll | `4F825EA992163CE9BAF2154306764022FFC93F9DC24BDF3B68CFD64169719ABF` |
+| native\cfx_osd_hook.dll | `552CE069D5142AE31CC945756FFB064E4B92BFC3536724F26BC5FF5A312381B8` |
+| native\x86\cfx_osd_hook.dll | `FB4B99133F8908CD289DBB12722B1FA636D4D00534508633736290749B97AE99` |
+| native\vk\cfx_osd_vklayer.dll | `EFC1777BB26EB759909D76AFA5AEDE38BD3A873FF86D33B1616C65C44D0F9F82` |
+| native\vk\x86\cfx_osd_vklayer.dll | `463AB76CF4A5B154EB65FA3BE7C17D1BCBD418E9C2D73FA72D7501D2B1672DCA` |
+| net11.0-windows\CapFrameX.OSD.Interop.dll | `92C99CF60C87576BA5219DA930B662F91688D8CD1711F2B05FFA5406A94A794F` |
+| net11.0-windows\CapFrameX.OSD.Controls.dll | `190E453426F29D791EF030AD7FDB8CA63F99EF35064626B0F6F4F294066275F5` |
+
 ### Value sizes up to 128, gauge value sizes and larger gauges (2026-12-15)
 
 The core, both hooks and Controls were rebuilt from OSD commit `b3587b1bfbb1730548ed56af39a8fe6407e7d9e8`

@@ -2,7 +2,7 @@
 # CapFrameX
 Capture, analyze, and compare game performance on Windows. CapFrameX combines Intel's [PresentMon](https://github.com/GameTechDev/PresentMon) with hardware monitoring, frametime and FPS charts, and configurable overlays.
 
-Version **1.9.2** adds the **tile overlay** with its own editor and 45 starter designs, makes the CapFrameX overlay renderers cheaper for the game, and bundles **CX-PresentMon 2.6.1** with capture fixes for long sessions and frame generation. The interface is available in English, German, Spanish, Russian and Korean. The application runs on **.NET 10**.
+Version **1.9.3** shows which **upscaler and frame generation** a game runs, extends the **tile overlay** with a run history tile, new editor tools and 52 starter designs, and bundles **CX-PresentMon 2.6.1** on Intel's PresentMon `main` of December 2026. The interface is available in English, German, Spanish, Russian, Korean and Simplified Chinese. The application runs on **.NET 11**.
 
 Installer and portable builds include the in-game overlay with the DirectX hook and Vulkan layer DLLs for x64 and x86, and the bundled BENCHLAB service. Compatible separately installed BENCHLAB services remain supported. The installer registers each Vulkan layer in its matching HKLM registry view; the portable version offers to register them at startup.
 
@@ -22,16 +22,16 @@ CapFrameX is sponsored by [Hone](https://hone.gg). We thank Hone for supporting 
 
 # Release
 
-Download **[CapFrameX v1.9.2](https://github.com/CXWorld/CapFrameX/releases/tag/v1.9.2)**, application version **1.9.2.4**.
+Download **[CapFrameX v1.9.3](https://github.com/CXWorld/CapFrameX/releases/tag/v1.9.3)**, application version **1.9.3.2**.
 
 | Package | Use |
 | --- | --- |
-| [Installer](https://github.com/CXWorld/CapFrameX/releases/download/v1.9.2/release_1.9.2_installer.zip) | Extract the ZIP and run `CapFrameXBootstrapper.exe`. Setup registers the x64 and x86 Vulkan layers in their matching HKLM registry views. |
-| [Portable](https://github.com/CXWorld/CapFrameX/releases/download/v1.9.2/release_1.9.2_portable.zip) | Extract the complete ZIP into a new folder and run `CapFrameX.exe`. Keep `portable.json` beside it to store settings, captures, and logs in the portable folder. |
+| [Installer](https://github.com/CXWorld/CapFrameX/releases/download/v1.9.3/release_1.9.3_installer.zip) | Extract the ZIP and run `CapFrameXBootstrapper.exe`. Setup registers the x64 and x86 Vulkan layers in their matching HKLM registry views. |
+| [Portable](https://github.com/CXWorld/CapFrameX/releases/download/v1.9.3/release_1.9.3_portable.zip) | Extract the complete ZIP into a new folder and run `CapFrameX.exe`. Keep `portable.json` beside it to store settings, captures, and logs in the portable folder. |
 
-Install the **[.NET 10 Desktop Runtime (x64)](https://dotnet.microsoft.com/download/dotnet/10.0)** before running setup or the portable application. The Desktop Runtime is required even if another .NET version or the plain .NET Runtime is already installed.
+Install the **[.NET 11 Desktop Runtime (x64)](https://dotnet.microsoft.com/download/dotnet/11.0)** before running setup or the portable application. Versions up to 1.9.2 ran on .NET 10, so an update from them needs the new runtime first. The Desktop Runtime is required even if another .NET version or the plain .NET Runtime is already installed.
 
-Both packages include signed application and dependency binaries, the in-game overlay, and BENCHLAB Service 2.4.0. See the [release notes](https://github.com/CXWorld/CapFrameX/releases/tag/v1.9.2), [package checksums](https://github.com/CXWorld/CapFrameX/releases/download/v1.9.2/SHA256SUMS.txt), and [Portable Mode](PORTABLE_MODE.md). Development builds are available from the [build archive](https://archive.capframex.com/); those of 1.9.3 need the [.NET 11 Desktop Runtime (x64)](https://dotnet.microsoft.com/download/dotnet/11.0).
+Both packages include signed application and dependency binaries, the in-game overlay, and BENCHLAB Service 2.4.0. See the [release notes](https://github.com/CXWorld/CapFrameX/releases/tag/v1.9.3), [package checksums](https://github.com/CXWorld/CapFrameX/releases/download/v1.9.3/SHA256SUMS.txt), and [Portable Mode](PORTABLE_MODE.md). Development builds are available from the [build archive](https://archive.capframex.com/).
 
 > **PC Latency correction:** Disabling **PC Latency** in the settings does **not** fix the PresentMon tracking problem, contrary to our [earlier post on X](https://x.com/CapFrameX/status/2105998858019078230). Application-timing tracking remains active independently of this setting. The fix is part of CX-PresentMon 2.6.1, bundled since 1.9.2.
 
@@ -80,7 +80,7 @@ The Info tab brings together CPU, GPU, memory, and mainboard details with live t
 
 # Overlay
 
-Choose a renderer under **Overlay → OSD options**. The following describes 1.9.2; the screenshots show 1.9.0.
+Choose a renderer under **Overlay → OSD options**. The following describes 1.9.3; the screenshots show 1.9.0.
 
 | Renderer | Behavior |
 | --- | --- |
