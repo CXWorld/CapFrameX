@@ -141,7 +141,7 @@ Every tile owns its colors. A field left out draws the default named after it.
   colors of the Overlay tab.
 
 Kinds:
-- metric: one reading. key (a source key, see Keys), unit, digits (0..3 decimals), valueSize (10..72,
+- metric: one reading. key (a source key, see Keys), unit, digits (0..3 decimals), valueSize (10..128,
   value font size), labelPosition (top, left, bottom, none), labelSize and unitSize (6..72),
   align (left, center, right), valueLines (1..16, for multi-line text readings), showValue.
   valueScale multiplies the value (0.001 turns MB into GB; then set unit). valueFormat ""duration""
@@ -154,7 +154,9 @@ Kinds:
   tile's width, with the value above and the label below the track, which takes the rest of the
   frame (in a grid, height 24..240 is its length). A vertical bar may be narrow: 8 px plus padding.
 - gauge: ring gauge. key, unit, minimum, maximum, digits, startAngle (degrees, -3600..3600),
-  sweepAngle (1..360), thickness, showValue. In a grid, height (24..240) is the diameter.
+  sweepAngle (1..360), thickness, showValue, gaugeValueSize (10..128, the value's font size; omitted,
+  the value is drawn in the design's text size of 14 and does not grow with the gauge; a value too
+  large for the ring shrinks to fit it). In a grid, height (24..512) is the diameter.
 - chart: live line chart. key is the series: {SERIES} (frametimes in ms, framerates in FPS per frame,
   framespersecond in FPS as counted over the second before each instant and drawn as a smooth curve,
   displaytimes in ms). label is the title, unit the axis unit. showBackground, showBorder,
@@ -171,10 +173,10 @@ Kinds:
   threshold needs frametimes or displaytimes; the lines are all in ms or all in FPS; key must be
   the series of the first value line. color (default accent, threshold red) and label (legend text,
   up to 64 characters) are optional.
-- text: static text. text (up to 500 characters, ""\n"" for a line break), valueSize (font size),
+- text: static text. text (up to 500 characters, ""\n"" for a line break), valueSize (10..128, font size),
   align (left, center, right).
 - icon: one glyph. glyph (1..16 characters, e.g. """" from Segoe MDL2 Assets or Segoe Fluent
-  Icons), family (default Segoe MDL2 Assets), valueSize (glyph size).
+  Icons), family (default Segoe MDL2 Assets), valueSize (10..128, glyph size).
 - image: PNG or JPEG. dataUri (""data:image/png;base64,..."", at most 512 KB and 2048 x 2048 px),
   fit (contain, cover, stretch), opacity (0..1).
 - group: many readings of one sensor family, e.g. every CPU core clock or thread load. Set groupKey to
@@ -211,7 +213,7 @@ Kinds:
   median in the metric the outlier detection compares, and the aggregated result. runs (1..20,
   default 3) reserves the rows; pending runs show dashes, so the tile keeps its height through a
   session, and a session of more runs shows the latest ones. showResult and showDeviation (default
-  true) hide the result row and the deviation column. valueSize (10..72, default 14) is the text
+  true) hide the result row and the deviation column. valueSize (10..128, default 14) is the text
   size. key stays runHistoryTable. On a canvas the tile is exactly as tall as its rows: frameHeight
   is computed from runs, valueSize, showResult and the padding, and the tiles below follow its lower
   edge when those change. Leave frameHeight out: updateTile refuses another height than the tile

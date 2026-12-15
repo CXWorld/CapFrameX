@@ -236,6 +236,41 @@ namespace CapFrameX.Test.Integration
         }
 
         [TestMethod]
+        public void AGaugeValueHasASizeOfItsOwnAndAGridGaugeGrowsPastAChartsHeight()
+        {
+            // A gauge draws its value in the design's text size unless it names one of its own ("Value size"
+            // under "Gauge arc"). In a grid its height is its diameter: up to 512 design units, the renderer's
+            // 1024 at the largest scale, where every other kind but a row block stops at 240.
+            OsdDesignDocument Document(string fields) => OverlayTileDocument.FromJson(JObject.Parse(
+                @"{ ""layout"": ""grid"", ""width"": 600, ""columns"": 1, ""scale"": 1.5, ""tiles"": [ { ""kind"": ""gauge"", ""key"": ""gpuLoad"",
+                ""label"": ""GPU"", ""unit"": ""%""" + fields + " } ] }"), "Gauge", NoSources);
+            static JObject Gauge(OsdDesignDocument document) =>
+                JObject.Parse(document.ToJson()).Descendants().OfType<JObject>().Single(item => (string)item["type"] == "gauge");
+
+            var sized = Document(@", ""gaugeValueSize"": 48, ""height"": 360");
+            Assert.AreEqual(48.0, sized.Tiles[0].GaugeValueSize);
+            Assert.AreEqual(48.0, (double?)OverlayTileDocument.ToJson(sized)["tiles"][0]["gaugeValueSize"], "The tile document exchanges it.");
+            Assert.AreEqual((72.0, 540.0), ((double)Gauge(sized)["valueSize"], (double)Gauge(sized)["diameter"]),
+                "The renderer receives the value size and the diameter at the design's scale.");
+            string json = sized.ToJson();
+            Assert.AreEqual(json, OsdDesignDocument.FromJson(json).ToJson(), "The editor opens it unchanged.");
+            using (var preview = new CapFrameX.OSD.Interop.OsdPreview())
+            {
+                Assert.IsTrue(preview.CreateBitmap(640, 640));
+                Assert.IsTrue(preview.LoadTemplateJson(json), "The renderer accepts a gauge value size.");
+            }
+
+            var plain = Document("");
+            Assert.IsNull(plain.Tiles[0].GaugeValueSize);
+            Assert.IsFalse(Gauge(plain).ContainsKey("valueSize"), "A gauge without a size of its own exports none, as before.");
+            Assert.AreEqual(512.0, Document(@", ""height"": 512").Tiles[0].Height);
+            Assert.ThrowsExactly<OverlayDesignAuthoringException>(() => Document(@", ""height"": 513"));
+            Assert.ThrowsExactly<OverlayDesignAuthoringException>(() => Document(@", ""gaugeValueSize"": 129"));
+            Assert.ThrowsExactly<OverlayDesignAuthoringException>(() => OverlayTileDocument.FromJson(JObject.Parse(
+                @"{ ""layout"": ""grid"", ""width"": 600, ""tiles"": [ { ""kind"": ""chart"", ""key"": ""frametimes"", ""height"": 241 } ] }"), "Chart", NoSources));
+        }
+
+        [TestMethod]
         public void ContainerChildrenAreSizedToTheContainerAndTheContainerGrows()
         {
             var document = OverlayTileDocument.FromJson(JObject.Parse(@"{
