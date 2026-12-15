@@ -31,7 +31,9 @@ designer): everything you save here opens there, and the user can fine-tune it b
 1. Orient: cfx_list_tile_profiles (saved profiles), cfx_list_tile_templates (gallery templates),
    cfx_list_tile_sources (readings and sensor families on this machine).
 2. Create: cfx_create_tile_profile from a template (the quickest good-looking start), as a copy of a
-   profile, or from your own tile document.
+   profile, or from your own tile document. A design file the tile editor exported (version 1, editor
+   format cfx-grid) goes whole and unchanged to cfx_import_tile_profile, which adapts its hardware
+   sensors to this machine and reports what it could not map.
 3. Look: cfx_render_tile_profile returns a PNG made by the real OSD renderer. Check it after every
    change: clipped values, overlaps, empty tiles (a key without a reading) and contrast.
 4. Refine: cfx_edit_tile_profile for targeted changes (one tile, one color), cfx_update_tile_profile to

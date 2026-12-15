@@ -224,6 +224,87 @@ namespace CapFrameX.Test.Integration
         }
 
         [TestMethod]
+        public async Task DesignFilesImportAsNewProfilesOrIntoSavedOnes()
+        {
+            string file = DesignFile("Shared design",
+                new OsdDesignTile { Kind = "metric", Key = "fps", Label = "FPS" },
+                new OsdDesignTile { Kind = "gauge", Key = "gpuTemp", Label = "GPU", Unit = "°C", GaugeValueSize = 30 });
+
+            var imported = await _service.ImportProfileAsync(file, null, null, adaptToThisMachine: true);
+
+            Assert.AreEqual("Shared design", imported.Profile.Name, "Without a name the profile takes the file's.");
+            Assert.IsTrue(imported.Import.IsGeneric && imported.Import.IsMapped);
+            Assert.AreEqual(0, imported.Import.Unresolved.Count);
+            var saved = OsdDesignDocument.FromJson(new OverlayDesignProfileStore(_folder, json => OsdDesignDocument.FromJson(json).ToJson())
+                .Get(imported.Profile.Id).DesignJson);
+            CollectionAssert.AreEqual(new[] { "sensor:fps", "sensor:gpu" }, saved.Tiles.Select(tile => tile.Key).ToArray(),
+                "Portable keys bind to this machine's readings, as in the editor's import.");
+            Assert.AreEqual(30.0, saved.Tiles[1].GaugeValueSize);
+
+            var duplicate = await Assert.ThrowsExactlyAsync<OverlayDesignAuthoringException>(() => _service.ImportProfileAsync(file, null, null, true));
+            StringAssert.Contains(duplicate.Message, "replaceProfile");
+            var second = await _service.ImportProfileAsync(file, "Second copy", null, true);
+            Assert.AreEqual("Second copy", second.Profile.Name);
+
+            string smaller = DesignFile("Other name", new OsdDesignTile { Kind = "text", Label = "Heading", Text = "Replaced" });
+            var replaced = await _service.ImportProfileAsync(smaller, null, "second COPY", true);
+            Assert.AreEqual((second.Profile.Id, "Second copy", 1), (replaced.Profile.Id, replaced.Profile.Name, replaced.Profile.TileCount),
+                "A replaced profile keeps its id and name.");
+            await Assert.ThrowsExactlyAsync<OverlayDesignAuthoringException>(() => _service.ImportProfileAsync(smaller, "Name", "Second copy", true));
+        }
+
+        [TestMethod]
+        public async Task OnlyWholeUnchangedDesignFilesImport()
+        {
+            int before = (await _service.GetLibraryAsync()).Profiles.Count;
+
+            var tileDocument = await Assert.ThrowsExactlyAsync<OverlayDesignAuthoringException>(() =>
+                _service.ImportProfileAsync(TwoMetrics, "Tile document", null, true));
+            StringAssert.Contains(tileDocument.Message, "cfx_create_tile_profile", "A tile document is pointed to the tool that takes it.");
+            var tampered = JObject.Parse(DesignFile("Tampered", new OsdDesignTile { Kind = "metric", Key = "fps", Label = "FPS" }));
+            tampered["root"]["customIgnoredProperty"] = true;
+            var changed = await Assert.ThrowsExactlyAsync<OverlayDesignAuthoringException>(() =>
+                _service.ImportProfileAsync(tampered.ToString(), null, null, true));
+            StringAssert.Contains(changed.Message, "cannot be imported");
+
+            Assert.AreEqual(before, (await _service.GetLibraryAsync()).Profiles.Count, "A rejected file adds nothing.");
+        }
+
+        [TestMethod]
+        public async Task SensorsOfAnotherMachineAreReportedAndKeepTheirKeys()
+        {
+            const string foreign = "sensor:Other GPU/temperature/GPU Core";
+            string file = DesignFile("Foreign",
+                new OsdDesignTile { Kind = "metric", Key = foreign, Label = "GPU" },
+                new OsdDesignTile { Kind = "metric", Key = "fps", Label = "FPS" });
+
+            var mapped = await _service.ImportProfileAsync(file, null, null, true);
+
+            Assert.IsFalse(mapped.Import.IsGeneric);
+            Assert.IsTrue(mapped.Import.IsMapped);
+            var reading = mapped.Import.Unresolved.Single();
+            Assert.AreEqual((foreign, "GPU"), (reading.Key, reading.Tile));
+            Assert.IsFalse(string.IsNullOrEmpty(reading.Issue));
+            Assert.IsTrue(mapped.Import.Devices.Any(device => device.SourceDevice == "Other GPU" && device.TargetDevice == null),
+                "The device the design read from is reported without a match.");
+            var tiles = JObject.Parse(mapped.DocumentJson)["tiles"];
+            Assert.AreEqual(foreign, (string)tiles[0]["key"], "An unmatched reading keeps its key, so the design works again on its own machine.");
+            Assert.AreEqual("sensor:fps", (string)tiles[1]["key"]);
+
+            var kept = await _service.ImportProfileAsync(file, "Kept", null, adaptToThisMachine: false);
+            Assert.IsFalse(kept.Import.IsMapped);
+            Assert.AreEqual(0, kept.Import.Devices.Count);
+            Assert.AreEqual("fps", (string)JObject.Parse(kept.DocumentJson)["tiles"][1]["key"], "Without adaptation every key stays as it came.");
+        }
+
+        private static string DesignFile(string name, params OsdDesignTile[] tiles)
+        {
+            var document = new OsdDesignDocument { Name = name, Width = 320, Columns = 2 };
+            foreach (var tile in tiles) document.Tiles.Add(tile);
+            return document.ToJson();
+        }
+
+        [TestMethod]
         public async Task DeletingAProfileKeepsTheLastOne()
         {
             var created = await _service.CreateProfileAsync("Doomed", TwoMetrics, null, null);

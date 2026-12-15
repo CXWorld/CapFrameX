@@ -26,6 +26,13 @@ namespace CapFrameX.Contracts.Overlay
         /// <summary>Replaces the whole tile document of a profile. The profile keeps its name.</summary>
         Task<OverlayDesignProfileContent> UpdateProfileAsync(string profile, string documentJson);
 
+        /// <summary>
+        /// Imports a tile design file, the tile editor's export, as a new profile or into an existing one
+        /// (<paramref name="replaceProfile"/>, which keeps its id and name). With <paramref name="adaptToThisMachine"/>
+        /// the hardware sensors of another machine are mapped onto this one's, as the editor's import does.
+        /// </summary>
+        Task<OverlayDesignProfileContent> ImportProfileAsync(string designJson, string name, string replaceProfile, bool adaptToThisMachine);
+
         /// <summary>Applies a JSON array of edit operations atomically: all of them or none are saved.</summary>
         Task<OverlayDesignProfileContent> EditProfileAsync(string profile, string operationsJson);
 
@@ -118,6 +125,40 @@ namespace CapFrameX.Contracts.Overlay
         public bool EditorReloaded { get; set; }
         /// <summary>Set by write operations: the OSD renders this profile and picked up the change.</summary>
         public bool OverlayUpdated { get; set; }
+        /// <summary>Set by imports: how the design file was adapted to this machine.</summary>
+        public OverlayDesignImportSummary Import { get; set; }
+    }
+
+    /// <summary>How an imported design file was adapted to this machine's readings.</summary>
+    public sealed class OverlayDesignImportSummary
+    {
+        /// <summary>The design names no hardware sensor: its portable keys and roles bound to this machine.</summary>
+        public bool IsGeneric { get; set; }
+        /// <summary>False when the design was kept as it came: no adaptation was asked for, or this machine's readings are unknown.</summary>
+        public bool IsMapped { get; set; }
+        /// <summary>Every device the design reads from and the device of this machine it reads now.</summary>
+        public IReadOnlyList<OverlayDesignImportDevice> Devices { get; set; } = Array.Empty<OverlayDesignImportDevice>();
+        /// <summary>Readings without a source on this machine; they keep their key.</summary>
+        public IReadOnlyList<OverlayDesignImportReading> Unresolved { get; set; } = Array.Empty<OverlayDesignImportReading>();
+    }
+
+    public sealed class OverlayDesignImportDevice
+    {
+        public string SourceDevice { get; set; }
+        /// <summary>The device of this machine, the source device itself on its own machine; null when none matched.</summary>
+        public string TargetDevice { get; set; }
+        public string Kind { get; set; }
+        public string Vendor { get; set; }
+        /// <summary>Why no device matched: NoMatchingDevice, AmbiguousDevice, MissingCoreType, MissingReading or UnknownDevice.</summary>
+        public string Issue { get; set; }
+    }
+
+    public sealed class OverlayDesignImportReading
+    {
+        /// <summary>The tile's label, if it has one.</summary>
+        public string Tile { get; set; }
+        public string Key { get; set; }
+        public string Issue { get; set; }
     }
 
     public sealed class OverlayDesignPreview

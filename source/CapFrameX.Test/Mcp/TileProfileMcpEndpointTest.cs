@@ -2,6 +2,7 @@ using CapFrameX.Contracts.Configuration;
 using CapFrameX.Contracts.Overlay;
 using CapFrameX.Mcp;
 using CapFrameX.Mcp.Tools;
+using CapFrameX.OSD.Controls;
 using CapFrameX.OSD.Integration;
 using CapFrameX.View.OverlayDesignAuthoring;
 using DryIoc;
@@ -135,6 +136,43 @@ namespace CapFrameX.Test.Mcp
             });
             Assert.IsTrue((bool)rejected["result"]["isError"]);
             StringAssert.Contains((string)rejected["result"]["content"][0]["text"], "Operation 0 (updateTile)");
+        }
+
+        [TestMethod]
+        public async Task AClientImportsAWholeDesignFileAsObjectOrText()
+        {
+            var document = new OsdDesignDocument { Name = "From my tool", Width = 300, Columns = 1 };
+            document.Tiles.Add(new OsdDesignTile { Kind = "text", Label = "Date", Text = "2026-12-15" });
+            document.Tiles.Add(new OsdDesignTile { Kind = "gauge", Key = "gpuLoad", Label = "GPU", Unit = "%", Height = 300, GaugeValueSize = 48 });
+            string file = document.ToJson();
+
+            var asObject = await CallText("cfx_import_tile_profile", new JObject { ["design"] = Verbatim(file) });
+            var asText = await CallText("cfx_import_tile_profile", new JObject { ["design"] = file, ["name"] = "As text" });
+
+            Assert.AreEqual("From my tool", (string)asObject["profile"]["name"], "Without a name the profile takes the file's.");
+            Assert.IsFalse((bool)asObject["import"]["isMapped"], "Without this machine's readings the design is kept as it came.");
+            var store = new OverlayDesignProfileStore(_folder, json => OsdDesignDocument.FromJson(json).ToJson());
+            foreach (var result in new[] { asObject, asText })
+            {
+                var saved = OsdDesignDocument.FromJson(store.Get((string)result["profile"]["id"]).DesignJson);
+                Assert.AreEqual("2026-12-15", saved.Tiles[0].Text, "A date-like text arrives as it was sent.");
+                Assert.AreEqual((300.0, 48.0), (saved.Tiles[1].Height, saved.Tiles[1].GaugeValueSize));
+            }
+
+            var rejected = await Call("cfx_import_tile_profile", new JObject
+            {
+                ["design"] = JObject.Parse(@"{ ""tiles"": [ { ""kind"": ""text"", ""text"": ""x"" } ] }"),
+                ["name"] = "Tile document"
+            });
+            Assert.IsTrue((bool)rejected["result"]["isError"]);
+            StringAssert.Contains((string)rejected["result"]["content"][0]["text"], "cfx_create_tile_profile");
+        }
+
+        // As a client sends a file it read: strings that look like dates stay strings.
+        private static JToken Verbatim(string json)
+        {
+            using var reader = new Newtonsoft.Json.JsonTextReader(new StringReader(json)) { DateParseHandling = Newtonsoft.Json.DateParseHandling.None };
+            return JToken.ReadFrom(reader);
         }
 
         private async Task<JObject> CallText(string tool, JObject arguments)

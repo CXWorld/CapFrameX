@@ -115,6 +115,93 @@ namespace CapFrameX.View.OverlayDesignAuthoring
             }).ConfigureAwait(false);
         }
 
+        public async Task<OverlayDesignProfileContent> ImportProfileAsync(string designJson, string name, string replaceProfile, bool adaptToThisMachine)
+        {
+            if (string.IsNullOrWhiteSpace(designJson))
+                throw new OverlayDesignAuthoringException("'design' must be the whole design file as the tile editor exports it.");
+            bool replace = !string.IsNullOrWhiteSpace(replaceProfile);
+            if (replace && !string.IsNullOrWhiteSpace(name))
+                throw new OverlayDesignAuthoringException("Give either a name for a new profile or replaceProfile, not both: a replaced profile keeps its name.");
+            if (!replace && !string.IsNullOrWhiteSpace(name)) name = ValidateName(name);
+            // The editor's import: without this machine's readings the design is kept as it came.
+            var catalog = adaptToThisMachine ? await LoadCatalogAsync().ConfigureAwait(false) : null;
+            var sources = catalog == null ? await LoadSourcesAsync().ConfigureAwait(false) : OverlayDesignSources.ToEditorSources(catalog);
+            return await RunAsync(async () =>
+            {
+                EnsureEditorAllowsChanges();
+                OverlayDesignImportResult imported;
+                try
+                {
+                    imported = OverlayDesignProfileTransfer.ImportJson(designJson, catalog);
+                }
+                catch (Exception error) when (OverlayTileDocument.IsEditorError(error) || error is System.Text.Json.JsonException)
+                {
+                    throw new OverlayDesignAuthoringException("The design file cannot be imported: " + error.Message + DescribeImportFormat(designJson), error);
+                }
+                var warnings = new List<string>();
+                if (adaptToThisMachine && catalog == null)
+                    warnings.Add("This machine's readings are unknown, so the design was imported as it came, with the sensors of the machine it was made on.");
+                var store = OpenStore();
+                var document = OsdDesignDocument.FromJson(imported.DesignJson);
+                OverlayDesignProfile saved;
+                if (replace)
+                {
+                    var current = Resolve(store, replaceProfile);
+                    document.Name = current.Name;
+                    saved = store.Save(current.Id, Serialize(document, current.Name));
+                    Log.Information("MCP tile authoring: imported a design file into profile '{name}' ({id})", saved.Name, saved.Id);
+                }
+                else
+                {
+                    if (string.IsNullOrWhiteSpace(name))
+                    {
+                        if (string.IsNullOrWhiteSpace(imported.Name))
+                            throw new OverlayDesignAuthoringException("The design file names no profile. Give the new profile a name.");
+                        name = ValidateName(imported.Name);
+                    }
+                    var existing = store.Profiles.FirstOrDefault(profile => string.Equals(profile.Name, name, StringComparison.OrdinalIgnoreCase));
+                    if (existing != null)
+                        throw new OverlayDesignAuthoringException($"A tile profile named '{existing.Name}' already exists. Choose another name, or replace that profile with replaceProfile.");
+                    document.Name = name;
+                    saved = store.Create(name, Serialize(document, name));
+                    Log.Information("MCP tile authoring: imported a design file as profile '{name}' ({id})", saved.Name, saved.Id);
+                }
+                var content = await AfterWriteAsync(saved, warnings, sources).ConfigureAwait(true);
+                content.Import = Summarize(imported);
+                return content;
+            }).ConfigureAwait(false);
+        }
+
+        private static OverlayDesignImportSummary Summarize(OverlayDesignImportResult imported) => new OverlayDesignImportSummary
+        {
+            IsGeneric = imported.IsGeneric,
+            IsMapped = imported.IsMapped,
+            Devices = imported.Devices.Select(device => new OverlayDesignImportDevice
+            {
+                SourceDevice = device.SourceDevice, TargetDevice = device.TargetDevice, Kind = device.Kind.ToString(),
+                Vendor = device.Vendor, Issue = device.Issue?.ToString()
+            }).ToArray(),
+            Unresolved = imported.Unresolved.Select(reading => new OverlayDesignImportReading
+            {
+                Tile = reading.Tile, Key = reading.Key, Issue = reading.Issue.ToString()
+            }).ToArray()
+        };
+
+        // A tile document is the other format clients hold; point them at the tool that takes it.
+        private static string DescribeImportFormat(string designJson)
+        {
+            try
+            {
+                var json = JObject.Parse(designJson);
+                if (json["root"] == null && json["tiles"] is JArray)
+                    return " This is a tile document, not a design file: create it with cfx_create_tile_profile or cfx_update_tile_profile.";
+            }
+            catch (JsonException)
+            {
+            }
+            return " A design file is the JSON the tile editor exports (version 1, editor format cfx-grid), passed whole and unchanged.";
+        }
+
         public async Task<OverlayDesignProfileContent> EditProfileAsync(string profile, string operationsJson)
         {
             JArray operations;
@@ -514,16 +601,23 @@ namespace CapFrameX.View.OverlayDesignAuthoring
 
         private async Task<IReadOnlyList<OsdTelemetrySource>> LoadSourcesAsync()
         {
-            if (_telemetry == null) return Array.Empty<OsdTelemetrySource>();
+            var catalog = await LoadCatalogAsync().ConfigureAwait(false);
+            return catalog == null ? Array.Empty<OsdTelemetrySource>() : OverlayDesignSources.ToEditorSources(catalog);
+        }
+
+        /// <summary>This machine's readings as the telemetry reports them; null when they are unknown.</summary>
+        private async Task<IReadOnlyList<OverlayTelemetrySource>> LoadCatalogAsync()
+        {
+            if (_telemetry == null) return null;
             try
             {
-                return OverlayDesignSources.ToEditorSources(await _telemetry.GetSourcesAsync().ConfigureAwait(false));
+                return await _telemetry.GetSourcesAsync().ConfigureAwait(false);
             }
             catch (Exception error) when (error is not OutOfMemoryException)
             {
                 // Authoring keeps working without a catalog; only key checks and bindings are skipped.
                 Log.Warning(error, "MCP tile authoring: the telemetry catalog is unavailable");
-                return Array.Empty<OsdTelemetrySource>();
+                return null;
             }
         }
 

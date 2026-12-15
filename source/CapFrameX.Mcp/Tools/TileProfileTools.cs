@@ -173,6 +173,33 @@ namespace CapFrameX.Mcp.Tools
             return ToJson(await Authoring.UpdateProfileAsync(profile, document.ToString(Formatting.None)).ConfigureAwait(false), includeDocument);
         }
 
+        [McpServerTool(Name = "cfx_import_tile_profile",
+            Description = "Imports a whole tile design file, the JSON the tile editor's Export writes (version 1, editor format " +
+                "cfx-grid: the renderer scene with the editor's tile model), as a new profile or into an existing one. Pass the " +
+                "file unchanged: the import accepts it only if it is exactly what the editor exports, as the editor's own Import " +
+                "does. Hardware sensors of the machine it was made on are mapped onto this machine's (a GPU onto a GPU and a CPU " +
+                "onto a CPU of the same vendor, CPU core groups onto the same core types); portable keys and roles bind as in a " +
+                "template. The result reports every mapped device and every reading left without a source. For a tile document " +
+                "use cfx_create_tile_profile instead.")]
+        public async Task<JObject> ImportTileProfile(
+            [Description("The whole design file: its JSON object, or its text.")] JObject design,
+            [Description("Name of the new profile, unique, up to 80 characters. Omit to use the name in the file.")] string name = null,
+            [Description("Id or name of a saved profile whose design the file replaces; the profile keeps its id and name. Omit to create a new profile.")] string replaceProfile = null,
+            [Description("Map the hardware sensors of the machine the design was made on onto this machine's (default true). False keeps every key as it is.")] bool adaptToThisMachine = true,
+            [Description("Show the profile on the CapFrameX OSD right away (needs the in-game or hook-free renderer).")] bool activate = false,
+            [Description("Open the tile editor on the profile so the user can see and fine-tune it.")] bool openInEditor = false,
+            [Description("Return the complete tile document instead of the outline.")] bool includeDocument = false)
+        {
+            if (design == null)
+                throw new ArgumentException("design is required: the whole design file.", nameof(design));
+            var content = await Authoring.ImportProfileAsync(design.ToString(Formatting.None), name, replaceProfile, adaptToThisMachine)
+                .ConfigureAwait(false);
+            var result = ToJson(content, includeDocument);
+            if (content.Import != null) result["import"] = JObject.FromObject(content.Import, CamelCase);
+            await FollowUpAsync(result, content.Profile.Id, activate, openInEditor).ConfigureAwait(false);
+            return result;
+        }
+
         [McpServerTool(Name = "cfx_edit_tile_profile",
             Description = "Applies edit operations to a profile atomically (all or none): setDocument, addTile, updateTile, removeTile, " +
                 "moveTile, duplicateTile, and the tile editor's own commands: placeIntoContainer, trimContainer, resizeContainer, " +

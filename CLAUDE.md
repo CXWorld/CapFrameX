@@ -1676,6 +1676,18 @@ unrelated edits.
 
 - **UI thread**: every operation runs on the app dispatcher, which owns the designer window and the
   native bitmap preview (`OverlayDesignPreviewRenderer`, the editor's renderer).
+- **Design files** (`cfx_import_tile_profile`, `ImportProfileAsync`): the other format, the file the
+  designer's Export writes. It goes through `OverlayDesignProfileTransfer.ImportJson`, the editor's
+  Import (`OsdDesignDocument.FromJson`, which accepts only exactly what the editor exports, then
+  `OverlayDesignImportMapper` unless `adaptToThisMachine` is false), into a new profile (the file's
+  name unless one is given) or a saved one (`replaceProfile`, which keeps id and name). The result
+  carries `OverlayDesignImportSummary`: generic or mapped, the devices and the unresolved readings,
+  which the designer's dialog lists. Without the telemetry catalog the design is kept as it came, as
+  in the designer. The file is compared exactly, so the MCP module reads requests and JSON sent as text
+  with `DateParseHandling.None` (`McpModule.RequestSettings`, `McpToolRegistry.ParseVerbatim`): until
+  2026-12-15 a string that looked like a date became a `DateTime` and came back in another format, in
+  every tool argument. Tests: `OverlayDesignAuthoringServiceTest` (`DesignFiles…`, `OnlyWhole…`,
+  `SensorsOfAnotherMachine…`), `TileProfileToolsTest`, `TileProfileMcpEndpointTest`.
 - **Editor guard**: unsaved changes or a pending prompt in the open designer refuse every library
   write (the store's stale-writer check would otherwise fail the user's next save). After a write the
   designer reloads on the changed profile (`OverlayDesignerControl.ReloadLibraryAsync`, a no-op while
