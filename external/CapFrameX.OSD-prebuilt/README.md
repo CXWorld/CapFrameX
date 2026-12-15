@@ -12,6 +12,997 @@ only prebuilts even when OSD sources are available.
 
 ## Build provenance
 
+### Value sizes up to 128, gauge value sizes and larger gauges (2026-12-15)
+
+The core, both hooks and Controls were rebuilt from OSD commit `b3587b1bfbb1730548ed56af39a8fe6407e7d9e8`
+(`main`, one commit on `549ac93`; built from the working tree that was committed unchanged right after):
+the core (`build`) and both hooks (`hook_poc\build`, `hook_poc\build-x86`), `RelWithDebInfo`,
+incremental, VS 2026/v145 with MSVC 14.52, and Controls with .NET SDK 11.0.101 (`dotnet build
+CapFrameX.OSD.sln -c Release --no-incremental`), which names `b3587b1` as its product version. The
+three native trees had to be configured anew: their caches still named MSVC 14.51, which Visual Studio
+no longer has.
+
+- **Value / text size up to 128** (Controls): a metric's, text's, icon's and run history's size is
+  10..128 design units instead of 10..72 (`OsdDesignDocument.MinimumValueSize`/`MaximumValueSize`);
+  × the largest design scale of 2 that is the renderer's 256. Asked for by a user whose own tool
+  creates designs and who scaled whole designs up to get larger values.
+- **A gauge's value size** (core and Controls): a gauge drew its value in the theme font size (14 ×
+  scale) whatever its size. Its optional `"valueSize"` (`GaugeWidget::valueSize`; the editor's
+  `OsdDesignTile.GaugeValueSize`, "Value size" under "Gauge arc", 10..128, MCP `gaugeValueSize`) draws
+  it in that size, its line grown around the ring's centre, and shrinks it to the tile's width and the
+  diameter. Without it the scene carries no `valueSize` and the gauge draws as before.
+- **Larger gauges in a grid** (Controls): a gauge's height, its diameter, goes up to 512
+  (`MaximumGaugeHeight`, the renderer's 1024 at scale 2); every other kind but a row block stays at 240.
+
+A Controls build without this change rejects designs with `gaugeValueSize`, a value size above 72 or a
+grid gauge above 240; older renderers draw a gauge's value in the theme size.
+
+**The Vulkan layers were not rebuilt.** `vk_layer` needs the LunarG Vulkan SDK, which this PC does not
+have. The layers compile the core sources, so the two here (those of 2026-12-13, `553F850B…`,
+`45A4BCC6…`) lack the gauge value size: Vulkan games draw a gauge's value in the theme size until they
+are rebuilt from `b3587b1` or later on a PC with the SDK. Value sizes up to 128 and larger gauges need
+no new layer (its limits are 256 and 1024). The installed layers were not touched. Interop (its
+sources are unchanged since `d85a23d`), both Vulkan manifests and the catalogs are unchanged: the new
+field takes the existing "Value size" text (`Editor_102`).
+
+Verification: all 17 core CTests pass, among them `design` with 707 checks (the new
+`gaugeValueSizeTests`: parsing, export, zoom, range, and in raster pictures a larger, centred value
+that shrinks to fit its tile). Of the 38 hook CTests 37 pass on x64 and x86, without compiler warnings;
+`hook_log_thread_exit` fails on both because its child process takes longer than 5 s to exit from this
+PC's drive D:. The same test built from `549ac93` fails there as well, and both pass in 0.3 s from C:.
+The editor demo's `--verify` (1823 checks) and `--verify-native` (1244 checks for 68 templates) passed
+with these builds. A CapFrameX Release build of `release/1.9.3` with `CfxOsdFromSource=false` staged
+exactly this core and Controls and the unchanged Interop into the test output and ran the tests outside
+the `Integration` category: 4051 of 4052 passed, among them the gauge value size and grid height through
+the MCP tile document and a whole design file imported over MCP. The failure,
+`GenericStarterBindsOnEveryMachineAsTheDesignerBindsIt` for one simulated PC, is the test's export
+replacing the `design.json` it had just read (`File.Move` denied, most likely a scanner holding the
+file); of two reruns of `OverlayDesignTransferTest` (571 tests) one passed whole, one failed the same
+case. Neither the test nor the export changed here.
+
+| Updated component | SHA-256 |
+| --- | --- |
+| native\cfx_osd_core.dll | `95FDE2514C2B94F4EDC4BE0859C0B4DD79847BCF9530832104786D0794CDF242` |
+| native\cfx_osd_hook.dll | `AE85E0D3BEF13FF684340E7B281E2DEF343010BCE49701C110CB81F0CC855491` |
+| native\x86\cfx_osd_hook.dll | `883BA891A81CA41314DEBDF8103CA97E6DBA5773FEC45916A60DDAB8806816E2` |
+| net11.0-windows\CapFrameX.OSD.Controls.dll | `8C3BFD1BF0CBC070729114FA55FD6ED030CF8704811D672A6362484A7F663C6F` |
+
+Learned compatibility profiles are bound to the hook build hash, so CapFrameX re-verifies learned
+routes once with these hooks. These are unsigned development binaries.
+
+### Frame generation telemetry in the Vulkan layer (2026-12-13)
+
+The five native binaries were rebuilt from OSD commit `549ac93e6e06ab5c4223132b7aeea9bf42473a1d`
+(`main`, working tree clean) on the RTX 5090 PC: the core (`build`), both hooks (`hook_poc\build`,
+`hook_poc\build-x86`) and both layers (`vk_layer\build`, `vk_layer\build-x86`), `RelWithDebInfo`,
+incremental, VS 2026/v145 with MSVC 14.52. Against `d85a23d`, the source of the binaries of the fresh
+rebuild below, three commits changed native sources:
+
+- **Frame generation telemetry in the Vulkan layer** (`c22c900`). Once the layer activated for the
+  target PID it observes FidelityFX, Streamline and the Vulkan evaluation exports of the DLSS and XeSS
+  upscalers, counts every `vkQueuePresentKHR` and publishes `Local\CfxOsdVk…V1_<pid>`. CapFrameX's frame
+  generation and upscaler entries need it in Vulkan games (CapFrameX CLAUDE.md, "Upscaler and frame
+  generation versions, frame generation factor"). The layer compiles the hook's telemetry units, which
+  the commit changed so that either host can run them; the hook keeps its mapping names
+  (`Local\CfxOsdHook…V1_<pid>`).
+- **Present results logged only when they change** (`53cc25b`, layer only). With `CFX_VKLAYER_LOG=1`,
+  Doom: The Dark Ages wrote one line per `VK_SUBOPTIMAL_KHR` present before, 36586 lines in 3.5 minutes.
+- **The chart layer of a row block that leaves out its graphs** (`7728e0a`), in the core's `Scene.cpp`,
+  which the hooks and the layers compile too. The in-game producers rastered the whole panel on every
+  chart tick before: 974 instead of 40 rasters per 10 s for a Hybrid Benchmark with a 160 px row block.
+
+Controls and Interop were not rebuilt: no managed source changed since `d85a23d`. The catalogs and both
+Vulkan manifests are unchanged.
+
+Verification: 16 of the 17 core CTests pass; `chart_gpu_raster` fails ("retracing a line must not
+accumulate opacity"), as it does on this PC's RTX 5090 with unchanged sources (entry of 2026-11-22). The
+38 hook CTests and the 12 Vulkan CTests pass on x64 and x86, `vulkan_frame_generation_telemetry` and
+`vulkan_present_result_log` among them, all without compiler warnings. The link step of both layers
+reports LNK4199 for the same three delay-load options as in the fresh rebuild below. The editor demo's
+`--verify` (1811 checks) and `--verify-native` (1241 checks for 68 templates) passed with this core. No
+game ran with these binaries. The Doom run of 2026-12-13 recorded in CapFrameX's CLAUDE.md used a build
+of `c22c900` on the RX 9070 XT PC.
+
+The installed layers in `C:\Program Files\CapFrameX\vulkan` and `vulkan\x86` of the RTX 5090 PC were
+replaced by those of this entry. They hold the only CapFrameX registrations in both HKLM views. The
+replaced DLLs (`B3299A4D…`, `CF3E6F09…`, those of the fresh rebuild of 2026-11-22) are in
+`backup-pre-vk-fg-telemetry-20261213-104743` beside them. The manifests there were then switched to the
+version-2 `cfx_osd_vklayer.json`, as on the RX 9070 XT PC: both registrations name it, and the `_v1`
+registrations and files are gone. The `_v1` manifests and exports of both `ImplicitLayers` views are in
+`backup-pre-manifest-v2-20261213-105723`. vkcube loaded the installed x64 layer and the x86
+`cfx_vk_host` the installed x86 layer.
+
+| Updated component | SHA-256 |
+| --- | --- |
+| native\cfx_osd_core.dll | `92DD59CD62E191E6BA2E4F252ED457B5470A18DF540A33008B9D4A8150B1C676` |
+| native\cfx_osd_hook.dll | `AF969A86AA1F6FE0AEB09241A329CB80F7B0ABC371E8E5322D11171D1BF7EE73` |
+| native\x86\cfx_osd_hook.dll | `E66833D52AA3001288CFC996BCC07638C03C60C2CAEE51FC9BB489635343BBE8` |
+| native\vk\cfx_osd_vklayer.dll | `553F850BDC75FBEFCF5171789C947622CE63ADB9B7158157995E593A62CBBE50` |
+| native\vk\x86\cfx_osd_vklayer.dll | `45A4BCC65ED928E20C4E2C8492305ECF695BE7570CF420227B0EE4AE9C1095FD` |
+
+Learned compatibility profiles are bound to the hook build hash, so CapFrameX re-verifies learned
+routes once with these hooks. These are unsigned development binaries.
+
+### Vulkan layer version 2, manifests without `_v1` (2026-12-12)
+
+Both Vulkan manifests carry `implementation_version` 2. They had 1 from the layer's first manifest (OSD
+`d64502f`, 2026-07-10) through every release up to 1.9.2, although the layer changed in nearly all of
+them. The number is the layer's version: CapFrameX's Info tab reads "Version 2", `vulkaninfo` "version 2".
+It rises by one for every release whose layer differs from the previous release's (OSD repo CLAUDE.md,
+beside the registration rules). The change was made in the OSD repo's `vk_layer/cfx_osd_vklayer.json`
+and copied into both manifests here. No binary changed; the DLLs are those of the entry below.
+
+The manifests are named `cfx_osd_vklayer.json` now, as the OSD build emits them, instead of
+`cfx_osd_vklayer_v1.json`. The suffix came with the first installer integration (2026-07-12) as a
+"versioned manifest" without a recorded reason, and nothing read it: the loader identifies the layer by
+the name inside. The installer's registry components got new GUIDs, since the value names are their key
+paths. Every release with the layer (1.9.0 on) purges all `cfx_osd_vklayer*.json` registrations before it
+writes its own, so an update from 1.9.2 and a rollback to it both end with one registration per view.
+An incremental build removes the `_v1` manifests from an output folder it built before (IncrementalClean;
+Visual Studio's Debug build on the development PC did).
+
+On the RX 9070 XT PC (Ryzen 7 9800X3D), the installed layers in `C:\Program Files\CapFrameX\vulkan` and
+`vulkan\x86` (the only CapFrameX registrations in both HKLM views) were replaced by the DLLs of the entry
+below and by these manifests, under their new name: both registrations name `cfx_osd_vklayer.json`, the
+`_v1` registrations and files are gone. The replaced files (`6DC34EF3…`, `FB8E397D…`, those of the entry
+of 2026-11-14, and both manifests with version 1) and exports of both `ImplicitLayers` views from before
+the rename are in `backup-pre-fresh-1.9.3-rebuild-20261212-092703` beside them. Both loaders report
+version 2; vkcube loaded the installed x64 layer and CapFrameX.Test's `cfx_vulkan_x86` the installed x86
+layer.
+
+| Updated component | SHA-256 |
+| --- | --- |
+| native\vk\cfx_osd_vklayer.json | `E74D7E4F4386AFFC2146858F0AEF0DBFC723A8B3CF6CFBBB4D0157783398F680` |
+| native\vk\x86\cfx_osd_vklayer.json | `E74D7E4F4386AFFC2146858F0AEF0DBFC723A8B3CF6CFBBB4D0157783398F680` |
+
+### Fresh rebuild for 1.9.3 (2026-12-11)
+
+The whole folder was rebuilt fresh from OSD commit `d85a23d61dcae743a4e07919e14b38aba9f6ea54` (`main`,
+working tree clean), the commit of the entry below, on the Panther Lake development PC (Core Ultra X7
+358H, Arc B390): all five native trees clean (VS 2026/v145 with MSVC 14.52, `RelWithDebInfo`,
+`--clean-first`, x64 and x86), then Controls and Interop (.NET SDK 11.0.100,
+`dotnet build CapFrameX.OSD.sln -c Release --no-incremental`), and every file was copied. No source
+changed: the native sources are those of `0084f72` (the fresh rebuild of 2026-11-22), the managed ones
+those of the entry below. The binaries differ because these builds are not reproducible byte for byte;
+Interop now names `d85a23d` as its product version instead of `0084f72`. The catalogs here and both
+Vulkan manifests are unchanged.
+
+Verification: all 17 core CTests pass, `chart_gpu_raster` included (on this PC's Arc B390). The 38 hook
+CTests and the 10 Vulkan CTests pass on x64 and x86, all without compiler warnings; the link step of both
+layers reports LNK4199 for three delay-load options without imports (`d3d12.dll`, `dxgi.dll`,
+`windowscodecs.dll`). The editor demo's `--verify` (1811 checks) and `--verify-native` (1241 checks for 68
+templates) passed with these builds. A CapFrameX Release rebuild of `release/1.9.3` (`b8ad960c`) with
+`CfxOsdFromSource=false` staged exactly these seven binaries into the app output and ran the tests outside
+the `Integration` category: 3984 of 3987 passed. The three failures are the `Verify_*` tests of
+`PackageSignatureTest`, which fail since `b8ad960c` because its `CX-PresentMon-2.6.1-x64.exe` is not
+signed yet.
+
+The installed layers in `C:\Program Files\CapFrameX\vulkan` and `vulkan\x86` of this PC (the only
+CapFrameX registrations in both HKLM views) were replaced by those of this entry; the replaced ones
+(`392E8A68…`, `C652D122…`, those of the target size entry of 2026-11-22, without the run history
+tables) are in `backup-pre-fresh-1.9.3-rebuild-20261211-154304` beside them. vkcube loaded the installed
+x64 layer and the x86 `cfx_vk_host` the installed x86 layer; no game ran with these binaries yet.
+
+| Updated component | SHA-256 |
+| --- | --- |
+| native\cfx_osd_core.dll | `B5E822B53429AEC99F1C4FF96589E4DB1FAC478E4A6F1DBFDF9C79AF0AE213DB` |
+| native\cfx_osd_hook.dll | `071396F3E1008818D0E4877A82FC3494D2FD2C089E5E92AD48524D6378CDB17D` |
+| native\x86\cfx_osd_hook.dll | `0AE8E619AD00419EF08AB4EE945642ACB45551F3D5B2FF4E5E965EF1B4C75540` |
+| native\vk\cfx_osd_vklayer.dll | `8A4D8A38A0B88DBAB612B86C7ACE55C49D4C7A33FE484E377678A1D2C0ADB6B0` |
+| native\vk\x86\cfx_osd_vklayer.dll | `CFD2AE2ADCE389CD8D48669DEA31A58543F340A58444626A1C08040D3C176AEA` |
+| net11.0-windows\CapFrameX.OSD.Controls.dll | `7F11CF912CF94A0A41790618063E640E2F3D547EA188F154C36885A21B65C990` |
+| net11.0-windows\CapFrameX.OSD.Interop.dll | `55994BFEB97EAB935C8408BB2361E56D09003B8503A8BB5CB20C5ECC52256D44` |
+
+Learned compatibility profiles are bound to the hook build hash, so CapFrameX re-verifies learned
+routes once with these hooks. These are unsigned development binaries.
+
+### Snapping with alignment guides, group readings and member labels (2026-12-05)
+
+Controls was rebuilt (.NET SDK 11.0.100, `dotnet build CapFrameX.OSD.sln -c Release --no-incremental`)
+from OSD commit `d85a23d61dcae743a4e07919e14b38aba9f6ea54` (`main`, working tree clean), four commits
+on `0084f72`, the commit of the entry below, and names it as its product version. The changes are
+managed only: a moved or resized tile snaps to the other tiles of its level and shows alignment guides
+(`OsdTileSnapping`, `OsdSnapGuideLayer`, "Snap to tiles" on the Layout tab, Alt to place freely), the
+arrow keys move the selected tiles, a group tile takes the readings of this PC ("Readings of this PC",
+`OsdDesignDocument.ReplaceGroupReadings`), and the members of a group can be renamed and numbered. No
+native source changed, so the five native binaries stay those of the entry below. Interop stays as
+well: its sources are unchanged, and a rebuild differs only in the commit its product version names.
+The three editor catalogs for translators were copied along (17 new keys, `Editor_254` removed); the
+template catalogs and both Vulkan manifests are unchanged. The installed Vulkan layers need no update.
+
+Verification: the editor demo's `--verify` (1811 checks, 29 of them new in `SnappingVerification`) and
+`--verify-native` (1241 checks for 68 templates) passed with this build. A CapFrameX Release build with
+`CfxOsdFromSource=false` staged this Controls, the Interop and the native binaries of this folder into
+the app and the test output; with them all 3953 tests outside the `Integration` category passed,
+`OverlayTileSnappingTest` and `OverlayGroupReadingsTest` among them, as they did in a build from the
+sibling sources. The editor was looked at in rendered pictures of a test host; no drag was made by hand
+in the running app yet.
+
+| Updated component | SHA-256 |
+| --- | --- |
+| net11.0-windows\CapFrameX.OSD.Controls.dll | `3EA0A2AAED6932EA9BC0767DCCC65D00FE338C6E77C20D446D657D00C3DC4C2C` |
+| Localization\Editor.en.json | `F51940E71A798A91562899F2E76B23BEB03762E1E032DC0B5C9896D6E1792632` |
+| Localization\Editor.ko.json | `472AEFEB56319697A22612EEB635DE782D1C577196A286960EDBE9F800EA24BB` |
+| Localization\Editor.zh.json | `FC6489862D44EDB8EA685F002687BE647525DEF81C9373B0999156B6F0299A4E` |
+
+These are unsigned development binaries.
+
+### Fresh rebuild of the merge (2026-11-22)
+
+The whole folder was rebuilt fresh from OSD commit `0084f7206c644d422f803f0e942d9726c049eacf` (`main`,
+working tree clean), the commit of the entry below: all five native trees clean (VS 2026/v145 with MSVC
+14.52, `RelWithDebInfo`, `--clean-first`, x64 and x86), then Controls and Interop (.NET SDK 11.0.100,
+`dotnet build CapFrameX.OSD.sln -c Release --no-incremental`), and every file was copied. The sources are
+those of the entry below. The native DLLs differ from its binaries because these builds are not
+reproducible byte for byte; Controls and Interop now name `0084f72` as their product version instead of
+`98d5429` and `b0243d6`. The catalogs here and both Vulkan manifests are unchanged.
+
+Verification: the core CTests pass apart from `chart_gpu_raster`, which fails on this machine's RTX 5090
+on unchanged sources as well, and `design_test` runs 689 checks without a failure. The 38 hook CTests and
+the 10 Vulkan CTests pass on x64 and x86, all without compiler warnings; the link step of both layers
+reports LNK4199 for three delay-load options without imports (`d3d12.dll`, `dxgi.dll`,
+`windowscodecs.dll`). The editor demo's `--verify` (1782 checks) and `--verify-native` (1241 checks for 68
+templates) passed with these builds. A CapFrameX Release build with `CfxOsdFromSource=false` staged
+exactly these seven binaries into the app and the test output and ran the tests outside the `Integration`
+category: all 3847 passed.
+
+The installed layers in `C:\Program Files\CapFrameX\vulkan` and `vulkan\x86` of the RTX 5090 PC (the only
+CapFrameX registrations in both HKLM views) were replaced by those of this entry; the replaced ones of the
+entry below (`2062E51F…`, `C58C5ADF…`) are in `backup-pre-fresh-rebuild-20261122-114747` beside them.
+vkcube loaded the installed x64 layer and the x86 `cfx_vk_host` the installed x86 layer; no game ran with
+these binaries yet.
+
+| Updated component | SHA-256 |
+| --- | --- |
+| native\cfx_osd_core.dll | `05493C8F35FC4F15932A17FA2039B1DF0647D9416E8C61F551760F018D38DCD1` |
+| native\cfx_osd_hook.dll | `97EBF06F6E6D37A4B3FCAA1258C723D6CF45D553F212CD6C494365C79CC70113` |
+| native\x86\cfx_osd_hook.dll | `3AF8C1D224B9BD6E32953C99A9F2102507004D05A8E77606B47CB5E38548D26E` |
+| native\vk\cfx_osd_vklayer.dll | `B3299A4D0D266CBE35A1FD4A7D735D98A2C911F28B1FCAADA0EA4C8CA07BEA7E` |
+| native\vk\x86\cfx_osd_vklayer.dll | `CF3E6F0936185514AD5192189CC64626B975225C485D82423F11C61AA51ED4EB` |
+| net11.0-windows\CapFrameX.OSD.Controls.dll | `0CD7F8CE567A9A670FDE428ABD97C3CB43F747744D97C813FB537589BAA209C7` |
+| net11.0-windows\CapFrameX.OSD.Interop.dll | `2F2AE122295532F7682127170321689AA49086AD1F601F71AD2B22CB57C55F87` |
+
+Learned compatibility profiles are bound to the hook build hash, so CapFrameX re-verifies learned
+routes once with these hooks. These are unsigned development binaries.
+
+### Run history tables with the in-game target size fix and XeSS-FG in the driver's runtime (2026-11-22)
+
+All five native trees were rebuilt clean (VS 2026/v145 with MSVC 14.52, `RelWithDebInfo`,
+`--clean-first`, x64 and x86) from OSD commit `0084f7206c644d422f803f0e942d9726c049eacf` (`main`), the
+merge of `98d5429` (run history tables, the first entry below) with `7d8e98d` (target size of in-game
+CPU producers and XeSS-FG in the driver's runtime, the entry below that). Both were built on `55d0b6e`,
+from different sources, on two PCs; the merge only joined the two new test calls in `design_test`'s
+main. The binaries of each entry below lack the other's change; these carry both. Controls stays the
+one of the run history entry: the other change touched no managed source, and a rebuild from the merge
+differs only in the commit its product version names. Interop, both Vulkan manifests and the catalogs
+are unchanged.
+
+Verification: the core CTests pass apart from `chart_gpu_raster`, which fails on this machine's RTX 5090
+on unchanged sources as well (it passed on the Arc B390 of the second entry below); `diagnostics_test`
+with the `TargetSizeHistory` checks passes. `design_test` runs 689 checks without a failure,
+`runHistoryTests` and `cpuProducerPlacementTests` among them. The 38 hook CTests and the 10 Vulkan
+CTests pass on x64 and x86, all without compiler warnings; the link step of both layers reports LNK4199
+for three delay-load options without imports (`d3d12.dll`, `dxgi.dll`, `windowscodecs.dll`). The
+editor demo's `--verify` (1782 checks) and `--verify-native` (1241 checks for 68 templates) passed with
+this core. A CapFrameX Release build with `CfxOsdFromSource=false` staged exactly these five binaries,
+the Controls and the Interop of this folder into the app and the test output; with them the run history,
+frame generation runtime module and upscaling version tests (55) passed, and so did all 3847 tests outside the `Integration` category.
+
+The installed layers in `C:\Program Files\CapFrameX\vulkan` and `vulkan\x86` of the RTX 5090 PC (the only
+CapFrameX registrations in both HKLM views) were replaced by those of this entry; the replaced ones of the
+run history entry (`057CD2BD…`, `631A15B3…`) are in `backup-pre-target-size-merge-20261122-112904`
+beside them. vkcube loaded the installed x64 layer and the x86 `cfx_vk_host` the installed x86 layer; no
+game ran with these binaries yet.
+
+| Updated component | SHA-256 |
+| --- | --- |
+| native\cfx_osd_core.dll | `62A8AC2BD5E5927DA3231178F4CB9665BCB20032E29B836C4E1D8BF13BAFE20F` |
+| native\cfx_osd_hook.dll | `3D85B4011CC57858A47EBAD84D40C618F7EEAD5E491DA053CE82863AC8D4F828` |
+| native\x86\cfx_osd_hook.dll | `60B8D2E16507E0A3F8F3D86B4118A295EBA95F54D85B4C6A24FDB70696CD1E9B` |
+| native\vk\cfx_osd_vklayer.dll | `2062E51FBC40FB65679A6B373F21B115FF00BBB9395CE9457F3671770AC0BD0F` |
+| native\vk\x86\cfx_osd_vklayer.dll | `C58C5ADFE23825627BFA7C55B5FEE8543155036E738598180776C5BBD134B3B7` |
+
+Learned compatibility profiles are bound to the hook build hash, so CapFrameX re-verifies learned
+routes once with these hooks. These are unsigned development binaries.
+
+### Run history tables (2026-11-22)
+
+All five native trees were rebuilt clean (VS 2026/v145 with MSVC 14.52, `RelWithDebInfo`,
+`--clean-first`, x64 and x86) and Controls (.NET SDK 11.0.100, `dotnet build CapFrameX.OSD.sln -c Release
+--no-incremental`) from commit `98d5429a329be9dc7ee6351a09c72531c2abe922` (`main`), on `55d0b6e`:
+`81dd740` adds the core's `runHistory` widget (`src/core/RunHistory.h`, `Widget.*`, `Config.cpp`,
+`Scene.cpp`, the `design_test` cases `run_history.h` and the widget in `partial_repaint.h`'s scene),
+`2c31b94` the editor's run history tile (Controls and its editor catalogs), `98d5429` documents both (the
+OSD repo's CLAUDE.md, "Run history tables").
+
+- `runHistory` draws a benchmark session from one text reading (`key`, default `runHistoryTable`) in the
+  line format of `RunHistory.h` (`RH1`): a title row with the title on the left and, right-aligned, one
+  dot per run of the session (accent for a completed run, `bad` for an outlier, the caption color for a
+  pending one) and the count "(3/5)"; the captions (Avg, the run history's two metrics, "Δ" and the
+  reference metric); `runs` reserved rows (1..20) with dashes for pending runs; the aggregated result.
+  Every height is a fixed share of `size`, so a session never changes the tile's height, and the
+  overlay zoom scales it like the other widgets. Cores, hooks and layers before this entry reject a
+  scene that contains it (unknown widget type).
+- The editor's "Run history" tile reserves the room of its runs on the canvas and moves the tiles below
+  it when the runs, the text size, the result row or the padding change. A Controls build before this
+  entry rejects designs with such a tile. The catalogs here (en, ko, zh) are those of `2c31b94`; the
+  other languages are in the DLL.
+
+Interop was rebuilt along but not copied: its sources are unchanged since `b0243d6`. Both Vulkan
+manifests and the template catalogs are unchanged.
+
+Verification: the core CTests pass apart from `chart_gpu_raster`, which fails on this machine's RTX 5090
+on unchanged sources as well. `design_test` runs 686 checks, among them `runHistoryTests` and the run
+history widget in `partial_repaint`'s byte-exact chain of partial repaints. The 38 hook CTests and the
+10 Vulkan CTests pass on x64 and x86, all without compiler warnings; the link step of both layers
+reports LNK4199 for three delay-load options without imports (`d3d12.dll`, `dxgi.dll`,
+`windowscodecs.dll`). The editor demo's `--verify` (1782 checks) and `--verify-native` (1241 checks for
+68 templates) passed with these builds. A CapFrameX Release build with `CfxOsdFromSource=false` staged
+exactly these five binaries, the Controls and the Interop of this folder into the app and the test
+output and ran the tests outside the `Integration` category: all 3845 passed, among them the 21 run
+history tests with the inspector's reserved runs moving the tiles below
+(`TheRunsPickerOfTheInspectorMovesTheTilesBelowAlong`) and the renderer's pixels of a session.
+
+The installed layers in `C:\Program Files\CapFrameX\vulkan` and `vulkan\x86` of the RTX 5090 PC (the only
+CapFrameX registrations in both HKLM views) were replaced by those of this entry; the replaced ones of the entry
+of 2026-11-21 (`29B59085…`, `FA2418EB…`) are in `backup-pre-run-history-20261122-111513` beside them.
+vkcube loaded the installed x64 layer (`057CD2BD…`); no game ran with these binaries yet.
+
+| Updated component | SHA-256 |
+| --- | --- |
+| native\cfx_osd_core.dll | `9E6CA6EFA5318DCD3AA2F622C00DC98D66C8F393F3EDE33959717DF8E1B95979` |
+| native\cfx_osd_hook.dll | `35133859F2362ED0C4CD67B31DB5F0C5A5598FB8FED63B19084BE96F3106C6FC` |
+| native\x86\cfx_osd_hook.dll | `473907B60A29D4B5312AF07D3E9C138E7891A2F8120D17DAE37481BCAB479761` |
+| native\vk\cfx_osd_vklayer.dll | `057CD2BDC7B285F576526B6C8ABC2D93F0F45B87ADFDBF0E29D73B02D9ECF993` |
+| native\vk\x86\cfx_osd_vklayer.dll | `631A15B392F567EEA0510610E032E59BF2283F9565A55AB7CC1A4DDB84460990` |
+| net11.0-windows\CapFrameX.OSD.Controls.dll | `AFF81C058E0A69B87A4D1BC8C6FC3C26E445150AF9D9C773426484467B728089` |
+| Localization\Editor.en.json | `FF3B9CCCA90DCCD060EEA63CD4F97A73113BC0C64F39C7E7D941172F0FE677F9` |
+| Localization\Editor.ko.json | `6A858978DD50CA8FFF4BB233D5AC75711BE4130BAC23CE0148CCDC54EC96C0C0` |
+| Localization\Editor.zh.json | `0E239DDD0E5A367D2302F0E2C8248D56B2EE3A4F21B91308BBD290779ADF2D42` |
+
+Learned compatibility profiles are bound to the hook build hash, so CapFrameX re-verifies learned
+routes once with these hooks. These are unsigned development binaries.
+
+### Target size of in-game CPU producers, XeSS-FG in the driver's runtime (2026-11-22)
+
+All five native trees were rebuilt clean (VS 2026/v145 with MSVC 14.52, `RelWithDebInfo`,
+`--clean-first`, x64 and x86) from the OSD working tree on commit
+`55d0b6e7181525be1a1eee5e42c46ffad2456d22` (`main`) with two changes that were committed after the
+build, unchanged, as OSD commits `ea20c863a839740417eaade0ae4b8d587d2a65e0` and
+`7d8e98d42084efe2a85b869249cba307e3509b69` (`main`); after the build only the OSD repo's CLAUDE.md
+changed, where both are documented:
+
+- **Target size of in-game CPU producers** (`ea20c86`: `src/core/OsdInstance.cpp`, `OsdInstance.h`,
+  `Diagnostics.h`; "Resolution-relative sizing"): `setPosition` read the monitor in for the CPU
+  producer of the D3D12 hook and the Vulkan layer as for the hook-free window, so every new
+  placement (a show, an OLED pixel orbit step) replaced the back buffer with the monitor until the
+  next present. In Dying Light: The Beast (D3D12 hook, 1600x900 on a 1920x1200 monitor, "Scale
+  with resolution") the target height went 900 -> 1200 -> 900 within 13 ms of the show after
+  ALT+O, and the scene was built at 1.11 instead of 0.83 and rebuilt twice (2026-11-21); a
+  full-width scene also took the monitor's width. `setPosition` now only stores their placement.
+  The extended OSD logging names the setter: the `resolution scale` line of `cfx_osd.log` adds
+  the new and the previous size with their sources (`host`, `render target`, `monitor at create`,
+  `monitor at placement`, `monitor at display change`) and the time between them, a new
+  `full-width target width` line does the same for the relayout of a full-width scene, and the
+  D3D12 hook writes `native D3D12 OSD target size A -> B from swapchain P` to `cfxhook.log` (each
+  at most 8 lines per 10 s). The hooks and both layers compile the core sources and carry the fix.
+- **XeSS-FG in the driver's runtime** (`7d8e98d`: `hook_poc/src/present_hook.cpp`; "XeSS-FG in the
+  driver's runtime"): the SDK's `libxess_fg.dll` (1.3.1.78) asks the Intel driver's `igxess_fg.dll`
+  whether to hand the frame-generation context over. Driver 32.0.101.9175 (`igxess_fg.dll`
+  1.3.3.93) takes it, and the game then presents through the driver's `XefgInterpolationSwapChain`
+  while the hook had patched only the unused class of the SDK library: on an Arc B390 the
+  vendor-aware route declined every present and never published `EarlyInjectionRequired`
+  (2026-11-21). The hook now keeps one set of proxy hooks per implementing module (the SDK library
+  and the driver's copy), also hooks the class of the object `GetSwapChainPtr` returns, and drops a
+  set when its module unloads. The generic route, on which CapFrameX starts a late attach with
+  frame-generation evidence, hooks none of these classes. The ~20 s stalls of the same test runs
+  were XeSS-FG compiling its kernels at the first start of an executable, not the hook.
+
+Verification: all 17 core CTests pass, `chart_gpu_raster` included, with `design_test` at 642
+checks (its new `cpuProducerPlacementTests` fails three of them without the fix) and the new
+`TargetSizeHistory` checks of `diagnostics_test`. The 38 hook CTests and the 10 Vulkan CTests pass
+on x64 and x86, all without compiler warnings; the link step of both layers reports LNK4199 for
+three delay-load options without imports (`d3d12.dll`, `dxgi.dll`, `windowscodecs.dll`). The editor
+demo's `--verify` (1778 checks) and `--verify-native` (1241 checks for 68 templates) passed with
+this core. Controls and Interop were rebuilt along (`dotnet build CapFrameX.OSD.sln -c Release`,
+.NET SDK 11.0.100) but not copied: no managed source changed since the Controls of the entry
+below. Both Vulkan manifests and the catalogs are unchanged.
+
+On this PC (Intel Arc B390 integrated graphics, driver 32.0.101.8724), CapFrameX.Test ran against
+these trees, on commit `5bbe10a794afdc6123e9a6b77357ef0ce91fc5ea` (`main`), which adds for the
+driver's runtime: a stand-in SDK library that hands every call to the driver's `igxess_fg.dll`
+(`stubs/libxess_fg_driver.cpp`), the routing cases `driver-runtime-late-attach` and
+`driver-runtime-early-attach`, and a first start of every app without the hook. These passed:
+`verify-osd-xess-routing` (all five cases), `verify-osd-xess-application-native`,
+`verify-osd-fsr-routing`, `verify-osd-late-attach`, `verify-osd-generic-d3d11`,
+`verify-osd-frame-cadence`, `verify-osd-chart-motion`, `verify-osd-fonts` and
+`verify-osd-vulkan-learning`. `verify-osd-tiles` passed for D3D11 and D3D12 on x64 and x86; its
+Vulkan cases fail on `wrong-target: inactive design was not cleared` as they did before these
+changes: the layer has kept its design through a retarget since 2026-10-31 ("Keep the in-game
+renderer through a hide"), and the suite still expects it cleared. With the hook of the entry
+below, `driver-runtime-late-attach` fails with "Late attach did not publish
+EarlyInjectionRequired" and the early attach on the stand-in draws nothing. With the generic driver
+32.0.101.9175 installed again over the OEM driver (`igxess_fg.dll` 1.3.3.93, same day), these
+binaries passed `verify-osd-xess-routing` (all five cases), `verify-osd-xess-application-native`
+and the `xess-real` case of `verify-osd-frame-cadence` (graph 1.00x, 120 FPS, factor 2) as well. In
+the early attach `GetSwapChainPtr` returned an object of the driver's class, on which the hook drew,
+so the real hand-over is covered, not only the stand-in. A CapFrameX Release build with
+`CfxOsdFromSource=false` staged exactly these five binaries into the app and the test output and
+ran the tests outside the `Integration` category: all 3824 passed.
+
+The installed layers in `C:\Program Files\CapFrameX\vulkan` and `vulkan\x86` of this PC (the only
+CapFrameX registrations in both HKLM views) were replaced by those of this entry; the replaced ones
+of the entry below (`29B59085…`, `FA2418EB…`) are in `backup-pre-target-size-20261122-094332`
+beside them. vkcube loaded the installed x64 layer and `cfx_vulkan_x86` the installed x86 layer; no
+game ran with these binaries yet.
+
+| Updated component | SHA-256 |
+| --- | --- |
+| native\cfx_osd_core.dll | `F643E5C3C11A81DCADF2D386A6A079BE073B6CD041A53A40537DE75A7B4E09CC` |
+| native\cfx_osd_hook.dll | `329C9B5F45CC1C3D5AB9B7C47E9EA9A30A99CDDCC251BDC6483F512691716708` |
+| native\x86\cfx_osd_hook.dll | `F1E019949EA4FEE383854D9C2C787468D0DB384A5FC03CD9EFC7736707BFB213` |
+| native\vk\cfx_osd_vklayer.dll | `392E8A68B2E524E19BCC024544AC859B4E4CB0AC52DBFBFB4D968F7823E7E1CE` |
+| native\vk\x86\cfx_osd_vklayer.dll | `C652D122C355FE46F3A9B837E13D301798EB5DBC9AE351C6847BCB9D9F864A33` |
+
+Learned compatibility profiles are bound to the hook build hash, so CapFrameX re-verifies learned
+routes once with these hooks. These are unsigned development binaries.
+
+### Placeholders in empty chart width fields (2026-11-21)
+
+Controls was rebuilt in `Release|x64` for `net11.0-windows` (.NET SDK 11.0.100, `dotnet build
+CapFrameX.OSD.sln -c Release --no-incremental`) from commit `55d0b6e7181525be1a1eee5e42c46ffad2456d22`
+(`main`, on `7bdafca`). Its sources changed since the Controls of the Simplified Chinese entry
+(`0e23a00`) only by this commit: an empty "Graph line width" or "Outline and grid line width" field of a
+chart shows the pixel the renderer then draws as a grey placeholder in the field's design units, "0.67
+(1 px)" at scale 1.5 (`OsdOnePixelWidthConverter`, the color fields' `StyleDefaultHint`). The empty field
+looked as if no width were in use. No text was added, so the localization files here are unchanged, as
+are Interop, the native DLLs, both Vulkan manifests and the template catalogs.
+
+Verification: the editor demo's `--verify` (1778 checks) and `--verify-native` (1241 checks for 68
+templates) passed with this build. A CapFrameX Release build with `CfxOsdFromSource=false` staged exactly
+this DLL, the Interop and the native core of this folder into the test output; the run of the tests
+outside the `Integration` category with them had not finished when this entry was committed. Built from
+the same sources, the 1993 overlay, starter and tile profile tests passed, among them
+`EmptyChartWidthFieldsShowTheOnePixelTheRendererDraws` (the placeholders in the app's theme).
+
+| Updated component | SHA-256 |
+| --- | --- |
+| net11.0-windows\CapFrameX.OSD.Controls.dll | `50A4BA587D123F97EE7B6C7951E3C0CD7FB908FC93F9967BC9BE3FD9F21DB2E0` |
+
+### Text readings in their value color (2026-11-21)
+
+All five native trees were rebuilt clean (VS 2026/v145 with MSVC 14.52, `RelWithDebInfo`,
+`--clean-first`, x64 and x86) from the OSD working tree on commit
+`7c236f803e4f209df8e0d5d79ab09ac387675c59` (`main`) with a core change that was committed after the
+build, unchanged, as OSD commit `7bdafcae34c23b22b8c8f711d45a1e66bbf35ca0` (`main`):
+`src/core/Widget.cpp` (`MetricWidget::shown`) and the new `design_test` case `metric_text_color.h`,
+documented in the OSD repo's CLAUDE.md ("Widget colors").
+
+- A metric's text reading (graphics API, process, GPU and CPU name) draws its tile's `valueColor`,
+  else `color`, else `theme.subtext`; only the dash of a missing reading always draws
+  `theme.subtext`. Before, every text reading drew `theme.subtext`, the design's text color in every
+  design the editor saved, so the tile designer's Value color of such a tile changed nothing.
+- None of the 48 designs in both repositories looks different: each one's text readings carry the
+  design's text color as their value color. A tile whose value color is changed now draws it.
+
+The hooks and both Vulkan layers compile the core sources and carry the change as well. Controls and
+Interop were rebuilt along (`dotnet build CapFrameX.OSD.sln -c Release --no-incremental`) but not
+copied: their sources are unchanged since `0e23a00` and `b0243d6`, and the rebuilt DLLs differ from
+those here only in the commit their product version names. Both Vulkan manifests and the catalogs are
+unchanged.
+
+Verification: the core CTests pass apart from `chart_gpu_raster`, which fails on this machine's RTX 5090
+on unchanged sources as well. `design_test` runs 639 checks, among them `metricTextColorTests`, two of
+whose four checks fail with the previous `Widget.cpp`. The 38 hook CTests and the 10 Vulkan CTests
+pass on x64 and x86, all without compiler warnings; the link step of both layers reports LNK4199 for
+three delay-load options without imports (`d3d12.dll`, `dxgi.dll`, `windowscodecs.dll`). The editor
+demo's `--verify` (1778 checks) and `--verify-native` (1241 checks for 68 templates) passed with these
+builds. A CapFrameX Release build with `CfxOsdFromSource=false` staged exactly these five binaries,
+the Controls and the Interop of this folder into the app and the test output and ran the tests
+outside the `Integration` category: 3822 of 3823 passed. The one failure,
+`PresentMonScalars_ReachHttpAndWebsocketBeforeRendererNotification`, timed out after 5 s in the full
+run and passed three runs on its own; it reads no native binary.
+
+The installed layers in `C:\Program Files\CapFrameX\vulkan` and `vulkan\x86` (the only CapFrameX
+registrations in both HKLM views) were replaced by those of this entry; the replaced ones of the entry
+of 2026-11-20 (`26D35F50…`, `F2BD47D8…`) are in `backup-pre-text-value-color-20261121-200324` beside
+them. vkcube drew the classic rows through the installed x64 layer, the `<APP>` label in its group
+color; no game ran with these binaries yet.
+
+| Updated component | SHA-256 |
+| --- | --- |
+| native\cfx_osd_core.dll | `74500D2B344835828CEA117B82FB94BF6A982012924B207E4504FB134F0DF75C` |
+| native\cfx_osd_hook.dll | `75CC085907D370B7D50D43C5CAC1E029D4F21901E1E84B91D557A16B16B4DC23` |
+| native\x86\cfx_osd_hook.dll | `82C3BD3C8675BF979F5F5C6C3B6FF866B88A2BCD96BFDEFEC8372623874E986A` |
+| native\vk\cfx_osd_vklayer.dll | `29B5908591612D43A079ACAA2A63D8A32E6F64656253E74785A6D78F514941CA` |
+| native\vk\x86\cfx_osd_vklayer.dll | `FA2418EB2E214E9B1BC7F8D2C1DCA6C21A7BE6F051133AA225F2ADBDDCC9502C` |
+
+Learned compatibility profiles are bound to the hook build hash, so CapFrameX re-verifies learned
+routes once with these hooks. These are unsigned development binaries.
+
+### Frame generation factor and frame generation recognized from the frame counts (2026-11-21)
+
+All five native trees were rebuilt clean (VS 2026/v145 with MSVC 14.52, `RelWithDebInfo`,
+`--clean-first`, x64 and x86) from the OSD working tree on commit
+`d2c0b9f538d83aa23cb56abd36731ec40f92c478` (`main`) with the hook change of the entry below and a
+second one on top of it: `hook_poc/src/frame_generation_counts.*` (new, part
+of the telemetry library, with its test), `frame_generation_telemetry.*` and its test,
+`fidelityfx_provider_version.cpp`, `upscaler_runtime_use.*` (comments and a test case),
+`present_hook.cpp` and `hook_poc/CMakeLists.txt`, documented in `hook_poc/README.md` and the OSD
+repo's CLAUDE.md. Both changes were committed after the build, unchanged, as OSD commit
+`7c236f803e4f209df8e0d5d79ab09ac387675c59` (`main`), on top of `0e23a00`, which changed the Controls
+only.
+
+- The hook counts the frames that reach the display (native Presents), the application's Presents to
+  the swapchain of a frame generation runtime where it hooks that swapchain, and the calls an
+  application makes once per frame for its frame generation: `slGetNewFrameToken` of
+  `sl.interposer.dll`, the FidelityFX frame generation prepare dispatch and
+  `xefgSwapChainTagFrameConstants` of `libxess_fg.dll`. The counters go to
+  `Local\CfxOsdHookFrameCountsV1_<pid>` (80 bytes), written by a displayed frame at most four times per
+  second. CapFrameX divides them for its "Frame generation factor" entry.
+- The control telemetry also takes XeSS-FG and FSR frame generation from these counters while it has
+  not seen the application's switch: an application that switched its frame generation on before the
+  hook attached may never call the switch again, and the status stayed at N/A for the session. From
+  1.5 displayed frames per application frame the runtime is reported as generating, up to 1.25 as
+  not; the first control call of the runtime takes over, and the counters never take the technology
+  from another runtime.
+- `nvngx_dlssg.dll` is never patched. With the evaluation export of DLSS-G 310.7.0 hooked, every
+  evaluation failed with `NVSDK_NGX_Result_FAIL_PlatformError` on an RTX 5090 at 2x, 3x and 4x; the
+  hooks of this entry and of the entry below leave that library alone.
+- `CFX_HOOK_LOG`: `frame counts in 2.0 s: displayed …, proxy presents …, Streamline frames …` every
+  2 s while a runtime is called, and `XeSS frame generation generates: seen in the frame counts, …`.
+
+CapFrameX reads the counters with `HookFrameCountsProbe` and measures with
+`FrameGenerationFactorTracker`; a hook from before this change has no such mapping, and its
+telemetry does not recognize XeSS-FG after a late attach. Core and Vulkan layer sources are unchanged
+since `d2c0b9f`. The layers differ from the previous ones in the build timestamps and in
+`CFX_VK_COMPATIBILITY_BUILD`, which hashes every `hook_poc` header. Controls was rebuilt along
+(`dotnet build CapFrameX.OSD.sln -c Release --no-incremental`) and is byte for byte the DLL of the
+entry "Simplified Chinese in the tile designer"; Interop was rebuilt along but not copied (its
+sources are unchanged since `b0243d6`). Both Vulkan manifests and the catalogs are unchanged.
+
+Verification: the core CTests pass apart from `chart_gpu_raster`, which fails on this machine's RTX 5090
+on unchanged sources as well ("retracing a line must not accumulate opacity"). The 38 hook CTests,
+among them the new `frame_generation_counts`, and the 10 Vulkan CTests pass on x64 and x86, all
+without compiler warnings; the link step of both layers reports LNK4199 for three delay-load options
+without imports (`d3d12.dll`, `dxgi.dll`, `windowscodecs.dll`). The editor demo's `--verify` (1778
+checks) and `--verify-native` (1241 checks for 68 templates) passed with these builds. Both hooks
+contain the names of the three mappings. A CapFrameX Release build with `CfxOsdFromSource=false`
+staged exactly these five binaries, the Controls and the Interop of this folder into the app and the
+test output and ran the tests outside the `Integration` category: all 3823 passed, among them
+`HookFrameCountsProbeTest` and `FrameGenerationFactorTrackerTest`.
+
+Unlike the entry below, a hook wrote the mappings that were read here: the real frame generation of
+CapFrameX.Test (`cfx_d3d12_x64.exe --fg-real …`, the x64 hook injected after the device was ready, the
+counters read from another process once per second) ran with this x64 hook for XeSS-FG (the telemetry
+unknown for two seconds, then XeSS on; 2.00 displayed frames per application frame) and FSR (FSR on
+from the control telemetry; 2.00). With the incremental build of the same sources it also ran for
+DLSS 2x, 3x and 4x (241, 360 and 480 displayed frames per 120 Streamline frames, no evaluation error
+in the Streamline log), for DLSS 4x and XeSS-FG on the generic route (compatibility flags `0x4`), and
+a probe evaluated DLSS Super Resolution 2.2.10 to 310.9.16, Ray Reconstruction and XeSS 2.0.2 through
+their SDKs with the hook's upscaler unit armed. No game ran with these binaries yet, and the x86
+hook ran in its CTests only.
+
+The installed layers in `C:\Program Files\CapFrameX\vulkan` and `vulkan\x86` (the only CapFrameX
+registrations in both HKLM views) were not replaced: they are those of the entry of 2026-11-20
+(`26D35F50…`, `F2BD47D8…`), built from the same layer sources.
+
+| Updated component | SHA-256 |
+| --- | --- |
+| native\cfx_osd_core.dll | `5CF54DC4C385EDDB05B35613412F89E41FCAF518D78588AA6E1517C85BB0A05D` |
+| native\cfx_osd_hook.dll | `4DE08640E82C8993952D0013D242620A966F4575D1218F31AB0F65CB506B90E1` |
+| native\x86\cfx_osd_hook.dll | `9DA0FED0C150206F11D495F1833C4B69B749A9933B3E618DD35D0E8506468F66` |
+| native\vk\cfx_osd_vklayer.dll | `D5A78EB4A5B43317943ACDECF16C49DED12D1D8683CE6D4CB2BBDC05B74527E5` |
+| native\vk\x86\cfx_osd_vklayer.dll | `06A217ED261CFF2A81D85CF6EEBA050ED85C00AD61FF1CA66F21FB6A4AD82AF2` |
+
+Learned compatibility profiles are bound to the hook build hash, so CapFrameX re-verifies learned
+routes once with these hooks. These are unsigned development binaries.
+
+### Upscaler and frame generation versions from the hook (2026-11-21)
+
+All five native trees were rebuilt clean (VS 2026/v145 with MSVC 14.52, `RelWithDebInfo`,
+`--clean-first`, x64 and x86) from the OSD working tree on commit
+`d2c0b9f538d83aa23cb56abd36731ec40f92c478` (`main`) with a hook change that was committed later,
+together with that of the entry above, as OSD commit `7c236f803e4f209df8e0d5d79ab09ac387675c59`:
+`hook_poc/src/fidelityfx_provider_version.*` and `upscaler_runtime_use.*` (new, part of the telemetry
+library, each with its test), `frame_generation_telemetry.*`, `present_hook.cpp` and
+`hook_poc/CMakeLists.txt`, documented in `hook_poc/README.md` and the OSD repo's CLAUDE.md. The
+binaries of this entry were replaced by those of the entry above before they were committed here; its
+table records the build this entry verified.
+
+- FSR: the hook observes `ffxDispatch` of every FidelityFX API library and, after a successful upscale
+  or frame generation dispatch, asks the library for the provider of that context (`ffxQuery`,
+  `GET_PROVIDER_VERSION`). Version and time of the last dispatch go to
+  `Local\CfxOsdHookFidelityFxV1_<pid>`.
+- DLSS and XeSS: the hook observes the evaluation a game asks for with every frame
+  (`NVSDK_NGX_D3D12_EvaluateFeature` and `NVSDK_NGX_D3D11_EvaluateFeature` of `nvngx_dlss.dll` and
+  `nvngx_dlssd.dll`, also as the `<id>.bin` the NGX updater downloaded; `xessD3D12Execute` and
+  `xessD3D11Execute` of `libxess.dll` and `libxess_dx11.dll`). The time of the last successful
+  evaluation and the file version of the library that ran it go to
+  `Local\CfxOsdHookUpscalerUseV1_<pid>`.
+- A library that is loaded but neither dispatched nor evaluated reports nothing. `CFX_HOOK_LOG` names
+  every change (`FidelityFX upscaler provider: …`, `upscaler in use: …`).
+
+CapFrameX reads both mappings for its "Upscaler version" and "Frame generation version" entries
+(`HookFidelityFxVersionProbe`, `HookUpscalerUseProbe`); a hook from before this change has neither
+mapping. Core and Vulkan layer sources are unchanged since `d2c0b9f`. The layers differ from the
+previous ones in the build timestamps and in `CFX_VK_COMPATIBILITY_BUILD`, which hashes every
+`hook_poc` header. Controls was rebuilt along (`dotnet build CapFrameX.OSD.sln -c Release
+--no-incremental`) and is byte for byte the DLL of the entry below; Interop was rebuilt along but not
+copied (its sources are unchanged). Both Vulkan manifests and the catalogs are unchanged.
+
+Verification: the core CTests pass apart from `chart_gpu_raster`, which fails on this machine's RTX 5090
+on unchanged sources as well ("retracing a line must not accumulate opacity"). The 37 hook CTests,
+among them the new `fidelityfx_provider_version` and `upscaler_runtime_use`, and the 10 Vulkan CTests
+pass on x64 and x86, all without compiler warnings; the link step of both layers reports LNK4199 for
+three delay-load options without imports (`d3d12.dll`, `dxgi.dll`, `windowscodecs.dll`). The editor
+demo's `--verify` (1778 checks) and `--verify-native` (1241 checks for 68 templates) passed with these
+builds. Both hooks contain the names of the two mappings. A CapFrameX Release build with
+`CfxOsdFromSource=false` staged exactly these five binaries, the Controls and the Interop of this folder
+into the test output and ran the tests outside the `Integration` category: all 3799 passed, among them
+the readers of both mappings (`HookFidelityFxVersionProbeTest`, `HookUpscalerUseProbeTest`) and
+`OverlayDesignerLocalizationTest` with the Chinese catalogs. Those readers are tested against mappings
+the tests write themselves: no game ran with these binaries yet, and no test reads a mapping a hook
+wrote.
+
+The installed layers in `C:\Program Files\CapFrameX\vulkan` and `vulkan\x86` (the only CapFrameX
+registrations in both HKLM views) were not replaced: they are those of the entry of 2026-11-20
+(`26D35F50…`, `F2BD47D8…`), built from the same layer sources.
+
+| Updated component | SHA-256 |
+| --- | --- |
+| native\cfx_osd_core.dll | `DB308F4E87E66A97FD226F225DE53805567B97B5E4D0DC9DCFBC051111400CCC` |
+| native\cfx_osd_hook.dll | `D118E3201A3E1C0E57EA71CD39A84308E27BF50B73CAD35B7993A9FD9B5BD249` |
+| native\x86\cfx_osd_hook.dll | `B87E259A2900CC91C67D25511A1EAAEA9A272E20B50EA379FC193268261F3053` |
+| native\vk\cfx_osd_vklayer.dll | `A4F5908521C64AF2AB1B52E2A9A39B1F76C58B50FC2D521167A68273966A33DE` |
+| native\vk\x86\cfx_osd_vklayer.dll | `AEACC19B2CE60AA31EBF8301F81AA066C5EDAEA0FCDD0CB10F6E391A8E2F8D77` |
+
+Learned compatibility profiles are bound to the hook build hash, so CapFrameX re-verifies learned
+routes once with these hooks. These are unsigned development binaries.
+
+### Simplified Chinese in the tile designer (2026-11-21)
+
+Controls was rebuilt in `Release|x64` for `net11.0-windows` (.NET SDK 11.0.100,
+`dotnet build CapFrameX.OSD.sln -c Release --no-incremental`) from the OSD working tree that is now
+commit `0e23a00e60e8239fb9e22f537c64c7e4e1d77abf` (`main`, on `d2c0b9f`, which the DLL's product
+version still names): the catalogs `Editor.zh.json` (529 texts) and `Templates.zh.json` (148 texts),
+and `zh` in the language list of `OsdLocalization.LoadCatalogs`.
+Controls loads a fixed list of languages and shows every other one in English, so a CapFrameX set
+to Simplified Chinese (pull request 484) showed the designer and its template gallery in English.
+
+The author of that pull request translated both catalogs and attached them to it as
+`CapFrameX-OSD-designer-zh.zip` (SHA-256
+`F19270D15BE5554082D987C8DDB4D4A1FC648049170ACF4E5A7C02FF959AE904`); they keep the keys, the order
+and the placeholders of the English catalogs. Four texts differ from the attachment:
+`Editor_PixelShift` takes the term of `OverlayView_PixelOrbit` in CapFrameX's `zh.json`, and
+`Editor_BarThickness`, `Editor_BarVerticalHint` and `Editor_BarOrientationInvalid` name a bar and
+its directions with the words of the catalog's other bar texts. `Editor.zh.json` and
+`Templates.zh.json` are copied here beside the English and Korean ones. Interop was rebuilt along
+but not copied (its sources are unchanged); the native DLLs, both Vulkan manifests and the
+catalogs of the other languages are unchanged by this entry.
+
+Verification: a CapFrameX Release build with `CfxOsdFromSource=false` staged exactly this DLL, the
+Interop and the native core of this folder into the test output and passed all 3755 tests outside
+the `Integration` category, among them `OverlayDesignerLocalizationTest` with `zh` in its languages
+(the keys and placeholders of the English catalogs, no key twice, the sidebar tabs at the minimum
+editor width). Off-screen renderings of the editor in Chinese (the Tile, Sources, Layout and Style
+tabs at 1280 × 900) showed no cut-off label. The running app, the template gallery and the profile
+dialogs were not looked at in Chinese yet.
+
+| Updated component | SHA-256 |
+| --- | --- |
+| net11.0-windows\CapFrameX.OSD.Controls.dll | `8EA440B108A57DE5840D3F20C05CB0692E2B973FEA5BF8F4BED28F9104E0864D` |
+
+### Graph line width of charts (2026-11-20)
+
+All five native trees were rebuilt clean (VS 2026/v145 with MSVC 14.52, `RelWithDebInfo`,
+`--clean-first`, x64 and x86) and Controls in `Release|x64` for `net11.0-windows` (`dotnet build
+CapFrameX.OSD.sln -c Release --no-incremental`) from commit `d2c0b9f538d83aa23cb56abd36731ec40f92c478`
+(`main`, two commits on `96c30d2`): `57f5636` adds the width (`src/core` `ChartGeometry.h`, `Widget.*`,
+`Config.cpp`, `Renderer.*`, `ChartLayer.*`, `ScrollChart.cpp`, `OsdInstance.cpp`, `PreviewInstance.cpp`;
+`apps/design_test` `chartDataLineWidthTests`; the Controls sources `OsdDesignDocument.Composite`,
+`OsdEditorState.Composite`, `OsdTileStyle`, `OsdEditorControl.xaml`; the five `Editor.*.json` catalogs;
+the editor demo's `DesignVerification`; the OSD repo's CLAUDE.md), `d2c0b9f` adds `--line-widths` to
+`cfx_osd_chart_perf_bench`.
+
+- A chart's `"lineWidth"` (scene units, 0..32) sets the width of its lines, every series and stutter
+  threshold alike; `borderWidth` keeps the outline and the grid lines. The width is drawn
+  `lineWidth × uiScale`, antialiased and unrounded like the default line, from 0.5 to 8 physical pixels,
+  in every raster path: hook-free window, in-game D3D11, the CPU producer of the D3D12 hook and the
+  Vulkan layer, the stepped chart layer, the inline lines and the editor preview (× its fit). Without the
+  field the line keeps the process-wide width (OsdDebug.json `"chartLineWidth"`, 1 px).
+- The cap is the raster's cost: on the 1920 px strip 1.5× a one-pixel line at 2 px, 3× at 4 px, 7× at
+  8 px and 24× at 16 px (`cfx_osd_chart_perf_bench --line-widths`).
+- The editor edits it as "Graph line width" in a chart's options, above the outline width
+  (`OsdDesignTile.ChartLineWidth`, 0.5..8 design units, exported × the design scale), scales it with a
+  container, copies it with the tile style and drops it when a chart becomes another kind. The outline's
+  validation message now reads "Chart outline width".
+
+`Editor_ChartGraphLineWidth` and `Editor_ChartGraphLineWidthHint` were added in all five languages;
+`Editor.en.json` and `Editor.ko.json` are copied here. Interop, both Vulkan manifests and the template
+catalogs are unchanged. A Controls build without this change rejects designs that set the width; older
+renderers draw such charts with one-pixel lines.
+
+Verification: the core CTests pass apart from `chart_gpu_raster`, which fails on this machine's RTX 5090
+on `96c30d2` as well ("retracing a line must not accumulate opacity"); `design` has 634 checks, among them
+a flat line's rows in preview bitmaps (one pixel without the field, four at `lineWidth` 4). The 35 hook
+and 10 Vulkan CTests pass on x64 and x86, all without compiler warnings. The editor demo's `--verify`
+(1778 checks) and `--verify-native` (1241 checks for 68 templates) passed with these builds.
+`cfx_vk_host` with the Performance Strip at `lineWidth` 4.5 (`CFX_TEST_DESIGN_FILE`) in a 1262 px window
+(uiScale 0.63): the frame rate line covers two full and two partial rows, against one row without the
+field, through the build tree's layer and, after the replacement below, through the installed one. A
+CapFrameX Release build with `CfxOsdFromSource=false` staged exactly these binaries into the test output
+and ran the tests outside the `Integration` category: all 3750 passed, among them
+`AChartLineWidthIsATileFieldTheRendererDraws` (the field through the MCP tile document and the renderer's
+pixels of a three-pixel line). No game ran with these binaries yet.
+
+The installed layers in `C:\Program Files\CapFrameX\vulkan` and `vulkan\x86` (the only CapFrameX
+registrations in both HKLM views) were replaced with these two layer DLLs; their hashes match the
+table. They replaced those of the previous entry (`D7FC0133…`, `3A73C144…`), which are kept in the ignored
+`temp\vulkan-layer-backup-2026-11-20-96c30d2` of the CapFrameX checkout.
+
+| Updated component | SHA-256 |
+| --- | --- |
+| native\cfx_osd_core.dll | `499467C0F50C0921BA4C674FB2672761880ACAC26DC6CA7E463D8ACEED2658D7` |
+| native\cfx_osd_hook.dll | `3ABABA8CC654A278312ED8B2403FFCFDE45EC7DDCDBAD7708F7EA0B0001C8EE0` |
+| native\x86\cfx_osd_hook.dll | `DE9B5519533A41491AE1C938674BF51E7ABC6575EA95CB8888F60DC987C13C10` |
+| native\vk\cfx_osd_vklayer.dll | `26D35F50353F3F60FB32A295FA3E9A4B98CAD7A6310647B0B0CBC6C50F2CC184` |
+| native\vk\x86\cfx_osd_vklayer.dll | `F2BD47D85AB4B83FA188EAC687A5D00DC2873758E306812379C2BC590E7779FE` |
+| net11.0-windows\CapFrameX.OSD.Controls.dll | `9CBEF7517F9A3E1E642E5377058ABAF49A66CF7A5A0272B4E30211993D36795B` |
+
+### Chart outline and grid line width, whole-pixel chart frames (2026-11-20)
+
+All five native trees were rebuilt clean (VS 2026/v145 with MSVC 14.52, `RelWithDebInfo`,
+`--clean-first`, x64 and x86) and Controls in `Release|x64` for `net11.0-windows` (`dotnet build
+CapFrameX.OSD.sln -c Release`) from the OSD working tree that was committed right after the build as
+`96c30d292a3f705ed2bb4e5799d2f067ffa056a7` (`main`, on `ddd102c`): `src/core/Widget.*`, `Config.cpp`,
+`apps/design_test` (`chartLineWidthTests` in `counted_framerate.h`), `hook_poc/src/design_test_publisher.h`,
+the Controls sources (`OsdDesignDocument.Composite`, `OsdEditorState.Composite`, `OsdTileStyle`,
+`OsdEditorControl.xaml`), the five `Editor.*.json` catalogs, the editor demo's `DesignVerification` and
+the OSD repo's CLAUDE.md. The hook and Vulkan build trees had to be configured anew: their caches still
+named MSVC 14.51, which Visual Studio no longer has. The native DLLs were built a second time the same
+day for the frame and label fixes below; Controls is the first build's (the fixes are native only).
+
+- A chart's `"borderWidth"` sets the width of its outline and grid lines, the parts its `borderColor`
+  colors: `borderWidth × uiScale`, rounded to whole physical pixels, at least one. A grid line is
+  centred on its value and stays inside the plot; the outline is drawn inside the tile, so a frame that
+  clips the chart keeps all of it. Without the field both stay one pixel.
+- With the field, the plot fill and the outline sit on whole pixels (snapped inward). A full-width scene
+  shrunk to fit puts tiles on fractional coordinates: in a 1262 px Vulkan window (uiScale 0.63) the
+  Performance Strip's right and bottom chart edges spread over two columns at 62 % and 15 % and looked
+  missing in the game.
+- Every chart with labelled grid lines: the labels end 8 units from the right edge, as far as the lines
+  start from the left one (6 after the line ends for "000"; before, 4 from the edge and 10 after the
+  lines, nearly touching a two-pixel outline). A wider label (a four-digit frame rate) takes the room up
+  to the outline instead of being cut off. The lowest grid line sits on whole rows like the others; on a
+  fractional plot bottom it read grey.
+- The editor edits the width as "Outline and grid line width" in a chart's options
+  (`OsdDesignTile.ChartBorderWidth`, 0.5..8 design units, exported × the design scale), scales it with a
+  container, copies it with the tile style and drops it when a chart becomes another kind. The
+  Performance Strip starter uses 1.5.
+- The standalone hosts' test publisher (`cfx_vk_host --publish-design`, the D3D hosts) publishes the
+  scene file named by `CFX_TEST_DESIGN_FILE` instead of its built-in scene.
+
+`Editor_ChartLineWidth` and `Editor_ChartLineWidthHint` were added in all five languages; `Editor.en.json`
+and `Editor.ko.json` are copied here. Interop, both Vulkan manifests and the template catalogs are
+unchanged. A Controls build without this change rejects designs that set the width; older renderers draw
+their lines one pixel wide and their frames unsnapped.
+
+Verification: all 17 core CTests pass (`design` with 623 checks, among them pixel checks of preview
+bitmaps: three-pixel outline and grid lines centred on the rows of the one-pixel ones, a chart at
+fractional coordinates whose outline sits on whole pixels at full strength on every edge, the label
+distances, a four-digit label drawn whole, every grid line on whole rows), as do the 35 hook and 10
+Vulkan CTests on x64 and x86, all without compiler warnings. The editor demo's `--verify` (1772 checks)
+and `--verify-native` (1241 checks for 68 templates) passed with the first build. `cfx_vk_host` with the
+Performance Strip (`CFX_TEST_DESIGN_FILE`), the build tree's x64 layer (`VK_LOADER_LAYERS_DISABLE=~implicit~`,
+`VK_LAYER_PATH`) and a 1262 px window: every edge of both charts at full white on whole pixels, against
+135 to 179 on the right and bottom edges with the first build. A CapFrameX Release build with
+`CfxOsdFromSource=false` staged exactly these binaries into the test output and ran the tests outside
+the `Integration` category: all 3710 passed, among them `PerformanceStripSpansTheScreenWidth`. No game
+ran with these binaries yet.
+
+The installed layers in `C:\Program Files\CapFrameX\vulkan` and `vulkan\x86` (the only CapFrameX
+registrations in both HKLM views) were replaced with these two layer DLLs; their hashes match the
+table. They replaced the first build of this entry (`03C04087…`, `92639AA0…`), which in turn replaced
+those of the 2026-11-04 entry (`EC62A1F5…`, `3C9457D1…`). The 2026-11-04 layers and an export of both
+HKLM `ImplicitLayers` views are kept in the ignored `temp\vulkan-layer-backup-2026-11-20` of the
+CapFrameX checkout.
+
+| Updated component | SHA-256 |
+| --- | --- |
+| native\cfx_osd_core.dll | `697A32709B77E2469BB425F57F34576FCC36EFF3BA7685D38EA7226632CBFDA8` |
+| native\cfx_osd_hook.dll | `1B50AF58DA4A541202A2CD58FD92A8B9184D5B1C1CB38A5DE97ED6BF18C8277F` |
+| native\x86\cfx_osd_hook.dll | `39F6FF444DECF68713B42A3845FE0EAC846907BCC89A0ED487708D8E88AE1AFF` |
+| native\vk\cfx_osd_vklayer.dll | `D7FC013337AA2F6364AC5BFD815F73337F638FF4C5FE49D9B5948DCF2E623D08` |
+| native\vk\x86\cfx_osd_vklayer.dll | `3A73C144D70332C9C168EE661E320F6BB845E55A46E217A3E22634C03C4A957D` |
+| net11.0-windows\CapFrameX.OSD.Controls.dll | `C605B2F39D6AEBCD778A38936BF2E37FBCD388799320B1A29F19892038D2FD7E` |
+
+Learned compatibility profiles are bound to the hook build hash, so CapFrameX re-verifies learned
+routes once with these hooks. These are unsigned development binaries.
+
+### Several selected tiles, containers from a selection, merged designs (2026-11-15)
+
+Controls was rebuilt in `Release|x64` for `net11.0-windows` (.NET SDK 11.0.100,
+`dotnet build CapFrameX.OSD.sln -c Release --no-incremental`) from the OSD working tree that is now
+commit `24f29f0021b9f4ba0273ebb835f50db49a2201c7` (`main`; four commits on `b0243d6`, from `5d72a22`
+on: the canvas fit, the selection, the merge, the slider halos). Ctrl+click in the preview or the layer
+list selects several tiles (`OsdEditorControl.SelectedElements`); "Place into container" puts them
+into a new container of exactly their bounding box (`OsdDesignDocument.GroupIntoContainer`), and Remove
+takes all of them. `OsdDesignDocument.Merge` and `OsdEditorControl.MergeDesign` add the top-level tiles
+of another design below a design's own, with the look their design gave them. "Fit canvas to content"
+sits below the canvas height and the width instead of between them and fits both: the width to the
+rightmost tile, the height as before. The scroll areas of the inspector reach the card's edges and keep
+15 px beside the fields, so the halo a host theme draws around a slider's thumb is whole at both ends
+of every slider. `OsdLocalization.ValueLabel` names a widget kind for hosts.
+Twelve editor texts were added in all five languages and `Editor_016` names Ctrl + click;
+`Editor.en.json` and `Editor.ko.json` are copied here. Interop was rebuilt along but not
+copied (its sources are unchanged); the native DLLs, both Vulkan manifests and the template catalogs
+are unchanged. `CapFrameX.View` needs this Controls: it calls `MergeDesign`, `SelectedElements` and
+`OsdLocalization.ValueLabel`.
+
+Verification: a CapFrameX Release build with `CfxOsdFromSource=false` staged exactly this DLL, the
+Interop and the native core of this folder into the test output and passed all 3683 tests outside the
+`Integration` category, among them `OverlaySelectionAndMergeTest` (which compares the renderer's pixels
+of tiles before and after they go into a container, and of merged tiles with those of their design,
+and fits the canvas), the merge tests of `OverlayDesignerProfileHostTest` and
+`OverlayInspectorSliderTest`. The maintainer went through the fit button, the selection, "Place into
+container", Remove and the merge by mouse in a CapFrameX built from source and found them in order;
+the slider halos were looked at in off-screen renderings.
+
+| Updated component | SHA-256 |
+| --- | --- |
+| net11.0-windows\CapFrameX.OSD.Controls.dll | `C52557ED94AFF46F8A3B0582ACEAD1F05FBFC5ED31EB6691EC8B831ADBC6B170` |
+
+### .NET 11 managed bridge and editor (2026-11-15)
+
+Interop and Controls were rebuilt in `Release|x64` for `net11.0-windows` (.NET SDK 11.0.100,
+`dotnet build CapFrameX.OSD.sln -c Release --no-incremental`) from the OSD working tree that is now
+commit `b0243d6b760ce6eb466031665de85646a69a54bf` (branch `dotnet-11`, on `aae744d`), which retargets
+Interop, Controls and Editor.Demo from `net10.0-windows` to `net11.0-windows`. The managed sources are those
+of `095356f`, from which the previous Controls was built, so only the target framework changed. The
+folder `net10.0-windows/` became `net11.0-windows/`, and every consuming project path follows it.
+Both DLLs are unsigned: the signed .NET 10 Interop of 2026-09-19 is gone, and
+`scripts\Sign-ReleasePayload.ps1` signs both in the release payload. The native DLLs, both Vulkan
+manifests, the localization files and the template catalogs are unchanged. The SDK reports 16
+warnings WFO2000 for getters in `OsdEditorState` that return a new collection; .NET 10 did not have
+that analyzer.
+
+Verification: a CapFrameX Release build on .NET 11 with `CfxOsdFromSource=false` staged exactly
+these two DLLs and the native DLLs of this folder into the test output and passed all 3648 tests
+outside the `Integration` category. The `Integration` category, CapFrameX.Test's D3D and Vulkan
+suites and games did not run with these binaries yet.
+
+| Updated component | SHA-256 |
+| --- | --- |
+| net11.0-windows\CapFrameX.OSD.Interop.dll | `7D41A960AECDEFABA354F17556277040DFCD0017F6DC3B449D927C2EE2F2E885` |
+| net11.0-windows\CapFrameX.OSD.Controls.dll | `59F0901273B47CF34BA669D4095CA3969FDC545C749C038EC72A1C377A24A3AE` |
+
+### Less present-thread and producer work, shaders compiled at build time (2026-11-14)
+
+All five native trees were rebuilt clean (VS 2026/v145, `RelWithDebInfo`, `--clean-first`, x64 and
+x86) from the clean OSD working tree on `aae744dc6a4cadf48036a4d6a41797642fc9b3f9` (`main`), which
+holds four commits on `23e73ae`: `85b2f6a` (present-thread and producer work), `c37e48c` (shaders
+compiled at build time), `393a61b` (hook-free window placement) and `aae744d` (documentation).
+Interop (still the signed build), Controls, both Vulkan manifests and the template catalogs are
+unchanged by this entry. Details and measurements: CapFrameX `dev-plans/Overlay_Game_Impact_DevPlan.md`,
+section 18.
+
+- The in-game producer re-rasters the panel only when a tile would draw something else
+  (`OsdDebug.json` `"textRaster": "always"` restores the former raster on every text tick), is woken
+  only when a rebuild is due and is named "CapFrameX OSD producer". The present thread pushes its
+  frames into a lock-free ring, the D3D12 hook's panel frame rides on pooled slots, designs are parsed
+  on the producer (`cfx_osd_submit_design_json`), classic rows go over in one call, the SDR white
+  level is queried only for HDR, and a dormant hook takes its process snapshot only once CapFrameX's
+  visibility event exists. The D3D12 hook and the Vulkan layer write only the line rows of a changed
+  chart copy; the D3D12 queue capture locks only when the queue changes.
+- `cfx_shader_bake` compiles the HLSL of the D3D11 composite and chart layer and of the D3D12
+  composite at build time; hook, layer and core no longer import `d3dcompiler_47.dll`. The `baked_shaders`
+  CTest pins the bytecode to a run-time compile of the same sources.
+- `presentStats` times `colorInfo`, `designFeed` and `panelUpload` and counts presents above 50 us,
+  200 us and 1 ms; verbose logging adds `[diag] producer 10s`.
+- The hook-free window skips a placement equal to the last one (`positionFixed`).
+
+Verification: 17 core, 35 hook and 10 Vulkan CTests on x64 and x86 pass, without compiler warnings;
+the first commit alone was also built from scratch in a worktree and passed. A CapFrameX Release
+build from source staged exactly these five DLLs and passed the 3639 tests outside the `Integration`
+category, the `Integration` category elevated (8 of 8) and CapFrameX.Test's D3D11/D3D12 suites
+(tiles, fonts, hide-cost, chart-motion, d3d12-native, frame-cadence, late-attach, generic-d3d11,
+x64 and x86) and `verify-osd-hookfree-hide.ps1`. The HDR suite did not run (Windows HDR was off), nor
+did the Vulkan suites: on this machine Vulkan processes fail their surface query at medium
+integrity, and elevated ones ignore `VK_LAYER_PATH`. With the installed layers replaced (below), an
+elevated `Measure-CpuLoad.ps1 -Renderer InGame -Scenario InGame-NoSensors,InGame-Design` over vkcube
+loaded the x64 layer from Program Files; it activated, composited (`composited=1`, also across a
+swapchain recreation) and logged no error, and CapFrameX planned "Vulkan graphics composite". The x86
+layer ran in its CTests only. No game ran with these binaries yet.
+
+The installed layers in `C:\Program Files\CapFrameX\vulkan` and `vulkan\x86` were replaced with these
+two layer DLLs; their hashes match the table. The replaced ones (the 2026-11-13 entry's) and an export
+of both HKLM `ImplicitLayers` views are kept in the ignored `temp\vulkan-layer-backup-2026-11-14` of
+the CapFrameX checkout. Before that, the Program Files registrations were active again: a portable
+CapFrameX that `scripts\Measure-CpuLoad.ps1` ran from `temp\cpu-load` had registered its own layer
+and set both Program Files entries to 1; its entries were removed and the Program Files entries set
+back to 0.
+
+| Updated component | SHA-256 |
+| --- | --- |
+| native\cfx_osd_core.dll | `97879CF249F1E2F770D3A7A5DBC6E095BB9855D4B70653998D4DCDDEA48D2717` |
+| native\cfx_osd_hook.dll | `D2493AFFD1FFA469B65A219AB65B7EF40AC427D1B9A23D428C7ADE742C62C56C` |
+| native\x86\cfx_osd_hook.dll | `56A77441BA3448729D449BACA8F5169446E4BF71329A63EC186016D534EC0875` |
+| native\vk\cfx_osd_vklayer.dll | `6DC34EF3BE52DBA2C45D861667DF6B190ABE643449D895CF7A7305F51F7A8E15` |
+| native\vk\x86\cfx_osd_vklayer.dll | `FB8E397D531B5F592A1B692921C75877AC8BB979C17FA5521A9988AB012CACF5` |
+
+Learned compatibility profiles are bound to the hook build hash, so CapFrameX re-verifies learned
+routes once with these hooks. These are unsigned development binaries; the release build replaces
+them with signed ones.
+
+### Vertical bars and container scaling in the tile editor (2026-11-13)
+
+Controls was rebuilt in `Release|x64` (MSBuild `-t:Rebuild`) from the OSD working tree on
+`095356f012a5b631b773ebdbdc6cd94d60c500aa` (`main`), whose Controls and Interop sources are those of
+the commit; the tree also held an uncommitted native change of other work, which is in no managed DLL.
+A bar tile stands upright with `orientation` `vertical` (it spans its tile's width, the value above
+and the label below the track) and a horizontal one takes a `thickness`. A container resizes without
+scaling its contents ("Scale contents when resizing" off: the frame stops at the contents), trims to
+its contents ("Trim to contents") and, while its contents scale, keeps its proportions so its text
+grows and shrinks evenly. The layer list shows the lock boxes in one column. The new editor texts
+exist in all five languages; `Editor.en.json` and `Editor.ko.json` are copied here. The native DLLs,
+Interop (still the signed build), both Vulkan manifests and the template catalogs are unchanged. A
+Controls build without this change rejects designs with a vertical bar or a bar thickness.
+
+Verification: a CapFrameX Release build with `CfxOsdFromSource=false` staged exactly this DLL and the
+signed Interop into the test output and passed all 3612 tests outside the `Integration` category,
+among them `OverlayBarAndContainerEditingTest` (with the renderer's pixels of both bar directions) and
+`OverlayTileListLayoutTest`; the native DLLs in that output were the uncommitted ones of this folder.
+The editor changes were also driven by mouse and UI Automation in a CapFrameX built from source.
+
+| Updated component | SHA-256 |
+| --- | --- |
+| net10.0-windows\CapFrameX.OSD.Controls.dll | `3C9A7B5B2A12E35D799356E97446125D7F3DBA1EE6D81AC845904DBB0C76DB45` |
+
+### Sharper overlay text (2026-11-13)
+
+All five native trees were rebuilt clean (VS 2026/v145, `RelWithDebInfo`, `--clean-first`, x64 and
+x86) from the OSD working tree on `44e9468076c08d9a34c0ceb797884ad8b0acaa70` (`main`) with the
+native change below, committed afterwards as `23e73aeff80b9918ff367d3b49d8c2f1e2241182`: the new
+`src/core/TextRendering.h`, `Renderer.h`, `Renderer.cpp`, `OsdInstance.cpp` and `apps/design_test`
+(`text_rendering.h`). The working tree also held the Controls changes committed in between as
+`095356f`, which are in no native DLL. Controls (the entry above), Interop (still the signed
+build), both Vulkan manifests and the template catalogs are unchanged by this entry.
+
+- `Renderer::begin()` sets DirectWrite rendering params on its target: the system's gamma, contrast
+  and ClearType settings with the natural rendering mode. Without params of its own Direct2D let
+  DirectWrite choose, and for the grayscale text of every OSD target that was the symmetric mode,
+  antialiased in both directions, which spread every horizontal stroke whose edge falls between two
+  pixel rows over both. REDLINE's captions (10 design px at scale 0.65 and zoom 110 %, 7 px) read as
+  blurred. Natural keeps the outlines on the pixel grid vertically: edge energy per ink 0.82 instead
+  of 0.66 on REDLINE's captions, names and values, text widths unchanged. Gamma, contrast, grid fitting
+  and whole-pixel layout origins made no measurable difference. `OsdDebug.json` `"textRendering":
+  "symmetric"` restores the former look for A/B runs.
+
+Verification: all 16 core CTests pass (`design` with 564 checks, the new `textRenderingTests` among
+them: natural params on every target, also after a rebind, symmetric hands back the default, sharper
+horizontal edges, same widths), as do the 33 hook and 10 Vulkan CTests on x64 and x86, all without
+compiler warnings. A CapFrameX Release build from source staged exactly these five DLLs into the app
+and the test output and passed all 3606 tests outside the `Integration` category. No game ran with
+these binaries yet.
+
+The installed layers in `C:\Program Files\CapFrameX\vulkan` and `vulkan\x86` (the only registrations
+in both HKLM views) were replaced with these two layer DLLs; their hashes match the table. The
+replaced ones, the signed 1.9.2 layers of the next entry, are kept in the ignored
+`temp\vulkan-layer-backup-2026-11-13` of the CapFrameX checkout.
+
+| Updated component | SHA-256 |
+| --- | --- |
+| native\cfx_osd_core.dll | `77E157FCC83EC4638B62E87417C84CB7D0A27831C587BC25B0029F4F31254FB7` |
+| native\cfx_osd_hook.dll | `B80A1A034576067C58EFF3A0A2A118290BF68A650D63F551E2C15E3872487402` |
+| native\x86\cfx_osd_hook.dll | `DAE6A70746ABAD95E5B22618C50EB46CC5CB66AB4E871743E01E6CFE4857E880` |
+| native\vk\cfx_osd_vklayer.dll | `01A4D8A8935674C5249183E317701380303AB8BAAB516872B7662C24C2A8E3A5` |
+| native\vk\x86\cfx_osd_vklayer.dll | `46BF250588C37CB8528B3C3D6094F9123A919F23BAE4984664BDD8CA4A55EB10` |
+
+Learned compatibility profiles are bound to the hook build hash, so CapFrameX re-verifies learned
+routes once with these hooks. These are unsigned development binaries; the release build replaces
+them with signed ones.
+
 ### Signed 1.9.2 release build (2026-11-11)
 
 For the CapFrameX 1.9.2 release (build 1.9.2.4) all five native DLLs, Interop and Controls were
@@ -2109,8 +3100,11 @@ As of the frame-generation telemetry rebuild (2026-10-14):
 
 ## Contents
 
-- `net10.0-windows/` — `CapFrameX.OSD.Interop.dll` (managed P/Invoke bridge, x64) and
+- `net11.0-windows/` — `CapFrameX.OSD.Interop.dll` (managed P/Invoke bridge, x64) and
   `CapFrameX.OSD.Controls.dll` (reusable WPF design editor and native preview)
+- `Localization/` — copies of the English, Korean and Simplified Chinese editor and template
+  catalogs (`Editor.<code>.json`, `Templates.<code>.json`) for translators. The editor reads the
+  catalogs embedded in the Controls DLL, so these copies change only together with that DLL
 - `native/cfx_osd_core.dll` — native renderer (x64, RelWithDebInfo)
 - `native/cfx_osd_hook.dll` — x64 DXGI hook, including exact swapchain capture through
   Streamline's factory methods, FidelityFX frame-generation creation APIs, and XeSS-FG's public
@@ -2175,14 +3169,15 @@ As of the frame-generation telemetry rebuild (2026-10-14):
 - `native/x86/` — x86 DXGI hook. The hook DLL alone: `HookInjector` resolves the target's 32-bit
   `LoadLibraryW` from the x64 app, so no separate 32-bit injector is shipped
 - `native/MinHook.LICENSE.txt` — BSD license for MinHook, statically linked into both DXGI hooks
-- `native/vk/` — x64 Vulkan implicit layer + versioned loader manifest
+- `native/vk/` — x64 Vulkan implicit layer + loader manifest (`cfx_osd_vklayer.json`; up to 1.9.2
+  `cfx_osd_vklayer_v1.json`)
 - `native/vk/x86/` — the same pair for 32-bit Vulkan games
 
 Both manifests are byte-identical; only their folder decides which DLL the loader picks up,
 because `library_path` inside them is relative. Keep each DLL next to its manifest.
 
 The current installer defaults to `C:\Program Files\CapFrameX`. It installs
-`cfx_osd_vklayer.dll` and `cfx_osd_vklayer_v1.json` in
+`cfx_osd_vklayer.dll` and `cfx_osd_vklayer.json` in
 `C:\Program Files\CapFrameX\vulkan` for x64 and
 `C:\Program Files\CapFrameX\vulkan\x86` for x86. Earlier installers used
 `C:\Program Files (x86)\CapFrameX`.
@@ -2221,8 +3216,8 @@ Pop-Location
 
 Then copy the managed bridge, core, x64/x86 hooks, and both Vulkan layers/manifests from their
 `RelWithDebInfo` outputs into the matching folders above, and record the matching OSD commit
-and payload hashes in this document. The Vulkan manifest is renamed on the way in: the build emits `cfx_osd_vklayer.json`,
-this tree keeps the versioned `cfx_osd_vklayer_v1.json`.
+and payload hashes in this document. The Vulkan manifests keep the name the build emits,
+`cfx_osd_vklayer.json`.
 
 Copy those files one by one, never a whole `RelWithDebInfo` folder: the build outputs also
 hold the ctest executables and `cfx_inject.exe`. That injector was deliberately dropped when
@@ -2234,10 +3229,12 @@ compiles `vk_layer/src` with its shaders, the core sources (`${CFX_OSD_CORE_SRC}
 feed sources listed in `HOOK_SHARED_SRC` (`vk_layer/CMakeLists.txt`). After a change to any of them,
 the `vk` DLLs here carry new code, but Vulkan games keep loading the registered copies, normally
 `C:\Program Files\CapFrameX\vulkan` and `vulkan\x86`. Copy both new `cfx_osd_vklayer.dll` there
-(elevated; the manifests stay), or register this checkout's payload as described below, and keep a
-backup of the replaced DLLs. A change to another `hook_poc` header alone does not change the layer's
-behavior, only `CFX_VK_COMPATIBILITY_BUILD`, the build hash CapFrameX binds learned Vulkan profiles to;
-updating the installed copies is optional then.
+(elevated), or register this checkout's payload as described below, and keep a backup of the replaced
+DLLs. The manifests there only change with the layer's version: the first layer change after a release
+raises `implementation_version` by one, in the OSD repo's `vk_layer/cfx_osd_vklayer.json` and in both
+manifests here, and then both manifests go to Program Files too. A change to another `hook_poc`
+header alone does not change the layer's behavior, only `CFX_VK_COMPATIBILITY_BUILD`, the build hash
+CapFrameX binds learned Vulkan profiles to; updating the installed copies is optional then.
 
 For Vulkan runtime tests, also check the manifest paths registered in both HKLM registry views.
 The loader uses the DLL beside each registered manifest, even when CapFrameX runs from its

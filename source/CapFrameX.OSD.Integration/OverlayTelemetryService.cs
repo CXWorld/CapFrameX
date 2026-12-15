@@ -8,6 +8,8 @@ using System.Reactive.Linq;
 using System.Reactive.Subjects;
 using System.Threading;
 using System.Threading.Tasks;
+using CapFrameX.Contracts.Configuration;
+using CapFrameX.Contracts.Localization;
 using CapFrameX.Contracts.Sensor;
 using CapFrameX.Contracts.Overlay;
 using CapFrameX.Monitoring.Contracts;
@@ -32,6 +34,7 @@ namespace CapFrameX.OSD.Integration
         private readonly IOverlayEntryProvider _classic;
         private readonly IOverlayService _overlay;
         private readonly IHookOverlayStatusService _hookStatus;
+        private readonly IAppConfiguration _appConfiguration;
         private readonly SemaphoreSlim _catalogLock = new SemaphoreSlim(1, 1);
         private readonly object _lifecycleLock = new object();
         // Each lease with the sources it needs; a null function needs all of them.
@@ -45,7 +48,8 @@ namespace CapFrameX.OSD.Integration
 
         public OverlayTelemetryService(ISensorService sensors, ISensorConfig config,
             IOnlineMetricService metrics = null, IOverlayEntryProvider classic = null,
-            IOverlayService overlay = null, IHookOverlayStatusService hookStatus = null)
+            IOverlayService overlay = null, IHookOverlayStatusService hookStatus = null,
+            IAppConfiguration appConfiguration = null)
         {
             _sensors = sensors ?? throw new ArgumentNullException(nameof(sensors));
             _config = config ?? throw new ArgumentNullException(nameof(config));
@@ -53,6 +57,7 @@ namespace CapFrameX.OSD.Integration
             _classic = classic;
             _overlay = overlay;
             _hookStatus = hookStatus;
+            _appConfiguration = appConfiguration;
             Snapshots = sensors.SensorSnapshotStream
                 // Formatting and statistics must not hold up the single hardware polling worker.
                 .ObserveOn(TaskPoolScheduler.Default)
@@ -99,6 +104,9 @@ namespace CapFrameX.OSD.Integration
                     sources.Add(AdditionalSource("RunHistoryCount", "Completed runs", "Capture", "Results", "", "runCount", false));
                     sources.Add(AdditionalSource("RunHistoryAggregation", "Aggregated capture result", "Capture", "Results", "", "runAggregation", true));
                     sources.Add(AdditionalSource("RunHistoryOutlierCount", "Outlier runs", "Capture", "Results", "", "runOutlierCount", false));
+                    // The run history tile's table; the editor offers it to that tile only.
+                    sources.Add(AdditionalSource(RunHistoryTablePayload.SourceIdentifier, "Run history (table)", "Capture", "Results", "",
+                        RunHistoryTablePayload.SemanticKey, true));
                 }
                 OverlaySemanticKeys.Assign(sources);
                 ThrowIfDisposed();
@@ -342,6 +350,9 @@ namespace CapFrameX.OSD.Integration
                 "HookOverlayStatus" => ("Performance", "Overlay", "", "hookStatus", true),
                 "FrameGenerationTechnology" => ("Performance", "Frame generation", "", "frameGenerationTechnology", true),
                 "FrameGenerationStatus" => ("Performance", "Frame generation", "", "frameGenerationStatus", true),
+                "FrameGenerationVersion" => ("Performance", "Frame generation", "", "frameGenerationVersion", true),
+                "FrameGenerationFactor" => ("Performance", "Frame generation", "", "frameGenerationFactor", true),
+                "UpscalerVersion" => ("Performance", "Upscaling", "", "upscalerVersion", true),
                 "CxAppCpuUsage" => ("System", "CapFrameX", "%", "appCpuLoad", false),
                 "SystemTime" => ("System", "Clock", "", "systemTime", true),
                 "CustomCPU" => ("Processor", "Information", "", "cpuName", true),
@@ -365,6 +376,7 @@ namespace CapFrameX.OSD.Integration
                 Subcategory = info.Item2, IsText = info.Item5, SemanticKey = info.Item4,
                 IsProcessSpecific = id is "Framerate" or "Frametime" or "DisplayTime" or "ProcessName" or "GraphicsAPI" or "Resolution"
                     or "HookOverlayStatus" or "FrameGenerationTechnology" or "FrameGenerationStatus"
+                    or "FrameGenerationVersion" or "FrameGenerationFactor" or "UpscalerVersion"
                     || id.StartsWith("Online", StringComparison.Ordinal),
                 // A renderer toggle controls live availability, never whether a source can be
                 // placed in a design intended for a different renderer or later session.
@@ -481,7 +493,33 @@ namespace CapFrameX.OSD.Integration
             // Every online metric copies the whole metric window, and the CapFrameX values send a
             // ping and query RTSS and the displays. Compute only what some lease shows.
             var required = GetRequiredSourceIds();
-            var values = sources.ToDictionary(source => source.Id, source => (double?)null, StringComparer.Ordinal);
+            // A snapshot holds the sources some lease reads (each one, null while unavailable), or
+            // the whole catalog when a lease needs everything (the editors). It held the whole
+            // catalog for every design, three dictionaries of it per sensor poll. A derived source
+            // also needs what it is derived from: a memory total its two readings, a short
+            // hardware name the full one.
+            HashSet<string> included = required;
+            if (included != null)
+            {
+                void Include(string id)
+                {
+                    if (included.Contains(id)) return;
+                    if (ReferenceEquals(included, required)) included = new HashSet<string>(required, StringComparer.Ordinal);
+                    included.Add(id);
+                }
+                foreach (var source in sources)
+                    if (source.SumSourceIdA != null && required.Contains(source.Id))
+                    {
+                        Include(source.SumSourceIdA);
+                        Include(source.SumSourceIdB);
+                    }
+                if (required.Contains(MetricPrefix + GpuShortName)) Include(MetricPrefix + "CustomGPU");
+                if (required.Contains(MetricPrefix + CpuShortName)) Include(MetricPrefix + "CustomCPU");
+            }
+            var values = new Dictionary<string, double?>(included == null ? sources.Length : Math.Min(sources.Length, included.Count),
+                StringComparer.Ordinal);
+            foreach (var source in sources)
+                if (IsIncluded(source.Id)) values[source.Id] = null;
             var textValues = new Dictionary<string, object>(StringComparer.Ordinal);
             var runtimeValues = new Dictionary<string, float>(StringComparer.Ordinal);
             if (readings != null)
@@ -489,11 +527,13 @@ namespace CapFrameX.OSD.Integration
                     if (pair.Key?.Identifier != null) runtimeValues[pair.Key.Identifier] = pair.Value;
 
             foreach (var source in sources)
-                if (source.IsHardwareSensor && runtimeValues.TryGetValue(source.Identifier, out float value))
+                if (source.IsHardwareSensor && IsIncluded(source.Id)
+                    && runtimeValues.TryGetValue(source.Identifier, out float value))
                     values[source.Id] = Finite(value);
 
-            foreach (var source in sources.Where(source => source.SumSourceIdA != null))
-                if (values.TryGetValue(source.SumSourceIdA, out double? used) && used >= 0
+            foreach (var source in sources)
+                if (source.SumSourceIdA != null && IsIncluded(source.Id)
+                    && values.TryGetValue(source.SumSourceIdA, out double? used) && used >= 0
                     && values.TryGetValue(source.SumSourceIdB, out double? free) && free >= 0)
                     values[source.Id] = Finite(used.Value + free.Value);
 
@@ -550,14 +590,14 @@ namespace CapFrameX.OSD.Integration
                         .ToHashSet(StringComparer.Ordinal));
                 foreach (var source in sources.Where(s => !s.IsHardwareSensor))
                 {
-                    if (classicValues == null || !classicValues.TryGetValue(source.Identifier, out object raw)) continue;
+                    if (!IsIncluded(source.Id) || classicValues == null
+                        || !classicValues.TryGetValue(source.Identifier, out object raw)) continue;
                     if (source.IsText)
                     {
                         var text = NormalizeText(raw);
                         if (source.Identifier != "GraphicsAPI" || text != null) textValues[source.Id] = text;
                     }
-                    else if (raw != null && double.TryParse(Convert.ToString(raw, CultureInfo.InvariantCulture),
-                        NumberStyles.Float, CultureInfo.InvariantCulture, out double scalar))
+                    else if (raw != null && TryParseReading(raw, source.Unit, out double scalar))
                         values[source.Id] = Finite(scalar);
                 }
                 SetShortName(GpuShortName, "CustomGPU", HardwareShortNames.Gpu);
@@ -575,20 +615,27 @@ namespace CapFrameX.OSD.Integration
                 textValues["metric/RunHistoryAggregation"] = NormalizeText(_overlay.RunHistoryAggregation);
                 if (!string.IsNullOrWhiteSpace(_overlay.RunHistoryAggregation)) runs.Add(_overlay.RunHistoryAggregation);
                 textValues["metric/RunHistory"] = runs.Count == 0 ? null : string.Join("\n", runs);
+                if (IsIncluded(MetricPrefix + RunHistoryTablePayload.SourceIdentifier))
+                    textValues[MetricPrefix + RunHistoryTablePayload.SourceIdentifier] = RunHistoryTablePayload.Build(
+                        _overlay.RunHistoryTable, _appConfiguration?.UseRunHistory ?? true,
+                        _appConfiguration?.FpsValuesRoundingDigits ?? 1, CxLang.Instance.TranslateOverlay);
             }
             var hook = IsRequired(MetricPrefix + "FrameGenerationTechnology")
                 || IsRequired(MetricPrefix + "FrameGenerationStatus") ? _hookStatus?.Current : null;
+            // The telemetry of the in-game renderer, while it sees frames: the Vulkan layer's in a
+            // Vulkan game, else the hook's (heartbeat at most 3 s old on the native clock).
             if (hook != null && hook.ProcessId > 0 && hook.State != EHookOverlayStatus.Disabled
-                && HookStatusProbe.TryRead(hook.ProcessId, out var native, out _)
-                && HookStatusProbe.GetHeartbeatAgeMilliseconds(native.LastHeartbeatTickMs, (ulong)Environment.TickCount64)
-                    is >= 0 and <= 3000)
+                && FrameGenerationTelemetryReader.TryRead(hook.ProcessId, out var frameGeneration))
             {
-                textValues["metric/FrameGenerationTechnology"] = HookOverlayStatusEvaluator.DescribeFrameGenerationTechnology(native.FgTechnology);
-                textValues["metric/FrameGenerationStatus"] = native.FgActivity == 2 ? "On" : native.FgActivity == 1 ? "Off" : null;
+                textValues["metric/FrameGenerationTechnology"] = HookOverlayStatusEvaluator.DescribeFrameGenerationTechnology(frameGeneration.Technology);
+                textValues["metric/FrameGenerationStatus"] = frameGeneration.Activity == 2 ? "On" : frameGeneration.Activity == 1 ? "Off" : null;
             }
             return new OverlayTelemetrySnapshot(timestamp, values, textValues);
 
-            void Set(string identifier, double value) => values["metric/" + identifier] = Finite(value);
+            void Set(string identifier, double value)
+            {
+                if (IsIncluded(MetricPrefix + identifier)) values[MetricPrefix + identifier] = Finite(value);
+            }
 
             void SetIfRequired(string identifier, Func<double> read)
             {
@@ -596,6 +643,8 @@ namespace CapFrameX.OSD.Integration
             }
 
             bool IsRequired(string sourceId) => required == null || required.Contains(sourceId);
+
+            bool IsIncluded(string sourceId) => included == null || included.Contains(sourceId);
 
             void SetShortName(string identifier, string fullIdentifier, Func<string, string> shorten)
             {
@@ -611,6 +660,16 @@ namespace CapFrameX.OSD.Integration
         {
             string text = value?.ToString();
             return string.IsNullOrWhiteSpace(text) || text == "N/A" || text == "Not available" ? null : text;
+        }
+
+        // A classic entry's number. The capture timer keeps its text with the unit, as RTSS shows it
+        // ("12 s", OverlayService.SetCaptureTimerValue), so the unit of the source is dropped first.
+        private static bool TryParseReading(object raw, string unit, out double value)
+        {
+            string text = Convert.ToString(raw, CultureInfo.InvariantCulture)?.Trim();
+            if (!string.IsNullOrEmpty(text) && !string.IsNullOrEmpty(unit) && text.EndsWith(unit, StringComparison.Ordinal))
+                text = text.Substring(0, text.Length - unit.Length).TrimEnd();
+            return double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out value);
         }
 
         private void ThrowIfDisposed()

@@ -33,7 +33,7 @@ $ErrorActionPreference = 'Stop'
 
 $registryPath = 'SOFTWARE\Khronos\Vulkan\ImplicitLayers'
 $layerName = 'VK_LAYER_CAPFRAMEX_overlay'
-$manifestFileName = 'cfx_osd_vklayer_v1.json'
+$manifestFileName = 'cfx_osd_vklayer.json'
 
 # Console streams, so that CapFrameX, which redirects them, logs every line. CapFrameX reads
 # them as UTF-8; the console code page would garble paths with non-ASCII characters.

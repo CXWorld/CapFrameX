@@ -33,6 +33,16 @@
     "OverlayEditor_ImportHint": "Импортировать дизайн CapFrameX как новый профиль",
     "OverlayEditor_Export": "Экспорт…",
     "OverlayEditor_ExportHint": "Экспортировать текущий дизайн в JSON",
+    "OverlayEditor_Merge": "Объединить…",
+    "OverlayEditor_MergeHint": "Добавить плитки или контейнеры другого профиля в этот дизайн",
+    "OverlayEditor_MergeTitle": "Объединить профиль",
+    "OverlayEditor_MergeMessage": "Выбранные плитки добавляются под плитками «{0}» и сохраняют расположение, цвета и размеры. Действуют масштаб, шрифт, радиус углов и непрозрачность плиток «{0}». Ничего не сохраняется, пока вы не сохраните профиль.",
+    "OverlayEditor_MergeSource": "Профиль",
+    "OverlayEditor_MergeTiles": "Добавляемые плитки и контейнеры",
+    "OverlayEditor_MergeAll": "Все",
+    "OverlayEditor_MergeContainerItem": "{0} · элементов: {1}",
+    "OverlayEditor_MergeUnreadable": "Этот профиль нельзя объединить: {0}",
+    "OverlayEditor_MergeConfirm": "Объединить",
     "OverlayEditor_Loading": "Загрузка сохранённых плиточных профилей…",
     "OverlayEditor_SourceHelp": "Выберите шаблон, затем плитку, чтобы изменить её источник и оформление.",
     "OverlayEditor_RefreshSources": "Обновить источники",
@@ -594,7 +604,6 @@
     "ControlView_GPU2": "ГП",
     "ControlView_GPUDescription": "Описание ГП",
     "ControlView_Game": "Игра",
-    "ControlView_Loading": "Загрузка...",
     "ControlView_LoadingRecords": "Загрузка записей...",
     "ControlView_MoveRecordingFileS": "Переместить файлы записей",
     "ControlView_ObservedDirectoryMissingOpenThe": "Наблюдаемая папка недоступна.\nОткройте кнопку папки выше и выберите каталог.",
@@ -1017,7 +1026,7 @@
     "OverlayViewModel_ProfileNotVerified01": "{0}: последним пробовался этап {1}, он ещё не проверен.",
     "OverlayViewModel_ProfileVerified012": "{0}: {1} (проверено {2}).",
     "OverlayViewModel_ProfilesUnavailable0": "Выученные профили совместимости недоступны ({0}).",
-    "OverlayView_AddsDisplayTimesOffUses": "Добавляет время отображения. Если выключено, используются локальные времена кадров внедрения.",
+    "OverlayView_AddsDisplayTimesOffUses": "Добавляет время отображения. Если выключено, используются локальные времена кадров внедрения; плиточные дизайны с графиком времени отображения всё равно используют PresentMon.",
     "OverlayView_AdjustThePlacementAndBackground": "Положение и фон содержимого оверлея CapFrameX.",
     "OverlayView_AllEntries": "Все записи",
     "OverlayView_AlwaysLearnsCompatibilitySettingsFor": "Всегда запоминает параметры совместимости для каждой игры.",
@@ -1661,8 +1670,10 @@
     "Display 1 Resolution": "Разрешение дисплея 1",
     "Displaytime": "Время на экране",
     "Frame Generation": "Генерация кадров",
+    "Frame generation factor": "Множитель генерации кадров",
     "Frame generation status": "Состояние генерации кадров",
     "Frame generation technology": "Технология генерации кадров",
+    "Frame generation version": "Версия генерации кадров",
     "Frame Time Average (ms)": "Среднее время кадра (мс)",
     "Framerate": "Частота кадров",
     "Frametime": "Время кадра",
@@ -1716,6 +1727,8 @@
     "Stuttering Time (%)": "Время заиканий (%)",
     "System time": "Системное время",
     "Time": "Время",
+    "Upscaler": "Апскейлер",
+    "Upscaler version": "Версия апскейлера",
     // Values of the "Overlay hook status" entry (HookOverlayStatusLabel).
     "Active": "Активен",
     "Blocked": "Заблокирован",
@@ -1732,6 +1745,50 @@
     "Waiting": "Ожидание"
   },
   "phrases": [
+    {
+      "pattern": "\\bCPU PROCHOT Limit\\b",
+      "replacement": "ЦП лимит PROCHOT"
+    },
+    {
+      "pattern": "\\bCPU Thermal Limit\\b",
+      "replacement": "ЦП лимит температуры"
+    },
+    {
+      "pattern": "\\bCPU Residency State Limit\\b",
+      "replacement": "ЦП лимит резидентности"
+    },
+    {
+      "pattern": "\\bCPU Average Thermal Limit\\b",
+      "replacement": "ЦП лимит средней температуры"
+    },
+    {
+      "pattern": "\\bCPU VR Thermal Limit\\b",
+      "replacement": "ЦП лимит температуры VR"
+    },
+    {
+      "pattern": "\\bCPU VR Current Limit\\b",
+      "replacement": "ЦП лимит тока VR"
+    },
+    {
+      "pattern": "\\bCPU Electrical Limit\\b",
+      "replacement": "ЦП электрический лимит"
+    },
+    {
+      "pattern": "\\bCPU PL1 Limit\\b",
+      "replacement": "ЦП лимит PL1"
+    },
+    {
+      "pattern": "\\bCPU PL2 Limit\\b",
+      "replacement": "ЦП лимит PL2"
+    },
+    {
+      "pattern": "\\bCPU Max Turbo Limit\\b",
+      "replacement": "ЦП лимит многоядерного турбо"
+    },
+    {
+      "pattern": "\\bCPU Turbo Attenuation Limit\\b",
+      "replacement": "ЦП лимит ослабления турбо"
+    },
     {
       "pattern": "^Aggregate$",
       "replacement": "агрегация"

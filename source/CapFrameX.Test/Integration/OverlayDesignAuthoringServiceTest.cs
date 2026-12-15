@@ -115,6 +115,42 @@ namespace CapFrameX.Test.Integration
         }
 
         [TestMethod]
+        public async Task EditorCommandsWorkOnTheSavedProfilesAndThisMachinesReadings()
+        {
+            await _service.CreateProfileAsync("Base", TwoMetrics, null, null);
+            await _service.CreateProfileAsync("Extra", @"{ ""width"": 320, ""tiles"": [ { ""kind"": ""text"", ""text"": ""Extra"" } ] }", null, null);
+            var family = (await _service.GetSourcesAsync()).Groups.Single();
+            Assert.IsNull(family.CoreTypes, "A family of one core type offers none.");
+
+            var edited = await _service.EditProfileAsync("Base", @"[
+                { ""op"": ""mergeProfile"", ""profile"": ""extra"" },
+                { ""op"": ""addTile"", ""tile"": { ""kind"": ""group"", ""groupKey"": """ + family.Key + @""", ""columnSpan"": 2 } },
+                { ""op"": ""numberGroupMembers"", ""path"": ""3"" },
+                { ""op"": ""placeIntoContainer"", ""paths"": [""0"", ""1""] } ]");
+
+            Assert.AreEqual(5, edited.Profile.TileCount, "A container of the two metrics, the merged text and the group.");
+            var tiles = (JArray)JObject.Parse((await _service.GetProfileAsync("Base")).DocumentJson)["tiles"];
+            Assert.AreEqual("container", (string)tiles[0]["kind"]);
+            Assert.AreEqual(2, ((JArray)tiles[0]["children"]).Count);
+            Assert.AreEqual("Extra", (string)tiles[1]["text"], "The other profile is found by its name.");
+            CollectionAssert.AreEqual(new[] { "1", "2", "3", "4" }, tiles[2]["groupMembers"].Select(member => (string)member["label"]).ToArray());
+
+            var missing = await Assert.ThrowsExactlyAsync<OverlayDesignAuthoringException>(() =>
+                _service.EditProfileAsync("Base", @"[ { ""op"": ""mergeProfile"", ""profile"": ""Nowhere"" } ]"));
+            StringAssert.Contains(missing.Message, "Operation 0 (mergeProfile)");
+            StringAssert.Contains(missing.Message, "There is no tile profile 'Nowhere'");
+
+            // A hybrid CPU: the catalog names the core types, and a family key with one of them is a group of it.
+            _telemetry.Hybrid = true;
+            var catalog = await _service.GetSourcesAsync();
+            CollectionAssert.AreEqual(new[] { "P", "E" }, catalog.Groups.Single().CoreTypes.ToArray());
+            Assert.AreEqual("E", catalog.Sources.Single(source => source.Name == "Core #3").CoreType);
+            var cores = await _service.CreateProfileAsync("Cores", @"{ ""tiles"": [ { ""kind"": ""group"", ""groupKey"": """ + family.Key + @"|E"" } ] }", null, null);
+            var members = JObject.Parse(cores.DocumentJson)["tiles"][0]["groupMembers"];
+            CollectionAssert.AreEqual(new[] { "sensor:core2", "sensor:core3" }, members.Select(member => (string)member["key"]).ToArray());
+        }
+
+        [TestMethod]
         public async Task UnsavedEditorChangesBlockEveryLibraryChange()
         {
             var created = await _service.CreateProfileAsync("Guarded", TwoMetrics, null, null);
@@ -185,6 +221,87 @@ namespace CapFrameX.Test.Integration
             StringAssert.Contains(duplicate.Message, "already exists");
             await Assert.ThrowsExactlyAsync<OverlayDesignAuthoringException>(() => _service.CreateProfileAsync("Two sources", TwoMetrics, "minimal", null));
             await Assert.ThrowsExactlyAsync<OverlayDesignAuthoringException>(() => _service.CreateProfileAsync("Missing", null, "no-such-template", null));
+        }
+
+        [TestMethod]
+        public async Task DesignFilesImportAsNewProfilesOrIntoSavedOnes()
+        {
+            string file = DesignFile("Shared design",
+                new OsdDesignTile { Kind = "metric", Key = "fps", Label = "FPS" },
+                new OsdDesignTile { Kind = "gauge", Key = "gpuTemp", Label = "GPU", Unit = "°C", GaugeValueSize = 30 });
+
+            var imported = await _service.ImportProfileAsync(file, null, null, adaptToThisMachine: true);
+
+            Assert.AreEqual("Shared design", imported.Profile.Name, "Without a name the profile takes the file's.");
+            Assert.IsTrue(imported.Import.IsGeneric && imported.Import.IsMapped);
+            Assert.AreEqual(0, imported.Import.Unresolved.Count);
+            var saved = OsdDesignDocument.FromJson(new OverlayDesignProfileStore(_folder, json => OsdDesignDocument.FromJson(json).ToJson())
+                .Get(imported.Profile.Id).DesignJson);
+            CollectionAssert.AreEqual(new[] { "sensor:fps", "sensor:gpu" }, saved.Tiles.Select(tile => tile.Key).ToArray(),
+                "Portable keys bind to this machine's readings, as in the editor's import.");
+            Assert.AreEqual(30.0, saved.Tiles[1].GaugeValueSize);
+
+            var duplicate = await Assert.ThrowsExactlyAsync<OverlayDesignAuthoringException>(() => _service.ImportProfileAsync(file, null, null, true));
+            StringAssert.Contains(duplicate.Message, "replaceProfile");
+            var second = await _service.ImportProfileAsync(file, "Second copy", null, true);
+            Assert.AreEqual("Second copy", second.Profile.Name);
+
+            string smaller = DesignFile("Other name", new OsdDesignTile { Kind = "text", Label = "Heading", Text = "Replaced" });
+            var replaced = await _service.ImportProfileAsync(smaller, null, "second COPY", true);
+            Assert.AreEqual((second.Profile.Id, "Second copy", 1), (replaced.Profile.Id, replaced.Profile.Name, replaced.Profile.TileCount),
+                "A replaced profile keeps its id and name.");
+            await Assert.ThrowsExactlyAsync<OverlayDesignAuthoringException>(() => _service.ImportProfileAsync(smaller, "Name", "Second copy", true));
+        }
+
+        [TestMethod]
+        public async Task OnlyWholeUnchangedDesignFilesImport()
+        {
+            int before = (await _service.GetLibraryAsync()).Profiles.Count;
+
+            var tileDocument = await Assert.ThrowsExactlyAsync<OverlayDesignAuthoringException>(() =>
+                _service.ImportProfileAsync(TwoMetrics, "Tile document", null, true));
+            StringAssert.Contains(tileDocument.Message, "cfx_create_tile_profile", "A tile document is pointed to the tool that takes it.");
+            var tampered = JObject.Parse(DesignFile("Tampered", new OsdDesignTile { Kind = "metric", Key = "fps", Label = "FPS" }));
+            tampered["root"]["customIgnoredProperty"] = true;
+            var changed = await Assert.ThrowsExactlyAsync<OverlayDesignAuthoringException>(() =>
+                _service.ImportProfileAsync(tampered.ToString(), null, null, true));
+            StringAssert.Contains(changed.Message, "cannot be imported");
+
+            Assert.AreEqual(before, (await _service.GetLibraryAsync()).Profiles.Count, "A rejected file adds nothing.");
+        }
+
+        [TestMethod]
+        public async Task SensorsOfAnotherMachineAreReportedAndKeepTheirKeys()
+        {
+            const string foreign = "sensor:Other GPU/temperature/GPU Core";
+            string file = DesignFile("Foreign",
+                new OsdDesignTile { Kind = "metric", Key = foreign, Label = "GPU" },
+                new OsdDesignTile { Kind = "metric", Key = "fps", Label = "FPS" });
+
+            var mapped = await _service.ImportProfileAsync(file, null, null, true);
+
+            Assert.IsFalse(mapped.Import.IsGeneric);
+            Assert.IsTrue(mapped.Import.IsMapped);
+            var reading = mapped.Import.Unresolved.Single();
+            Assert.AreEqual((foreign, "GPU"), (reading.Key, reading.Tile));
+            Assert.IsFalse(string.IsNullOrEmpty(reading.Issue));
+            Assert.IsTrue(mapped.Import.Devices.Any(device => device.SourceDevice == "Other GPU" && device.TargetDevice == null),
+                "The device the design read from is reported without a match.");
+            var tiles = JObject.Parse(mapped.DocumentJson)["tiles"];
+            Assert.AreEqual(foreign, (string)tiles[0]["key"], "An unmatched reading keeps its key, so the design works again on its own machine.");
+            Assert.AreEqual("sensor:fps", (string)tiles[1]["key"]);
+
+            var kept = await _service.ImportProfileAsync(file, "Kept", null, adaptToThisMachine: false);
+            Assert.IsFalse(kept.Import.IsMapped);
+            Assert.AreEqual(0, kept.Import.Devices.Count);
+            Assert.AreEqual("fps", (string)JObject.Parse(kept.DocumentJson)["tiles"][1]["key"], "Without adaptation every key stays as it came.");
+        }
+
+        private static string DesignFile(string name, params OsdDesignTile[] tiles)
+        {
+            var document = new OsdDesignDocument { Name = name, Width = 320, Columns = 2 };
+            foreach (var tile in tiles) document.Tiles.Add(tile);
+            return document.ToJson();
         }
 
         [TestMethod]
@@ -267,6 +384,9 @@ namespace CapFrameX.Test.Integration
                     new Dictionary<string, double?> { ["sensor:fps"] = 144, ["sensor:gpu"] = 61 }));
             }
 
+            /// <summary>The four cores are two P-cores and two E-cores.</summary>
+            public bool Hybrid { get; set; }
+
             public IObservable<OverlayTelemetrySnapshot> Snapshots => _snapshots.AsObservable();
 
             public Task<IReadOnlyList<OverlayTelemetrySource>> GetSourcesAsync()
@@ -280,7 +400,8 @@ namespace CapFrameX.Test.Integration
                     sources.Add(new OverlayTelemetrySource
                     {
                         Id = "sensor:core" + core, Name = "Core #" + core, Unit = "MHz", Category = "Processor",
-                        HardwareName = "Test CPU", DeviceKey = "device:cpu", GroupKey = "core-clocks", GroupName = "Core clocks", GroupOrder = core
+                        HardwareName = "Test CPU", DeviceKey = "device:cpu", GroupKey = "core-clocks", GroupName = "Core clocks", GroupOrder = core,
+                        CoreType = !Hybrid ? null : core < 2 ? "P" : "E"
                     });
                 return Task.FromResult<IReadOnlyList<OverlayTelemetrySource>>(sources);
             }

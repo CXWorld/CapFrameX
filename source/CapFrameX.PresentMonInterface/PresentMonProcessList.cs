@@ -132,7 +132,10 @@ namespace CapFrameX.PresentMonInterface
 
         /// <summary>
         /// FrameType is "Application" for a frame the game rendered; a frame generation source
-        /// names itself instead. Not set, unspecified and repeated frames are not generated.
+        /// names itself instead ("Intel XeSS-FG", "AMD AFMF", "AMD FSR-FG"). Any other name
+        /// counts as generated too, so older PresentMon builds keep working: they wrote
+        /// "AMD FSR FG" or "Unknown" for FSR frame generation. Not set, unspecified and
+        /// repeated frames are not generated.
         /// </summary>
         internal static bool IsGeneratedFrame(string frameType)
         {

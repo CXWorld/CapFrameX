@@ -577,6 +577,9 @@ namespace CapFrameX.Test.PresentMonInterface
         [DataRow(null, false)]
         [DataRow("Intel XeSS-FG", true)]
         [DataRow("AMD AFMF", true)]
+        [DataRow("AMD FSR-FG", true)]
+        [DataRow("AMD FSR FG", true)]
+        [DataRow("Unknown", true)]
         public void IsGeneratedFrame(string frameType, bool expected)
         {
             Assert.AreEqual(expected, PresentMonProcessList.IsGeneratedFrame(frameType));

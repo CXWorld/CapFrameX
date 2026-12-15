@@ -41,6 +41,16 @@
     "OverlayEditor_ImportHint": "Ein CapFrameX-Design als neues Profil importieren",
     "OverlayEditor_Export": "Exportieren…",
     "OverlayEditor_ExportHint": "Das aktuelle Design als JSON exportieren",
+    "OverlayEditor_Merge": "Zusammenführen…",
+    "OverlayEditor_MergeHint": "Kacheln oder Container eines anderen Profils in dieses Design übernehmen",
+    "OverlayEditor_MergeTitle": "Profil zusammenführen",
+    "OverlayEditor_MergeMessage": "Die gewählten Kacheln kommen unter die Kacheln von „{0}“ und behalten Anordnung, Farben und Größen. Skalierung, Schrift, Eckenradius und Kacheldeckkraft von „{0}“ gelten. Gespeichert wird erst, wenn du das Profil speicherst.",
+    "OverlayEditor_MergeSource": "Profil",
+    "OverlayEditor_MergeTiles": "Kacheln und Container, die übernommen werden",
+    "OverlayEditor_MergeAll": "Alle",
+    "OverlayEditor_MergeContainerItem": "{0} · {1} Elemente",
+    "OverlayEditor_MergeUnreadable": "Dieses Profil lässt sich nicht zusammenführen: {0}",
+    "OverlayEditor_MergeConfirm": "Zusammenführen",
     "OverlayEditor_Loading": "Gespeicherte Kachelprofile werden geladen…",
     "OverlayEditor_SourceHelp": "Wähle eine Vorlage und anschließend eine Kachel aus, um Quelle und Aussehen zu bearbeiten.",
     "OverlayEditor_RefreshSources": "Quellen aktualisieren",
@@ -651,7 +661,6 @@
     "ControlView_GPU2": "GPU",
     "ControlView_GPUDescription": "GPU-Beschreibung",
     "ControlView_Game": "Spiel",
-    "ControlView_Loading": "Wird geladen...",
     "ControlView_LoadingRecords": "Aufnahmen werden geladen...",
     "ControlView_MoveRecordingFileS": "Aufnahmedatei(en) verschieben",
     "ControlView_ObservedDirectoryMissingOpenThe": "Überwachter Ordner nicht gefunden.\nÖffne oben die Ordnerauswahl und wähle einen Ordner aus.",
@@ -1147,7 +1156,7 @@
     "OverlayViewModel_ProfileNotVerified01": "{0}: zuletzt mit {1} versucht, noch nicht bestätigt.",
     "OverlayViewModel_ProfileVerified012": "{0}: {1} (bestätigt am {2}).",
     "OverlayViewModel_ProfilesUnavailable0": "Erlernte Kompatibilitätsprofile nicht verfügbar ({0}).",
-    "OverlayView_AddsDisplayTimesOffUses": "Ergänzt Displaytimes. Ist die Option aus, werden die lokalen Frametimes des Hooks verwendet.",
+    "OverlayView_AddsDisplayTimesOffUses": "Ergänzt Displaytimes. Ist die Option aus, werden die lokalen Frametimes des Hooks verwendet; Kachel-Designs mit einem Displaytime-Diagramm nutzen trotzdem PresentMon.",
     "OverlayView_AdjustThePlacementAndBackground": "Passe Position und Hintergrund der Inhalte des CapFrameX-Overlays an.",
     "OverlayView_AllEntries": "Alle Einträge",
     "OverlayView_AlwaysLearnsCompatibilitySettingsFor": "Lernt für jedes Spiel immer die passenden Kompatibilitätseinstellungen.",
@@ -1853,8 +1862,10 @@
     "Displaytime": "Displaytime",
     "Frame Generation": "Frame Generation",
     "Frame Time Average (ms)": "Durchschn. Frametime (ms)",
+    "Frame generation factor": "Frame-Generation-Faktor",
     "Frame generation status": "Frame-Generation-Status",
     "Frame generation technology": "Frame-Generation-Technik",
+    "Frame generation version": "Frame-Generation-Version",
     "Framerate": "Framerate",
     "Frametime": "Frametime",
     "Frametime Avg": "Frametime Ø",
@@ -1907,6 +1918,8 @@
     "Stuttering Time (%)": "Stuttering-Zeit (%)",
     "System time": "Systemzeit",
     "Time": "Uhrzeit",
+    "Upscaler": "Upscaler",
+    "Upscaler version": "Upscaler-Version",
     // Values of the "Overlay hook status" entry (HookOverlayStatusLabel).
     "Active": "Aktiv",
     "Blocked": "Blockiert",
@@ -1930,6 +1943,50 @@
   // label starts in lower case, like the units "ms" and "min".
   // German compounds: a device prefix joins the noun with a hyphen ("GPU Core" -> "GPU-Kern").
   "phrases": [
+    {
+      "pattern": "\\bCPU PROCHOT Limit\\b",
+      "replacement": "CPU-PROCHOT-Limit"
+    },
+    {
+      "pattern": "\\bCPU Thermal Limit\\b",
+      "replacement": "CPU-Temperaturlimit"
+    },
+    {
+      "pattern": "\\bCPU Residency State Limit\\b",
+      "replacement": "CPU-Residency-Limit"
+    },
+    {
+      "pattern": "\\bCPU Average Thermal Limit\\b",
+      "replacement": "CPU-Temperaturmittel-Limit"
+    },
+    {
+      "pattern": "\\bCPU VR Thermal Limit\\b",
+      "replacement": "CPU-VR-Temperaturlimit"
+    },
+    {
+      "pattern": "\\bCPU VR Current Limit\\b",
+      "replacement": "CPU-VR-Stromlimit"
+    },
+    {
+      "pattern": "\\bCPU Electrical Limit\\b",
+      "replacement": "CPU-Elektriklimit"
+    },
+    {
+      "pattern": "\\bCPU PL1 Limit\\b",
+      "replacement": "CPU-PL1-Limit"
+    },
+    {
+      "pattern": "\\bCPU PL2 Limit\\b",
+      "replacement": "CPU-PL2-Limit"
+    },
+    {
+      "pattern": "\\bCPU Max Turbo Limit\\b",
+      "replacement": "CPU-Mehrkern-Turbolimit"
+    },
+    {
+      "pattern": "\\bCPU Turbo Attenuation Limit\\b",
+      "replacement": "CPU-Turbo-Dämpfungslimit"
+    },
     {
       "pattern": "ready to capture\\.\\.\\.",
       "replacement": "bereit zur Aufnahme..."

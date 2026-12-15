@@ -132,6 +132,59 @@ namespace CapFrameX.Test.Integration
         }
 
         [TestMethod]
+        public void EveryTickPublishesTheGraphSourceOfTheActiveDesign()
+        {
+            // Issue 483: a display-time chart stayed empty because the hook drew from its own
+            // presents, which carry no display times.
+            OverlayRuntimeDesign design = null;
+            using var context = new PublisherContext(hookEnabled: true, overlayActive: true, () => design);
+            context.Pids.OnNext(GamePid);
+
+            context.Tick();
+            Assert.AreEqual(0u, context.PublishedFlags() & HookMetricsChannel.FlagPresentMonGraph);
+
+            design = OverlayRuntimeDesign.Parse("id", "Display",
+                "{\"version\":1,\"root\":{\"type\":\"chart\",\"series\":\"displaytimes\"}}");
+            context.Tick();
+            Assert.AreEqual(HookMetricsChannel.FlagPresentMonGraph,
+                context.PublishedFlags() & HookMetricsChannel.FlagPresentMonGraph);
+
+            design = OverlayRuntimeDesign.Parse("id", "Frames",
+                "{\"version\":1,\"root\":{\"type\":\"chart\",\"series\":\"frametimes\"}}");
+            context.Tick();
+            Assert.AreEqual(0u, context.PublishedFlags() & HookMetricsChannel.FlagPresentMonGraph);
+        }
+
+        [TestMethod]
+        public void ShowingTheOverlay_PublishesTheSettingsWithTheTarget()
+        {
+            // The Last Caretaker, 2026-12-12: the show after a capture wrote the game's PID with no
+            // entries and no flags until the next tick. A hook that read that snapshot switched to
+            // its own presents, which clears its charts, and to 100 % zoom for that moment.
+            using var context = new PublisherContext(hookEnabled: true, overlayActive: true);
+            context.UsePresentMonFrametimes();
+            context.Pids.OnNext(GamePid);
+            context.Tick();
+            uint settings = context.PublishedFlags();
+            Assert.AreEqual(HookMetricsChannel.FlagPresentMonGraph,
+                settings & HookMetricsChannel.FlagPresentMonGraph);
+            Assert.AreEqual(HookMetricsChannel.FlagZoom, settings & HookMetricsChannel.FlagZoom);
+
+            context.SetOverlayActive(false);
+            Assert.AreEqual(0, context.PublishedTargetPid());
+            Assert.AreEqual(settings, context.PublishedFlags(), "Hiding withdraws the target, not the settings.");
+
+            context.SetOverlayActive(true);
+            Assert.AreEqual(GamePid, context.PublishedTargetPid());
+            Assert.AreEqual(settings, context.PublishedFlags(),
+                "The show publishes the settings with the target, before the next tick.");
+
+            context.Pids.OnNext(OtherGamePid);
+            Assert.AreEqual(OtherGamePid, context.PublishedTargetPid());
+            Assert.AreEqual(settings, context.PublishedFlags(), "A new target keeps the settings.");
+        }
+
+        [TestMethod]
         public void SwitchingTheHookOff_StopsTheChecksAndWithdrawsTheChannel()
         {
             using var context = new PublisherContext(hookEnabled: true, overlayActive: true);
@@ -151,6 +204,7 @@ namespace CapFrameX.Test.Integration
         private sealed class PublisherContext : IDisposable
         {
             private const int OffTargetPid = 16;
+            private const int OffFlags = 20;
             private readonly string _metricsMap =
                 @"Local\CfxOsdMetricsPublisherTest_" + Guid.NewGuid().ToString("N");
             private readonly string _placementMap =
@@ -165,7 +219,8 @@ namespace CapFrameX.Test.Integration
             public readonly List<int> PolicyChecks = new List<int>();
             public readonly HashSet<int> BlockedPids = new HashSet<int>();
 
-            public PublisherContext(bool hookEnabled, bool overlayActive)
+            public PublisherContext(bool hookEnabled, bool overlayActive,
+                Func<OverlayRuntimeDesign> activeDesign = null)
             {
                 _configuration.SetupAllProperties();
                 _configuration.SetupGet(configuration => configuration.OnValueChanged).Returns(_changes);
@@ -175,10 +230,20 @@ namespace CapFrameX.Test.Integration
                 overlay.SetupGet(service => service.OnDictionaryUpdated).Returns(_entries);
                 overlay.SetupGet(service => service.CurrentOverlayEntries).Returns(Array.Empty<IOverlayEntry>());
                 _publisher = new HookMetricsPublisher(overlay.Object, _configuration.Object, Pids,
-                    pixelOrbit: null, CheckPolicy, _metricsMap, _placementMap);
+                    pixelOrbit: null, CheckPolicy, _metricsMap, _placementMap, activeDesign);
+            }
+
+            public uint PublishedFlags()
+            {
+                using var map = MemoryMappedFile.OpenExisting(_metricsMap, MemoryMappedFileRights.Read);
+                using var view = map.CreateViewAccessor(0, 32, MemoryMappedFileAccess.Read);
+                return view.ReadUInt32(OffFlags);
             }
 
             public void Tick() => _entries.OnNext(Array.Empty<IOverlayEntry>());
+
+            public void UsePresentMonFrametimes()
+                => _configuration.Object.HookOverlayUsePresentMonFrametimes = true;
 
             public void SetHookEnabled(bool enabled)
             {

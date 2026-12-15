@@ -8,6 +8,7 @@ namespace LibreHardwareMonitor.PawnIo;
 public class IntelMsr
 {
     private readonly long[] _inArray = new long[1];
+    private readonly long[] _checkedOutArray = new long[1];
     private readonly long[] _writeArray = new long[2];
     private readonly PawnIo _pawnIO = PawnIo.LoadModuleFromResource(typeof(IntelMsr).Assembly, $"{nameof(LibreHardwareMonitor)}.Resources.PawnIo.IntelMSR.bin");
 
@@ -74,6 +75,60 @@ public class IntelMsr
         bool result = ReadMsr(index, out eax, out edx);
         ThreadAffinity.Set(previousAffinity);
         return result;
+    }
+
+    /// <summary>
+    /// Reads the value of a specified MSR and tells a failed read from a value of 0.
+    /// </summary>
+    /// <remarks>
+    /// <see cref="ReadMsr(uint, out ulong)"/> returns zeros and <c>true</c> when the module is not
+    /// loaded (no administrator rights, no driver) or refuses the MSR (not on the module's
+    /// allow-list, or a #GP on a processor without it). This read returns <c>false</c> then.
+    /// </remarks>
+    /// <param name="index">MSR index.</param>
+    /// <param name="value">The 64-bit value, 0 when the read failed.</param>
+    /// <returns><c>true</c> when the module read the MSR.</returns>
+    public bool TryReadMsr(uint index, out ulong value)
+    {
+        value = 0;
+        if (!_pawnIO.IsLoaded)
+            return false;
+
+        _inArray[0] = index;
+        try
+        {
+            int hr = _pawnIO.ExecuteHr("ioctl_read_msr", _inArray, 1, _checkedOutArray, 1, out uint returnSize);
+            if (hr != 0 || returnSize < 1)
+                return false;
+
+            value = unchecked((ulong)_checkedOutArray[0]);
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Reads the value of a specified MSR on a specific processor and tells a failed read from a
+    /// value of 0 (see <see cref="TryReadMsr(uint, out ulong)"/>).
+    /// </summary>
+    /// <param name="index">MSR index.</param>
+    /// <param name="value">The 64-bit value, 0 when the read failed.</param>
+    /// <param name="affinity">The processor to read on.</param>
+    /// <returns><c>true</c> when the module read the MSR.</returns>
+    public bool TryReadMsr(uint index, out ulong value, GroupAffinity affinity)
+    {
+        GroupAffinity previousAffinity = ThreadAffinity.Set(affinity);
+        try
+        {
+            return TryReadMsr(index, out value);
+        }
+        finally
+        {
+            ThreadAffinity.Set(previousAffinity);
+        }
     }
 
     /// <summary>

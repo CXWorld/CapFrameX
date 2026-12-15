@@ -12,10 +12,10 @@ namespace CapFrameX.Test.Overlay
     [TestClass]
     public class PortableVulkanLayerCheckTest
     {
-        private const string Own64 = @"D:\CapFrameX Portable\vulkan\cfx_osd_vklayer_v1.json";
-        private const string Own32 = @"D:\CapFrameX Portable\vulkan\x86\cfx_osd_vklayer_v1.json";
-        private const string Installed64 = @"C:\Program Files\CapFrameX\vulkan\cfx_osd_vklayer_v1.json";
-        private const string Installed32 = @"C:\Program Files\CapFrameX\vulkan\x86\cfx_osd_vklayer_v1.json";
+        private const string Own64 = @"D:\CapFrameX Portable\vulkan\cfx_osd_vklayer.json";
+        private const string Own32 = @"D:\CapFrameX Portable\vulkan\x86\cfx_osd_vklayer.json";
+        private const string Installed64 = @"C:\Program Files\CapFrameX\vulkan\cfx_osd_vklayer.json";
+        private const string Installed32 = @"C:\Program Files\CapFrameX\vulkan\x86\cfx_osd_vklayer.json";
 
         private static readonly VulkanLayerPayload Payload64 = new VulkanLayerPayload(Own64, "OWN64");
         private static readonly VulkanLayerPayload Payload32 = new VulkanLayerPayload(Own32, "OWN32");
@@ -136,7 +136,7 @@ namespace CapFrameX.Test.Overlay
             Assert.AreNotEqual(signature, Assess(installed, x64: new VulkanLayerPayload(Own64, "NEXT64")).Signature,
                 "A newer portable version was extracted over this one.");
             Assert.AreNotEqual(signature, Assess(new[] { Machine64(Installed64) }).Signature, "A registration was removed.");
-            Assert.AreNotEqual(signature, Assess(installed, x64: new VulkanLayerPayload(@"E:\Moved\vulkan\cfx_osd_vklayer_v1.json", "OWN64")).Signature,
+            Assert.AreNotEqual(signature, Assess(installed, x64: new VulkanLayerPayload(@"E:\Moved\vulkan\cfx_osd_vklayer.json", "OWN64")).Signature,
                 "The portable folder moved.");
         }
 
@@ -185,8 +185,8 @@ namespace CapFrameX.Test.Overlay
             {
                 StageLayers(folder);
                 string script = StageScript(folder);
-                string manifest64 = Path.Combine(folder, "vulkan", "cfx_osd_vklayer_v1.json");
-                string manifest32 = Path.Combine(folder, "vulkan", "x86", "cfx_osd_vklayer_v1.json");
+                string manifest64 = Path.Combine(folder, "vulkan", "cfx_osd_vklayer.json");
+                string manifest32 = Path.Combine(folder, "vulkan", "x86", "cfx_osd_vklayer.json");
 
                 var result = VulkanLayerRegistrationScript.Run(script, TimeSpan.FromSeconds(60), "-ValidateOnly");
 
@@ -251,7 +251,7 @@ namespace CapFrameX.Test.Overlay
             })
             {
                 Directory.CreateDirectory(folder);
-                File.WriteAllText(Path.Combine(folder, "cfx_osd_vklayer_v1.json"), manifest);
+                File.WriteAllText(Path.Combine(folder, "cfx_osd_vklayer.json"), manifest);
                 File.Copy(dll, Path.Combine(folder, "cfx_osd_vklayer.dll"));
             }
         }

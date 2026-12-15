@@ -38,7 +38,13 @@ namespace CapFrameX.View.OverlayDesignAuthoring
             ArgumentException.ThrowIfNullOrEmpty(path);
             if (new FileInfo(path).Length > OsdDesignDocument.MaximumJsonLength)
                 throw OverlayDesignText.Error(new LocalizedText("OverlayDesignError_ImportSize"), message => new FormatException(message));
-            var document = OsdDesignDocument.FromJson(File.ReadAllText(path));
+            return ImportJson(File.ReadAllText(path), sources);
+        }
+
+        /// <summary>A design file's text, adapted to these sources; without sources it stays as it is.</summary>
+        public static OverlayDesignImportResult ImportJson(string designJson, IReadOnlyList<OverlayTelemetrySource> sources)
+        {
+            var document = OsdDesignDocument.FromJson(designJson);
             if (sources != null) return OverlayDesignImportMapper.Map(document, sources);
             return new OverlayDesignImportResult
             {

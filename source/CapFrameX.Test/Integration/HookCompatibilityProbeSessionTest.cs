@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using CapFrameX.Contracts.Overlay;
@@ -134,6 +135,54 @@ namespace CapFrameX.Test.Integration
             Assert.AreEqual(HookProbeSettlement.Learned, session.Settlement);
             Assert.IsTrue(learned.Any(a => a.Kind == HookProbeActionKind.Learn &&
                 a.Stage.Id == HookCompatibilityStageId.GenericNoFfxLifecycle));
+        }
+
+        [TestMethod]
+        public void ForeignPresenterUnderAnEarlyProfileRunLate_EscalatesLiveInsteadOfAskingForARestart()
+        {
+            // The Last Caretaker on 2026-12-12: CapFrameX started next to the running game, whose
+            // profile is generic + early injection, and the resident hook had stood down under FSR-FG
+            // on the generic route. The session asked for a restart for generic + early injection.
+            var catalog = new HookCompatibilityProfile("VoyageSteam-Win64-Shipping.exe",
+                enableXeFgNativePresentQueueRoute: false, enableGenericD3D12PresentRoute: true,
+                disableFidelityFxSwapchainLifecycleHooks: false, TimeSpan.Zero,
+                earlyInjectionModule: "d3d12.dll", source: "test");
+            HookCompatibilityStagePlan plan = HookCompatibilityStagePlanner.Plan(
+                HookCompatibilityStagePlannerTest.Evidence(xefg: true, ffxFg: true, d3d12: true,
+                    attach: HookAttachMode.Late), catalog, null, "hash", true);
+            var session = new HookCompatibilityProbeSession(17120, plan);
+            Assert.AreEqual("Generic", session.CurrentStage.Key);
+            session.OnInjectionSucceeded(1000);
+
+            var standDown = new NativeHookStatusSnapshot
+            {
+                Version = 2,
+                LiveReloadCapabilities = 0xE,
+                AppliedFlags = (uint)NativeHookCompatibilityFlags.EnableGenericD3D12PresentRoute,
+                Api = NativeHookApi.D3D12,
+                LastDeclineReason = NativeHookDeclineReason.FidelityFxOwnsPresentation,
+                Flags = Armed | NativeHookStatusFlags.PresentSeen | NativeHookStatusFlags.ForeignPresenter
+            };
+            IReadOnlyList<HookProbeAction> actions = ObserveRendering(session, true, standDown,
+                EHookOverlayStatus.Initializing, 1010);
+
+            Assert.IsFalse(session.RestartPending);
+            Assert.AreEqual("GenericNoFfxLifecycle", session.CurrentStage.Key);
+            Assert.AreEqual(2, session.StageNumber);
+            CollectionAssert.AreEqual(
+                new[] { HookProbeActionKind.LogVerdict, HookProbeActionKind.EscalateLive,
+                        HookProbeActionKind.PublishStage, HookProbeActionKind.SetFallback },
+                actions.Select(a => a.Kind).ToArray());
+            Assert.AreEqual(HookCompatibilityStageId.GenericNoFfxLifecycle,
+                actions.Single(a => a.Kind == HookProbeActionKind.PublishStage).Stage.Id);
+
+            // If that stage stands down as well, the restart for early injection follows.
+            var applied = standDown;
+            applied.AppliedFlags = (uint)(NativeHookCompatibilityFlags.EnableGenericD3D12PresentRoute |
+                NativeHookCompatibilityFlags.DisableFidelityFxSwapchainLifecycleHooks);
+            ObserveRendering(session, true, applied, EHookOverlayStatus.Initializing, 1300);
+            Assert.IsTrue(session.RestartPending);
+            Assert.AreEqual("GenericNoFfxLifecycle+early", session.PendingStage.Key);
         }
 
         [TestMethod]
@@ -415,6 +464,81 @@ namespace CapFrameX.Test.Integration
                 session.RemainingBudgetMs(164000), "resuming must not charge the hidden interval");
             Assert.IsTrue(ObserveRendering(session, true, visible, EHookOverlayStatus.Active, 166000)
                 .Any(action => action.Kind == HookProbeActionKind.Learn));
+        }
+
+        // A hidden overlay made a learned route reconfirm at the probe cadence for the whole hidden
+        // time: four status reads per second that could only answer Inconclusive.
+        [TestMethod]
+        public void HiddenLearnedRoute_IsPolledAtTheIdleCadenceUntilItResumes()
+        {
+            HookCompatibilityProbeSession session = Session(streamline: true);
+            LearnVendorStage(session);
+            int requested = HookCompatibilityProbeSession.IdlePollIntervalMs;
+            int Effective() => HookCompatibilityProbeSession.EffectivePollIntervalMs(requested,
+                session.Observing, session.LastVerdict);
+            void Apply(IReadOnlyList<HookProbeAction> actions)
+            {
+                foreach (HookProbeAction action in actions)
+                    if (action.Kind == HookProbeActionKind.SetPollInterval) requested = action.PollIntervalMs;
+            }
+            Assert.AreEqual(HookCompatibilityProbeSession.IdlePollIntervalMs, Effective(), "learned");
+
+            var hidden = new NativeHookStatusSnapshot
+            {
+                Version = 2, Flags = Armed | NativeHookStatusFlags.PresentSeen,
+                AppliedFlags = (uint)session.CurrentStage.Flags
+            };
+            Apply(ObserveRendering(session, true, hidden, EHookOverlayStatus.Hidden, 6000));
+            Assert.AreEqual(HookCompatibilityProbeSession.ProbePollIntervalMs, requested,
+                "the reconfirmation asks for the probe cadence");
+            Assert.IsTrue(session.Observing);
+            Assert.AreEqual(HookCompatibilityProbeSession.IdlePollIntervalMs, Effective(),
+                "but a hidden overlay is polled once per second");
+            for (ulong t = 7000; t <= 60000; t += 1000)
+            {
+                Apply(ObserveRendering(session, true, hidden, EHookOverlayStatus.Hidden, t));
+                Assert.AreEqual(HookCompatibilityProbeSession.IdlePollIntervalMs, Effective(), $"hidden at {t}");
+            }
+
+            var active = new NativeHookStatusSnapshot { Version = 2, Flags = Ready };
+            Apply(ObserveRendering(session, true, active, EHookOverlayStatus.Active, 61000));
+            Assert.AreEqual(HookCompatibilityVerdict.Pending, session.LastVerdict);
+            Assert.AreEqual(HookCompatibilityProbeSession.ProbePollIntervalMs, Effective(),
+                "shown again: the reconfirmation runs at the probe cadence");
+            Apply(ObserveRendering(session, true, active, EHookOverlayStatus.Active, 61000 +
+                HookCompatibilityVerdictClassifier.ProbeSuccessConfirmMs));
+            Assert.AreEqual(HookProbeSettlement.Learned, session.Settlement);
+            Assert.AreEqual(HookCompatibilityProbeSession.IdlePollIntervalMs, Effective(), "reconfirmed");
+        }
+
+        [TestMethod]
+        public void EffectivePollInterval_OnlySlowsAnObservingInconclusiveSession()
+        {
+            const int probe = HookCompatibilityProbeSession.ProbePollIntervalMs;
+            const int idle = HookCompatibilityProbeSession.IdlePollIntervalMs;
+            foreach (HookCompatibilityVerdict verdict in Enum.GetValues(typeof(HookCompatibilityVerdict)))
+            {
+                int expected = verdict == HookCompatibilityVerdict.Inconclusive ? idle : probe;
+                Assert.AreEqual(expected, HookCompatibilityProbeSession.EffectivePollIntervalMs(probe, true, verdict),
+                    verdict.ToString());
+                Assert.AreEqual(probe, HookCompatibilityProbeSession.EffectivePollIntervalMs(probe, false, verdict),
+                    $"{verdict}, not observing");
+                Assert.AreEqual(idle, HookCompatibilityProbeSession.EffectivePollIntervalMs(idle, true, verdict),
+                    $"{verdict}, idle requested");
+            }
+        }
+
+        [TestMethod]
+        public void EvidenceRescansOfAStandDownBackOffToThirtySeconds()
+        {
+            var waits = new List<ulong>();
+            ulong interval = 0;
+            for (int i = 0; i < 8; i++)
+            {
+                interval = HookOverlayManager.NextEvidenceRescanIntervalMs(interval);
+                waits.Add(interval);
+            }
+            CollectionAssert.AreEqual(new ulong[] { 2000, 4000, 8000, 16000, 30000, 30000, 30000, 30000 }, waits);
         }
 
         [TestMethod]

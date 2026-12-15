@@ -49,15 +49,15 @@ namespace CapFrameX.Test.Integration
         {
             using var host = new EditorHost();
             Assert.AreEqual(10.0, host.Size.Minimum);
-            Assert.AreEqual(72.0, host.Size.Maximum);
+            Assert.AreEqual(128.0, host.Size.Maximum);
 
-            host.Size.SetCurrentValue(RangeBase.ValueProperty, 100.0);
+            host.Size.SetCurrentValue(RangeBase.ValueProperty, 200.0);
 
-            Assert.AreEqual(72.0, host.Size.Value);
+            Assert.AreEqual(128.0, host.Size.Value);
             Assert.IsTrue(host.Editor.TryCommitEdits());
-            Assert.AreEqual(72.0, host.Editor.SelectedElement.ValueSize);
-            Assert.AreEqual(40.0 * 72 / 28, host.Editor.SelectedElement.FrameWidth.Value, .001);
-            Assert.AreEqual(72.0, NativeIcon(host.Editor)["size"].Value<double>(), .001);
+            Assert.AreEqual(128.0, host.Editor.SelectedElement.ValueSize);
+            Assert.AreEqual(40.0 * 128 / 28, host.Editor.SelectedElement.FrameWidth.Value, .001);
+            Assert.AreEqual(128.0, NativeIcon(host.Editor)["size"].Value<double>(), .001);
         }
 
         [TestMethod]

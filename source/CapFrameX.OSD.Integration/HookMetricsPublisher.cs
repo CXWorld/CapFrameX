@@ -22,6 +22,7 @@ namespace CapFrameX.OSD.Integration
         private readonly IOverlayService _overlayService;
         private readonly IAppConfiguration _appConfiguration;
         private readonly OverlayPixelOrbitResolver _pixelOrbit;
+        private readonly Func<OverlayRuntimeDesign> _activeDesign;
         private readonly TargetPolicyCheck _targetPolicy;
         private readonly string _metricsMapName;
         private readonly string _placementMapName;
@@ -41,10 +42,14 @@ namespace CapFrameX.OSD.Integration
         private bool _targetAllowed;
         private string _lastPolicyReason;
 
+        /// <param name="activeDesign">The design the renderers draw, null for the classic rows; it
+        /// decides the graph source together with the option (<see cref="HookGraphSource"/>).</param>
         public HookMetricsPublisher(IOverlayService overlayService, IAppConfiguration appConfiguration,
-            IObservable<int> processIdStream, OverlayPixelOrbitResolver pixelOrbit = null)
+            IObservable<int> processIdStream, OverlayPixelOrbitResolver pixelOrbit = null,
+            Func<OverlayRuntimeDesign> activeDesign = null)
             : this(overlayService, appConfiguration, processIdStream, pixelOrbit,
-                HookTargetPolicy.IsAllowed, HookMetricsChannel.MapName, HookPlacementChannel.MapName)
+                HookTargetPolicy.IsAllowed, HookMetricsChannel.MapName, HookPlacementChannel.MapName,
+                activeDesign)
         {
         }
 
@@ -52,12 +57,14 @@ namespace CapFrameX.OSD.Integration
         // mappings instead of the live Global channels.
         internal HookMetricsPublisher(IOverlayService overlayService, IAppConfiguration appConfiguration,
             IObservable<int> processIdStream, OverlayPixelOrbitResolver pixelOrbit,
-            TargetPolicyCheck targetPolicy, string metricsMapName, string placementMapName)
+            TargetPolicyCheck targetPolicy, string metricsMapName, string placementMapName,
+            Func<OverlayRuntimeDesign> activeDesign = null)
         {
             _overlayService = overlayService ?? throw new ArgumentNullException(nameof(overlayService));
             _appConfiguration = appConfiguration ?? throw new ArgumentNullException(nameof(appConfiguration));
             if (processIdStream == null) throw new ArgumentNullException(nameof(processIdStream));
             _pixelOrbit = pixelOrbit;
+            _activeDesign = activeDesign ?? (() => null);
             _targetPolicy = targetPolicy ?? throw new ArgumentNullException(nameof(targetPolicy));
             _metricsMapName = metricsMapName;
             _placementMapName = placementMapName;
@@ -129,18 +136,32 @@ namespace CapFrameX.OSD.Integration
 
         private void OnOverlayActiveChanged(bool active)
         {
-            lock (_gate)
+            try
             {
-                _overlayActive = active;
-                if (active) RefreshTargetPolicyLocked();
-                _channel?.SetTargetPid(EffectiveTargetPidLocked());
-                if (active)
+                lock (_gate)
                 {
+                    _overlayActive = active;
+                    if (!active)
+                    {
+                        _channel?.SetTargetPid(EffectiveTargetPidLocked());
+                        return;
+                    }
+                    RefreshTargetPolicyLocked();
+                    // The show publishes the whole snapshot with the target. Setting the target
+                    // alone left the game's PID with no entries and no settings until the next
+                    // tick, and a hook that read that snapshot switched to its own presents (which
+                    // clears its charts) and to 100 % zoom: after two of four captures on
+                    // 2026-12-12 the charts started empty and the scene was built twice.
+                    PublishEntriesLocked();
                     // A long hide tears down the native OSD instance, whose replacement starts
                     // at top-left (a short one keeps it). Advance the sequence even when the
                     // configured placement itself did not change so a replacement consumes it.
                     PublishPlacement(force: true);
                 }
+            }
+            catch (Exception ex)
+            {
+                Log.Warning(ex, "HookOverlay: failed to publish metrics to the hook");
             }
         }
 
@@ -185,12 +206,13 @@ namespace CapFrameX.OSD.Integration
         }
 
         /// <summary>
-        /// The metrics header flags for the current settings. Published with every snapshot, so a
-        /// changed option reaches the DXGI hook and the Vulkan layer within one publish period.
+        /// The metrics header flags for the current settings and the active design. Published with
+        /// every snapshot, so a changed option or design reaches the DXGI hook and the Vulkan layer
+        /// within one publish period.
         /// </summary>
-        internal static uint BuildHeaderFlags(IAppConfiguration configuration)
+        internal static uint BuildHeaderFlags(IAppConfiguration configuration, OverlayRuntimeDesign activeDesign = null)
         {
-            uint flags = configuration.HookOverlayUsePresentMonFrametimes
+            uint flags = HookGraphSource.UsesPresentMon(configuration, activeDesign)
                 ? HookMetricsChannel.FlagPresentMonGraph : 0u;
             if (!configuration.UseOsdValueSmoothing)
                 flags |= HookMetricsChannel.FlagDisableValueSmoothing;
@@ -229,29 +251,37 @@ namespace CapFrameX.OSD.Integration
                     // the hidden nor the unselected hook needs them or the policy re-check.
                     if (!_enabled || !_overlayActive) return;
 
-                    bool wasAllowed = _targetAllowed;
                     RefreshTargetPolicyLocked();
-                    if (wasAllowed != _targetAllowed)
-                        _channel?.SetTargetPid(EffectiveTargetPidLocked());
-                    int targetPid = EffectiveTargetPidLocked();
-                    if (_channel == null || targetPid == 0) return;
-
-                    var list = OverlayEntryAdapter.ToOsdEntries(
-                        _overlayService.CurrentOverlayEntries,
-                        _appConfiguration.UseRunHistory,
-                        _overlayService.RunHistory,
-                        _overlayService.RunHistoryOutlierFlags,
-                        _overlayService.RunHistoryAggregation);
-                    _channel.Publish(list, BuildHeaderFlags(_appConfiguration), targetPid,
-                        _appConfiguration.OsdFontFamily);
                     // Publishes only on change; the renderers re-place the panel on every write.
-                    PublishPlacement();
+                    if (PublishEntriesLocked()) PublishPlacement();
                 }
             }
             catch (Exception ex)
             {
                 Log.Warning(ex, "HookOverlay: failed to publish metrics to the hook");
             }
+        }
+
+        // The current entries and settings for the target, in one snapshot; without a target
+        // (blocked, none selected) only the withdrawn target. True when entries were published.
+        private bool PublishEntriesLocked()
+        {
+            if (_channel == null) return false;
+            int targetPid = EffectiveTargetPidLocked();
+            if (targetPid == 0)
+            {
+                _channel.SetTargetPid(0);
+                return false;
+            }
+            var list = OverlayEntryAdapter.ToOsdEntries(
+                _overlayService.CurrentOverlayEntries,
+                _appConfiguration.UseRunHistory,
+                _overlayService.RunHistory,
+                _overlayService.RunHistoryOutlierFlags,
+                _overlayService.RunHistoryAggregation);
+            _channel.Publish(list, BuildHeaderFlags(_appConfiguration, _activeDesign()), targetPid,
+                _appConfiguration.OsdFontFamily);
+            return true;
         }
 
         public void Dispose()

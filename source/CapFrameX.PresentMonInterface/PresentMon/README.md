@@ -1,21 +1,29 @@
 # Bundled PresentMon
 
 CapFrameX bundles its own build of the x64 console executable, `CX-PresentMon-2.6.1-x64.exe`:
-Intel's [PresentMon v2.6.0](https://github.com/GameTechDev/PresentMon/releases/tag/v2.6.0)
-release (September 21, 2026) plus the fixes below, which were tested as builds cfx.1 and
-cfx.2, the frame generation fixes of parts 3 and 4, and the flip delay fix of part 5.
+Intel's PresentMon `main` of December 4, 2026 (commit `9f01bdf5`, version 2.6.1) plus the
+animation error fix of part 7 with the time bound of part 9, and the diagnostic log of
+part 1. Intel's `main` contains the fixes of parts 1 to 5 and 8 (without that log) and
+Intel's own changes since v2.6.0 (parts 6 and 9).
 `CaptureServiceConfiguration.PresentMonAppName` names the file, and CapFrameX shows the
 version taken from that name.
 
 - Source: branch `cfx/bugfixes` of [CXPresentMon](https://github.com/DevTechProfile/CXPresentMon),
-  Intel tag v2.6.0 plus the fixes, with the version set to 2.6.1. `--help` prints
-  "PresentMon 2.6.1 (CapFrameX build, based on Intel PresentMon 2.6.0)".
-- SHA-256: `e00e22fc3c27855cafde386bd9ee4510f2054e0ff260fee9e2a2cce5567b030b` (build of
-  November 8, 2026, signed on November 11; unsigned it was `9852ef97…`). It adds part 5 to
-  source revision `a57a4a5f`, the build of November 2 (`88d88d37…`). Its build tree is not on
-  `origin` yet, so its revision is still to be recorded here; the fix of part 5 is commit
-  `a3a01e2f` (branch `fix/nvidia-stale-flip-delay`). `--help` and the `PRESENTMON_DIAG_LOG`
-  switch are those of `cfx/bugfixes`, and the 25 tests of the upstream gold suite pass.
+  revision `02c46e05`. `--help` prints "PresentMon 2.6.1 (CapFrameX build, based on Intel
+  PresentMon main 2026-12-04, includes 2.6.1)".
+- SHA-256: `bd067335bec8457f65d9ccdef89b57979b5fd2154524d57c9be29ffca2082acc` (build of
+  December 7, 2026, signed on December 12; unsigned it was `090d7461…`).
+- Replaces the build of November 14, 2026 (SHA-256 `8b3de613…`, signed), which had part 7
+  without the time bound. It was documented as revision `4300683b` of `cfx/main`, a commit
+  that is no longer on GitHub: `cfx/main` was rebuilt on December 1, then merged into
+  `cfx/bugfixes` and deleted.
+- The build of November 14 replaced the build bundled with CapFrameX 1.9.2 (SHA-256
+  `e00e22fc3c27…`). That build was documented as revision `a57a4a5f` of `cfx/bugfixes` plus
+  part 5, but its output matches
+  Intel's `main` of early November except where part 4 applies, and it had the `--help` text
+  and diagnostic log of `cfx/bugfixes`: it was built from `cfx/bugfixes` merged with Intel's
+  `main`. With Intel's change of part 6 it wrote no animation error at all when PC latency
+  tracking was on and the game used frame generation that PresentMon does not type (part 7).
 - Signed by "Open Source Developer Mark Daniel Fangmeyer" (Certum, RFC 3161 timestamp). The
   unsigned build of October 31 (SHA-256 `ce7da452…`) was quarantined by Microsoft Defender as
   `Trojan:Win32/Bearfoos.B!ml`, a machine-learning detection; the signed builds were not.
@@ -52,7 +60,9 @@ a core. Reported upstream as
 - Swap chains are pruned relative to the newest present of a batch, and process
   start/stop events no longer stall behind a reused process id.
 - Optional diagnostic log: set the environment variable `PRESENTMON_DIAG_LOG` to `1`
-  (writes `%TEMP%\PresentMonDiag_<pid>.log`) or to a file path. Off by default.
+  (writes `%TEMP%\PresentMonDiag_<pid>.log`) or to a file path. Off by default. Builds from
+  `cfx/bugfixes` have it, including the build of December 7 (part 9); the build of
+  November 14 (part 6) does not.
 
 ## Changes, part 2 (test build cfx.2)
 
@@ -119,13 +129,80 @@ waits for VSync, such as DWM's, never has its delay applied, so its entry stayed
 of the application's next flip on that thread was dropped. That flip then took DWM's delay,
 which moved its screen time. The newest request now replaces the entry.
 
+## Changes, part 6 (Intel's main)
+
+The build of November 14, 2026 is based on Intel's `main` instead of the v2.6.0 release with
+the fixes of `cfx/bugfixes`. Intel merged parts 1 to 3 in their final form (upstream pull
+requests #702, #703, #706, #724 and #680) and added, among others:
+
+- Animation error and animation time for generated frames (#669). The simulation interval
+  between two application frames is spread over every frame displayed in between, so FSR FG,
+  XeSS-FG and AFMF frames get an animation error, and the values of application frames
+  change accordingly.
+- A process stop from the end-of-trace rundown no longer counts as the process exiting
+  (#729), so presents logged after the kernel session stopped keep their process.
+- The `FrameType` of FSR frame generation reads `AMD FSR-FG`, Intel's spelling, instead of
+  `AMD FSR FG`. CapFrameX counts both as generated frames.
+
+The diagnostic log of part 1 is not part of this build. Parts 4 and 5 are added on top, as
+their pull requests (#725, #730) are still open.
+
+## Changes, part 7 (animation error with untyped frame generation)
+
+Frame generation that does not type its frames, such as DLSS-G through Streamline or a
+replacement behind the DLSS-G interface, presents its generated frames as application frames.
+With PC latency tracking, which CapFrameX enables by default, only the real frames carry a PC
+latency simulation start. Intel's change of part 6 resolves the simulation start per frame,
+so the generated frames fell back to the CPU start, every frame switched the source, and
+every switch started a new animation timeline without a value: `MsAnimationError` was NA and
+`AnimationTime` 0 for every frame. CapFrameX 1.9.2 shipped this.
+
+A frame whose simulation start comes from a lower source than the current timeline's (CPU
+start below PC latency below the app provider) now waits like a generated frame until the
+next frame of the timeline's source, which resolves both. More than eight such frames in a
+row are a real change of source and start a new timeline, as before. Such a frame is
+therefore written up to one real frame later; its values do not change. Part 9 limits the
+wait to 250 ms.
+
+## Changes, part 8 (time column with `--qpc_time_ms`)
+
+With `--qpc_time_ms`, which CapFrameX passes, PresentMon named the time column
+`TimeInSeconds` although its values are milliseconds since the recording began. It is now
+`TimeInMs`, as without that argument. CapFrameX takes the time from `CPUStartQPCTimeInMs`
+and reads either name, so captures do not change. Upstream pull request #737.
+
+## Changes, part 9 (Intel's main of December 4, time bound for part 7)
+
+The build of December 7, 2026 is based on Intel's `main` of December 4 (commit `9f01bdf5`).
+Intel merged parts 4, 5 and 8 (#725, #730, #737), so apart from the diagnostic log of part 1
+the build adds only part 7 and its time bound. Intel's other changes since November 13 that
+reach the console:
+
+- The real-time ETW session starts with 32 instead of 256 buffers of 64 KB (#746), 2 MB
+  instead of 16 MB. It still grows to up to 1,024 buffers under load.
+- Simulation FPS and simulation frame time (#741) are metrics of Intel's service and API; the
+  console CSV does not change.
+
+Part 7 held a frame of a lower source no matter how long ago the timeline's last frame of its
+own source was displayed. A process that presents only now and then, such as Windows Terminal
+in two of Intel's test traces, can show a frame without app provider or PC latency data after
+seconds of idle. That frame was held, and the next frame of the timeline's source spread the
+whole pause over both simulation steps: `MsAnimationError` of -6,026 and +6,115 ms in one
+trace, -34,310 and +34,325 ms in the other, and every later `AnimationTime` of the swap chain
+shifted. Such a frame is now held only if it is displayed within 250 ms of the timeline's last
+frame; frame generation never spans more. Otherwise it starts a new timeline, as before part 7.
+Frames held before a longer pause are written without animation error, and the timeline
+restarts at the frame after the pause.
+
 ## Capture compatibility
 
 `PresentMonServiceConfiguration` starts PresentMon with frame-type tracking, app
 timing, QPC timestamps in milliseconds, a configurable circular buffer and the
 `--write_display_metadata` argument added in 2.6.0. The CSV has 32 columns with PC
 latency tracking, or 31 without it: `VidPnSourceId` and `LayerIndex` follow
-`PresentFlags`, `PresentId` is the last column.
+`PresentFlags`, `PresentId` is the last column. Since part 8 the twelfth column is named
+`TimeInMs`; `COLUMN_HEADER_WITH_PC_LATENCY` and `COLUMN_HEADER_WITHOUT_PC_LATENCY` still call it
+`TimeInSeconds`, which CapFrameX never looks up, so the column positions are what matters.
 
 CapFrameX stores `LayerIndex` per frame and summarizes it as "Display Layer" in the
 record details. PresentMon only fills the three columns for presents it sees in a
@@ -248,3 +325,46 @@ Adds the check for discarded generated frames (part 4) and the signature.
   CapFrameX's arguments: CSV byte-identical to the build of October 31. The traces contain no
   discarded generated frame.
 - `signtool verify /pa` succeeded on the signed executable.
+
+## Build of November 14, 2026
+
+Intel's `main` of November 13 plus parts 4, 5, 7 and 8 (part 6). Release x64, MSVC 14.44.
+
+- PresentMonUnitTests: all 314 tests passed, including two new tests for part 7. One existing
+  PC latency test now closes the animation interval before it checks the waiting frame; its
+  expected PC latency is unchanged. The test projects were built with the v145 toolset,
+  because the vcpkg libraries on the build machine need it.
+- PresentMonTests: the 18 `Tests/Gold` ETL comparisons and the new test for part 8 passed.
+- Replays with CapFrameX's arguments, compared with the build of CapFrameX 1.9.2:
+  - CONTROL Resonant (Radeon RX 9070 XT, frame generation through the DLSS-G interface, PC
+    latency): animation error for 3,572 of 3,575 frames, the 1.9.2 build had none. All other
+    columns are identical.
+  - Mafia: The Old Country (FSR FG): identical except the frame type label of part 6.
+  - AC Shadows (XeSS-FG): identical.
+  - The time column has the same values in all three; only its name changed (part 8).
+- `signtool verify /pa` succeeded on the signed executable (Certum timestamp).
+
+These checks cover recorded traces and tests, not a live game session, and no trace from an
+NVIDIA GPU with DLSS frame generation.
+
+## Build of December 7, 2026
+
+`cfx/bugfixes` at `02c46e05`: Intel's `main` of December 4 plus parts 7 and 9 and the
+diagnostic log of part 1. Release x64, MSVC 14.44, CMake console build
+(`PMON_BUILD_SCOPE=CONSOLE`).
+
+- Unit tests of metrics, swap chains, frame type deferral and PC latency: all 223 passed,
+  including two new tests for part 9 that fail without the time bound.
+- PresentMonTests: all 46 `console.gold` tests passed.
+- Replays of all twelve ETLs of Intel's test data with CapFrameX's arguments, with and
+  without PC latency, compared with the build of November 14: 20 of 24 CSVs identical. The
+  other four (two traces, each with and without PC latency) differ only in
+  `MsAnimationError` and `AnimationTime` of Windows Terminal, 10 and 20 rows (part 9). Header
+  and column count match both column layouts.
+- Live, both builds side by side for 6 s in separate ETW sessions with CapFrameX's arguments
+  and PC latency: 32 columns, the same animation error per process.
+- The game ETLs of earlier checks (Mafia: The Old Country, AC Shadows, CONTROL Resonant) were
+  not available for this build.
+
+These checks cover recorded traces, tests and a short live run on the desktop, not a game
+session.

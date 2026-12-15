@@ -61,7 +61,7 @@ namespace CapFrameX.Data
         private readonly IPoweneticsService _poweneticsService;
         private readonly IBenchlabService _benchlabService;
         private readonly ILogEntryManager _logEntryManager;
-        private readonly List<string[]> _captureDataArchive = new List<string[]>();
+        private readonly FrameRowArchive _captureDataArchive = new FrameRowArchive(ARCHIVE_LENGTH);
         private readonly object _archiveLock = new object();
         private readonly ProcessList _processList;
         private CancellationTokenSource _cancelDelay = new CancellationTokenSource();
@@ -344,11 +344,11 @@ namespace CapFrameX.Data
 
                             lock (_archiveLock)
                             {
-                                if (_captureDataArchive.Any())
+                                if (_captureDataArchive.Count > 0)
                                 {
                                     try
                                     {
-                                        captureDataArchiveLastTime = GetCpuStartQpcFromDataLine(_captureDataArchive.Last());
+                                        captureDataArchiveLastTime = GetCpuStartQpcFromDataLine(_captureDataArchive.Last);
                                     }
                                     catch { return; }
                                 }
@@ -561,19 +561,14 @@ namespace CapFrameX.Data
         {
             lock (_archiveLock)
             {
-                if (_captureDataArchive.Count < ARCHIVE_LENGTH)
-                {
-                    _captureDataArchive.Add(lineSplit);
-                }
-                else
-                {
-                    _captureDataArchive.RemoveAt(0);
-                    _captureDataArchive.Add(lineSplit);
-                }
+                _captureDataArchive.Add(lineSplit); // a ring of ARCHIVE_LENGTH rows
             }
         }
 
-        private void ResetArchive() => _captureDataArchive.Clear();
+        private void ResetArchive()
+        {
+            lock (_archiveLock) _captureDataArchive.Clear();
+        }
 
         private void PrepareForNextCapture()
         {
@@ -1109,12 +1104,30 @@ namespace CapFrameX.Data
             }
 
             const int SAMPLE_INTERVAL_MS = 1000;
-            _aggregatedRTSSFrameTimes = new List<float>();
+            var frameTimes = new List<float>();
+            _aggregatedRTSSFrameTimes = frameTimes;
+            bool readFailed = false;
             return Observable
                 .Timer(DateTimeOffset.UtcNow, TimeSpan.FromMilliseconds(SAMPLE_INTERVAL_MS))
                 .Where(x => IsCapturing)
-                .Subscribe(x => _aggregatedRTSSFrameTimes
-                    .AddRange(_rtssService.GetFrameTimesInterval(processId, SAMPLE_INTERVAL_MS)));
+                .Subscribe(x =>
+                {
+                    // The timer runs on the thread pool: an exception here ended the app, and the
+                    // capture with it (crash reports of 1.8.6.2, 2026-11-17). The capture keeps
+                    // what was read; the failure is logged once per capture.
+                    try
+                    {
+                        frameTimes.AddRange(_rtssService.GetFrameTimesInterval(processId, SAMPLE_INTERVAL_MS));
+                    }
+                    catch (Exception ex)
+                    {
+                        if (!readFailed)
+                        {
+                            readFailed = true;
+                            _logger.LogWarning(ex, "Reading the RTSS frame times of PID {pid} failed; the capture continues.", processId);
+                        }
+                    }
+                });
         }
     }
 

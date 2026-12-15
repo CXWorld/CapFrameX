@@ -11,6 +11,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using CapFrameX.Contracts.Configuration;
 using CapFrameX.Contracts.Overlay;
+using CapFrameX.PresentMonInterface;
 using Serilog;
 using Serilog.Events;
 
@@ -47,6 +48,7 @@ namespace CapFrameX.OSD.Integration
         // scans stay rare, and a process gets only so many re-plans.
         internal const ulong ProbeRearmStandDownMs = 3000;
         internal const ulong ProbeEvidenceRescanIntervalMs = 2000;
+        internal const ulong MaxEvidenceRescanIntervalMs = 30000;
         internal const int MaxProbeRearmsPerProcess = 4;
         internal const int EarlyInjectionPollMs = 25;
         internal const string ProcessStartTraceQuery =
@@ -79,6 +81,9 @@ namespace CapFrameX.OSD.Integration
         private readonly IDisposable _pidSub;
         private readonly IDisposable _enabledSub;
         private readonly IDisposable _visibilitySub;
+        // The show's subscription behind the publishers' (ShowAfterPublishers); null until then.
+        private IDisposable _showSub;
+        private volatile bool _showFollowsPublishers;
         private readonly IDisposable _runtimeSub;
         private readonly BehaviorSubject<bool> _hookFreeFallbackStream =
             new BehaviorSubject<bool>(false);
@@ -126,6 +131,8 @@ namespace CapFrameX.OSD.Integration
         private volatile int _currentPid;
         private volatile string _currentProcessName;
         private volatile string _currentRuntime;
+        // Decides _currentRuntime from the target's rows; guarded by _stateGate.
+        private readonly PresentRuntimeTracker _runtimeTracker = new PresentRuntimeTracker();
         private volatile bool _disposed;
         private bool _injectionInProgress;
         private bool _injectionSucceeded;
@@ -147,6 +154,7 @@ namespace CapFrameX.OSD.Integration
         private string _probeEvidenceSignature;
         private ulong _probeStandDownSinceTickMs;
         private ulong _nextEvidenceRescanTickMs;
+        private ulong _evidenceRescanIntervalMs;
         private int _probeRearmCount;
         // The sessions of injected processes that are not the selected PID (guarded by _stateGate).
         private readonly HookProbeSessionShelf _parkedProbeSessions = new HookProbeSessionShelf();
@@ -158,6 +166,11 @@ namespace CapFrameX.OSD.Integration
         // Learning is mandatory; legacy HookOverlayAutoCompatibility=false settings are ignored.
         private const bool _autoCompatibility = true;
         private volatile int _statusPollIntervalMs = HookCompatibilityProbeSession.IdlePollIntervalMs;
+        private volatile int _requestedPollIntervalMs = HookCompatibilityProbeSession.IdlePollIntervalMs;
+        private readonly object _identityGate = new object();
+        private int _identityPid;
+        private string _identityName;
+        private string _identityPath;
         private int _injectionStatusPid;
         private string _lastInjectionError;
         private string _nativeFallbackReason;
@@ -184,6 +197,21 @@ namespace CapFrameX.OSD.Integration
             string dllPathOverride = null, HookOverlayStatusService statusService = null,
             HookLearnedProfileStore learnedStore = null, HookProfileReportService profileReports = null,
             string configurationFolder = null)
+            : this(appConfiguration, processIdStream, frameDataStream, processIdColumnIndex,
+                runtimeColumnIndex, HookVisibilityChannel.EventName, dllPathOverride, statusService,
+                learnedStore, profileReports, configurationFolder)
+        {
+        }
+
+        // Tests use a visibility event of their own instead of the live one. The event is
+        // system-wide: until 2026-12-12 every manager a test built reset the event of a running
+        // CapFrameX, so a test run hid the overlay in the game beside it until the next change of
+        // its visibility (The Last Caretaker: hidden at the second the tests started).
+        internal HookOverlayManager(IAppConfiguration appConfiguration, IObservable<int> processIdStream,
+            IObservable<string[]> frameDataStream, int processIdColumnIndex, int runtimeColumnIndex,
+            string visibilityEventName, string dllPathOverride = null,
+            HookOverlayStatusService statusService = null, HookLearnedProfileStore learnedStore = null,
+            HookProfileReportService profileReports = null, string configurationFolder = null)
         {
             _appConfiguration = appConfiguration ?? throw new ArgumentNullException(nameof(appConfiguration));
             if (processIdStream == null) throw new ArgumentNullException(nameof(processIdStream));
@@ -217,7 +245,8 @@ namespace CapFrameX.OSD.Integration
             // IsOverlayActive), so unchecking the box hides the resident overlay LIVE — otherwise the
             // already-injected hook keeps drawing (it doesn't otherwise learn it was disabled).
             _visibility = HookVisibilityChannel.Create(
-                _enabled && appConfiguration.IsOverlayActive && IsDxgiRuntime(_currentRuntime));
+                _enabled && appConfiguration.IsOverlayActive && IsDxgiRuntime(_currentRuntime),
+                visibilityEventName);
 
             // BehaviorSubject-backed streams can emit synchronously from Subscribe. Create the
             // early-start timer first because that initial PID 0 passes through OnProcessId and
@@ -229,15 +258,24 @@ namespace CapFrameX.OSD.Integration
                 .Where(x => x.key == nameof(IAppConfiguration.EnableHookOverlay))
                 .Subscribe(x => OnEnabledChanged((bool)x.value));
 
+            // The hide hides the hook here, before the publishers withdraw its data. The show moves
+            // behind them once ShowAfterPublishers was called (see there).
             _visibilitySub = appConfiguration.OnValueChanged
                 .Where(x => x.key == nameof(IAppConfiguration.IsOverlayActive))
-                .Subscribe(_ => UpdateHookVisibility());
+                .Subscribe(x =>
+                {
+                    if (!_showFollowsPublishers || !(x.value is bool shown && shown))
+                        UpdateHookVisibility();
+                });
 
             // Only act on a genuinely new PID; ignore repeats and the 0 placeholder.
             _pidSub = processIdStream
                 .DistinctUntilChanged()
                 .Subscribe(OnProcessId);
 
+            // The row paths only read the target policy's verdict; its evaluations run in the
+            // background and report a new verdict here.
+            HookTargetPolicy.VerdictChanged += OnTargetVerdictChanged;
             _runtimeSub = frameDataStream.Subscribe(OnFrameRow);
             _statusTimer = new Timer(_ => PublishStatus(), null, 1000, 1000);
             AddConfiguredEarlyInjectionTargets();
@@ -289,6 +327,28 @@ namespace CapFrameX.OSD.Integration
             PublishStatus();
         }
 
+        /// <summary>
+        /// Makes the show raise the hook's visibility only after the observers that subscribed to
+        /// <see cref="IAppConfiguration.OnValueChanged"/> before this call: the metrics and design
+        /// publishers, which publish their snapshots for the shown overlay there. A hide still hides
+        /// the hook first, before they withdraw its data. Call once, after constructing them.
+        /// Raised first, the visibility let the hook read the hide state for a present or two: on
+        /// 2026-12-12 it dropped the design for the classic layout for about 20 ms after one of three
+        /// captures and parsed it again ("custom design cleared -> classic entries").
+        /// </summary>
+        public void ShowAfterPublishers()
+        {
+            if (_showSub != null) return;
+            _showFollowsPublishers = true;
+            _showSub = _appConfiguration.OnValueChanged
+                .Where(x => x.key == nameof(IAppConfiguration.IsOverlayActive) &&
+                            x.value is bool shown && shown)
+                .Subscribe(_ => UpdateHookVisibility());
+        }
+
+        // Tests observe every visibility update (the event itself is Global\ and needs rights).
+        internal Action<bool> VisibilityUpdated { get; set; }
+
         // The hook draws only while it is BOTH enabled and toggled on (ALT+O). Push that combined
         // state to the in-game hook through the named visibility event. A hook that stood down
         // stays hidden; nothing else takes its place.
@@ -302,8 +362,10 @@ namespace CapFrameX.OSD.Integration
                 unavailable = _inGameUnavailable;
             }
 
-            _visibility.SetVisible(_enabled && _appConfiguration.IsOverlayActive &&
-                targetAllowed && !unavailable && IsDxgiRuntime(_currentRuntime));
+            bool visible = _enabled && _appConfiguration.IsOverlayActive &&
+                targetAllowed && !unavailable && IsDxgiRuntime(_currentRuntime);
+            _visibility.SetVisible(visible);
+            VisibilityUpdated?.Invoke(visible);
         }
 
         private void OnProcessId(int pid)
@@ -318,6 +380,7 @@ namespace CapFrameX.OSD.Integration
                 _currentPid = pid;
                 _currentProcessName = processName;
                 _currentRuntime = null;
+                _runtimeTracker.Reset();
                 _targetAllowed = false;
                 _injectionStatusPid = pid;
                 _injectionInProgress = false;
@@ -348,6 +411,7 @@ namespace CapFrameX.OSD.Integration
                 _probeEvidenceSignature = _probeSession?.Evidence?.Signature;
                 _probeStandDownSinceTickMs = 0;
                 _nextEvidenceRescanTickMs = 0;
+                _evidenceRescanIntervalMs = 0;
                 _probeRearmCount = rearmCount;
                 _lastInjectionError = null;
                 _nativeFallbackReason = _probeSession?.FallbackReason;
@@ -360,6 +424,7 @@ namespace CapFrameX.OSD.Integration
             }
             if (previousPid > 0 && previousPid != pid)
             {
+                ForgetTargetIdentity();
                 // Selection changing does not prove a game crash or a clean exit.
                 _profileReports?.End(previousPid, "target-changed");
                 ResetVulkanLearning();
@@ -440,22 +505,34 @@ namespace CapFrameX.OSD.Integration
             string runtime = row[_runtimeColumnIndex]?.Trim();
             if (string.IsNullOrEmpty(runtime)) return;
 
-            bool runtimeChanged;
+            // A process may present through more than one runtime (CS2: DXGI and Other). The
+            // target's runtime is the one most of its presents use (PresentRuntimeTracker), not
+            // the latest row's: following every row flipped it in bursts of up to 26 per second.
+            PresentRuntimeObservation observation;
+            string currentRuntime;
             lock (_stateGate)
             {
                 if (pid != _currentPid) return;
-                _lastTargetFrameRowTickMs = HookStatusProbe.CurrentTickCount;
-                runtimeChanged = !string.Equals(runtime, _currentRuntime,
-                    StringComparison.OrdinalIgnoreCase);
-                if (runtimeChanged) _currentRuntime = runtime;
+                ulong now = HookStatusProbe.CurrentTickCount;
+                _lastTargetFrameRowTickMs = now;
+                observation = _runtimeTracker.Observe(runtime, (long)now);
+                if (observation == PresentRuntimeObservation.Changed)
+                    _currentRuntime = _runtimeTracker.Runtime;
+                currentRuntime = _currentRuntime;
             }
+            bool runtimeChanged = observation == PresentRuntimeObservation.Changed;
             if (runtimeChanged)
             {
                 UpdateHookVisibility();
                 UpdateInGameAvailability();
                 RefreshTargetPolicy(pid);
             }
-            if (IsDxgiRuntime(runtime))
+            else if (observation == PresentRuntimeObservation.AnotherRuntimeSeen)
+            {
+                Log.Information("HookOverlay: target PID {pid} also presents through {runtime}; the overlay follows {current}, the runtime of most of its presents",
+                    pid, runtime, currentRuntime);
+            }
+            if (IsDxgiRuntime(currentRuntime))
             {
                 // Logged with any renderer: a support log must not read as an injection while the
                 // in-game overlay is not selected.
@@ -463,12 +540,13 @@ namespace CapFrameX.OSD.Integration
                     Log.Information(_enabled
                         ? "HookOverlay: target PID {pid} runtime {runtime} -> DXGI hook"
                         : "HookOverlay: target PID {pid} runtime {runtime} -> no injection, the in-game overlay is not selected",
-                        pid, runtime);
-                if (_enabled) TryInjectAsync(pid);
+                        pid, currentRuntime);
+                // Only the rows of the DXGI swapchain, as before the runtime was tracked.
+                if (_enabled && IsDxgiRuntime(runtime)) TryInjectAsync(pid);
             }
             else if (runtimeChanged)
             {
-                Log.Information("HookOverlay: target PID {pid} runtime {runtime} -> no DXGI injection", pid, runtime);
+                Log.Information("HookOverlay: target PID {pid} runtime {runtime} -> no DXGI injection", pid, currentRuntime);
             }
             if (runtimeChanged) PublishStatus();
         }
@@ -721,8 +799,9 @@ namespace CapFrameX.OSD.Integration
         {
             // The target policy gates the resident hook's visibility as well as injection, so it
             // stays current for the whole session — an anti-cheat module that appears later must
-            // still hide the overlay. Its own cache keeps the per-frame cost at a timestamp
-            // compare. Everything below only serves injection and is dead once that is settled.
+            // still hide the overlay. Rows only read its cached verdict; it scans the game in the
+            // background (HookTargetPolicyCache) and reports a change to OnTargetVerdictChanged.
+            // Everything below only serves injection and is dead once that is settled.
             if (!RefreshTargetPolicy(pid)) return;
             if (IsInjectionAttemptBlocked(pid)) return;
             if (!RefreshVulkanInjectionGate(pid)) return;
@@ -818,7 +897,8 @@ namespace CapFrameX.OSD.Integration
                     }
 
                     string error;
-                    if (!RefreshTargetPolicy(pid))
+                    // A current verdict right before LoadLibrary, not the cached one.
+                    if (!RefreshTargetPolicy(pid, evaluateNow: true))
                     {
                         ReleaseInjectionReservation(pid);
                         return;
@@ -939,6 +1019,7 @@ namespace CapFrameX.OSD.Integration
                     _probeEvidenceSignature = evidence.Signature;
                     _probeStandDownSinceTickMs = 0;
                     _nextEvidenceRescanTickMs = 0;
+                    _evidenceRescanIntervalMs = 0;
                 }
             }
 
@@ -1076,7 +1157,7 @@ namespace CapFrameX.OSD.Integration
             bool exhausted, string verdict, string detail, bool countAttempt = true,
             bool skipUnchanged = false)
         {
-            if (!TryReadProcessIdentity(pid, out string processName, out string executablePath))
+            if (!TryReadTargetIdentity(pid, out string processName, out string executablePath))
             {
                 Log.Debug("HookOverlay: not recording the compatibility outcome for pid {pid}; its identity is unavailable",
                     pid);
@@ -1095,8 +1176,12 @@ namespace CapFrameX.OSD.Integration
             for (int i = 0; i < ladder.Length; i++)
                 ladder[i] = session.Plan.Ladder[i].DisplayName;
 
-            if (skipUnchanged && stage != null &&
-                _learnedStore.TryGet(processName, signature, out HookLearnedProfileEntry known) &&
+            // A late launch cannot take the early injection away from the entry it ran for.
+            bool hasEntry = _learnedStore.TryGet(processName, signature,
+                out HookLearnedProfileEntry known);
+            if (hasEntry) stage = known.StageToRecord(stage, planned.AttachMode);
+
+            if (skipUnchanged && stage != null && hasEntry &&
                 known.RecordsVerifiedOutcome(stage, _hookBuildHash.Value, earlySignature, ladder))
             {
                 Log.Debug("HookOverlay: learned profile for '{process}' ({signature}) already records stage {stage} as verified",
@@ -1128,7 +1213,7 @@ namespace CapFrameX.OSD.Integration
 
         private void AddLearnedEarlyInjectionTarget(int pid, HookCompatibilityStage stage)
         {
-            if (!TryReadProcessIdentity(pid, out string processName, out string executablePath))
+            if (!TryReadTargetIdentity(pid, out string processName, out string executablePath))
                 return;
             var target = new EarlyInjectionTarget(processName, executablePath,
                 stage.EarlyInjectionModule);
@@ -1149,7 +1234,22 @@ namespace CapFrameX.OSD.Integration
 
         private void SetStatusPollInterval(int intervalMs)
         {
-            if (intervalMs <= 0 || intervalMs == _statusPollIntervalMs) return;
+            if (intervalMs <= 0) return;
+            _requestedPollIntervalMs = intervalMs;
+            ApplyStatusPollInterval();
+        }
+
+        // The session asks for the probe cadence; a paused target is polled at the idle one
+        // (HookCompatibilityProbeSession.EffectivePollIntervalMs). Called after every observation.
+        private void ApplyStatusPollInterval()
+        {
+            HookCompatibilityProbeSession session = _probeSession;
+            int requested = _requestedPollIntervalMs;
+            int intervalMs = session != null && session.ProcessId == _currentPid
+                ? HookCompatibilityProbeSession.EffectivePollIntervalMs(requested,
+                    session.Observing, session.LastVerdict)
+                : requested;
+            if (intervalMs == _statusPollIntervalMs) return;
             _statusPollIntervalMs = intervalMs;
             try
             {
@@ -1652,6 +1752,44 @@ namespace CapFrameX.OSD.Integration
                      StringComparison.OrdinalIgnoreCase));
         }
 
+        // Name and path of a running process cannot change. Process.MainModule enumerates the
+        // game's modules, and the status timer, every reconfirmation and the Vulkan learning asked
+        // for them again, so the target's are read once and forgotten with the target.
+        private bool TryReadTargetIdentity(int pid, out string processName,
+            out string executablePath)
+        {
+            lock (_identityGate)
+            {
+                if (pid > 0 && pid == _identityPid)
+                {
+                    processName = _identityName;
+                    executablePath = _identityPath;
+                    return true;
+                }
+            }
+            if (!TryReadProcessIdentity(pid, out processName, out executablePath)) return false;
+            lock (_identityGate)
+            {
+                if (pid == _currentPid)
+                {
+                    _identityPid = pid;
+                    _identityName = processName;
+                    _identityPath = executablePath;
+                }
+            }
+            return true;
+        }
+
+        private void ForgetTargetIdentity()
+        {
+            lock (_identityGate)
+            {
+                _identityPid = 0;
+                _identityName = null;
+                _identityPath = null;
+            }
+        }
+
         private static bool TryReadProcessIdentity(int pid, out string processName,
             out string executablePath)
         {
@@ -1970,6 +2108,7 @@ namespace CapFrameX.OSD.Integration
                     _appConfiguration.IsOverlayActive, _inGameUnavailable);
             ReportHostState();
             ExecuteProbeActions(pid, session, actions);
+            if (session != null) ApplyStatusPollInterval();
         }
 
         /// <summary>
@@ -1999,6 +2138,7 @@ namespace CapFrameX.OSD.Integration
                 if (!settled || nativeState == EHookOverlayStatus.Active)
                 {
                     _probeStandDownSinceTickMs = 0;
+                    _evidenceRescanIntervalMs = 0;
                     return;
                 }
                 if (_probeStandDownSinceTickMs == 0)
@@ -2008,7 +2148,10 @@ namespace CapFrameX.OSD.Integration
                 }
                 if (nowTickMs - _probeStandDownSinceTickMs < ProbeRearmStandDownMs) return;
                 if (nowTickMs < _nextEvidenceRescanTickMs) return;
-                _nextEvidenceRescanTickMs = nowTickMs + ProbeEvidenceRescanIntervalMs;
+                // 2, 4, 8, 16, then every 30 s while the stand-down lasts: a provider that takes
+                // over presentation loads at the switch, which the first scans see.
+                _evidenceRescanIntervalMs = NextEvidenceRescanIntervalMs(_evidenceRescanIntervalMs);
+                _nextEvidenceRescanTickMs = nowTickMs + _evidenceRescanIntervalMs;
                 if (_probeRearmCount >= MaxProbeRearmsPerProcess) return;
                 applied = session.CurrentStage;
                 knownSignature = _probeEvidenceSignature;
@@ -2021,7 +2164,7 @@ namespace CapFrameX.OSD.Integration
             if (!current.IsKnown ||
                 string.Equals(current.Signature, knownSignature, StringComparison.Ordinal))
                 return;
-            if (!TryReadProcessIdentity(pid, out string processName, out _)) return;
+            if (!TryReadTargetIdentity(pid, out string processName, out _)) return;
 
             HookCompatibilityProfileCatalog.TryGetForProcess(pid,
                 out HookCompatibilityProfile catalog, _compatibilityProfiles);
@@ -2041,9 +2184,18 @@ namespace CapFrameX.OSD.Integration
                 _probeSession = rearmed;
                 _probeEvidenceSignature = current.Signature;
                 _probeStandDownSinceTickMs = 0;
+                _evidenceRescanIntervalMs = 0;
                 rearmCount = ++_probeRearmCount;
-                // The hook is already injected; the session needs that to start observing.
-                actions = rearmed.OnInjectionSucceeded(nowTickMs);
+                // The hook is already injected; the session needs that to start observing. The
+                // fallback of the old session goes with it: it hides the hook, and a hidden hook
+                // only yields inconclusive samples, so the new stage was never judged and the
+                // overlay stayed off (The Last Caretaker, 2026-12-12). A stage that fails again
+                // sets it again.
+                var rearmActions = new List<HookProbeAction>(rearmed.OnInjectionSucceeded(nowTickMs))
+                {
+                    new HookProbeAction(HookProbeActionKind.SetFallback)
+                };
+                actions = rearmActions;
             }
 
             Log.Information(
@@ -2066,6 +2218,15 @@ namespace CapFrameX.OSD.Integration
 
         // Kept separate from process/module scans so FG-switch tests exercise the manager's
         // actual settlement gate without injecting a hook or loading vendor DLLs.
+        /// <summary>
+        /// The wait after an evidence scan of a standing-down target that found no change:
+        /// <see cref="ProbeEvidenceRescanIntervalMs"/>, doubled after every scan up to
+        /// <see cref="MaxEvidenceRescanIntervalMs"/>. 0 starts a stand-down.
+        /// </summary>
+        internal static ulong NextEvidenceRescanIntervalMs(ulong previousMs)
+            => previousMs == 0 ? ProbeEvidenceRescanIntervalMs
+                : Math.Min(previousMs * 2, MaxEvidenceRescanIntervalMs);
+
         internal static bool CanRearmProbeForChangedEvidence(HookProbeSettlement settlement)
             => settlement == HookProbeSettlement.Learned || settlement == HookProbeSettlement.GaveUp ||
                settlement == HookProbeSettlement.RestartPending;
@@ -2342,10 +2503,20 @@ namespace CapFrameX.OSD.Integration
             }
         }
 
-        private bool RefreshTargetPolicy(int pid)
+        // Without evaluateNow the call never scans the game (the row thread calls it): without a
+        // verdict yet it returns false and changes nothing, and OnTargetVerdictChanged applies the
+        // verdict once the background evaluation has one.
+        private bool RefreshTargetPolicy(int pid, bool evaluateNow = false)
         {
             string reason = null;
-            bool allowed = pid == _currentPid && HookTargetPolicy.IsAllowed(pid, out reason);
+            bool allowed = false;
+            if (pid == _currentPid)
+            {
+                if (evaluateNow)
+                    allowed = HookTargetPolicy.IsAllowedFresh(pid, out reason);
+                else if (!HookTargetPolicy.TryGetVerdict(pid, out allowed, out reason))
+                    return false;
+            }
             bool visibilityChanged = allowed != _targetAllowed;
             _targetAllowed = allowed;
             bool reasonChanged;
@@ -2379,6 +2550,23 @@ namespace CapFrameX.OSD.Integration
             if (visibilityChanged || reasonChanged) UpdateInGameAvailability();
             if (reasonChanged) PublishStatus();
             return allowed;
+        }
+
+        // A background evaluation of the target policy has a new verdict (thread pool). Apply it
+        // as the rows would, and inject now that the target passes: a paused game delivers no
+        // row that would.
+        private void OnTargetVerdictChanged(int pid)
+        {
+            if (_disposed || pid <= 0 || pid != _currentPid) return;
+            try
+            {
+                if (RefreshTargetPolicy(pid) && _enabled && IsDxgiRuntime(_currentRuntime))
+                    TryInjectAsync(pid);
+            }
+            catch (Exception ex)
+            {
+                Log.Warning(ex, "HookOverlay: applying the target policy verdict of pid {pid} failed", pid);
+            }
         }
 
         private void PublishStatus()
@@ -2855,12 +3043,14 @@ namespace CapFrameX.OSD.Integration
                 if (_disposed) return;
                 _disposed = true;
             }
+            HookTargetPolicy.VerdictChanged -= OnTargetVerdictChanged;
             _statusTimer?.Dispose();
             _earlyInjectionTimer?.Dispose();
             StopProcessStartWatcher();
             _pidSub?.Dispose();
             _enabledSub?.Dispose();
             _visibilitySub?.Dispose();
+            _showSub?.Dispose();
             _runtimeSub?.Dispose();
             _profileReports?.End(_currentPid, "host-stopped");
             _learnedStoreSub?.Dispose();

@@ -13,7 +13,7 @@
 - `msbuild CapFrameX.sln /p:Configuration=Release /p:Platform=x64` builds the full solution.
 - `msbuild source\CapFrameX\CapFrameX.csproj /p:Configuration=Release /p:Platform=x64` builds the main app only.
 - `msbuild source\CapFrameXInstaller\CapFrameXInstaller.wixproj /p:Configuration=Release /p:Platform=x64` builds the WiX installer. It uses WiX Toolset v6.0.2 as the `WixToolset.Sdk` MSBuild SDK restored from NuGet (add `/restore`), so nothing has to be installed. Its file list is harvested from the app output at build time by the `<Files>` element in `Product.wxs`; build the app first, and add exclusions there as `<Exclude>` entries.
-- `vstest.console source\CapFrameX.Test\bin\x64\Release\net10.0-windows\CapFrameX.Test.dll /Platform:x64` runs unit tests after building the test project. Mind the target-framework folder — a stale `bin\x64\Release\CapFrameX.Test.dll` from the .NET Framework era may still be lying around and would run silently.
+- `vstest.console source\CapFrameX.Test\bin\x64\Release\net11.0-windows\CapFrameX.Test.dll /Platform:x64` runs unit tests after building the test project. Mind the target-framework folder — a stale `bin\x64\Release\CapFrameX.Test.dll` from the .NET Framework era may still be lying around and would run silently.
 
 See `.github/workflows/main.yml` for the CI build ordering and Visual Studio version settings.
 
@@ -49,7 +49,8 @@ relative, so only the folder decides which DLL is loaded.
 The current installer defaults to `C:\Program Files\CapFrameX`. The installed layers are
 `C:\Program Files\CapFrameX\vulkan\cfx_osd_vklayer.dll` (x64) and
 `C:\Program Files\CapFrameX\vulkan\x86\cfx_osd_vklayer.dll` (x86), each beside
-`cfx_osd_vklayer_v1.json`. `Program Files (x86)\CapFrameX` is the legacy install location.
+`cfx_osd_vklayer.json` (`cfx_osd_vklayer_v1.json` up to 1.9.2). `Program Files (x86)\CapFrameX` is
+the legacy install location.
 Before updating a runtime layer, inspect both HKLM registry views: development registrations
 can point at build outputs instead. Updating those outputs does not update the installed DLLs.
 

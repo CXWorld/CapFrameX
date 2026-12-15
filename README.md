@@ -31,7 +31,7 @@ Download **[CapFrameX v1.9.2](https://github.com/CXWorld/CapFrameX/releases/tag/
 
 Install the **[.NET 10 Desktop Runtime (x64)](https://dotnet.microsoft.com/download/dotnet/10.0)** before running setup or the portable application. The Desktop Runtime is required even if another .NET version or the plain .NET Runtime is already installed.
 
-Both packages include signed application and dependency binaries, the in-game overlay, and BENCHLAB Service 2.4.0. See the [release notes](https://github.com/CXWorld/CapFrameX/releases/tag/v1.9.2), [package checksums](https://github.com/CXWorld/CapFrameX/releases/download/v1.9.2/SHA256SUMS.txt), and [Portable Mode](PORTABLE_MODE.md). Development builds are available from the [build archive](https://archive.capframex.com/).
+Both packages include signed application and dependency binaries, the in-game overlay, and BENCHLAB Service 2.4.0. See the [release notes](https://github.com/CXWorld/CapFrameX/releases/tag/v1.9.2), [package checksums](https://github.com/CXWorld/CapFrameX/releases/download/v1.9.2/SHA256SUMS.txt), and [Portable Mode](PORTABLE_MODE.md). Development builds are available from the [build archive](https://archive.capframex.com/); those of 1.9.3 need the [.NET 11 Desktop Runtime (x64)](https://dotnet.microsoft.com/download/dotnet/11.0).
 
 > **PC Latency correction:** Disabling **PC Latency** in the settings does **not** fix the PresentMon tracking problem, contrary to our [earlier post on X](https://x.com/CapFrameX/status/2105998858019078230). Application-timing tracking remains active independently of this setting. The fix is part of CX-PresentMon 2.6.1, bundled since 1.9.2.
 
@@ -39,7 +39,7 @@ Both packages include signed application and dependency binaries, the in-game ov
 The following tips address the most common issues reported by users and can help resolve stability, overlay, and capture-related problems efficiently. We recommend working through them in order if you encounter unexpected behavior.
 
 1. **Ensure you are running the latest version**  
-   Install the latest [stable release](https://github.com/CXWorld/CapFrameX/releases/latest) and its required .NET Desktop Runtime. Versions 1.9.x require **.NET 10 Desktop Runtime (x64)**; the installer checks for it before proceeding.
+   Install the latest [stable release](https://github.com/CXWorld/CapFrameX/releases/latest) and its required .NET Desktop Runtime. Versions 1.9.0 to 1.9.2 require the **.NET 10 Desktop Runtime (x64)**, versions from 1.9.3 on the **[.NET 11 Desktop Runtime (x64)](https://dotnet.microsoft.com/download/dotnet/11.0)**; the installer checks for it before proceeding.
 
 2. **Reset application settings**  
    In some cases, corrupted or outdated configuration files may cause problems. Close CapFrameX, back up your configuration, and rename
@@ -86,7 +86,7 @@ Choose a renderer under **Overlay → OSD options**. The following describes 1.9
 | --- | --- |
 | **CapFrameX in-game** | The default for new configurations since 1.9.2, with DirectX and Vulkan integration and game compatibility profiles. Available again since v1.9.1. Direct3D 9 games, games with a detected anti-cheat and games on the injection blacklist, which it cannot draw in, get the hook-free overlay instead. |
 | **CapFrameX hook-free** | Built-in overlay without injecting into the game, with an output-display picker and chart refresh control. |
-| **RTSS** | Uses [RivaTuner Statistics Server](https://www.guru3d.com/content-page/rivatuner.html), which must be installed separately. |
+| **RTSS** | Uses [RivaTuner Statistics Server](https://www.guru3d.com/download/rtss-rivatuner-statistics-server-download/), which must be installed separately. |
 | **Off** | No overlay at all: CapFrameX injects nothing into games, creates no overlay window and does not feed RTSS. Captures, sensors and the remote API (`/api/osd`, `/ws/osd`) keep working. Use it for capture-only setups, or to rule out the overlay when a game misbehaves. |
 
 With **Off**, the overlay switches and the overlay hotkey have no effect. Two things stay outside its reach:
@@ -104,8 +104,12 @@ Besides the row overlay of **Overlay items**, the CapFrameX in-game and hook-fre
 
 - **Overlay → Tile overlay** lists the saved tile profiles. **Show in overlay** activates one, **Use row overlay** returns to the rows.
 - **Open tile editor** opens the editor with a live preview: add tiles from the palette, set their source, size and colors, and save the design as a profile.
-- CapFrameX ships 45 starter designs, from compact corner layouts to hardware themes that name the installed CPU and GPU. Later updates of the starters leave a profile you changed untouched.
+- CapFrameX ships 52 starter designs, from compact corner layouts to hardware themes that name the installed CPU and GPU. Later updates of the starters leave a profile you changed untouched.
 - **Export…** and **Import…** share a design as a JSON file. An imported design is mapped onto the sensors of this PC, and the editor lists what it could not match.
+- **Ctrl + click** selects several tiles in the preview or the layer list. **Place into container** puts them into a new container of exactly their size; nothing moves, and the container then moves, scales and copies them as one.
+- **Merge…** adds tiles of another saved profile below the tiles of the design you are editing: all of them to merge two profiles, or just the containers and tiles you tick. They keep their arrangement and colors; scale, font, corner radius and tile opacity of your design apply. Nothing is saved until you save, and one Undo takes them out again.
+- A tile you move or resize **snaps to the other tiles**: to their edges and centers, to the center of the canvas, to the design's gap beside a neighbour, and to distances and sizes that other tiles already have. Lines in the preview show what it aligns with. Hold **Alt** to place it freely, or switch **Snap to tiles** off in **Layout**. With the preview focused, the **arrow keys** move the selected tiles by one unit, with **Shift** by one grid cell.
+- A **sensor group** (for example the core loads) of a design made for another CPU takes your own readings under **Choose members → Readings of this PC**, also one core type alone. The pencil beside a member renames it, and **Number 1, 2, 3 …** labels all members at once.
 
 ### OLED pixel orbit
 
@@ -131,11 +135,17 @@ The **Style** tab holds what all tiles share: **Tile opacity** fades the backgro
 
 A tile design can span the whole width of the screen: in the designer, enable **Layout → Span the full screen width**. The CapFrameX in-game and hook-free renderers then stretch every tile horizontally to the screen width between the left and right margin, at any resolution and aspect ratio. Heights and text keep their size, so charts get longer while values stay at the edge of their tiles. **Edge** below the switch puts the overlay at the top or the bottom of the screen whatever corner it is anchored to, or lets that corner decide; set the horizontal margin to 0 for a strip from edge to edge. The designer shows the design at its own width. RTSS is not affected.
 
-The **Performance Strip** design ([`overlay-templates/Performance-Strip.json`](overlay-templates/Performance-Strip.json), also in the design list) is such a strip along the bottom of the screen: a frame time graph on the left, average, 1% low and current FPS on the right, and the frame rate across the full width below them, both graphs with grid lines.
+The **Performance Strip** design ([`overlay-templates/Performance-Strip.json`](overlay-templates/Performance-Strip.json), also in the design list) is such a strip along the bottom of the screen: a frame time graph on the left, average, 1% low and current FPS on the right, and the frame rate across the full width below them, both graphs with wide green lines and thick grid lines on a dark plot area that stays readable over bright scenes.
 
 ### Frame rate graphs and grid lines
 
-A chart tile can draw the frame rate in two ways: **Framerates** shows 1000 / frame time of every frame, **Frames per second (counted)** the frames presented in the second before every moment, as a frame counter counts them, drawn as a smooth curve that shows no peak or dip the counts do not have. **Grid lines** in a chart's options draws horizontal lines at round values, labelled at the right of the chart.
+A chart tile can draw the frame rate in two ways: **Framerates** shows 1000 / frame time of every frame, **Frames per second (counted)** the frames presented in the second before every moment, as a frame counter counts them, drawn as a smooth curve that shows no peak or dip the counts do not have. **Grid lines** in a chart's options draws horizontal lines at round values, labelled at the right of the chart. **Outline and grid line width** below it makes the chart's outline and grid lines thicker (in design units, drawn in whole pixels); left empty they stay one pixel wide.
+
+### Run history tile
+
+The **Run history** tile shows the run history of the Capture page as a table: a row per run with the average and the second and third metric of the run history, each run's deviation from the median of the metric the outlier detection uses (Δ), and the aggregated result. Dots and a count such as (3/5) in the title row show how far the session is; outliers appear in red. The tile reserves a row for each of its **Runs**, so it keeps its height during a session, and the tiles below it move when you change the number in the editor. Turn on the run history on the Capture page; until then the title row reads "Off".
+
+The **Capture Session** design ([`overlay-templates/Capture-Session.json`](overlay-templates/Capture-Session.json), also in the design list) is made for benchmark sessions: the capture status and timer with the game, graphics API, present mode, frame generation factor and upscaler version; the current frame rate with average, 1% and 0.1% low, P1, P0.2 and frame times; GPU and CPU busy time, PC latency, animation error, stuttering and GPU busy deviation; a frame pacing graph with its stutter threshold; and a run history of three runs.
 
 ### Custom in-game compatibility profiles
 
@@ -293,7 +303,8 @@ Claude can design tile overlay profiles for you: the designs of the tile editor 
 | `cfx_list_tile_sources` | Readings a tile can show on this machine (FPS, temperatures, clocks, ...) and sensor families for group tiles. |
 | `cfx_get_tile_profile` | One profile as a tile document. |
 | `cfx_create_tile_profile` | A new profile from a document, a template, or a copy. |
-| `cfx_update_tile_profile` / `cfx_edit_tile_profile` | Replace the whole design, or apply targeted edits (add, change, move, remove tiles) atomically. |
+| `cfx_import_tile_profile` | A design file exported by the tile editor, whole: as a new profile or into a saved one, its sensors adapted to this PC as in the editor's Import, with a report of what could not be mapped. |
+| `cfx_update_tile_profile` / `cfx_edit_tile_profile` | Replace the whole design, or apply targeted edits atomically: add, change, move, copy and remove tiles, and the editor's own commands (place tiles into a container, trim or resize it, merge another profile, add the stutter charts or the CapFrameX logo, copy a tile's style, give a group the readings of another sensor family or of one CPU core type). |
 | `cfx_rename_tile_profile` / `cfx_delete_tile_profile` | Rename or delete a profile. |
 | `cfx_render_tile_profile` | A PNG of the profile drawn by the real OSD renderer, with live or demo values. |
 | `cfx_activate_tile_profile` / `cfx_deactivate_tile_profile` | Show the profile on the OSD, or return to the classic row overlay. |
@@ -771,7 +782,7 @@ NuGet package versions are managed centrally in `source/Directory.Packages.props
 
 CapFrameX supports multiple languages through embedded JSON catalog files located in `source/CapFrameX.Contracts/Localization/`.
 
-Available languages: English (`en`), German (`de`), Korean (`ko`), Russian (`ru`) and Spanish (`es`).
+Available languages: English (`en`), German (`de`), Korean (`ko`), Russian (`ru`), Simplified Chinese (`zh`) and Spanish (`es`).
 
 Each language catalog contains three main sections:
 * `"strings"`: Key-value pairs for desktop UI elements (buttons, menus, labels, dialogs). Placeholders like `{0}` and `{1}` must be preserved.
@@ -787,13 +798,14 @@ Each language catalog contains three main sections:
    * Translate labels in `"overlay"`.
    * Translate the regex replacement values in `"phrases"` for localized OSD sensor names.
 4. **Translate the Chart Help (optional)**: Add `source/CapFrameX/HelpTexts/ChartControls.<code>.rtf` with the translated chart controls help. Without it, the English `ChartControls.rtf` is shown.
+5. **Translate the Tile Overlay Designer (optional)**: The designer and its template gallery have catalogs of their own, `Editor.<code>.json` and `Templates.<code>.json`. They are embedded in `CapFrameX.OSD.Controls.dll`, which is built from a private repository, so a pull request cannot add them here. Translate the English copies in `external/CapFrameX.OSD-prebuilt/Localization/` (plain JSON without comments, the same keys and placeholders) and attach both files to your pull request as a .zip instead of committing them; a maintainer adds them to the designer. Without them the designer is shown in English.
 
 That's it! All `*.json` files in the `Localization` folder are automatically embedded on build and discovered at runtime, so no project files or C# code need to be touched. Automated catalog tests will verify that all required keys are present and match placeholder parameters.
 
 # Requirements
 
 * Windows x64
-* [.NET 10 Desktop Runtime (x64)](https://dotnet.microsoft.com/download/dotnet/10.0), installed separately; checked by setup and the portable application host
+* [.NET 11 Desktop Runtime (x64)](https://dotnet.microsoft.com/download/dotnet/11.0) from 1.9.3 on (1.9.0 to 1.9.2: [.NET 10](https://dotnet.microsoft.com/download/dotnet/10.0)), installed separately; checked by setup and the portable application host
 * Microsoft Visual C++ Redistributable (x64); setup checks for it. See [portable requirements](PORTABLE_MODE.md#requirements) when running without setup.
 * .NET Framework 4.7.2 or later for the installer's custom actions
 * RTSS only when selecting the RTSS overlay renderer

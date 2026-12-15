@@ -245,6 +245,68 @@ namespace CapFrameX.Test.Integration
         }
 
         [TestMethod]
+        public void Classify_DrawsBeforeARunningFrameGenerationEndTheStageOnceTheyLasted()
+        {
+            var drawing = new NativeHookStatusSnapshot
+            {
+                Version = 2,
+                Flags = Armed | NativeHookStatusFlags.PresentSeen | NativeHookStatusFlags.Visible |
+                        NativeHookStatusFlags.RendererReady | NativeHookStatusFlags.MetricsConnected |
+                        NativeHookStatusFlags.Rendered,
+                AppliedFlags = (uint)NativeHookCompatibilityFlags.EnableGenericD3D12PresentRoute,
+                FgTechnology = 3, FgActivity = 2,
+                Progress = new HookRenderProgress { Generation = 1, RouteSource = 3 }
+            };
+            Assert.IsTrue(HookCompatibilityVerdictClassifier.DrawsBeforeFrameGeneration(drawing));
+
+            // The session starts the clock; the verdict follows once the draws lasted, also for
+            // a route that would otherwise count as confirmed.
+            const ulong confirm = HookCompatibilityVerdictClassifier.ProbeBeforeFrameGenerationMs;
+            HookProbeTimings fresh = Timings(now: 9000, successSince: 1000);
+            fresh.RenderProgressConfirmed = true;
+            fresh.BeforeFrameGenerationSinceTickMs = 9000 - confirm + 1;
+            HookProbeTimings lasted = fresh;
+            lasted.BeforeFrameGenerationSinceTickMs = 9000 - confirm;
+            HookProbeTimings noClock = fresh;
+            noClock.BeforeFrameGenerationSinceTickMs = 0;
+            foreach (HookCompatibilityStage stage in new[] { Vendor, Generic })
+            {
+                Assert.AreEqual(HookCompatibilityVerdict.Pending, HookCompatibilityVerdictClassifier
+                    .Classify(stage, true, drawing, EHookOverlayStatus.Active, in fresh));
+                Assert.AreEqual(HookCompatibilityVerdict.DrawsBeforeFrameGeneration,
+                    HookCompatibilityVerdictClassifier.Classify(stage, true, drawing,
+                        EHookOverlayStatus.Active, in lasted));
+                // Without a stage to go to, the session starts no clock and the draws count.
+                Assert.AreEqual(HookCompatibilityVerdict.Success, HookCompatibilityVerdictClassifier
+                    .Classify(stage, true, drawing, EHookOverlayStatus.Active, in noClock));
+            }
+            // A hidden overlay decides nothing.
+            Assert.AreEqual(HookCompatibilityVerdict.Inconclusive, HookCompatibilityVerdictClassifier
+                .Classify(Generic, true, drawing, EHookOverlayStatus.Hidden, in lasted));
+
+            // Frame generation off, another technology, the native route, the stage without the
+            // FidelityFX lifecycle hooks and a version-1 block: none of them draws before a
+            // running FSR frame generation.
+            NativeHookStatusSnapshot other = drawing;
+            other.FgActivity = 1;
+            Assert.IsFalse(HookCompatibilityVerdictClassifier.DrawsBeforeFrameGeneration(other));
+            other = drawing;
+            other.FgTechnology = 1;
+            Assert.IsFalse(HookCompatibilityVerdictClassifier.DrawsBeforeFrameGeneration(other));
+            other = drawing;
+            other.Progress = new HookRenderProgress { Generation = 1, RouteSource = 1 };
+            Assert.IsFalse(HookCompatibilityVerdictClassifier.DrawsBeforeFrameGeneration(other));
+            other.Progress = null;
+            Assert.IsFalse(HookCompatibilityVerdictClassifier.DrawsBeforeFrameGeneration(other));
+            other = drawing;
+            other.AppliedFlags |= (uint)NativeHookCompatibilityFlags.DisableFidelityFxSwapchainLifecycleHooks;
+            Assert.IsFalse(HookCompatibilityVerdictClassifier.DrawsBeforeFrameGeneration(other));
+            other = drawing;
+            other.Version = 1;
+            Assert.IsFalse(HookCompatibilityVerdictClassifier.DrawsBeforeFrameGeneration(other));
+        }
+
+        [TestMethod]
         public void Classify_TheStageBudgetEndsAnUndecidedStage()
         {
             var initializing = new NativeHookStatusSnapshot

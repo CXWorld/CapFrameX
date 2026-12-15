@@ -24,12 +24,25 @@ namespace CapFrameX.Mcp.Tools
   ""items"": {
     ""type"": ""object"",
     ""properties"": {
-      ""op"": { ""type"": ""string"", ""enum"": [""setDocument"", ""addTile"", ""updateTile"", ""removeTile"", ""moveTile""] },
-      ""path"": { ""type"": ""string"", ""description"": ""Tile path for updateTile, removeTile and moveTile: indices joined by '/', e.g. \""0\"" or \""2/1\""."" },
-      ""parent"": { ""type"": ""string"", ""description"": ""addTile/moveTile: path of the container to insert into; omit for the top level."" },
-      ""index"": { ""type"": ""integer"", ""description"": ""addTile/moveTile: position among the siblings (layer order); omit for the end."" },
+      ""op"": { ""type"": ""string"", ""enum"": [""setDocument"", ""addTile"", ""updateTile"", ""removeTile"", ""moveTile"", ""duplicateTile"", ""resetColors"",
+        ""copyStyle"", ""placeIntoContainer"", ""trimContainer"", ""resizeContainer"", ""mergeProfile"", ""addPreset"",
+        ""setGroupReadings"", ""numberGroupMembers"", ""resetGroupMemberLabels"", ""fitGroupToContent"", ""setBarOrientation"", ""enableCanvas""] },
+      ""path"": { ""type"": ""string"", ""description"": ""The tile of every operation on one tile: indices joined by '/', e.g. \""0\"" or \""2/1\""."" },
+      ""paths"": { ""type"": ""array"", ""items"": { ""type"": ""string"" }, ""description"": ""placeIntoContainer: the tiles to place, all of one level."" },
+      ""parent"": { ""type"": ""string"", ""description"": ""addTile/moveTile/addPreset: path of the container to insert into; omit for the top level."" },
+      ""index"": { ""type"": ""integer"", ""description"": ""addTile/moveTile/addPreset: position among the siblings (layer order); omit for the end."" },
       ""tile"": { ""type"": ""object"", ""description"": ""addTile: the new tile."" },
-      ""values"": { ""type"": ""object"", ""description"": ""setDocument/updateTile: fields to merge; null removes a field (default or automatic value)."" }
+      ""values"": { ""type"": ""object"", ""description"": ""setDocument/updateTile: fields to merge; null removes a field (default or automatic value)."" },
+      ""profile"": { ""type"": ""string"", ""description"": ""mergeProfile: id or name of the saved profile whose tiles are added below this profile's."" },
+      ""tiles"": { ""type"": ""array"", ""items"": { ""type"": ""integer"" }, ""description"": ""mergeProfile: top-level tile indexes of that profile; omit for all of its tiles."" },
+      ""preset"": { ""type"": ""string"", ""enum"": [""stutterCharts"", ""cfxBanner"", ""cfxLogo""], ""description"": ""addPreset: a composed tile of the editor's palette."" },
+      ""groupKey"": { ""type"": ""string"", ""description"": ""setGroupReadings: a sensor family key from cfx_list_tile_sources, optionally ending in one CPU core type (\""...|P\"")."" },
+      ""coreType"": { ""type"": ""string"", ""enum"": [""P"", ""E"", ""LPE"", ""D"", ""LP""], ""description"": ""setGroupReadings: only the family's readings of this CPU core type."" },
+      ""width"": { ""type"": ""number"", ""description"": ""resizeContainer: the new frame width; with the height omitted it follows."" },
+      ""height"": { ""type"": ""number"", ""description"": ""resizeContainer: the new frame height; with the width omitted it follows."" },
+      ""scaleContents"": { ""type"": ""boolean"", ""description"": ""resizeContainer: scale the contents with the frame (default true); false changes the frame only."" },
+      ""orientation"": { ""type"": ""string"", ""enum"": [""horizontal"", ""vertical""], ""description"": ""setBarOrientation: the bar's direction; its frame turns along."" },
+      ""label"": { ""type"": ""string"", ""description"": ""placeIntoContainer: the layer name of the new container."" }
     },
     ""required"": [""op""]
   }
@@ -51,7 +64,7 @@ namespace CapFrameX.Mcp.Tools
         [McpServerTool(Name = "cfx_get_tile_design_guide",
             Description = "Read this first before creating or changing tile overlay profiles. Returns the authoring guide for the " +
                 "CapFrameX tile overlay (the designs of the tile editor): the workflow, the tile document format, every widget kind " +
-                "(metric, bar, gauge, chart, text, icon, image, group, container, classicRows) with its fields and ranges, how keys bind " +
+                "(metric, bar, gauge, chart, text, icon, image, group, container, classicRows, runHistory) with its fields and ranges, how keys bind " +
                 "to sensors, the edit operations, and design advice.")]
         public string GetTileDesignGuide() => Authoring.GetDesignGuide();
 
@@ -83,7 +96,9 @@ namespace CapFrameX.Mcp.Tools
         [McpServerTool(Name = "cfx_list_tile_sources",
             Description = "Lists the readings a tile can show on this machine: 'key' is the value for a tile's key or secondaryKey, " +
                 "'semanticKey' a portable role (fps, gpuTemp, ...) usable as a key too. Also lists sensor families ('groups', e.g. all " +
-                "CPU core clocks) whose 'key' fills a group tile via groupKey. Filter with search; all terms must match.")]
+                "CPU core clocks) whose 'key' fills a group tile via groupKey; a family of several CPU core types names them in " +
+                "'coreTypes', and its key followed by \"|P\" (or another type) is the group key of that type alone. " +
+                "Filter with search; all terms must match.")]
         public async Task<JObject> ListTileSources(
             [Description("Space-separated terms matched against key, name, category, subcategory, device, unit and semanticKey, e.g. \"gpu temp\".")] string search = null,
             [Description("Only this category, e.g. Performance, Graphics, Processor, Memory, System, Power, Capture.")] string category = null,
@@ -158,9 +173,40 @@ namespace CapFrameX.Mcp.Tools
             return ToJson(await Authoring.UpdateProfileAsync(profile, document.ToString(Formatting.None)).ConfigureAwait(false), includeDocument);
         }
 
+        [McpServerTool(Name = "cfx_import_tile_profile",
+            Description = "Imports a whole tile design file, the JSON the tile editor's Export writes (version 1, editor format " +
+                "cfx-grid: the renderer scene with the editor's tile model), as a new profile or into an existing one. Pass the " +
+                "file unchanged: the import accepts it only if it is exactly what the editor exports, as the editor's own Import " +
+                "does. Hardware sensors of the machine it was made on are mapped onto this machine's (a GPU onto a GPU and a CPU " +
+                "onto a CPU of the same vendor, CPU core groups onto the same core types); portable keys and roles bind as in a " +
+                "template. The result reports every mapped device and every reading left without a source. For a tile document " +
+                "use cfx_create_tile_profile instead.")]
+        public async Task<JObject> ImportTileProfile(
+            [Description("The whole design file: its JSON object, or its text.")] JObject design,
+            [Description("Name of the new profile, unique, up to 80 characters. Omit to use the name in the file.")] string name = null,
+            [Description("Id or name of a saved profile whose design the file replaces; the profile keeps its id and name. Omit to create a new profile.")] string replaceProfile = null,
+            [Description("Map the hardware sensors of the machine the design was made on onto this machine's (default true). False keeps every key as it is.")] bool adaptToThisMachine = true,
+            [Description("Show the profile on the CapFrameX OSD right away (needs the in-game or hook-free renderer).")] bool activate = false,
+            [Description("Open the tile editor on the profile so the user can see and fine-tune it.")] bool openInEditor = false,
+            [Description("Return the complete tile document instead of the outline.")] bool includeDocument = false)
+        {
+            if (design == null)
+                throw new ArgumentException("design is required: the whole design file.", nameof(design));
+            var content = await Authoring.ImportProfileAsync(design.ToString(Formatting.None), name, replaceProfile, adaptToThisMachine)
+                .ConfigureAwait(false);
+            var result = ToJson(content, includeDocument);
+            if (content.Import != null) result["import"] = JObject.FromObject(content.Import, CamelCase);
+            await FollowUpAsync(result, content.Profile.Id, activate, openInEditor).ConfigureAwait(false);
+            return result;
+        }
+
         [McpServerTool(Name = "cfx_edit_tile_profile",
             Description = "Applies edit operations to a profile atomically (all or none): setDocument, addTile, updateTile, removeTile, " +
-                "moveTile. Tiles are addressed by path from cfx_get_tile_profile (\"0\", \"2/1\"). Example: " +
+                "moveTile, duplicateTile, and the tile editor's own commands: placeIntoContainer, trimContainer, resizeContainer, " +
+                "mergeProfile (adds another profile's tiles), addPreset (stutter charts, CapFrameX banner and logo), copyStyle, " +
+                "resetColors, setGroupReadings, numberGroupMembers, resetGroupMemberLabels, fitGroupToContent, setBarOrientation, " +
+                "enableCanvas; cfx_get_tile_design_guide describes each. " +
+                "Tiles are addressed by path from cfx_get_tile_profile (\"0\", \"2/1\"). Example: " +
                 "[{\"op\":\"updateTile\",\"path\":\"0\",\"values\":{\"valueSize\":40,\"color\":\"#FFB000FF\"}}, " +
                 "{\"op\":\"addTile\",\"tile\":{\"kind\":\"gauge\",\"key\":\"gpuTemp\",\"label\":\"GPU\",\"unit\":\"°C\"}}]. " +
                 "Set frameWidth/frameHeight (or x and y) to null to let them be recomputed.")]

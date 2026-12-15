@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
-using RAMSPDToolkit.SPD.Mappings;
+using LibreHardwareMonitor.Hardware.Memory;
 
 namespace CapFrameX.SystemInfo.NetStandard
 {
@@ -258,16 +258,8 @@ namespace CapFrameX.SystemInfo.NetStandard
         /// </summary>
         public static string FromJedecId(ushort moduleManufacturerId)
         {
-            if (moduleManufacturerId == 0)
-                return string.Empty;
-
-            // Bit 7 of both bytes is odd parity. The table numbers banks from 1 and keys each code
-            // including its parity bit, exactly as SPD stores it.
-            var bank = (byte)((moduleManufacturerId & 0x7F) + 1);
-            var code = (byte)(moduleManufacturerId >> 8);
-
-            return ManufacturerMapping.ManufacturerBanks.TryGetValue(bank, out var codes)
-                && codes.TryGetValue(code, out var name)
+            // The table the DIMM sensors name their vendors with (BlackSharp.Hardware.Memory's).
+            return JedecManufacturerTable.TryGetName(moduleManufacturerId, out var name)
                 ? ToBrand(name)
                 : string.Empty;
         }

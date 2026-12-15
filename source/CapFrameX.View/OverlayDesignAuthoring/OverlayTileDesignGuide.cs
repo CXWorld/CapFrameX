@@ -31,7 +31,9 @@ designer): everything you save here opens there, and the user can fine-tune it b
 1. Orient: cfx_list_tile_profiles (saved profiles), cfx_list_tile_templates (gallery templates),
    cfx_list_tile_sources (readings and sensor families on this machine).
 2. Create: cfx_create_tile_profile from a template (the quickest good-looking start), as a copy of a
-   profile, or from your own tile document.
+   profile, or from your own tile document. A design file the tile editor exported (version 1, editor
+   format cfx-grid) goes whole and unchanged to cfx_import_tile_profile, which adapts its hardware
+   sensors to this machine and reports what it could not map.
 3. Look: cfx_render_tile_profile returns a PNG made by the real OSD renderer. Check it after every
    change: clipped values, overlaps, empty tiles (a key without a reading) and contrast.
 4. Refine: cfx_edit_tile_profile for targeted changes (one tile, one color), cfx_update_tile_profile to
@@ -129,31 +131,43 @@ Every tile owns its colors. A field left out draws the default named after it.
 - chart: color, the line (accent; with chartLines each line has its own color); labelColor, the title,
   scale and legend (textColor); valueColor, the currentValue badge (textColor); chartBackgroundColor,
   the plot area while showBackground is on (#0E0E16EE); chartBorderColor, its outline while
-  showBorder is on (#3A3A4A80).
+  showBorder is on, and its grid lines (#3A3A4A80).
 - group: titleColor (color, then accent); labelColor, the member labels (textColor). As metrics:
   valueColor (color, then textColor) and unitColor. As bars: color, the fill (accent), trackColor and
   valueColor (textColor). As a heatmap: valueColor, the fully loaded cells (textColor), and
   labelColor, the legend and core type labels (textColor).
+- runHistory: titleColor (color, then accent); color, the progress dots of completed runs and the
+  result row (accent); labelColor, the count, pending dots, column captions, run numbers and deviations
+  (textColor); valueColor, the runs' values (textColor). Outliers draw in red.
 - classicRows, image and container: backgroundColor and borderColor only; the classic rows keep the
   colors of the Overlay tab.
 
 Kinds:
-- metric: one reading. key (a source key, see Keys), unit, digits (0..3 decimals), valueSize (10..72,
+- metric: one reading. key (a source key, see Keys), unit, digits (0..3 decimals), valueSize (10..128,
   value font size), labelPosition (top, left, bottom, none), labelSize and unitSize (6..72),
   align (left, center, right), valueLines (1..16, for multi-line text readings), showValue.
   valueScale multiplies the value (0.001 turns MB into GB; then set unit). valueFormat ""duration""
   shows seconds as a clock (h:mm:ss) instead of ""number"".
   A second reading in the same tile: secondaryKey, secondaryUnit, secondaryScale,
   secondaryDigits (0..6), separator (default "" / ""), for example temperature / power.
-- bar: horizontal bar. key, unit, minimum, maximum (the bar's range), digits, showValue.
+- bar: one bar. key, unit, minimum, maximum (the bar's range), digits, showValue. orientation
+  (horizontal, vertical; default horizontal): a horizontal bar draws its label and value above a
+  track of thickness px (1..128, default 8); a vertical one fills from the bottom up across the
+  tile's width, with the value above and the label below the track, which takes the rest of the
+  frame (in a grid, height 24..240 is its length). A vertical bar may be narrow: 8 px plus padding.
 - gauge: ring gauge. key, unit, minimum, maximum, digits, startAngle (degrees, -3600..3600),
-  sweepAngle (1..360), thickness, showValue. In a grid, height (24..240) is the diameter.
+  sweepAngle (1..360), thickness, showValue, gaugeValueSize (10..128, the value's font size; omitted,
+  the value is drawn in the design's text size of 14 and does not grow with the gauge; a value too
+  large for the ring shrinks to fit it). In a grid, height (24..512) is the diameter.
 - chart: live line chart. key is the series: {SERIES} (frametimes in ms, framerates in FPS per frame,
   framespersecond in FPS as counted over the second before each instant and drawn as a smooth curve,
   displaytimes in ms). label is the title, unit the axis unit. showBackground, showBorder,
   showLabels (axis labels and, with several lines, a legend), currentValue (badge with the latest
   value of key), showGridLines (horizontal lines at round values in the outline color, labelled
-  right of the plot instead of the min/max labels). In a grid, height 24..240.
+  right of the plot instead of the min/max labels), chartBorderWidth (0.5..8, the width of the
+  outline and the grid lines in design units, drawn in whole pixels; left out, one pixel),
+  chartLineWidth (0.5..8, the width of the chart's lines, every series and threshold alike, in
+  design units, antialiased and at most 8 pixels; left out, one pixel). In a grid, height 24..240.
   chartLines (optional, 1..4) draws several lines on one axis instead of the single line of key:
   [{""series"": ""frametimes"", ""kind"": ""value""}, {""series"": ""frametimes"", ""kind"": ""stutter"",
   ""factor"": 2.5, ""color"": ""#E5534BFF""}]. kind ""value"" draws the series, ""stutter"" its adaptive
@@ -161,14 +175,17 @@ Kinds:
   threshold needs frametimes or displaytimes; the lines are all in ms or all in FPS; key must be
   the series of the first value line. color (default accent, threshold red) and label (legend text,
   up to 64 characters) are optional.
-- text: static text. text (up to 500 characters, ""\n"" for a line break), valueSize (font size),
+- text: static text. text (up to 500 characters, ""\n"" for a line break), valueSize (10..128, font size),
   align (left, center, right).
 - icon: one glyph. glyph (1..16 characters, e.g. """" from Segoe MDL2 Assets or Segoe Fluent
-  Icons), family (default Segoe MDL2 Assets), valueSize (glyph size).
+  Icons), family (default Segoe MDL2 Assets), valueSize (10..128, glyph size).
 - image: PNG or JPEG. dataUri (""data:image/png;base64,..."", at most 512 KB and 2048 x 2048 px),
   fit (contain, cover, stretch), opacity (0..1).
 - group: many readings of one sensor family, e.g. every CPU core clock or thread load. Set groupKey to
-  a family key from cfx_list_tile_sources and the members are filled in. groupDisplay (metric, bar
+  a family key from cfx_list_tile_sources and the members are filled in; a family that lists
+  coreTypes there also takes its key followed by ""|P"" (or E, LPE, D, LP) for the readings of that
+  core type alone. To give an existing group other readings, use the setGroupReadings operation.
+  groupDisplay (metric, bar
   or heatmap), groupColumns (1..32), groupBarOrientation (horizontal, vertical), groupShowValues,
   groupShowLabels, groupByCoreType (a row per CPU core type), groupBarWidth, groupBarHeight,
   minimum and maximum (bar range), unit, digits, valueSize. groupMembers lists
@@ -191,6 +208,18 @@ Kinds:
   true makes the block as tall as its rows and graphs, so a long profile never clips; it grows
   downward, so on a canvas no tile may sit below it (frameHeight only reserves room in the editor)
   and it cannot sit in a container.
+- runHistory: the run history of a benchmark session (capture settings: Run history, Aggregation) as
+  a table: label is the title on the left, and right-aligned beside it the session's progress, a dot
+  per run (filled for completed runs, red for outliers) and the count ""(3/5)""; then one row per run with its
+  average and the two further metrics of the run history, a column of each run's deviation from the
+  median in the metric the outlier detection compares, and the aggregated result. runs (1..20,
+  default 3) reserves the rows; pending runs show dashes, so the tile keeps its height through a
+  session, and a session of more runs shows the latest ones. showResult and showDeviation (default
+  true) hide the result row and the deviation column. valueSize (10..128, default 14) is the text
+  size. key stays runHistoryTable. On a canvas the tile is exactly as tall as its rows: frameHeight
+  is computed from runs, valueSize, showResult and the padding, and the tiles below follow its lower
+  edge when those change. Leave frameHeight out: updateTile refuses another height than the tile
+  has, and in a new tile or a whole document it only says how tall the tile was.
 
 Omitted fields get the editor's defaults: a metric takes label and unit from its reading, a chart
 defaults to frametimes, an icon to Segoe MDL2 Assets.
@@ -227,7 +256,53 @@ previous one, so removing tile 1 shifts later paths.
 - updateTile: values merge into the tile; null removes a field (default value, or automatic frame).
 - moveTile: to `index` within `parent` (default: the top level). A change of parent re-places the tile.
 - removeTile: removes the tile and its children.
+- duplicateTile: a copy of the tile at `path` (with its children) becomes the next layer above it and
+  takes the first free spot; give it its place with updateTile.
+- resetColors: every color of the tile at `path` returns to its default.
 Later tiles draw over earlier ones: index order is the layer order.
+
+The commands of the tile editor work as they do there. Each needs a design that is valid at that
+point, and changes it the way the editor's button does:
+
+    [
+      { ""op"": ""placeIntoContainer"", ""paths"": [""0"", ""1""], ""label"": ""GPU card"" },
+      { ""op"": ""resizeContainer"", ""path"": ""0"", ""width"": 240 },
+      { ""op"": ""mergeProfile"", ""profile"": ""Capture Session"", ""tiles"": [5] },
+      { ""op"": ""setGroupReadings"", ""path"": ""3"", ""groupKey"": ""<family key>|P"" },
+      { ""op"": ""addPreset"", ""preset"": ""cfxBanner"", ""index"": 0 }
+    ]
+
+- placeIntoContainer: the tiles at `paths` (one level, one is enough) move into a new container that
+  is exactly their bounding box, transparent and without padding, so nothing moves or looks
+  different. It takes the layer of the topmost tile (their paths change) and `label` as its name.
+- trimContainer: the container at `path` shrinks to its children plus its padding; they keep their
+  places on the screen.
+- resizeContainer: `width`, `height` or both for the container at `path`. Its contents scale with it,
+  evenly when only one side is given (the other follows); `scaleContents` false changes the frame
+  only and refuses a size that would cut off a child. Setting frameWidth with updateTile never
+  scales the children.
+- mergeProfile: adds copies of the top-level tiles of the saved profile `profile` (all of them, or
+  those at the indexes in `tiles`) below this design's tiles. They keep their arrangement and their
+  look: what a tile left to its profile's defaults becomes its own. Scale, font, corner radius and
+  tile opacity stay this design's; the canvas grows as needed.
+- addPreset: a composed tile of the editor's palette as `preset`, at `index` within `parent` like
+  addTile: stutterCharts (frame times and display times, each with its stutter threshold, in one
+  container), cfxBanner (the CapFrameX banner across the whole width, 5:1) or cfxLogo (the square
+  CapFrameX logo).
+- copyStyle: the colors and border of the tile at `path`, a chart also its line widths, go to every
+  tile of its kind on the same level (groups: of the same display).
+- setGroupReadings: the group at `path` takes the readings of the sensor family `groupKey`, or of one
+  CPU core type of it (`coreType`, or a key ending in ""|P""). Display, colors and width stay,
+  numbered members stay numbered, and the tile grows for more members. This rebinds a group made
+  for another CPU.
+- numberGroupMembers: labels the shown members of the group at `path` 1, 2, 3, ...
+- resetGroupMemberLabels: gives every member of the group at `path` the short name of its reading
+  again (""P C1 T1"").
+- fitGroupToContent: the group at `path` becomes as tall as its members need, also shorter.
+- setBarOrientation: `orientation` ""horizontal"" or ""vertical"" for the bar at `path`; unlike
+  updateTile it turns the frame along.
+- enableCanvas: turns a grid design into a canvas whose tiles keep the frames the renderer gave
+  them. Setting layout to canvas with setDocument places the tiles anew instead.
 
 ## Design advice
 

@@ -308,7 +308,11 @@ namespace CapFrameX.Overlay
             }
         }
 
-        private static bool IsCapFrameXManifestName(string manifestPath)
+        /// <summary>
+        /// Recognizes a CapFrameX registration whose manifest is gone by its file name: every name
+        /// CapFrameX used, cfx_osd_vklayer.json and cfx_osd_vklayer_v1.json up to 1.9.2, starts alike.
+        /// </summary>
+        internal static bool IsCapFrameXManifestName(string manifestPath)
         {
             try
             {

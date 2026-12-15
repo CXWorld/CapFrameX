@@ -75,6 +75,23 @@ namespace CapFrameX.OSD.Integration
         internal const int IdlePollIntervalMs = 1000;
 
         /// <summary>
+        /// The status poll interval the manager runs while the session asked for
+        /// <paramref name="requestedMs"/>. The probe cadence only helps while a verdict can form:
+        /// a paused target (overlay hidden, hook idle or dormant, no Presents) answers
+        /// <see cref="HookCompatibilityVerdict.Inconclusive"/> until it resumes, and every pause
+        /// of a learned route turns into a reconfirmation that asked for the probe cadence. So an
+        /// observing session whose last verdict was inconclusive is polled at the idle cadence;
+        /// its clocks stand still meanwhile, and the first sample after the pause brings the probe
+        /// cadence back.
+        /// </summary>
+        internal static int EffectivePollIntervalMs(int requestedMs, bool observing,
+            HookCompatibilityVerdict lastVerdict)
+            => requestedMs < IdlePollIntervalMs && observing &&
+               lastVerdict == HookCompatibilityVerdict.Inconclusive
+                ? IdlePollIntervalMs
+                : requestedMs;
+
+        /// <summary>
         /// After a live escalation the hook needs one poll interval to apply the new flags and
         /// clear its stand-down. Until it echoes the stage's flags in the status block, samples
         /// still describe the old stage; after this long without an echo the flip failed.
@@ -107,7 +124,12 @@ namespace CapFrameX.OSD.Integration
         }
 
         internal int ProcessId { get; }
-        internal HookCompatibilityStagePlan Plan { get; }
+        /// <summary>
+        /// The plan this session runs. Its ladder gains the stage without the FidelityFX
+        /// lifecycle hooks once the hook draws through a FidelityFX proxy the module scan did not
+        /// know (<see cref="StageAfterFrameGeneration"/>); nothing else changes it.
+        /// </summary>
+        internal HookCompatibilityStagePlan Plan { get; private set; }
         internal HookTargetEvidence Evidence => Plan.Evidence;
         internal int StageIndex { get; private set; }
         internal int StageCount => Plan.Ladder.Count;
@@ -183,6 +205,7 @@ namespace CapFrameX.OSD.Integration
             _timings.InitializingSinceTickMs = 0;
             _timings.NoQueueSinceTickMs = 0;
             _timings.SuccessSinceTickMs = 0;
+            _timings.BeforeFrameGenerationSinceTickMs = 0;
             _timings.LastNativeStatusTickMs = nowTickMs;
             _lastObservationTickMs = nowTickMs;
             _renderProgress.Reset();
@@ -277,9 +300,13 @@ namespace CapFrameX.OSD.Integration
                 snapshot.QueueState != NativeHookQueueState.BindingUnavailable)
                 HasRenderedD3D12 = true;
             // Coverage is cumulative for the process. Old draws before an FG switch cannot
-            // verify the recovery; require submissions after the fallback was lifted.
+            // verify the recovery; require submissions after the fallback was lifted. Draws
+            // through a FidelityFX proxy never count there; their render progress, which restarted
+            // with the stage clocks, proves them (see the classifier).
             if (verdict == HookCompatibilityVerdict.Success && _recoveryCoverageBaseline.HasValue &&
-                snapshot.CoverageSubmitted == _recoveryCoverageBaseline.Value)
+                snapshot.CoverageSubmitted == _recoveryCoverageBaseline.Value &&
+                snapshot.Progress?.RouteSource !=
+                    HookCompatibilityVerdictClassifier.FidelityFxProxyRouteSource)
                 verdict = _timings.ActiveElapsedMs >= HookCompatibilityVerdictClassifier.ProbeStageBudgetMs
                     ? HookCompatibilityVerdict.QueueRebinding : HookCompatibilityVerdict.Pending;
             LastVerdict = verdict;
@@ -569,6 +596,7 @@ namespace CapFrameX.OSD.Integration
                 _timings.InitializingSinceTickMs = 0;
                 _timings.NoQueueSinceTickMs = 0;
                 _timings.SuccessSinceTickMs = 0;
+                _timings.BeforeFrameGenerationSinceTickMs = 0;
                 return;
             }
             // Minutes of healthy rendering are not part of a later failure's probe budget.
@@ -598,6 +626,49 @@ namespace CapFrameX.OSD.Integration
             _timings.SuccessSinceTickMs = nativeState == EHookOverlayStatus.Active
                 ? (_timings.SuccessSinceTickMs == 0 ? nowTickMs : _timings.SuccessSinceTickMs)
                 : 0;
+            bool beforeFrameGeneration = nativeState == EHookOverlayStatus.Active &&
+                HookCompatibilityVerdictClassifier.DrawsBeforeFrameGeneration(snapshot) &&
+                StageAfterFrameGeneration(snapshot) != null;
+            _timings.BeforeFrameGenerationSinceTickMs = beforeFrameGeneration
+                ? (_timings.BeforeFrameGenerationSinceTickMs == 0
+                    ? nowTickMs
+                    : _timings.BeforeFrameGenerationSinceTickMs)
+                : 0;
+        }
+
+        /// <summary>
+        /// The stage to take when the hook draws only before a running frame generation: the
+        /// untried stage without the FidelityFX lifecycle hooks of the same injection timing, if
+        /// the hook can take it live. Null otherwise, and then those draws stay: a restart or no
+        /// overlay at all would be worse than an overlay the generated frames show unreliably.
+        /// A ladder planned before the game loaded FidelityFX gets the stage here.
+        /// </summary>
+        private HookCompatibilityStage StageAfterFrameGeneration(NativeHookStatusSnapshot snapshot)
+        {
+            if (!ProbingEnabled) return null;
+            HookCompatibilityStage stage = CurrentStage;
+            HookCompatibilityStage next = HookCompatibilityStagePlanner.ResolveEscalation(stage,
+                HookCompatibilityVerdict.DrawsBeforeFrameGeneration, snapshot, Evidence,
+                Plan.Ladder, _tried, out _);
+            if (next == null && snapshot.Api == NativeHookApi.D3D12)
+            {
+                HookCompatibilityStagePlan extended =
+                    HookCompatibilityStagePlanner.WithFidelityFxFreeStage(Plan, stage);
+                if (ReferenceEquals(extended, Plan)) return null;
+                next = HookCompatibilityStagePlanner.ResolveEscalation(stage,
+                    HookCompatibilityVerdict.DrawsBeforeFrameGeneration, snapshot, Evidence,
+                    extended.Ladder, _tried, out _);
+                if (next == null ||
+                    !HookCompatibilityStagePlanner.CanEscalateLive(stage, next, snapshot))
+                    return null;
+                Plan = extended;
+                StageIndex = IndexOf(stage);
+                return next;
+            }
+            return next != null &&
+                   HookCompatibilityStagePlanner.CanEscalateLive(stage, next, snapshot)
+                ? next
+                : null;
         }
 
         private void ResetStageClocks(ulong nowTickMs)
