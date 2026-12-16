@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, signal, viewChild } from '@angular/core';
 
 import { ChartBrush } from '../../visualization/brush';
 import { PlotBox } from '../../visualization/chart-window';
@@ -179,9 +179,20 @@ export class ComparisonChart {
 
   protected readonly overTime = computed(() => this.kind() === 'frametimes');
 
-  protected readonly heading = computed(() =>
+  /** What the chart is called: its card's heading, and the title of its picture. */
+  readonly heading = computed(() =>
     this.kind() === 'frametimes' && this.state.curve() === 'fps' ? 'Frame rate' : HEADINGS[this.kind()],
   );
+
+  private readonly drawn = viewChild(MultiChart);
+
+  /** Whether there are curves on screen to take a picture of. */
+  readonly drawable = computed(() => this.chart() !== null && this.drawn() !== undefined);
+
+  /** The chart as a PNG, under its heading and a legend; `null` while nothing is drawn. */
+  picture(): Promise<Blob | null> {
+    return this.drawn()?.toPng(this.heading()) ?? Promise.resolve(null);
+  }
 
   /** The captures the charts leave to the table. */
   protected readonly hidden = computed(() => this.data.entries().length - this.data.charted().length);

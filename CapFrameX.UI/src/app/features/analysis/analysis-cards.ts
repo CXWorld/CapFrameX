@@ -116,6 +116,20 @@ const UNITS: readonly SegmentedOption[] = [
       position: relative;
     }
 
+    /*
+     * Three cards in a row of a narrow workspace leave the frame pacing no room for the names of
+     * its shares. Two then share a row and the latency takes the next.
+     */
+    @container cx-workspace (max-width: 760px) {
+      :host {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      }
+
+      cx-card:last-child {
+        grid-column: 1 / -1;
+      }
+    }
+
     :host(.refreshing) cx-card {
       opacity: 0.7;
       transition: opacity 120ms 150ms;

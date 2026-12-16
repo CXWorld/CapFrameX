@@ -1,4 +1,4 @@
-import { domainOfAll, foldColumns } from './multi-chart-geometry';
+import { domainOfAll, foldColumns, wrapLegend } from './multi-chart-geometry';
 
 const PLOT = { left: 0, top: 0, width: 10, height: 100, xMin: 0, xMax: 10, yMin: 0, yMax: 100 };
 
@@ -40,5 +40,19 @@ describe('multi chart', () => {
     const y = Float64Array.from({ length: 100_000 }, (_, index) => index % 100);
 
     expect(foldColumns(x, y, 0, x.length - 1, PLOT).length / 3).toBeLessThanOrEqual(PLOT.width + 1);
+  });
+
+  it('lays a legend out in rows, an entry going to the next row when it no longer fits', () => {
+    // 40 + 10 + 40 fills a row of 90; the third entry would need 140.
+    expect(wrapLegend([40, 40, 40, 40], 90, 10)).toEqual([
+      [0, 1],
+      [2, 3],
+    ]);
+    expect(wrapLegend([40, 40], 200, 10)).toEqual([[0, 1]]);
+    expect(wrapLegend([], 200, 10)).toEqual([]);
+  });
+
+  it('gives an entry wider than a row a row of its own instead of dropping it', () => {
+    expect(wrapLegend([30, 300, 30], 100, 10)).toEqual([[0], [1], [2]]);
   });
 });

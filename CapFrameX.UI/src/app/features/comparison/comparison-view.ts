@@ -1,11 +1,13 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, untracked, viewChild } from '@angular/core';
 
 import { RecordLibrary } from '../../library/record-library';
 import { Icon } from '../../ui/icon/icon';
+import { TabRow } from '../../ui/tab-row/tab-row';
 import { Tabs } from '../../ui/tabs/tabs';
 import { Workspace } from '../../ui/workspace/workspace';
 import { ComparisonChart } from './comparison-chart';
 import { ComparisonData } from './comparison-data';
+import { ComparisonExportMenu } from './comparison-export-menu';
 import { ComparisonHeader } from './comparison-header';
 import { ComparisonNavigator } from './comparison-navigator';
 import { ComparisonRecords } from './comparison-records';
@@ -35,6 +37,7 @@ import { SavedSetsList } from './saved-sets-list';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     ComparisonChart,
+    ComparisonExportMenu,
     ComparisonHeader,
     ComparisonRecords,
     ComparisonTable,
@@ -45,6 +48,7 @@ import { SavedSetsList } from './saved-sets-list';
     OrderTools,
     RecordLibrary,
     SavedSetsList,
+    TabRow,
     Tabs,
     Workspace,
   ],
@@ -73,6 +77,7 @@ import { SavedSetsList } from './saved-sets-list';
           </span>
         }
 
+        <cx-comparison-export [chart]="chart()" />
         <button
           #saveAsButton
           type="button"
@@ -108,20 +113,22 @@ import { SavedSetsList } from './saved-sets-list';
       }
 
       @if (data.entries().length > 0) {
-        <div class="tab-row">
+        <cx-tab-row>
           <cx-tabs [tabs]="tabs" [selected]="navigator.tab()" label="Comparison views" (selectedChange)="show($event)" />
-          @switch (navigator.tab()) {
-            @case ('bars') {
-              <cx-order-tools class="tools" />
+          <div cxTools>
+            @switch (navigator.tab()) {
+              @case ('bars') {
+                <cx-order-tools />
+              }
+              @case ('table') {
+                <cx-order-tools />
+              }
+              @case ('frametimes') {
+                <cx-curve-tools />
+              }
             }
-            @case ('table') {
-              <cx-order-tools class="tools" />
-            }
-            @case ('frametimes') {
-              <cx-curve-tools class="tools" />
-            }
-          }
-        </div>
+          </div>
+        </cx-tab-row>
 
         <div class="row">
           @if (navigator.tab() === 'bars' || navigator.tab() === 'table') {
@@ -171,22 +178,6 @@ import { SavedSetsList } from './saved-sets-list';
       display: flex;
       flex: 1;
       min-width: 0;
-    }
-
-    /* The tools sit at the end of the tab row, over the line under the tabs, as in the mockup. */
-    .tab-row {
-      position: relative;
-      flex: none;
-    }
-
-    .tools {
-      position: absolute;
-      right: 0;
-      bottom: 5px;
-    }
-
-    :host-context([data-cx-skin='gnome']) .tools {
-      bottom: 2px;
     }
 
     .row {
@@ -262,6 +253,19 @@ import { SavedSetsList } from './saved-sets-list';
       min-height: 220px;
     }
 
+    /*
+     * A narrow workspace has no room for the chart beside the table without cutting the table's
+     * columns off: the table goes under the chart, which keeps a height of its own, and the
+     * workspace scrolls.
+     */
+    @container cx-workspace (max-width: 760px) {
+      .below {
+        flex: none;
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: 260px auto;
+      }
+    }
+
     .table {
       flex: none;
       max-height: 100%;
@@ -295,6 +299,9 @@ export class ComparisonView {
   protected readonly navigator = inject(ComparisonNavigator);
   protected readonly sets = inject(SavedSets);
   protected readonly tabs = COMPARISON_TABS;
+
+  /** The chart of the open tab, for the export of its picture; the table's tab has none. */
+  protected readonly chart = viewChild(ComparisonChart);
 
   /** The open set's records the library no longer has. */
   protected readonly missing = computed(() => this.sets.open()?.missing ?? []);

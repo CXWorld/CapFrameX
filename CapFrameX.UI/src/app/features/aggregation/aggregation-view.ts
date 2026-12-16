@@ -114,9 +114,13 @@ import { AggregationStore } from './aggregation-store';
       gap: var(--cx-space-3);
     }
 
+    /*
+     * As tall as the window leaves, and never less than what it holds: where the window is too
+     * short, the workspace scrolls rather than the run table shrinking to a single row.
+     */
     .grid {
       display: grid;
-      flex: 1;
+      flex: 1 0 auto;
       grid-template-columns: minmax(0, 1fr) 288px;
       gap: var(--cx-space-5);
       min-height: 460px;
@@ -128,7 +132,13 @@ import { AggregationStore } from './aggregation-store';
       flex-direction: column;
       gap: var(--cx-space-5);
       min-width: 0;
-      min-height: 0;
+    }
+
+    /* A narrow workspace has no room for the run table beside the options: they go under it. */
+    @container cx-workspace (max-width: 760px) {
+      .grid {
+        grid-template-columns: minmax(0, 1fr);
+      }
     }
 
     cx-aggregation-runs,

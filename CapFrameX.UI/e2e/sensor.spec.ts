@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { Page, Request, TestInfo, expect, test } from '@playwright/test';
 
 import { expectNoViolations } from './axe';
+import { NARROW, expectAbove, expectNoSidewaysScroll, expectWhole } from './narrow';
 import { stubService } from './stub-service';
 
 /**
@@ -280,8 +281,42 @@ async function picture(page: Page, testInfo: TestInfo, name: string): Promise<vo
   await testInfo.attach(name, { path, contentType: 'image/png' });
 }
 
+test.describe('sensors, a narrow window', () => {
+  test('the charts stand under each other, each with its heading whole beside its legend', async ({ page }, testInfo) => {
+    await page.setViewportSize(NARROW);
+    await stubService(page, { desktop: { desktop: 'windows', titleBar: 'custom' } });
+    await stubSensors(page);
+    await page.goto('/sensor');
+    await expect(page.locator('cx-sensor-live .tile')).toHaveCount(6);
+
+    const charts = page.locator('cx-sensor-live .charts .card');
+
+    await expect(charts).toHaveCount(2);
+    await expectWhole(charts.locator('h4'));
+    await expectAbove(charts.nth(0), charts.nth(1));
+    await expectNoSidewaysScroll(page);
+    await picture(page, testInfo, 'sensors-narrow');
+  });
+});
+
 test.describe('sensors', () => {
   test.use({ viewport: { width: 1280, height: 800 } });
+
+  test('a link can name the tab to start on, and a tab without live values takes no lease', async ({ page }) => {
+    await stubService(page, { desktop: { desktop: 'windows', titleBar: 'custom' } });
+    const service = await stubSensors(page);
+
+    // What the Sensors page of the settings links to.
+    await page.goto('/sensor?tab=selection');
+
+    await expect(page.getByRole('tab', { name: 'Selection' })).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByRole('button', { name: 'Back to the defaults' })).toBeVisible();
+    expect(service.leases).toHaveLength(0);
+
+    // A tab nobody can link to starts the view where it always starts.
+    await page.goto('/sensor?tab=nonsense');
+    await expect(page.getByRole('tab', { name: 'Live' })).toHaveAttribute('aria-selected', 'true');
+  });
 
   test('the view reads the sensors while it is open and lets go when it closes', async ({ page }) => {
     await stubService(page, { desktop: { desktop: 'windows', titleBar: 'custom' } });

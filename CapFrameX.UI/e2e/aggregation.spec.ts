@@ -2,6 +2,7 @@ import { Page, TestInfo, expect, test } from '@playwright/test';
 
 import { SAVED_RECORD_ID, stubAggregation } from './aggregation-stub';
 import { expectNoViolations } from './axe';
+import { NARROW, expectAbove, expectNoSidewaysScroll, expectWhole } from './narrow';
 import { StubOptions, stubService } from './stub-service';
 
 /**
@@ -233,6 +234,50 @@ test.describe('aggregation, accessibility', () => {
     await choose(page, 'agg-7', 'agg-1');
     await expect(page.locator('cx-aggregation-result [role="status"]')).toBeVisible();
     await expectNoViolations(page, testInfo, 'aggregation-refused');
+  });
+});
+
+test.describe('aggregation, a small window', () => {
+  test('narrow: the runs keep their names, every run is shown, and the options go under them', async ({ page }, testInfo) => {
+    await page.setViewportSize(NARROW);
+    await open(page, { desktop: { desktop: 'windows', titleBar: 'custom' } });
+    await choose(page, 'agg-1', 'agg-2', 'agg-3', 'agg-4');
+    await expect(runs(page)).toHaveCount(4);
+
+    // The first column is what is left beside the numbers; beside the options nothing was.
+    const name = (await runs(page).first().locator('td.capture').boundingBox())!;
+
+    expect(name.width).toBeGreaterThan(160);
+    await expectWhole(page.locator('cx-aggregation-runs thead th'));
+
+    // The workspace scrolls here, so the table does not scroll inside it as well.
+    const inside = await page.locator('cx-aggregation-runs .scroll').evaluate((element) => element.scrollHeight - element.clientHeight);
+
+    expect(inside).toBeLessThanOrEqual(0);
+
+    await expectAbove(page.locator('cx-aggregation-result'), page.locator('cx-aggregation-options'));
+    await expectNoSidewaysScroll(page);
+    await picture(page, testInfo, 'aggregation-narrow');
+  });
+
+  test('short: the table of the runs never shrinks below three of them', async ({ page }) => {
+    // Shorter than the cards need: before, the table gave way and showed a single run.
+    await page.setViewportSize({ width: 1280, height: 600 });
+    await open(page, { desktop: { desktop: 'windows', titleBar: 'custom' } });
+    await page.locator('cx-record-library').getByRole('radio', { name: 'Game' }).click();
+    await choose(page, 'agg-1', 'agg-2', 'agg-3', 'agg-4', 'agg-7');
+    await expect(runs(page)).toHaveCount(5);
+
+    const table = (await page.locator('cx-aggregation-runs .scroll').boundingBox())!;
+    const third = (await runs(page).nth(2).boundingBox())!;
+
+    expect(third.y + third.height).toBeLessThanOrEqual(table.y + table.height + 1);
+
+    // The cards keep their places beside each other, and the result is reached by scrolling.
+    const below = await page.locator('cx-workspace').evaluate((element) => element.scrollHeight - element.clientHeight);
+
+    expect(below).toBeGreaterThan(0);
+    await expectNoSidewaysScroll(page);
   });
 });
 

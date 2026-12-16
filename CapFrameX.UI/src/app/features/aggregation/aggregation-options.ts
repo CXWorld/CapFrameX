@@ -1,18 +1,12 @@
 import { httpResource } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 
+import { MetricChoice, relatedMetricChoices, runMetricChoices } from '../../core/metrics/run-metrics';
 import { MetricInfoDto } from '../../data-access/analysis-contracts';
 import { OUTLIER_PERCENTAGES, RelatedMetric } from '../../data-access/aggregation-contracts';
 import { Icon } from '../../ui/icon/icon';
 import { Segmented, SegmentedOption } from '../../ui/segmented/segmented';
-import { metricName } from './aggregation-model';
 import { AggregationStore } from './aggregation-store';
-
-/** A metric a column may show. */
-interface MetricChoice {
-  readonly key: string;
-  readonly name: string;
-}
 
 /**
  * The options of 1.x's aggregation page: the second and third metric every run is measured by,
@@ -125,34 +119,20 @@ export class AggregationOptionsCard {
   private readonly catalog = httpResource<MetricInfoDto[]>(() => '/api/analysis/metrics');
 
   /**
-   * The metrics a column may show: 1.x's list without the average, which always stands first, and
-   * without the GPU-busy metrics, which a run measured on frame times cannot give. Until the service
-   * lists them, the two chosen ones, so the fields are never blank.
+   * The metrics a column may show (`runMetricChoices`). Until the service lists them, the two
+   * chosen ones, so the fields are never blank.
    */
-  protected readonly choices = computed<MetricChoice[]>(() => {
-    const listed = this.catalog.hasValue()
-      ? this.catalog.value().filter((metric) => metric.source === 'frametimes' && metric.key !== 'average')
-      : [];
-    const choices: MetricChoice[] = [
-      { key: 'none', name: 'None' },
-      ...listed.map((metric) => ({ key: metric.key, name: metric.name })),
-    ];
-
-    for (const key of [this.options().secondMetric, this.options().thirdMetric]) {
-      if (!choices.some((choice) => choice.key === key)) {
-        choices.push({ key, name: metricName(key) });
-      }
-    }
-
-    return choices;
-  });
+  protected readonly choices = computed<MetricChoice[]>(() =>
+    runMetricChoices(this.catalog.hasValue() ? this.catalog.value() : [], [
+      this.options().secondMetric,
+      this.options().thirdMetric,
+    ]),
+  );
 
   /** The related metric by the names of the metrics it stands for. */
-  protected readonly related = computed<SegmentedOption[]>(() => [
-    { id: 'average', label: 'Average' },
-    { id: 'second', label: metricName(this.options().secondMetric) },
-    { id: 'third', label: metricName(this.options().thirdMetric) },
-  ]);
+  protected readonly related = computed<SegmentedOption[]>(() =>
+    relatedMetricChoices(this.options().secondMetric, this.options().thirdMetric),
+  );
 
   protected choose(field: 'secondMetric' | 'thirdMetric', event: Event): void {
     const value = (event.target as HTMLSelectElement).value;

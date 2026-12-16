@@ -58,8 +58,8 @@ export const WINDOWS = [
   { id: '600', label: '10 min', seconds: 600 },
 ] as const;
 
-/** The polling intervals the menu offers, in milliseconds. */
-export const POLLING_INTERVALS = [100, 250, 500, 1000, 2000] as const;
+/** The polling intervals the menu offers: the settings page offers the same ones. */
+export { POLLING_INTERVALS } from '../../data-access/sensor-contracts';
 
 /** The first sensor that serves a well-known metric, in the catalogue's order - which puts the first GPU first. */
 export function sensorFor(catalog: SensorsResponse | null, metric: string): SensorDto | null {

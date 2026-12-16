@@ -1,6 +1,6 @@
 # CapFrameX 2.0 UI - Implementation Plan
 
-Last updated: 2026-12-08
+Last updated: 2026-12-16
 
 > **Scope:** the concrete, startable work plan for the CapFrameX 2.0 frontend and the backend slices
 > it needs. It refines `CEF_Angular_CapFrameX_Next_DevPlan.md` (architecture, still authoritative
@@ -213,6 +213,7 @@ them through a `ThemeService` so canvas renderers follow theme switches.
 | `cx-button` | `.cx-btn` | 30px, icon + label; variants default / primary / danger |
 | `cx-chip` | `.cx-chip` | hardware + feature pills (ReBAR, HAGS, FG, ...) |
 | `cx-tabs` | `.cx-tabs` | underline tabs, roving tabindex |
+| `cx-tab-row` | `.tabs` with `.tools` | tabs with the tools of the open tab at their end, over the line under the tabs; the tools take a line of their own where the row is too narrow for both (2026-12-16) |
 | `cx-stat-tile` | `.cx-stat` | label, value, unit; configurable metric |
 | `cx-card` | `.cx-bcard` | titled secondary-background card |
 | `cx-setting-row` | `.set` | a setting's name and hint beside its control (settings view, 2026-12-08) |
@@ -318,11 +319,11 @@ view; the workspace always starts with `cx-page-header` + chips + tabs.
 | **Capture** | running processes (filtered, ignore list), selected target on top | capture settings (duration, delay, hotkey, run history/aggregation), live frametime graph, live stat tiles, logger | `CaptureView` | M2 |
 | **Sensor** | hardware with sensor and logged counts and a log switch, All / Logged filter, external sources (PMD, HWiNFO) with the service's reason; the record library while Capture statistics is open | Live (tiles, temperature and power charts over 30 s / 2 min / 10 min, thread loads by core type, table per device with now, min, avg, max and the log switch), Capture statistics of a record, Selection, Power (PMD) - built 2026-12-08 | `SensorView` | M2 |
 | **Overlay** | preset / profile list | editor + live preview - see overlay plan | `OverlayView` | M3 |
-| **Comparison** | record library with multi-select + "Saved sets" section | bars against a baseline, frame times / FPS with the range of every capture, L-shape, distribution, table; Save / Save As (persistent comparison sets, `/api/comparisons`) - built 2026-12-08; Variances and Export not yet | `ComparisonView` | M4 |
+| **Comparison** | record library with multi-select + "Saved sets" section | bars against a baseline, frame times / FPS with the range of every capture, L-shape, distribution, table; Save / Save As (persistent comparison sets, `/api/comparisons`) - built 2026-12-08; Export (the chart on screen as PNG with its legend, the table as CSV or on the clipboard) - built 2026-12-16; Variances not yet | `ComparisonView` | M4 |
 | **Aggregation** | record library, multi-select | run table with outlier flags, aggregate result, save as new record | `AggregationView` | M4 |
 | **Report** | record library, multi-select | metric table, column picker, copy / CSV / clipboard export | `ReportView` | M4 |
 | **Cloud** | own uploads / downloads | upload, download by id, share link | `CloudView` | M5 |
-| **Settings** (bottom) | categories | forms (General, Capture, Analysis, Hotkeys, Paths, Updates, Appearance) | `ColorbarView` options | grows from M1 |
+| **Settings** (bottom) | categories | forms (General, Capture, Analysis, Hotkeys, Paths, Updates, Appearance). Built: Appearance, Analysis, Paths and storage, About (2026-12-08); Capture, Aggregation, Report, Sensors (2026-12-16). Aggregation and Report are not in the mockup's list: each view keeps a section of settings, and its page is named as the view is. The capture's two hotkeys are on the Capture page until Hotkeys has more than those. | `ColorbarView` options | grows from M1 |
 
 Legacy views **not** on the mockup rail:
 - **Synchronization** (`SynchronizationView`: display times, input lag approximation) -> tabs inside
@@ -362,7 +363,7 @@ evaluated nor loaded.
 
 | Mode | Rail | Window | Purpose |
 |---|---|---|---|
-| **Full** | all items | 1280x800 default, three-column layout of the mockup | benchmarking and analysis |
+| **Full** | all items | 1280x800 default, three-column layout of the mockup; laid out down to **1024x640**, the smallest size the host gives the window (below) | benchmarking and analysis |
 | **Capture** | Capture, Settings | compact single-column window (420x640, `capture-compact.html`): target process, hotkey, duration/delay, state + countdown, live FPS/frametime sparkline, last runs with average / 1 % low, "open in Analysis" (switches to Full) | FrameView/FRAPS-style capturing |
 | **Overlay** | Overlay, Sensor, Settings | compact window (~480x640): profile list, on/off, accent/scale quick controls, module toggles, preview | in-game overlay only |
 | **No UI** | - | host not running; tray icon + hotkeys of the service | the lightest state: capture and overlay keep working |
@@ -388,6 +389,15 @@ Rules:
 - Lazy routes already keep unused feature bundles from loading. Additionally, every view takes its
   live-data subscriptions in `ngOnInit`/route activation and drops them on deactivation, so an open
   Overlay-mode window never causes record indexing or analysis work.
+- **The smallest Full window is 1024x640** (2026-12-16): what a 1366x768 display leaves at 125 %
+  scaling. The views are drawn for 1280x800; in a narrower workspace their cards go under each other
+  and the workspace scrolls, and nothing lies over something else or is cut off without a way to
+  reach it. A view asks how wide the *workspace* is, not the window - `cx-workspace` is a query
+  container of that name - because the list beside it is as wide as the user dragged it. Tabs with
+  tools at their end are a `cx-tab-row`, which measures whether both fit and puts the tools under
+  the tabs where they do not. Each view's spec checks it at that size (`e2e/narrow.ts`). The host
+  enforces the size as the window's minimum (6.2); a browser tab can be made smaller and is then on
+  its own.
 - Status bar shows the active mode; capability reasons still apply (6.3).
 - Work packages: **F9** mode profiles + switcher + start parameter (M2, with the Capture view),
   **F10** compact Capture layout (M2), **F11** compact Overlay layout (M3). Acceptance includes the
@@ -618,7 +628,7 @@ CefSharp, the architecture plan's first preference, is Windows-only and therefor
   | Bridge call | Windows | Linux |
   |---|---|---|
   | window minimise / maximise / close, title-bar drag region | CEF Views | CEF Views |
-  | window layout of an app mode (`cxHost.window.setLayout({ mode, layout, width, height })`, 4a): resize, or restore the size the user left that mode's window at | CEF Views | CEF Views |
+  | window layout of an app mode (`cxHost.window.setLayout({ mode, layout, width, height })`, 4a): resize, or restore the size the user left that mode's window at; the Full window never smaller than 1024x640, which is what the views are laid out down to (4a) | CEF Views | CEF Views |
   | open file / folder, save file | CEF file dialog (native) | CEF file dialog (GTK / portal) |
   | reveal record in file manager | `explorer /select,` | `org.freedesktop.FileManager1.ShowItems` over D-Bus, fallback `xdg-open` on the folder |
   | open external URL | `ShellExecute` | `xdg-open` |

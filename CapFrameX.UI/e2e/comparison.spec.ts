@@ -1,7 +1,10 @@
-import { Locator, Page, TestInfo, expect, test } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
+
+import { Download, Locator, Page, TestInfo, expect, test } from '@playwright/test';
 
 import { expectNoViolations } from './axe';
 import { StoredSet, comparisonService } from './comparison-fixture';
+import { NARROW, expectAbove, expectNoSidewaysScroll, expectTabsReachable } from './narrow';
 
 /**
  * The comparison view, driven the way a user drives it, against `comparison-fixture.ts`.
@@ -537,6 +540,164 @@ test.describe('comparison', () => {
 
     await choose(page, 'cmp-1', 'cmp-2', 'cmp-3', 'cmp-4');
     await expectNoViolations(page, testInfo, 'comparison-chosen');
+  });
+});
+
+test.describe('comparison export', () => {
+  /** Chooses an entry of the Export menu and waits for the file it hands to the browser. */
+  async function exportFile(page: Page, entry: string): Promise<{ download: Download; content: Buffer }> {
+    await page.getByRole('button', { name: 'Export' }).click();
+
+    const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('menuitem', { name: entry }).click()]);
+
+    return { download, content: await readFile((await download.path())!) };
+  }
+
+  test('nothing to export while nothing is compared', async ({ page }) => {
+    await comparisonService(page, { desktop: { desktop: 'windows' } });
+    await open(page);
+
+    await expect(page.getByRole('button', { name: 'Export' })).toBeDisabled();
+  });
+
+  test('the table is saved as CSV: every capture in the order on screen, with its differences to the baseline', async ({ page }) => {
+    await comparisonService(page, { desktop: { desktop: 'windows' } });
+    await open(page);
+    await choose(page, 'cmp-4', 'cmp-1', 'cmp-2');
+    await expect(rows(page).locator('b')).toHaveText(['8P + 16E', '8P + 8E', '6P + 0E']);
+
+    // What the table of its own shows is what the file holds.
+    await page.getByRole('tab', { name: 'Table' }).click();
+
+    const shown = await page.locator('cx-comparison-table tbody tr').evaluateAll((lines) =>
+      lines.map((line) => ({
+        label: line.querySelector('.label')!.textContent!.trim(),
+        // The value of the first metric, without the difference under it.
+        average: line.querySelector('td')!.childNodes[0].textContent!.trim(),
+        delta: line.querySelector('td .delta')?.textContent?.trim() ?? '',
+      })),
+    );
+
+    const { download, content } = await exportFile(page, 'Table as CSV');
+    const lines = content.toString('utf8').trimEnd().split('\r\n');
+
+    expect(download.suggestedFilename()).toMatch(/^comparison_Cyberpunk-2077_\d{4}-\d\d-\d\d_\d{4}\.csv$/);
+    expect(lines[0]).toBe(
+      'Capture,Game,Captured,Baseline,Avg (fps),P1 (fps),P0.2 (fps),Avg vs. baseline (%),P1 vs. baseline (%),P0.2 vs. baseline (%),Stutter (%),Frames',
+    );
+    expect(lines).toHaveLength(4);
+
+    const cells = lines.slice(1).map((line) => line.split(','));
+
+    expect(cells.map((line) => line[0])).toEqual(['8P + 16E', '8P + 8E', '6P + 0E']);
+    expect(cells.map((line) => line[1])).toEqual(['Cyberpunk 2077', 'Cyberpunk 2077', 'Cyberpunk 2077']);
+    expect(cells.map((line) => line[3])).toEqual(['', '', 'yes']);
+    expect(cells.map((line) => line[4])).toEqual(shown.map((row) => row.average));
+
+    // "+35.8 %" in the table is 35.8 in the file; the baseline has none in either.
+    expect(cells.map((line) => line[7])).toEqual(shown.map((row) => row.delta.replace(/[+ %]/g, '').replace('−', '-').replace('±', '')));
+    expect(cells[2][7]).toBe('');
+    expect(Number(cells[0][11])).toBeGreaterThan(1000);
+
+    await expect(page.locator('cx-comparison-export .status')).toContainText('Saved comparison_Cyberpunk-2077');
+  });
+
+  test('the chart on screen is saved as a picture with its legend, named after the set and the chart', async ({ page }, testInfo) => {
+    await comparisonService(page, { desktop: { desktop: 'windows' }, sets: MOCKUP_SETS });
+    await page.setViewportSize(SIZE);
+    await page.goto('/comparison?set=set-1&tab=frametimes');
+    await expect(page.locator('cx-record-library h2 .count')).toHaveText('4 selected');
+    await expect.poll(async () => (await lastDraw(page))?.series).toBe(4);
+
+    await page.getByRole('button', { name: 'Export' }).click();
+    await expect(page.getByRole('menuitem')).toHaveText(['Chart as PNG', 'Table as CSV', 'Copy table']);
+    await picture(page, testInfo, 'comparison-export-menu');
+    await page.keyboard.press('Escape');
+
+    // The chart's own canvas; the overview under it has one too.
+    const canvas = await page.locator('cx-comparison-chart cx-multi-chart canvas').evaluate((element: HTMLCanvasElement) => ({
+      width: element.width,
+      height: element.height,
+    }));
+    const { download, content } = await exportFile(page, 'Chart as PNG');
+
+    expect(download.suggestedFilename()).toMatch(/^comparison_285K-core-configurations_Frame-times_\d{4}-\d\d-\d\d_\d{4}\.png$/);
+    expect(content.subarray(1, 4).toString('ascii')).toBe('PNG');
+
+    // As wide as the chart, and taller by the title and the legend above it.
+    expect(content.readUInt32BE(16)).toBe(canvas.width);
+    expect(content.readUInt32BE(20)).toBeGreaterThan(canvas.height + 30);
+
+    // Kept with the run, to be looked at: what is drawn above the chart is not something to assert.
+    const kept = testInfo.outputPath('comparison-chart.png');
+
+    await download.saveAs(kept);
+    await testInfo.attach('comparison-chart', { path: kept, contentType: 'image/png' });
+
+    // The frame rate over time is another chart, and another name.
+    await page.getByRole('radio', { name: 'FPS' }).click();
+    expect((await exportFile(page, 'Chart as PNG')).download.suggestedFilename()).toContain('_Frame-rate_');
+  });
+
+  test('the table of its own has no chart to save, and says so', async ({ page }) => {
+    await comparisonService(page, { desktop: { desktop: 'windows' } });
+    await open(page);
+    await choose(page, 'cmp-1', 'cmp-2');
+    await page.getByRole('tab', { name: 'Table' }).click();
+
+    await page.getByRole('button', { name: 'Export' }).click();
+    await expect(page.getByRole('menuitem', { name: 'Chart as PNG' })).toBeDisabled();
+    await expect(page.getByRole('menuitem', { name: 'Table as CSV' })).toBeEnabled();
+  });
+
+  test('the table goes to the clipboard, tab-separated', async ({ page, context }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await comparisonService(page, { desktop: { desktop: 'windows' } });
+    await open(page);
+    await choose(page, 'cmp-1', 'cmp-2');
+
+    await page.getByRole('button', { name: 'Export' }).click();
+    await page.getByRole('menuitem', { name: 'Copy table' }).click();
+    await expect(page.locator('cx-comparison-export .status')).toHaveText('Copied 2 captures');
+
+    // Windows hands the clipboard's text back with its own line ends.
+    const text = (await page.evaluate(() => navigator.clipboard.readText())).replace(/\r\n/g, '\n');
+    const lines = text.trimEnd().split('\n');
+
+    expect(lines).toHaveLength(3);
+    expect(lines[0].split('\t').slice(0, 5)).toEqual(['Capture', 'Game', 'Captured', 'Baseline', 'Avg (fps)']);
+    expect(lines[1].split('\t')[0]).toBe('8P + 16E');
+    expect(lines[1].split('\t')[3]).toBe('yes');
+  });
+});
+
+test.describe('comparison, a narrow window', () => {
+  test('the tools go under the tabs instead of over them, and the table under the chart', async ({ page }, testInfo) => {
+    await comparisonService(page, { desktop: { desktop: 'windows', titleBar: 'custom' } });
+    await open(page);
+    await choose(page, 'cmp-1', 'cmp-2', 'cmp-3', 'cmp-4');
+
+    // At 1280 the tools sit at the end of the tab row, level with the tabs.
+    const row = page.locator('cx-tab-row');
+
+    await expect(row).not.toHaveClass(/stacked/);
+
+    await page.setViewportSize(NARROW);
+    await expect(row).toHaveClass(/stacked/);
+    await expectTabsReachable(page, 'Comparison views');
+    await expectAbove(page.getByRole('tablist', { name: 'Comparison views' }), page.locator('cx-order-tools'));
+    await expectAbove(page.locator('cx-comparison-chart'), page.locator('cx-comparison-table'));
+    await expectNoSidewaysScroll(page);
+    await picture(page, testInfo, 'comparison-narrow');
+
+    // The tab that lay under the tools opens with a click.
+    await page.getByRole('tab', { name: 'Table' }).click();
+    await expect(page).toHaveURL(/tab=table/);
+    await expectTabsReachable(page, 'Comparison views');
+
+    // A tab without tools has nothing to stack.
+    await page.getByRole('tab', { name: 'L-shape' }).click();
+    await expect(row).not.toHaveClass(/stacked/);
   });
 });
 

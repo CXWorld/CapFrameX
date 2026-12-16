@@ -17,6 +17,7 @@ import { SettingRow } from '../ui/setting-row/setting-row';
 import { Sparkline } from '../ui/sparkline/sparkline';
 import { StatTile } from '../ui/stat-tile/stat-tile';
 import { Switch } from '../ui/switch/switch';
+import { TabRow } from '../ui/tab-row/tab-row';
 import { Tabs } from '../ui/tabs/tabs';
 import { Workspace } from '../ui/workspace/workspace';
 
@@ -141,6 +142,7 @@ function record(id: string, gameName: string | null, averageFps: number | null, 
     Sparkline,
     StatTile,
     Switch,
+    TabRow,
     Tabs,
     Workspace,
   ],
@@ -199,7 +201,14 @@ function record(id: string, gameName: string | null, averageFps: number | null, 
         </cx-card>
 
         <cx-card heading="Tabs and chips" data-kit="tabs">
-          <cx-tabs [tabs]="tabs" [selected]="tab()" label="Charts" (selectedChange)="tab.set($event)" />
+          <!-- cx-tab-row: the tools at the end of the tabs, under them where the row is too narrow. -->
+          <cx-tab-row>
+            <cx-tabs [tabs]="tabs" [selected]="tab()" label="Charts" (selectedChange)="tab.set($event)" />
+            <span cxTools class="tools">
+              <cx-switch label="A tool of the open tab" [checked]="true" />
+              <span aria-hidden="true">A tool</span>
+            </span>
+          </cx-tab-row>
           <div class="row chips">
             <cx-chip>Core Ultra 9 285K</cx-chip>
             <cx-chip>GeForce RTX 5090</cx-chip>
@@ -379,6 +388,14 @@ function record(id: string, gameName: string | null, averageFps: number | null, 
 
     .chips {
       margin-top: var(--cx-space-4);
+    }
+
+    .tools {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      color: var(--cx-text-muted);
+      font-size: 11.5px;
     }
 
     .tiles {

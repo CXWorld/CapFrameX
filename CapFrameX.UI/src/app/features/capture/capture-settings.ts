@@ -73,7 +73,7 @@ import { CaptureStore } from './capture-store';
           </span>
         </label>
         @if (variant() === 'card') {
-          <label class="field" [attr.title]="soundReason()">
+          <label class="field wide" [attr.title]="soundReason()">
             <span>Hotkey sound</span>
             <span class="input sound" [class.off]="soundReason() !== null">
               <select
@@ -141,6 +141,7 @@ import { CaptureStore } from './capture-store';
       border-radius: var(--cx-card-radius);
       background: var(--cx-card-bg);
       box-shadow: var(--cx-card-shadow);
+      container-type: inline-size;
     }
 
     :host(.compact) {
@@ -172,6 +173,27 @@ import { CaptureStore } from './capture-store';
 
     :host(.compact) .fields {
       grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    /*
+     * A narrow card - a narrow window, a wide list - cannot hold four fields in a row without
+     * cutting their values off. The sound takes a row of its own first, then the three fields
+     * become two columns. Asked of the card, whose width is what the fields have.
+     */
+    @container (max-width: 500px) {
+      :host(:not(.compact)) .fields {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+
+      :host(:not(.compact)) .wide {
+        grid-column: 1 / -1;
+      }
+    }
+
+    @container (max-width: 340px) {
+      :host(:not(.compact)) .fields {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
     }
 
     .order-last {

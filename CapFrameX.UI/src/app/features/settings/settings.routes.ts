@@ -1,9 +1,13 @@
 import { Routes } from '@angular/router';
 
 import { AboutPage } from './about-page';
+import { AggregationPage } from './aggregation-page';
 import { AnalysisPage } from './analysis-page';
 import { AppearancePage } from './appearance-page';
+import { CapturePage } from './capture-page';
 import { PathsPage } from './paths-page';
+import { ReportPage } from './report-page';
+import { SensorsPage } from './sensors-page';
 import { SettingsView } from './settings-view';
 
 /**
@@ -19,7 +23,11 @@ export const SETTINGS_ROUTES: Routes = [
     children: [
       { path: '', pathMatch: 'full', redirectTo: 'appearance' },
       { path: 'appearance', component: AppearancePage },
+      { path: 'capture', component: CapturePage },
       { path: 'analysis', component: AnalysisPage },
+      { path: 'aggregation', component: AggregationPage },
+      { path: 'report', component: ReportPage },
+      { path: 'sensors', component: SensorsPage },
       { path: 'paths', component: PathsPage },
       { path: 'about', component: AboutPage },
       { path: '**', redirectTo: 'appearance' },

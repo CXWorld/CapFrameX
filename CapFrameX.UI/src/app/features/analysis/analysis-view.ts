@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, viewChild } from '@angular/core';
 
 import { RecordLibrary } from '../../library/record-library';
+import { TabRow } from '../../ui/tab-row/tab-row';
 import { Tabs } from '../../ui/tabs/tabs';
 import { Workspace } from '../../ui/workspace/workspace';
 import { AnalysisCards } from './analysis-cards';
@@ -33,6 +34,7 @@ import { ANALYSIS_TABS, AnalysisTab, SeriesStore } from './series-store';
     ExportMenu,
     MetricTiles,
     RecordLibrary,
+    TabRow,
     Tabs,
     Workspace,
   ],
@@ -51,15 +53,15 @@ import { ANALYSIS_TABS, AnalysisTab, SeriesStore } from './series-store';
           <cx-analysis-chips />
         }
 
-        <div class="tab-row">
+        <cx-tab-row>
           <cx-tabs
             [tabs]="tabs"
             [selected]="series.tab()"
             label="Analysis charts"
             (selectedChange)="series.show(asTab($event))"
           />
-          <cx-chart-toolbar />
-        </div>
+          <cx-chart-toolbar cxTools />
+        </cx-tab-row>
 
         <cx-analysis-chart />
 
@@ -78,18 +80,6 @@ import { ANALYSIS_TABS, AnalysisTab, SeriesStore } from './series-store';
       display: flex;
       flex: 1;
       min-width: 0;
-    }
-
-    /* The toolbar sits at the end of the tab row, over the line under the tabs, as in the mockup. */
-    .tab-row {
-      position: relative;
-      flex: none;
-    }
-
-    cx-chart-toolbar {
-      position: absolute;
-      right: 0;
-      bottom: 5px;
     }
 
     .empty {

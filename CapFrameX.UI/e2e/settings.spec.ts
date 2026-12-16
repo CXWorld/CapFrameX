@@ -1,6 +1,15 @@
 import { Page, TestInfo, expect, test } from '@playwright/test';
 
-import { ABOUT, answerCapabilities, answerSettingsPages } from './shell-stub';
+import { expectNoViolations } from './axe';
+import {
+  ABOUT,
+  CAPTURE_DEFAULTS,
+  SECTION_DEFAULTS,
+  SettingsSections,
+  answerCapabilities,
+  answerSettingsPages,
+  answerSettingsSections,
+} from './shell-stub';
 import { stubService } from './stub-service';
 
 /**
@@ -21,6 +30,23 @@ async function open(page: Page, path: string, desktop = 'windows', theme: 'dark'
   await page.goto(path);
 }
 
+/** Opens a page of a service that keeps the views' sections, which `shell-stub.ts` then answers and records. */
+async function openSections(
+  page: Page,
+  path: string,
+  options: Parameters<typeof answerSettingsSections>[1] = {},
+): Promise<SettingsSections> {
+  await stubService(page, { desktop: { desktop: 'windows', titleBar: 'custom' } });
+  await answerCapabilities(page);
+  await answerSettingsPages(page);
+
+  const service = await answerSettingsSections(page, options);
+
+  await page.goto(path);
+
+  return service;
+}
+
 test.describe('settings', () => {
   test('the categories are the list, Appearance opens first, and only pages with settings are listed', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
@@ -31,7 +57,16 @@ test.describe('settings', () => {
 
     const categories = page.getByRole('navigation', { name: 'Settings categories' }).getByRole('link');
 
-    await expect(categories).toHaveText(['Appearance', 'Analysis', 'Paths and storage', 'About']);
+    await expect(categories).toHaveText([
+      'Appearance',
+      'Capture',
+      'Analysis',
+      'Aggregation',
+      'Report',
+      'Sensors',
+      'Paths and storage',
+      'About',
+    ]);
     await expect(categories.first()).toHaveAttribute('aria-current', 'page');
     await expect(page.locator('cx-page-header h1')).toHaveText('Appearance');
 
@@ -41,7 +76,7 @@ test.describe('settings', () => {
     // Its foot names the configuration folder.
     await expect(page.locator('cx-settings-categories footer')).toContainText(ABOUT.paths.configurationDirectory);
 
-    await categories.nth(1).click();
+    await categories.nth(2).click();
     await expect(page).toHaveURL(/\/settings\/analysis$/);
     await expect(page.locator('cx-page-header h1')).toHaveText('Analysis');
   });
@@ -151,6 +186,193 @@ test.describe('settings', () => {
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(overflow).toBe(0);
   });
+
+  test('Capture holds what the capture view does not show, and a change is one patch of its section', async ({ page }) => {
+    const service = await openSections(page, '/settings/capture');
+
+    await expect(page.locator('cx-page-header h1')).toHaveText('Capture');
+    await expect(page.getByRole('textbox', { name: 'Capture hotkey' })).toHaveValue('F11');
+    await expect(page.getByRole('textbox', { name: 'Reset history hotkey' })).toHaveValue('Alt+R');
+
+    const runs = page.getByRole('spinbutton', { name: 'Runs of a history' });
+
+    await expect(runs).toHaveValue('3');
+    await runs.fill('5');
+    await runs.press('Tab');
+    await expect.poll(() => service.patches).toEqual([{ capture: { historyRuns: 5 } }]);
+
+    // The metrics a run is measured by: the frame time ones without the average, and none.
+    const third = page.getByRole('combobox', { name: 'Third metric of the run history' });
+
+    await expect(third.locator('option')).toHaveText(['None', 'P5', 'P1', 'P0.2', '1% low']);
+    await expect(third).toHaveValue('p0dot2');
+    await third.selectOption('p5');
+    await expect.poll(() => service.patches.at(-1)).toEqual({ capture: { thirdMetric: 'p5' } });
+
+    // What the outliers are measured on is named by the metrics chosen, so it follows the choice.
+    await expect(page.getByRole('radiogroup', { name: 'Outliers of the run history are measured on' }).getByRole('radio')).toHaveText([
+      'Average',
+      'P1',
+      'P5',
+    ]);
+
+    await page.getByRole('radio', { name: 'Mark only' }).click();
+    await expect.poll(() => service.patches.at(-1)).toEqual({ capture: { outlierHandling: 'ignore' } });
+    await expect(page.getByRole('radio', { name: 'Mark only' })).toHaveAttribute('aria-checked', 'true');
+
+    // Saving the aggregated record alone means something only while the runs are aggregated.
+    const only = page.getByRole('switch', { name: 'Save the aggregated record only' });
+
+    await expect(only).toBeDisabled();
+    await page.getByRole('switch', { name: 'Aggregate the runs' }).click();
+    await expect.poll(() => service.patches.at(-1)).toEqual({ capture: { aggregate: true } });
+    await expect(only).toBeEnabled();
+  });
+
+  test('a hotkey the service refuses goes back to what it was, with the reason', async ({ page }) => {
+    const service = await openSections(page, '/settings/capture', { refuse: "'Blub' is not a hotkey." });
+    const hotkey = page.getByRole('textbox', { name: 'Capture hotkey' });
+
+    await hotkey.fill('Blub');
+    await hotkey.press('Enter');
+
+    await expect.poll(() => service.patches).toEqual([{ capture: { hotkey: 'Blub' } }]);
+    await expect(hotkey).toHaveValue('F11');
+    await expect(page.locator('cx-status-bar')).toContainText('The settings were not changed.');
+  });
+
+  test('"Reset this page" on Capture sends the whole section as a fresh installation has it', async ({ page }) => {
+    const service = await openSections(page, '/settings/capture', {
+      sections: { capture: { ...CAPTURE_DEFAULTS, historyRuns: 7, hotkey: 'Ctrl+F10', aggregate: true } },
+    });
+
+    await expect(page.getByRole('spinbutton', { name: 'Runs of a history' })).toHaveValue('7');
+    await page.getByRole('button', { name: 'Reset this page' }).click();
+
+    await expect.poll(() => service.patches).toEqual([{ capture: CAPTURE_DEFAULTS }]);
+    await expect(page.getByRole('spinbutton', { name: 'Runs of a history' })).toHaveValue('3');
+    await expect(page.getByRole('textbox', { name: 'Capture hotkey' })).toHaveValue('F11');
+  });
+
+  test('Sensors sets the interval, counts what captures log and puts the choice back', async ({ page }) => {
+    const service = await openSections(page, '/settings/sensors', {
+      sections: { sensors: { pollingIntervalMs: 250, logged: { 'gpu-0/fan': true, 'cpu-0/core-1': true } } },
+    });
+    const sensors = page.locator('cx-sensors-page');
+
+    await expect(page.getByRole('radiogroup', { name: 'Polling interval' }).getByRole('radio')).toHaveText([
+      '100 ms',
+      '250 ms',
+      '500 ms',
+      '1 s',
+      '2 s',
+    ]);
+    await expect(page.getByRole('radio', { name: '250 ms' })).toHaveAttribute('aria-checked', 'true');
+    await expect(sensors).toContainText('5 of 5');
+    await expect(sensors).toContainText('2 sensors');
+
+    // The sensors themselves are chosen in the sensor view, on its Selection tab.
+    await expect(page.getByRole('link', { name: 'Choose sensors' })).toHaveAttribute('href', '/sensor?tab=selection');
+
+    await page.getByRole('radio', { name: '500 ms' }).click();
+    await expect.poll(() => service.patches).toEqual([{ sensors: { pollingIntervalMs: 500 } }]);
+    await expect(page.getByRole('radio', { name: '500 ms' })).toHaveAttribute('aria-checked', 'true');
+
+    await page.getByRole('button', { name: 'Back to the defaults' }).click();
+    await expect.poll(() => service.patches.at(-1)).toEqual({ sensors: { resetLogged: true } });
+    await expect(sensors).toContainText('3 of 5');
+    await expect(sensors).toContainText('None');
+    await expect(page.getByRole('button', { name: 'Back to the defaults' })).toBeDisabled();
+  });
+
+  test('an interval that is none of the offered ones is shown as what is set', async ({ page }) => {
+    await openSections(page, '/settings/sensors', { sections: { sensors: { pollingIntervalMs: 300, logged: {} } } });
+
+    await expect(page.getByRole('radio', { name: '300 ms' })).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByRole('radiogroup', { name: 'Polling interval' }).getByRole('radio')).toHaveCount(6);
+  });
+
+  test('Aggregation keeps the options of the aggregation view', async ({ page }) => {
+    const service = await openSections(page, '/settings/aggregation');
+
+    await page.getByRole('combobox', { name: 'Second metric of an aggregation' }).selectOption('p5');
+    await expect.poll(() => service.patches).toEqual([{ aggregation: { secondMetric: 'p5' } }]);
+
+    await page.getByRole('radiogroup', { name: 'Outliers of an aggregation are measured on' }).getByRole('radio', { name: 'Average' }).click();
+    await expect.poll(() => service.patches.at(-1)).toEqual({ aggregation: { relatedMetric: 'average' } });
+
+    await page.getByRole('combobox', { name: 'Outlier percentage of an aggregation' }).selectOption('5');
+    await expect.poll(() => service.patches.at(-1)).toEqual({ aggregation: { outlierPercentage: 5 } });
+
+    await page.getByRole('button', { name: 'Reset this page' }).click();
+    await expect.poll(() => service.patches.at(-1)).toEqual({ aggregation: SECTION_DEFAULTS.aggregation });
+    await expect(page.getByRole('combobox', { name: 'Second metric of an aggregation' })).toHaveValue('p1');
+  });
+
+  test('Report has its two switches and names the columns in their order', async ({ page }) => {
+    const service = await openSections(page, '/settings/report', {
+      sections: { report: { columns: ['max', 'average'], showAverageRow: false, usePmdValues: false } },
+    });
+    const columns = page.getByRole('list', { name: 'Columns of the report, in their order' }).getByRole('listitem');
+
+    await expect(columns).toHaveText(['Game', 'Max', 'Average']);
+    await expect(page.locator('cx-report-page')).toContainText('2 of 7 columns are shown after the game');
+    await expect(page.getByRole('link', { name: 'Choose columns in the report' })).toHaveAttribute('href', '/report');
+
+    await page.getByRole('switch', { name: 'Row of averages' }).click();
+    await expect.poll(() => service.patches).toEqual([{ report: { showAverageRow: true } }]);
+    await expect(page.getByRole('switch', { name: 'Row of averages' })).toHaveAttribute('aria-checked', 'true');
+
+    await page.getByRole('button', { name: 'Back to the default columns' }).click();
+    await expect.poll(() => service.patches.at(-1)).toEqual({ report: { resetColumns: true } });
+    await expect(columns).toHaveText(['Game', 'Date', 'Time', 'Comment', 'Average', 'P1']);
+  });
+
+  test('a service without a section says so instead of showing an empty page', async ({ page }) => {
+    // The shared stub's settings are those of a service from before the views kept theirs.
+    await open(page, '/settings/capture');
+
+    await expect(page.locator('cx-capture-page')).toContainText('This service has no capture settings.');
+    await expect(page.getByRole('button', { name: 'Reset this page' })).toHaveCount(0);
+
+    await page.getByRole('navigation', { name: 'Settings categories' }).getByRole('link', { name: 'Sensors' }).click();
+    await expect(page.locator('cx-sensors-page')).toContainText('This service has no sensor settings.');
+  });
+
+  test('axe finds nothing on the pages of the views', async ({ page }, testInfo) => {
+    await openSections(page, '/settings/capture');
+
+    for (const category of ['capture', 'aggregation', 'report', 'sensors']) {
+      await page.goto(`/settings/${category}`);
+      await expect(page.locator(`cx-${category}-page cx-card`).first()).toBeVisible();
+      await expectNoViolations(page, testInfo, `settings-${category}`);
+    }
+  });
+
+  test('the Capture page fits a compact window', async ({ page }, testInfo) => {
+    await page.setViewportSize({ width: 420, height: 640 });
+    await openSections(page, '/settings/capture?cx-mode=capture');
+
+    await expect(page.getByRole('textbox', { name: 'Capture hotkey' })).toBeVisible();
+
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(overflow).toBe(0);
+
+    await picture(page, testInfo, 'settings-capture-compact');
+  });
+
+  for (const category of ['capture', 'sensors', 'report', 'aggregation']) {
+    test(`the ${category} page, as a picture`, async ({ page }, testInfo) => {
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await openSections(page, `/settings/${category}`);
+      await expect(page.locator(`cx-${category}-page cx-card`).first()).toBeVisible();
+
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      expect(overflow).toBe(0);
+
+      await picture(page, testInfo, `settings-${category}`);
+    });
+  }
 
   for (const desktop of ['windows', 'gnome', 'kde']) {
     for (const theme of ['dark', 'light'] as const) {

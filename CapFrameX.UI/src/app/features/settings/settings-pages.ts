@@ -16,9 +16,12 @@ export interface SettingsPage {
 /**
  * The categories, in the order of the mockup.
  *
- * Only categories with settings that exist are listed: General, Capture, Overlay, Sensors,
- * Hotkeys, Account and cloud and Updates come with the work that gives them something to set. A
- * new page is an entry here, a component and a route in `settings.routes.ts`.
+ * Only categories with settings that exist are listed: General, Overlay, Hotkeys, Account and
+ * cloud and Updates come with the work that gives them something to set. Until Hotkeys has more
+ * than the capture's two, they are on the Capture page. Aggregation and Report are not in the
+ * mockup's list; they stand after Analysis, named as their views are, because each view keeps
+ * settings of its own. A new page is an entry here, a component and a route in
+ * `settings.routes.ts`.
  */
 export const SETTINGS_PAGES: readonly SettingsPage[] = [
   {
@@ -27,6 +30,30 @@ export const SETTINGS_PAGES: readonly SettingsPage[] = [
     icon: 'palette',
     description: 'How CapFrameX looks and how its window is laid out. Changes apply at once.',
     keywords: ['Theme', 'System', 'Light', 'Dark', 'Adapt to the desktop', 'App mode', 'Full', 'Capture', 'Overlay', 'Compact'],
+  },
+  {
+    id: 'capture',
+    label: 'Capture',
+    icon: 'camera',
+    description: 'Hotkeys, what a capture records, the run history and its outliers. The capture view shows the same settings.',
+    keywords: [
+      'Hotkey',
+      'Hotkeys',
+      'Start and stop',
+      'Reset the run history',
+      'Sound',
+      'Volume',
+      'Capture time',
+      'Start delay',
+      'Hide the overlay',
+      'Log sensors',
+      'Run history',
+      'Runs',
+      'Second metric',
+      'Third metric',
+      'Outlier',
+      'Aggregate the runs',
+    ],
   },
   {
     id: 'analysis',
@@ -43,6 +70,27 @@ export const SETTINGS_PAGES: readonly SettingsPage[] = [
       'Outliers',
       'L-shape',
     ],
+  },
+  {
+    id: 'aggregation',
+    label: 'Aggregation',
+    icon: 'stack-2',
+    description: 'How saved captures are aggregated. The run history of the capture view has its own options, under Capture.',
+    keywords: ['Second metric', 'Third metric', 'Outlier', 'Median', 'Runs'],
+  },
+  {
+    id: 'report',
+    label: 'Report',
+    icon: 'file-description',
+    description: 'What the report table shows. Columns are chosen and moved at the table itself.',
+    keywords: ['Row of averages', 'Average row', 'Power from PMD', 'Columns', 'Default columns'],
+  },
+  {
+    id: 'sensors',
+    label: 'Sensors',
+    icon: 'activity',
+    description: 'How often the sensors are read, and what captures log.',
+    keywords: ['Polling', 'Interval', 'Read the sensors every', 'Logged', 'Log', 'Defaults'],
   },
   {
     id: 'paths',

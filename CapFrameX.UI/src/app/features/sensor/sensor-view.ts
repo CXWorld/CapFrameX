@@ -1,5 +1,6 @@
 import { CdkMenu, CdkMenuGroup, CdkMenuItem, CdkMenuItemRadio, CdkMenuTrigger } from '@angular/cdk/menu';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { ActivatedRoute } from '@angular/router';
 
 import { Capabilities } from '../../core/service/capabilities';
 import { AppMode } from '../../core/shell/app-mode';
@@ -329,6 +330,14 @@ export class SensorView {
   ]);
 
   constructor() {
+    // A link may name the tab to start on (`/sensor?tab=selection`, from the settings); the live
+    // tab is where the view starts otherwise.
+    const wanted = inject(ActivatedRoute).snapshot.queryParamMap.get('tab');
+
+    if (wanted === 'statistics' || wanted === 'selection') {
+      this.open(wanted);
+    }
+
     // The compact window shows the live tab alone; switching to it from another tab opens that one.
     effect(() => {
       if (this.compact()) {

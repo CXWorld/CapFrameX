@@ -2939,6 +2939,170 @@ ran on a port of their own (`CX_E2E_PORT=4219`).
   The other menus with ticked entries do not use it yet.
 - Not built: Overlay and Cloud.
 
+## 2026-12-16 - Four settings pages, the comparison's export, and windows down to 1024 x 640
+
+**Scope.** Frontend only; the service is untouched. Three things the views of the first two rounds
+had left open and that needed nothing new from the service: a settings page for each section of
+settings a view keeps, the export the comparison's mockup has had from the start, and the layout
+in a window narrower or shorter than the 1280 x 800 the views were drawn for.
+
+**Settings pages: Capture, Aggregation, Report, Sensors.** `/api/settings` has carried the four
+sections since the tracks that built their views; the frontend's types named only the report's.
+- **Capture** is the one that adds something. Of the seventeen capture settings the capture view
+  shows ten - the ones a benchmark session changes between runs. Seven could not be set anywhere:
+  the hotkey that empties the run history, how many runs make a history, its second and third
+  metric, how far from the median an outlier lies, which metric that is measured on, and whether an
+  outlier is captured again or only marked. The page has all seventeen, in four cards. A hotkey is
+  typed as text and checked by the service, as in the capture view; one it refuses goes back to
+  what it was and the error surface says why.
+- **Aggregation**: the four options of the aggregation view, which keeps them in the settings as
+  1.x does.
+- **Report**: the row of averages, where power comes from, and the columns in their order, by
+  name. Choosing and moving columns stays at the table, which shows what a choice does; the page
+  leads there and puts the columns back to those of a fresh installation. The names come from a
+  report of no records, which is the catalogue alone.
+- **Sensors**: the polling interval, how many sensors captures log, how many the user switched
+  away from their default, and the way back. Choosing sensors stays on the sensor view's Selection
+  tab; the page links to it (`/sensor?tab=selection`, which the view now reads once when it opens).
+  Reading the catalogue for the counts takes no lease, so nothing is polled for this page.
+
+Every page writes through the settings (`PATCH /api/settings`, one section per patch) and resets
+from `/api/settings/defaults`, as the pages before them. A service without a section - an older
+one, or one that does not capture - gets a sentence instead of an empty page, and no reset button.
+
+**Design decision: a page per view, though the mockup lists none for two of them.** The mockup's
+categories are General, Appearance, Capture, Analysis, Overlay, Sensors, Hotkeys, Paths and
+storage, Account and cloud, Updates and About. Aggregation and Report are not among them, and each
+keeps a section of settings. They stand after Analysis, named as their views are, rather than as
+cards on a page of another name where nobody would look for them. The capture's two hotkeys are on
+the Capture page until the Hotkeys page has more than those two to show.
+
+**Design decision: a page asks for what only it needs.** The settings store asks four things when
+the settings open. The metric list, the sensor catalogue and the report's columns are asked by the
+page that shows them, when it is opened, and silently: without them a picker still shows what is
+chosen, and a column is listed by its key.
+
+**What the pages share.** `core/metrics/run-metrics.ts` is what a run can be measured by besides
+its average - 1.x's list without the average and the GPU-busy metrics - which the aggregation
+view's options card had written out for itself and now takes from there, as the two pages do. No
+feature imports another one, so what two of them need lives in `core/` or `data-access/`: the
+offered polling intervals moved to `data-access/sensor-contracts.ts`, where the outlier percentages
+of the aggregation already were.
+
+**The comparison's export.** The header has the mockup's Export button, a menu of three:
+- **Chart as PNG**: the chart of the open tab - frame times or frame rate, L-shape, distribution;
+  on the Bars tab the frame times under the bars. `cx-multi-chart` gained `toPng`, as `cx-chart`
+  has one, with a difference: the picture carries a title and a legend above the plot and the unit
+  of the y axis, drawn onto the canvas. On screen the legend is the card's, in the DOM, and the
+  analysis's picture leaves it out because one capture needs none; a picture of four curves that
+  does not say which is which is of no use to whoever receives it. The table's tab has no chart,
+  and the entry is disabled there. 1.x saves these charts as SVG or PNG; SVG is not offered, since
+  the chart is a canvas.
+- **Table as CSV** and **Copy table**: every capture in the order on screen, under the label it
+  has in this comparison, with the game, when it was captured, which one is the baseline, the value
+  of every metric, its difference to the baseline in percent, the share of the time lost to
+  stutters and the frames analysed. The numbers are the ones the table shows, rounded as it rounds
+  them (`comparison-export.ts`, plain functions with a spec). CSV with a point, the clipboard with
+  the reader's decimal separator, as the report writes its two. 1.x has no table to export.
+
+A file is named after the open set, else the one game of the captures, the chart, and when it was
+exported.
+
+**Windows down to 1024 x 640.** Pictures of every view at 1024 x 640 and 1100 x 620 showed no
+view scrolling sideways and six places that broke:
+- Analysis and Comparison: the tools at the end of the tab row lay over the tabs. At 1024 the
+  comparison's Table tab was wholly under "Sort" and could not be clicked.
+- Capture: the four fields of the settings card were squeezed until "F11" and "20" were cut off,
+  the heading of the live chart broke into three lines, and the run history, taller than the row it
+  was given, lay over the log.
+- Aggregation: the run table lost its first column - the names - to the fixed widths of the others,
+  and in a short window shrank to a single row.
+- Analysis: the frame pacing card cut the names of its shares down to a letter.
+- Sensors: a chart's heading was cut to "TEMPER…".
+
+**Design decision: measure, do not set a width, where the content decides.** The tab row is now a
+kit component, `cx-tab-row`: the tabs as its content, the tools in an element marked `cxTools`. It
+measures whether both fit - where the last tab ends, how wide the tools of the open tab are, how
+wide the row is - and puts the tools on a line of their own under the tabs where they do not. In a
+wide window it draws exactly what the two views drew before. A width set in a stylesheet would have
+been wrong for the next tab, the next language and the other fonts of GNOME and Plasma.
+
+**Design decision: ask the workspace, not the window.** Where a view lays cards side by side, how
+many fit depends on how wide the workspace is, and the list beside it is as wide as the user
+dragged it. `cx-workspace` is a query container of that name, and the views' stylesheets ask it:
+under 760 pixels the aggregation's options go under its runs, the comparison's table under its
+chart, the analysis's latency card under the other two; under 700 the two sensor charts under each
+other. The capture's settings card asks its own width and lays its fields out in three columns,
+then two, with the sound in a row of its own.
+
+**Design decision: a view scrolls before a card gives way.** The capture's and the aggregation's
+grids took the height the window left and shrank with it, to a floor that was a number. The
+capture's first row is now as tall as the run history needs, which grows with the runs of a
+history - and that was a fault at the size the view was drawn for as well, which no test had met
+because the tests' history has three runs: with the old rules put back over the page and a history
+of ten, the card's content ran 99 pixels beyond its box at 1280 x 800, onto the log. A test now
+has ten. The log fills the height the settings card gives its row and scrolls inside it, however
+long it gets. The aggregation's run table keeps its heading and three runs at the least (all of
+them, in a narrow workspace, where the page scrolls anyway and a table scrolling inside it would be
+two scroll bars for a handful of runs). Where that is more than the window has, the workspace
+scrolls.
+
+1024 x 640 is what a 1366 x 768 display leaves at 125 % scaling. It is in the UI plan (4a, 6.2) as
+the smallest size the host gives the Full window; a browser tab can be made smaller and is then on
+its own.
+
+**Files.** New: `features/settings/{capture,aggregation,report,sensors}-page.ts` and
+`settings-fields.ts`; `core/metrics/run-metrics.ts` with its spec;
+`features/comparison/comparison-export.ts` with its spec and `comparison-export-menu.ts`;
+`ui/tab-row/tab-row.ts` with its spec; `e2e/narrow.ts`. Changed: the settings' routes and
+categories; `data-access/contracts.ts` and `sensor-contracts.ts`; `visualization/multi-chart.ts`
+and its geometry; `ui/workspace/workspace.ts`; the views and cards named above; `dev/kit-view.ts`;
+`e2e/shell-stub.ts` (the four sections and what their pages read) and the specs of the six views;
+the UI plan (2.4, 4, 4a, 6.2).
+
+**Verification.** No service was running; the browser tests answer the API themselves and ran on a
+port of their own (`CX_E2E_PORT=4219`).
+- `ng build` without warning, initial 361.58 kB raw and 99.17 kB transfer. `ng lint` clean.
+- `ng test`: 308 passed. Sixteen are new: the metric choices, the export's CSV, text and file
+  names, the rows of a legend, and when the tools of a tab row stack.
+- `npx playwright test`, the whole suite with the kit page: 228 passed, 7 skipped (those need the
+  service on the default port), **3 failed**. One test was added to the capture's spec after that
+  run; that spec ran again, 32 passed. Twenty-eight tests are new: the four pages (what they show,
+  what a change sends, a refusal, the reset, a service without the section, axe, the compact
+  window), the export (CSV against the table on screen, the picture's size and name, the
+  clipboard), the tab the sensor view starts on, and each of the six views at 1024 x 640.
+- **The three that failed are the frame rate gates** - the list of 5000 records, the report of 200
+  captures, the comparison's chart of eight runs - each with a median of 40.5 frames a second
+  where it wants 58, 55 and 50. They fail the same way without this change: the working tree was
+  set aside, the build of the commit before it tested, and the three failed with 40.5 to 40.7. The
+  cause is the machine at the time of the run, not the page: on an empty page the same browser
+  handed out an animation frame every 24.5 ms, 40.8 a second, while the display reported 60 Hz. The
+  machine ran on battery at 61 %, which is the likely reason and was not tested by plugging it in.
+  The same three passed on this machine in the run the entry of 2026-12-08 records. **So what this
+  change does to those three numbers is not measured**: a browser that draws 40 frames a second
+  cannot show whether a view could draw 60. They have to run again on mains power.
+- `dotnet test` was not run: no file of the service changed.
+- Looked at, from the pictures the browser tests keep: every view at 1024 x 640, the four settings
+  pages at 1280 x 800 and the Capture page in the compact window, the Export menu, and the exported
+  picture of four frame time curves with its title, legend and unit.
+
+**Known gaps.**
+- **Nothing ran against the real service**, as after the second round: the pages were not opened
+  against it, no setting was written to the real configuration, no hotkey typed here was pressed.
+  That the service takes the four sections in a patch, has their defaults and answers a report of
+  no records with its columns was read from its code (`AppSettingsPatch`, `SettingsController`,
+  `ReportBuilder`), not seen.
+- **Not looked at in the GNOME and KDE looks or the light theme**: the new pages and the stacked
+  layouts. They are built from kit components that the kit page shows in every look; the browser
+  tests of the pages run in the Windows look.
+- **Below 1024 x 640 nothing is promised**, and the host that would hold the window to that size
+  does not exist yet.
+- **The picture of a chart has no bars.** The bars of the first tab are DOM, not a canvas, and are
+  in no picture; the table says what they say.
+- Still open from before: the comparison's Variances tab, its "display changes" source, opening the
+  last set again after a restart; settings pages General, Overlay, Hotkeys, Account and cloud,
+  Updates; Overlay and Cloud.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:

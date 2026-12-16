@@ -53,6 +53,25 @@ export interface SensorsResponse {
   devices: SensorDeviceDto[];
 }
 
+/** The polling intervals the interface offers, in milliseconds; the service accepts any in its range. */
+export const POLLING_INTERVALS = [100, 250, 500, 1000, 2000] as const;
+
+/** "250 ms", "1 s". */
+export function pollingIntervalLabel(milliseconds: number): string {
+  return milliseconds < 1000 ? `${milliseconds} ms` : `${milliseconds / 1000} s`;
+}
+
+/** The sensor section of the settings. */
+export interface SensorSettingsDto {
+  pollingIntervalMs: number;
+
+  /**
+   * Sensors whose logging the user switched away from the default, by sensor id: `true` logs one
+   * that is off by default, `false` leaves out one that is on.
+   */
+  logged: Record<string, boolean>;
+}
+
 export interface SensorSettingsPatch {
   pollingIntervalMs?: number;
   logged?: Record<string, boolean>;

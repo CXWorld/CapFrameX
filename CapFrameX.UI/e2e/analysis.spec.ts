@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { Download, Locator, Page, TestInfo, expect, test } from '@playwright/test';
 
 import { analysisService } from './analysis-fixture';
+import { NARROW, expectAbove, expectNoSidewaysScroll, expectTabsReachable, expectWhole } from './narrow';
 
 /**
  * The analysis workspace, driven the way a user drives it, against `analysis-fixture.ts`.
@@ -419,6 +420,38 @@ test.describe('analysis chips', () => {
     await expect(chips.locator('cx-chip')).toHaveCount(8);
     await chips.getByRole('button', { name: 'Less' }).click();
     await expect(chips.locator('cx-chip')).toHaveCount(shown);
+  });
+});
+
+test.describe('analysis, a narrow window', () => {
+  test('the chart tools go under the tabs instead of over them, and the frame pacing keeps its names', async ({ page }, testInfo) => {
+    await analysisService(page, { desktop: { desktop: 'windows', titleBar: 'custom' } });
+    await open(page);
+
+    // At 1280 the tools sit at the end of the tab row, over the line under the tabs.
+    const row = page.locator('cx-tab-row');
+    const tabs = page.getByRole('tablist', { name: 'Analysis charts' });
+    const tools = page.locator('cx-chart-toolbar');
+
+    await expect(row).not.toHaveClass(/stacked/);
+
+    const level = { tabs: (await tabs.boundingBox())!, tools: (await tools.boundingBox())! };
+
+    expect(level.tools.y + level.tools.height).toBeLessThanOrEqual(level.tabs.y + level.tabs.height);
+
+    await page.setViewportSize(NARROW);
+    await expect(row).toHaveClass(/stacked/);
+    await expectTabsReachable(page, 'Analysis charts');
+    await expectAbove(tabs, tools);
+
+    // Every tab opens with a click, the two that lay under the switches too.
+    await page.getByRole('tab', { name: 'Input lag' }).click();
+    await expect(page.getByRole('tab', { name: 'Input lag' })).toHaveAttribute('aria-selected', 'true');
+    await page.getByRole('tab', { name: 'Frame times' }).click();
+
+    await expectWhole(page.locator('cx-analysis-cards .kv .name'));
+    await expectNoSidewaysScroll(page);
+    await picture(page, testInfo, 'analysis-narrow');
   });
 });
 

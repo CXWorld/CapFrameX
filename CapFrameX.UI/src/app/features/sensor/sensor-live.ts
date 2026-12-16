@@ -350,6 +350,21 @@ const SPARK_HEIGHT = 22;
     }
 
     /*
+     * A narrow workspace: the two charts under each other, so each has room for its heading beside
+     * its legend instead of a heading cut down to a few letters.
+     */
+    @container cx-workspace (max-width: 700px) {
+      .charts {
+        grid-template-columns: minmax(0, 1fr);
+        height: auto;
+      }
+
+      .charts .card {
+        height: 196px;
+      }
+    }
+
+    /*
      * The compact window of the Overlay app mode: one column of 480 pixels. Three tiles to a row,
      * the charts and the cards one below the other, the chosen device's table before the thread
      * loads, and the workspace scrolls instead of every card.

@@ -1,6 +1,7 @@
 import { Page, TestInfo, expect, test } from '@playwright/test';
 
 import { expectNoViolations } from './axe';
+import { NARROW, expectAbove, expectNoSidewaysScroll, expectWhole } from './narrow';
 import { stubService } from './stub-service';
 
 /**
@@ -426,6 +427,72 @@ test.describe('capture, accessibility', () => {
     await expect(page.getByRole('list', { name: /Target/ }).getByRole('button', { name: /the capture target/ })).toHaveAttribute('aria-current', 'true');
     await expect(page.getByRole('button', { name: 'Ignore steamwebhelper' })).toBeAttached();
     await expect(page.getByRole('list', { name: 'Ignored' }).getByRole('button', { name: /^Discord/ })).toBeDisabled();
+  });
+});
+
+test.describe('capture, a narrow window', () => {
+  test('no card lies over another, and every field of the settings shows its value', async ({ page }, testInfo) => {
+    await page.setViewportSize(NARROW);
+    await stubService(page, { desktop: { desktop: 'windows', titleBar: 'custom' } });
+    await stubCapture(page);
+    await page.goto('/capture');
+    await expect(page.locator('cx-capture-process-card')).toHaveCount(3);
+    await expect(page.locator('cx-capture-history tbody tr')).toHaveCount(3);
+
+    // The run history is as tall as its runs need, so the cards under it start where it ends.
+    await expectAbove(page.locator('cx-capture-history'), page.locator('cx-capture-log'));
+    await expectAbove(page.locator('section.live'), page.locator('cx-capture-settings'));
+
+    // Nothing of the history is cut off inside its card either.
+    const inside = await page.locator('cx-capture-history').evaluate((card) => card.scrollHeight - card.clientHeight);
+    expect(inside).toBeLessThanOrEqual(0);
+
+    await expectWhole(page.locator('cx-capture-settings').locator('input[type="text"], input[type="number"]'));
+    await expect(page.getByRole('textbox', { name: 'Capture hotkey' })).toHaveValue('F11');
+
+    // The heading stays one line; the legend goes under it.
+    const heading = (await page.getByRole('heading', { name: 'Live frame times' }).boundingBox())!;
+    expect(heading.height).toBeLessThan(24);
+
+    await expectNoSidewaysScroll(page);
+    await picture(page, testInfo, 'capture-narrow');
+  });
+
+  test('a history of many runs makes its row taller instead of lying over the log', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await stubService(page, { desktop: { desktop: 'windows', titleBar: 'custom' } });
+    await stubCapture(page);
+
+    // Ten runs to a history; the settings allow twenty.
+    await page.route('**/api/capture/history', (route) =>
+      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...HISTORY, slots: 10 }) }),
+    );
+    await page.goto('/capture');
+    await expect(page.locator('cx-capture-history tbody tr')).toHaveCount(10);
+
+    const history = page.locator('cx-capture-history');
+
+    await expectAbove(history, page.locator('cx-capture-log'));
+    expect(await history.evaluate((card) => card.scrollHeight - card.clientHeight)).toBeLessThanOrEqual(0);
+
+    // The window is not tall enough for all of it, so the workspace scrolls to the rest.
+    expect(await page.locator('cx-workspace').evaluate((element) => element.scrollHeight - element.clientHeight)).toBeGreaterThan(0);
+    await expectNoSidewaysScroll(page);
+  });
+
+  test('a window wide enough keeps the four fields of the settings in one row', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await stubService(page, { desktop: { desktop: 'windows', titleBar: 'custom' } });
+    await stubCapture(page);
+    await page.goto('/capture');
+
+    const fields = page.locator('cx-capture-settings .field');
+
+    await expect(fields).toHaveCount(4);
+
+    const tops = await fields.evaluateAll((elements) => elements.map((element) => Math.round(element.getBoundingClientRect().top)));
+
+    expect(new Set(tops).size).toBe(1);
   });
 });
 

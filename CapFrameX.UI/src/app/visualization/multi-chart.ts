@@ -18,7 +18,7 @@ import { Skin } from '../core/host/skin';
 import { Theme } from '../core/theme/theme';
 import { readChartColors, readToken } from './chart-colors';
 import { ChartWindow, PlotBox, normalizeWindow, sameWindow } from './chart-window';
-import { domainOfAll, foldColumns, lastIndexAtOrBefore } from './multi-chart-geometry';
+import { domainOfAll, foldColumns, lastIndexAtOrBefore, wrapLegend } from './multi-chart-geometry';
 
 /** The width of a curve, in CSS pixels, as cx-chart draws its lines. */
 const LINE_WIDTH = 1.2;
@@ -275,6 +275,9 @@ export class MultiChart {
   private observer: ResizeObserver | null = null;
   private lastBox: PlotBox | null = null;
 
+  /** The colour each curve was drawn in last, in their order: what a legend of the picture shows. */
+  private strokes: readonly string[] = [];
+
   /** Name of the mark left when the chart finishes drawing. Read by the comparison's chart gate. */
   static readonly DrawnMark = 'cx-multi-chart-drawn';
 
@@ -311,6 +314,84 @@ export class MultiChart {
       this.observer?.disconnect();
       this.plot?.destroy();
     });
+  }
+
+  /**
+   * The chart as a PNG, as it is on screen - the curves, the axes and the zoom - under a title and
+   * a legend.
+   *
+   * The legend of a chart on screen is the card's, in the DOM; a picture of several captures
+   * without one says nothing, so it is drawn into the picture, as is the unit of the y axis. All
+   * on the surface the chart lies on, because uPlot's canvas is transparent and a transparent
+   * picture pasted into a document of the other theme loses its axes. `null` before anything was
+   * drawn.
+   */
+  toPng(title = ''): Promise<Blob | null> {
+    const plot = this.plot;
+    const element = this.host().nativeElement;
+    const canvas = document.createElement('canvas');
+    const context = canvas.getContext('2d');
+
+    if (!plot || !context) {
+      return Promise.resolve(null);
+    }
+
+    const source = plot.ctx.canvas;
+    const data = this.data();
+    const colors = readChartColors(element);
+
+    // The canvas is in device pixels; everything drawn beside it is sized to match.
+    const ratio = source.width / Math.max(1, element.getBoundingClientRect().width);
+    const pad = 14 * ratio;
+    const swatch = 10 * ratio;
+    const legendFont = `${11 * ratio}px ${colors.font}`;
+    const titleFont = `600 ${13 * ratio}px ${colors.font}`;
+    const legendLine = 17 * ratio;
+    const titleLine = title ? 22 * ratio : 0;
+
+    context.font = legendFont;
+
+    const widths = data.series.map((series) => swatch + 5 * ratio + context.measureText(series.label).width);
+    const rows = wrapLegend(widths, source.width - 2 * pad, 14 * ratio);
+    const header = pad + titleLine + rows.length * legendLine + 8 * ratio;
+
+    // Sizing a canvas resets its context, so the fonts are set again below.
+    canvas.width = source.width;
+    canvas.height = source.height + header;
+
+    context.fillStyle = colors.wash;
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.textBaseline = 'middle';
+
+    if (title) {
+      context.font = titleFont;
+      context.fillStyle = readToken(element, 'text', colors.axis);
+      context.fillText(title, pad, pad + titleLine / 2);
+    }
+
+    context.font = legendFont;
+
+    rows.forEach((row, line) => {
+      const y = pad + titleLine + line * legendLine + legendLine / 2;
+      let x = pad;
+
+      for (const index of row) {
+        context.fillStyle = this.strokes[index] ?? colors.series[index % colors.series.length];
+        context.fillRect(x, y - 1.5 * ratio, swatch, 3 * ratio);
+        context.fillStyle = colors.axis;
+        context.fillText(data.series[index].label, x + swatch + 5 * ratio, y);
+        x += widths[index] + 14 * ratio;
+      }
+    });
+
+    context.drawImage(source, 0, header);
+
+    if (data.yUnit) {
+      context.fillStyle = colors.axis;
+      context.fillText(data.yUnit, 6 * ratio, header + 5 * ratio);
+    }
+
+    return new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
   }
 
   private observe(): void {
@@ -352,6 +433,8 @@ export class MultiChart {
     });
     const points = data.series.reduce((sum, series) => sum + series.x.length, 0);
     const renderer = new CurveRenderer(Math.max(1, Math.round(LINE_WIDTH * devicePixelRatio)));
+
+    this.strokes = strokes;
 
     let ready = false;
 

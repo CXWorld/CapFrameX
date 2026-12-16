@@ -31,7 +31,7 @@ import { AggregationStore } from './aggregation-store';
       <p class="failure" role="alert">{{ error }}</p>
     }
 
-    <div class="scroll">
+    <div class="scroll" [style.--cx-least-rows]="leastRows()" [style.--cx-stacked-rows]="stackedRows()">
       <table class="cx-table">
         <colgroup>
           <col />
@@ -111,7 +111,6 @@ import { AggregationStore } from './aggregation-store';
       flex-direction: column;
       gap: var(--cx-space-4);
       min-width: 0;
-      min-height: 0;
       padding: var(--cx-space-5) var(--cx-space-6);
       border: 1px solid var(--cx-card-border);
       border-radius: var(--cx-card-radius);
@@ -152,10 +151,27 @@ import { AggregationStore } from './aggregation-store';
       font-size: var(--cx-text-12);
     }
 
+    /*
+     * The table scrolls inside the card where there are more runs than the card has room for, but
+     * never shows fewer than three of them (or all, where there are fewer): its heading and that
+     * many rows are the least the card is tall, and from there it takes what the window leaves.
+     */
     .scroll {
-      flex: 0 1 auto;
-      min-height: 0;
+      --least: calc(33px + var(--cx-least-rows, 3) * 40px);
+
+      flex: 1 1 var(--least);
+      min-height: var(--least);
       overflow-y: auto;
+    }
+
+    /*
+     * In a narrow workspace the cards stand under each other and the workspace scrolls anyway;
+     * a table that scrolled inside it as well would be two scroll bars for a handful of runs.
+     */
+    @container cx-workspace (max-width: 760px) {
+      .scroll {
+        --least: calc(33px + var(--cx-stacked-rows, 3) * 40px);
+      }
     }
 
     .cx-table {
@@ -285,6 +301,12 @@ export class AggregationRuns {
 
     return preview ? runRows(preview) : [];
   });
+
+  /** How many rows the table shows at least before it scrolls: up to three of the runs. */
+  protected readonly leastRows = computed(() => Math.min(3, Math.max(1, this.rows().length)));
+
+  /** The same where the cards stand under each other: up to eight, so few runs never scroll twice. */
+  protected readonly stackedRows = computed(() => Math.min(8, Math.max(1, this.rows().length)));
 
   protected readonly strip = computed(() => {
     const preview = this.store.preview();

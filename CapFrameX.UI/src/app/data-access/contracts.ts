@@ -240,6 +240,15 @@ export interface AppSettingsDto {
   import: ImportSettingsDto;
   window?: import('./window-settings').WindowSettingsDto;
   report?: import('./report-contracts').ReportSettingsDto;
+
+  /** How often sensors are read, and the user's changes to what captures log. */
+  sensors?: import('./sensor-contracts').SensorSettingsDto;
+
+  /** How saved captures are aggregated. */
+  aggregation?: import('./aggregation-contracts').AggregationOptions;
+
+  /** The capture settings; missing or null from a service that does not capture. */
+  capture?: import('./capture-contracts').CaptureSettingsDto | null;
 }
 
 export interface AppSettingsPatch {
@@ -249,6 +258,9 @@ export interface AppSettingsPatch {
   import?: { offered?: boolean };
   window?: import('./window-settings').WindowSettingsPatch;
   report?: import('./report-contracts').ReportSettingsPatch;
+  sensors?: import('./sensor-contracts').SensorSettingsPatch;
+  aggregation?: Partial<import('./aggregation-contracts').AggregationOptions>;
+  capture?: import('./capture-contracts').CaptureSettingsPatch;
 }
 
 export interface ImportSourceDto {

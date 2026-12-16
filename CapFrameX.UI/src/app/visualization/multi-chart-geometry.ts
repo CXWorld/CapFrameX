@@ -86,6 +86,40 @@ export function lastIndexAtOrBefore(x: ArrayLike<number>, value: number): number
   return found;
 }
 
+/**
+ * Lays legend entries out in rows, left to right: which entries each row holds, by index.
+ *
+ * An entry wider than a row stands alone in it; nothing is dropped.
+ *
+ * @param widths The width of each entry.
+ * @param available The width of a row.
+ * @param gap The space between two entries of a row.
+ */
+export function wrapLegend(widths: readonly number[], available: number, gap: number): number[][] {
+  const rows: number[][] = [];
+  let row: number[] = [];
+  let used = 0;
+
+  widths.forEach((width, index) => {
+    const needed = row.length === 0 ? width : used + gap + width;
+
+    if (row.length > 0 && needed > available) {
+      rows.push(row);
+      row = [index];
+      used = width;
+    } else {
+      row.push(index);
+      used = needed;
+    }
+  });
+
+  if (row.length > 0) {
+    rows.push(row);
+  }
+
+  return rows;
+}
+
 /** From the first x of any curve to the last of any. */
 export function domainOfAll(series: readonly { readonly x: ArrayLike<number> }[]): ChartWindow | null {
   let start = Infinity;

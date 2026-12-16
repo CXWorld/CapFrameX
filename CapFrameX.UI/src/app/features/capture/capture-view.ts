@@ -157,13 +157,24 @@ const REASONS: Readonly<Record<string, string>> = {
       opacity: 0.6;
     }
 
+    /*
+     * The first row is as tall as the run history needs - its table grows with the runs of a
+     * history - and takes what the window has left; the second is as tall as the settings. Where
+     * the window is too short for both, the workspace scrolls rather than one card lying over
+     * another, which is why the grid never shrinks below what it holds.
+     */
     .grid {
       display: grid;
-      flex: 1;
+      flex: 1 0 auto;
       grid-template-columns: minmax(0, 1fr) 332px;
-      grid-template-rows: minmax(250px, 1fr) auto;
+      grid-template-rows: minmax(min-content, 1fr) auto;
       gap: var(--cx-space-5);
       min-height: 480px;
+    }
+
+    /* The log fills the height the settings card gives its row and scrolls in it, however long it is. */
+    cx-capture-log {
+      contain: size;
     }
 
     .live {
@@ -171,7 +182,7 @@ const REASONS: Readonly<Record<string, string>> = {
       flex-direction: column;
       gap: var(--cx-space-4);
       min-width: 0;
-      min-height: 0;
+      min-height: 250px;
       padding: var(--cx-space-5) var(--cx-space-6);
       border: 1px solid var(--cx-card-border);
       border-radius: var(--cx-card-radius);
@@ -179,10 +190,12 @@ const REASONS: Readonly<Record<string, string>> = {
       box-shadow: var(--cx-card-shadow);
     }
 
+    /* In a narrow card the legend goes under the heading instead of breaking it into three lines. */
     .card-h {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
-      gap: var(--cx-space-3);
+      gap: var(--cx-space-2) var(--cx-space-3);
       color: var(--cx-heading-color);
     }
 
@@ -192,6 +205,7 @@ const REASONS: Readonly<Record<string, string>> = {
       font-weight: var(--cx-heading-weight);
       letter-spacing: var(--cx-heading-spacing);
       text-transform: var(--cx-heading-transform);
+      white-space: nowrap;
     }
 
     .legend {
