@@ -82,6 +82,22 @@ namespace CapFrameX.Test.Updater
 		}
 
 		[TestMethod]
+		public void TryStartPendingUpdate_SignedRollbackTheUserDoesNotConfirm_DiscardsStagedUpdate()
+		{
+			// Any process of the user can stage a genuine older release with AllowDowngrade in the marker.
+			var package = Path.Combine(_updatesFolder, "CapFrameX-1.9.0.1-setup.exe");
+			File.Copy(SignedBinaryPath(), package);
+			StageMarker("1.9.0.1", Path.GetFileName(package), PackageSha256(package), allowDowngrade: true);
+			Version asked = null;
+
+			Assert.IsFalse(Run(confirmDowngrade: version => { asked = version; return false; }));
+
+			Assert.AreEqual(new Version(1, 9, 0, 1), asked);
+			Assert.IsFalse(File.Exists(package));
+			AssertMarkerIsGone();
+		}
+
+		[TestMethod]
 		public void IsVersionTransitionAllowed_ExplicitRollbackAtFloor_ReturnsTrue()
 		{
 			var result = UpdateInstaller.IsVersionTransitionAllowed(
@@ -213,12 +229,13 @@ namespace CapFrameX.Test.Updater
 			AssertMarkerIsGone();
 		}
 
-		private bool Run(string updatesFolder = null)
+		private bool Run(string updatesFolder = null, Func<Version, bool> confirmDowngrade = null)
 			=> UpdateInstaller.TryStartPendingUpdate(
 				updatesFolder ?? _updatesFolder,
 				InstalledVersion,
 				message => _infoMessages.Add(message),
-				(exception, message) => _errorMessages.Add(message));
+				(exception, message) => _errorMessages.Add(message),
+				confirmDowngrade ?? (_ => { Assert.Fail("No downgrade was expected."); return false; }));
 
 		private string WritePackage(string fileName)
 		{
@@ -227,15 +244,29 @@ namespace CapFrameX.Test.Updater
 			return path;
 		}
 
-		private void StageMarker(string version, string packageFile, string sha256)
+		private void StageMarker(string version, string packageFile, string sha256, bool allowDowngrade = false)
 			=> new PendingUpdate
 			{
 				Version = version,
 				PackageFile = packageFile,
 				Sha256 = sha256,
 				Arguments = "/passive /norestart",
+				AllowDowngrade = allowDowngrade,
 				StagedUtc = DateTime.UtcNow
 			}.Save(_updatesFolder);
+
+		private static string SignedBinaryPath()
+		{
+			var directory = new DirectoryInfo(AppContext.BaseDirectory);
+			while (directory != null && !File.Exists(Path.Combine(directory.FullName, "CapFrameX.sln")))
+				directory = directory.Parent;
+
+			Assert.IsNotNull(directory, "The repository root was not found.");
+			var presentMon = Directory.GetFiles(
+				Path.Combine(directory.FullName, "source", "CapFrameX.PresentMonInterface", "PresentMon"), "CX-PresentMon-*.exe");
+			Assert.AreNotEqual(0, presentMon.Length, "The signed PresentMon build is missing from the repository.");
+			return presentMon[presentMon.Length - 1];
+		}
 
 		private void AssertMarkerIsGone()
 			=> Assert.IsFalse(File.Exists(PendingUpdate.GetMarkerPath(_updatesFolder)),

@@ -187,9 +187,10 @@ namespace CapFrameX
                 // to be on its way out by the time it starts.
                 using (StartupPerformanceLogger.Measure("Pending update installation"))
                 {
+                    var runningVersion = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version;
                     var installerStarted = UpdateInstaller.TryStartPendingUpdate(
                         PathService.GetUpdatesFolder(),
-                        System.Reflection.Assembly.GetExecutingAssembly().GetName().Version,
+                        runningVersion,
                         message => Log.Logger.Information(message),
                         (exception, message) =>
                         {
@@ -197,7 +198,8 @@ namespace CapFrameX
                                 Log.Logger.Error(message);
                             else
                                 Log.Logger.Error(exception, message);
-                        });
+                        },
+                        olderVersion => ConfirmOlderVersion(olderVersion, runningVersion));
 
                     if (installerStarted)
                     {
@@ -447,6 +449,14 @@ namespace CapFrameX
                 Log.Logger.Error(ex, "Error while checking for a start from a temporary folder.");
                 return false;
             }
+        }
+
+        private static bool ConfirmOlderVersion(Version olderVersion, Version runningVersion)
+        {
+            CxLang.Instance.SetUiLanguage(PeekSetting<string>("UiLanguage") ?? CultureInfo.CurrentUICulture.TwoLetterISOLanguageName);
+            return MessageBox.Show(CxLang.Format("Appxaml_InstallOlderVersion01", olderVersion, runningVersion),
+                CxLang.T("Appxaml_InstallOlderVersionTitle"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No)
+                == MessageBoxResult.Yes;
         }
 
         /// <summary>

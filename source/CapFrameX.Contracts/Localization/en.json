@@ -225,6 +225,8 @@
     "Appxaml_EtwSessionConflictDetected": "ETW Session Conflict Detected",
     "Appxaml_FatalError": "Fatal Error",
     "Appxaml_FrameViewEtwSessionDetected": "FrameViewService ETW session detected.\n\nThe NVIDIA FrameView SDK is currently running an ETW trace session that may conflict with PresentMon. If CapFrameX does not show performance metrics during capture, consider uninstalling the NVIDIA FrameView SDK.\n\nClick 'Yes' to continue and show this warning again next time.\nClick 'No' to continue and never show this warning again.",
+    "Appxaml_InstallOlderVersion01": "The setup of CapFrameX {0} is waiting to be installed. It is older than the running version {1}.\n\nInstall the older version now? Choose No if you did not select it in CapFrameX's update dialog.",
+    "Appxaml_InstallOlderVersionTitle": "Install an older version",
     "Appxaml_SettingsNotSavedInstalled0": "CapFrameX cannot save its settings in this folder:\n{0}\n\nCheck that the folder exists and that no security program blocks CapFrameX, for example Controlled folder access in Windows Security.\n\nUntil then, changed settings are lost when CapFrameX closes.",
     "Appxaml_SettingsNotSavedPortable0": "CapFrameX cannot save its settings in this folder:\n{0}\n\nA security program probably blocks the folder, for example Controlled folder access in Windows Security. Allow CapFrameX there, or move the CapFrameX folder somewhere else, for example to C:\\CapFrameX.\n\nUntil then, changed settings are lost when CapFrameX closes.",
     "Appxaml_SettingsNotSavedTitle": "Settings not saved",

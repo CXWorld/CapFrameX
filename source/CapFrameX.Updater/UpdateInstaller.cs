@@ -18,12 +18,16 @@ namespace CapFrameX.Updater
 		/// <param name="currentVersion">Version of the running app. Older packages require an explicit rollback marker.</param>
 		/// <param name="logInfo">Receives progress messages.</param>
 		/// <param name="logError">Receives failures. The exception may be null.</param>
+		/// <param name="confirmDowngrade">
+		/// Asked before an older version is installed. The marker that allows a rollback lies in a folder
+		/// any process of the user can write, so a rollback chosen in the update dialog is no proof.
+		/// </param>
 		/// <returns>
 		/// True when an installer was started and the caller must shut down immediately. False in
 		/// every other case, including every failure - a broken update must never block the app.
 		/// </returns>
 		public static bool TryStartPendingUpdate(string updatesFolder, Version currentVersion,
-			Action<string> logInfo, Action<Exception, string> logError)
+			Action<string> logInfo, Action<Exception, string> logError, Func<Version, bool> confirmDowngrade)
 		{
 			try
 			{
@@ -109,6 +113,14 @@ namespace CapFrameX.Updater
 						rejectReason = signature.IsTrusted
 							? null
 							: $"Pending update package is not signed by the CapFrameX publisher: {signature.Reason}";
+
+						if (rejectReason == null
+							&& currentVersion != null
+							&& UpdatePolicy.IsDowngrade(pendingVersion, currentVersion)
+							&& !(confirmDowngrade?.Invoke(pendingVersion) ?? false))
+						{
+							rejectReason = $"Installing the older version {pendingVersion} was not confirmed.";
+						}
 
 						if (rejectReason == null)
 						{

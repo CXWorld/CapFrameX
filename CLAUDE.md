@@ -1824,6 +1824,12 @@ from the catalog and wait in the user-writable marker, so the catalog parser and
 would still run foreign code or write files elevated. One package outside the list rejects the whole
 catalog, so **a new argument has to ship in the allowlist before any release uses it**.
 
+The marker lies in a folder any process of the user can write, so it proves no rollback the user chose:
+any program could stage a genuine older release with `AllowDowngrade` and have the elevated start install
+it silently. `TryStartPendingUpdate` therefore asks before it starts an older version
+(`App.ConfirmOlderVersion`, `Appxaml_InstallOlderVersion01`), also right after a rollback the update
+dialog started. Test: `UpdateInstallerTest` (`…SignedRollbackTheUserDoesNotConfirm…`).
+
 Version comparison is normalized to `Major.Minor.Build`: assembly versions carry a fourth component
 that manifests do not, and `Version` sorts an unset component below zero, so `1.9.1` would otherwise
 look older than `1.9.1.0`.
