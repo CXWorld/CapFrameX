@@ -335,6 +335,13 @@ internal:
 		return ToManagedArray(RTSSFrameTimeRing::Collect(nativeRing.data(), position, 1000 * milliseconds));
 	}
 
+	// GetSharedMemoryVersion of the RTSSSharedMemoryV2 a test created.
+	UInt32 GetSharedMemoryVersionForTest()
+	{
+		DWORD entrySize = 0;
+		return _coreControl->GetSharedMemoryVersion(&entrySize);
+	}
+
 	// RTSSSharedMemoryView::Array::Entry on a view of viewSize bytes.
 	static bool IsSharedMemoryEntryInView(UInt64 viewSize, UInt32 offset, UInt32 index, UInt32 stride, UInt32 used)
 	{

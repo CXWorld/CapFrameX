@@ -43,6 +43,11 @@ static_assert(offsetof(RTSS_OSD_ENTRY, buffer) == 4608, "RTSS OSD entry layout c
 static_assert(offsetof(RTSS_OSD_ENTRY, szOSDEx2) == 266752, "RTSS OSD entry layout changed");
 static_assert(sizeof(RTSS_OSD_ENTRY) == 299520, "RTSS OSD entry layout changed");
 
+// The header fields every function reads, up to the OSD lock. sizeof(RTSS_SHARED_MEMORY) would be the
+// whole section of this SDK, OSD and application arrays included, which an RTSS built against another SDK
+// does not have to match; the arrays are bounded entry by entry instead.
+static const SIZE_T RTSSHeaderSize = RTSS_FIELD_END(RTSS_SHARED_MEMORY, dwBusy);
+
 #define RTSS_SHM_VERSION_OSD_EX		0x00020007	// v2.7:  szOSDEx
 #define RTSS_SHM_VERSION_OSD_EX2	0x00020014	// v2.20: szOSDEx2
 
@@ -147,7 +152,7 @@ CString RTSSCoreControl::GetApiInfo(DWORD processId)
 		{
 			const SIZE_T cbView = RTSSSharedMemoryView::Size(pMapAddr);
 
-			if ((cbView >= sizeof(RTSS_SHARED_MEMORY)) && (pMem->dwSignature == 'RTSS') && (pMem->dwVersion >= 0x00020000))
+			if ((cbView >= RTSSHeaderSize) && (pMem->dwSignature == 'RTSS') && (pMem->dwVersion >= 0x00020000))
 			{
 				const RTSSSharedMemoryView::Array apps(pMem->dwAppArrOffset, pMem->dwAppArrSize, pMem->dwAppEntrySize, RTSS_FIELD_END(RTSS_SHARED_MEMORY::RTSS_SHARED_MEMORY_APP_ENTRY, dwFlags));
 				for (DWORD dwEntry = 0; dwEntry < apps.count; dwEntry++)
@@ -174,10 +179,10 @@ CString RTSSCoreControl::GetApiInfo(DWORD processId)
 						break;
 					}
 				}
-				UnmapViewOfFile(pMapAddr);
 			}
-			CloseHandle(hMapFile);
+			UnmapViewOfFile(pMapAddr);
 		}
+		CloseHandle(hMapFile);
 	}
 
 	return api;
@@ -202,7 +207,7 @@ CString RTSSCoreControl::GetResolution(DWORD processId)
 			// dwResolutionX / dwResolutionY are valid for v2.20 (0x00020014) and
 			// newer shared memory format only. Reading them on older RTSS versions
 			// would point beyond the actual (smaller) app entry, so guard the version.
-			if ((cbView >= sizeof(RTSS_SHARED_MEMORY)) && (pMem->dwSignature == 'RTSS') && (pMem->dwVersion >= 0x00020014))
+			if ((cbView >= RTSSHeaderSize) && (pMem->dwSignature == 'RTSS') && (pMem->dwVersion >= 0x00020014))
 			{
 				const RTSSSharedMemoryView::Array apps(pMem->dwAppArrOffset, pMem->dwAppArrSize, pMem->dwAppEntrySize, RTSS_FIELD_END(RTSS_SHARED_MEMORY::RTSS_SHARED_MEMORY_APP_ENTRY, dwResolutionY));
 				for (DWORD dwEntry = 0; dwEntry < apps.count; dwEntry++)
@@ -248,7 +253,7 @@ std::vector<float> RTSSCoreControl::GetCurrentFramerate(DWORD processId)
 		{
 			const SIZE_T cbView = RTSSSharedMemoryView::Size(pMapAddr);
 
-			if ((cbView >= sizeof(RTSS_SHARED_MEMORY)) && (pMem->dwSignature == 'RTSS') && (pMem->dwVersion >= 0x00020000))
+			if ((cbView >= RTSSHeaderSize) && (pMem->dwSignature == 'RTSS') && (pMem->dwVersion >= 0x00020000))
 			{
 				const RTSSSharedMemoryView::Array apps(pMem->dwAppArrOffset, pMem->dwAppArrSize, pMem->dwAppEntrySize, RTSS_FIELD_END(RTSS_SHARED_MEMORY::RTSS_SHARED_MEMORY_APP_ENTRY, dwStatFrameTimeBufFramerate));
 				for (DWORD dwEntry = 0; dwEntry < apps.count; dwEntry++)
@@ -308,7 +313,7 @@ std::vector<float> RTSSCoreControl::GetFrameTimesInterval(DWORD processId, DWORD
 		{
 			const SIZE_T cbView = RTSSSharedMemoryView::Size(pMapAddr);
 
-			if ((cbView >= sizeof(RTSS_SHARED_MEMORY)) && (pMem->dwSignature == 'RTSS') && (pMem->dwVersion >= 0x00020000))
+			if ((cbView >= RTSSHeaderSize) && (pMem->dwSignature == 'RTSS') && (pMem->dwVersion >= 0x00020000))
 			{
 				const RTSSSharedMemoryView::Array apps(pMem->dwAppArrOffset, pMem->dwAppArrSize, pMem->dwAppEntrySize, RTSS_FIELD_END(RTSS_SHARED_MEMORY::RTSS_SHARED_MEMORY_APP_ENTRY, dwStatFrameTimeBuf));
 				for (DWORD dwEntry = 0; dwEntry < apps.count; dwEntry++)
@@ -355,7 +360,9 @@ DWORD RTSSCoreControl::GetSharedMemoryVersion(DWORD* lpOSDEntrySize)
 
 		if (pMem)
 		{
-			if ((pMem->dwSignature == 'RTSS') &&
+			const SIZE_T cbView = RTSSSharedMemoryView::Size(pMapAddr);
+
+			if ((cbView >= RTSSHeaderSize) && (pMem->dwSignature == 'RTSS') &&
 				(pMem->dwVersion >= 0x00020000))
 			{
 				dwResult = pMem->dwVersion;
@@ -387,7 +394,7 @@ DWORD RTSSCoreControl::EmbedGraph(DWORD dwOffset, FLOAT* lpBuffer, DWORD dwBuffe
 		{
 			const SIZE_T cbView = RTSSSharedMemoryView::Size(pMapAddr);
 
-			if ((cbView >= sizeof(RTSS_SHARED_MEMORY)) && (pMem->dwSignature == 'RTSS') &&
+			if ((cbView >= RTSSHeaderSize) && (pMem->dwSignature == 'RTSS') &&
 				(pMem->dwVersion >= 0x00020000))
 			{
 				const RTSSSharedMemoryView::Array osds(pMem->dwOSDArrOffset, pMem->dwOSDArrSize, pMem->dwOSDEntrySize, RTSS_FIELD_END(RTSS_SHARED_MEMORY::RTSS_SHARED_MEMORY_OSD_ENTRY, buffer));
@@ -489,7 +496,7 @@ BOOL RTSSCoreControl::UpdateOSD(LPCSTR lpText)
 		{
 			const SIZE_T cbView = RTSSSharedMemoryView::Size(pMapAddr);
 
-			if ((cbView >= sizeof(RTSS_SHARED_MEMORY)) && (pMem->dwSignature == 'RTSS') &&
+			if ((cbView >= RTSSHeaderSize) && (pMem->dwSignature == 'RTSS') &&
 				(pMem->dwVersion >= 0x00020000))
 			{
 				const RTSSSharedMemoryView::Array osds(pMem->dwOSDArrOffset, pMem->dwOSDArrSize, pMem->dwOSDEntrySize, RTSS_FIELD_END(RTSS_SHARED_MEMORY::RTSS_SHARED_MEMORY_OSD_ENTRY, szOSDOwner));
@@ -570,7 +577,7 @@ void RTSSCoreControl::ReleaseOSD()
 		{
 			const SIZE_T cbView = RTSSSharedMemoryView::Size(pMapAddr);
 
-			if ((cbView >= sizeof(RTSS_SHARED_MEMORY)) && (pMem->dwSignature == 'RTSS') &&
+			if ((cbView >= RTSSHeaderSize) && (pMem->dwSignature == 'RTSS') &&
 				(pMem->dwVersion >= 0x00020000))
 			{
 				const RTSSSharedMemoryView::Array osds(pMem->dwOSDArrOffset, pMem->dwOSDArrSize, pMem->dwOSDEntrySize, RTSS_FIELD_END(RTSS_SHARED_MEMORY::RTSS_SHARED_MEMORY_OSD_ENTRY, szOSDOwner));
@@ -609,7 +616,8 @@ BOOL RTSSCoreControl::IsSharedMemoryAvailable()
 
 		if (pMem)
 		{
-			bAvailable = (pMem->dwSignature == 'RTSS') && (pMem->dwVersion >= 0x00020000);
+			bAvailable = (RTSSSharedMemoryView::Size(pMapAddr) >= RTSSHeaderSize)
+				&& (pMem->dwSignature == 'RTSS') && (pMem->dwVersion >= 0x00020000);
 			UnmapViewOfFile(pMapAddr);
 		}
 		CloseHandle(hMapFile);
@@ -632,7 +640,7 @@ DWORD RTSSCoreControl::GetClientsNum()
 		{
 			const SIZE_T cbView = RTSSSharedMemoryView::Size(pMapAddr);
 
-			if ((cbView >= sizeof(RTSS_SHARED_MEMORY)) && (pMem->dwSignature == 'RTSS') &&
+			if ((cbView >= RTSSHeaderSize) && (pMem->dwSignature == 'RTSS') &&
 				(pMem->dwVersion >= 0x00020000))
 			{
 				const RTSSSharedMemoryView::Array osds(pMem->dwOSDArrOffset, pMem->dwOSDArrSize, pMem->dwOSDEntrySize, RTSS_FIELD_END(RTSS_SHARED_MEMORY::RTSS_SHARED_MEMORY_OSD_ENTRY, szOSDOwner));

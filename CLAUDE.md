@@ -1874,12 +1874,17 @@ CapFrameX.Test), `CaptureManagerTest` (`CaptureWithRTSSFrameTimes_SurvivesAFaili
 ## RTSS shared memory bounds
 
 `RTSSSharedMemoryV2` is a session-local name: while RTSS is not running, any process of the session
-can create it. Every walk in `RTSSCoreControl.cpp` reads the header's array offset, count and entry
-size once (`RTSSSharedMemoryView::Array`) and uses an entry only when its whole stride lies inside the
-committed view (`RTSSSharedMemoryView::Size`, `VirtualQuery`) and holds the fields it reads; owner names
-are read bounded. Until 2026-12-16 the walks trusted the header and wrote the OSD text and the owner
-wherever it pointed, inside the elevated process. Test: `RtssSharedMemoryViewTest` (through
-`RTSSCSharpWrapper.IsSharedMemoryEntryInView`).
+can create it. Every function in `RTSSCoreControl.cpp` that opens it reads the header only when the
+committed view (`RTSSSharedMemoryView::Size`, `VirtualQuery`) holds the header fields up to `dwBusy`
+(`RTSSHeaderSize`; not `sizeof(RTSS_SHARED_MEMORY)`, which includes this SDK's OSD and application arrays
+and so the size of the whole section, which an RTSS built against another SDK need not match). Every
+walk reads the array offset, count and entry size once (`RTSSSharedMemoryView::Array`) and uses an entry
+only when its whole stride lies inside the view and holds the fields it reads; owner names are read
+bounded, and every path unmaps the view and closes the handle. Until 2026-12-16 the walks trusted the
+header and wrote the OSD text and the owner wherever it pointed, inside the elevated process. Tests:
+`RtssSharedMemoryViewTest` (the bounds, through `RTSSCSharpWrapper.IsSharedMemoryEntryInView`) and
+`RtssSharedMemoryTest`, which creates its own `RTSSSharedMemoryV2` (reserved only; committed with an OSD
+slot inside the view; committed with offsets outside it) and is inconclusive while RTSS runs.
 
 ## FrameView sensor import
 
