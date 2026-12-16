@@ -1,22 +1,23 @@
-﻿using System.Text;
+﻿﻿using System;
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Markup;
+using System.Xml;
 
 namespace CapFrameX.View.Controls
 {
     /// <summary>
-    /// The markup text block is a replacement for <see cref="TextBlock"/> 
-    /// that allows to specify markup content dynamically.
+    /// A <see cref="TextBlock"/> whose text may carry a small markup subset: <c>Bold</c>, <c>Italic</c>,
+    /// <c>Underline</c>, <c>Span</c>, <c>LineBreak</c> and <c>Hyperlink NavigateUri="https://…"</c>.
+    /// The text comes from the server (the app notification), so it is never handed to the XAML parser:
+    /// XAML can instantiate any type, and the app runs elevated.
     /// </summary>
     [ContentProperty("MarkupText")]
     [Localizability(LocalizationCategory.Text)]
     public class MarkupTextBlock : TextBlock
     {
-        /// <summary>
-        /// The markup text property.
-        /// </summary>
         public static readonly DependencyProperty MarkupTextProperty = DependencyProperty.Register(
             "MarkupText",
             typeof(string),
@@ -26,63 +27,123 @@ namespace CapFrameX.View.Controls
                 FrameworkPropertyMetadataOptions.AffectsMeasure | FrameworkPropertyMetadataOptions.AffectsRender,
                 OnTextMarkupChanged));
 
-        private const string FlowDocumentPrefix =
-            "<FlowDocument xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation'><Paragraph><Span>";
-
-        private const string FlowDocumentSuffix = "</Span></Paragraph></FlowDocument>";
-
-        /// <summary>
-        /// Initializes a new instance of the <see cref="MarkupTextBlock"/> class.
-        /// </summary>
-        /// <param name="markupText">
-        /// The markup text.
-        /// </param>
         public MarkupTextBlock(string markupText)
         {
             MarkupText = markupText;
         }
 
-        /// <summary>
-        /// Initializes a new instance of the <see cref="MarkupTextBlock"/> class.
-        /// </summary>
         public MarkupTextBlock()
         {
         }
 
-        /// <summary>
-        /// Gets or sets content of the <see cref="MarkupTextBlock"/>.
-        /// </summary>
         [Localizability(LocalizationCategory.Text)]
         public string MarkupText
         {
-            get { return Inlines.ToString(); }
+            get { return (string)GetValue(MarkupTextProperty); }
             set { SetValue(MarkupTextProperty, value); }
         }
 
-        private static void OnTextMarkupChanged(
-            DependencyObject dependencyObject, DependencyPropertyChangedEventArgs dependencyPropertyChangedEventArgs)
+        private static void OnTextMarkupChanged(DependencyObject dependencyObject, DependencyPropertyChangedEventArgs e)
         {
-            var markupTextBlock = dependencyObject as MarkupTextBlock;
-            if (markupTextBlock != null)
+            if (dependencyObject is MarkupTextBlock markupTextBlock)
             {
-                var flowDocument = new StringBuilder();
-                flowDocument.Append(FlowDocumentPrefix);
-                flowDocument.Append(dependencyPropertyChangedEventArgs.NewValue);
-                flowDocument.Append(FlowDocumentSuffix);
+                markupTextBlock.Inlines.Clear();
+                markupTextBlock.Inlines.Add(ParseMarkup(e.NewValue as string));
+            }
+        }
 
-                var document = (FlowDocument)XamlReader.Parse(flowDocument.ToString());
-                var paragraph = document.Blocks.FirstBlock as Paragraph;
-                if (paragraph != null)
+        /// <summary>
+        /// Builds the inlines of <paramref name="markup"/>. Unknown elements keep their text, attributes
+        /// other than an https <c>NavigateUri</c> are ignored, and text that is no well-formed markup is
+        /// shown as it is.
+        /// </summary>
+        public static Inline ParseMarkup(string markup)
+        {
+            var root = new Span();
+            if (string.IsNullOrEmpty(markup))
+                return root;
+
+            var settings = new XmlReaderSettings
+            {
+                DtdProcessing = DtdProcessing.Prohibit,
+                XmlResolver = null,
+                IgnoreComments = true,
+                IgnoreProcessingInstructions = true
+            };
+
+            try
+            {
+                using (var reader = XmlReader.Create(new StringReader("<root>" + markup + "</root>"), settings))
                 {
-                    var inline = paragraph.Inlines.FirstInline;
-                    if (inline != null)
-                    {
-                        paragraph.Inlines.Remove(inline);
-                        markupTextBlock.Inlines.Clear();
-                        markupTextBlock.Inlines.Add(inline);
-                    }
+                    reader.MoveToContent();
+                    AppendChildren(reader, root);
                 }
             }
+            catch (XmlException)
+            {
+                root = new Span(new Run(markup));
+            }
+
+            return root;
+        }
+
+        private static void AppendChildren(XmlReader reader, Span parent)
+        {
+            if (reader.IsEmptyElement)
+                return;
+
+            while (reader.Read())
+            {
+                switch (reader.NodeType)
+                {
+                    case XmlNodeType.EndElement:
+                        return;
+                    case XmlNodeType.Text:
+                    case XmlNodeType.CDATA:
+                    case XmlNodeType.SignificantWhitespace:
+                    case XmlNodeType.Whitespace:
+                        parent.Inlines.Add(new Run(reader.Value));
+                        break;
+                    case XmlNodeType.Element:
+                        if (reader.LocalName == nameof(LineBreak))
+                        {
+                            parent.Inlines.Add(new LineBreak());
+                            if (!reader.IsEmptyElement)
+                                reader.Skip();
+                            break;
+                        }
+
+                        var element = CreateElement(reader);
+                        parent.Inlines.Add(element);
+                        AppendChildren(reader, element);
+                        break;
+                }
+            }
+        }
+
+        private static Span CreateElement(XmlReader reader)
+        {
+            switch (reader.LocalName)
+            {
+                case nameof(Bold):
+                    return new Bold();
+                case nameof(Italic):
+                    return new Italic();
+                case nameof(Underline):
+                    return new Underline();
+                case nameof(Hyperlink):
+                    var hyperlink = new Hyperlink();
+                    if (TryGetHttpsUri(reader.GetAttribute(nameof(Hyperlink.NavigateUri)), out var uri))
+                        hyperlink.NavigateUri = uri;
+                    return hyperlink;
+                default:
+                    return new Span();
+            }
+        }
+
+        public static bool TryGetHttpsUri(string value, out Uri uri)
+        {
+            return Uri.TryCreate(value, UriKind.Absolute, out uri) && uri.Scheme == Uri.UriSchemeHttps;
         }
     }
 }
