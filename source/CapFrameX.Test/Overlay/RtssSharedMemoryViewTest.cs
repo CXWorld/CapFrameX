@@ -35,6 +35,16 @@ namespace CapFrameX.Test.Overlay
         }
 
         [TestMethod]
+        public void TheLargestOffsetIndexAndStrideStayWithinSixtyFourBits()
+        {
+            // All three are DWORDs: offset + index * stride + stride is at most 2^64 - 1. A view of exactly that size
+            // holds the entry and one byte smaller does not; a sum that wrapped would be small and pass both.
+            Assert.IsTrue(RTSSCSharpWrapper.IsSharedMemoryEntryInView(ulong.MaxValue, uint.MaxValue, uint.MaxValue, uint.MaxValue, 0x40));
+            Assert.IsFalse(RTSSCSharpWrapper.IsSharedMemoryEntryInView(ulong.MaxValue - 1, uint.MaxValue, uint.MaxValue, uint.MaxValue, 0x40));
+            Assert.IsFalse(RTSSCSharpWrapper.IsSharedMemoryEntryInView(View, uint.MaxValue, uint.MaxValue, uint.MaxValue, 0x40));
+        }
+
+        [TestMethod]
         public void AnEntryShorterThanTheFieldsUsedIsRefused()
         {
             Assert.IsFalse(RTSSCSharpWrapper.IsSharedMemoryEntryInView(View, 0x100, 0, 0x20, 0x40));
