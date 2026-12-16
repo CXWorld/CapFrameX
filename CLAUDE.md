@@ -1485,8 +1485,16 @@ it is the startup page, so no navigation refreshes it while the prompt runs. A N
 `DeclinedPortableVulkanLayerSignature`, a hash over the own layers and the visible registrations, so the
 prompt returns only once one of them changes. The MSI excludes the script; CI requires it in the app
 output; release signing signs it like every `.ps1`. Keep its registration rules in step with the
-probe and the installer's purge. Tests: `PortableVulkanLayerCheckTest` (runs the script with
-`-ValidateOnly`).
+probe and the installer's purge. What gets registered is never the app's own `vulkan` folder but a copy
+in `%ProgramData%\CapFrameX\VulkanLayer\<content hash>` (`PortableVulkanLayerCopy`), and the script of
+the copy registers it: every Vulkan process, elevated ones and those of other users included, loads a
+registered layer, and the script runs elevated, while the portable version may run from Downloads or the
+Desktop, where any program of the user can replace files. The copy takes over `%ProgramData%\CapFrameX`
+and `VulkanLayer` (owner Administrators, a protected ACL: Administrators and SYSTEM change, users and app
+containers read), replaces a folder that is no exact copy, compares every file by SHA-256, refuses links
+and checks the result with `AdministratorOnlyPath`; copies of older builds are removed once no game holds
+them. Until 2026-12-16 the app folder itself was registered. Tests: `PortableVulkanLayerCheckTest` (runs
+the script with `-ValidateOnly`), `PortableVulkanLayerCopyTest`, `AdministratorOnlyPathTest`.
 
 ## In-game hook compatibility probing
 

@@ -79,6 +79,9 @@ namespace CapFrameX.Overlay
         public static string GetScriptPath(string appDirectory)
             => Path.Combine(appDirectory, LayerFolderName, ScriptFileName);
 
+        public static string GetLayerFolder(string appDirectory)
+            => Path.Combine(appDirectory, LayerFolderName);
+
         /// <summary>
         /// Compares the layers staged in <paramref name="appDirectory"/> with the registry. Returns
         /// null, with the reason in <paramref name="problem"/>, when the folder has no usable pair.
