@@ -885,7 +885,7 @@ namespace CapFrameX.OSD.Integration
                     // block CapFrameX builds/updates while an injected game runs. The copy lives under
                     // LocalAppData\hook\<arch>\, named by content hash, so a new build gets a new file and
                     // never collides with a copy a running game still holds.
-                    string injectable = PrepareInjectableCopy(sourceDll, arch);
+                    using InjectableHookCopy injectable = PrepareInjectableCopy(sourceDll, arch);
                     if (injectable == null)
                     {
                         TimeSpan retryDelay = RegisterInjectionFailure(pid,
@@ -929,7 +929,7 @@ namespace CapFrameX.OSD.Integration
                         ReleaseInjectionReservation(pid);
                         return;
                     }
-                    bool ok = HookInjector.TryInject(pid, injectable, out error);
+                    bool ok = HookInjector.TryInject(pid, injectable.Path, out error);
 
                     if (ok)
                     {
@@ -1646,7 +1646,7 @@ namespace CapFrameX.OSD.Integration
                             arch, pid, failure, retryDelay.TotalSeconds);
                         return;
                     }
-                    string injectable = PrepareInjectableCopy(sourceDll, arch);
+                    using InjectableHookCopy injectable = PrepareInjectableCopy(sourceDll, arch);
                     if (injectable == null)
                     {
                         TimeSpan retryDelay = RegisterEarlyInjectionFailure(pid,
@@ -1681,7 +1681,7 @@ namespace CapFrameX.OSD.Integration
                         return;
                     }
 
-                    bool ok = HookInjector.TryInject(pid, injectable, out string error);
+                    bool ok = HookInjector.TryInject(pid, injectable.Path, out string error);
                     if (ok)
                     {
                         RegisterInjectionSuccess(pid);
@@ -2816,26 +2816,21 @@ namespace CapFrameX.OSD.Integration
             }
         }
 
-        private string PrepareInjectableCopy(string sourceDll, string arch)
+        private InjectableHookCopy PrepareInjectableCopy(string sourceDll, string arch)
         {
             try
             {
                 string tag = ComputeHookTag(sourceDll);
                 if (tag == null) return null;
 
-                var dir = Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    "CapFrameX", "hook", arch);
-                Directory.CreateDirectory(dir);
-                var target = Path.Combine(dir, $"cfx_osd_hook_{tag}.dll");
-
-                if (!File.Exists(target))
-                {
-                    try { File.Copy(sourceDll, target, overwrite: false); }
-                    catch (IOException) { /* created concurrently, or same-content file already present */ }
-                }
-                TryCleanupOldCopies(dir, target);
-                return File.Exists(target) ? target : null;
+                var root = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+                var dir = Path.Combine(root, "CapFrameX", "hook", arch);
+                var copy = InjectableHookCopy.Open(sourceDll, root, dir, $"cfx_osd_hook_{tag}.dll");
+                if (copy == null)
+                    Log.Warning("HookOverlay: the {arch} hook copy in '{dir}' does not match {dll} and could not be replaced", arch, dir, sourceDll);
+                else
+                    TryCleanupOldCopies(dir, copy.Path);
+                return copy;
             }
             catch (Exception ex)
             {

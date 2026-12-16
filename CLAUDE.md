@@ -439,6 +439,15 @@ Until 2026-12-12 the show raised it first, and after one of three captures the h
 state for about 20 ms: "custom design cleared -> classic entries", the design parsed again. Test:
 `HookOverlayStatusEvaluatorTest` (`TheShowRaisesTheVisibilityAfterThePublishers_TheHideBeforeThem`).
 
+### Injectable hook copy
+
+The hook is injected from a copy, `%LOCALAPPDATA%\CapFrameX\hook\<arch>\cfx_osd_hook_<tag>.dll`, so a
+running game does not lock the staged DLL. Any process of the user can write there, and the elevated
+CapFrameX injects into games that may run elevated, so `InjectableHookCopy` uses the copy only while its
+SHA-256 equals the staged DLL's (otherwise it replaces it) and holds it open without write or delete
+sharing until `LoadLibraryW` returned; a junction or link between LocalAppData and the copy is refused.
+Until 2026-12-16 an existing file of that name was injected as it was. Test: `InjectableHookCopyTest`.
+
 ### Hook-free stand-in: Direct3D 9, anti-cheat and blacklist
 
 Only the selected renderer draws: an in-game overlay that cannot run leaves the game without an
