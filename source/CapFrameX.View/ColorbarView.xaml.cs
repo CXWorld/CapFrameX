@@ -24,8 +24,6 @@ namespace CapFrameX.View
     /// </summary>
     public partial class ColorbarView : UserControl
     {
-        private static readonly string REGEX_SEARCH = new string(Path.GetInvalidFileNameChars()) + new string(Path.GetInvalidPathChars());
-
         public ColorbarView()
         {
             InitializeComponent();
@@ -53,36 +51,21 @@ namespace CapFrameX.View
         private void SaveScreenShotButton_Click(object sender, RoutedEventArgs e)
         {
             var viewModel = DataContext as ColorbarViewModel;
-            string path = viewModel.ResolveDocumentsPath(viewModel.AppConfiguration.ScreenshotDirectory);
             var filename = string.Empty;
             var currentPageName = viewModel.CurrentPageName;
             var currentRecordInfo = viewModel.RecordInfo;
 
             try
             {
+                string path = viewModel.ResolveDocumentsPath(viewModel.AppConfiguration.ScreenshotDirectory);
+                string description = currentPageName == "Analysis"
+                    ? $"{currentRecordInfo?.GameName}_{currentRecordInfo?.Comment}"
+                    : currentPageName;
 
-                if (currentPageName == "Analysis")
-                {
-                    var name = "CX" + "_" +
-                          DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss") + "_" + $"{currentRecordInfo.GameName}" + "_" + $"{currentRecordInfo.Comment}.png";
+                filename = ScreenshotFile.GetPath(path, DateTime.Now, description);
 
-                    Regex r = new Regex(string.Format("[{0}]", Regex.Escape(REGEX_SEARCH)));
-                    var adjustedName = r.Replace(name, " ");
-                    filename = Path.Combine(path, adjustedName);
-                }
-                else
-                {
-                    filename = Path.Combine(path, "CX" + "_" +
-                           DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss") + "_" + $"{currentPageName}.png");
-                }
-
-                if (!Directory.Exists(path))
-                {
-                    _ = Directory.CreateDirectory(path);
-                }
-
-                var bitmap = GetBitmapFromScreenshotArea();
-                bitmap.Save(filename);
+                using var bitmap = GetBitmapFromScreenshotArea();
+                ScreenshotFile.Save(bitmap, filename);
             }
             catch (Exception ex)
             {
