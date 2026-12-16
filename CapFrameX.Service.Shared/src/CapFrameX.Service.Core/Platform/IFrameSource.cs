@@ -16,7 +16,11 @@ public interface IFrameSource : IAsyncDisposable
     /// <summary>Identity and the optional metrics this source can deliver.</summary>
     FrameSourceInfo Info { get; }
 
-    /// <summary>Whether the source can be used on this machine, with a reason when it cannot.</summary>
+    /// <summary>
+    /// Whether the source can be used on this machine, with a reason when it cannot. Cheap, and not
+    /// necessarily the same for the whole run: what the Linux layers are reached through can start
+    /// and stop while the service runs. Whoever needs the source asks again rather than once.
+    /// </summary>
     PlatformAvailability Availability { get; }
 
     /// <summary>

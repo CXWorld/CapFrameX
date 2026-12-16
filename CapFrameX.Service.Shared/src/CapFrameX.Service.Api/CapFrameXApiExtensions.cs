@@ -1,6 +1,7 @@
 using CapFrameX.Service.Api.Security;
 using CapFrameX.Service.Api.Services;
 using CapFrameX.Service.Core.Bridge;
+using CapFrameX.Service.Core.Platform;
 using CapFrameX.Service.Core.Security;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
@@ -60,6 +61,8 @@ public static class CapFrameXApiExtensions
     {
         ArgumentNullException.ThrowIfNull(app);
 
+        RequirePlatformPorts(app.Services);
+
         app.UseCors(CorsPolicyName);
 
         // In front of everything: on Windows this process is elevated, so an unguarded route would
@@ -72,6 +75,32 @@ public static class CapFrameXApiExtensions
         app.MapControllers();
 
         return app;
+    }
+
+    /// <summary>
+    /// Stops a host that forgot a platform port at start-up, where the missing registration is
+    /// named, instead of at the first request that needs it.
+    /// </summary>
+    /// <remarks>
+    /// The two the API itself reads. A host cannot leave them to a default: the shared core has no
+    /// way to say which platform it runs on or where it was installed without asking the operating
+    /// system, which it does not do.
+    /// </remarks>
+    private static void RequirePlatformPorts(IServiceProvider services)
+    {
+        Require<IPlatformInfo>(services);
+        Require<IInstallation>(services);
+    }
+
+    private static void Require<TPort>(IServiceProvider services)
+        where TPort : class
+    {
+        if (services.GetService<TPort>() is null)
+        {
+            throw new InvalidOperationException(
+                $"The host registered no {typeof(TPort).Name}. Every composition root registers the "
+                + "platform ports of CapFrameX.Service.Core.Platform before it maps the API.");
+        }
     }
 
     private const string CorsPolicyName = "CapFrameXFrontend";

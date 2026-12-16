@@ -37,19 +37,19 @@ public static class WellKnownMetrics
     /// <summary>GPU core clock in megahertz.</summary>
     public const string GpuClock = "gpu.clock";
 
-    /// <summary>Used video memory in megabytes.</summary>
+    /// <summary>Used video memory in gigabytes, as both platforms' sources report their data sensors.</summary>
     public const string GpuVramUsed = "gpu.vram.used";
 
-    /// <summary>Total video memory in megabytes.</summary>
+    /// <summary>Total video memory in gigabytes.</summary>
     public const string GpuVramTotal = "gpu.vram.total";
 
     /// <summary>GPU is throttling; 1 or 0.</summary>
     public const string GpuThrottle = "gpu.throttle";
 
-    /// <summary>Used system memory in megabytes.</summary>
+    /// <summary>Used system memory in gigabytes.</summary>
     public const string RamUsed = "ram.used";
 
-    /// <summary>Total system memory in megabytes.</summary>
+    /// <summary>Total system memory in gigabytes.</summary>
     public const string RamTotal = "ram.total";
 
     /// <summary>Number of CPU cores reported by the telemetry source.</summary>

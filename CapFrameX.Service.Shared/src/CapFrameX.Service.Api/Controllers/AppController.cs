@@ -1,5 +1,4 @@
 using System.Reflection;
-using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using CapFrameX.Service.Contracts.App;
 using CapFrameX.Service.Core.Platform;
@@ -32,8 +31,10 @@ public sealed class AppController : ControllerBase
         return Accepted();
     }
 
+    /// <summary>The service's version, and the platform its host says it runs on.</summary>
+    /// <param name="platform">The host's description of its platform.</param>
     [HttpGet("version")]
-    public ActionResult<AppVersionDto> GetVersion()
+    public ActionResult<AppVersionDto> GetVersion([FromServices] IPlatformInfo platform)
     {
         var assembly = typeof(AppController).Assembly;
         var assemblyName = assembly.GetName();
@@ -49,33 +50,19 @@ public sealed class AppController : ControllerBase
             assemblyName.Version?.ToString() ?? "0.0.0",
             informationalVersion,
             targetFramework,
-            RuntimeInformation.ProcessArchitecture.ToString(),
-            GetPlatform()));
+            platform.Architecture,
+            platform.Id));
     }
 
-    /// <summary>Where the service keeps its settings, data and logs.</summary>
+    /// <summary>Where the service keeps its settings, data and logs, and where it is installed.</summary>
     /// <param name="paths">The folders of this platform or of the portable installation.</param>
+    /// <param name="installation">Where the service was installed, and by what.</param>
     [HttpGet("paths")]
-    public ActionResult<AppPathsDto> GetPaths([FromServices] IAppPaths paths) =>
-        Ok(new AppPathsDto(paths.ConfigurationDirectory, paths.DataDirectory, paths.LogDirectory, paths.IsPortable));
-
-    private static string GetPlatform()
-    {
-        if (OperatingSystem.IsWindows())
+    public ActionResult<AppPathsDto> GetPaths([FromServices] IAppPaths paths, [FromServices] IInstallation installation) =>
+        Ok(new AppPathsDto(paths.ConfigurationDirectory, paths.DataDirectory, paths.LogDirectory, paths.IsPortable)
         {
-            return "windows";
-        }
-
-        if (OperatingSystem.IsLinux())
-        {
-            return "linux";
-        }
-
-        if (OperatingSystem.IsMacOS())
-        {
-            return "macos";
-        }
-
-        return "unknown";
-    }
+            ProgramDirectory = installation.ProgramDirectory,
+            Installation = installation.Kind.ToString().ToLowerInvariant(),
+            Packaging = installation.Packaging,
+        });
 }

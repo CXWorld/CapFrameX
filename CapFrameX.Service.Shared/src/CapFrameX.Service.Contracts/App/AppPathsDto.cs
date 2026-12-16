@@ -14,4 +14,18 @@ public sealed record AppPathsDto(
     string ConfigurationDirectory,
     string DataDirectory,
     string LogDirectory,
-    bool IsPortable);
+    bool IsPortable)
+{
+    /// <summary>The folder the service's binaries are installed in.</summary>
+    public string? ProgramDirectory { get; init; }
+
+    /// <summary>
+    /// How the service came onto the machine: <c>system</c> (an installer or the distribution's
+    /// package manager), <c>user</c> (one user's own copy, an AppImage), <c>portable</c>, or
+    /// <c>unmanaged</c> where nothing declared it, such as a build output.
+    /// </summary>
+    public string? Installation { get; init; }
+
+    /// <summary>What installed it - <c>msi</c>, <c>deb</c>, <c>pacman</c>, <c>appimage</c> - where the package said.</summary>
+    public string? Packaging { get; init; }
+}

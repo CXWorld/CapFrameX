@@ -4,10 +4,11 @@ using CapFrameX.Service.Core.Capabilities;
 namespace CapFrameX.Service.Linux.Platform;
 
 /// <summary>
-/// The sensor sources that exist on Windows only. Reported rather than left out, so the sensor
-/// view shows them with the reason instead of differing between the platforms in silence.
+/// What exists on Windows only: power measurement devices, HWiNFO and the RTSS overlay output.
+/// Reported rather than left out, so the views show them with the reason instead of differing
+/// between the platforms in silence, and both services answer with the same list.
 /// </summary>
-public sealed class LinuxSensorSourceCapabilities : ICapabilitySource
+public sealed class LinuxPlatformCapabilities : ICapabilitySource
 {
     /// <inheritdoc />
     public IEnumerable<CapabilityDto> GetCapabilities()
@@ -25,5 +26,12 @@ public sealed class LinuxSensorSourceCapabilities : ICapabilitySource
             CapabilityStates.Unavailable,
             "telemetry",
             "HWiNFO is a Windows application.");
+
+        yield return new CapabilityDto(
+            CapabilityIds.Rtss,
+            "RTSS overlay output",
+            CapabilityStates.Unavailable,
+            "overlay",
+            "RTSS is a Windows application.");
     }
 }

@@ -19,28 +19,29 @@ public static class RecordIndexPlanner
     /// </remarks>
     public const int CurrentIndexVersion = 2;
 
-    /// <summary>
-    /// How two capture paths are compared. Windows hands the same file back under different
-    /// casing depending on who asked; every other platform means two different files by it.
-    /// </summary>
-    public static StringComparer PathComparer { get; } =
-        OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
-
     /// <summary>Compares a folder listing against the index.</summary>
     /// <param name="filesOnDisk">What the capture folder currently holds.</param>
     /// <param name="indexed">What the index currently holds.</param>
     /// <param name="indexVersion">Version the indexer writes now.</param>
+    /// <param name="pathComparer">
+    /// How the platform tells two paths apart (<c>IAppPaths.PathComparer</c>): Windows hands the
+    /// same file back under different casing depending on who asked, every other platform means
+    /// two files by it. Case counts when none is given.
+    /// </param>
     public static RecordIndexPlan Plan(
         IReadOnlyCollection<RecordFile> filesOnDisk,
         IReadOnlyCollection<IndexedRecord> indexed,
-        int indexVersion = CurrentIndexVersion)
+        int indexVersion = CurrentIndexVersion,
+        StringComparer? pathComparer = null)
     {
         ArgumentNullException.ThrowIfNull(filesOnDisk);
         ArgumentNullException.ThrowIfNull(indexed);
 
+        pathComparer ??= StringComparer.Ordinal;
+
         // Rows without a source file were recorded by the service itself. The folder says nothing
         // about them, so they take no part in the comparison at all.
-        var byPath = new Dictionary<string, IndexedRecord>(PathComparer);
+        var byPath = new Dictionary<string, IndexedRecord>(pathComparer);
         foreach (var record in indexed)
         {
             if (!string.IsNullOrEmpty(record.Path))
@@ -51,7 +52,7 @@ public static class RecordIndexPlanner
 
         var added = new List<RecordFile>();
         var updated = new List<RecordFile>();
-        var seen = new HashSet<string>(PathComparer);
+        var seen = new HashSet<string>(pathComparer);
 
         foreach (var file in filesOnDisk)
         {

@@ -15,7 +15,8 @@ public sealed class LayerProtocolReader
     public const int MaxPayloadSize = 1 << 20;
 
     private byte[] _buffer;
-    private int _length;
+    private int _start;
+    private int _end;
 
     /// <summary>Creates a reader.</summary>
     /// <param name="initialCapacity">Initial buffer size in bytes.</param>
@@ -23,22 +24,29 @@ public sealed class LayerProtocolReader
         _buffer = new byte[Math.Max(initialCapacity, LayerMessageHeader.Size)];
 
     /// <summary>Bytes buffered but not yet forming a complete message.</summary>
-    public int PendingBytes => _length;
+    public int PendingBytes => _end - _start;
 
-    /// <summary>Appends received bytes.</summary>
+    /// <summary>
+    /// Appends received bytes. Payloads handed out by <see cref="TryReadMessage"/> before this call
+    /// are no longer valid: the buffer is compacted here.
+    /// </summary>
     /// <param name="data">Bytes as they came off the socket.</param>
     public void Append(ReadOnlySpan<byte> data)
     {
-        EnsureCapacity(_length + data.Length);
-        data.CopyTo(_buffer.AsSpan(_length));
-        _length += data.Length;
+        Compact();
+        EnsureCapacity(_end + data.Length);
+        data.CopyTo(_buffer.AsSpan(_end));
+        _end += data.Length;
     }
 
     /// <summary>
     /// Takes the next complete message.
     /// </summary>
     /// <param name="header">Header of the message when this returns <c>true</c>.</param>
-    /// <param name="payload">Payload of the message when this returns <c>true</c>.</param>
+    /// <param name="payload">
+    /// Payload of the message when this returns <c>true</c>. It points into the reader's buffer and
+    /// stays valid until the next <see cref="Append"/>, also across further calls of this method.
+    /// </param>
     /// <exception cref="InvalidDataException">
     /// The peer announced a payload beyond <see cref="MaxPayloadSize"/>. The connection cannot be
     /// resynchronised after that and has to be dropped.
@@ -47,7 +55,7 @@ public sealed class LayerProtocolReader
     {
         payload = default;
 
-        if (!LayerMessageHeader.TryRead(_buffer.AsSpan(0, _length), out header))
+        if (!LayerMessageHeader.TryRead(_buffer.AsSpan(_start, _end - _start), out header))
         {
             return false;
         }
@@ -60,13 +68,15 @@ public sealed class LayerProtocolReader
 
         var total = LayerMessageHeader.Size + (int)header.PayloadSize;
 
-        if (_length < total)
+        if (_end - _start < total)
         {
             return false;
         }
 
-        payload = _buffer.AsMemory(LayerMessageHeader.Size, (int)header.PayloadSize);
-        Consume(total);
+        // The message is not moved: with several messages in one read, compacting here would
+        // overwrite the payload just handed out with the bytes of the next message.
+        payload = _buffer.AsMemory(_start + LayerMessageHeader.Size, (int)header.PayloadSize);
+        _start += total;
         return true;
     }
 
@@ -90,18 +100,23 @@ public sealed class LayerProtocolReader
         return frames;
     }
 
-    /// <summary>
-    /// Drops a message that was read but must not be copied out, and compacts the buffer.
-    /// </summary>
-    /// <param name="count">Number of bytes to drop from the front.</param>
-    private void Consume(int count)
+    /// <summary>Moves the bytes that were not read yet to the front of the buffer.</summary>
+    private void Compact()
     {
-        _length -= count;
-
-        if (_length > 0)
+        if (_start == 0)
         {
-            _buffer.AsSpan(count, _length).CopyTo(_buffer);
+            return;
         }
+
+        var pending = _end - _start;
+
+        if (pending > 0)
+        {
+            _buffer.AsSpan(_start, pending).CopyTo(_buffer);
+        }
+
+        _start = 0;
+        _end = pending;
     }
 
     private void EnsureCapacity(int required)

@@ -4,6 +4,7 @@ using System.Text;
 using CapFrameX.Data.Session.Classes;
 using CapFrameX.Data.Session.Contracts;
 using CapFrameX.Service.Application.Records;
+using CapFrameX.Service.Core.Platform;
 using CapFrameX.Service.Records;
 using CapFrameX.Statistics.NetStandard;
 using Microsoft.Extensions.Logging;
@@ -23,6 +24,9 @@ namespace CapFrameX.Service.Application.Capture;
 /// library lists it as soon as the file is there.</item>
 /// <item>The name is 1.x's: <c>CapFrameX-&lt;process&gt;.exe-&lt;yyyy-MM-ddTHHmmss&gt;.json</c>, local time.
 /// Two captures within one second do not overwrite each other, as 1.x's did.</item>
+/// <item>The process is named as its platform names programs (<see cref="IPlatformInfo.ExecutableExtension"/>):
+/// <c>game.exe</c> on Windows, as in every 1.x record; on Linux a native game keeps its bare name
+/// and a game running through Proton the <c>.exe</c> it was reported with.</item>
 /// <item>Several runs - an aggregated history - are copied and their start times chained by their
 /// frame times, as 1.x's <c>NormalizeStartTimesOfSessionRuns</c> does, so the record reads as one
 /// timeline; sensor data is kept only where every run has some, its measure times chained the same
@@ -39,33 +43,46 @@ public sealed class LegacyCaptureRecordWriter : ICaptureRecordWriter
     private readonly RecordFileWriter _files;
     private readonly TimeProvider _time;
     private readonly ILogger _logger;
+    private readonly string _executableExtension;
 
     /// <summary>Creates the writer.</summary>
     /// <param name="index">Where the capture folder is, and the indexer to tell.</param>
     /// <param name="files">The file writer the record library saves edits with.</param>
     /// <param name="time">The clock of the file name and the creation date.</param>
     /// <param name="logger">Records what was written.</param>
+    /// <param name="platform">Says which extension the platform's programs carry; none without it.</param>
     public LegacyCaptureRecordWriter(
         RecordIndexOptions index,
         RecordFileWriter files,
         TimeProvider? time = null,
-        ILogger<LegacyCaptureRecordWriter>? logger = null)
+        ILogger<LegacyCaptureRecordWriter>? logger = null,
+        IPlatformInfo? platform = null)
     {
         _index = index ?? throw new ArgumentNullException(nameof(index));
         _files = files ?? throw new ArgumentNullException(nameof(files));
         _time = time ?? TimeProvider.System;
         _logger = logger ?? NullLogger<LegacyCaptureRecordWriter>.Instance;
+        _executableExtension = platform?.ExecutableExtension ?? string.Empty;
     }
 
     /// <summary>The file name 1.x gives a capture.</summary>
-    /// <param name="processName">The executable, without extension.</param>
+    /// <param name="processName">The executable, with or without its extension.</param>
     /// <param name="localTime">When, in local time.</param>
-    public static string FileName(string processName, DateTime localTime)
+    /// <param name="executableExtension">The extension the platform's programs carry, or empty.</param>
+    public static string FileName(string processName, DateTime localTime, string executableExtension = "")
     {
         var name = processName.Contains('?', StringComparison.Ordinal) ? string.Empty : processName;
 
-        return $"CapFrameX-{name}.exe-{localTime.ToString("yyyy-MM-dd'T'HHmmss", CultureInfo.InvariantCulture)}.json";
+        return $"CapFrameX-{ExecutableName(name, executableExtension)}-{localTime.ToString("yyyy-MM-dd'T'HHmmss", CultureInfo.InvariantCulture)}.json";
     }
+
+    /// <summary>A process name as its platform names the program: with the extension, once.</summary>
+    /// <param name="processName">The name, with or without the extension.</param>
+    /// <param name="executableExtension">The extension the platform's programs carry, or empty.</param>
+    public static string ExecutableName(string processName, string executableExtension) =>
+        executableExtension.Length == 0 || processName.EndsWith(executableExtension, StringComparison.OrdinalIgnoreCase)
+            ? processName
+            : processName + executableExtension;
 
     /// <inheritdoc />
     public async Task<string?> WriteAsync(CaptureRecordRequest request, CancellationToken cancellationToken = default)
@@ -82,7 +99,7 @@ public sealed class LegacyCaptureRecordWriter : ICaptureRecordWriter
 
         Directory.CreateDirectory(directory);
 
-        var path = FreePath(directory, FileName(request.ProcessName, _time.GetLocalNow().DateTime));
+        var path = FreePath(directory, FileName(request.ProcessName, _time.GetLocalNow().DateTime, _executableExtension));
         await _files.SaveAsync(path, session, cancellationToken);
 
         _logger.LogInformation(
@@ -104,9 +121,7 @@ public sealed class LegacyCaptureRecordWriter : ICaptureRecordWriter
         ArgumentNullException.ThrowIfNull(request);
 
         var runs = request.Runs.Count > 1 ? Chain(request.Runs) : [.. request.Runs.Cast<SessionRun>()];
-        var processName = request.ProcessName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
-            ? request.ProcessName
-            : request.ProcessName + ".exe";
+        var processName = ExecutableName(request.ProcessName, _executableExtension);
 
         var info = new SessionInfo
         {

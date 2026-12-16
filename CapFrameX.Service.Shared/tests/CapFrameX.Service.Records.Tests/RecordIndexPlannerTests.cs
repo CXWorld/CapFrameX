@@ -114,12 +114,24 @@ public sealed class RecordIndexPlannerTests
     [Fact]
     public void Paths_are_matched_the_way_the_platform_compares_them()
     {
-        // Windows hands back the same file under different casing depending on who asked.
-        var plan = RecordIndexPlanner.Plan(
-            [File(@"C:\Captures\A.json")],
-            [Indexed(@"c:\captures\a.json")]);
+        // Windows hands back the same file under different casing depending on who asked; its
+        // host passes a comparer that ignores case. The planner itself asks no operating system.
+        RecordFile[] onDisk = [File(@"C:\Captures\A.json")];
+        IndexedRecord[] indexed = [Indexed(@"c:\captures\a.json")];
 
-        Assert.Equal(OperatingSystem.IsWindows(), plan.IsEmpty);
+        Assert.True(RecordIndexPlanner.Plan(onDisk, indexed, pathComparer: StringComparer.OrdinalIgnoreCase).IsEmpty);
+
+        var caseCounts = RecordIndexPlanner.Plan(onDisk, indexed, pathComparer: StringComparer.Ordinal);
+        Assert.Single(caseCounts.Added);
+        Assert.Single(caseCounts.Removed);
+    }
+
+    [Fact]
+    public void Case_counts_where_no_comparer_is_given()
+    {
+        var plan = RecordIndexPlanner.Plan([File("/captures/A.json")], [Indexed("/captures/a.json")]);
+
+        Assert.False(plan.IsEmpty);
     }
 
     [Fact]

@@ -1,4 +1,3 @@
-using System.Runtime.Versioning;
 using CapFrameX.Service.Application.Records;
 using CapFrameX.Service.Application.Settings;
 using CapFrameX.Service.Contracts.Records;
@@ -14,18 +13,22 @@ namespace CapFrameX.Service.Api.Controllers;
 /// <remarks>
 /// An import copies the capture in rather than pointing at it, so the record survives the file
 /// being moved, deleted or left on a drive that is not attached. It is the only way records arrive
-/// from outside the folder the service watches - there is no second observed directory, and
-/// CapFrameX 1.x's settings are read once, to suggest where to look.
+/// from outside the folder the service watches - there is no second observed directory, and what
+/// an earlier CapFrameX left on the machine is looked up once, to suggest where to look.
 /// </remarks>
 /// <param name="importer">Reads the capture files.</param>
 /// <param name="paths">Supplies the folder the service already watches.</param>
 /// <param name="settings">Remembers whether the first import was offered.</param>
+/// <param name="locators">
+/// The host's knowledge of where earlier versions kept captures; none on a platform that had none.
+/// </param>
 [ApiController]
 [Route("api/records/import")]
 public sealed class ImportController(
     RecordImporter importer,
     IAppPaths paths,
-    SettingsStore settings) : ControllerBase
+    SettingsStore settings,
+    IEnumerable<ILegacyCaptureLocator> locators) : ControllerBase
 {
     /// <summary>Folders worth offering to import from, and whether the user was already asked.</summary>
     [HttpGet("sources")]
@@ -33,8 +36,10 @@ public sealed class ImportController(
     {
         var offered = settings.Current.Import.Offered;
 
-        // The suggestions come out of CapFrameX 1.x's settings, which only exist on Windows.
-        var sources = OperatingSystem.IsWindows() ? Suggest() : [];
+        var sources = ImportSources
+            .Suggest(locators.SelectMany(locator => locator.Locate()), paths.CaptureDirectory, paths.PathComparer)
+            .Select(source => new ImportSourceDto(source.Path, source.Origin, source.CaptureCount))
+            .ToList();
 
         return Ok(new ImportSourcesResponse(sources, offered));
     }
@@ -87,10 +92,4 @@ public sealed class ImportController(
             result.Total,
             result.Errors));
     }
-
-    [SupportedOSPlatform("windows")]
-    private List<ImportSourceDto> Suggest() =>
-        [.. ImportSources
-            .Suggest(exclude: paths.CaptureDirectory)
-            .Select(source => new ImportSourceDto(source.Path, source.Origin, source.CaptureCount))];
 }

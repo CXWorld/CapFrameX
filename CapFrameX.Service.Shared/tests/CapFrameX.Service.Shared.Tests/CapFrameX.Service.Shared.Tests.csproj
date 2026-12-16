@@ -20,6 +20,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\src\CapFrameX.Service.Api\CapFrameX.Service.Api.csproj" />
     <ProjectReference Include="..\..\src\CapFrameX.Service.Application\CapFrameX.Service.Application.csproj" />
     <ProjectReference Include="..\..\src\CapFrameX.Service.Contracts\CapFrameX.Service.Contracts.csproj" />
     <ProjectReference Include="..\..\src\CapFrameX.Service.Core\CapFrameX.Service.Core.csproj" />

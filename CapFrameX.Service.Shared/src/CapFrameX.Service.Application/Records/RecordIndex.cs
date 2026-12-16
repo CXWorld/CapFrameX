@@ -71,7 +71,10 @@ public sealed class RecordIndex
     /// <param name="cancellationToken">Cancels the scan.</param>
     public async Task<RecordIndexResult> ScanAsync(CancellationToken cancellationToken = default)
     {
-        var plan = RecordIndexPlanner.Plan(OnDisk(), await IndexedAsync(cancellationToken));
+        var plan = RecordIndexPlanner.Plan(
+            OnDisk(),
+            await IndexedAsync(cancellationToken),
+            pathComparer: _options.PathComparer);
 
         if (plan.IsEmpty)
         {

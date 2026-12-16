@@ -3207,6 +3207,206 @@ port of their own (`CX_E2E_PORT=4219`).
 - Still open: the comparison's Variances tab and its "display changes" source; settings pages
   General, Overlay, Hotkeys, Account and cloud, Updates; Overlay and Cloud.
 
+## 2026-12-16 - The shared core asks no operating system: ports for the platform, the installation and earlier captures
+
+**Asked for.** Separate paths for Windows and Linux for the game's performance data and for the
+hardware telemetry, behind general interfaces, with several platforms in mind also for the
+installation that comes later. This entry is the shared side of it; the Linux sources for frames
+and sensors have the entry after this one.
+
+**What was there.** The two ports the request names existed and were general: `IFrameSource` and
+`ITelemetrySource` in `Service.Core/Platform`, with PresentMon and the LibreHardwareMonitor port
+behind them on Windows. What was missing was around them:
+- **The shared API asked the operating system itself, in four places** - against the rule of the
+  architecture plan (1 and 4) that composition is the host's and shared code has no OS checks:
+  `AppController` and `CapabilitiesController` named the platform and the architecture from
+  `OperatingSystem`/`RuntimeInformation`; `CapabilitiesController` worded two fixed entries
+  (`monitoring.pawnio`, `overlay.rtss`) by `OperatingSystem.IsWindows()`; `ImportController` offered
+  CapFrameX 1.x's folders only `if (OperatingSystem.IsWindows())`, through a method of the shared
+  application layer marked `[SupportedOSPlatform("windows")]`; `RecordIndexPlanner` chose its path
+  comparer by `OperatingSystem.IsWindows()`.
+- **Nobody noticed because the architecture test covered three of the seven shared assemblies**
+  (Contracts, Core, Application), and looked for the platform attribute on the assembly only.
+- **Nothing described an installation.** `CaptureSounds` looked for its files beside its own
+  assembly (`AppContext.BaseDirectory`), which holds on Windows and in a build output and not in a
+  Linux package that keeps binaries and shared files apart.
+- **A capture's process got `.exe` appended** in the shared record writer, whatever the platform.
+
+**Ports added** (`CapFrameX.Service.Shared/src/CapFrameX.Service.Core/Platform`):
+- **`IPlatformInfo`**: the platform's id (`PlatformIds` in the contracts: `windows`, `linux`), its
+  description of itself, the process architecture, and the extension its programs carry. All the
+  shared core knows about the platform; `WindowsPlatformInfo` and `LinuxPlatformInfo` say it.
+- **`IAppPaths.PathComparer`**: how the platform tells two paths apart. A default member - case
+  counts - that `WindowsAppPaths` overrides; the record index gets it through
+  `RecordIndexOptions.PathComparer`, the import's suggestions as a parameter.
+- **`ILegacyCaptureLocator`**: where an earlier CapFrameX kept captures. `CapFrameX1CaptureLocator`
+  in `Windows.Platform` now holds what the shared `ImportSources` knew about 1.x (its settings file
+  in the roaming profile, the `MyDocuments\` token); the shared part keeps what is the same
+  everywhere - a folder is offered once, only with captures in it, never the watched one. The Linux
+  host registers none: the Avalonia application's captures are CSV with a sidecar, which no importer
+  of this service reads yet.
+- **`IInstallation`** with `InstallationManifest` and `Installation` (architecture plan 3.4, new):
+  kind (`system`, `user`, `portable`, `unmanaged`), packaging, program folder, folder of the shipped
+  read-only files. Read by each host from `installation.json` beside the binaries.
+  `CaptureSounds` takes its files from `ResourceDirectory`; `/api/app/paths` reports
+  `programDirectory`, `installation` and `packaging`.
+
+**Design decision: the package says what it is.** The installation is not guessed from the folder
+it lies in (an MSI can be installed anywhere, and a path under `/usr` proves nothing). An installer
+or a distribution package writes the manifest; without one the installation is `unmanaged`, which
+is what every build is today, as no installer for 2.0 exists. One format for every way of
+installing on both platforms is what lets installers come later without the service learning about
+any of them. Portable mode keeps its own marker - it decides where the service writes, which a host
+has to know first - and wins over a manifest. A first draft let an AppImage make itself known
+through the variable its runtime sets; dropped, because the packaging step can write the same file
+and a second mechanism would have been one to keep in step.
+
+**Design decision: a host that forgot a port does not start.** `MapCapFrameXApi` asks for
+`IPlatformInfo` and `IInstallation` and throws with the name of the missing one. The shared core
+cannot fall back on a default for either without asking the operating system.
+
+**Design decision: the process is named as its platform names programs.** `game.exe` on Windows, as
+in every 1.x record; on Linux nothing is added, so a native game keeps its bare name and a game
+that runs through Proton the `.exe` it is reported with.
+
+**Design decision: what one platform lacks is said by the hosts.** `overlay.rtss` moved from the
+API's fixed list into `WindowsPlatformCapabilities` (planned) and `LinuxPlatformCapabilities`
+(unavailable), beside PMD and HWiNFO; both hosts list the same three ids, each pinned by a test on
+its side. `monitoring.pawnio` is gone: `telemetry.lowlevel`, which the telemetry source reports
+about itself, says the same with the real reason. No view read either id.
+
+**Visible from outside.** `/api/capabilities` no longer lists `monitoring.pawnio`, and lists
+`overlay.rtss` only where a host reports it; `/api/app/paths` has three more fields; a service
+without a declared installation finds its sounds beside its binaries as before.
+
+**The architecture test** (`SharedCoreBoundaryTests`) now runs over all seven shared assemblies and
+checks platform attributes on the assembly, on types and on members, and that no method is
+implemented by a native library. The list of ports is spelled out, so a new one fails there until
+somebody looked at both composition roots. Tried: with `OperatingSystem.IsWindows()` put back into
+`CapabilitiesController`, the test for `CapFrameX.Service.Api` fails.
+
+**Files.** Shared: `Core/Platform/{IPlatformInfo,IInstallation,InstallationManifest,Installation,
+ILegacyCaptureLocator}.cs` (new), `IAppPaths.cs`, `Contracts/App/{PlatformIds.cs (new),
+AppPathsDto.cs}`, `Application/Records/{ImportSources,RecordIndexOptions,RecordIndexExtensions,
+RecordIndex}.cs`, `Application/Capture/{CaptureSounds,LegacyCaptureRecordWriter}.cs`,
+`Records/RecordIndexPlanner.cs`, `Api/Controllers/{App,Capabilities,Import}Controller.cs`,
+`Api/CapFrameXApiExtensions.cs`. Windows: `Windows.Platform/{WindowsPlatformInfo,
+CapFrameX1CaptureLocator}.cs` (new), `WindowsAppPaths.cs`, `WindowsPlatformCapabilities.cs`
+(renamed from `WindowsSensorSourceCapabilities.cs`), the host's `Program.cs`. Linux:
+`Linux.Platform/LinuxPlatformInfo.cs` (new), `LinuxPlatformCapabilities.cs` (renamed from
+`LinuxSensorSourceCapabilities.cs`), the host's `Program.cs`. Tests: `Shared.Tests/Architecture`,
+`Shared.Tests/Platform/{InstallationTests,ImportSourcesTests}.cs` (new), the sounds and record
+writer tests, `Records.Tests/RecordIndexPlannerTests.cs`, `Api.Tests/{TestPlatform,
+PlatformEndpointTests}.cs` (new) with the five test hosts and the import tests,
+`Windows.Platform.Tests/{WindowsPlatformTests,CapFrameX1CaptureLocatorTests}.cs` (new),
+`Linux.Tests/Platform/LinuxPlatformTests.cs` (new).
+
+## 2026-12-16 - Linux's own sources for frames and sensors, written without a Linux machine
+
+**Scope.** The Linux host registered an `UnavailableFrameSource` and a telemetry source that only
+said it did not exist. Both ports now have a Linux implementation, so each platform has its own
+path for the game's frames and for the hardware's readings behind the same two interfaces. The
+ports and the shared side are the entry before this one.
+
+**The condition this was written under.** The development machine is Windows without WSL. Nothing
+here ran on a Linux kernel, against the real capture daemon or a real Vulkan layer. What the tests
+show is that the code does what it was written to do against a daemon the tests play and against
+file systems in memory; whether real kernels, drivers and the daemon behave as it assumes is not
+shown by anything in this entry. The telemetry source was moreover written before the validation
+the Linux plan (4) makes its condition; that validation is still what decides about its readings.
+
+**Frames** (`CapFrameX.Service.Linux.Capture`):
+- `FrameSource/LayerFrameSource.cs`: the port's semantics, as `PresentMonFrameSource` has them -
+  nothing runs until the source is watched, the last user stops it, statistics from the shared
+  `PresentActivityTracker`, unbounded channels to the subscribers, a subscription ends with its
+  process. It talks to the layer side through `ILayerLink` only. A lost link ends the subscriptions
+  and empties the list, and is tried again once per second while something watches.
+- `Daemon/DaemonLayerLink.cs`: the link of phase L1, a client of the old `capframex-daemon` over
+  its Unix socket (`DaemonSocketPath`: `$HOME/.config/capframex/capframex.sock`, where daemon and
+  layer build it themselves). Phase L3 replaces this class and nothing else.
+- `FrameSource/ProcFsProcessInspector.cs`: whether a process runs and where its executable is.
+- **Found in what had been salvaged:** `LayerProtocolReader` compacted its buffer while a payload
+  it had handed out still pointed into it; three frames in one read decoded as 2, 3, 3. Fixed, with
+  a test that fails on the reader as it was.
+- **A frame's time is its CPU start.** The layer stamps the present call (`CLOCK_MONOTONIC`,
+  `timing.c`) and reports the distance to the present before; the mapper takes that distance off,
+  so `FrameSample.TimeInSeconds` is what the contract says and what PresentMon reports. Passed on
+  unchanged, a capture on Linux would have begun one frame earlier than on Windows. The mapper as
+  salvaged rebased time onto the first frame, which the shared capture cannot compare with the
+  moment a capture was asked for.
+- **The old daemon is not fit for more than bring-up**, read from its C sources and listed in the
+  Linux plan (3.1): it passes on only the first frame of each read, cuts names at 15 characters,
+  serves 16 connections, and keeps an ignore list of its own.
+
+**Sensors** (`CapFrameX.Service.Linux.Telemetry`, new project):
+- `LinuxTelemetrySource` over one reader per kernel interface (processor load, clocks and
+  temperatures; RAPL package power; graphics cards by kernel driver; memory; every other hwmon
+  chip), each adding its sensors with the function that reads them. Every file access goes through
+  `ILinuxFileSystem`; fixtures cannot be folders on disk, because names such as `intel-rapl:0` are
+  no file names on Windows.
+- Constructing reads nothing, discovery lists and reads names only, and a read touches exactly the
+  files behind the requested ids, each once (`ReadPass`).
+- **Names, types, units and ids are the Windows source's** where a reading has a counterpart, by a
+  copy of `LhmSensorMapping`'s rules (`LinuxSensorRules`; the trees do not reference each other),
+  so the shared report and the sensor statistics read a capture from Linux as one from Windows.
+  `CaptureCompatibilityTests` hand the shared code what the Linux source offers.
+- Ids name a device by where it sits - a PCI address, a package number - never by `hwmon3` or
+  `card1`, which change between boots.
+- **Privilege.** RAPL's energy counters are readable by root alone on current kernels. Where they
+  cannot be read, CPU package power is not offered and `telemetry.lowlevel` says that the kernel
+  keeps them to root and that the privileged helper does not exist yet.
+- **NVIDIA on NVIDIA's own driver has no sensor** the kernel publishes, and NVML is not read: the
+  card shows in the source's description and reader statuses with that reason, not in the
+  catalogue.
+
+**Shared code this needed.**
+- `CaptureProcessList` asked an unavailable frame source once and never again while the list
+  stayed demanded. PresentMon is there or not; what the Linux layers are reached through can start
+  after the capture view was opened. The question is now asked again with every poll for as long
+  as the demand lasts, and `IFrameSource.Availability` says that it may change.
+- `WellKnownMetrics` called the memory metrics megabytes; both sources deliver gigabytes, as
+  LibreHardwareMonitor's data sensors are. The comment was wrong, not the sources.
+
+**How it was made.** Two subagents in worktrees of their own, one per source, while the shared
+ports were written here. The frame source came back with a report; its diff was read in full for
+the source and the daemon client, and its reading of the daemon's `recv` handling, client limit,
+process names and present timing flag was checked in the C sources. The telemetry agent ended
+before its report - the usage limit - with its work complete in its worktree: 140 tests green
+there. Of its code the source, the abstractions, the naming rules, the RAPL reader, the NVIDIA
+placeholder and the real file access were read, and the catalogue the AMD fixture expects; the
+readers for the processor's hwmon drivers, the AMD and Intel graphics drivers, the generic hwmon
+chips and memory were **not read line by line**, only run through their tests.
+
+**Verification** (both entries of this day). No service was started.
+- `dotnet test CapFrameX.Service.Windows\CapFrameX.Service.Windows.sln`: 1195 passed, 6 skipped
+  (1129 before).
+- `dotnet test CapFrameX.Service.Linux\CapFrameX.Service.Linux.sln`: 1162 passed (930 before).
+  `CapFrameX.Service.Linux.Tests` went from 35 to 213.
+- Both solutions build; the warnings are the ones from before (CA1416 for `PosixSecretFileWriter`
+  in the Linux host, xUnit2000 and xUnit1031 in two older tests, the nullable warnings of the
+  LibreHardwareMonitor port).
+- The daemon client is tested against a daemon the tests play over a real Unix domain socket,
+  which Windows has.
+
+**Known gaps.**
+- **Not run on Linux**, as said above: neither source, nor the Linux host with them wired in.
+- **Neither host was started with the new wiring.** The Windows service needs administrator
+  rights to start; the Linux host does not run on Windows (`PosixSecretFileWriter`). The
+  registrations were built and read, not executed. A host that forgot a port would stop at
+  start-up with its name.
+- **`ISystemInfoProvider` is still missing**: a capture taken by this service names no processor,
+  graphics card, memory or driver, on either platform.
+- **`IPlatformLifecycle`** - single instance, tray, autostart - is not there; it comes with the
+  installer and tray work. `IInstallation` describes an installation; nothing installs one yet.
+- **Linux, not built:** NVML, the privileged helper, DRM fdinfo, `gpu_metrics`, hotkeys, the
+  overlay, the service as the layers' own server (L3).
+- **Proton games** are listed under names cut at 15 characters and with Wine's preloader as their
+  executable, so the game catalogue and the rule "installed in a game library" do not work for
+  them yet; `/proc/<pid>/cmdline` would name the game's executable.
+- The game library folders the automatic target selection knows (`CaptureTargetResolver`) are the
+  Windows stores'. Steam's folder matches on Linux too; Heroic, Lutris and Bottles are not listed.
+- The frontend does not show the three new fields of `/api/app/paths`.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:

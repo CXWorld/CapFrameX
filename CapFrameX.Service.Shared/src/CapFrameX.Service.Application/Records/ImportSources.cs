@@ -1,5 +1,4 @@
-using System.Runtime.Versioning;
-using System.Text.Json;
+using CapFrameX.Service.Core.Platform;
 using CapFrameX.Service.Records;
 
 namespace CapFrameX.Service.Application.Records;
@@ -11,44 +10,36 @@ namespace CapFrameX.Service.Application.Records;
 public sealed record ImportSource(string Path, string Origin, int CaptureCount);
 
 /// <summary>
-/// Finds the folders a first import should offer.
+/// Decides which folders a first import offers.
 /// </summary>
 /// <remarks>
-/// CapFrameX 1.x's settings are read here and nowhere else, and only to make a suggestion. That is
-/// the whole of the legacy relationship: the service does not follow 1.x's observed directory, it
-/// offers to import from it once. A user who says no is never asked again, and nothing about the
-/// two applications stays coupled afterwards.
+/// Where an earlier CapFrameX kept its captures is the platform's knowledge and comes through
+/// <see cref="ILegacyCaptureLocator"/>; CapFrameX 1.x is a Windows application, so the Windows host
+/// has a locator for it. What is decided here is the same everywhere: a folder is offered once,
+/// only if it exists and holds captures, and never if the service watches it already. That is the
+/// whole of the legacy relationship - the service does not follow an earlier version's folder, it
+/// offers to import from it once, and a user who says no is never asked again.
 /// </remarks>
 public static class ImportSources
 {
-    /// <summary>Where CapFrameX 1.x keeps its settings, relative to the roaming profile.</summary>
-    public const string LegacySettingsFile = @"CapFrameX\Configuration\AppSettings.json";
-
-    /// <summary>Suggestion for the folder 1.x writes its captures to.</summary>
-    public const string LegacyRootOrigin = "CapFrameX 1.x captures";
-
-    /// <summary>Suggestion for the folder 1.x is currently showing.</summary>
-    public const string LegacyObservedOrigin = "CapFrameX 1.x observed folder";
-
-    /// <summary>The token 1.x writes instead of the documents folder.</summary>
-    private const string DocumentsToken = @"MyDocuments\";
-
-    /// <summary>Folders worth offering, each holding at least one capture.</summary>
+    /// <summary>The folders worth offering, each holding at least one capture.</summary>
+    /// <param name="folders">Where earlier versions kept captures, as the host's locators found them.</param>
     /// <param name="exclude">A folder the service already watches, which needs no import.</param>
-    /// <param name="settingsPath">Where to look for 1.x's settings; defaults to the roaming profile.</param>
-    /// <param name="documents">The documents folder; defaults to the current user's.</param>
-    [SupportedOSPlatform("windows")]
+    /// <param name="pathComparer">How the platform tells two paths apart; case counts when none is given.</param>
     public static IReadOnlyList<ImportSource> Suggest(
+        IEnumerable<LegacyCaptureFolder> folders,
         string? exclude = null,
-        string? settingsPath = null,
-        string? documents = null)
+        StringComparer? pathComparer = null)
     {
-        var legacy = LegacySettings(settingsPath ?? DefaultSettingsPath());
-        var documentsFolder = documents ?? Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
-        var sources = new List<ImportSource>(2);
+        ArgumentNullException.ThrowIfNull(folders);
 
-        Add(sources, Resolve(legacy.Root, documentsFolder), LegacyRootOrigin, exclude);
-        Add(sources, Resolve(legacy.Observed, documentsFolder), LegacyObservedOrigin, exclude);
+        var comparer = pathComparer ?? StringComparer.Ordinal;
+        var sources = new List<ImportSource>();
+
+        foreach (var folder in folders)
+        {
+            Add(sources, folder, exclude, comparer);
+        }
 
         return sources;
     }
@@ -74,23 +65,25 @@ public static class ImportSources
         }
     }
 
-    private static void Add(List<ImportSource> sources, string? directory, string origin, string? exclude)
+    private static void Add(List<ImportSource> sources, LegacyCaptureFolder folder, string? exclude, StringComparer comparer)
     {
-        if (directory is null || !Directory.Exists(directory))
+        var directory = folder.Path;
+
+        if (string.IsNullOrWhiteSpace(directory) || !Path.IsPathRooted(directory) || !Directory.Exists(directory))
         {
             return;
         }
 
         // The folder the service watches is already in the index; offering it would import nothing
         // and only raise the question of why.
-        if (exclude is not null && Same(directory, exclude))
+        if (exclude is not null && Same(directory, exclude, comparer))
         {
             return;
         }
 
         // A folder already suggested under another name - 1.x often has the observed folder inside
         // the capture root, and once is enough.
-        if (sources.Any(source => Same(source.Path, directory)))
+        if (sources.Any(source => Same(source.Path, directory, comparer)))
         {
             return;
         }
@@ -99,65 +92,12 @@ public static class ImportSources
 
         if (count > 0)
         {
-            sources.Add(new ImportSource(directory, origin, count));
+            sources.Add(new ImportSource(directory, folder.Origin, count));
         }
     }
 
-    private static bool Same(string left, string right) =>
-        string.Equals(
+    private static bool Same(string left, string right, StringComparer comparer) =>
+        comparer.Equals(
             Path.TrimEndingDirectorySeparator(Path.GetFullPath(left)),
-            Path.TrimEndingDirectorySeparator(Path.GetFullPath(right)),
-            StringComparison.OrdinalIgnoreCase);
-
-    /// <summary>
-    /// Turns what 1.x stored into a path.
-    /// </summary>
-    /// <remarks>
-    /// It writes either an absolute path or one starting with a <c>MyDocuments\</c> token, which is
-    /// its own way of staying portable between profiles.
-    /// </remarks>
-    private static string? Resolve(string? stored, string documents)
-    {
-        if (string.IsNullOrWhiteSpace(stored))
-        {
-            return null;
-        }
-
-        if (stored.StartsWith(DocumentsToken, StringComparison.OrdinalIgnoreCase))
-        {
-            return Path.Combine(documents, stored[DocumentsToken.Length..]);
-        }
-
-        return Path.IsPathRooted(stored) ? stored : null;
-    }
-
-    [SupportedOSPlatform("windows")]
-    private static string DefaultSettingsPath() =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), LegacySettingsFile);
-
-    private static (string? Root, string? Observed) LegacySettings(string path)
-    {
-        try
-        {
-            if (!File.Exists(path))
-            {
-                return (null, null);
-            }
-
-            using var document = JsonDocument.Parse(File.ReadAllText(path));
-            var root = document.RootElement;
-
-            return (Text(root, "CaptureRootDirectory"), Text(root, "ObservedDirectory"));
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
-        {
-            // No suggestion is a fine outcome; the user can still name a folder themselves.
-            return (null, null);
-        }
-    }
-
-    private static string? Text(JsonElement root, string property) =>
-        root.TryGetProperty(property, out var value) && value.ValueKind == JsonValueKind.String
-            ? value.GetString()
-            : null;
+            Path.TrimEndingDirectorySeparator(Path.GetFullPath(right)));
 }

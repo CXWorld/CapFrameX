@@ -23,4 +23,11 @@ public interface IAppPaths
 
     /// <summary>Whether the service runs in portable mode, keeping everything next to the binaries.</summary>
     bool IsPortable { get; }
+
+    /// <summary>
+    /// How this platform tells two paths apart. Case counts unless the platform says otherwise,
+    /// which Windows does: it hands the same file back under different casing depending on who
+    /// asked.
+    /// </summary>
+    StringComparer PathComparer => StringComparer.Ordinal;
 }

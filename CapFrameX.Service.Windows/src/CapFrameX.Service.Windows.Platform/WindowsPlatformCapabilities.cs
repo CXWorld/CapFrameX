@@ -4,11 +4,12 @@ using CapFrameX.Service.Core.Capabilities;
 namespace CapFrameX.Service.Windows.Platform;
 
 /// <summary>
-/// The sensor sources beside the hardware sensors on Windows: power measurement devices and
-/// HWiNFO. Both exist in CapFrameX 1.x and not yet in this service, which the sensor view says
-/// instead of leaving them out.
+/// What exists on Windows only and is not part of this service yet: power measurement devices,
+/// HWiNFO and the RTSS overlay output. All three exist in CapFrameX 1.x; the views say that they
+/// are planned instead of leaving them out. The Linux host reports the same three as unavailable,
+/// so both services answer with the same list.
 /// </summary>
-public sealed class WindowsSensorSourceCapabilities : ICapabilitySource
+public sealed class WindowsPlatformCapabilities : ICapabilitySource
 {
     /// <inheritdoc />
     public IEnumerable<CapabilityDto> GetCapabilities()
@@ -26,5 +27,12 @@ public sealed class WindowsSensorSourceCapabilities : ICapabilitySource
             CapabilityStates.Planned,
             "telemetry",
             "Reading HWiNFO's shared memory is not supported by this service yet.");
+
+        yield return new CapabilityDto(
+            CapabilityIds.Rtss,
+            "RTSS overlay output",
+            CapabilityStates.Planned,
+            "overlay",
+            "The overlay, and with it the output through RTSS, is not part of this service yet.");
     }
 }

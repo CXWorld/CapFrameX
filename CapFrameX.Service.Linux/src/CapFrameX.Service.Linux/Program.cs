@@ -11,7 +11,11 @@ using Microsoft.Extensions.DependencyInjection;
 using CapFrameX.Service.Core.Platform;
 using CapFrameX.Service.Data;
 using CapFrameX.Service.Core.Security;
+using CapFrameX.Service.Linux.Capture.Daemon;
+using CapFrameX.Service.Linux.Capture.FrameSource;
 using CapFrameX.Service.Linux.Platform;
+using CapFrameX.Service.Linux.Telemetry;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Hosting;
 using System.Net;
 using System.Net.Sockets;
@@ -23,7 +27,22 @@ using System.Net.Sockets;
 // without privileges, and the kernel exports its telemetry to everyone. The only privileged piece
 // is the optional telemetry helper, which is a separate process.
 
+IPlatformInfo platform = new LinuxPlatformInfo();
 IAppPaths paths = new XdgAppPaths();
+
+// Where the service was installed and by what. A package - a distribution's, an AppImage - says so
+// in a file beside the binaries, and names the folder its shared files are in. Shared code looks
+// for the shipped files there, not beside its own assembly.
+IInstallation installation = Installation.Describe(
+    AppContext.BaseDirectory,
+    isPortable: paths.IsPortable,
+    manifest: InstallationManifest.Read(AppContext.BaseDirectory, out var manifestProblem));
+
+if (manifestProblem is not null)
+{
+    Console.Error.WriteLine($"CapFrameX service: {manifestProblem} The installation counts as unmanaged.");
+}
+
 var tokenStore = new SessionTokenStore(paths, new PosixSecretFileWriter());
 
 // Default start order: the frontend starts first and hands the token to this process. Started on
@@ -47,7 +66,9 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.WebHost.ConfigureKestrel(options => options.ListenLocalhost(port));
 
+builder.Services.AddSingleton(platform);
 builder.Services.AddSingleton(paths);
+builder.Services.AddSingleton(installation);
 builder.Services.AddSingleton<ISecretFileWriter, PosixSecretFileWriter>();
 builder.Services.AddSingleton(tokenStore);
 builder.Services.AddCapFrameXDatabase(paths);
@@ -57,12 +78,31 @@ builder.Services.AddCapFrameXAnalysis();
 builder.Services.AddCapFrameXAggregation();
 builder.Services.AddCapFrameXComparisons();
 builder.Services.AddSingleton<IFileTrash>(new XdgFileTrash());
-builder.Services.AddCapFrameXTelemetry(
-    "The Linux telemetry source (hwmon, RAPL, NVML) is not part of this service yet.");
-builder.Services.AddSingleton<ICapabilitySource, LinuxSensorSourceCapabilities>();
+// The kernel's own files: /proc, /sys, hwmon. A factory, so the telemetry assembly is loaded with
+// the first question about sensors rather than with the service, and nothing is read before that
+// (architecture plan 8.2).
+builder.Services.AddSingleton<ITelemetrySource>(provider => new LinuxTelemetrySource(
+    time: provider.GetService<TimeProvider>()));
+builder.Services.AddCapFrameXTelemetry();
+builder.Services.AddSingleton<ICapabilitySource, LinuxPlatformCapabilities>();
 
-builder.Services.AddSingleton<IFrameSource>(new UnavailableFrameSource(
-    "Capture on Linux takes its frames from the CapFrameX Vulkan layer, and this service does not talk to it yet."));
+// Frames come from the CapFrameX Vulkan layer inside the game. Until the service is the layers'
+// own socket server (Linux plan, phase L3) the old capture daemon passes them on, and only the
+// link is what that phase replaces. Factories, so the capture assembly is loaded - and nothing
+// connects - before something watches the processes (architecture plan 8.2).
+builder.Services.AddSingleton<ILayerLink>(provider => new DaemonLayerLink(
+    DaemonSocketPath.For(
+        Environment.GetEnvironmentVariable("HOME") is { Length: > 0 } home
+            ? home
+            : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)),
+    provider.GetService<TimeProvider>(),
+    provider.GetRequiredService<ILogger<DaemonLayerLink>>()));
+builder.Services.AddSingleton<IProcessInspector>(_ => new ProcFsProcessInspector());
+builder.Services.AddSingleton<IFrameSource>(provider => new LayerFrameSource(
+    provider.GetRequiredService<ILayerLink>(),
+    provider.GetRequiredService<IProcessInspector>(),
+    provider.GetService<TimeProvider>(),
+    provider.GetRequiredService<ILogger<LayerFrameSource>>()));
 builder.Services.AddSingleton<IHotkeyBackend>(new UnavailableHotkeyBackend(
     "Global hotkeys on Linux go through the desktop's global shortcuts portal, which this service does not use yet."));
 builder.Services.AddCapFrameXCapture();

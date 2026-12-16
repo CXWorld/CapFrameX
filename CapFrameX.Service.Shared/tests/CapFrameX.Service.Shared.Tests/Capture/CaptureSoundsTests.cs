@@ -11,6 +11,9 @@ namespace CapFrameX.Service.Shared.Tests.Capture;
 /// <summary>The capture's announcements: which file, how loud, and when.</summary>
 public sealed class CaptureSoundsTests
 {
+    /// <summary>An installation with its files beside its binaries, as the Windows one has them.</summary>
+    private static readonly IInstallation Installed = Installation.Describe(Path.Combine(Path.GetTempPath(), "cfx-base"));
+
     private sealed class RecordingPlayer : ISoundPlayer
     {
         private readonly Lock _gate = new();
@@ -73,7 +76,7 @@ public sealed class CaptureSoundsTests
     {
         var settings = new FakeCaptureSettings();
         var player = new RecordingPlayer();
-        var sounds = new CaptureSounds(settings, player, baseDirectory: "/base");
+        var sounds = new CaptureSounds(settings, player, installation: Installed);
 
         sounds.Play(CaptureSound.CaptureStopped);
 
@@ -88,15 +91,42 @@ public sealed class CaptureSoundsTests
         var settings = new FakeCaptureSettings();
         var player = new RecordingPlayer();
         settings.Set(new CaptureSettingsPatch(HotkeySound: "none"));
-        new CaptureSounds(settings, player).Play(CaptureSound.CaptureStarted);
+        new CaptureSounds(settings, player, installation: Installed).Play(CaptureSound.CaptureStarted);
 
         settings.Set(new CaptureSettingsPatch(HotkeySound: "voice"));
         player.Availability = PlatformAvailability.Unavailable("No audio device.");
-        new CaptureSounds(settings, player).Play(CaptureSound.CaptureStarted);
-        new CaptureSounds(settings).Play(CaptureSound.CaptureStarted);
+        new CaptureSounds(settings, player, installation: Installed).Play(CaptureSound.CaptureStarted);
+        new CaptureSounds(settings, installation: Installed).Play(CaptureSound.CaptureStarted);
 
         // The one preview: switching the sound back on while the player was still available.
         Assert.Single(player.Played);
+    }
+
+    [Fact]
+    public void The_files_are_looked_for_in_the_resource_folder_of_the_installation()
+    {
+        // A Linux package keeps its shared files apart from its binaries; the announcements must
+        // come from where the installation says they are, not from beside the service's assembly.
+        var player = new RecordingPlayer();
+        var packaged = Installation.Describe(
+            Path.Combine(Path.GetTempPath(), "cfx", "lib"),
+            manifest: new InstallationManifest(InstallationKind.System, "deb", Path.Combine("..", "share")));
+
+        new CaptureSounds(new FakeCaptureSettings(), player, installation: packaged).Play(CaptureSound.CaptureStarted);
+
+        Assert.Equal(
+            Path.Combine(Path.GetFullPath(Path.Combine(Path.GetTempPath(), "cfx", "share")), "Sounds", "Voice", "CaptureStarted.mp3"),
+            Assert.Single(player.Played).Path);
+    }
+
+    [Fact]
+    public void A_host_that_names_no_installation_has_no_files_to_play()
+    {
+        var player = new RecordingPlayer();
+
+        new CaptureSounds(new FakeCaptureSettings(), player).Play(CaptureSound.CaptureStarted);
+
+        Assert.Empty(player.Played);
     }
 
     [Fact]
@@ -104,7 +134,7 @@ public sealed class CaptureSoundsTests
     {
         var settings = new FakeCaptureSettings();
         var player = new RecordingPlayer();
-        _ = new CaptureSounds(settings, player, baseDirectory: "/base");
+        _ = new CaptureSounds(settings, player, installation: Installed);
 
         settings.Set(new CaptureSettingsPatch(HotkeySoundVolume: 60));
         settings.Set(new CaptureSettingsPatch(CaptureTimeSeconds: 30));
@@ -124,7 +154,7 @@ public sealed class CaptureSoundsTests
         var settings = new FakeCaptureSettings();
         settings.Set(new CaptureSettingsPatch(CaptureTimeSeconds: 0, StartDelaySeconds: 1));
         var player = new RecordingPlayer();
-        var sounds = new CaptureSounds(settings, player, baseDirectory: "/base");
+        var sounds = new CaptureSounds(settings, player, installation: Installed);
         await using var list = new CaptureProcessList(source, new CaptureIgnoreList(catalog), catalog, demand, time);
         var history = new RunHistory(new AnalysisSettings(), settings);
         await using var capture = new CaptureOrchestrator(

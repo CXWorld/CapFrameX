@@ -51,6 +51,12 @@ public sealed class RecordIndexOptions
     /// </remarks>
     public void Invalidate() => Invalidated?.Invoke(false);
 
+    /// <summary>
+    /// How the platform tells two capture paths apart; <c>IAppPaths.PathComparer</c> of the host.
+    /// Case counts when the host says nothing.
+    /// </summary>
+    public StringComparer PathComparer { get; init; } = StringComparer.Ordinal;
+
     /// <summary>Upper bound for the frame times kept per record for the list.</summary>
     public int SparklinePoints { get; init; } = FrametimeSparkline.DefaultPointCount;
 

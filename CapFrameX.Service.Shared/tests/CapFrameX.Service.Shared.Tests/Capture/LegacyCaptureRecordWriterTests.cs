@@ -1,6 +1,7 @@
 using CapFrameX.Data.Session.Classes;
 using CapFrameX.Service.Application.Capture;
 using CapFrameX.Service.Application.Records;
+using CapFrameX.Service.Core.Platform;
 using CapFrameX.Service.Records;
 
 namespace CapFrameX.Service.Shared.Tests.Capture;
@@ -32,7 +33,7 @@ public sealed class LegacyCaptureRecordWriterTests : IDisposable
     [Fact]
     public async Task A_written_capture_is_a_record_the_index_reads()
     {
-        var writer = new LegacyCaptureRecordWriter(new RecordIndexOptions { CaptureDirectory = _folder }, new RecordFileWriter());
+        var writer = new LegacyCaptureRecordWriter(new RecordIndexOptions { CaptureDirectory = _folder }, new RecordFileWriter(), platform: new Programs(".exe"));
 
         var path = await writer.WriteAsync(new CaptureRecordRequest("Game", "A Game", [Run(200, 10)], DateTimeOffset.UtcNow));
 
@@ -50,10 +51,30 @@ public sealed class LegacyCaptureRecordWriterTests : IDisposable
         Assert.NotEqual(path, second);
     }
 
+    [Theory]
+    [InlineData(".exe", "Game", "Game.exe")]
+    [InlineData(".exe", "Game.exe", "Game.exe")]
+    [InlineData("", "vkcube", "vkcube")]
+    [InlineData("", "Game.exe", "Game.exe")]
+    public async Task The_process_is_named_as_its_platform_names_programs(string extension, string reported, string recorded)
+    {
+        // Windows: game.exe, as in every 1.x record. Linux: a native game has no extension to add,
+        // and a game running through Proton keeps the .exe it was reported with.
+        var writer = new LegacyCaptureRecordWriter(
+            new RecordIndexOptions { CaptureDirectory = _folder },
+            new RecordFileWriter(),
+            platform: new Programs(extension));
+
+        var path = await writer.WriteAsync(new CaptureRecordRequest(reported, null, [Run(50, 10)], DateTimeOffset.UtcNow));
+
+        Assert.StartsWith($"CapFrameX-{recorded}-", Path.GetFileName(path), StringComparison.Ordinal);
+        Assert.Equal(recorded, (await new RecordFileReader().ReadAsync(path!)).Session!.Info.ProcessName);
+    }
+
     [Fact]
     public void Several_runs_are_chained_on_one_timeline_without_touching_the_originals()
     {
-        var writer = new LegacyCaptureRecordWriter(new RecordIndexOptions { CaptureDirectory = _folder }, new RecordFileWriter());
+        var writer = new LegacyCaptureRecordWriter(new RecordIndexOptions { CaptureDirectory = _folder }, new RecordFileWriter(), platform: new Programs(".exe"));
         var first = Run(100, 10);
         var second = Run(100, 10);
 
@@ -62,5 +83,17 @@ public sealed class LegacyCaptureRecordWriterTests : IDisposable
         Assert.Equal(2, session.Runs.Count);
         Assert.Equal(1.0, session.Runs[1].CaptureData.TimeInSeconds[0], 6);
         Assert.Equal(0, second.CaptureData.TimeInSeconds[0]);
+    }
+
+    /// <summary>A platform that only says which extension its programs carry.</summary>
+    private sealed class Programs(string extension) : IPlatformInfo
+    {
+        public string Id => "testos";
+
+        public string Description => "Test OS";
+
+        public string Architecture => "Test64";
+
+        public string ExecutableExtension => extension;
     }
 }

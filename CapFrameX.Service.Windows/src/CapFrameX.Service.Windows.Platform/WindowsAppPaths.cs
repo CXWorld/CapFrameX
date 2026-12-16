@@ -69,4 +69,8 @@ public sealed class WindowsAppPaths : IAppPaths
 
     /// <inheritdoc />
     public bool IsPortable { get; }
+
+    /// <inheritdoc />
+    /// <remarks>Windows hands the same file back under different casing depending on who asked.</remarks>
+    public StringComparer PathComparer => StringComparer.OrdinalIgnoreCase;
 }

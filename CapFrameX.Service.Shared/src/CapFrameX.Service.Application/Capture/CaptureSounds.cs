@@ -28,7 +28,9 @@ public enum CaptureSound
 /// <list type="bullet">
 /// <item>The files and the rules are CapFrameX 1.x's (<c>SoundManager</c>): <c>Sounds/Voice</c> speaks all
 /// four announcements, <c>Sounds/Simple</c> - the setting's <c>sound</c> - has a tone for start and
-/// stop only, <c>none</c> plays nothing. The files ship beside the service, as they did beside 1.x.</item>
+/// stop only, <c>none</c> plays nothing. The files ship with the service, in the resource folder of
+/// its installation (<see cref="IInstallation.ResourceDirectory"/>): beside the binaries as they did
+/// beside 1.x, or where a package keeps its shared files.</item>
 /// <item>Changing the sound or its volume plays the start announcement at once, as 1.x did, so the
 /// slider can be set by ear.</item>
 /// <item>A host without an <see cref="ISoundPlayer"/> stays silent.</item>
@@ -38,7 +40,7 @@ public sealed class CaptureSounds
 {
     private readonly ICaptureSettings _settings;
     private readonly ISoundPlayer? _player;
-    private readonly string _baseDirectory;
+    private readonly string? _baseDirectory;
     private readonly ILogger _logger;
     private (string Sound, int Volume) _last;
 
@@ -46,17 +48,19 @@ public sealed class CaptureSounds
     /// <param name="settings">The capture settings, with the hotkey sound and its volume.</param>
     /// <param name="player">The host's player; <c>null</c> on a host without one.</param>
     /// <param name="logger">Records what could not be played.</param>
-    /// <param name="baseDirectory">Where the <c>Sounds</c> folder is; the service's own by default.</param>
+    /// <param name="installation">
+    /// Says where the shipped files are. A host without one has no sounds to find, and stays silent.
+    /// </param>
     public CaptureSounds(
         ICaptureSettings settings,
         ISoundPlayer? player = null,
         ILogger<CaptureSounds>? logger = null,
-        string? baseDirectory = null)
+        IInstallation? installation = null)
     {
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
         _player = player;
         _logger = logger ?? NullLogger<CaptureSounds>.Instance;
-        _baseDirectory = baseDirectory ?? AppContext.BaseDirectory;
+        _baseDirectory = installation?.ResourceDirectory;
 
         var current = settings.Current;
         _last = (current.HotkeySound, current.HotkeySoundVolume);
@@ -89,7 +93,7 @@ public sealed class CaptureSounds
     /// <param name="sound">The announcement.</param>
     public void Play(CaptureSound sound)
     {
-        if (_player is null || !_player.Availability.IsAvailable)
+        if (_player is null || _baseDirectory is null || !_player.Availability.IsAvailable)
         {
             return;
         }

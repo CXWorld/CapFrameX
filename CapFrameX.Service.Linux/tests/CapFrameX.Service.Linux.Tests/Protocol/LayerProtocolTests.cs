@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Text;
 using CapFrameX.Service.Linux.Capture.Protocol;
 
 namespace CapFrameX.Service.Linux.Tests.Protocol;
@@ -104,6 +105,56 @@ public sealed class LayerProtocolTests
     }
 
     [Fact]
+    public void Several_messages_in_one_read_keep_their_own_payloads()
+    {
+        // The usual case at a high frame rate. A reader that compacts its buffer while handing a
+        // payload out returns the bytes of the next message in its place.
+        var reader = new LayerProtocolReader();
+        reader.Append([.. Message(LayerMessageType.FrametimeData, Frame(frameNumber: 1)),
+                       .. Message(LayerMessageType.FrametimeData, Frame(frameNumber: 2)),
+                       .. Message(LayerMessageType.FrametimeData, Frame(frameNumber: 3))]);
+
+        var numbers = new List<ulong>();
+        var payloads = new List<ReadOnlyMemory<byte>>();
+
+        while (reader.TryReadMessage(out _, out var payload))
+        {
+            Assert.True(LayerFrameData.TryRead(payload.Span, out var frame));
+            numbers.Add(frame.FrameNumber);
+            payloads.Add(payload);
+        }
+
+        Assert.Equal([1UL, 2UL, 3UL], numbers);
+
+        // A payload stays readable until the next append, also after later messages were taken.
+        Assert.True(LayerFrameData.TryRead(payloads[0].Span, out var first));
+        Assert.Equal(1UL, first.FrameNumber);
+        Assert.Equal(0, reader.PendingBytes);
+    }
+
+    [Fact]
+    public void The_rest_of_a_read_is_joined_with_the_next_one()
+    {
+        var second = Message(LayerMessageType.FrametimeData, Frame(frameNumber: 2));
+        var reader = new LayerProtocolReader(initialCapacity: LayerMessageHeader.Size);
+
+        reader.Append([.. Message(LayerMessageType.FrametimeData, Frame(frameNumber: 1)), .. second.AsSpan(0, 30)]);
+
+        Assert.True(reader.TryReadMessage(out _, out var payload));
+        Assert.True(LayerFrameData.TryRead(payload.Span, out var frame));
+        Assert.Equal(1UL, frame.FrameNumber);
+        Assert.False(reader.TryReadMessage(out _, out _));
+        Assert.Equal(30, reader.PendingBytes);
+
+        reader.Append(second.AsSpan(30));
+
+        Assert.True(reader.TryReadMessage(out _, out payload));
+        Assert.True(LayerFrameData.TryRead(payload.Span, out frame));
+        Assert.Equal(2UL, frame.FrameNumber);
+        Assert.Equal(0, reader.PendingBytes);
+    }
+
+    [Fact]
     public void Empty_payload_is_a_complete_message()
     {
         var reader = new LayerProtocolReader();
@@ -182,5 +233,69 @@ public sealed class LayerProtocolTests
     {
         Assert.False(LayerFrameData.TryRead(new byte[LayerFrameData.Size - 1], out _));
         Assert.False(LayerMessageHeader.TryRead(new byte[LayerMessageHeader.Size - 1], out _));
+        Assert.False(LayerGameInfo.TryRead(new byte[LayerGameInfo.Size - 1], out _));
+        Assert.False(LayerGameInfo.TryReadProcessId(new byte[3], out _));
+    }
+
+    [Fact]
+    public void Game_fields_are_read_from_their_native_offsets()
+    {
+        // GameDetectedPayload of common.h: pid_t, game_name[256], exe_path[PATH_MAX], launcher[256],
+        // gpu_name[256], two uint32_t, uint8_t and three bytes of padding.
+        var bytes = new byte[4880];
+        BinaryPrimitives.WriteInt32LittleEndian(bytes, 31337);
+        Encoding.UTF8.GetBytes("Cyberpunk2077.e").CopyTo(bytes, 4);
+        Encoding.UTF8.GetBytes("/home/gamer/.steam/steam/steamapps/common/Proton 9.0/files/bin/wine64-preloader").CopyTo(bytes, 260);
+        Encoding.UTF8.GetBytes("Steam > Proton").CopyTo(bytes, 4356);
+        Encoding.UTF8.GetBytes("AMD Radeon RX 9070 XT (RADV GFX1201)").CopyTo(bytes, 4612);
+        BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(4868), 3840);
+        BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(4872), 2160);
+        bytes[4876] = 1;
+
+        Assert.Equal(4880, LayerGameInfo.Size);
+        Assert.True(LayerGameInfo.TryRead(bytes, out var game));
+
+        Assert.Equal(31337, game.ProcessId);
+        Assert.Equal("Cyberpunk2077.e", game.Name);
+        Assert.Equal("/home/gamer/.steam/steam/steamapps/common/Proton 9.0/files/bin/wine64-preloader", game.ExecutablePath);
+        Assert.Equal("Steam > Proton", game.Launcher);
+        Assert.Equal("AMD Radeon RX 9070 XT (RADV GFX1201)", game.GpuName);
+        Assert.Equal(3840u, game.ResolutionWidth);
+        Assert.Equal(2160u, game.ResolutionHeight);
+        Assert.True(game.PresentTimingSupported);
+
+        Assert.True(LayerGameInfo.TryReadProcessId(bytes.AsSpan(0, 4), out var processId));
+        Assert.Equal(31337, processId);
+    }
+
+    [Fact]
+    public void A_name_field_without_terminator_ends_with_the_field()
+    {
+        var bytes = new byte[LayerGameInfo.Size];
+        bytes.AsSpan(4, LayerGameInfo.NameLength).Fill((byte)'x');
+        bytes.AsSpan(4 + LayerGameInfo.NameLength, LayerGameInfo.PathLength).Fill((byte)'/');
+
+        Assert.True(LayerGameInfo.TryRead(bytes, out var game));
+
+        Assert.Equal(new string('x', LayerGameInfo.NameLength), game.Name);
+        Assert.Equal(new string('/', LayerGameInfo.PathLength), game.ExecutablePath);
+        Assert.Equal(string.Empty, game.Launcher);
+    }
+
+    [Fact]
+    public void Client_messages_are_one_buffer_of_header_and_payload()
+    {
+        var status = LayerMessageWriter.StatusRequest(timestampNs: 7);
+        var start = LayerMessageWriter.StartCapture(31337, timestampNs: 9);
+
+        Assert.Equal(LayerMessageHeader.Size, status.Length);
+        Assert.True(LayerMessageHeader.TryRead(status, out var statusHeader));
+        Assert.Equal(new LayerMessageHeader(LayerMessageType.StatusRequest, 0, 7), statusHeader);
+
+        // The daemon reads the payload as a pid_t: four bytes, little endian.
+        Assert.Equal(LayerMessageHeader.Size + 4, start.Length);
+        Assert.True(LayerMessageHeader.TryRead(start, out var startHeader));
+        Assert.Equal(new LayerMessageHeader(LayerMessageType.StartCapture, 4, 9), startHeader);
+        Assert.Equal(31337, BinaryPrimitives.ReadInt32LittleEndian(start.AsSpan(LayerMessageHeader.Size)));
     }
 }

@@ -1,6 +1,6 @@
 # CapFrameX 2.0 Service Architecture - Development Plan
 
-Last updated: 2026-09-20
+Last updated: 2026-12-16
 
 > **Decisions this plan is built on (2026-09-20):**
 > 1. There are **two services, implemented separately**: a Windows service and a Linux service.
@@ -148,10 +148,18 @@ these.
 | `IHotkeyBackend` | register/unregister global hotkeys, report what is possible | Win32 | X11 / portal (restricted on Wayland) |
 | `IOverlayBackend` | apply overlay profile, show/hide, state, preview | `CapFrameX.OSD`: hook-free window, DXGI hook, Vulkan layer; RTSS | `CapFrameX.OSD` Vulkan layer (same scene model and compositor) |
 | `ISystemInfoProvider` | CPU/GPU/RAM/board/OS/driver strings for `SessionInfo` and UI chips | WMI, registry, vendor APIs | `/proc`, `/sys`, DMI, Vulkan device properties |
-| `IAppPaths` | config, data, capture, log, runtime directories; portable mode | Known Folders | XDG |
+| `IAppPaths` | config, data, capture, log, runtime directories; portable mode; how two paths are told apart (`PathComparer`) | Known Folders, case ignored | XDG, case counts |
 | `ITrash` | move a record to the platform trash | `IFileOperation` | freedesktop trash spec |
 | `IPrivilegeInfo` | what the process is allowed to do; reasons for unavailable capabilities | always elevated - verified at start | unprivileged; optional helper present? |
+| `IPlatformInfo` | the platform's name, its description of itself, the process architecture, the extension its programs carry - all the shared core knows about the platform | `windows`, `.exe` | `linux`, none |
+| `IInstallation` | where the service was installed and by what: kind (system, user, portable, unmanaged), packaging, program folder, folder of the shipped read-only files (3.4) | manifest of the installer; portable marker | manifest of the package |
+| `ILegacyCaptureLocator` | where an earlier CapFrameX kept captures, for the first import's offer | CapFrameX 1.x settings in the roaming profile | none registered |
 | `IPlatformLifecycle` | single instance, tray icon, autostart registration | mutex, `Shell_NotifyIcon`, scheduled task | runtime-dir lock, StatusNotifierItem, `systemd --user` / XDG autostart |
+
+State on 2026-12-16: every port above exists in `Service.Core/Platform` except `ISystemInfoProvider`
+and `IPlatformLifecycle`, which come with the records' system information and with the installer
+and tray work. In the code `ITrash` is `IFileTrash`, and there is an `ISoundPlayer` for the
+capture's announcements.
 
 Because the service is the long-lived process on both platforms (capture must keep working with the
 UI closed), **the tray icon and autostart belong to the service**, not to the desktop host. This
@@ -202,6 +210,19 @@ The Avalonia app wrote a different format (CSV with `MsBetweenPresents,MsUntilRe
 MsUntilDisplayed,MsActualPresent` + JSON sidecar). `Service.Records` gets a read-only importer for
 it so existing Linux captures are not lost; nothing writes that format any more.
 
+### 3.4 Installation
+Installers come later; what the service needs from them is fixed now, so that
+no shared code has to know an installer. A package declares itself in a file `installation.json`
+beside the binaries: `{ "kind": "system" | "user", "packaging": "msi" | "deb" | "pacman" | ...,
+"resources": "<folder of the shipped read-only files, absolute or relative to the binaries>" }`.
+The host reads it once into `IInstallation`; without it the installation is `unmanaged` (a build
+output). Portable mode keeps its own marker, because it decides where the service writes, and wins
+over the manifest. There is no second mechanism: an AppImage or an unpacked folder carries the same
+file with `"kind": "user"`. Shared code looks for shipped files (the capture's sounds first) in
+`IInstallation.ResourceDirectory`, never beside its own assembly: a Linux package keeps binaries
+and shared files apart (`/usr/lib`, `/usr/share`). The kind and the packaging are also what later
+tells a user where updates come from - the service's own updater, or the package manager.
+
 ## 4. One contract, enforced
 
 - `Service.Api` is the only place where routes exist. Hosts call `AddCapFrameXApi()` and
@@ -218,7 +239,11 @@ it so existing Linux captures are not lost; nothing writes that format any more.
 - Architecture tests (NetArchTest or equivalent): nothing in `CapFrameX.Service.Shared` references
   an assembly of `CapFrameX.Service.Windows` or `CapFrameX.Service.Linux`; no `OperatingSystem.Is*`,
   no `RuntimeInformation`, no P/Invoke in the shared assemblies; the two service trees never
-  reference each other.
+  reference each other. In place since 2026-12-16 for all seven shared assemblies
+  (`SharedCoreBoundaryTests`, on the metadata: referenced types, platform attributes on the
+  assembly, a type or a member, methods implemented by a native library). Until then the test
+  covered Contracts, Core and Application only, and the API library asked the operating system in
+  four places.
 
 ## 5. Shared behaviour both hosts get from the core
 

@@ -59,6 +59,9 @@ public class SensorApiFactory : IAsyncLifetime
         builder.Services.AddSingleton<ITelemetrySource>(Source);
         builder.Services.AddCapFrameXTelemetry();
 
+        builder.Services.AddTestPlatform();
+
+
         _app = builder.Build();
         _app.MapCapFrameXApi();
 

@@ -1,6 +1,7 @@
 using CapFrameX.Service.Application.Capture;
 using CapFrameX.Service.Application.Demand;
 using CapFrameX.Service.Contracts.Frames;
+using CapFrameX.Service.Core.Platform;
 using Microsoft.Extensions.Time.Testing;
 
 namespace CapFrameX.Service.Shared.Tests.Capture;
@@ -64,6 +65,45 @@ public sealed class CaptureProcessListTests : IAsyncLifetime
 
         await Eventually.True(() => _source.ActiveWatches == 0, "the source kept running");
         await Eventually.True(() => _list.Current.Processes.Count == 0 && _list.Target is null, "the list kept its processes");
+    }
+
+    [Fact]
+    public async Task A_source_that_becomes_available_while_the_list_is_demanded_is_watched_then()
+    {
+        // The Linux layers are reached through something that can start after the capture view
+        // was opened. The list must find it without the view being closed and opened again.
+        _source.Availability = PlatformAvailability.Unavailable("The capture daemon is not running.");
+        _source.Processes.Add(Process("Game", 1));
+
+        using var lease = _list.Acquire();
+        _time.Advance(CaptureProcessList.PollInterval * 3);
+        Assert.Equal(0, _source.WatchesStarted);
+        Assert.False(_list.Current.Watching);
+
+        _source.Availability = PlatformAvailability.Available;
+        _time.Advance(CaptureProcessList.PollInterval);
+
+        await Eventually.True(() => _list.Current.Processes.Count == 1, "the source was never watched");
+        Assert.Equal(1, _source.ActiveWatches);
+
+        // Once is enough: the question is not asked again while the source is watched.
+        _time.Advance(CaptureProcessList.PollInterval * 3);
+        Assert.Equal(1, _source.WatchesStarted);
+    }
+
+    [Fact]
+    public async Task Nobody_asks_an_unavailable_source_again_once_the_list_is_no_longer_demanded()
+    {
+        _source.Availability = PlatformAvailability.Unavailable("The capture daemon is not running.");
+
+        _list.Acquire().Dispose();
+        _time.Advance(Grace);
+        await Eventually.True(() => !_demand.IsActive(DemandKeys.ProcessList), "the demand never ended");
+
+        _source.Availability = PlatformAvailability.Available;
+        _time.Advance(CaptureProcessList.PollInterval * 3);
+
+        Assert.Equal(0, _source.WatchesStarted);
     }
 
     [Fact]

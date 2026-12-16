@@ -21,7 +21,11 @@ public static class RecordIndexExtensions
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(paths);
 
-        services.AddSingleton(new RecordIndexOptions { CaptureDirectory = paths.CaptureDirectory });
+        services.AddSingleton(new RecordIndexOptions
+        {
+            CaptureDirectory = paths.CaptureDirectory,
+            PathComparer = paths.PathComparer,
+        });
         services.TryAddSingleton<RecordFileReader>();
         services.AddScoped<RecordIndex>();
 

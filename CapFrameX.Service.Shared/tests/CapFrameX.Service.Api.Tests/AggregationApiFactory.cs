@@ -68,6 +68,9 @@ public sealed class AggregationApiFactory : IAsyncLifetime
         builder.Services.AddSingleton<TimeProvider>(Time);
         builder.Services.AddCapFrameXAggregation();
 
+        builder.Services.AddTestPlatform();
+
+
         _app = builder.Build();
         _app.MapCapFrameXApi();
 

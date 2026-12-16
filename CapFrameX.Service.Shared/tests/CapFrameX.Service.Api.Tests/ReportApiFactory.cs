@@ -51,6 +51,9 @@ public sealed class ReportApiFactory : IAsyncLifetime
         builder.Services.AddCapFrameXTelemetry();
         builder.Services.AddCapFrameXReport();
 
+        builder.Services.AddTestPlatform();
+
+
         _app = builder.Build();
         _app.MapCapFrameXApi();
 

@@ -5,6 +5,7 @@ using CapFrameX.Data.Session.Classes;
 using CapFrameX.Service.Contracts.Analysis;
 using CapFrameX.Service.Contracts.Records;
 using CapFrameX.Service.Contracts.Settings;
+using CapFrameX.Service.Core.Platform;
 using Newtonsoft.Json;
 using LegacyRun = CapFrameX.Data.Session.Classes.SessionRun;
 using LegacySession = CapFrameX.Data.Session.Classes.Session;
@@ -28,6 +29,7 @@ public sealed class ImportEndpointTests(GuardedApiFactory factory)
     public async Task InitializeAsync()
     {
         Directory.CreateDirectory(_source);
+        factory.Locator.Folders.Clear();
         await RecordSeed.ClearAsync(factory);
 
         // The settings outlive a test - the host is shared by the whole class - and whether the
@@ -235,15 +237,73 @@ public sealed class ImportEndpointTests(GuardedApiFactory factory)
     }
 
     [Fact]
-    public async Task A_suggested_folder_is_never_the_one_the_service_already_watches()
+    public async Task A_folder_an_earlier_version_used_is_offered_with_what_it_holds()
     {
-        // Importing it would bring nothing and only raise the question of why.
+        // Where an earlier version kept captures is the host's knowledge; the API counts and offers.
+        Write("one", "Cyberpunk 2077");
+        Write("two", "Baldurs Gate 3");
+        factory.Locator.Folders.Add(new LegacyCaptureFolder(_source, "An earlier CapFrameX"));
+
+        using var client = factory.CreateCaller();
+        var sources = await client.GetFromJsonAsync<ImportSourcesResponse>("/api/records/import/sources", Json);
+
+        var offered = Assert.Single(sources!.Sources);
+        Assert.Equal(_source, offered.Path);
+        Assert.Equal("An earlier CapFrameX", offered.Origin);
+        Assert.Equal(2, offered.CaptureCount);
+    }
+
+    [Fact]
+    public async Task A_platform_without_an_earlier_version_offers_nothing()
+    {
         using var client = factory.CreateCaller();
 
         var sources = await client.GetFromJsonAsync<ImportSourcesResponse>("/api/records/import/sources", Json);
 
-        Assert.DoesNotContain(sources!.Sources, source => source.Path.Contains("Captures", StringComparison.Ordinal)
-            && source.CaptureCount == 0);
+        Assert.Empty(sources!.Sources);
+    }
+
+    [Fact]
+    public async Task A_folder_named_twice_or_without_captures_is_not_offered_twice_or_at_all()
+    {
+        Write("one", "Cyberpunk 2077");
+        var empty = Path.Combine(_source, "empty");
+        Directory.CreateDirectory(empty);
+
+        factory.Locator.Folders.Add(new LegacyCaptureFolder(_source, "captures"));
+        factory.Locator.Folders.Add(new LegacyCaptureFolder(_source + Path.DirectorySeparatorChar, "observed folder"));
+        factory.Locator.Folders.Add(new LegacyCaptureFolder(empty, "empty"));
+        factory.Locator.Folders.Add(new LegacyCaptureFolder(Path.Combine(_source, "gone"), "gone"));
+        factory.Locator.Folders.Add(new LegacyCaptureFolder("relative", "not a path"));
+
+        using var client = factory.CreateCaller();
+        var sources = await client.GetFromJsonAsync<ImportSourcesResponse>("/api/records/import/sources", Json);
+
+        Assert.Equal("captures", Assert.Single(sources!.Sources).Origin);
+    }
+
+    [Fact]
+    public async Task A_suggested_folder_is_never_the_one_the_service_already_watches()
+    {
+        // Importing it would bring nothing and only raise the question of why.
+        Directory.CreateDirectory(factory.CaptureDirectory);
+        var watched = Path.Combine(factory.CaptureDirectory, "CapFrameX-watched.json");
+        File.Copy(Write("one", "Cyberpunk 2077"), watched, overwrite: true);
+
+        try
+        {
+            factory.Locator.Folders.Add(new LegacyCaptureFolder(factory.CaptureDirectory, "the watched folder"));
+            factory.Locator.Folders.Add(new LegacyCaptureFolder(_source, "another folder"));
+
+            using var client = factory.CreateCaller();
+            var sources = await client.GetFromJsonAsync<ImportSourcesResponse>("/api/records/import/sources", Json);
+
+            Assert.Equal("another folder", Assert.Single(sources!.Sources).Origin);
+        }
+        finally
+        {
+            File.Delete(watched);
+        }
     }
 
     private async Task<ImportResultDto> ImportAsync(string path)

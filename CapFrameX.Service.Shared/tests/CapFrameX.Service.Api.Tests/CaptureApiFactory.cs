@@ -66,6 +66,9 @@ public sealed class CaptureApiFactory : IAsyncLifetime
         builder.Services.AddSingleton<IFrameSource>(Source);
         builder.Services.AddCapFrameXCapture();
 
+        builder.Services.AddTestPlatform();
+
+
         _app = builder.Build();
         _app.MapCapFrameXApi();
 

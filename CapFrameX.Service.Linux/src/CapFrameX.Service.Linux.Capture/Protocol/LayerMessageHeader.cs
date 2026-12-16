@@ -37,4 +37,13 @@ public readonly record struct LayerMessageHeader(LayerMessageType Type, uint Pay
 
         return true;
     }
+
+    /// <summary>Writes the header as it goes over the wire.</summary>
+    /// <param name="destination">Buffer of at least <see cref="Size"/> bytes.</param>
+    public void Write(Span<byte> destination)
+    {
+        BinaryPrimitives.WriteUInt32LittleEndian(destination, (uint)Type);
+        BinaryPrimitives.WriteUInt32LittleEndian(destination[4..], PayloadSize);
+        BinaryPrimitives.WriteUInt64LittleEndian(destination[8..], TimestampNs);
+    }
 }

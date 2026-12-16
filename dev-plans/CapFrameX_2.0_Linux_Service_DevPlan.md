@@ -1,6 +1,6 @@
 # CapFrameX 2.0 Linux Service - Development Plan
 
-Last updated: 2026-09-20
+Last updated: 2026-12-16
 
 > **Requirements:** a Linux service implemented separately from the Windows service, exposing the
 > same API contract to the one Angular frontend. **Presents come from the Vulkan layer.** The
@@ -93,6 +93,34 @@ Staging, to get data on screen early:
   and stay completely passive (no timing work beyond the present hook's counter) while no service is
   connected or no capture/overlay demand exists for its process (section 7).
 
+**State of L1 on 2026-12-16.** `Linux.Capture` has the frame source: `LayerFrameSource`
+(everything independent of the transport) over `ILayerLink`, and `DaemonLayerLink`, the client of
+the old daemon, which is the only class L3 replaces. The host registers it in place of
+`UnavailableFrameSource`. It was written and tested on Windows against a daemon played by the
+tests; **it has not run on Linux, against the real daemon or a real layer.** What reading the C
+sources showed about the old path, each a reason not to keep it beyond bring-up:
+- **The daemon loses frames.** It takes whatever one `recv` returns as one message
+  (`handle_client_message` in `ipc.c`), so of several frames a layer sent in one read only the first
+  is passed on. At high frame rates or under load a capture misses frames. The client cannot repair
+  that; it counts the gaps in the frame numbers and warns once per process.
+- **Names are cut at 15 characters.** A layer reports `/proc/self/comm`; under Proton that reads
+  `Cyberpunk2077.e`. The process catalogue does not know such names.
+- **A Proton game's executable is Wine's preloader** (`/proc/<pid>/exe`), below `steamapps/common`,
+  so the rule "installed in a game library" holds for every Proton process. `/proc/<pid>/cmdline`
+  names the game's `.exe`; not used yet.
+- **One connection per process.** The daemon keeps one frame subscription per connection and serves
+  16 connections, layers included; the client needs one per process with the layer loaded plus one.
+- The daemon applies an ignore list of its own before the service's, and never reports a layer
+  that disconnects (the source asks `/proc` once per second instead).
+- `present_timing_supported` is set when the device lists `VK_EXT_present_timing`, while only the
+  `VK_GOOGLE_display_timing` path is ever queried; the source counts a display metric as available
+  only once a frame carried it.
+- Process ids are the layer's `getpid()`. In a sandbox with a PID namespace of its own (Flatpak)
+  they mean nothing to the service's `/proc`. Not examined for Steam's runtime container.
+
+A frame's time is the stamp of its present (`CLOCK_MONOTONIC`, `timing.c`) less its frame time: the
+moment the CPU started on it, as `FrameSample.TimeInSeconds` defines it and PresentMon reports it.
+
 ### 3.2 Protocol requirements (for the L3 transport)
 The old protocol was written for a trusted GUI on the same machine and is retired with the daemon;
 its replacement (OSD plan 4.2) must meet these from the start:
@@ -139,6 +167,27 @@ reporting availability + reason: `HwmonReader`, `CpuReader` (`/proc/stat`, cpufr
 fdinfo), `NvmlReader` (P/Invoke `libnvidia-ml.so.1`), `DrmFdinfoReader` (per-process GPU time and
 VRAM), `RaplReader` (through the optional helper, section 5). Implementation starts only after the
 validation report is accepted (L2).
+
+**State on 2026-12-16.** `Linux.Telemetry` exists and the host registers it: `LinuxTelemetrySource`
+over one reader per interface - `CpuReader` (`/proc/stat`, cpufreq, topology, hybrid core types),
+`CpuHwmonReader` (coretemp, k10temp, zenpower), `RaplReader` (powercap), `GpuReader` with a driver
+class per kernel driver (amdgpu, i915/xe, a generic one, and NVIDIA's own driver as a card without
+sensors and the reason), `MemoryReader` (`/proc/meminfo`) and `HwmonReader` for every other chip.
+**It was written ahead of the validation this section makes the condition, and has not run on a
+Linux kernel**: every file access goes through `ILinuxFileSystem`, and the tests hand it file
+systems in memory modelled on an AMD desktop, an Intel hybrid laptop and a desktop with an NVIDIA
+card. The validation plan stays what decides whether its readings are right, cheap enough and
+harmless to the game; nothing in it is ticked off by this code. Not built: NVML, the privileged
+helper (without it and without root the RAPL counters cannot be read, CPU package power is not
+offered and `telemetry.lowlevel` says why), DRM fdinfo, `gpu_metrics`, a poll scheduler with
+per-reader minimum intervals, the Super-I/O label mapping.
+
+Sensors that have a counterpart on Windows carry LibreHardwareMonitor's name, type and unit
+("CPU Total", "CPU Package", "GPU Core", "GPU Memory Dedicated", ...), ids are paths of the shape
+`/{hardware}/{device}/{type}/{n}` with the device named by where it sits (a PCI address, a package
+number) and never by a number the kernel hands out at boot: the shared report and sensor
+statistics find a capture's sensors by exactly those names and that shape, so a capture taken on
+Linux reads there as one from Windows does.
 
 ## 5. Process model and privileges
 

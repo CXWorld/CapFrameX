@@ -43,6 +43,8 @@ public sealed class CaptureProcessList : IAsyncDisposable
 
     private IAsyncDisposable? _watch;
     private ITimer? _timer;
+    private ITimer? _retry;
+    private bool _wanted;
     private bool _watching;
     private int _pinnedProcessId;
     private int _lastTargetProcessId;
@@ -252,6 +254,8 @@ public sealed class CaptureProcessList : IAsyncDisposable
             _demand.Changed -= OnDemandChanged;
             _timer?.Dispose();
             _timer = null;
+            _retry?.Dispose();
+            _retry = null;
             _viewLeaseTimer?.Dispose();
             _viewLease?.Dispose();
             watch = _watch;
@@ -379,10 +383,20 @@ public sealed class CaptureProcessList : IAsyncDisposable
 
         if (change.Kind == DemandChangeKind.Activated)
         {
+            lock (_gate)
+            {
+                _wanted = true;
+            }
+
             _ = StartWatchingAsync();
         }
         else if (change.Kind == DemandChangeKind.Deactivated)
         {
+            lock (_gate)
+            {
+                _wanted = false;
+            }
+
             _ = StopWatchingAsync();
         }
     }
@@ -391,6 +405,18 @@ public sealed class CaptureProcessList : IAsyncDisposable
     {
         if (!_source.Availability.IsAvailable)
         {
+            // What a source says about itself may change while the list is demanded: PresentMon is
+            // either installed or not, but the Linux layers are reached through something that can
+            // start after the capture view was opened. So the question is asked again with every
+            // poll for as long as the demand lasts, instead of once.
+            lock (_gate)
+            {
+                if (_wanted && !_disposed && !_watching)
+                {
+                    _retry ??= _time.CreateTimer(_ => _ = StartWatchingAsync(), null, PollInterval, PollInterval);
+                }
+            }
+
             return;
         }
 
@@ -400,13 +426,15 @@ public sealed class CaptureProcessList : IAsyncDisposable
 
             lock (_gate)
             {
-                if (_disposed || _watching)
+                if (_disposed || _watching || !_wanted)
                 {
                     _ = watch.DisposeAsync();
 
                     return;
                 }
 
+                _retry?.Dispose();
+                _retry = null;
                 _watch = watch;
                 _watching = true;
                 _timer = _time.CreateTimer(_ => _ = PollAsync(), null, PollInterval, PollInterval);
@@ -429,6 +457,8 @@ public sealed class CaptureProcessList : IAsyncDisposable
         {
             _timer?.Dispose();
             _timer = null;
+            _retry?.Dispose();
+            _retry = null;
             watch = _watch;
             _watch = null;
             _watching = false;

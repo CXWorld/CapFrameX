@@ -47,6 +47,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "CapFrameX.Extensions.NetSta
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "CapFrameX.Service.Analysis.Tests", "..\CapFrameX.Service.Shared\tests\CapFrameX.Service.Analysis.Tests\CapFrameX.Service.Analysis.Tests.csproj", "{9ED8753A-F40B-4D7F-8F2C-EC01A6B8E74C}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "CapFrameX.Service.Linux.Telemetry", "src\CapFrameX.Service.Linux.Telemetry\CapFrameX.Service.Linux.Telemetry.csproj", "{F32AF4F3-F7A2-4D70-A0B9-64FC8663311E}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -297,6 +299,18 @@ Global
 		{9ED8753A-F40B-4D7F-8F2C-EC01A6B8E74C}.Release|x64.Build.0 = Release|Any CPU
 		{9ED8753A-F40B-4D7F-8F2C-EC01A6B8E74C}.Release|x86.ActiveCfg = Release|Any CPU
 		{9ED8753A-F40B-4D7F-8F2C-EC01A6B8E74C}.Release|x86.Build.0 = Release|Any CPU
+		{F32AF4F3-F7A2-4D70-A0B9-64FC8663311E}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{F32AF4F3-F7A2-4D70-A0B9-64FC8663311E}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{F32AF4F3-F7A2-4D70-A0B9-64FC8663311E}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{F32AF4F3-F7A2-4D70-A0B9-64FC8663311E}.Debug|x64.Build.0 = Debug|Any CPU
+		{F32AF4F3-F7A2-4D70-A0B9-64FC8663311E}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{F32AF4F3-F7A2-4D70-A0B9-64FC8663311E}.Debug|x86.Build.0 = Debug|Any CPU
+		{F32AF4F3-F7A2-4D70-A0B9-64FC8663311E}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{F32AF4F3-F7A2-4D70-A0B9-64FC8663311E}.Release|Any CPU.Build.0 = Release|Any CPU
+		{F32AF4F3-F7A2-4D70-A0B9-64FC8663311E}.Release|x64.ActiveCfg = Release|Any CPU
+		{F32AF4F3-F7A2-4D70-A0B9-64FC8663311E}.Release|x64.Build.0 = Release|Any CPU
+		{F32AF4F3-F7A2-4D70-A0B9-64FC8663311E}.Release|x86.ActiveCfg = Release|Any CPU
+		{F32AF4F3-F7A2-4D70-A0B9-64FC8663311E}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -311,5 +325,6 @@ Global
 		{ABDBEF6D-E79B-4B62-A7F8-442336E49235} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 		{24397C58-759B-439A-8060-905AE4D946AD} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 		{9ED8753A-F40B-4D7F-8F2C-EC01A6B8E74C} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
+		{F32AF4F3-F7A2-4D70-A0B9-64FC8663311E} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 	EndGlobalSection
 EndGlobal

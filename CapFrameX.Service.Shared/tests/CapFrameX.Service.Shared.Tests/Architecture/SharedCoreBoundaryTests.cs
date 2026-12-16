@@ -1,9 +1,13 @@
 using System.Reflection;
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
+using CapFrameX.Service.Analysis;
+using CapFrameX.Service.Api;
 using CapFrameX.Service.Application.Demand;
 using CapFrameX.Service.Contracts.Frames;
 using CapFrameX.Service.Core.Platform;
+using CapFrameX.Service.Data;
+using CapFrameX.Service.Records;
 
 namespace CapFrameX.Service.Shared.Tests.Architecture;
 
@@ -14,11 +18,17 @@ namespace CapFrameX.Service.Shared.Tests.Architecture;
 /// </summary>
 public sealed class SharedCoreBoundaryTests
 {
+    // Every assembly of CapFrameX.Service.Shared, not only the three at its centre: the API
+    // library branched on the operating system in four places while this list left it out.
     private static readonly Assembly[] SharedAssemblies =
     [
         typeof(FrameSample).Assembly,
         typeof(IFrameSource).Assembly,
         typeof(DemandRegistry).Assembly,
+        typeof(RecordFileReader).Assembly,
+        typeof(AnalysisSettings).Assembly,
+        typeof(CapFrameXDbContext).Assembly,
+        typeof(CapFrameXApiExtensions).Assembly,
     ];
 
     public static TheoryData<string> Shared =>
@@ -89,26 +99,95 @@ public sealed class SharedCoreBoundaryTests
     [MemberData(nameof(Shared))]
     public void Shared_assembly_declares_no_platform_specific_api(string assemblyName)
     {
-        var attribute = Resolve(assemblyName)
-            .GetCustomAttributes(inherit: false)
-            .Select(a => a.GetType().Name)
-            .FirstOrDefault(n => n == "SupportedOSPlatformAttribute");
+        // On the assembly, on a type or on a single member: a method marked for one operating
+        // system is how the import suggestions carried Windows knowledge into the shared core.
+        var assembly = Resolve(assemblyName);
+        var marked = new List<string>();
 
-        Assert.Null(attribute);
+        if (IsPlatformSpecific(assembly.GetCustomAttributesData()))
+        {
+            marked.Add(assemblyName);
+        }
+
+        foreach (var type in LoadableTypes(assembly))
+        {
+            if (IsPlatformSpecific(type.GetCustomAttributesData()))
+            {
+                marked.Add(type.FullName!);
+            }
+
+            marked.AddRange(type
+                .GetMembers(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly)
+                .Where(member => IsPlatformSpecific(member.GetCustomAttributesData()))
+                .Select(member => $"{type.FullName}.{member.Name}"));
+        }
+
+        Assert.True(
+            marked.Count == 0,
+            $"{assemblyName} marks code for one operating system: {string.Join(", ", marked)}. "
+            + "What only one platform can do belongs to that platform's host, behind a port.");
+    }
+
+    [Theory]
+    [MemberData(nameof(Shared))]
+    public void Shared_assembly_calls_no_native_library(string assemblyName)
+    {
+        // A P/Invoke names a library of one operating system; [LibraryImport] ends in one as well.
+        var native = LoadableTypes(Resolve(assemblyName))
+            .SelectMany(type => type
+                .GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly)
+                .Where(method => method.Attributes.HasFlag(MethodAttributes.PinvokeImpl))
+                .Select(method => $"{type.FullName}.{method.Name}"))
+            .ToArray();
+
+        Assert.True(
+            native.Length == 0,
+            $"{assemblyName} calls native code: {string.Join(", ", native)}. Native libraries are loaded by a platform module.");
+    }
+
+    private static bool IsPlatformSpecific(IEnumerable<CustomAttributeData> attributes) =>
+        attributes.Any(attribute => attribute.AttributeType.Name
+            is "SupportedOSPlatformAttribute" or "UnsupportedOSPlatformAttribute" or "SupportedOSPlatformGuardAttribute");
+
+    private static IEnumerable<Type> LoadableTypes(Assembly assembly)
+    {
+        try
+        {
+            return assembly.GetTypes();
+        }
+        catch (ReflectionTypeLoadException exception)
+        {
+            return exception.Types.Where(type => type is not null)!;
+        }
     }
 
     [Fact]
-    public void Every_platform_port_lives_in_the_one_namespace_hosts_implement()
+    public void The_platform_ports_are_the_ones_the_hosts_are_known_to_implement()
     {
-        // A port outside this namespace is a port the composition roots will not think to wire.
+        // Every interface of the namespace is a port, and the list is spelled out: a port added
+        // without a look at both composition roots fails here first.
         var ports = typeof(IFrameSource).Assembly
             .GetExportedTypes()
-            .Where(t => t.IsInterface && t.Name.StartsWith('I'))
-            .Where(t => t.Name is "IFrameSource" or "IFrameSubscription" or "ITelemetrySource"
-                        or "IHotkeyBackend" or "IOverlayBackend" or "IAppPaths" or "IPrivilegeInfo")
+            .Where(type => type.IsInterface && type.Namespace == "CapFrameX.Service.Core.Platform")
+            .Select(type => type.Name)
+            .Order(StringComparer.Ordinal)
             .ToArray();
 
-        Assert.Equal(7, ports.Length);
-        Assert.All(ports, p => Assert.Equal("CapFrameX.Service.Core.Platform", p.Namespace));
+        Assert.Equal(
+        [
+            "IAppPaths",
+            "IFileTrash",
+            "IFrameSource",
+            "IFrameSubscription",
+            "IHotkeyBackend",
+            "IInstallation",
+            "ILegacyCaptureLocator",
+            "IOverlayBackend",
+            "IPlatformInfo",
+            "IPrivilegeInfo",
+            "ISoundPlayer",
+            "ITelemetrySource",
+        ],
+            ports);
     }
 }

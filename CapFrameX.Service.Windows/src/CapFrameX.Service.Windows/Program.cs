@@ -37,7 +37,21 @@ if (!privileges.IsElevated)
     return ServiceExitCode.NotElevated;
 }
 
+IPlatformInfo platform = new WindowsPlatformInfo();
 IAppPaths paths = new WindowsAppPaths(portableRoot: PortableMode.RootOrNull());
+
+// Where the service was installed and by what: the installer says so in a file beside the binaries.
+// Shared code looks for the files that ship with the service there, not beside its own assembly.
+IInstallation installation = Installation.Describe(
+    AppContext.BaseDirectory,
+    isPortable: paths.IsPortable,
+    manifest: InstallationManifest.Read(AppContext.BaseDirectory, out var manifestProblem));
+
+if (manifestProblem is not null)
+{
+    Console.Error.WriteLine($"CapFrameX service: {manifestProblem} The installation counts as unmanaged.");
+}
+
 var tokenStore = new SessionTokenStore(paths, new WindowsSecretFileWriter());
 
 // Default start order: the frontend starts first and hands the token to this process. Started on
@@ -61,8 +75,12 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.WebHost.ConfigureKestrel(options => options.ListenLocalhost(port));
 
+builder.Services.AddSingleton(platform);
 builder.Services.AddSingleton(paths);
+builder.Services.AddSingleton(installation);
 builder.Services.AddSingleton<IPrivilegeInfo>(privileges);
+// CapFrameX 1.x is a Windows application; its capture folders are what a first import offers.
+builder.Services.AddSingleton<ILegacyCaptureLocator>(new CapFrameX1CaptureLocator());
 builder.Services.AddSingleton<ISecretFileWriter, WindowsSecretFileWriter>();
 builder.Services.AddSingleton(tokenStore);
 builder.Services.AddCapFrameXDatabase(paths);
@@ -78,7 +96,7 @@ builder.Services.AddSingleton<ITelemetrySource>(provider => new LhmTelemetrySour
     isElevated: () => privileges.IsElevated,
     logger: provider.GetRequiredService<ILogger<LhmTelemetrySource>>()));
 builder.Services.AddCapFrameXTelemetry();
-builder.Services.AddSingleton<ICapabilitySource, WindowsSensorSourceCapabilities>();
+builder.Services.AddSingleton<ICapabilitySource, WindowsPlatformCapabilities>();
 
 // PresentMon, started only while something watches the processes or a target's frames.
 builder.Services.AddSingleton<IPresentMonLauncher, PresentMonLauncher>();

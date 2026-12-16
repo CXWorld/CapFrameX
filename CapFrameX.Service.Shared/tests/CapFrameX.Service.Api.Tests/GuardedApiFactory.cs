@@ -50,6 +50,12 @@ public sealed class GuardedApiFactory : IAsyncLifetime
     /// <summary>The trash the delete endpoint reaches, so a test can see what went into it.</summary>
     public RecordingTrash Trash { get; } = new();
 
+    /// <summary>Where this host says an earlier CapFrameX kept captures; empty until a test says otherwise.</summary>
+    public ScriptedCaptureLocator Locator { get; } = new();
+
+    /// <summary>The folder the hosted service watches.</summary>
+    public string CaptureDirectory => Path.Combine(_root, "Captures");
+
     /// <inheritdoc />
     public async Task InitializeAsync()
     {
@@ -80,6 +86,9 @@ public sealed class GuardedApiFactory : IAsyncLifetime
         var testPaths = new TestPaths(_root);
         builder.Services.AddSingleton<IAppPaths>(testPaths);
         builder.Services.AddCapFrameXRecordIndex(testPaths);
+
+        builder.Services.AddTestPlatform(Locator);
+
 
         _app = builder.Build();
         _app.MapCapFrameXApi();
