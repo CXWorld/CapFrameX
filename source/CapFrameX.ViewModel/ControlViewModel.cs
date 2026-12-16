@@ -542,8 +542,7 @@ namespace CapFrameX.ViewModel
             try
             {
                 var path = _pathService.ResolveDocumentsPlaceholder(_appConfiguration.ObservedDirectory);
-                // UseShellExecute is required to open a folder in Explorer on .NET Core+
-                Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+                FolderLauncher.Open(path);
             }
             catch (Exception ex) { _logger.LogError(ex, "Error while opening observed folder."); }
         }
