@@ -1871,6 +1871,16 @@ now returns an empty array, and the heartbeat logs a failed read once per captur
 `RtssFrameTimesTest` (the ring through `RTSSCSharpWrapper.CollectRingFrameTimes`, internal to
 CapFrameX.Test), `CaptureManagerTest` (`CaptureWithRTSSFrameTimes_SurvivesAFailingRead`).
 
+## RTSS shared memory bounds
+
+`RTSSSharedMemoryV2` is a session-local name: while RTSS is not running, any process of the session
+can create it. Every walk in `RTSSCoreControl.cpp` reads the header's array offset, count and entry
+size once (`RTSSSharedMemoryView::Array`) and uses an entry only when its whole stride lies inside the
+committed view (`RTSSSharedMemoryView::Size`, `VirtualQuery`) and holds the fields it reads; owner names
+are read bounded. Until 2026-12-16 the walks trusted the header and wrote the OSD text and the owner
+wherever it pointed, inside the elevated process. Test: `RtssSharedMemoryViewTest` (through
+`RTSSCSharpWrapper.IsSharedMemoryEntryInView`).
+
 ## FrameView sensor import
 
 FrameView logs carry hardware sensor columns and repeat the latest reading in every frame row (on an

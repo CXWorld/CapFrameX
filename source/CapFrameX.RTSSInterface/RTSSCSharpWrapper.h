@@ -1,6 +1,7 @@
 #pragma once
 #include "RTSSCoreControl.h"
 #include "RTSSFrameTimeRing.h"
+#include "RTSSSharedMemoryView.h"
 #include <msclr\lock.h>
 #include <string>
 
@@ -332,6 +333,13 @@ internal:
 			nativeRing[i] = ring[i];
 
 		return ToManagedArray(RTSSFrameTimeRing::Collect(nativeRing.data(), position, 1000 * milliseconds));
+	}
+
+	// RTSSSharedMemoryView::Array::Entry on a view of viewSize bytes.
+	static bool IsSharedMemoryEntryInView(UInt64 viewSize, UInt32 offset, UInt32 index, UInt32 stride, UInt32 used)
+	{
+		BYTE view = 0;
+		return RTSSSharedMemoryView::Array(offset, 0, stride, used).Entry<BYTE>(&view, static_cast<SIZE_T>(viewSize), index) != nullptr;
 	}
 
 public:

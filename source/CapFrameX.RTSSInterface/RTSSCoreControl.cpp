@@ -6,6 +6,7 @@
 #include "RTSSSharedMemory.h"
 #include "RTSSCoreControl.h"
 #include "RTSSFrameTimeRing.h"
+#include "RTSSSharedMemoryView.h"
 #include "GroupedString.h"
 
 #include <shlwapi.h>
@@ -144,11 +145,17 @@ CString RTSSCoreControl::GetApiInfo(DWORD processId)
 
 		if (pMem)
 		{
-			if ((pMem->dwSignature == 'RTSS') && (pMem->dwVersion >= 0x00020000))
+			const SIZE_T cbView = RTSSSharedMemoryView::Size(pMapAddr);
+
+			if ((cbView >= sizeof(RTSS_SHARED_MEMORY)) && (pMem->dwSignature == 'RTSS') && (pMem->dwVersion >= 0x00020000))
 			{
-				for (DWORD dwEntry = 0; dwEntry < pMem->dwAppArrSize; dwEntry++)
+				const RTSSSharedMemoryView::Array apps(pMem->dwAppArrOffset, pMem->dwAppArrSize, pMem->dwAppEntrySize, RTSS_FIELD_END(RTSS_SHARED_MEMORY::RTSS_SHARED_MEMORY_APP_ENTRY, dwFlags));
+				for (DWORD dwEntry = 0; dwEntry < apps.count; dwEntry++)
 				{
-					RTSS_SHARED_MEMORY::LPRTSS_SHARED_MEMORY_APP_ENTRY pEntry = (RTSS_SHARED_MEMORY::LPRTSS_SHARED_MEMORY_APP_ENTRY)((LPBYTE)pMem + pMem->dwAppArrOffset + dwEntry * pMem->dwAppEntrySize);
+					RTSS_SHARED_MEMORY::LPRTSS_SHARED_MEMORY_APP_ENTRY pEntry = apps.Entry<RTSS_SHARED_MEMORY::RTSS_SHARED_MEMORY_APP_ENTRY>(pMapAddr, cbView, dwEntry);
+
+					if (!pEntry)
+						break;
 
 					if (pEntry->dwProcessID == processId)
 					{
@@ -190,14 +197,20 @@ CString RTSSCoreControl::GetResolution(DWORD processId)
 
 		if (pMem)
 		{
+			const SIZE_T cbView = RTSSSharedMemoryView::Size(pMapAddr);
+
 			// dwResolutionX / dwResolutionY are valid for v2.20 (0x00020014) and
 			// newer shared memory format only. Reading them on older RTSS versions
 			// would point beyond the actual (smaller) app entry, so guard the version.
-			if ((pMem->dwSignature == 'RTSS') && (pMem->dwVersion >= 0x00020014))
+			if ((cbView >= sizeof(RTSS_SHARED_MEMORY)) && (pMem->dwSignature == 'RTSS') && (pMem->dwVersion >= 0x00020014))
 			{
-				for (DWORD dwEntry = 0; dwEntry < pMem->dwAppArrSize; dwEntry++)
+				const RTSSSharedMemoryView::Array apps(pMem->dwAppArrOffset, pMem->dwAppArrSize, pMem->dwAppEntrySize, RTSS_FIELD_END(RTSS_SHARED_MEMORY::RTSS_SHARED_MEMORY_APP_ENTRY, dwResolutionY));
+				for (DWORD dwEntry = 0; dwEntry < apps.count; dwEntry++)
 				{
-					RTSS_SHARED_MEMORY::LPRTSS_SHARED_MEMORY_APP_ENTRY pEntry = (RTSS_SHARED_MEMORY::LPRTSS_SHARED_MEMORY_APP_ENTRY)((LPBYTE)pMem + pMem->dwAppArrOffset + dwEntry * pMem->dwAppEntrySize);
+					RTSS_SHARED_MEMORY::LPRTSS_SHARED_MEMORY_APP_ENTRY pEntry = apps.Entry<RTSS_SHARED_MEMORY::RTSS_SHARED_MEMORY_APP_ENTRY>(pMapAddr, cbView, dwEntry);
+
+					if (!pEntry)
+						break;
 
 					if (pEntry->dwProcessID == processId)
 					{
@@ -233,11 +246,17 @@ std::vector<float> RTSSCoreControl::GetCurrentFramerate(DWORD processId)
 
 		if (pMem)
 		{
-			if ((pMem->dwSignature == 'RTSS') && (pMem->dwVersion >= 0x00020000))
+			const SIZE_T cbView = RTSSSharedMemoryView::Size(pMapAddr);
+
+			if ((cbView >= sizeof(RTSS_SHARED_MEMORY)) && (pMem->dwSignature == 'RTSS') && (pMem->dwVersion >= 0x00020000))
 			{
-				for (DWORD dwEntry = 0; dwEntry < pMem->dwAppArrSize; dwEntry++)
+				const RTSSSharedMemoryView::Array apps(pMem->dwAppArrOffset, pMem->dwAppArrSize, pMem->dwAppEntrySize, RTSS_FIELD_END(RTSS_SHARED_MEMORY::RTSS_SHARED_MEMORY_APP_ENTRY, dwStatFrameTimeBufFramerate));
+				for (DWORD dwEntry = 0; dwEntry < apps.count; dwEntry++)
 				{
-					RTSS_SHARED_MEMORY::LPRTSS_SHARED_MEMORY_APP_ENTRY pEntry = (RTSS_SHARED_MEMORY::LPRTSS_SHARED_MEMORY_APP_ENTRY)((LPBYTE)pMem + pMem->dwAppArrOffset + dwEntry * pMem->dwAppEntrySize);
+					RTSS_SHARED_MEMORY::LPRTSS_SHARED_MEMORY_APP_ENTRY pEntry = apps.Entry<RTSS_SHARED_MEMORY::RTSS_SHARED_MEMORY_APP_ENTRY>(pMapAddr, cbView, dwEntry);
+
+					if (!pEntry)
+						break;
 
 					if (pEntry->dwProcessID)
 					{
@@ -287,11 +306,17 @@ std::vector<float> RTSSCoreControl::GetFrameTimesInterval(DWORD processId, DWORD
 
 		if (pMem)
 		{
-			if ((pMem->dwSignature == 'RTSS') && (pMem->dwVersion >= 0x00020000))
+			const SIZE_T cbView = RTSSSharedMemoryView::Size(pMapAddr);
+
+			if ((cbView >= sizeof(RTSS_SHARED_MEMORY)) && (pMem->dwSignature == 'RTSS') && (pMem->dwVersion >= 0x00020000))
 			{
-				for (DWORD dwEntry = 0; dwEntry < pMem->dwAppArrSize; dwEntry++)
+				const RTSSSharedMemoryView::Array apps(pMem->dwAppArrOffset, pMem->dwAppArrSize, pMem->dwAppEntrySize, RTSS_FIELD_END(RTSS_SHARED_MEMORY::RTSS_SHARED_MEMORY_APP_ENTRY, dwStatFrameTimeBuf));
+				for (DWORD dwEntry = 0; dwEntry < apps.count; dwEntry++)
 				{
-					RTSS_SHARED_MEMORY::LPRTSS_SHARED_MEMORY_APP_ENTRY pEntry = (RTSS_SHARED_MEMORY::LPRTSS_SHARED_MEMORY_APP_ENTRY)((LPBYTE)pMem + pMem->dwAppArrOffset + dwEntry * pMem->dwAppEntrySize);
+					RTSS_SHARED_MEMORY::LPRTSS_SHARED_MEMORY_APP_ENTRY pEntry = apps.Entry<RTSS_SHARED_MEMORY::RTSS_SHARED_MEMORY_APP_ENTRY>(pMapAddr, cbView, dwEntry);
+
+					if (!pEntry)
+						break;
 
 					if (pEntry->dwProcessID)
 					{
@@ -360,27 +385,33 @@ DWORD RTSSCoreControl::EmbedGraph(DWORD dwOffset, FLOAT* lpBuffer, DWORD dwBuffe
 
 		if (pMem)
 		{
-			if ((pMem->dwSignature == 'RTSS') &&
+			const SIZE_T cbView = RTSSSharedMemoryView::Size(pMapAddr);
+
+			if ((cbView >= sizeof(RTSS_SHARED_MEMORY)) && (pMem->dwSignature == 'RTSS') &&
 				(pMem->dwVersion >= 0x00020000))
 			{
+				const RTSSSharedMemoryView::Array osds(pMem->dwOSDArrOffset, pMem->dwOSDArrSize, pMem->dwOSDEntrySize, RTSS_FIELD_END(RTSS_SHARED_MEMORY::RTSS_SHARED_MEMORY_OSD_ENTRY, buffer));
 				for (DWORD dwPass = 0; dwPass < 2; dwPass++)
 					//1st pass : find previously captured OSD slot
 					//2nd pass : otherwise find the first unused OSD slot and capture it
 				{
-					for (DWORD dwEntry = 1; dwEntry < pMem->dwOSDArrSize; dwEntry++)
+					for (DWORD dwEntry = 1; dwEntry < osds.count; dwEntry++)
 						//allow primary OSD clients (i.e. EVGA Precision / MSI Afterburner) to use the first slot exclusively, so third party
 						//applications start scanning the slots from the second one
 					{
-						RTSS_SHARED_MEMORY::LPRTSS_SHARED_MEMORY_OSD_ENTRY pEntry = (RTSS_SHARED_MEMORY::LPRTSS_SHARED_MEMORY_OSD_ENTRY)((LPBYTE)pMem + pMem->dwOSDArrOffset + dwEntry * pMem->dwOSDEntrySize);
+						RTSS_SHARED_MEMORY::LPRTSS_SHARED_MEMORY_OSD_ENTRY pEntry = osds.Entry<RTSS_SHARED_MEMORY::RTSS_SHARED_MEMORY_OSD_ENTRY>(pMapAddr, cbView, dwEntry);
+
+						if (!pEntry)
+							break;
 
 						if (dwPass)
 						{
 							// CapFrameX
-							if (!strlen(pEntry->szOSDOwner))
+							if (!strnlen_s(pEntry->szOSDOwner, sizeof(pEntry->szOSDOwner)))
 								strcpy_s(pEntry->szOSDOwner, sizeof(pEntry->szOSDOwner), "CapFrameX");
 						}
 
-						if (!strcmp(pEntry->szOSDOwner, "CapFrameX"))
+						if (!strncmp(pEntry->szOSDOwner, "CapFrameX", sizeof(pEntry->szOSDOwner)))
 						{
 							if (pMem->dwVersion >= 0x0002000c)
 								//embedded graphs are supported for v2.12 and higher shared memory
@@ -456,31 +487,37 @@ BOOL RTSSCoreControl::UpdateOSD(LPCSTR lpText)
 
 		if (pMem)
 		{
-			if ((pMem->dwSignature == 'RTSS') &&
+			const SIZE_T cbView = RTSSSharedMemoryView::Size(pMapAddr);
+
+			if ((cbView >= sizeof(RTSS_SHARED_MEMORY)) && (pMem->dwSignature == 'RTSS') &&
 				(pMem->dwVersion >= 0x00020000))
 			{
+				const RTSSSharedMemoryView::Array osds(pMem->dwOSDArrOffset, pMem->dwOSDArrSize, pMem->dwOSDEntrySize, RTSS_FIELD_END(RTSS_SHARED_MEMORY::RTSS_SHARED_MEMORY_OSD_ENTRY, szOSDOwner));
 				for (DWORD dwPass = 0; dwPass < 2; dwPass++)
 					//1st pass : find previously captured OSD slot
 					//2nd pass : otherwise find the first unused OSD slot and capture it
 				{
-					for (DWORD dwEntry = 1; dwEntry < pMem->dwOSDArrSize; dwEntry++)
+					for (DWORD dwEntry = 1; dwEntry < osds.count; dwEntry++)
 						//allow primary OSD clients (i.e. EVGA Precision / MSI Afterburner) to use the first slot exclusively, so third party
 						//applications start scanning the slots from the second one
 					{
-						RTSS_SHARED_MEMORY::LPRTSS_SHARED_MEMORY_OSD_ENTRY pEntry = (RTSS_SHARED_MEMORY::LPRTSS_SHARED_MEMORY_OSD_ENTRY)((LPBYTE)pMem + pMem->dwOSDArrOffset + dwEntry * pMem->dwOSDEntrySize);
+						RTSS_SHARED_MEMORY::LPRTSS_SHARED_MEMORY_OSD_ENTRY pEntry = osds.Entry<RTSS_SHARED_MEMORY::RTSS_SHARED_MEMORY_OSD_ENTRY>(pMapAddr, cbView, dwEntry);
+
+						if (!pEntry)
+							break;
 
 						if (dwPass)
 						{
-							if (!strlen(pEntry->szOSDOwner))
+							if (!strnlen_s(pEntry->szOSDOwner, sizeof(pEntry->szOSDOwner)))
 								strcpy_s(pEntry->szOSDOwner, sizeof(pEntry->szOSDOwner), "CapFrameX");
 						}
 
-						if (!strcmp(pEntry->szOSDOwner, "CapFrameX"))
+						if (!strncmp(pEntry->szOSDOwner, "CapFrameX", sizeof(pEntry->szOSDOwner)))
 						{
 							//write the largest text slot this server offers: szOSDEx2 (32768 symbols) on
 							//v2.20 and higher, szOSDEx (4096) on v2.7, szOSD (256) otherwise. Must agree
 							//with the capacity Refresh() budgeted the text for.
-							const EOSDTextSlot osdSlot = GetOSDTextSlot(pMem->dwVersion, pMem->dwOSDEntrySize);
+							const EOSDTextSlot osdSlot = GetOSDTextSlot(pMem->dwVersion, osds.stride);
 
 							if (pMem->dwVersion >= 0x0002000e)
 								//OSD locking is supported on v2.14 and higher shared memory
@@ -531,17 +568,22 @@ void RTSSCoreControl::ReleaseOSD()
 
 		if (pMem)
 		{
-			if ((pMem->dwSignature == 'RTSS') &&
+			const SIZE_T cbView = RTSSSharedMemoryView::Size(pMapAddr);
+
+			if ((cbView >= sizeof(RTSS_SHARED_MEMORY)) && (pMem->dwSignature == 'RTSS') &&
 				(pMem->dwVersion >= 0x00020000))
 			{
-				for (DWORD dwEntry = 1; dwEntry < pMem->dwOSDArrSize; dwEntry++)
+				const RTSSSharedMemoryView::Array osds(pMem->dwOSDArrOffset, pMem->dwOSDArrSize, pMem->dwOSDEntrySize, RTSS_FIELD_END(RTSS_SHARED_MEMORY::RTSS_SHARED_MEMORY_OSD_ENTRY, szOSDOwner));
+				for (DWORD dwEntry = 1; dwEntry < osds.count; dwEntry++)
 				{
-					RTSS_SHARED_MEMORY::LPRTSS_SHARED_MEMORY_OSD_ENTRY pEntry
-						= (RTSS_SHARED_MEMORY::LPRTSS_SHARED_MEMORY_OSD_ENTRY)((LPBYTE)pMem + pMem->dwOSDArrOffset + dwEntry * pMem->dwOSDEntrySize);
+					RTSS_SHARED_MEMORY::LPRTSS_SHARED_MEMORY_OSD_ENTRY pEntry = osds.Entry<RTSS_SHARED_MEMORY::RTSS_SHARED_MEMORY_OSD_ENTRY>(pMapAddr, cbView, dwEntry);
 
-					if (!strcmp(pEntry->szOSDOwner, "CapFrameX"))
+					if (!pEntry)
+						break;
+
+					if (!strncmp(pEntry->szOSDOwner, "CapFrameX", sizeof(pEntry->szOSDOwner)))
 					{
-						memset(pEntry, 0, pMem->dwOSDEntrySize);
+						memset(pEntry, 0, osds.stride);
 						pMem->dwOSDFrame++;
 					}
 				}
@@ -588,14 +630,20 @@ DWORD RTSSCoreControl::GetClientsNum()
 
 		if (pMem)
 		{
-			if ((pMem->dwSignature == 'RTSS') &&
+			const SIZE_T cbView = RTSSSharedMemoryView::Size(pMapAddr);
+
+			if ((cbView >= sizeof(RTSS_SHARED_MEMORY)) && (pMem->dwSignature == 'RTSS') &&
 				(pMem->dwVersion >= 0x00020000))
 			{
-				for (DWORD dwEntry = 0; dwEntry < pMem->dwOSDArrSize; dwEntry++)
+				const RTSSSharedMemoryView::Array osds(pMem->dwOSDArrOffset, pMem->dwOSDArrSize, pMem->dwOSDEntrySize, RTSS_FIELD_END(RTSS_SHARED_MEMORY::RTSS_SHARED_MEMORY_OSD_ENTRY, szOSDOwner));
+				for (DWORD dwEntry = 0; dwEntry < osds.count; dwEntry++)
 				{
-					RTSS_SHARED_MEMORY::LPRTSS_SHARED_MEMORY_OSD_ENTRY pEntry = (RTSS_SHARED_MEMORY::LPRTSS_SHARED_MEMORY_OSD_ENTRY)((LPBYTE)pMem + pMem->dwOSDArrOffset + dwEntry * pMem->dwOSDEntrySize);
+					RTSS_SHARED_MEMORY::LPRTSS_SHARED_MEMORY_OSD_ENTRY pEntry = osds.Entry<RTSS_SHARED_MEMORY::RTSS_SHARED_MEMORY_OSD_ENTRY>(pMapAddr, cbView, dwEntry);
 
-					if (strlen(pEntry->szOSDOwner))
+					if (!pEntry)
+						break;
+
+					if (strnlen_s(pEntry->szOSDOwner, sizeof(pEntry->szOSDOwner)))
 						dwClients++;
 				}
 			}
