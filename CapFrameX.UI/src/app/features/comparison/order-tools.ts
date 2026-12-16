@@ -2,6 +2,7 @@ import { CdkMenu, CdkMenuGroup, CdkMenuItemRadio, CdkMenuTrigger } from '@angula
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 
 import { Icon } from '../../ui/icon/icon';
+import { MenuKeepOpen } from '../../ui/menu-keep-open/menu-keep-open';
 import { Switch } from '../../ui/switch/switch';
 import { ComparisonData } from './comparison-data';
 import { ComparisonSortKey, SORT_KEYS, sortName } from './comparison-sort';
@@ -11,11 +12,16 @@ import { TOOL_STYLES } from './tool-styles';
 /**
  * The order of the bars and the table, the capture the others are measured against, and whether
  * the captures of one game stay together: the three tools the mockup puts beside the tabs.
+ *
+ * The sort menu holds two choices that are made together - by what, and which way - so a click on
+ * an entry leaves it open (`cxMenuKeepOpen`), with the rows behind it already in the new order; a
+ * click beside it or Escape closes it. The baseline's menu is one choice and closes with it, as
+ * every menu of one choice does.
  */
 @Component({
   selector: 'cx-order-tools',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CdkMenu, CdkMenuGroup, CdkMenuItemRadio, CdkMenuTrigger, Icon, Switch],
+  imports: [CdkMenu, CdkMenuGroup, CdkMenuItemRadio, CdkMenuTrigger, Icon, MenuKeepOpen, Switch],
   host: { class: 'cx-order-tools' },
   template: `
     <button type="button" class="tool" [cdkMenuTriggerFor]="sortMenu" [attr.aria-label]="'Sort: ' + sortText() + ', change the order'">
@@ -48,6 +54,7 @@ import { TOOL_STYLES } from './tool-styles';
               type="button"
               class="cx-menu-item"
               cdkMenuItemRadio
+              cxMenuKeepOpen
               [cdkMenuItemChecked]="state.sort().key === option.key"
               (cdkMenuItemTriggered)="sortBy(option.key)"
             >
@@ -62,6 +69,7 @@ import { TOOL_STYLES } from './tool-styles';
               type="button"
               class="cx-menu-item"
               cdkMenuItemRadio
+              cxMenuKeepOpen
               [cdkMenuItemChecked]="state.sort().descending"
               (cdkMenuItemTriggered)="direction(true)"
             >
@@ -71,6 +79,7 @@ import { TOOL_STYLES } from './tool-styles';
               type="button"
               class="cx-menu-item"
               cdkMenuItemRadio
+              cxMenuKeepOpen
               [cdkMenuItemChecked]="!state.sort().descending"
               (cdkMenuItemTriggered)="direction(false)"
             >

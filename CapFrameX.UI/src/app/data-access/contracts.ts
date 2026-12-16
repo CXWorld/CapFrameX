@@ -249,6 +249,9 @@ export interface AppSettingsDto {
 
   /** The capture settings; missing or null from a service that does not capture. */
   capture?: import('./capture-contracts').CaptureSettingsDto | null;
+
+  /** What the service remembers about the comparison view: the saved set that was open last. */
+  comparison?: import('./comparison-contracts').ComparisonSettingsDto | null;
 }
 
 export interface AppSettingsPatch {
@@ -261,6 +264,7 @@ export interface AppSettingsPatch {
   sensors?: import('./sensor-contracts').SensorSettingsPatch;
   aggregation?: Partial<import('./aggregation-contracts').AggregationOptions>;
   capture?: import('./capture-contracts').CaptureSettingsPatch;
+  comparison?: import('./comparison-contracts').ComparisonSettingsPatch;
 }
 
 export interface ImportSourceDto {

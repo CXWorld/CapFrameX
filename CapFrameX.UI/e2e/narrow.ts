@@ -10,6 +10,31 @@ import { Locator, Page, expect } from '@playwright/test';
  */
 export const NARROW = { width: 1024, height: 640 };
 
+/**
+ * The looks a layout is checked in: each desktop once, the light theme among them. What fits is
+ * not the same in each - GNOME and Plasma set the interface in other fonts, GNOME's tabs are pills
+ * and its controls are larger - so a layout that was only looked at on Windows was looked at in
+ * one of three.
+ */
+export const LOOKS = [
+  { desktop: 'windows', theme: 'dark' },
+  { desktop: 'gnome', theme: 'light' },
+  { desktop: 'kde', theme: 'dark' },
+] as const;
+
+export type Look = (typeof LOOKS)[number];
+
+/** What a look is to the stubbed service: the desktop the host reports, and the theme of the settings. */
+export function stubOptionsOf(look: Look): { desktop: { desktop: string; titleBar: string }; theme: 'dark' | 'light' } {
+  // KWin draws Plasma's title bar; the other two looks draw their own.
+  return { desktop: { desktop: look.desktop, titleBar: look.desktop === 'kde' ? 'system' : 'custom' }, theme: look.theme };
+}
+
+/** "gnome, light", for a test's name and its picture's. */
+export function nameOf(look: Look): string {
+  return `${look.desktop}, ${look.theme}`;
+}
+
 /** Neither the page nor the workspace scrolls sideways. */
 export async function expectNoSidewaysScroll(page: Page): Promise<void> {
   const overflow = await page.evaluate(() => {
@@ -22,6 +47,31 @@ export async function expectNoSidewaysScroll(page: Page): Promise<void> {
   });
 
   expect(overflow, 'pixels that scroll sideways').toEqual({ page: 0, workspace: 0 });
+}
+
+/**
+ * The shell's header holds its parts side by side: the search is not under what follows it, nor
+ * over what comes before. On GNOME the header is only as wide as the workspace and ends in the
+ * state of the service and the window buttons, which is where the search once lay under them.
+ */
+export async function expectHeaderApart(page: Page): Promise<void> {
+  const header = page.locator('cx-shell-header');
+  const search = await header.locator('.search').boundingBox();
+
+  if (!search) {
+    return;
+  }
+
+  const lead = (await header.locator('.lead').boundingBox())!;
+  const trail = (await header.locator('.trail').boundingBox())!;
+
+  // Plasma keeps the search inside the trail, at its start; there it is the trail's own to lay out.
+  if (search.x >= trail.x) {
+    return;
+  }
+
+  expect(search.x, 'where the search starts').toBeGreaterThanOrEqual(lead.x + lead.width - 1);
+  expect(search.x + search.width, 'where the search ends').toBeLessThanOrEqual(trail.x + 1);
 }
 
 /** Every tab of a tab list can be clicked: nothing lies over its middle. */

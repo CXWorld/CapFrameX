@@ -1,5 +1,7 @@
 using CapFrameX.Service.Application.Comparison;
+using CapFrameX.Service.Application.Settings;
 using CapFrameX.Service.Contracts.Comparison;
+using CapFrameX.Service.Contracts.Settings;
 using Microsoft.AspNetCore.Mvc;
 
 namespace CapFrameX.Service.Api.Controllers;
@@ -15,9 +17,10 @@ namespace CapFrameX.Service.Api.Controllers;
 /// the user takes it out.
 /// </remarks>
 /// <param name="sets">Reads and changes the sets.</param>
+/// <param name="settings">Remembers which set was open last, and forgets one that is deleted.</param>
 [ApiController]
 [Route("api/comparisons")]
-public sealed class ComparisonsController(ComparisonSets sets) : ControllerBase
+public sealed class ComparisonsController(ComparisonSets sets, SettingsStore settings) : ControllerBase
 {
     /// <summary>Lists the sets, A to Z, with how many records each names and how many are gone.</summary>
     /// <param name="cancellationToken">Cancels the query.</param>
@@ -104,7 +107,20 @@ public sealed class ComparisonsController(ComparisonSets sets) : ControllerBase
     {
         var outcome = await sets.DeleteAsync(id, cancellationToken);
 
-        return outcome.IsSuccess ? NoContent() : Refused(outcome);
+        if (!outcome.IsSuccess)
+        {
+            return Refused(outcome);
+        }
+
+        // A set that is gone is not the one to open again at the next start.
+        if (settings.Current.Comparison?.LastSetId == id)
+        {
+            await settings.ApplyAsync(
+                new AppSettingsPatch(Comparison: new ComparisonSettingsPatch(ForgetLastSet: true)),
+                cancellationToken);
+        }
+
+        return NoContent();
     }
 
     private ActionResult<ComparisonSetDto> Answer(ComparisonOutcome<ComparisonSetDto> outcome) =>

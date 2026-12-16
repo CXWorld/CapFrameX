@@ -267,7 +267,8 @@ public sealed class SettingsStore(
             Sensors: Telemetry.SensorSettingsRules.Describe(settings),
             Report: (settings.Report ?? new()).Describe(),
             Aggregation: Aggregation.AggregationSettingsValidator.Describe(settings.Aggregation),
-            Capture: Capture.CaptureSettingsValidator.Describe(settings.Capture));
+            Capture: Capture.CaptureSettingsValidator.Describe(settings.Capture),
+            Comparison: (settings.Comparison ?? new()).Describe());
 
     /// <summary>
     /// Records that the user has been offered the first import, so they are not asked again.

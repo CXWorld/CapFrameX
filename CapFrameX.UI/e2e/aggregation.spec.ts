@@ -2,7 +2,7 @@ import { Page, TestInfo, expect, test } from '@playwright/test';
 
 import { SAVED_RECORD_ID, stubAggregation } from './aggregation-stub';
 import { expectNoViolations } from './axe';
-import { NARROW, expectAbove, expectNoSidewaysScroll, expectWhole } from './narrow';
+import { LOOKS, Look, NARROW, expectAbove, expectNoSidewaysScroll, expectWhole, nameOf, stubOptionsOf } from './narrow';
 import { StubOptions, stubService } from './stub-service';
 
 /**
@@ -238,9 +238,15 @@ test.describe('aggregation, accessibility', () => {
 });
 
 test.describe('aggregation, a small window', () => {
-  test('narrow: the runs keep their names, every run is shown, and the options go under them', async ({ page }, testInfo) => {
+  for (const look of LOOKS) {
+    test(`narrow, ${nameOf(look)}: the runs keep their names, every run is shown, and the options go under them`, async ({ page }, testInfo) => {
+      await narrowAggregation(page, testInfo, look);
+    });
+  }
+
+  async function narrowAggregation(page: Page, testInfo: TestInfo, look: Look): Promise<void> {
     await page.setViewportSize(NARROW);
-    await open(page, { desktop: { desktop: 'windows', titleBar: 'custom' } });
+    await open(page, stubOptionsOf(look));
     await choose(page, 'agg-1', 'agg-2', 'agg-3', 'agg-4');
     await expect(runs(page)).toHaveCount(4);
 
@@ -257,8 +263,8 @@ test.describe('aggregation, a small window', () => {
 
     await expectAbove(page.locator('cx-aggregation-result'), page.locator('cx-aggregation-options'));
     await expectNoSidewaysScroll(page);
-    await picture(page, testInfo, 'aggregation-narrow');
-  });
+    await picture(page, testInfo, `aggregation-narrow-${look.desktop}-${look.theme}`);
+  }
 
   test('short: the table of the runs never shrinks below three of them', async ({ page }) => {
     // Shorter than the cards need: before, the table gave way and showed a single run.

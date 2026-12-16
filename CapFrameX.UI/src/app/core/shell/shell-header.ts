@@ -200,6 +200,19 @@ import { WindowTitle } from './window-title';
       color: var(--cx-text-muted);
     }
 
+    /* Where the field is narrower than its words, they end in an ellipsis before the key. */
+    .search span {
+      overflow: hidden;
+      min-width: 0;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .search cx-icon,
+    .search kbd {
+      flex: none;
+    }
+
     .search kbd {
       margin-left: auto;
     }
@@ -238,10 +251,19 @@ import { WindowTitle } from './window-title';
       padding-left: var(--cx-space-3);
       border-bottom: 0;
       background: var(--cx-bg);
+
+      /*
+       * This header is only as wide as the workspace, and its end holds the state of the service
+       * beside the window buttons. Neither side gives way below what it holds: the search between
+       * them is centred while there is room and narrower where there is not - a narrow window, a
+       * wide list - instead of lying under the state.
+       */
+      grid-template-columns: minmax(max-content, 1fr) minmax(0, auto) minmax(max-content, 1fr);
     }
 
     :host(.gnome) .search {
       width: min(360px, 34vw);
+      max-width: 100%;
       height: var(--cx-field-height);
     }
 

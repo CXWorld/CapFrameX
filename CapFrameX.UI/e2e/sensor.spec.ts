@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { Page, Request, TestInfo, expect, test } from '@playwright/test';
 
 import { expectNoViolations } from './axe';
-import { NARROW, expectAbove, expectNoSidewaysScroll, expectWhole } from './narrow';
+import { LOOKS, NARROW, expectAbove, expectNoSidewaysScroll, expectWhole, nameOf, stubOptionsOf } from './narrow';
 import { stubService } from './stub-service';
 
 /**
@@ -282,21 +282,26 @@ async function picture(page: Page, testInfo: TestInfo, name: string): Promise<vo
 }
 
 test.describe('sensors, a narrow window', () => {
-  test('the charts stand under each other, each with its heading whole beside its legend', async ({ page }, testInfo) => {
-    await page.setViewportSize(NARROW);
-    await stubService(page, { desktop: { desktop: 'windows', titleBar: 'custom' } });
-    await stubSensors(page);
-    await page.goto('/sensor');
-    await expect(page.locator('cx-sensor-live .tile')).toHaveCount(6);
+  for (const look of LOOKS) {
+    test(`${nameOf(look)}: the charts stand under each other, each with its heading whole beside its legend`, async ({ page }, testInfo) => {
+      await page.setViewportSize(NARROW);
+      await stubService(page, stubOptionsOf(look));
+      await stubSensors(page);
+      await page.goto('/sensor');
+      await expect(page.locator('cx-sensor-live .tile')).toHaveCount(6);
 
-    const charts = page.locator('cx-sensor-live .charts .card');
+      // With the first values in, so the picture shows the view at work rather than waiting.
+      await expect(page.locator('cx-sensor-live .tile').first()).toContainText('71');
 
-    await expect(charts).toHaveCount(2);
-    await expectWhole(charts.locator('h4'));
-    await expectAbove(charts.nth(0), charts.nth(1));
-    await expectNoSidewaysScroll(page);
-    await picture(page, testInfo, 'sensors-narrow');
-  });
+      const charts = page.locator('cx-sensor-live .charts .card');
+
+      await expect(charts).toHaveCount(2);
+      await expectWhole(charts.locator('h4'));
+      await expectAbove(charts.nth(0), charts.nth(1));
+      await expectNoSidewaysScroll(page);
+      await picture(page, testInfo, `sensors-narrow-${look.desktop}-${look.theme}`);
+    });
+  }
 });
 
 test.describe('sensors', () => {

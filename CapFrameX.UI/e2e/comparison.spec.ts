@@ -4,7 +4,7 @@ import { Download, Locator, Page, TestInfo, expect, test } from '@playwright/tes
 
 import { expectNoViolations } from './axe';
 import { StoredSet, comparisonService } from './comparison-fixture';
-import { NARROW, expectAbove, expectNoSidewaysScroll, expectTabsReachable } from './narrow';
+import { LOOKS, NARROW, expectAbove, expectNoSidewaysScroll, expectTabsReachable, nameOf, stubOptionsOf } from './narrow';
 
 /**
  * The comparison view, driven the way a user drives it, against `comparison-fixture.ts`.
@@ -112,14 +112,25 @@ test.describe('comparison', () => {
     // Captures of two games: the game moves into the line under the label.
     await expect(rows(page).nth(0).locator('.meta')).toContainText('Doom: The Dark Ages');
 
-    await page.getByRole('button', { name: /^Label: Comment/ }).click();
-    await page.getByRole('menuitemradio', { name: 'GPU', exact: true }).first().click();
-    await expect(rows(page).locator('b')).toHaveText(['GeForce RTX 5090', 'Radeon RX 7900 XTX']);
+    // Both facts of a label are chosen in one opening: a click on an entry leaves the menu open,
+    // with the rows behind it already renamed.
+    const menu = page.getByRole('menu');
 
-    await page.getByRole('button', { name: /^Label: GPU/ }).click();
-    await page.getByRole('menu').getByRole('group').nth(1).getByRole('menuitemradio', { name: 'GPU driver' }).click();
+    await page.getByRole('button', { name: /^Label: Comment/ }).click();
+    await menu.getByRole('menuitemradio', { name: 'GPU', exact: true }).first().click();
+    await expect(rows(page).locator('b')).toHaveText(['GeForce RTX 5090', 'Radeon RX 7900 XTX']);
+    await expect(menu).toBeVisible();
+    await expect(menu.getByRole('menuitemradio', { name: 'GPU', exact: true }).first()).toHaveAttribute('aria-checked', 'true');
+    await expect(menu.getByRole('menuitemradio', { name: 'Comment' }).first()).toHaveAttribute('aria-checked', 'false');
+
+    await menu.getByRole('group').nth(1).getByRole('menuitemradio', { name: 'GPU driver' }).click();
     await expect(rows(page).locator('b')).toHaveText(['GeForce RTX 5090 · 25.10.2', 'Radeon RX 7900 XTX · 25.11.1']);
-    await expect(page.getByRole('button', { name: /^Label: GPU, GPU driver/ })).toBeVisible();
+    await expect(menu).toBeVisible();
+
+    // Escape closes it, and the keyboard is back on the button that opened it.
+    await page.keyboard.press('Escape');
+    await expect(menu).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /^Label: GPU, GPU driver/ })).toBeFocused();
   });
 
   test('a capture can be named for the comparison, taken out, and every capture cleared', async ({ page }) => {
@@ -170,21 +181,28 @@ test.describe('comparison', () => {
     expect(asked.every((url) => url.searchParams.get('metrics') === 'average,p1,p0dot2')).toBe(true);
     expect(asked.every((url) => url.searchParams.get('outliers') === 'None')).toBe(true);
 
-    const sortBy = async (entry: string) => {
-      await page.getByRole('button', { name: /^Sort: / }).click();
-      await page.getByRole('menuitemradio', { name: entry }).click();
-    };
+    // The sort menu stays open under a click, so by what and which way are set in one opening.
+    const sortMenu = page.getByRole('menu');
+    const sortBy = async (entry: string) => sortMenu.getByRole('menuitemradio', { name: entry }).click();
 
+    await page.getByRole('button', { name: /^Sort: / }).click();
     await sortBy('Lowest first');
     await expect(rows(page).locator('b')).toHaveText(['6P + 0E', '8P + 8E', '8P + 16E']);
+    await expect(sortMenu.getByRole('menuitemradio', { name: 'Lowest first' })).toHaveAttribute('aria-checked', 'true');
 
+    // The order they were chosen in has no direction: the two entries for it leave the open menu.
     await sortBy('Order chosen');
     await expect(rows(page).locator('b')).toHaveText(['6P + 0E', '8P + 16E', '8P + 8E']);
+    await expect(sortMenu.getByRole('menuitemradio', { name: 'Lowest first' })).toHaveCount(0);
 
     // Labels sort as 1.x's alphanumeric comparer does: 8E before 16E.
     await sortBy('Comment');
     await sortBy('A to Z');
     await expect(rows(page).locator('b')).toHaveText(['6P + 0E', '8P + 8E', '8P + 16E']);
+
+    // A click beside the menu closes it.
+    await page.locator('cx-page-header h1').click();
+    await expect(sortMenu).toHaveCount(0);
 
     await page.getByRole('button', { name: /^Baseline: 6P \+ 0E/ }).click();
     await page.getByRole('menuitemradio', { name: '8P + 16E' }).click();
@@ -226,6 +244,7 @@ test.describe('comparison', () => {
     // An order by the third metric falls back to the first once the third is gone.
     await page.getByRole('button', { name: /^Sort: / }).click();
     await page.getByRole('menuitemradio', { name: /Third metric/ }).click();
+    await page.keyboard.press('Escape');
     await expect(page.getByRole('button', { name: /^Sort: third metric/ })).toBeVisible();
     await chips.getByRole('button', { name: 'Remove Median' }).click();
     await expect(page.getByRole('button', { name: /^Sort: first metric/ })).toBeVisible();
@@ -399,6 +418,7 @@ test.describe('comparison', () => {
     await page.getByRole('tablist', { name: 'Comparison views' }).getByRole('tab', { name: 'Bars' }).click();
     await page.getByRole('button', { name: /^Sort: / }).click();
     await page.getByRole('menuitemradio', { name: 'Lowest first' }).click();
+    await page.keyboard.press('Escape');
     await expect(header).toContainText('modified');
     await picture(page, testInfo, 'comparison-saved-modified');
 
@@ -485,6 +505,7 @@ test.describe('comparison', () => {
     await page.getByRole('tablist', { name: 'Comparison views' }).getByRole('tab', { name: 'Bars' }).click();
     await page.getByRole('button', { name: /^Sort: / }).click();
     await page.getByRole('menuitemradio', { name: 'Order chosen' }).click();
+    await page.keyboard.press('Escape');
     await expect(rows(page).locator('b')).toHaveText(['8P + 8E', 'All cores']);
 
     await missing.getByRole('button', { name: 'Take it out of the set' }).click();
@@ -540,6 +561,127 @@ test.describe('comparison', () => {
 
     await choose(page, 'cmp-1', 'cmp-2', 'cmp-3', 'cmp-4');
     await expectNoViolations(page, testInfo, 'comparison-chosen');
+  });
+});
+
+test.describe('comparison, the set from before a restart', () => {
+  /**
+   * Answers the settings with a set the service remembers as open last, and keeps what the view
+   * tells the service about it. Call after `comparisonService`.
+   */
+  async function remembering(page: Page, lastSetId: string | null): Promise<{ notes: unknown[] }> {
+    const kept = { notes: [] as unknown[] };
+    const settings = {
+      analysis: {
+        stutteringFactor: 2.5,
+        stutteringThreshold: 25,
+        movingAverageWindowSize: 500,
+        intervalAverageWindowTime: 500,
+        fpsValuesRoundingDigits: 1,
+        outlierMethod: 'None',
+        metrics: ['average', 'p95', 'onePercentLowAverage', 'zerodotOnePercentLowAverage'],
+        lShapeMetric: 'Frametimes',
+      },
+      paths: { captureDirectory: 'Documents/CapFrameX/Captures' },
+      appearance: { theme: 'dark', adaptToDesktop: true },
+      import: { offered: true },
+      // What the service held when the application started; a note does not change this answer,
+      // so a test sees what the view does of its own accord.
+      comparison: { lastSetId },
+    };
+
+    await page.route('**/api/settings', (route) => {
+      if (route.request().method() === 'PATCH') {
+        kept.notes.push((route.request().postDataJSON() as { comparison?: unknown }).comparison);
+      }
+
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(settings) });
+    });
+
+    return kept;
+  }
+
+  test('the set that was open last opens again, as it was saved', async ({ page }) => {
+    await comparisonService(page, { desktop: { desktop: 'windows' }, sets: MOCKUP_SETS });
+    const service = await remembering(page, 'set-2');
+
+    await page.setViewportSize(SIZE);
+    await page.goto('/comparison');
+
+    await expect(page.locator('cx-comparison-header h1')).toHaveText('RTX 5090 vs RX 9070 XT');
+    await expect(page.locator('cx-record-library h2 .count')).toHaveText('6 selected');
+    await expect(page).toHaveURL(/set=set-2/);
+    await expect(page.locator('cx-comparison-header')).not.toContainText('modified');
+
+    // The service already knows which set is open: it is told nothing.
+    expect(service.notes).toEqual([]);
+  });
+
+  test('opening a set tells the service, and so does letting go of it', async ({ page }) => {
+    await comparisonService(page, { desktop: { desktop: 'windows' }, sets: MOCKUP_SETS });
+    const service = await remembering(page, null);
+
+    await open(page);
+    await expect(page.getByText('Nothing to compare yet.')).toBeVisible();
+
+    await page.locator('cx-saved-sets-list').getByRole('button', { name: /^285K core configurations/ }).click();
+    await expect(page.locator('cx-comparison-header h1')).toHaveText('285K core configurations');
+    await expect.poll(() => service.notes).toEqual([{ lastSetId: 'set-1' }]);
+
+    // Another set is another note; the same one again is none.
+    await page.locator('cx-saved-sets-list').getByRole('button', { name: /^Driver 32/ }).click();
+    await expect(page.locator('cx-comparison-header h1')).toHaveText('Driver 32.0.101.9175');
+    await expect.poll(() => service.notes).toEqual([{ lastSetId: 'set-1' }, { lastSetId: 'set-3' }]);
+
+    // An empty comparison is no set, and none is what the next start opens with.
+    await page.getByRole('button', { name: 'Clear the selection' }).click();
+    await expect(page.getByText('Nothing to compare yet.')).toBeVisible();
+    await expect.poll(() => service.notes.at(-1)).toEqual({ forgetLastSet: true });
+    expect(service.notes).toHaveLength(3);
+  });
+
+  test('a remembered set that is gone is forgotten without a word', async ({ page }) => {
+    await comparisonService(page, { desktop: { desktop: 'windows' }, sets: MOCKUP_SETS });
+    const service = await remembering(page, 'set-deleted-elsewhere');
+
+    await open(page);
+
+    await expect(page.getByText('Nothing to compare yet.')).toBeVisible();
+    await expect.poll(() => service.notes).toEqual([{ forgetLastSet: true }]);
+    await expect(page).not.toHaveURL(/set=/);
+
+    // Nobody asked for that set by hand, so nobody is told it could not be opened.
+    await expect(page.locator('cx-status-bar .error')).toHaveCount(0);
+  });
+
+  test('it opens once: a set let go of stays closed when the view is entered again', async ({ page }) => {
+    await comparisonService(page, { desktop: { desktop: 'windows' }, sets: MOCKUP_SETS });
+    await remembering(page, 'set-1');
+
+    await page.setViewportSize(SIZE);
+    await page.goto('/comparison');
+    await expect(page.locator('cx-comparison-header h1')).toHaveText('285K core configurations');
+
+    await page.getByRole('button', { name: 'Clear the selection' }).click();
+    await expect(page.getByText('Nothing to compare yet.')).toBeVisible();
+
+    await page.locator('cx-rail').getByRole('link', { name: 'Analysis' }).click();
+    await expect(page).toHaveURL(/\/analysis/);
+    await page.locator('cx-rail').getByRole('link', { name: 'Compare' }).click();
+
+    await expect(page.getByText('Nothing to compare yet.')).toBeVisible();
+    await expect(page).not.toHaveURL(/set=/);
+  });
+
+  test('an address that names a set wins over the one remembered', async ({ page }) => {
+    await comparisonService(page, { desktop: { desktop: 'windows' }, sets: MOCKUP_SETS });
+    const service = await remembering(page, 'set-1');
+
+    await page.setViewportSize(SIZE);
+    await page.goto('/comparison?set=set-3');
+
+    await expect(page.locator('cx-comparison-header h1')).toHaveText('Driver 32.0.101.9175');
+    await expect.poll(() => service.notes).toEqual([{ lastSetId: 'set-3' }]);
   });
 });
 
@@ -672,33 +814,36 @@ test.describe('comparison export', () => {
 });
 
 test.describe('comparison, a narrow window', () => {
-  test('the tools go under the tabs instead of over them, and the table under the chart', async ({ page }, testInfo) => {
-    await comparisonService(page, { desktop: { desktop: 'windows', titleBar: 'custom' } });
-    await open(page);
-    await choose(page, 'cmp-1', 'cmp-2', 'cmp-3', 'cmp-4');
+  for (const look of LOOKS) {
+    test(`${nameOf(look)}: the tools go under the tabs instead of over them, and the table under the chart`, async ({ page }, testInfo) => {
+      await comparisonService(page, stubOptionsOf(look));
+      await open(page);
+      await choose(page, 'cmp-1', 'cmp-2', 'cmp-3', 'cmp-4');
 
-    // At 1280 the tools sit at the end of the tab row, level with the tabs.
-    const row = page.locator('cx-tab-row');
+      // At 1280 the tools sit at the end of the tab row, level with the tabs.
+      const row = page.locator('cx-tab-row');
 
-    await expect(row).not.toHaveClass(/stacked/);
+      await expect(row).not.toHaveClass(/stacked/);
+      await expectTabsReachable(page, 'Comparison views');
 
-    await page.setViewportSize(NARROW);
-    await expect(row).toHaveClass(/stacked/);
-    await expectTabsReachable(page, 'Comparison views');
-    await expectAbove(page.getByRole('tablist', { name: 'Comparison views' }), page.locator('cx-order-tools'));
-    await expectAbove(page.locator('cx-comparison-chart'), page.locator('cx-comparison-table'));
-    await expectNoSidewaysScroll(page);
-    await picture(page, testInfo, 'comparison-narrow');
+      await page.setViewportSize(NARROW);
+      await expect(row).toHaveClass(/stacked/);
+      await expectTabsReachable(page, 'Comparison views');
+      await expectAbove(page.getByRole('tablist', { name: 'Comparison views' }), page.locator('cx-order-tools'));
+      await expectAbove(page.locator('cx-comparison-chart'), page.locator('cx-comparison-table'));
+      await expectNoSidewaysScroll(page);
+      await picture(page, testInfo, `comparison-narrow-${look.desktop}-${look.theme}`);
 
-    // The tab that lay under the tools opens with a click.
-    await page.getByRole('tab', { name: 'Table' }).click();
-    await expect(page).toHaveURL(/tab=table/);
-    await expectTabsReachable(page, 'Comparison views');
+      // The tab that lay under the tools opens with a click.
+      await page.getByRole('tab', { name: 'Table' }).click();
+      await expect(page).toHaveURL(/tab=table/);
+      await expectTabsReachable(page, 'Comparison views');
 
-    // A tab without tools has nothing to stack.
-    await page.getByRole('tab', { name: 'L-shape' }).click();
-    await expect(row).not.toHaveClass(/stacked/);
-  });
+      // A tab without tools has nothing to stack.
+      await page.getByRole('tab', { name: 'L-shape' }).click();
+      await expect(row).not.toHaveClass(/stacked/);
+    });
+  }
 });
 
 test.describe('comparison looks', () => {

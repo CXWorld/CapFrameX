@@ -3103,6 +3103,110 @@ port of their own (`CX_E2E_PORT=4219`).
   last set again after a restart; settings pages General, Overlay, Hotkeys, Account and cloud,
   Updates; Overlay and Cloud.
 
+## 2026-12-16 - Tidying up: two menus that stay open, the last set after a restart, the other looks
+
+**Scope.** Three small things the entries before this one list as open. One of them needed the
+service: a field in its settings.
+
+**Menus that hold two choices stay open.** `ui/menu-keep-open` came with the report's column picker;
+the entry of 2026-12-08 says the other menus with ticked entries do not use it yet. Looked at one
+by one, most of them should not. A menu of one choice - the run of a record, the y scale, the
+polling interval, the baseline, the app mode - closes with the choice, and that is right. Two menus
+hold two choices that are made together, and closed after the first:
+- the comparison's **Label** menu: what names a capture first, and second;
+- the comparison's **Sort** menu: by what, and which way.
+
+Both keep open under a click now, with the rows behind them already renamed or reordered; a click
+beside the menu or Escape closes it. The rule is written where the directive is: on the entries of
+a list to tick, and on the radio entries of a menu that holds more than one choice made together.
+The directive needed no change - it announces the entry's `cdkMenuItemTriggered` itself, and a
+radio entry's tick follows the caller's `cdkMenuItemChecked` as a checkbox entry's does.
+
+**The set that was open last opens again after a restart.** The architecture plan asks for it
+("Remember the last opened saved set and restore its saved revision when the Comparison view is
+opened after restart") and rules out the page's storage for what belongs to a saved set. So the
+service remembers it: a `comparison` section of the settings with one field, `lastSetId`.
+- **Service.** `ComparisonSettingsDto`, `ComparisonSettingsPatch` (`lastSetId` to remember,
+  `forgetLastSet` to let go - a field left out is left alone, so letting go needs a word of its
+  own) and `PersistedComparisonSettings`, built as the window's section is. The settings are
+  checked without the database, so whether the set exists is not asked; the empty identity is
+  refused. Deleting a set through `/api/comparisons` forgets it if it is the one remembered, so the
+  settings do not point at a set that is gone.
+- **Frontend.** `SavedSets` tells the service when the open set changes - opened, saved as a new
+  one, let go, deleted - and only then (`ComparisonState.rememberedSetId` is what it was told
+  last). `ComparisonNavigator` puts the remembered id into the address the first time the view is
+  opened in a run, from where it opens like any other set.
+
+**Design decision: once per run, and only where nothing says otherwise.** An address that names a
+set, a set already open and captures already chosen all win over what was open yesterday. After
+the first time the view was opened, what is open is the application's own state again: a set the
+user let go of stays closed when the view is left and entered again, whatever the settings still
+say on their way. A remembered set that turns out to be gone is opened quietly - nobody asked for
+it by hand, so nobody is told it failed - and the service is told to forget it.
+
+**Design decision: the note is silent.** Telling the service which set is open is the view's
+bookkeeping. It goes through a request of the comparison's own client that reports no failure,
+rather than through the settings' `save`, whose failures reach the error surface: a service that
+cannot keep the note - an older one - costs the user nothing they asked for.
+
+**The other looks.** The four settings pages and the five narrow layouts of the entry before this
+one had been looked at in the Windows look only. Their tests now run in three looks - Windows
+dark, GNOME light, KDE dark (`LOOKS` in `e2e/narrow.ts`) - and the pictures were looked at. The
+pages and the layouts hold in all three.
+- **Found on the way, and older than both rounds:** in the GNOME look the header is only as wide
+  as the workspace and ends in the state of the service and the window buttons. Its three columns
+  were `1fr auto 1fr` around a search field of a set width, so at 1024 pixels the end, which was
+  wider than its column, lay over the search by 108 pixels: "Service connected" on top of
+  "Ctrl K". Neither side gives way below what it holds now, and the search between them is centred
+  while there is room and narrower where there is not. A test checks it in the three looks at
+  1280 and at 1024; put against the header as it was, it fails in the GNOME look.
+
+**Files.** Service: `Contracts/Comparison/ComparisonSettingsDto.cs` and
+`Application/Comparison/PersistedComparisonSettings.cs` (new), `AppSettingsDto`, `AppSettingsPatch`,
+`PersistedSettings`, `SettingsValidation`, `SettingsStore`, `ComparisonsController`; tests
+`ComparisonSettingsTests` and `ComparisonSettingsEndpointTests` (new). Frontend:
+`features/comparison/{label-menu,order-tools,saved-sets,comparison-navigator,comparison-state}.ts`,
+`data-access/{contracts,comparison-contracts,comparison-client}.ts`, `ui/menu-keep-open` (its
+comment), `core/shell/shell-header.ts`; `e2e/narrow.ts`, `e2e/shell-stub.ts` and the specs of the
+six views.
+
+**Verification.** No service was running; the browser tests answer the API themselves and ran on a
+port of their own (`CX_E2E_PORT=4219`).
+- `ng build` without warning, initial 361.92 kB raw and 99.24 kB transfer. `ng lint` clean.
+- `ng test`: 308 passed, as many as before; this round added no unit test.
+- `npx playwright test`, kit included: 255 passed, 7 skipped (they need the running service), none
+  failed; 24 more than the full run of the entry before this one, counted by comparing the titles
+  of both runs. Five open the set from before a restart, ten are the five narrow layouts in two
+  more looks, eight the four settings pages in two more looks, and one - the capture's history of
+  many runs - belongs to the round before and was written after its full run. The tests of the
+  two menus were rewritten, not added, and the header is checked inside the analysis' narrow test.
+- **The three frame rate gates passed in that run**, each at a median of 59.9 frames a second: the
+  comparison (zoom and pan, first paint 59.5 ms after the last of 8 x 100000 points), the library
+  of 5000 records and the report of 200 captures. So the two rounds' changes are measured now, and
+  they hold. The machine was still on battery (56 %), which corrects the entry before this one:
+  the battery is not what held the browser at 40 frames a second an hour earlier. What did is not
+  known.
+- `dotnet test CapFrameX.Service.Windows\CapFrameX.Service.Windows.sln`: 1129 passed, 6 skipped.
+  `dotnet test CapFrameX.Service.Linux\CapFrameX.Service.Linux.sln`: 930 passed. Sixteen are new:
+  ten in `ComparisonSettingsTests`, six in `ComparisonSettingsEndpointTests`.
+- Looked at, in GNOME light and KDE dark: the Capture settings page and the narrow layouts of
+  Analysis, Comparison, Capture, Aggregation and Sensors. The Aggregation, Report and Sensors
+  pages were checked by their tests in the three looks, not by eye.
+
+**Known gaps.**
+- **Nothing ran against the real service**, as before: no set was opened, remembered and found
+  again across a real restart of the service and the page. The parts are tested each on its side -
+  the service keeps and forgets the id through its API, the page reads and writes it against a
+  stub - and the wire names are pinned by a service test that sends what the page sends.
+- **Why the browser drew only 40 frames a second** in the entry before this one is open. The gates
+  passed here, on the same machine in the same state as far as it was looked at; a failing gate is
+  still to be put against an empty page first.
+- **A set deleted in another window while it is open here** stays on screen, as before; the
+  service has forgotten it, and this window's next note - when the set is let go of - says the
+  same again. Read from the code, not tried with two windows.
+- Still open: the comparison's Variances tab and its "display changes" source; settings pages
+  General, Overlay, Hotkeys, Account and cloud, Updates; Overlay and Cloud.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:

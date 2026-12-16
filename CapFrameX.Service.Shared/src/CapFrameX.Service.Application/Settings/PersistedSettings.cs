@@ -82,4 +82,7 @@ public sealed class PersistedSettings
 
     /// <summary>The aggregation options, a section of their own.</summary>
     public Aggregation.PersistedAggregationSettings Aggregation { get; set; } = new();
+
+    /// <summary>What is remembered about the comparison view, a section of its own.</summary>
+    public Comparison.PersistedComparisonSettings Comparison { get; set; } = new();
 }

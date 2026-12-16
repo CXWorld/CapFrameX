@@ -1,7 +1,7 @@
 import { Page, TestInfo, expect, test } from '@playwright/test';
 
 import { expectNoViolations } from './axe';
-import { NARROW, expectAbove, expectNoSidewaysScroll, expectWhole } from './narrow';
+import { LOOKS, Look, NARROW, expectAbove, expectNoSidewaysScroll, expectWhole, nameOf, stubOptionsOf } from './narrow';
 import { stubService } from './stub-service';
 
 /**
@@ -431,9 +431,15 @@ test.describe('capture, accessibility', () => {
 });
 
 test.describe('capture, a narrow window', () => {
-  test('no card lies over another, and every field of the settings shows its value', async ({ page }, testInfo) => {
+  for (const look of LOOKS) {
+    test(`${nameOf(look)}: no card lies over another, and every field of the settings shows its value`, async ({ page }, testInfo) => {
+      await narrowCapture(page, testInfo, look);
+    });
+  }
+
+  async function narrowCapture(page: Page, testInfo: TestInfo, look: Look): Promise<void> {
     await page.setViewportSize(NARROW);
-    await stubService(page, { desktop: { desktop: 'windows', titleBar: 'custom' } });
+    await stubService(page, stubOptionsOf(look));
     await stubCapture(page);
     await page.goto('/capture');
     await expect(page.locator('cx-capture-process-card')).toHaveCount(3);
@@ -455,8 +461,8 @@ test.describe('capture, a narrow window', () => {
     expect(heading.height).toBeLessThan(24);
 
     await expectNoSidewaysScroll(page);
-    await picture(page, testInfo, 'capture-narrow');
-  });
+    await picture(page, testInfo, `capture-narrow-${look.desktop}-${look.theme}`);
+  }
 
   test('a history of many runs makes its row taller instead of lying over the log', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });

@@ -1,6 +1,7 @@
 import { Page, TestInfo, expect, test } from '@playwright/test';
 
 import { expectNoViolations } from './axe';
+import { LOOKS, Look, expectNoSidewaysScroll, nameOf, stubOptionsOf } from './narrow';
 import {
   ABOUT,
   CAPTURE_DEFAULTS,
@@ -35,12 +36,13 @@ async function openSections(
   page: Page,
   path: string,
   options: Parameters<typeof answerSettingsSections>[1] = {},
+  look: Look = LOOKS[0],
 ): Promise<SettingsSections> {
-  await stubService(page, { desktop: { desktop: 'windows', titleBar: 'custom' } });
+  await stubService(page, stubOptionsOf(look));
   await answerCapabilities(page);
   await answerSettingsPages(page);
 
-  const service = await answerSettingsSections(page, options);
+  const service = await answerSettingsSections(page, { ...options, theme: look.theme });
 
   await page.goto(path);
 
@@ -362,16 +364,26 @@ test.describe('settings', () => {
   });
 
   for (const category of ['capture', 'sensors', 'report', 'aggregation']) {
-    test(`the ${category} page, as a picture`, async ({ page }, testInfo) => {
-      await page.setViewportSize({ width: 1280, height: 800 });
-      await openSections(page, `/settings/${category}`);
-      await expect(page.locator(`cx-${category}-page cx-card`).first()).toBeVisible();
+    for (const look of LOOKS) {
+      test(`the ${category} page in the ${nameOf(look)} look: nothing is cut off`, async ({ page }, testInfo) => {
+        await page.setViewportSize({ width: 1280, height: 800 });
+        await openSections(page, `/settings/${category}`, {}, look);
+        await expect(page.locator(`cx-${category}-page cx-card`).first()).toBeVisible();
+        await expect(page.locator('html')).toHaveAttribute('data-cx-theme', look.theme);
 
-      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-      expect(overflow).toBe(0);
+        // Neither a card nor a row is wider than what it stands in: a control cut off at its
+        // card's edge is how a look with wider controls or another font would show.
+        const cut = await page.locator(`cx-${category}-page`).evaluate((host) =>
+          [...host.querySelectorAll('cx-card, cx-setting-row, .columns, .actions')]
+            .filter((element) => element.scrollWidth > element.clientWidth + 1)
+            .map((element) => element.textContent?.trim().slice(0, 40)),
+        );
 
-      await picture(page, testInfo, `settings-${category}`);
-    });
+        expect(cut).toEqual([]);
+        await expectNoSidewaysScroll(page);
+        await picture(page, testInfo, `settings-${category}-${look.desktop}-${look.theme}`);
+      });
+    }
   }
 
   for (const desktop of ['windows', 'gnome', 'kde']) {

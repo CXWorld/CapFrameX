@@ -89,6 +89,19 @@ export class ComparisonState {
   /** The saved set that is open, or nothing for a comparison that was never saved. */
   readonly openSet = signal<OpenSet | null>(null);
 
+  /**
+   * Whether the set that was open before the last restart has had its chance to open again. Once
+   * per run of the application: a set the user let go of afterwards stays closed when the view is
+   * left and entered again.
+   */
+  lastSetOffered = false;
+
+  /**
+   * The set the service was last told is open, by id; `null` for none, `undefined` while what it
+   * holds is not known. So the service is told when that changes, not every time a set is touched.
+   */
+  rememberedSetId: string | null | undefined = undefined;
+
   /** Names one capture, or with an empty name gives it the label of the others again. */
   rename(id: string, name: string): void {
     const labels = new Map(this.customLabels());

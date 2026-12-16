@@ -2,6 +2,7 @@ import { CdkMenu, CdkMenuGroup, CdkMenuItemRadio, CdkMenuTrigger } from '@angula
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 
 import { Icon } from '../../ui/icon/icon';
+import { MenuKeepOpen } from '../../ui/menu-keep-open/menu-keep-open';
 import { LABEL_CONTEXTS, LabelContext, contextName } from './comparison-labels';
 import { ComparisonState } from './comparison-state';
 import { TOOL_STYLES } from './tool-styles';
@@ -10,12 +11,14 @@ import { TOOL_STYLES } from './tool-styles';
  * What the captures are called: up to two facts about each, as 1.x's two label choices.
  *
  * One menu with both choices rather than two, because they are read together: "Comment, then
- * GPU" names a capture "8P + 16E · RTX 5090".
+ * GPU" names a capture "8P + 16E · RTX 5090". For the same reason a click on an entry leaves the
+ * menu open (`cxMenuKeepOpen`): the second fact is chosen in the same opening as the first, with
+ * the rows behind the menu already renamed. A click beside it or Escape closes it.
  */
 @Component({
   selector: 'cx-label-menu',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CdkMenu, CdkMenuGroup, CdkMenuItemRadio, CdkMenuTrigger, Icon],
+  imports: [CdkMenu, CdkMenuGroup, CdkMenuItemRadio, CdkMenuTrigger, Icon, MenuKeepOpen],
   template: `
     <button type="button" class="tool" [cdkMenuTriggerFor]="menu" [attr.aria-label]="'Label: ' + summary() + ', choose what names the captures'">
       <cx-icon name="tag" [size]="14" />
@@ -32,6 +35,7 @@ import { TOOL_STYLES } from './tool-styles';
               type="button"
               class="cx-menu-item"
               cdkMenuItemRadio
+              cxMenuKeepOpen
               [cdkMenuItemChecked]="state.label().first === option.id"
               (cdkMenuItemTriggered)="setFirst(option.id)"
             >
@@ -47,6 +51,7 @@ import { TOOL_STYLES } from './tool-styles';
               type="button"
               class="cx-menu-item"
               cdkMenuItemRadio
+              cxMenuKeepOpen
               [cdkMenuItemChecked]="state.label().second === option.id"
               (cdkMenuItemTriggered)="setSecond(option.id)"
             >

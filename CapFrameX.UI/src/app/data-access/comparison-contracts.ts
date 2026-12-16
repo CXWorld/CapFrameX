@@ -89,6 +89,18 @@ export interface UpdateComparisonSetRequest {
   expectedRevision?: number;
 }
 
+/** The comparison section of the settings: what the service remembers about the view. */
+export interface ComparisonSettingsDto {
+  /** The saved set that was open last, or nothing where none was. */
+  lastSetId?: string | null;
+}
+
+/** Changes to it. A field left out is left alone, so letting go of the set has a word of its own. */
+export interface ComparisonSettingsPatch {
+  lastSetId?: string;
+  forgetLastSet?: boolean;
+}
+
 /** What `comparisons.changed` says. */
 export interface ComparisonsChangedDto {
   id: string;

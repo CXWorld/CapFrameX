@@ -168,7 +168,7 @@ export interface SettingsSections {
  */
 export async function answerSettingsSections(
   page: Page,
-  options: { sections?: Partial<typeof SECTION_DEFAULTS>; refuse?: string } = {},
+  options: { sections?: Partial<typeof SECTION_DEFAULTS>; refuse?: string; theme?: 'dark' | 'light' } = {},
 ): Promise<SettingsSections> {
   const json = (body: unknown, status = 200) => ({ status, contentType: 'application/json', body: JSON.stringify(body) });
   const fixture: SettingsSections = {
@@ -187,7 +187,8 @@ export async function answerSettingsSections(
       lShapeMetric: 'Frametimes',
     },
     paths: { captureDirectory: 'C:\\Users\\Player\\Documents\\CapFrameX\\Captures' },
-    appearance: { theme: 'dark', adaptToDesktop: true },
+    // The theme is a setting: the page wears what this answer says, whatever the stub before it said.
+    appearance: { theme: options.theme ?? 'dark', adaptToDesktop: true },
     import: { offered: true },
     window: { mode: 'full' },
   };

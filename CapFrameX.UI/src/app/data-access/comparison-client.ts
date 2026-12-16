@@ -7,6 +7,7 @@ import { AnalysisDetailsDto, AnalysisSeriesDto, MetricInfoDto } from './analysis
 import {
   ComparisonSetDto,
   ComparisonSetSummaryDto,
+  ComparisonSettingsPatch,
   CreateComparisonSetRequest,
   UpdateComparisonSetRequest,
 } from './comparison-contracts';
@@ -68,5 +69,16 @@ export class ComparisonClient {
 
   deleteSet(id: string): Observable<void> {
     return this.http.delete<void>(`/api/comparisons/${encodeURIComponent(id)}`, { context: silently() });
+  }
+
+  /**
+   * Tells the service which set is open, or that none is, so the view opens it again after a
+   * restart. Silent: it is the view's bookkeeping, and a service that cannot keep it costs the
+   * user nothing they asked for.
+   */
+  rememberSet(id: string | null): Observable<unknown> {
+    const comparison: ComparisonSettingsPatch = id === null ? { forgetLastSet: true } : { lastSetId: id };
+
+    return this.http.patch('/api/settings', { comparison }, { context: silently() });
   }
 }

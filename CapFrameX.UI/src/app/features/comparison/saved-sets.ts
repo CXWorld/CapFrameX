@@ -37,7 +37,8 @@ interface Snapshot {
  * view showed them: metrics, labels, order, baseline, range, tab and curve. Opening one chooses its
  * records in the record library, in that order, and restores the rest. Which set is open is the
  * application's (`ComparisonState.openSet`), so going to another view and back keeps it open; it
- * is also in the URL (`ComparisonNavigator`).
+ * is also in the URL (`ComparisonNavigator`), and the service is told, so the set opens again
+ * after a restart.
  *
  * "Modified" compares what a save would write with what was saved: the records, their names and
  * the arrangement. The tab and whether the chart shows frame times or frame rates are saved with
@@ -105,8 +106,11 @@ export class SavedSets {
   /**
    * Opens a set: chooses its records in the library, in its order, and arranges the view as it was
    * saved. Answers the tab it was saved on, or nothing where it could not be opened.
+   *
+   * `quiet` is for a set nobody asked for by hand - the one that was open before a restart. Where
+   * that one is gone, nothing is said: the user did nothing that could have failed.
    */
-  async openSet(id: string): Promise<ComparisonTab | null> {
+  async openSet(id: string, quiet = false): Promise<ComparisonTab | null> {
     this.opening.set(id);
 
     try {
@@ -116,7 +120,9 @@ export class SavedSets {
 
       return isComparisonTab(set.options.tab) ? set.options.tab : 'bars';
     } catch (failure) {
-      this.report(failure);
+      if (!quiet) {
+        this.report(failure);
+      }
 
       return null;
     } finally {
@@ -127,6 +133,26 @@ export class SavedSets {
   /** Lets go of the open set; the comparison on screen stays as it is, unsaved. */
   close(): void {
     this.state.openSet.set(null);
+    this.note(null);
+  }
+
+  /** Has the service forget the set it remembers as open: it turned out to be gone. */
+  forget(): void {
+    this.note(null);
+  }
+
+  /**
+   * Tells the service which set is open, or that none is, where that is news to it. It keeps the
+   * answer in its settings, and the view opens that set again after a restart
+   * (`ComparisonNavigator`).
+   */
+  private note(id: string | null): void {
+    if (this.state.rememberedSetId === id) {
+      return;
+    }
+
+    this.state.rememberedSetId = id;
+    this.client.rememberSet(id).subscribe({ error: () => undefined });
   }
 
   /**
@@ -373,6 +399,7 @@ export class SavedSets {
 
     this.state.openSet.set({ id: set.id, name: set.name, revision: set.revision, missing, snapshot: '' });
     this.state.openSet.update((open) => (open ? { ...open, snapshot: JSON.stringify(this.snapshot()) } : open));
+    this.note(set.id);
   }
 
   /** Makes a set just saved the open one, as it now is. */
@@ -382,6 +409,7 @@ export class SavedSets {
 
     this.state.openSet.set(open);
     this.state.openSet.set({ ...open, snapshot: JSON.stringify(this.snapshot()) });
+    this.note(set.id);
   }
 
   private report(failure: unknown): void {
