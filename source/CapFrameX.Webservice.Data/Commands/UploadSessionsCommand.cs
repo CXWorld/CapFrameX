@@ -30,6 +30,10 @@ namespace CapFrameX.Webservice.Data.Commands
 			RuleFor(x => x.Hash).NotEmpty().WithMessage("Hash os Session is required");
 			RuleFor(x => x.Runs).NotEmpty().WithMessage("Session must have at least one Run");
 			RuleFor(x => x.Info).NotEmpty().WithMessage("SessionInfo is required");
+			RuleFor(x => x.Info.ProcessName)
+				.Must(name => !string.IsNullOrEmpty(name) && name.Length <= 260 && name.IndexOfAny(System.IO.Path.GetInvalidFileNameChars()) < 0)
+				.When(x => x.Info != null)
+				.WithMessage("The process name of a session has to be a file name");
 			RuleForEach(x => x.Runs).SetValidator(new SessionRunValidator());
 		}
 	}

@@ -461,6 +461,20 @@ namespace CapFrameX.ViewModel
 			}
 		}
 
+		/// <summary>
+		/// The file a downloaded session is saved to. The process name comes from whoever uploaded the
+		/// collection, so every character a file name cannot hold, the path separators above all, is
+		/// replaced: the elevated app would otherwise write wherever "..\" leads.
+		/// </summary>
+		public static string GetDownloadFilePath(string downloadDirectory, string processName, string timestamp)
+		{
+			var invalid = Path.GetInvalidFileNameChars();
+			var fileName = new string($"CapFrameX-{processName}-{timestamp}.json"
+				.Select(c => Array.IndexOf(invalid, c) >= 0 ? '_' : c)
+				.ToArray());
+			return Path.Combine(downloadDirectory, fileName);
+		}
+
 		private async Task DownloadCaptureCollection(string id)
 		{
 			ShowDownloadInfo = true;
@@ -490,7 +504,7 @@ namespace CapFrameX.ViewModel
 					{
 						string dateTimeFormat = CaptureServiceConfiguration.FormatFileTimestamp(session.Info.CreationDate);
 
-						var fileInfo = new FileInfo(Path.Combine(downloadDirectory, $"CapFrameX-{session.Info.ProcessName}-{dateTimeFormat}.json"));
+						var fileInfo = new FileInfo(GetDownloadFilePath(downloadDirectory, session.Info.ProcessName, dateTimeFormat));
 						File.WriteAllText(fileInfo.FullName, JsonConvert.SerializeObject(session));
 					}
 					ShowDownloadInfo = false;
