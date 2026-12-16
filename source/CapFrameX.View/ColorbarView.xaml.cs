@@ -1,4 +1,5 @@
 ﻿using CapFrameX.EventAggregation.Messages;
+using CapFrameX.View.Controls;
 using CapFrameX.ViewModel;
 using MaterialDesignThemes.Wpf;
 using Microsoft.Extensions.Logging;
@@ -236,11 +237,14 @@ namespace CapFrameX.View
 
         private void Hyperlink_RequestNavigate(object sender, RequestNavigateEventArgs e)
         {
-            _ = Process.Start(new ProcessStartInfo
+            if (MarkupTextBlock.TryGetHttpsUri(e.Uri?.OriginalString, out var uri))
             {
-                FileName = e.Uri.AbsoluteUri,
-                UseShellExecute = true
-            });
+                _ = Process.Start(new ProcessStartInfo
+                {
+                    FileName = uri.AbsoluteUri,
+                    UseShellExecute = true
+                });
+            }
             e.Handled = true;
         }
 
