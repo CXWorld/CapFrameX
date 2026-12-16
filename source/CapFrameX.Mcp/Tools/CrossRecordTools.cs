@@ -144,7 +144,7 @@ namespace CapFrameX.Mcp.Tools
             [Description("Record id (absolute file path) from cfx_list_records")] string id)
         {
             if (string.IsNullOrWhiteSpace(id)) throw new ArgumentException("id must be provided", nameof(id));
-            if (!File.Exists(id)) throw new FileNotFoundException("Record not found", id);
+            if (!McpRecordPath.Exists(id)) throw new FileNotFoundException("Record not found", id);
 
             var session = _recordTools.SafeLoad(id);
             if (session?.Info == null)

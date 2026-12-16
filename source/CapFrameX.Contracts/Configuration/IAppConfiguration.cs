@@ -449,6 +449,10 @@ namespace CapFrameX.Contracts.Configuration
         string DeclinedPortableVulkanLayerSignature { get; set; }
 
         bool McpEnabled { get; set; }
+
+        string McpAccessToken { get; set; }
+
+        bool WebserviceAllowRemoteAccess { get; set; }
     }
 
 	public interface IReportDataGridColumnSettings

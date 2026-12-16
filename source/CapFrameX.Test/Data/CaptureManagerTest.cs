@@ -230,7 +230,7 @@ namespace CapFrameX.Test.Data
         {
             _processList.AddEntry("camera hub", null, blacklist: true);
             _mockCaptureService.AddProcess("Camera Hub", 5678, "0x00000002");
-            var controller = new CapFrameX.Remote.CaptureController(_captureManager);
+            var controller = new CapFrameX.Remote.CaptureController(_captureManager, null, null);
 
             var processes = (await controller.GetProcesses()).ToArray();
 

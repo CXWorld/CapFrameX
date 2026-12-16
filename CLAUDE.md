@@ -363,6 +363,23 @@ finalizer reported it minutes later through `TaskScheduler.UnobservedTaskExcepti
 "Unhandled exception" (crash reports of 1.7.1.6). Tests: `EmbeddedWebServerHostTest` (the
 `HttpListenerMode.Microsoft` case is inconclusive unless http.sys lets the test listen on localhost).
 
+### Who may use the embedded web server
+
+The server listens on `http://*` and every request passes `RemoteAccessGuardModule` first
+(`RemoteAccessPolicy`, pure): the caller has to be a loopback address unless "Allow access from the
+network" (`WebserviceAllowRemoteAccess`, default off) is on; the Host header has to be an IP address,
+`localhost` or this machine's name (DNS rebinding); a browser's Origin has to be a page on this
+machine, or with network access one at a private address. An allowed origin gets CORS headers naming
+it; there is no `WithCors()` any more. Until 2026-12-16 the server answered any caller with CORS `*`:
+a website could read the sensors and the overlay through the WebSockets and drive `/mcp`.
+`/mcp` also needs `Authorization: Bearer <McpAccessToken>` (generated when MCP is switched on, shown
+under the switch) and an `application/json` body of at most 32 MiB, which a browser cannot send
+without a preflight. MCP record ids and `POST /api/capture`'s `RecordDirectory` take local paths only
+(`McpRecordPath`, `CaptureController.IsAllowedRecordDirectory`: below the capture root): a UNC path
+made the elevated app authenticate to that host. `cfx_set_config` cannot change the settings that
+decide access, paths the app opens or writes, or the autostart. Tests: `RemoteAccessTest`,
+`TileProfileMcpEndpointTest` (`RequestsWithoutTheTokenOrWithoutAJsonBodyAreRefused`).
+
 ### Overlay renderer selection
 
 `IAppConfiguration.OverlayRenderer` (`EOverlayRenderer`: `Rtss`, `InGame`, `HookFree`, `Off`) is the
