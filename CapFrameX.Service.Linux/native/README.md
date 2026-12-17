@@ -1,6 +1,7 @@
-# CapFrameX on Linux: Vulkan layer and daemon
+# CapFrameX on Linux: Vulkan layer, daemon and telemetry helper
 
-The frame times of CapFrameX on Linux come from here. Windows keeps PresentMon.
+The frame times of CapFrameX on Linux come from here (Windows keeps PresentMon), and so do the few
+sensor values the kernel keeps from an ordinary user (see "The telemetry helper" below).
 
 ```
 game process                       user session
@@ -37,7 +38,10 @@ ctest --test-dir build --output-on-failure
 
 The tests need no GPU: `protocol_layout` compares the compiled layout with the file,
 `process_info` checks how process names and Wine programs are recognised, and `daemon`
-(`tests/daemon_test.py`) plays layers and clients against the built daemon.
+(`tests/daemon_test.py`) plays layers and clients against the built daemon. The helper's tests
+need no capability either: `helper_protocol_layout` and `helper_values` (its arithmetic), and
+`helper` (`tests/helper_test.py`), which plays clients against `cfx-helper-test`, the helper built
+with sysfs and counters from files.
 
 ## Try it without installing
 
@@ -127,6 +131,40 @@ No "first pixel visible" stage is offered anywhere: the time is when the image l
 display, not when the panel showed it. Nothing on the machine measures display times
 independently, so what was checked is that they are plausible and on the refresh grid, not that
 they are right.
+
+## The telemetry helper
+
+The kernel keeps a few sensor values from ordinary users: the RAPL energy counters (CPU package
+power) since PLATYPUS, and the Intel GPU's engine counters. The CapFrameX service runs as the
+user, so `helper/` - `capframex-telemetry-helper` - reads them for it, as averages, never as
+counters (Linux service plan, section 5.1):
+
+- **perf, not files.** The counters are events of perf's `power` PMU (`energy-pkg`, `-cores`,
+  `-gpu`, `-ram`, `-psys`) and of the `i915` PMU (`<engine>-busy`, `actual-frequency`,
+  `rc6-residency`; `xe` where its PMU has engine ticks). A process with `CAP_PERFMON` and nothing
+  else may open them. So the helper is no root process: systemd starts it as a dynamic user with
+  that one capability, through its socket, on the first connection, and it leaves 10 s after the
+  last client. With no sensor of it in use there is no helper process.
+- **Slowly.** It samples on its own timer, on a grid of `CLOCK_MONOTONIC`, at the interval asked
+  for but never under 100 ms, and hands out the average over a whole interval: power to 0.01 W,
+  shares to 0.1 %, frequencies to 1 MHz.
+- **Narrow.** One C program on libc alone. It opens a counter when a client subscribes to it and
+  closes it with the subscription, takes at most four clients, only of its user (socket mode
+  0600, checked once more with `SO_PEERCRED`), and ends any connection that breaks the protocol
+  (`protocol/capframex_helper_protocol.h`, version 1). Its own seccomp filter refuses every open
+  for writing, `ioctl` and positional writes, beside the unit's `SystemCallFilter`.
+
+Install it for the calling user (root; undo with `uninstall-helper.sh`):
+
+```sh
+sudo packaging/install-helper.sh build    # /usr/local/libexec, /etc/systemd/system
+tools/cfx-helper.py list                  # what it offers here
+tools/cfx-helper.py watch --filter energy-pkg --interval 250
+```
+
+The service finds the socket at `/run/capframex-telemetry-helper/<uid>/helper.sock`. Without it,
+the service says why CPU package power is missing and takes the Intel GPU's load from the DRM
+clients' `fdinfo` as before.
 
 ## Not done
 
