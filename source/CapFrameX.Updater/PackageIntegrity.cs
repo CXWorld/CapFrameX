@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
@@ -55,6 +56,26 @@ namespace CapFrameX.Updater
 
 			return string.Equals(extension, ".exe", StringComparison.OrdinalIgnoreCase)
 				|| string.Equals(extension, ".msi", StringComparison.OrdinalIgnoreCase);
+		}
+
+		/// <summary>
+		/// Compares the version in an executable's version resource, which its Authenticode signature
+		/// covers, with the version the package was announced as. An MSI package keeps its version in its
+		/// database instead, so it cannot be checked this way.
+		/// </summary>
+		public static PackageVersionCheck CheckVersion(string filePath, Version expected, out Version actual)
+		{
+			actual = null;
+			if (string.Equals(Path.GetExtension(filePath), ".msi", StringComparison.OrdinalIgnoreCase))
+				return PackageVersionCheck.Unverifiable;
+
+			var info = FileVersionInfo.GetVersionInfo(filePath);
+			var version = new Version(info.FileMajorPart, info.FileMinorPart, info.FileBuildPart, info.FilePrivatePart);
+			if (version == new Version(0, 0, 0, 0))
+				return PackageVersionCheck.Missing;
+
+			actual = version;
+			return UpdatePolicy.IsSameVersion(version, expected) ? PackageVersionCheck.Matches : PackageVersionCheck.Different;
 		}
 
 		public static string ComputeSha256(string filePath)

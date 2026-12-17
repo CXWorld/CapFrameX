@@ -26,6 +26,7 @@ using System.Globalization;
 using System.IO;
 using System.Net.Http;
 using System.Reactive.Linq;
+using System.Runtime.InteropServices;
 using System.Security.Principal;
 using System.Threading;
 using System.Threading.Tasks;
@@ -199,7 +200,7 @@ namespace CapFrameX
                             else
                                 Log.Logger.Error(exception, message);
                         },
-                        olderVersion => ConfirmOlderVersion(olderVersion, runningVersion));
+                        (version, question) => ConfirmPendingInstall(version, question, runningVersion));
 
                     if (installerStarted)
                     {
@@ -451,12 +452,27 @@ namespace CapFrameX
             }
         }
 
-        private static bool ConfirmOlderVersion(Version olderVersion, Version runningVersion)
+        private const uint MB_YESNO = 0x4, MB_ICONWARNING = 0x30, MB_DEFBUTTON2 = 0x100, MB_SETFOREGROUND = 0x10000, MB_TOPMOST = 0x40000;
+        private const int IDYES = 6;
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern int MessageBoxW(IntPtr owner, string text, string caption, uint type);
+
+        /// <summary>
+        /// Asks before a staged package is installed. No window exists yet, and a start by the
+        /// autostart task may not own the foreground, so the question is topmost: hidden behind other
+        /// windows, it would hold the whole start without anything of CapFrameX on screen.
+        /// </summary>
+        private static bool ConfirmPendingInstall(Version version, PendingInstallQuestion question, Version runningVersion)
         {
             CxLang.Instance.SetUiLanguage(PeekSetting<string>("UiLanguage") ?? CultureInfo.CurrentUICulture.TwoLetterISOLanguageName);
-            return MessageBox.Show(CxLang.Format("Appxaml_InstallOlderVersion01", olderVersion, runningVersion),
-                CxLang.T("Appxaml_InstallOlderVersionTitle"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No)
-                == MessageBoxResult.Yes;
+            var older = question == PendingInstallQuestion.OlderVersion;
+            var text = older
+                ? CxLang.Format("Appxaml_InstallOlderVersion01", version, runningVersion)
+                : CxLang.Format("Appxaml_InstallUnverifiedVersion01", version, runningVersion);
+            var title = older ? CxLang.T("Appxaml_InstallOlderVersionTitle") : CxLang.T("Appxaml_InstallUnverifiedVersionTitle");
+            return MessageBoxW(IntPtr.Zero, text, title,
+                MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2 | MB_SETFOREGROUND | MB_TOPMOST) == IDYES;
         }
 
         /// <summary>

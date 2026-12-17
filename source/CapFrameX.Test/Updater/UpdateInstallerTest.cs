@@ -2,13 +2,14 @@ using CapFrameX.Updater;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 
 namespace CapFrameX.Test.Updater
 {
 	/// <summary>
-	/// Covers the reject paths of the install-on-restart step. The happy path is deliberately not
-	/// exercised: its final act is starting the installer, which a unit test must not do.
+	/// Covers the install-on-restart step. The installer start is replaced by a recorder, so no
+	/// test starts a process.
 	/// </summary>
 	[TestClass]
 	public class UpdateInstallerTest
@@ -18,6 +19,7 @@ namespace CapFrameX.Test.Updater
 		private string _updatesFolder;
 		private List<string> _infoMessages;
 		private List<string> _errorMessages;
+		private List<ProcessStartInfo> _started;
 
 		[TestInitialize]
 		public void Setup()
@@ -26,6 +28,7 @@ namespace CapFrameX.Test.Updater
 			Directory.CreateDirectory(_updatesFolder);
 			_infoMessages = new List<string>();
 			_errorMessages = new List<string>();
+			_started = new List<ProcessStartInfo>();
 		}
 
 		[TestCleanup]
@@ -82,17 +85,111 @@ namespace CapFrameX.Test.Updater
 		}
 
 		[TestMethod]
+		public void TryStartPendingUpdate_SignedNewerPackage_StartsTheInstallerWithoutAsking()
+		{
+			var package = StageSignedPackage("CapFrameX-2.4.0.0-setup.exe", "2.4.0.0");
+
+			Assert.IsTrue(Run());
+
+			Assert.AreEqual(1, _started.Count);
+			Assert.AreEqual(package, _started[0].FileName);
+			Assert.AreEqual("/passive /norestart", _started[0].Arguments);
+			AssertMarkerIsGone();
+		}
+
+		[TestMethod]
+		public void TryStartPendingUpdate_SignedRollbackTheUserConfirms_StartsTheInstaller()
+		{
+			StageSignedPackage("CapFrameX-2.4.0.0-setup.exe", "2.4.0.0", allowDowngrade: true);
+			var asked = new List<(Version, PendingInstallQuestion)>();
+
+			Assert.IsTrue(Run(confirm: (version, question) => { asked.Add((version, question)); return true; },
+				currentVersion: new Version(3, 0, 0, 0)));
+
+			CollectionAssert.AreEqual(new[] { (new Version(2, 4, 0, 0), PendingInstallQuestion.OlderVersion) }, asked);
+			Assert.AreEqual(1, _started.Count);
+			AssertMarkerIsGone();
+		}
+
+		[TestMethod]
 		public void TryStartPendingUpdate_SignedRollbackTheUserDoesNotConfirm_DiscardsStagedUpdate()
 		{
 			// Any process of the user can stage a genuine older release with AllowDowngrade in the marker.
-			var package = Path.Combine(_updatesFolder, "CapFrameX-1.9.0.1-setup.exe");
-			File.Copy(SignedBinaryPath(), package);
-			StageMarker("1.9.0.1", Path.GetFileName(package), PackageSha256(package), allowDowngrade: true);
+			var package = StageSignedPackage("CapFrameX-2.4.0.0-setup.exe", "2.4.0.0", allowDowngrade: true);
 			Version asked = null;
 
-			Assert.IsFalse(Run(confirmDowngrade: version => { asked = version; return false; }));
+			Assert.IsFalse(Run(confirm: (version, question) => { asked = version; return false; },
+				currentVersion: new Version(3, 0, 0, 0)));
 
-			Assert.AreEqual(new Version(1, 9, 0, 1), asked);
+			Assert.AreEqual(new Version(2, 4, 0, 0), asked);
+			Assert.AreEqual(0, _started.Count);
+			Assert.IsFalse(File.Exists(package));
+			AssertMarkerIsGone();
+		}
+
+		[TestMethod]
+		public void TryStartPendingUpdate_MarkerClaimsANewerVersionThanThePackage_DiscardsStagedUpdate()
+		{
+			// The marker is written by any process of the user: an older signed release staged as a
+			// newer version would otherwise install without the question an older version gets.
+			var package = StageSignedPackage("CapFrameX-9.0.0.0-setup.exe", "9.0.0.0");
+
+			Assert.IsFalse(Run(currentVersion: new Version(3, 0, 0, 0)));
+
+			Assert.AreEqual(0, _started.Count);
+			Assert.IsFalse(File.Exists(package));
+			AssertMarkerIsGone();
+			Assert.IsTrue(_errorMessages.Exists(message => message.Contains("2.4.0.0")),
+				string.Join(Environment.NewLine, _errorMessages));
+		}
+
+		[TestMethod]
+		public void TryStartPendingUpdate_SignedExecutableWithoutVersion_DiscardsStagedUpdate()
+		{
+			var package = Path.Combine(_updatesFolder, "CapFrameX-1.9.1.0-setup.exe");
+			File.Copy(SignedBinaryWithoutVersionPath(), package);
+			StageMarker("1.9.1.0", Path.GetFileName(package), PackageSha256(package));
+
+			Assert.IsFalse(Run());
+
+			Assert.AreEqual(0, _started.Count);
+			Assert.IsFalse(File.Exists(package));
+			AssertMarkerIsGone();
+		}
+
+		[TestMethod]
+		public void TryStartPendingUpdate_SignedMsiPackage_AsksAlthoughItIsNewer()
+		{
+			// The version of an MSI package cannot be read from a signed version resource.
+			StageSignedPackage("CapFrameX-2.4.0.0-setup.msi", "2.4.0.0");
+			var asked = new List<(Version, PendingInstallQuestion)>();
+
+			Assert.IsTrue(Run(confirm: (version, question) => { asked.Add((version, question)); return true; }));
+
+			CollectionAssert.AreEqual(new[] { (new Version(2, 4, 0, 0), PendingInstallQuestion.UnverifiableVersion) }, asked);
+			Assert.AreEqual(1, _started.Count);
+		}
+
+		[TestMethod]
+		public void TryStartPendingUpdate_SignedMsiPackageTheUserDoesNotConfirm_DiscardsStagedUpdate()
+		{
+			var package = StageSignedPackage("CapFrameX-2.4.0.0-setup.msi", "2.4.0.0");
+
+			Assert.IsFalse(Run(confirm: (version, question) => false));
+
+			Assert.AreEqual(0, _started.Count);
+			Assert.IsFalse(File.Exists(package));
+			AssertMarkerIsGone();
+		}
+
+		[TestMethod]
+		public void TryStartPendingUpdate_UnknownRunningVersion_DiscardsStagedUpdate()
+		{
+			var package = StageSignedPackage("CapFrameX-2.4.0.0-setup.exe", "2.4.0.0");
+
+			Assert.IsFalse(Run(currentVersion: null, knownCurrentVersion: false));
+
+			Assert.AreEqual(0, _started.Count);
 			Assert.IsFalse(File.Exists(package));
 			AssertMarkerIsGone();
 		}
@@ -229,13 +326,24 @@ namespace CapFrameX.Test.Updater
 			AssertMarkerIsGone();
 		}
 
-		private bool Run(string updatesFolder = null, Func<Version, bool> confirmDowngrade = null)
+		private bool Run(string updatesFolder = null, Func<Version, PendingInstallQuestion, bool> confirm = null,
+			Version currentVersion = null, bool knownCurrentVersion = true)
 			=> UpdateInstaller.TryStartPendingUpdate(
 				updatesFolder ?? _updatesFolder,
-				InstalledVersion,
+				knownCurrentVersion ? currentVersion ?? InstalledVersion : null,
 				message => _infoMessages.Add(message),
 				(exception, message) => _errorMessages.Add(message),
-				confirmDowngrade ?? (_ => { Assert.Fail("No downgrade was expected."); return false; }));
+				confirm ?? ((version, question) => { Assert.Fail($"No question was expected ({question} {version})."); return false; }),
+				startInfo => _started.Add(startInfo));
+
+		/// <summary>A copy of a binary signed by the CapFrameX publisher whose version resource reads 2.4.0.0.</summary>
+		private string StageSignedPackage(string fileName, string markerVersion, bool allowDowngrade = false)
+		{
+			var package = Path.Combine(_updatesFolder, fileName);
+			File.Copy(Path.Combine(RepositoryRoot(), "benchlab-service", "BL_Service.exe"), package);
+			StageMarker(markerVersion, fileName, PackageSha256(package), allowDowngrade);
+			return package;
+		}
 
 		private string WritePackage(string fileName)
 		{
@@ -255,17 +363,22 @@ namespace CapFrameX.Test.Updater
 				StagedUtc = DateTime.UtcNow
 			}.Save(_updatesFolder);
 
-		private static string SignedBinaryPath()
+		private static string SignedBinaryWithoutVersionPath()
+		{
+			var presentMon = Directory.GetFiles(
+				Path.Combine(RepositoryRoot(), "source", "CapFrameX.PresentMonInterface", "PresentMon"), "CX-PresentMon-*.exe");
+			Assert.AreNotEqual(0, presentMon.Length, "The signed PresentMon build is missing from the repository.");
+			return presentMon[presentMon.Length - 1];
+		}
+
+		private static string RepositoryRoot()
 		{
 			var directory = new DirectoryInfo(AppContext.BaseDirectory);
 			while (directory != null && !File.Exists(Path.Combine(directory.FullName, "CapFrameX.sln")))
 				directory = directory.Parent;
 
 			Assert.IsNotNull(directory, "The repository root was not found.");
-			var presentMon = Directory.GetFiles(
-				Path.Combine(directory.FullName, "source", "CapFrameX.PresentMonInterface", "PresentMon"), "CX-PresentMon-*.exe");
-			Assert.AreNotEqual(0, presentMon.Length, "The signed PresentMon build is missing from the repository.");
-			return presentMon[presentMon.Length - 1];
+			return directory.FullName;
 		}
 
 		private void AssertMarkerIsGone()

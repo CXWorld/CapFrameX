@@ -265,6 +265,20 @@ namespace CapFrameX.Updater
 
 					_logger.LogInformation("Verified the package signature for {targetVersion}: {reason}", package.Version, signature.Reason);
 					File.Move(partialPath, targetPath);
+
+					// The next start installs only a package whose version resource names the announced
+					// version; telling it now spares the user a restart that would discard it.
+					if (PackageIntegrity.CheckVersion(targetPath, package.Version, out var packageVersion) is
+						PackageVersionCheck.Different or PackageVersionCheck.Missing)
+					{
+						_logger.LogError("Rejected the downloaded package for {targetVersion}: its version resource names {packageVersion}.",
+							package.Version, packageVersion?.ToString() ?? "no version");
+						DeleteIfExists(targetPath);
+						return Publish(new UpdateStatus(EUpdateState.Failed, package,
+							message: $"The downloaded package does not contain version {UpdatePolicy.Format(package.Version)} and was discarded.",
+							localizedMessage: new LocalizedText("UpdateService_PackageVersionMismatch", UpdatePolicy.Format(package.Version))));
+					}
+
 					var currentVersion = _appVersionProvider.GetAppVersion();
 					var isRollback = UpdatePolicy.IsDowngrade(package.Version, currentVersion);
 
