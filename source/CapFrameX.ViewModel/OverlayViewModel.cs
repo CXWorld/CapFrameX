@@ -1332,8 +1332,7 @@ namespace CapFrameX.ViewModel
         {
             try
             {
-                // UseShellExecute is required to open a folder in Explorer on .NET Core+
-                Process.Start(new ProcessStartInfo(_pathService.ConfigFolder) { UseShellExecute = true });
+                FolderLauncher.Open(_pathService.ConfigFolder);
             }
             catch { }
         }

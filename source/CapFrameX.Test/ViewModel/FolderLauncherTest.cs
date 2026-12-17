@@ -13,14 +13,27 @@ namespace CapFrameX.Test.ViewModel
     public class FolderLauncherTest
     {
         [TestMethod]
-        public void AFolderIsOpenedByExplorer()
+        public void AFolderIsOpenedByExplorerItselfWithoutTheShell()
         {
+            // The shell looks the folder handler up in the registry, where HKCU\Software\Classes
+            // (writable by any program of the user) wins over HKLM: an elevated ShellExecute runs what it
+            // names. Explorer started by its full path through CreateProcess consults nothing.
             string folder = Path.GetTempPath();
 
             var startInfo = FolderLauncher.CreateStartInfo(folder);
 
-            Assert.AreEqual("explorer.exe", startInfo.FileName);
-            Assert.AreEqual($"\"{Path.GetFullPath(folder)}\"", startInfo.Arguments);
+            Assert.AreEqual(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), startInfo.FileName);
+            Assert.IsFalse(startInfo.UseShellExecute);
+            Assert.AreEqual($"\"{Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder))}\"", startInfo.Arguments,
+                "A separator before the closing quote would escape it.");
+        }
+
+        [TestMethod]
+        public void ADriveRootIsPassedWithoutQuotes()
+        {
+            string root = Path.GetPathRoot(Path.GetTempPath());
+
+            Assert.AreEqual(root, FolderLauncher.CreateStartInfo(root).Arguments);
         }
 
         [TestMethod]
