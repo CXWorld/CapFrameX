@@ -1,0 +1,1032 @@
+/*
+ * The CapFrameX daemon's server: one thread, one epoll loop, two sockets.
+ *
+ * Layers (inside the games) connect to the datagram socket and send their frames; clients (the
+ * CapFrameX service) connect to the stream socket, are told which processes have the layer and get
+ * the frames of those they subscribe to. The daemon stands between them for two reasons:
+ *
+ *   - it reads a layer's socket at once, whatever its clients do, so no client can hold up a game;
+ *   - it tells a layer to send frames only while a client wants them, so a game nobody looks at
+ *     pays nothing.
+ *
+ * Nothing here blocks. What a client does not read is kept for it up to CLIENT_OUTPUT_LIMIT; a
+ * client beyond that is disconnected and has to come back. Only this user's processes may connect
+ * (socket mode 0600, checked again against the kernel's peer credentials), and what they send is
+ * taken as untrusted: every length is checked, and a peer that breaks the protocol is dropped.
+ */
+#define _GNU_SOURCE
+#include "server.h"
+
+#include <errno.h>
+#include <fcntl.h>
+#include <signal.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/epoll.h>
+#include <sys/file.h>
+#include <sys/signalfd.h>
+#include <sys/socket.h>
+#include <sys/stat.h>
+#include <sys/uio.h>
+#include <sys/un.h>
+#include <time.h>
+#include <unistd.h>
+
+#include "capframex_protocol.h"
+#include "log.h"
+#include "process_info.h"
+
+#define MAX_LAYERS 512
+#define MAX_CLIENTS 32
+#define MAX_SWAPCHAINS 64
+#define MAX_SUBSCRIPTIONS 1024
+#define CLIENT_OUTPUT_LIMIT (8u * 1024u * 1024u)
+#define LAYER_READS_PER_EVENT 64
+#define LOCK_FILE_NAME "capframex-daemon.lock"
+
+typedef enum {
+    SOURCE_LAYER_LISTENER,
+    SOURCE_CLIENT_LISTENER,
+    SOURCE_SIGNALS,
+    SOURCE_LAYER,
+    SOURCE_CLIENT,
+} source_kind;
+
+/* What an epoll event points at. Peers start with one, so the event leads to the peer. */
+typedef struct {
+    source_kind kind;
+    int fd;
+    bool closed; /* closed peers are freed at the end of the loop pass, never in the middle */
+} source;
+
+typedef struct layer_peer {
+    source source;
+    struct layer_peer* next;
+    bool greeted;
+    bool streaming; /* what the layer was told last */
+    bool replaced;  /* its process connected again; nobody is told that it is gone */
+    cfx_process_info info;
+    cfx_layer_swapchain* swapchains;
+    uint32_t swapchain_count;
+    uint32_t swapchain_capacity;
+    uint64_t frames;
+} layer_peer;
+
+typedef struct client_peer {
+    source source;
+    struct client_peer* next;
+    bool greeted;
+    bool writing; /* EPOLLOUT is armed */
+    uint8_t input[sizeof(cfx_message_header) + CFX_MAX_CLIENT_REQUEST];
+    size_t input_size;
+    uint8_t* output; /* bytes output_sent..output_size wait for the socket */
+    size_t output_size;
+    size_t output_sent;
+    size_t output_capacity;
+    int32_t* subscriptions;
+    size_t subscription_count;
+    size_t subscription_capacity;
+} client_peer;
+
+static struct {
+    int epoll;
+    int lock_fd;
+    source layer_listener;
+    source client_listener;
+    source signals;
+    layer_peer* layers;
+    client_peer* clients;
+    size_t layer_count;
+    size_t client_count;
+    bool stopping;
+    bool reap;
+    char layer_path[sizeof(((struct sockaddr_un*)0)->sun_path)];
+    char client_path[sizeof(((struct sockaddr_un*)0)->sun_path)];
+} server;
+
+bool cfx_debug_logging;
+
+static uint64_t now_ns(void) {
+    struct timespec time;
+    clock_gettime(CLOCK_MONOTONIC, &time);
+    return (uint64_t)time.tv_sec * 1000000000ull + (uint64_t)time.tv_nsec;
+}
+
+static void watch(source* watched, uint32_t events) {
+    struct epoll_event event = {.events = events, .data.ptr = watched};
+    epoll_ctl(server.epoll, EPOLL_CTL_ADD, watched->fd, &event);
+}
+
+static void close_source(source* closing) {
+    if (closing->closed) {
+        return;
+    }
+
+    epoll_ctl(server.epoll, EPOLL_CTL_DEL, closing->fd, NULL);
+    close(closing->fd);
+    closing->closed = true;
+    server.reap = true;
+}
+
+static void client_send(client_peer* client, uint32_t type, const void* first, size_t first_size,
+                        const void* second, size_t second_size);
+
+/* ---- clients: output ---------------------------------------------------------------------- */
+
+static void client_close(client_peer* client, const char* reason) {
+    if (client->source.closed) {
+        return;
+    }
+
+    LOG_INFO("client %d disconnected: %s", client->source.fd, reason);
+    close_source(&client->source);
+}
+
+static void client_arm_output(client_peer* client, bool writing) {
+    if (client->writing == writing || client->source.closed) {
+        return;
+    }
+
+    struct epoll_event event = {.events = EPOLLIN | (writing ? EPOLLOUT : 0), .data.ptr = &client->source};
+    epoll_ctl(server.epoll, EPOLL_CTL_MOD, client->source.fd, &event);
+    client->writing = writing;
+}
+
+/* Keeps bytes for a client whose socket is full. False when it already owes more than the limit. */
+static bool client_queue(client_peer* client, const uint8_t* data, size_t size) {
+    size_t waiting = client->output_size - client->output_sent;
+
+    if (waiting + size > CLIENT_OUTPUT_LIMIT) {
+        return false;
+    }
+
+    if (client->output_size + size > client->output_capacity) {
+        /* First reuse what was sent already, then grow. */
+        if (client->output_sent > 0) {
+            memmove(client->output, client->output + client->output_sent, waiting);
+            client->output_size = waiting;
+            client->output_sent = 0;
+        }
+
+        if (waiting + size > client->output_capacity) {
+            size_t capacity = client->output_capacity > 0 ? client->output_capacity : 65536;
+
+            while (capacity < waiting + size) {
+                capacity *= 2;
+            }
+
+            uint8_t* grown = realloc(client->output, capacity);
+
+            if (grown == NULL) {
+                return false;
+            }
+
+            client->output = grown;
+            client->output_capacity = capacity;
+        }
+    }
+
+    memcpy(client->output + client->output_size, data, size);
+    client->output_size += size;
+    return true;
+}
+
+static void client_send(client_peer* client, uint32_t type, const void* first, size_t first_size,
+                        const void* second, size_t second_size) {
+    if (client->source.closed) {
+        return;
+    }
+
+    cfx_message_header header = {
+        .type = type,
+        .payload_size = (uint32_t)(first_size + second_size),
+        .timestamp_ns = now_ns(),
+    };
+    struct iovec parts[3] = {
+        {.iov_base = &header, .iov_len = sizeof(header)},
+        {.iov_base = (void*)first, .iov_len = first_size},
+        {.iov_base = (void*)second, .iov_len = second_size},
+    };
+    size_t written = 0;
+
+    /* Nothing waits: straight to the socket. Otherwise behind what waits, to keep the order. */
+    if (client->output_size == client->output_sent) {
+        struct msghdr message = {.msg_iov = parts, .msg_iovlen = 3};
+        ssize_t sent = sendmsg(client->source.fd, &message, MSG_DONTWAIT | MSG_NOSIGNAL);
+
+        if (sent < 0) {
+            if (errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR) {
+                client_close(client, "sending to it failed");
+                return;
+            }
+
+            sent = 0;
+        }
+
+        written = (size_t)sent;
+
+        if (written == sizeof(header) + first_size + second_size) {
+            return;
+        }
+
+        client->output_size = 0;
+        client->output_sent = 0;
+    }
+
+    for (int index = 0; index < 3; index++) {
+        size_t skip = written < parts[index].iov_len ? written : parts[index].iov_len;
+
+        written -= skip;
+
+        if (!client_queue(client, (const uint8_t*)parts[index].iov_base + skip, parts[index].iov_len - skip)) {
+            client_close(client, "it does not read what it is sent");
+            return;
+        }
+    }
+
+    client_arm_output(client, true);
+}
+
+static void client_writable(client_peer* client) {
+    while (client->output_sent < client->output_size) {
+        ssize_t sent = send(client->source.fd, client->output + client->output_sent,
+                            client->output_size - client->output_sent, MSG_DONTWAIT | MSG_NOSIGNAL);
+
+        if (sent < 0) {
+            if (errno == EINTR) {
+                continue;
+            }
+
+            if (errno == EAGAIN || errno == EWOULDBLOCK) {
+                return;
+            }
+
+            client_close(client, "sending to it failed");
+            return;
+        }
+
+        client->output_sent += (size_t)sent;
+    }
+
+    client->output_size = 0;
+    client->output_sent = 0;
+    client_arm_output(client, false);
+}
+
+static bool client_subscribed(const client_peer* client, int32_t pid) {
+    if (client->source.closed || !client->greeted) {
+        return false;
+    }
+
+    for (size_t index = 0; index < client->subscription_count; index++) {
+        if (client->subscriptions[index] == pid) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+/* ---- layers ------------------------------------------------------------------------------- */
+
+static void broadcast(uint32_t type, const void* payload, size_t size) {
+    for (client_peer* client = server.clients; client != NULL; client = client->next) {
+        if (client->greeted) {
+            client_send(client, type, payload, size, NULL, 0);
+        }
+    }
+}
+
+static void layer_close(layer_peer* layer, const char* reason) {
+    if (layer->source.closed) {
+        return;
+    }
+
+    LOG_INFO("layer of pid %d (%s) disconnected after %llu frames: %s", layer->info.pid, layer->info.name,
+             (unsigned long long)layer->frames, reason);
+    close_source(&layer->source);
+
+    if (layer->greeted && !layer->replaced) {
+        cfx_process_ref gone = {.pid = layer->info.pid};
+        broadcast(CFX_MSG_PROCESS_GONE, &gone, sizeof(gone));
+    }
+}
+
+static bool layer_send(layer_peer* layer, uint32_t type, const void* payload, uint32_t size) {
+    struct {
+        cfx_message_header header;
+        uint8_t payload[64];
+    } message = {.header = {.type = type, .payload_size = size, .timestamp_ns = now_ns()}};
+
+    if (layer->source.closed || size > sizeof(message.payload)) {
+        return false;
+    }
+
+    memcpy(message.payload, payload, size);
+
+    ssize_t sent = send(layer->source.fd, &message, sizeof(message.header) + size, MSG_DONTWAIT | MSG_NOSIGNAL);
+
+    if (sent == (ssize_t)(sizeof(message.header) + size)) {
+        return true;
+    }
+
+    /* A layer reads every 50 ms while its game presents; one that let its socket fill up is gone
+     * or stuck, and it connects again when it is back. */
+    layer_close(layer, "it does not take messages");
+    return false;
+}
+
+/* Tells a layer whether to send frames, when that changed. */
+static void layer_update_stream(layer_peer* layer) {
+    if (layer->source.closed || !layer->greeted) {
+        return;
+    }
+
+    bool wanted = false;
+
+    for (client_peer* client = server.clients; client != NULL && !wanted; client = client->next) {
+        wanted = client_subscribed(client, layer->info.pid);
+    }
+
+    if (wanted == layer->streaming) {
+        return;
+    }
+
+    cfx_layer_stream stream = {.enabled = wanted ? 1u : 0u};
+
+    if (layer_send(layer, CFX_MSG_LAYER_STREAM, &stream, sizeof(stream))) {
+        layer->streaming = wanted;
+        LOG_DEBUG("pid %d: frames %s", layer->info.pid, wanted ? "requested" : "no longer requested");
+    }
+}
+
+static void update_all_streams(void) {
+    for (layer_peer* layer = server.layers; layer != NULL; layer = layer->next) {
+        layer_update_stream(layer);
+    }
+}
+
+/* Puts the newest live swap chain into the process description. */
+static void layer_describe_swapchains(layer_peer* layer) {
+    cfx_process_info* info = &layer->info;
+    const cfx_layer_swapchain* newest = NULL;
+
+    for (uint32_t index = 0; index < layer->swapchain_count; index++) {
+        if (newest == NULL || layer->swapchains[index].swapchain_id > newest->swapchain_id) {
+            newest = &layer->swapchains[index];
+        }
+    }
+
+    info->swapchain_count = layer->swapchain_count;
+
+    if (newest == NULL) {
+        info->width = info->height = info->format = info->color_space = 0;
+        info->present_mode = info->min_image_count = 0;
+        return;
+    }
+
+    info->width = newest->width;
+    info->height = newest->height;
+    info->format = newest->format;
+    info->color_space = newest->color_space;
+    info->present_mode = newest->present_mode;
+    info->min_image_count = newest->min_image_count;
+    info->vendor_id = newest->vendor_id;
+    info->device_id = newest->device_id;
+    info->driver_version = newest->driver_version;
+    memcpy(info->gpu_name, newest->gpu_name, sizeof(info->gpu_name));
+}
+
+static void layer_hello(layer_peer* layer, const uint8_t* payload, uint32_t size) {
+    cfx_welcome welcome = {.protocol_version = CFX_PROTOCOL_VERSION, .daemon_version = CFX_DAEMON_VERSION};
+    cfx_layer_hello hello;
+    uint32_t version = 0;
+
+    if (size >= sizeof(version)) {
+        memcpy(&version, payload, sizeof(version));
+    }
+
+    if (version != CFX_PROTOCOL_VERSION || size != sizeof(hello)) {
+        LOG_WARN("layer of pid %d sent a hello of protocol %u and %u bytes, this daemon speaks %u; it is turned away",
+                 layer->info.pid, version, size, CFX_PROTOCOL_VERSION);
+
+        if (layer_send(layer, CFX_MSG_LAYER_WELCOME, &welcome, sizeof(welcome))) {
+            layer_close(layer, "protocol version");
+        }
+
+        return;
+    }
+
+    memcpy(&hello, payload, sizeof(hello));
+    hello.application_name[sizeof(hello.application_name) - 1] = '\0';
+    hello.engine_name[sizeof(hello.engine_name) - 1] = '\0';
+
+    cfx_process_info* info = &layer->info;
+
+    /* The kernel's answer counts; the layer's own is only what is left when the kernel has none
+     * (a peer in a PID namespace this daemon cannot see into). */
+    if (info->pid <= 0) {
+        info->pid = hello.pid;
+    }
+
+    info->layer_pid = hello.pid;
+    info->layer_version = hello.layer_version;
+    info->pointer_bits = hello.pointer_bits;
+    info->api_version = hello.api_version;
+    info->engine_version = hello.engine_version;
+    info->application_version = hello.application_version;
+    memcpy(info->application_name, hello.application_name, sizeof(info->application_name));
+    memcpy(info->engine_name, hello.engine_name, sizeof(info->engine_name));
+    cfx_describe_process(info->pid, info);
+
+    /* A process that connects again before its old connection was noticed as gone. */
+    for (layer_peer* other = server.layers; other != NULL; other = other->next) {
+        if (other != layer && other->greeted && !other->source.closed && other->info.pid == info->pid) {
+            other->replaced = true;
+            layer_close(other, "its process connected again");
+        }
+    }
+
+    welcome.accepted = 1;
+
+    if (!layer_send(layer, CFX_MSG_LAYER_WELCOME, &welcome, sizeof(welcome))) {
+        return;
+    }
+
+    layer->greeted = true;
+    LOG_INFO("layer connected: pid %d, %s (%s)%s%s", info->pid, info->name, info->executable_path,
+             info->launcher[0] != '\0' ? ", started by " : "", info->launcher);
+    layer_update_stream(layer);
+    broadcast(CFX_MSG_PROCESS, info, sizeof(*info));
+}
+
+static void layer_swapchain(layer_peer* layer, const uint8_t* payload, uint32_t size) {
+    cfx_layer_swapchain swapchain;
+
+    if (size != sizeof(swapchain)) {
+        layer_close(layer, "malformed swap chain message");
+        return;
+    }
+
+    memcpy(&swapchain, payload, sizeof(swapchain));
+    swapchain.gpu_name[sizeof(swapchain.gpu_name) - 1] = '\0';
+
+    uint32_t index = 0;
+
+    while (index < layer->swapchain_count && layer->swapchains[index].swapchain_id != swapchain.swapchain_id) {
+        index++;
+    }
+
+    if (swapchain.state == CFX_SWAPCHAIN_DESTROYED) {
+        if (index == layer->swapchain_count) {
+            return;
+        }
+
+        layer->swapchains[index] = layer->swapchains[--layer->swapchain_count];
+    } else if (index < layer->swapchain_count) {
+        layer->swapchains[index] = swapchain;
+    } else {
+        if (layer->swapchain_count == MAX_SWAPCHAINS) {
+            return;
+        }
+
+        if (layer->swapchain_count == layer->swapchain_capacity) {
+            uint32_t capacity = layer->swapchain_capacity > 0 ? layer->swapchain_capacity * 2 : 2;
+            cfx_layer_swapchain* grown = realloc(layer->swapchains, capacity * sizeof(*grown));
+
+            if (grown == NULL) {
+                return;
+            }
+
+            layer->swapchains = grown;
+            layer->swapchain_capacity = capacity;
+        }
+
+        layer->swapchains[layer->swapchain_count++] = swapchain;
+    }
+
+    layer_describe_swapchains(layer);
+    LOG_DEBUG("pid %d: %u swap chain(s), newest %ux%u on %s", layer->info.pid, layer->info.swapchain_count,
+              layer->info.width, layer->info.height, layer->info.gpu_name);
+    broadcast(CFX_MSG_PROCESS, &layer->info, sizeof(layer->info));
+}
+
+static void layer_frames(layer_peer* layer, const uint8_t* payload, uint32_t size) {
+    cfx_frames_header frames;
+
+    if (size < sizeof(frames)) {
+        layer_close(layer, "malformed frame message");
+        return;
+    }
+
+    memcpy(&frames, payload, sizeof(frames));
+
+    if (frames.count == 0 || frames.count > CFX_MAX_FRAMES_PER_MESSAGE
+        || size != sizeof(frames) + (size_t)frames.count * sizeof(cfx_frame)) {
+        layer_close(layer, "malformed frame message");
+        return;
+    }
+
+    layer->frames += frames.count;
+
+    cfx_client_frames_header header = {.pid = layer->info.pid, .count = frames.count, .dropped = frames.dropped};
+
+    for (client_peer* client = server.clients; client != NULL; client = client->next) {
+        if (client_subscribed(client, layer->info.pid)) {
+            client_send(client, CFX_MSG_FRAMES, &header, sizeof(header), payload + sizeof(frames),
+                        (size_t)frames.count * sizeof(cfx_frame));
+        }
+    }
+}
+
+static void layer_readable(layer_peer* layer) {
+    /* Aligned for the structures that are copied out of it. */
+    static uint64_t storage[CFX_MAX_LAYER_MESSAGE / sizeof(uint64_t)];
+    uint8_t* buffer = (uint8_t*)storage;
+
+    for (int reads = 0; reads < LAYER_READS_PER_EVENT && !layer->source.closed; reads++) {
+        /* MSG_TRUNC: the real length of the datagram, also when it did not fit. */
+        ssize_t size = recv(layer->source.fd, buffer, CFX_MAX_LAYER_MESSAGE, MSG_DONTWAIT | MSG_TRUNC);
+
+        if (size == 0) {
+            layer_close(layer, "its process closed the connection");
+            return;
+        }
+
+        if (size < 0) {
+            if (errno == EINTR) {
+                continue;
+            }
+
+            if (errno != EAGAIN && errno != EWOULDBLOCK) {
+                layer_close(layer, strerror(errno));
+            }
+
+            return;
+        }
+
+        cfx_message_header header;
+
+        if ((size_t)size < sizeof(header) || (size_t)size > CFX_MAX_LAYER_MESSAGE) {
+            layer_close(layer, "message of an impossible size");
+            return;
+        }
+
+        memcpy(&header, buffer, sizeof(header));
+
+        if (header.payload_size != (size_t)size - sizeof(header)) {
+            layer_close(layer, "message length does not match its header");
+            return;
+        }
+
+        const uint8_t* payload = buffer + sizeof(header);
+
+        if (header.type == CFX_MSG_LAYER_HELLO) {
+            layer_hello(layer, payload, header.payload_size);
+        } else if (!layer->greeted) {
+            layer_close(layer, "it did not introduce itself");
+        } else if (header.type == CFX_MSG_LAYER_FRAMES) {
+            layer_frames(layer, payload, header.payload_size);
+        } else if (header.type == CFX_MSG_LAYER_SWAPCHAIN) {
+            layer_swapchain(layer, payload, header.payload_size);
+        }
+    }
+}
+
+/* ---- clients: input ----------------------------------------------------------------------- */
+
+static void client_subscribe(client_peer* client, int32_t pid, bool subscribe) {
+    size_t index = 0;
+
+    while (index < client->subscription_count && client->subscriptions[index] != pid) {
+        index++;
+    }
+
+    if (subscribe == (index < client->subscription_count)) {
+        return;
+    }
+
+    if (!subscribe) {
+        client->subscriptions[index] = client->subscriptions[--client->subscription_count];
+    } else {
+        if (client->subscription_count == MAX_SUBSCRIPTIONS) {
+            return;
+        }
+
+        if (client->subscription_count == client->subscription_capacity) {
+            size_t capacity = client->subscription_capacity > 0 ? client->subscription_capacity * 2 : 8;
+            int32_t* grown = realloc(client->subscriptions, capacity * sizeof(*grown));
+
+            if (grown == NULL) {
+                return;
+            }
+
+            client->subscriptions = grown;
+            client->subscription_capacity = capacity;
+        }
+
+        client->subscriptions[client->subscription_count++] = pid;
+    }
+
+    for (layer_peer* layer = server.layers; layer != NULL; layer = layer->next) {
+        if (layer->info.pid == pid) {
+            layer_update_stream(layer);
+        }
+    }
+}
+
+static void client_message(client_peer* client, const cfx_message_header* header, const uint8_t* payload) {
+    if (header->type == CFX_MSG_CLIENT_HELLO) {
+        cfx_welcome welcome = {.protocol_version = CFX_PROTOCOL_VERSION, .daemon_version = CFX_DAEMON_VERSION};
+        cfx_client_hello hello = {0};
+
+        if (header->payload_size >= sizeof(hello)) {
+            memcpy(&hello, payload, sizeof(hello));
+        }
+
+        welcome.accepted = hello.protocol_version == CFX_PROTOCOL_VERSION;
+        client_send(client, CFX_MSG_CLIENT_WELCOME, &welcome, sizeof(welcome), NULL, 0);
+
+        if (!welcome.accepted) {
+            LOG_WARN("client %d speaks protocol %u, this daemon %u; it is turned away", client->source.fd,
+                     hello.protocol_version, CFX_PROTOCOL_VERSION);
+            client_close(client, "protocol version");
+            return;
+        }
+
+        if (client->greeted) {
+            return;
+        }
+
+        client->greeted = true;
+
+        for (layer_peer* layer = server.layers; layer != NULL; layer = layer->next) {
+            if (layer->greeted && !layer->source.closed) {
+                client_send(client, CFX_MSG_PROCESS, &layer->info, sizeof(layer->info), NULL, 0);
+            }
+        }
+
+        return;
+    }
+
+    if (!client->greeted) {
+        client_close(client, "it did not introduce itself");
+        return;
+    }
+
+    if ((header->type == CFX_MSG_CLIENT_SUBSCRIBE || header->type == CFX_MSG_CLIENT_UNSUBSCRIBE)
+        && header->payload_size >= sizeof(cfx_process_ref)) {
+        cfx_process_ref process;
+        memcpy(&process, payload, sizeof(process));
+        client_subscribe(client, process.pid, header->type == CFX_MSG_CLIENT_SUBSCRIBE);
+    }
+}
+
+static void client_readable(client_peer* client) {
+    ssize_t size = recv(client->source.fd, client->input + client->input_size,
+                        sizeof(client->input) - client->input_size, MSG_DONTWAIT);
+
+    if (size == 0) {
+        client_close(client, "it closed the connection");
+        return;
+    }
+
+    if (size < 0) {
+        if (errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR) {
+            client_close(client, strerror(errno));
+        }
+
+        return;
+    }
+
+    client->input_size += (size_t)size;
+
+    size_t offset = 0;
+
+    while (!client->source.closed && client->input_size - offset >= sizeof(cfx_message_header)) {
+        cfx_message_header header;
+        memcpy(&header, client->input + offset, sizeof(header));
+
+        if (header.payload_size > CFX_MAX_CLIENT_REQUEST) {
+            client_close(client, "message of an impossible size");
+            return;
+        }
+
+        if (client->input_size - offset < sizeof(header) + header.payload_size) {
+            break;
+        }
+
+        client_message(client, &header, client->input + offset + sizeof(header));
+        offset += sizeof(header) + header.payload_size;
+    }
+
+    memmove(client->input, client->input + offset, client->input_size - offset);
+    client->input_size -= offset;
+}
+
+/* ---- connections -------------------------------------------------------------------------- */
+
+/* Takes a connection off a listener, and only one of this user. Returns -1 when there is none. */
+static int accept_peer(const source* listener, pid_t* pid) {
+    int fd = accept4(listener->fd, NULL, NULL, SOCK_NONBLOCK | SOCK_CLOEXEC);
+
+    if (fd < 0) {
+        return -1;
+    }
+
+    struct ucred peer;
+    socklen_t length = sizeof(peer);
+
+    if (getsockopt(fd, SOL_SOCKET, SO_PEERCRED, &peer, &length) != 0 || peer.uid != getuid()) {
+        LOG_WARN("turned away a connection that is not this user's");
+        close(fd);
+        return -1;
+    }
+
+    *pid = peer.pid;
+    return fd;
+}
+
+static void accept_layer(void) {
+    pid_t pid;
+    int fd = accept_peer(&server.layer_listener, &pid);
+
+    if (fd < 0) {
+        return;
+    }
+
+    layer_peer* layer = server.layer_count < MAX_LAYERS ? calloc(1, sizeof(*layer)) : NULL;
+
+    if (layer == NULL) {
+        LOG_WARN("turned away the layer of pid %d: %d layers are connected already", (int)pid, MAX_LAYERS);
+        close(fd);
+        return;
+    }
+
+    layer->source.kind = SOURCE_LAYER;
+    layer->source.fd = fd;
+    layer->info.pid = (int32_t)pid;
+    layer->next = server.layers;
+    server.layers = layer;
+    server.layer_count++;
+    watch(&layer->source, EPOLLIN);
+}
+
+static void accept_client(void) {
+    pid_t pid;
+    int fd = accept_peer(&server.client_listener, &pid);
+
+    if (fd < 0) {
+        return;
+    }
+
+    client_peer* client = server.client_count < MAX_CLIENTS ? calloc(1, sizeof(*client)) : NULL;
+
+    if (client == NULL) {
+        LOG_WARN("turned away a client: %d clients are connected already", MAX_CLIENTS);
+        close(fd);
+        return;
+    }
+
+    client->source.kind = SOURCE_CLIENT;
+    client->source.fd = fd;
+    client->next = server.clients;
+    server.clients = client;
+    server.client_count++;
+    watch(&client->source, EPOLLIN);
+    LOG_INFO("client %d connected (pid %d)", fd, (int)pid);
+}
+
+/* Frees what was closed during this pass, and tells layers whose last reader left to stop. */
+static void reap(void) {
+    bool client_left = false;
+
+    for (client_peer** link = &server.clients; *link != NULL;) {
+        client_peer* client = *link;
+
+        if (!client->source.closed) {
+            link = &client->next;
+            continue;
+        }
+
+        *link = client->next;
+        free(client->output);
+        free(client->subscriptions);
+        free(client);
+        server.client_count--;
+        client_left = true;
+    }
+
+    for (layer_peer** link = &server.layers; *link != NULL;) {
+        layer_peer* layer = *link;
+
+        if (!layer->source.closed) {
+            link = &layer->next;
+            continue;
+        }
+
+        *link = layer->next;
+        free(layer->swapchains);
+        free(layer);
+        server.layer_count--;
+    }
+
+    server.reap = false;
+
+    if (client_left) {
+        update_all_streams();
+    }
+}
+
+static int listen_on(const char* path, int type) {
+    struct sockaddr_un address = {.sun_family = AF_UNIX};
+    int fd = socket(AF_UNIX, type | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
+
+    if (fd < 0) {
+        LOG_ERROR("cannot create a socket: %s", strerror(errno));
+        return -1;
+    }
+
+    strncpy(address.sun_path, path, sizeof(address.sun_path) - 1);
+
+    /* The lock says no other daemon serves this directory, so a file here is a leftover. */
+    unlink(path);
+
+    mode_t previous = umask(0177);
+    int bound = bind(fd, (struct sockaddr*)&address, sizeof(address));
+    umask(previous);
+
+    if (bound != 0 || listen(fd, 128) != 0) {
+        LOG_ERROR("cannot listen on %s: %s", path, strerror(errno));
+        close(fd);
+        return -1;
+    }
+
+    return fd;
+}
+
+/* Creates the directory and every missing one above it. */
+static bool make_directory(const char* directory) {
+    char path[512];
+    size_t length = strlen(directory);
+
+    if (length == 0 || length >= sizeof(path)) {
+        return false;
+    }
+
+    memcpy(path, directory, length + 1);
+
+    for (char* slash = path + 1; *slash != '\0'; slash++) {
+        if (*slash == '/') {
+            *slash = '\0';
+            mkdir(path, 0700);
+            *slash = '/';
+        }
+    }
+
+    return mkdir(path, 0700) == 0 || errno == EEXIST;
+}
+
+int cfx_server_run(const char* socket_directory) {
+    char lock_path[512];
+    sigset_t signals;
+
+    if (!make_directory(socket_directory)) {
+        LOG_ERROR("cannot create %s: %s", socket_directory, strerror(errno));
+        return 1;
+    }
+
+    if (snprintf(server.layer_path, sizeof(server.layer_path), "%s/%s", socket_directory, CFX_LAYER_SOCKET_NAME)
+            >= (int)sizeof(server.layer_path)
+        || snprintf(server.client_path, sizeof(server.client_path), "%s/%s", socket_directory,
+                    CFX_CLIENT_SOCKET_NAME)
+               >= (int)sizeof(server.client_path)
+        || snprintf(lock_path, sizeof(lock_path), "%s/%s", socket_directory, LOCK_FILE_NAME) >= (int)sizeof(lock_path)) {
+        LOG_ERROR("%s is too long a path for a socket", socket_directory);
+        return 1;
+    }
+
+    /* One daemon per directory. The lock dies with its process, unlike a socket file. */
+    server.lock_fd = open(lock_path, O_RDWR | O_CREAT | O_CLOEXEC, 0600);
+
+    if (server.lock_fd < 0) {
+        LOG_ERROR("cannot open %s: %s", lock_path, strerror(errno));
+        return 1;
+    }
+
+    if (flock(server.lock_fd, LOCK_EX | LOCK_NB) != 0) {
+        LOG_INFO("another capframex-daemon already serves %s; nothing to do", socket_directory);
+        close(server.lock_fd);
+        return 0;
+    }
+
+    signal(SIGPIPE, SIG_IGN);
+    sigemptyset(&signals);
+    sigaddset(&signals, SIGTERM);
+    sigaddset(&signals, SIGINT);
+    sigprocmask(SIG_BLOCK, &signals, NULL);
+
+    server.epoll = epoll_create1(EPOLL_CLOEXEC);
+    server.signals = (source){.kind = SOURCE_SIGNALS, .fd = signalfd(-1, &signals, SFD_CLOEXEC | SFD_NONBLOCK)};
+    server.layer_listener =
+        (source){.kind = SOURCE_LAYER_LISTENER, .fd = listen_on(server.layer_path, SOCK_SEQPACKET)};
+    server.client_listener =
+        (source){.kind = SOURCE_CLIENT_LISTENER, .fd = listen_on(server.client_path, SOCK_STREAM)};
+
+    if (server.epoll < 0 || server.signals.fd < 0 || server.layer_listener.fd < 0 || server.client_listener.fd < 0) {
+        LOG_ERROR("the daemon could not start");
+        unlink(server.layer_path);
+        unlink(server.client_path);
+        return 1;
+    }
+
+    watch(&server.signals, EPOLLIN);
+    watch(&server.layer_listener, EPOLLIN);
+    watch(&server.client_listener, EPOLLIN);
+    LOG_INFO("capframex-daemon %s (protocol %u) listens in %s", CFX_DAEMON_VERSION_TEXT, CFX_PROTOCOL_VERSION,
+             socket_directory);
+
+    while (!server.stopping) {
+        struct epoll_event events[64];
+        int count = epoll_wait(server.epoll, events, 64, -1);
+
+        if (count < 0) {
+            if (errno == EINTR) {
+                continue;
+            }
+
+            LOG_ERROR("waiting for events failed: %s", strerror(errno));
+            break;
+        }
+
+        for (int index = 0; index < count; index++) {
+            source* ready = events[index].data.ptr;
+
+            if (ready->closed) {
+                continue;
+            }
+
+            switch (ready->kind) {
+                case SOURCE_SIGNALS:
+                    server.stopping = true;
+                    break;
+
+                case SOURCE_LAYER_LISTENER:
+                    accept_layer();
+                    break;
+
+                case SOURCE_CLIENT_LISTENER:
+                    accept_client();
+                    break;
+
+                case SOURCE_LAYER:
+                    layer_readable((layer_peer*)ready);
+                    break;
+
+                case SOURCE_CLIENT:
+                    if (events[index].events & (EPOLLIN | EPOLLHUP | EPOLLERR)) {
+                        client_readable((client_peer*)ready);
+                    }
+
+                    if ((events[index].events & EPOLLOUT) && !ready->closed) {
+                        client_writable((client_peer*)ready);
+                    }
+
+                    break;
+            }
+        }
+
+        if (server.reap) {
+            reap();
+        }
+    }
+
+    LOG_INFO("capframex-daemon stops");
+
+    /* The socket files go first, so that nobody connects to a daemon that is leaving. */
+    unlink(server.layer_path);
+    unlink(server.client_path);
+    close(server.layer_listener.fd);
+    close(server.client_listener.fd);
+
+    for (layer_peer* layer = server.layers; layer != NULL; layer = layer->next) {
+        if (!layer->source.closed) {
+            close(layer->source.fd);
+            layer->source.closed = true;
+        }
+    }
+
+    for (client_peer* client = server.clients; client != NULL; client = client->next) {
+        if (!client->source.closed) {
+            close(client->source.fd);
+            client->source.closed = true;
+        }
+    }
+
+    reap();
+    close(server.signals.fd);
+    close(server.epoll);
+    close(server.lock_fd);
+    return 0;
+}

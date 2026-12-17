@@ -1,0 +1,14 @@
+{
+    "file_format_version": "1.0.0",
+    "layer": {
+        "name": "VK_LAYER_capframex_capture",
+        "type": "GLOBAL",
+        "library_path": "@CFX_LAYER_LIBRARY_PATH@",
+        "api_version": "1.3.0",
+        "implementation_version": "2",
+        "description": "CapFrameX frame time capture",
+        "disable_environment": {
+            "DISABLE_CAPFRAMEX_LAYER": "1"
+        }
+    }
+}

@@ -1,6 +1,6 @@
 # CapFrameX 2.0 Service Architecture - Development Plan
 
-Last updated: 2026-12-16
+Last updated: 2026-12-17
 
 > **Decisions this plan is built on (2026-09-20):**
 > 1. There are **two services, implemented separately**: a Windows service and a Linux service.
@@ -94,14 +94,15 @@ CapFrameX.Service.Linux/                       net11.0, RID linux-x64 (linux-arm
 |-- CapFrameX.Service.Linux.sln                includes ../CapFrameX.Service.Shared/src/*
 |-- src/
 |   |-- CapFrameX.Service.Linux                console app, user process - composition root
-|   |-- CapFrameX.Service.Linux.Capture        Vulkan-layer frame server
+|   |-- CapFrameX.Service.Linux.Capture        client of capframex-daemon: the layer's frames as IFrameSource
 |   |-- CapFrameX.Service.Linux.Telemetry      kernel interfaces + NVML (pending validation)
 |   |-- CapFrameX.Service.Linux.Input          hotkeys
 |   |-- CapFrameX.Service.Linux.Overlay        layer overlay control
 |   `-- CapFrameX.Service.Linux.Platform       XDG paths, trash, system info
 |-- native/
-|   |-- layer/                                 CMake wrapper: builds CapFrameX.OSD `linux/vk_layer` from the submodule or stages prebuilt .so
-|   |-- legacy/                                old C capture layer + daemon from capframex-linux (bring-up only, deleted in L3)
+|   |-- layer/                                 the capture layer VK_LAYER_capframex_capture (since 2026-12-16; the CapFrameX.OSD `linux/vk_layer` build takes its place with the overlay)
+|   |-- daemon/                                capframex-daemon: passes the layer's frames on to the service (since 2026-12-16)
+|   |-- protocol/                              the one definition of what layer, daemon and service say to each other
 |   `-- telemetry-helper/                      optional privileged helper (Linux plan section 5)
 |-- tools/                                     cfx-telemetry-probe, capframex-ctl
 |-- packaging/                                 .deb, AppImage, systemd units, layer manifests, Flatpak extension
@@ -125,8 +126,10 @@ Migration of what exists today:
 - `Service.Infrastructure` (`InMemoryEventBus`, named-pipe servers) is dissolved: the event path
   becomes `Application -> BridgeEventStream` (UI plan 5.1); the `CapFrameXSensorData` pipe server is
   Windows-only and moves to `Windows.Overlay`.
-- `capframex-linux/src/layer` and `src/daemon` -> `CapFrameX.Service.Linux/native/legacy/` until
-  phase L3 replaces them with the Linux build of the `CapFrameX.OSD` Vulkan layer (OSD plan);
+- `capframex-linux/src/layer` and `src/daemon` -> `CapFrameX.Service.Linux/native/layer` and
+  `native/daemon` (done 2026-12-16, rewritten for protocol 2: they are the Linux frame source, not
+  a stopgap; Linux plan section 3). The Linux build of the `CapFrameX.OSD` Vulkan layer replaces
+  the capture layer when the overlay comes (OSD plan);
   `capframex-linux/src/app` (Avalonia) is salvaged and deleted (Linux plan, section 2); its two plan
   documents move to `dev-plans/archive/`. The `capframex-linux/` folder disappears.
 - `CapFrameX.UI/src-tauri/` is removed once the CEF host in `CapFrameX.UI/host/` is accepted (UI
@@ -143,7 +146,7 @@ these.
 
 | Port | Responsibility | Windows | Linux |
 |---|---|---|---|
-| `IFrameSource` | discover presenting processes; stream normalised `FrameSample`s per target; report which frame metrics the source can deliver | PresentMon (ETW) | capture module of the `CapFrameX.OSD` Vulkan layer (Unix socket + memfd frame ring) |
+| `IFrameSource` | discover presenting processes; stream normalised `FrameSample`s per target; report which frame metrics the source can deliver | PresentMon (ETW) | the capture layer `VK_LAYER_capframex_capture` through `capframex-daemon`, over two Unix sockets (Linux plan 3.1); the `CapFrameX.OSD` Vulkan layer takes the capture layer's place when the overlay comes |
 | `ITelemetrySource` | sensor catalogue, snapshot stream, well-known metric mapping (3.2) | LHM port + PawnIO, NVAPI, ADLX, IGCL | kernel interfaces + NVML (to be validated) |
 | `IHotkeyBackend` | register/unregister global hotkeys, report what is possible | Win32 | X11 / portal (restricted on Wayland) |
 | `IOverlayBackend` | apply overlay profile, show/hide, state, preview | `CapFrameX.OSD`: hook-free window, DXGI hook, Vulkan layer; RTSS | `CapFrameX.OSD` Vulkan layer (same scene model and compositor) |
@@ -171,18 +174,18 @@ window control, dialogs, reveal-in-file-manager and external links.
 the source declares availability once per target, so the frontend can explain a missing chart
 instead of drawing zeros.
 
-| Field | PresentMon (Windows) | Vulkan layer (Linux, today) |
+| Field | PresentMon (Windows) | Vulkan layer (Linux, protocol 2 of 2026-12-16) |
 |---|---|---|
-| process id, name, swap-chain id | yes | pid + name; swap-chain events (`MSG_SWAPCHAIN_CREATED`) |
-| time in seconds (monotonic, per capture) | `TimeInSeconds` | `timestamp_ns` |
-| ms between presents | yes | `frametime_ms` (CPU-side, in `vkQueuePresentKHR`) |
-| ms between display change | yes | `actual_frametime_ms` - **only** with `VK_EXT_present_timing` |
-| ms until render complete / until displayed | yes | `ms_until_render_complete` / `ms_until_displayed` - only with `VK_EXT_present_timing` |
+| process id, name, swap-chain id | yes | pid from the kernel, name and path from `/proc` (under Wine the Windows program); swap chain id per frame |
+| time in seconds (monotonic, per capture) | `TimeInSeconds` | end of the swap chain's previous present, `CLOCK_MONOTONIC` |
+| ms between presents | yes | start to start of two `vkQueuePresentKHR` calls |
+| ms between display change | yes | only behind the layer's switch `CAPFRAMEX_LAYER_PRESENT_TIMING=1`, which enables `VK_EXT_present_timing` for the application: Wayland surfaces yes, X11 surfaces - and so Proton games - no (Linux plan 3.3) |
+| ms until render complete / until displayed | yes | as above; without the switch the frame's two fields are 0 |
 | GPU busy / GPU time | yes | **no** - candidates: Vulkan timestamp queries in the layer, DRM fdinfo engine time (telemetry plan) |
-| CPU busy / CPU wait | yes | derivable once GPU time exists; not today |
+| CPU busy / CPU wait | yes | yes: from the previous present's end to this one's start, and the time in the present call |
 | PC latency, input-to-display | yes (PresentMon 2.x) | no |
 | animation error | yes (1.9.x metrics) | derivable when display times exist |
-| dropped / present mode / tearing | yes | present mode from swap-chain create info; dropped: no |
+| dropped / present mode / tearing | yes | Vulkan's present mode of the swap chain (`FIFO`, `MAILBOX`, ...), sync interval and tearing derived from it; dropped: no |
 | frame type (frame generation) | yes | no (FSR-FG on Proton presents through the same swap chain - to be examined) |
 | graphics API | D3D9-12, Vulkan, OpenGL | Vulkan only - which covers DXVK and VKD3D-Proton, i.e. nearly all Proton titles; native OpenGL titles are not captured |
 

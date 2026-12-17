@@ -1,5 +1,15 @@
 # CLAUDE.md
 
+> **2026-12-16: the Vulkan layer and the daemon moved.** They live in
+> [`CapFrameX.Service.Linux/native/`](../CapFrameX.Service.Linux/native/README.md) now, rewritten
+> for protocol version 2, and are what CapFrameX 2.0 takes its frame times from on Linux. Their
+> sources, the CMake build and the install scripts were removed from this folder.
+>
+> What is left here is the Avalonia GUI of the side project (`src/app`). It speaks protocol 1 to
+> the old daemon and cannot run without it; `dev-plans/CapFrameX_2.0_Linux_Service_DevPlan.md`
+> (section 2) removes it once its remaining knowledge is taken over. Everything below describes
+> the side project as it was.
+
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
 ## Project Overview

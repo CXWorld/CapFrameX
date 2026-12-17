@@ -1,0 +1,13 @@
+[Unit]
+Description=CapFrameX capture daemon (frames of the Vulkan layer for the CapFrameX service)
+Documentation=https://github.com/CXWorld/CapFrameX
+
+[Service]
+Type=simple
+ExecStart=@CFX_DAEMON_PATH@
+Restart=on-failure
+RestartSec=2
+NoNewPrivileges=true
+
+[Install]
+WantedBy=default.target

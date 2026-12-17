@@ -20,7 +20,10 @@ public sealed class LayerFrameSourceTests
     private const int Game = 15240;
     private const int Launcher = 1880;
 
-    private static readonly FrameMetrics DisplayTiming = LayerFrameMapper.MetricsFor(presentTimingSupported: true);
+    private const string InspectedPath = "/opt/stk/bin/supertuxkart";
+
+    private static readonly FrameMetrics DisplayTiming =
+        FrameMetrics.DisplayChange | FrameMetrics.RenderComplete | FrameMetrics.UntilDisplayed;
 
     private sealed class FakeLink : ILayerLink
     {
@@ -38,6 +41,8 @@ public sealed class LayerFrameSourceTests
         public PlatformAvailability Availability { get; set; } = PlatformAvailability.Available;
 
         public string Version { get; set; } = string.Empty;
+
+        public FrameMetrics Metrics { get; set; }
 
         public void Start(ILayerLinkListener listener)
         {
@@ -64,8 +69,20 @@ public sealed class LayerFrameSourceTests
             Requested.Remove(processId);
         }
 
-        public void Announce(int processId, string name, string? path = null, FrameMetrics metrics = FrameMetrics.None) =>
-            Listener!.OnProcessAppeared(new LayerProcess(processId, name) { ExecutablePath = path, Metrics = metrics });
+        public void Announce(
+            int processId,
+            string name,
+            string? path = null,
+            FrameMetrics metrics = FrameMetrics.None,
+            string engine = "",
+            bool isWine = false) =>
+            Listener!.OnProcessAppeared(new LayerProcess(processId, name)
+            {
+                ExecutablePath = path,
+                Metrics = metrics,
+                Engine = engine,
+                IsWine = isWine,
+            });
 
         public void Exit(int processId) => Listener!.OnProcessExited(processId);
 
@@ -88,6 +105,8 @@ public sealed class LayerFrameSourceTests
 
         public List<int> AskedWhetherAlive { get; } = [];
 
+        public List<int> AskedForPath { get; } = [];
+
         public bool IsAlive(int processId)
         {
             AskedWhetherAlive.Add(processId);
@@ -95,8 +114,12 @@ public sealed class LayerFrameSourceTests
             return !Dead.Contains(processId);
         }
 
-        public string? ExecutablePath(int processId) =>
-            processId == Game ? "/home/gamer/.steam/steam/steamapps/common/Proton 9.0/files/bin/wine64-preloader" : null;
+        public string? ExecutablePath(int processId)
+        {
+            AskedForPath.Add(processId);
+
+            return processId == Game ? InspectedPath : null;
+        }
     }
 
     private static (LayerFrameSource Source, FakeLink Link, FakeInspector Inspector, FakeTimeProvider Time) Create()
@@ -116,6 +139,10 @@ public sealed class LayerFrameSourceTests
         MsBetweenDisplayChange = displayMs,
         MsUntilDisplayed = untilDisplayedMs,
     };
+
+    /// <summary>A frame as a layer of protocol 2 delivers it: with its CPU time and its swap chain.</summary>
+    private static FrameSample LayerFrame(int processId, double seconds, string? presentMode = null) =>
+        Frame(processId, seconds) with { MsCpuBusy = 7.5, MsInPresentApi = 0.83, SwapChainId = 1, Runtime = "Vulkan", PresentMode = presentMode };
 
     private static async Task<List<FrameSample>> Drain(IFrameSubscription subscription)
     {
@@ -206,7 +233,7 @@ public sealed class LayerFrameSourceTests
         var (source, link, _, _) = Create();
         await using var watch = await source.WatchAsync();
 
-        link.Announce(Game, "Cyberpunk2077.e");
+        link.Announce(Game, "supertuxkart");
         link.Announce(Launcher, "steamwebhelper", path: "/home/gamer/.steam/steam/ubuntu12_64/steamwebhelper");
 
         // The layer is loaded into every Vulkan process; only frames say that one presents.
@@ -217,14 +244,16 @@ public sealed class LayerFrameSourceTests
 
         var listed = Assert.Single(await source.GetPresentingProcessesAsync());
         Assert.Equal(Game, listed.ProcessId);
-        Assert.Equal("Cyberpunk2077.e", listed.ProcessName);
+        Assert.Equal("supertuxkart", listed.ProcessName);
         Assert.Equal("Vulkan", listed.GraphicsApi);
-        Assert.EndsWith("wine64-preloader", listed.ExecutablePath);
+
+        // A link that names no path leaves the system to be asked.
+        Assert.Equal(InspectedPath, listed.ExecutablePath);
 
         link.Deliver(Frame(Launcher, 100.010, 16.6));
 
         var processes = (await source.GetPresentingProcessesAsync()).OrderBy(p => p.ProcessId).ToList();
-        Assert.Equal(["steamwebhelper", "Cyberpunk2077.e"], processes.Select(p => p.ProcessName));
+        Assert.Equal(["steamwebhelper", "supertuxkart"], processes.Select(p => p.ProcessName));
 
         // A path the link knows wins over asking the system.
         Assert.EndsWith("steamwebhelper", processes[0].ExecutablePath);
@@ -238,12 +267,65 @@ public sealed class LayerFrameSourceTests
 
         link.Announce(Game, "supertuxkart-1.");
         link.Deliver(Frame(Game, 10));
-        link.Announce(Game, "supertuxkart-1.4-linux", path: "/opt/stk/bin/supertuxkart-1.4-linux");
+        link.Announce(Game, "supertuxkart-1.4-linux", path: "/opt/stk/bin/supertuxkart-1.4-linux", engine: "DXVK");
 
         var listed = Assert.Single(await source.GetPresentingProcessesAsync());
         Assert.Equal("supertuxkart-1.4-linux", listed.ProcessName);
         Assert.Equal("/opt/stk/bin/supertuxkart-1.4-linux", listed.ExecutablePath);
+        Assert.Equal("DXVK", listed.GraphicsApi);
         Assert.Equal(["request 15240"], link.Calls);
+
+        // A later one that names no path takes none away.
+        link.Announce(Game, "supertuxkart-1.4-linux");
+
+        listed = Assert.Single(await source.GetPresentingProcessesAsync());
+        Assert.Equal("/opt/stk/bin/supertuxkart-1.4-linux", listed.ExecutablePath);
+        Assert.Equal("Vulkan", listed.GraphicsApi);
+    }
+
+    [Theory]
+    [InlineData("vkd3d", "D3D12 (vkd3d)")]
+    [InlineData("VKD3D", "D3D12 (vkd3d)")]
+    [InlineData("DXVK", "DXVK")]
+    [InlineData("dxvk", "DXVK")]
+    [InlineData("", "Vulkan")]
+    [InlineData("UnrealEngine", "Vulkan")]
+    [InlineData("vkd3d-like", "Vulkan")]
+    [InlineData(" DXVK", "Vulkan")]
+    public async Task The_graphics_api_of_a_process_is_what_its_engine_says(string engine, string api)
+    {
+        var (source, link, _, _) = Create();
+        await using var watch = await source.WatchAsync();
+
+        link.Announce(Game, "Game.exe", engine: engine);
+        link.Deliver(Frame(Game, 1));
+
+        Assert.Equal(api, Assert.Single(await source.GetPresentingProcessesAsync()).GraphicsApi);
+        Assert.Equal(api, LayerFrameSource.GraphicsApiOf(engine));
+    }
+
+    [Fact]
+    public void A_process_whose_engine_nobody_named_is_a_Vulkan_program()
+    {
+        Assert.Equal("Vulkan", LayerFrameSource.GraphicsApiOf(null));
+    }
+
+    [Fact]
+    public async Task A_Windows_program_the_link_names_no_path_for_gets_none_from_the_system_either()
+    {
+        var (source, link, inspector, _) = Create();
+        await using var watch = await source.WatchAsync();
+
+        // The system would name Wine's loader, the same file for every game.
+        link.Announce(Game, "Game.exe", isWine: true, engine: "DXVK");
+        link.Announce(Launcher, "Launcher.exe", path: "/games/Launcher/Launcher.exe", isWine: true);
+        link.Deliver(Frame(Game, 1), Frame(Launcher, 1));
+
+        var processes = (await source.GetPresentingProcessesAsync()).OrderBy(p => p.ProcessId).ToList();
+
+        Assert.Equal("/games/Launcher/Launcher.exe", processes[0].ExecutablePath);
+        Assert.Null(processes[1].ExecutablePath);
+        Assert.Empty(inspector.AskedForPath);
     }
 
     [Fact]
@@ -274,7 +356,8 @@ public sealed class LayerFrameSourceTests
         link.Deliver(Frame(Game, 1), Frame(Launcher, 1));
         source.CompletePass();
 
-        // The link does not learn of every exit: the daemon reports none of a layer's process.
+        // The link said nothing - a transport that reports no exits, a report that got lost. The
+        // system knows anyway.
         inspector.Dead.Add(Game);
         source.CompletePass();
 
@@ -544,7 +627,8 @@ public sealed class LayerFrameSourceTests
         Assert.Equal(48, game.RecentFrameTimes.Count);
         Assert.All(game.RecentFrameTimes, frameTime => Assert.Equal(8.33, frameTime));
 
-        // The layer measures neither GPU time nor the present mode, and knows no generated frames.
+        // The layer measures no GPU time and knows no generated frames, and these frames named no
+        // present mode.
         Assert.Null(game.GpuBusyShare);
         Assert.Null(game.PresentMode);
         Assert.Null(game.DominantPresentMode);
@@ -590,8 +674,8 @@ public sealed class LayerFrameSourceTests
 
         Assert.Equal(FrameMetrics.None, source.Info.AvailableMetrics);
 
-        // The old layer claims present timing for a device that offers VK_EXT_present_timing and
-        // then never reads it: frames without the values prove nothing.
+        // A layer claims what its frames have room for, and leaves the display times at zero until
+        // it measures them: frames without the values prove nothing.
         link.Deliver(Frame(Game, 1));
 
         Assert.Equal(FrameMetrics.None, source.Info.AvailableMetrics);
@@ -626,10 +710,62 @@ public sealed class LayerFrameSourceTests
         await subscription.DisposeAsync();
         Assert.Equal(8.3, Assert.Single(await Drain(subscription)).MsBetweenDisplayChange);
 
-        // The claim may arrive later, with the layer's second hello.
+        // The claim may arrive later, with another announcement.
         link.Announce(Game, "vkcube", metrics: DisplayTiming);
 
         Assert.Equal(FrameMetrics.DisplayChange, source.Info.AvailableMetrics);
+    }
+
+    [Fact]
+    public void What_every_frame_of_the_link_carries_is_available_before_a_game_runs()
+    {
+        // Asked while nothing is watched and nothing presents: "the layer does not deliver the CPU
+        // time" would be wrong, and it is what the capability list would say.
+        var (source, link, _, _) = Create();
+
+        link.Metrics = FrameMetrics.CpuBusy | FrameMetrics.SwapChain;
+
+        Assert.Equal(FrameMetrics.CpuBusy | FrameMetrics.SwapChain, source.Info.AvailableMetrics);
+    }
+
+    [Fact]
+    public async Task The_cpu_time_the_swap_chain_and_the_present_mode_count_once_claimed_and_carried()
+    {
+        var (source, link, _, _) = Create();
+        await using var watch = await source.WatchAsync();
+
+        link.Announce(Game, "vkcube", metrics: LayerFrameMapper.Metrics);
+
+        Assert.Equal(FrameMetrics.None, source.Info.AvailableMetrics);
+
+        // Every frame of the layer carries its CPU time and its swap chain; the present mode comes
+        // with the first swap chain the process announces.
+        link.Deliver(LayerFrame(Game, 1));
+
+        Assert.Equal(FrameMetrics.CpuBusy | FrameMetrics.SwapChain, source.Info.AvailableMetrics);
+
+        link.Deliver(LayerFrame(Game, 1.008, presentMode: "MAILBOX"));
+
+        Assert.Equal(FrameMetrics.CpuBusy | FrameMetrics.SwapChain | FrameMetrics.PresentMode, source.Info.AvailableMetrics);
+
+        // A later frame without it takes nothing back, and the statistics name the latest mode.
+        link.Deliver(LayerFrame(Game, 1.016));
+
+        Assert.Equal(FrameMetrics.CpuBusy | FrameMetrics.SwapChain | FrameMetrics.PresentMode, source.Info.AvailableMetrics);
+        Assert.Equal("MAILBOX", Assert.Single(await source.GetPresentingProcessesAsync()).Activity!.PresentMode);
+    }
+
+    [Fact]
+    public async Task What_a_link_did_not_claim_for_a_process_is_not_claimed_for_it_whatever_its_frames_carry()
+    {
+        var (source, link, _, _) = Create();
+        await using var watch = await source.WatchAsync();
+
+        link.Announce(Game, "vkcube");
+        link.Announce(Launcher, "gamescope", metrics: FrameMetrics.SwapChain);
+        link.Deliver(LayerFrame(Game, 1, presentMode: "FIFO"), LayerFrame(Launcher, 1, presentMode: "FIFO"));
+
+        Assert.Equal(FrameMetrics.SwapChain, source.Info.AvailableMetrics);
     }
 
     [Fact]

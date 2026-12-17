@@ -3407,6 +3407,269 @@ chips and memory were **not read line by line**, only run through their tests.
   Windows stores'. Steam's folder matches on Linux too; Heroic, Lutris and Bottles are not listed.
 - The frontend does not show the three new fields of `/api/app/paths`.
 
+## 2026-12-16 - The Linux frame source for real: layer and daemon taken over, protocol 2, run on a Linux machine
+
+**Scope.** The owner's instruction: Windows keeps PresentMon; on Linux the frame times come from
+the global Vulkan layer and the daemon of the side project `capframex-linux/`, taken over and
+improved where needed, and tested on the Linux test machine over ssh. That machine is what the
+entry before this one did not have: Pop!_OS 24.04, kernel 7.2, COSMIC on Wayland, an RTX A2000
+(driver 595) beside the UHD 770 of an i5-12600HX (Mesa 26.1), reached as `ssh linuxpc`.
+
+**The side project as it was, measured first.** Built and run unchanged, with vkcube at about
+2,470 FPS on the RTX A2000 and MangoHud logging in the same process:
+- The layer did not build against the distribution's Vulkan headers (1.3.280): it names
+  `VK_EXT_present_timing`, which they do not know. It built with a stand-in type.
+- **A daemon that does not read stops the game.** With the daemon paused for 5 s (SIGSTOP) vkcube
+  delivered one frame of 4,889.75 ms. The layer sends every frame with a blocking `send`, and one
+  `malloc`, from inside `vkQueuePresentKHR`.
+- The daemon did not end on SIGTERM: it logged "Shutting down..." and stayed, waiting for a thread
+  that sat in a read. Its socket (mode 0666) and a shared memory file stayed behind.
+- Frames lost on the way: 25 of 24,695 (0.1 %). The daemon takes one read as one message, which
+  the previous entry called the reason not to keep it; on an idle machine it loses little.
+- 54 lines of the layer in the game's stderr in 10 s, unasked.
+- The frame times were right: mean 0.4049 ms, MangoHud 0.4052 ms.
+
+Reading the sources added: one time stamp shared by all swap chains of a process, so two swap
+chains distort each other's frame times; the device of a `vkCreateDevice` taken from "the first
+instance"; fixed tables of 16 instances, 16 devices and 8 swap chains searched under locks, with
+pointers into arrays that are shifted on removal; a reconnect that closes a socket another thread
+still reads; a process name from `comm`, 15 characters; a daemon with 16 connections for layers and
+clients together, one subscription per connection and blocking sends to its clients; a process
+monitor on the kernel's netlink connector that announced "games" by path heuristics, beside the
+layers that announced themselves.
+
+**What was built** (`CapFrameX.Service.Linux/native/`, its README has build, test and install):
+- `protocol/capframex_protocol.h`, version 2, the one definition. Two sockets in
+  `~/.config/capframex`: layers speak datagrams (`SOCK_SEQPACKET`), clients a stream. A datagram
+  is queued whole or not at all, which is what lets the layer send without waiting and without
+  ever being left with half a message; every datagram is one message. Fixed-width fields in
+  natural alignment, sizes in multiples of 8, the same for a 32-bit layer.
+- `layer/` (`layer.c`, `link.c`): objects are found by their dispatch key, so a queue leads to its
+  device and a physical device to its instance without tables; swap chains are a list, each with
+  its own times and frame counter, and a swap chain created with an `oldSwapchain` continues that
+  one's times. Per present: two clock readings, one lock, a few stores. No thread, no allocation
+  and no output per frame. Frames are built only while the daemon asked for them, buffered up to
+  63 or 10 ms, and sent with a non-blocking `send`; what the socket does not take is dropped and
+  counted, and the next message says how many. The connection is made when a swap chain is
+  created, a missing daemon is asked for once per second, the daemon's word is read every 50 ms -
+  all from inside presents. A forked child drops the parent's socket; the socket is closed when
+  the loader unloads the library; a socket that got one of the standard stream numbers is moved.
+  The display timing paths were removed: `VK_GOOGLE_display_timing` was called without the
+  application having enabled it and is offered by no driver of the test machine, and
+  `VK_EXT_present_timing` was reported and never queried.
+- `daemon/` (`main.c`, `server.c`, `process_info.c`): one thread, one epoll loop, nothing blocks.
+  It accepts only the user's own processes (socket mode 0600 and `SO_PEERCRED`) and takes the
+  process id from the kernel. Layers and clients without number limits that matter (512 and 32);
+  a client subscribes to any number of processes; a layer is told to stream while at least one
+  client subscribed to its process. What a client does not read is kept up to 8 MB, then the
+  client is disconnected. Every length is checked and a peer that breaks the protocol is dropped.
+  One daemon per directory through a lock file, so a socket left by a killed daemon is recognised
+  as a leftover; SIGTERM ends it in order. A process is described from `/proc`: executable, the
+  launcher chain (kept from the side project), and under Wine the Windows program from the command
+  line - by name and, through `WINEPREFIX` and the prefix's drive links, as a real path. Gone: the
+  netlink process monitor, the shared memory list, the daemon's own configuration and ignore list
+  (the shared capture owns the ignore list).
+- `tests/`: `protocol_layout` (the compiled layout against `protocol-layout.txt`), `process_info`
+  (names, Wine programs, a prefix built in a temporary directory), `daemon_test.py` (18 tests that
+  play layers and clients against the built daemon). `tools/cfx-frames.py` reads the daemon as the
+  service does. `packaging/`: a systemd user unit and install/uninstall scripts for one user.
+- Removed from `capframex-linux/`: `src/daemon`, `src/layer`, the CMake build and `scripts/`. The
+  Avalonia GUI stays there, marked as unable to run; the Linux plan (2) removes it.
+
+**Measured on the test machine with the new parts.**
+
+| Run | Result |
+|---|---|
+| vkcube (Wayland), RTX A2000, MAILBOX, 10 s | 24,528 frames received, 24,528 presented, 0 missing, 0 out of order; mean 0.4081 ms (MangoHud 0.4074 ms over a longer stretch), same 22.7 ms spike in both |
+| same, daemon paused 5 s | game unaffected (longest frame 24.0 ms; MangoHud 2,462 FPS); 13,773 received, 10,810 missing, 10,810 reported as dropped by the layer |
+| same, no client | daemon received 0 frames |
+| same, daemon started 3 s after the game | 24,623 of 24,623 |
+| same, daemon restarted in the middle | 7,420 of 7,420 before, 7,439 of 7,439 after; the daemon ended with exit code 0 |
+| UHD 770, MAILBOX | 60,121 of 60,121 at 7,506 FPS |
+| UHD 770 and RTX A2000, FIFO | 479 of 479 and 480 of 480 at 59.7 FPS (MangoHud 59.7 and 59.2) |
+| vkcube (X11), FIFO, both GPUs | 813 of 813 and 717 of 717 (MAILBOX is not offered to X11 clients on the NVIDIA GPU, with or without the layer) |
+| vkmark, four scenes, up to 37,000 FPS | 191,669 of 191,669 |
+| The Last Caretaker through Steam and Proton, layer installed for the user | 732 of 732 (and 696 of 696); `VoyageSteam-Win64-Shipping.exe`, path below `steamapps/common/Voyage`, engine `vkd3d`, launcher `Steam`; `comm` reads `GameThread` |
+| frame rate without layer / idle layer / streaming layer, three rounds | 2,449 / 2,453 / 2,449 FPS, spread between rounds 0.5 % |
+| cost while streaming 2,500 FPS | 95 `sendto` and 18 `recvfrom` per second in the game, 0.2 % of one core in the daemon |
+| a daemon that turns the layer away (another protocol version) | one connection in 9 s |
+| lines of the layer in the game's output | 0 |
+
+Under AddressSanitizer and UndefinedBehaviorSanitizer: the daemon's 18 tests pass. The runs of
+vkcube "with the sanitized layer" that stood here had loaded the installed layer instead; the
+next entry says how that showed and has the runs that count. The protocol layout compiled for 32 bit is identical, and the layer builds for 32 bit.
+The daemon's test passes 189,000 frames in 0.12 s without a loss and unchanged (SHA-256).
+
+**The service's end** (`CapFrameX.Service.Linux.Capture`):
+- `Protocol/`: the version-2 messages a client reads and writes. `LayerProtocol` holds every size
+  and offset as a named field; `LayerProtocolLayoutTests` reads `native/tests/protocol-layout.txt`
+  and fails for a moved field, a new field, a new client message or another version.
+- `Daemon/DaemonLayerLink.cs`: one connection instead of one per process. Hello, welcome (a
+  refusal names both versions), then processes, gone and frames as they come; requests are queued
+  to one writer and sent after the welcome. It counts what the layer dropped and what the frame
+  numbers say is missing, warns once per process, and drops a connection whose stream cannot be
+  read on. Every statement about the old daemon's limits is gone with them.
+- `Protocol/LayerFrameMapper.cs`: a frame's time is the end of the previous present, PresentMon's
+  CPU start. The first version took its start; with vsync the two lie most of a frame apart
+  (16.8 of 17.0 ms in vkcube), and a capture's first frame is decided by that time.
+- `FrameSource/`: `LayerProcess` carries what the daemon knows (Wine, engine, launcher, GPU, swap
+  chain size, present mode). `LayerFrameSource` names the graphics API from the engine
+  (`vkd3d` -> `D3D12 (vkd3d)`, `DXVK`, else `Vulkan`), takes the game's own path under Wine, and
+  reports CPU time and swap chain as deliverable whether or not a game runs
+  (`ILayerLink.Metrics`): "the layer does not deliver the CPU time" was what the capability list
+  said without a game.
+- `Program.cs`: the client socket, `CAPFRAMEX_SOCKET_DIR` included.
+
+**A start that failed on Linux** (shared code). The service ended its first start on the test
+machine with `SQLite Error 14: 'unable to open database file'`: nothing creates the data
+directory, `~/.local/share/capframex`, and SQLite creates a file but no folder.
+`DatabaseMigrationService` now creates the folder of its database first. Two tests in
+`DatabaseMigrationServiceTests`; without the change both fail with that error.
+
+**How it was made.** The native parts and their tests by hand, each step run on the Linux machine
+before the next. The C# link by a subagent against the finished protocol, from a brief that named
+the header, the layout file and the daemon's Python tests as the reference; its result was read,
+changed in the two points above (the frame's time, the metrics of every frame) and then run
+against the real daemon, which the subagent could not do.
+
+**Verification.**
+- On the Linux machine, native: `ctest` 3 of 3 (protocol layout, process info, the daemon's 18
+  tests, which also ran three times in a row and under the sanitizers); the runs of the table.
+- On the Linux machine, the service as a self-contained `linux-x64` publish, driven through its
+  API with the layer installed for the user and the daemon as systemd user service:
+  - first start on a machine without a data directory: starts, migrates, answers;
+  - vkcube, RTX A2000, MAILBOX: listed, taken as target, 8 s captured: 19,751 frames over
+    8.024 s, mean 0.4063 ms (MangoHud in the same run 0.4050 ms over a longer stretch);
+  - vkcube, UHD 770, FIFO: 471 frames in 7.986 s, mean 16.99 ms, 16.82 ms of it in the present
+    call, sync interval 1 in the record;
+  - The Last Caretaker: listed as `VoyageSteam-Win64-Shipping.exe`, `D3D12 (vkd3d)`, FIFO; 12 s
+    captured: 461 frames in 11.973 s, 38.4 FPS;
+  - no daemon: capture unavailable with the reason and the command that starts it; daemon started
+    under the running service with two games on the two GPUs: both listed within 2 s; daemon
+    restarted: list empty for a second, then back; games ended: list empty.
+- On Windows: `dotnet test CapFrameX.Service.Linux\CapFrameX.Service.Linux.sln` 1275 passed
+  (Linux.Tests 324, before 213); `dotnet test CapFrameX.Service.Windows\CapFrameX.Service.Windows.sln`
+  1197 passed, 6 skipped. The subagent reported its Daemon, Protocol and frame source tests 25
+  times in a row without a failure and the layout test failing for seven kinds of change; neither
+  was repeated here.
+
+**Known gaps.**
+- **No display times.** `MsUntilDisplayed` and the display change interval do not exist on Linux;
+  the record format writes zeros into their columns. Filling them means the layer enables
+  `VK_EXT_present_timing` for the application (Linux plan 3.3).
+- **A record from Linux has no GPU, processor, operating system or resolution**: no system
+  information provider on Linux yet. The layer knows the GPU the game renders on and the swap
+  chain's size, the daemon passes both on, and the shared contracts have no place for them. The
+  record's present mode reads `Unknown`: its column knows PresentMon's modes, not Vulkan's.
+- **The capture was driven through the API**, not from the Angular UI, and no record of it was
+  opened on Windows.
+- **32-bit games** (the layer builds for 32 bit, was not loaded into one, and no script installs
+  it), **AMD hardware, other distributions, Flatpak, gamescope, anti-cheat**: not run.
+- **Who starts the daemon** is the install script's systemd user unit; no package exists, and the
+  service does not start it itself.
+- **The present mode is per process**: the daemon describes the newest swap chain, so a frame of
+  an older swap chain with another mode is named after the newest.
+- **A layer the kernel cannot name** (`SO_PEERCRED` without a process id, as from a PID namespace
+  the daemon cannot see into) is listed under the id the layer gave itself and described from the
+  daemon's own `/proc`, which may be another process.
+- **A client beyond the daemon's 32** is closed without a word; the link can only say that the
+  daemon closed the connection.
+- **The telemetry source of the entry before this one ran on a kernel for the first time** as a
+  side effect: it listed 14 devices (46 CPU sensors with core types, the Intel GPU, memory, NVMe,
+  fans, battery) and said why the NVIDIA card has none. No value was read or compared.
+- The Avalonia GUI is still in `capframex-linux/`; the process catalogue knows Windows names only.
+- On the test machine the layer stays installed for the user and the daemon enabled
+  (`packaging/uninstall-user.sh` removes both); `cmake`, `libvulkan-dev` and `gcc-multilib` were
+  added from the distribution.
+
+## 2026-12-16 - Display times on Linux: VK_EXT_present_timing behind a switch, and what it showed
+
+**Scope.** The owner asked whether the current drivers support `VK_EXT_present_timing` and how it
+can be tested. Both GPUs of the test machine list it (UHD 770 with Mesa 26.1.6, RTX A2000 with
+driver 595.104.02, revision 3 each; llvmpipe does not). The Linux plan had said NVIDIA does not:
+that was an inference from "two devices list it" and was wrong; it is corrected there.
+
+**What was built.** A switch in the layer, `CAPFRAMEX_LAYER_PRESENT_TIMING=1` per program, off by
+default (`native/layer/present_timing.c` and `.h`; `layer.h` now holds what the two files share).
+With it the layer
+- adds `VK_KHR_get_surface_capabilities2` (and `VK_KHR_get_physical_device_properties2` below
+  Vulkan 1.1) to the instance and `VK_EXT_present_timing`, `VK_KHR_present_id2` and
+  `VK_KHR_calibrated_timestamps` with their two features to the device, each with a fallback to
+  what the application asked for if the creation fails;
+- asks the surface what it supports, creates the swap chain with the timing and present id flags,
+  sizes the driver's result queue (128) and calibrates the swap chain's time domain against
+  `CLOCK_MONOTONIC`, again every two seconds;
+- adds a timing request and a present id to every present that becomes a frame - the
+  application's own id where it numbers its presents - and holds the frame back until the driver
+  reported it, at most a second, in order;
+- never asks while 96 answers are outstanding, so that the driver always has a free slot;
+- uses a device on which the application enabled the extension itself as it is, and leaves alone
+  a swap chain the application created for timing of its own.
+Without the switch none of it runs. It needs Vulkan headers 1.4.335 or later
+(`-DCFX_VULKAN_INCLUDE_DIR=`); against the distribution's 1.3.280 it compiles to stubs, which is
+what the repository's build does today. `CAPFRAMEX_LAYER_DEBUG` takes a file path now, because a
+game started by Steam has no stderr to read.
+
+On the service's side `LayerFrameMapper` derives the interval between display changes from the
+display times of two frames of a swap chain (`DaemonLayerLink` keeps the last one per swap
+chain); a frame that never reached the display has none.
+
+**Results on the test machine** (vkcube, 60 Hz panel, COSMIC on Wayland; frames read with
+`tools/cfx-frames.py`, which now prints display statistics):
+
+| Run | Result |
+|---|---|
+| Wayland, UHD 770, vsync | surface: supported, stages 0x5 (queue operations end, first pixel out), one time domain (stage-local, 29 to 50 ns from `CLOCK_MONOTONIC`); 360 of 360 frames with a display time; between display changes 16.699 to 16.714 ms; present to display 42 ms in the mean |
+| Wayland, RTX A2000, vsync | the same stages; 361 of 361; 16.699 to 16.713 ms; present to display 42 ms |
+| Wayland, RTX A2000, uncapped (2,450 FPS) | every present asked and answered (14,592); 353 of 14,337 frames reached the display, 59 per second, 16.700 to 16.713 ms apart |
+| Wayland, UHD 770, uncapped (7,840 FPS) | 229 of 46,821 frames with a display time: the driver answers slower than the game presents, so only 3,047 presents were asked |
+| X11 (XWayland), UHD 770 | surface: not supported |
+| X11 (XWayland), RTX A2000 | surface: supported, stage "queue operations end" only - no display time |
+| frame rate with the switch on | 59.9 FPS with vsync; 2,447 to 2,451 and 7,840 FPS uncapped, as without it |
+| switch off, same build | no extension added, no display time, no line of it in the debug log |
+| service, end to end, vsync | `frames.untilDisplayed`, `frames.displayChange`, `frames.renderComplete` available; record of 477 frames with all three for every frame, display changes 16.699 to 33.413 ms (one refresh skipped), median 16.706 |
+| The Last Caretaker (Proton, vkd3d-proton) | runs as before (0 missing); the game enables the extension on its device itself and creates its swap chains with present id and present wait, not for timing; its surface is X11 and offers no display stage; `PROTON_ENABLE_WAYLAND=1` left Wine's X11 driver loaded |
+
+**Two things that went wrong on the way.**
+- **Runs of the build tree had tested the installed layer.** Since the layer was installed for
+  the user, `VK_LAYER_PATH` and `VK_INSTANCE_LAYERS` loaded the installed library: the loader
+  finds a layer by its name and the installed manifest first. It showed when the new code did
+  nothing at all. The sanitizer runs of the layer in the entry before this one were such runs -
+  they had exercised a library without sanitizers - and were repeated, with the installed
+  manifest put aside and the loaded library read from `/proc/<pid>/maps`: stream with and
+  without vsync, daemon restart and daemon stall on the UHD 770, with the switch on and off,
+  without a report. The test scripts now do both by themselves.
+- **One uncapped run on the RTX A2000 delivered next to no frames.** The layer logged two
+  presents the driver had refused for lack of a result slot, and it had repeated them as the
+  application made them - which nothing says a driver allows after that error. The cause in the
+  layer: a rule that reset its count of outstanding answers when none had come for two seconds,
+  after which it asked beyond the driver's slots. The rule is gone. The failure did not return in
+  ten runs, six of them before the change, so the explanation is likely and not proven.
+
+**Verification.** Everything in the table ran on the test machine. On Windows:
+`dotnet test CapFrameX.Service.Linux\CapFrameX.Service.Linux.sln` 1279 passed (Linux.Tests 328);
+the Windows solution was not run again, nothing it builds changed since its 1197. Native: `ctest`
+3 of 3 with the distribution's headers (stubs) and the daemon's 18 tests under the sanitizers with
+the new headers.
+
+**Known gaps.**
+- **X11 windows have no display times, and Proton games are X11 windows here.** Nothing in the
+  extension helps; a game under Wine's Wayland driver or under gamescope was not seen.
+- **"First pixel out", not "visible".** Neither driver offers the later stage; the time is when
+  the image left for the display.
+- **No independent reference.** Nothing on the machine measures display times; plausibility and
+  the refresh grid were checked, not correctness.
+- **The headers.** The repository builds the switch as stubs. Vendoring the headers or fetching
+  them in the build is undecided.
+- **It changes the application's Vulkan objects.** What an anti-cheat or a game that inspects its
+  own swap chain makes of that is not known; neither was run.
+- **Frames wait for their display time**, in the mean 42 ms with vsync and up to a second: an
+  overlay fed from them would lag by that.
+- **A driver that refuses a present** makes the layer repeat it once and stop asking on that swap
+  chain. Whether the repeat is allowed is not known; the layer is built so that it should not
+  come to it.
+- 32-bit, AMD, other compositors: not run.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:

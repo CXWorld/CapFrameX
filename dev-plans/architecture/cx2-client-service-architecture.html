@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="de">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -86,7 +86,7 @@ code{font-family:"IBM Plex Mono",ui-monospace,Consolas,monospace;font-size:13px}
 <body>
 <div class="page">
   <header>
-    <div class="eyebrow">CapFrameX 2.0 · Planning state 2026-09-20 · Branch release/2.0.0</div>
+    <div class="eyebrow">CapFrameX 2.0 · Planning state 2026-09-20 · Linux frame path as built 2026-12-16 · Branch release/2.0.0</div>
     <h1>Client and Service Architecture</h1>
     <p class="lead">One frontend, two separately implemented services. Both expose the same API contract because both build on the same platform-neutral core. Everything that touches hardware, drivers or the game process is written once per platform.</p>
   </header>
@@ -95,7 +95,7 @@ code{font-family:"IBM Plex Mono",ui-monospace,Consolas,monospace;font-size:13px}
     <h2>Processes, boundaries and data paths</h2>
     <figure>
       <div class="scroller">
-      <svg viewBox="0 0 1280 870" role="img" aria-label="At the top the shared frontend CapFrameX.UI. Below it on the left the elevated Windows service, on the right the Linux service as a user process. Both contain the same shared core plus their own platform modules. At the bottom the external partners: PresentMon, PawnIO and the game process on Windows; the game process with the CapFrameX.OSD Vulkan layer and kernel telemetry on Linux.">
+      <svg viewBox="0 0 1280 900" role="img" aria-label="At the top the shared frontend CapFrameX.UI. Below it on the left the elevated Windows service, on the right the Linux service as a user process. Both contain the same shared core plus their own platform modules. At the bottom the external partners: PresentMon, PawnIO and the game process on Windows; on Linux the game process with the capture layer, capframex-daemon between that layer and the service, and kernel telemetry.">
         <defs>
           <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
             <path d="M0,0 L10,5 L0,10 z" fill="currentColor"/>
@@ -122,15 +122,15 @@ code{font-family:"IBM Plex Mono",ui-monospace,Consolas,monospace;font-size:13px}
         <!-- A -> B arrows, Windows -->
         <line class="a" x1="300" y1="152" x2="300" y2="248" marker-end="url(#ah)"/>
         <line class="a" x1="355" y1="248" x2="355" y2="152" marker-end="url(#ah)"/>
-        <text class="s" x="290" y="186" text-anchor="end">HTTP 127.0.0.1:1337 · Token</text>
+        <text class="s" x="290" y="186" text-anchor="end">HTTP 127.0.0.1:17337 · Token</text>
         <text class="s" x="366" y="186">SSE /api/events · WebSocket /api/stream</text>
         <line class="bound" x1="30" y1="222" x2="625" y2="222"/>
-        <text class="sr" x="621" y="214" text-anchor="end">Privilege boundary: normal rights → administrator rights</text>
+        <text class="sr" x="621" y="214" text-anchor="end">Privilege boundary: normal → administrator rights</text>
 
         <!-- A -> B arrows, Linux -->
         <line class="a" x1="925" y1="152" x2="925" y2="248" marker-end="url(#ah)"/>
         <line class="a" x1="980" y1="248" x2="980" y2="152" marker-end="url(#ah)"/>
-        <text class="s" x="915" y="186" text-anchor="end">HTTP 127.0.0.1:1337 · Token</text>
+        <text class="s" x="915" y="186" text-anchor="end">HTTP 127.0.0.1:17337 · Token</text>
         <text class="s" x="991" y="186">SSE /api/events · WebSocket /api/stream</text>
 
         <!-- Row B: Windows service -->
@@ -175,7 +175,7 @@ code{font-family:"IBM Plex Mono",ui-monospace,Consolas,monospace;font-size:13px}
         <rect class="ghost" x="1056" y="438" width="178" height="52" rx="3"/>
         <text class="s" x="1068" y="460">not available on Linux:</text><text class="s" x="1068" y="478">RTSS · PMD · DXGI hook</text>
         <rect class="b" x="671" y="504" width="178" height="52" rx="3"/>
-        <text class="t" x="683" y="526">Capture</text><text class="s" x="683" y="544">Layer server → FrameSample</text>
+        <text class="t" x="683" y="526">Capture</text><text class="s" x="683" y="544">Daemon client → FrameSample</text>
         <rect class="b" x="863" y="504" width="178" height="52" rx="3"/>
         <text class="t" x="875" y="526">Overlay</text><text class="s" x="875" y="544">Profile + metrics → layer</text>
         <rect class="b" x="1056" y="504" width="178" height="52" rx="3"/>
@@ -193,7 +193,8 @@ code{font-family:"IBM Plex Mono",ui-monospace,Consolas,monospace;font-size:13px}
         <rect class="b" x="46" y="650" width="178" height="92" rx="3"/>
         <text class="t" x="58" y="673">PresentMon</text>
         <text class="s" x="58" y="692">ETW · child process</text>
-        <text class="s" x="58" y="709">runs only while frames are demanded</text>
+        <text class="s" x="58" y="709">runs only while frames</text>
+        <text class="s" x="58" y="726">are demanded</text>
         <rect class="b" x="238" y="650" width="178" height="92" rx="3"/>
         <text class="t" x="250" y="673">PawnIO driver</text>
         <text class="s" x="250" y="692">Kernel · signed</text>
@@ -205,35 +206,46 @@ code{font-family:"IBM Plex Mono",ui-monospace,Consolas,monospace;font-size:13px}
         <text class="sa" x="443" y="728">from CapFrameX.OSD</text>
 
         <!-- B -> C arrows, Linux -->
-        <line class="a" x1="760" y1="648" x2="760" y2="556" marker-end="url(#ah)"/>
-        <text class="s" x="769" y="610">Frames: Unix socket</text><text class="s" x="769" y="626">+ memfd ring</text>
+        <line class="a" x1="760" y1="556" x2="760" y2="648" marker-start="url(#ah)" marker-end="url(#ah)"/>
+        <text class="s" x="769" y="596">subscribes per process,</text><text class="s" x="769" y="612">reads the frame stream</text>
+        <text class="m" x="769" y="630">capframex-client.sock</text>
         <line class="a" x1="952" y1="556" x2="952" y2="648" marker-end="url(#ah)"/>
         <text class="s" x="961" y="610">Profile ·</text><text class="s" x="961" y="626">metrics</text>
         <line class="a" x1="1145" y1="556" x2="1145" y2="648" marker-end="url(#ah)"/>
         <text class="s" x="1154" y="610">reads files,</text><text class="s" x="1154" y="626">loads NVML</text>
 
         <!-- Row C: Linux partners -->
-        <rect class="b" x="671" y="650" width="370" height="92" rx="3"/>
-        <text class="t" x="683" y="673">Game process – native and Proton</text>
-        <text class="s" x="683" y="692">one Vulkan layer: capture module + overlay compositor</text>
-        <text class="s" x="683" y="709">covers D3D titles through Proton as well (DXVK, VKD3D)</text>
-        <text class="sa" x="683" y="728">from CapFrameX.OSD – the same compositor as on Windows</text>
+        <rect class="b" x="671" y="650" width="178" height="92" rx="3"/>
+        <text class="t" x="683" y="673">capframex-daemon</text>
+        <text class="s" x="683" y="692">systemd user service · no root</text>
+        <text class="s" x="683" y="709">no game waits for a reader</text>
+        <text class="m" x="683" y="728">native/daemon</text>
+        <rect class="b" x="863" y="650" width="178" height="92" rx="3"/>
+        <text class="t" x="875" y="673">Game process</text>
+        <text class="s" x="875" y="692">native and through Proton</text>
+        <text class="s" x="875" y="709">capture layer (native/layer)</text>
+        <text class="sa" x="875" y="728">overlay: CapFrameX.OSD layer</text>
         <rect class="b" x="1056" y="650" width="178" height="92" rx="3"/>
         <text class="t" x="1068" y="673">Telemetry sources</text>
         <text class="s" x="1068" y="692">Kernel: hwmon · DRM · cpufreq</text>
         <text class="s" x="1068" y="709">NVML for NVIDIA</text>
         <text class="sr" x="1068" y="728">Root helper: RAPL (optional)</text>
 
+        <!-- Layer -> daemon, Linux -->
+        <path class="a" d="M952,742 V770 H760 V744" marker-end="url(#ah)"/>
+        <text class="s" x="856" y="762" text-anchor="middle">frame batches while subscribed</text>
+        <text class="m" x="856" y="786" text-anchor="middle">capframex-layer.sock</text>
+
         <!-- Row D: OSD repo -->
-        <line class="thin" x1="520" y1="742" x2="520" y2="780"/>
-        <line class="thin" x1="856" y1="742" x2="856" y2="780"/>
-        <rect class="shared" x="30" y="780" width="1220" height="62" rx="4"/>
-        <text class="ta" x="46" y="804">CapFrameX.OSD · one repository, split internally into shared / windows / linux</text>
-        <text class="s" x="46" y="824">shared: scene model · widgets · JSON templates · Vulkan compositor · shaders</text>
-        <text class="s" x="660" y="824">per platform: rasteriser (Direct2D | portable) · IPC (named mappings | memfd + socket)</text>
+        <line class="thin" x1="520" y1="742" x2="520" y2="810"/>
+        <line class="thin" x1="1000" y1="742" x2="1000" y2="810"/>
+        <rect class="shared" x="30" y="810" width="1220" height="62" rx="4"/>
+        <text class="ta" x="46" y="834">CapFrameX.OSD · one repository, split internally into shared / windows / linux</text>
+        <text class="s" x="46" y="854">shared: scene model · widgets · JSON templates · Vulkan compositor · shaders</text>
+        <text class="s" x="660" y="854">per platform: rasteriser (Direct2D | portable) · IPC (named mappings | memfd + socket)</text>
       </svg>
       </div>
-      <figcaption>The frontend speaks only HTTP, SSE and WebSocket, against the same routes on both platforms. One conformance suite runs against both services so the contract cannot drift. On Windows the API is also the boundary between normal and administrator rights: no endpoint accepts a path to an executable or a DLL, and file operations stay inside the data directories.</figcaption>
+      <figcaption>The frontend speaks only HTTP, SSE and WebSocket, against the same routes on both platforms. One conformance suite runs against both services so the contract cannot drift. On Windows the API is also the boundary between normal and administrator rights: no endpoint accepts a path to an executable or a DLL, and file operations stay inside the data directories. On Linux frames take two hops: the capture layer in the game sends them in batches to <code>capframex-daemon</code>, and the service is a client of the daemon. The daemon reads a layer at once whatever its clients do, so a paused service never holds up a game, and a layer sends only while a client subscribed to its process.</figcaption>
     </figure>
     <div class="legend">
       <span><i class="sw sh"></i>shared code, identical on both platforms</span>
@@ -256,7 +268,7 @@ code{font-family:"IBM Plex Mono",ui-monospace,Consolas,monospace;font-size:13px}
         <text class="s" x="30" y="24">CONSUMERS</text>
         <rect class="b" x="30" y="36" width="320" height="56" rx="3"/>
         <text class="t" x="44" y="59">Overlay profile active and visible</text>
-        <text class="s" x="44" y="78">braucht die metrics seiner Module</text>
+        <text class="s" x="44" y="78">needs the metrics of its modules</text>
         <rect class="b" x="30" y="112" width="320" height="56" rx="3"/>
         <text class="t" x="44" y="135">Capture armed or running</text>
         <text class="s" x="44" y="154">needs frames + the sensors selected for logging</text>
@@ -285,7 +297,7 @@ code{font-family:"IBM Plex Mono",ui-monospace,Consolas,monospace;font-size:13px}
         <text class="s" x="930" y="24">ONLY THEN STARTED OR LOADED</text>
         <rect class="b" x="930" y="36" width="320" height="46" rx="3"/>
         <text class="t" x="944" y="56">Frame source</text>
-        <text class="s" x="944" y="73">PresentMon process | frame delivery from the layer</text>
+        <text class="s" x="944" y="73">PresentMon process | subscription at the daemon</text>
         <rect class="b" x="930" y="98" width="320" height="46" rx="3"/>
         <text class="t" x="944" y="118">Sensor polling – per sensor</text>
         <text class="s" x="944" y="135">only hardware groups holding a demanded sensor</text>
@@ -300,7 +312,7 @@ code{font-family:"IBM Plex Mono",ui-monospace,Consolas,monospace;font-size:13px}
         <text class="s" x="640" y="248" text-anchor="middle">assembly and native DLL stay unloaded</text>
       </svg>
       </div>
-      <figcaption>This is how "evaluate on demand" and "load DLLs on demand" from issue #396 are implemented. Service start-up does configuration, token, API listener, tray and hotkeys, and nothing else. An integration test asserts on the list of loaded modules: with no lease held, neither the monitoring assembly nor the OSD interop nor EF Core may appear.</figcaption>
+      <figcaption>This is how "evaluate on demand" and "load DLLs on demand" from issue #396 are implemented. Service start-up does configuration, token, API listener, tray and hotkeys, and nothing else. An integration test asserts on the list of loaded modules: with no lease held, neither the monitoring assembly nor the OSD interop nor EF Core may appear. The Linux daemon is the one part that is not started on demand: it is a user service of its own. What follows the demand there is the subscription, and without one the layers send the daemon nothing.</figcaption>
     </figure>
   </section>
 
@@ -326,8 +338,8 @@ code{font-family:"IBM Plex Mono",ui-monospace,Consolas,monospace;font-size:13px}
       <div><b>CapFrameX.UI/</b><span>Angular app in <code>src/</code>, CEF host in <code>host/</code>, Playwright tests with a shared screenshot baseline</span></div>
       <div><b>CapFrameX.Service.Shared/</b><span>Contracts, Core with the ports, Application, Records, Analysis, Data, Api as a library, conformance tests</span></div>
       <div><b>CapFrameX.Service.Windows/</b><span>Elevated host, Capture (PresentMon), Telemetry (PawnIO), Input, Overlay, Pmd, Platform, WiX installer</span></div>
-      <div><b>CapFrameX.Service.Linux/</b><span>Host as a user process, Capture, Telemetry, Input, Overlay, Platform, <code>native/layer</code>, probe tool, packaging</span></div>
-      <div><b>external/CapFrameX.OSD</b><span>Submodule with a prebuilt fallback; provides <code>cfx_osd_core</code>, the hook and the Vulkan layer for Windows, and the Vulkan layer for Linux</span></div>
+      <div><b>CapFrameX.Service.Linux/</b><span>Host as a user process, Capture (client of the daemon), Telemetry, Input, Overlay, Platform; in <code>native/</code> the capture layer, the daemon and the protocol all three speak; probe tool, packaging</span></div>
+      <div><b>external/CapFrameX.OSD</b><span>Submodule with a prebuilt fallback; provides <code>cfx_osd_core</code>, the hook and the Vulkan layer for Windows, and the Vulkan layer for Linux, which replaces the capture layer when the overlay comes</span></div>
       <div><b>source/</b><span>The 1.x application and the libraries both generations use – referenced, never copied</span></div>
     </div>
   </section>
@@ -338,6 +350,8 @@ code{font-family:"IBM Plex Mono",ui-monospace,Consolas,monospace;font-size:13px}
       <li><b>Shell:</b> a native C++ CEF host; a spike on both platforms confirms or rejects it.</li>
       <li><b>Linux rasteriser:</b> Blend2D as the first candidate, decided after the OSD spike.</li>
       <li><b>Root helper for RAPL:</b> decided after the telemetry validation.</li>
+      <li><b>Linux daemon:</b> whether the service takes its place comes back when the OSD layer replaces the capture layer.</li>
+      <li><b>Display times on Linux:</b> <code>VK_EXT_present_timing</code> behind a switch in the layer; it delivers them for Wayland windows and not for X11 windows, which is what Proton games are.</li>
     </ul>
   </section>
 </div>

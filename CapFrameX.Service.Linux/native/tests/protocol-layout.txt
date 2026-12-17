@@ -1,0 +1,104 @@
+const CFX_PROTOCOL_VERSION 2
+text CFX_SOCKET_DIRECTORY_ENV CAPFRAMEX_SOCKET_DIR
+text CFX_SOCKET_DIRECTORY .config/capframex
+text CFX_LAYER_SOCKET_NAME capframex-layer.sock
+text CFX_CLIENT_SOCKET_NAME capframex-client.sock
+const CFX_MAX_LAYER_MESSAGE 8192
+const CFX_MAX_CLIENT_REQUEST 4096
+const CFX_MAX_CLIENT_PAYLOAD 65536
+const CFX_MAX_FRAMES_PER_MESSAGE 63
+const CFX_MSG_LAYER_HELLO 257
+const CFX_MSG_LAYER_SWAPCHAIN 258
+const CFX_MSG_LAYER_FRAMES 259
+const CFX_MSG_LAYER_WELCOME 385
+const CFX_MSG_LAYER_STREAM 386
+const CFX_MSG_CLIENT_HELLO 513
+const CFX_MSG_CLIENT_SUBSCRIBE 514
+const CFX_MSG_CLIENT_UNSUBSCRIBE 515
+const CFX_MSG_CLIENT_WELCOME 641
+const CFX_MSG_PROCESS 642
+const CFX_MSG_PROCESS_GONE 643
+const CFX_MSG_FRAMES 644
+const CFX_SWAPCHAIN_DESTROYED 0
+const CFX_SWAPCHAIN_CREATED 1
+const CFX_PROCESS_WINE 1
+struct cfx_message_header 16
+field cfx_message_header.type 0 4
+field cfx_message_header.payload_size 4 4
+field cfx_message_header.timestamp_ns 8 8
+struct cfx_layer_hello 224
+field cfx_layer_hello.protocol_version 0 4
+field cfx_layer_hello.layer_version 4 4
+field cfx_layer_hello.pid 8 4
+field cfx_layer_hello.pointer_bits 12 4
+field cfx_layer_hello.api_version 16 4
+field cfx_layer_hello.engine_version 20 4
+field cfx_layer_hello.application_version 24 4
+field cfx_layer_hello.application_name 32 128
+field cfx_layer_hello.engine_name 160 64
+struct cfx_layer_swapchain 304
+field cfx_layer_swapchain.swapchain_id 0 4
+field cfx_layer_swapchain.state 4 4
+field cfx_layer_swapchain.width 8 4
+field cfx_layer_swapchain.height 12 4
+field cfx_layer_swapchain.format 16 4
+field cfx_layer_swapchain.color_space 20 4
+field cfx_layer_swapchain.present_mode 24 4
+field cfx_layer_swapchain.min_image_count 28 4
+field cfx_layer_swapchain.vendor_id 32 4
+field cfx_layer_swapchain.device_id 36 4
+field cfx_layer_swapchain.driver_version 40 4
+field cfx_layer_swapchain.gpu_name 48 256
+struct cfx_frames_header 8
+field cfx_frames_header.count 0 4
+field cfx_frames_header.dropped 4 4
+struct cfx_frame 64
+field cfx_frame.frame_number 0 8
+field cfx_frame.present_start_ns 8 8
+field cfx_frame.present_end_ns 16 8
+field cfx_frame.previous_start_ns 24 8
+field cfx_frame.previous_end_ns 32 8
+field cfx_frame.displayed_ns 40 8
+field cfx_frame.render_complete_ns 48 8
+field cfx_frame.swapchain_id 56 4
+field cfx_frame.flags 60 4
+struct cfx_welcome 16
+field cfx_welcome.protocol_version 0 4
+field cfx_welcome.accepted 4 4
+field cfx_welcome.daemon_version 8 4
+struct cfx_layer_stream 8
+field cfx_layer_stream.enabled 0 4
+struct cfx_client_hello 8
+field cfx_client_hello.protocol_version 0 4
+struct cfx_process_ref 8
+field cfx_process_ref.pid 0 4
+struct cfx_client_frames_header 16
+field cfx_client_frames_header.pid 0 4
+field cfx_client_frames_header.count 4 4
+field cfx_client_frames_header.dropped 8 4
+struct cfx_process_info 9224
+field cfx_process_info.pid 0 4
+field cfx_process_info.layer_pid 4 4
+field cfx_process_info.flags 8 4
+field cfx_process_info.layer_version 12 4
+field cfx_process_info.pointer_bits 16 4
+field cfx_process_info.swapchain_count 20 4
+field cfx_process_info.width 24 4
+field cfx_process_info.height 28 4
+field cfx_process_info.format 32 4
+field cfx_process_info.color_space 36 4
+field cfx_process_info.present_mode 40 4
+field cfx_process_info.min_image_count 44 4
+field cfx_process_info.vendor_id 48 4
+field cfx_process_info.device_id 52 4
+field cfx_process_info.driver_version 56 4
+field cfx_process_info.api_version 60 4
+field cfx_process_info.engine_version 64 4
+field cfx_process_info.application_version 68 4
+field cfx_process_info.name 72 256
+field cfx_process_info.executable_path 328 4096
+field cfx_process_info.program_path 4424 4096
+field cfx_process_info.application_name 8520 128
+field cfx_process_info.engine_name 8648 64
+field cfx_process_info.gpu_name 8712 256
+field cfx_process_info.launcher 8968 256

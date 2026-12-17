@@ -2,10 +2,11 @@ using CapFrameX.Service.Core.Platform;
 
 namespace CapFrameX.Service.Linux.Capture.Daemon;
 
-/// <summary>Where the daemon listens, and how a connection to it is opened.</summary>
+/// <summary>Where the daemon listens for its clients, and how a connection to it is opened.</summary>
 /// <remarks>
-/// Its own seam so <see cref="DaemonLayerLink"/> can be tested against a connect that never
-/// returns, which no local socket produces on demand.
+/// Its own seam so <see cref="DaemonLayerLink"/> can be tested without a socket: against a daemon
+/// that lives in memory, and against a connect that never returns, which no local socket produces
+/// on demand.
 /// </remarks>
 public interface IDaemonEndpoint
 {
@@ -20,6 +21,9 @@ public interface IDaemonEndpoint
 
     /// <summary>Opens one connection.</summary>
     /// <param name="cancellationToken">Gives the connect up.</param>
-    /// <returns>The connection; disposing it closes it.</returns>
+    /// <returns>
+    /// The connection, a byte stream in both directions whose reads and writes can be cancelled;
+    /// disposing it closes it.
+    /// </returns>
     ValueTask<Stream> ConnectAsync(CancellationToken cancellationToken);
 }

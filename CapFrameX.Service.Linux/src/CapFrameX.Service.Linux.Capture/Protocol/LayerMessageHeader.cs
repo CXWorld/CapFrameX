@@ -1,21 +1,19 @@
-using System.Buffers.Binary;
-
 namespace CapFrameX.Service.Linux.Capture.Protocol;
 
 /// <summary>
-/// Header of every layer message: type, payload length and the layer's time stamp.
+/// Header of every message: type, payload length and the sender's time stamp.
 /// </summary>
 /// <remarks>
-/// Mirrors <c>MessageHeader</c> in the native <c>common.h</c>: two 32-bit fields followed by a
-/// 64-bit time stamp, little endian on every platform CapFrameX supports.
+/// Mirrors <c>cfx_message_header</c>: two 32-bit fields followed by a 64-bit time stamp, in the
+/// byte order of the machine.
 /// </remarks>
 /// <param name="Type">Message type.</param>
 /// <param name="PayloadSize">Length of the payload that follows, in bytes.</param>
-/// <param name="TimestampNs">Layer time stamp in nanoseconds.</param>
+/// <param name="TimestampNs">When the message was sent, in nanoseconds of <c>CLOCK_MONOTONIC</c>.</param>
 public readonly record struct LayerMessageHeader(LayerMessageType Type, uint PayloadSize, ulong TimestampNs)
 {
     /// <summary>Size of the header on the wire, in bytes.</summary>
-    public const int Size = 16;
+    public const int Size = LayerProtocol.Header.Size;
 
     /// <summary>
     /// Reads a header. Returns <c>false</c> when the buffer is shorter than <see cref="Size"/>.
@@ -31,9 +29,9 @@ public readonly record struct LayerMessageHeader(LayerMessageType Type, uint Pay
         }
 
         header = new LayerMessageHeader(
-            (LayerMessageType)BinaryPrimitives.ReadUInt32LittleEndian(source),
-            BinaryPrimitives.ReadUInt32LittleEndian(source[4..]),
-            BinaryPrimitives.ReadUInt64LittleEndian(source[8..]));
+            (LayerMessageType)LayerProtocol.Header.Type.ReadUInt32(source),
+            LayerProtocol.Header.PayloadSize.ReadUInt32(source),
+            LayerProtocol.Header.TimestampNs.ReadUInt64(source));
 
         return true;
     }
@@ -42,8 +40,8 @@ public readonly record struct LayerMessageHeader(LayerMessageType Type, uint Pay
     /// <param name="destination">Buffer of at least <see cref="Size"/> bytes.</param>
     public void Write(Span<byte> destination)
     {
-        BinaryPrimitives.WriteUInt32LittleEndian(destination, (uint)Type);
-        BinaryPrimitives.WriteUInt32LittleEndian(destination[4..], PayloadSize);
-        BinaryPrimitives.WriteUInt64LittleEndian(destination[8..], TimestampNs);
+        LayerProtocol.Header.Type.Write(destination, (uint)Type);
+        LayerProtocol.Header.PayloadSize.Write(destination, PayloadSize);
+        LayerProtocol.Header.TimestampNs.Write(destination, TimestampNs);
     }
 }

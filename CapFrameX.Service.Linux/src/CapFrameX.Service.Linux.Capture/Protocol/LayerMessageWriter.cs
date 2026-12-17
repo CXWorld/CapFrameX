@@ -1,5 +1,3 @@
-using System.Buffers.Binary;
-
 namespace CapFrameX.Service.Linux.Capture.Protocol;
 
 /// <summary>
@@ -7,10 +5,9 @@ namespace CapFrameX.Service.Linux.Capture.Protocol;
 /// buffer.
 /// </summary>
 /// <remarks>
-/// One buffer per message is not a convenience. The daemon reads a client with one <c>recv</c> and
-/// takes what it got as exactly one message (<c>handle_client_message</c> in <c>ipc.c</c>): a
-/// message has to arrive in a single write, and a second message written before the daemon read
-/// the first one is lost with it.
+/// The daemon reads its clients as a byte stream and does not care how a message is cut into
+/// writes. One buffer per message is for the sender: whoever writes whole buffers one after the
+/// other cannot interleave two messages.
 /// </remarks>
 public static class LayerMessageWriter
 {
@@ -29,23 +26,44 @@ public static class LayerMessageWriter
     }
 
     /// <summary>
-    /// <see cref="LayerMessageType.StatusRequest"/>: the daemon answers with one
-    /// <see cref="LayerMessageType.GameStarted"/> per process it knows.
+    /// <see cref="LayerMessageType.ClientHello"/>: the first message of a client, which says that
+    /// it speaks <see cref="LayerProtocol.Version"/>. The daemon answers with a welcome and, when
+    /// it accepts, with every process it knows.
     /// </summary>
     /// <param name="timestampNs">Time stamp for the header, in nanoseconds.</param>
-    public static byte[] StatusRequest(ulong timestampNs) => Message(LayerMessageType.StatusRequest, [], timestampNs);
+    public static byte[] Hello(ulong timestampNs)
+    {
+        Span<byte> payload = stackalloc byte[LayerProtocol.ClientHello.Size];
+
+        payload.Clear();
+        LayerProtocol.ClientHello.ProtocolVersion.Write(payload, LayerProtocol.Version);
+
+        return Message(LayerMessageType.ClientHello, payload, timestampNs);
+    }
 
     /// <summary>
-    /// <see cref="LayerMessageType.StartCapture"/>: subscribes the connection to the frames of one
-    /// process. The payload is the process id as the native <c>pid_t</c>, 32 bits.
+    /// <see cref="LayerMessageType.ClientSubscribe"/>: asks for the frames of a process, which may
+    /// not have connected yet.
     /// </summary>
-    /// <param name="processId">Process whose frames the daemon shall route to this connection.</param>
+    /// <param name="processId">The process.</param>
     /// <param name="timestampNs">Time stamp for the header, in nanoseconds.</param>
-    public static byte[] StartCapture(int processId, ulong timestampNs)
-    {
-        Span<byte> payload = stackalloc byte[sizeof(int)];
-        BinaryPrimitives.WriteInt32LittleEndian(payload, processId);
+    public static byte[] Subscribe(int processId, ulong timestampNs) =>
+        Process(LayerMessageType.ClientSubscribe, processId, timestampNs);
 
-        return Message(LayerMessageType.StartCapture, payload, timestampNs);
+    /// <summary><see cref="LayerMessageType.ClientUnsubscribe"/>: stops asking for the frames of a process.</summary>
+    /// <param name="processId">The process.</param>
+    /// <param name="timestampNs">Time stamp for the header, in nanoseconds.</param>
+    public static byte[] Unsubscribe(int processId, ulong timestampNs) =>
+        Process(LayerMessageType.ClientUnsubscribe, processId, timestampNs);
+
+    /// <summary>A message whose payload names a process (<c>cfx_process_ref</c>).</summary>
+    private static byte[] Process(LayerMessageType type, int processId, ulong timestampNs)
+    {
+        Span<byte> payload = stackalloc byte[LayerProcessRef.Size];
+
+        payload.Clear();
+        LayerProtocol.ProcessRef.Pid.Write(payload, processId);
+
+        return Message(type, payload, timestampNs);
     }
 }

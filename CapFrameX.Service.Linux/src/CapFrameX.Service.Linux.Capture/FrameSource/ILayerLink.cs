@@ -9,8 +9,8 @@ namespace CapFrameX.Service.Linux.Capture.FrameSource;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Phase L1 implements it as a client of the old daemon (<c>DaemonLayerLink</c>); phase L3 replaces
-/// that class with the service's own socket server and frame ring, and nothing else changes.
+/// <c>DaemonLayerLink</c> implements it as a client of <c>capframex-daemon</c>, which the layers
+/// send their frames to. Another transport is another implementation, and nothing else changes.
 /// </para>
 /// <para>
 /// Rules every implementation keeps, because the frame source calls it under its own lock:
@@ -36,6 +36,13 @@ public interface ILayerLink
     /// Version of the layer side as the transport learned it; empty where the protocol carries none.
     /// </summary>
     string Version { get; }
+
+    /// <summary>
+    /// The optional metrics every frame of this link carries, whichever process it comes from:
+    /// what the frame source may promise before a game runs. What only some layers, devices or
+    /// swap chains deliver is not part of it; the frame source counts that once a frame carried it.
+    /// </summary>
+    FrameMetrics Metrics { get; }
 
     /// <summary>Starts the link. Does nothing while it is started.</summary>
     /// <param name="listener">
@@ -72,8 +79,8 @@ public interface ILayerLinkListener
     void OnProcessAppeared(LayerProcess process);
 
     /// <summary>
-    /// A process exited. A link may not learn of every exit, so the frame source also asks the
-    /// operating system.
+    /// A process exited, or its layer left it. Not every link learns of every exit, so the frame
+    /// source also asks the operating system.
     /// </summary>
     /// <param name="processId">The process.</param>
     void OnProcessExited(int processId);
@@ -88,11 +95,23 @@ public interface ILayerLinkListener
 }
 
 /// <summary>A process with the CapFrameX Vulkan layer loaded, as a layer link announces it.</summary>
+/// <remarks>
+/// Everything beyond the process id is what the layer side knows at the moment of the announcement
+/// and may be empty: a process is announced when its layer connects, before it created a device or
+/// a swap chain, and again when it did.
+/// </remarks>
 /// <param name="ProcessId">Operating system process id, as the layer side reports it.</param>
-/// <param name="Name">Process name, as the layer side reports it.</param>
+/// <param name="Name">
+/// File name of the program, as the layer side reports it. Under Wine that is the Windows program
+/// (<c>Game.exe</c>), not Wine's loader.
+/// </param>
 public sealed record LayerProcess(int ProcessId, string Name)
 {
-    /// <summary>Full path of the executable, when the layer side knows it.</summary>
+    /// <summary>
+    /// Full path of the program, when the layer side knows it. Under Wine the Windows program as a
+    /// path of this system, or <c>null</c> where that could not be found: the executable is then
+    /// Wine's loader, which says nothing about the game.
+    /// </summary>
     public string? ExecutablePath { get; init; }
 
     /// <summary>
@@ -100,4 +119,37 @@ public sealed record LayerProcess(int ProcessId, string Name)
     /// source counts a metric only once a frame carried it.
     /// </summary>
     public FrameMetrics Metrics { get; init; }
+
+    /// <summary>Whether the process runs a Windows program under Wine or Proton.</summary>
+    public bool IsWine { get; init; }
+
+    /// <summary>
+    /// The engine the application named when it created its Vulkan instance: <c>DXVK</c> and
+    /// <c>vkd3d</c> for the Direct3D translations, an engine's own name, or empty.
+    /// </summary>
+    public string Engine { get; init; } = string.Empty;
+
+    /// <summary>
+    /// The name the application gave its Vulkan instance, or empty. DXVK and vkd3d put the game's
+    /// executable there.
+    /// </summary>
+    public string ApplicationName { get; init; } = string.Empty;
+
+    /// <summary>What started the process, outermost first (<c>Steam &gt; Proton</c>), or empty.</summary>
+    public string Launcher { get; init; } = string.Empty;
+
+    /// <summary>The GPU its newest swap chain belongs to; empty before it created one.</summary>
+    public string GpuName { get; init; } = string.Empty;
+
+    /// <summary>Width of its newest swap chain in pixels; zero without one.</summary>
+    public int Width { get; init; }
+
+    /// <summary>Height of its newest swap chain in pixels; zero without one.</summary>
+    public int Height { get; init; }
+
+    /// <summary>
+    /// The present mode the application asked for with its newest swap chain, as its frames name
+    /// it (<c>FIFO</c>, <c>MAILBOX</c>, ...); <c>null</c> without a swap chain.
+    /// </summary>
+    public string? PresentMode { get; init; }
 }

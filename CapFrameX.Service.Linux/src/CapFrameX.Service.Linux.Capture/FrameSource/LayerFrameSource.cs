@@ -12,16 +12,17 @@ namespace CapFrameX.Service.Linux.Capture.FrameSource;
 /// <see cref="ILayerLink"/>, turned into the processes that present and the frames of each.
 /// </summary>
 /// <remarks>
-/// Everything here is independent of the transport; the link is the only thing phase L3 replaces.
+/// Everything here is independent of the transport, which is the link's business alone.
 /// <list type="bullet">
 /// <item>The link runs while at least one watch or subscription is alive and stops with the last
 /// one: no capture view, no hotkey, no connection.</item>
 /// <item>While it runs, the source asks for the frames of every process the link announces. Only
 /// frames tell that a process presents - the layer is loaded into every Vulkan process - and the
 /// statistics of the process list need them.</item>
-/// <item>A process is listed from its first frame until it exits. The link does not learn of every
-/// exit, so once per second the source asks the operating system about each process that presented
-/// nothing since the last pass; frames are proof enough for the others.</item>
+/// <item>A process is listed from its first frame until it exits. The link reports an exit - the
+/// daemon tells its client of every layer that disconnects - and as a safety net for what a link
+/// may miss, once per second the source asks the operating system about each process that
+/// presented nothing since the last pass; frames are proof enough for the others.</item>
 /// <item>Each process' statistics come from <see cref="PresentActivityTracker"/>, which the Windows
 /// source shares, so presents per second mean the same on both.</item>
 /// <item>Frames of a subscribed process go to its subscribers through unbounded channels: a capture
@@ -30,8 +31,11 @@ namespace CapFrameX.Service.Linux.Capture.FrameSource;
 /// exits.</item>
 /// <item>A lost link ends every subscription and empties the list, and the source tries the link
 /// again with every pass while something still watches it.</item>
-/// <item>A display-side metric counts as available once the layer of a listed process claimed it
-/// and a frame carried it: the claim alone only says that the device offers an extension.</item>
+/// <item>An optional metric - the display times, the CPU busy time, the swap chain, the present
+/// mode - counts as available once the layer of a listed process claimed it and a frame carried
+/// it: the claim alone only says what the layer's frames have room for.</item>
+/// <item>The graphics API of a process is what its engine name says: the Direct3D translations
+/// name themselves, everything else is Vulkan (<see cref="GraphicsApiOf"/>).</item>
 /// </list>
 /// </remarks>
 public sealed class LayerFrameSource : IFrameSource
@@ -39,8 +43,17 @@ public sealed class LayerFrameSource : IFrameSource
     /// <summary>The name written into every record (architecture plan 3.3).</summary>
     public const string SourceName = "CXVulkanLayer";
 
-    /// <summary>The graphics API of every process a Vulkan layer reports.</summary>
+    /// <summary>The graphics API of a process a Vulkan layer reports, unless its engine says more.</summary>
     public const string GraphicsApi = "Vulkan";
+
+    /// <summary>The graphics API of a game that renders Direct3D 12 through vkd3d or vkd3d-proton.</summary>
+    public const string GraphicsApiVkd3d = "D3D12 (vkd3d)";
+
+    /// <summary>
+    /// The graphics API of a game that renders Direct3D 8 to 11 through DXVK, which does not say
+    /// which of them.
+    /// </summary>
+    public const string GraphicsApiDxvk = "DXVK";
 
     /// <summary>
     /// How often the source counts a pass, checks which processes still run and, without a link,
@@ -88,7 +101,9 @@ public sealed class LayerFrameSource : IFrameSource
         {
             lock (_gate)
             {
-                var metrics = FrameMetrics.None;
+                // What every frame of the link carries is there before a game runs; the rest once a
+                // listed process claimed it and a frame carried it.
+                var metrics = _link.Metrics;
 
                 foreach (var process in _processes.Values)
                 {
@@ -141,7 +156,7 @@ public sealed class LayerFrameSource : IFrameSource
                     continue;
                 }
 
-                processes.Add(new PresentingProcess(processId, process.Name, GraphicsApi)
+                processes.Add(new PresentingProcess(processId, process.Name, process.Api)
                 {
                     ExecutablePath = process.Path,
                     Activity = _activity.Get(processId),
@@ -171,6 +186,22 @@ public sealed class LayerFrameSource : IFrameSource
         }
 
         return ValueTask.FromResult<IFrameSubscription>(new Subscription(this, processId, channel));
+    }
+
+    /// <summary>
+    /// The graphics API a process renders with, as far as the engine name of its Vulkan instance
+    /// tells: under Wine and Proton a Direct3D game reaches Vulkan through a translation that puts
+    /// its own name there. Any other engine, and none, is a Vulkan program.
+    /// </summary>
+    /// <param name="engine">The engine name as the layer read it; may be empty or <c>null</c>.</param>
+    public static string GraphicsApiOf(string? engine)
+    {
+        if (string.Equals(engine, "vkd3d", StringComparison.OrdinalIgnoreCase))
+        {
+            return GraphicsApiVkd3d;
+        }
+
+        return string.Equals(engine, "DXVK", StringComparison.OrdinalIgnoreCase) ? GraphicsApiDxvk : GraphicsApi;
     }
 
     /// <summary>
@@ -260,6 +291,8 @@ public sealed class LayerFrameSource : IFrameSource
             }
 
             known.Name = process.Name;
+            known.Api = GraphicsApiOf(process.Engine);
+            known.IsWine = process.IsWine;
             known.Claimed = process.Metrics;
 
             if (!string.IsNullOrEmpty(process.ExecutablePath))
@@ -301,7 +334,14 @@ public sealed class LayerFrameSource : IFrameSource
                     if (!process.Presented)
                     {
                         process.Presented = true;
-                        process.Path ??= _inspector.ExecutablePath(frame.ProcessId);
+
+                        // Not for a Windows program: its executable is Wine's loader, the same file
+                        // for every game, and a link that names no path knows that.
+                        if (!process.IsWine)
+                        {
+                            process.Path ??= _inspector.ExecutablePath(frame.ProcessId);
+                        }
+
                         _logger.LogDebug("Vulkan layer: {Name} (PID {ProcessId}) presents.", process.Name, frame.ProcessId);
                     }
 
@@ -480,7 +520,7 @@ public sealed class LayerFrameSource : IFrameSource
         Unretain();
     }
 
-    /// <summary>The display-side values one frame carries.</summary>
+    /// <summary>The optional values one frame carries.</summary>
     private static FrameMetrics MetricsOf(in FrameSample frame)
     {
         var metrics = FrameMetrics.None;
@@ -500,6 +540,21 @@ public sealed class LayerFrameSource : IFrameSource
             metrics |= FrameMetrics.UntilDisplayed;
         }
 
+        if (frame.MsCpuBusy is not null)
+        {
+            metrics |= FrameMetrics.CpuBusy;
+        }
+
+        if (frame.SwapChainId is not null)
+        {
+            metrics |= FrameMetrics.SwapChain;
+        }
+
+        if (frame.PresentMode is not null)
+        {
+            metrics |= FrameMetrics.PresentMode;
+        }
+
         return metrics;
     }
 
@@ -508,7 +563,12 @@ public sealed class LayerFrameSource : IFrameSource
     {
         public string Name { get; set; } = string.Empty;
 
+        public string Api { get; set; } = GraphicsApi;
+
         public string? Path { get; set; }
+
+        /// <summary>Whether it runs a Windows program, whose executable is Wine's and not its own.</summary>
+        public bool IsWine { get; set; }
 
         /// <summary>What its layer says it delivers.</summary>
         public FrameMetrics Claimed { get; set; }

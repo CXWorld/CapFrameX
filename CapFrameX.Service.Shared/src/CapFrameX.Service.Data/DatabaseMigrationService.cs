@@ -26,6 +26,14 @@ public sealed class DatabaseMigrationService(
         using var scope = services.CreateScope();
         var context = scope.ServiceProvider.GetRequiredService<CapFrameXDbContext>();
 
+        // SQLite creates the file, not the folder it belongs in, and on a first start nothing else
+        // has created the data directory yet: on Linux that start ended here with "unable to open
+        // database file". An in-memory database has no folder.
+        if (Path.GetDirectoryName(context.Database.GetDbConnection().DataSource) is { Length: > 0 } directory)
+        {
+            Directory.CreateDirectory(directory);
+        }
+
         var pending = (await context.Database.GetPendingMigrationsAsync(cancellationToken)).ToArray();
 
         if (pending.Length == 0)

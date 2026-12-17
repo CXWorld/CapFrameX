@@ -1,18 +1,18 @@
 namespace CapFrameX.Service.Linux.Capture.Protocol;
 
 /// <summary>
-/// Reassembles layer messages from a stream socket.
+/// Reassembles the daemon's messages from a stream socket.
 /// </summary>
 /// <remarks>
 /// A stream socket delivers bytes, not messages: a read can end mid-header, carry several messages
 /// at once, or split a frame batch. Feeding every read through this reader keeps that concern out
-/// of the frame source. The reader enforces a payload limit, because the peer is a library loaded
-/// into an arbitrary game process and a corrupted length must not turn into an allocation.
+/// of the link. The reader enforces the protocol's payload limit, because a corrupted length must
+/// not turn into an allocation - and because nothing can be read behind a length that is wrong.
 /// </remarks>
 public sealed class LayerProtocolReader
 {
-    /// <summary>Largest payload accepted, in bytes.</summary>
-    public const int MaxPayloadSize = 1 << 20;
+    /// <summary>Largest payload accepted, in bytes: <c>CFX_MAX_CLIENT_PAYLOAD</c>.</summary>
+    public const int MaxPayloadSize = LayerProtocol.MaxClientPayload;
 
     private byte[] _buffer;
     private int _start;
@@ -63,7 +63,7 @@ public sealed class LayerProtocolReader
         if (header.PayloadSize > MaxPayloadSize)
         {
             throw new InvalidDataException(
-                $"Layer announced a payload of {header.PayloadSize} bytes, more than the {MaxPayloadSize} byte limit.");
+                $"A message announces a payload of {header.PayloadSize} bytes; the protocol allows {MaxPayloadSize}.");
         }
 
         var total = LayerMessageHeader.Size + (int)header.PayloadSize;
@@ -78,26 +78,6 @@ public sealed class LayerProtocolReader
         payload = _buffer.AsMemory(_start + LayerMessageHeader.Size, (int)header.PayloadSize);
         _start += total;
         return true;
-    }
-
-    /// <summary>
-    /// Reads the frames of a <see cref="LayerMessageType.FrametimeData"/> payload. A trailing
-    /// partial record is ignored rather than guessed at.
-    /// </summary>
-    /// <param name="payload">Payload of a frame data message.</param>
-    public static IEnumerable<LayerFrameData> ReadFrames(ReadOnlyMemory<byte> payload)
-    {
-        var frames = new List<LayerFrameData>(payload.Length / LayerFrameData.Size);
-
-        for (var offset = 0; offset + LayerFrameData.Size <= payload.Length; offset += LayerFrameData.Size)
-        {
-            if (LayerFrameData.TryRead(payload.Span.Slice(offset, LayerFrameData.Size), out var frame))
-            {
-                frames.Add(frame);
-            }
-        }
-
-        return frames;
     }
 
     /// <summary>Moves the bytes that were not read yet to the front of the buffer.</summary>

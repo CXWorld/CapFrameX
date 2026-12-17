@@ -1,5 +1,6 @@
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
+using System.Threading.Channels;
 using CapFrameX.Service.Contracts.Frames;
 using CapFrameX.Service.Core.Platform;
 using CapFrameX.Service.Linux.Capture.FrameSource;
@@ -10,48 +11,41 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace CapFrameX.Service.Linux.Capture.Daemon;
 
 /// <summary>
-/// The layer link of phase L1: a client of the existing <c>capframex-daemon</c>, which the old
-/// Vulkan layer <c>VK_LAYER_capframex_capture</c> sends its frames to.
+/// The layer link of the service: a client of <c>capframex-daemon</c>, which the CapFrameX Vulkan
+/// layers inside the games send their frames to.
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Phase L3 replaces this class and nothing else.</b> There the service is the socket server the
-/// layers connect to, with a new transport, and the daemon is deleted (Linux plan 3.1);
-/// <see cref="LayerFrameSource"/> and everything above <see cref="ILayerLink"/> stay.
-/// </para>
-/// <para>
-/// How the daemon is spoken to, as its sources say (<c>common.h</c>, <c>ipc.c</c>, <c>main.c</c>):
+/// How the daemon is spoken to, as version 2 of its protocol defines it
+/// (<c>native/protocol/capframex_protocol.h</c>; <see cref="LayerProtocol"/> holds the client's
+/// part of it):
 /// </para>
 /// <list type="bullet">
-/// <item>One <i>control</i> connection asks for the status once
-/// (<see cref="LayerMessageType.StatusRequest"/>) and is answered with one
-/// <see cref="LayerMessageType.GameStarted"/> per process the daemon knows. From then on the daemon
-/// broadcasts <c>GameStarted</c>, <c>GameUpdated</c> and <c>GameStopped</c> to every client that is
-/// not a layer.</item>
-/// <item>The daemon keeps one frame subscription per connection - a second
-/// <see cref="LayerMessageType.StartCapture"/> replaces the first - so every requested process gets
-/// a <i>frame</i> connection of its own, which sends <c>StartCapture</c> with the process id and
-/// then only reads. Closing it ends the subscription.</item>
-/// <item>The daemon announces a process twice, from two origins with different knowledge: its
-/// process monitor (executable path, the executable's file name) and the layer's hello (the
-/// process' <c>comm</c> name, the present timing flag, no path). Only a process a layer announced
-/// can deliver frames, so only such a process is passed on, with what the monitor added.</item>
-/// <item>A layer that disconnects is not reported; <c>GameStopped</c> exists only for the
-/// processes of the monitor. <see cref="LayerFrameSource"/> finds the other exits itself.</item>
-/// <item>The daemon serves at most 16 connections, layers included, and closes any further one
-/// right after accepting it. A frame connection that ends is opened again after
-/// <see cref="FrameRetryDelay"/> while its process is still requested.</item>
-/// <item>The daemon takes whatever one <c>recv</c> returns as one message
-/// (<c>handle_client_message</c>). So this client writes one message per connection and never two
-/// in a row - and a layer whose frames arrive faster than the daemon reads them loses all but the
-/// first of each read. Nothing here can repair that; <see cref="MissedFrames"/> counts what the
-/// frame numbers say is missing.</item>
+/// <item>One connection per start of the link. The client says hello with the protocol version it
+/// speaks and waits for the daemon's welcome. A daemon of another version answers too, with its own
+/// version and a refusal, and closes the connection: that ends the link with a reason, since no
+/// later attempt can go better.</item>
+/// <item>After the welcome the daemon describes every process that has the layer connected, again
+/// whenever something about one changed - a swap chain above all - and says when the layer of a
+/// process disconnected. All of it is passed on to the listener.</item>
+/// <item>Frames come for the processes the client subscribed to, any number of them on the one
+/// connection. A subscription may precede its process and outlives it, so every request of the
+/// frame source becomes a subscription and every release ends it. The daemon tells a layer to send
+/// frames only while somebody subscribed, which is why a game nobody asks about pays nothing.</item>
+/// <item>Whatever the client sends is queued to the one writer of the connection: no member of the
+/// link waits for the socket, and two messages cannot interleave. Requests made before the welcome
+/// are remembered and sent with it.</item>
+/// <item>A layer never waits for the daemon. What it could not send it throws away and counts in
+/// its next message (<see cref="DroppedFrames"/>); its frames are numbered per swap chain, so a
+/// frame that got lost anywhere on the way shows as a gap (<see cref="MissedFrames"/>).</item>
 /// </list>
 /// <para>
-/// Nothing the daemon sends is trusted beyond its header: payload lengths are checked against the
-/// message type, a frame of another process than the connection asked for is dropped, and a length
-/// beyond <see cref="LayerProtocolReader.MaxPayloadSize"/> ends the connection, because the stream
-/// cannot be read on after it.
+/// Nothing the daemon sends is trusted beyond its header. A payload whose length does not fit its
+/// type is ignored, a frame whose times cannot be right is counted and not passed on
+/// (<see cref="ImplausibleFrames"/>), frames of a process nobody asked for are dropped, and a type
+/// this client does not know is skipped, because a later protocol may add one. Only a length beyond
+/// <see cref="LayerProtocolReader.MaxPayloadSize"/> ends the connection: the stream cannot be read
+/// on after it.
 /// </para>
 /// </remarks>
 public sealed class DaemonLayerLink : ILayerLink
@@ -59,20 +53,21 @@ public sealed class DaemonLayerLink : ILayerLink
     /// <summary>How long a connect may take before the daemon counts as not answering.</summary>
     public static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(3);
 
-    /// <summary>How long a frame connection that ended waits before it is opened again.</summary>
-    public static readonly TimeSpan FrameRetryDelay = TimeSpan.FromSeconds(1);
+    /// <summary>
+    /// How long the daemon may take to answer the hello. A connect succeeds as soon as the kernel
+    /// queued it, whether or not anybody ever accepts it: without this limit a daemon that hangs
+    /// would leave the link waiting, connected and silent.
+    /// </summary>
+    public static readonly TimeSpan WelcomeTimeout = TimeSpan.FromSeconds(3);
 
     /// <summary>
-    /// How long a failed connect keeps <see cref="Availability"/> unavailable. Longer than the
+    /// How long a failed attempt keeps <see cref="Availability"/> unavailable. Longer than the
     /// pause between two attempts of a watched frame source, so the answer does not flicker.
     /// </summary>
     public static readonly TimeSpan FailureMemory = TimeSpan.FromSeconds(5);
 
     private const int ReadBufferSize = 64 * 1024;
-
-    // The daemon reads 4096 bytes at once, 60 frame messages: it cannot drop more in a row. A
-    // larger jump of the frame number is another swap chain or a new one, not a loss.
-    private const ulong LongestLossInARow = 59;
+    private const string UnknownName = "Unknown";
 
     private static readonly TimeSpan ConnectLogInterval = TimeSpan.FromMinutes(1);
 
@@ -83,13 +78,15 @@ public sealed class DaemonLayerLink : ILayerLink
 
     private Session? _session;
     private Failure? _failure;
+    private long _droppedFrames;
     private long _missedFrames;
+    private long _implausibleFrames;
     private long? _connectLogged;
 
     /// <summary>Creates the link to the daemon behind a Unix domain socket; nothing connects yet.</summary>
     /// <param name="socketPath">
-    /// Path of the daemon's socket. The daemon and the layer use
-    /// <c>$HOME/.config/capframex/capframex.sock</c>.
+    /// Path of the daemon's client socket; <see cref="DaemonSocketPath.For"/> builds the one the
+    /// daemon and the layers agree on.
     /// </param>
     /// <param name="time">The clock of timeouts and delays; the system clock by default.</param>
     /// <param name="logger">Receives the link's log lines.</param>
@@ -110,8 +107,9 @@ public sealed class DaemonLayerLink : ILayerLink
     }
 
     /// <summary>
-    /// Whether the daemon can be reached: its socket exists, and the last connect, if one failed
-    /// within <see cref="FailureMemory"/>, did not. One <c>stat</c> call, none while connected.
+    /// Whether the daemon can be reached: its socket exists, and the last attempt, if one failed
+    /// within <see cref="FailureMemory"/>, did not. One <c>stat</c> call, none once the daemon
+    /// welcomed this client.
     /// </summary>
     public PlatformAvailability Availability
     {
@@ -121,7 +119,7 @@ public sealed class DaemonLayerLink : ILayerLink
 
             lock (_gate)
             {
-                if (_session is { Connected: true })
+                if (_session is { Welcomed: true })
                 {
                     return PlatformAvailability.Available;
                 }
@@ -142,15 +140,45 @@ public sealed class DaemonLayerLink : ILayerLink
         }
     }
 
-    /// <summary>Empty: the daemon's protocol carries no version of the daemon or the layer.</summary>
-    public string Version => string.Empty;
+    /// <inheritdoc />
+    public FrameMetrics Metrics => LayerFrameMapper.EveryFrame;
 
     /// <summary>
-    /// Frames the daemon did not pass on, as far as the layer's frame numbers show it: the sum of
-    /// the gaps of up to 59 between two frames of one connection. An estimate for diagnostics - the
-    /// numbers count per swap chain, so a process with two of them can show gaps without a loss.
+    /// The daemon's build and protocol version as its welcome named them, for example
+    /// <c>daemon 2, protocol 2</c>; empty before the welcome and after the link ended.
+    /// </summary>
+    public string Version
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _session?.Version ?? string.Empty;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Frames the layers threw away because the daemon did not read them in time: the sum of what
+    /// the frame messages of requested processes reported. For diagnostics; a capture of such a
+    /// process misses these frames.
+    /// </summary>
+    public long DroppedFrames => Interlocked.Read(ref _droppedFrames);
+
+    /// <summary>
+    /// Frames that did not arrive, as far as the layers' frame numbers show it: the sum of the gaps
+    /// between two consecutive frames of one swap chain of one process that this link received.
+    /// What a layer dropped shows here as well as in <see cref="DroppedFrames"/>; a gap beyond that
+    /// was lost elsewhere, for instance while a layer had lost the daemon. A number that goes
+    /// backwards starts over without counting.
     /// </summary>
     public long MissedFrames => Interlocked.Read(ref _missedFrames);
+
+    /// <summary>
+    /// Frames that arrived with times that cannot be right and were not passed on; see
+    /// <see cref="LayerFrameMapper.IsPlausible"/>.
+    /// </summary>
+    public long ImplausibleFrames => Interlocked.Read(ref _implausibleFrames);
 
     /// <inheritdoc />
     public void Start(ILayerLinkListener listener)
@@ -171,7 +199,7 @@ public sealed class DaemonLayerLink : ILayerLink
         }
 
         // On the thread pool, so that not even a connect that completes at once runs on the caller.
-        _ = Task.Run(() => RunControlAsync(session));
+        _ = Task.Run(() => RunAsync(session));
     }
 
     /// <inheritdoc />
@@ -180,29 +208,24 @@ public sealed class DaemonLayerLink : ILayerLink
     /// <inheritdoc />
     public void RequestFrames(int processId)
     {
-        Session session;
-        Feed feed;
-
         lock (_gate)
         {
-            if (_session is not { } current || current.Feeds.ContainsKey(processId))
+            if (_session is not { } session || !session.Requested.Add(processId))
             {
                 return;
             }
 
-            session = current;
-            feed = new Feed(processId);
-            session.Feeds.Add(processId, feed);
+            // Before the welcome the request is only remembered; the welcome sends it.
+            if (session.Welcomed)
+            {
+                session.Send(LayerMessageWriter.Subscribe(processId, Now()));
+            }
         }
-
-        _ = Task.Run(() => RunFeedAsync(session, feed));
     }
 
     /// <inheritdoc />
     public void ReleaseFrames(int processId)
     {
-        Feed? feed;
-
         lock (_gate)
         {
             if (_session is not { } session)
@@ -211,13 +234,15 @@ public sealed class DaemonLayerLink : ILayerLink
             }
 
             session.Processes.Remove(processId);
-            session.Feeds.Remove(processId, out feed);
-        }
 
-        feed?.Cancel();
+            if (session.Requested.Remove(processId) && session.Welcomed)
+            {
+                session.Send(LayerMessageWriter.Unsubscribe(processId, Now()));
+            }
+        }
     }
 
-    private async Task RunControlAsync(Session session)
+    private async Task RunAsync(Session session)
     {
         string? loss;
 
@@ -226,7 +251,7 @@ public sealed class DaemonLayerLink : ILayerLink
             var probe = _endpoint.Probe();
 
             loss = probe.IsAvailable
-                ? await ControlAsync(session)
+                ? await ConverseAsync(session)
                 : probe.Reason ?? "The CapFrameX capture daemon cannot be reached.";
         }
         catch (OperationCanceledException) when (session.Token.IsCancellationRequested)
@@ -249,9 +274,9 @@ public sealed class DaemonLayerLink : ILayerLink
         session.Listener.OnLinkLost(loss);
     }
 
-    /// <summary>Runs the control connection until it ends.</summary>
+    /// <summary>Connects, says hello and talks to the daemon until the connection ends.</summary>
     /// <returns>Why it ended, phrased for a user; <c>null</c> when the link was stopped meanwhile.</returns>
-    private async Task<string?> ControlAsync(Session session)
+    private async Task<string?> ConverseAsync(Session session)
     {
         Stream stream;
 
@@ -263,13 +288,14 @@ public sealed class DaemonLayerLink : ILayerLink
         {
             return Remember(
                 $"The CapFrameX capture daemon did not accept a connection on {_endpoint.Name} within "
-                + $"{ConnectTimeout.TotalSeconds:0} s. Restart capframex-daemon.");
+                + $"{ConnectTimeout.TotalSeconds:0} s. It may hang; restart it with 'systemctl --user restart capframex-daemon'.");
         }
         catch (Exception exception) when (exception is SocketException or IOException)
         {
             return Remember(
                 $"The CapFrameX capture daemon does not answer on {_endpoint.Name} ({exception.Message}). "
-                + "The socket may be left over from a daemon that was stopped; start capframex-daemon again.");
+                + "The socket may be left over from a daemon that was killed; "
+                + "start it again with 'systemctl --user start capframex-daemon'.");
         }
 
         await using (stream)
@@ -281,72 +307,37 @@ public sealed class DaemonLayerLink : ILayerLink
                     return null;
                 }
 
-                session.Connected = true;
-                _failure = null;
+                // The first message of the connection: nothing else is queued before the welcome.
+                session.Send(LayerMessageWriter.Hello(Now()));
             }
 
-            LogConnected();
+            // Ends the reader and the writer together: the link was stopped, or one of them gave up.
+            using var ending = CancellationTokenSource.CreateLinkedTokenSource(session.Token);
+
+            var writing = WriteAsync(session, stream, ending);
+            string? loss = null;
+            string? writeLoss;
 
             try
             {
-                await stream.WriteAsync(LayerMessageWriter.StatusRequest(Now()), session.Token);
-                await ReadAsync(stream, reader => DrainControl(session, reader), session.Token);
-
-                return "The CapFrameX capture daemon closed the connection. It was stopped, or it is at its limit of 16 clients.";
+                loss = await ReadAsync(session, stream, ending.Token);
             }
-            catch (InvalidDataException exception)
+            catch (OperationCanceledException) when (!session.Token.IsCancellationRequested)
             {
-                return $"The CapFrameX capture daemon sent data this service cannot read ({exception.Message}); the connection was dropped.";
+                // The writer ended the connection; it says why.
             }
-            catch (Exception exception) when (exception is IOException or SocketException)
+            finally
             {
-                return $"The connection to the CapFrameX capture daemon broke ({exception.Message}).";
+                // The writer is done before the stream under it is closed.
+                await ending.CancelAsync();
+                writeLoss = await writing;
             }
-        }
-    }
 
-    /// <summary>Keeps the frame connection of one process open until its frames are released.</summary>
-    private async Task RunFeedAsync(Session session, Feed feed)
-    {
-        var batch = new List<FrameSample>(256);
-        var token = feed.Token;
+            var reason = loss ?? writeLoss ?? "The connection to the CapFrameX capture daemon ended.";
 
-        try
-        {
-            while (!token.IsCancellationRequested)
-            {
-                try
-                {
-                    await using var stream = await ConnectAsync(token);
-
-                    // What was presented while no connection was open is not a loss of the daemon's.
-                    feed.LastFrameNumber = null;
-                    await stream.WriteAsync(LayerMessageWriter.StartCapture(feed.ProcessId, Now()), token);
-                    await ReadAsync(stream, reader => DrainFrames(session, feed, reader, batch), token);
-
-                    _logger.LogDebug(
-                        "Vulkan layer: the capture daemon closed the frame connection of PID {ProcessId}; trying again.",
-                        feed.ProcessId);
-                }
-                catch (Exception exception) when (exception is IOException or SocketException or InvalidDataException or TimeoutException)
-                {
-                    _logger.LogDebug(
-                        exception,
-                        "Vulkan layer: the frame connection of PID {ProcessId} failed; trying again.",
-                        feed.ProcessId);
-                }
-
-                batch.Clear();
-                await Task.Delay(FrameRetryDelay, _time, token);
-            }
-        }
-        catch (OperationCanceledException)
-        {
-            // Released, stopped or lost.
-        }
-        catch (Exception exception) when (exception is not OutOfMemoryException)
-        {
-            _logger.LogError(exception, "Vulkan layer: the frame connection of PID {ProcessId} failed unexpectedly.", feed.ProcessId);
+            // Whatever ended it before the daemon took this client is an attempt that failed; a
+            // daemon that had answered is worth the next attempt.
+            return session.Welcomed ? reason : Remember(reason);
         }
     }
 
@@ -391,76 +382,208 @@ public sealed class DaemonLayerLink : ILayerLink
         }
     }
 
-    /// <summary>Reads until the other side closes the connection.</summary>
-    private static async Task ReadAsync(Stream stream, Action<LayerProtocolReader> drain, CancellationToken cancellationToken)
+    /// <summary>
+    /// The one writer of a connection: sends what the session queued, in the order it was queued.
+    /// </summary>
+    /// <returns>
+    /// Why the connection is over when a write failed, phrased for a user; <c>null</c> when the
+    /// writer was told to end. Never throws.
+    /// </returns>
+    private async Task<string?> WriteAsync(Session session, Stream stream, CancellationTokenSource ending)
     {
+        try
+        {
+            await foreach (var message in session.Outgoing.ReadAllAsync(ending.Token))
+            {
+                await stream.WriteAsync(message, ending.Token);
+            }
+
+            return null;
+        }
+        catch (OperationCanceledException)
+        {
+            return null;
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            // The reader may wait for an answer to what was never sent; it ends with the writer.
+            _ = ending.CancelAsync();
+
+            return $"The connection to the CapFrameX capture daemon broke ({exception.Message}).";
+        }
+    }
+
+    /// <summary>Reads the daemon's messages until the connection ends.</summary>
+    /// <returns>Why it ended, phrased for a user.</returns>
+    /// <exception cref="OperationCanceledException">The link was stopped, or the writer gave up.</exception>
+    private async Task<string> ReadAsync(Session session, Stream stream, CancellationToken ending)
+    {
+        using var deadline = new CancellationTokenSource(WelcomeTimeout, _time);
+        using var untilWelcome = CancellationTokenSource.CreateLinkedTokenSource(ending, deadline.Token);
+
         var reader = new LayerProtocolReader(ReadBufferSize);
         var buffer = new byte[ReadBufferSize];
+        var batch = new List<FrameSample>(LayerProtocol.MaxFramesPerMessage);
 
         while (true)
         {
-            var read = await stream.ReadAsync(buffer, cancellationToken);
+            // Only this method sets it, so it cannot change during a read.
+            var welcomed = session.Welcomed;
+            int read;
+
+            try
+            {
+                read = await stream.ReadAsync(buffer, welcomed ? ending : untilWelcome.Token);
+            }
+            catch (OperationCanceledException) when (!welcomed && deadline.IsCancellationRequested && !ending.IsCancellationRequested)
+            {
+                return $"The CapFrameX capture daemon on {_endpoint.Name} did not answer within {WelcomeTimeout.TotalSeconds:0} s. "
+                    + "It may hang, or something else listens on its socket; "
+                    + "restart it with 'systemctl --user restart capframex-daemon'.";
+            }
+            catch (Exception exception) when (exception is IOException or SocketException)
+            {
+                return $"The connection to the CapFrameX capture daemon broke ({exception.Message}).";
+            }
 
             if (read == 0)
             {
-                return;
+                return welcomed
+                    ? "The CapFrameX capture daemon closed the connection: it was stopped or restarted, or it gave up on "
+                        + "this service for not reading its frames. If it does not run any more, start it with "
+                        + "'systemctl --user start capframex-daemon'."
+                    : $"The CapFrameX capture daemon on {_endpoint.Name} closed the connection without an answer. "
+                        + "It may be stopping, or have more clients than it serves; if this stays, "
+                        + "restart it with 'systemctl --user restart capframex-daemon'.";
             }
 
             reader.Append(buffer.AsSpan(0, read));
-            drain(reader);
-        }
-    }
 
-    /// <summary>Handles the process messages of the control connection.</summary>
-    private void DrainControl(Session session, LayerProtocolReader reader)
-    {
-        while (reader.TryReadMessage(out var header, out var payload))
-        {
-            switch (header.Type)
+            try
             {
-                case LayerMessageType.GameStarted:
-                case LayerMessageType.GameUpdated:
-                    if (LayerGameInfo.TryRead(payload.Span, out var info) && info.ProcessId > 0)
-                    {
-                        Announce(session, header.Type, info);
-                    }
-                    else
-                    {
-                        ReportMalformed(session, header);
-                    }
-
-                    break;
-
-                case LayerMessageType.GameStopped:
-                    if (LayerGameInfo.TryReadProcessId(payload.Span, out var processId) && processId > 0)
-                    {
-                        lock (_gate)
-                        {
-                            session.Processes.Remove(processId);
-                        }
-
-                        session.Listener.OnProcessExited(processId);
-                    }
-                    else
-                    {
-                        ReportMalformed(session, header);
-                    }
-
-                    break;
-
-                default:
-                    // Pong, the ignore list and whatever else the daemon tells its clients.
-                    break;
+                if (Drain(session, reader, batch) is { } loss)
+                {
+                    return loss;
+                }
+            }
+            catch (InvalidDataException exception)
+            {
+                return $"The CapFrameX capture daemon on {_endpoint.Name} sent data this service cannot read, "
+                    + $"so the connection was dropped. {exception.Message}";
             }
         }
     }
 
-    /// <summary>
-    /// Merges the daemon's two descriptions of a process and passes it on once a layer announced it.
-    /// </summary>
-    private void Announce(Session session, LayerMessageType type, in LayerGameInfo info)
+    /// <summary>Handles every complete message the reader holds.</summary>
+    /// <returns>Why the link is over, phrased for a user; <c>null</c> to read on.</returns>
+    /// <exception cref="InvalidDataException">A message announced a payload beyond the protocol's limit.</exception>
+    private string? Drain(Session session, LayerProtocolReader reader, List<FrameSample> batch)
     {
-        LayerProcess announcement;
+        while (reader.TryReadMessage(out var header, out var payload))
+        {
+            if (header.Type == LayerMessageType.ClientWelcome)
+            {
+                if (Welcome(session, header, payload.Span) is { } loss)
+                {
+                    return loss;
+                }
+
+                continue;
+            }
+
+            // Before the daemon took this client, nothing but its answer means anything.
+            if (!session.Welcomed)
+            {
+                continue;
+            }
+
+            switch (header.Type)
+            {
+                case LayerMessageType.Process:
+                    Announce(session, header, payload.Span);
+                    break;
+
+                case LayerMessageType.ProcessGone:
+                    Withdraw(session, header, payload.Span);
+                    break;
+
+                case LayerMessageType.Frames:
+                    Deliver(session, header, payload.Span, batch);
+                    break;
+
+                default:
+                    // A message of a later protocol. Its header said how long it is, which is all
+                    // that skipping it takes.
+                    break;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>Takes the daemon's answer to the hello, and sends what was requested meanwhile.</summary>
+    /// <returns>Why the link is over when the daemon refused; <c>null</c> otherwise.</returns>
+    private string? Welcome(Session session, LayerMessageHeader header, ReadOnlySpan<byte> payload)
+    {
+        if (!LayerWelcome.TryRead(payload, out var welcome))
+        {
+            ReportMalformed(session, header);
+
+            return null;
+        }
+
+        if (session.Welcomed)
+        {
+            return null;
+        }
+
+        if (!welcome.Accepted)
+        {
+            return $"The CapFrameX capture daemon on {_endpoint.Name} speaks protocol version {welcome.ProtocolVersion}, "
+                + $"this service version {LayerProtocol.Version}. The daemon and the service come from the same CapFrameX "
+                + "package, so one of them is older than the other - usually because it still runs from before an "
+                + "update. Restart the daemon with 'systemctl --user restart capframex-daemon' and restart CapFrameX; "
+                + "if the versions still differ, install CapFrameX again.";
+        }
+
+        var version = $"daemon {welcome.DaemonVersion}, protocol {welcome.ProtocolVersion}";
+
+        lock (_gate)
+        {
+            if (!ReferenceEquals(_session, session))
+            {
+                return null;
+            }
+
+            session.Welcomed = true;
+            session.Version = version;
+            _failure = null;
+
+            var now = Now();
+
+            foreach (var processId in session.Requested)
+            {
+                session.Send(LayerMessageWriter.Subscribe(processId, now));
+            }
+        }
+
+        LogConnected(version);
+
+        return null;
+    }
+
+    /// <summary>Passes a process on that the daemon described, new or changed.</summary>
+    private void Announce(Session session, LayerMessageHeader header, ReadOnlySpan<byte> payload)
+    {
+        if (!LayerProcessInfo.TryRead(payload, out var info) || info.ProcessId <= 0)
+        {
+            ReportMalformed(session, header);
+
+            return;
+        }
+
+        // Zero is a present mode too: only with a swap chain the field says anything.
+        var presentMode = info.SwapchainCount > 0 ? LayerPresentMode.From(info.PresentMode) : null;
 
         lock (_gate)
         {
@@ -475,127 +598,153 @@ public sealed class DaemonLayerLink : ILayerLink
                 session.Processes.Add(info.ProcessId, known);
             }
 
-            // The daemon fills the path only for a process its monitor found (add_tracked_game in
-            // main.c); what a layer's hello or swap chain caused never has one.
-            if (type == LayerMessageType.GameUpdated || info.ExecutablePath.Length == 0)
-            {
-                known.HasLayer = true;
-                known.PresentTiming = info.PresentTimingSupported;
+            known.PresentMode = presentMode;
+        }
 
-                if (info.Name.Length > 0)
-                {
-                    known.LayerName = info.Name;
-                }
-            }
-            else
-            {
-                known.Path = info.ExecutablePath;
+        session.Listener.OnProcessAppeared(Describe(info, presentMode));
+    }
 
-                if (info.Name.Length > 0)
-                {
-                    known.MonitorName = info.Name;
-                }
-            }
+    /// <summary>Passes on that the layer of a process disconnected.</summary>
+    private void Withdraw(Session session, LayerMessageHeader header, ReadOnlySpan<byte> payload)
+    {
+        if (!LayerProcessRef.TryRead(payload, out var process) || process.ProcessId <= 0)
+        {
+            ReportMalformed(session, header);
 
-            if (!known.HasLayer)
+            return;
+        }
+
+        lock (_gate)
+        {
+            if (!ReferenceEquals(_session, session))
             {
                 return;
             }
 
-            // The monitor's name is the executable's whole file name; the layer's is the kernel's
-            // comm, cut at 15 characters. For Wine both are the comm.
-            announcement = new LayerProcess(info.ProcessId, known.MonitorName ?? known.LayerName ?? "Unknown")
-            {
-                ExecutablePath = known.Path,
-                Metrics = LayerFrameMapper.MetricsFor(known.PresentTiming),
-            };
+            // The request stays until the frame source releases it; a process id may come back.
+            session.Processes.Remove(process.ProcessId);
         }
 
-        session.Listener.OnProcessAppeared(announcement);
+        session.Listener.OnProcessExited(process.ProcessId);
     }
 
-    /// <summary>Handles the frames of one frame connection.</summary>
-    private void DrainFrames(Session session, Feed feed, LayerProtocolReader reader, List<FrameSample> batch)
+    /// <summary>Counts, checks and passes on the frames of one frame message.</summary>
+    private void Deliver(Session session, LayerMessageHeader header, ReadOnlySpan<byte> payload, List<FrameSample> batch)
     {
-        try
+        if (!LayerFramesHeader.TryRead(payload, out var frames))
         {
-            while (reader.TryReadMessage(out var header, out var payload))
-            {
-                // The daemon's broadcasts reach every connection; the control connection handles them.
-                if (header.Type != LayerMessageType.FrametimeData)
-                {
-                    continue;
-                }
+            ReportMalformed(session, header);
 
-                var frames = payload.Span;
-                var offset = 0;
-
-                for (; offset + LayerFrameData.Size <= frames.Length; offset += LayerFrameData.Size)
-                {
-                    LayerFrameData.TryRead(frames.Slice(offset, LayerFrameData.Size), out var frame);
-
-                    // The daemon routes by process id, so another one here is not a frame of this
-                    // connection; a frame time that is no number would poison every statistic.
-                    if (frame.ProcessId != feed.ProcessId || !float.IsFinite(frame.FrametimeMs) || frame.FrametimeMs < 0)
-                    {
-                        ReportRejected(feed, header);
-
-                        continue;
-                    }
-
-                    CountMissed(feed, frame.FrameNumber);
-                    batch.Add(LayerFrameMapper.Map(frame));
-                }
-
-                if (offset != frames.Length)
-                {
-                    ReportRejected(feed, header);
-                }
-            }
-        }
-        finally
-        {
-            // Also when the reader gave up on what follows: the frames before it were in order.
-            if (batch.Count > 0)
-            {
-                session.Listener.OnFrames(CollectionsMarshal.AsSpan(batch));
-                batch.Clear();
-            }
-        }
-    }
-
-    /// <summary>Counts the frames between this one and the one before it that never arrived.</summary>
-    private void CountMissed(Feed feed, ulong frameNumber)
-    {
-        var previous = feed.LastFrameNumber;
-
-        feed.LastFrameNumber = frameNumber;
-
-        if (previous is not { } last || frameNumber <= last + 1 || frameNumber - last - 1 > LongestLossInARow)
-        {
             return;
         }
 
-        Interlocked.Add(ref _missedFrames, (long)(frameNumber - last - 1));
+        Known? known = null;
 
-        if (feed.ReportedMissed)
+        lock (_gate)
         {
+            if (!ReferenceEquals(_session, session))
+            {
+                return;
+            }
+
+            // What this object holds beyond here is the reader's alone; a release only takes it
+            // out of the session.
+            if (session.Requested.Contains(frames.ProcessId) && !session.Processes.TryGetValue(frames.ProcessId, out known))
+            {
+                known = new Known();
+                session.Processes.Add(frames.ProcessId, known);
+            }
+        }
+
+        if (known is null)
+        {
+            ReportUnrequested(session, frames.ProcessId);
+
             return;
         }
 
-        feed.ReportedMissed = true;
-        _logger.LogWarning(
-            "Vulkan layer: frames {First} to {Last} of PID {ProcessId} did not arrive. The capture daemon drops frames that reach it faster than it reads them; captures of this process can miss frames. Further gaps are only counted.",
-            last + 1,
-            frameNumber - 1,
-            feed.ProcessId);
+        known.Dropped = Sum(known.Dropped, frames.Dropped);
+        Add(ref _droppedFrames, frames.Dropped);
+
+        for (var index = 0; index < frames.Count; index++)
+        {
+            LayerFrame.TryRead(LayerFramesHeader.Frame(payload, index), out var frame);
+            CountMissed(known, frame);
+
+            ulong previousDisplayed = 0;
+
+            if (frame.DisplayedNs != 0)
+            {
+                // Per swap chain: each has a display of its own to change.
+                ref var displayed = ref CollectionsMarshal.GetValueRefOrAddDefault(known.Displayed, frame.SwapchainId, out _);
+
+                previousDisplayed = displayed;
+                displayed = frame.DisplayedNs;
+            }
+
+            if (LayerFrameMapper.TryMap(frames.ProcessId, frame, known.PresentMode, previousDisplayed, out var sample))
+            {
+                batch.Add(sample);
+            }
+            else
+            {
+                ReportImplausible(known, frames.ProcessId, frame);
+            }
+        }
+
+        ReportLoss(known, frames.ProcessId);
+
+        if (batch.Count > 0)
+        {
+            session.Listener.OnFrames(CollectionsMarshal.AsSpan(batch));
+            batch.Clear();
+        }
     }
 
     /// <summary>
-    /// Says that the daemon answered, at most once per minute: a daemon at its client limit accepts
-    /// and closes with every attempt.
+    /// Counts the frames between this one and the one before it of its swap chain that never arrived.
     /// </summary>
-    private void LogConnected()
+    private void CountMissed(Known known, in LayerFrame frame)
+    {
+        ref var last = ref CollectionsMarshal.GetValueRefOrAddDefault(known.FrameNumbers, frame.SwapchainId, out var seen);
+
+        // A number that does not go on is a swap chain that counts anew, not a loss.
+        if (seen && frame.FrameNumber > last && frame.FrameNumber - last > 1)
+        {
+            var missed = frame.FrameNumber - last - 1;
+
+            known.Missed = Sum(known.Missed, missed);
+            Add(ref _missedFrames, missed);
+        }
+
+        last = frame.FrameNumber;
+    }
+
+    /// <summary>What the listener is told of a process: the daemon's description, as far as it knows one.</summary>
+    private static LayerProcess Describe(LayerProcessInfo info, LayerPresentMode? presentMode) =>
+        new(info.ProcessId, info.Name.Length > 0 ? info.Name : info.ApplicationName.Length > 0 ? info.ApplicationName : UnknownName)
+        {
+            // Under Wine the executable is Wine's loader, the same file for every game; only the
+            // program it runs says which one this is, when the daemon found it.
+            ExecutablePath = info.ProgramPath.Length > 0
+                ? info.ProgramPath
+                : info.IsWine || info.ExecutablePath.Length == 0 ? null : info.ExecutablePath,
+            Metrics = LayerFrameMapper.Metrics,
+            IsWine = info.IsWine,
+            Engine = info.EngineName,
+            ApplicationName = info.ApplicationName,
+            Launcher = info.Launcher,
+            GpuName = info.GpuName,
+            Width = (int)Math.Min(info.Width, int.MaxValue),
+            Height = (int)Math.Min(info.Height, int.MaxValue),
+            PresentMode = presentMode?.Name,
+        };
+
+    /// <summary>
+    /// Says that the daemon took this client, at most once per minute: a frame source that is
+    /// watched comes back every second while the daemon lets go of it again and again.
+    /// </summary>
+    private void LogConnected(string version)
     {
         var now = _time.GetTimestamp();
         var announce = false;
@@ -611,8 +760,9 @@ public sealed class DaemonLayerLink : ILayerLink
 
         _logger.Log(
             announce ? LogLevel.Information : LogLevel.Debug,
-            "Vulkan layer: connected to the capture daemon at {Endpoint}.",
-            _endpoint.Name);
+            "Vulkan layer: connected to the capture daemon at {Endpoint} ({Version}).",
+            _endpoint.Name,
+            version);
     }
 
     private void ReportMalformed(Session session, LayerMessageHeader header)
@@ -624,26 +774,65 @@ public sealed class DaemonLayerLink : ILayerLink
 
         session.ReportedMalformed = true;
         _logger.LogWarning(
-            "Vulkan layer: ignored a {Type} message of {Size} bytes from the capture daemon, which is not what the protocol defines. Further ones are not logged.",
+            "Vulkan layer: ignored a {Type} message of {Size} bytes from the capture daemon, which is not what protocol {Version} defines. Further ones are not logged.",
             header.Type,
-            header.PayloadSize);
+            header.PayloadSize,
+            LayerProtocol.Version);
     }
 
-    private void ReportRejected(Feed feed, LayerMessageHeader header)
+    private void ReportUnrequested(Session session, int processId)
     {
-        if (feed.ReportedRejected)
+        if (session.ReportedUnrequested)
         {
             return;
         }
 
-        feed.ReportedRejected = true;
+        session.ReportedUnrequested = true;
         _logger.LogWarning(
-            "Vulkan layer: ignored frame data for PID {ProcessId} that is malformed or belongs to another process ({Size} bytes). Further ones are not logged.",
-            feed.ProcessId,
-            header.PayloadSize);
+            "Vulkan layer: ignored frames of PID {ProcessId}, which this service did not ask the capture daemon for. Further ones are not logged.",
+            processId);
     }
 
-    /// <summary>Remembers a failed connect for <see cref="Availability"/>.</summary>
+    private void ReportLoss(Known known, int processId)
+    {
+        if (known.ReportedLoss || (known.Dropped == 0 && known.Missed == 0))
+        {
+            return;
+        }
+
+        known.ReportedLoss = true;
+        _logger.LogWarning(
+            "Vulkan layer: frames of PID {ProcessId} got lost on their way. Its layer threw {Dropped} away because the capture daemon did not read them in time, and the frame numbers show {Missed} missing. Captures of this process can miss frames; further losses are only counted.",
+            processId,
+            known.Dropped,
+            known.Missed);
+    }
+
+    private void ReportImplausible(Known known, int processId, in LayerFrame frame)
+    {
+        Add(ref _implausibleFrames, 1);
+
+        if (known.ReportedImplausible)
+        {
+            return;
+        }
+
+        known.ReportedImplausible = true;
+        _logger.LogWarning(
+            "Vulkan layer: ignored frame {FrameNumber} of swap chain {SwapChain} of PID {ProcessId}, whose times cannot be right: the previous present from {PreviousStart} to {PreviousEnd} ns, this one from {PresentStart} to {PresentEnd} ns. Further ones are only counted.",
+            frame.FrameNumber,
+            frame.SwapchainId,
+            processId,
+            frame.PreviousStartNs,
+            frame.PreviousEndNs,
+            frame.PresentStartNs,
+            frame.PresentEndNs);
+    }
+
+    /// <summary>
+    /// Remembers an attempt that failed for <see cref="Availability"/>: a connect that did not
+    /// succeed, or a connection that ended before the daemon took this client.
+    /// </summary>
     private string Remember(string reason)
     {
         lock (_gate)
@@ -670,10 +859,9 @@ public sealed class DaemonLayerLink : ILayerLink
             }
 
             _session = null;
-            session.Connected = false;
-            session.Closing = [.. session.Feeds.Values];
-            session.Feeds.Clear();
+            session.Requested.Clear();
             session.Processes.Clear();
+            session.Close();
 
             return session;
         }
@@ -682,70 +870,85 @@ public sealed class DaemonLayerLink : ILayerLink
     /// <summary>The time for a message header, in nanoseconds on the monotonic clock.</summary>
     private ulong Now() => (ulong)(_time.GetTimestamp() * (1_000_000_000d / _time.TimestampFrequency));
 
-    /// <summary>A connect that failed, and when.</summary>
+    /// <summary>A count that stops at its largest value: what a peer sends decides how fast it grows.</summary>
+    private static long Sum(long total, ulong more) =>
+        more > (ulong)(long.MaxValue - total) ? long.MaxValue : total + (long)more;
+
+    private static void Add(ref long counter, ulong more)
+    {
+        long seen;
+
+        do
+        {
+            seen = Interlocked.Read(ref counter);
+        }
+        while (Interlocked.CompareExchange(ref counter, Sum(seen, more), seen) != seen);
+    }
+
+    /// <summary>An attempt that failed, and when.</summary>
     private sealed record Failure(PlatformAvailability Verdict, long Timestamp);
 
-    /// <summary>What the daemon told of one process, from both of its origins.</summary>
+    /// <summary>
+    /// What the link keeps of one process. The session's dictionary is guarded by the link's lock;
+    /// the object itself belongs to the reader, which alone reads and writes its members.
+    /// </summary>
     private sealed class Known
     {
-        public string? MonitorName { get; set; }
+        /// <summary>The present mode of its newest swap chain; <c>null</c> without one.</summary>
+        public LayerPresentMode? PresentMode { get; set; }
 
-        public string? LayerName { get; set; }
+        /// <summary>The number of the latest frame of each of its swap chains.</summary>
+        public Dictionary<uint, ulong> FrameNumbers { get; } = [];
 
-        public string? Path { get; set; }
+        /// <summary>When the latest frame of each swap chain that reached the display did so.</summary>
+        public Dictionary<uint, ulong> Displayed { get; } = [];
 
-        public bool HasLayer { get; set; }
+        public long Dropped { get; set; }
 
-        public bool PresentTiming { get; set; }
+        public long Missed { get; set; }
+
+        public bool ReportedLoss { get; set; }
+
+        public bool ReportedImplausible { get; set; }
     }
 
-    /// <summary>The frame connection of one process.</summary>
-    private sealed class Feed(int processId)
-    {
-        private readonly CancellationTokenSource _cancellation = new();
-
-        public int ProcessId { get; } = processId;
-
-        public CancellationToken Token => _cancellation.Token;
-
-        public ulong? LastFrameNumber { get; set; }
-
-        public bool ReportedRejected { get; set; }
-
-        public bool ReportedMissed { get; set; }
-
-        // Asynchronously: whoever releases a process must not run the reader's continuations.
-        public void Cancel() => _ = _cancellation.CancelAsync();
-    }
-
-    /// <summary>One start of the link: its control connection and its frame connections.</summary>
+    /// <summary>One start of the link: its connection, and what was asked of it.</summary>
     private sealed class Session(ILayerLinkListener listener)
     {
         private readonly CancellationTokenSource _cancellation = new();
+
+        // What waits for the writer. Unbounded, so that queueing never waits; its continuations
+        // run on the thread pool, never on the thread that queued.
+        private readonly Channel<byte[]> _outgoing =
+            Channel.CreateUnbounded<byte[]>(new UnboundedChannelOptions { SingleReader = true, SingleWriter = false });
 
         public ILayerLinkListener Listener { get; } = listener;
 
         public CancellationToken Token => _cancellation.Token;
 
-        public Dictionary<int, Feed> Feeds { get; } = [];
+        public ChannelReader<byte[]> Outgoing => _outgoing.Reader;
+
+        /// <summary>The processes whose frames are wanted, whether or not the daemon was told yet.</summary>
+        public HashSet<int> Requested { get; } = [];
 
         public Dictionary<int, Known> Processes { get; } = [];
 
-        public Feed[] Closing { get; set; } = [];
+        /// <summary>Whether the daemon took this client. Set once, by the reader.</summary>
+        public bool Welcomed { get; set; }
 
-        public bool Connected { get; set; }
+        public string Version { get; set; } = string.Empty;
 
         public bool ReportedMalformed { get; set; }
 
-        /// <summary>Ends every connection of a session that was taken out of service.</summary>
-        public void Cancel()
-        {
-            _ = _cancellation.CancelAsync();
+        public bool ReportedUnrequested { get; set; }
 
-            foreach (var feed in Closing)
-            {
-                feed.Cancel();
-            }
-        }
+        /// <summary>Queues a message for the writer. Called under the link's lock, which is what orders them.</summary>
+        public void Send(byte[] message) => _outgoing.Writer.TryWrite(message);
+
+        /// <summary>Lets the writer end once it sent what is queued.</summary>
+        public void Close() => _outgoing.Writer.TryComplete();
+
+        // Asynchronously: whoever stops the link must not run the reader's continuations.
+        public void Cancel() => _ = _cancellation.CancelAsync();
     }
 }

@@ -86,15 +86,17 @@ builder.Services.AddSingleton<ITelemetrySource>(provider => new LinuxTelemetrySo
 builder.Services.AddCapFrameXTelemetry();
 builder.Services.AddSingleton<ICapabilitySource, LinuxPlatformCapabilities>();
 
-// Frames come from the CapFrameX Vulkan layer inside the game. Until the service is the layers'
-// own socket server (Linux plan, phase L3) the old capture daemon passes them on, and only the
-// link is what that phase replaces. Factories, so the capture assembly is loaded - and nothing
-// connects - before something watches the processes (architecture plan 8.2).
+// Frames come from the CapFrameX Vulkan layer inside the game, by way of capframex-daemon, which
+// runs in the user's session and passes them on to its clients. The link is that client; the
+// socket is where the daemon and the layers put it, CAPFRAMEX_SOCKET_DIR included. Factories, so
+// the capture assembly is loaded - and nothing connects - before something watches the processes
+// (architecture plan 8.2).
 builder.Services.AddSingleton<ILayerLink>(provider => new DaemonLayerLink(
     DaemonSocketPath.For(
         Environment.GetEnvironmentVariable("HOME") is { Length: > 0 } home
             ? home
-            : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)),
+            : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+        Environment.GetEnvironmentVariable(DaemonSocketPath.DirectoryVariable)),
     provider.GetService<TimeProvider>(),
     provider.GetRequiredService<ILogger<DaemonLayerLink>>()));
 builder.Services.AddSingleton<IProcessInspector>(_ => new ProcFsProcessInspector());

@@ -32,4 +32,11 @@
     <ProjectReference Include="..\..\..\CapFrameX.Service.Shared\src\CapFrameX.Service.Application\CapFrameX.Service.Application.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- The capture protocol as the C compiler lays it out, which the native build checks against
+         capframex_protocol.h. The protocol tests compare the service's sizes and offsets with the
+         same file, so neither side can change the protocol without the other noticing. -->
+    <Content Include="..\..\native\tests\protocol-layout.txt" Link="Protocol\protocol-layout.txt" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

@@ -3,12 +3,11 @@ using CapFrameX.Service.Core.Platform;
 
 namespace CapFrameX.Service.Linux.Capture.Daemon;
 
-/// <summary>The daemon's Unix domain socket.</summary>
+/// <summary>The daemon's Unix domain socket for its clients, a stream socket.</summary>
 /// <remarks>
-/// The path is the host's to decide. The daemon and the layer both build
-/// <c>$HOME/.config/capframex/capframex.sock</c> themselves (<c>create_socket</c> in <c>ipc.c</c>,
-/// <c>get_socket_path</c> in <c>ipc_client.c</c>): under the home directory because Proton's
-/// container shares it, but neither <c>/tmp</c> nor <c>$XDG_RUNTIME_DIR</c>.
+/// The path is the host's to decide; <see cref="DaemonSocketPath"/> builds the one the daemon
+/// listens on. The daemon creates the socket for its user alone (mode 0600) and checks who
+/// connects, so the service has to run as the user whose games it captures.
 /// </remarks>
 public sealed class UnixSocketDaemonEndpoint : IDaemonEndpoint
 {
@@ -17,7 +16,7 @@ public sealed class UnixSocketDaemonEndpoint : IDaemonEndpoint
     private readonly PlatformAvailability? _unusable;
 
     /// <summary>Creates the endpoint; nothing is opened.</summary>
-    /// <param name="socketPath">Path of the daemon's socket.</param>
+    /// <param name="socketPath">Path of the daemon's client socket.</param>
     public UnixSocketDaemonEndpoint(string socketPath)
     {
         ArgumentException.ThrowIfNullOrEmpty(socketPath);
@@ -25,7 +24,8 @@ public sealed class UnixSocketDaemonEndpoint : IDaemonEndpoint
         Name = socketPath;
         _missing = PlatformAvailability.Unavailable(
             $"The CapFrameX capture daemon is not running: its socket {socketPath} does not exist. "
-            + "Start capframex-daemon; a game then delivers its frames through the CapFrameX Vulkan layer.");
+            + "Start it with 'systemctl --user start capframex-daemon'; a game then delivers its frames through "
+            + "the CapFrameX Vulkan layer.");
 
         if (!Socket.OSSupportsUnixDomainSockets)
         {
