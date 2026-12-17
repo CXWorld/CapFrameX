@@ -20,7 +20,7 @@ internal enum PawnIoMemoryModuleKind
 /// </summary>
 internal sealed class PawnIoMemoryModule : IDisposable
 {
-    public PawnIoMemoryModule(PawnIoMemoryModuleKind kind, PawnIo device, int? piix4Port = null)
+    public PawnIoMemoryModule(PawnIoMemoryModuleKind kind, IPawnIoModuleDevice device, int? piix4Port = null)
     {
         Kind = kind;
         Device = device ?? throw new ArgumentNullException(nameof(device));
@@ -35,7 +35,7 @@ internal sealed class PawnIoMemoryModule : IDisposable
     /// </summary>
     public int? Piix4Port { get; }
 
-    public PawnIo Device { get; private set; }
+    public IPawnIoModuleDevice Device { get; private set; }
 
     public void Dispose()
     {

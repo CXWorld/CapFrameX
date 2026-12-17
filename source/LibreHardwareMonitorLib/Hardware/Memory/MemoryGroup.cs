@@ -71,18 +71,7 @@ internal class MemoryGroup : IGroup, IHardwareChanged
                 return;
             }
 
-            _provider = new MemoryHardwareProvider(_transport, new MemoryHardwareProviderOptions
-            {
-                IncludeSystemMemoryHardware = false,
-                IncludeMemoryControllerHardware = false,
-                ReaderOptions = new MemoryReaderOptions
-                {
-                    // PMIC telemetry needs writes to select the ADC channels, and its sensors are not shown.
-                    PMICTelemetryAccessMode = MemoryPMICTelemetryAccessMode.Disabled,
-                    // DimmMemory reads the temperatures itself, the first one with the first poll.
-                    ReadVolatileData = false,
-                },
-            });
+            _provider = CreateProvider(_transport);
         }
         catch (Exception ex)
         {
@@ -145,6 +134,25 @@ internal class MemoryGroup : IGroup, IHardwareChanged
 
             _modules?.Dispose();
         }
+    }
+
+    /// <summary>
+    /// The discovery of the DIMMs on the PawnIO transport, as the group runs it.
+    /// </summary>
+    internal static MemoryHardwareProvider CreateProvider(PawnIoMemorySMBusTransport transport)
+    {
+        return new MemoryHardwareProvider(transport, new MemoryHardwareProviderOptions
+        {
+            IncludeSystemMemoryHardware = false,
+            IncludeMemoryControllerHardware = false,
+            ReaderOptions = new MemoryReaderOptions
+            {
+                // PMIC telemetry needs writes to select the ADC channels, and its sensors are not shown.
+                PMICTelemetryAccessMode = MemoryPMICTelemetryAccessMode.Disabled,
+                // DimmMemory reads the temperatures itself, the first one with the first poll.
+                ReadVolatileData = false,
+            },
+        });
     }
 
     private bool TryAddDimms(ISettings settings)
