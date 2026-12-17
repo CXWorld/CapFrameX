@@ -366,7 +366,7 @@ namespace CapFrameX
         }
 
         /// <summary>
-        /// Restores the main window and closes the splash screen.
+        /// Lets the main window appear with its first frame and then closes the splash screen.
         /// <para>
         /// This deliberately does not wait for the sensor service. Hardware detection takes
         /// roughly as long as the entire rest of the startup, and it used to hold the window
@@ -381,22 +381,34 @@ namespace CapFrameX
             if (!splashShown)
                 return;
 
+            var window = Current.MainWindow;
+            if (!MainWindowShownCloaked || _startupAborted || window == null)
+            {
+                SplashScreenHost.Close();
+                return;
+            }
+
             try
             {
-                var pendingWindowState = PendingMainWindowState;
-
-                if (pendingWindowState.HasValue && !_startupAborted && Current.MainWindow != null)
+                MainWindowReveal.RevealWhenRendered(window, () =>
                 {
-                    Current.MainWindow.WindowState = pendingWindowState.Value;
-                    Current.MainWindow.Activate();
-                }
+                    try
+                    {
+                        window.Activate();
+                    }
+                    catch (Exception ex)
+                    {
+                        Log.Logger.Error(ex, "Error while revealing the main window.");
+                    }
+                    finally
+                    {
+                        SplashScreenHost.Close();
+                    }
+                });
             }
             catch (Exception ex)
             {
                 Log.Logger.Error(ex, "Error while revealing the main window.");
-            }
-            finally
-            {
                 SplashScreenHost.Close();
             }
         }
