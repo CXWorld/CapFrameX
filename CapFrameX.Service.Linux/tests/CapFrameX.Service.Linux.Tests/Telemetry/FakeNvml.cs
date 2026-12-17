@@ -50,6 +50,9 @@ internal sealed class FakeNvml : INvmlLibrary, INvmlLoader
 
     public uint[] Fans { get; set; } = [45, 47];
 
+    /// <summary>When the driver took the load samples it keeps, in microseconds since the Unix epoch; <c>null</c> for none.</summary>
+    public ulong[]? SampleTimes { get; set; }
+
     /// <summary>How often each function was called, by name.</summary>
     public Dictionary<string, int> Calls { get; } = new(StringComparer.Ordinal);
 
@@ -127,6 +130,14 @@ internal sealed class FakeNvml : INvmlLibrary, INvmlLoader
 
     public int FanSpeed(nint device, uint fan, out uint percent) =>
         Query(nameof(FanSpeed), fan < Fans.Length ? Fans[fan] : 0u, out percent);
+
+    public int UtilizationSampleTimes(nint device, out ulong[] microseconds)
+    {
+        microseconds = SampleTimes ?? [];
+        var status = Count(nameof(UtilizationSampleTimes), QueryStatus ?? NvmlStatus.Success);
+
+        return status == NvmlStatus.Success && SampleTimes is null ? NvmlStatus.NotFound : status;
+    }
 
     public void Dispose() => IsDisposed = true;
 

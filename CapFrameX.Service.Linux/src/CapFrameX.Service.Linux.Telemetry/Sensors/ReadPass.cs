@@ -91,6 +91,9 @@ internal sealed class ReadPass(ILinuxFileSystem fileSystem, TimeProvider time, K
     /// <summary>The time between two values of <see cref="Timestamp"/>.</summary>
     public TimeSpan Elapsed(long from, long to) => time.GetElapsedTime(from, to);
 
+    /// <summary>The wall clock, for times a library reports since the Unix epoch.</summary>
+    public DateTimeOffset UtcNow() => time.GetUtcNow();
+
     /// <summary>
     /// A result several sensors share - the parsed <c>/proc/stat</c>, the power of an energy
     /// counter - computed by the first that asks and handed to the others.

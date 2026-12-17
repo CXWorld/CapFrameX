@@ -114,19 +114,29 @@ internal sealed record NvapiMissing(string Sensors, string Reason);
 /// reported.
 /// </para>
 /// <para>
-/// <b>When the card came up</b> is taken from the kernel, not from the read that first finds it
-/// awake: nothing reads a card before a capture, and such a read used to take a card that had been
-/// rendering for minutes for one that had just woken, so a capture's first two seconds had no
-/// power, no load and no NVAPI reading. The kernel counts the time a device was suspended
-/// (<c>power/runtime_suspended_time</c>, in milliseconds), and the count stops when a resume
-/// begins (measured; reading it leaves a sleeping card asleep). Each look at the card keeps that
-/// count; at the first look that finds the card awake, the time since the previous look less the
-/// time suspended in between is how long ago its resume began, and the resume itself took 1.70 to
-/// 1.76 s. Where the card woke more than once since the previous look - it slept and woke unseen,
-/// or the previous look found it awake - this takes it to have been up longer than it was. The
-/// same count shows a card that slept and woke between two looks that both found it awake, which
-/// then settles again. Without the count, or at the very first look, a card settles from the read
-/// that finds it awake.
+/// <b>When the card came up</b> is not taken from the read that first finds it awake: nothing
+/// reads a card before a capture, and such a read used to take a card that had been rendering for
+/// minutes for one that had just woken, so a capture's first two seconds had no power, no load and
+/// no NVAPI reading. Two sources tell it, both measured on that machine:
+/// </para>
+/// <list type="bullet">
+/// <item>NVML's load samples (<see cref="INvmlLibrary.UtilizationSampleTimes"/>): the driver takes
+/// one every 200 ms while the card is up, the first 0.06 s after it is, none while it sleeps, and
+/// keeps those of an earlier wake. The last run of them without a gap began when the card came up
+/// last, however often it woke before. Asked once per wake; samples that stopped more than a second
+/// ago may be an earlier wake's and tell nothing.</item>
+/// <item>The kernel's count of the device's time suspended (<c>power/runtime_suspended_time</c>,
+/// milliseconds), which stops when a resume begins; reading it leaves a sleeping card asleep. Each
+/// look at the card keeps it; at the first look that finds the card awake, the time since the
+/// previous look less the time suspended in between and the resume (1.70 to 1.76 s) is how long
+/// the card has been up - if it woke once since; after several wakes it is longer than the truth.
+/// The count also shows a card that slept and woke between two looks that both found it awake,
+/// which then settles again.</item>
+/// </list>
+/// <para>
+/// Of what the two tell, the shorter time counts: the samples' run cannot be longer than the
+/// truth, the count cannot be shorter. Where neither tells anything - no samples and the very first
+/// look, or a kernel without the count - the card settles from the read that finds it awake.
 /// </para>
 /// <para>
 /// <b>NVAPI is asked only while the card works</b>, where the kernel may suspend it. Unlike NVML's,
@@ -148,6 +158,10 @@ internal sealed class NvidiaCard
     // From the start of a resume, when the kernel stops counting the card as suspended, to
     // "active": 1.70 to 1.76 s on the machine this was measured on.
     private static readonly TimeSpan Resume = TimeSpan.FromSeconds(2);
+
+    // NVML samples the load every 200 ms while the card is up; a sleep leaves a gap of 2.5 s or
+    // more (suspending, resuming, and the sampling stopped before the card went to sleep).
+    private const ulong SampleGapMicroseconds = 1_000_000;
     private const double ImplausiblePowerFactor = 5d;
     private const int ThermalSensorCount = 32;
 
@@ -173,6 +187,8 @@ internal sealed class NvidiaCard
     private bool _settling;
     private long _awakeSince;
     private TimeSpan _upBefore;
+    private TimeSpan? _upByCount;
+    private bool _wakeMeasured;
     private bool _hasLooked;
     private long _lookedAt;
     private long? _suspendedAtLook;
@@ -654,17 +670,62 @@ internal sealed class NvidiaCard
     }
 
     // How long the card had been up at this look, as far as the kernel's count of its time suspended
-    // tells: its resume began that time after the previous look, if it woke once since.
-    private TimeSpan UpSinceLook(ReadPass pass, long now, long? suspended)
+    // tells: its resume began that time after the previous look, if it woke once since. Unknown at
+    // the first look and without the count.
+    private TimeSpan? UpSinceLook(ReadPass pass, long now, long? suspended)
     {
         if (!_hasLooked || suspended is not { } total || _suspendedAtLook is not { } before || total < before)
         {
-            return TimeSpan.Zero;
+            return null;
         }
 
         var up = pass.Elapsed(_lookedAt, now) - TimeSpan.FromMilliseconds(total - before) - Resume;
 
         return up > TimeSpan.Zero ? up : TimeSpan.Zero;
+    }
+
+    // How long the card had been up at the look that first found it awake: the shorter of what NVML's
+    // samples and the kernel's count tell, both taken to now; nothing known, nothing.
+    private TimeSpan UpAtWake(ReadPass pass, INvmlLibrary library, long now)
+    {
+        var since = pass.Elapsed(_awakeSince, now);
+        var bySamples = UpBySamples(pass, library);
+        var byCount = _upByCount + since;
+
+        TimeSpan? up = (bySamples, byCount) switch
+        {
+            ({ } samples, { } count) => samples < count ? samples : count,
+            ({ } samples, null) => samples,
+            (null, { } count) => count,
+            _ => null,
+        };
+
+        return up is { } value && value > since ? value - since : TimeSpan.Zero;
+    }
+
+    // How long the card has been up by NVML's load samples: since the start of their last run without
+    // a gap.
+    private TimeSpan? UpBySamples(ReadPass pass, INvmlLibrary library)
+    {
+        if (!Worked(library.UtilizationSampleTimes(_device, out var times)) || times.Length == 0)
+        {
+            return null;
+        }
+
+        var now = (ulong)((pass.UtcNow() - DateTimeOffset.UnixEpoch).Ticks / 10);
+        var first = times[^1];
+
+        if (now > first && now - first > SampleGapMicroseconds)
+        {
+            return null;
+        }
+
+        for (var index = times.Length - 1; index > 0 && times[index] - times[index - 1] <= SampleGapMicroseconds; index--)
+        {
+            first = times[index - 1];
+        }
+
+        return now > first ? TimeSpan.FromTicks((long)(now - first) * 10) : TimeSpan.Zero;
     }
 
     // "0000:01:00.0": the bus is the second part, in hexadecimal.
@@ -707,7 +768,9 @@ internal sealed class NvidiaCard
         {
             WasAwake = true;
             _awakeSince = now;
-            _upBefore = upBefore;
+            _upBefore = TimeSpan.Zero;
+            _upByCount = upBefore;
+            _wakeMeasured = false;
             _memory = null;
             _hasWorked = false;
 
@@ -746,6 +809,12 @@ internal sealed class NvidiaCard
 
         Failure = null;
         Capabilities ??= Ask(library);
+
+        if (_settling && !_wakeMeasured)
+        {
+            _wakeMeasured = true;
+            _upBefore = UpAtWake(pass, library, now);
+        }
 
         if (_settling && pass.Elapsed(_awakeSince, now) + _upBefore < Settle)
         {

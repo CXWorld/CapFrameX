@@ -4026,8 +4026,44 @@ than it was.
 
 **Known gaps.**
 - A capture that starts within about 4 s of the card's second wake since the reader last looked
-  at it is taken to have been up longer than it was and may get a first second's values.
+  at it is taken to have been up longer than it was and may get a first second's values. Closed
+  later that evening (next entry).
 - AMD cards in a hybrid laptop are still not looked at for any of this (validation plan 6a).
+
+## 2026-12-17 - Two wakes between two reads: NVML's load samples tell the last one (track "NVAPI")
+
+**Scope.** The gap the previous entry left: the kernel's count of a card's time suspended cannot
+tell two wakes since the reader's last look from one, so a read soon after a second wake took the
+card for up long before. Touched: `INvmlLibrary` / `NativeNvml` (`nvmlDeviceGetSamples`),
+`NvidiaCard`, `ReadPass` (one method, `UtcNow`), `FakeNvml`, `NvidiaNvmlTests`.
+
+**Measured first** (validation plan 6a): the kernel has no time of the last runtime wake - the
+card's wakeup statistics are disabled, the root port's stay at 0. NVML's load samples have it: one
+every 200 ms while the card is up, the first 0.06 s after "active", none while it sleeps, and the
+earlier wake's kept beside the new ones, times in microseconds since the Unix epoch.
+
+**Design.** At the first look that finds a card that may sleep awake, NVML is asked once for the
+times of its load samples. The last run without a gap of more than a second began when the card
+came up last; a run that ended more than a second ago tells nothing. The shorter of that time and
+the kernel count's counts; with neither, the card settles from the read. The samples cost one call
+per wake of a card that may sleep; a card that never sleeps is not asked.
+
+**Verification.**
+- `CapFrameX.Service.Linux.sln`: 1434 passed (1430 before). Eleven changes to the rule of when a
+  card woke, one at a time, each failed a test (the six new ones: the samples not asked, no gap
+  seen, stale samples trusted, the longer time taken, the samples over the count, the samples asked
+  with every read).
+- On the test laptop (`~/cfx/track-a/cfx-double-wake.sh`): the probe read once with the card
+  asleep and once 40 s later; in between the card woke, slept and woke again, "active" about 1 s
+  before the second read. This build: no power and no load at the second read. The build before:
+  12.223 W and 0 % (4.2 W idle). A capture of 10 s with the card up for 7 s at its start: all 40
+  reads of every NVIDIA sensor, as with the count alone. Read four times a second through a wake:
+  load, power and NVAPI first 2.25 s after the first awake read, as before.
+
+**Known gaps.**
+- Without NVML's samples (a driver that has none, samples that stopped) the count alone decides,
+  with its overestimate after several wakes.
+- AMD cards in a hybrid laptop are still not looked at for any of this.
 
 ## Documentation Rules For Future Steps
 

@@ -529,16 +529,32 @@ awake, the time since the previous look less the time suspended in between and 2
 is how long the card has been up, and the 2 s of settling count from then. A card the count shows
 to have slept and woken between two looks that both found it awake settles again, which it did not
 before. Without the count, or at the very first look, a card settles from the read that finds it
-awake, as before. Where the card woke more than once since the previous look this takes it to have
-been up longer than it was, so a capture that starts within about 4 s of a second wake may get the
-values of a card's first second awake.
+awake, as before.
+
+Where the card woke more than once since the previous look the count takes it to have been up
+longer than it was: on the test laptop a read 1 s after a second wake took the card for up 20 s
+and reported 12.2 W (4.2 W idle). **NVML's load samples close that** (`nvmlDeviceGetSamples`,
+measured with two wakes 26 s apart): the driver samples the load every 200 ms while the card is up,
+the first sample 0.06 s after "active", none while it sleeps - the samples of the earlier wake ended
+6.6 s before the card went to sleep -, and it keeps the samples of the earlier wake beside the new
+ones (71 in all, times in microseconds since the Unix epoch). The last run of samples without a gap
+of more than a second therefore began when the card came up last, however often it woke before.
+They are asked once per wake, at the first look that finds the card awake; samples that stopped
+more than a second ago may be an earlier wake's and tell nothing. Of what the samples and the
+count tell, the shorter time counts - the run cannot be longer than the truth, the count cannot be
+shorter -, and without either the card settles from the read, as before.
 - Checked on the test laptop: the capture as above, the card awake for 7 s when it started - all
-  40 reads of every NVIDIA sensor in the record, NVML's and NVAPI's; the probe reading four times a
-  second through a wake - load, power and the NVAPI values first 2.25 s after the first read that
-  found the card awake, as before.
-- Tests: four in `NvidiaNvmlTests`, one in `NvidiaNvapiTests`; five changes to the rule (the count
-  unused, no allowance for the resume, the time suspended not subtracted, a sleep between two awake
-  looks not seen, every look taken for a wake) each failed a test.
+  40 reads of every NVIDIA sensor in the record, NVML's and NVAPI's, with the count alone and again
+  with the samples; the probe reading four times a second through a wake - load, power and the
+  NVAPI values first 2.25 s after the first read that found the card awake, as before; the probe
+  reading once while the card slept and once 40 s later, the card having woken twice in between and
+  been "active" for about 1 s: no power and no load (settling), where the build before the samples
+  reported 12.2 W and 0 %.
+- Tests: eight in `NvidiaNvmlTests`, one in `NvidiaNvapiTests`. Eleven changes to the rule each
+  failed a test: the count unused, no allowance for the resume, the time suspended not subtracted,
+  a sleep between two awake looks not seen, every look taken for a wake, the samples not asked, no
+  gap seen in them, stale samples trusted, the longer of the two times taken, the samples taken
+  over the count, the samples asked with every read.
 
 ## 5. Process model and privileges
 

@@ -58,6 +58,9 @@ internal sealed unsafe class NativeNvml : INvmlLibrary
     // nvmlMemory_v2_t, version 2: 40 bytes.
     private const uint MemoryVersion2 = 40 | (2u << 24);
 
+    // NVML_GPU_UTILIZATION_SAMPLES of nvmlSamplingType_t.
+    private const int GpuUtilizationSamples = 1;
+
     private readonly delegate* unmanaged[Cdecl]<int> _init;
     private readonly delegate* unmanaged[Cdecl]<int> _shutdown;
     private readonly delegate* unmanaged[Cdecl]<byte*, uint, int> _driverVersion;
@@ -76,6 +79,7 @@ internal sealed unsafe class NativeNvml : INvmlLibrary
     private readonly delegate* unmanaged[Cdecl]<nint, uint*, uint*, int> _decoder;
     private readonly delegate* unmanaged[Cdecl]<nint, uint*, int> _fanCount;
     private readonly delegate* unmanaged[Cdecl]<nint, uint, uint*, int> _fanSpeed;
+    private readonly delegate* unmanaged[Cdecl]<nint, int, ulong, int*, uint*, Sample*, int> _samples;
 
     private nint _library;
 
@@ -110,6 +114,7 @@ internal sealed unsafe class NativeNvml : INvmlLibrary
         _decoder = (delegate* unmanaged[Cdecl]<nint, uint*, uint*, int>)Export("nvmlDeviceGetDecoderUtilization");
         _fanCount = (delegate* unmanaged[Cdecl]<nint, uint*, int>)Export("nvmlDeviceGetNumFans");
         _fanSpeed = (delegate* unmanaged[Cdecl]<nint, uint, uint*, int>)Export("nvmlDeviceGetFanSpeed_v2");
+        _samples = (delegate* unmanaged[Cdecl]<nint, int, ulong, int*, uint*, Sample*, int>)Export("nvmlDeviceGetSamples");
     }
 
     /// <summary>Whether the library has what nothing works without: connecting and finding a card.</summary>
@@ -332,6 +337,50 @@ internal sealed unsafe class NativeNvml : INvmlLibrary
     }
 
     /// <inheritdoc />
+    /// <remarks>
+    /// Asked twice: without a buffer for how many samples the driver keeps, then for them, with room
+    /// for a few more that may come in between.
+    /// </remarks>
+    public int UtilizationSampleTimes(nint device, out ulong[] microseconds)
+    {
+        microseconds = [];
+
+        if (_samples is null)
+        {
+            return NvmlStatus.FunctionNotFound;
+        }
+
+        int valueType;
+        uint count = 0;
+        var status = _samples(device, GpuUtilizationSamples, 0, &valueType, &count, null);
+
+        if (status != NvmlStatus.Success)
+        {
+            return status;
+        }
+
+        if (count == 0)
+        {
+            return NvmlStatus.NotFound;
+        }
+
+        count += 16;
+        var buffer = new Sample[count];
+
+        fixed (Sample* samples = buffer)
+        {
+            status = _samples(device, GpuUtilizationSamples, 0, &valueType, &count, samples);
+        }
+
+        if (status == NvmlStatus.Success)
+        {
+            microseconds = [.. buffer.Take((int)Math.Min(count, (uint)buffer.Length)).Select(sample => sample.TimeStamp).Order()];
+        }
+
+        return status;
+    }
+
+    /// <inheritdoc />
     public void Dispose()
     {
         if (_library != 0)
@@ -402,6 +451,14 @@ internal sealed unsafe class NativeNvml : INvmlLibrary
         public ulong Reserved;
         public ulong Free;
         public ulong Used;
+    }
+
+    /// <summary><c>nvmlSample_t</c>: when, in microseconds since the Unix epoch, and the value, a union of eight bytes.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Sample
+    {
+        public ulong TimeStamp;
+        public ulong Value;
     }
 
     /// <summary><c>nvmlTemperature_t</c>.</summary>

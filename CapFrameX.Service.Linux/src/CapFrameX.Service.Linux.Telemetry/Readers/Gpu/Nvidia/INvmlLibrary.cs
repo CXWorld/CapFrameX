@@ -82,6 +82,19 @@ internal interface INvmlLibrary : IDisposable
 
     /// <summary><c>nvmlDeviceGetFanSpeed_v2</c>: what a fan is set to, in percent of its highest speed.</summary>
     int FanSpeed(nint device, uint fan, out uint percent);
+
+    /// <summary>
+    /// <c>nvmlDeviceGetSamples</c> of the GPU's load: when the samples the driver keeps were taken, in
+    /// microseconds since the Unix epoch, oldest first; <see cref="NvmlStatus.NotFound"/> while it
+    /// keeps none.
+    /// </summary>
+    /// <remarks>
+    /// The driver samples the load every 200 ms while the card is up and not while it sleeps, and
+    /// keeps the samples of an earlier wake beside those of the current one (driver 595, measured):
+    /// the gap in their times is the sleep, so the samples tell when the card came up last - which
+    /// the kernel does not.
+    /// </remarks>
+    int UtilizationSampleTimes(nint device, out ulong[] microseconds);
 }
 
 /// <summary>Loads NVML, where it is installed.</summary>

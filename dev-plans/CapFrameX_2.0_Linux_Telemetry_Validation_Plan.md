@@ -231,9 +231,15 @@ PCI device counts its time suspended in milliseconds, live (1009 ms more after 1
 reading it leaves a sleeping card asleep. Around a wake by `nvidia-smi -L` the count stood still
 from the first look that read `resuming` on; `resuming` to `active` took 1.74 s (1.70 to 1.76 s in
 seven more wakes that evening). The kernel counts the time resuming as active (and, by its source,
-the time suspending). So how long a card
-has been up can be read without touching it - which a reader needs that does not read the card
-continuously (Linux service plan 4.1).
+the time suspending). The count tells how long ago a single wake began; it cannot tell two wakes
+from one. Nor can the device's wakeup statistics: disabled for the card, and the root port's stay
+at 0 through a runtime wake. NVML can (`nvmlDeviceGetSamples` of the load, asked 6 s after the
+second of two wakes 26 s apart): one sample every 200 ms while the card is up, the first 0.06 s
+after `active`, none while it sleeps, the earlier wake's ending 6.6 s before the card went to
+sleep, and those kept beside the new ones - 71 in all, the oldest from the first wake, a gap of
+11.75 s between them. Power and clock samples answered "not found". So how long a card has been up
+can be read without waking it - which a reader needs that does not read the card continuously
+(Linux service plan 4.1).
 
 ## 7. Risks
 

@@ -212,6 +212,93 @@ public sealed class NvidiaNvmlTests
     }
 
     [Fact]
+    public async Task A_card_that_woke_twice_since_the_last_read_settles_from_its_second_wake()
+    {
+        var nvml = new FakeNvml();
+        var machine = Laptop("suspended").Attribute(SuspendedTime, "1000");
+        await using var source = machine.CreateSource(nvml);
+        await source.GetSensorsAsync();
+
+        // A minute without a read: asleep for 25 s, up from then to 52 s, asleep again, and its
+        // resume began 3 s ago. The kernel's count only says the card was suspended for 30 s of the
+        // minute, which a single wake 30 s ago would give too; NVML's samples show the sleep as a
+        // gap, and their last run began 1 s ago.
+        machine.Time.Advance(TimeSpan.FromSeconds(60));
+        machine.Attribute(RuntimeStatus, "active").Attribute(SuspendedTime, "31000");
+        nvml.SampleTimes = Samples(machine, (33, 14), (1, 0));
+
+        Assert.Null(await source.ReadOneAsync($"{Card}/power/0"));
+        Assert.Null(await source.ReadOneAsync($"{Card}/load/0"));
+
+        machine.Time.Advance(TimeSpan.FromMilliseconds(900));
+        Assert.Null(await source.ReadOneAsync($"{Card}/power/0"));
+
+        machine.Time.Advance(TimeSpan.FromMilliseconds(100));
+        Assert.Equal(215.3, await source.ReadOneAsync($"{Card}/power/0"));
+        Assert.Equal(97, await source.ReadOneAsync($"{Card}/load/0"));
+
+        // Asked once for the wake.
+        Assert.Equal(1, nvml.CallsOf(nameof(INvmlLibrary.UtilizationSampleTimes)));
+    }
+
+    [Fact]
+    public async Task Without_the_kernel_s_count_the_samples_alone_tell_a_card_up_for_a_while()
+    {
+        var nvml = new FakeNvml();
+        var machine = Laptop("suspended");
+        await using var source = machine.CreateSource(nvml);
+        await source.GetSensorsAsync();
+
+        machine.Time.Advance(TimeSpan.FromSeconds(60));
+        machine.Attribute(RuntimeStatus, "active");
+        nvml.SampleTimes = Samples(machine, (14, 0));
+
+        Assert.Equal(215.3, await source.ReadOneAsync($"{Card}/power/0"));
+    }
+
+    [Fact]
+    public async Task Samples_that_stopped_a_while_ago_tell_nothing()
+    {
+        var nvml = new FakeNvml();
+        var machine = Laptop("suspended");
+        await using var source = machine.CreateSource(nvml);
+        await source.GetSensorsAsync();
+
+        // The last run ended 5 s ago: an earlier wake's, for all the reader can tell.
+        machine.Time.Advance(TimeSpan.FromSeconds(60));
+        machine.Attribute(RuntimeStatus, "active");
+        nvml.SampleTimes = Samples(machine, (20, 5));
+
+        Assert.Null(await source.ReadOneAsync($"{Card}/power/0"));
+
+        machine.Time.Advance(TimeSpan.FromMilliseconds(1900));
+        Assert.Null(await source.ReadOneAsync($"{Card}/power/0"));
+
+        machine.Time.Advance(TimeSpan.FromMilliseconds(100));
+        Assert.Equal(215.3, await source.ReadOneAsync($"{Card}/power/0"));
+    }
+
+    [Fact]
+    public async Task Samples_are_not_trusted_beyond_the_kernel_s_count()
+    {
+        var nvml = new FakeNvml();
+        var machine = Laptop("suspended").Attribute(SuspendedTime, "1000");
+        await using var source = machine.CreateSource(nvml);
+        await source.GetSensorsAsync();
+
+        // The count says the resume began 3 s ago, so the card has been up about a second; a run
+        // of samples without the gap a sleep leaves does not make that longer.
+        machine.Time.Advance(TimeSpan.FromSeconds(60));
+        machine.Attribute(RuntimeStatus, "active").Attribute(SuspendedTime, "58000");
+        nvml.SampleTimes = Samples(machine, (14, 0));
+
+        Assert.Null(await source.ReadOneAsync($"{Card}/power/0"));
+
+        machine.Time.Advance(TimeSpan.FromSeconds(1));
+        Assert.Equal(215.3, await source.ReadOneAsync($"{Card}/power/0"));
+    }
+
+    [Fact]
     public async Task A_card_that_slept_and_woke_between_two_reads_settles_again()
     {
         var nvml = new FakeNvml();
@@ -494,6 +581,23 @@ public sealed class NvidiaNvmlTests
         // Disconnecting is a call into the driver too.
         Assert.Equal(0, asleep.CallsOf(nameof(INvmlLibrary.Shutdown)));
         Assert.True(asleep.IsDisposed);
+    }
+
+    /// <summary>
+    /// Load samples as NVML keeps them: one every 200 ms over each run, given in seconds before now,
+    /// as microseconds since the Unix epoch, oldest first.
+    /// </summary>
+    private static ulong[] Samples(LinuxMachine machine, params (double From, double To)[] runs)
+    {
+        var now = (ulong)((machine.Time.GetUtcNow() - DateTimeOffset.UnixEpoch).Ticks / 10);
+
+        return
+        [
+            .. runs
+                .SelectMany(run => Enumerable.Range(0, (int)Math.Round((run.From - run.To) / 0.2) + 1).Select(step => run.From - (step * 0.2)))
+                .Select(ago => now - (ulong)Math.Round(ago * 1_000_000))
+                .Order(),
+        ];
     }
 
     /// <summary>The desktop's card as a laptop has it: with runtime power management the kernel reports.</summary>
