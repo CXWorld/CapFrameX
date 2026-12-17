@@ -343,6 +343,17 @@ internal:
 	}
 
 	// RTSSSharedMemoryView::Array::Entry on a view of viewSize bytes.
+	// Where GetFrameTimesInterval reads in an application entry: process id, frame time ring, ring position.
+	static array<UInt32>^ GetAppEntryFrameTimeOffsetsForTest()
+	{
+		return gcnew array<UInt32>
+		{
+			static_cast<UInt32>(offsetof(RTSS_SHARED_MEMORY::RTSS_SHARED_MEMORY_APP_ENTRY, dwProcessID)),
+			static_cast<UInt32>(offsetof(RTSS_SHARED_MEMORY::RTSS_SHARED_MEMORY_APP_ENTRY, dwStatFrameTimeBuf)),
+			static_cast<UInt32>(offsetof(RTSS_SHARED_MEMORY::RTSS_SHARED_MEMORY_APP_ENTRY, dwStatFrameTimeBufPos))
+		};
+	}
+
 	static bool IsSharedMemoryEntryInView(UInt64 viewSize, UInt32 offset, UInt32 index, UInt32 stride, UInt32 used)
 	{
 		BYTE view = 0;

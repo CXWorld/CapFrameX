@@ -315,7 +315,7 @@ std::vector<float> RTSSCoreControl::GetFrameTimesInterval(DWORD processId, DWORD
 
 			if ((cbView >= RTSSHeaderSize) && (pMem->dwSignature == 'RTSS') && (pMem->dwVersion >= 0x00020000))
 			{
-				const RTSSSharedMemoryView::Array apps(pMem->dwAppArrOffset, pMem->dwAppArrSize, pMem->dwAppEntrySize, RTSS_FIELD_END(RTSS_SHARED_MEMORY::RTSS_SHARED_MEMORY_APP_ENTRY, dwStatFrameTimeBuf));
+				const RTSSSharedMemoryView::Array apps(pMem->dwAppArrOffset, pMem->dwAppArrSize, pMem->dwAppEntrySize, RTSS_FIELD_END(RTSS_SHARED_MEMORY::RTSS_SHARED_MEMORY_APP_ENTRY, dwStatFrameTimeBufPos));
 				for (DWORD dwEntry = 0; dwEntry < apps.count; dwEntry++)
 				{
 					RTSS_SHARED_MEMORY::LPRTSS_SHARED_MEMORY_APP_ENTRY pEntry = apps.Entry<RTSS_SHARED_MEMORY::RTSS_SHARED_MEMORY_APP_ENTRY>(pMapAddr, cbView, dwEntry);

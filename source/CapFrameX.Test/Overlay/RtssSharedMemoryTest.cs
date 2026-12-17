@@ -87,14 +87,43 @@ namespace CapFrameX.Test.Overlay
             }
         }
 
+        [TestMethod]
+        public void AnApplicationEntryWithoutTheRingPositionIsNotRead()
+        {
+            // GetFrameTimesInterval reads dwStatFrameTimeBufPos, the field right behind the ring: an entry
+            // that ends with the ring would have it read from beyond its stride, past the view at its end.
+            uint[] offsets = RTSSCSharpWrapper.GetAppEntryFrameTimeOffsetsForTest();
+            uint processIdOffset = offsets[0], ringOffset = offsets[1], positionOffset = offsets[2];
+            const int processId = 4242;
+            const uint entryOffset = 0x1000;
+
+            foreach (var (entrySize, expectFrames) in new[] { (positionOffset, false), (positionOffset + 4, true) })
+            {
+                using var mapping = CreateMapping(0x100000);
+                using var view = mapping.CreateViewAccessor();
+                WriteHeader(view, osdArrayOffset: 0, osdArraySize: 0, appArrayOffset: entryOffset, appArraySize: 1, appEntrySize: entrySize);
+                view.Write(entryOffset + processIdOffset, processId);
+                for (uint slot = 0; slot < 1024; slot++)
+                    view.Write(entryOffset + ringOffset + slot * 4, 16667u);
+                view.Write(entryOffset + positionOffset, 10u);
+
+                float[] frameTimes = CreateWrapper().GetFrameTimesInterval(processId, 1000);
+
+                if (expectFrames)
+                    Assert.IsTrue(frameTimes.Length > 0, "An entry that holds the ring position is read.");
+                else
+                    Assert.AreEqual(0, frameTimes.Length, $"An entry of {entrySize} bytes ends before the ring position.");
+            }
+        }
+
         private const int HeaderBytes = 40;
 
         private static void WriteHeader(MemoryMappedViewAccessor view, uint osdArrayOffset, uint osdArraySize,
-            uint appArrayOffset = 0, uint appArraySize = 0)
+            uint appArrayOffset = 0, uint appArraySize = 0, uint appEntrySize = 0x1000)
         {
             view.Write(0, Signature);
             view.Write(4, Version);
-            view.Write(8, 0x1000u);
+            view.Write(8, appEntrySize);
             view.Write(12, appArrayOffset);
             view.Write(16, appArraySize);
             view.Write(20, (uint)OsdEntrySize);
