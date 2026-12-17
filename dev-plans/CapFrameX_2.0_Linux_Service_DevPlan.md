@@ -325,8 +325,9 @@ Not met and not built:
   spends 1.6 ms of processor time per wake reading one cheap sensor, on processors that idle at
   800 MHz. Whether a game's frame times notice any of it was not measured.
 - NVAPI beside NVML for NVIDIA cards: planned, 4.1.
-- The privileged helper (without it and without root the RAPL counters cannot be read, CPU
-  package power is not offered and `telemetry.lowlevel` says why), per-process GPU time (T6),
+- The privileged helper beyond its first stage (stage 1, the RAPL counters and the Intel GPU's
+  PMU through perf, is built: 5.1; without it CPU package power is not offered and
+  `telemetry.lowlevel` says why), per-process GPU time (T6),
   amdgpu's `gpu_metrics`, the Super-I/O label mapping.
 - Not run on hardware: AMD processors and graphics cards, Intel Arc and the `xe` form of the
   engine times, a desktop NVIDIA card with fans, a Super-I/O chip, a battery that discharges.
@@ -508,7 +509,7 @@ LACT's daemon was bypassed in 2026.
 
 | Stage | Unit | Capabilities | Values | State |
 |---|---|---|---|---|
-| 1 | `capframex-telemetry-helper@<uid>` | `CAP_PERFMON` | CPU Package, CPU Cores, CPU Graphics, CPU Platform power (perf `power`: `energy-pkg`, `-cores`, `-gpu`, `-psys`); the integrated Intel GPU's power (`energy-gpu`), engine busy time, actual frequency and RC6 residency (perf `i915`; `xe` where its PMU exists) | handed over, track B |
+| 1 | `capframex-telemetry-helper@<uid>` | `CAP_PERFMON` | CPU Package, CPU Cores, CPU Graphics, CPU Platform power (perf `power`: `energy-pkg`, `-cores`, `-gpu`, `-psys`); the integrated Intel GPU's power (`energy-gpu`), engine busy time, actual frequency and RC6 residency (perf `i915`; `xe` where its PMU exists) | built and run on the test laptop, 2026-12-17 (below) |
 | 2 | `capframex-telemetry-helper-lowlevel@<uid>` | `CAP_SYS_RAWIO`, `CAP_DAC_READ_SEARCH` | Intel: CPU Core voltage and each core's VID (0x198), Bus Speed (0xCE), the eleven performance limit reasons (0x64F, on the models the Windows reader lists), Uncore Ring Clock (the kernel's `intel_uncore_frequency/*/current_freq_khz`, root's file) | handed over, track B, after stage 1 |
 | 3 | the same unit | the same | AMD: each core's VID and P-state (0xC0010293), core energy (0xC001029A), the SMU table through `ryzen_smu` (section 8), SVI2 rails through zenpower where it is loaded | planned; no AMD machine with Linux |
 | 4 | the same unit, off under lockdown | the same | Intel's memory controller clocks (IMC Clock, Memory Data Rate, DRAM Frequency, Memory Gear) through `/dev/mem`; the NGU and D2D clocks from `/sys/class/intel_pmt` | planned |
@@ -586,6 +587,77 @@ read for the grace period. What uses it:
 - the helper's own processor time and the service's with it, armed and capturing, as measured
   for the sensor log (section 4);
 - the NVIDIA card's sleep is untouched by the helper.
+
+**Stage 1 as built (2026-12-17).** `native/helper` (C11, libc alone, 124 KB), the protocol in
+`native/protocol/capframex_helper_protocol.h` with `tests/helper-protocol-layout.txt`, the units
+and `install-helper.sh` / `uninstall-helper.sh` in `native/packaging`, `tools/cfx-helper.py` (a
+client as the service is one), and on the service's side `Telemetry/Helper` (`ILinuxTelemetryHelper`,
+`HelperClient`, `HelperProtocol`, `PerfEventSources`), `RaplReader` with the helper as its second
+source and `IntelGpuDriver` with the PMU's loads (`HelperEngineLoads`) and "GPU Power". Where it
+differs from the text above:
+- **Units on systemd 255.** `SocketUser=%i` takes the numeric id: the socket is the user's, 0600
+  (the group is the user's own, which 0600 leaves without rights). `perf_event_open` is in no
+  group a service gets but `@debug`, so the filter names it: `SystemCallFilter=@system-service
+  perf_event_open` and `~@privileged @resources pwrite64 pwritev pwritev2 ioctl`. `PrivateUsers=`
+  has to stay off: in a user namespace the capability would not count where perf checks it. The
+  helper runs as a dynamic user (`User=capframex-helper`, uid 63769 here) with `CapEff`
+  0x4000000000 - `CAP_PERFMON` alone - `NoNewPrivs` 1 and seccomp mode 2.
+- **No write to a device, by argument.** A unit's filter cannot tell an open for reading from one
+  for writing, so the helper installs a seccomp filter of its own before it serves anyone:
+  `open`/`openat` pass only without `O_WRONLY`, `O_RDWR`, `O_CREAT`, `O_TRUNC`; `openat2`, `creat`,
+  `pwrite*`, `ioctl`, `truncate`, `mknod*`, `open_by_handle_at` fail with `EPERM` (`helper/filter.c`).
+- **Protocol.** The hello is answered with the catalogue in parts of at most 64 values; its header
+  carries the version, whether it was accepted and what the helper reads (`access`: perf 1,
+  registers 2). A reading is an integer in its kind's unit (0.01 W, 0.1 %, MHz, mV, 0/1) with a
+  status (ok, pending, unavailable); a values message also carries its sequence number and the
+  interval it covers. The first message of a subscription is all pending: a value is the average
+  between two grid points, never from a moment a client chose. `energy-ram` is offered too
+  (servers); `energy-psys` once, with the first package. Duplicate ids, an id beyond the
+  catalogue or a subscription before the hello end the connection.
+- **xe** is written from the kernel's documentation (engine ticks with the GT, class and instance
+  as format terms; `gt-c6-residency` in ms) and offered for GT 0 and the first engine of each
+  class; it ran on no machine.
+- **The service's side.** Discovery reads only sysfs - the `power` PMU's events, the GPU PMUs'
+  `-busy` events - and whether the socket exists; it never connects, nor does
+  `LowLevelAvailability`. A read connects (systemd starts the helper; the read waits up to 2 s for
+  the catalogue), subscribes the values asked for, and takes the mean of what arrived since the
+  previous read, weighted by the time each message covers. The subscription's interval follows the
+  time between reads (100 to 2000 ms); a value not read for the grace period - 1 s or twice the
+  time between reads - leaves the subscription, and the connection closes when none is read. A
+  failure (not installed, refused, no catalogue in 2 s, nonsense) is not retried for 10 s; a
+  helper that closed the connection is asked again at once, the second time within 10 s counts as
+  a failure. The powers keep their names and ids from either source; powercap wins where the
+  service may read it. The Intel GPU's loads come from the PMU while the helper answers or was not
+  asked yet, from the DRM clients where it is not installed or stopped answering. "GPU Power" of
+  the integrated GPU (index 0) is `energy-gpu`, the counter that is also "CPU Graphics".
+- **`LowLevelAvailability`** is available while the powers come from powercap, or from a helper
+  that answers or was not asked yet, and otherwise the reason: "CPU package power needs the
+  telemetry helper (capframex-telemetry-helper), which is not installed: the kernel lets only root
+  read ..." or "..., which did not answer: <what the connection said>". The stage is in the
+  catalogue's `access` (`ILinuxTelemetryHelper.Access`), the description ends in ", telemetry
+  helper"; neither is in the capability yet, whose availability has no text for "available".
+
+**Stage 1 measured on the test laptop (2026-12-17)**, item by item:
+
+| Done when | Result |
+|---|---|
+| without the helper as today | socket unit stopped: no "CPU Package" power, the reason above in `telemetry.lowlevel` and the reader's status, the GPU's loads from the DRM clients |
+| package power within 1 % of root's counters | over the same 33 s at 1 s intervals, root reading powercap at every message: idle 4.023 / 4.023 W (+0.01 %), four processors busy 30.014 / 30.014 W; cores 22.066 / 22.065 W, platform 51.263 / 51.264 W |
+| the integrated GPU's power | 4.68 W under the cube uncapped (the same as "CPU Graphics"), 0.30 W with vsync |
+| the GPU's load within 2 points of the DRM clients | uncapped: 99.94 % against 98.94 % (1.0 point). **With vsync not met:** 9.72 % against 5.01 % (helper and raw PMU over the same 8 s: 9.30 / 9.31 %). The DRM clients of every user, read by root, give the same 5.09 % as the user's: no other process renders. The PMU counts the time the engine is busy, the clients the time their contexts run; at 60 FPS the first is about twice the second. Which one Windows' GPU load corresponds to was not settled; the helper's is kept |
+| counting a second user's process | a cube of root's alone (Intel ICD only): the user's DRM clients 1.51 %, every user's 98.52 %, the helper 99.76 % |
+| no helper without a lease | none after the service's start, the sensor view's discovery or while a capture was armed; it started 0.04 s after a capture's start request, 0.09 s after a lease |
+| none 15 s after the last lease | **15.9 s after the lease was released.** The sensor hub reads on for 5 s after the release (the registry's grace), the service closes 1 s after the last read, the helper leaves 10 s after: about 11 s after the last read, never 15 s after the release with these three numbers |
+| another user cannot connect | `sudo -u nobody`: `connect` fails with `EACCES` |
+| 10 ms answered at 100 ms | 12 messages in 1.05 s, the first pending, then 100.0 ms apart, on grid points |
+| processor time | the helper 6.4 to 8.7 ms of processor time in 28 to 32 s of life, 0.022 to 0.027 % of one processor; the service (warm, cube at 60 FPS on the Intel GPU, 10 s windows) armed 1.1 to 1.5 %, capturing with sensors 2.2 % (3.5 % in the first round), without 1.1 to 1.3 % - as before the helper (section 4) |
+| a capture's record has "CPU Package" power | 12 s capture: "CPU Package" power in 46 of 48 reads (the first two wait for the helper's first average), mean 12.7 W (6.8 to 21.5); "GPU Core" load from the PMU 10.5 % |
+| the NVIDIA card's sleep | the helper reading all eleven values every 250 ms for 30 s: the card suspended in all 140 samples; a capture's helper never touched it (it opens nothing outside `power`, `i915*` and `xe_*`) |
+
+Also measured: the helper killed under reads four times a second cost the service two reads;
+the next connection started a new one. Stopped by nobody, a helper leaves 10.0 s after its last
+client (journal). Every rule of the helper (18) and of the service's side (22) was changed once
+and a test failed each time.
 
 ### 5.2 Handed over on 2026-12-17: two tracks
 
