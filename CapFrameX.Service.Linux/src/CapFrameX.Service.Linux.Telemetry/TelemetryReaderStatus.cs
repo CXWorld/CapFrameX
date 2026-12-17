@@ -29,8 +29,14 @@ public static class TelemetryReaders
     /// <summary>Processor load, clocks and temperatures: <c>/proc/stat</c>, cpufreq, the CPU's hwmon driver.</summary>
     public const string Cpu = "cpu";
 
-    /// <summary>CPU package power from the RAPL energy counters under <c>/sys/class/powercap</c>.</summary>
+    /// <summary>
+    /// CPU package power from the RAPL energy counters: under <c>/sys/class/powercap</c> where the
+    /// service may read them, through the telemetry helper otherwise.
+    /// </summary>
     public const string CpuPower = "cpu.power";
+
+    /// <summary>The model-specific registers of an Intel processor, which the low-level telemetry helper reads.</summary>
+    public const string CpuRegisters = "cpu.registers";
 
     /// <summary>System memory from <c>/proc/meminfo</c>.</summary>
     public const string Memory = "memory";

@@ -1,5 +1,6 @@
 using CapFrameX.Service.Core.Platform;
 using CapFrameX.Service.Linux.Telemetry.FileSystem;
+using CapFrameX.Service.Linux.Telemetry.Helper;
 using CapFrameX.Service.Linux.Telemetry.Readers.Cpu;
 using CapFrameX.Service.Linux.Telemetry.Readers.Gpu.Nvidia;
 using CapFrameX.Service.Linux.Telemetry.Readers.Hwmon;
@@ -18,9 +19,18 @@ internal sealed class DiscoveryContext
     private readonly Dictionary<string, string?> _texts = new(StringComparer.Ordinal);
 
     private readonly TimeProvider _time;
+    private PerfEventSources? _perfEvents;
 
-    public DiscoveryContext(ILinuxFileSystem fileSystem, SamplerRegistry samplers, NvidiaRuntime nvidia, TimeProvider time)
+    public DiscoveryContext(
+        ILinuxFileSystem fileSystem,
+        SamplerRegistry samplers,
+        NvidiaRuntime nvidia,
+        TimeProvider time,
+        ILinuxTelemetryHelper? helper = null,
+        ILinuxTelemetryHelper? lowLevelHelper = null)
     {
+        Helper = helper ?? new AbsentTelemetryHelper();
+        LowLevelHelper = lowLevelHelper ?? new AbsentTelemetryHelper();
         FileSystem = fileSystem;
         Samplers = samplers;
         Nvidia = nvidia;
@@ -60,6 +70,21 @@ internal sealed class DiscoveryContext
 
     /// <summary>Whether privileged readings work; set by the reader of the RAPL counters.</summary>
     public PlatformAvailability? LowLevel { get; set; }
+
+    /// <summary>Where the RAPL powers come from; set with <see cref="LowLevel"/>.</summary>
+    public RaplSource LowLevelSource { get; set; }
+
+    /// <summary>
+    /// The telemetry helper, which reads what the kernel keeps from the user (Linux service plan,
+    /// section 5.1). Discovery only asks whether it is installed; a sensor's read asks it for values.
+    /// </summary>
+    public ILinuxTelemetryHelper Helper { get; }
+
+    /// <summary>The low-level telemetry helper, which reads registers (plan 5.1, stage 2); asked as <see cref="Helper"/> is.</summary>
+    public ILinuxTelemetryHelper LowLevelHelper { get; }
+
+    /// <summary>What perf's PMUs offer, from sysfs: what the helper would read, looked at once per discovery.</summary>
+    public PerfEventSources PerfEvents => _perfEvents ??= PerfEventSources.Read(FileSystem);
 
     /// <summary>
     /// Adds a sensor. Of two with one id the first stays: the second would be unreachable, as in

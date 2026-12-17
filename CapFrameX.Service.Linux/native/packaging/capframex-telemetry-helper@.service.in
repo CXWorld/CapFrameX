@@ -1,0 +1,54 @@
+# The CapFrameX telemetry helper for one user, started by its socket on the first connection and
+# gone 10 s after the last client. It reads perf counters the kernel keeps from an ordinary user -
+# RAPL power, the Intel GPU's engines - and needs exactly one capability for that, CAP_PERFMON.
+# It runs as a dynamic user, not as root, and with everything else taken away.
+[Unit]
+Description=CapFrameX telemetry helper for user %i (RAPL power, Intel GPU counters)
+Documentation=https://github.com/CXWorld/CapFrameX
+Requires=capframex-telemetry-helper@%i.socket
+After=capframex-telemetry-helper@%i.socket
+
+[Service]
+Type=simple
+ExecStart=@CFX_HELPER_PATH@ --uid %i
+DynamicUser=yes
+User=capframex-helper
+
+AmbientCapabilities=CAP_PERFMON
+CapabilityBoundingSet=CAP_PERFMON
+NoNewPrivileges=yes
+# No user namespace: perf checks the capability against the initial one.
+PrivateUsers=no
+
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+DevicePolicy=closed
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+ProcSubset=pid
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RemoveIPC=yes
+UMask=0077
+
+# perf_event_open is in no group a service usually gets; writes at an offset and ioctls are taken
+# away, as the helper's own filter also does (helper/filter.c).
+SystemCallArchitectures=native
+SystemCallFilter=@system-service perf_event_open
+SystemCallFilter=~@privileged @resources pwrite64 pwritev pwritev2 ioctl
+SystemCallErrorNumber=EPERM
+
+Restart=no

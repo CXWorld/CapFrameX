@@ -4065,6 +4065,145 @@ per wake of a card that may sleep; a card that never sleeps is not asked.
   with its overestimate after several wakes.
 - AMD cards in a hybrid laptop are still not looked at for any of this.
 
+## 2026-12-17 - The telemetry helper, stage 1: RAPL power and the Intel GPU's PMU through perf (track B)
+
+**Scope.** The privileged helper of the Linux service plan, section 5.1, stage 1: a C program
+that reads what the kernel keeps from an ordinary user - the RAPL energy counters and the Intel
+GPU's engine counters - as perf events with `CAP_PERFMON` alone, its systemd units and scripts,
+and the service's side of it. On the test laptop (Core i5-12600HX, UHD 770 on i915, RTX A2000,
+Pop!_OS 24.04, kernel 7.2.15, systemd 255) a Linux record now has "CPU Package" power. Nothing in
+the shared core or the Windows service changed; `Readers/Gpu/Nvidia` and `NvidiaGpuDriver`
+(track A) were not touched.
+
+**Design.**
+- **`native/helper`** (`capframex-telemetry-helper`, C11, libc alone): one epoll loop. The
+  catalogue comes from sysfs alone - the events of perf's `power` PMU, the `-busy`,
+  `actual-frequency` and `rc6-residency` events of an `i915` PMU, the engine ticks and C6 of an
+  `xe` PMU (from the documentation; no xe machine) - and nothing is opened before a client
+  subscribes; a subscription's counters are closed with it. Each connection's subscription has a
+  timer on a grid of `CLOCK_MONOTONIC` at the interval asked for, never under 100 ms; the first
+  message is pending, then every value is the average between two grid points, an integer in its
+  kind's unit (0.01 W, 0.1 %, MHz). At most four clients, only of the uid the instance serves
+  (`SO_PEERCRED` beside the socket's 0600), any protocol violation ends the connection, a client
+  that does not read loses messages instead of holding the helper up, 10 s after the last client
+  the process leaves. Its own seccomp filter refuses opens for writing, `ioctl` and positional
+  writes (`filter.c`). The test build `cfx-helper-test` adds sysfs and counters from files; the
+  installed program has no such option.
+- **Protocol 1** (`capframex_helper_protocol.h`): HELLO -> CATALOG (in parts of 64, with version,
+  acceptance and access bits), SUBSCRIBE (interval, ids) -> VALUES (time, interval covered,
+  sequence, a reading with status per id), UNSUBSCRIBE; little-endian, sizes multiples of 8,
+  `tests/helper-protocol-layout.txt` checked by CTest and by `HelperProtocolLayoutTests`.
+- **Units** (`capframex-telemetry-helper@.socket` / `.service`, instance = uid):
+  `ListenSequentialPacket=/run/capframex-telemetry-helper/%i/helper.sock`, `SocketUser=%i`, 0600;
+  `DynamicUser=yes`, `CAP_PERFMON` as ambient and bounding set, `NoNewPrivileges`, `ProtectSystem=
+  strict`, `ProtectHome`, `PrivateTmp`, `PrivateDevices`, `PrivateNetwork`, `RestrictAddressFamilies=
+  AF_UNIX`, the kernel protections, `SystemCallFilter=@system-service perf_event_open` minus
+  `@privileged @resources pwrite* ioctl`. `install-helper.sh` / `uninstall-helper.sh` (root).
+- **Service side** (`Telemetry/Helper`): `ILinuxTelemetryHelper` with `HelperClient` over the
+  socket and `AbsentTelemetryHelper` for file systems in memory. Discovery asks sysfs
+  (`PerfEventSources`) and whether the socket exists, never the helper. A read connects, subscribes
+  what is asked, and hands out the time-weighted mean of the messages since the previous read; the
+  interval follows the reads, unread values leave after 1 s or twice the read spacing, and so does
+  the connection. Failures wait 10 s; a closed connection is retried at once, the second time
+  counts as a failure. `RaplReader` takes powercap where it may, the helper otherwise, under the
+  same ids; `IntelGpuDriver` takes the loads from the PMU (`HelperEngineLoads`, engines of a class
+  at their mean, the busiest class is "GPU Core") and the DRM clients where there is no helper or
+  it stopped answering, and gives the integrated GPU "GPU Power" from `energy-gpu`.
+  `LowLevelAvailability` follows the helper's state; the description ends in ", telemetry helper".
+
+**Verification.**
+- **Tests:** the Linux solution 1444 (62 new: protocol layout, client against a helper in memory,
+  readers against a fake helper - every fallback and reason), all passing; CTest 6 of 6 on the
+  laptop (`helper_test.py`: 13 cases against `cfx-helper-test`). Each rule changed once in a copy,
+  each time a test failed: 18 of the helper, 22 of the service's side.
+- **On the laptop** (`~/cfx/track-b`: `cfx-helper-rapl-compare.py`, `cfx-helper-gpu.sh`,
+  `cfx-helper-gpu-why.sh`, `cfx-helper-gpu-other.sh`, `cfx-helper-lifetime.sh`,
+  `cfx-helper-lease.sh`, `cfx-helper-cost.sh`, `cfx-helper-checks.sh`):
+
+  | What | Result |
+  |---|---|
+  | the process | dynamic user uid 63769, `CapEff` 0x4000000000 (`CAP_PERFMON`), `NoNewPrivs` 1, seccomp 2; `ldd`: libc only |
+  | package power against root's powercap, same 33 s | idle 4.023 / 4.023 W, four processors busy 30.014 / 30.014 W, cores 22.066 / 22.065 W, platform 51.263 / 51.264 W |
+  | Intel GPU load, cube uncapped | PMU 99.94 %, DRM clients 98.94 %; "GPU Power" 4.68 W |
+  | Intel GPU load, cube with vsync | PMU 9.72 %, DRM clients 5.01 % - see the gaps |
+  | another user's cube (root, Intel ICD only) | the user's DRM clients 1.51 %, every user's 98.52 %, the PMU 99.76 % |
+  | 10 ms subscription | answered every 100.0 ms on grid points, the first message pending |
+  | another user | `sudo -u nobody`: `EACCES` |
+  | lifetime | no process after the service's start or while armed; started 0.04 s into a capture; gone 10.0 s after its last client, 15.9 s after a lease was released |
+  | helper killed under reads | two reads without a value, then a new helper |
+  | cost | the helper 0.022 to 0.027 % of one processor while alive; the service armed 1.1 to 1.5 %, capturing with sensors 2.2 % (3.5 % first round), without 1.1 to 1.3 % |
+  | a capture's record | "CPU Package" power in 46 of 48 reads, mean 12.7 W; GPU load from the PMU |
+  | NVIDIA card | suspended through 30 s of the helper reading all values every 250 ms |
+
+**Known gaps.**
+- **The GPU load under vsync differs by 4.7 points** from the DRM clients' (plan 5.1 asked for
+  2): the PMU's engine busy time is about twice the contexts' run time at 60 FPS, the same at
+  full load. Both were checked against independent readings (raw PMU 9.31 %, root's clients
+  5.09 %); which corresponds to Windows' GPU load is open. The helper's is kept.
+- **"None 15 s after the last lease"** is 15.9 s: the hub's 5 s grace and the helper's 10 s leave
+  no room; about 11 s after the last read.
+- `xe` and AMD processors (whose RAPL PMU has `energy-pkg` and, on newer kernels, a `power_core`
+  PMU the helper does not read) ran on no machine; nor did a kernel with `perf_event_paranoid` 3
+  or 4 (Debian's and Ubuntu's patches), where `CAP_PERFMON` may not suffice, or Secure Boot's
+  lockdown.
+- The helper's stage is in its catalogue and the description, not in the `telemetry.lowlevel`
+  capability.
+
+## 2026-12-17 - The telemetry helper, stage 2: Intel's registers, read-only, once a second (track B)
+
+**Scope.** Stage 2 of plan 5.1 on the program of stage 1: a second unit that reads a fixed table
+of an Intel processor's model-specific registers and the kernel's ring clock file, and the
+processor's new sensors on the service's side - "CPU Core" voltage, each core's VID, "Bus Speed",
+"Uncore Ring Clock" and the eleven performance limit reasons, named as `IntelCpu` and
+`IntelPerfLimitReasons` name them on Windows. AMD (stage 3) and `/dev/mem` (stage 4) are not part
+of it.
+
+**Design.**
+- **`--lowlevel`** (`helper/registers.c`): the catalogue from CPUID (vendor, family, model) and
+  sysfs (online CPUs, their package and core); per package `core-voltage`, `bus-clock`,
+  `uncore-clock` and, on the models the Windows reader lists, the `limit-*` status bits; per core
+  `core-vid`. A value is decoded in the helper, never handed out as a register; a VID of 0 is no
+  value. Registers are read through `/dev/cpu/N/msr` opened `O_RDONLY` when a value of that CPU is
+  subscribed, at most once a second (the catalogue's interval, which the helper grants), each
+  register once per sample however many values decode it. The bus clock is the time stamp
+  counter's rate (`rdtsc` over the sample) over the ratio in 0xCE. The filter of stage 1 already
+  refuses an open for writing and the WRMSR ioctl; this file has no write call.
+- **Unit** `capframex-telemetry-helper-lowlevel@.socket` / `.service`: `CAP_SYS_RAWIO` (the msr
+  driver) and `CAP_DAC_READ_SEARCH` (the device and the file are root's 0600/0400),
+  `DeviceAllow=char-cpu/msr r`, `DevicePolicy=closed`; `install-helper.sh --lowlevel` adds it and
+  `modules-load.d` for `msr`.
+- **Service side.** `IntelRegisterReader` lists the sensors from the family and model of
+  `/proc/cpuinfo` (`CpuIdentity` reads them now) and the uncore driver's directory, asks nothing,
+  and reads through a second `HelperClient` on `lowlevel.sock`. Voltage and factor indices are the
+  Windows ones; "Bus Speed" and "Uncore Ring Clock" take n + 1 and n + 2, because "CPU Max" already
+  holds clock 0 here. `MinInterval` 1 s. The client keeps a value for three of the intervals the
+  helper grants, not only of those it asked for.
+
+**Verification.**
+- Linux solution 1459 tests (15 new), CTest with 18 helper cases (5 new for the registers against
+  made-up ones), every rule of the table (7) and of the reader and client (9) changed once with a
+  failing test. A lesson of the mutation runs: putting the original back with `mv` kept the old
+  time stamp, and MSBuild then took the mutated build for current; only a build without
+  increments showed the true state.
+- On the laptop (`cfx-helper-regs-compare.py`, `cfx-helper-regs-bracket.py`, `cfx-64f-scan.py`,
+  `cfx-helper-strace.sh`, `cfx-helper-lowlevel-service.sh`): the process with `CapEff` 0x20004,
+  `NoNewPrivs`, seccomp; 26 values; limit reasons equal to root's reading 2310 of 2310 times (all
+  0 - no load set a status bit); ring clock equal 180 of 180 under load; VIDs within the
+  milliseconds' movement root's own two reads show (at most 11 mV outside root's two reads under
+  load, root's two reads up to 31 mV apart); bus clock 100 MHz (2803.2 MHz / 28); `strace`: only
+  read-only opens, only the client socket and the journal written to, one read per register and
+  second; through the probe the 26 sensors with their values; 0.04 % of one processor; the NVIDIA
+  card asleep throughout.
+
+**Known gaps.**
+- **"Equal to the registers read by root at the same time"** holds for the limit reasons and the
+  ring clock under load, not for the VIDs, which change faster than two reads can be taken - by
+  root or by the helper.
+- No set limit-reason bit was seen on the machine; their decoding is covered by the tests.
+- Secure Boot's lockdown (reads should pass, `msr_read` has no lockdown check) and processors
+  outside the test laptop's Alder Lake-HX ran on no machine; Intel's server parts and AMD get no
+  register values.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:

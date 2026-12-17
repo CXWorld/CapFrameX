@@ -1,5 +1,6 @@
 using CapFrameX.Service.Contracts.Telemetry;
 using CapFrameX.Service.Core.Platform;
+using CapFrameX.Service.Linux.Tests.Telemetry.Helper;
 
 namespace CapFrameX.Service.Linux.Tests.Telemetry;
 
@@ -202,7 +203,7 @@ public sealed class AmdDesktopTests
     [Fact]
     public async Task Without_the_right_to_read_the_energy_counters_no_cpu_power_is_offered_and_the_reason_is_given()
     {
-        var machine = Machines.AmdDesktop();
+        var machine = Machines.AmdDesktop().PerfPower("0", "energy-pkg", "energy-cores");
         await using var source = machine.CreateSource();
 
         var before = source.LowLevelAvailability;
@@ -215,9 +216,9 @@ public sealed class AmdDesktopTests
         Assert.Equal(before, source.LowLevelAvailability);
         Assert.False(before.IsAvailable);
         Assert.Equal(
-            "CPU package power cannot be read: the kernel lets only root read the RAPL energy counters "
-            + "(/sys/class/powercap/intel-rapl:0/energy_uj), and the service runs as an ordinary user. "
-            + "The privileged helper that will read them is not part of this version; every other sensor works without it.",
+            "CPU package power needs the telemetry helper (capframex-telemetry-helper), which is not installed: "
+            + "the kernel lets only root read the RAPL energy counters (/sys/class/powercap/intel-rapl:0/energy_uj), "
+            + "and the service runs as an ordinary user. Every other sensor works without it.",
             before.Reason);
 
         var power = Assert.Single(source.Readers, reader => reader.Reader == "cpu.power");
@@ -236,9 +237,10 @@ public sealed class AmdDesktopTests
 
         Assert.False(source.LowLevelAvailability.IsAvailable);
 
-        // Only the power capping zones: their names and their counters.
+        // Only the power capping zones - their names and their counters - and the list of perf's PMUs,
+        // which says whether the telemetry helper could read them.
         Assert.All(machine.Files.Reads, path => Assert.StartsWith("/sys/devices/virtual/powercap/", path));
-        Assert.Equal(new[] { "/sys/class/powercap" }, machine.Files.Listings);
+        Assert.Equal(new[] { "/sys/bus/event_source/devices", "/sys/class/powercap" }, machine.Files.Listings);
 
         var reads = machine.Files.Reads.Count;
 

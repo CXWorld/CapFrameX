@@ -1,8 +1,9 @@
 cmake_minimum_required(VERSION 3.16)
 project(capframex-native VERSION 2.0.0 LANGUAGES C)
 
-# The native parts of CapFrameX on Linux: the Vulkan layer that measures presents inside the games
-# and the daemon that passes its frames on to the CapFrameX service. See README.md.
+# The native parts of CapFrameX on Linux: the Vulkan layer that measures presents inside the games,
+# the daemon that passes its frames on to the CapFrameX service, and the telemetry helper that reads
+# the counters the kernel keeps from an ordinary user. See README.md.
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -14,6 +15,7 @@ endif()
 
 option(CFX_BUILD_LAYER "Build the Vulkan layer" ON)
 option(CFX_BUILD_DAEMON "Build the daemon" ON)
+option(CFX_BUILD_HELPER "Build the telemetry helper" ON)
 option(CFX_SANITIZE "Build with AddressSanitizer and UndefinedBehaviorSanitizer (tests only)" OFF)
 
 # What the installed manifest names as the layer's library. A bare file name leaves the directory
@@ -45,6 +47,10 @@ endif()
 
 if(CFX_BUILD_DAEMON)
     add_subdirectory(daemon)
+endif()
+
+if(CFX_BUILD_HELPER)
+    add_subdirectory(helper)
 endif()
 
 if(BUILD_TESTING)

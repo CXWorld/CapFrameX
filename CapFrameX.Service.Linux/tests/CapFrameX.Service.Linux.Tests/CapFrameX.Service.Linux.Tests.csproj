@@ -37,6 +37,8 @@
          capframex_protocol.h. The protocol tests compare the service's sizes and offsets with the
          same file, so neither side can change the protocol without the other noticing. -->
     <Content Include="..\..\native\tests\protocol-layout.txt" Link="Protocol\protocol-layout.txt" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The same for the telemetry helper's protocol (capframex_helper_protocol.h). -->
+    <Content Include="..\..\native\tests\helper-protocol-layout.txt" Link="Protocol\helper-protocol-layout.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

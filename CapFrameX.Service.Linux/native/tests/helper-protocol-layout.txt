@@ -1,0 +1,69 @@
+const CFX_HELPER_PROTOCOL_VERSION 1
+const CFX_HELPER_MAGIC 1346913859
+text CFX_HELPER_SOCKET_DIRECTORY /run/capframex-telemetry-helper
+text CFX_HELPER_SOCKET_NAME helper.sock
+text CFX_HELPER_LOWLEVEL_SOCKET_NAME lowlevel.sock
+const CFX_HELPER_MAX_MESSAGE 16384
+const CFX_HELPER_MAX_CATALOG_PER_MESSAGE 64
+const CFX_HELPER_MAX_SUBSCRIBED 512
+const CFX_HELPER_MIN_INTERVAL_MS 100
+const CFX_HELPER_MAX_INTERVAL_MS 60000
+const CFX_HELPER_REGISTER_INTERVAL_MS 1000
+const CFX_HELPER_MAX_CONNECTIONS 4
+const CFX_HELPER_IDLE_EXIT_MS 10000
+const CFX_HELPER_MSG_HELLO 1
+const CFX_HELPER_MSG_SUBSCRIBE 2
+const CFX_HELPER_MSG_UNSUBSCRIBE 3
+const CFX_HELPER_MSG_CATALOG 129
+const CFX_HELPER_MSG_VALUES 130
+const CFX_HELPER_KIND_POWER 1
+const CFX_HELPER_KIND_SHARE 2
+const CFX_HELPER_KIND_FREQUENCY 3
+const CFX_HELPER_KIND_VOLTAGE 4
+const CFX_HELPER_KIND_FLAG 5
+const CFX_HELPER_SOURCE_RAPL 1
+const CFX_HELPER_SOURCE_I915 2
+const CFX_HELPER_SOURCE_XE 3
+const CFX_HELPER_SOURCE_REGISTER 4
+const CFX_HELPER_SOURCE_KERNEL 5
+const CFX_HELPER_ACCESS_PERF 1
+const CFX_HELPER_ACCESS_REGISTERS 2
+const CFX_HELPER_VALUE_OK 0
+const CFX_HELPER_VALUE_PENDING 1
+const CFX_HELPER_VALUE_UNAVAILABLE 2
+struct cfx_helper_header 8
+field cfx_helper_header.type 0 4
+field cfx_helper_header.payload_size 4 4
+struct cfx_helper_hello 8
+field cfx_helper_hello.magic 0 4
+field cfx_helper_hello.protocol_version 4 4
+struct cfx_helper_catalog 32
+field cfx_helper_catalog.magic 0 4
+field cfx_helper_catalog.protocol_version 4 4
+field cfx_helper_catalog.accepted 8 4
+field cfx_helper_catalog.access 12 4
+field cfx_helper_catalog.total 16 4
+field cfx_helper_catalog.first 20 4
+field cfx_helper_catalog.count 24 4
+struct cfx_helper_value_info 128
+field cfx_helper_value_info.id 0 4
+field cfx_helper_value_info.kind 4 4
+field cfx_helper_value_info.source 8 4
+field cfx_helper_value_info.package 12 4
+field cfx_helper_value_info.cpu 16 4
+field cfx_helper_value_info.interval_ms 20 4
+field cfx_helper_value_info.device 32 32
+field cfx_helper_value_info.name 64 64
+struct cfx_helper_subscribe 8
+field cfx_helper_subscribe.interval_ms 0 4
+field cfx_helper_subscribe.count 4 4
+struct cfx_helper_values 32
+field cfx_helper_values.time_ns 0 8
+field cfx_helper_values.interval_ns 8 8
+field cfx_helper_values.sequence 16 4
+field cfx_helper_values.count 20 4
+field cfx_helper_values.interval_ms 24 4
+struct cfx_helper_reading 16
+field cfx_helper_reading.value 0 8
+field cfx_helper_reading.id 8 4
+field cfx_helper_reading.status 12 4

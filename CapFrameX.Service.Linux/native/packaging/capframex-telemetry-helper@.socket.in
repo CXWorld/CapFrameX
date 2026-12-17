@@ -1,0 +1,19 @@
+# The socket of the CapFrameX telemetry helper for one user; the instance is the user's numeric id.
+#   systemctl enable --now capframex-telemetry-helper@$(id -u).socket
+# Only that user's processes can connect: the socket is theirs with mode 0600, which the kernel
+# checks, and the helper checks the peer's uid once more. Nobody else is asked who may connect -
+# no polkit rule, no D-Bus.
+[Unit]
+Description=CapFrameX telemetry helper socket for user %i
+Documentation=https://github.com/CXWorld/CapFrameX
+
+[Socket]
+ListenSequentialPacket=/run/capframex-telemetry-helper/%i/helper.sock
+SocketUser=%i
+SocketMode=0600
+DirectoryMode=0755
+RemoveOnStop=yes
+Accept=no
+
+[Install]
+WantedBy=sockets.target

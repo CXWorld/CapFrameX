@@ -1,0 +1,18 @@
+# The socket of the CapFrameX low-level telemetry helper for one user; the instance is the user's
+# numeric id. Installed apart from the perf helper (install-helper.sh --lowlevel), because what it
+# reads needs more: model-specific registers and files only root may read.
+#   systemctl enable --now capframex-telemetry-helper-lowlevel@$(id -u).socket
+[Unit]
+Description=CapFrameX low-level telemetry helper socket for user %i
+Documentation=https://github.com/CXWorld/CapFrameX
+
+[Socket]
+ListenSequentialPacket=/run/capframex-telemetry-helper/%i/lowlevel.sock
+SocketUser=%i
+SocketMode=0600
+DirectoryMode=0755
+RemoveOnStop=yes
+Accept=no
+
+[Install]
+WantedBy=sockets.target
