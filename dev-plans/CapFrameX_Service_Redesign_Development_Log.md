@@ -4204,6 +4204,48 @@ of it.
   outside the test laptop's Alder Lake-HX ran on no machine; Intel's server parts and AMD get no
   register values.
 
+## 2026-12-17 - NVAPI and the telemetry helper joined
+
+**Scope.** The two tracks of the Linux service plan's 5.2 - NVAPI beside NVML, and the telemetry
+helper's stages 1 and 2 - were merged into `release/2.0.0` and run together for the first time.
+Until then each had only run without the other.
+
+**Joining.** Three files conflicted, as expected. Both tracks had added a parameter to the
+telemetry source's internal constructor; it takes the NVAPI loader and the two helpers now, in
+that order, and the tests that name their arguments needed no change. The plan's list of what is
+not built and this log keep both tracks' texts. Nothing outside `CapFrameX.Service.Linux` and the
+plans changed.
+
+**Verification.**
+- `CapFrameX.Service.Linux.sln`: 1511 passed (`CapFrameX.Service.Linux.Tests` 513: 384 before the
+  tracks, 52 from the NVAPI track, 77 from the helper's). The Windows solution was not run; the
+  shared projects it builds are unchanged.
+- On the test laptop (`cfx-joined.sh`: the merged tree's native build - CTest 6 of 6 -, both helper
+  units installed for the run, a self-contained publish of the service, every sensor selected
+  for logging, the cube uncapped on the NVIDIA card, 12 s captured):
+
+  | What | Seen |
+  |---|---|
+  | the catalogue | 127 sensors (92 before the tracks): the processor 76, the NVIDIA card 17, the Intel GPU 7; low level "available", the source line names NVML and the helper with registers; the card asleep and no helper process after listing |
+  | the record | 127 of 127 sensors, 48 reads; the NVIDIA card first of the GPUs |
+  | the processor, through the helper | CPU Package 22.9 W, CPU Cores 9.4 W, CPU Graphics 0.32 W, CPU Platform 73.7 W; CPU Core 0.846 V (0.709 to 1.054), Bus Speed 100 MHz, Uncore Ring Clock 800 to 3400 MHz, the eleven limit reasons 0 |
+  | the NVIDIA card, NVML and NVAPI | core 53.8 C and hot spot 63.5 C, load 94.2 %, bus 41.7 %, 27.9 W, 1.081 V, voltage limit 1 |
+  | the Intel GPU, through the helper | load 10.4 %, power 0.32 W |
+  | helper processes | none before the capture, two during it, none from 15.5 s after the game's end |
+  | the NVIDIA card's sleep | asleep 16.9 s after the game's end, with the service still running |
+  | afterwards | the helper uninstalled, the service's settings restored |
+
+**Known gaps.**
+- **The Intel GPU's load reads differently with the helper than without**, as the helper's track
+  found under vsync (9.7 against 5.0 %): here 10.4 % from the PMU's engine time where the DRM
+  clients' run time had read 4.4 % for the same scene on 2026-12-17. One sensor, two quantities,
+  depending on whether the helper is installed; which one matches the load the Windows source
+  reports is open.
+- The three acceptance points the helper's track did not meet stand as its entry says; two of
+  them were set too tight in the plan (the helper's exit 15 s after a lease, the VIDs equal to a
+  second read).
+- Nothing was pushed. The tracks' worktrees and branches still exist.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:

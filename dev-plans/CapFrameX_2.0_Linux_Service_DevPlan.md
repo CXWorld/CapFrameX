@@ -802,6 +802,11 @@ Both add to `LinuxTelemetrySource`, `DiscoveryContext`, the test machine helper
 of its own, and the joining is done afterwards. Stages 3 and 4 of the helper, `ryzen_smu`
 (section 8) and everything AMD are not handed over: there is no machine to run them on.
 
+**Joined on 2026-12-17.** Both tracks are merged into `release/2.0.0` and ran together on the
+test laptop: 127 sensors, one capture with all of them, the helpers gone and the NVIDIA card
+asleep afterwards (development log of that day). Open from the joining: the Intel GPU's load is
+the PMU's engine time with the helper and the DRM clients' run time without it, which differ.
+
 ## 6. Hotkeys
 
 Global hotkeys are the weak spot of Linux desktops and need an honest capability model:
