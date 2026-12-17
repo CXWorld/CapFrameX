@@ -1,4 +1,5 @@
 using System.Globalization;
+using CapFrameX.Service.Linux.Telemetry.Helper;
 using CapFrameX.Service.Linux.Telemetry.Readers.Hwmon;
 using CapFrameX.Service.Linux.Telemetry.Sensors;
 
@@ -31,7 +32,13 @@ namespace CapFrameX.Service.Linux.Telemetry.Readers.Gpu;
 /// (<see cref="DrmClientSampler"/>): "GPU Core" for the busiest class of engines, "GPU Computing"
 /// for the engines that render and "GPU Media Engine" for those that process video, IntelGclGpu's
 /// three. It is the load the user's own processes cause; like every difference it has no value
-/// on the first read.
+/// on the first read. Where the telemetry helper is installed and the GPU has a PMU, the same three
+/// come from the PMU's engine counters instead (<see cref="HelperEngineLoads"/>), which count every
+/// process; the clients' times stand in when the helper stops answering.
+/// </para>
+/// <para>
+/// <b>Power of the integrated GPU.</b> With the helper, the processor's graphics domain - the RAPL
+/// counter <c>energy-gpu</c> - reads "GPU Power", as on Windows.
 /// </para>
 /// <para>
 /// <b>Limits.</b> i915 says why the GPU's frequency is held down, one file per reason under
@@ -80,6 +87,8 @@ internal sealed class IntelGpuDriver : IGpuDriver
             AddVoltage(context, hardware, chip);
         }
 
+        AddIntegratedPower(context, hardware, card);
+
         AddLimits(context, hardware, card);
 
         return context.Sensors.Count > before
@@ -89,18 +98,62 @@ internal sealed class IntelGpuDriver : IGpuDriver
 
     private static void AddLoads(DiscoveryContext context, HardwareInfo hardware, GpuCard card)
     {
-        // The engine times are in every process's fdinfo, which only exists with /proc.
-        if (!card.IsPci || !context.FileSystem.Exists("/proc/self/fdinfo"))
+        if (!card.IsPci)
         {
             return;
         }
 
-        var clients = context.Samplers.DrmClients;
+        // The engine times are in every process's fdinfo, which only exists with /proc.
+        var clients = context.FileSystem.Exists("/proc/self/fdinfo") ? context.Samplers.DrmClients : null;
+        var engines = context.Helper.IsInstalled ? context.PerfEvents.GpuEngines(card.Address, card.Driver, card.IsIntegratedLikely) : null;
+        var counters = engines is { } found ? new HelperEngineLoads(context.Helper, found.Source, card.Address, found.Engines) : null;
         var address = card.Address;
 
-        context.Add(LinuxSensor.Create(hardware, SensorKind.Load, 0, "GPU Core", pass => clients.Loads(pass, address)?.Core));
-        context.Add(LinuxSensor.Create(hardware, SensorKind.Load, 1, "GPU Computing", pass => clients.Loads(pass, address)?.Computing));
-        context.Add(LinuxSensor.Create(hardware, SensorKind.Load, 2, "GPU Media Engine", pass => clients.Loads(pass, address)?.Media));
+        if (clients is null && counters is null)
+        {
+            return;
+        }
+
+        context.Add(LinuxSensor.Create(hardware, SensorKind.Load, 0, "GPU Core", pass => Loads(pass)?.Core));
+        context.Add(LinuxSensor.Create(hardware, SensorKind.Load, 1, "GPU Computing", pass => Loads(pass)?.Computing));
+        context.Add(LinuxSensor.Create(hardware, SensorKind.Load, 2, "GPU Media Engine", pass => Loads(pass)?.Media));
+
+        // The PMU's counters while the helper reads them; the clients' times where it does not, and
+        // again once it stopped answering - but not in between, which would mix two loads that
+        // count different processes.
+        DrmEngineLoads? Loads(ReadPass pass)
+        {
+            if (counters is not null)
+            {
+                var loads = counters.Loads(pass);
+
+                if (loads is not null || counters.Helper.State is HelperState.Installed or HelperState.Answering)
+                {
+                    return loads;
+                }
+            }
+
+            return clients?.Loads(pass, address);
+        }
+    }
+
+    /// <summary>
+    /// The integrated GPU's power: the processor's graphics domain (RAPL PP1, perf's
+    /// <c>energy-gpu</c>), which the Windows source reads for integrated graphics too. Only the
+    /// helper reads it for the service; the same counter is the processor's "CPU Graphics".
+    /// </summary>
+    private static void AddIntegratedPower(DiscoveryContext context, HardwareInfo hardware, GpuCard card)
+    {
+        if (!card.IsIntegratedLikely || !context.Helper.IsInstalled
+            || context.PerfEvents.Rapl.FirstOrDefault(domain => domain.Event == "energy-gpu") is not { } graphics)
+        {
+            return;
+        }
+
+        var helper = context.Helper;
+        var key = graphics.Key;
+
+        context.Add(LinuxSensor.Create(hardware, SensorKind.Power, 0, "GPU Power", pass => helper.Read(pass, key)));
     }
 
     private static void AddLimits(DiscoveryContext context, HardwareInfo hardware, GpuCard card)

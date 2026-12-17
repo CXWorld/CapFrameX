@@ -1,5 +1,6 @@
 using CapFrameX.Service.Core.Platform;
 using CapFrameX.Service.Linux.Telemetry.FileSystem;
+using CapFrameX.Service.Linux.Telemetry.Helper;
 using CapFrameX.Service.Linux.Telemetry.Readers;
 using CapFrameX.Service.Linux.Telemetry.Readers.Cpu;
 using CapFrameX.Service.Linux.Telemetry.Readers.Gpu;
@@ -24,6 +25,13 @@ namespace CapFrameX.Service.Linux.Telemetry;
 /// (<c>/sys/class/power_supply</c>) and every other hwmon chip. Sensors that have a counterpart
 /// in the Windows source carry its name, type and unit, so a capture reads the same in the
 /// shared report whichever platform took it.
+/// </para>
+/// <para>
+/// <b>What the kernel keeps from the user</b> - the RAPL counters, the Intel GPU's engine
+/// counters - the telemetry helper reads for it where it is installed (<see cref="Helper.HelperClient"/>,
+/// Linux service plan, section 5.1). Listing the sensors never asks it: what it would read is in
+/// sysfs for everyone to see. A read of one of its values connects, and its process ends some
+/// seconds after the last such read.
 /// </para>
 /// <para>
 /// <b>When the machine is touched.</b> Creating the source reads nothing. The hardware is
@@ -76,6 +84,7 @@ public sealed class LinuxTelemetrySource : ITelemetrySource
     private readonly Lock _probeGate = new();
     private readonly SamplerRegistry _samplers = new();
     private readonly NvidiaRuntime _nvidia;
+    private readonly ILinuxTelemetryHelper _helper;
 
     // In the order of the catalogue. The generic hwmon reader comes last: it lists the chips the
     // processor and the graphics cards did not take.
@@ -91,7 +100,7 @@ public sealed class LinuxTelemetrySource : ITelemetrySource
     ];
 
     private Catalogue? _catalogue;
-    private PlatformAvailability? _probedLowLevel;
+    private RaplProbe? _probedLowLevel;
     private bool _disposed;
 
     /// <summary>Creates the source; reads nothing.</summary>
@@ -107,8 +116,18 @@ public sealed class LinuxTelemetrySource : ITelemetrySource
     }
 
     /// <summary>Creates the source with the NVML it is to load.</summary>
-    internal LinuxTelemetrySource(ILinuxFileSystem? fileSystem, TimeProvider? time, INvmlLoader nvml)
+    /// <param name="fileSystem">The machine's files; by default the real ones.</param>
+    /// <param name="time">The clock.</param>
+    /// <param name="nvml">The NVML it is to load.</param>
+    /// <param name="helper">
+    /// The telemetry helper; by default the user's helper on a real machine and none over a file
+    /// system in memory, whose machine is not the one a helper would read.
+    /// </param>
+    internal LinuxTelemetrySource(ILinuxFileSystem? fileSystem, TimeProvider? time, INvmlLoader nvml, ILinuxTelemetryHelper? helper = null)
     {
+        _helper = helper ?? (fileSystem is null && OperatingSystem.IsLinux()
+            ? new HelperClient(HelperSocketPath.ForCurrentUser(), time: time)
+            : new AbsentTelemetryHelper());
         _fileSystem = fileSystem ?? new LinuxFileSystem();
         _time = time ?? TimeProvider.System;
         _nvidia = new NvidiaRuntime(nvml);
@@ -125,28 +144,36 @@ public sealed class LinuxTelemetrySource : ITelemetrySource
     /// <remarks>
     /// <para>
     /// On Linux this is the package power of the processor, the one reading the kernel keeps to
-    /// root: available when the RAPL energy counters can be read, and otherwise the reason - that
-    /// only root may read them and that the privileged helper does not exist yet, or that this
-    /// kernel has no such counters.
+    /// root: available when the RAPL energy counters can be read - by the service itself, or by the
+    /// telemetry helper while it answers or was not asked yet - and otherwise the reason: that the
+    /// helper is not installed, what it said when it was asked, or that this kernel has no such
+    /// counters.
     /// </para>
     /// <para>
-    /// The answer is the one of the last discovery. Before the first, the counters are tried once -
-    /// a directory listing and one read per RAPL zone - and the result is kept, so the capabilities
-    /// say the same before and after the sensor view was opened and asking again costs nothing.
+    /// The answer is the one of the last discovery, and for the helper what it did since. Before the
+    /// first discovery, the counters are tried once - a directory listing and one read per RAPL
+    /// zone - and the result is kept, so the capabilities say the same before and after the sensor
+    /// view was opened and asking again costs nothing. Asking never starts the helper.
     /// </para>
     /// </remarks>
     public PlatformAvailability LowLevelAvailability
     {
         get
         {
-            if (Volatile.Read(ref _catalogue) is { } catalogue)
-            {
-                return catalogue.LowLevel;
-            }
+            var (source, availability) = Volatile.Read(ref _catalogue) is { } catalogue
+                ? (catalogue.LowLevelSource, catalogue.LowLevel)
+                : Probed();
 
-            lock (_probeGate)
+            return source == RaplSource.Helper ? RaplReader.HelperAvailability(_helper) : availability;
+
+            (RaplSource, PlatformAvailability) Probed()
             {
-                return _probedLowLevel ??= RaplReader.Probe(_fileSystem).Availability;
+                lock (_probeGate)
+                {
+                    _probedLowLevel ??= RaplReader.Probe(_fileSystem, PerfEventSources.Read(_fileSystem), _helper);
+
+                    return (_probedLowLevel.Source, _probedLowLevel.Availability);
+                }
             }
         }
     }
@@ -191,6 +218,7 @@ public sealed class LinuxTelemetrySource : ITelemetrySource
             _disposed = true;
             Volatile.Write(ref _catalogue, null);
             _nvidia.Dispose();
+            _helper.Dispose();
         }
 
         return ValueTask.CompletedTask;
@@ -202,7 +230,7 @@ public sealed class LinuxTelemetrySource : ITelemetrySource
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
 
-            var context = new DiscoveryContext(_fileSystem, _samplers, _nvidia, _time);
+            var context = new DiscoveryContext(_fileSystem, _samplers, _nvidia, _time, _helper);
 
             foreach (var reader in _readers)
             {
@@ -220,11 +248,17 @@ public sealed class LinuxTelemetrySource : ITelemetrySource
                 }
             }
 
+            // A reader of the RAPL counters that failed leaves the question to a probe of its own.
+            var (lowLevelSource, lowLevel) = context.LowLevel is { } found
+                ? (context.LowLevelSource, found)
+                : RaplReader.Probe(_fileSystem, context.PerfEvents, _helper) is var probe ? (probe.Source, probe.Availability) : default;
+
             var catalogue = new Catalogue(
                 [.. context.Sensors.Select(sensor => sensor.Descriptor)],
                 context.Sensors.ToDictionary(sensor => sensor.Descriptor.Id, StringComparer.Ordinal),
                 [.. context.Statuses],
-                context.LowLevel ?? RaplReader.Probe(_fileSystem).Availability,
+                lowLevel,
+                lowLevelSource,
                 Describe(context));
 
             Volatile.Write(ref _catalogue, catalogue);
@@ -294,7 +328,10 @@ public sealed class LinuxTelemetrySource : ITelemetrySource
                 ? _nvidia.DriverVersion is { Length: > 0 } version ? $", NVML {version}" : ", NVML"
                 : string.Empty;
 
-        return $"{kernel} · {Interfaces}{nvml}";
+        // The telemetry helper is named where it is installed for this user.
+        var helper = context.Helper.IsInstalled ? ", telemetry helper" : string.Empty;
+
+        return $"{kernel} · {Interfaces}{nvml}{helper}";
     }
 
     private sealed record Catalogue(
@@ -302,5 +339,6 @@ public sealed class LinuxTelemetrySource : ITelemetrySource
         IReadOnlyDictionary<string, LinuxSensor> Sensors,
         IReadOnlyList<TelemetryReaderStatus> Readers,
         PlatformAvailability LowLevel,
+        RaplSource LowLevelSource,
         string Description);
 }

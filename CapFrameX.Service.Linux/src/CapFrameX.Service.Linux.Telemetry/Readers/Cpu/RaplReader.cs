@@ -2,13 +2,34 @@ using System.Globalization;
 using System.Text.RegularExpressions;
 using CapFrameX.Service.Core.Platform;
 using CapFrameX.Service.Linux.Telemetry.FileSystem;
+using CapFrameX.Service.Linux.Telemetry.Helper;
 using CapFrameX.Service.Linux.Telemetry.Sensors;
 
 namespace CapFrameX.Service.Linux.Telemetry.Readers.Cpu;
 
+/// <summary>Where the RAPL powers come from.</summary>
+internal enum RaplSource
+{
+    /// <summary>Nowhere: the reason says why.</summary>
+    None,
+
+    /// <summary>The powercap files, which the service may read: it runs as root, or the permission was relaxed.</summary>
+    Powercap,
+
+    /// <summary>The telemetry helper, which reads the same counters through perf.</summary>
+    Helper,
+}
+
+/// <summary>What the RAPL counters of this machine are, and whether and through what they can be read.</summary>
+/// <param name="Zones">The powercap zones.</param>
+/// <param name="Events">The RAPL events of perf's "power" PMU, which the helper reads.</param>
+/// <param name="Source">Where the powers come from.</param>
+/// <param name="Availability">Whether the package power can be read, with the reason when it cannot.</param>
+internal sealed record RaplProbe(IReadOnlyList<RaplZone> Zones, IReadOnlyList<RaplEvent> Events, RaplSource Source, PlatformAvailability Availability);
+
 /// <summary>
 /// The power of the processor's RAPL domains, from the energy counters of the power capping
-/// framework.
+/// framework or, where the service may not read those, from the telemetry helper.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -29,12 +50,14 @@ namespace CapFrameX.Service.Linux.Telemetry.Readers.Cpu;
 /// <para>
 /// <b>Privilege.</b> Since the fix for CVE-2020-8694 (PLATYPUS, kernel 5.10 and the stable
 /// kernels of that time) <c>energy_uj</c> is readable by root alone, because power readings this
-/// fine leak what other processes compute. The service runs as the user, so on a current kernel
-/// the counters cannot be read; the powers are then not offered at all, and the source's low-level
-/// availability says why. They are offered when the read works - the service runs as root, or the
-/// administrator relaxed the permission - and then low-level access counts as available. The
-/// privileged helper that is to read them for an ordinary user (Linux service plan, section 5)
-/// does not exist yet.
+/// fine leak what other processes compute. The service runs as the user, so on a current kernel it
+/// reads these files only where the administrator relaxed their permission. Otherwise the telemetry
+/// helper reads the same counters for it, as the events of perf's "power" PMU (<c>energy-pkg</c>,
+/// <c>energy-cores</c>, <c>energy-gpu</c>, <c>energy-ram</c>, <c>energy-psys</c>), which it may
+/// open with CAP_PERFMON alone, and hands out their averages (Linux service plan, section 5.1). The
+/// sensors keep their names and ids whichever of the two they come from; which domains there are
+/// is read from sysfs, so listing them asks the helper nothing. Without either the powers are not
+/// offered at all, and the source's low-level availability says why.
 /// </para>
 /// </remarks>
 internal sealed partial class RaplReader : ITelemetryReader
@@ -50,25 +73,92 @@ internal sealed partial class RaplReader : ITelemetryReader
     /// <inheritdoc />
     public void Discover(DiscoveryContext context)
     {
-        var (zones, availability) = Probe(context.FileSystem);
+        var probe = Probe(context.FileSystem, context.PerfEvents, context.Helper);
 
-        context.LowLevel = availability;
+        context.LowLevel = probe.Availability;
+        context.LowLevelSource = probe.Source;
 
-        if (availability.IsAvailable)
+        if (probe.Availability.IsAvailable)
         {
             context.Report(Name, Subject);
         }
         else
         {
-            context.ReportUnavailable(Name, Subject, availability.Reason ?? "CPU package power cannot be read.");
+            context.ReportUnavailable(Name, Subject, probe.Availability.Reason ?? "CPU package power cannot be read.");
         }
 
+        if (probe.Source == RaplSource.Powercap)
+        {
+            AddPowercap(context, probe.Zones);
+        }
+        else if (probe.Source == RaplSource.Helper)
+        {
+            AddHelper(context, probe.Events);
+        }
+    }
+
+    /// <summary>
+    /// Finds the zones and tries their counters once - whether a counter may be read is not
+    /// something a listing shows - and, where they cannot be read, whether the helper can.
+    /// </summary>
+    public static RaplProbe Probe(ILinuxFileSystem fileSystem, PerfEventSources perf, ILinuxTelemetryHelper helper)
+    {
+        var zones = ReadZones(fileSystem);
+        var packages = zones.Where(zone => zone.Index == 0).ToArray();
+        var events = perf.Rapl;
+
+        if (packages.Any(zone => zone.Access == FileReadStatus.Ok))
+        {
+            return new RaplProbe(zones, events, RaplSource.Powercap, PlatformAvailability.Available);
+        }
+
+        var helperCounts = events.Any(domain => domain.Index == 0);
+
+        if (helperCounts && helper.IsInstalled)
+        {
+            return new RaplProbe(zones, events, RaplSource.Helper, HelperAvailability(helper));
+        }
+
+        if (packages.Length == 0 && !helperCounts)
+        {
+            return new RaplProbe(zones, events, RaplSource.None, PlatformAvailability.Unavailable(
+                $"CPU package power cannot be read: this kernel publishes no RAPL energy counters under {Root}. "
+                + "Its intel_rapl driver is not loaded, or does not support this processor."));
+        }
+
+        var denied = packages.FirstOrDefault(zone => zone.Access == FileReadStatus.AccessDenied);
+        var why = denied is not null
+            ? $"the kernel lets only root read the RAPL energy counters ({denied.EnergyFile}), and the service runs as an ordinary user"
+            : packages.Length > 0
+                ? $"reading the RAPL energy counter {packages[0].EnergyFile} failed"
+                : $"this kernel publishes no RAPL energy counters under {Root}";
+
+        if (!helperCounts)
+        {
+            // The helper could not help either: perf has no package domain on this machine.
+            return new RaplProbe(zones, events, RaplSource.None, PlatformAvailability.Unavailable(
+                $"CPU package power cannot be read: {why}, and perf's power PMU has no energy-pkg event to read them through."));
+        }
+
+        return new RaplProbe(zones, events, RaplSource.None, PlatformAvailability.Unavailable(
+            $"{HelperTexts.Needs("CPU package power", helper)}: {why}. Every other sensor works without it."));
+    }
+
+    /// <summary>
+    /// Whether the helper reads the powers now: available while it answers or was not asked yet,
+    /// and otherwise what the last attempt said.
+    /// </summary>
+    public static PlatformAvailability HelperAvailability(ILinuxTelemetryHelper helper) => helper.State switch
+    {
+        HelperState.Installed or HelperState.Answering => PlatformAvailability.Available,
+        _ => PlatformAvailability.Unavailable(HelperTexts.Needs("CPU package power", helper) + "."),
+    };
+
+    private static void AddPowercap(DiscoveryContext context, IReadOnlyList<RaplZone> zones)
+    {
         foreach (var zone in zones.Where(zone => zone.Access == FileReadStatus.Ok))
         {
-            var hardware = context.CpuPackages.FirstOrDefault(package => package.Number == zone.Package)?.Hardware
-                ?? context.CpuPackages.FirstOrDefault()?.Hardware
-                ?? new HardwareInfo($"/genericcpu/{zone.Package.ToString(CultureInfo.InvariantCulture)}", "CPU", HardwareClass.Cpu);
-
+            var hardware = HardwareOf(context, zone.Package);
             var id = $"{hardware.Id}/power/{zone.Index.ToString(CultureInfo.InvariantCulture)}";
 
             // A package of several dies has a zone per die and one id for them: the first stays,
@@ -84,12 +174,24 @@ internal sealed partial class RaplReader : ITelemetryReader
         }
     }
 
-    /// <summary>
-    /// Finds the zones and tries their counters once: whether a counter may be read is not
-    /// something a listing shows.
-    /// </summary>
-    /// <returns>The zones, and whether the package power can be read - with the reason when it cannot.</returns>
-    public static (IReadOnlyList<RaplZone> Zones, PlatformAvailability Availability) Probe(ILinuxFileSystem fileSystem)
+    private static void AddHelper(DiscoveryContext context, IReadOnlyList<RaplEvent> events)
+    {
+        var helper = context.Helper;
+
+        foreach (var domain in events)
+        {
+            var key = domain.Key;
+
+            context.Add(LinuxSensor.Create(HardwareOf(context, domain.Package), SensorKind.Power, domain.Index, domain.SensorName, pass => helper.Read(pass, key)));
+        }
+    }
+
+    private static HardwareInfo HardwareOf(DiscoveryContext context, int package) =>
+        context.CpuPackages.FirstOrDefault(found => found.Number == package)?.Hardware
+            ?? context.CpuPackages.FirstOrDefault()?.Hardware
+            ?? new HardwareInfo($"/genericcpu/{package.ToString(CultureInfo.InvariantCulture)}", "CPU", HardwareClass.Cpu);
+
+    private static List<RaplZone> ReadZones(ILinuxFileSystem fileSystem)
     {
         var entries = fileSystem.ListDirectory(Root)
             .Select(entry => ZoneDirectory().Match(entry))
@@ -163,34 +265,7 @@ internal sealed partial class RaplReader : ITelemetryReader
                 access == FileReadStatus.Ok ? fileSystem.ReadInteger($"{path}/max_energy_range_uj") : null));
         }
 
-        return (zones, Availability(zones));
-    }
-
-    private static PlatformAvailability Availability(IReadOnlyList<RaplZone> zones)
-    {
-        var packages = zones.Where(zone => zone.Index == 0).ToArray();
-
-        if (packages.Length == 0)
-        {
-            return PlatformAvailability.Unavailable(
-                $"CPU package power cannot be read: this kernel publishes no RAPL energy counters under {Root}. "
-                + "Its intel_rapl driver is not loaded, or does not support this processor.");
-        }
-
-        if (packages.Any(zone => zone.Access == FileReadStatus.Ok))
-        {
-            return PlatformAvailability.Available;
-        }
-
-        var denied = packages.FirstOrDefault(zone => zone.Access == FileReadStatus.AccessDenied);
-
-        return denied is not null
-            ? PlatformAvailability.Unavailable(
-                $"CPU package power cannot be read: the kernel lets only root read the RAPL energy counters ({denied.EnergyFile}), "
-                + "and the service runs as an ordinary user. The privileged helper that will read them is not part of this "
-                + "version; every other sensor works without it.")
-            : PlatformAvailability.Unavailable(
-                $"CPU package power cannot be read: reading the RAPL energy counter {packages[0].EnergyFile} failed.");
+        return zones;
     }
 
     [GeneratedRegex(@"^intel-rapl:(?<zone>\d{1,4})(?::(?<sub>\d{1,4}))?$", RegexOptions.CultureInvariant)]
@@ -206,5 +281,5 @@ internal sealed partial class RaplReader : ITelemetryReader
 /// <param name="Index">The number of its power sensor; 0 is the package itself.</param>
 /// <param name="EnergyFile">Its energy counter.</param>
 /// <param name="Access">Whether the counter could be read when it was tried.</param>
-/// <param name="Range">The value the counter wraps at.</param>
+/// <param name="Range">The value it wraps at.</param>
 internal sealed record RaplZone(int Package, string SensorName, int Index, string EnergyFile, FileReadStatus Access, long? Range);
