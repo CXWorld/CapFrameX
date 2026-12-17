@@ -303,7 +303,9 @@ What the machine showed, and what was built for it:
   about 20 s and the next query wakes it), polling its memory does; for a second after a wake
   the power reads 749.773 W. So the reader looks at the device's `power/runtime_status` before
   every read and does not call the library while the card sleeps or changes state, asks an idle
-  card's memory once a minute, and reports no power and load for 2 s after a wake. Measured: the
+  card's memory once a minute, and reports no power and load for 2 s after a wake - taken from the
+  kernel's count of the card's time suspended, so a card that has been up for a while is read at
+  once (4.1, "A capture's first seconds"). Measured: the
   card stayed asleep through discovery and through reads four times a second; after a game it
   went to sleep 13 s later and stayed asleep for the 190 s the reads went on. Closing the
   connection - the service's exit - wakes the card once.
@@ -324,7 +326,8 @@ Not met and not built:
   or all 92 (without a lease 0.25 %). What costs is the tick, not the sensors: the probe alone
   spends 1.6 ms of processor time per wake reading one cheap sensor, on processors that idle at
   800 MHz. Whether a game's frame times notice any of it was not measured.
-- NVAPI beside NVML for NVIDIA cards: planned, 4.1.
+- NVAPI beside NVML (4.1) is built and was run on this machine; its fans in revolutions and its
+  power topology were not, the card has neither.
 - The privileged helper (without it and without root the RAPL counters cannot be read, CPU
   package power is not offered and `telemetry.lowlevel` says why), per-process GPU time (T6),
   amdgpu's `gpu_metrics`, the Super-I/O label mapping.
@@ -363,72 +366,102 @@ number) and never by a number the kernel hands out at boot: the shared report an
 statistics find a capture's sensors by exactly those names and that shape, so a capture taken on
 Linux reads there as one from Windows does.
 
-### 4.1 NVAPI beside NVML (planned; the owner's decision of 2026-12-17)
+### 4.1 NVAPI beside NVML (the owner's decision of 2026-12-17; built and run on the test machine the same day)
 
 NVML does not report what the Windows reader takes from NVAPI: the hot spot, the core voltage,
 the voltage limit, the bus load, a fan's speed in RPM. NVIDIA's driver for Linux installs
 `libnvidia-api.so.1` ("NVAPI provides an interface for managing properties of GPUs", its README)
 with the export NVAPI has on Windows, `nvapi_QueryInterface`, and on the test machine 22 of the 28
 interface ids of the Windows reader answered for the ordinary user (validation plan 6a). So the
-NVIDIA driver class gets a second library. No helper is involved.
+NVIDIA driver class has a second library. No helper is involved.
 
 **What it adds**, under the Windows reader's names and indices, so a capture and an overlay
-profile read alike on both systems:
+profile read alike on both systems. None is logged by default, as none is on Windows.
 
-| Sensor | Type | From | On the test machine |
+| Sensor | Id | From | On the test machine (RTX A2000 Laptop, driver 595.104.02) |
 |---|---|---|---|
-| GPU Hot Spot | temperature | `GetThermalSensors`, index 1 | 50 to 51 C beside a core at 41 C |
-| GPU Memory Junction | temperature | the same call, index 2, 7 or 9 by generation as on Windows | not settled; nine values came back |
-| GPU Voltage | voltage | `GetCurrentVoltage` | 0.85 V idle, 1.081 V under load |
-| GPU Voltage Limit | factor | `PerfGetStatus`, the bit of value 4 | set under the cube uncapped (the status read 0x4; 0x10 idle, a bit the Windows reader does not name) |
-| GPU Bus | load | `GetUsages`, the bus interface | 40 to 42 % under load |
-| GPU Fan, GPU Fan n | fan (RPM) | `ClientFanCoolersGetStatus`, else `GetTachReading` | "not supported": no fan on this card |
-| GPU Power, GPU Board Power | load (% of the design power) | `ClientPowerTopologyGetStatus` | no entry on this card |
+| GPU Hot Spot (well-known metric `gpu.temp.hotspot`) | `temperature/1` | `GetThermalSensors`, sensor 1 | 57.8 to 61.9 C under the cube beside a core of 48 to 52 C; the reference script 60.1 to 61.1 C in the same seconds |
+| GPU Bus | `load/4` | `GetUsages`, domain 3 | 40 to 42 % under the cube (reference 40 to 41 %), 0 idle |
+| GPU Power, GPU Board Power (% of the design power; the watts stay NVML's `power/0`) | `load/5`, `load/6` | `ClientPowerTopologyGetStatus`, by domain | no entry on this card: not listed |
+| GPU Voltage | `voltage/0` | `GetCurrentVoltage` | 1.081 V under the cube (reference 1.0813 V), 0.625 to 0.631 V idle |
+| GPU Fan; GPU Fan 1, GPU Fan 2, ... for several (RPM; NVML's duty stays `control/n`) | `fan/n` | `ClientFanCoolersGetStatus`, else `GetTachReading` | both "not supported": not listed |
+| GPU Voltage Limit | `factor/2` | `PerfGetStatus`, the bit of value 4 | 1 under the cube uncapped (status 0x4), 0 idle (0x10, a bit the Windows reader does not name) |
+| GPU Memory Junction | - | - | not offered: its sensor could not be told (below) |
 
 **NVML stays the source for everything both have** - core temperature, the three loads, the
 clocks, power in watts, memory, the power and the thermal limit - because polling those through
 NVML lets a card sleep and polling NVAPI does not (below), and because NVML is the documented
 library. NVAPI's own copies of them are not offered a second time.
 
-**Rules**, from what the machine showed:
-- The library is loaded with the dynamic loader when the hardware is discovered, as NVML is; a
-  machine without it, or a function that answers "not supported" or is not in the library, lacks
-  those sensors and nothing else. `GetMemoryInfo` and the display functions are not in the Linux
-  library and are not needed.
-- A card is matched to its NVAPI handle by its PCI bus (`GetBusId`, which the library has and
-  which was not called yet), as the NVML reader matches by PCI address.
-- Connecting wakes a sleeping card and takes 2 s, and so does a read. The reader looks at
-  `power/runtime_status` before every read, as the NVML reader does, and connects with the first
-  read that finds the card awake.
-- **Reading four times a second kept the card awake for the 50 s it was tried**; connected and not
-  asked, the card slept after 25 s. On a card the kernel may suspend (`power/control` is `auto`)
-  NVAPI is therefore only asked while the card works - NVML's core load above zero, which costs
-  the card no sleep - and left alone a few seconds after the load has gone, so the sensors have
-  no value then, as a sleeping card's have none. A desktop card is asked whenever its sensors are
-  demanded.
+**How a card is asked**, from what the machine showed (validation plan 6a):
+- **Every NVAPI call keeps an idle card awake.** Asked alone four times a second for a minute,
+  each function the reader uses kept the card awake - the thermal sensors, the voltage, the
+  performance status, the usages, the power topology, the bus number, and the coolers while
+  answering "not supported" -, where the card slept 21 s after the connection without them. So
+  there is no rule per call: on a card the kernel may suspend (`power/control` is `auto`) NVAPI is
+  asked only while NVML's core load is above zero, which costs the card no sleep, and for 5 s
+  after; its sensors have no value otherwise, as a sleeping card's have none. Since NVML reports
+  no load for 2 s after a wake, NVAPI is not asked then either. A card that never sleeps is asked
+  whenever its sensors are.
+- **Loading touches nothing.** The library is loaded with the dynamic loader when the hardware is
+  discovered, as NVML is, and only `nvapi_QueryInterface` is looked up. The interfaces are asked
+  for, each once, by the first connection; NVAPI is connected (`NvAPI_Initialize`, 2 ms on an
+  awake card, 2 s and a wake on a sleeping one) by the first read that may ask it or by a
+  discovery that finds the card awake - never while `runtime_status` says the card sleeps,
+  suspends or resumes. A failed connection is left alone for 10 s, as NVML's.
+- **What a card has is asked once.** At the first connection each interface is tried with the
+  Windows reader's structure versions, the thermal sensors bit after bit as on Windows. One that
+  answers anything but success costs its sensors and nothing else, and the reader's statuses say
+  which and why (`gpu.nvapi`, apart from the card's own `gpu` status, so a card whose NVML sensors
+  work is never described as one without sensors). A card that has slept since the service
+  started is listed with the usual readings - hot spot, voltage, bus load, voltage limit; no fan
+  and no power topology, which a card that sleeps, a laptop's, does not have - until a discovery
+  finds it awake.
+- A card is matched to its NVAPI handle by its PCI bus (`GetBusId`, asked once per connection:
+  polled, even it kept the card awake). Two GPUs that report one bus - cards in two PCI domains -
+  are not told apart and get no NVAPI sensor.
+- "Not initialized", "no NVIDIA device", an invalid or an invalidated handle give the connection
+  up (`NvAPI_Unload`), during the first questions too; the next read connects anew and finds the
+  card's handle again. Any other failure costs that read.
+- `NvAPI_Unload` of a sleeping card took 2.08 s and woke it, and the end of a process connected to
+  NVAPI woke a sleeping card - as the end of one connected to NVML does. So the source's end
+  unloads only while a card is awake and otherwise leaves it to the process's end, which wakes the
+  card once.
 - Only functions that read are bound. The Windows reader also sets fan levels through NVAPI; that
   is not taken over.
-- The hot spot and the voltage come from interfaces NVIDIA does not document, on Linux as on
-  Windows. Each is tried once at discovery with the structure versions the Windows reader uses,
-  and a driver that answers differently loses that sensor, with the reason in the reader's status.
+- The GeForce RTX 50 series reports no hot spot: its sensor 1 is the core, which is how the Windows
+  reader takes it. Such a card, told by its name as on Windows, gets no hot spot sensor, and the
+  status says why.
 
-**To be settled while it is built:** which of the calls keeps a card awake (all were polled
-together); a desktop card with fans and a power topology; the memory junction's index on this
-and on current cards; since which driver version the library is installed (the README of
-550.54.14 lists it); whether a 32-bit service would ever need it (no). The per-module memory
-temperatures of the RTX 50 cards come from the PawnIO module on Windows and have no counterpart.
+**Settled on the test machine:** which call keeps a card awake - every one; whether
+`NvAPI_Unload` wakes a sleeping card - yes; a 32-bit service would not need the library - there is
+none. **The memory junction could not be settled:** the card has nine thermal sensors - 0 the core,
+1 the hot spot, 2 to 5 within 0.2 K of the core, 6 about 7 K above it, 7 0.3 to 0.9 K above it, 8
+in whole degrees within 1 K of it - and `nvidia-smi` reports no memory temperature for it ("N/A"),
+so nothing shows which is the memory. The Windows rule for its generation (sensor 9) names a sensor
+the card does not have, so Windows shows none for it either.
+
+**Not settled:** a desktop card with fans and a power topology - there is none with Linux at hand,
+so the fans in revolutions and the power shares are tested only against an NVAPI that answers from
+memory; two NVIDIA cards in one machine (whether connecting, which lists both, wakes the other);
+the memory junction on current cards; since which driver version the library is installed (the
+README of 550.54.14 lists it). The per-module memory temperatures of the RTX 50 cards come from the
+PawnIO module on Windows and have no counterpart.
 
 **Implementation.** In `CapFrameX.Service.Linux.Telemetry/Readers/Gpu/Nvidia`, beside the NVML
 files and shaped like them:
 - `INvapiLibrary` / `INvapiLoader` (what the reader asks, so tests can answer from memory),
-  `NativeNvapi` (`NativeLibrary.TryLoad("libnvidia-api.so.1")`, `nvapi_QueryInterface` once per
-  interface, the functions called through their addresses, cdecl), `AbsentNvapiLoader` for a
-  source that was handed a file system of its own.
-- `NvidiaRuntime` holds the second library and its connection (`NvAPI_Initialize`, once, with the
-  first read that finds a card awake; a failed connection is left alone for 10 s, as NVML's).
-  `NvidiaCard` gains the NVAPI handle, which interfaces answered, and the rule for an idle card.
-  `NvidiaGpuDriver` adds the sensors. Nothing outside `Readers/Gpu` changes except the source's
-  internal constructor, which takes the loader for tests.
+  `NativeNvapiLoader` / `NativeNvapi` (`NativeLibrary.TryLoad("libnvidia-api.so.1")`, the
+  functions called through their addresses, cdecl, the structures with fixed buffers; a test
+  checks their versions against the Windows reader's sizes 168, 76, 1360, 136, 1704 and 72 bytes),
+  `AbsentNvapiLoader` for a source that was handed a file system of its own, `NvapiStatus` (the
+  texts of `nvapi.h` in managed code: `NvAPI_GetErrorMessage` would be one more call into the
+  driver).
+- `NvidiaRuntime` holds the second library and its connection and lists the GPUs by bus;
+  `NvidiaCard` holds the handle, what NVAPI can read (`NvapiCapabilities`) and the rule for a card
+  that may sleep; `NvidiaGpuDriver` adds the sensors and the statuses. Outside `Readers/Gpu`: the
+  source's internal constructor takes the loader (an optional argument, so the existing tests run
+  unchanged with no NVAPI), and `TelemetryReaders.GpuNvapi` names the new status.
 - The interfaces, with the structure versions the Windows reader uses (`Interop/NvApi.cs` of the
   Windows telemetry project; version = size of the structure | version << 16):
 
@@ -443,31 +476,85 @@ files and shaped like them:
   | `NvAPI_GPU_ClientFanCoolersGetStatus`, `NvAPI_GPU_GetTachReading` | 0x35AED5E8, 0x5F608315 | v1, 1704 bytes; RPM per cooler |
   | `NvAPI_GPU_ClientPowerTopologyGetStatus` | 0xEDCF624E | v1, 72 bytes; thousandths of a percent per domain |
 
-- Sensor ids continue the card's: `temperature/1` GPU Hot Spot (well-known metric
-  `gpu.hotspot`, as on Windows), `temperature/2` GPU Memory Junction (only once its index is
-  settled), `voltage/0` GPU Voltage, `load/4` GPU Bus, `load/5` GPU Power and `load/6` GPU Board
-  Power (percent of the design power; the watts stay NVML's `power/0`), `fan/n` GPU Fan in RPM
-  (NVML's percentage stays `control/n`), `factor/2` GPU Voltage Limit. None is logged by default,
-  as none is on Windows.
-- A card the kernel may suspend: first measure each call alone for a minute with the card idle.
-  A call that lets the card sleep follows the NVML gate and nothing more. A call that keeps it
-  awake is only made while NVML's core load is above zero and for 5 s after; its sensors read
-  nothing otherwise. Whether `NvAPI_Unload` wakes a sleeping card decides whether the source's
-  end calls it, as for NVML.
-- An interface that answers "not supported" (-104), "no implementation" or an incompatible
-  structure version at discovery costs its sensor and is named in the reader's status; "not
-  initialized" and a lost device give the connection up, as NVML's do.
+**Tests:** `NvidiaNvapiTests` (43) with `FakeNvapi`, an NVAPI that answers from memory, counts its
+calls and hands out new handles with every connection: the sleeping card is not asked at all; the
+idle card is not asked after the discovery; a working card is asked from its settled wake until
+5 s after its load; a missing library costs exactly the NVAPI sensors (the listing equals NVML's
+alone); each interface that answers "not supported", "no implementation", "incompatible structure
+version" or is not in the library costs its sensors and nothing else; the four statuses of a lost
+connection give it up and the next read makes it anew, also during the first questions; a failed
+connection is tried again after 10 s; two GPUs on one bus; the RTX 50 rule; the end of the source.
+21 changes to the rules, one at a time: 19 failed a test - two of them only after this list gained
+the test of a connection lost during the first questions and the fake its new handles -, and the
+two that did not are equivalent: asking a card while it settles (the rule already needs NVML's
+load, which a settling card does not report) and offering coolers that answered "not supported"
+(their count is then 0).
 
-**Tests** as for NVML: an NVAPI that answers from memory and counts its calls
-(`FakeNvapi`, `NvidiaNvapiTests`), so that "the sleeping card is not asked" and "the idle card
-is left alone" are tests and not sentences; each rule above is changed once to see a test fail.
+**Done when**, checked on the test laptop on 2026-12-17 (`~/cfx/track-a/cfx-nvapi-verify.sh`; a
+uprobe on `nvapi_QueryInterface` in a tracing instance of its own, removed after each run, records
+every call with the card's state at that moment):
+- [x] **The values.** Under the cube on the NVIDIA card, the probe and `cfx-nvapi-watch.py` at the
+  same time: hot spot 60.3 and 60.7 C against 60.1 to 61.1 C, voltage 1.081 against 1.0813 V, bus
+  40 to 42 against 40 to 41 %, voltage limit 1 against status 0x4, beside NVML's core at 48 to
+  52 C, 91 to 98 % and 26.5 to 27.1 W. In the service with a lease on the card's 17 sensors: the
+  same four in the history, 54 values each, from the settled wake to 5 s after the load. In a capture with the
+  four selected for logging (`PATCH /api/sensors`): the record carries "GPU Hot Spot" 70.5 C
+  (69.8 to 71.2; reference 71.1 to 71.4), "GPU Voltage" 1.081 V, "GPU Bus" 40.8 % (40 to 42),
+  "GPU Voltage Limit" 1, beside NVML's "GPU Core" 60.8 C, 93.0 % and 29.1 W.
+- [x] **The card's sleep.** The service with a lease on every NVIDIA sensor, renewed every 10 s:
+  the cube for 12 s, then nothing; the card slept 16 s after the cube had ended and stayed asleep
+  for the 194 s until the service was stopped, whose end woke it. NVAPI's values ended 5 s after
+  the load, NVML's when the card slept. The probe reading every NVIDIA sensor four times a second:
+  with the card asleep throughout, 240 reads and no value; with the card awake and idle at the
+  discovery, asleep 21 s later and until the probe ended, no NVAPI value.
+- [x] **`nvapi_QueryInterface` is not reached while the card sleeps.** Four runs with a
+  connection: 11 calls each from the service or the probe (one per interface), every one with the
+  card `active`, at the first working read or at a discovery that found the card awake; the
+  reference script's 9 likewise. The run with the card asleep throughout: none.
+- [x] **Without the library the card is listed as today.** The probe with `libnvidia-api.so.1`
+  hidden (a private mount namespace with `/dev/null` over it): 92 sensors, the source line and
+  every sensor line equal to the probe built from the commit before this change; one status line
+  more, "gpu.nvapi ... cannot be used here: libnvidia-api.so.1 was not found". With the library
+  the card has four sensors more: GPU Hot Spot, GPU Bus, GPU Voltage, GPU Voltage Limit.
 
-**Done when**, on the test laptop: the hot spot, the voltage, the bus load and the voltage limit
-show in the service and in a capture's record beside NVML's values and agree with the probe
-scripts of 6a (`cfx-nvapi-probe.py`, `cfx-nvapi-watch.py`); with every NVIDIA sensor leased and
-no game, the card goes to sleep and stays asleep for three minutes; `nvapi_QueryInterface` is
-not reached while `runtime_status` says the card sleeps; a machine without the library lists
-the card exactly as today.
+**A capture's first seconds** (closed the same evening). At first a capture's NVIDIA readings
+began 2.25 s late - 9 of the 40 reads of the capture above had no load, no power and no NVAPI
+value: nothing reads the card before a capture, so its first read took a card that had been
+rendering for 7 s for one that had just woken, and NVAPI waits for NVML's load. When a card woke
+is now taken from the kernel. `power/runtime_suspended_time` counts a device's time suspended in
+milliseconds and stops when a resume begins (measured: the count stood still from "resuming" on,
+"resuming" to "active" took 1.70 to 1.76 s in eight wakes, and reading the count leaves a
+sleeping card asleep). Each look at the card keeps the count; at the first look that finds it
+awake, the time since the previous look less the time suspended in between and 2 s for the resume
+is how long the card has been up, and the 2 s of settling count from then. A card the count shows
+to have slept and woken between two looks that both found it awake settles again, which it did not
+before. Without the count, or at the very first look, a card settles from the read that finds it
+awake, as before.
+
+Where the card woke more than once since the previous look the count takes it to have been up
+longer than it was: on the test laptop a read 1 s after a second wake took the card for up 20 s
+and reported 12.2 W (4.2 W idle). **NVML's load samples close that** (`nvmlDeviceGetSamples`,
+measured with two wakes 26 s apart): the driver samples the load every 200 ms while the card is up,
+the first sample 0.06 s after "active", none while it sleeps - the samples of the earlier wake ended
+6.6 s before the card went to sleep -, and it keeps the samples of the earlier wake beside the new
+ones (71 in all, times in microseconds since the Unix epoch). The last run of samples without a gap
+of more than a second therefore began when the card came up last, however often it woke before.
+They are asked once per wake, at the first look that finds the card awake; samples that stopped
+more than a second ago may be an earlier wake's and tell nothing. Of what the samples and the
+count tell, the shorter time counts - the run cannot be longer than the truth, the count cannot be
+shorter -, and without either the card settles from the read, as before.
+- Checked on the test laptop: the capture as above, the card awake for 7 s when it started - all
+  40 reads of every NVIDIA sensor in the record, NVML's and NVAPI's, with the count alone and again
+  with the samples; the probe reading four times a second through a wake - load, power and the
+  NVAPI values first 2.25 s after the first read that found the card awake, as before; the probe
+  reading once while the card slept and once 40 s later, the card having woken twice in between and
+  been "active" for about 1 s: no power and no load (settling), where the build before the samples
+  reported 12.2 W and 0 %.
+- Tests: eight in `NvidiaNvmlTests`, one in `NvidiaNvapiTests`. Eleven changes to the rule each
+  failed a test: the count unused, no allowance for the resume, the time suspended not subtracted,
+  a sleep between two awake looks not seen, every look taken for a wake, the samples not asked, no
+  gap seen in them, stale samples trusted, the longer of the two times taken, the samples taken
+  over the count, the samples asked with every read.
 
 ## 5. Process model and privileges
 

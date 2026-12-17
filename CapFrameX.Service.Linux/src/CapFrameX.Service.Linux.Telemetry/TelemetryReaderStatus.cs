@@ -38,6 +38,13 @@ public static class TelemetryReaders
     /// <summary>A graphics card or an integrated GPU under <c>/sys/class/drm</c>.</summary>
     public const string Gpu = "gpu";
 
+    /// <summary>
+    /// What NVAPI adds to an NVIDIA card read through NVML, and what it cannot add for that card.
+    /// Apart from <see cref="Gpu"/>, so a card whose NVML sensors work is never named as one
+    /// without sensors.
+    /// </summary>
+    public const string GpuNvapi = "gpu.nvapi";
+
     /// <summary>A battery that powers the system, under <c>/sys/class/power_supply</c>.</summary>
     public const string Battery = "battery";
 

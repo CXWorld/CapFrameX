@@ -106,12 +106,16 @@ public sealed class LinuxTelemetrySource : ITelemetrySource
     {
     }
 
-    /// <summary>Creates the source with the NVML it is to load.</summary>
-    internal LinuxTelemetrySource(ILinuxFileSystem? fileSystem, TimeProvider? time, INvmlLoader nvml)
+    /// <summary>Creates the source with the NVML and the NVAPI it is to load.</summary>
+    /// <param name="fileSystem">The machine's files.</param>
+    /// <param name="time">The clock.</param>
+    /// <param name="nvml">Loads NVML.</param>
+    /// <param name="nvapi">Loads NVAPI; by default the real one for the real file system and none for another.</param>
+    internal LinuxTelemetrySource(ILinuxFileSystem? fileSystem, TimeProvider? time, INvmlLoader nvml, INvapiLoader? nvapi = null)
     {
         _fileSystem = fileSystem ?? new LinuxFileSystem();
         _time = time ?? TimeProvider.System;
-        _nvidia = new NvidiaRuntime(nvml);
+        _nvidia = new NvidiaRuntime(nvml, nvapi ?? (fileSystem is null ? new NativeNvapiLoader() : new AbsentNvapiLoader()));
     }
 
     /// <inheritdoc />

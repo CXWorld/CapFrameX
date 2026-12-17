@@ -167,8 +167,8 @@ looks at the device's `power/runtime_status` first and asks for the card's memor
 AMD card in a hybrid laptop has to be looked at for the same thing; the amdgpu reader does not
 look at that file, and no such machine was at hand.
 
-**NVAPI exists on Linux** (measured 2026-12-17, driver 595.104.02; not used by the source yet,
-planned as the Linux service plan's 4.1).
+**NVAPI exists on Linux** (measured 2026-12-17, driver 595.104.02; used by the source since that
+evening, the Linux service plan's 4.1).
 NVIDIA's driver installs `libnvidia-api.so.1` - its README: "NVAPI provides an interface for
 managing properties of GPUs" - with the one export NVAPI has on Windows, `nvapi_QueryInterface`.
 Asked for the interface ids the Windows reader uses, it answers 22 of 28, as the ordinary user:
@@ -188,9 +188,58 @@ What it does to the card's sleep: connecting wakes it and takes 2.0 s, as NVML's
 not asked, the card went to sleep after 25 s; one read of the sleeping card took 2.06 s and woke
 it; **reading four times a second kept the card awake for the whole 50 s** (NVML's temperature,
 power and load do not). A reader over it has to look at `runtime_status` first, as the NVML reader
-does, and has to stop asking while the card is idle. Not looked at: which of the calls keeps the
-card awake, a desktop card (fan speeds, the power topology), the memory junction (index 2, 7 or 9
-by generation on Windows).
+does, and has to stop asking while the card is idle.
+
+**Each call alone** (later that evening, `~/cfx/track-a/cfx-nvapi-alone.py`; each run waits until
+the card sleeps, connects, and makes one call four times a second for 60 s, only while
+`runtime_status` says `active`, as a reader that looks first would; nothing else ran on the card):
+
+| Call, four times a second for 60 s | The card |
+|---|---|
+| none: connected, not asked | asleep 21.1 s after the connection, in both runs |
+| `GetBusId` | awake for the whole minute (240 calls) |
+| `GetThermalSensors`, mask 0x1FF | awake for the whole minute |
+| `GetCurrentVoltage` | awake for the whole minute; 0.85 V for 20 s, then 0.631 V |
+| `PerfGetStatus` | awake for the whole minute; 0x10 throughout |
+| `GetUsages` | awake for the whole minute; every domain 0 % |
+| `ClientPowerTopologyGetStatus` | awake for the whole minute; no entry |
+| `ClientFanCoolersGetStatus` | awake for the whole minute, although every call answered -104, "not supported" |
+
+So it is not one call: every NVAPI function the reader uses keeps an idle card awake, even one
+that fails, where NVML's readings do not. No call took longer than 50 ms on the awake card.
+Around the connection:
+
+| What | The card |
+|---|---|
+| loading the library and asking `nvapi_QueryInterface` for every interface, not connecting; then the process ends | asleep throughout and after the end |
+| `NvAPI_Initialize` of the sleeping card | woke it; 2.04 to 2.29 s (eleven runs) |
+| `NvAPI_Unload`, then `NvAPI_Initialize`, then `EnumPhysicalGPUs` and `GetBusId`, on the awake card | 1 ms, 2 ms, at most 0.2 ms; three times |
+| `NvAPI_Unload` of the sleeping card | woke it; 2083 ms. Asleep again 21 s later; the end of the process after it did not wake it |
+| the end of a connected process, the card asleep | woke it, in all three runs |
+
+A reader therefore asks NVAPI only while the card works, connects only an awake card, and leaves
+the unload of a sleeping card to the process's end, which wakes it as the end of a process
+connected to NVML does (development log, 2026-12-17). The reader built on this, run on the same
+machine: Linux service plan 4.1. Not looked at here: a desktop card (fan speeds, the power
+topology). The memory junction (sensor 2, 7 or 9 by generation on Windows) could not be told:
+the card has nine thermal sensors - 0 the core, 1 the hot spot 9 to 10 K above it, 2 to 5 within
+0.2 K of the core, 6 about 7 K above it, 7 0.3 to 0.9 K above it, 8 in whole degrees within 1 K
+of it, idle and under the cube - and `nvidia-smi` reports its memory temperature as "N/A".
+
+**When a card woke** (the same evening): the kernel's `power/runtime_suspended_time` of the card's
+PCI device counts its time suspended in milliseconds, live (1009 ms more after 1.01 s asleep), and
+reading it leaves a sleeping card asleep. Around a wake by `nvidia-smi -L` the count stood still
+from the first look that read `resuming` on; `resuming` to `active` took 1.74 s (1.70 to 1.76 s in
+seven more wakes that evening). The kernel counts the time resuming as active (and, by its source,
+the time suspending). The count tells how long ago a single wake began; it cannot tell two wakes
+from one. Nor can the device's wakeup statistics: disabled for the card, and the root port's stay
+at 0 through a runtime wake. NVML can (`nvmlDeviceGetSamples` of the load, asked 6 s after the
+second of two wakes 26 s apart): one sample every 200 ms while the card is up, the first 0.06 s
+after `active`, none while it sleeps, the earlier wake's ending 6.6 s before the card went to
+sleep, and those kept beside the new ones - 71 in all, the oldest from the first wake, a gap of
+11.75 s between them. Power and clock samples answered "not found". So how long a card has been up
+can be read without waking it - which a reader needs that does not read the card continuously
+(Linux service plan 4.1).
 
 ## 7. Risks
 
