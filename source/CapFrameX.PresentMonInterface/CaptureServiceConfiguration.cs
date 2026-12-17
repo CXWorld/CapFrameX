@@ -2,6 +2,7 @@
 using System;
 using System.Globalization;
 using System.IO;
+using System.Text;
 using System.Text.RegularExpressions;
 
 namespace CapFrameX.PresentMonInterface
@@ -50,12 +51,22 @@ namespace CapFrameX.PresentMonInterface
         public static string GetCaptureFilename(string processName)
             => GetCaptureFilename(processName, DateTime.Now);
 
+        /// <summary>
+        /// The file name of a capture, a cut or an aggregation. The process name comes from a record file
+        /// for the last two, also from a cloud download, so every character a file name cannot hold
+        /// becomes '_': a separator let the elevated app write outside the record folder.
+        /// </summary>
         public static string GetCaptureFilename(string processName, DateTime time)
         {
-            if (processName.Contains("?"))
+            if (processName == null || processName.Contains("?"))
                 processName = string.Empty;
 
-            return $"CapFrameX-{processName}.exe-{FormatFileTimestamp(time)}.json";
+            char[] invalid = Path.GetInvalidFileNameChars();
+            var name = new StringBuilder(processName.Length);
+            foreach (char c in processName)
+                name.Append(Array.IndexOf(invalid, c) >= 0 ? '_' : c);
+
+            return $"CapFrameX-{name}.exe-{FormatFileTimestamp(time)}.json";
         }
 
         /// <summary>
