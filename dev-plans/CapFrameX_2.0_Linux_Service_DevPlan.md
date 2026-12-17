@@ -1,6 +1,6 @@
 # CapFrameX 2.0 Linux Service - Development Plan
 
-Last updated: 2026-12-16
+Last updated: 2026-12-17
 
 > **Requirements:** a Linux service implemented separately from the Windows service, exposing the
 > same API contract to the one Angular frontend. **Presents come from the Vulkan layer.** The
@@ -267,29 +267,94 @@ Depends on the outcome of `CapFrameX_2.0_Linux_Telemetry_Validation_Plan.md`. Sh
 answer to "is the Linux kernel suitable?": **yes, as the primary source** (hwmon, DRM/amdgpu/xe/
 i915 sysfs, cpufreq, `/proc`, powercap, DRM fdinfo) - with three structural gaps that the design
 must cover: the NVIDIA proprietary driver exposes almost nothing through the kernel (NVML is
-mandatory), CPU package power (`powercap` RAPL) is root-only, and mainboard sensors depend on
-Super-I/O drivers with unlabelled channels.
+mandatory, and NVAPI adds what NVML lacks - 4.1), CPU package power (`powercap` RAPL) is
+root-only, and mainboard sensors depend on Super-I/O drivers with unlabelled channels.
 
 `Linux.Telemetry` therefore is planned as a set of small readers behind `ITelemetrySource`, each
 reporting availability + reason: `HwmonReader`, `CpuReader` (`/proc/stat`, cpufreq, topology),
 `MemoryReader`, `AmdGpuReader` (sysfs + `gpu_metrics`), `IntelGpuReader` (xe/i915 sysfs + hwmon +
-fdinfo), `NvmlReader` (P/Invoke `libnvidia-ml.so.1`), `DrmFdinfoReader` (per-process GPU time and
-VRAM), `RaplReader` (through the optional helper, section 5). Implementation starts only after the
-validation report is accepted (L2).
+fdinfo), `NvmlReader` (P/Invoke `libnvidia-ml.so.1`) with NVAPI beside it (`libnvidia-api.so.1`,
+4.1), `DrmFdinfoReader` (per-process GPU time and VRAM), `RaplReader` (through the optional
+helper, section 5). Implementation starts only after the
+validation report is accepted (L2). (It started before: the source was written
+ahead of the validation and then run on the first machine, below. The validation plan stays what
+decides for the hardware that machine does not have.)
 
-**State on 2026-12-16.** `Linux.Telemetry` exists and the host registers it: `LinuxTelemetrySource`
-over one reader per interface - `CpuReader` (`/proc/stat`, cpufreq, topology, hybrid core types),
-`CpuHwmonReader` (coretemp, k10temp, zenpower), `RaplReader` (powercap), `GpuReader` with a driver
-class per kernel driver (amdgpu, i915/xe, a generic one, and NVIDIA's own driver as a card without
-sensors and the reason), `MemoryReader` (`/proc/meminfo`) and `HwmonReader` for every other chip.
-**It was written ahead of the validation this section makes the condition, and has not run on a
-Linux kernel**: every file access goes through `ILinuxFileSystem`, and the tests hand it file
-systems in memory modelled on an AMD desktop, an Intel hybrid laptop and a desktop with an NVIDIA
-card. The validation plan stays what decides whether its readings are right, cheap enough and
-harmless to the game; nothing in it is ticked off by this code. Not built: NVML, the privileged
-helper (without it and without root the RAPL counters cannot be read, CPU package power is not
-offered and `telemetry.lowlevel` says why), DRM fdinfo, `gpu_metrics`, a poll scheduler with
-per-reader minimum intervals, the Super-I/O label mapping.
+**State on 2026-12-17.** `Linux.Telemetry` exists, the host registers it, and it has run on one
+real machine (section 1): `LinuxTelemetrySource` over one reader per interface - `CpuReader`
+(`/proc/stat`, cpufreq, topology, hybrid core types), `CpuHwmonReader` (coretemp, k10temp,
+zenpower), `RaplReader` (powercap), `GpuReader` with a driver class per kernel driver (amdgpu,
+i915/xe, a generic one, and **NVML for NVIDIA's own driver**), `MemoryReader` (`/proc/meminfo`),
+`BatteryReader` (`/sys/class/power_supply`) and `HwmonReader` for every other chip.
+`tools/cfx-telemetry-probe` runs the source by itself: what it lists, what it reads, how long a
+read takes and what the reads cost.
+
+What the machine showed, and what was built for it:
+- **Slow sensors.** A read of all 72 sensors the first version offered took 45 ms. A fan behind
+  the embedded controller took 3.2 and 4.9 ms per read, the ACPI thermal zone 2.2 ms, a memory
+  module's temperature on I2C 1.3 ms, an NVMe drive's 0.13 to 0.5 ms with single reads of 22 ms,
+  a core's temperature 0.14 ms when the core sleeps (the read wakes it). Such sensors are now
+  read at most once per interval - 1 s for the processor's temperatures and the battery, 2 s for
+  board chips, 5 s for memory modules, 10 s for NVMe and 60 s for SATA drives - and say so in the
+  catalogue (`MinInterval`). A read of all 92 sensors takes 2.0 ms.
+- **NVML and a card that sleeps.** In this laptop the kernel suspends the NVIDIA card while
+  nothing renders on it. Connecting NVML and every query wake it and block for 2 s; polling
+  temperature, power, load, clocks or the clock reasons does not keep it awake (it sleeps after
+  about 20 s and the next query wakes it), polling its memory does; for a second after a wake
+  the power reads 749.773 W. So the reader looks at the device's `power/runtime_status` before
+  every read and does not call the library while the card sleeps or changes state, asks an idle
+  card's memory once a minute, and reports no power and load for 2 s after a wake. Measured: the
+  card stayed asleep through discovery and through reads four times a second; after a game it
+  went to sleep 13 s later and stayed asleep for the 190 s the reads went on. Closing the
+  connection - the service's exit - wakes the card once.
+- **The Intel GPU's load** has no file. It is taken from the engine times of the user's DRM
+  clients (`/proc/<pid>/fdinfo`): 98.3 % against 98.5 % from an independent reading with the cube
+  uncapped, 4.7 % against 4.7 % with vsync. What another user's processes render is not in it.
+- **Against other instruments:** CPU load 100.0 / 100.0 % on a pinned core and 6.50 / 6.58 % in
+  total; with the RAPL counters made readable for the run, package power 18.52 W against 18.56 W
+  from the counters read by root, cores 12.90 / 12.94 W, platform 23.06 / 23.17 W; a busy
+  P-core's clock 3800 MHz against 3804 MHz from its APERF/MPERF registers (a busy E-core 3100
+  against 2234 MHz, where the kernel applies a factor of its own and which is right is open);
+  the NVIDIA card under load 93.7 % (nvidia-smi 92 to 98 %), 26.9 W (24.8 to 27.2 W), 35 MiB of
+  memory (35 MiB).
+
+Not met and not built:
+- **The cost criterion of the validation plan (T3).** With a lease on its sensors the service
+  used 1.2 to 2.0 % of one processor at four reads a second, whether the lease held one sensor
+  or all 92 (without a lease 0.25 %). What costs is the tick, not the sensors: the probe alone
+  spends 1.6 ms of processor time per wake reading one cheap sensor, on processors that idle at
+  800 MHz. Whether a game's frame times notice any of it was not measured.
+- NVAPI beside NVML for NVIDIA cards: planned, 4.1.
+- The privileged helper (without it and without root the RAPL counters cannot be read, CPU
+  package power is not offered and `telemetry.lowlevel` says why), per-process GPU time (T6),
+  amdgpu's `gpu_metrics`, the Super-I/O label mapping.
+- Not run on hardware: AMD processors and graphics cards, Intel Arc and the `xe` form of the
+  engine times, a desktop NVIDIA card with fans, a Super-I/O chip, a battery that discharges.
+  The tests hand the source file systems in memory modelled on such machines, and an NVML that
+  answers from memory.
+
+**A capture logs its sensors** (2026-12-17, later the same day; the shared core's
+`CaptureSensorLog`, which both hosts get with the telemetry). On this machine, vkcube captured
+for 12 s through the service:
+- The record holds the sensors logged by default, read every 0.25 s from the run's first frame
+  on: 48 reads, the first 0.01 to 0.04 s after the first frame, the intervals adding up to the
+  last read's time. A processor kept busy from 5.0 to 9.0 s after the start request shows in the
+  record's "CPU Max" from the read at 5.25 s to the one at 9.00 s: the sensor time line sits on
+  the frames' to within one read.
+- With the cube on the NVIDIA card the record lists that card before the integrated GPU, which
+  the catalogue lists first: load 94.6 % (91 to 97), 26.7 W, 1955 MHz, 49 C, the Intel GPU 4.4 %.
+  1.x and the report read a capture's GPU from the first sensor named "GPU Core".
+- With the cube on the Intel GPU and the NVIDIA card asleep at the start of the capture, the card
+  stayed asleep through the capture and the record has no sensor of it. (Starting a Vulkan
+  program wakes the card for about 20 s whichever GPU it renders on, and so does its end; neither
+  is the service's doing.)
+- Before a capture nothing is read, however long the game presents; the readings stop 5 s after
+  the capture's processing, with the registry's grace period.
+- The record's sensor statistics name the hardware from the sensors ("12th Gen Intel Core
+  i5-12600HX", "NVIDIA RTX A2000 8GB Laptop GPU"): a capture of 2.0 has no system information yet.
+- Cost, in a service that is warm, with the cube at 60 FPS: armed 1.0 % of one processor,
+  capturing without sensors 1.0 %, capturing with the logged sensors 1.9 to 2.1 %. The sensors of
+  a capture cost about 1 % of a processor - the hub's tick again (T3 above).
 
 Sensors that have a counterpart on Windows carry LibreHardwareMonitor's name, type and unit
 ("CPU Total", "CPU Package", "GPU Core", "GPU Memory Dedicated", ...), ids are paths of the shape
@@ -297,6 +362,112 @@ Sensors that have a counterpart on Windows carry LibreHardwareMonitor's name, ty
 number) and never by a number the kernel hands out at boot: the shared report and sensor
 statistics find a capture's sensors by exactly those names and that shape, so a capture taken on
 Linux reads there as one from Windows does.
+
+### 4.1 NVAPI beside NVML (planned; the owner's decision of 2026-12-17)
+
+NVML does not report what the Windows reader takes from NVAPI: the hot spot, the core voltage,
+the voltage limit, the bus load, a fan's speed in RPM. NVIDIA's driver for Linux installs
+`libnvidia-api.so.1` ("NVAPI provides an interface for managing properties of GPUs", its README)
+with the export NVAPI has on Windows, `nvapi_QueryInterface`, and on the test machine 22 of the 28
+interface ids of the Windows reader answered for the ordinary user (validation plan 6a). So the
+NVIDIA driver class gets a second library. No helper is involved.
+
+**What it adds**, under the Windows reader's names and indices, so a capture and an overlay
+profile read alike on both systems:
+
+| Sensor | Type | From | On the test machine |
+|---|---|---|---|
+| GPU Hot Spot | temperature | `GetThermalSensors`, index 1 | 50 to 51 C beside a core at 41 C |
+| GPU Memory Junction | temperature | the same call, index 2, 7 or 9 by generation as on Windows | not settled; nine values came back |
+| GPU Voltage | voltage | `GetCurrentVoltage` | 0.85 V idle, 1.081 V under load |
+| GPU Voltage Limit | factor | `PerfGetStatus`, the bit of value 4 | set under the cube uncapped (the status read 0x4; 0x10 idle, a bit the Windows reader does not name) |
+| GPU Bus | load | `GetUsages`, the bus interface | 40 to 42 % under load |
+| GPU Fan, GPU Fan n | fan (RPM) | `ClientFanCoolersGetStatus`, else `GetTachReading` | "not supported": no fan on this card |
+| GPU Power, GPU Board Power | load (% of the design power) | `ClientPowerTopologyGetStatus` | no entry on this card |
+
+**NVML stays the source for everything both have** - core temperature, the three loads, the
+clocks, power in watts, memory, the power and the thermal limit - because polling those through
+NVML lets a card sleep and polling NVAPI does not (below), and because NVML is the documented
+library. NVAPI's own copies of them are not offered a second time.
+
+**Rules**, from what the machine showed:
+- The library is loaded with the dynamic loader when the hardware is discovered, as NVML is; a
+  machine without it, or a function that answers "not supported" or is not in the library, lacks
+  those sensors and nothing else. `GetMemoryInfo` and the display functions are not in the Linux
+  library and are not needed.
+- A card is matched to its NVAPI handle by its PCI bus (`GetBusId`, which the library has and
+  which was not called yet), as the NVML reader matches by PCI address.
+- Connecting wakes a sleeping card and takes 2 s, and so does a read. The reader looks at
+  `power/runtime_status` before every read, as the NVML reader does, and connects with the first
+  read that finds the card awake.
+- **Reading four times a second kept the card awake for the 50 s it was tried**; connected and not
+  asked, the card slept after 25 s. On a card the kernel may suspend (`power/control` is `auto`)
+  NVAPI is therefore only asked while the card works - NVML's core load above zero, which costs
+  the card no sleep - and left alone a few seconds after the load has gone, so the sensors have
+  no value then, as a sleeping card's have none. A desktop card is asked whenever its sensors are
+  demanded.
+- Only functions that read are bound. The Windows reader also sets fan levels through NVAPI; that
+  is not taken over.
+- The hot spot and the voltage come from interfaces NVIDIA does not document, on Linux as on
+  Windows. Each is tried once at discovery with the structure versions the Windows reader uses,
+  and a driver that answers differently loses that sensor, with the reason in the reader's status.
+
+**To be settled while it is built:** which of the calls keeps a card awake (all were polled
+together); a desktop card with fans and a power topology; the memory junction's index on this
+and on current cards; since which driver version the library is installed (the README of
+550.54.14 lists it); whether a 32-bit service would ever need it (no). The per-module memory
+temperatures of the RTX 50 cards come from the PawnIO module on Windows and have no counterpart.
+
+**Implementation.** In `CapFrameX.Service.Linux.Telemetry/Readers/Gpu/Nvidia`, beside the NVML
+files and shaped like them:
+- `INvapiLibrary` / `INvapiLoader` (what the reader asks, so tests can answer from memory),
+  `NativeNvapi` (`NativeLibrary.TryLoad("libnvidia-api.so.1")`, `nvapi_QueryInterface` once per
+  interface, the functions called through their addresses, cdecl), `AbsentNvapiLoader` for a
+  source that was handed a file system of its own.
+- `NvidiaRuntime` holds the second library and its connection (`NvAPI_Initialize`, once, with the
+  first read that finds a card awake; a failed connection is left alone for 10 s, as NVML's).
+  `NvidiaCard` gains the NVAPI handle, which interfaces answered, and the rule for an idle card.
+  `NvidiaGpuDriver` adds the sensors. Nothing outside `Readers/Gpu` changes except the source's
+  internal constructor, which takes the loader for tests.
+- The interfaces, with the structure versions the Windows reader uses (`Interop/NvApi.cs` of the
+  Windows telemetry project; version = size of the structure | version << 16):
+
+  | Interface | Id | Structure |
+  |---|---|---|
+  | `NvAPI_Initialize` / `NvAPI_Unload` | 0x0150E828 / 0xD22BDD7E | - |
+  | `NvAPI_EnumPhysicalGPUs`, `NvAPI_GPU_GetBusId` | 0xE5AC921F, 0x1BE0B8E5 | 64 handles; the bus number |
+  | `NvAPI_GPU_GetThermalSensors` | 0x65FE3AAD | v2, 168 bytes: mask, 8 reserved, 32 temperatures in 1/256 C; the mask is found by asking bit after bit, as on Windows |
+  | `NvAPI_GPU_GetCurrentVoltage` | 0x465F9BCF | v1, 76 bytes; microvolts |
+  | `NvAPI_GPU_PerfGetStatus` | 0x3D358A0C | v1, 1360 bytes; limit bits 1 power, 2 temperature, 4 voltage |
+  | `NvAPI_GPU_GetUsages` | 0x189A1FDF | v1, 136 bytes; entry 3 is the bus |
+  | `NvAPI_GPU_ClientFanCoolersGetStatus`, `NvAPI_GPU_GetTachReading` | 0x35AED5E8, 0x5F608315 | v1, 1704 bytes; RPM per cooler |
+  | `NvAPI_GPU_ClientPowerTopologyGetStatus` | 0xEDCF624E | v1, 72 bytes; thousandths of a percent per domain |
+
+- Sensor ids continue the card's: `temperature/1` GPU Hot Spot (well-known metric
+  `gpu.hotspot`, as on Windows), `temperature/2` GPU Memory Junction (only once its index is
+  settled), `voltage/0` GPU Voltage, `load/4` GPU Bus, `load/5` GPU Power and `load/6` GPU Board
+  Power (percent of the design power; the watts stay NVML's `power/0`), `fan/n` GPU Fan in RPM
+  (NVML's percentage stays `control/n`), `factor/2` GPU Voltage Limit. None is logged by default,
+  as none is on Windows.
+- A card the kernel may suspend: first measure each call alone for a minute with the card idle.
+  A call that lets the card sleep follows the NVML gate and nothing more. A call that keeps it
+  awake is only made while NVML's core load is above zero and for 5 s after; its sensors read
+  nothing otherwise. Whether `NvAPI_Unload` wakes a sleeping card decides whether the source's
+  end calls it, as for NVML.
+- An interface that answers "not supported" (-104), "no implementation" or an incompatible
+  structure version at discovery costs its sensor and is named in the reader's status; "not
+  initialized" and a lost device give the connection up, as NVML's do.
+
+**Tests** as for NVML: an NVAPI that answers from memory and counts its calls
+(`FakeNvapi`, `NvidiaNvapiTests`), so that "the sleeping card is not asked" and "the idle card
+is left alone" are tests and not sentences; each rule above is changed once to see a test fail.
+
+**Done when**, on the test laptop: the hot spot, the voltage, the bus load and the voltage limit
+show in the service and in a capture's record beside NVML's values and agree with the probe
+scripts of 6a (`cfx-nvapi-probe.py`, `cfx-nvapi-watch.py`); with every NVIDIA sensor leased and
+no game, the card goes to sleep and stays asleep for three minutes; `nvapi_QueryInterface` is
+not reached while `runtime_status` says the card sleeps; a machine without the library lists
+the card exactly as today.
 
 ## 5. Process model and privileges
 
@@ -312,15 +483,121 @@ Linux reads there as one from Windows does.
   `0600`, rewritten per start and deleted on shutdown, for a frontend that did not start it.
 - Tray: StatusNotifierItem over D-Bus, owned by the service (architecture plan section 3);
   optional - no feature depends on it.
-- **Optional privileged helper** `capframex-telemetry-helper` (decided by the validation plan, T5):
-  tiny root process, socket-activated systemd *system* unit, reads an **allowlist of files**
-  (`/sys/class/powercap/*/energy_uj`, selected MSRs if validated as necessary) and returns numbers
-  over a Unix socket restricted to the requesting uid via `SO_PEERCRED` + polkit rule. No generic
-  file or MSR read. It is the structural counterpart of PawnIO on Windows: the one narrow,
-  audited, privileged component. Without it the service runs fine and reports `cpu.power` as
-  unavailable with the reason.
+- **Privileged helper** `capframex-telemetry-helper` (T5 of the validation plan; decided on
+  2026-12-17 that CapFrameX has it): a small socket-activated systemd *system* service that reads
+  a fixed list of values and returns numbers over a Unix socket only the owning user can open.
+  No generic file, register or command access. It is the structural counterpart of PawnIO on
+  Windows: the one narrow, audited, privileged component. Without it the service runs as it does
+  today and says for each missing sensor why. In detail: 5.1.
 - Paths: `$XDG_CONFIG_HOME/capframex` (settings, overlay profiles), `$XDG_DATA_HOME/capframex`
   (database, captures by default), `$XDG_STATE_HOME/capframex` (logs).
+
+### 5.1 The telemetry helper in detail (2026-12-17)
+
+**Why the first plan changed.** The plan was a root process reading an allowlist of files with a
+polkit rule. What the test machine showed (validation plan 6a): the RAPL counters are events of
+perf's `power` PMU and the Intel GPU's engine times of the `i915` PMU, and both open for an
+ordinary user's process that has `CAP_PERFMON` and nothing else (refused without it; as root,
+perf and powercap read 0.800 W over the same 5 s). So the helper everyone gets is no root
+process. Raw registers need more - `CAP_SYS_RAWIO` and `CAP_DAC_READ_SEARCH`, measured - and
+get a unit of their own that is installed separately. There is no polkit rule: the socket's
+owner decides who may ask, which the kernel checks, and a rule that authorises callers is where
+LACT's daemon was bypassed in 2026.
+
+**Stages.**
+
+| Stage | Unit | Capabilities | Values | State |
+|---|---|---|---|---|
+| 1 | `capframex-telemetry-helper@<uid>` | `CAP_PERFMON` | CPU Package, CPU Cores, CPU Graphics, CPU Platform power (perf `power`: `energy-pkg`, `-cores`, `-gpu`, `-psys`); the integrated Intel GPU's power (`energy-gpu`), engine busy time, actual frequency and RC6 residency (perf `i915`; `xe` where its PMU exists) | handed over, track B |
+| 2 | `capframex-telemetry-helper-lowlevel@<uid>` | `CAP_SYS_RAWIO`, `CAP_DAC_READ_SEARCH` | Intel: CPU Core voltage and each core's VID (0x198), Bus Speed (0xCE), the eleven performance limit reasons (0x64F, on the models the Windows reader lists), Uncore Ring Clock (the kernel's `intel_uncore_frequency/*/current_freq_khz`, root's file) | handed over, track B, after stage 1 |
+| 3 | the same unit | the same | AMD: each core's VID and P-state (0xC0010293), core energy (0xC001029A), the SMU table through `ryzen_smu` (section 8), SVI2 rails through zenpower where it is loaded | planned; no AMD machine with Linux |
+| 4 | the same unit, off under lockdown | the same | Intel's memory controller clocks (IMC Clock, Memory Data Rate, DRAM Frequency, Memory Gear) through `/dev/mem`; the NGU and D2D clocks from `/sys/class/intel_pmt` | planned |
+
+**The process.** One program in C11, `CapFrameX.Service.Linux/native/helper` (CMake option
+`CFX_BUILD_HELPER`, on), started by systemd through socket activation and gone 10 s after its
+last client: with no privileged sensor in use there is no helper process. It links nothing but
+libc. It opens nothing it is not asked for: a perf event or a register is opened when a client
+subscribes to its value and closed with the subscription.
+
+**The units** (`native/packaging/capframex-telemetry-helper@.socket` and `@.service`, the
+instance is the user's numeric id):
+- socket `/run/capframex-telemetry-helper/<uid>/helper.sock`, `SOCK_SEQPACKET`, `SocketUser=<uid>`,
+  `SocketMode=0600`: only that user's processes can connect, and the helper checks the peer's uid
+  (`SO_PEERCRED`) once more;
+- service: `DynamicUser=yes`, `AmbientCapabilities=` and `CapabilityBoundingSet=` set to the
+  stage's capabilities, `NoNewPrivileges=yes`, `ProtectSystem=strict`, `ProtectHome=yes`,
+  `PrivateNetwork=yes`, `PrivateTmp=yes`, `RestrictAddressFamilies=AF_UNIX`, a system call filter
+  that has `perf_event_open` and no write to a device; the low-level unit additionally
+  `DeviceAllow=char-cpu/msr r` and the `msr` module loaded by `modules-load.d`.
+- `native/packaging/install-helper.sh [--lowlevel]` and `uninstall-helper.sh` (root): copy the
+  program to `/usr/local/libexec`, install the units, enable the socket for the calling user.
+  The packages of section 8 do the same.
+
+**The protocol** (`native/protocol/capframex_helper_protocol.h`, version 1, fixed little-endian
+structures as the layer's protocol, a layout test beside the existing one):
+- `HELLO` (magic, version) -> `CATALOG`: the values this machine has, each with an id, a kind
+  (power, share of time, frequency, voltage, flag), the package or core it belongs to and a name.
+- `SUBSCRIBE` (interval in ms, ids) -> one `VALUES` message per interval: the time on
+  `CLOCK_MONOTONIC` and a number per id, or "no value". `UNSUBSCRIBE`, or closing, ends it.
+- Unknown messages and wrong sizes end the connection. At most four connections.
+
+**Slowly, and no raw counters.** The kernel closed the energy counters because reading them fast
+leaks what other programs compute (PLATYPUS). The helper therefore samples on its own timer, at
+the interval asked for but never under 100 ms, and hands out the average over the interval:
+power rounded to 0.01 W, shares to 0.1 %, frequencies to 1 MHz, voltages to 1 mV. A client that
+asks more often gets the same message again; no client chooses the moment of a sample or sees a
+counter. This lowers what can be learned from the values by orders of magnitude; it is not a
+proof that nothing can.
+
+**Registers** (stage 2): a table in the program, by vendor, family and model, of the registers it
+may read and what it returns from each (bits 47:32 of 0x198 as volts, not the register). The
+device is opened read-only; the program has no code path that writes a register and its system
+call filter refuses one. Under Secure Boot's lockdown the kernel refuses writes to registers and
+not reads (`msr_read` has no lockdown check); to be verified on such a machine.
+
+**The service's side** (`CapFrameX.Service.Linux.Telemetry/Helper`): `ILinuxTelemetryHelper`
+(catalogue, subscribe, latest values; a fake for tests) and `HelperClient` over the socket,
+connected with the first read of a sensor that needs it and closed when no such sensor has been
+read for the grace period. What uses it:
+- `RaplReader`: the power sensors keep their names and ids; the values come from the powercap
+  files where the service may read them (root, an opt-in permission) and from the helper
+  otherwise. Without either the reader says "CPU package power needs the telemetry helper
+  (capframex-telemetry-helper), which is not installed", or what the connection said.
+- `IntelGpuDriver`: with the helper, "GPU Core", "GPU Computing" and "GPU Media Engine" come from
+  the PMU's engine times - every user's processes, no walk through `/proc` - and the integrated
+  GPU has "GPU Power" (the graphics domain, as the Windows reader for integrated graphics takes
+  it from the processor's PP1 counter). Without the helper the DRM clients' times stay the source.
+- stage 2: the processor's "CPU Core" voltage, each core's VID, "Bus Speed", "Uncore Ring Clock"
+  and the limit reasons, named and indexed as `IntelCpu` and `IntelPerfLimitReasons` of the
+  Windows source name them. A register read wakes its core, so these are read at most once a
+  second however often they are asked.
+- `ITelemetrySource.LowLevelAvailability` says whether the helper answers, and which stage.
+
+**Done when**, on the test laptop:
+- without the helper everything is as today, with the reasons above;
+- with stage 1: CPU package power within 1 % of the counters read by root over the same time;
+  the integrated GPU's power present; the Intel GPU's load within 2 points of the DRM clients'
+  reading under the cube capped and uncapped, and counting a second user's process;
+- no helper process while no privileged sensor is leased, and none 15 s after the last one was;
+  another user cannot connect; a subscription at 10 ms is answered at 100 ms;
+- with stage 2: core voltage, ring clock and limit reasons equal what the registers and the
+  kernel's file say when read by root at the same time; `strace` of the helper shows no write
+  to a device;
+- the helper's own processor time and the service's with it, armed and capturing, as measured
+  for the sensor log (section 4);
+- the NVIDIA card's sleep is untouched by the helper.
+
+### 5.2 Handed over on 2026-12-17: two tracks
+
+| Track | Scope | Owns | Does not touch |
+|---|---|---|---|
+| **A - NVAPI** | section 4.1 | `Readers/Gpu/Nvidia/*`, `Readers/Gpu/NvidiaGpuDriver.cs`, their tests | the helper, `RaplReader`, `IntelGpuDriver`, `native/` |
+| **B - helper** | section 5.1, stages 1 and 2 | `native/helper`, `native/protocol/capframex_helper_protocol.h`, `native/packaging/*helper*`, `Telemetry/Helper/*`, `RaplReader`, `IntelGpuDriver`, the processor's new sensors, their tests | `Readers/Gpu/Nvidia/*`, `NvidiaGpuDriver` |
+
+Both add to `LinuxTelemetrySource`, `DiscoveryContext`, the test machine helper
+(`LinuxMachine.cs`) and this plan; they keep those changes small and additive, each on a branch
+of its own, and the joining is done afterwards. Stages 3 and 4 of the helper, `ryzen_smu`
+(section 8) and everything AMD are not handed over: there is no machine to run them on.
 
 ## 6. Hotkeys
 
@@ -373,8 +650,28 @@ sends nothing. During the start of Steam and a game only the game connected.
   offers a user-level layer install on first start. The Arch package is a PKGBUILD with a `lib32-`
   companion for the 32-bit layer; it is what CachyOS, the KDE reference system of the UI plan, and
   Arch install through pacman.
-- Helper: separate optional package (`capframex-telemetry-helper`) because it installs a root unit
-  and a polkit rule.
+- Helper (5.1): the stage 1 units come with CapFrameX's package - a system unit without root
+  and without a polkit rule; the low-level unit is a separate package the user chooses
+  (`capframex-telemetry-helper-lowlevel`), because it reads registers.
+- **`ryzen_smu` is installed with CapFrameX where it is missing** (the owner's decision,
+  2026-12-17). AMD's SMU table - PPT, TDC, EDC, power per core, the SoC rails, about 45 readings
+  of the Windows source - has no interface in the kernel, only this out-of-tree module
+  (`/sys/kernel/ryzen_smu_drv/pm_table`). What that takes, as far as looked up; none of it is
+  built or was run, and there is no AMD machine with Linux at hand:
+  - No distribution carries the module in its own repositories (AUR `ryzen_smu-dkms-git`, Fedora
+    COPRs, an openSUSE home project, a Gentoo ebuild; nothing found for Debian and Ubuntu). The
+    CapFrameX packages therefore bring a DKMS package of their own, which needs the kernel headers
+    and a compiler on the machine and is rebuilt with every kernel update.
+  - The original (leogx9r) is abandoned. RyzenAdj names amkillam's fork as the active one, ZenSMU
+    uses another (brauliobo). Which is shipped, its licence and the processors it knows have to be
+    settled first; a table version it does not know leaves the readings out.
+  - With Secure Boot a DKMS module is signed with a machine owner key that the user enrols at the
+    next boot (MokManager, a password set at installation). Until then the module does not load;
+    this cannot be done without the user.
+  - Image-based systems (SteamOS, Bazzite, Fedora Atomic) take no DKMS package: there the module
+    is used where the image has it.
+  - A module the user installed is left alone - "where it is missing". Its files are expected to
+    be root's, so the table is read through the helper.
 - **Flatpak Steam**: the game runs in Steam's sandbox; an implicit layer on the host is invisible
   there and the socket path is not shared. Needs a Vulkan-layer Flatpak extension
   (`org.freedesktop.Platform.VulkanLayer.*`, as MangoHud ships) plus a filesystem override for the
@@ -395,7 +692,7 @@ sends nothing. During the start of Steam and a game only the game connected.
 |---|---|---|
 | **L0** | Salvage (section 2), delete `src/app`, move old layer + daemon to `native/legacy/`, `CapFrameX.Service.Linux` host + `Linux.Platform` ports (paths, trash, lifecycle, system info) | host starts as user on Ubuntu LTS, Fedora and CachyOS; conformance suite green; M1 of the UI plan (records + analysis) works, including import of old CSV captures |
 | **L1** | `Linux.Capture` as daemon client; `IFrameSource`; capture through the shared orchestrator; records in the shared JSON format | capture of a native Vulkan title and a Proton title from the Angular UI; record opens on Windows |
-| **L2** | Telemetry per accepted validation report; optional helper | sensors + well-known metrics live in UI and in records; unavailable metrics carry reasons |
+| **L2** | Telemetry per accepted validation report; optional helper; NVAPI beside NVML (4.1) | sensors + well-known metrics live in UI and in records; unavailable metrics carry reasons; an NVIDIA card shows its hot spot and voltage and still goes to sleep when idle |
 | **L3** | Protocol hardening and idle-cost rules for the layer (done 2026-12-16 with protocol 2, section 3); whether the service takes the daemon's place is open (3.1) | layer idle cost verified (section 7); reconnect after a daemon and a service restart |
 | **L4** | Frame-metric gap work (3.3 #1-#4), hotkeys (section 6), `capframex-ctl` | capability matrix documented per GPU vendor/driver |
 | **L5** | `Linux.Overlay`: profile + metrics feed to the OSD layer (OSD plan X3-X6); in-layer hotkey | the five presets of the overlay plan render in a native and a Proton title |
@@ -411,4 +708,5 @@ L0 and L1 do not depend on the telemetry validation; the validation runs in para
 | Implicit layer in every Vulkan process causes crashes/anti-cheat issues attributed to CapFrameX | idle-cost and passivity rules (section 7); disable env var documented; layer version handshake. An ignore list inside the layer was planned and not built: an unsubscribed process costs two clock readings per present |
 | Proton container / Flatpak cannot reach the socket | socket under `$HOME` (already), Flatpak extension in L6, clear diagnostics in the UI ("layer loaded but cannot reach service") via a layer-written breadcrumb file |
 | Hotkeys unusable on some Wayland compositors | portal + CLI + in-layer hotkey; capability reasons |
-| NVIDIA users get less telemetry than on Windows | NVML covers load/clock/power/temp/VRAM/throttle reasons; board sensors via hwmon as for everyone |
+| NVIDIA users get less telemetry than on Windows | NVML covers load/clock/power/temp/VRAM/throttle reasons; NVAPI adds hot spot, voltage, the voltage limit, the bus load and fan speeds (4.1); board sensors via hwmon as for everyone. The per-module memory temperatures stay Windows-only |
+| NVAPI's undocumented interfaces change with a driver, or its polling keeps a notebook's card awake | each interface is probed at discovery and only costs its own sensor; NVAPI is asked only while the card works (4.1); NVML alone remains a complete reader |

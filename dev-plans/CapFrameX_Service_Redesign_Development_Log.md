@@ -3670,6 +3670,248 @@ the new headers.
   come to it.
 - 32-bit, AMD, other compositors: not run.
 
+## 2026-12-17 - Linux telemetry on a real machine: read intervals, NVML without waking the card, the Intel GPU's load
+
+**Scope.** `CapFrameX.Service.Linux.Telemetry` had been written without a Linux machine
+(entry of 2026-12-16). It was run on the test laptop - ThinkPad P16, Core i5-12600HX, UHD 770 on
+i915, RTX A2000 on NVIDIA's driver 595.104.02, Pop!_OS 24.04, kernel 7.2.15 - measured, and
+changed where the machine said so. New: read intervals for slow sensors, an NVML reader for
+NVIDIA's own driver, the load of an Intel GPU, a battery reader, and a probe tool. Nothing in the
+shared core or the Windows service changed.
+
+**What the first run showed.** The source listed the machine correctly: 14 devices, 72 sensors,
+the processor's cores and threads under the right names, ids from PCI addresses. Two things were
+wrong with it:
+- **A read of all sensors took 45 ms.** Per read, alone: a fan behind the embedded controller
+  3.2 and 4.9 ms, the ACPI thermal zone 2.2 ms, a memory module's temperature (I2C) 1.3 ms, an
+  NVMe drive's 0.13 to 0.5 ms with single reads of 22 ms, everything of the processor and of
+  memory 0.007 to 0.08 ms. Later: a core's temperature 0.14 ms when that core sleeps - the read
+  is an interrupt to the core - against 0.009 ms when it is awake.
+- **The NVIDIA card had no sensors**, as written.
+
+**Read intervals.** A sensor of slow hardware is read at most once per interval and repeats its
+value in between: 1 s for the processor's temperatures and the battery, 2 s for board chips (EC,
+ACPI, Super-I/O, network), 5 s for memory modules, 10 s for NVMe and 60 s for SATA drives
+(`ReadIntervals`, `KeptTexts`, `ReadPass.Text(path, interval)`). The catalogue says so in
+`MinInterval`, which nothing in the shared core reads yet. A read that failed is not repeated
+before its interval either. Files are read through a bare handle instead of a stream and a
+reader. A read of all 92 sensors now takes 2.0 ms.
+
+**NVML** (`Readers/Gpu/Nvidia`, `NvidiaGpuDriver`). `libnvidia-ml.so.1` is loaded with the
+dynamic loader and its functions are called through their addresses; a function a library lacks
+costs that reading. What it does to a card the kernel has suspended was measured first, with a
+script over the same library:
+
+| What | Result |
+|---|---|
+| `nvmlInit_v2` on a sleeping card | wakes it, takes 2.0 s |
+| any query on a sleeping card | wakes it, takes 2.0 to 2.8 s |
+| polling temperature, power, load, clock, clock reasons, encoder, decoder, power limit | the card sleeps after about 20 s all the same; the next query wakes it - a cycle of 23 s |
+| polling memory, or the list of processes | the card never sleeps |
+| connected, no query | the card sleeps after 15 s and stays asleep |
+| closing the connection while the card sleeps | wakes it |
+| power after a wake | 749.773 W for about a second, then 10.7 W; `nvidia-smi` shows the same |
+| the total energy counter | 47 W over 5 s where the power said 10.7 W: not used |
+| PCIe throughput | 41 ms per query: not read |
+| memory, first version of the query | counts the driver's 349 MiB reserve as used; the second version says 3 MiB, as `nvidia-smi` |
+
+So the reader looks at the device's `power/runtime_status` before every read and does not call
+the library while it says `suspended`, `suspending` or `resuming`; it connects with the first
+read that finds the card awake; it asks the memory of a card that may sleep and is idle once a
+minute; it reports no power and no load for 2 s after a wake and never a power beyond five
+times the limit in force. A sleeping card is listed with the usual readings, which have no
+value. Names are NvidiaGpu's ("GPU Core", "GPU Memory Controller", "GPU Video Engine", "GPU
+Power", "GPU Memory Dedicated", "GPU Power Limit", "GPU Thermal Limit"; the two limits are a new
+sensor type, `factor`).
+
+**The Intel GPU's load** (`DrmClientSampler`). Neither i915 nor xe has a file for it. The load is
+what the user's DRM clients used of each class of engines, from `/proc/<pid>/fdinfo`, over the
+time that passed: "GPU Core", "GPU Computing", "GPU Media Engine". Finding the clients means
+looking at every process's open files, so that is done every 5 s (11 ms) and only new files are
+looked at; one file per client is read (13 on this desktop, 0.6 to 0.9 ms), twice a second.
+i915's throttle reasons read "GPU Power Limit" and "GPU Thermal Limit".
+
+**Battery** (`BatteryReader`): charge level, voltage, discharge and charge rate from
+`/sys/class/power_supply`; the battery's hwmon chip is no longer listed beside it.
+
+**Probe** (`tools/cfx-telemetry-probe`): `list`, `read`, `watch`, `cost` over the source alone.
+
+**Verification on the machine.**
+
+| Reading | Source | Reference |
+|---|---|---|
+| CPU load, one core pinned busy | 100.0 % on "Core #3 P Thread #2", 6.50 % total | 100.0 %, 6.58 % (`/proc/stat`, own script) |
+| CPU package / cores / platform power, counters made readable for the run | 18.52 / 12.90 / 23.06 W | 18.56 / 12.94 / 23.17 W (counters read by root) |
+| clock of a busy P-core | 3800 MHz | 3804 MHz (APERF/MPERF x TSC frequency) |
+| clock of a busy E-core | 3100 MHz | 2234 MHz by the same arithmetic - not settled |
+| CPU package temperature | 41 C | 42 C `sensors`, 41 C thermal zone |
+| NVIDIA under vkcube: load / power / clock / memory | 93.7 % / 26.9 W / 1950 MHz / 35 MiB | 92-98 % / 24.8-27.2 W / 1946-1972 MHz / 35 MiB (`nvidia-smi`) |
+| Intel GPU load, cube uncapped / vsync | 98.3 % / 4.7 % | 98.5 % / 4.7 % (fdinfo read by a script; not in RC6 99.9 % / 11.9 %) |
+
+- **The card's sleep.** Discovery with the card asleep left it asleep. Sixty reads of every
+  sensor in 15 s: every NVIDIA value empty, the card asleep afterwards. Cube for 10 s, then 200 s
+  of reads four times a second: the card went to sleep 13 s after the cube ended and stayed
+  asleep until the probe exited, which woke it. In one earlier run the card came up again 1 to
+  2 s after it had gone to sleep, with the probe connected and not asking; a run without any
+  NVML client did not show it, nor did the 200 s run. Not explained.
+- **Through the service** (self-contained publish, API): 15 devices and 92 sensors, NVML named
+  in the source line, the card asleep after listing; a lease on the sensors and the history
+  returned the values above; the card slept 10 s after the game with the service still reading.
+- **Tests:** `CapFrameX.Service.Linux.Tests` 384 passed (328 before): `NvidiaNvmlTests` with an
+  NVML that answers from memory and counts its calls, `DrmClientLoadTests`, `BatteryReaderTests`,
+  `ReadIntervalTests`, `IntelGpuLimitTests`. Eight mutations of the new code: seven failed a
+  test; reading every file of a client instead of one did not, and the test now counts the
+  reads. `CapFrameX.Service.Linux.sln`: 1335 passed. The Windows solution was not run; nothing
+  it builds changed.
+
+**Known gaps.**
+- **A record has no sensor data.** A capture through the service wrote 31,609 frames and no
+  sensor entry: `ICaptureSensorLog` of the shared core has no implementation in any host, on
+  Windows either. Sensors reach the API and its history, not a record.
+- **The cost criterion is not met.** With a lease the service used 1.2 to 2.0 % of one
+  processor at four reads a second - 1.95 % for one cheap sensor, 1.95 % for all 92 - and
+  0.25 % without one. The tick costs, not the sensors; the probe alone spends 1.6 ms of
+  processor time per wake. The processors idled at 800 MHz while this was measured. Whether a
+  game's frame times notice was not measured.
+- **CPU package power needs root** on this machine as on every current kernel; the helper is
+  not built, and the reason is what the service shows.
+- **Not run on hardware:** AMD (processor, graphics, `gpu_metrics`), Intel Arc and xe's form of
+  the engine times, a desktop NVIDIA card with fans, a Super-I/O chip, a discharging battery.
+  The amdgpu reader does not look at a card's power state before it reads.
+- **The Intel GPU's load leaves out other users' processes**, and a process that opens the card
+  is counted up to 5 s late.
+- NVML reports no hot spot and no memory temperature for this card; per-process GPU time is not
+  read; memory modules and the USB-C ports' chips are listed under their drivers' names.
+- On the test machine the `msr` module was loaded for the reference and could not be unloaded
+  again ("in use"); it is gone with the next boot. The RAPL counters are root-only again.
+
+## 2026-12-17 - Captures log their sensors: the capture sensor log of the shared core
+
+**Scope.** A capture written by 2.0 carried no sensor data on either platform: the capture asked
+an `ICaptureSensorLog` at the start and the end of a run and nothing implemented it (known gap of
+the entries of 2026-12-08 and of this morning). It is implemented in the shared core, so both
+hosts have it. `CapFrameX.Service.Application` and its tests changed; no host has code for it.
+
+**Design.**
+- **`CaptureSensorLog` is one more consumer of the `SensorHub`.** From the start of a capture to
+  its stop it holds a lease on every sensor the user logs (`DemandKeys.Sensor`), so they are read
+  at the user's polling interval whether or not a view is open, and a sensor the view shows and
+  the capture logs is read once. It reads once at the start, because the hub's timer comes an
+  interval later and a load or a power from an energy counter has its first value with the
+  second read.
+- **It keeps the reads itself.** The hub's history ends ten minutes back and is timed on the
+  wall clock. The hub now hands every read to listeners (`AddReadListener`, `SensorReadings`)
+  with the value of `TimeProvider.GetTimestamp` taken when the source answered - the clock the
+  capture cuts its frames by.
+- **Time is the run's.** `CaptureWindow.Cut` reports when the run's first frame started
+  (`FirstFrameSeconds`); the log is stopped with that and the run's length
+  (`CaptureSensorWindow`) and returns the reads taken between the first and the last frame,
+  counted from the first. 1.x counted from the start of its sensor logging and kept a read from
+  after the stop. `MeasureTime` and `BetweenMeasureTime` are 1.x's, the first interval being the
+  time since the first frame, so chaining the runs of an aggregated record adds up as before.
+- **The record is 1.x's** (`CaptureSensorData`, pure): a sensor under its id with its name, its
+  type as LibreHardwareMonitor spells it (`Load`, `SmallData`; 1.9.x picks a capture's GPU load
+  by `Type == "Load"`, the catalogue has the types in lower case) and 1.x's hardware-independent
+  identifier (`{hardware name}/{type}/{sensor name}`); a read without a value is NaN, a sensor
+  without any is left out; times and values to four places.
+- **Of several GPUs the one with the highest mean load comes first.** 1.x and the report take a
+  capture's GPU load, clock, temperature and power from the first sensor of that name, and a
+  notebook has "GPU Core" twice; the catalogue lists the integrated GPU first.
+- **Getting ready.** The hub's first answer waits for the hardware to be found - 1.5 s with the
+  Windows source on the development PC, unelevated. The capture therefore tells the log when it
+  arms (`PrepareAsync`: the catalogue, no value read), and when sensor logging is switched on
+  beside a presenting game. A log whose values still begin late says so in the capture log
+  ("Sensor values begin 3.0 s into the capture."), as it says why a capture has none.
+- **Stopped for every start.** The capture used to stop the log only while "log sensors" was
+  still on, so switching it off during a capture would have left the sensors being read for
+  good. The setting at the start decides now; the log is stopped whatever became of the capture
+  (no run, a failure, the service's shutdown), and it is started off the thread that holds the
+  lock the frames are read under.
+- **Hardware names.** A capture of 2.0 has no system information yet, so the record's sensor
+  statistics named hardware by its id ("intelcpu/0"). They take the name from the sensors'
+  identifier where the record does not name the hardware (`CaptureSensorStatistics`), which also
+  names a second GPU and a drive in 1.x's records.
+- The architecture plan's demand table had an armed capture lease its sensors. It prepares
+  them and leases them while it captures: a game that presents is no reason to read hardware.
+
+**A defect found before the first run.** `CaptureSensorLogResult.None` was written as
+`new(null)`, which the compiler binds to the record's copy constructor; it warned (CS8625), and
+at run time the first capture without a run would have thrown. Written as `new(Data: null)`.
+
+**Verification.**
+- `CapFrameX.Service.Shared.Tests` 297 passed (251 before): `CaptureSensorDataTests` (the time
+  line, 1.x's form, its own accessors and a round trip through the record format, the GPUs'
+  order), `CaptureSensorLogTests` (the real hub on a counting source and a fake clock: what is
+  read and when, a capture of twelve minutes, the leases after a stop), `CaptureSensorLoggingTests`
+  (the capture's calls, and a capture with the real log), two tests of the hub's listeners.
+  `CapFrameX.Service.Api.Tests` 218 (217): a capture through the API as a host composes it, into
+  the record file, the index and `/api/records/{id}/sensors`.
+- 28 changes to the new code, one at a time (the window's ends, the first interval, the type's
+  spelling, the GPUs' order, the leases after a stop, the read at the start, the stop while the
+  setting is off, the window's start, ...): each failed at least one test.
+- `CapFrameX.Service.Linux.sln` 1382 passed, `CapFrameX.Service.Windows.sln` 1244 passed and 6
+  skipped, as before.
+- Two new tests failed now and then at first. The fake clock ran ahead of the log's first read,
+  which was still under way on another thread, and the hub skips a tick while a read runs: a
+  property of the tests, not of the log. They wait for the start to be through
+  (`CaptureSensorLog.IsRecording`); six runs of both projects passed.
+- **On the Linux machine** (self-contained publish, vkcube, 12 s captures, `cfx-capture-sensors.sh`):
+
+  | What | Result |
+  |---|---|
+  | the record's sensors | the 12 logged by default (6 with the NVIDIA card asleep), 48 or 49 reads at 0.25 s (0.21 to 0.26), the first 0.01 to 0.04 s after the first frame, the last at 11.75 or 11.99 s of 12.0 |
+  | the time line | a processor kept busy from 5.0 to 9.0 s after the start request: "CPU Max" reads 96 to 100 % from the read at 5.25 s to the read at 9.00 s and 8 to 19 % at the read before, in three captures |
+  | cube on the NVIDIA card | the card first of the GPUs in the record: load 94.6 % (91 to 97), 26.7 W, 1955 MHz, 49 C, 0.034 GB; Intel GPU 4.4 % behind it |
+  | cube on the Intel GPU, the card asleep at the start | asleep through the capture and after it; no sensor of the card in the record |
+  | before and after a capture | no read while the game presents and the capture is armed; none from 5 s after the processing |
+  | `/api/records/{id}/sensors` | "12th Gen Intel Core i5-12600HX", "NVIDIA RTX A2000 8GB Laptop GPU", "Intel UHD Graphics 770" with minimum, average, maximum |
+
+  The card woke 0.4 s after the cube was started on the Intel GPU, before the capture armed, and
+  12 s after a capture when the script's own time limit ended the cube: a Vulkan program's start
+  and end wake the card whichever GPU it renders on (cube without any service: awake from 0.5 to
+  22 s, asleep for the 127 s after, awake again at its end).
+- **What it costs** (`cfx-capture-cost.sh`; the service warm after two captures, the cube at
+  60 FPS on the Intel GPU, the NVIDIA card asleep, windows of 30 s, processor time of the service
+  in % of one processor):
+
+  | Round | armed | capturing with sensors | armed | capturing without |
+  |---|---|---|---|---|
+  | 1 | 2.00 | 4.07 | 1.17 | 1.07 |
+  | 2 | 1.00 | 2.07 | 1.07 | 1.07 |
+  | 3 | 0.97 | 1.90 | 0.97 | 0.97 |
+
+  Capturing costs what being armed costs; logging the sensors adds about 1 % of one processor
+  (the first round is still warming up). That is the hub's tick, as measured this morning
+  without frames (1.2 to 2.0 %). A service that was just started spends 5 to 10 % of a processor
+  in its first capture, which later captures do not show; the just-in-time compiler is the
+  likely reason and was not measured. The records of the rounds alternate as set: 6
+  sensors x 136 reads over 34 s, then no sensor data.
+- **The Windows source**, without elevation and without a capture (a throwaway program over
+  `LhmTelemetrySource`, the hub and the log on the development PC): hardware found in 1.5 s, the
+  start 7 ms, 20 reads in 5 s, the first 6 ms after the start; "CPU Total", "CPU Max" and "CPU
+  Package" under `/intelcpu/0/...` with the types `Load` and `Power`, which 1.x's accessors read.
+  Three of the six sensors logged by default gave nothing without PawnIO, and the power read 0.
+
+**Known gaps.**
+- **The cost criterion of the validation plan stays unmet**: about 1 % of one processor for the
+  sensors of a capture, against the plan's 0.5 %. Whether a game's frame times notice was not
+  measured.
+- **No capture with sensors was run on Windows.** The service runs elevated only; the shared
+  code is the same and the Windows source was run with it as above, but a capture of a game
+  through the elevated service with PawnIO is still to be looked at, the time of the hardware
+  detection there included.
+- **CPU package power is still missing on Linux** (root-only counters, no helper), so a Linux
+  record has no "CPU Package" power and FPS per watt has nothing to divide by on the CPU side.
+- **A record still has no system information** (processor, GPU, memory, driver, resolution): the
+  port for it does not exist. The sensor statistics name hardware from the sensors; the record's
+  own fields stay empty.
+- Which sensors are logged is asked at the start of a capture; a change during it applies to
+  the next one. `MinInterval` is still read by nothing: a drive's temperature is stored at every
+  read although it changes every 10 s.
+- A sensor of a slow source repeats its value between its own reads, and a load describes the
+  interval before its read, so the first read of a run mostly describes the quarter second
+  before it.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:

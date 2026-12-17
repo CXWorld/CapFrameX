@@ -1,6 +1,6 @@
 # CapFrameX 2.0 Linux Telemetry - Validation Plan
 
-Last updated: 2026-09-20
+Last updated: 2026-12-17
 
 > **Question:** the Linux service needs a telemetry source (CPU/GPU load, clocks, temperatures,
 > power, memory, fans, throttling). Is the **Linux kernel** suitable as that source?
@@ -43,6 +43,7 @@ Last updated: 2026-09-20
 | Library | Role |
 |---|---|
 | **NVML** (`libnvidia-ml.so.1`) | the NVIDIA source: utilisation, clocks, temperature, power, VRAM, fan, PCIe, **throttle reasons**, per-process utilisation/memory. Ships with the driver; load with `dlopen`, never link. |
+| **NVAPI** (`libnvidia-api.so.1`) | beside NVML, for what NVML lacks: hot spot, core voltage, voltage limit, bus load, fan RPM. Ships with the driver too, same entry point as on Windows; found and measured on the first machine (6a), planned in the Linux service plan 4.1. Its polling keeps a suspended card awake, NVML's does not. |
 | Vulkan (`VK_EXT_memory_budget`, device properties) | vendor-neutral VRAM budget/usage fallback and GPU identification (the salvaged `VulkanGpuEnumerator`) |
 | `libsensors` (lm-sensors) | not needed - it is a wrapper over hwmon. Its per-board **label configuration database** is worth evaluating as input for naming Super-I/O channels (licence check: LGPL library, configs are separate files) |
 
@@ -115,7 +116,9 @@ serials, home paths, hostnames - verified by a test).
   from `CapFrameX.Service.Shared`; each reader self-describes availability + reason; nothing fails
   start-up. The well-known metric vocabulary it maps onto is defined in the shared contracts.
 - Default install = unprivileged: everything except CPU package power (and possibly effective
-  clock). Optional helper package adds those.
+  clock). Optional helper package adds those. (Decided 2026-12-17 after the first machine: a
+  helper with `CAP_PERFMON` for the power counters and the Intel GPU's PMU comes with CapFrameX,
+  one with raw register access is installed separately - Linux service plan 5.1.)
 - Poll scheduler with per-reader minimum intervals from T4 and demand-driven activation
   (architecture plan, section 8): a reader whose metrics nobody consumes is never read.
 - Sensor naming: driver labels where present; a shipped, community-extendable mapping file for
@@ -134,6 +137,60 @@ serials, home paths, hostnames - verified by a test).
 | **V4** | validation report in `dev-plans/validation/linux-telemetry/REPORT.md`; update Linux service plan section 4 and the capability list | report accepted -> phase L2 of the Linux service plan starts |
 
 V0-V1 need nothing but a Linux machine and can start immediately, in parallel with everything else.
+
+## 6a. First machine (2026-12-17)
+
+One of the matrix's machines has been run: a Lenovo ThinkPad P16 Gen 1 - Core i5-12600HX (4 P- and
+8 E-cores), UHD 770 on `i915`, an NVIDIA RTX A2000 on NVIDIA's open kernel modules 595.104.02 with
+runtime power management, Pop!_OS 24.04, kernel 7.2.15, Wayland, no lockdown,
+`perf_event_paranoid` 2. Not with the probe this plan describes (3.1) but with a smaller one,
+`CapFrameX.Service.Linux/tools/cfx-telemetry-probe`, which runs the telemetry source itself: its
+catalogue, repeated reads with their time, the time of every sensor alone, the processor time
+the reads cost. It writes text, not the JSON report, and anonymises nothing. The numbers are in
+the Linux service plan, section 4, and in the development log of that day.
+
+| # | On this machine |
+|---|---|
+| T1 coverage | CPU load, clocks, temperatures (coretemp); Intel GPU clock, throttle reasons and - from the clients' fdinfo - load; NVIDIA everything NVML has for this card (no fan, no hot spot, no memory temperature); memory; battery; NVMe, DIMM, EC fans, ACPI zone through hwmon. No file for: CPU package power without root, Intel GPU power (the RAPL "uncore" domain, root too), GPU memory of the Intel GPU |
+| T2 correctness | within 1 % for CPU load, RAPL power (counters made readable for the run), the P-core clock, NVIDIA load, power and memory against `nvidia-smi`, Intel GPU load against the driver's counters read independently. **Open:** a busy E-core reads 3100 MHz in cpufreq and 2234 MHz from APERF/MPERF times the TSC frequency. `turbostat` and `intel_gpu_top` were not installed; the references were scripts over the same registers and files |
+| T3 cost | per read: see the Linux plan. Slow sources are now read at intervals. **Not met:** the service used 1.2 to 2.0 % of one processor with a lease at 4 Hz, whatever the lease held - the tick costs, not the sensors. During a capture that logs its 12 default sensors the service used 1.9 to 2.1 % against 1.0 % without sensor logging (warm, cube at 60 FPS). **Not done:** the A/B capture for frame-time impact |
+| T4 update rate | not measured as such; the intervals chosen are 1 s (CPU temperatures, battery), 2 s (board chips), 5 s (DIMMs), 10 s (NVMe), 60 s (SATA), and the Intel GPU load is taken twice a second |
+| T5 privileged | RAPL `energy_uj` is `0400 root` here: CPU package power needs the helper or an opt-in permission. With the counters readable the reader's power was right. MSR access was only used for the reference. **A narrower way than root (measured later that day):** the same counters are events of perf's `power` PMU (`energy-pkg`, `energy-cores`, `energy-gpu`, `energy-psys`). `perf_event_open` on them is refused for the user (EACCES, `perf_event_paranoid` 2) and allowed for the user's process with `CAP_PERFMON` and nothing else; read as root beside powercap over the same 5 s both gave 0.800 W. So a helper for these counters needs that one capability, not root and no file allowlist. **Raw MSRs (same day):** every register the Windows CPU reader takes on Intel (0xCE, 0x198, 0x19C, 0x1A2, 0x1B1, 0xE7/0xE8, the RAPL group, 0x621, 0x64F, 0x6B1) reads through `/dev/cpu/N/msr` as root - core VID 1.024 V, ring ratio 34, the performance limit reasons. The user is refused, and so is the user with `CAP_SYS_RAWIO` alone (the device file is `0600 root`); with `CAP_SYS_RAWIO` and `CAP_DAC_READ_SEARCH` the registers read. The kernel has files of its own for the ring clock (`intel_uncore_frequency/*/current_freq_khz`, `0400 root`, 3400000 beside the register's 34), for throttle counts (`thermal_throttle/*`) and for Intel's PMT telemetry (`/sys/class/intel_pmt/telem*`); none for the core voltage, the performance limit reasons or the memory controller's clocks. The kernel's `msr_read` has no lockdown check (writes have), so reading should survive Secure Boot's lockdown; not measured, lockdown is off here. **The Intel GPU through perf (same day, `CAP_PERFMON` only):** the `i915` PMU's engine counters are refused for the user and allowed with the capability; under the cube uncapped `rcs0-busy` read 99.92 %, `actual-frequency` 1349.5 MHz, RC6 residency 0.02 % (desktop only: 0.30 %, 99.54 % in RC6), and RAPL's graphics domain (`energy-gpu`) 4.49 W (0.009 W idle) beside 19.7 W for the package. That is the integrated GPU's power, which the source has no reading for, and a load that covers every user's processes without looking through `/proc` |
+| T6 per-process GPU time | not started; the fdinfo reading it needs exists now (for the card's load) |
+| T7 identity | ids from PCI addresses and device paths held; an iGPU and a dGPU are two devices, the card listed first. Reboot, suspend and driver reload were not exercised |
+| T8 throttling | i915 `throttle_reason_*` and NVML's clock reasons are read as "GPU Power Limit" and "GPU Thermal Limit"; none was seen at 1. Nothing for the CPU |
+| T9 environments | the service on the host only |
+
+What this machine added to the plan's list of things to prove: **a telemetry source must not wake
+a graphics card the kernel has suspended, nor keep it awake.** NVML does both unless the reader
+looks at the device's `power/runtime_status` first and asks for the card's memory sparingly. An
+AMD card in a hybrid laptop has to be looked at for the same thing; the amdgpu reader does not
+look at that file, and no such machine was at hand.
+
+**NVAPI exists on Linux** (measured 2026-12-17, driver 595.104.02; not used by the source yet,
+planned as the Linux service plan's 4.1).
+NVIDIA's driver installs `libnvidia-api.so.1` - its README: "NVAPI provides an interface for
+managing properties of GPUs" - with the one export NVAPI has on Windows, `nvapi_QueryInterface`.
+Asked for the interface ids the Windows reader uses, it answers 22 of 28, as the ordinary user:
+
+| Function | On this card (RTX A2000 Laptop) |
+|---|---|
+| `GetThermalSensors` (0x65FE3AAD, where Windows takes the hot spot from) | 9 values; index 0 the core (41 C under the cube, as `nvidia-smi`), index 1 50 to 51 C - the hot spot, 9 to 10 K above the core |
+| `GetCurrentVoltage` | 0.85 V idle, 1.081 V under the cube |
+| `PerfGetStatus` (the limits) | 0x4 under the cube uncapped - the voltage limit by the Windows reader's bits -, 0x10 idle |
+| `GetUsages` | 92 to 95 % core (`nvidia-smi` 97 %), 4 % memory controller (4 %), bus 40 to 42 % |
+| `GetAllClockFrequencies` | 1972 MHz core (1972), 7001 MHz memory (7001) |
+| `ClientFanCoolersGetStatus`, `GetTachReading` | answered "not supported": the laptop's card has no fan of its own |
+| `ClientPowerTopologyGetStatus` | answers with no entry |
+| not in the library | `GetMemoryInfo`, the display functions, the version strings |
+
+What it does to the card's sleep: connecting wakes it and takes 2.0 s, as NVML's; connected and
+not asked, the card went to sleep after 25 s; one read of the sleeping card took 2.06 s and woke
+it; **reading four times a second kept the card awake for the whole 50 s** (NVML's temperature,
+power and load do not). A reader over it has to look at `runtime_status` first, as the NVML reader
+does, and has to stop asking while the card is idle. Not looked at: which of the calls keeps the
+card awake, a desktop card (fan speeds, the power topology), the memory junction (index 2, 7 or 9
+by generation on Windows).
 
 ## 7. Risks
 

@@ -95,7 +95,7 @@ CapFrameX.Service.Linux/                       net11.0, RID linux-x64 (linux-arm
 |-- src/
 |   |-- CapFrameX.Service.Linux                console app, user process - composition root
 |   |-- CapFrameX.Service.Linux.Capture        client of capframex-daemon: the layer's frames as IFrameSource
-|   |-- CapFrameX.Service.Linux.Telemetry      kernel interfaces + NVML (pending validation)
+|   |-- CapFrameX.Service.Linux.Telemetry      kernel interfaces + NVML, NVAPI planned (Linux plan 4.1)
 |   |-- CapFrameX.Service.Linux.Input          hotkeys
 |   |-- CapFrameX.Service.Linux.Overlay        layer overlay control
 |   `-- CapFrameX.Service.Linux.Platform       XDG paths, trash, system info
@@ -147,7 +147,7 @@ these.
 | Port | Responsibility | Windows | Linux |
 |---|---|---|---|
 | `IFrameSource` | discover presenting processes; stream normalised `FrameSample`s per target; report which frame metrics the source can deliver | PresentMon (ETW) | the capture layer `VK_LAYER_capframex_capture` through `capframex-daemon`, over two Unix sockets (Linux plan 3.1); the `CapFrameX.OSD` Vulkan layer takes the capture layer's place when the overlay comes |
-| `ITelemetrySource` | sensor catalogue, snapshot stream, well-known metric mapping (3.2) | LHM port + PawnIO, NVAPI, ADLX, IGCL | kernel interfaces + NVML (to be validated) |
+| `ITelemetrySource` | sensor catalogue, snapshot stream, well-known metric mapping (3.2) | LHM port + PawnIO, NVAPI, ADLX, IGCL | kernel interfaces + NVML; NVAPI beside it planned (Linux plan 4.1) |
 | `IHotkeyBackend` | register/unregister global hotkeys, report what is possible | Win32 | X11 / portal (restricted on Wayland) |
 | `IOverlayBackend` | apply overlay profile, show/hide, state, preview | `CapFrameX.OSD`: hook-free window, DXGI hook, Vulkan layer; RTSS | `CapFrameX.OSD` Vulkan layer (same scene model and compositor) |
 | `ISystemInfoProvider` | CPU/GPU/RAM/board/OS/driver strings for `SessionInfo` and UI chips | WMI, registry, vendor APIs | `/proc`, `/sys`, DMI, Vulkan device properties |
@@ -255,8 +255,15 @@ tells a user where updates come from - the service's own updater, or the package
   go through the same transitions. It consumes `IFrameSource` and `ITelemetrySource` only.
 - **Online metrics** (live average, lows, stuttering): port of `OnlineMetricService` into
   `Application`, fed by `FrameSample`s - identical on both platforms.
-- **SensorHub**: samples `ITelemetrySource` at the configured interval, aligns sensor snapshots to
-  the capture timeline, fans out to SSE/WebSocket and to the overlay backend.
+- **SensorHub**: samples `ITelemetrySource` at the configured interval and fans out to
+  SSE/WebSocket and to the overlay backend. It hands every read, stamped on the clock the frames
+  are timed on, to whoever listens.
+- **Capture sensor log** (`ICaptureSensorLog`, built 2026-12-17 as `CaptureSensorLog`): the
+  capture's own consumer of the hub. It leases the sensors the user logs from the start of a
+  capture to its stop, keeps their reads itself (the hub's history ends ten minutes back) and
+  returns them on the run's time line, counted from the run's first frame, in 1.x's
+  `SessionSensorData2`. Registered with the telemetry, so both hosts have it without code of
+  their own.
 - **Live stream**: WebSocket `/api/stream`, binary batches, 10-20 Hz (UI plan 5.6).
 - **Auth**: token + Origin/Host validation in `Service.Api`. How the token reaches the frontend is
   platform-specific (Windows plan section 4, Linux plan section 5).
@@ -308,7 +315,8 @@ Consumers take **leases** on demand keys; everything expensive is driven by leas
 | Consumer | Leases it takes |
 |---|---|
 | overlay profile active + visible | the well-known metrics and frame metrics its modules bind to |
-| capture armed / running | frame stream of the target, sensors selected for logging |
+| capture armed | frame stream of the target; the sensor catalogue (the hardware is found, no value is read), so the first capture does not spend its first seconds on it |
+| capture running | frame stream of the target, sensors selected for logging |
 | UI view subscribed over WebSocket/SSE | what that view shows (live graph, sensor table, process list) - released automatically when the connection drops or the view unsubscribes |
 | record library / analysis request | indexer, parsed-session cache - request-scoped |
 
