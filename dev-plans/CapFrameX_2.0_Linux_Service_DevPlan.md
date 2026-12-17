@@ -303,7 +303,9 @@ What the machine showed, and what was built for it:
   about 20 s and the next query wakes it), polling its memory does; for a second after a wake
   the power reads 749.773 W. So the reader looks at the device's `power/runtime_status` before
   every read and does not call the library while the card sleeps or changes state, asks an idle
-  card's memory once a minute, and reports no power and load for 2 s after a wake. Measured: the
+  card's memory once a minute, and reports no power and load for 2 s after a wake - taken from the
+  kernel's count of the card's time suspended, so a card that has been up for a while is read at
+  once (4.1, "A capture's first seconds"). Measured: the
   card stayed asleep through discovery and through reads four times a second; after a game it
   went to sleep 13 s later and stayed asleep for the 190 s the reads went on. Closing the
   connection - the service's exit - wakes the card once.
@@ -515,11 +517,28 @@ every call with the card's state at that moment):
   more, "gpu.nvapi ... cannot be used here: libnvidia-api.so.1 was not found". With the library
   the card has four sensors more: GPU Hot Spot, GPU Bus, GPU Voltage, GPU Voltage Limit.
 
-**Known gap.** A capture's NVAPI sensors have no value for its first 2 s or so (9 of 40 reads in
-the capture above): nothing reads the card before a capture, so its first read takes it for just
-woken and NVML gives load and power no value for 2 s - the same 9 reads lack them - and NVAPI
-waits for that load. Telling a card that has been awake for a
-while from one that has just woken would close it for both libraries; not done.
+**A capture's first seconds** (closed the same evening). At first a capture's NVIDIA readings
+began 2.25 s late - 9 of the 40 reads of the capture above had no load, no power and no NVAPI
+value: nothing reads the card before a capture, so its first read took a card that had been
+rendering for 7 s for one that had just woken, and NVAPI waits for NVML's load. When a card woke
+is now taken from the kernel. `power/runtime_suspended_time` counts a device's time suspended in
+milliseconds and stops when a resume begins (measured: the count stood still from "resuming" on,
+"resuming" to "active" took 1.70 to 1.76 s in eight wakes, and reading the count leaves a
+sleeping card asleep). Each look at the card keeps the count; at the first look that finds it
+awake, the time since the previous look less the time suspended in between and 2 s for the resume
+is how long the card has been up, and the 2 s of settling count from then. A card the count shows
+to have slept and woken between two looks that both found it awake settles again, which it did not
+before. Without the count, or at the very first look, a card settles from the read that finds it
+awake, as before. Where the card woke more than once since the previous look this takes it to have
+been up longer than it was, so a capture that starts within about 4 s of a second wake may get the
+values of a card's first second awake.
+- Checked on the test laptop: the capture as above, the card awake for 7 s when it started - all
+  40 reads of every NVIDIA sensor in the record, NVML's and NVAPI's; the probe reading four times a
+  second through a wake - load, power and the NVAPI values first 2.25 s after the first read that
+  found the card awake, as before.
+- Tests: four in `NvidiaNvmlTests`, one in `NvidiaNvapiTests`; five changes to the rule (the count
+  unused, no allowance for the resume, the time suspended not subtracted, a sleep between two awake
+  looks not seen, every look taken for a wake) each failed a test.
 
 ## 5. Process model and privileges
 

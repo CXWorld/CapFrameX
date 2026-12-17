@@ -13,6 +13,7 @@ public sealed class NvidiaNvapiTests
     private const string Card = "/gpu-nvidia/0000-01-00.0";
     private const string RuntimeStatus = Machines.GeForceCard + "/power/runtime_status";
     private const string RuntimeControl = Machines.GeForceCard + "/power/control";
+    private const string SuspendedTime = Machines.GeForceCard + "/power/runtime_suspended_time";
 
     private const string HotSpot = $"{Card}/temperature/1";
     private const string Voltage = $"{Card}/voltage/0";
@@ -230,6 +231,27 @@ public sealed class NvidiaNvapiTests
         // Worked until 2.0 s: the reads at 2.25 to 6.75 s ask, those from 7.0 s on do not.
         Assert.Equal(19, readings);
         Assert.Equal(1 + 1 + 19, nvapi.CallsOf(nameof(INvapiLibrary.CurrentVoltage)));
+    }
+
+    [Fact]
+    public async Task A_card_that_has_been_working_for_a_while_is_asked_at_the_first_read()
+    {
+        var nvapi = new FakeNvapi();
+        var machine = Laptop("suspended").Attribute(SuspendedTime, "1000");
+        await using var source = machine.CreateSource(new FakeNvml(), nvapi);
+        await source.GetSensorsAsync();
+
+        // Nothing reads the card while a game wakes it; 30 s later a capture starts.
+        machine.Time.Advance(TimeSpan.FromSeconds(60));
+        machine.Attribute(RuntimeStatus, "active").Attribute(SuspendedTime, "31000");
+
+        var values = await source.ReadByIdAsync(NvapiIds);
+
+        Assert.Equal(72.5, values[HotSpot]);
+        Assert.Equal(1.08125, values[Voltage]);
+        Assert.Equal(41, values[Bus]);
+        Assert.Equal(1, values[VoltageLimit]);
+        Assert.Equal(1, nvapi.CallsOf(nameof(INvapiLibrary.Initialize)));
     }
 
     [Fact]

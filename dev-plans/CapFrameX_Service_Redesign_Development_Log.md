@@ -3984,10 +3984,9 @@ rule became one for every call, not one per call.
   entry stayed in the machine's capture folder.
 
 **Known gaps.**
-- **A capture's NVIDIA readings begin about 2 s late.** Nothing reads the card before a capture,
-  so the first read takes it for just woken: NVML gives load and power no value for 2 s (9 of 40
-  reads in the capture above) and NVAPI waits for that load. Telling a card that has been awake for
-  a while from one that has just woken would close it for both libraries; not done.
+- **A capture's NVIDIA readings began about 2 s late.** Nothing reads the card before a capture,
+  so the first read took it for just woken: NVML gave load and power no value for 2 s (9 of 40
+  reads in the capture above) and NVAPI waited for that load. Closed the same evening (next entry).
 - **Not run on a card that has fans or a power topology**: the fans in revolutions, the tachometer
   and the power shares are tested only against the fake. Neither two NVIDIA cards in one machine
   (connecting lists both; whether that wakes the other card is unknown) nor the RTX 50 rule was run.
@@ -3995,6 +3994,40 @@ rule became one for every call, not one per call.
 - Since which driver version the library is installed was not looked up (the README of 550.54.14
   lists it).
 - The service's end wakes a sleeping card once, as it did with NVML alone.
+
+## 2026-12-17 - A capture's first two seconds: when an NVIDIA card woke, from the kernel (track "NVAPI")
+
+**Scope.** The gap the previous entry left: a capture's NVIDIA readings began about 2 s late,
+because the reader took a card it first found awake for one that had just woken. Touched:
+`Readers/Gpu/Nvidia/NvidiaCard.cs`, `NvidiaNvmlTests`, `NvidiaNvapiTests`.
+
+**Design.** The settling of 2 s after a wake stays - the power read 749.773 W and the load 4 % in a
+card's first second awake - but when the card woke is taken from the kernel.
+`power/runtime_suspended_time` counts a device's time suspended in milliseconds and stops when a
+resume begins; reading it leaves a sleeping card asleep (both measured, validation plan 6a). Every
+look at the card keeps the count. At the first look that finds the card awake, the time since the
+previous look, less the time suspended in between and 2 s for the resume (1.70 to 1.76 s measured),
+is how long it has been up, and the settling counts from then. A card that slept and woke between
+two looks that both found it awake settles again; before, such a card did not settle at all.
+Without the count, or at the very first look, the card settles from the read that finds it awake,
+as before. A card that woke more than once since the previous look is taken to have been up longer
+than it was.
+
+**Verification.**
+- `CapFrameX.Service.Linux.sln`: 1430 passed (1425 before). Five changes to the rule, one at a
+  time (the count unused, no allowance for the resume, the time suspended not subtracted, a sleep
+  between two awake looks not seen, every look taken for a wake): each failed a test.
+- On the test laptop (`~/cfx/track-a/cfx-nvapi-verify.sh`): a capture of 10 s with the card awake
+  for 7 s at its start, nothing read before it - all 40 reads of every NVIDIA sensor in the record
+  (before: 31 of 40 for load, power and the NVAPI sensors), hot spot 62.1 C, voltage 1.081 V, bus
+  41.2 %, load 93.3 %, 27.4 W. The probe reading four times a second through a wake by the cube:
+  load, power and the NVAPI values first 2.25 s after the first read that found the card awake,
+  as before.
+
+**Known gaps.**
+- A capture that starts within about 4 s of the card's second wake since the reader last looked
+  at it is taken to have been up longer than it was and may get a first second's values.
+- AMD cards in a hybrid laptop are still not looked at for any of this (validation plan 6a).
 
 ## Documentation Rules For Future Steps
 

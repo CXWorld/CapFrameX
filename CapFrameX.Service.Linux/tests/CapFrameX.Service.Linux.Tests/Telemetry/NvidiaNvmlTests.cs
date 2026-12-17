@@ -11,6 +11,7 @@ public sealed class NvidiaNvmlTests
     private const string Card = "/gpu-nvidia/0000-01-00.0";
     private const string RuntimeStatus = Machines.GeForceCard + "/power/runtime_status";
     private const string RuntimeControl = Machines.GeForceCard + "/power/control";
+    private const string SuspendedTime = Machines.GeForceCard + "/power/runtime_suspended_time";
 
     private static readonly TimeSpan Quarter = TimeSpan.FromMilliseconds(250);
 
@@ -168,6 +169,81 @@ public sealed class NvidiaNvmlTests
         Assert.Equal(97, settled[$"{Card}/load/0"]);
         Assert.Equal(41, settled[$"{Card}/load/1"]);
         Assert.Equal(1, nvml.CallsOf(nameof(INvmlLibrary.Initialize)));
+    }
+
+    [Fact]
+    public async Task A_card_found_awake_long_after_it_woke_reports_power_and_load_at_the_first_read()
+    {
+        var nvml = new FakeNvml();
+        var machine = Laptop("suspended").Attribute(SuspendedTime, "1000");
+        await using var source = machine.CreateSource(nvml);
+        await source.GetSensorsAsync();
+
+        // Nothing reads the card for a minute; a game wakes it 30 s in, and a capture starts.
+        machine.Time.Advance(TimeSpan.FromSeconds(60));
+        machine.Attribute(RuntimeStatus, "active").Attribute(SuspendedTime, "31000");
+
+        var values = await source.ReadByIdAsync([$"{Card}/power/0", $"{Card}/load/0", $"{Card}/load/1"]);
+
+        Assert.Equal(215.3, values[$"{Card}/power/0"]);
+        Assert.Equal(97, values[$"{Card}/load/0"]);
+        Assert.Equal(41, values[$"{Card}/load/1"]);
+    }
+
+    [Fact]
+    public async Task A_card_whose_resume_began_three_seconds_before_the_first_read_settles_one_more_second()
+    {
+        var nvml = new FakeNvml();
+        var machine = Laptop("suspended").Attribute(SuspendedTime, "1000");
+        await using var source = machine.CreateSource(nvml);
+        await source.GetSensorsAsync();
+
+        // Suspended for 57 of the 60 s: the resume began 3 s ago and took up to 2 s of them.
+        machine.Time.Advance(TimeSpan.FromSeconds(60));
+        machine.Attribute(RuntimeStatus, "active").Attribute(SuspendedTime, "58000");
+
+        Assert.Null(await source.ReadOneAsync($"{Card}/power/0"));
+
+        machine.Time.Advance(TimeSpan.FromMilliseconds(900));
+        Assert.Null(await source.ReadOneAsync($"{Card}/power/0"));
+
+        machine.Time.Advance(TimeSpan.FromMilliseconds(100));
+        Assert.Equal(215.3, await source.ReadOneAsync($"{Card}/power/0"));
+    }
+
+    [Fact]
+    public async Task A_card_that_slept_and_woke_between_two_reads_settles_again()
+    {
+        var nvml = new FakeNvml();
+        var machine = Laptop("active").Attribute(SuspendedTime, "1000");
+        await using var source = machine.CreateSource(nvml);
+        await source.GetSensorsAsync();
+
+        machine.Time.Advance(TimeSpan.FromSeconds(3));
+        Assert.Equal(215.3, await source.ReadOneAsync($"{Card}/power/0"));
+
+        // No read for a minute: the card slept for 58.5 s of it and is awake again.
+        machine.Time.Advance(TimeSpan.FromSeconds(60));
+        machine.Attribute(SuspendedTime, "59500");
+
+        Assert.Null(await source.ReadOneAsync($"{Card}/power/0"));
+
+        machine.Time.Advance(TimeSpan.FromSeconds(2));
+        Assert.Equal(215.3, await source.ReadOneAsync($"{Card}/power/0"));
+    }
+
+    [Fact]
+    public async Task A_card_that_stayed_awake_between_two_reads_does_not_settle_again()
+    {
+        var machine = Laptop("active").Attribute(SuspendedTime, "1000");
+        await using var source = machine.CreateSource(new FakeNvml());
+        await source.GetSensorsAsync();
+
+        machine.Time.Advance(TimeSpan.FromSeconds(3));
+        Assert.Equal(215.3, await source.ReadOneAsync($"{Card}/power/0"));
+
+        machine.Time.Advance(TimeSpan.FromSeconds(60));
+        Assert.Equal(215.3, await source.ReadOneAsync($"{Card}/power/0"));
     }
 
     [Fact]

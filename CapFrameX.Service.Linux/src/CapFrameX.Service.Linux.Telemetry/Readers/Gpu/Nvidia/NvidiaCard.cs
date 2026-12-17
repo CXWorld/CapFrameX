@@ -110,8 +110,23 @@ internal sealed record NvapiMissing(string Sensors, string Reason);
 /// <para>
 /// <b>After a wake</b> the power read 749.773 W for the first second on the machine this was
 /// measured on, and the load 4 % with nothing running. Power and load therefore have no value for
-/// two seconds after a card was seen coming up, and a power beyond five times the limit in force
-/// is never reported.
+/// two seconds after a card came up, and a power beyond five times the limit in force is never
+/// reported.
+/// </para>
+/// <para>
+/// <b>When the card came up</b> is taken from the kernel, not from the read that first finds it
+/// awake: nothing reads a card before a capture, and such a read used to take a card that had been
+/// rendering for minutes for one that had just woken, so a capture's first two seconds had no
+/// power, no load and no NVAPI reading. The kernel counts the time a device was suspended
+/// (<c>power/runtime_suspended_time</c>, in milliseconds), and the count stops when a resume
+/// begins (measured; reading it leaves a sleeping card asleep). Each look at the card keeps that
+/// count; at the first look that finds the card awake, the time since the previous look less the
+/// time suspended in between is how long ago its resume began, and the resume itself took 1.70 to
+/// 1.76 s. Where the card woke more than once since the previous look - it slept and woke unseen,
+/// or the previous look found it awake - this takes it to have been up longer than it was. The
+/// same count shows a card that slept and woke between two looks that both found it awake, which
+/// then settles again. Without the count, or at the very first look, a card settles from the read
+/// that finds it awake.
 /// </para>
 /// <para>
 /// <b>NVAPI is asked only while the card works</b>, where the kernel may suspend it. Unlike NVML's,
@@ -129,6 +144,10 @@ internal sealed class NvidiaCard
     private static readonly TimeSpan Settle = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan IdleMemoryInterval = TimeSpan.FromSeconds(60);
     private static readonly TimeSpan NvapiAfterWork = TimeSpan.FromSeconds(5);
+
+    // From the start of a resume, when the kernel stops counting the card as suspended, to
+    // "active": 1.70 to 1.76 s on the machine this was measured on.
+    private static readonly TimeSpan Resume = TimeSpan.FromSeconds(2);
     private const double ImplausiblePowerFactor = 5d;
     private const int ThermalSensorCount = 32;
 
@@ -147,11 +166,16 @@ internal sealed class NvidiaCard
 
     private string _statusFile = string.Empty;
     private string _controlFile = string.Empty;
+    private string _suspendedTimeFile = string.Empty;
     private nint _device;
     private bool _hasDevice;
     private bool _suspendable;
     private bool _settling;
     private long _awakeSince;
+    private TimeSpan _upBefore;
+    private bool _hasLooked;
+    private long _lookedAt;
+    private long? _suspendedAtLook;
     private NvidiaMemory? _memory;
     private long _memoryAt;
     private uint? _powerLimit;
@@ -197,6 +221,7 @@ internal sealed class NvidiaCard
     {
         _statusFile = $"{devicePath}/power/runtime_status";
         _controlFile = $"{devicePath}/power/control";
+        _suspendedTimeFile = $"{devicePath}/power/runtime_suspended_time";
     }
 
     /// <summary>Drops the card's handle after the connection to the driver was lost.</summary>
@@ -628,6 +653,20 @@ internal sealed class NvidiaCard
         return status == NvapiStatus.Ok;
     }
 
+    // How long the card had been up at this look, as far as the kernel's count of its time suspended
+    // tells: its resume began that time after the previous look, if it woke once since.
+    private TimeSpan UpSinceLook(ReadPass pass, long now, long? suspended)
+    {
+        if (!_hasLooked || suspended is not { } total || _suspendedAtLook is not { } before || total < before)
+        {
+            return TimeSpan.Zero;
+        }
+
+        var up = pass.Elapsed(_lookedAt, now) - TimeSpan.FromMilliseconds(total - before) - Resume;
+
+        return up > TimeSpan.Zero ? up : TimeSpan.Zero;
+    }
+
     // "0000:01:00.0": the bus is the second part, in hexadecimal.
     private static uint? BusOf(string address)
     {
@@ -645,7 +684,17 @@ internal sealed class NvidiaCard
 
     private NvidiaCardState Enter(ReadPass pass)
     {
-        if (pass.Text(_statusFile)?.Trim() is "suspended" or "suspending" or "resuming")
+        var now = pass.Timestamp();
+        var asleep = pass.Text(_statusFile)?.Trim() is "suspended" or "suspending" or "resuming";
+        var suspended = pass.Integer(_suspendedTimeFile);
+        var sleptSinceLook = _hasLooked && suspended > _suspendedAtLook;
+        var upBefore = UpSinceLook(pass, now, suspended);
+
+        _hasLooked = true;
+        _lookedAt = now;
+        _suspendedAtLook = suspended;
+
+        if (asleep)
         {
             WasAwake = false;
             _memory = null;
@@ -654,12 +703,13 @@ internal sealed class NvidiaCard
             return NvidiaCardState.Asleep;
         }
 
-        var now = pass.Timestamp();
-
-        if (!WasAwake)
+        if (!WasAwake || sleptSinceLook)
         {
             WasAwake = true;
             _awakeSince = now;
+            _upBefore = upBefore;
+            _memory = null;
+            _hasWorked = false;
 
             // "auto" lets the kernel suspend the device; "on" keeps it up, as does a kernel or a
             // card without runtime power management, which has no such file.
@@ -697,7 +747,7 @@ internal sealed class NvidiaCard
         Failure = null;
         Capabilities ??= Ask(library);
 
-        if (_settling && pass.Elapsed(_awakeSince, now) < Settle)
+        if (_settling && pass.Elapsed(_awakeSince, now) + _upBefore < Settle)
         {
             return NvidiaCardState.Settling;
         }

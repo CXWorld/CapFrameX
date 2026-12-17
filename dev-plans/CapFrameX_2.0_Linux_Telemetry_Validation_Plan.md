@@ -226,6 +226,15 @@ the card has nine thermal sensors - 0 the core, 1 the hot spot 9 to 10 K above i
 0.2 K of the core, 6 about 7 K above it, 7 0.3 to 0.9 K above it, 8 in whole degrees within 1 K
 of it, idle and under the cube - and `nvidia-smi` reports its memory temperature as "N/A".
 
+**When a card woke** (the same evening): the kernel's `power/runtime_suspended_time` of the card's
+PCI device counts its time suspended in milliseconds, live (1009 ms more after 1.01 s asleep), and
+reading it leaves a sleeping card asleep. Around a wake by `nvidia-smi -L` the count stood still
+from the first look that read `resuming` on; `resuming` to `active` took 1.74 s (1.70 to 1.76 s in
+seven more wakes that evening). The kernel counts the time resuming as active (and, by its source,
+the time suspending). So how long a card
+has been up can be read without touching it - which a reader needs that does not read the card
+continuously (Linux service plan 4.1).
+
 ## 7. Risks
 
 | Risk | Mitigation |
