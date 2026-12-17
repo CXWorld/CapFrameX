@@ -1,6 +1,7 @@
 using CapFrameX.Updater;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
+using System.Collections.Generic;
 using System.IO;
 
 namespace CapFrameX.Test.Updater
@@ -8,6 +9,18 @@ namespace CapFrameX.Test.Updater
 	[TestClass]
 	public class PackageIntegrityTest
 	{
+		private readonly List<string> _folders = new List<string>();
+
+		[TestCleanup]
+		public void Cleanup()
+		{
+			foreach (var folder in _folders)
+			{
+				try { Directory.Delete(folder, true); }
+				catch (IOException) { }
+			}
+		}
+
 		[TestMethod]
 		[DataRow("/passive /norestart LAUNCHAPP=1", DisplayName = "published release arguments")]
 		[DataRow("/QN  /NoRestart\tlaunchapp=0", DisplayName = "case, repeated spaces and tabs")]
@@ -88,10 +101,11 @@ namespace CapFrameX.Test.Updater
 
 		private static string BenchlabService() => Path.Combine(RepositoryRoot(), "benchlab-service", "BL_Service.exe");
 
-		private static string CopyToTemp(string source, string fileName)
+		private string CopyToTemp(string source, string fileName)
 		{
 			var folder = Path.Combine(Path.GetTempPath(), "CapFrameXPackageVersionTest_" + Guid.NewGuid().ToString("N"));
 			Directory.CreateDirectory(folder);
+			_folders.Add(folder);
 			var path = Path.Combine(folder, fileName);
 			File.Copy(source, path);
 			return path;
