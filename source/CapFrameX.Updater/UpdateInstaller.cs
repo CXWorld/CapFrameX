@@ -18,12 +18,23 @@ namespace CapFrameX.Updater
 		/// <param name="currentVersion">Version of the running app. Older packages require an explicit rollback marker.</param>
 		/// <param name="logInfo">Receives progress messages.</param>
 		/// <param name="logError">Receives failures. The exception may be null.</param>
+		/// <param name="confirm">
+		/// Asked before an older version, or a package whose version cannot be checked, is installed. The
+		/// marker lies in a folder any process of the user can write, so a rollback chosen in the update
+		/// dialog is no proof.
+		/// </param>
 		/// <returns>
 		/// True when an installer was started and the caller must shut down immediately. False in
 		/// every other case, including every failure - a broken update must never block the app.
 		/// </returns>
 		public static bool TryStartPendingUpdate(string updatesFolder, Version currentVersion,
-			Action<string> logInfo, Action<Exception, string> logError)
+			Action<string> logInfo, Action<Exception, string> logError, Func<Version, PendingInstallQuestion, bool> confirm)
+			=> TryStartPendingUpdate(updatesFolder, currentVersion, logInfo, logError, confirm,
+				startInfo => Process.Start(startInfo));
+
+		internal static bool TryStartPendingUpdate(string updatesFolder, Version currentVersion,
+			Action<string> logInfo, Action<Exception, string> logError, Func<Version, PendingInstallQuestion, bool> confirm,
+			Action<ProcessStartInfo> startInstaller)
 		{
 			try
 			{
@@ -47,6 +58,13 @@ namespace CapFrameX.Updater
 					// Nothing pending: whatever is left in here is from an install that already ran
 					// or that the user cancelled, and it is worth tens of megabytes.
 					RemoveStagedFiles(updatesFolder, logInfo, logError);
+					return false;
+				}
+
+				if (currentVersion == null)
+				{
+					logError(null, "The running version is unknown, so the pending update cannot be checked. Discarding it.");
+					Discard(updatesFolder, logError);
 					return false;
 				}
 
@@ -110,6 +128,37 @@ namespace CapFrameX.Updater
 							? null
 							: $"Pending update package is not signed by the CapFrameX publisher: {signature.Reason}";
 
+						var isRollback = UpdatePolicy.IsDowngrade(pendingVersion, currentVersion);
+						PendingInstallQuestion? question = null;
+						if (rejectReason == null)
+						{
+							// The version in the marker is anyone's claim; the signed version resource is
+							// the package's. The handle keeps the file from being replaced meanwhile.
+							switch (PackageIntegrity.CheckVersion(packagePath, pendingVersion, out var packageVersion))
+							{
+								case PackageVersionCheck.Unverifiable:
+									question = PendingInstallQuestion.UnverifiableVersion;
+									break;
+								case PackageVersionCheck.Missing:
+									rejectReason = "Pending update package carries no version.";
+									break;
+								case PackageVersionCheck.Different:
+									rejectReason = $"Pending update package is version {UpdatePolicy.Format(packageVersion)}, not {UpdatePolicy.Format(pendingVersion)} as staged.";
+									break;
+								default:
+									if (isRollback)
+										question = PendingInstallQuestion.OlderVersion;
+									break;
+							}
+						}
+
+						if (rejectReason == null && question.HasValue && !(confirm?.Invoke(pendingVersion, question.Value) ?? false))
+						{
+							rejectReason = question == PendingInstallQuestion.OlderVersion
+								? $"Installing the older version {pendingVersion} was not confirmed."
+								: $"Installing the MSI package of version {pendingVersion}, whose version cannot be checked, was not confirmed.";
+						}
+
 						if (rejectReason == null)
 						{
 							// Clear the marker before launching: if the installer fails to start, or the user
@@ -124,10 +173,8 @@ namespace CapFrameX.Updater
 								WorkingDirectory = updatesFolder
 							};
 
-							Process.Start(startInfo);
-							var operation = currentVersion != null && UpdatePolicy.IsDowngrade(pendingVersion, currentVersion)
-								? "rollback"
-								: "update";
+							startInstaller(startInfo);
+							var operation = isRollback ? "rollback" : "update";
 							logInfo($"Started the CapFrameX {operation} installer for version {pendingVersion} ({signature.Reason}) and shutting down.");
 							return true;
 						}

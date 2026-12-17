@@ -1824,6 +1824,21 @@ from the catalog and wait in the user-writable marker, so the catalog parser and
 would still run foreign code or write files elevated. One package outside the list rejects the whole
 catalog, so **a new argument has to ship in the allowlist before any release uses it**.
 
+The marker lies in a folder any process of the user can write, so it proves no rollback the user chose:
+any program could stage a genuine older release with `AllowDowngrade`, or name it as a newer version, and
+have the elevated start install it silently. So the version that counts is the package's: the file version
+of the `.exe`'s version resource, which its signature covers, read while the handle denies writers. A
+package whose version differs from the marker's, or that has none, is discarded, as is every package while
+the running version is unknown. `TryStartPendingUpdate` asks before it starts an older version, also right
+after a rollback the update dialog started, and before every `.msi`, whose version it cannot read this way
+(`PendingInstallQuestion`; `App.ConfirmPendingInstall`, a topmost Win32 message box, because no window exists
+yet and a start by the autostart task may not own the foreground). Tests: `UpdateInstallerTest`, whose signed
+package is `benchlab-service\BL_Service.exe` (version 2.4.0.0); the installer start is a recorder there.
+The download checks the same (`PackageIntegrity.CheckVersion`) right after the signature and reports a
+mismatch in the update dialog (`UpdateService_PackageVersionMismatch`), instead of a restart that discards
+the package. **A release's catalog version must equal the setup's file version**: Burn writes the bundle
+version into it (the 1.9.3.2 setup reads 1.9.3.2), and a catalog entry that differs is never installed.
+
 Version comparison is normalized to `Major.Minor.Build`: assembly versions carry a fourth component
 that manifests do not, and `Version` sorts an unset component below zero, so `1.9.1` would otherwise
 look older than `1.9.1.0`.
