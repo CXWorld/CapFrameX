@@ -27,9 +27,11 @@
  *
  * Slowly, and no raw counters: the kernel closed the energy counters to ordinary users because
  * reading them fast leaks what other programs compute (PLATYPUS, CVE-2020-8694). So the helper
- * samples at the interval asked for but never under CFX_HELPER_MIN_INTERVAL_MS, on a grid of
- * CLOCK_MONOTONIC that no client chooses the phase of, and a value is the average over one whole
- * interval between two grid points, rounded to its kind's unit. No message carries a counter.
+ * samples at the interval asked for but never under CFX_HELPER_MIN_INTERVAL_MS - registers never
+ * under CFX_HELPER_REGISTER_INTERVAL_MS - on a grid of CLOCK_MONOTONIC that no client chooses the
+ * phase of. A counter's value is the average over one whole interval between two grid points, a
+ * register's the value it decodes at the sample, rounded to its kind's unit. No message carries a
+ * counter or a register.
  *
  * Every structure consists of fixed-width little-endian fields in their natural alignment and has
  * a size that is a multiple of 8. The service's C# definitions are checked against this file:
@@ -78,7 +80,7 @@ typedef enum {
     CFX_HELPER_KIND_SHARE = 2,     /* 0.1 % of the time */
     CFX_HELPER_KIND_FREQUENCY = 3, /* MHz */
     CFX_HELPER_KIND_VOLTAGE = 4,   /* mV */
-    CFX_HELPER_KIND_FLAG = 5,      /* 1 while a condition held during the interval, else 0 */
+    CFX_HELPER_KIND_FLAG = 5,      /* 1 when a condition held at the sample, else 0 */
 } cfx_helper_kind;
 
 /* Where a value comes from. */
@@ -96,7 +98,7 @@ typedef enum {
 
 /* Values of cfx_helper_reading.status. */
 #define CFX_HELPER_VALUE_OK 0u
-#define CFX_HELPER_VALUE_PENDING 1u     /* the first interval of the subscription: nothing to average yet */
+#define CFX_HELPER_VALUE_PENDING 1u     /* an average whose first interval has not ended: nothing to average yet */
 #define CFX_HELPER_VALUE_UNAVAILABLE 2u /* the counter or the register could not be opened or read */
 
 /* Precedes every message. */

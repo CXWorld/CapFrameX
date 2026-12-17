@@ -154,12 +154,20 @@ counters (Linux service plan, section 5.1):
   (`protocol/capframex_helper_protocol.h`, version 1). Its own seccomp filter refuses every open
   for writing, `ioctl` and positional writes, beside the unit's `SystemCallFilter`.
 
+The same program with `--lowlevel` is the second unit, `capframex-telemetry-helper-lowlevel`
+(stage 2): a fixed table of Intel registers - the core voltage and each core's VID (0x198), the
+base clock's ratio (0xCE), the performance limit reasons (0x64F) - read through `/dev/cpu/N/msr`
+opened read-only, and the kernel's ring clock file, which only root may read; at most once a
+second, because a register read wakes its core. It needs `CAP_SYS_RAWIO` and `CAP_DAC_READ_SEARCH`
+and is installed only with `--lowlevel`.
+
 Install it for the calling user (root; undo with `uninstall-helper.sh`):
 
 ```sh
-sudo packaging/install-helper.sh build    # /usr/local/libexec, /etc/systemd/system
+sudo packaging/install-helper.sh build [--lowlevel]    # /usr/local/libexec, /etc/systemd/system
 tools/cfx-helper.py list                  # what it offers here
 tools/cfx-helper.py watch --filter energy-pkg --interval 250
+tools/cfx-helper.py --socket /run/capframex-telemetry-helper/$(id -u)/lowlevel.sock watch --filter core
 ```
 
 The service finds the socket at `/run/capframex-telemetry-helper/<uid>/helper.sock`. Without it,

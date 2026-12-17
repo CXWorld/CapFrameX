@@ -109,18 +109,37 @@ class Machine:
         self.counter(40, 0x1, 900)                      # 900 ms of C6 per second
         return self
 
+    def alder_lake(self):
+        """The test laptop's processor for the low-level helper: two P-cores with two threads, one
+        E-core whose VID reads 0, a package on cpu0; its registers and the ring clock's file."""
+        for cpu, core in ((0, 0), (1, 0), (2, 4), (3, 16)):
+            self.write(f"/sys/devices/system/cpu/cpu{cpu}/topology/core_id", str(core))
+            self.write(f"/sys/devices/system/cpu/cpu{cpu}/topology/physical_package_id", "0")
+            self.write(f"/fake-registers/cpu{cpu}", "1")
+        self.write("/sys/devices/system/cpu/cpu4/online", "0")   # offline: no topology
+        self.write("/sys/devices/system/cpu/intel_uncore_frequency/package_00_die_00/current_freq_khz", "3400000")
+        vid = lambda volts: round(volts * 8192) << 32
+        self.write("/fake-registers/0-198", hex(vid(1.024) | 0x2400))
+        self.write("/fake-registers/2-198", hex(vid(0.9) | 0x1e00))
+        self.write("/fake-registers/3-198", hex(0x1e00))       # no VID
+        self.write("/fake-registers/0-ce", hex(25 << 8))
+        self.write("/fake-registers/0-64f", hex((1 << 11) | (1 << 12) | (1 << 27)))  # PL2, max turbo; a log bit
+        self.write("/fake-registers/tsc", "1000 2.5e9")
+        return self
+
     def cleanup(self):
         shutil.rmtree(self.root, ignore_errors=True)
 
 
 class Helper:
-    def __init__(self, machine, uid=None, idle_exit_ms=10000):
+    def __init__(self, machine, uid=None, idle_exit_ms=10000, lowlevel=None):
         self.machine = machine
         self.socket_path = os.path.join(machine.root, "helper.sock")
         self.log = open(os.path.join(machine.root, "helper.log"), "ab")
         self.process = subprocess.Popen(
             [HELPER, "--uid", str(os.getuid() if uid is None else uid), "--socket", self.socket_path, "--debug",
-             "--root", machine.root, "--fake-counters", "--idle-exit-ms", str(idle_exit_ms)],
+             "--root", machine.root, "--fake-counters", "--idle-exit-ms", str(idle_exit_ms)]
+            + ([] if lowlevel is None else ["--lowlevel", "--fake-registers", "--cpu", lowlevel]),
             stderr=self.log)
         deadline = time.monotonic() + 3
         while not os.path.exists(self.socket_path):
@@ -461,6 +480,74 @@ def test_whatever_breaks_the_protocol_ends_the_connection(helper):
 
     # The helper itself is still there for the next client.
     assert fresh(greet=False).hello()["accepted"] == 1
+
+
+# ---- the low-level helper: registers --------------------------------------------------------
+
+LIMITS = ["limit-prochot", "limit-thermal", "limit-residency-state", "limit-average-thermal", "limit-vr-thermal",
+          "limit-vr-current", "limit-electrical", "limit-pl1", "limit-pl2", "limit-max-turbo", "limit-turbo-attenuation"]
+REGISTER, KERNEL = 4, 5
+VOLTAGE, FLAG = 4, 5
+
+
+@run(machine_factory=Machine.alder_lake, lowlevel="GenuineIntel:6:151")
+def test_the_low_level_catalogue_is_the_register_table_of_the_processor(helper):
+    catalog = Client(helper).hello()
+    names = [(v["source"], v["package"], v["cpu"], v["name"]) for v in catalog["values"]]
+    assert names == [(REGISTER, 0, -1, "core-voltage"), (REGISTER, 0, -1, "bus-clock"), (KERNEL, 0, -1, "uncore-clock")] \
+        + [(REGISTER, 0, -1, name) for name in LIMITS] \
+        + [(REGISTER, 0, 0, "core-vid"), (REGISTER, 0, 2, "core-vid"), (REGISTER, 0, 3, "core-vid")], names
+    assert all(v["interval"] == 1000 for v in catalog["values"])
+    kinds = {v["name"]: v["kind"] for v in catalog["values"]}
+    assert (kinds["core-voltage"], kinds["bus-clock"], kinds["uncore-clock"], kinds["limit-pl2"]) == (VOLTAGE, FREQUENCY, FREQUENCY, FLAG)
+
+
+@run(machine_factory=Machine.alder_lake, lowlevel="GenuineIntel:6:151")
+def test_registers_are_read_once_a_second_and_handed_out_decoded(helper):
+    client = Client(helper)
+    catalog = client.hello()
+    ids = {(v["name"], v["cpu"]): v["id"] for v in catalog["values"]}
+    time.sleep(0.2)
+    assert "counter open" not in helper.read_log()
+
+    client.subscribe(100, list(ids.values()))
+    first = client.values(3)
+    second = client.values(3)
+    assert first["interval_ms"] == 1000 and 900 <= (second["time"] - first["time"]) / 1e6 <= 1100, (first, second)
+
+    # Instantaneous values are there at once; the bus clock is the counter's rate, which takes two.
+    assert first["readings"][ids["bus-clock", -1]] == (PENDING, 0)
+    readings = second["readings"]
+    assert readings[ids["core-voltage", -1]] == (OK, 1024)
+    assert readings[ids["core-vid", 0]] == (OK, 1024)
+    assert readings[ids["core-vid", 2]] == (OK, 900)
+    assert readings[ids["core-vid", 3]] == (UNAVAILABLE, 0)   # a VID of 0 is none
+    assert readings[ids["bus-clock", -1]] == (OK, 100)
+    assert readings[ids["uncore-clock", -1]] == (OK, 3400)
+    flags = {name: readings[ids[name, -1]] for name in LIMITS}
+    assert flags == {name: (OK, 1 if name in ("limit-pl2", "limit-max-turbo") else 0) for name in LIMITS}, flags
+
+
+@run(machine_factory=Machine.alder_lake, lowlevel="GenuineIntel:6:85")
+def test_a_model_the_windows_reader_does_not_list_has_no_limit_reasons(helper):
+    names = [v["name"] for v in Client(helper).hello()["values"]]
+    assert "core-voltage" in names and not any(name.startswith("limit-") for name in names), names
+
+
+@run(machine_factory=Machine.alder_lake, lowlevel="AuthenticAMD:25:97")
+def test_a_processor_without_a_table_has_an_empty_catalogue(helper):
+    catalog = Client(helper).hello()
+    assert catalog["accepted"] == 1 and catalog["values"] == []
+
+
+@run(machine_factory=Machine.alder_lake, lowlevel="GenuineIntel:6:151")
+def test_a_cpu_whose_registers_cannot_be_opened_reads_unavailable(helper):
+    os.remove(os.path.join(helper.machine.root, "fake-registers/cpu2"))
+    client = Client(helper)
+    ids = {(v["name"], v["cpu"]): v["id"] for v in client.hello()["values"]}
+    client.subscribe(1000, [ids["core-vid", 0], ids["core-vid", 2]])
+    readings = client.values(3)["readings"]
+    assert readings[ids["core-vid", 0]] == (OK, 1024) and readings[ids["core-vid", 2]] == (UNAVAILABLE, 0), readings
 
 
 # ---- lifetime ---------------------------------------------------------------------------------

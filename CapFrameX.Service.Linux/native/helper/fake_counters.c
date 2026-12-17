@@ -87,3 +87,70 @@ cfx_counter_source* cfx_fake_counters(const char* root) {
     fake.source.close = fake_close;
     return &fake.source;
 }
+
+/*
+ * Made-up registers for the low-level helper's tests: a CPU has registers when the file
+ * <root>/fake-registers/cpu<N> exists, and register R of it is the number in <root>/fake-registers/
+ * <N>-<R in hex> (a missing file faults, as a register the CPU does not have). The time stamp
+ * counter is <root>/fake-registers/tsc, "<base> <rate>" as a counter.
+ */
+static int fake_register_open(cfx_register_source* source, int cpu) {
+    (void)source;
+
+    char path[64];
+    char text[16];
+
+    snprintf(path, sizeof(path), "/fake-registers/cpu%d", cpu);
+    return cfx_read_text(fake.root, path, text, sizeof(text)) ? cpu : -ENOENT;
+}
+
+static int fake_register_read(cfx_register_source* source, int handle, uint32_t msr, uint64_t* value) {
+    (void)source;
+
+    char path[64];
+    char text[64];
+
+    snprintf(path, sizeof(path), "/fake-registers/%d-%x", handle, msr);
+
+    if (!cfx_read_text(fake.root, path, text, sizeof(text))) {
+        return -EIO;
+    }
+
+    *value = strtoull(text, NULL, 0);
+    return 0;
+}
+
+static void fake_register_close(cfx_register_source* source, int handle) {
+    (void)source;
+    (void)handle;
+}
+
+static uint64_t fake_timestamp_counter(cfx_register_source* source) {
+    (void)source;
+
+    char text[64];
+    char* end;
+    struct timespec now;
+
+    if (!cfx_read_text(fake.root, "/fake-registers/tsc", text, sizeof(text))) {
+        return 0;
+    }
+
+    unsigned long long base = strtoull(text, &end, 10);
+    double rate = strtod(end, NULL);
+
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    return base + (uint64_t)(rate * ((double)now.tv_sec + (double)now.tv_nsec / 1e9));
+}
+
+static cfx_register_source fake_registers = {
+    .open = fake_register_open,
+    .read = fake_register_read,
+    .close = fake_register_close,
+    .timestamp_counter = fake_timestamp_counter,
+};
+
+cfx_register_source* cfx_fake_registers(const char* root) {
+    fake.root = root;
+    return &fake_registers;
+}

@@ -1,0 +1,56 @@
+# The CapFrameX low-level telemetry helper for one user, started by its socket and gone 10 s after
+# the last client. It reads a fixed table of model-specific registers - core voltage and VIDs, the
+# base clock's ratio, the performance limit reasons - through /dev/cpu/N/msr, read-only, and the
+# kernel's ring clock file, at most once a second. That takes CAP_SYS_RAWIO (the msr driver) and
+# CAP_DAC_READ_SEARCH (the device and the file are root's), and nothing else.
+[Unit]
+Description=CapFrameX low-level telemetry helper for user %i (registers)
+Documentation=https://github.com/CXWorld/CapFrameX
+Requires=capframex-telemetry-helper-lowlevel@%i.socket
+After=capframex-telemetry-helper-lowlevel@%i.socket
+
+[Service]
+Type=simple
+ExecStart=@CFX_HELPER_PATH@ --uid %i --lowlevel
+DynamicUser=yes
+User=capframex-helper
+
+AmbientCapabilities=CAP_SYS_RAWIO CAP_DAC_READ_SEARCH
+CapabilityBoundingSet=CAP_SYS_RAWIO CAP_DAC_READ_SEARCH
+NoNewPrivileges=yes
+PrivateUsers=no
+
+# The msr devices and nothing else of /dev; read, never written.
+DeviceAllow=char-cpu/msr r
+DevicePolicy=closed
+
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+ProcSubset=pid
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RemoveIPC=yes
+UMask=0077
+
+# A register is written with pwrite on its device or with an ioctl: neither is there, and the
+# helper's own filter refuses any open for writing (helper/filter.c).
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources pwrite64 pwritev pwritev2 ioctl
+SystemCallErrorNumber=EPERM
+
+Restart=no

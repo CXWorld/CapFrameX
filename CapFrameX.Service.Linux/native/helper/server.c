@@ -98,10 +98,22 @@ static void arm_idle(bool armed) {
     timerfd_settime(server.idle, 0, &spec, NULL);
 }
 
-/* ---- counters ---------------------------------------------------------------------------- */
+/* ---- counters and registers -------------------------------------------------------------- */
 
-static uint32_t counters_of(const cfx_value* value) {
-    return value->method == CFX_METHOD_RATIO ? 2 : 1;
+static bool is_register(const cfx_value* value) {
+    return value->method == CFX_METHOD_REGISTER_FIELD || value->method == CFX_METHOD_REGISTER_BIT
+           || value->method == CFX_METHOD_BUS_CLOCK;
+}
+
+static uint32_t handles_of(const cfx_value* value) {
+    switch (value->method) {
+        case CFX_METHOD_RATIO:
+            return 2;
+        case CFX_METHOD_KERNEL_FILE:
+            return 0;
+        default:
+            return 1;
+    }
 }
 
 static void close_value(subscribed_value* item) {
@@ -109,7 +121,12 @@ static void close_value(subscribed_value* item) {
 
     for (uint32_t c = 0; c < 2; c++) {
         if (item->handles[c] >= 0) {
-            server.config->counters->close(server.config->counters, item->handles[c]);
+            if (is_register(value)) {
+                server.config->registers->close(server.config->registers, item->handles[c]);
+            } else {
+                server.config->counters->close(server.config->counters, item->handles[c]);
+            }
+
             LOG_DEBUG("counter close %s %s %s", value->info.device, value->info.name, c == 0 ? "" : "(total)");
             item->handles[c] = -1;
         }
@@ -123,13 +140,15 @@ static void open_value(subscribed_value* item, uint32_t id) {
     item->id = id;
     item->handles[0] = item->handles[1] = -1;
 
-    for (uint32_t c = 0; c < counters_of(value); c++) {
+    for (uint32_t c = 0; c < handles_of(value); c++) {
         const cfx_counter_spec* spec = &value->counters[c];
-        int handle = server.config->counters->open(server.config->counters, spec->pmu_type, spec->config, spec->cpu);
+        int handle = is_register(value)
+                         ? server.config->registers->open(server.config->registers, value->register_cpu)
+                         : server.config->counters->open(server.config->counters, spec->pmu_type, spec->config, spec->cpu);
 
         if (handle < 0) {
-            LOG_WARN("cannot open the counter of %s%s%s: %s", value->info.device, value->info.device[0] ? " " : "",
-                     value->info.name, strerror(-handle));
+            LOG_WARN("cannot open the %s of %s%s%s: %s", is_register(value) ? "registers" : "counter",
+                     value->info.device, value->info.device[0] ? " " : "", value->info.name, strerror(-handle));
             close_value(item);
             item->error = handle;
             return;
@@ -141,16 +160,134 @@ static void open_value(subscribed_value* item, uint32_t id) {
 }
 
 /* Reads a value's counters; false when one cannot be read. */
-static bool read_value(subscribed_value* item, uint64_t* current) {
+static bool read_counters(subscribed_value* item, uint64_t* current) {
     const cfx_value* value = &server.config->catalog->values[item->id];
 
-    for (uint32_t c = 0; c < counters_of(value); c++) {
+    for (uint32_t c = 0; c < handles_of(value); c++) {
         if (server.config->counters->read(server.config->counters, item->handles[c], &current[c]) != 0) {
             return false;
         }
     }
 
     return true;
+}
+
+/*
+ * The registers read in one sample, so a register that several values decode - the VID of the
+ * package's first core, read for "CPU Core" and for that core - is read once.
+ */
+typedef struct {
+    int cpu;
+    uint32_t msr;
+    int result;
+    uint64_t value;
+} register_read;
+
+static register_read register_reads[64];
+static size_t register_read_count;
+
+static int read_register(const subscribed_value* item, uint64_t* value) {
+    const cfx_value* entry = &server.config->catalog->values[item->id];
+
+    for (size_t i = 0; i < register_read_count; i++) {
+        if (register_reads[i].cpu == entry->register_cpu && register_reads[i].msr == entry->msr) {
+            *value = register_reads[i].value;
+            return register_reads[i].result;
+        }
+    }
+
+    int result = server.config->registers->read(server.config->registers, item->handles[0], entry->msr, value);
+
+    if (register_read_count < sizeof(register_reads) / sizeof(register_reads[0])) {
+        register_reads[register_read_count++] =
+            (register_read){.cpu = entry->register_cpu, .msr = entry->msr, .result = result, .value = *value};
+    }
+
+    return result;
+}
+
+static uint64_t bits(uint64_t value, uint32_t low, uint32_t high) {
+    uint32_t width = high - low + 1;
+    return (value >> low) & (width >= 64 ? UINT64_MAX : ((1ull << width) - 1));
+}
+
+/*
+ * A value that is a register, decoded, or the kernel's file: what it is at the moment of the
+ * sample. The bus clock needs the time stamp counter of the previous sample beside it.
+ */
+static uint32_t sample_register(subscribed_value* item, uint64_t interval_ns, int64_t* number) {
+    const cfx_value* value = &server.config->catalog->values[item->id];
+    uint64_t raw = 0;
+
+    switch (value->method) {
+        case CFX_METHOD_REGISTER_FIELD: {
+            if (read_register(item, &raw) != 0) {
+                return CFX_HELPER_VALUE_UNAVAILABLE;
+            }
+
+            uint64_t field = bits(raw, value->low_bit, value->high_bit);
+
+            /* 0 is no VID: a processor that does not report it (Windows reads it so too). */
+            if (field == 0) {
+                return CFX_HELPER_VALUE_UNAVAILABLE;
+            }
+
+            *number = cfx_round_value((double)field * value->scale, value->info.kind);
+            return CFX_HELPER_VALUE_OK;
+        }
+
+        case CFX_METHOD_REGISTER_BIT:
+            if (read_register(item, &raw) != 0) {
+                return CFX_HELPER_VALUE_UNAVAILABLE;
+            }
+
+            *number = (int64_t)bits(raw, value->low_bit, value->low_bit);
+            return CFX_HELPER_VALUE_OK;
+
+        case CFX_METHOD_KERNEL_FILE: {
+            char text[64];
+            char* end;
+
+            if (!cfx_read_text(server.config->root, value->path, text, sizeof(text))) {
+                return CFX_HELPER_VALUE_UNAVAILABLE;
+            }
+
+            long long read = strtoll(text, &end, 10);
+
+            if (end == text || *end != '\0') {
+                return CFX_HELPER_VALUE_UNAVAILABLE;
+            }
+
+            *number = cfx_round_value((double)read * value->scale, value->info.kind);
+            return CFX_HELPER_VALUE_OK;
+        }
+
+        case CFX_METHOD_BUS_CLOCK: {
+            uint64_t counter = server.config->registers->timestamp_counter(server.config->registers);
+            bool had = item->has_previous;
+            uint64_t before = item->previous[0];
+
+            item->previous[0] = counter;
+            item->has_previous = true;
+
+            if (read_register(item, &raw) != 0 || bits(raw, value->low_bit, value->high_bit) == 0) {
+                item->has_previous = false;
+                return CFX_HELPER_VALUE_UNAVAILABLE;
+            }
+
+            if (!had || interval_ns == 0) {
+                return CFX_HELPER_VALUE_PENDING;
+            }
+
+            /* The counter's ticks per second over the ratio it runs at: the base clock. */
+            double hertz = (double)(counter - before) / ((double)interval_ns / 1e9);
+            *number = cfx_round_value(hertz / (double)bits(raw, value->low_bit, value->high_bit) / 1e6, value->info.kind);
+            return CFX_HELPER_VALUE_OK;
+        }
+
+        default:
+            return CFX_HELPER_VALUE_UNAVAILABLE;
+    }
 }
 
 /* ---- connections ------------------------------------------------------------------------- */
@@ -345,6 +482,8 @@ static void sample(connection* client) {
     uint64_t interval = client->previous_ns != 0 ? now - client->previous_ns : 0;
     cfx_helper_reading readings[CFX_HELPER_MAX_SUBSCRIBED];
 
+    register_read_count = 0;
+
     for (uint32_t i = 0; i < client->count; i++) {
         subscribed_value* item = &client->values[i];
         const cfx_value* value = &catalog->values[item->id];
@@ -352,7 +491,15 @@ static void sample(connection* client) {
 
         readings[i] = (cfx_helper_reading){.value = 0, .id = item->id, .status = CFX_HELPER_VALUE_UNAVAILABLE};
 
-        if (item->error != 0 || !read_value(item, current)) {
+        if (item->error == 0 && value->method != CFX_METHOD_RATE && value->method != CFX_METHOD_RATIO) {
+            int64_t number = 0;
+
+            readings[i].status = sample_register(item, interval, &number);
+            readings[i].value = readings[i].status == CFX_HELPER_VALUE_OK ? number : 0;
+            continue;
+        }
+
+        if (item->error != 0 || !read_counters(item, current)) {
             item->has_previous = false;
             continue;
         }

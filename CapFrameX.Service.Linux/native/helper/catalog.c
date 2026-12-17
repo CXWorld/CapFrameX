@@ -214,7 +214,7 @@ static bool event_text(const char* root, const char* pmu, const char* event, con
            && cfx_read_text(root, path, text, size);
 }
 
-static cfx_value* add_value(cfx_catalog* catalog, uint32_t kind, uint32_t source, int package, const char* device,
+cfx_value* cfx_catalog_add_value(cfx_catalog* catalog, uint32_t kind, uint32_t source, int package, const char* device,
                             const char* name) {
     if (catalog->count >= CFX_CATALOG_MAX_VALUES) {
         return NULL;
@@ -291,7 +291,7 @@ static void add_rapl(cfx_catalog* catalog, const char* root) {
                 package = 0;
             }
 
-            cfx_value* value = add_value(catalog, CFX_HELPER_KIND_POWER, CFX_HELPER_SOURCE_RAPL, (int)package, "",
+            cfx_value* value = cfx_catalog_add_value(catalog, CFX_HELPER_KIND_POWER, CFX_HELPER_SOURCE_RAPL, (int)package, "",
                                          events[e]);
 
             if (value == NULL) {
@@ -436,7 +436,7 @@ static void add_i915(cfx_catalog* catalog, const char* root, const char* pmu) {
         bool known_unit = busy ? strcmp(unit, "ns") == 0 : strcmp(unit, "M") == 0;
 
         if (known_unit && event_config(root, pmu, names[i], NULL, 0, &config)) {
-            cfx_value* value = add_value(catalog, kind, CFX_HELPER_SOURCE_I915, -1, device, names[i]);
+            cfx_value* value = cfx_catalog_add_value(catalog, kind, CFX_HELPER_SOURCE_I915, -1, device, names[i]);
 
             if (value != NULL) {
                 value->method = CFX_METHOD_RATE;
@@ -485,7 +485,7 @@ static void add_xe(cfx_catalog* catalog, const char* root, const char* pmu) {
             continue;
         }
 
-        cfx_value* value = add_value(catalog, CFX_HELPER_KIND_SHARE, CFX_HELPER_SOURCE_XE, -1, device, engines[e].name);
+        cfx_value* value = cfx_catalog_add_value(catalog, CFX_HELPER_KIND_SHARE, CFX_HELPER_SOURCE_XE, -1, device, engines[e].name);
 
         if (value != NULL) {
             value->method = CFX_METHOD_RATIO;
@@ -500,7 +500,7 @@ static void add_xe(cfx_catalog* catalog, const char* root, const char* pmu) {
 
     if (event_text(root, pmu, "gt-c6-residency", ".unit", unit, sizeof(unit)) && strcmp(unit, "ms") == 0
         && event_config(root, pmu, "gt-c6-residency", gt, 1, &config)) {
-        cfx_value* value = add_value(catalog, CFX_HELPER_KIND_SHARE, CFX_HELPER_SOURCE_XE, -1, device, "rc6-residency");
+        cfx_value* value = cfx_catalog_add_value(catalog, CFX_HELPER_KIND_SHARE, CFX_HELPER_SOURCE_XE, -1, device, "rc6-residency");
 
         if (value != NULL) {
             value->method = CFX_METHOD_RATE;
