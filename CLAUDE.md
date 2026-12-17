@@ -2147,7 +2147,8 @@ start after a power cycle found DDR4 modules, every later one logged "no DIMM fo
 controllers". `TryReceiveByte` is an `ioctl_smbus_xfer` with protocol 1 (`I2C_SMBUS_BYTE`, read, no command
 byte), which the i801 and PIIX4 modules support and NCT6793 refuses. DDR5 selects its page through the hub
 register MR11 and was never affected. Tests: `PawnIoMemorySMBusTransportTest`
-(a simulated i801 bus with two DDR4 modules and the NCT6798; `IPawnIoModuleDevice` is the seam, and
+(simulated i801 and AMD PIIX4 buses with two DDR4 modules, the NCT6798 beside the i801; PIIX4 reads the SPD
+without block reads; `IPawnIoModuleDevice` is the seam, and
 `MemoryGroup.CreateProvider` the discovery options the group uses).
 
 Checked on the development PC (9800X3D, 2 × G.Skill DDR5 in slots 1 and 3, 2026-12-12): the same names
