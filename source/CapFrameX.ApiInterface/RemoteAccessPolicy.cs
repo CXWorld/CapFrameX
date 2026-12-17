@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Net;
 using System.Net.Sockets;
 
@@ -9,38 +11,71 @@ namespace CapFrameX.ApiInterface
     /// (<c>http://*</c>), so the caller's address, not the binding, keeps it local unless
     /// <c>WebserviceAllowRemoteAccess</c> is on. The Host header has to name this machine or an IP
     /// address, which stops DNS rebinding, and a browser's Origin has to be a local page, which stops
-    /// websites in the user's browser.
+    /// websites in the user's browser. The network setting is read for every request, so switching it
+    /// needs no restart.
     /// </summary>
     public sealed class RemoteAccessPolicy
     {
-        private readonly bool _allowNetwork;
+        /// <summary>OBS serves the local file of a browser source as http://absolute/&lt;path&gt;.</summary>
+        private const string ObsLocalFileHost = "absolute";
+
+        private readonly Func<bool> _allowNetwork;
         private readonly string[] _machineNames;
 
         public RemoteAccessPolicy(bool allowNetwork, params string[] machineNames)
+            : this(() => allowNetwork, machineNames)
+        {
+        }
+
+        public RemoteAccessPolicy(Func<bool> allowNetwork, params string[] machineNames)
         {
             _allowNetwork = allowNetwork;
             _machineNames = machineNames ?? Array.Empty<string>();
         }
 
-        public static RemoteAccessPolicy ForThisMachine(bool allowNetwork)
+        public static RemoteAccessPolicy ForThisMachine(Func<bool> allowNetwork)
         {
-            string machine = Environment.MachineName;
+            var hosts = new List<string> { Environment.MachineName };
+            try
+            {
+                // The NetBIOS name has at most 15 characters; the DNS host name is the whole one.
+                string dnsHost = Dns.GetHostName();
+                if (!string.IsNullOrEmpty(dnsHost) && !hosts.Contains(dnsHost, StringComparer.OrdinalIgnoreCase))
+                    hosts.Add(dnsHost);
+            }
+            catch (Exception) { }
+
             string domain = null;
             try { domain = System.Net.NetworkInformation.IPGlobalProperties.GetIPGlobalProperties().DomainName; }
             catch (Exception) { }
 
-            return string.IsNullOrEmpty(domain)
-                ? new RemoteAccessPolicy(allowNetwork, machine, machine + ".local")
-                : new RemoteAccessPolicy(allowNetwork, machine, machine + ".local", machine + "." + domain);
+            var names = new List<string>();
+            foreach (var host in hosts)
+            {
+                names.Add(host);
+                names.Add(host + ".local");
+                if (!string.IsNullOrEmpty(domain))
+                    names.Add(host + "." + domain);
+            }
+
+            return new RemoteAccessPolicy(allowNetwork, names.ToArray());
         }
 
         public bool IsCallerAllowed(IPAddress remoteAddress)
-            => remoteAddress != null && (_allowNetwork || IPAddress.IsLoopback(remoteAddress));
+        {
+            if (remoteAddress == null)
+                return false;
+
+            if (remoteAddress.IsIPv4MappedToIPv6)
+                remoteAddress = remoteAddress.MapToIPv4();
+
+            return IPAddress.IsLoopback(remoteAddress) || (_allowNetwork() && IsPrivate(remoteAddress));
+        }
 
         public bool IsHostAllowed(string hostHeader)
         {
             string host = HostWithoutPort(hostHeader);
-            return host != null && (IPAddress.TryParse(host, out _) || IsMachineName(host));
+            return !string.IsNullOrEmpty(host) && (IPAddress.TryParse(host, out _) || IsMachineName(host.TrimEnd('.')));
         }
 
         /// <summary>A request without Origin comes from a client that is no browser page.</summary>
@@ -55,9 +90,30 @@ namespace CapFrameX.ApiInterface
 
             string host = uri.IdnHost.Trim('[', ']');
             if (IPAddress.TryParse(host, out var address))
-                return IPAddress.IsLoopback(address) || (_allowNetwork && IsPrivate(address));
+                return IPAddress.IsLoopback(address) || (_allowNetwork() && IsPrivate(address));
 
-            return IsMachineName(host);
+            if (uri.Scheme == Uri.UriSchemeHttp && uri.IsDefaultPort
+                && string.Equals(host, ObsLocalFileHost, StringComparison.OrdinalIgnoreCase))
+                return true;
+
+            return IsMachineName(host.TrimEnd('.'));
+        }
+
+        /// <summary>
+        /// A website's image, script or link sends no Origin, but every current browser names the
+        /// relation in Sec-Fetch-Site. Such a cross-site request counts only for a page this policy
+        /// allows as Origin, named by its Referer.
+        /// </summary>
+        public bool IsBrowserRequestAllowed(string origin, string fetchSite, string referer)
+        {
+            if (!string.IsNullOrEmpty(origin))
+                return IsOriginAllowed(origin);
+
+            if (!string.Equals(fetchSite, "cross-site", StringComparison.OrdinalIgnoreCase))
+                return true;
+
+            return Uri.TryCreate(referer, UriKind.Absolute, out var page)
+                && IsOriginAllowed(page.GetLeftPart(UriPartial.Authority));
         }
 
         private bool IsMachineName(string host)
@@ -100,6 +156,7 @@ namespace CapFrameX.ApiInterface
 
             byte[] bytes = address.GetAddressBytes();
             return bytes[0] == 10
+                || (bytes[0] == 100 && bytes[1] >= 64 && bytes[1] <= 127)
                 || (bytes[0] == 172 && bytes[1] >= 16 && bytes[1] <= 31)
                 || (bytes[0] == 192 && bytes[1] == 168)
                 || (bytes[0] == 169 && bytes[1] == 254);

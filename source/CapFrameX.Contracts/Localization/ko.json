@@ -461,7 +461,7 @@
     "ColorbarView_OpenScreenshotFolder": "스크린샷 폴더 열기",
     "ColorbarView_Options": "옵션",
     "ColorbarView_Options2": "옵션",
-    "ColorbarView_OtherDevicesInTheNetwork": "네트워크의 다른 기기가 오버레이, 센서, 지표를 읽고 캡처를 시작할 수 있습니다. 끔: 이 PC만. 재시작 필요.",
+    "ColorbarView_OtherDevicesInTheNetwork": "네트워크의 다른 기기가 오버레이, 센서, 지표를 읽고 캡처를 시작할 수 있습니다. 끔: 이 PC만.",
     "ColorbarView_OverrideTheHardwareNamesStored": "캡처와 함께 저장할 하드웨어 이름을 직접 지정합니다.",
     "ColorbarView_PMD": "PMD",
     "ColorbarView_PackagesAreVerifiedBeforeInstallation": "설치 전에 패키지를 검증합니다.",
