@@ -133,6 +133,20 @@ public sealed class HelperClientTests
     }
 
     [Fact]
+    public void A_value_the_helper_samples_once_a_second_stands_between_its_messages()
+    {
+        using var client = Client();
+        Read(client, Voltage);
+
+        // Asked for every 250 ms, granted every second: registers are not read more often.
+        _helper.Current.Push(FakeHelperTransport.Values(1000, 1_000_000_000, (4, HelperReadingStatus.Ok, 1024)));
+        Assert.Equal(1.024, Read(client, Voltage));
+
+        ReadEvery(client, TimeSpan.FromMilliseconds(250), 8, Voltage);
+        Assert.Equal(1.024, Read(client, Voltage));
+    }
+
+    [Fact]
     public void The_interval_follows_the_time_between_the_reads()
     {
         using var client = Client();

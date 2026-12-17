@@ -63,6 +63,26 @@ internal static class PerfMachine
     public static LinuxTelemetrySource CreateSource(this LinuxMachine machine, ILinuxTelemetryHelper helper) =>
         new(machine.Files, machine.Time, new AbsentNvmlLoader(), helper: helper);
 
+    /// <summary>A telemetry source over the machine with both helpers it is handed.</summary>
+    public static LinuxTelemetrySource CreateSource(this LinuxMachine machine, ILinuxTelemetryHelper helper, ILinuxTelemetryHelper lowLevelHelper) =>
+        new(machine.Files, machine.Time, new AbsentNvmlLoader(), helper: helper, lowLevelHelper: lowLevelHelper);
+
+    /// <summary>
+    /// Gives every processor block of <c>/proc/cpuinfo</c> the family and model lines a real one has,
+    /// which the machine builder leaves out.
+    /// </summary>
+    public static LinuxMachine CpuModel(this LinuxMachine machine, int family, int model)
+    {
+        var info = machine.Files.ReadText("/proc/cpuinfo").Text ?? string.Empty;
+        var lines = info.Split('\n').SelectMany(line => line.StartsWith("vendor_id", StringComparison.Ordinal)
+            ? new[] { line, string.Create(CultureInfo.InvariantCulture, $"cpu family\t: {family}"), string.Create(CultureInfo.InvariantCulture, $"model\t\t: {model}") }
+            : new[] { line });
+
+        machine.Files.Write("/proc/cpuinfo", string.Join('\n', lines));
+
+        return machine;
+    }
+
     /// <summary>
     /// perf's "power" PMU with its RAPL events, counting on the first CPU of each package
     /// (arch/x86/events/rapl.c).

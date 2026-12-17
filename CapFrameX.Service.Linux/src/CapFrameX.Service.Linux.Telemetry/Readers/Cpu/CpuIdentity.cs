@@ -21,9 +21,11 @@ internal sealed partial class CpuIdentity
     private readonly Dictionary<int, string> _names;
     private readonly string _fallback;
 
-    private CpuIdentity(string segment, Dictionary<int, string> names, string fallback)
+    private CpuIdentity(string segment, Dictionary<int, string> names, string fallback, int? family = null, int? model = null)
     {
         Segment = segment;
+        Family = family;
+        Model = model;
         _names = names;
         _fallback = fallback;
     }
@@ -34,6 +36,12 @@ internal sealed partial class CpuIdentity
     /// </summary>
     public string Segment { get; }
 
+    /// <summary>The processor's family as the kernel counts it (<c>cpu family</c>, 6 for Intel's Core), or <c>null</c>.</summary>
+    public int? Family { get; }
+
+    /// <summary>The processor's model as the kernel counts it, the extended model included (<c>model</c>), or <c>null</c>.</summary>
+    public int? Model { get; }
+
     /// <summary>The name of the processor in a package.</summary>
     public string NameOf(int package) => _names.TryGetValue(package, out var name) ? name : _fallback;
 
@@ -43,6 +51,8 @@ internal sealed partial class CpuIdentity
         var names = new Dictionary<int, string>();
         string? vendor = null;
         string? first = null;
+        int? family = null;
+        int? cpuModel = null;
 
         if (fileSystem.ReadText(Path) is { IsOk: true } read)
         {
@@ -88,6 +98,16 @@ internal sealed partial class CpuIdentity
                 {
                     model = Clean(value.ToString());
                 }
+                else if (key.SequenceEqual("cpu family")
+                    && int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var familyNumber))
+                {
+                    family ??= familyNumber;
+                }
+                else if (key.SequenceEqual("model")
+                    && int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var modelNumber))
+                {
+                    cpuModel ??= modelNumber;
+                }
                 else if (key.SequenceEqual("physical id")
                     && int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var id))
                 {
@@ -105,7 +125,7 @@ internal sealed partial class CpuIdentity
             _ => "genericcpu",
         };
 
-        return new CpuIdentity(segment, names, first ?? "CPU");
+        return new CpuIdentity(segment, names, first ?? "CPU", family, cpuModel);
     }
 
     /// <summary>

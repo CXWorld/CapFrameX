@@ -35,6 +35,9 @@ public static class TelemetryReaders
     /// </summary>
     public const string CpuPower = "cpu.power";
 
+    /// <summary>The model-specific registers of an Intel processor, which the low-level telemetry helper reads.</summary>
+    public const string CpuRegisters = "cpu.registers";
+
     /// <summary>System memory from <c>/proc/meminfo</c>.</summary>
     public const string Memory = "memory";
 

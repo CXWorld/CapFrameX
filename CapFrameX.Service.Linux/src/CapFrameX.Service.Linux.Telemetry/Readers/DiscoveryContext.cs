@@ -21,9 +21,16 @@ internal sealed class DiscoveryContext
     private readonly TimeProvider _time;
     private PerfEventSources? _perfEvents;
 
-    public DiscoveryContext(ILinuxFileSystem fileSystem, SamplerRegistry samplers, NvidiaRuntime nvidia, TimeProvider time, ILinuxTelemetryHelper? helper = null)
+    public DiscoveryContext(
+        ILinuxFileSystem fileSystem,
+        SamplerRegistry samplers,
+        NvidiaRuntime nvidia,
+        TimeProvider time,
+        ILinuxTelemetryHelper? helper = null,
+        ILinuxTelemetryHelper? lowLevelHelper = null)
     {
         Helper = helper ?? new AbsentTelemetryHelper();
+        LowLevelHelper = lowLevelHelper ?? new AbsentTelemetryHelper();
         FileSystem = fileSystem;
         Samplers = samplers;
         Nvidia = nvidia;
@@ -72,6 +79,9 @@ internal sealed class DiscoveryContext
     /// section 5.1). Discovery only asks whether it is installed; a sensor's read asks it for values.
     /// </summary>
     public ILinuxTelemetryHelper Helper { get; }
+
+    /// <summary>The low-level telemetry helper, which reads registers (plan 5.1, stage 2); asked as <see cref="Helper"/> is.</summary>
+    public ILinuxTelemetryHelper LowLevelHelper { get; }
 
     /// <summary>What perf's PMUs offer, from sysfs: what the helper would read, looked at once per discovery.</summary>
     public PerfEventSources PerfEvents => _perfEvents ??= PerfEventSources.Read(FileSystem);

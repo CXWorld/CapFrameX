@@ -85,6 +85,7 @@ public sealed class LinuxTelemetrySource : ITelemetrySource
     private readonly SamplerRegistry _samplers = new();
     private readonly NvidiaRuntime _nvidia;
     private readonly ILinuxTelemetryHelper _helper;
+    private readonly ILinuxTelemetryHelper _lowLevelHelper;
 
     // In the order of the catalogue. The generic hwmon reader comes last: it lists the chips the
     // processor and the graphics cards did not take.
@@ -92,6 +93,7 @@ public sealed class LinuxTelemetrySource : ITelemetrySource
     [
         new CpuReader(),
         new RaplReader(),
+        new IntelRegisterReader(),
         new CpuHwmonReader(),
         new GpuReader(),
         new MemoryReader(),
@@ -123,10 +125,19 @@ public sealed class LinuxTelemetrySource : ITelemetrySource
     /// The telemetry helper; by default the user's helper on a real machine and none over a file
     /// system in memory, whose machine is not the one a helper would read.
     /// </param>
-    internal LinuxTelemetrySource(ILinuxFileSystem? fileSystem, TimeProvider? time, INvmlLoader nvml, ILinuxTelemetryHelper? helper = null)
+    /// <param name="lowLevelHelper">The low-level telemetry helper, which reads registers; by default as <paramref name="helper"/>.</param>
+    internal LinuxTelemetrySource(
+        ILinuxFileSystem? fileSystem,
+        TimeProvider? time,
+        INvmlLoader nvml,
+        ILinuxTelemetryHelper? helper = null,
+        ILinuxTelemetryHelper? lowLevelHelper = null)
     {
-        _helper = helper ?? (fileSystem is null && OperatingSystem.IsLinux()
-            ? new HelperClient(HelperSocketPath.ForCurrentUser(), time: time)
+        var real = fileSystem is null && OperatingSystem.IsLinux();
+
+        _helper = helper ?? (real ? new HelperClient(HelperSocketPath.ForCurrentUser(), time: time) : new AbsentTelemetryHelper());
+        _lowLevelHelper = lowLevelHelper ?? (real
+            ? new HelperClient(HelperSocketPath.ForCurrentUser(HelperProtocol.LowLevelSocketName), time: time)
             : new AbsentTelemetryHelper());
         _fileSystem = fileSystem ?? new LinuxFileSystem();
         _time = time ?? TimeProvider.System;
@@ -219,6 +230,7 @@ public sealed class LinuxTelemetrySource : ITelemetrySource
             Volatile.Write(ref _catalogue, null);
             _nvidia.Dispose();
             _helper.Dispose();
+            _lowLevelHelper.Dispose();
         }
 
         return ValueTask.CompletedTask;
@@ -230,7 +242,7 @@ public sealed class LinuxTelemetrySource : ITelemetrySource
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
 
-            var context = new DiscoveryContext(_fileSystem, _samplers, _nvidia, _time, _helper);
+            var context = new DiscoveryContext(_fileSystem, _samplers, _nvidia, _time, _helper, _lowLevelHelper);
 
             foreach (var reader in _readers)
             {
@@ -328,8 +340,14 @@ public sealed class LinuxTelemetrySource : ITelemetrySource
                 ? _nvidia.DriverVersion is { Length: > 0 } version ? $", NVML {version}" : ", NVML"
                 : string.Empty;
 
-        // The telemetry helper is named where it is installed for this user.
-        var helper = context.Helper.IsInstalled ? ", telemetry helper" : string.Empty;
+        // The telemetry helpers are named where they are installed for this user.
+        var helper = (context.Helper.IsInstalled, context.LowLevelHelper.IsInstalled) switch
+        {
+            (true, true) => ", telemetry helper with registers",
+            (true, false) => ", telemetry helper",
+            (false, true) => ", telemetry helper for registers",
+            _ => string.Empty,
+        };
 
         return $"{kernel} · {Interfaces}{nvml}{helper}";
     }

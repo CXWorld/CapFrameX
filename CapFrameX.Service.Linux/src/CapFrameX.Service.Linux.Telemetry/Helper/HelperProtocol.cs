@@ -171,7 +171,7 @@ internal enum HelperValueKind : uint
     /// <summary>mV.</summary>
     Voltage = 4,
 
-    /// <summary>1 while a condition held during the interval, else 0.</summary>
+    /// <summary>1 when a condition held at the sample, else 0.</summary>
     Flag = 5,
 }
 
@@ -190,7 +190,7 @@ internal enum HelperReadingStatus : uint
 {
     Ok = 0,
 
-    /// <summary>The first interval of the subscription: nothing to average yet.</summary>
+    /// <summary>An average whose first interval has not ended: nothing to average yet.</summary>
     Pending = 1,
 
     /// <summary>The counter or the register could not be opened or read.</summary>

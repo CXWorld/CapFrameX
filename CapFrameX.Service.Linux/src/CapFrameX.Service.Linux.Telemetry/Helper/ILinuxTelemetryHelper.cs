@@ -89,6 +89,9 @@ internal static class HelperTexts
     /// <summary>The helper's name, as its program and its units are called.</summary>
     public const string Name = "capframex-telemetry-helper";
 
+    /// <summary>The low-level helper's name, as its units are called: the same program, which reads registers.</summary>
+    public const string LowLevelName = "capframex-telemetry-helper-lowlevel";
+
     /// <summary>
     /// Why something the helper would read has no value: "CPU package power needs the telemetry
     /// helper (capframex-telemetry-helper), which is not installed".

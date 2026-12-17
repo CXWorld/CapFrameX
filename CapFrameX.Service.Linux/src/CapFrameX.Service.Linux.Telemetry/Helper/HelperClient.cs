@@ -72,6 +72,7 @@ internal sealed class HelperClient : ILinuxTelemetryHelper
     private string? _problem;
     private uint _access;
     private int _intervalMs;
+    private int _grantedMs;
     private long? _failedAt;
     private long? _lostAt;
     private long _lastReadAt;
@@ -259,7 +260,7 @@ internal sealed class HelperClient : ILinuxTelemetryHelper
                 return null;
             }
 
-            return handle.Take(now, _time, _intervalMs);
+            return handle.Take(now, _time, Math.Max(_intervalMs, _grantedMs));
         }
     }
 
@@ -504,6 +505,9 @@ internal sealed class HelperClient : ILinuxTelemetryHelper
                 }
 
                 var message = HelperMessages.ParseValues(payload.Span);
+
+                // What the helper grants may be longer than what was asked: registers once a second.
+                _grantedMs = (int)Math.Min(message.IntervalMs, (uint)HelperProtocol.MaxIntervalMs);
 
                 foreach (var reading in message.Readings)
                 {
