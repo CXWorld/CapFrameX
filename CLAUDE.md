@@ -1979,8 +1979,10 @@ which also takes a folder that alone is longer. Tests: `ScreenshotFileTest`.
 While the splash screen is up, `Bootstrapper` shows the shell through `MainWindowReveal.ShowCloaked`:
 in its saved state, cloaked by DWM, which hides it but still lets WPF draw it. `App.RevealMainWindow`
 uncloaks it with its first frame (`ContentRendered`), after 3 s without one, or at once when it was
-saved minimized (a minimized window draws nothing), and only then closes the splash. A window without
-a saved position (the first start) is centered. Until 2026-12-16 the shell was shown minimized and
+saved minimized (a minimized window draws nothing), and only then closes the splash. A window nobody
+reveals within 15 s appears anyway (`RevealFailsafe`): a startup that failed after the cloak never reaches
+the reveal and left the app running invisibly, with its single instance. A window without a saved position
+(the first start) is centered. Until 2026-12-16 the shell was shown minimized and
 restored at that point: a minimized window is never drawn, so Windows animated it out of the taskbar
 empty and black before its first frame came, 250 ms on a first start (light theme, at 0,0) and about
 100 ms otherwise. A start to the tray or minimized (`StartMinimized`) still shows it minimized,

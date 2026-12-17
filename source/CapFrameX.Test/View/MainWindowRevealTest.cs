@@ -169,6 +169,47 @@ namespace CapFrameX.Test.View
         }
 
         [TestMethod]
+        public void AWindowNobodyRevealsAppearsAfterTheFailsafe()
+        {
+            // A startup that fails after the window was shown never reaches RevealWhenRendered; the
+            // window must not stay invisible while the app keeps running and holds the single instance.
+            var window = NewWindow();
+            try
+            {
+                MainWindowReveal.ShowCloaked(window, WindowState.Normal, TimeSpan.FromMilliseconds(300));
+                Assert.IsTrue(IsCloaked(window));
+
+                PumpUntil(() => !IsCloaked(window), TimeSpan.FromSeconds(5));
+
+                Assert.IsFalse(IsCloaked(window));
+            }
+            finally
+            {
+                window.Close();
+            }
+        }
+
+        [TestMethod]
+        public void ARevealAfterTheFailsafeStillCallsBack()
+        {
+            var window = NewWindow();
+            try
+            {
+                MainWindowReveal.ShowCloaked(window, WindowState.Normal, TimeSpan.FromMilliseconds(100));
+                PumpUntil(() => !IsCloaked(window), TimeSpan.FromSeconds(5));
+
+                int reveals = 0;
+                MainWindowReveal.RevealWhenRendered(window, () => reveals++);
+
+                Assert.AreEqual(1, reveals, "The splash still closes.");
+            }
+            finally
+            {
+                window.Close();
+            }
+        }
+
+        [TestMethod]
         public void AWindowWithoutASavedPositionIsCentered()
         {
             var window = NewWindow();

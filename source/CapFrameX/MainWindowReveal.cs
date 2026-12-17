@@ -18,6 +18,13 @@ namespace CapFrameX
     {
         public static readonly TimeSpan FirstFrameTimeout = TimeSpan.FromSeconds(3);
 
+        /// <summary>
+        /// A startup that fails after <see cref="ShowCloaked(Window, WindowState)"/> never reaches
+        /// <see cref="RevealWhenRendered(Window, Action)"/>; without this the app kept running with an
+        /// invisible window and its single instance. The reveal normally follows within a second.
+        /// </summary>
+        public static readonly TimeSpan RevealFailsafe = TimeSpan.FromSeconds(15);
+
         private const int DWMWA_CLOAK = 13;
 
         private static readonly ConditionalWeakTable<Window, RevealState> States = new ConditionalWeakTable<Window, RevealState>();
@@ -31,6 +38,9 @@ namespace CapFrameX
         /// position is centered.
         /// </summary>
         public static void ShowCloaked(Window window, WindowState state)
+            => ShowCloaked(window, state, RevealFailsafe);
+
+        public static void ShowCloaked(Window window, WindowState state, TimeSpan failsafe)
         {
             if (double.IsNaN(window.Left) || double.IsNaN(window.Top))
                 window.WindowStartupLocation = WindowStartupLocation.CenterScreen;
@@ -38,6 +48,11 @@ namespace CapFrameX
             var revealState = new RevealState(window);
             States.AddOrUpdate(window, revealState);
             window.ContentRendered += revealState.OnContentRendered;
+            revealState.Failsafe = new DispatcherTimer(failsafe, DispatcherPriority.Normal, (s, e) =>
+            {
+                Log.Logger.Warning("The main window was not revealed within {Failsafe}; it appears now.", failsafe);
+                revealState.Reveal();
+            }, window.Dispatcher);
 
             IntPtr hwnd = new WindowInteropHelper(window).EnsureHandle();
             if (!SetCloak(hwnd, true))
@@ -96,6 +111,8 @@ namespace CapFrameX
 
             public DispatcherTimer Timer { get; set; }
 
+            public DispatcherTimer Failsafe { get; set; }
+
             public void OnContentRendered(object sender, EventArgs e)
             {
                 Rendered = true;
@@ -106,6 +123,7 @@ namespace CapFrameX
             public void Reveal()
             {
                 Timer?.Stop();
+                Failsafe?.Stop();
                 _window.ContentRendered -= OnContentRendered;
                 States.Remove(_window);
                 SetCloak(new WindowInteropHelper(_window).Handle, false);
