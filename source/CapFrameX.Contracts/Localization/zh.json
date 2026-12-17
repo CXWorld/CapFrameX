@@ -460,7 +460,7 @@
     "ColorbarView_OpenScreenshotFolder": "打开截图文件夹",
     "ColorbarView_Options": "选项",
     "ColorbarView_Options2": "选项",
-    "ColorbarView_OtherDevicesInTheNetwork": "网络中的其他设备可以读取叠加层、传感器和指标，并开始捕获。关闭：仅限本机。需要重启。",
+    "ColorbarView_OtherDevicesInTheNetwork": "网络中的其他设备可以读取叠加层、传感器和指标，并开始捕获。关闭：仅限本机。",
     "ColorbarView_OverrideTheHardwareNamesStored": "覆盖随捕获记录保存的硬件名称。",
     "ColorbarView_PMD": "PMD",
     "ColorbarView_PackagesAreVerifiedBeforeInstallation": "安装包在安装前会经过验证。",

@@ -1,5 +1,6 @@
 using EmbedIO;
 using Serilog;
+using System;
 using System.Threading.Tasks;
 
 namespace CapFrameX.ApiInterface
@@ -11,6 +12,7 @@ namespace CapFrameX.ApiInterface
     public sealed class RemoteAccessGuardModule : WebModuleBase
     {
         private readonly RemoteAccessPolicy _policy;
+        private readonly RefusalLog _refusalLog = new RefusalLog(TimeSpan.FromMinutes(1));
 
         public RemoteAccessGuardModule(RemoteAccessPolicy policy)
             : base("/")
@@ -23,13 +25,20 @@ namespace CapFrameX.ApiInterface
         protected override Task OnRequestAsync(IHttpContext context)
         {
             string origin = context.Request.Headers["Origin"];
+            string host = context.Request.Headers["Host"];
+            string fetchSite = context.Request.Headers["Sec-Fetch-Site"];
+            var remote = context.RemoteEndPoint?.Address;
 
-            if (!_policy.IsCallerAllowed(context.RemoteEndPoint?.Address)
-                || !_policy.IsHostAllowed(context.Request.Headers["Host"])
-                || !_policy.IsOriginAllowed(origin))
+            if (!_policy.IsCallerAllowed(remote)
+                || !_policy.IsHostAllowed(host)
+                || !_policy.IsBrowserRequestAllowed(origin, fetchSite, context.Request.Headers["Referer"]))
             {
-                Log.Logger.Warning("Web server: refused {method} {path} from {remote} (host {host}, origin {origin})",
-                    context.Request.HttpMethod, context.RequestedPath, context.RemoteEndPoint, context.Request.Headers["Host"], origin);
+                if (_refusalLog.ShouldLog($"{remote}|{host}|{origin}|{fetchSite}", Environment.TickCount64, out int suppressed))
+                {
+                    Log.Logger.Warning("Web server: refused {method} {path} from {remote} (host {host}, origin {origin}, fetch site {fetchSite}); {suppressed} more like it in the last minute",
+                        context.Request.HttpMethod, context.RequestedPath, context.RemoteEndPoint, host, origin, fetchSite, suppressed);
+                }
+
                 context.Response.StatusCode = 403;
                 context.SetHandled();
                 return Task.CompletedTask;
@@ -42,7 +51,7 @@ namespace CapFrameX.ApiInterface
 
                 if (context.Request.HttpVerb == HttpVerbs.Options)
                 {
-                    context.Response.Headers["Access-Control-Allow-Methods"] = "GET, POST, DELETE, OPTIONS";
+                    context.Response.Headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS";
                     context.Response.Headers["Access-Control-Allow-Headers"] = "Content-Type, Authorization";
                     context.Response.StatusCode = 204;
                     context.SetHandled();

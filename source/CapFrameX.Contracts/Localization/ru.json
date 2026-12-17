@@ -427,7 +427,7 @@
     "ColorbarView_OpenScreenshotFolder": "Открыть папку снимков",
     "ColorbarView_Options": "Параметры",
     "ColorbarView_Options2": "Параметры",
-    "ColorbarView_OtherDevicesInTheNetwork": "Другие устройства в сети могут читать оверлей, датчики и метрики и запускать захват. Выкл.: только этот ПК. Требуется перезапуск.",
+    "ColorbarView_OtherDevicesInTheNetwork": "Другие устройства в сети могут читать оверлей, датчики и метрики и запускать захват. Выкл.: только этот ПК.",
     "ColorbarView_OverrideTheHardwareNamesStored": "Заменить имена оборудования, которые сохраняются вместе с захватом.",
     "ColorbarView_PMD": "PMD",
     "ColorbarView_PackagesAreVerifiedBeforeInstallation": "Пакеты проверяются перед установкой.",

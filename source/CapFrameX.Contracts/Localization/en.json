@@ -462,7 +462,7 @@
     "ColorbarView_OpenScreenshotFolder": "Open screenshot folder",
     "ColorbarView_Options": "Options",
     "ColorbarView_Options2": "Options",
-    "ColorbarView_OtherDevicesInTheNetwork": "Other devices in the network can read the overlay, sensors and metrics and start captures. Off: only this PC. Restart required.",
+    "ColorbarView_OtherDevicesInTheNetwork": "Other devices in the network can read the overlay, sensors and metrics and start captures. Off: only this PC.",
     "ColorbarView_OverrideTheHardwareNamesStored": "Override the hardware names stored with captures.",
     "ColorbarView_PMD": "PMD",
     "ColorbarView_PackagesAreVerifiedBeforeInstallation": "Packages are verified before installation.",

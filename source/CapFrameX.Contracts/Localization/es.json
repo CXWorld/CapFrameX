@@ -462,7 +462,7 @@
     "ColorbarView_OpenScreenshotFolder": "Abrir la carpeta de capturas de pantalla",
     "ColorbarView_Options": "Opciones",
     "ColorbarView_Options2": "Opciones",
-    "ColorbarView_OtherDevicesInTheNetwork": "Otros dispositivos de la red pueden leer el overlay, los sensores y las métricas e iniciar capturas. Desactivado: solo este PC. Hay que reiniciar.",
+    "ColorbarView_OtherDevicesInTheNetwork": "Otros dispositivos de la red pueden leer el overlay, los sensores y las métricas e iniciar capturas. Desactivado: solo este PC.",
     "ColorbarView_OverrideTheHardwareNamesStored": "Reemplaza los nombres de hardware guardados con las capturas.",
     "ColorbarView_PMD": "PMD",
     "ColorbarView_PackagesAreVerifiedBeforeInstallation": "Los paquetes se verifican antes de instalarlos.",
