@@ -3996,6 +3996,61 @@ the shared core or the Windows service changed; `Readers/Gpu/Nvidia` and `Nvidia
 - The helper's stage is in its catalogue and the description, not in the `telemetry.lowlevel`
   capability.
 
+## 2026-12-17 - The telemetry helper, stage 2: Intel's registers, read-only, once a second (track B)
+
+**Scope.** Stage 2 of plan 5.1 on the program of stage 1: a second unit that reads a fixed table
+of an Intel processor's model-specific registers and the kernel's ring clock file, and the
+processor's new sensors on the service's side - "CPU Core" voltage, each core's VID, "Bus Speed",
+"Uncore Ring Clock" and the eleven performance limit reasons, named as `IntelCpu` and
+`IntelPerfLimitReasons` name them on Windows. AMD (stage 3) and `/dev/mem` (stage 4) are not part
+of it.
+
+**Design.**
+- **`--lowlevel`** (`helper/registers.c`): the catalogue from CPUID (vendor, family, model) and
+  sysfs (online CPUs, their package and core); per package `core-voltage`, `bus-clock`,
+  `uncore-clock` and, on the models the Windows reader lists, the `limit-*` status bits; per core
+  `core-vid`. A value is decoded in the helper, never handed out as a register; a VID of 0 is no
+  value. Registers are read through `/dev/cpu/N/msr` opened `O_RDONLY` when a value of that CPU is
+  subscribed, at most once a second (the catalogue's interval, which the helper grants), each
+  register once per sample however many values decode it. The bus clock is the time stamp
+  counter's rate (`rdtsc` over the sample) over the ratio in 0xCE. The filter of stage 1 already
+  refuses an open for writing and the WRMSR ioctl; this file has no write call.
+- **Unit** `capframex-telemetry-helper-lowlevel@.socket` / `.service`: `CAP_SYS_RAWIO` (the msr
+  driver) and `CAP_DAC_READ_SEARCH` (the device and the file are root's 0600/0400),
+  `DeviceAllow=char-cpu/msr r`, `DevicePolicy=closed`; `install-helper.sh --lowlevel` adds it and
+  `modules-load.d` for `msr`.
+- **Service side.** `IntelRegisterReader` lists the sensors from the family and model of
+  `/proc/cpuinfo` (`CpuIdentity` reads them now) and the uncore driver's directory, asks nothing,
+  and reads through a second `HelperClient` on `lowlevel.sock`. Voltage and factor indices are the
+  Windows ones; "Bus Speed" and "Uncore Ring Clock" take n + 1 and n + 2, because "CPU Max" already
+  holds clock 0 here. `MinInterval` 1 s. The client keeps a value for three of the intervals the
+  helper grants, not only of those it asked for.
+
+**Verification.**
+- Linux solution 1459 tests (15 new), CTest with 18 helper cases (5 new for the registers against
+  made-up ones), every rule of the table (7) and of the reader and client (9) changed once with a
+  failing test. A lesson of the mutation runs: putting the original back with `mv` kept the old
+  time stamp, and MSBuild then took the mutated build for current; only a build without
+  increments showed the true state.
+- On the laptop (`cfx-helper-regs-compare.py`, `cfx-helper-regs-bracket.py`, `cfx-64f-scan.py`,
+  `cfx-helper-strace.sh`, `cfx-helper-lowlevel-service.sh`): the process with `CapEff` 0x20004,
+  `NoNewPrivs`, seccomp; 26 values; limit reasons equal to root's reading 2310 of 2310 times (all
+  0 - no load set a status bit); ring clock equal 180 of 180 under load; VIDs within the
+  milliseconds' movement root's own two reads show (at most 11 mV outside root's two reads under
+  load, root's two reads up to 31 mV apart); bus clock 100 MHz (2803.2 MHz / 28); `strace`: only
+  read-only opens, only the client socket and the journal written to, one read per register and
+  second; through the probe the 26 sensors with their values; 0.04 % of one processor; the NVIDIA
+  card asleep throughout.
+
+**Known gaps.**
+- **"Equal to the registers read by root at the same time"** holds for the limit reasons and the
+  ring clock under load, not for the VIDs, which change faster than two reads can be taken - by
+  root or by the helper.
+- No set limit-reason bit was seen on the machine; their decoding is covered by the tests.
+- Secure Boot's lockdown (reads should pass, `msr_read` has no lockdown check) and processors
+  outside the test laptop's Alder Lake-HX ran on no machine; Intel's server parts and AMD get no
+  register values.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:

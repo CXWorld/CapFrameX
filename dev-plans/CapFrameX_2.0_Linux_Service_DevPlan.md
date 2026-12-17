@@ -510,7 +510,7 @@ LACT's daemon was bypassed in 2026.
 | Stage | Unit | Capabilities | Values | State |
 |---|---|---|---|---|
 | 1 | `capframex-telemetry-helper@<uid>` | `CAP_PERFMON` | CPU Package, CPU Cores, CPU Graphics, CPU Platform power (perf `power`: `energy-pkg`, `-cores`, `-gpu`, `-psys`); the integrated Intel GPU's power (`energy-gpu`), engine busy time, actual frequency and RC6 residency (perf `i915`; `xe` where its PMU exists) | built and run on the test laptop, 2026-12-17 (below) |
-| 2 | `capframex-telemetry-helper-lowlevel@<uid>` | `CAP_SYS_RAWIO`, `CAP_DAC_READ_SEARCH` | Intel: CPU Core voltage and each core's VID (0x198), Bus Speed (0xCE), the eleven performance limit reasons (0x64F, on the models the Windows reader lists), Uncore Ring Clock (the kernel's `intel_uncore_frequency/*/current_freq_khz`, root's file) | handed over, track B, after stage 1 |
+| 2 | `capframex-telemetry-helper-lowlevel@<uid>` | `CAP_SYS_RAWIO`, `CAP_DAC_READ_SEARCH` | Intel: CPU Core voltage and each core's VID (0x198), Bus Speed (0xCE), the eleven performance limit reasons (0x64F, on the models the Windows reader lists), Uncore Ring Clock (the kernel's `intel_uncore_frequency/*/current_freq_khz`, root's file) | built and run on the test laptop, 2026-12-17 (below) |
 | 3 | the same unit | the same | AMD: each core's VID and P-state (0xC0010293), core energy (0xC001029A), the SMU table through `ryzen_smu` (section 8), SVI2 rails through zenpower where it is loaded | planned; no AMD machine with Linux |
 | 4 | the same unit, off under lockdown | the same | Intel's memory controller clocks (IMC Clock, Memory Data Rate, DRAM Frequency, Memory Gear) through `/dev/mem`; the NGU and D2D clocks from `/sys/class/intel_pmt` | planned |
 
@@ -658,6 +658,50 @@ Also measured: the helper killed under reads four times a second cost the servic
 the next connection started a new one. Stopped by nobody, a helper leaves 10.0 s after its last
 client (journal). Every rule of the helper (18) and of the service's side (22) was changed once
 and a test failed each time.
+
+**Stage 2 as built (2026-12-17).** The same program with `--lowlevel` (`helper/registers.c`), the
+units `capframex-telemetry-helper-lowlevel@.socket` / `.service` (socket `lowlevel.sock` beside
+the other; `CAP_SYS_RAWIO` and `CAP_DAC_READ_SEARCH` as ambient and bounding set,
+`DeviceAllow=char-cpu/msr r`, `DevicePolicy=closed`, otherwise the hardening of stage 1 without
+`PrivateDevices`), `install-helper.sh --lowlevel` (also `/etc/modules-load.d/capframex-msr.conf`),
+and `IntelRegisterReader` with a second `HelperClient` on the service's side. Where it differs:
+- **The table** is by vendor, family and model from CPUID (the unit hides `/proc/cpuinfo`):
+  Intel family 6 and 18. Per package, read on its first CPU: `core-voltage` (0x198 bits 47:32 /
+  8192), `bus-clock` (the time stamp counter's rate over the sample, `rdtsc`, divided by 0xCE bits
+  15:8 - what the Windows reader computes from its measured TSC frequency), `uncore-clock`
+  (`intel_uncore_frequency/package_NN_die_00/current_freq_khz`) and the eleven `limit-*` status
+  bits of 0x64F on the models `IntelPerfLimitReasons.IsSupported` lists; per core, read on its
+  first thread, `core-vid`. A VID of 0 reads unavailable; the Windows reader's fallback to the low
+  bits of 0x198 was not taken. AMD has no entries (stage 3).
+- **Once a second.** Register values carry 1000 ms in the catalogue and the helper grants a
+  subscription the longest interval of its values, so a client asking every 250 ms is answered
+  every second; within a sample a register several values decode is read once. Register values
+  are what the register says at the sample (a flag: whether the reason held then), not averages;
+  the bus clock is pending in the first message.
+- **Ids.** "CPU Core" voltage 0 and the cores' VIDs under the cores' names (voltage 1 to n) and the
+  limit reasons (factor 0 to 10) carry the Windows indices. The clocks cannot: this source's "CPU
+  Max" clock is clock 0, where Windows has "Bus Speed". "Bus Speed" is clock n + 1 (Windows' "CPU
+  Max"), "Uncore Ring Clock" n + 2 (Windows' index without effective clocks); all with
+  `MinInterval` 1 s. The reader's status `cpu.registers` says whether the low-level helper is
+  installed and answers; the description ends in ", telemetry helper with registers".
+
+**Stage 2 measured on the test laptop (2026-12-17).** The process: uid 63769, `CapEff`
+0x20004 (`CAP_SYS_RAWIO`, `CAP_DAC_READ_SEARCH`), `NoNewPrivs` 1, seccomp 2; 26 values (12 cores:
+4 P with two threads, 8 E). Root read the registers and the file 3 ms before each of the
+helper's samples and again right after its message (`cfx-helper-regs-bracket.py`):
+
+| Value | Result |
+|---|---|
+| limit reasons | equal to root's reading in all 2310 (11 x 210 samples: idle, 4 and 16 busy threads); every status bit read 0 under every load tried (1, 2, 6, 16 threads, 120 s at 16), so a set bit was decoded only in the tests; the log bits showed thermal and max turbo had been set since boot |
+| ring clock | 180 of 180 equal under load; idle 20 of 30 equal, 3 between root's two reads, 7 up to 100 MHz outside them (it moves between 800 and 3400 MHz) |
+| core voltage and VIDs | **not equal in the strict sense, and cannot be:** a VID moves within the milliseconds between two reads, and reading it is an interrupt that wakes its core. Under load (4 and 16 busy threads) the helper's value equalled one of root's two reads or lay between them in 50 to 78 % of the samples and was at most 11 mV outside them, where root's own two reads differed by 2.9 to 9.9 mV on average and up to 31 mV; idle 49 % with up to 39 mV outside, against root's 17 to 23 mV on average and 59 mV at most |
+| bus clock | 100 MHz: TSC 2803.2 MHz (the kernel's) over ratio 28 |
+| no write to a device | `strace -f -y` while all 26 values were read: every open `O_RDONLY` (25 msr devices, the ring clock's file once a second), written only `sendmsg` to the client's socket and one `write` to the journal; no `pwrite`, no `ioctl`. Per second one read each of 0x64F and 0xCE on cpu0 and one of 0x198 per core |
+| through the service | the probe lists the 26 sensors with `MinInterval` 1 s and reads them (CPU Core 0.70 to 1.01 V, bus 100 MHz, ring 800 to 3400 MHz over 30 s) |
+| cost | the low-level helper 10.1 ms of processor time in 25 s, 0.04 % of one processor |
+| the NVIDIA card | suspended in all 140 samples while the registers were read |
+
+Each rule of the table and of the reader (7 and 9) was changed once and a test failed each time.
 
 ### 5.2 Handed over on 2026-12-17: two tracks
 
