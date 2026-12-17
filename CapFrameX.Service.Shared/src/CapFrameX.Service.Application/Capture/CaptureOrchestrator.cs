@@ -34,6 +34,13 @@ public sealed record CaptureCommandResult(bool Accepted, string? Problem, Captur
 /// that were still under way, as 1.x does. <see cref="CaptureWindow"/> then cuts them, the run goes
 /// into the <see cref="RunHistory"/> and is written by the <see cref="ICaptureRecordWriter"/>.
 /// </para>
+/// <para>
+/// Sensors are another part's (<see cref="ICaptureSensorLog"/>): where the host has one and the
+/// user logs sensors, it is told when a capture has become possible, started with the capture and
+/// stopped with the run's place on the frames' clock, so its values come back on the run's time
+/// line. It is stopped for every capture it was started for, whatever became of the capture and of
+/// the setting meanwhile, because it reads hardware until then.
+/// </para>
 /// </remarks>
 public sealed class CaptureOrchestrator : IAsyncDisposable
 {
@@ -78,6 +85,7 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
     private CancellationTokenSource? _delay;
     private ITimer? _autoStop;
     private Task _work = Task.CompletedTask;
+    private Task? _sensorLogStart;
     private long _framesReceived;
     private bool _disposed;
 
@@ -109,7 +117,7 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
 
         _processes.TargetChanged += OnTargetChanged;
         _history.Changed += history => _events.Publish(BridgeEventTypes.CaptureHistoryChanged, history);
-        _settings.Changed += _ => Publish();
+        _settings.Changed += OnSettingsChanged;
     }
 
     /// <summary>Frames of the target received so far; for tests and diagnostics.</summary>
@@ -260,6 +268,7 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         Subscription? subscription;
+        Task? sensorLog;
 
         lock (_gate)
         {
@@ -270,11 +279,17 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
 
             _disposed = true;
             _processes.TargetChanged -= OnTargetChanged;
+            _settings.Changed -= OnSettingsChanged;
             _delay?.Cancel();
             _autoStop?.Dispose();
             subscription = _subscription;
             _subscription = null;
+            sensorLog = _sensorLogStart;
+            _sensorLogStart = null;
         }
+
+        // A capture that is cut off by the shutdown: its sensors are not read on.
+        await StopSensorLogAsync(sensorLog, null);
 
         if (subscription is not null)
         {
@@ -406,10 +421,9 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
             _autoStop = _time.CreateTimer(_ => _ = StopAsync(automatic: true), null, TimeSpan.FromSeconds(_definedSeconds), Timeout.InfiniteTimeSpan);
         }
 
-        if (settings.LogSensors && _sensorLog is not null)
-        {
-            _ = StartSensorLogAsync();
-        }
+        // Not on this thread, which holds the lock the frames are read under: the log asks the
+        // sensor hub, and the hub's first answer waits for the hardware to be found.
+        _sensorLogStart = settings.LogSensors && _sensorLog is not null ? Task.Run(StartSensorLogAsync) : null;
 
         var name = _captureTarget?.ProcessName ?? "?";
         AddLog(_definedSeconds > 0
@@ -430,6 +444,91 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Stops the sensor log of a capture, if one was started for it, and returns its values for the run.
+    /// </summary>
+    /// <param name="started">The start of the log, or <c>null</c> when the capture logs no sensors.</param>
+    /// <param name="cut">The run, or <c>null</c> when there is none to return values for.</param>
+    private async Task<ISessionSensorData2?> StopSensorLogAsync(Task? started, CaptureWindowResult? cut)
+    {
+        if (started is null || _sensorLog is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            // The start never throws; a stop that overtook it would leave the log running.
+            await started;
+
+            CaptureSensorWindow? window = cut is { Error: null, Frames.Count: > 0 }
+                ? new CaptureSensorWindow(cut.FirstFrameSeconds, cut.Frames[^1].TimeInSeconds)
+                : null;
+
+            var result = await _sensorLog.StopAsync(window);
+
+            if (result.Problem is { } problem)
+            {
+                _logger.LogWarning("Capture sensors: {Problem}", problem);
+
+                lock (_gate)
+                {
+                    AddLog(problem, result.Data is null ? "warning" : "info");
+                }
+            }
+
+            return result.Data;
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            _logger.LogWarning(exception, "The sensor log could not be stopped.");
+
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Lets the sensor log find its hardware now that a capture can start, so the first capture does
+    /// not spend its first seconds on it.
+    /// </summary>
+    private void PrepareSensorLog()
+    {
+        if (_sensorLog is not { } log || !_settings.Current.LogSensors)
+        {
+            return;
+        }
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await log.PrepareAsync();
+            }
+            catch (Exception exception) when (exception is not OutOfMemoryException)
+            {
+                _logger.LogWarning(exception, "The sensor log could not be prepared.");
+            }
+        });
+    }
+
+    private void OnSettingsChanged(CaptureSettingsDto settings)
+    {
+        Publish();
+
+        bool armed;
+
+        lock (_gate)
+        {
+            armed = _state == CaptureStates.Armed;
+        }
+
+        // Sensor logging switched on beside a game that is already presenting.
+        if (armed && settings.LogSensors)
+        {
+            PrepareSensorLog();
+        }
+    }
+
     private async Task ProcessAsync(double elapsedSeconds)
     {
         // Frames still under way at the stop arrive after it.
@@ -439,6 +538,7 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
         CaptureTargetDto? target;
         double startSeconds;
         double definedSeconds;
+        Task? sensorLog;
 
         lock (_gate)
         {
@@ -447,6 +547,8 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
             target = _captureTarget;
             startSeconds = _startSeconds;
             definedSeconds = _definedSeconds;
+            sensorLog = _sensorLogStart;
+            _sensorLogStart = null;
         }
 
         string message;
@@ -454,13 +556,16 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
 
         try
         {
-            message = await FinishAsync(frames, target, new CaptureWindowRequest(startSeconds, elapsedSeconds, definedSeconds));
+            message = await FinishAsync(frames, target, new CaptureWindowRequest(startSeconds, elapsedSeconds, definedSeconds), sensorLog);
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             _logger.LogError(exception, "Processing the capture failed.");
             message = "Processing the capture failed: " + exception.Message;
             level = "error";
+
+            // Wherever it failed: a log that is already stopped has nothing left to stop.
+            await StopSensorLogAsync(sensorLog, null);
         }
 
         CaptureTargetDto? follow;
@@ -485,15 +590,14 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
         }
     }
 
-    private async Task<string> FinishAsync(List<FrameSample> frames, CaptureTargetDto? target, CaptureWindowRequest request)
+    private async Task<string> FinishAsync(
+        List<FrameSample> frames,
+        CaptureTargetDto? target,
+        CaptureWindowRequest request,
+        Task? sensorLog)
     {
         var cut = CaptureWindow.Cut(frames, request);
-        ISessionSensorData2? sensors = null;
-
-        if (_sensorLog is not null && _settings.Current.LogSensors)
-        {
-            sensors = await _sensorLog.StopAsync(cut.Frames.Count > 0 ? cut.Frames[^1].TimeInSeconds : 0);
-        }
+        var sensors = await StopSensorLogAsync(sensorLog, cut);
 
         if (cut.Error is { } error || target is null)
         {
@@ -628,6 +732,7 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
                 }
 
                 AddLogLocked($"Target {target.ProcessName} ({(target.Pinned ? "pinned" : "auto")})");
+                PrepareSensorLog();
             }
             catch (Exception exception) when (exception is not OutOfMemoryException)
             {

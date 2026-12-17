@@ -1,6 +1,7 @@
 using System.Threading.Channels;
 using CapFrameX.Service.Application.Capture;
 using CapFrameX.Service.Application.Records;
+using CapFrameX.Service.Application.Telemetry;
 using CapFrameX.Service.Contracts.Frames;
 using CapFrameX.Service.Core.Platform;
 using CapFrameX.Service.Core.Security;
@@ -39,6 +40,12 @@ public sealed class CaptureApiFactory : IAsyncLifetime
     /// <summary>Set before <see cref="InitializeAsync"/> to host a source that cannot run.</summary>
     public string? UnavailableReason { get; init; }
 
+    /// <summary>
+    /// Set before <see cref="InitializeAsync"/> to host sensors as well, registered as a host
+    /// registers them; without it the capture has no sensor log, as before there was one.
+    /// </summary>
+    public ITelemetrySource? Telemetry { get; init; }
+
     public async Task InitializeAsync()
     {
         Source = new ScriptedFrameSource(Time, UnavailableReason);
@@ -62,8 +69,18 @@ public sealed class CaptureApiFactory : IAsyncLifetime
         builder.Services.AddSingleton<IAppPaths>(paths);
         builder.Services.AddCapFrameXRecordIndex(paths);
 
+        // The record routes, for the tests that follow a capture into the library.
+        builder.Services.AddSingleton<IFileTrash>(new RecordingTrash());
+
         builder.Services.AddSingleton<TimeProvider>(Time);
         builder.Services.AddSingleton<IFrameSource>(Source);
+
+        if (Telemetry is not null)
+        {
+            builder.Services.AddSingleton(Telemetry);
+            builder.Services.AddCapFrameXTelemetry();
+        }
+
         builder.Services.AddCapFrameXCapture();
 
         builder.Services.AddTestPlatform();

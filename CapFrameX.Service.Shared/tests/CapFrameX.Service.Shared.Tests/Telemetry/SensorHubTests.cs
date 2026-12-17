@@ -335,4 +335,46 @@ public sealed class SensorHubTests : IAsyncLifetime
         Assert.Equal("/cpu/0", Assert.Single(catalog.Devices).Id);
         Assert.Single(_events.Payloads<SensorsResponse>(BridgeEventTypes.SensorsDeviceChanged));
     }
+
+    [Fact]
+    public void A_listener_hears_every_read_with_the_time_on_the_clock_the_frames_are_timed_on()
+    {
+        var heard = new List<SensorReadings>();
+        var listener = _hub.AddReadListener(heard.Add);
+
+        // Listening is no demand: nothing is read for a listener alone.
+        Run(TimeSpan.FromSeconds(1));
+        Assert.Empty(heard);
+
+        var started = _time.GetTimestamp();
+        using var lease = _demand.Acquire(DemandKeys.Sensor(GpuTemp.Id));
+        Run(TimeSpan.FromSeconds(1));
+
+        Assert.Equal(4, heard.Count);
+        Assert.Equal(
+            new[] { 0.25, 0.5, 0.75, 1.0 },
+            heard.Select(read => (read.Timestamp - started) / (double)_time.TimestampFrequency));
+        Assert.All(heard, read => Assert.Equal(GpuTemp.Id, Assert.Single(read.Samples).SensorId));
+        Assert.Equal(_time.GetUtcNow(), heard[^1].At);
+
+        listener.Dispose();
+        Run(TimeSpan.FromSeconds(1));
+
+        Assert.Equal(4, heard.Count);
+    }
+
+    [Fact]
+    public async Task A_listener_that_fails_does_not_stop_the_reads_or_the_other_listeners()
+    {
+        var heard = 0;
+        using var failing = _hub.AddReadListener(_ => throw new InvalidOperationException("A listener's own fault."));
+        using var counting = _hub.AddReadListener(_ => heard++);
+
+        var result = await _hub.Acquire(new SensorLeaseRequest());
+        Run(TimeSpan.FromSeconds(1));
+
+        Assert.NotNull(result.Lease);
+        Assert.Equal(5, heard);
+        Assert.Equal(5, Snapshots.Count());
+    }
 }

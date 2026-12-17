@@ -12,7 +12,15 @@ public readonly record struct CaptureWindowRequest(double StartSeconds, double E
 /// <param name="Frames">The frames, their times rebased onto the first one.</param>
 /// <param name="Error">Why nothing came out; <c>null</c> when frames did.</param>
 /// <param name="DroppedSwapChainFrames">Frames of other swap chains the cut left out.</param>
-public sealed record CaptureWindowResult(IReadOnlyList<FrameSample> Frames, string? Error, int DroppedSwapChainFrames = 0);
+/// <param name="FirstFrameSeconds">
+/// When the first of the frames started, on the frames' clock: the time their own times were rebased
+/// onto, which is what anything else recorded beside them - the sensors - is aligned by.
+/// </param>
+public sealed record CaptureWindowResult(
+    IReadOnlyList<FrameSample> Frames,
+    string? Error,
+    int DroppedSwapChainFrames = 0,
+    double FirstFrameSeconds = 0);
 
 /// <summary>
 /// Cuts the frames a capture recorded to the window it was asked for, as CapFrameX 1.x does
@@ -123,7 +131,7 @@ public static class CaptureWindow
             return new CaptureWindowResult([], "The capture window holds no frame after its first.", dropped);
         }
 
-        return new CaptureWindowResult(NormalizeTimes(captured), null, dropped);
+        return new CaptureWindowResult(NormalizeTimes(captured), null, dropped, captured[0].TimeInSeconds);
     }
 
     /// <summary>Drops the frames that share the window's first start time.</summary>

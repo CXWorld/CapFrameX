@@ -30,20 +30,3 @@ public interface ICaptureRecordWriter
     /// <returns>The file it was written to, or <c>null</c> where nothing was written.</returns>
     Task<string?> WriteAsync(CaptureRecordRequest request, CancellationToken cancellationToken = default);
 }
-
-/// <summary>
-/// Sensor values recorded beside the frames of a capture. Telemetry is not the capture's: a host
-/// that has a sensor source registers an implementation, and without one a record carries no
-/// sensor data, as a 1.x record without sensor logging does.
-/// </summary>
-public interface ICaptureSensorLog
-{
-    /// <summary>Starts recording, at the start of a capture.</summary>
-    /// <param name="cancellationToken">Cancels the start.</param>
-    ValueTask StartAsync(CancellationToken cancellationToken = default);
-
-    /// <summary>Stops recording and returns what was recorded for the run, aligned to its frames.</summary>
-    /// <param name="durationSeconds">How long the run is, from its first frame.</param>
-    /// <param name="cancellationToken">Cancels the stop.</param>
-    ValueTask<ISessionSensorData2?> StopAsync(double durationSeconds, CancellationToken cancellationToken = default);
-}

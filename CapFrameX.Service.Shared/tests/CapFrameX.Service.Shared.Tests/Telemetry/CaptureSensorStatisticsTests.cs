@@ -105,4 +105,49 @@ public sealed class CaptureSensorStatisticsTests
         Assert.Equal(2, response.RunCount);
         Assert.Empty(response.Devices);
     }
+
+    [Fact]
+    public void Hardware_the_capture_does_not_name_takes_the_name_its_sensors_carry()
+    {
+        var data = new SessionSensorData2();
+
+        void Add(string id, string name, string type, string? stable)
+        {
+            var entry = new SessionSensorEntry(name, type) { StableIdentifier = stable };
+            entry.Values.AddLast(1);
+            data.Add(id, entry);
+        }
+
+        // A capture of 2.0 has no system information yet; its sensors say what they belong to.
+        Add("/intelcpu/0/load/0", "CPU Total", "Load", "Core i5-12600HX/load/CPU Total");
+        Add("/gpu-nvidia/0/load/0", "GPU Core", "Load", "NVIDIA RTX A2000 8GB Laptop GPU/load/GPU Core");
+        Add("/gpu-intel/0/load/0", "GPU Core", "Load", "Intel UHD Graphics 770/load/GPU Core");
+        Add("/nvme/0/temperature/0", "Temperature", "Temperature", null);
+        Add("/battery/0/level/0", "Charge Level", "Level", "not the sensor's own identifier");
+
+        var capture = new Session
+        {
+            Info = new SessionInfo(),
+            Runs = [new SessionRun { SensorData2 = data }],
+        };
+
+        var devices = CaptureSensorStatistics.Describe(Guid.Empty, capture).Devices;
+
+        Assert.Equal(
+            new[] { "Core i5-12600HX", "NVIDIA RTX A2000 8GB Laptop GPU", "Intel UHD Graphics 770", "nvme/0", "battery/0" },
+            devices.Select(device => device.Name));
+    }
+
+    [Fact]
+    public void What_the_capture_names_itself_comes_before_what_its_sensors_carry()
+    {
+        var data = new SessionSensorData2();
+        var entry = new SessionSensorEntry("RAM Used", "Data") { StableIdentifier = "Generic Memory/data/RAM Used" };
+        entry.Values.AddLast(21.5);
+        data.Add("/ram/data/0", entry);
+
+        var devices = CaptureSensorStatistics.Describe(Guid.Empty, Capture(data)).Devices;
+
+        Assert.Equal("32 GB DDR5-6400", Assert.Single(devices).Name);
+    }
 }

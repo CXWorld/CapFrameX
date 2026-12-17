@@ -18,7 +18,9 @@ namespace CapFrameX.Service.Application.Telemetry;
 /// A capture stores sensors by id and name, not by hardware. The hardware is the id without its
 /// last two parts (<c>/gpu-nvidia/0/temperature/0</c> belongs to <c>/gpu-nvidia/0</c>), its kind
 /// comes from the first part, and its name from the capture's system information where that
-/// names it.
+/// names it. Where it does not - a second GPU, a drive, a capture of 2.0, which has no system
+/// information yet - the name is the one the sensors carry in their hardware-independent
+/// identifier (<c>{hardware name}/{type}/{sensor name}</c>), and only without that the id.
 /// </para>
 /// </remarks>
 public static class CaptureSensorStatistics
@@ -100,7 +102,7 @@ public static class CaptureSensorStatistics
             .Where(id => !string.Equals(logged[0]![id].Type, "Time", StringComparison.OrdinalIgnoreCase))
             .ToArray();
 
-        var devices = new List<(string Id, string Kind, List<RecordSensorStatisticsDto> Sensors)>();
+        var devices = new List<(string Id, string Kind, string? Named, List<RecordSensorStatisticsDto> Sensors)>();
         var gpuCount = 0;
 
         foreach (var id in ids)
@@ -112,8 +114,13 @@ public static class CaptureSensorStatistics
 
             if (device < 0)
             {
-                devices.Add((hardware, KindOf(hardware), []));
+                devices.Add((hardware, KindOf(hardware), null, []));
                 device = devices.Count - 1;
+            }
+
+            if (devices[device].Named is null && HardwareNameOf(entry) is { } named)
+            {
+                devices[device] = devices[device] with { Named = named };
             }
 
             Digits.TryGetValue(entry.Type ?? string.Empty, out var digits);
@@ -138,7 +145,7 @@ public static class CaptureSensorStatistics
                 .ThenBy(item => item.seen)
                 .Select(item => new RecordSensorDeviceDto(
                     item.device.Id,
-                    NameOf(item.device.Id, item.device.Kind, session.Info, ref gpuCount),
+                    NameOf(item.device.Id, item.device.Kind, item.device.Named, session.Info, ref gpuCount),
                     item.device.Kind,
                     item.device.Sensors))]);
     }
@@ -172,7 +179,26 @@ public static class CaptureSensorStatistics
         };
     }
 
-    private static string NameOf(string hardwareId, string kind, ISessionInfo? info, ref int gpuCount)
+    /// <summary>
+    /// The hardware a sensor names in its hardware-independent identifier, which ends in the
+    /// sensor's type and name; <c>null</c> for a sensor that carries none.
+    /// </summary>
+    /// <param name="entry">The sensor as the capture stores it.</param>
+    public static string? HardwareNameOf(ISessionSensorEntry entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+
+        var identifier = entry.StableIdentifier;
+        var suffix = $"/{(entry.Type ?? string.Empty).ToLowerInvariant()}/{entry.Name}";
+
+        return !string.IsNullOrEmpty(identifier)
+            && identifier.Length > suffix.Length
+            && identifier.EndsWith(suffix, StringComparison.Ordinal)
+            ? identifier[..^suffix.Length]
+            : null;
+    }
+
+    private static string NameOf(string hardwareId, string kind, string? fromSensors, ISessionInfo? info, ref int gpuCount)
     {
         string? named = kind switch
         {
@@ -183,6 +209,11 @@ public static class CaptureSensorStatistics
             SensorHardwareKinds.Motherboard => info?.Motherboard,
             _ => null,
         };
+
+        if (string.IsNullOrWhiteSpace(named))
+        {
+            named = fromSensors;
+        }
 
         return string.IsNullOrWhiteSpace(named) ? hardwareId.TrimStart('/') : named.Trim();
     }

@@ -32,6 +32,9 @@ public sealed class CaptureWindowTests
         Assert.Equal(201, cut.Frames.Count);
         Assert.Equal(0, cut.Frames[0].TimeInSeconds);
         Assert.Equal(2.0, cut.Frames[^1].TimeInSeconds, 6);
+
+        // Where the run begins on the frames' clock: what its sensor values are aligned by.
+        Assert.Equal(100.010, cut.FirstFrameSeconds, 9);
     }
 
     [Fact]

@@ -15,6 +15,15 @@ namespace CapFrameX.Service.Application.Telemetry;
 /// <param name="Invalid">Whether the request itself was at fault, rather than the machine.</param>
 public readonly record struct SensorLeaseResult(SensorLeaseDto? Lease, string? Error, bool Invalid = false);
 
+/// <summary>One read of the hub: every sensor that is needed, read at one moment.</summary>
+/// <param name="Timestamp">
+/// When the values were read, as <see cref="TimeProvider.GetTimestamp"/> counts: the clock the frames
+/// of a capture are timed on, which the wall clock of <paramref name="At"/> is not.
+/// </param>
+/// <param name="At">When the values were read, on the wall clock.</param>
+/// <param name="Samples">What was read.</param>
+public readonly record struct SensorReadings(long Timestamp, DateTimeOffset At, IReadOnlyList<SensorSample> Samples);
+
 /// <summary>
 /// Reads the sensors while somebody needs them, and not otherwise.
 /// </summary>
@@ -36,6 +45,11 @@ public readonly record struct SensorLeaseResult(SensorLeaseDto? Lease, string? E
 /// <para>
 /// The readings are kept for <see cref="LongestWindow"/> while the sensors are read, so the
 /// statistics and the charts of a window can be answered, and forgotten when the reading stops.
+/// </para>
+/// <para>
+/// Who needs every reading rather than a window of them - a capture that logs its sensors, which
+/// may run longer than the window - listens to the reads (<see cref="AddReadListener"/>) and keeps
+/// its own.
 /// </para>
 /// </remarks>
 public sealed class SensorHub : IAsyncDisposable
@@ -83,6 +97,8 @@ public sealed class SensorHub : IAsyncDisposable
     private readonly CancellationTokenSource _stopping = new();
     private readonly SensorHistory _history = new(LongestWindow);
     private readonly Dictionary<string, ViewLease> _leases = new(StringComparer.Ordinal);
+    private readonly List<Action<SensorReadings>> _readListeners = [];
+    private Action<SensorReadings>[] _readListenerSnapshot = [];
 
     private IReadOnlyList<SensorDescriptor>? _catalog;
     private string? _catalogError;
@@ -178,12 +194,53 @@ public sealed class SensorHub : IAsyncDisposable
 
     /// <summary>The sensors captures log, by id, in the catalogue's order.</summary>
     /// <param name="cancellationToken">Cancels the enumeration.</param>
-    public async Task<IReadOnlyList<string>> GetLoggedSensorIdsAsync(CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<string>> GetLoggedSensorIdsAsync(CancellationToken cancellationToken = default) =>
+        [.. (await GetLoggedSensorsAsync(cancellationToken)).Select(sensor => sensor.Id)];
+
+    /// <summary>The sensors captures log, in the catalogue's order.</summary>
+    /// <param name="cancellationToken">Cancels the enumeration.</param>
+    public async Task<IReadOnlyList<SensorDescriptor>> GetLoggedSensorsAsync(CancellationToken cancellationToken = default)
     {
         var sensors = await LoadCatalogAsync(refresh: false, cancellationToken);
         var logged = _settings().Logged;
 
-        return [.. sensors.Where(sensor => SensorCatalog.IsLogged(sensor, logged)).Select(sensor => sensor.Id)];
+        return [.. sensors.Where(sensor => SensorCatalog.IsLogged(sensor, logged))];
+    }
+
+    /// <summary>
+    /// Why no sensor can be read, phrased for the user: the machine has no source, or its hardware
+    /// could not be enumerated the last time it was asked. <c>null</c> when sensors can be read.
+    /// </summary>
+    public string? ReadProblem =>
+        _source.Availability.IsAvailable
+            ? _catalogError
+            : _source.Availability.Reason ?? "Sensors cannot be read on this machine.";
+
+    /// <summary>
+    /// Hands every read to a listener until the returned handle is disposed: all sensors that are
+    /// being read, not only the listener's. Listening is no demand - the listener holds its leases
+    /// on <see cref="DemandKeys.Sensor"/> itself. Called on the thread that read, one read at a
+    /// time; keep it short.
+    /// </summary>
+    /// <param name="listener">Receives each read.</param>
+    public IDisposable AddReadListener(Action<SensorReadings> listener)
+    {
+        ArgumentNullException.ThrowIfNull(listener);
+
+        lock (_gate)
+        {
+            _readListeners.Add(listener);
+            _readListenerSnapshot = [.. _readListeners];
+        }
+
+        return new Removal(() =>
+        {
+            lock (_gate)
+            {
+                _readListeners.Remove(listener);
+                _readListenerSnapshot = [.. _readListeners];
+            }
+        });
     }
 
     /// <summary>
@@ -539,7 +596,10 @@ public sealed class SensorHub : IAsyncDisposable
             }
 
             var samples = await _source.ReadAsync(ids, _stopping.Token);
+            var timestamp = _time.GetTimestamp();
+            var now = _time.GetUtcNow();
             SensorSnapshotDto? snapshot = null;
+            Action<SensorReadings>[] listeners;
 
             lock (_gate)
             {
@@ -548,9 +608,9 @@ public sealed class SensorHub : IAsyncDisposable
                     return;
                 }
 
-                var now = _time.GetUtcNow();
                 _history.Append(now, samples);
                 _readFailed = false;
+                listeners = _readListenerSnapshot;
 
                 // The settings may have changed since the last tick; the next one follows them.
                 var interval = EffectiveInterval();
@@ -565,6 +625,18 @@ public sealed class SensorHub : IAsyncDisposable
                 {
                     _lastSnapshot = now;
                     snapshot = BuildSnapshot(now);
+                }
+            }
+
+            foreach (var listener in listeners)
+            {
+                try
+                {
+                    listener(new SensorReadings(timestamp, now, samples));
+                }
+                catch (Exception exception) when (exception is not OutOfMemoryException)
+                {
+                    _logger.LogWarning(exception, "A listener to the sensor reads failed.");
                 }
             }
 
@@ -655,6 +727,13 @@ public sealed class SensorHub : IAsyncDisposable
 
     private static bool IsSensorKey(string key) =>
         key.StartsWith(SensorKeyPrefix, StringComparison.Ordinal) && key.EndsWith(']');
+
+    private sealed class Removal(Action remove) : IDisposable
+    {
+        private Action? _remove = remove;
+
+        public void Dispose() => Interlocked.Exchange(ref _remove, null)?.Invoke();
+    }
 
     private sealed class ViewLease(string id, IReadOnlyCollection<string> sensorIds, TimeSpan window)
     {
