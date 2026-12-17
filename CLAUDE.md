@@ -2193,6 +2193,19 @@ temperature's index is the slot, the capacity's 15 on DDR5 and 18 otherwise, the
 `%LOCALAPPDATA%\BlackSharp\Logs`; `MemoryGroup` switches its log off and writes the controllers and
 modules to CapFrameX.log (`Memory: …`).
 
+DDR4 modules share one SPD page (EE1004): a write to SPA0 (0x36) or SPA1 (0x37) switches every module on the
+bus. The library selects the page for every SPD read and never selects page 0 again, and the part number lies
+on page 1, so every discovery leaves page 1 selected. Its memory type detection reads byte 2 without selecting
+a page; on page 1 that is byte 258, and nothing was found. The library recovers (it recognizes upper-page data,
+reads the page from the Read Page Address 0x36, which does not acknowledge on page 1, and selects page 0) only
+through `IMemorySMBusReceiveByteTransport`, which the PawnIO transport lacked until 2026-12-17: only the first
+start after a power cycle found DDR4 modules, every later one logged "no DIMM found on the SMBus
+controllers". `TryReceiveByte` is an `ioctl_smbus_xfer` with protocol 1 (`I2C_SMBUS_BYTE`, read, no command
+byte), which the i801 and PIIX4 modules support and NCT6793 refuses. DDR5 selects its page through the hub
+register MR11 and was never affected. Tests: `PawnIoMemorySMBusTransportTest`
+(a simulated i801 bus with two DDR4 modules and the NCT6798; `IPawnIoModuleDevice` is the seam, and
+`MemoryGroup.CreateProvider` the discovery options the group uses).
+
 Checked on the development PC (9800X3D, 2 × G.Skill DDR5 in slots 1 and 3, 2026-12-12): the same names
 and identifiers as with RAMSPDToolkit, 39 °C, a temperature read 0.6 to 0.7 ms (at most 1.2 ms), no
 HAWK service and no BlackSharp log folder. The discovery takes 634 ms instead of about 0.4 s: the library
