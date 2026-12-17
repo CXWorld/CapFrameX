@@ -15,7 +15,8 @@ namespace CapFrameX.Test.Sensor
 {
     /// <summary>
     /// The PawnIO SMBus transport against a simulated bus: an i801 controller with two DDR4 modules whose
-    /// EE1004 EEPROMs share one SPD page, in slots 1 and 3, and an NCT6798 beside it. Every full SPD read ends on page 1; until the transport offered the receive
+    /// EE1004 EEPROMs share one SPD page, in slots 1 and 3, and an NCT6798 beside it; and an AMD PIIX4
+    /// controller, which reads the SPD without block reads. Every full SPD read ends on page 1; until the transport offered the receive
     /// byte, the library could not select page 0 again, and only the first start after a power cycle found
     /// the modules.
     /// </summary>
@@ -74,6 +75,23 @@ namespace CapFrameX.Test.Sensor
             // The next start builds a new transport and provider on the same bus.
             AssertFindsBothModules(MemoryGroup.CreateProvider(Transport(i801, nct)).DiscoverMemoryHardware());
             Assert.AreEqual(0, i801.SpdWrites, "the discovery must never write an SPD EEPROM");
+        }
+
+        [TestMethod]
+        public void OnAnAmdPiix4EveryStartFindsTheDdr4ModulesWithoutBlockReads()
+        {
+            // AM4 systems: the PIIX4 module transfers at most a word, so the library reads the SPD through
+            // byte and word reads instead of I2C block reads. A start on page 1, then the next start.
+            var piix4 = SimulatedModule.Piix4(0x51, 0x53);
+            piix4.Page = 1;
+
+            AssertFindsBothModules(MemoryGroup.CreateProvider(Transport(piix4)).DiscoverMemoryHardware());
+            Assert.AreEqual(1, piix4.Page);
+            AssertFindsBothModules(MemoryGroup.CreateProvider(Transport(piix4)).DiscoverMemoryHardware());
+
+            Assert.IsTrue(piix4.Transfers.Any(transfer => transfer[3] == 1), "the page is read through a receive byte");
+            Assert.IsFalse(piix4.Transfers.Any(transfer => transfer[3] == 8), "PIIX4 has no I2C block read");
+            Assert.AreEqual(0, piix4.SpdWrites, "the discovery must never write an SPD EEPROM");
         }
 
         private static void AssertFindsBothModules(IReadOnlyList<MemoryHardware> modules)
@@ -135,6 +153,9 @@ namespace CapFrameX.Test.Sensor
 
             public static SimulatedModule I801(params int[] spdAddresses) =>
                 new(PawnIoMemoryModuleKind.IntelI801, "i801", true, true, spdAddresses.ToDictionary(address => (long)address, _ => Ddr4Spd()));
+
+            public static SimulatedModule Piix4(params int[] spdAddresses) =>
+                new(PawnIoMemoryModuleKind.AmdPiix4, "PIIX4", true, false, spdAddresses.ToDictionary(address => (long)address, _ => Ddr4Spd()));
 
             public static SimulatedModule Nct6798() =>
                 new(PawnIoMemoryModuleKind.NuvotonNct679x, "NCT6798", false, false, new Dictionary<long, byte[]>());
