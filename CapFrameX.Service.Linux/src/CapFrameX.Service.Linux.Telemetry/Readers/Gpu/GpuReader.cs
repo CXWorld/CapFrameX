@@ -34,7 +34,7 @@ internal sealed partial class GpuReader : ITelemetryReader
     [
         new AmdGpuDriver(),
         new IntelGpuDriver(),
-        new NvidiaProprietaryGpuDriver(),
+        new NvidiaGpuDriver(),
         new GenericGpuDriver(),
     ];
 

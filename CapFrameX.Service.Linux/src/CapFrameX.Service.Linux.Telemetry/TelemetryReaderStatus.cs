@@ -38,6 +38,9 @@ public static class TelemetryReaders
     /// <summary>A graphics card or an integrated GPU under <c>/sys/class/drm</c>.</summary>
     public const string Gpu = "gpu";
 
-    /// <summary>Every other hwmon chip: drives, the mainboard, DIMMs, batteries, network adapters.</summary>
+    /// <summary>A battery that powers the system, under <c>/sys/class/power_supply</c>.</summary>
+    public const string Battery = "battery";
+
+    /// <summary>Every other hwmon chip: drives, the mainboard, DIMMs, network adapters.</summary>
     public const string Hwmon = "hwmon";
 }

@@ -10,9 +10,9 @@ namespace CapFrameX.Service.Linux.Telemetry.Readers.Gpu;
 /// <remarks>
 /// Every graphics driver has its own files; nothing about a GPU is standardised beyond the hwmon
 /// layout. So the GPU reader finds the cards and hands each to the driver reader that knows its
-/// kernel driver. A reader that takes its values from somewhere else than the kernel - NVML for
-/// NVIDIA's proprietary driver - is one more implementation of this: it gets the card, adds
-/// sensors whose read functions ask its library, and the rest of the source does not change.
+/// kernel driver. A reader that takes its values from somewhere else than the kernel -
+/// <see cref="NvidiaGpuDriver"/> over NVML for NVIDIA's own driver - is one more implementation
+/// of this: it gets the card and adds sensors whose read functions ask its library.
 /// </remarks>
 internal interface IGpuDriver
 {

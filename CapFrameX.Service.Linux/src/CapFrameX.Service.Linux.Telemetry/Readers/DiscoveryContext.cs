@@ -1,6 +1,7 @@
 using CapFrameX.Service.Core.Platform;
 using CapFrameX.Service.Linux.Telemetry.FileSystem;
 using CapFrameX.Service.Linux.Telemetry.Readers.Cpu;
+using CapFrameX.Service.Linux.Telemetry.Readers.Gpu.Nvidia;
 using CapFrameX.Service.Linux.Telemetry.Readers.Hwmon;
 using CapFrameX.Service.Linux.Telemetry.Sensors;
 
@@ -16,15 +17,28 @@ internal sealed class DiscoveryContext
     private readonly List<TelemetryReaderStatus> _statuses = [];
     private readonly Dictionary<string, string?> _texts = new(StringComparer.Ordinal);
 
-    public DiscoveryContext(ILinuxFileSystem fileSystem, SamplerRegistry samplers)
+    private readonly TimeProvider _time;
+
+    public DiscoveryContext(ILinuxFileSystem fileSystem, SamplerRegistry samplers, NvidiaRuntime nvidia, TimeProvider time)
     {
         FileSystem = fileSystem;
         Samplers = samplers;
+        Nvidia = nvidia;
         Hwmon = new HwmonCatalog(fileSystem);
+        _time = time;
     }
 
     /// <summary>The machine's files.</summary>
     public ILinuxFileSystem FileSystem { get; }
+
+    /// <summary>NVML and what is known about the NVIDIA cards; outlives a discovery as the samplers do.</summary>
+    public NvidiaRuntime Nvidia { get; }
+
+    /// <summary>
+    /// A read of its own, for a reader that has to look at the state of its hardware while it is
+    /// discovered - whether a graphics card sleeps - with the same means its sensors use later.
+    /// </summary>
+    public ReadPass NewPass() => new(FileSystem, _time);
 
     /// <summary>
     /// The readings that are a difference to the previous read. They outlive a discovery, so asking

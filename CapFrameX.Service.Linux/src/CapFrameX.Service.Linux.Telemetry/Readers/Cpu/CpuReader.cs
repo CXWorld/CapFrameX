@@ -22,8 +22,11 @@ namespace CapFrameX.Service.Linux.Telemetry.Readers.Cpu;
 /// has been the frequency measured from the APERF and MPERF counters at the last tick, elsewhere
 /// and with other configurations the frequency the governor last asked for. Either way it is not
 /// the clock the Windows source reads from the processor's own registers, and it can lag or repeat
-/// on a CPU that sleeps. How close it is to <c>turbostat</c> under load is question T5 of the
-/// telemetry validation plan and has not been measured.
+/// on a CPU that sleeps: an idle core reads its lowest frequency. Measured on one machine (Core
+/// i5-12600HX, intel_pstate, kernel 7.2, 2026-12-17): a busy P-core read 3800 MHz where its
+/// APERF and MPERF registers times the frequency of its time stamp counter gave 3804 MHz. A busy
+/// E-core read 3100 MHz where the same arithmetic gave 2234 MHz; the kernel scales an E-core's
+/// counters by its own factor, and which of the two is the E-core's real clock was not settled.
 /// </para>
 /// <para>
 /// The package power and the temperatures have readers of their own, <see cref="RaplReader"/>

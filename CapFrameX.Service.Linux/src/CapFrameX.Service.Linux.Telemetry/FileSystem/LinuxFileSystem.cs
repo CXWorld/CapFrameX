@@ -1,3 +1,6 @@
+using System.Buffers;
+using System.Text;
+
 namespace CapFrameX.Service.Linux.Telemetry.FileSystem;
 
 /// <summary>The file system of the machine the service runs on, over <c>System.IO</c>.</summary>
@@ -5,23 +8,57 @@ namespace CapFrameX.Service.Linux.Telemetry.FileSystem;
 /// <para>
 /// Every read opens the file, reads it to its end and closes it again. Files in <c>/proc</c>
 /// report a length of zero and files in <c>/sys</c> one of a page whatever they hold, so nothing
-/// here relies on a length: <see cref="File.ReadAllText(string)"/> reads until the kernel says
-/// there is no more.
+/// here relies on a length: a read goes on until the kernel says there is no more.
 /// </para>
 /// <para>
-/// Not exercised by a test on a real kernel yet: the development machine and the CI runner are
-/// Windows. Whether keeping the descriptors open and reading at offset zero is cheaper, and which
-/// attributes tolerate it, is question T3 of the telemetry validation plan.
+/// Run on a real kernel through the telemetry probe (kernel 7.2, 2026-12-17); no automated test
+/// exercises it there, since the development machine and the CI runner are Windows. Whether
+/// keeping the descriptors open and reading at offset zero is cheaper still, and which attributes
+/// tolerate it, is question T3 of the telemetry validation plan and was not tried.
 /// </para>
 /// </remarks>
 public sealed class LinuxFileSystem : ILinuxFileSystem
 {
+    // A page: no file of /sys is longer, and few of /proc are.
+    private const int InitialBuffer = 4096;
+
     /// <inheritdoc />
     public FileReadResult ReadText(string path)
     {
         try
         {
-            return FileReadResult.Ok(File.ReadAllText(path));
+            // The handle alone, without a stream and a reader over it: the files are a few
+            // hundred bytes, and a pass reads dozens of them.
+            using var handle = File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+
+            var buffer = ArrayPool<byte>.Shared.Rent(InitialBuffer);
+
+            try
+            {
+                var length = 0;
+
+                // Until the kernel says there is no more: a file of /proc may hand out less than
+                // it has in one read.
+                while (RandomAccess.Read(handle, buffer.AsSpan(length), length) is > 0 and var read)
+                {
+                    length += read;
+
+                    if (length == buffer.Length)
+                    {
+                        var larger = ArrayPool<byte>.Shared.Rent(buffer.Length * 2);
+
+                        buffer.AsSpan(0, length).CopyTo(larger);
+                        ArrayPool<byte>.Shared.Return(buffer);
+                        buffer = larger;
+                    }
+                }
+
+                return FileReadResult.Ok(Encoding.UTF8.GetString(buffer, 0, length));
+            }
+            finally
+            {
+                ArrayPool<byte>.Shared.Return(buffer);
+            }
         }
         catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
         {

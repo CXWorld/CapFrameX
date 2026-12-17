@@ -4,7 +4,8 @@ namespace CapFrameX.Service.Linux.Tests.Telemetry;
 
 /// <summary>
 /// A desktop with an NVIDIA card on NVIDIA's own driver, a Ryzen on the zenpower driver, and RAPL
-/// counters the service may read.
+/// counters the service may read. The card's library is not loaded for a file system in memory,
+/// so here it has no sensors; <see cref="NvidiaNvmlTests"/> reads it through an NVML of its own.
 /// </summary>
 public sealed class NvidiaDesktopTests
 {
@@ -58,7 +59,7 @@ public sealed class NvidiaDesktopTests
     }
 
     [Fact]
-    public async Task The_nvidia_card_has_no_sensors_and_the_source_says_so_by_name()
+    public async Task Without_nvml_the_nvidia_card_has_no_sensors_and_the_source_says_so_by_name()
     {
         var machine = Machines.NvidiaDesktop();
         await using var source = machine.CreateSource();
@@ -76,8 +77,8 @@ public sealed class NvidiaDesktopTests
         Assert.False(card.Availability.IsAvailable);
         Assert.Equal(
             "NVIDIA GeForce RTX 3080 runs on NVIDIA's own driver, which publishes temperature, load, power and memory use "
-            + "only through its library NVML and not through the kernel. This version of the service does not read NVML yet, "
-            + "so the card has no sensors.",
+            + "only through its library NVML and not through the kernel, and that library cannot be used here: "
+            + "libnvidia-ml.so.1 is not loaded for a file system that is not this machine's. So the card has no sensors.",
             card.Availability.Reason);
 
         // The line the sensor view shows under its list names the card too.

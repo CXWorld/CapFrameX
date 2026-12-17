@@ -26,9 +26,22 @@ namespace CapFrameX.Service.Linux.Telemetry.Readers.Gpu;
 /// Core" and "GPU Memory". i915 has one unlabelled counter, the package's, hence "GPU TDP".
 /// </para>
 /// <para>
-/// <b>Not available</b> through files: the load. Both drivers report engine activity through
-/// performance counters and through per-process <c>fdinfo</c>, neither of which this reader uses,
-/// so an Intel GPU has no "GPU Core" load here. Nor video memory in use.
+/// <b>Load.</b> Neither driver has a file for it. What they have is the time every client spent
+/// on the engines, in the clients' <c>fdinfo</c>, and the load is taken from that
+/// (<see cref="DrmClientSampler"/>): "GPU Core" for the busiest class of engines, "GPU Computing"
+/// for the engines that render and "GPU Media Engine" for those that process video, IntelGclGpu's
+/// three. It is the load the user's own processes cause; like every difference it has no value
+/// on the first read.
+/// </para>
+/// <para>
+/// <b>Limits.</b> i915 says why the GPU's frequency is held down, one file per reason under
+/// <c>cardN/gt/gt0</c> that reads 1 while it applies (<c>throttle_reason_pl1</c>, <c>_pl2</c>,
+/// <c>_pl4</c>, <c>_thermal</c>, <c>_prochot</c>, <c>_ratl</c>, <c>_vr_thermalert</c>,
+/// <c>_vr_tdc</c>). They read "GPU Power Limit" for the three power limits and "GPU Thermal
+/// Limit" for the temperature ones, the names of the NVIDIA card's two.
+/// </para>
+/// <para>
+/// <b>Not available:</b> video memory in use.
 /// </para>
 /// <para>
 /// Which of these attributes a given card and kernel has is taken from the kernel's ABI documents
@@ -57,6 +70,7 @@ internal sealed class IntelGpuDriver : IGpuDriver
             AddTemperatures(context, hardware, chip);
         }
 
+        AddLoads(context, hardware, card);
         AddClock(context, hardware, card);
 
         if (chip is not null)
@@ -66,10 +80,66 @@ internal sealed class IntelGpuDriver : IGpuDriver
             AddVoltage(context, hardware, chip);
         }
 
+        AddLimits(context, hardware, card);
+
         return context.Sensors.Count > before
             ? null
-            : $"{hardware.Name} has no sensors here: the {card.Driver} driver publishes none for it as files. "
-              + "Its load is only available through performance counters, which this version does not read.";
+            : $"{hardware.Name} has no sensors here: the {card.Driver} driver publishes none for it.";
+    }
+
+    private static void AddLoads(DiscoveryContext context, HardwareInfo hardware, GpuCard card)
+    {
+        // The engine times are in every process's fdinfo, which only exists with /proc.
+        if (!card.IsPci || !context.FileSystem.Exists("/proc/self/fdinfo"))
+        {
+            return;
+        }
+
+        var clients = context.Samplers.DrmClients;
+        var address = card.Address;
+
+        context.Add(LinuxSensor.Create(hardware, SensorKind.Load, 0, "GPU Core", pass => clients.Loads(pass, address)?.Core));
+        context.Add(LinuxSensor.Create(hardware, SensorKind.Load, 1, "GPU Computing", pass => clients.Loads(pass, address)?.Computing));
+        context.Add(LinuxSensor.Create(hardware, SensorKind.Load, 2, "GPU Media Engine", pass => clients.Loads(pass, address)?.Media));
+    }
+
+    private static void AddLimits(DiscoveryContext context, HardwareInfo hardware, GpuCard card)
+    {
+        var directory = $"{card.CardPath}/gt/gt0";
+
+        string[] power = [.. new[] { "pl1", "pl2", "pl4" }
+            .Select(reason => $"{directory}/throttle_reason_{reason}")
+            .Where(context.FileSystem.Exists)];
+
+        string[] thermal = [.. new[] { "thermal", "prochot", "ratl", "vr_thermalert" }
+            .Select(reason => $"{directory}/throttle_reason_{reason}")
+            .Where(context.FileSystem.Exists)];
+
+        if (power.Length > 0)
+        {
+            context.Add(LinuxSensor.Create(hardware, SensorKind.Factor, 0, "GPU Power Limit", pass => Any(pass, power)));
+        }
+
+        if (thermal.Length > 0)
+        {
+            context.Add(LinuxSensor.Create(hardware, SensorKind.Factor, 1, "GPU Thermal Limit", pass => Any(pass, thermal)));
+        }
+
+        // 1 while one of the reasons applies; no value when none of the files could be read.
+        static double? Any(ReadPass pass, string[] files)
+        {
+            double? limit = null;
+
+            foreach (var file in files)
+            {
+                if (pass.Integer(file) is { } value)
+                {
+                    limit = Math.Max(limit ?? 0d, value != 0 ? 1d : 0d);
+                }
+            }
+
+            return limit;
+        }
     }
 
     private static void AddClock(DiscoveryContext context, HardwareInfo hardware, GpuCard card)

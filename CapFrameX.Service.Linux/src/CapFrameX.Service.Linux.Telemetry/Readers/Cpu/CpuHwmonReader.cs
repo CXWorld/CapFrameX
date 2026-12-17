@@ -135,13 +135,13 @@ internal sealed partial class CpuHwmonReader : ITelemetryReader
                 wellKnown = false;
             }
 
-            context.Add(LinuxSensor.Create(hardware, SensorKind.Temperature, channel.Number, name, pass => Degrees(pass, file), wellKnown: wellKnown));
+            context.Add(LinuxSensor.Create(hardware, SensorKind.Temperature, channel.Number, name, pass => Degrees(pass, file), wellKnown: wellKnown, interval: ReadIntervals.CpuTemperature));
         }
 
         if (cores.Count > 1)
         {
-            context.Add(LinuxSensor.Create(hardware, SensorKind.Temperature, HighestIndex, "Core Max", pass => Highest(pass, cores)));
-            context.Add(LinuxSensor.Create(hardware, SensorKind.Temperature, AverageIndex, "Core Average", pass => Mean(pass, cores)));
+            context.Add(LinuxSensor.Create(hardware, SensorKind.Temperature, HighestIndex, "Core Max", pass => Highest(pass, cores), interval: ReadIntervals.CpuTemperature));
+            context.Add(LinuxSensor.Create(hardware, SensorKind.Temperature, AverageIndex, "Core Average", pass => Mean(pass, cores), interval: ReadIntervals.CpuTemperature));
         }
     }
 
@@ -180,13 +180,13 @@ internal sealed partial class CpuHwmonReader : ITelemetryReader
                     break;
             }
 
-            context.Add(LinuxSensor.Create(hardware, SensorKind.Temperature, channel.Number, name, pass => Degrees(pass, file), wellKnown: wellKnown));
+            context.Add(LinuxSensor.Create(hardware, SensorKind.Temperature, channel.Number, name, pass => Degrees(pass, file), wellKnown: wellKnown, interval: ReadIntervals.CpuTemperature));
         }
 
         if (dies.Count > 1)
         {
-            context.Add(LinuxSensor.Create(hardware, SensorKind.Temperature, HighestIndex, "CCDs Max (Tdie)", pass => Highest(pass, dies)));
-            context.Add(LinuxSensor.Create(hardware, SensorKind.Temperature, AverageIndex, "CCDs Average (Tdie)", pass => Mean(pass, dies)));
+            context.Add(LinuxSensor.Create(hardware, SensorKind.Temperature, HighestIndex, "CCDs Max (Tdie)", pass => Highest(pass, dies), interval: ReadIntervals.CpuTemperature));
+            context.Add(LinuxSensor.Create(hardware, SensorKind.Temperature, AverageIndex, "CCDs Average (Tdie)", pass => Mean(pass, dies), interval: ReadIntervals.CpuTemperature));
         }
 
         AddRails(context, hardware, chip, "in", SensorKind.Voltage, 1000d, 0, "Voltage");
@@ -231,7 +231,8 @@ internal sealed partial class CpuHwmonReader : ITelemetryReader
         }
     }
 
-    private static double? Degrees(ReadPass pass, string file) => Numbers.Scale(pass.Integer(file), 1000d);
+    private static double? Degrees(ReadPass pass, string file) =>
+        Numbers.Scale(pass.Integer(file, ReadIntervals.CpuTemperature), 1000d);
 
     private static double? Highest(ReadPass pass, IReadOnlyList<string> files) =>
         Numbers.Max(files.Select(file => Degrees(pass, file)));

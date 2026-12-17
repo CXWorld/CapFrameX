@@ -125,13 +125,18 @@ internal sealed class HwmonReader : ITelemetryReader
             var file = chip.File(channel, found.Attribute);
             var divisor = found.Divisor;
 
+            // These are the chips on slow buses and behind firmware, and the drives: read at most
+            // once per interval, whatever interval the sensors are asked at.
+            var interval = ReadIntervals.ForChip(hardware.Class, chip.Name);
+
             context.Add(LinuxSensor.Create(
                 hardware,
                 found.Kind,
                 channel.Number,
                 channel.Label ?? found.Name,
-                pass => Numbers.Scale(pass.Integer(file), divisor),
-                wellKnown: false));
+                pass => Numbers.Scale(pass.Integer(file, interval), divisor),
+                wellKnown: false,
+                interval: interval));
         }
     }
 }

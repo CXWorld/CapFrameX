@@ -17,6 +17,12 @@ internal enum SensorKind
     Fan,
     Control,
     Data,
+
+    /// <summary>A share that is no load: a battery's charge.</summary>
+    Level,
+
+    /// <summary>A number without a unit; 1 or 0 for a condition that holds or does not, as the GPU's limits.</summary>
+    Factor,
 }
 
 /// <summary>

@@ -52,6 +52,10 @@ internal sealed class LinuxSensor
     /// driver's label is not: a mainboard chip that calls a channel "CPU Package" does not make it
     /// the processor's package temperature.
     /// </param>
+    /// <param name="interval">
+    /// How long one read of it stands, for a sensor that is read at most that often whatever it is
+    /// asked at (<see cref="ReadIntervals"/>); the read function has to keep to it itself.
+    /// </param>
     public static LinuxSensor Create(
         HardwareInfo hardware,
         SensorKind kind,
@@ -59,7 +63,8 @@ internal sealed class LinuxSensor
         string name,
         Func<ReadPass, double?> read,
         CpuTopology? topology = null,
-        bool wellKnown = true)
+        bool wellKnown = true,
+        TimeSpan? interval = null)
     {
         var type = LinuxSensorRules.TypeName(kind);
 
@@ -68,7 +73,8 @@ internal sealed class LinuxSensor
             name,
             hardware.Name,
             LinuxSensorRules.Unit(kind),
-            wellKnown ? LinuxSensorRules.MetricKey(hardware, kind, name, topology) : null)
+            wellKnown ? LinuxSensorRules.MetricKey(hardware, kind, name, topology) : null,
+            interval)
         {
             HardwareId = hardware.Id,
             HardwareKind = hardware.Kind,

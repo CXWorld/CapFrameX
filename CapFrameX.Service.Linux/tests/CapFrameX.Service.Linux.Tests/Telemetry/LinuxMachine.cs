@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using CapFrameX.Service.Linux.Telemetry;
 using CapFrameX.Service.Linux.Telemetry.FileSystem;
+using CapFrameX.Service.Linux.Telemetry.Readers.Gpu.Nvidia;
 
 namespace CapFrameX.Service.Linux.Tests.Telemetry;
 
@@ -62,6 +63,9 @@ internal sealed class LinuxMachine
 
     /// <summary>A telemetry source over this machine.</summary>
     public LinuxTelemetrySource CreateSource() => new(Files, Time);
+
+    /// <summary>A telemetry source over this machine that loads the NVML it is handed.</summary>
+    public LinuxTelemetrySource CreateSource(INvmlLoader nvml) => new(Files, Time, nvml);
 
     /// <summary>Writes a kernel attribute: one value and a line break.</summary>
     public LinuxMachine Attribute(string path, string value)

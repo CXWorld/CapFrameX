@@ -1,4 +1,6 @@
 using CapFrameX.Service.Linux.Telemetry.Readers.Cpu;
+using CapFrameX.Service.Linux.Telemetry.Readers.Gpu;
+using CapFrameX.Service.Linux.Telemetry.Sensors;
 
 namespace CapFrameX.Service.Linux.Telemetry.Readers;
 
@@ -12,6 +14,12 @@ internal sealed class SamplerRegistry
 
     /// <summary>The CPU loads, from <c>/proc/stat</c>.</summary>
     public ProcStatSampler ProcStat { get; } = new();
+
+    /// <summary>What the slow files held at their last read.</summary>
+    public KeptTexts Kept { get; } = new();
+
+    /// <summary>The time the processes of this user spent on the engines of the graphics cards.</summary>
+    public DrmClientSampler DrmClients { get; } = new();
 
     /// <summary>
     /// The power of an energy counter.

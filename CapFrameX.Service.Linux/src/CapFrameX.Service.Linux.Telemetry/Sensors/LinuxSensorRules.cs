@@ -36,7 +36,7 @@ internal static class LinuxSensorRules
         SensorKind.Power => "W",
         SensorKind.Clock => "MHz",
         SensorKind.Temperature => "°C",
-        SensorKind.Load or SensorKind.Control => "%",
+        SensorKind.Load or SensorKind.Control or SensorKind.Level => "%",
         SensorKind.Fan => "RPM",
         SensorKind.Data => "GB",
         _ => string.Empty,

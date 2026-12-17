@@ -3,6 +3,7 @@ using CapFrameX.Service.Linux.Telemetry.FileSystem;
 using CapFrameX.Service.Linux.Telemetry.Readers;
 using CapFrameX.Service.Linux.Telemetry.Readers.Cpu;
 using CapFrameX.Service.Linux.Telemetry.Readers.Gpu;
+using CapFrameX.Service.Linux.Telemetry.Readers.Gpu.Nvidia;
 using CapFrameX.Service.Linux.Telemetry.Readers.Hwmon;
 using CapFrameX.Service.Linux.Telemetry.Sensors;
 
@@ -18,18 +19,25 @@ namespace CapFrameX.Service.Linux.Telemetry;
 /// kernel's own drivers read them and show the results under <c>/proc</c> and <c>/sys</c>, most
 /// of them to every user. The source is a set of small readers, one per interface: the processor
 /// (<c>/proc/stat</c>, cpufreq, its hwmon driver), its package power (RAPL under
-/// <c>/sys/class/powercap</c>), the graphics cards (<c>/sys/class/drm</c>, by kernel driver),
-/// memory (<c>/proc/meminfo</c>) and every other hwmon chip. Sensors that have a counterpart in
-/// the Windows source carry its name, type and unit, so a capture reads the same in the shared
-/// report whichever platform took it.
+/// <c>/sys/class/powercap</c>), the graphics cards (<c>/sys/class/drm</c>, by kernel driver, and
+/// for NVIDIA's own driver its library NVML), memory (<c>/proc/meminfo</c>), the battery
+/// (<c>/sys/class/power_supply</c>) and every other hwmon chip. Sensors that have a counterpart
+/// in the Windows source carry its name, type and unit, so a capture reads the same in the
+/// shared report whichever platform took it.
 /// </para>
 /// <para>
 /// <b>When the machine is touched.</b> Creating the source reads nothing. The hardware is
 /// discovered by <see cref="GetSensorsAsync"/>: directories are listed and names and labels are
 /// read, but no reading is - some wake a sleeping graphics card. Every call discovers anew, which
-/// costs milliseconds and is what a refresh after a driver was loaded needs; a caller that only
-/// wants the list keeps it, as the sensor hub does. <see cref="ReadAsync"/> then reads exactly the
-/// files behind the ids it is given, each at most once per call.
+/// took 80 to 90 ms on the machine it was measured on and is what a refresh after a driver was
+/// loaded needs; a caller that only wants the list keeps it, as the sensor hub does.
+/// <see cref="ReadAsync"/> then reads exactly the files behind the ids it is given, each at most
+/// once per call - and the slow ones at most once per interval (<see cref="ReadIntervals"/>).
+/// </para>
+/// <para>
+/// <b>A graphics card the kernel has put to sleep is never woken</b>: not by discovering the
+/// hardware and not by reading. Its sensors are listed and have no value while it sleeps
+/// (<see cref="NvidiaCard"/>).
 /// </para>
 /// <para>
 /// <b>Ids</b> are paths, <c>/{hardware}/{device}/{type}/{n}</c>: <c>/amdcpu/0/load/0</c>,
@@ -48,8 +56,13 @@ namespace CapFrameX.Service.Linux.Telemetry;
 /// one lock, as in the Windows source.
 /// </para>
 /// <para>
-/// None of this has run on a Linux kernel yet. It is written against the kernel's documented
-/// interfaces and tested against file systems in memory that hold what such machines show.
+/// Run on one real machine so far: a ThinkPad P16 with an Intel Core i5-12600HX, its UHD 770 on
+/// i915 and an NVIDIA RTX A2000 on NVIDIA's driver 595, kernel 7.2 (2026-12-17). There the loads,
+/// clocks, temperatures and - with the counters made readable - the package power agreed with
+/// independent readings, as did the NVIDIA card's values with <c>nvidia-smi</c> and the Intel
+/// GPU's load with the driver's own counters. AMD processors and graphics cards, Intel Arc, a
+/// desktop's Super-I/O chip and a battery that discharges are still only tested against file
+/// systems in memory that hold what such machines show.
 /// </para>
 /// </remarks>
 public sealed class LinuxTelemetrySource : ITelemetrySource
@@ -62,6 +75,7 @@ public sealed class LinuxTelemetrySource : ITelemetrySource
     private readonly Lock _gate = new();
     private readonly Lock _probeGate = new();
     private readonly SamplerRegistry _samplers = new();
+    private readonly NvidiaRuntime _nvidia;
 
     // In the order of the catalogue. The generic hwmon reader comes last: it lists the chips the
     // processor and the graphics cards did not take.
@@ -72,6 +86,7 @@ public sealed class LinuxTelemetrySource : ITelemetrySource
         new CpuHwmonReader(),
         new GpuReader(),
         new MemoryReader(),
+        new BatteryReader(),
         new HwmonReader(),
     ];
 
@@ -80,12 +95,23 @@ public sealed class LinuxTelemetrySource : ITelemetrySource
     private bool _disposed;
 
     /// <summary>Creates the source; reads nothing.</summary>
-    /// <param name="fileSystem">The machine's files; by default the real ones. Tests pass a file system in memory.</param>
+    /// <param name="fileSystem">
+    /// The machine's files; by default the real ones. Tests pass a file system in memory, and with
+    /// one NVIDIA's library is not loaded: the cards such a file system shows are not the cards a
+    /// library on the machine the test runs on would answer for.
+    /// </param>
     /// <param name="time">The clock that power from energy counters is measured against.</param>
     public LinuxTelemetrySource(ILinuxFileSystem? fileSystem = null, TimeProvider? time = null)
+        : this(fileSystem, time, fileSystem is null ? new NativeNvmlLoader() : new AbsentNvmlLoader())
+    {
+    }
+
+    /// <summary>Creates the source with the NVML it is to load.</summary>
+    internal LinuxTelemetrySource(ILinuxFileSystem? fileSystem, TimeProvider? time, INvmlLoader nvml)
     {
         _fileSystem = fileSystem ?? new LinuxFileSystem();
         _time = time ?? TimeProvider.System;
+        _nvidia = new NvidiaRuntime(nvml);
     }
 
     /// <inheritdoc />
@@ -164,6 +190,7 @@ public sealed class LinuxTelemetrySource : ITelemetrySource
         {
             _disposed = true;
             Volatile.Write(ref _catalogue, null);
+            _nvidia.Dispose();
         }
 
         return ValueTask.CompletedTask;
@@ -175,7 +202,7 @@ public sealed class LinuxTelemetrySource : ITelemetrySource
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
 
-            var context = new DiscoveryContext(_fileSystem, _samplers);
+            var context = new DiscoveryContext(_fileSystem, _samplers, _nvidia, _time);
 
             foreach (var reader in _readers)
             {
@@ -217,7 +244,7 @@ public sealed class LinuxTelemetrySource : ITelemetrySource
             // Before the hardware was discovered no id is known, and nothing is read.
             if (_catalogue is { } catalogue)
             {
-                var pass = new ReadPass(_fileSystem, _time);
+                var pass = new ReadPass(_fileSystem, _time, _samplers.Kept);
                 var index = 0;
 
                 foreach (var id in sensorIds)
@@ -255,9 +282,19 @@ public sealed class LinuxTelemetrySource : ITelemetrySource
                 : status.Subject)
             .ToArray();
 
-        return unread.Length == 0
-            ? $"{kernel} · {Interfaces}"
-            : $"{kernel} · no sensors for {string.Join(", ", unread)}";
+        if (unread.Length > 0)
+        {
+            return $"{kernel} · no sensors for {string.Join(", ", unread)}";
+        }
+
+        // NVML is named when a card is read through it, with the driver's version once a card was
+        // awake to tell it.
+        var nvml = context.Statuses.Any(status => status.Reader == TelemetryReaders.Gpu && status.HardwareId?.StartsWith("/gpu-nvidia/", StringComparison.Ordinal) == true)
+            && _nvidia.Library is not null
+                ? _nvidia.DriverVersion is { Length: > 0 } version ? $", NVML {version}" : ", NVML"
+                : string.Empty;
+
+        return $"{kernel} · {Interfaces}{nvml}";
     }
 
     private sealed record Catalogue(
