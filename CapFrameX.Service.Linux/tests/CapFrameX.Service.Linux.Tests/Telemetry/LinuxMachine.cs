@@ -67,6 +67,9 @@ internal sealed class LinuxMachine
     /// <summary>A telemetry source over this machine that loads the NVML it is handed.</summary>
     public LinuxTelemetrySource CreateSource(INvmlLoader nvml) => new(Files, Time, nvml);
 
+    /// <summary>A telemetry source over this machine that loads the NVML and the NVAPI it is handed.</summary>
+    public LinuxTelemetrySource CreateSource(INvmlLoader nvml, INvapiLoader nvapi) => new(Files, Time, nvml, nvapi);
+
     /// <summary>Writes a kernel attribute: one value and a line break.</summary>
     public LinuxMachine Attribute(string path, string value)
     {
