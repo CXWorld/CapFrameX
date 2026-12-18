@@ -14,13 +14,12 @@ only prebuilts even when OSD sources are available.
 
 ### Vulkan layer version 3: _SRGB swapchains, several swapchains (2026-12-18)
 
-Both Vulkan layers were rebuilt from OSD commit `c8d13ab0c4e51987cebb1d8dbc0656f6e52413b2` (branch
-`fix/vk-layer-x5-backport`, four commits on `b3587b1`, not merged into `main` yet), `RelWithDebInfo`, VS
-2026/v145 with MSVC 14.52 and Vulkan SDK 1.4.357.0 (the signed 1.9.3 build used 1.4.335.0), in the build
-trees of a fresh worktree (`vk_layer\build`, `vk_layer\build-x86`). Both manifests carry
-`implementation_version` 3, from the branch's last commit `2616472`, since the layer differs from the
-one of 1.9.3. Core, hooks, Interop and Controls are those of the signed 1.9.3 build: no source they
-compile changed.
+Both Vulkan layers were rebuilt from OSD commit `c8d13ab0c4e51987cebb1d8dbc0656f6e52413b2` (`main`, four
+commits on `b3587b1`), `RelWithDebInfo`, VS 2026/v145 with MSVC 14.52 and Vulkan SDK 1.4.357.0 (the
+signed 1.9.3 build used 1.4.335.0), in the build trees of a fresh worktree (`vk_layer\build`,
+`vk_layer\build-x86`). Both manifests carry `implementation_version` 3, from the commit after it,
+`2616472`, since the layer differs from the one of 1.9.3. Core, hooks, Interop and Controls are those of
+the signed 1.9.3 build: no source they compile changed.
 
 The corrections come from the 2.0 line (OSD `946ebac`, `b5bfd83`), ported by hand, one commit each:
 
