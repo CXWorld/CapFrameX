@@ -19,10 +19,10 @@ Last updated: 2026-12-18
 > renderer inside the old capture layer). What was measured is in sections 1.2 and 4.1; everything
 > else is a plan.
 >
-> **State (2026-12-18):** X0 and X1 are done, on branches: the scene core draws through a canvas,
-> with Direct2D on Windows and a CPU canvas on FreeType on Linux, and the Linux layer composites it
-> in vkcube and in a Proton game. What it shows is a demo overlay; the channel to the service is
-> next (X2, X4).
+> **State (2026-12-18):** X0, X1, X2 and X4 are done, on branches: a shipped design from
+> `overlay-templates` goes from the Linux service through the daemon into the overlay layer and is
+> drawn with live values in vkcube on both GPUs and in a Proton game (sections 4.2 and 4.3). Next:
+> X5, packaging the layer, and the questions of section 4.3, "Open".
 
 ## 1. What can be reused
 
@@ -34,7 +34,7 @@ Surveyed again on `main` of 2026-12-18 (`b3587b1`). The first survey (2026-09-20
 | Layer | Files (lines) | Platform coupling | Verdict |
 |---|---|---|---|
 | **Compositor and loader chaining** | `vk_compositor.cpp` (1,757), `layer.cpp` (481), `vk_layer_priv.h`, five shaders, `cpu_chart_store` (222), `present_result_log.h` | Vulkan only. Win32 came in through eight calls (`GetTickCount64`, `GetCurrentThreadId`, the window for the HDR white level, the debug switches) | **shared as it is.** Runs on Linux, measured (1.2) |
-| **Feed** | `osd_feed.cpp` (655) and what it uses from `hook_poc`: metrics, design, placement and frame time blocks, frame ring, arbiter, present statistics (about 2,000 lines) | the logic is neutral; the transport is named Windows mappings, QPC and a mutex shared with the DXGI hook | **logic reusable, transport not.** Linux has a socket and a daemon already (4.2) |
+| **Feed** | `osd_feed.cpp` (655) and what it uses from `hook_poc`: metrics, design, placement and frame time blocks, frame ring, arbiter, present statistics (about 2,000 lines) | the logic is neutral; the transport is named Windows mappings, QPC and a mutex shared with the DXGI hook | **logic shared since X2**, behind four readers; the transport is each platform's own (4.2) |
 | **Scene renderer (core)** | `Widget` (2,604), `OsdInstance` (3,356), `Config` (811), `Scene`, `ClassicRows`, `ScrollChart`, `Renderer` (641), `CpuTextRaster` (182), `TextRendering.h` | layout and scene model were neutral, every draw was Direct2D, DirectWrite or WIC | **shared since X1**, behind a canvas (4.1); `Renderer`, `ScrollChart` and the window half of `OsdInstance` stay on Windows |
 | Pure logic of the core | `ChartGeometry.h` (the chart line raster), `ReplayBuffer.h`, `RenderPacing.h`, `CountedFramerate.h`, `StutterThreshold.h`, `DirtyRects.h`, `Diagnostics.h`, `LayoutScale.h`, `TileSignature.h`, `Animator` | none | **shared as it is**; their tests pass under GCC |
 | Windows renderers and hosts | `GraphicsDevice`, `OverlayWindow`, `ChartLayer` (D3D11), `MpoDiag`, `PreviewInstance`, `ColorManagement`; `hook_poc` (DXGI hook, MinHook, frame generation routing); the frame generation observers of the layer (`fg_telemetry_host`); `CapFrameX.OSD.Interop`, `.Controls`, `.Editor.Demo` | D3D11, DXGI, DirectComposition, HWND, Windows libraries, WPF | **Windows only** |
@@ -90,9 +90,10 @@ CapFrameX.OSD/                              the repository
 |   |                                       and CorePlatform.h; the helpers without any drawing (ChartGeometry.h,
 |   |                                       ReplayBuffer.h, CountedFramerate.h, TileSignature.h, Animator, ...)
 |   |-- ingame/                             what the in-game hosts share: cpu_chart_store, frame_ring,
-|   |                                       numeric_frame_means.h, and the interfaces present_stats.h, renderer_arbiter.h
+|   |                                       numeric_frame_means.h, overlay_design_feed, and the interfaces present_stats.h,
+|   |                                       renderer_arbiter.h and the feed's readers overlay_{metrics,design,placement,frametime}_shm.h
 |   |-- vk_layer/                           layer.cpp, vk_compositor.cpp, vk_layer_priv.h, osd_feed.h,
-|   |                                       panel_frame_sink and demo_entries.h (both feeds),
+|   |                                       the feed: osd_feed_core, panel_frame_sink, demo_entries.h,
 |   |                                       vk_compatibility.h + vk_compatibility_policy.cpp, present_result_log.h,
 |   |                                       platform.h and layer_log.h (the platform seam, 4.2), shaders/
 |   |-- tests/                              the pure CPU suites, scene_core and core_text among them
@@ -110,9 +111,11 @@ CapFrameX.OSD/                              the repository
 |   |-- CMakeLists.txt                      libcfx_osd_vklayer.so, its manifest, the tests
 |   |-- core/                               cpu_canvas, cpu_fonts (FreeType), image_decode.cpp (stb_image),
 |   |                                       core_platform_linux.cpp, osd_instance_linux.cpp, fonts_embedded.S
-|   |-- vk_layer/                           osd_feed_linux.cpp, test_pattern.cpp, present_frame_ring_linux.cpp,
+|   |-- vk_layer/                           osd_feed_linux.cpp, overlay_link (the connection to the daemon),
+|   |                                       overlay_readers_linux.cpp, test_pattern.cpp, present_frame_ring_linux.cpp,
 |   |                                       platform_linux.cpp, arbiter_linux.cpp, present_stats_linux.cpp,
 |   |                                       compatibility_linux.cpp, exports.map
+|   |-- protocol/                           copies of the daemon's protocol headers and their layout (4.2)
 |   |-- third_party/                        freetype, stb, fonts (README.md: versions, hashes, licences)
 |   `-- tools/                              check-exports.sh, check-panel.py, build-symbol-font.py
 `-- Documentation/, dev plans/, CLAUDE.md, README.md
@@ -158,8 +161,10 @@ State after the split (2026-12-18; details in the development log's entry of tha
 | Scene model, widgets, layout, JSON templates, CPU frame producer | shared (X1) | shared (X1) |
 | 2D rasteriser, the canvas's backend | Direct2D/DirectWrite/WIC, as before | `CpuCanvas`: FreeType and blending of its own (X1) |
 | Fonts | the system's | DINish, Selawik and 13 icons in the library; CJK from the system (4.1) |
-| Feed logic (entry set, sequence gate, graph source) | Windows folder until the transport is behind an interface; frame sink, frame ring and demo entries shared | the demo overlay; the same logic on a Linux transport is **to build** (4.2) |
-| Transport and synchronisation | named file mappings (unchanged) | the daemon's socket (**new**, 4.2) |
+| Feed logic (entry set, design feed, sequence gate, graph source, hide and resume) | shared (X2) | shared (X2); no classic rows yet |
+| Transport and synchronisation | named file mappings (unchanged) | the daemon's sockets, a shared memory block and sealed scene files (X2, 4.2) |
+| The pictures of a design | WIC, in the game's process | decoded by the service, pixels for the layer (X4) |
+| What drives the overlay: design, target, readings | CapFrameX 1.9; the 2.0 service has no backend yet | the service's shared core and `CapFrameX.Service.Linux.Overlay` (X4, 4.3) |
 | Present capture | PresentMon | the capture layer and the daemon of `CapFrameX.Service.Linux` (section 5) |
 | Frame generation and upscaler observers | hook and layer (MinHook on the vendors' libraries) | none: under Proton those libraries run inside Wine (open, section 8) |
 | Hook-free desktop overlay window | yes | no equivalent planned - Wayland offers no portable always-on-top overlay surface; gamescope is examined in X5 |
@@ -258,24 +263,87 @@ is always granted (no second renderer in the process), the statistics are off, n
 requested (`CFX_VK_ROUTE` forces one for tests), the verdicts go to the log
 (`CFX_VKLAYER_LOG=1` or a path; below the home directory, which Proton's container shares).
 
-**To build: the feed.** The Linux feed (`osd_feed_linux.cpp`) draws the demo overlay from the layer's
-own presents; what it shares with the Windows feed so far is the frame sink, the frame ring with
-its means and the demo entries. `osd_feed.cpp` reads four mappings on Windows. On Linux the layer already
-has a neighbour with a connection to the service: the capture layer talks to `capframex-daemon`
-over a datagram socket below `$HOME/.config/capframex` (protocol version 2). Two ways, to be
-decided before X4:
-1. the overlay layer opens its own connection to the daemon (a second layer hello with a role),
-   control messages over the socket (target, design JSON, show/hide, placement), the metrics block
-   and the frame ring as memfd regions passed with `SCM_RIGHTS`;
-2. the two layers become one (section 5), and the one connection carries both.
+**One feed (X2, done 2026-12-18).** `osd_feed_core.cpp` in `CapFrameX.OSD.Shared` holds what
+`osd_feed.cpp` decided: entry set, design, zoom, placement, graph source, hide and resume, teardown.
+It reads through four headers (`overlay_metrics_shm.h`, `overlay_design_shm.h`,
+`overlay_placement_shm.h`, `overlay_frametime_shm.h`), which carry the data layouts with asserted
+sizes. Windows implements them with the mappings it had, unchanged; three options
+(`FeedCoreOptions`) hold what differs.
 
-Either way: the socket stays below `$HOME` (Proton's container shares it, not `/tmp` or
-`$XDG_RUNTIME_DIR`), file descriptors passed over it are valid inside the container, `SO_PEERCRED`
-checks the user, the hello carries a version, messages are bounded. The data layouts of the feed
-(metrics block, frame ring, placement) gain `static_assert`ed sizes when they move to
-`CapFrameX.OSD.Shared`, and the service reads them through generated constants, as it does for the
-capture protocol. On Linux the charts can come from the layer's own presents (the feed's local
-graph source), so the first overlay needs no frame ring from the service.
+Found on the way: the Windows feed was written to release its renderer 5 s after CapFrameX fell
+silent, and never did, because its clock frequency was only set in the demo mode. Left as it is; a
+decision for 1.9 (section 8).
+
+**The transport (X2, done 2026-12-18): the overlay layer has a connection of its own to the daemon**
+(the first of the two ways once planned here; the other was to merge the two layers, section 5).
+`CapFrameX.Service.Linux/native/protocol/capframex_overlay_protocol.h`, version 1, beside the capture
+protocol and on its two sockets below `$HOME/.config/capframex`: the first message of a connection
+decides which of the two it speaks, so a capture layer or a service from before it notices nothing.
+
+| | |
+|---|---|
+| Service to daemon | the scene in bounded pieces, the target and whether it is visible, options (zoom 50 to 250 %, anchor, margins, scale with the resolution), the values once per refresh |
+| Daemon to layers | one block of shared memory, read-only for them: the state, the values, one slot per layer; a scene as a sealed memory file, handed over when a layer asks for the one the state names |
+| A scene | the template, and its pictures as premultiplied BGRA: at most 1 MiB of template, 64 pictures of 2048 x 2048, 65 MiB in all |
+| Back to the service | which processes have the overlay layer, and what it does there: drawing, hidden, rejected, failed |
+| Versions | an older daemon closes a connection that begins with an overlay hello; the layer then asks again after a minute, the service says that the daemon is too old |
+
+A process that is not the target compares the eight bytes of its slot with those of the welcome, once
+per present. Half of them is a futex on the daemon's robust list: the kernel changes it when the
+daemon dies, so nothing has to be asked. The charts show the layer's own presents; there is no frame
+ring from the service, so a chart of display times stays empty.
+
+### 4.3 The service's side (X4, done 2026-12-18)
+
+- **The port.** `IOverlayBackend` states what is wanted (scene, target, visible, options, values) and
+  reports what became of it. `CapFrameX.Service.Linux.Overlay` implements it: one connection to the
+  daemon while a scene is applied, everything told again to a daemon that was restarted, revisions
+  that begin with the clock. Its PNG decoder is managed code of our own; no package was added.
+- **The shared core** (`CapFrameX.Service.Application/Overlay`): the shipped designs, the binding of their
+  keys to this machine's sources, and the coordinator. The target is the capture target. Only while a
+  design is shown are the process list watched, the target's frames counted and the sensors the
+  design shows leased (demand `overlay` and `sensor[...]`); the values go out once per second. Hidden,
+  nothing is read and the target is kept. `HideOverlayWhileCapturing` hides it during a capture.
+- **The API**: `GET /api/overlay/presets`, `GET /api/overlay/state`, `POST /api/overlay/active`
+  (`profileId`, `visible`), the event `overlay.stateChanged`, the capability `overlay`. On Windows the
+  same routes answer that there is no overlay yet.
+- **Keys.** The designs' semantic keys of 1.9 (`gpuLoad`, `fps1pctLow`, `role:cpu-loads|P/3`,
+  `avg:10:...`) are read as they are; where a `WellKnownMetrics` key exists, its sensor answers. With
+  several GPUs every reading is of the one the game presents on, which the capture layer names.
+
+**Measured** (ThinkPad P16: i5-12600HX, UHD 770 with Mesa 26.1, RTX A2000 with NVIDIA 595; a private
+daemon, the published service, the installed capture layer beside the overlay layer):
+
+| | Result |
+|---|---|
+| vkcube, AQUALINE (icons, a picture) and Anime-Lunar (a banner, a character), both GPUs, Wayland and X11: 8 runs | 332 to 854 presents composited per run, 1 to 4 waited for the first panel, none failed; icons, pictures, text, charts and the right GPU's values in all eight read-back frames |
+| The Last Caretaker through Proton, 3840x2400, NVIDIA | drawing 1.2 s after its first present; 5,433 presents composited, one waited, none failed; AQUALINE with live values in the read-back frame |
+| Its frame time, three rounds of 6 s per case | AQUALINE 26.9 ms, hidden 26.9, Anime-Lunar 27.0, at rest 27.1: no difference |
+| At rest (connected, not the target) | the threads and the allocations per present of a process without the layer (16.4 against 16.3 on Intel, 19.7 against 19.9 on NVIDIA); no system call on its socket in 4 s; the check itself 0.55 ns |
+| Cost per frame, vkcube unthrottled | Intel: 6,052 to 6,087 FPS without the layer, 6,071 to 6,099 at rest, 3,559 to 3,591 with AQUALINE (113 to 117 us), 3,995 to 4,017 with Anime-Lunar (84 to 86), 5,856 to 5,911 hidden (5 to 6). NVIDIA: 1,231 to 1,254, 1,232 to 1,237, 1,196 and 1,197 (24 to 28 us), 1,197 and 1,201 (21 to 27), 1,222 and 1,223 (7 to 10) |
+| At 144 FPS | no case changes the frame rate. Intel: busy share times clock 10 % above the cube alone, about 150,000 clocks per frame |
+| CPU at 144 FPS, per second | game: present thread 25 to 31 ms more than at rest, producer thread 19 (AQUALINE), 31 (Anime-Lunar), 50 (Capture Session), 224 (Performance Strip); service 37 to 52 ms, 4 without a design, 5 hidden; daemon 2 to 3 |
+| A hide of 14 s; the service killed; the daemon killed and started again; a capture with auto-hide | the renderer kept; released after 5 s and drawn again with the service; drawn again by itself; hidden for the capture and back |
+| The capture layer beside it | no frame lost in any run |
+
+**Open:**
+- **For the owner: the vocabulary of the keys.** Designs name readings with 1.9's semantic keys
+  (`gpuLoad`), the 2.0 service with `WellKnownMetrics` (`gpu.load`); the overlay plan does not say
+  which one a 2.0 template uses. Built so that nothing is lost: 1.9's keys work as they are.
+- **Profiles** (overlay plan 6.3: files in the configuration folder, a preset and its overrides) are
+  not built, so the active design is gone with the service. 1.9 saves whole designs by now, which the
+  plan's model did not know.
+- **Not bound yet**: run history table, stutter share, GPU busy deviation, upscaler version, frame
+  generation factor, GPU driver; on Linux also what the capture layer does not deliver (GPU busy, PC
+  latency, animation error). Such a value shows a dash.
+- **Core groups** are bound member by member: a design for 8 P-cores shows the first 8 of a larger
+  processor, and empty bars on a smaller one. 1.9 lays the group out again
+  (`OverlayRuntimeSourceBinder`).
+- **Classic rows** have no message in the protocol; the pixel orbit is not applied; a JPEG in a design
+  is left out, with a note in the state; `RenderPreviewAsync` answers that there is none (section 6).
+- **The Performance Strip's producer thread**: two charts of 1,200 px, up to 12 pre-scrolled copies
+  each, 100 times per second. Shared code, so Windows pays it as well; not measured there.
+- **Packaging**: nothing installs the overlay layer.
 
 ## 5. Capture and overlay: two layers for now
 
@@ -291,7 +359,8 @@ measured and in use. So Linux has two implicit layers:
 
 Measured together (1.2): both load, the capture layer sits nearer to the application, so the time
 it measures between two presents is the application's; its "time in the present call" includes the
-overlay's composite (20 us without, 69 us with it on the Intel GPU). No frame was lost.
+overlay's composite (20 us without, 58 to 71 us with a shipped design on the Intel GPU). No frame was
+lost.
 
 Merging them into one layer stays possible and is a decision for after the overlay works: one
 dispatch chain and one connection less in every game, against porting 1,900 lines of C into a
@@ -301,7 +370,8 @@ manifests and checked in X5.
 Idle rules for the overlay layer (it loads into **every** Vulkan process): until the service
 selects this process, a present does one atomic load and passes on; no thread, no allocation, no
 socket traffic beyond a hello; compositor resources only with an overlay lease, the rasteriser
-thread only while visible.
+thread only while visible. Measured with X4 (4.3). A hidden overlay keeps its resources and its
+thread, which sleeps then.
 
 ## 6. Editor preview on both platforms
 
@@ -309,7 +379,8 @@ The CPU frame producer turns a template and metrics into BGRA frames without a w
 A small addition to the C API - render one frame of a given template into a caller's buffer - gives
 the service the off-screen preview the overlay plan asks for, on both platforms.
 `cfx_osd_render_scene` (X1) does it as a tool today, with the layout as JSON; it is also the harness
-that compares the two rasterisers.
+that compares the two rasterisers. The port's `RenderPreviewAsync` returns nothing on Linux until the
+service has the core as a library.
 
 ## 7. Phases
 
@@ -317,29 +388,21 @@ that compares the two rasterisers.
 |---|---|---|
 | **X0** Restructure | the three folders, CMake of each, the main repository's build files | **done 2026-12-18** (section 2). Open: a smoke test of the Windows binaries in one D3D11, one D3D12 and one Vulkan title before anything of this branch ships; the paths in `CapFrameX.Test` |
 | **X1** Canvas and rasteriser | 4.1 | **done 2026-12-18**: the seam, the shared core, FreeType, the fonts, the report and the numbers; the layer draws the demo overlay with it |
-| **X2** Platform seam | layer services: **done**. Feed transport behind an interface, layouts with asserted sizes, POSIX transport (4.2) | Windows regression suite green; the transport unit-tested (fd passing, reconnect) |
+| **X2** Platform seam | layer services, the feed behind readers, layouts with asserted sizes, the transport over the daemon (4.2) | **done 2026-12-18**: Windows suites green and 4,300 rendered results unchanged; daemon, layer side and service tested each against a played peer, the daemon and the layer also under the sanitizers |
 | **X3** Linux layer bring-up | build, manifest, loader negotiation, compositor on the drivers | **done for Intel (ANV) and NVIDIA** with the test pattern feed, vkcube and one Proton title (1.2). Open: RADV, an HDR swap chain, the validation layer, a 32-bit build, a native Vulkan game |
-| **X4** The real feed on Linux | target, design and metrics from the service through the daemon (4.2); `IOverlayBackend` of `CapFrameX.Service.Linux`; the points below | a shipped design drawn with live metrics in vkcube and in a Proton title; idle rules measured |
+| **X4** The real feed on Linux | target, design and values from the service through the daemon; `IOverlayBackend` of `CapFrameX.Service.Linux`; pictures decoded by the service (4.3) | **done 2026-12-18**: two shipped designs with live values in vkcube and in a Proton title, idle rules and cost measured. Open points in 4.3 |
 | **X5** Parity and robustness | swap-chain recreation, several swap chains, queue-family cases, minimise/resize, gamescope, Steam overlay and MangoHud drawing at once, order of the two CapFrameX layers, Flatpak | test matrix documented; known-incompatible list seeded |
 | **X6** Overlay-plan widgets on both backends | G1-G14 of the overlay plan against `Canvas` | the five presets render on both platforms as close as the designs of X1 (4.1, the comparison) |
 
-Dependencies: X4 needs X2 and pairs with Linux service phase L5. X3's open points need hardware
-(an AMD card, an HDR display).
+Dependencies: X4 paired with Linux service phase L5. X3's open points need hardware (an AMD card, an
+HDR display).
 
-What X1 leaves to X4:
-- **One feed instead of two.** The Windows feed's logic (entry set per publish, design feed, zoom,
-  placement, hide and resume, teardown) moves to `CapFrameX.OSD.Shared` once its four readers are
-  behind an interface (X2), and replaces the demo branch of `osd_feed_linux.cpp`.
-- **The service decodes the images of a design and the layer gets pixels.** stb_image is not a
-  hardened decoder, designs are shared between users, and it runs inside the game. That has to
-  happen before anything ships; only `image_decode.cpp` knows the decoder, and
-  `CFX_OSD_IMAGE_DECODER=OFF` already builds without it. It needs an image resource in the C ABI and
-  in the channel.
-- **A shipped design in a game**, with its cost on the producer thread and in the present, on the
-  Intel GPU above all.
+What X1 left open and X4 did not settle:
 - **CJK labels**: one regular weight from the system's font, thinner than on Windows; nothing is drawn
-  where the system has no such font. Drawing them inside Proton's container is untested.
-- **A game's `exit()`** while the producer runs is covered by a test for the feed, not yet in games.
+  where the system has no such font. Inside Proton's container the layer found and opened the font
+  (a character of Anime-Lunar); what it draws there was not looked at.
+- **A game's `exit()`** while the producer runs is covered by a test for the feed; The Last Caretaker
+  ended cleanly with the overlay shown.
 
 ## 8. Risks
 
@@ -349,10 +412,11 @@ What X1 leaves to X4:
 | A checkout on `release/2.0.0` beside a 1.9 working tree of this repository | the build files accept both layouts; the old build trees stay on disk and ignored; the `CapFrameX.Test` scripts need the new paths before they run against the branch |
 | Text looks or measures differently on Linux, designs shift | measures from the drawing backend; substitute fonts fitted per weight; all 34 shipped designs compared (4.1). Open: the owner's eye on the result, and new designs, which `cfx_osd_render_scene` compares |
 | A new design uses an icon the symbol font lacks | it is not drawn on Linux: `tools/build-symbol-font.py` holds the list, the designs' icons have to be checked when a starter is added |
-| The image decoder in the layer is reachable with a foreign design | the service decodes (X4); until then the layer takes no design from outside |
+| A foreign design attacks the decoder inside the game | settled with X4: the service decodes, in managed code; the layer links no decoder and checks the size and bounds of every picture |
+| The Windows layer never releases its renderer after CapFrameX fell silent (found with X2) | behaviour of 1.9, kept; `FeedCoreOptions::releaseWhenSilent` would switch it on once somebody decides and tests it in games |
 | Statically linked third-party code inside game processes (symbol clashes, size, anti-cheat heuristics) | hidden visibility and a version script, checked by the test `vulkan_layer_exports`; static libstdc++; staged loading (rasteriser only with an overlay lease) |
 | Proton, pressure-vessel or Flatpak cannot reach the service | socket below `$HOME` and fd passing; a Flatpak Vulkan-layer extension (Linux service plan section 8) |
 | HDR on Linux: no SDR white level, formats untested | X3's open point; until then an overlay on an HDR output is composited at 80 nits |
 | Frame generation and upscaler entries stay empty on Linux | the observers patch Windows libraries; whether they can run inside Wine or read from outside is open and not part of X0-X6 |
 | Two CapFrameX layers in every game | measured compatible (section 5); merge kept as an option |
-| Cost of the composite on integrated GPUs (61 us per frame for the demo overlay, about 120 us for the larger test pattern, at 4,400 and 3,500 FPS on the UHD 770) | measure with the real feed in X4 at game frame rates; the compositor uploads only changed chart rows |
+| Cost of the composite on integrated GPUs (84 to 117 us per frame for two shipped designs at 1280x720 on the UHD 770) | measured at 144 FPS too: 10 % more GPU clocks than a cube alone, no change of the frame rate. A game that fills the integrated GPU was not run; the compositor uploads only changed chart rows |

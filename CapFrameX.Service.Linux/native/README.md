@@ -22,7 +22,11 @@ game process                       user session
   layer to send frames only while a client wants them.
 - **`protocol/capframex_protocol.h`** - what the three say to each other, version 2. The one
   definition; `tests/protocol-layout.txt` is its layout as compiled, and the service's C# code is
-  tested against that file.
+  tested against that file. `protocol/capframex_overlay_protocol.h` is the same for the overlay
+  (below).
+
+The daemon also takes the in-game overlay from the service to the layer that draws it, which is
+another layer and lives in another repository: see "The overlay".
 
 Both sockets are in `~/.config/capframex` (`CAPFRAMEX_SOCKET_DIR` names another directory, for
 tests). The home directory, because Steam's container shares it with the host and nothing else.
@@ -38,7 +42,8 @@ ctest --test-dir build --output-on-failure
 
 The tests need no GPU: `protocol_layout` compares the compiled layout with the file,
 `process_info` checks how process names and Wine programs are recognised, and `daemon`
-(`tests/daemon_test.py`) plays layers and clients against the built daemon. The helper's tests
+(`tests/daemon_test.py`) plays layers and clients against the built daemon;
+`overlay_protocol_layout` and `overlay` (`tests/overlay_test.py`) are the same for the overlay. The helper's tests
 need no capability either: `helper_protocol_layout` and `helper_values` (its arithmetic), and
 `helper` (`tests/helper_test.py`), which plays clients against `cfx-helper-test`, the helper built
 with sysfs and counters from files.
@@ -132,6 +137,38 @@ display, not when the panel showed it. Nothing on the machine measures display t
 independently, so what was checked is that they are plausible and on the refresh grid, not that
 they are right.
 
+## The overlay
+
+```
+service                          daemon                              overlay layer, in the game
+DaemonOverlayBackend  -- scene, target, options, values -->          VK_LAYER_CAPFRAMEX_overlay
+                      <-- which processes have the layer,            (CapFrameX.OSD repository,
+                          what became of the overlay there --         CapFrameX.OSD.Linux)
+```
+
+It uses the two sockets above; the first message of a connection says whether it is about frames or
+about the overlay, so the capture side of the daemon is as it was (`daemon/overlay.c`,
+`protocol/capframex_overlay_protocol.h`, version 1).
+
+- **The service is the one publisher.** It says which scene is shown (a design with its pictures as
+  pixels), in which process, whether it is visible, size and place, and once per second the values.
+  The daemon keeps the latest of each, so a game that starts later gets it, and tells the service
+  which processes have the overlay layer and what it does there: drawing, hidden, rejected, failed.
+- **Shared memory for the layers.** One block for all of them, which they can only read: the state,
+  the values and one slot per layer. A scene is a sealed memory file that a layer asks for when the
+  state names it. Nothing a layer or the service sends is used before its size and its bounds are
+  checked.
+- **A program that is not the target pays one comparison per present.** The layer compares the eight
+  bytes of its slot with those of the welcome and does nothing else while they are the same. They
+  change when the service selects the process, and also when the daemon ends, however it ends:
+  half of them is a futex on the daemon's robust list, which the kernel marks.
+- **Old and new together.** A daemon from before the overlay closes a connection that begins with an
+  overlay hello; the service then says that the daemon is too old, and the layer stays dormant. A
+  capture layer or a service from before it works with the new daemon as before.
+
+There is no tool here that shows an overlay without the service; `tests/overlay_test.py` holds the
+smallest publisher.
+
 ## The telemetry helper
 
 The kernel keeps a few sensor values from ordinary users: the RAPL energy counters (CPU package
@@ -176,6 +213,8 @@ clients' `fdinfo` as before.
 
 ## Not done
 
+- **Installing the overlay layer.** `install-user.sh` installs the capture layer alone; the overlay
+  layer is built in the CapFrameX.OSD repository and has no package yet.
 - **Display times by default**, and for X11 windows, which is what Proton games are today. The
   build in this repository has no newer Vulkan headers to compile the switch with; whether they
   are vendored or fetched by the build is undecided.
