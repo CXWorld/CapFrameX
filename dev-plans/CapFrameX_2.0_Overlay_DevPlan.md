@@ -262,6 +262,9 @@ Profiles are stored as files next to the legacy overlay configuration
 back them up as files. A profile stores **overrides against a preset**, not a full template copy, so
 preset updates reach existing profiles.
 
+**Compatibility with 1.9 (the owner, 2026-12-18):** 1.9's profiles are not taken over for now, but a design in 1.9's
+format works in 2.0 as it is, and 2.0 keeps 1.9's names for the readings (OSD plan 4.3).
+
 ## 7. Phases
 
 | Phase | Scope | Acceptance |

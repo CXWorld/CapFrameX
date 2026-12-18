@@ -4702,6 +4702,34 @@ no picture without the overlay after the first panel), and inside Steam's contai
   them when it ends. Read from the code; planned with `IPlatformLifecycle`, not built here.
 - Neither 32 bit nor a package was built.
 
+## 2026-12-18 - The overlay reads every key 1.9 writes
+
+**Scope.** The owner decided that 2.0 is compatible with 1.9's overlay designs and does not take over its
+profiles for now. So the names of the readings are 1.9's, and the service has to understand a design as 1.9's editor
+saved it, not only as it was shipped.
+
+**Modules.** `CapFrameX.Service.Application/Overlay`: `SavedOverlayKeys` (new), `OverlayBinding`. Both platforms.
+
+**What was missing.** A shipped design says `fps`; saved in 1.9's editor it says `metric/OnlineAverage`. The service knew none of these
+sources. Nor did it know a sensor of a PC that has it twice (`sensor:...:runtime:<id>`), one without names
+(`sensor-id:`), the RAM total 1.9 derives, or five of the seven groups of CPU cores (effective clocks, temperatures,
+distance to TjMax, power, VID).
+
+**Decisions.**
+- **Read, not rewrite.** A saved key is bound like the meaning it stands for and gets its value under its own
+  name, so a design can go back to 1.9 unchanged.
+- **The whole list**, all 50 sources with a meaning in 1.9's `OverlayTelemetryService`, compared with that file by a
+  script. Some have no value in 2.0 yet; they are bound as soon as their meaning is.
+- **Of two cards of one model** the one with the saved id, else the one the target presents on.
+
+**Verification.** The 48 tile profiles of the development PC, read only, with every sensor they name present:
+before, 0 of 19 `metric/` keys were bound and 35 profiles complete; with the saved keys 19 of 19 and 42. The six others ask for the GPU
+driver, the stutter share, effective clocks and core temperatures; the latter two groups were added
+after that run, with tests of their own. Linux 1,669 tests, Windows 1,345 (6 skipped).
+
+**Known gaps.** No saved design was drawn in a game: the API shows shipped designs only, until profiles exist. The
+overlay of 2.0 exists on Linux only. Designs with another PC's hardware and 1.9's classic rows are not covered.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:

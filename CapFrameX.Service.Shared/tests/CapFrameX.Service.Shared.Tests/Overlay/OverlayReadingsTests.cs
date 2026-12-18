@@ -47,6 +47,23 @@ public sealed class OverlayReadingsTests
         Assert.Equal("CPU", (string)values["cpuNameShort"]!);
     }
 
+    /// <summary>The layer looks a value up by the key the design has, so that is the one it gets.</summary>
+    [Fact]
+    public void A_key_1x_saved_gets_its_value_under_its_own_name()
+    {
+        var readings = Readings("metric/OnlineAverage", "metric/CaptureTimer", "metric/CustomCPUShort", "sensor:CPU%2Fload%2FCPU%20Total");
+
+        readings.Take(Read(0, 41));
+
+        var values = Values(readings, 0, key => key == "captureTimer" ? 12d : null);
+
+        Assert.Equal(143.92, (double)values["metric/OnlineAverage"]!);
+        Assert.Equal(12, (double)values["metric/CaptureTimer"]!);
+        Assert.Equal("CPU", (string)values["metric/CustomCPUShort"]!);
+        Assert.Equal(41, (double)values["sensor:CPU%2Fload%2FCPU%20Total"]!);
+        Assert.Equal(4, values.Count);
+    }
+
     [Fact]
     public void A_sensor_that_fails_has_no_value_rather_than_its_last_one()
     {

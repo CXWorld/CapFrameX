@@ -329,9 +329,13 @@ daemon, the published service, the installed capture layer beside the overlay la
 | The capture layer beside it | no frame lost in any run |
 
 **Open:**
-- **For the owner: the vocabulary of the keys.** Designs name readings with 1.9's semantic keys
-  (`gpuLoad`), the 2.0 service with `WellKnownMetrics` (`gpu.load`); the overlay plan does not say
-  which one a 2.0 template uses. Built so that nothing is lost: 1.9's keys work as they are.
+- **Decided by the owner (2026-12-18): 2.0 is compatible with 1.9's designs and does not take its profiles
+  over for now.** A design names its readings with 1.9's keys (`gpuLoad`, not `gpu.load`). The service also reads what 1.9's editor writes
+  when a design is saved: sources (`metric/OnlineAverage`), sensors by name, with the id where a PC has two of
+  them (`sensor:`, `sensor-id:`), the derived RAM total, and all seven groups of CPU cores
+  (`SavedOverlayKeys`, `OverlayBinding`). The file is not rewritten. Nothing reads 1.9's
+  `OverlayDesigns/profiles.json`, and a design that names hardware this PC does not have shows dashes there: mapping it
+  belongs to an import, as in 1.9.
 - **Profiles** (overlay plan 6.3: files in the configuration folder, a preset and its overrides) are
   not built, so the active design is gone with the service. 1.9 saves whole designs by now, which the
   plan's model did not know.
