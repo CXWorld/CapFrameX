@@ -459,8 +459,14 @@ taken. Who needs the order in Proton merges the two layers (above).
 therefore replaces every file in one step. It also restarts a daemon that changed, which it did not
 do before, and leaves systemd alone when the unit it wrote is not one that session reads.
 
-Not done: an installation on the owner's machine in place of the capture layer there, the installed pair
-drawing in a program (so far the loader's order and the files were tested), 32 bit, packages.
+**In use** (2026-12-18, run by the owner): installed into a new home directory, with the daemon from there
+and the published service, a test program on X11 loads both layers by itself, the capture nearer to the
+application, and draws AQUALINE: 829 presents composited on Intel and 847 on NVIDIA, none failed, every picture
+read back after the first panel shows it. Inside Steam's container both layers loaded and reached the daemon, the
+overlay first; whether they draw there as installed is open, because the service of those two cases
+had ended before (see the log).
+
+Not done: an installation on the owner's machine in place of the capture layer there, 32 bit, packages.
 
 ## 6. Editor preview on both platforms
 

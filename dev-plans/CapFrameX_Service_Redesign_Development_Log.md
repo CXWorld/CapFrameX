@@ -4688,8 +4688,19 @@ installation, the removal, and the real loader's order and switches. `cmake --in
 directory, both variants. 11 installations, whole and broken, each on the host and in the container, 64 and 32 bit: a
 Vulkan instance in all but the two whose library is no library, in the container.
 
-**Known gaps.** The installed pair has not drawn in a program yet: the run with a private installation, the
-service and a test program was not permitted in this session. Neither 32 bit nor a package was built.
+The owner ran the installed pair end to end: a new home directory, the daemon from there, the published
+service, a test program on X11. On the host it draws on both GPUs (829 and 847 presents composited, none failed,
+no picture without the overlay after the first panel).
+
+**Known gaps.**
+- The same run inside Steam's container has no result yet: both layers loaded and reached the daemon, but the
+  service of those cases had ended. Four services of one user started at once, and two of them died with an
+  unhandled `IOException` on `$XDG_RUNTIME_DIR/capframex/service.token` (`SessionTokenStore.Publish`).
+  The test's fault, which now gives each service a runtime directory of its own.
+- It shows what the missing single instance costs (Linux service plan section 5, Windows service plan): a
+  second service of the same user ends with a crash, or replaces the token and address files of the first and removes
+  them when it ends. Read from the code; planned with `IPlatformLifecycle`, not built here.
+- Neither 32 bit nor a package was built.
 
 ## Documentation Rules For Future Steps
 
