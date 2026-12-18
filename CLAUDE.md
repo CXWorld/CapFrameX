@@ -1474,9 +1474,12 @@ Measured with the OSD repo's `cfx_vk_host --srgb --bright --screenshot` on an In
 the panel's pixels differed by more than 24 of 255 from the same panel on a UNORM swapchain, now 0.6 %.
 Version 3 also keeps the text moving in every window of a process with several swapchains, makes an
 image's view at its first composite (deferred swapchain memory) and lets the compute route wait for the
-game's frame before its first barrier. All four come from the 2.0 line; no game ran with them on 1.9
-yet. Measurements: `external/CapFrameX.OSD-prebuilt/README.md`, entry of 2026-12-18; rules: the OSD
-repo's CLAUDE.md, "Vulkan overlay layer".
+game's frame before its first barrier. All four come from the 2.0 line. On 1.9 one game ran with them,
+Doom: The Dark Ages on that PC (2026-12-18, about four minutes, on the compute route, with FSR frame
+generation, no failure); it uses no `_SRGB` swapchain. To test a layer in a game without registering it,
+start the game with `VK_ADD_IMPLICIT_LAYER_PATH` naming the folder of its DLL and manifest.
+Measurements: `external/CapFrameX.OSD-prebuilt/README.md`, entry of 2026-12-18; rules: the OSD repo's
+CLAUDE.md, "Vulkan overlay layer".
 
 ### Portable version: layer registration at startup
 

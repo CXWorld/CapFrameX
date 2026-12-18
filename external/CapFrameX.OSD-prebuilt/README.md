@@ -56,9 +56,22 @@ own beside the installed one (`VK_LOADER_DEBUG=layer` names the DLL the loader t
   validation: 3 errors `SYNC-HAZARD-WRITE-AFTER-WRITE` in each of three runs before, none in three runs
   now. `cfx_vk_host --validation` reports 0 errors on UNORM, `_SRGB` and through 12 resizes.
 
-Not checked: any game, an NVIDIA or AMD GPU, HDR10 and scRGB swapchains (the display offers neither).
-The installed layers were not touched; a game test needs both DLLs and manifests in
-`C:\Program Files\CapFrameX\vulkan` and `vulkan\x86`, or a development registration (see "Updating").
+One game ran with it: Doom: The Dark Ages on the same PC, 2026-12-18, x64, with CapFrameX 1.9.2.3 and the
+DLL below (`layer module` in `cfx_vklayer.log`), the overlay active from 19:39 to 19:44 with six hides (about
+four minutes drawn). The
+layer drew on the compute route, where the corrected barrier is, for some seconds on the graphics
+route, through nine swapchains (window sizes from 1338x859 to 1630x969, formats 44 and 37) and 68 s of FSR
+frame generation (provider 3.1.6). All seven verdicts of CapFrameX were `Success`, the log holds no failure,
+Windows recorded no crash and no display driver event, and the maintainer reported no problem. At about
+100 presents per second the layer took 90 to 96 us of a present (median) and 0.3 ms (p99). The game uses
+UNORM formats, one swapchain at a time and no deferred allocation: the faults behind the first three
+corrections cannot show in it.
+
+Not checked: an `_SRGB` swapchain in a game, an NVIDIA or AMD GPU, the x86 layer in a game, HDR10 and scRGB
+swapchains (the display offers neither).
+The installed layers were not touched: a game started with `VK_ADD_IMPLICIT_LAYER_PATH` naming a folder with
+the DLL and its manifest takes them before the registered ones (loader 1.4.357, game not elevated), so a Steam
+launch option `<script that sets it> %command%` tests a layer without a registration.
 
 | Updated component | SHA-256 |
 | --- | --- |
