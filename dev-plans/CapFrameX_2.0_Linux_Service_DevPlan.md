@@ -847,7 +847,8 @@ sends nothing. During the start of Steam and a game only the game connected.
   `packaging/install-user.sh`, which installs layer and daemon below `~/.local` with an absolute
   `library_path` and enables the daemon as the systemd user service `capframex-daemon`. Steam's
   container picked the user-level layer up. No package exists; the 32-bit layer builds and is
-  installed by nothing.
+  installed by nothing. Since 2026-12-18 both ways install the overlay layer too, where
+  `CFX_OVERLAY_LAYER_DIR` names its build, through one manifest for both layers (OSD plan 5.2).
 - Native: the OSD layer built from the `CapFrameX.OSD` checkout (`CapFrameX.OSD.Linux/native`) or
   staged from the prebuilt folder, beside the capture layer of `CapFrameX.Service.Linux/native/layer`; manifest installed to
   `/usr/share/vulkan/implicit_layer.d/` (package) or `~/.local/share/vulkan/implicit_layer.d/`

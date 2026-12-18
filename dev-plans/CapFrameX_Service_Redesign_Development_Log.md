@@ -4655,6 +4655,42 @@ rules on purpose, and the validation layer itself during an `exit` beside a pres
 **Known gaps.** The corrected compute route ran in no game. Its cost was not measured again. No Proton game ran
 with the validation layer.
 
+## 2026-12-18 - The overlay layer is installed with the capture layer
+
+**Scope.** The first half of the packaging of the OSD plan: a build and a user installation with both
+Vulkan layers. No distribution package, and nothing was installed for the owner's account on the test machine.
+
+**Modules.**
+- `CapFrameX.OSD`, branch `claude/osd-canvas`, `fe65443`: `build/layer` also gets `THIRD-PARTY-NOTICES.txt`,
+  since FreeType, the fonts, the symbols and the JSON library inside the layer ask for their notices.
+- `CapFrameX.Service.Linux/native`: `CFX_OVERLAY_LAYER_DIR`, `layer/compose-manifest.cmake` (one manifest
+  with both layers), `packaging/install-user.sh` and `uninstall-user.sh`, the test `install`.
+
+**Decisions.**
+- **One manifest with both layers, not a meta-layer.** OSD plan 5.2 has the measurements. This takes back what
+  the X5 entry says: one manifest does not fix the order inside Steam's container, which writes a file
+  for every layer.
+- **The overlay layer comes as a directory**, not as a subproject: its repository is private, and this
+  build must do without it.
+
+**Found and corrected in the installer.**
+- It copied into the place of the installed files. A library cut off in the middle keeps Steam's
+  container from starting, measured, and so every Proton game. Every file is replaced in one step now.
+- An update did not restart a running daemon. An old one does not know the overlay. On the test machine the
+  running daemon's file had been replaced under it since 2026-12-16, with the same content as it happens.
+- With another `HOME` both scripts would have acted on the daemon of the user who ran them. They ask
+  systemd now whether it reads the unit they wrote.
+
+**Verification.** CTest of the native part on the Linux machine, with and without the overlay layer: 9 of 9
+each. `install` has nine tests: both layers, the capture alone, the restart, another user's systemd,
+the replacement of a file that is open and of one whose copy breaks off, an incomplete build, a second
+installation, the removal, and the real loader's order and switches. `cmake --install` into a staging
+directory, both variants. 11 installations, whole and broken, each on the host and in the container, 64 and 32 bit: a
+Vulkan instance in all but the two whose library is no library, in the container.
+
+**Known gaps.** The installed pair has not drawn in a program yet: the run with a private installation, the
+service and a test program was not permitted in this session. Neither 32 bit nor a package was built.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:
