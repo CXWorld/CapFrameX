@@ -3,8 +3,8 @@
 
 #include <stdbool.h>
 
-#define CFX_DAEMON_VERSION 2u
-#define CFX_DAEMON_VERSION_TEXT "2.0.0"
+#define CFX_DAEMON_VERSION 3u
+#define CFX_DAEMON_VERSION_TEXT "2.1.0"
 
 /*
  * Runs the daemon in the given directory until SIGTERM or SIGINT: creates the two sockets there,
