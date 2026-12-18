@@ -43,6 +43,18 @@ namespace CapFrameX.Test.PresentMonInterface
         }
 
         [TestMethod]
+        [DataRow("vkcube", DisplayName = "without extension (capture)")]
+        [DataRow("vkcube.exe", DisplayName = "with extension (aggregation)")]
+        [DataRow("vkcube.EXE", DisplayName = "upper case extension")]
+        public void GetCaptureFilename_NamesTheExtensionOnce(string processName)
+        {
+            // The aggregation passes the process name of a record, which ends in .exe: its file was named
+            // "CapFrameX-vkcube.exe.exe-...".
+            Assert.AreEqual("CapFrameX-vkcube.exe-2026-12-17T205704.json",
+                CaptureServiceConfiguration.GetCaptureFilename(processName, new DateTime(2026, 12, 17, 20, 57, 4)));
+        }
+
+        [TestMethod]
         public void GetCaptureFilename_PadsTheTimeOfDay()
         {
             Assert.AreEqual("CapFrameX-game.exe-2026-10-15T101704.json",

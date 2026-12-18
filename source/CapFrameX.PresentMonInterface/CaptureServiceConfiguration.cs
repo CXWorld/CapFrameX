@@ -54,12 +54,16 @@ namespace CapFrameX.PresentMonInterface
         /// <summary>
         /// The file name of a capture, a cut or an aggregation. The process name comes from a record file
         /// for the last two, also from a cloud download, so every character a file name cannot hold
-        /// becomes '_': a separator let the elevated app write outside the record folder.
+        /// becomes '_': a separator let the elevated app write outside the record folder. A record's process
+        /// name ends in .exe, which the name adds itself (aggregations were named "….exe.exe-…").
         /// </summary>
         public static string GetCaptureFilename(string processName, DateTime time)
         {
             if (processName == null || processName.Contains("?"))
                 processName = string.Empty;
+
+            if (processName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                processName = processName.Substring(0, processName.Length - ".exe".Length);
 
             char[] invalid = Path.GetInvalidFileNameChars();
             var name = new StringBuilder(processName.Length);
