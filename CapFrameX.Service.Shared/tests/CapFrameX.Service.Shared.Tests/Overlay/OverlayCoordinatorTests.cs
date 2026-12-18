@@ -223,6 +223,63 @@ public sealed class OverlayCoordinatorTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Hidden_for_a_while_it_comes_back_in_the_same_game_without_letting_go_of_it()
+    {
+        await Show();
+        await PlayAsync();
+        await Show(design: null, visible: false);
+
+        // Nobody watches the process list any more, so it knows no target; the game is still there.
+        _time.Advance(TimeSpan.FromSeconds(10));
+        await Eventually.True(() => !_processes.Watching, "the process list is still watched");
+        await Show(design: null, visible: true);
+
+        for (var second = 0; second < 6; second++)
+        {
+            var published = _backend.ValuesPublished;
+            _time.Advance(OverlayCoordinator.RefreshInterval);
+            await Eventually.True(() => _backend.ValuesPublished > published, "a refresh was left out");
+        }
+
+        Assert.Equal([GamePid], _backend.Targets);
+        Assert.Equal(GamePid, _overlay.State.TargetProcessId);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_game_that_ended_is_the_target_no_more(bool whileHidden)
+    {
+        await Show();
+        await PlayAsync();
+
+        if (whileHidden)
+        {
+            await Show(design: null, visible: false);
+            _time.Advance(TimeSpan.FromSeconds(10));
+            await Eventually.True(() => !_processes.Watching, "the process list is still watched");
+        }
+
+        _source.Processes.Clear();
+
+        if (whileHidden)
+        {
+            await Show(design: null, visible: true);
+        }
+
+        await Eventually.True(
+            () =>
+            {
+                _time.Advance(OverlayCoordinator.RefreshInterval);
+
+                return _backend.Target is null;
+            },
+            "the ended game stayed the target");
+
+        Assert.Equal((OverlayStates.Waiting, "No game is presenting."), (_overlay.State.State, _overlay.State.Detail));
+    }
+
+    [Fact]
     public async Task An_empty_id_ends_the_overlay()
     {
         await Show();

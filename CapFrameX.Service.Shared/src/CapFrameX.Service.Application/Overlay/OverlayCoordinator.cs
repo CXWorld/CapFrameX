@@ -29,7 +29,8 @@ public readonly record struct OverlayCommandResult(bool Accepted, string? Proble
 /// design is active and shown, the process list is watched, the target's frames are counted and the
 /// sensors the design reads - those and no others - are leased; once per
 /// <see cref="RefreshInterval"/> their values go to the backend. Switched off, the overlay keeps its
-/// place in the game and nothing is read for it.
+/// place in the game and nothing is read for it: the backend keeps the last target, so its renderer
+/// there stays ready and shows the overlay again at once, as 1.x's do.
 /// </para>
 /// <para>
 /// The active design lives as long as the service: where profiles are kept and whether one starts
@@ -56,10 +57,12 @@ public sealed class OverlayCoordinator : IAsyncDisposable
     private readonly ILogger _logger;
 
     private readonly SemaphoreSlim _commands = new(1, 1);
+    private readonly SemaphoreSlim _following = new(1, 1);
     private readonly Lock _gate = new();
     private OverlayDesign? _design;
     private bool _visible = true;
     private OverlaySession? _session;
+    private int? _target;
     private OverlayStateDto? _announced;
     private bool _disposed;
 
@@ -301,25 +304,49 @@ public sealed class OverlayCoordinator : IAsyncDisposable
             session.Start();
         }
 
-        await FollowTargetAsync();
+        await FollowTargetAsync(settled: false);
         await UpdateVisibilityAsync();
         Announce();
     }
 
-    private void OnTargetChanged(CaptureTargetDto? target) => _ = FollowTargetAsync();
+    private void OnTargetChanged(CaptureTargetDto? target) => _ = FollowTargetAsync(settled: true);
 
     private void OnCaptureStatusChanged(CaptureStatusDto status) => _ = UpdateVisibilityAsync();
 
-    private async Task FollowTargetAsync()
+    /// <summary>Hands the capture target on. A list without a target says nothing while nobody watches it,
+    /// which is so while the overlay is switched off, and nothing yet when that has only just begun.</summary>
+    /// <param name="settled">Whether a watched list without a target means that there is none.</param>
+    internal async Task FollowTargetAsync(bool settled)
     {
+        await _following.WaitAsync();
+
         try
         {
-            await _backend.SetTargetAsync(_design is null ? null : _processes.Target?.ProcessId);
+            int? target, before;
+
+            lock (_gate)
+            {
+                var list = _processes.Current;
+
+                before = _target;
+                target = _target = _design is null ? null
+                    : list.Target?.ProcessId ?? (settled && list.Watching ? null : before);
+            }
+
+            if (target != before)
+            {
+                await _backend.SetTargetAsync(target);
+            }
+
             Announce();
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             _logger.LogWarning(exception, "Overlay: the target could not be handed on.");
+        }
+        finally
+        {
+            _following.Release();
         }
     }
 

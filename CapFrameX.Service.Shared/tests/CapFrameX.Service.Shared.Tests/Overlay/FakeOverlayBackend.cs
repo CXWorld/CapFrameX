@@ -23,6 +23,9 @@ internal sealed class FakeOverlayBackend : IOverlayBackend
 
     public int? Target { get; private set; }
 
+    /// <summary>Every target it was given, in order.</summary>
+    public List<int?> Targets { get; } = [];
+
     public bool Visible { get; private set; }
 
     public OverlayOptions? Options { get; private set; }
@@ -66,7 +69,7 @@ internal sealed class FakeOverlayBackend : IOverlayBackend
             : Note("scene", () => Template = templateJson);
 
     public ValueTask SetTargetAsync(int? processId, CancellationToken cancellationToken = default) =>
-        Note("target", () => Target = processId);
+        Note("target", () => Targets.Add(Target = processId));
 
     public ValueTask SetVisibleAsync(bool visible, CancellationToken cancellationToken = default) =>
         Note("visible", () => Visible = visible);

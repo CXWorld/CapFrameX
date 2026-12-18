@@ -22,6 +22,9 @@ internal sealed class OverlaySession : IDisposable
     private readonly TimeProvider _time;
     private readonly ILogger _logger;
 
+    /// <summary>Refreshes after which the process list has had the time to find a game.</summary>
+    private const int SettledAfter = 3;
+
     private readonly OverlayFrameMetrics _frames;
     private readonly Lock _gate = new();
     private readonly CancellationTokenSource _ending = new();
@@ -33,6 +36,7 @@ internal sealed class OverlaySession : IDisposable
     private int _targetProcessId;
     private ITimer? _timer;
     private int _refreshing;
+    private int _refreshes;
     private bool _disposed;
 
     /// <summary>Takes what a shown overlay needs but the sensors, which are found later.</summary>
@@ -116,6 +120,11 @@ internal sealed class OverlaySession : IDisposable
             {
                 _gpu = gpu;
                 Rebind();
+            }
+
+            if (++_refreshes == SettledAfter)
+            {
+                await _owner.FollowTargetAsync(settled: true);
             }
 
             await _backend.PublishValuesAsync(
