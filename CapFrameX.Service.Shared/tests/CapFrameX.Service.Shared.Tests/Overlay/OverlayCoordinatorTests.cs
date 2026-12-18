@@ -1,3 +1,4 @@
+using System.Text.Json;
 using CapFrameX.Service.Analysis;
 using CapFrameX.Service.Application.Capture;
 using CapFrameX.Service.Application.Demand;
@@ -43,12 +44,15 @@ public sealed class OverlayCoordinatorTests : IAsyncLifetime
     private readonly CaptureProcessList _processes;
     private readonly CaptureOrchestrator _capture;
     private readonly SensorHub _hub;
-    private readonly OverlayCoordinator _overlay;
+    private readonly TemporaryFolder _folder = new();
+    private readonly AnalysisSettings _analysis = new();
+    private readonly OverlayProfiles _profiles;
+    private OverlayCoordinator _overlay;
     private int _hubsAskedFor;
 
     public OverlayCoordinatorTests()
     {
-        var analysis = new AnalysisSettings();
+        var analysis = _analysis;
         var catalog = new ProcessCatalog([], new Dictionary<string, string?>());
 
         _demand = new DemandRegistry(_time, TimeSpan.FromSeconds(5));
@@ -58,23 +62,49 @@ public sealed class OverlayCoordinatorTests : IAsyncLifetime
         _capture = new CaptureOrchestrator(
             _source, _processes, new RunHistory(analysis, _settings), _settings, new RecordingWriter(), catalog, _events, _time);
         _hub = new SensorHub(_telemetry, _demand, _events, () => new SensorSettingsDto(250, new Dictionary<string, bool>()), _time);
-        _overlay = new OverlayCoordinator(
-            _backend,
-            new OverlayPresets(Path.Combine(AppContext.BaseDirectory, OverlayPresets.FolderName)),
-            _processes,
-            _capture,
-            () =>
-            {
-                _hubsAskedFor++;
-
-                return _hub;
-            },
-            _demand,
-            _settings,
-            _events,
-            analysis,
-            _time);
+        _profiles = new OverlayProfiles(_folder, Presets, _events);
+        _overlay = Coordinator();
     }
+
+    private static OverlayPresets Presets { get; } = new(Path.Combine(AppContext.BaseDirectory, OverlayPresets.FolderName));
+
+    private OverlayCoordinator Coordinator() => new(
+        _backend,
+        Presets,
+        _processes,
+        _capture,
+        () =>
+        {
+            _hubsAskedFor++;
+
+            return _hub;
+        },
+        _demand,
+        _settings,
+        _events,
+        _analysis,
+        _time,
+        logger: null,
+        _profiles,
+        new OverlaySelection(_folder));
+
+    /// <summary>The service ends and starts again.</summary>
+    private async Task RestartAsync()
+    {
+        await _overlay.DisposeAsync();
+        await _backend.ApplyAsync(null);
+        _overlay = Coordinator();
+        await _overlay.RestoreAsync();
+    }
+
+    private string Profile(string key, string name = "Mine") => _profiles.Create(new CreateOverlayProfileRequest(name, Design(key, name))).Profile!.Id;
+
+    private static JsonElement Design(string key, string name = "Mine") => JsonSerializer.SerializeToElement(new
+    {
+        version = 1,
+        name,
+        root = new { type = "panel", children = new[] { new { type = "metric", key } } },
+    });
 
     public Task InitializeAsync() => Task.CompletedTask;
 
@@ -85,6 +115,7 @@ public sealed class OverlayCoordinatorTests : IAsyncLifetime
         await _processes.DisposeAsync();
         await _hub.DisposeAsync();
         _demand.Dispose();
+        _folder.Dispose();
     }
 
     private static SensorDescriptor Sensor(string id, string hardware, string kind, string type, string name, string? metric) =>
@@ -122,6 +153,119 @@ public sealed class OverlayCoordinatorTests : IAsyncLifetime
         Assert.Equal(0, _hubsAskedFor);
         Assert.Empty(_telemetry.Reads);
         Assert.Empty(_demand.ActiveKeys);
+    }
+
+    [Fact]
+    public async Task A_profile_of_the_user_is_shown_like_a_shipped_design()
+    {
+        var result = await Show(Profile("metric/OnlineAverage"));
+
+        Assert.True(result.Accepted, result.Problem);
+        Assert.Equal(("Mine", "Mine", true), (result.State.ProfileId, result.State.ProfileName, result.State.Visible));
+        Assert.Empty(result.State.UnboundKeys);
+        Assert.Contains("metric/OnlineAverage", _backend.Template);
+    }
+
+    [Fact]
+    public async Task A_change_of_the_active_profile_is_shown_at_once_and_a_hidden_one_stays_hidden()
+    {
+        var id = Profile("fps");
+        await Show(id);
+
+        _profiles.Update(id, new UpdateOverlayProfileRequest("Yours", Design("cpuLoad")));
+        await _overlay.FollowProfileAsync(id);
+        Assert.Contains("cpuLoad", _backend.Template);
+        Assert.Equal(("Yours", true), (_overlay.State.ProfileName, _overlay.State.Visible));
+
+        await Show(design: null, visible: false);
+        _profiles.Update(id, new UpdateOverlayProfileRequest(Design: Design("gpuLoad")));
+        await _overlay.FollowProfileAsync(id);
+        Assert.Contains("gpuLoad", _backend.Template);
+        Assert.Equal((false, OverlayStates.Hidden), (_overlay.State.Visible, _overlay.State.State));
+        Assert.False(_backend.Visible);
+    }
+
+    [Fact]
+    public async Task A_change_of_another_profile_leaves_the_overlay_alone()
+    {
+        await Show(Profile("fps"));
+        var other = Profile("cpuLoad", "Other");
+        var before = _backend.Calls.Count(call => call == "scene");
+
+        _profiles.Delete(other);
+        await _overlay.FollowProfileAsync(other);
+
+        Assert.Equal(before, _backend.Calls.Count(call => call == "scene"));
+        Assert.Equal("Mine", _overlay.State.ProfileId);
+    }
+
+    [Fact]
+    public async Task The_overlay_ends_with_the_profile_it_shows_and_does_not_come_back()
+    {
+        var id = Profile("fps");
+        await Show(id);
+
+        _profiles.Delete(id);
+        await _overlay.FollowProfileAsync(id);
+
+        Assert.Equal((null, OverlayStates.Off), (_overlay.State.ProfileId, _overlay.State.State));
+        Assert.Null(_backend.Template);
+
+        await RestartAsync();
+        Assert.Equal(OverlayStates.Off, _overlay.State.State);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task What_was_active_is_active_again_after_a_restart(bool visible)
+    {
+        var id = Profile("fps");
+        await Show(id);
+        await Show(design: null, visible);
+
+        await RestartAsync();
+
+        Assert.Equal((id, visible), (_overlay.State.ProfileId, _overlay.State.Visible));
+        Assert.NotNull(_backend.Template);
+        Assert.Equal(visible, _backend.Visible);
+
+        await Show("");
+        await RestartAsync();
+        Assert.Equal(OverlayStates.Off, _overlay.State.State);
+    }
+
+    [Fact]
+    public async Task A_shipped_design_comes_back_as_well_and_a_choice_made_first_wins()
+    {
+        await Show();
+        await RestartAsync();
+        Assert.Equal(Aqualine, _overlay.State.ProfileId);
+
+        // Somebody ends the overlay before the service came to show the last one.
+        await _overlay.DisposeAsync();
+        _overlay = Coordinator();
+        new OverlaySelection(_folder).Write(new SelectedOverlay(Aqualine));
+        await Show("");
+        new OverlaySelection(_folder).Write(new SelectedOverlay(Aqualine));
+        await _overlay.RestoreAsync();
+        Assert.Equal(OverlayStates.Off, _overlay.State.State);
+    }
+
+    [Fact]
+    public async Task A_design_that_is_gone_or_damaged_after_a_restart_is_no_fault()
+    {
+        var id = Profile("fps");
+        await Show(id);
+
+        File.WriteAllText(Path.Combine(_profiles.Folder, id + ".json"), "{ damaged");
+        await RestartAsync();
+        Assert.Equal(OverlayStates.Off, _overlay.State.State);
+
+        // Put back, it is shown the next time: what was chosen is still remembered.
+        File.WriteAllText(Path.Combine(_profiles.Folder, id + ".json"), Design("fps").GetRawText());
+        await RestartAsync();
+        Assert.Equal(id, _overlay.State.ProfileId);
     }
 
     [Fact]

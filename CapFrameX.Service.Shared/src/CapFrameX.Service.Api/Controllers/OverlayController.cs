@@ -7,13 +7,14 @@ using Microsoft.Extensions.DependencyInjection;
 namespace CapFrameX.Service.Api.Controllers;
 
 /// <summary>
-/// The in-game overlay: the shipped designs, which one is shown, and what became of it in the game.
+/// The in-game overlay: the shipped designs and the user's, which one is shown, and what became of it in the game.
 /// </summary>
 /// <remarks>
 /// The process that shows it is the capture target (<see cref="CaptureController"/>). Every change -
 /// also one nobody asked for here: a game that starts, a capture that hides the overlay - goes out on
 /// the event stream as <c>overlay.stateChanged</c>. A machine that cannot show an overlay answers the
-/// command with 409 and the reason, as the architecture plan asks of a capability that is missing.
+/// command with 409 and the reason, as the architecture plan asks of a capability that is missing. Its
+/// profiles can be managed all the same. A change of them goes out as <c>overlay.profilesChanged</c>.
 /// </remarks>
 [ApiController]
 [Route("api/overlay")]
@@ -36,10 +37,90 @@ public sealed class OverlayController : ControllerBase
 
     private OverlayCoordinator? Overlay => HttpContext.RequestServices.GetService<OverlayCoordinator>();
 
+    private OverlayProfiles? Profiles => HttpContext.RequestServices.GetService<OverlayProfiles>();
+
     /// <summary>The shipped designs.</summary>
     [HttpGet("presets")]
     public ActionResult<OverlayPresetsResponse> GetPresets() =>
         Ok(new OverlayPresetsResponse(HttpContext.RequestServices.GetService<OverlayPresets>()?.All ?? []));
+
+    /// <summary>The user's profiles, A to Z, without their designs.</summary>
+    [HttpGet("profiles")]
+    public ActionResult<OverlayProfilesResponse> GetProfiles() =>
+        Ok(new OverlayProfilesResponse(Profiles?.All ?? []));
+
+    /// <summary>A profile with its design.</summary>
+    /// <param name="id">The profile.</param>
+    [HttpGet("profiles/{id}")]
+    public ActionResult<OverlayProfileDto> GetProfile(string id) =>
+        Profiles is { } profiles ? Answer(profiles.Get(id)) : NoProfiles();
+
+    /// <summary>Saves a design, or a copy of one, as a new profile.</summary>
+    /// <param name="request">The design or what to copy, and the name.</param>
+    [HttpPost("profiles")]
+    public ActionResult<OverlayProfileDto> CreateProfile([FromBody] CreateOverlayProfileRequest request)
+    {
+        if (Profiles is not { } profiles)
+        {
+            return NoProfiles();
+        }
+
+        var outcome = profiles.Create(request);
+
+        return outcome.IsSuccess
+            ? CreatedAtAction(nameof(GetProfile), new { id = outcome.Profile!.Id }, outcome.Profile)
+            : Answer(outcome);
+    }
+
+    /// <summary>Changes a profile: what the body names, nothing else. The overlay shows the change at once.</summary>
+    /// <remarks>
+    /// Send <c>expectedRevision</c> with a save, and a profile changed meanwhile - in another window, or its
+    /// file - is refused with 409 rather than written over.
+    /// </remarks>
+    /// <param name="id">The profile.</param>
+    /// <param name="request">What to change.</param>
+    [HttpPatch("profiles/{id}")]
+    public async Task<ActionResult<OverlayProfileDto>> UpdateProfile(string id, [FromBody] UpdateOverlayProfileRequest request)
+    {
+        if (Profiles is not { } profiles)
+        {
+            return NoProfiles();
+        }
+
+        var outcome = profiles.Update(id, request);
+
+        if (outcome.IsSuccess && Overlay is { } overlay)
+        {
+            await overlay.FollowProfileAsync(id);
+        }
+
+        return Answer(outcome);
+    }
+
+    /// <summary>Deletes a profile. An overlay that shows it ends.</summary>
+    /// <param name="id">The profile.</param>
+    [HttpDelete("profiles/{id}")]
+    public async Task<IActionResult> DeleteProfile(string id)
+    {
+        if (Profiles is not { } profiles)
+        {
+            return NoProfiles();
+        }
+
+        var outcome = profiles.Delete(id);
+
+        if (!outcome.IsSuccess)
+        {
+            return Answer(outcome).Result!;
+        }
+
+        if (Overlay is { } overlay)
+        {
+            await overlay.FollowProfileAsync(id);
+        }
+
+        return NoContent();
+    }
 
     /// <summary>The overlay as it stands; answers on a machine without one as well.</summary>
     [HttpGet("state")]
@@ -67,6 +148,29 @@ public sealed class OverlayController : ControllerBase
             _ => Refused(result.Problem ?? "The overlay cannot be shown.", StatusCodes.Status409Conflict),
         };
     }
+
+    private ObjectResult NoProfiles() => Refused(NoOverlay.UnavailableReason!, StatusCodes.Status409Conflict);
+
+    private ActionResult<OverlayProfileDto> Answer(OverlayProfileOutcome outcome) => outcome.Status switch
+    {
+        OverlayProfileStatus.Ok => Ok(outcome.Profile),
+        OverlayProfileStatus.NotFound => Problem(
+            title: "Overlay profile not found.",
+            detail: outcome.Error,
+            statusCode: StatusCodes.Status404NotFound),
+        OverlayProfileStatus.Conflict => Problem(
+            title: "The profile could not be saved.",
+            detail: outcome.Error,
+            statusCode: StatusCodes.Status409Conflict),
+        OverlayProfileStatus.Failed => Problem(
+            title: "The profile's file could not be used.",
+            detail: outcome.Error,
+            statusCode: StatusCodes.Status500InternalServerError),
+        _ => Problem(
+            title: "The request could not be read.",
+            detail: outcome.Error,
+            statusCode: StatusCodes.Status400BadRequest),
+    };
 
     private ObjectResult Refused(string reason, int status) =>
         Problem(title: "The overlay was not changed.", detail: reason, statusCode: status);

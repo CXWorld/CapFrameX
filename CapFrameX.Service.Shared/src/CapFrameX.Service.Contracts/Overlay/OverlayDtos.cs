@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 namespace CapFrameX.Service.Contracts.Overlay;
 
 /// <summary>A shipped overlay design.</summary>
@@ -9,8 +11,46 @@ public sealed record OverlayPresetDto(string Id, string Name);
 /// <param name="Presets">The designs, by name.</param>
 public sealed record OverlayPresetsResponse(IReadOnlyList<OverlayPresetDto> Presets);
 
+/// <summary>An overlay profile: a design of the user's.</summary>
+/// <param name="Id">Its identity: the file's name without the extension. It stays when the profile is renamed.</param>
+/// <param name="Name">Its name.</param>
+/// <param name="ModifiedUtc">When it was saved.</param>
+/// <param name="Revision">Another one after every change, for <see cref="UpdateOverlayProfileRequest.ExpectedRevision"/>.</param>
+public sealed record OverlayProfileSummaryDto(string Id, string Name, DateTimeOffset ModifiedUtc, string Revision);
+
+/// <summary>The user's profiles.</summary>
+/// <param name="Profiles">The profiles, by name.</param>
+public sealed record OverlayProfilesResponse(IReadOnlyList<OverlayProfileSummaryDto> Profiles);
+
+/// <summary>A profile with its design.</summary>
+/// <param name="Id">Its identity.</param>
+/// <param name="Name">Its name.</param>
+/// <param name="ModifiedUtc">When it was saved.</param>
+/// <param name="Revision">Another one after every change.</param>
+/// <param name="Design">The design in the format CapFrameX 1.x's designer exports; saved to a file, 1.x imports it.</param>
+public sealed record OverlayProfileDto(string Id, string Name, DateTimeOffset ModifiedUtc, string Revision, JsonElement Design);
+
+/// <summary>A new profile: of a design, or of a copy of one.</summary>
+/// <param name="Name">Its name. Left out, the design's own, with a number behind it where that is taken.</param>
+/// <param name="Design">The design, in the format of <see cref="OverlayProfileDto.Design"/>.</param>
+/// <param name="CopyOf">A profile or a shipped design to copy instead.</param>
+public sealed record CreateOverlayProfileRequest(string? Name = null, JsonElement? Design = null, string? CopyOf = null);
+
+/// <summary>What to change in a profile. A member that is left out stays as it is.</summary>
+/// <param name="Name">Its new name. Left out with a design, the profile takes the design's.</param>
+/// <param name="Design">Its new design.</param>
+/// <param name="ExpectedRevision">The revision the change was made from: a profile saved meanwhile is not written over.</param>
+public sealed record UpdateOverlayProfileRequest(string? Name = null, JsonElement? Design = null, string? ExpectedRevision = null);
+
+/// <summary>A profile was created, changed or deleted.</summary>
+/// <param name="Id">The profile.</param>
+/// <param name="Change"><c>created</c>, <c>updated</c> or <c>deleted</c>.</param>
+public sealed record OverlayProfilesChangedDto(string Id, string Change);
+
 /// <summary>What the overlay is to show. A member that is left out stays as it is.</summary>
-/// <param name="ProfileId">The design: the id of a shipped one. An empty text ends the overlay.</param>
+/// <param name="ProfileId">
+/// The design: the id of a profile or of a shipped one; a profile comes first where both have it. An empty text ends the overlay.
+/// </param>
 /// <param name="Visible">Whether it is shown.</param>
 public sealed record OverlayActiveRequest(string? ProfileId = null, bool? Visible = null);
 

@@ -47,3 +47,13 @@ if(CFX_BUILD_DAEMON)
             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/overlay_test.py $<TARGET_FILE:capframex-daemon>)
     endif()
 endif()
+
+# The user installation, with stand-ins for the overlay layer and for systemctl (install_test.py).
+if(CFX_BUILD_LAYER AND Python3_FOUND AND NOT CFX_SANITIZE AND CMAKE_VERSION VERSION_GREATER_EQUAL 3.19)
+    add_executable(cfx-vulkan-instance-test vulkan_instance_test.c)
+    target_include_directories(cfx-vulkan-instance-test PRIVATE ${CFX_VULKAN_INCLUDE_DIR})
+    target_link_libraries(cfx-vulkan-instance-test PRIVATE ${CMAKE_DL_LIBS})
+    add_test(NAME install
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/install_test.py ${PROJECT_SOURCE_DIR}
+            ${CMAKE_COMMAND} $<TARGET_FILE:cfx-vulkan-instance-test> $<TARGET_FILE:capframex_layer>)
+endif()

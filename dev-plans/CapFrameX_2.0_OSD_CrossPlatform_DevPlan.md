@@ -23,7 +23,8 @@ Last updated: 2026-12-18
 > `overlay-templates` goes from the Linux service through the daemon into the overlay layer and is
 > drawn with live values in vkcube on both GPUs and in a Proton game (sections 4.2 and 4.3). X5 is
 > done as far as the test machine goes (section 5.1): the matrix, eight corrections, and what needs
-> other hardware or packages. Next: packaging the layer, and the questions of section 4.3, "Open".
+> other hardware or packages. The layer is installed with the capture layer for one user (section 5.2);
+> distribution packages do not exist. Next: the questions of section 4.3, "Open", and X6.
 
 ## 1. What can be reused
 
@@ -328,12 +329,15 @@ daemon, the published service, the installed capture layer beside the overlay la
 | The capture layer beside it | no frame lost in any run |
 
 **Open:**
-- **For the owner: the vocabulary of the keys.** Designs name readings with 1.9's semantic keys
-  (`gpuLoad`), the 2.0 service with `WellKnownMetrics` (`gpu.load`); the overlay plan does not say
-  which one a 2.0 template uses. Built so that nothing is lost: 1.9's keys work as they are.
-- **Profiles** (overlay plan 6.3: files in the configuration folder, a preset and its overrides) are
-  not built, so the active design is gone with the service. 1.9 saves whole designs by now, which the
-  plan's model did not know.
+- **Decided by the owner (2026-12-18): 2.0 is compatible with 1.9's designs and does not take its profiles
+  over for now.** A design names its readings with 1.9's keys (`gpuLoad`, not `gpu.load`). The service also reads what 1.9's editor writes
+  when a design is saved: sources (`metric/OnlineAverage`), sensors by name, with the id where a PC has two of
+  them (`sensor:`, `sensor-id:`), the derived RAM total, and all seven groups of CPU cores
+  (`SavedOverlayKeys`, `OverlayBinding`). The file is not rewritten. Nothing reads 1.9's
+  `OverlayDesigns/profiles.json`, and a design that names hardware this PC does not have shows dashes there: mapping it
+  belongs to an import, as in 1.9.
+- **Profiles** are built since 2026-12-18 (overlay plan 6.3): whole designs as files, and the active one is
+  shown again when the service starts. What is missing is the editor, and the preview it needs (section 6).
 - **Not bound yet**: run history table, stutter share, GPU busy deviation, upscaler version, frame
   generation factor, GPU driver; on Linux also what the capture layer does not deliver (GPU busy, PC
   latency, animation error). Such a value shows a dash.
@@ -344,7 +348,8 @@ daemon, the published service, the installed capture layer beside the overlay la
   is left out, with a note in the state; `RenderPreviewAsync` answers that there is none (section 6).
 - **The Performance Strip's producer thread**: two charts of 1,200 px, up to 12 pre-scrolled copies
   each, 100 times per second. Shared code, so Windows pays it as well; not measured there.
-- **Packaging**: nothing installs the overlay layer.
+- **Packaging**: the user installation has the overlay layer (5.2); .deb, Arch and AppImage are the
+  Linux service plan's (its section 8).
 
 ## 5. Capture and overlay: two layers for now
 
@@ -371,8 +376,8 @@ second code base and re-measuring the capture.
 the order of the directory, which is neither the alphabet's nor the one of writing, and another one
 on every file system (measured with X5). Both orders work, in both the overlay is whole and no frame is
 lost. With the overlay nearer to the application, its work (0.11 ms on the Intel GPU) counts as the frame's CPU
-time instead of the time in the present call. **Packaging has to install one manifest that lists both
-layers, the capture layer first**: the loader keeps the order within a file.
+time instead of the time in the present call. One manifest that lists both keeps the order within the
+file, but not inside Steam's container (5.2).
 
 Idle rules for the overlay layer (it loads into **every** Vulkan process): until the service
 selects this process, a present does one atomic load and passes on; no thread, no allocation, no
@@ -432,6 +437,40 @@ the compute route had one real fault, its first barrier (in the table of correct
 without our layer too. `VALIDATE=1` in `wsi_cases.sh` repeats it, and CTest does for 16 of the cases, on both routes. It does not
 find everything: for the images without memory it names only what follows from the lost device.
 
+### 5.2 Installing both layers (done 2026-12-18 for one user)
+
+`CapFrameX.Service.Linux/native` takes the built overlay layer through `CFX_OVERLAY_LAYER_DIR`, stages it
+beside the capture layer (3.0 MB without debug information, from 22), writes one manifest with both and
+installs both, with `install-user.sh` or `cmake --install`. Without the option it builds and installs
+the capture alone, so the public repository needs no private source.
+
+**The form of the manifest, measured** (loader 1.3.280 on the host, Steam Linux Runtime 4):
+
+| | One manifest with both layers (built) | A meta-layer that names the two |
+|---|---|---|
+| Order on the host | fixed | fixed |
+| Order in Steam's container, where Proton games run | the directory's: the container writes a file per layer. On the test machine "capture, overlay" became overlay first | fixed |
+| A program with `VK_LAYER_PATH` set | loads both | loads neither, without a word |
+| One library missing, in the container | the other one loads | neither |
+| `DISABLE_CAPFRAMEX_VULKAN_LAYER=1` | keeps the overlay out | no effect |
+| A library or manifest missing or of the wrong bitness | the program gets its Vulkan instance | the same |
+
+A capture that vanishes silently is worse than 0.1 ms counted in another place, so the first was
+taken. Who needs the order in Proton merges the two layers (above).
+
+**A library that is cut off keeps Steam's container from starting**, and so every Proton game: the installer
+therefore replaces every file in one step. It also restarts a daemon that changed, which it did not
+do before, and leaves systemd alone when the unit it wrote is not one that session reads.
+
+**In use** (2026-12-18, run by the owner): installed into a new home directory, with the daemon from there
+and the published service, a test program on X11 loads both layers by itself, the capture nearer to the
+application, and draws AQUALINE: 829 presents composited on Intel and 847 on NVIDIA, none failed, every picture
+read back after the first panel shows it. Inside Steam's container it draws as well, with the overlay nearer to the
+application there: 729 presents on Intel, 732 on NVIDIA, none failed. A Proton game with exactly this installation
+was not run; X5's had a manifest for each layer.
+
+Not done: an installation on the owner's machine in place of the capture layer there, 32 bit, packages.
+
 ## 6. Editor preview on both platforms
 
 The CPU frame producer turns a template and metrics into BGRA frames without a window or a GPU.
@@ -477,6 +516,6 @@ What X1 left open and X4 did not settle:
 | Proton, pressure-vessel or Flatpak cannot reach the service | socket below `$HOME` and fd passing; a Flatpak Vulkan-layer extension (Linux service plan section 8) |
 | HDR on Linux: no SDR white level, formats untested | X3's open point; until then an overlay on an HDR output is composited at 80 nits |
 | Frame generation and upscaler entries stay empty on Linux | the observers patch Windows libraries; whether they can run inside Wine or read from outside is open and not part of X0-X6 |
-| Two CapFrameX layers in every game | measured compatible in either order (section 5); one manifest for both keeps the better one; merge kept as an option |
+| Two CapFrameX layers in every game | measured compatible in either order (section 5); one manifest for both fixes it except in Proton (5.2); merge kept as an option |
 | X5 changed shared code that Windows ships: the sRGB output, a ring per swapchain, the main window, lazily made image views, the compute route's first barrier | Windows suites green, and the old and new layer draw the same in `cfx_vk_host` but for live values and the sRGB picture; no game ran with it. Part of the smoke test of X0 |
 | Cost of the composite on integrated GPUs (84 to 117 us per frame for two shipped designs at 1280x720 on the UHD 770) | measured at 144 FPS too: 10 % more GPU clocks than a cube alone, no change of the frame rate. A game that fills the integrated GPU was not run; the compositor uploads only changed chart rows |

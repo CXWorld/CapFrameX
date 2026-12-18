@@ -31,6 +31,58 @@ configure_file(capframex_layer.json.in ${CMAKE_BINARY_DIR}/layer/capframex_layer
 set(CFX_LAYER_LIBRARY_PATH "${CFX_LAYER_MANIFEST_LIBRARY_PATH}")
 configure_file(capframex_layer.json.in ${CMAKE_CURRENT_BINARY_DIR}/install/capframex_layer.json @ONLY)
 
+# The overlay layer, VK_LAYER_CAPFRAMEX_overlay, is built in the repository CapFrameX.OSD
+# (CapFrameX.OSD.Linux/native) or comes prebuilt. Named here, it is staged beside the capture layer, the
+# two manifests above list both, and both are installed.
+set(CFX_OVERLAY_LAYER_DIR "" CACHE PATH
+    "Directory of the built overlay layer: libcfx_osd_vklayer.so, cfx_osd_vklayer.json, THIRD-PARTY-NOTICES.txt")
+
+if(CFX_OVERLAY_LAYER_DIR)
+    if(CMAKE_VERSION VERSION_LESS 3.19)
+        message(FATAL_ERROR "CFX_OVERLAY_LAYER_DIR needs CMake 3.19 or later")
+    endif()
+
+    foreach(file libcfx_osd_vklayer.so cfx_osd_vklayer.json THIRD-PARTY-NOTICES.txt)
+        if(NOT EXISTS ${CFX_OVERLAY_LAYER_DIR}/${file})
+            message(FATAL_ERROR "CFX_OVERLAY_LAYER_DIR has no ${file}: ${CFX_OVERLAY_LAYER_DIR}")
+        endif()
+    endforeach()
+
+    set(staged ${CMAKE_BINARY_DIR}/layer)
+    set(single ${CMAKE_CURRENT_BINARY_DIR}/single)
+    set(compose ${CMAKE_CURRENT_SOURCE_DIR}/compose-manifest.cmake)
+    set(CFX_LAYER_LIBRARY_PATH "./libcapframex_layer.so")
+    configure_file(capframex_layer.json.in ${single}/capframex_layer.json @ONLY)
+    file(REMOVE ${staged}/capframex_layer.json)
+
+    # Without its debug information the library is a seventh of its size.
+    add_custom_command(OUTPUT ${staged}/libcfx_osd_vklayer.so
+        COMMAND ${CMAKE_STRIP} --strip-unneeded -o ${staged}/libcfx_osd_vklayer.so
+            ${CFX_OVERLAY_LAYER_DIR}/libcfx_osd_vklayer.so
+        DEPENDS ${CFX_OVERLAY_LAYER_DIR}/libcfx_osd_vklayer.so)
+    add_custom_command(OUTPUT ${staged}/THIRD-PARTY-NOTICES.txt
+        COMMAND ${CMAKE_COMMAND} -E copy ${CFX_OVERLAY_LAYER_DIR}/THIRD-PARTY-NOTICES.txt ${staged}
+        DEPENDS ${CFX_OVERLAY_LAYER_DIR}/THIRD-PARTY-NOTICES.txt)
+    add_custom_command(OUTPUT ${staged}/capframex_layer.json ${CMAKE_CURRENT_BINARY_DIR}/install/capframex_layers.json
+        COMMAND ${CMAKE_COMMAND} -DFIRST=${single}/capframex_layer.json -DFIRST_LIBRARY=./libcapframex_layer.so
+            -DSECOND=${CFX_OVERLAY_LAYER_DIR}/cfx_osd_vklayer.json -DSECOND_LIBRARY=./libcfx_osd_vklayer.so
+            -DOUTPUT=${staged}/capframex_layer.json -P ${compose}
+        COMMAND ${CMAKE_COMMAND} -DFIRST=${single}/capframex_layer.json
+            -DFIRST_LIBRARY=${CFX_LAYER_MANIFEST_LIBRARY_PATH}
+            -DSECOND=${CFX_OVERLAY_LAYER_DIR}/cfx_osd_vklayer.json -DSECOND_LIBRARY=libcfx_osd_vklayer.so
+            -DOUTPUT=${CMAKE_CURRENT_BINARY_DIR}/install/capframex_layers.json -P ${compose}
+        DEPENDS ${compose} ${single}/capframex_layer.json ${CFX_OVERLAY_LAYER_DIR}/cfx_osd_vklayer.json)
+    add_custom_target(capframex_overlay_layer ALL DEPENDS ${staged}/libcfx_osd_vklayer.so
+        ${staged}/THIRD-PARTY-NOTICES.txt ${staged}/capframex_layer.json)
+
+    install(PROGRAMS ${staged}/libcfx_osd_vklayer.so DESTINATION ${CMAKE_INSTALL_LIBDIR} COMPONENT layer)
+    install(FILES ${staged}/THIRD-PARTY-NOTICES.txt DESTINATION ${CMAKE_INSTALL_DOCDIR} COMPONENT layer)
+    install(FILES ${CMAKE_CURRENT_BINARY_DIR}/install/capframex_layers.json RENAME capframex_layer.json
+        DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/vulkan/implicit_layer.d COMPONENT layer)
+else()
+    file(REMOVE ${CMAKE_BINARY_DIR}/layer/libcfx_osd_vklayer.so ${CMAKE_BINARY_DIR}/layer/THIRD-PARTY-NOTICES.txt)
+    install(FILES ${CMAKE_CURRENT_BINARY_DIR}/install/capframex_layer.json
+        DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/vulkan/implicit_layer.d COMPONENT layer)
+endif()
+
 install(TARGETS capframex_layer LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR} COMPONENT layer)
-install(FILES ${CMAKE_CURRENT_BINARY_DIR}/install/capframex_layer.json
-    DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/vulkan/implicit_layer.d COMPONENT layer)

@@ -4655,6 +4655,115 @@ rules on purpose, and the validation layer itself during an `exit` beside a pres
 **Known gaps.** The corrected compute route ran in no game. Its cost was not measured again. No Proton game ran
 with the validation layer.
 
+## 2026-12-18 - The overlay layer is installed with the capture layer
+
+**Scope.** The first half of the packaging of the OSD plan: a build and a user installation with both
+Vulkan layers. No distribution package, and nothing was installed for the owner's account on the test machine.
+
+**Modules.**
+- `CapFrameX.OSD`, branch `claude/osd-canvas`, `fe65443`: `build/layer` also gets `THIRD-PARTY-NOTICES.txt`,
+  since FreeType, the fonts, the symbols and the JSON library inside the layer ask for their notices.
+- `CapFrameX.Service.Linux/native`: `CFX_OVERLAY_LAYER_DIR`, `layer/compose-manifest.cmake` (one manifest
+  with both layers), `packaging/install-user.sh` and `uninstall-user.sh`, the test `install`.
+
+**Decisions.**
+- **One manifest with both layers, not a meta-layer.** OSD plan 5.2 has the measurements. This takes back what
+  the X5 entry says: one manifest does not fix the order inside Steam's container, which writes a file
+  for every layer.
+- **The overlay layer comes as a directory**, not as a subproject: its repository is private, and this
+  build must do without it.
+
+**Found and corrected in the installer.**
+- It copied into the place of the installed files. A library cut off in the middle keeps Steam's
+  container from starting, measured, and so every Proton game. Every file is replaced in one step now.
+- An update did not restart a running daemon. An old one does not know the overlay. On the test machine the
+  running daemon's file had been replaced under it since 2026-12-16, with the same content as it happens.
+- With another `HOME` both scripts would have acted on the daemon of the user who ran them. They ask
+  systemd now whether it reads the unit they wrote.
+
+**Verification.** CTest of the native part on the Linux machine, with and without the overlay layer: 9 of 9
+each. `install` has nine tests: both layers, the capture alone, the restart, another user's systemd,
+the replacement of a file that is open and of one whose copy breaks off, an incomplete build, a second
+installation, the removal, and the real loader's order and switches. `cmake --install` into a staging
+directory, both variants. 11 installations, whole and broken, each on the host and in the container, 64 and 32 bit: a
+Vulkan instance in all but the two whose library is no library, in the container.
+
+The owner ran the installed pair end to end: a new home directory, the daemon from there, the published
+service, a test program on X11. On the host it draws on both GPUs (829 and 847 presents composited, none failed,
+no picture without the overlay after the first panel), and inside Steam's container too (729 and 732, the same).
+
+**Known gaps.**
+- No Proton game ran with exactly this installation; X5's game had a manifest for each layer.
+- In the first of the two runs four services of one user started at once, and two of them died with an unhandled
+  `IOException` on `$XDG_RUNTIME_DIR/capframex/service.token` (`SessionTokenStore.Publish`). The
+  test's fault, which then gave each service a runtime directory of its own.
+- It shows what the missing single instance costs (Linux service plan section 5, Windows service plan): a
+  second service of the same user ends with a crash, or replaces the token and address files of the first and removes
+  them when it ends. Read from the code; planned with `IPlatformLifecycle`, not built here.
+- Neither 32 bit nor a package was built.
+
+## 2026-12-18 - The overlay reads every key 1.9 writes
+
+**Scope.** The owner decided that 2.0 is compatible with 1.9's overlay designs and does not take over its
+profiles for now. So the names of the readings are 1.9's, and the service has to understand a design as 1.9's editor
+saved it, not only as it was shipped.
+
+**Modules.** `CapFrameX.Service.Application/Overlay`: `SavedOverlayKeys` (new), `OverlayBinding`. Both platforms.
+
+**What was missing.** A shipped design says `fps`; saved in 1.9's editor it says `metric/OnlineAverage`. The service knew none of these
+sources. Nor did it know a sensor of a PC that has it twice (`sensor:...:runtime:<id>`), one without names
+(`sensor-id:`), the RAM total 1.9 derives, or five of the seven groups of CPU cores (effective clocks, temperatures,
+distance to TjMax, power, VID).
+
+**Decisions.**
+- **Read, not rewrite.** A saved key is bound like the meaning it stands for and gets its value under its own
+  name, so a design can go back to 1.9 unchanged.
+- **The whole list**, all 50 sources with a meaning in 1.9's `OverlayTelemetryService`, compared with that file by a
+  script. Some have no value in 2.0 yet; they are bound as soon as their meaning is.
+- **Of two cards of one model** the one with the saved id, else the one the target presents on.
+
+**Verification.** The 48 tile profiles of the development PC, read only, with every sensor they name present:
+before, 0 of 19 `metric/` keys were bound and 35 profiles complete; with the saved keys 19 of 19 and 42. The six others ask for the GPU
+driver, the stutter share, effective clocks and core temperatures; the latter two groups were added
+after that run, with tests of their own. Linux 1,669 tests, Windows 1,345 (6 skipped).
+
+**Known gaps.** No saved design was drawn in a game: the API showed shipped designs only (the next entry). The
+overlay of 2.0 exists on Linux only. Designs with another PC's hardware and 1.9's classic rows are not covered.
+
+## 2026-12-18 - The user's own overlay designs, and the overlay after a restart
+
+**Scope.** Profiles of the overlay plan, 6.3: designs of the user's beside the shipped ones, through the API, and the active
+one kept over a restart. No editor, no preview, no takeover of 1.9's profiles (the owner's decision).
+
+**Modules.** `CapFrameX.Service.Application/Overlay`: `OverlayProfiles`, `OverlaySelection`, `OverlayRestore` (new),
+`OverlayCoordinator`, `OverlayPresets`; `OverlayController`; the DTOs and the event `overlay.profilesChanged`. Both
+platforms: a machine without an overlay keeps profiles as well.
+
+**Decisions.**
+- **A profile is a file with a whole design in 1.9's format and nothing else**, against the overlay plan, which wanted
+  overrides against a preset. 1.9's importer refuses a file with a member of ours. Id, time and revision come from the
+  file itself; the text of a design is kept as it came unless the name changes.
+- **The folder is the truth.** It is looked at whenever somebody asks, so a file copied into it is a profile and one
+  taken out is none. An id is looked up in that list and never becomes a path. `OverlayProfiles/` is not 1.9's
+  `OverlayDesigns/`, which is neither read nor written.
+- **The id stays when a profile is renamed**; it is the first name made fit for a file. Where a profile and a preset have the
+  same id, which only a copied file can bring about, the profile wins.
+- **PATCH, not PUT**, with `expectedRevision`, as the saved comparisons have it.
+- **The selection is a file of its own**, not a setting: it changes with every show and hide, and settings are announced
+  to every client.
+- **A change of the active profile is shown at once**, and a hidden overlay stays hidden. Deleting it ends the overlay.
+
+**Verification.**
+
+| | Result |
+|---|---|
+| 1.9's own importer (`OsdDesignDocument.FromJson`) over files 2.0 saved and renamed: the 34 shipped designs and the 48 profiles of the development PC, in a temporary folder | 82 of 82 |
+| Linux machine, private daemon, published service, vkcube on Intel and NVIDIA: a profile with 1.9's `metric/` keys created, shown, changed while shown, the service ended and started again, the profile deleted | drawn each time, two runs on each GPU, 2,376 to 2,466 presents composited, none failed; read back before and after the change and after the restart, with values |
+| Service solutions | Linux 1,706 passed; Windows 1,382 passed, 6 skipped |
+
+**Known gaps.** Not run in a game. A file changed by hand while its design is shown is taken over with the next command, not at
+once. Nothing limits how many profiles there are.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:

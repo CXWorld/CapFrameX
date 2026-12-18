@@ -190,6 +190,100 @@ public sealed class OverlayBindingTests
         Assert.Equal(["/i7/load/CPU Total", "sensor:i7%2Fclock%2FCPU%20Max"], binding.UnboundKeys);
     }
 
+    /// <summary>What 1.x's editor makes of a key when it saves: the same reading, under the same key.</summary>
+    [Theory]
+    [InlineData("metric/OnlineAverage", "fps")]
+    [InlineData("metric/Online1PercentLow", "fps1pctLow")]
+    [InlineData("metric/Framerate", "fpsCurrent")]
+    [InlineData("metric/Frametime", "frametimeCurrent")]
+    [InlineData("metric/OnlineFrameTimeAverage", "frametime")]
+    [InlineData("metric/OnlinePcLatency", "pcLatency")]
+    [InlineData("metric/DisplayTime", "displayTime")]
+    [InlineData("metric/ProcessName", "processName")]
+    [InlineData("metric/GraphicsAPI", "graphicsApi")]
+    [InlineData("metric/OnlinePresentMode", "presentMode")]
+    [InlineData("metric/CaptureTimer", "captureTimer")]
+    [InlineData("metric/CustomCPUShort", "cpuNameShort")]
+    [InlineData("metric/CustomGPU", "gpuName")]
+    [InlineData("derived/ram-total/sensor:RAM%2Fdata%2FMemory%20Used", "ramTotal")]
+    public void A_key_1x_saved_reads_what_its_meaning_reads(string saved, string meaning)
+    {
+        var binding = OverlayBinding.Create([saved, meaning], FullMachine(), Everything, null);
+
+        Assert.Empty(binding.UnboundKeys);
+        Assert.Equal(binding.Sources[meaning], binding.Sources[saved]);
+    }
+
+    [Theory]
+    [InlineData("metric/UpscalerVersion")]
+    [InlineData("metric/PmdGpuPowerCurrent")]
+    [InlineData("metric/Nothing")]
+    [InlineData("metric/")]
+    [InlineData("metric/DisplayResolution:DP-1")]
+    [InlineData("OnlineAverage")]
+    public void A_saved_key_without_a_reader_here_is_not_available(string key) =>
+        Assert.Equal([key], OverlayBinding.Create([key], FullMachine(), Everything, null).UnboundKeys);
+
+    /// <summary>Every group of cores 1.x offers takes its own readings of a core and no others.</summary>
+    [Theory]
+    [InlineData("role:cpu-clocks/2", "Core #2 P")]
+    [InlineData("role:cpu-clocks|E/1", "Core #3 E")]
+    [InlineData("role:cpu-effective-clocks/2", "Core #1 P Thread #2 (Effective)")]
+    [InlineData("role:cpu-effective-clocks|E/1", "Core #3 E Thread #1 (Effective)")]
+    [InlineData("role:cpu-temperatures/3", "Core #3 E")]
+    [InlineData("role:cpu-thermal-headroom/1", "Core #1 P Distance to TjMax")]
+    [InlineData("role:cpu-core-power/2", "Core #2 (SMU)")]
+    [InlineData("role:cpu-core-vid/3", "Core #3 E VID")]
+    public void A_group_of_cores_is_read_by_the_names_1x_gives_them(string key, string expected)
+    {
+        static SensorDescriptor Core(string type, string name) => Sensor(SensorHardwareKinds.Cpu, "cpu", type, name);
+
+        SensorDescriptor[] sensors =
+        [
+            Core("clock", "Core #3 E"), Core("clock", "Core #1 P"), Core("clock", "Core #2 P"), Core("clock", "CPU Max"),
+            Core("clock", "Core #3 E Thread #1 (Effective)"), Core("clock", "Core #1 P Thread #1 (Effective)"),
+            Core("clock", "Core #1 P Thread #2 (Effective)"), Core("clock", "Core #2 P Thread #1 (Effective)"),
+            Core("temperature", "CPU Package"), Core("temperature", "Core #1 P"), Core("temperature", "Core #2 P"),
+            Core("temperature", "Core #3 E"), Core("temperature", "Core #1 P Distance to TjMax"),
+            Core("power", "Core #1 (SMU)"), Core("power", "Core #2 (SMU)"), Core("power", "CPU Cores"),
+            Core("voltage", "CPU Core"), Core("voltage", "Core #1 P VID"), Core("voltage", "Core #2 P VID"), Core("voltage", "Core #3 E VID"),
+        ];
+
+        var read = Reads(OverlayBinding.Create([key], sensors, Everything, null), key);
+
+        Assert.Equal(sensors.Single(sensor => sensor.Name == expected && sensor.Id == read).Id, read);
+    }
+
+    [Fact]
+    public void Of_two_cards_of_one_model_a_saved_key_reads_the_one_with_its_id()
+    {
+        static SensorDescriptor Card(int number) => new($"/gpu/{number}/load/0", "GPU Core", "RTX 5090", "%", null)
+        {
+            HardwareKind = SensorHardwareKinds.Gpu,
+            HardwareId = $"/gpu/{number}",
+            Type = "Load",
+        };
+
+        string[] keys =
+        [
+            "sensor:RTX%205090%2Fload%2FGPU%20Core:runtime:%2Fgpu%2F1%2Fload%2F0",
+            "sensor:RTX%205090%2Fload%2FGPU%20Core:runtime:%2Fgpu%2F7%2Fload%2F0",
+            "sensor:RTX%205090%2Fload%2FGPU%20Core",
+            "sensor-id:%2Fgpu%2F1%2Fload%2F0",
+            "sensor-id:%2Fgpu%2F7%2Fload%2F0",
+            "avg:10:sensor:RTX%205090%2Fload%2FGPU%20Core:runtime:%2Fgpu%2F1%2Fload%2F0",
+        ];
+
+        var binding = OverlayBinding.Create(keys, [Card(0), Card(1)], Everything, "RTX 5090");
+
+        Assert.Equal("/gpu/1/load/0", Reads(binding, keys[0]));
+        Assert.Equal("/gpu/0/load/0", Reads(binding, keys[1]));
+        Assert.Equal("/gpu/0/load/0", Reads(binding, keys[2]));
+        Assert.Equal("/gpu/1/load/0", Reads(binding, keys[3]));
+        Assert.Equal([keys[4]], binding.UnboundKeys);
+        Assert.Equal(new OverlaySource(OverlaySourceKind.SensorAverage, "/gpu/1/load/0", 10), binding.Sources[keys[5]]);
+    }
+
     [Theory]
     [InlineData("12th Gen Intel(R) Core(TM) i5-12600HX", "i5-12600HX")]
     [InlineData("Intel(R) Core(TM) Ultra X7 358H", "Ultra X7 358H")]

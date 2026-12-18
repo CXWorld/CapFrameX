@@ -43,7 +43,9 @@ ctest --test-dir build --output-on-failure
 The tests need no GPU: `protocol_layout` compares the compiled layout with the file,
 `process_info` checks how process names and Wine programs are recognised, and `daemon`
 (`tests/daemon_test.py`) plays layers and clients against the built daemon;
-`overlay_protocol_layout` and `overlay` (`tests/overlay_test.py`) are the same for the overlay. The helper's tests
+`overlay_protocol_layout` and `overlay` (`tests/overlay_test.py`) are the same for the overlay;
+`install` (`tests/install_test.py`) runs the two user scripts in home directories of its own, with a
+`systemctl` that only writes down what it was asked, and lets the Vulkan loader read the result. The helper's tests
 need no capability either: `helper_protocol_layout` and `helper_values` (its arithmetic), and
 `helper` (`tests/helper_test.py`), which plays clients against `cfx-helper-test`, the helper built
 with sysfs and counters from files.
@@ -77,14 +79,41 @@ For one user, without root - what a development machine and an AppImage use:
 packaging/install-user.sh build      # undo: packaging/uninstall-user.sh
 ```
 
-It puts the library into `~/.local/lib/capframex`, the manifest into
+It puts the libraries into `~/.local/lib/capframex`, the manifest into
 `~/.local/share/vulkan/implicit_layer.d`, the daemon into `~/.local/bin` and enables it as the
-systemd user service `capframex-daemon`. Steam's container picks the layer up from there.
+systemd user service `capframex-daemon`. Steam's container picks the layers up from there. Run it
+again to update: every file is replaced in one step, programs that run keep what they loaded, and a
+daemon that changed is restarted.
+
+**With the in-game overlay.** The layer that draws it is built in the repository CapFrameX.OSD
+(`CapFrameX.OSD.Linux/native`, see its README). Name the directory with the built layer, and the build
+here stages it, lists both layers in one manifest and installs both (needs CMake 3.19):
+
+```sh
+cmake -S . -B build -DCFX_OVERLAY_LAYER_DIR=<CapFrameX.OSD build>/layer
+cmake --build build -j
+```
+
+Without it the capture layer is installed alone, as the public repository builds it.
 
 A distribution package installs below `/usr` (`cmake --install build --prefix /usr`): the manifest
-then names the library by its file name alone, so the 64-bit and a 32-bit build can share it.
+then names the libraries by their file names alone, so the 64-bit and a 32-bit build can share it. The
+notices of the third-party parts in the overlay go to `share/doc`.
 
-`DISABLE_CAPFRAMEX_LAYER=1` in a program's environment keeps the layer out of it.
+`DISABLE_CAPFRAMEX_LAYER=1` in a program's environment keeps the capture layer out of it,
+`DISABLE_CAPFRAMEX_VULKAN_LAYER=1` the overlay layer.
+
+**One manifest for both layers.** The loader takes manifests in the order of the directory, which is
+another one on every file system, but keeps the order within a file: the capture layer comes first, so
+the overlay's work counts as time in the present call and not as the game's. Steam's container is the
+exception. It writes a manifest of its own for every layer, and their order is the directory's again;
+both orders work, and what differs is where about 0.1 ms per frame on an integrated GPU are counted while the
+overlay is shown. A meta-layer would fix the order there too. It was measured and not taken: a
+program with `VK_LAYER_PATH` set then loads neither layer and says nothing, a library that is missing takes the
+other one with it, and the overlay's own switch has no effect.
+
+**Why in one step.** A library that is cut off, by a full disk or a crash in the middle of a copy, keeps
+Steam's container from starting, and with it every Proton game. A missing library does no harm.
 
 ## What a frame is
 
@@ -213,8 +242,6 @@ clients' `fdinfo` as before.
 
 ## Not done
 
-- **Installing the overlay layer.** `install-user.sh` installs the capture layer alone; the overlay
-  layer is built in the CapFrameX.OSD repository and has no package yet.
 - **Display times by default**, and for X11 windows, which is what Proton games are today. The
   build in this repository has no newer Vulkan headers to compile the switch with; whether they
   are vendored or fetched by the build is undecided.
