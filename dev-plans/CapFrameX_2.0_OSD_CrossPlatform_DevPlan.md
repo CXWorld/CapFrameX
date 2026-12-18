@@ -22,7 +22,7 @@ Last updated: 2026-12-18
 > **State (2026-12-18):** X0, X1, X2 and X4 are done, on branches: a shipped design from
 > `overlay-templates` goes from the Linux service through the daemon into the overlay layer and is
 > drawn with live values in vkcube on both GPUs and in a Proton game (sections 4.2 and 4.3). X5 is
-> done as far as the test machine goes (section 5.1): the matrix, eight corrections, and what needs
+> done as far as the test machine goes (section 5.1): the matrix, nine corrections, and what needs
 > other hardware or packages. The layer is installed with the capture layer for one user (section 5.2);
 > distribution packages do not exist. Next: the questions of section 4.3, "Open", and X6.
 
@@ -416,6 +416,7 @@ wrong color, no case that fails with the layer and passes without it.
 | The driver's present ran under the device's lock | a minimised Wayland window stopped the visible one for 6.4 s, even with the overlay at rest | the lock is as it was: decided with a test in games |
 | The loader unloads the layer with every instance | a descriptor and about 3 MB left behind each time; a crash where the instance goes before the device | no, the Windows layer pins itself |
 | The compute route's first barrier left out the stage its submit waits at | nothing to see; the validation layer: the image's transition could run while the game's other queue still wrote the frame. Only where a game presents from a compute-only queue | the same code, corrected; no such queue on the Windows machine |
+| The maps of devices and instances were destroyed by `exit()` under a thread that presents on (found with the review, 2026-12-18) | its presents refused, out of freed memory | no, no other thread is left there when the statics go |
 | The service said "hidden" right after a show | until the layer's next report; it says "waiting" now | - |
 
 **Not tested, and what it takes:**
@@ -433,7 +434,9 @@ None of them is indispensable for the next step.
 
 **With Vulkan's validation layer** (installed the same day with the owner's consent, 1.3.275, synchronization
 checks on), between our layer and the driver: the standard route had no message of its own in any case;
-the compute route had one real fault, its first barrier (in the table of corrections). What else was reported comes
+the compute route had one real fault, its first barrier (in the table of corrections). One message comes with
+our layer only and stays: a swapchain in a size X11 had just changed (07781). The size is the program's; our layer asks
+for the surface's capabilities again, which tells the validation layer the new one. What else was reported comes
 without our layer too. `VALIDATE=1` in `wsi_cases.sh` repeats it, and CTest does for 16 of the cases, on both routes. It does not
 find everything: for the images without memory it names only what follows from the lost device.
 

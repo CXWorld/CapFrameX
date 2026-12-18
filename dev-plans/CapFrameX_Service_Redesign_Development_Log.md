@@ -4633,8 +4633,9 @@ while the first barrier of the swapchain image started at the compute stage or t
 layout transition was outside of the wait and could run while the game's graphics queue still wrote the frame.
 It concerns games that present from a compute-only queue, on Windows as well. No picture had shown it.
 
-**Not ours.** Reported without our layer too: a swapchain made in a size X11 had just changed, a
-present mode newer than the validation layer, presents from two queues in turn, programs that break the
+**Not ours.** With our layer only, because it asks for the surface's capabilities again and so tells the
+validation layer the window's new size: a swapchain made in a size X11 had just changed (corrected after the review, see
+below). Reported without our layer too: a present mode newer than the validation layer, presents from two queues in turn, programs that break the
 rules on purpose, and the validation layer itself during an `exit` beside a presenting thread.
 
 **A claim taken back.** The plan said the validation layer would have named the images without memory
@@ -4763,6 +4764,34 @@ platforms: a machine without an overlay keeps profiles as well.
 
 **Known gaps.** Not run in a game. A file changed by hand while its design is shown is taken over with the next command, not at
 once. Nothing limits how many profiles there are.
+
+## 2026-12-18 - What the review of X5 and of the profiles found in the overlay layer
+
+**Scope.** Four points of the session that verifies this track, and one fault found while answering them.
+`CapFrameX.OSD`, branch `claude/osd-canvas`, `a15ad60`, `85570b2`, `3d2cb1a`.
+
+- **A statement was wrong.** The validation message 07781 comes with our layer only. The counter-check was there - a program
+  that asks for the size twice gets it without us - and the documents drew the wrong conclusion from it. Corrected in the
+  README, `wsi_cases.sh` and the plan; the message stays.
+- **The Windows layer's link** named three libraries for delayed loading that the layer does not import any more
+  (Direct3D 12, DXGI, WIC). Gone from both lists: an import that comes back is a link error now, not an eager load.
+- **After the driver's present no lock is held on Linux.** What runs there belongs to the one swapchain or guards itself. Read,
+  and checked with the thread sanitizer: two threads on two queues, three runs, no report of our layer, and a race built in on
+  purpose was found. The first two runs had reported nothing because the sanitizer had not started; only the missing log
+  gave that away.
+- **The overlay "resumed" when the service ended while it was hidden**, and dropped its design. Not intended: nobody was there to
+  resume for, and nothing was drawn because nothing was published. It stays suspended now until a publisher comes
+  back or 5 s are over. Linux only; Windows keeps its way.
+- **Found on the way: `exit()` beside a presenting thread.** The layer's maps of devices and instances were destroyed under
+  that thread, and its presents were refused with `VK_ERROR_INITIALIZATION_FAILED`, in every one of three runs. X5 had seen
+  the refused presents under the validation layer and put them down to it. All statics with a destructor are in
+  `ProcessStatic` now, and the new case `exit-late` presents after they are gone: the layer from before fails it every time.
+
+**Verification.** Linux: CTest 84 of 84; the ending and resizing cases in windows on Intel and NVIDIA, Wayland and X11: 35
+of 36, the one that fails does so without our layer too. Windows: layer suite 13 of 13 on x64 and x86, no warning and
+no LNK4199. The thread sanitizer: `exit-presenting` and `exit-late`, three runs each, no report.
+
+**Known gaps.** The thread sanitizer is not part of CTest. Neither fault was provoked in a game.
 
 ## Documentation Rules For Future Steps
 
