@@ -21,8 +21,9 @@ Last updated: 2026-12-18
 >
 > **State (2026-12-18):** X0, X1, X2 and X4 are done, on branches: a shipped design from
 > `overlay-templates` goes from the Linux service through the daemon into the overlay layer and is
-> drawn with live values in vkcube on both GPUs and in a Proton game (sections 4.2 and 4.3). Next:
-> X5, packaging the layer, and the questions of section 4.3, "Open".
+> drawn with live values in vkcube on both GPUs and in a Proton game (sections 4.2 and 4.3). X5 is
+> done as far as the test machine goes (section 5.1): the matrix, eight corrections, and what needs
+> other hardware or packages. Next: packaging the layer, and the questions of section 4.3, "Open".
 
 ## 1. What can be reused
 
@@ -364,14 +365,72 @@ lost.
 
 Merging them into one layer stays possible and is a decision for after the overlay works: one
 dispatch chain and one connection less in every game, against porting 1,900 lines of C into a
-second code base and re-measuring the capture. Until then the order of the two is fixed by their
-manifests and checked in X5.
+second code base and re-measuring the capture.
+
+**Their order is not fixed by two manifests**, as this plan assumed: the loader takes implicit layers in
+the order of the directory, which is neither the alphabet's nor the one of writing, and another one
+on every file system (measured with X5). Both orders work, in both the overlay is whole and no frame is
+lost. With the overlay nearer to the application, its work (0.11 ms on the Intel GPU) counts as the frame's CPU
+time instead of the time in the present call. **Packaging has to install one manifest that lists both
+layers, the capture layer first**: the loader keeps the order within a file.
 
 Idle rules for the overlay layer (it loads into **every** Vulkan process): until the service
 selects this process, a present does one atomic load and passes on; no thread, no allocation, no
 socket traffic beyond a hello; compositor resources only with an overlay lease, the rasteriser
 thread only while visible. Measured with X4 (4.3). A hidden overlay keeps its resources and its
 thread, which sleeps then.
+
+### 5.1 Parity and robustness (X5, done 2026-12-18 as far as the machine goes)
+
+`cfx_osd_wsi_cases` in the OSD repository's Linux tests is an application that does to its swapchains
+what games do: 41 cases, without a window (CTest), on Wayland and on X11, every returned picture read back
+and compared. The OSD's `CapFrameX.OSD.Linux/README.md` holds the matrix and the list of known
+incompatibilities; in short:
+
+| | Intel UHD 770 | NVIDIA RTX A2000 |
+|---|---|---|
+| Resize in five ways, `SUBOPTIMAL`, `OUT_OF_DATE`, present modes, formats, deferred images, synchronization, fullscreen, minimise | Wayland and X11 | Wayland and X11 |
+| Several windows, devices, both GPUs at once; one that closes; a hidden one beside a visible one | Wayland and X11, the last one with Mesa's queue override | Wayland and X11 |
+| Presents from a compute-only family, switches of the family | with the override, Wayland and X11 | X11; on Wayland no such family presents |
+| Transfer-only family: passed through and reported | with the override | no surface accepts it |
+| Every way to end, forks, 24 instances in a row, 600 swapchains | as without the layer | as without the layer |
+| The capture layer, MangoHud and Mesa's overlay, each on either side | Wayland and X11 | Wayland and X11 |
+| The Last Caretaker through Proton: window and fullscreen, 22 swapchains, drags, minimise, focus, MangoHud, service and daemon killed in a switch; the Steam overlay open over MangoHud and ours; the game killed | - | X11, 23,500 presents composited in the long run, none failed |
+
+66,045 pictures read back in the corrected runs: none without the overlay once it was up, none with a
+wrong color, no case that fails with the layer and passes without it.
+
+**Found and corrected**, each with a case that failed before:
+
+| | Seen | Windows too |
+|---|---|---|
+| sRGB swapchains encoded the panel twice | washed out: 98 % of its pixels off by more than 24 of 255 in the Windows test host, now 2 % | measured there, corrected |
+| One staging ring for all swapchains | the text in every window but the last stood still, for good | the same code, corrected; not observed there |
+| The panel's size and the frame time chart followed every window in turn | 36 rebuilds in 4 s for a full-width design in two windows, now 2 | the same code, corrected; not observed there |
+| Image views of images without memory (deferred allocation) | `VK_ERROR_DEVICE_LOST` on NVIDIA: a game would crash | the same code, corrected; not observed there |
+| The driver's present ran under the device's lock | a minimised Wayland window stopped the visible one for 6.4 s, even with the overlay at rest | the lock is as it was: decided with a test in games |
+| The loader unloads the layer with every instance | a descriptor and about 3 MB left behind each time; a crash where the instance goes before the device | no, the Windows layer pins itself |
+| The compute route's first barrier left out the stage its submit waits at | nothing to see; the validation layer: the image's transition could run while the game's other queue still wrote the frame. Only where a game presents from a compute-only queue | the same code, corrected; no such queue on the Windows machine |
+| The service said "hidden" right after a show | until the layer's next report; it says "waiting" now | - |
+
+**Not tested, and what it takes:**
+
+| | Needs |
+|---|---|
+| AMD (RADV) | an AMD card |
+| HDR swap chains | an HDR output |
+| gamescope | a build of it; the distribution has no package |
+| Flatpak | a runtime with an application, and the layer as a Flatpak extension, which is packaging work |
+| A 32-bit program | `g++-multilib` (apt) and a 32-bit build of layer and daemon protocol |
+| A native Vulkan game | one to install |
+
+None of them is indispensable for the next step.
+
+**With Vulkan's validation layer** (installed the same day with the owner's consent, 1.3.275, synchronization
+checks on), between our layer and the driver: the standard route had no message of its own in any case;
+the compute route had one real fault, its first barrier (in the table of corrections). What else was reported comes
+without our layer too. `VALIDATE=1` in `wsi_cases.sh` repeats it, and CTest does for 16 of the cases, on both routes. It does not
+find everything: for the images without memory it names only what follows from the lost device.
 
 ## 6. Editor preview on both platforms
 
@@ -391,7 +450,7 @@ service has the core as a library.
 | **X2** Platform seam | layer services, the feed behind readers, layouts with asserted sizes, the transport over the daemon (4.2) | **done 2026-12-18**: Windows suites green and 4,300 rendered results unchanged; daemon, layer side and service tested each against a played peer, the daemon and the layer also under the sanitizers |
 | **X3** Linux layer bring-up | build, manifest, loader negotiation, compositor on the drivers | **done for Intel (ANV) and NVIDIA** with the test pattern feed, vkcube and one Proton title (1.2). Open: RADV, an HDR swap chain, the validation layer, a 32-bit build, a native Vulkan game |
 | **X4** The real feed on Linux | target, design and values from the service through the daemon; `IOverlayBackend` of `CapFrameX.Service.Linux`; pictures decoded by the service (4.3) | **done 2026-12-18**: two shipped designs with live values in vkcube and in a Proton title, idle rules and cost measured. Open points in 4.3 |
-| **X5** Parity and robustness | swap-chain recreation, several swap chains, queue-family cases, minimise/resize, gamescope, Steam overlay and MangoHud drawing at once, order of the two CapFrameX layers, Flatpak | test matrix documented; known-incompatible list seeded |
+| **X5** Parity and robustness | swap-chain recreation, several swap chains, queue-family cases, minimise/resize, gamescope, Steam overlay and MangoHud drawing at once, order of the two CapFrameX layers, Flatpak | **done 2026-12-18** but for what the machine lacks (5.1): matrix and known incompatibilities in the Linux README; gamescope, Flatpak, RADV, HDR and 32 bit are open |
 | **X6** Overlay-plan widgets on both backends | G1-G14 of the overlay plan against `Canvas` | the five presets render on both platforms as close as the designs of X1 (4.1, the comparison) |
 
 Dependencies: X4 paired with Linux service phase L5. X3's open points need hardware (an AMD card, an
@@ -418,5 +477,6 @@ What X1 left open and X4 did not settle:
 | Proton, pressure-vessel or Flatpak cannot reach the service | socket below `$HOME` and fd passing; a Flatpak Vulkan-layer extension (Linux service plan section 8) |
 | HDR on Linux: no SDR white level, formats untested | X3's open point; until then an overlay on an HDR output is composited at 80 nits |
 | Frame generation and upscaler entries stay empty on Linux | the observers patch Windows libraries; whether they can run inside Wine or read from outside is open and not part of X0-X6 |
-| Two CapFrameX layers in every game | measured compatible (section 5); merge kept as an option |
+| Two CapFrameX layers in every game | measured compatible in either order (section 5); one manifest for both keeps the better one; merge kept as an option |
+| X5 changed shared code that Windows ships: the sRGB output, a ring per swapchain, the main window, lazily made image views, the compute route's first barrier | Windows suites green, and the old and new layer draw the same in `cfx_vk_host` but for live values and the sRGB picture; no game ran with it. Part of the smoke test of X0 |
 | Cost of the composite on integrated GPUs (84 to 117 us per frame for two shipped designs at 1280x720 on the UHD 770) | measured at 144 FPS too: 10 % more GPU clocks than a cube alone, no change of the frame rate. A game that fills the integrated GPU was not run; the compositor uploads only changed chart rows |
