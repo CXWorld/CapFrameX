@@ -139,15 +139,20 @@ public sealed class DaemonOverlayBackendTests : IAsyncLifetime
         publisher.Process(Game, Failed, revision, detail: "no graphics queue");
         await State(new OverlayBackendState(OverlayDelivery.Failed, OverlayDeliveryPaths.VulkanLayer, "no graphics queue"));
 
-        publisher.Process(Game, Hidden, revision, 2560, 1440);
-        await State(new OverlayBackendState(OverlayDelivery.Hidden, OverlayDeliveryPaths.VulkanLayer, null, 2560, 1440));
-
-        // Hidden before the layer says so.
+        // Hidden before the layer says so, and after the next show not hidden any more: the layer's
+        // last word is from before it, and its next one comes with its next present.
         publisher.Process(Game, Drawing, revision, 2560, 1440);
         await Eventually.Until(() => _overlay.State.Delivery == OverlayDelivery.Drawing, "the drawing");
         await _overlay.SetVisibleAsync(false);
         Assert.Equal(OverlayDelivery.Hidden, _overlay.State.Delivery);
-        Assert.True(changes >= 6);
+        publisher.Process(Game, Hidden, revision, 2560, 1440);
+        publisher.Process(Game + 1, Failed, revision);
+        await State(new OverlayBackendState(OverlayDelivery.Hidden, OverlayDeliveryPaths.VulkanLayer, null, 2560, 1440));
+        await _overlay.SetVisibleAsync(true);
+        await State(new OverlayBackendState(OverlayDelivery.Waiting, OverlayDeliveryPaths.VulkanLayer, null, 2560, 1440));
+        publisher.Process(Game, Drawing, revision, 2560, 1440);
+        await State(new OverlayBackendState(OverlayDelivery.Drawing, OverlayDeliveryPaths.VulkanLayer, null, 2560, 1440));
+        Assert.True(changes >= 7);
 
         Task State(OverlayBackendState expected) => Eventually.Until(() => _overlay.State == expected, expected.ToString());
     }

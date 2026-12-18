@@ -4556,6 +4556,68 @@ drawn in the game a capture would record.
   read-back frames. The layer manifest of the Proton run is removed, the game's launch options are
   restored, the installed layer and daemon were not touched.
 
+## 2026-12-18 - The overlay on Linux through resizes, several windows, other overlays and every way to end (X5)
+
+**Scope.** Phase X5 of `CapFrameX_2.0_OSD_CrossPlatform_DevPlan.md`: what the layer does when a game
+replaces its swapchains, opens windows, presents from other queues, is hidden or ends, and beside the
+capture layer, MangoHud and the Steam overlay. Nothing was installed or downloaded.
+
+**Modules.**
+- `CapFrameX.OSD`, branch `claude/osd-canvas`: `946ebac` the corrections in the shared compositor and
+  feed, the test program `cfx_osd_wsi_cases` (`tests/wsi_cases_test.cpp`, `wsi_window.cpp`,
+  `wsi_cases.sh`), 28 of its cases in CTest on the software driver; `e438d5a` and `d15ccf2` the matrix and the known
+  incompatibilities.
+- This repository, branch `claude/osd-canvas-796c00`: `DaemonOverlayBackend` (the state after a show),
+  the plan, this entry.
+
+**Found and corrected** (plan 5.1 has the table): sRGB swapchains washed out; the panel's text standing
+still in every window but the last; a panel laid out anew for each window in turn; the device lost on
+NVIDIA for swapchains with deferred memory allocation; a visible window waiting 6.4 s for a minimised
+one; a descriptor and 3 MB left behind with every instance; the state "hidden" right after a show. The
+first four are in code 1.9 shares; on Windows only the sRGB one was measured, the others were seen on Linux.
+
+**Decisions.**
+- **The corrections in shared code reach Windows**, since they are wrong pictures or a lost device
+  there too. The one that changes how the driver is called - the present outside of the device's
+  lock - is Linux' alone until somebody tries it in games on Windows
+  (`platform::SerializeDriverPresents`).
+- **sRGB in the fragment shader, not through the compute route**, which would be exact for translucent
+  pixels too but costs nearly twice as much on an integrated GPU and is a new path for such games.
+- **One manifest for both CapFrameX layers**, for the packaging phase: with two, their order is the
+  directory's and so a matter of chance.
+- **The semaphores of replaced swapchains stay** until the device goes, as in 1.9 (2 to 9 KB each).
+
+**Verification.**
+
+| | Result |
+|---|---|
+| 41 cases on Intel and NVIDIA, Wayland and X11 | 139 passed, 8 fail with and without the layer, 17 cannot run there; 12 of 12 with Mesa's queue override, and the transfer-only queue passed through |
+| Their pictures | 78,482 presents over 4,577 swapchains, 66,045 pictures read back: none without the overlay once it was up, none with a wrong color |
+| With a design of the service, and the service and the daemon killed while the program resizes | 500 swapchains each on Intel (X11) and NVIDIA (Wayland); drawn again every time |
+| Layer orders: capture, MangoHud and Mesa's overlay before and behind | 24 runs: the overlay whole, no frame lost |
+| The Last Caretaker through Proton | 23,513 presents composited over 22 swapchains, 3 waited, none failed, MangoHud beside it; killed with SIGKILL the daemon and the service let go of it |
+| The Steam overlay in that game | opened 7 times in three further runs, 6 of them with MangoHud drawing too: all whole, ours there again afterwards |
+| Cost after the changes | as with X4: at rest none, AQUALINE 113 us per frame on Intel (two rounds), 27 on NVIDIA (one round) |
+| Linux: CTest | 50 of 50, ten times in a row |
+| Windows: core, hook and layer, x64 and x86 | 23 of 23, 38 of 38 each, 13 of 13 each; `design` 707 checks, 0 failures |
+| `cfx_vk_host`, the old and the new layer (demo, resizes, design, hidden, sRGB) | the same but for live values, and on sRGB the panel now as on the ordinary format |
+| Service solutions | Linux 1,639 passed; Windows 1,315 passed, 6 skipped |
+
+**Known gaps.**
+- Not tested: RADV, HDR, gamescope, Flatpak, the validation layer, a 32-bit program, a native Vulkan
+  game (plan 5.1 says what each needs).
+- The corrected Windows layer ran in its test host, in no game.
+- A present for several swapchains shows the overlay on the first one only; two suspicions from the code
+  could not be produced here (shared presentable images, incremental present regions).
+- At the end of the long run of the game, after the kills of the service and the daemon, Shift+Tab did not
+  open the Steam overlay. It opened in every later attempt; the cause is not known.
+- The feed test's thread count was wrong now and then under load; the test is corrected, not the layer.
+- On the test machine the resize tests had changed the display settings The Last Caretaker saves
+  (`GameUserSettings.ini`, 1600x900 in a window), and no copy of the file from before existed. They were set by
+  hand to 3840x2400 and borderless fullscreen: the size the game had started with, and the mode the file
+  names as the preferred one. Later runs kept a copy and put it back. The launch options are restored, the test
+  layer's manifest is removed, the installed layer and daemon were not touched.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:

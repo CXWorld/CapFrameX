@@ -338,6 +338,11 @@ public sealed class DaemonOverlayBackend : IOverlayBackend
         {
             delivery = OverlayDelivery.Hidden;
         }
+        else if (_visible && delivery is OverlayDelivery.Hidden)
+        {
+            // Switched on again; the layer says so with its next present.
+            delivery = OverlayDelivery.Waiting;
+        }
 
         return new OverlayBackendState(
             delivery,
