@@ -12,6 +12,32 @@ only prebuilts even when OSD sources are available.
 
 ## Build provenance
 
+### The core for the 2.0 service's previews (2026-12-18, unsigned)
+
+The core alone was rebuilt, from a clean clone of OSD commit `17c71e9b7eeca5c4ae3ef201880b3c22edcd5464`
+(`claude/osd-canvas`, on the 2.0 line) in a fresh CMake output directory: VS 2026/v145, MSVC 19.52.37032,
+`RelWithDebInfo`, x64. **It is not signed**; the other six files are those of the signed 1.9.3 build below. A release has to sign it.
+
+- The 2.0 service draws previews of overlay designs with it (`CapFrameX.Service.Rendering`) and needs
+  `cfx_osd_preview_set_view`, `cfx_osd_preview_get_panel_size` and `cfx_osd_preview_load_design`. The core
+  before has none of them, and the service said so in place of a preview. `cfx_osd_submit_design`, which the Vulkan
+  layer uses, is exported as well. Nothing is gone: 67 exports before, 71 now; the imports are the same.
+- For 1.9 nothing changes. The commit has everything of `b3587b1`, the source of the build below; what OSD's
+  `main` has beyond that (up to `2616472`) is in the Vulkan layer only.
+
+The hooks, the layers, Interop and Controls were left as they are. They carry the core sources of `b3587b1`,
+which draw the same.
+
+Verification: all 24 core CTests pass, with 707 `design` checks. The same program beside the signed core and
+beside this one drew the 34 shipped designs and the 68 gallery templates through the CPU producer and both previews, at
+several zooms and with several readings: 4,300 pictures, none differs in a byte. With this folder staged, the
+CapFrameX suite passed 4128 of 4128 tests without the `Integration` category, and the Windows service solution 1,439 (6 skipped),
+its preview tests with this DLL among them. Neither the app nor the Windows service was started with it.
+
+| Updated component | SHA-256 |
+| --- | --- |
+| native\cfx_osd_core.dll | `5181C008B922E54BA82080DDAF75F000D6314763928F535B59804250E4B2D7EB` |
+
 ### Signed 1.9.3 release build (2026-12-15)
 
 For the CapFrameX 1.9.3 release (build 1.9.3.2) all five native DLLs, Interop and Controls were

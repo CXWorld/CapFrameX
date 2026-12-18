@@ -4826,8 +4826,11 @@ the test `preview` on both platforms. Service: the project `CapFrameX.Service.Re
 | Service solutions, with the Windows library | Linux 1,728 passed; Windows 1,439 passed, 6 skipped |
 | Published service on the Linux machine, own directories and port | routes, refusals and sizes; 12 to 15 % of a core for ten pictures a second, 30 to 50 % in the first seconds |
 
-**Known gaps.** The prebuilt Windows core is too old for it and says so; updating it is the owner's decision. The Windows service was
-not started. The tests with the library need its path in `CFX_OSD_PREVIEW_LIBRARY` and are skipped without it; on Linux
+**The shipped Windows core.** It was too old for the preview, and the service said so. The owner had it updated the same day: the
+core alone, from a clean clone of `17c71e9`. 4,300 pictures of the signed 1.9.3 core and of this one are equal in every byte. It
+is not signed yet; the README of the folder has the details.
+
+**Known gaps.** The Windows service was not started. The tests with the library need its path in `CFX_OSD_PREVIEW_LIBRARY` and are skipped without it; on Linux
 the published service and a small program of the same classes ran, not those tests. Both hosts run with the server garbage collector, the default of the web SDK;
 whether a service of this size wants it was not looked at.
 

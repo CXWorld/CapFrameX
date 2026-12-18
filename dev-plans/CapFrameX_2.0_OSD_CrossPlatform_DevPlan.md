@@ -25,7 +25,7 @@ Last updated: 2026-12-18
 > done as far as the test machine goes (section 5.1): the matrix, nine corrections, and what needs
 > other hardware or packages. The layer is installed with the capture layer for one user (section 5.2);
 > distribution packages do not exist. The service draws previews of designs on both platforms
-> (section 6); on Windows it needs a core built from this state. Next: the questions of section 4.3,
+> (section 6). Next: the questions of section 4.3,
 > "Open", the editor of the overlay plan, and X6.
 
 ## 1. What can be reused
@@ -511,8 +511,10 @@ counts a game's. A caller can replace any of them by key. They do not say what t
 | Cost there, ten pictures a second of Capture Session | 12 to 15 % of one core once .NET has compiled the code, 30 to 50 % in the first seconds; nothing when nobody asks |
 | Memory of the service there | 119 MB before, 181 MB while it draws, 163 MB after. In a small program of the same classes 21 MB more stayed until the library gave them back (`malloc_trim`) |
 
-**Open:** Windows needs the new core: the one in `external/CapFrameX.OSD-prebuilt` is recognised as too old, so a
-build without a current OSD checkout has no preview. The Windows service itself was not started, only its tests ran with the library. A
+**The Windows core that is shipped** (`external/CapFrameX.OSD-prebuilt`) is from this state since the same day, at
+the owner's word: `17c71e9`, unsigned. Byte for byte the pictures of the signed one of 1.9.3.
+
+**Open:** The Windows service itself was not started, only its tests ran with the library. A
 full-width design is drawn at the width it was made at. Live readings of this machine in the preview, if
 the editor wants them, have to be bound like an active design's; the caller can pass values until then. Classic rows have no place in a preview either.
 
@@ -528,7 +530,7 @@ place of the producer.
 | **X2** Platform seam | layer services, the feed behind readers, layouts with asserted sizes, the transport over the daemon (4.2) | **done 2026-12-18**: Windows suites green and 4,300 rendered results unchanged; daemon, layer side and service tested each against a played peer, the daemon and the layer also under the sanitizers |
 | **X3** Linux layer bring-up | build, manifest, loader negotiation, compositor on the drivers | **done for Intel (ANV) and NVIDIA** with the test pattern feed, vkcube and one Proton title (1.2). Open: RADV, an HDR swap chain, the validation layer, a 32-bit build, a native Vulkan game |
 | **X4** The real feed on Linux | target, design and values from the service through the daemon; `IOverlayBackend` of `CapFrameX.Service.Linux`; pictures decoded by the service (4.3) | **done 2026-12-18**: two shipped designs with live values in vkcube and in a Proton title, idle rules and cost measured. Open points in 4.3 |
-| **Preview** for the editor | section 6 | **done 2026-12-18**, but for the Windows core that is shipped |
+| **Preview** for the editor | section 6 | **done 2026-12-18** |
 | **X5** Parity and robustness | swap-chain recreation, several swap chains, queue-family cases, minimise/resize, gamescope, Steam overlay and MangoHud drawing at once, order of the two CapFrameX layers, Flatpak | **done 2026-12-18** but for what the machine lacks (5.1): matrix and known incompatibilities in the Linux README; gamescope, Flatpak, RADV, HDR and 32 bit are open |
 | **X6** Overlay-plan widgets on both backends | G1-G14 of the overlay plan against `Canvas` | the five presets render on both platforms as close as the designs of X1 (4.1, the comparison) |
 
