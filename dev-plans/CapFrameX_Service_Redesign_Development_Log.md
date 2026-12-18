@@ -4604,7 +4604,7 @@ first four are in code 1.9 shares; on Windows only the sRGB one was measured, th
 | Service solutions | Linux 1,639 passed; Windows 1,315 passed, 6 skipped |
 
 **Known gaps.**
-- Not tested: RADV, HDR, gamescope, Flatpak, the validation layer, a 32-bit program, a native Vulkan
+- Not tested: RADV, HDR, gamescope, Flatpak, a 32-bit program, a native Vulkan
   game (plan 5.1 says what each needs).
 - The corrected Windows layer ran in its test host, in no game.
 - A present for several swapchains shows the overlay on the first one only; two suspicions from the code
@@ -4617,6 +4617,43 @@ first four are in code 1.9 shares; on Windows only the sRGB one was measured, th
   hand to 3840x2400 and borderless fullscreen: the size the game had started with, and the mode the file
   names as the preferred one. Later runs kept a copy and put it back. The launch options are restored, the test
   layer's manifest is removed, the installed layer and daemon were not touched.
+
+## 2026-12-18 - X5 again under Vulkan's validation layer
+
+**Scope.** The cases of X5 with `VK_LAYER_KHRONOS_validation` (1.3.275, synchronization checks on) between our
+layer and the driver. The package `vulkan-validationlayers` was installed on the Linux machine with the
+owner's consent; it loads only where it is asked for.
+
+**Modules.** `CapFrameX.OSD`, branch `claude/osd-canvas`, `b5bfd83`: the compute route's first barrier in
+`vk_compositor.cpp`; `VALIDATE=1` in `wsi_cases.sh`; 32 CTests `validation_*` on both routes; a barrier
+the test program itself lacked for its read-back buffer.
+
+**Found and corrected.** On the compute route the submit waits for the game's semaphores at `TRANSFER`,
+while the first barrier of the swapchain image started at the compute stage or the top of the pipe. Its
+layout transition was outside of the wait and could run while the game's graphics queue still wrote the frame.
+It concerns games that present from a compute-only queue, on Windows as well. No picture had shown it.
+
+**Not ours.** Reported without our layer too: a swapchain made in a size X11 had just changed, a
+present mode newer than the validation layer, presents from two queues in turn, programs that break the
+rules on purpose, and the validation layer itself during an `exit` beside a presenting thread.
+
+**A claim taken back.** The plan said the validation layer would have named the images without memory
+(deferred allocation). With the layer from before X5 it did not: it lists what follows after the device is lost.
+
+**Verification.**
+
+| | Result |
+|---|---|
+| The layer from before, `queue-compute` and `queue-switch` | 20 messages each (the limit), `SYNC-HAZARD-WRITE-AFTER-WRITE` |
+| The corrected layer, all 41 cases in real windows, both GPUs | Wayland and X11: 138 passed without a message of ours, 17 cannot run there, 9 fail, all of them programs that end or fork against the rules; each of those fails without our layer too |
+| Compute-only families with Mesa's queue override | 12 of 12 on Wayland and X11, no message |
+| The demo overlay with its charts, both routes, Intel and the software driver, 32 runs without a window | no message |
+| Linux: CTest | 82 of 82 |
+| Windows: layer suite, x64 and x86 | 13 of 13 each |
+| Windows: `cfx_vk_host` with the SDK's validation layer (1.4.357, synchronization on): demo, sRGB, resizes, design, hidden | no error; the standard route only, the machine has no compute-only present queue |
+
+**Known gaps.** The corrected compute route ran in no game. Its cost was not measured again. No Proton game ran
+with the validation layer.
 
 ## Documentation Rules For Future Steps
 

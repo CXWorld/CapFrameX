@@ -22,7 +22,7 @@ Last updated: 2026-12-18
 > **State (2026-12-18):** X0, X1, X2 and X4 are done, on branches: a shipped design from
 > `overlay-templates` goes from the Linux service through the daemon into the overlay layer and is
 > drawn with live values in vkcube on both GPUs and in a Proton game (sections 4.2 and 4.3). X5 is
-> done as far as the test machine goes (section 5.1): the matrix, seven corrections, and what needs
+> done as far as the test machine goes (section 5.1): the matrix, eight corrections, and what needs
 > other hardware or packages. Next: packaging the layer, and the questions of section 4.3, "Open".
 
 ## 1. What can be reused
@@ -410,6 +410,7 @@ wrong color, no case that fails with the layer and passes without it.
 | Image views of images without memory (deferred allocation) | `VK_ERROR_DEVICE_LOST` on NVIDIA: a game would crash | the same code, corrected; not observed there |
 | The driver's present ran under the device's lock | a minimised Wayland window stopped the visible one for 6.4 s, even with the overlay at rest | the lock is as it was: decided with a test in games |
 | The loader unloads the layer with every instance | a descriptor and about 3 MB left behind each time; a crash where the instance goes before the device | no, the Windows layer pins itself |
+| The compute route's first barrier left out the stage its submit waits at | nothing to see; the validation layer: the image's transition could run while the game's other queue still wrote the frame. Only where a game presents from a compute-only queue | the same code, corrected; no such queue on the Windows machine |
 | The service said "hidden" right after a show | until the layer's next report; it says "waiting" now | - |
 
 **Not tested, and what it takes:**
@@ -420,11 +421,16 @@ wrong color, no case that fails with the layer and passes without it.
 | HDR swap chains | an HDR output |
 | gamescope | a build of it; the distribution has no package |
 | Flatpak | a runtime with an application, and the layer as a Flatpak extension, which is packaging work |
-| The validation layer | `vulkan-validationlayers` (apt, 1.3.275). Worth having: it would have named the deferred images, and it can judge what no picture shows, such as the barriers of a present without a wait semaphore |
 | A 32-bit program | `g++-multilib` (apt) and a 32-bit build of layer and daemon protocol |
 | A native Vulkan game | one to install |
 
-None of them is indispensable for the next step; the validation layer is the first to get.
+None of them is indispensable for the next step.
+
+**With Vulkan's validation layer** (installed the same day with the owner's consent, 1.3.275, synchronization
+checks on), between our layer and the driver: the standard route had no message of its own in any case;
+the compute route had one real fault, its first barrier (in the table of corrections). What else was reported comes
+without our layer too. `VALIDATE=1` in `wsi_cases.sh` repeats it, and CTest does for 16 of the cases, on both routes. It does not
+find everything: for the images without memory it names only what follows from the lost device.
 
 ## 6. Editor preview on both platforms
 
@@ -444,7 +450,7 @@ service has the core as a library.
 | **X2** Platform seam | layer services, the feed behind readers, layouts with asserted sizes, the transport over the daemon (4.2) | **done 2026-12-18**: Windows suites green and 4,300 rendered results unchanged; daemon, layer side and service tested each against a played peer, the daemon and the layer also under the sanitizers |
 | **X3** Linux layer bring-up | build, manifest, loader negotiation, compositor on the drivers | **done for Intel (ANV) and NVIDIA** with the test pattern feed, vkcube and one Proton title (1.2). Open: RADV, an HDR swap chain, the validation layer, a 32-bit build, a native Vulkan game |
 | **X4** The real feed on Linux | target, design and values from the service through the daemon; `IOverlayBackend` of `CapFrameX.Service.Linux`; pictures decoded by the service (4.3) | **done 2026-12-18**: two shipped designs with live values in vkcube and in a Proton title, idle rules and cost measured. Open points in 4.3 |
-| **X5** Parity and robustness | swap-chain recreation, several swap chains, queue-family cases, minimise/resize, gamescope, Steam overlay and MangoHud drawing at once, order of the two CapFrameX layers, Flatpak | **done 2026-12-18** but for what the machine lacks (5.1): matrix and known incompatibilities in the Linux README; gamescope, Flatpak, RADV, HDR, the validation layer and 32 bit are open |
+| **X5** Parity and robustness | swap-chain recreation, several swap chains, queue-family cases, minimise/resize, gamescope, Steam overlay and MangoHud drawing at once, order of the two CapFrameX layers, Flatpak | **done 2026-12-18** but for what the machine lacks (5.1): matrix and known incompatibilities in the Linux README; gamescope, Flatpak, RADV, HDR and 32 bit are open |
 | **X6** Overlay-plan widgets on both backends | G1-G14 of the overlay plan against `Canvas` | the five presets render on both platforms as close as the designs of X1 (4.1, the comparison) |
 
 Dependencies: X4 paired with Linux service phase L5. X3's open points need hardware (an AMD card, an
@@ -472,5 +478,5 @@ What X1 left open and X4 did not settle:
 | HDR on Linux: no SDR white level, formats untested | X3's open point; until then an overlay on an HDR output is composited at 80 nits |
 | Frame generation and upscaler entries stay empty on Linux | the observers patch Windows libraries; whether they can run inside Wine or read from outside is open and not part of X0-X6 |
 | Two CapFrameX layers in every game | measured compatible in either order (section 5); one manifest for both keeps the better one; merge kept as an option |
-| X5 changed shared code that Windows ships: the sRGB output, a ring per swapchain, the main window, lazily made image views | Windows suites green, and the old and new layer draw the same in `cfx_vk_host` but for live values and the sRGB picture; no game ran with it. Part of the smoke test of X0 |
+| X5 changed shared code that Windows ships: the sRGB output, a ring per swapchain, the main window, lazily made image views, the compute route's first barrier | Windows suites green, and the old and new layer draw the same in `cfx_vk_host` but for live values and the sRGB picture; no game ran with it. Part of the smoke test of X0 |
 | Cost of the composite on integrated GPUs (84 to 117 us per frame for two shipped designs at 1280x720 on the UHD 770) | measured at 144 FPS too: 10 % more GPU clocks than a cube alone, no change of the frame rate. A game that fills the integrated GPU was not run; the compositor uploads only changed chart rows |
