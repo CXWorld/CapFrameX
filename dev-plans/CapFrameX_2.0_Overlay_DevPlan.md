@@ -242,16 +242,20 @@ on) so every state of 1.3 can be seen without provoking it in a game.
 
 ### 6.3 Service API
 ```
-GET/PUT/DELETE /api/overlay/profiles[/{id}]     profile = preset id + overrides (accent, scale, modules, texts)
+GET            /api/overlay/profiles            the user's profiles, without their designs
+GET            /api/overlay/profiles/{id}       one with its design
+POST           /api/overlay/profiles            { name?, design } or { name?, copyOf }
+PATCH/DELETE   /api/overlay/profiles/{id}       { name?, design?, expectedRevision? }
 GET            /api/overlay/presets             shipped templates (read-only)
 POST           /api/overlay/preview             see 6.2
 GET            /api/overlay/state               delivery path, target pid, hook status, last error
-POST           /api/overlay/active              { profileId, visible }
-SSE            overlay.stateChanged
+POST           /api/overlay/active              { profileId, visible }   a profile or a preset
+SSE            overlay.stateChanged, overlay.profilesChanged
 ```
 **Built on 2026-12-18** (OSD plan 4.3): `presets`, `state`, `active` and the event, over the shipped
-designs of 1.9 (`overlay-templates`), with the Linux implementation of the port; `profileId` names a
-preset, an empty one ends the overlay. Profiles and the preview are not built.
+designs of 1.9 (`overlay-templates`), with the Linux implementation of the port; an empty `profileId`
+ends the overlay. The same day **the profiles** (`OverlayProfiles`), and the active design with its visibility
+outlives the service (`OverlaySelection.json`). The preview is not built.
 
 Endpoints, profile model (`OverlayProfiles` in `Service.Application`) and the preview endpoint live
 in `CapFrameX.Service.Shared`; applying a profile goes through the `IOverlayBackend` port, implemented
@@ -259,8 +263,12 @@ in `CapFrameX.Service.Windows` and `CapFrameX.Service.Linux`.
 
 Profiles are stored as files next to the legacy overlay configuration
 (`%appdata%\CapFrameX\Configuration\`, portable mode respected), not in SQLite - users share and
-back them up as files. A profile stores **overrides against a preset**, not a full template copy, so
-preset updates reach existing profiles.
+back them up as files: `OverlayProfiles/<id>.json`, one for each. A file copied into the folder is a profile.
+
+**A file is a whole design in 1.9's format and nothing else.** This plan wanted overrides against a preset,
+so that preset updates reach existing profiles. 1.9 has saved whole designs since, its importer refuses a file with any
+member it would not write itself, and the owner wants both versions to understand each other's designs. What
+it costs: an improved preset does not reach a profile that was copied from it.
 
 **Compatibility with 1.9 (the owner, 2026-12-18):** 1.9's profiles are not taken over for now, but a design in 1.9's
 format works in 2.0 as it is, and 2.0 keeps 1.9's names for the readings (OSD plan 4.3).

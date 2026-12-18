@@ -50,6 +50,9 @@ public sealed class CaptureApiFactory : IAsyncLifetime
     /// <summary>Set before <see cref="InitializeAsync"/> to register the overlay, as both hosts do.</summary>
     public bool Overlay { get; init; }
 
+    /// <summary>The design that was active when the service ended the last time.</summary>
+    public string? LastOverlay { get; init; }
+
     /// <summary>The host's overlay; without one the registered overlay is the one that says why there is none.</summary>
     public IOverlayBackend? OverlayBackend { get; init; }
 
@@ -74,6 +77,12 @@ public sealed class CaptureApiFactory : IAsyncLifetime
 
         var paths = new Paths(_root);
         builder.Services.AddSingleton<IAppPaths>(paths);
+
+        if (LastOverlay is not null)
+        {
+            new OverlaySelection(paths).Write(new SelectedOverlay(LastOverlay));
+        }
+
         builder.Services.AddCapFrameXRecordIndex(paths);
 
         // The record routes, for the tests that follow a capture into the library.

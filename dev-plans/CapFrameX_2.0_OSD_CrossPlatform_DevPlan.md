@@ -336,9 +336,8 @@ daemon, the published service, the installed capture layer beside the overlay la
   (`SavedOverlayKeys`, `OverlayBinding`). The file is not rewritten. Nothing reads 1.9's
   `OverlayDesigns/profiles.json`, and a design that names hardware this PC does not have shows dashes there: mapping it
   belongs to an import, as in 1.9.
-- **Profiles** (overlay plan 6.3: files in the configuration folder, a preset and its overrides) are
-  not built, so the active design is gone with the service. 1.9 saves whole designs by now, which the
-  plan's model did not know.
+- **Profiles** are built since 2026-12-18 (overlay plan 6.3): whole designs as files, and the active one is
+  shown again when the service starts. What is missing is the editor, and the preview it needs (section 6).
 - **Not bound yet**: run history table, stutter share, GPU busy deviation, upscaler version, frame
   generation factor, GPU driver; on Linux also what the capture layer does not deliver (GPU busy, PC
   latency, animation error). Such a value shows a dash.

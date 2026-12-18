@@ -33,8 +33,8 @@ public readonly record struct OverlayCommandResult(bool Accepted, string? Proble
 /// there stays ready and shows the overlay again at once, as 1.x's do.
 /// </para>
 /// <para>
-/// The active design lives as long as the service: where profiles are kept and whether one starts
-/// with the service is for the overlay editor to decide.
+/// A design is one of the user's profiles (<see cref="OverlayProfiles"/>) or a shipped one. Which is
+/// active, and whether it is shown, outlives the service (<see cref="OverlaySelection"/>).
 /// </para>
 /// </remarks>
 public sealed class OverlayCoordinator : IAsyncDisposable
@@ -46,6 +46,8 @@ public sealed class OverlayCoordinator : IAsyncDisposable
 
     private readonly IOverlayBackend _backend;
     private readonly OverlayPresets _presets;
+    private readonly OverlayProfiles? _profiles;
+    private readonly OverlaySelection? _selection;
     private readonly CaptureProcessList _processes;
     private readonly CaptureOrchestrator _capture;
     private readonly Func<SensorHub> _hub;
@@ -64,6 +66,7 @@ public sealed class OverlayCoordinator : IAsyncDisposable
     private OverlaySession? _session;
     private int? _target;
     private OverlayStateDto? _announced;
+    private bool _commanded;
     private bool _disposed;
 
     /// <summary>Creates the coordinator; nothing is shown and nothing is read.</summary>
@@ -78,7 +81,9 @@ public sealed class OverlayCoordinator : IAsyncDisposable
         IBridgeEventPublisher events,
         AnalysisSettings analysis,
         TimeProvider? time = null,
-        ILogger<OverlayCoordinator>? logger = null)
+        ILogger<OverlayCoordinator>? logger = null,
+        OverlayProfiles? profiles = null,
+        OverlaySelection? selection = null)
     {
         _backend = backend ?? throw new ArgumentNullException(nameof(backend));
         _presets = presets ?? throw new ArgumentNullException(nameof(presets));
@@ -91,6 +96,8 @@ public sealed class OverlayCoordinator : IAsyncDisposable
         _analysis = analysis ?? throw new ArgumentNullException(nameof(analysis));
         _time = time ?? TimeProvider.System;
         _logger = logger ?? NullLogger<OverlayCoordinator>.Instance;
+        _profiles = profiles;
+        _selection = selection;
 
         _backend.StateChanged += Announce;
         _processes.TargetChanged += OnTargetChanged;
@@ -122,6 +129,8 @@ public sealed class OverlayCoordinator : IAsyncDisposable
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
 
+            _commanded = true;
+
             var design = _design;
 
             if (request.ProfileId is { } id)
@@ -130,7 +139,7 @@ public sealed class OverlayCoordinator : IAsyncDisposable
                 {
                     design = null;
                 }
-                else if (_presets.Find(id) is { } found)
+                else if (Find(id) is { } found)
                 {
                     design = found;
                 }
@@ -146,12 +155,88 @@ public sealed class OverlayCoordinator : IAsyncDisposable
             }
 
             await ApplyAsync(design, request.Visible);
+            Remember();
 
             return new OverlayCommandResult(true, null, false, State);
         }
         catch (OverlaySceneException exception)
         {
             return new OverlayCommandResult(false, exception.Message, false, State);
+        }
+        finally
+        {
+            _commands.Release();
+        }
+    }
+
+    /// <summary>
+    /// Shows what was active when the service ended, unless somebody has asked for something since it
+    /// started. What was remembered stays remembered, also where it cannot be shown now.
+    /// </summary>
+    /// <param name="cancellationToken">Cancels it before it begins.</param>
+    public async Task RestoreAsync(CancellationToken cancellationToken = default)
+    {
+        await _commands.WaitAsync(cancellationToken);
+
+        try
+        {
+            if (_disposed || _commanded || _selection?.Read() is not { ProfileId: { Length: > 0 } id } selected)
+            {
+                return;
+            }
+
+            if (_backend.Availability is { IsAvailable: false } unavailable)
+            {
+                _logger.LogInformation("Overlay: {Design} is not shown: {Reason}", id, unavailable.Reason);
+            }
+            else if (Find(id) is { } design)
+            {
+                await ApplyAsync(design, selected.Visible);
+            }
+            else
+            {
+                _logger.LogInformation("Overlay: the design that was active last, {Design}, is not there any more.", id);
+            }
+        }
+        catch (OverlaySceneException exception)
+        {
+            _logger.LogWarning("Overlay: the design that was active last cannot be shown: {Reason}", exception.Message);
+        }
+        finally
+        {
+            _commands.Release();
+        }
+    }
+
+    /// <summary>
+    /// Takes over a change of a profile: the active one is shown as it is now, and the overlay ends with
+    /// the profile it shows.
+    /// </summary>
+    /// <param name="id">The profile that was changed or deleted.</param>
+    public async Task FollowProfileAsync(string id)
+    {
+        await _commands.WaitAsync();
+
+        try
+        {
+            if (_disposed || _design?.Id != id)
+            {
+                return;
+            }
+
+            var design = Find(id);
+
+            await ApplyAsync(design, design is null ? null : _visible);
+
+            if (design is null)
+            {
+                Remember();
+            }
+        }
+        catch (OverlaySceneException exception)
+        {
+            // The renderer keeps the design it has.
+            _logger.LogWarning("Overlay: the changed design {Design} cannot be shown: {Reason}", id, exception.Message);
         }
         finally
         {
@@ -256,6 +341,11 @@ public sealed class OverlayCoordinator : IAsyncDisposable
 
         _events.Publish(BridgeEventTypes.OverlayStateChanged, state);
     }
+
+    /// <summary>The user's profile of an id, else the shipped design of it.</summary>
+    private OverlayDesign? Find(string id) => _profiles?.Find(id) ?? _presets.Find(id);
+
+    private void Remember() => _selection?.Write(new SelectedOverlay(_design?.Id, _visible));
 
     /// <summary>Makes a design the active one. Under the command gate.</summary>
     private async Task ApplyAsync(OverlayDesign? design, bool? visible)

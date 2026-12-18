@@ -25,4 +25,7 @@ public static class BridgeEventTypes
     /// there. Carries an <c>OverlayStateDto</c>.
     /// </summary>
     public const string OverlayStateChanged = "overlay.stateChanged";
+
+    /// <summary>One of the user's overlay profiles was created, changed or deleted; the payload names it.</summary>
+    public const string OverlayProfilesChanged = "overlay.profilesChanged";
 }

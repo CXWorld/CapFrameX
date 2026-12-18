@@ -4727,8 +4727,42 @@ before, 0 of 19 `metric/` keys were bound and 35 profiles complete; with the sav
 driver, the stutter share, effective clocks and core temperatures; the latter two groups were added
 after that run, with tests of their own. Linux 1,669 tests, Windows 1,345 (6 skipped).
 
-**Known gaps.** No saved design was drawn in a game: the API shows shipped designs only, until profiles exist. The
+**Known gaps.** No saved design was drawn in a game: the API showed shipped designs only (the next entry). The
 overlay of 2.0 exists on Linux only. Designs with another PC's hardware and 1.9's classic rows are not covered.
+
+## 2026-12-18 - The user's own overlay designs, and the overlay after a restart
+
+**Scope.** Profiles of the overlay plan, 6.3: designs of the user's beside the shipped ones, through the API, and the active
+one kept over a restart. No editor, no preview, no takeover of 1.9's profiles (the owner's decision).
+
+**Modules.** `CapFrameX.Service.Application/Overlay`: `OverlayProfiles`, `OverlaySelection`, `OverlayRestore` (new),
+`OverlayCoordinator`, `OverlayPresets`; `OverlayController`; the DTOs and the event `overlay.profilesChanged`. Both
+platforms: a machine without an overlay keeps profiles as well.
+
+**Decisions.**
+- **A profile is a file with a whole design in 1.9's format and nothing else**, against the overlay plan, which wanted
+  overrides against a preset. 1.9's importer refuses a file with a member of ours. Id, time and revision come from the
+  file itself; the text of a design is kept as it came unless the name changes.
+- **The folder is the truth.** It is looked at whenever somebody asks, so a file copied into it is a profile and one
+  taken out is none. An id is looked up in that list and never becomes a path. `OverlayProfiles/` is not 1.9's
+  `OverlayDesigns/`, which is neither read nor written.
+- **The id stays when a profile is renamed**; it is the first name made fit for a file. Where a profile and a preset have the
+  same id, which only a copied file can bring about, the profile wins.
+- **PATCH, not PUT**, with `expectedRevision`, as the saved comparisons have it.
+- **The selection is a file of its own**, not a setting: it changes with every show and hide, and settings are announced
+  to every client.
+- **A change of the active profile is shown at once**, and a hidden overlay stays hidden. Deleting it ends the overlay.
+
+**Verification.**
+
+| | Result |
+|---|---|
+| 1.9's own importer (`OsdDesignDocument.FromJson`) over files 2.0 saved and renamed: the 34 shipped designs and the 48 profiles of the development PC, in a temporary folder | 82 of 82 |
+| Linux machine, private daemon, published service, vkcube on Intel and NVIDIA: a profile with 1.9's `metric/` keys created, shown, changed while shown, the service ended and started again, the profile deleted | drawn each time, two runs on each GPU, 2,376 to 2,466 presents composited, none failed; read back before and after the change and after the restart, with values |
+| Service solutions | Linux 1,706 passed; Windows 1,382 passed, 6 skipped |
+
+**Known gaps.** Not run in a game. A file changed by hand while its design is shown is taken over with the next command, not at
+once. Nothing limits how many profiles there are.
 
 ## Documentation Rules For Future Steps
 

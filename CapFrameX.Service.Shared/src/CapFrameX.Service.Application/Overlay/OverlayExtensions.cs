@@ -15,12 +15,15 @@ namespace CapFrameX.Service.Application.Overlay;
 public static class OverlayExtensions
 {
     /// <summary>
-    /// Registers the overlay: the shipped designs, the coordinator and the capability. A host
+    /// Registers the overlay: the shipped designs, the user's profiles, the coordinator and the capability. A host
     /// registers its <see cref="IOverlayBackend"/> as well; one without gets a backend that says
     /// <paramref name="unavailableReason"/>. The capture and the telemetry are registered by their own
     /// extensions.
     /// </summary>
-    /// <remarks>Nothing is created at start-up; the first question about the overlay creates it.</remarks>
+    /// <remarks>
+    /// Nothing is created at start-up unless a design was active when the service ended; else the first
+    /// question about the overlay creates it.
+    /// </remarks>
     /// <param name="services">The host's service collection.</param>
     /// <param name="unavailableReason">What to say where the host has no backend.</param>
     public static IServiceCollection AddCapFrameXOverlay(
@@ -35,6 +38,9 @@ public static class OverlayExtensions
             Path.Combine(provider.GetRequiredService<IInstallation>().ResourceDirectory, OverlayPresets.FolderName),
             provider.GetRequiredService<ILogger<OverlayPresets>>()));
 
+        services.TryAddSingleton<OverlayProfiles>();
+        services.TryAddSingleton<OverlaySelection>();
+
         services.TryAddSingleton(provider => new OverlayCoordinator(
             provider.GetRequiredService<IOverlayBackend>(),
             provider.GetRequiredService<OverlayPresets>(),
@@ -46,9 +52,12 @@ public static class OverlayExtensions
             provider.GetRequiredService<IBridgeEventPublisher>(),
             provider.GetRequiredService<AnalysisSettings>(),
             provider.GetRequiredService<TimeProvider>(),
-            provider.GetRequiredService<ILogger<OverlayCoordinator>>()));
+            provider.GetRequiredService<ILogger<OverlayCoordinator>>(),
+            provider.GetRequiredService<OverlayProfiles>(),
+            provider.GetRequiredService<OverlaySelection>()));
 
         services.AddSingleton<ICapabilitySource, OverlayCapabilities>();
+        services.AddHostedService<OverlayRestore>();
 
         return services;
     }
