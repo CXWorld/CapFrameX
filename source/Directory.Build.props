@@ -19,7 +19,19 @@
     <_CfxOsdSourceDir>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(CfxOsdSourceDir)'))</_CfxOsdSourceDir>
     <CfxOsdSourceDir>$(_CfxOsdSourceDir)</CfxOsdSourceDir>
     <CfxOsdSubmoduleDir Condition="'$(CfxOsdSubmoduleDir)' == ''">$(_CfxOsdSourceDir)</CfxOsdSubmoduleDir>
-    <CfxOsdFromSource Condition="'$(CfxOsdFromSource)' == '' And Exists('$(_CfxOsdSourceDir)CapFrameX.OSD.Interop\CapFrameX.OSD.Interop.csproj') And Exists('$(_CfxOsdSourceDir)CapFrameX.OSD.Controls\CapFrameX.OSD.Controls.csproj')">true</CfxOsdFromSource>
+    <!-- Where the checkout keeps its projects. From its release/2.0.0 on CapFrameX.OSD is split
+         by platform: the managed projects are in CapFrameX.OSD.Windows\src, the native Windows
+         tree (core, hook_poc, vk_layer) in CapFrameX.OSD.Windows\native and the platform-neutral
+         sources in CapFrameX.OSD.Shared\native. Before that (its main branch, the 1.9 line) the
+         managed projects are at the top and the native tree is CapFrameX.OSD. -->
+    <_CfxOsdSplitLayout Condition="Exists('$(_CfxOsdSourceDir)CapFrameX.OSD.Windows\src\CapFrameX.OSD.Interop\CapFrameX.OSD.Interop.csproj')">true</_CfxOsdSplitLayout>
+    <_CfxOsdManagedDir>$(_CfxOsdSourceDir)</_CfxOsdManagedDir>
+    <_CfxOsdNativeTreeDir>$(_CfxOsdSourceDir)CapFrameX.OSD\</_CfxOsdNativeTreeDir>
+    <_CfxOsdSharedNativeDir></_CfxOsdSharedNativeDir>
+    <_CfxOsdManagedDir Condition="'$(_CfxOsdSplitLayout)' == 'true'">$(_CfxOsdSourceDir)CapFrameX.OSD.Windows\src\</_CfxOsdManagedDir>
+    <_CfxOsdNativeTreeDir Condition="'$(_CfxOsdSplitLayout)' == 'true'">$(_CfxOsdSourceDir)CapFrameX.OSD.Windows\native\</_CfxOsdNativeTreeDir>
+    <_CfxOsdSharedNativeDir Condition="'$(_CfxOsdSplitLayout)' == 'true'">$(_CfxOsdSourceDir)CapFrameX.OSD.Shared\native\</_CfxOsdSharedNativeDir>
+    <CfxOsdFromSource Condition="'$(CfxOsdFromSource)' == '' And Exists('$(_CfxOsdManagedDir)CapFrameX.OSD.Interop\CapFrameX.OSD.Interop.csproj') And Exists('$(_CfxOsdManagedDir)CapFrameX.OSD.Controls\CapFrameX.OSD.Controls.csproj')">true</CfxOsdFromSource>
     <CfxOsdFromSource Condition="'$(CfxOsdFromSource)' == ''">false</CfxOsdFromSource>
   </PropertyGroup>
 

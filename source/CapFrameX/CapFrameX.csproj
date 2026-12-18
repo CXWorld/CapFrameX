@@ -81,7 +81,7 @@
     <ProjectReference Include="..\CapFrameX.PMD\CapFrameX.PMD.csproj" />
     <ProjectReference Include="..\CapFrameX.PresentMonInterface\CapFrameX.PresentMonInterface.csproj" />
     <ProjectReference Include="..\CapFrameX.OSD.Integration\CapFrameX.OSD.Integration.csproj" />
-    <ProjectReference Include="$(_CfxOsdSourceDir)CapFrameX.OSD.Interop\CapFrameX.OSD.Interop.csproj" Condition="'$(CfxOsdFromSource)' == 'true'">
+    <ProjectReference Include="$(_CfxOsdManagedDir)CapFrameX.OSD.Interop\CapFrameX.OSD.Interop.csproj" Condition="'$(CfxOsdFromSource)' == 'true'">
       <!-- The optional OSD project is not listed in CapFrameX.sln, so Visual Studio
            cannot apply a solution platform mapping to this x64-only reference. -->
       <SetPlatform>Platform=x64</SetPlatform>
@@ -117,7 +117,7 @@
   <!-- Interop stages the selected source checkout's native core. Match its explicit native
        directory override when checking for that output; otherwise stage the prebuilt DLL. -->
   <PropertyGroup>
-    <_CfxOsdCoreSourcePath>$(_CfxOsdSourceDir)CapFrameX.OSD\build\bin\RelWithDebInfo\cfx_osd_core.dll</_CfxOsdCoreSourcePath>
+    <_CfxOsdCoreSourcePath>$(_CfxOsdNativeTreeDir)build\bin\RelWithDebInfo\cfx_osd_core.dll</_CfxOsdCoreSourcePath>
     <_CfxOsdCoreSourcePath Condition="'$(CfxOsdNativeDir)' != ''">$([MSBuild]::NormalizePath('$(CfxOsdNativeDir)', 'cfx_osd_core.dll'))</_CfxOsdCoreSourcePath>
   </PropertyGroup>
   <ItemGroup Condition="'$(CfxOsdFromSource)' != 'true' Or !Exists('$(_CfxOsdCoreSourcePath)')">
@@ -136,7 +136,9 @@
       <_CfxOsdCoreTicks>$([System.IO.File]::GetLastWriteTime('$(_CfxOsdCoreSourcePath)').Ticks)</_CfxOsdCoreTicks>
     </PropertyGroup>
     <ItemGroup>
-      <_CfxOsdNativeSource Include="$(_CfxOsdSourceDir)CapFrameX.OSD\src\**\*.*;$(_CfxOsdSourceDir)CapFrameX.OSD\include\**\*.*;$(_CfxOsdSourceDir)CapFrameX.OSD\CMakeLists.txt" />
+      <_CfxOsdNativeSource Include="$(_CfxOsdNativeTreeDir)src\**\*.*;$(_CfxOsdNativeTreeDir)include\**\*.*;$(_CfxOsdNativeTreeDir)CMakeLists.txt" />
+      <_CfxOsdNativeSource Include="$(_CfxOsdSharedNativeDir)core\**\*.*;$(_CfxOsdSharedNativeDir)include\**\*.*"
+                           Condition="'$(_CfxOsdSharedNativeDir)' != ''" />
       <_CfxOsdNewerNativeSource Include="@(_CfxOsdNativeSource)"
                                 Condition="$([System.IO.File]::GetLastWriteTime('%(_CfxOsdNativeSource.FullPath)').Ticks) &gt; $(_CfxOsdCoreTicks)" />
     </ItemGroup>
@@ -144,7 +146,7 @@
       <_CfxOsdNewerNativeSourceCount>@(_CfxOsdNewerNativeSource->Count())</_CfxOsdNewerNativeSourceCount>
     </PropertyGroup>
     <Warning Condition="'$(_CfxOsdNewerNativeSourceCount)' != '0'"
-             Text="CapFrameX: $(_CfxOsdCoreSourcePath) is older than $(_CfxOsdNewerNativeSourceCount) of its source files. Rebuild it (cmake --build build --config RelWithDebInfo in $(_CfxOsdSourceDir)CapFrameX.OSD) or build with /p:CfxOsdFromSource=false to stage the prebuilt core." />
+             Text="CapFrameX: $(_CfxOsdCoreSourcePath) is older than $(_CfxOsdNewerNativeSourceCount) of its source files. Rebuild it (cmake --build build --config RelWithDebInfo in $(_CfxOsdNativeTreeDir)) or build with /p:CfxOsdFromSource=false to stage the prebuilt core." />
   </Target>
 
   <!-- CapFrameX.Hwinfo, CapFrameX.IGCL and CapFrameX.ADLX are reached through P/Invoke only, so
