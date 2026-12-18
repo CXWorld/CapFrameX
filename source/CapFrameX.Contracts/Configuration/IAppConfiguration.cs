@@ -256,6 +256,22 @@ namespace CapFrameX.Contracts.Configuration
 		/// </summary>
 		string OsdFontFamily { get; set; }
 
+		/// <summary>
+		/// Draws the unit of a classic row (FPS, ms, %, °C) small and raised beside its value, as RTSS
+		/// does (default on). Classic layout of the CapFrameX renderers only; a design keeps its own
+		/// unit style. Does not affect RTSS.
+		/// </summary>
+		bool OsdSmallUnits { get; set; }
+
+		/// <summary>Outlines the text of the classic layout in the CapFrameX renderers (default off). Does not affect RTSS.</summary>
+		bool OsdTextOutline { get; set; }
+
+		/// <summary>Outline color of the classic layout as <c>AARRGGBB</c> or <c>RRGGBB</c>, without '#' (default "FF000000"). The renderers draw it opaque.</summary>
+		string OsdTextOutlineColor { get; set; }
+
+		/// <summary>Outline width of the classic layout in physical pixels, 1 to 2 (default 1). A stored value outside that range is limited when it is used.</summary>
+		int OsdTextOutlineWidth { get; set; }
+
 		/// <summary>Saved designer profile used by the CapFrameX renderers; empty retains the classic overlay.</summary>
 		string ActiveOverlayDesignProfileId { get; set; }
 

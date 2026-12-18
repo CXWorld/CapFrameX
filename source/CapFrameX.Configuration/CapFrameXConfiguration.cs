@@ -870,6 +870,32 @@ namespace CapFrameX.Configuration
             set => Set(string.IsNullOrWhiteSpace(value) ? DefaultOsdFontFamily : value.Trim());
         }
 
+        public bool OsdSmallUnits
+        {
+            get => Get<bool>(true);
+            set => Set(value);
+        }
+
+        public bool OsdTextOutline
+        {
+            get => Get<bool>(false);
+            set => Set(value);
+        }
+
+        public const string DefaultOsdTextOutlineColor = "FF000000";
+
+        public string OsdTextOutlineColor
+        {
+            get => Get<string>(DefaultOsdTextOutlineColor);
+            set => Set(value);
+        }
+
+        public int OsdTextOutlineWidth
+        {
+            get => Get<int>(1);
+            set => Set(value);
+        }
+
         public string ActiveOverlayDesignProfileId
         {
             get => Get<string>(null);
