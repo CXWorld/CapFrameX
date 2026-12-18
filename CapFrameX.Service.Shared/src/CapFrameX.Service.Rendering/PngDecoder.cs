@@ -1,9 +1,9 @@
 using System.Buffers.Binary;
 using System.IO.Compression;
 
-namespace CapFrameX.Service.Linux.Overlay.Scenes;
+namespace CapFrameX.Service.Rendering;
 
-/// <summary>A picture as the overlay layer takes it.</summary>
+/// <summary>A picture as the overlay's renderer takes it.</summary>
 /// <param name="Width">Width in pixels.</param>
 /// <param name="Height">Height in pixels.</param>
 /// <param name="Pixels">B, G, R, A per pixel, the colours multiplied by A, rows from the top without gaps.</param>
@@ -21,7 +21,7 @@ public sealed record OverlayPicture(int Width, int Height, byte[] Pixels);
 /// </remarks>
 public static class PngDecoder
 {
-    /// <summary>The largest width and height that is decoded: what the layer accepts.</summary>
+    /// <summary>The largest width and height that is decoded: what the renderer accepts.</summary>
     public const int MaximumSide = 2048;
 
     private static ReadOnlySpan<byte> Signature => [0x89, (byte)'P', (byte)'N', (byte)'G', 0x0D, 0x0A, 0x1A, 0x0A];

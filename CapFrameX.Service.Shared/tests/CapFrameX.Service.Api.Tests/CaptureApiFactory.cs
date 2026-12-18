@@ -56,6 +56,9 @@ public sealed class CaptureApiFactory : IAsyncLifetime
     /// <summary>The host's overlay; without one the registered overlay is the one that says why there is none.</summary>
     public IOverlayBackend? OverlayBackend { get; init; }
 
+    /// <summary>What draws previews; a host without it says that it has none.</summary>
+    public IOverlayPreviewRenderer? PreviewRenderer { get; init; }
+
     public async Task InitializeAsync()
     {
         Source = new ScriptedFrameSource(Time, UnavailableReason);
@@ -102,6 +105,11 @@ public sealed class CaptureApiFactory : IAsyncLifetime
         if (OverlayBackend is not null)
         {
             builder.Services.AddSingleton(OverlayBackend);
+        }
+
+        if (PreviewRenderer is not null)
+        {
+            builder.Services.AddSingleton(PreviewRenderer);
         }
 
         if (Overlay)

@@ -55,20 +55,6 @@ public interface IOverlayBackend : IAsyncDisposable
     /// </param>
     /// <param name="cancellationToken">Cancels the call.</param>
     ValueTask PublishValuesAsync(string valuesJson, CancellationToken cancellationToken = default);
-
-    /// <summary>
-    /// Renders one frame of a scene off screen, for the editor preview. Returns PNG bytes, or
-    /// <c>null</c> when the platform cannot render a preview yet.
-    /// </summary>
-    /// <param name="templateJson">Scene description to render.</param>
-    /// <param name="width">Preview width in pixels.</param>
-    /// <param name="height">Preview height in pixels.</param>
-    /// <param name="cancellationToken">Cancels the render.</param>
-    ValueTask<byte[]?> RenderPreviewAsync(
-        string templateJson,
-        int width,
-        int height,
-        CancellationToken cancellationToken = default);
 }
 
 /// <summary>Size and place of the overlay.</summary>

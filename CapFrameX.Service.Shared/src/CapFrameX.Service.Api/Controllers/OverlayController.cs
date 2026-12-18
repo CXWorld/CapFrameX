@@ -1,5 +1,6 @@
 using CapFrameX.Service.Application.Overlay;
 using CapFrameX.Service.Contracts.Overlay;
+using CapFrameX.Service.Core.Platform;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
@@ -38,6 +39,8 @@ public sealed class OverlayController : ControllerBase
     private OverlayCoordinator? Overlay => HttpContext.RequestServices.GetService<OverlayCoordinator>();
 
     private OverlayProfiles? Profiles => HttpContext.RequestServices.GetService<OverlayProfiles>();
+
+    private OverlayPreviews? Previews => HttpContext.RequestServices.GetService<OverlayPreviews>();
 
     /// <summary>The shipped designs.</summary>
     [HttpGet("presets")]
@@ -148,6 +151,61 @@ public sealed class OverlayController : ControllerBase
             _ => Refused(result.Problem ?? "The overlay cannot be shown.", StatusCodes.Status409Conflict),
         };
     }
+
+    /// <summary>
+    /// A picture of a design as the overlay draws it, with sample readings: <c>image/png</c>. Needs neither a
+    /// game nor a machine that can show an overlay.
+    /// </summary>
+    /// <param name="request">The design, saved or not, and how to draw it.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    [HttpPost("preview")]
+    public async Task<IActionResult> Preview([FromBody] OverlayPreviewRequest request, CancellationToken cancellationToken)
+    {
+        if (Previews is not { } previews)
+        {
+            return NoPreview(OverlayPreviewStatus.Unavailable, NoOverlay.UnavailableReason);
+        }
+
+        var outcome = await previews.RenderAsync(request, cancellationToken);
+
+        return outcome.Value is { } picture ? File(picture.Png, "image/png") : NoPreview(outcome.Status, outcome.Error);
+    }
+
+    /// <summary>Where the tiles of a preview lie, for an editor that lets the user point at them.</summary>
+    /// <param name="request">The same request as for the picture; its readings do not matter.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    [HttpPost("preview/layout")]
+    public async Task<ActionResult<OverlayPreviewLayoutDto>> PreviewLayout([FromBody] OverlayPreviewRequest request, CancellationToken cancellationToken)
+    {
+        if (Previews is not { } previews)
+        {
+            return NoPreview(OverlayPreviewStatus.Unavailable, NoOverlay.UnavailableReason);
+        }
+
+        var outcome = await previews.MeasureAsync(request, cancellationToken);
+
+        return outcome.Value is { } layout
+            ? Ok(new OverlayPreviewLayoutDto(
+                layout.Width,
+                layout.Height,
+                layout.Scale,
+                Bounds(layout.Panel),
+                [.. layout.Tiles.Select(Bounds)],
+                layout.Problem))
+            : NoPreview(outcome.Status, outcome.Error);
+
+        static OverlayPreviewBoundsDto Bounds(OverlayPreviewBounds bounds) => new(bounds.X, bounds.Y, bounds.Width, bounds.Height);
+    }
+
+    private ObjectResult NoPreview(OverlayPreviewStatus status, string? error) => Problem(
+        title: "There is no preview.",
+        detail: error,
+        statusCode: status switch
+        {
+            OverlayPreviewStatus.NotFound => StatusCodes.Status404NotFound,
+            OverlayPreviewStatus.Unavailable => StatusCodes.Status409Conflict,
+            _ => StatusCodes.Status400BadRequest,
+        });
 
     private ObjectResult NoProfiles() => Refused(NoOverlay.UnavailableReason!, StatusCodes.Status409Conflict);
 

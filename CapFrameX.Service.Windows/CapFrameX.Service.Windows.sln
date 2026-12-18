@@ -53,6 +53,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "CapFrameX.Service.Windows",
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "CapFrameX.Service.Records", "..\CapFrameX.Service.Shared\src\CapFrameX.Service.Records\CapFrameX.Service.Records.csproj", "{8C9C1BC6-2443-4F9C-832F-F3BCC1A97674}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "CapFrameX.Service.Rendering", "..\CapFrameX.Service.Shared\src\CapFrameX.Service.Rendering\CapFrameX.Service.Rendering.csproj", "{A4D0C1E7-5B7B-4E0B-9C7E-2F6C1B8E43D5}"
+EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "CapFrameX.Data.Session", "..\source\CapFrameX.Data.Session\CapFrameX.Data.Session.csproj", "{83A401B4-D088-4D2A-A4CC-DA6B7A87F43F}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "CapFrameX.Service.Records.Tests", "..\CapFrameX.Service.Shared\tests\CapFrameX.Service.Records.Tests\CapFrameX.Service.Records.Tests.csproj", "{32EB178D-B645-4676-8E8E-38C3F7E239FA}"
@@ -341,6 +343,18 @@ Global
 		{8C9C1BC6-2443-4F9C-832F-F3BCC1A97674}.Release|x64.Build.0 = Release|Any CPU
 		{8C9C1BC6-2443-4F9C-832F-F3BCC1A97674}.Release|x86.ActiveCfg = Release|Any CPU
 		{8C9C1BC6-2443-4F9C-832F-F3BCC1A97674}.Release|x86.Build.0 = Release|Any CPU
+		{A4D0C1E7-5B7B-4E0B-9C7E-2F6C1B8E43D5}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{A4D0C1E7-5B7B-4E0B-9C7E-2F6C1B8E43D5}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{A4D0C1E7-5B7B-4E0B-9C7E-2F6C1B8E43D5}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{A4D0C1E7-5B7B-4E0B-9C7E-2F6C1B8E43D5}.Debug|x64.Build.0 = Debug|Any CPU
+		{A4D0C1E7-5B7B-4E0B-9C7E-2F6C1B8E43D5}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{A4D0C1E7-5B7B-4E0B-9C7E-2F6C1B8E43D5}.Debug|x86.Build.0 = Debug|Any CPU
+		{A4D0C1E7-5B7B-4E0B-9C7E-2F6C1B8E43D5}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{A4D0C1E7-5B7B-4E0B-9C7E-2F6C1B8E43D5}.Release|Any CPU.Build.0 = Release|Any CPU
+		{A4D0C1E7-5B7B-4E0B-9C7E-2F6C1B8E43D5}.Release|x64.ActiveCfg = Release|Any CPU
+		{A4D0C1E7-5B7B-4E0B-9C7E-2F6C1B8E43D5}.Release|x64.Build.0 = Release|Any CPU
+		{A4D0C1E7-5B7B-4E0B-9C7E-2F6C1B8E43D5}.Release|x86.ActiveCfg = Release|Any CPU
+		{A4D0C1E7-5B7B-4E0B-9C7E-2F6C1B8E43D5}.Release|x86.Build.0 = Release|Any CPU
 		{83A401B4-D088-4D2A-A4CC-DA6B7A87F43F}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
 		{83A401B4-D088-4D2A-A4CC-DA6B7A87F43F}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{83A401B4-D088-4D2A-A4CC-DA6B7A87F43F}.Debug|x64.ActiveCfg = Debug|x64

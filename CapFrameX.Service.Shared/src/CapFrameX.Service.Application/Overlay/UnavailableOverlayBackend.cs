@@ -55,12 +55,5 @@ public sealed class UnavailableOverlayBackend(string reason) : IOverlayBackend
     public ValueTask PublishValuesAsync(string valuesJson, CancellationToken cancellationToken = default) => ValueTask.CompletedTask;
 
     /// <inheritdoc />
-    public ValueTask<byte[]?> RenderPreviewAsync(
-        string templateJson,
-        int width,
-        int height,
-        CancellationToken cancellationToken = default) => ValueTask.FromResult<byte[]?>(null);
-
-    /// <inheritdoc />
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 }

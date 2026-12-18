@@ -18,10 +18,32 @@
     <ProjectReference Include="..\..\..\CapFrameX.Service.Shared\src\CapFrameX.Service.Api\CapFrameX.Service.Api.csproj" />
     <ProjectReference Include="..\..\..\CapFrameX.Service.Shared\src\CapFrameX.Service.Application\CapFrameX.Service.Application.csproj" />
     <ProjectReference Include="..\..\..\CapFrameX.Service.Shared\src\CapFrameX.Service.Data\CapFrameX.Service.Data.csproj" />
+    <ProjectReference Include="..\..\..\CapFrameX.Service.Shared\src\CapFrameX.Service.Rendering\CapFrameX.Service.Rendering.csproj" />
     <ProjectReference Include="..\CapFrameX.Service.Linux.Capture\CapFrameX.Service.Linux.Capture.csproj" />
     <ProjectReference Include="..\CapFrameX.Service.Linux.Overlay\CapFrameX.Service.Linux.Overlay.csproj" />
     <ProjectReference Include="..\CapFrameX.Service.Linux.Platform\CapFrameX.Service.Linux.Platform.csproj" />
     <ProjectReference Include="..\CapFrameX.Service.Linux.Telemetry\CapFrameX.Service.Linux.Telemetry.csproj" />
+  </ItemGroup>
+
+  <!-- The overlay's renderer as a library, which draws the preview of a design. It is built in
+       CapFrameX.OSD (CapFrameX.OSD.Linux/native, target cfx_osd_preview); a service without it says that
+       it has no preview. CfxOsdPreviewDir names another folder, for example the one a build machine filled. -->
+  <PropertyGroup>
+    <CfxOsdSourceDir Condition="'$(CfxOsdSourceDir)' == ''">$(MSBuildThisFileDirectory)..\..\..\..\CapFrameX.OSD\</CfxOsdSourceDir>
+    <CfxOsdPreviewDir Condition="'$(CfxOsdPreviewDir)' == ''">$([MSBuild]::EnsureTrailingSlash('$(CfxOsdSourceDir)'))CapFrameX.OSD.Linux\native\build\preview\</CfxOsdPreviewDir>
+    <_CfxOsdPreviewDir>$([MSBuild]::EnsureTrailingSlash('$(CfxOsdPreviewDir)'))</_CfxOsdPreviewDir>
+  </PropertyGroup>
+
+  <ItemGroup Condition="Exists('$(_CfxOsdPreviewDir)libcfx_osd_core.so')">
+    <None Include="$(_CfxOsdPreviewDir)libcfx_osd_core.so"
+          Link="libcfx_osd_core.so"
+          CopyToOutputDirectory="IfDifferent"
+          CopyToPublishDirectory="PreserveNewest" />
+    <!-- What the licences of the parts inside it ask to travel with it. -->
+    <None Include="$(_CfxOsdPreviewDir)THIRD-PARTY-NOTICES.txt"
+          Link="libcfx_osd_core.THIRD-PARTY-NOTICES.txt"
+          CopyToOutputDirectory="IfDifferent"
+          CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

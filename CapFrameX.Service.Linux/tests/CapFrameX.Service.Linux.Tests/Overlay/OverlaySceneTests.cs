@@ -4,6 +4,7 @@ using CapFrameX.Service.Application.Overlay;
 using CapFrameX.Service.Core.Platform;
 using CapFrameX.Service.Linux.Overlay.Protocol;
 using CapFrameX.Service.Linux.Overlay.Scenes;
+using CapFrameX.Service.Shared.Tests.Rendering;
 
 namespace CapFrameX.Service.Linux.Tests.Overlay;
 

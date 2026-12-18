@@ -260,6 +260,182 @@ public sealed class OverlayEndpointTests
     }
 
     /// <summary>An overlay that takes everything and reports nothing.</summary>
+    [Fact]
+    public async Task A_preview_is_a_picture_of_a_shipped_design_a_profile_or_an_open_one()
+    {
+        var renderer = new ScriptedPreviewRenderer();
+        var factory = new CaptureApiFactory { Overlay = true, PreviewRenderer = renderer };
+        await factory.InitializeAsync();
+
+        try
+        {
+            using var client = factory.CreateCaller();
+            const string route = "/api/overlay/preview";
+
+            // No overlay on this machine, and a preview all the same.
+            Assert.False((await client.GetFromJsonAsync<OverlayStateDto>("/api/overlay/state", Json))!.Available);
+            Assert.Equal(CapabilityStates.Available, await PreviewCapability(client));
+
+            var picture = await client.PostAsJsonAsync(route, new { profileId = "Capture-Session" }, Json);
+            Assert.Equal((HttpStatusCode.OK, "image/png"), (picture.StatusCode, picture.Content.Headers.ContentType!.MediaType));
+            Assert.Equal(ScriptedPreviewRenderer.Png, await picture.Content.ReadAsByteArrayAsync());
+
+            // The readings are sample ones, the frames their charts as well, and the template has nothing of the designer.
+            var scene = renderer.Scene!;
+            Assert.Equal((1d, null, null, 0, false), (scene.Zoom, scene.Width, scene.Height, scene.Margin, scene.Checkerboard));
+            Assert.DoesNotContain("\"editor\"", scene.TemplateJson, StringComparison.Ordinal);
+            Assert.NotEmpty(scene.Frames);
+            using (var values = JsonDocument.Parse(scene.ValuesJson))
+            {
+                Assert.True(values.RootElement.GetProperty("fps").GetDouble() > 60);
+                Assert.StartsWith("RH1", values.RootElement.GetProperty("runHistoryTable").GetString(), StringComparison.Ordinal);
+            }
+
+            // A design nobody saved, with what the caller knows better.
+            var design = JsonDocument.Parse("""{"version":1,"root":{"type":"panel","children":[{"type":"metric","key":"fps"},{"type":"metric","key":"gpuTemp"},{"type":"metric","key":"cpuTemp"}]}}""").RootElement;
+            picture = await client.PostAsJsonAsync(
+                route,
+                new
+                {
+                    design,
+                    zoomPercent = 150,
+                    width = 320,
+                    height = 200,
+                    margin = 8,
+                    background = "checkerboard",
+                    stress = true,
+                    time = 4.5,
+                    values = new Dictionary<string, object?> { ["fps"] = 12.5, ["gpuTemp"] = null, ["cpuTemp"] = "hot" },
+                },
+                Json);
+            Assert.Equal(HttpStatusCode.OK, picture.StatusCode);
+            scene = renderer.Scene!;
+            Assert.Equal((1.5, 320, 200, 8, true), (scene.Zoom, scene.Width, scene.Height, scene.Margin, scene.Checkerboard));
+            Assert.Equal("""{"cpuTemp":"hot","fps":12.5}""", scene.ValuesJson);
+
+            // Where the tiles lie, for the same request.
+            var layout = await (await client.PostAsJsonAsync(route + "/layout", new { design }, Json)).Content.ReadFromJsonAsync<OverlayPreviewLayoutDto>(Json);
+            Assert.Equal((40, 30, 1d), (layout!.Width, layout.Height, layout.Scale));
+            Assert.Equal(new OverlayPreviewBoundsDto(1, 2, 3, 4), Assert.Single(layout.Tiles));
+        }
+        finally
+        {
+            await factory.DisposeAsync();
+        }
+    }
+
+    [Fact]
+    public async Task A_preview_that_cannot_be_drawn_says_why()
+    {
+        var renderer = new ScriptedPreviewRenderer();
+        var factory = new CaptureApiFactory { Overlay = true, PreviewRenderer = renderer };
+        await factory.InitializeAsync();
+
+        try
+        {
+            using var client = factory.CreateCaller();
+            const string route = "/api/overlay/preview";
+            const string id = "Capture-Session";
+
+            Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsJsonAsync(route, new { profileId = "no-such-design" }, Json)).StatusCode);
+
+            object[] wrong =
+            [
+                new { },
+                new { profileId = id, design = new { version = 1 } },
+                new { design = new { version = 1 } },
+                new { design = "text" },
+                new { profileId = id, zoomPercent = 49 },
+                new { profileId = id, zoomPercent = 301 },
+                new { profileId = id, width = 8 },
+                new { profileId = id, height = 5000 },
+                new { profileId = id, width = 4096, height = 4096 },
+                new { profileId = id, margin = -1 },
+                new { profileId = id, background = "pink" },
+                new { profileId = id, time = -1 },
+                new { profileId = id, values = new { fps = new[] { 1 } } },
+            ];
+
+            foreach (var request in wrong)
+            {
+                var answer = await client.PostAsJsonAsync(route, request, Json);
+                Assert.Equal((HttpStatusCode.BadRequest, JsonSerializer.Serialize(request)), (answer.StatusCode, JsonSerializer.Serialize(request)));
+                Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(route + "/layout", request, Json)).StatusCode);
+            }
+
+            Assert.Null(renderer.Scene);
+
+            // What only the renderer finds out.
+            renderer.Refusal = "The overlay's renderer does not accept the design.";
+            var refused = await client.PostAsJsonAsync(route, new { profileId = id }, Json);
+            Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+            Assert.Contains("does not accept", await refused.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        }
+        finally
+        {
+            await factory.DisposeAsync();
+        }
+    }
+
+    [Fact]
+    public async Task A_service_without_a_renderer_has_a_reason_in_place_of_a_preview()
+    {
+        foreach (var withOverlay in new[] { true, false })
+        {
+            var factory = await HostAsync(withOverlay: withOverlay);
+
+            try
+            {
+                using var client = factory.CreateCaller();
+                var answer = await client.PostAsJsonAsync("/api/overlay/preview", new { profileId = "Capture-Session" }, Json);
+
+                Assert.Equal(HttpStatusCode.Conflict, answer.StatusCode);
+                Assert.NotEmpty(JsonDocument.Parse(await answer.Content.ReadAsStringAsync()).RootElement.GetProperty("detail").GetString()!);
+                Assert.Equal(withOverlay ? CapabilityStates.Unavailable : null, await PreviewCapability(client));
+            }
+            finally
+            {
+                await factory.DisposeAsync();
+            }
+        }
+    }
+
+    private static async Task<string?> PreviewCapability(HttpClient client)
+    {
+        using var answer = JsonDocument.Parse(await client.GetStringAsync("/api/capabilities"));
+
+        return answer.RootElement.GetProperty("capabilities").EnumerateArray()
+            .Where(capability => capability.GetProperty("id").GetString() == CapabilityIds.OverlayPreview)
+            .Select(capability => capability.GetProperty("state").GetString())
+            .SingleOrDefault();
+    }
+
+    private sealed class ScriptedPreviewRenderer : IOverlayPreviewRenderer
+    {
+        public static readonly byte[] Png = [0x89, 0x50, 0x4E, 0x47];
+
+        public OverlayPreviewScene? Scene { get; private set; }
+
+        public string? Refusal { get; set; }
+
+        public PlatformAvailability Availability => PlatformAvailability.Available;
+
+        public async Task<OverlayPreviewPicture> RenderAsync(OverlayPreviewScene scene, CancellationToken cancellationToken = default) =>
+            new(Png, await MeasureAsync(scene, cancellationToken));
+
+        public Task<OverlayPreviewLayout> MeasureAsync(OverlayPreviewScene scene, CancellationToken cancellationToken = default)
+        {
+            if (Refusal is not null)
+            {
+                throw new OverlaySceneException(Refusal);
+            }
+
+            Scene = scene;
+
+            return Task.FromResult(new OverlayPreviewLayout(40, 30, 1, new OverlayPreviewBounds(0, 0, 40, 30), [new OverlayPreviewBounds(1, 2, 3, 4)], null));
+        }
+    }
+
     private sealed class SilentOverlayBackend : IOverlayBackend
     {
         public event Action? StateChanged
@@ -288,9 +464,6 @@ public sealed class OverlayEndpointTests
         public ValueTask SetOptionsAsync(OverlayOptions options, CancellationToken cancellationToken = default) => ValueTask.CompletedTask;
 
         public ValueTask PublishValuesAsync(string valuesJson, CancellationToken cancellationToken = default) => ValueTask.CompletedTask;
-
-        public ValueTask<byte[]?> RenderPreviewAsync(string templateJson, int width, int height, CancellationToken cancellationToken = default) =>
-            ValueTask.FromResult<byte[]?>(null);
 
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }

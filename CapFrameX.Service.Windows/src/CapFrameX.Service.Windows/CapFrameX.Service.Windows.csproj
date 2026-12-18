@@ -21,10 +21,28 @@
     <ProjectReference Include="..\..\..\CapFrameX.Service.Shared\src\CapFrameX.Service.Api\CapFrameX.Service.Api.csproj" />
     <ProjectReference Include="..\..\..\CapFrameX.Service.Shared\src\CapFrameX.Service.Application\CapFrameX.Service.Application.csproj" />
     <ProjectReference Include="..\..\..\CapFrameX.Service.Shared\src\CapFrameX.Service.Data\CapFrameX.Service.Data.csproj" />
+    <ProjectReference Include="..\..\..\CapFrameX.Service.Shared\src\CapFrameX.Service.Rendering\CapFrameX.Service.Rendering.csproj" />
     <ProjectReference Include="..\CapFrameX.Service.Windows.Platform\CapFrameX.Service.Windows.Platform.csproj" />
     <ProjectReference Include="..\CapFrameX.Service.Windows.Capture\CapFrameX.Service.Windows.Capture.csproj" />
     <ProjectReference Include="..\CapFrameX.Service.Windows.Input\CapFrameX.Service.Windows.Input.csproj" />
     <ProjectReference Include="..\CapFrameX.Service.Windows.Telemetry\CapFrameX.Service.Windows.Telemetry.csproj" />
+  </ItemGroup>
+
+  <!-- The overlay's renderer, which draws the preview of a design: from a checkout of CapFrameX.OSD
+       beside this repository when it is built there, else the prebuilt one. One that is older than the
+       service is recognised, and the service says that it has no preview. -->
+  <PropertyGroup>
+    <CfxOsdSourceDir Condition="'$(CfxOsdSourceDir)' == ''">$(MSBuildThisFileDirectory)..\..\..\..\CapFrameX.OSD\</CfxOsdSourceDir>
+    <CfxOsdPreviewDir Condition="'$(CfxOsdPreviewDir)' == ''">$([MSBuild]::EnsureTrailingSlash('$(CfxOsdSourceDir)'))CapFrameX.OSD.Windows\native\build\bin\RelWithDebInfo\</CfxOsdPreviewDir>
+    <_CfxOsdPreviewDir>$([MSBuild]::EnsureTrailingSlash('$(CfxOsdPreviewDir)'))</_CfxOsdPreviewDir>
+    <_CfxOsdPreviewDir Condition="!Exists('$(_CfxOsdPreviewDir)cfx_osd_core.dll')">$(MSBuildThisFileDirectory)..\..\..\external\CapFrameX.OSD-prebuilt\native\</_CfxOsdPreviewDir>
+  </PropertyGroup>
+
+  <ItemGroup Condition="Exists('$(_CfxOsdPreviewDir)cfx_osd_core.dll')">
+    <None Include="$(_CfxOsdPreviewDir)cfx_osd_core.dll"
+          Link="cfx_osd_core.dll"
+          CopyToOutputDirectory="IfDifferent"
+          CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

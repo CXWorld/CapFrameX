@@ -223,13 +223,6 @@ public sealed class DaemonOverlayBackend : IOverlayBackend
         });
     }
 
-    /// <summary>Not yet: the renderer is part of the layer and has no way out of it.</summary>
-    public ValueTask<byte[]?> RenderPreviewAsync(
-        string templateJson,
-        int width,
-        int height,
-        CancellationToken cancellationToken = default) => ValueTask.FromResult<byte[]?>(null);
-
     /// <inheritdoc />
     public async ValueTask DisposeAsync()
     {
