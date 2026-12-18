@@ -12,6 +12,63 @@ only prebuilts even when OSD sources are available.
 
 ## Build provenance
 
+### Vulkan layer version 3: _SRGB swapchains, several swapchains (2026-12-18)
+
+Both Vulkan layers were rebuilt from OSD commit `c8d13ab0c4e51987cebb1d8dbc0656f6e52413b2` (branch
+`fix/vk-layer-x5-backport`, four commits on `b3587b1`, not merged into `main` yet), `RelWithDebInfo`, VS
+2026/v145 with MSVC 14.52 and Vulkan SDK 1.4.357.0 (the signed 1.9.3 build used 1.4.335.0), in the build
+trees of a fresh worktree (`vk_layer\build`, `vk_layer\build-x86`). Both manifests carry
+`implementation_version` 3, from the branch's last commit `2616472`, since the layer differs from the
+one of 1.9.3. Core, hooks, Interop and Controls are those of the signed 1.9.3 build: no source they
+compile changed.
+
+The corrections come from the 2.0 line (OSD `946ebac`, `b5bfd83`), ported by hand, one commit each:
+
+- **`_SRGB` swapchains** (`dd20b33`). The attachment encodes what the shader writes, so the panel was
+  encoded twice and looked washed out, in every release up to 1.9.3. The shader decodes first now.
+- **Several swapchains in one process** (`59129e1`). The last one to register its staging ring took the
+  panel from the others, whose text stood still, also after that window was closed. Every swapchain has
+  a ring of its own.
+- **Views at the first composite** (`9abb8ff`). The views of all swapchain images were made at the first
+  present; with deferred memory allocation (`VK_EXT_swapchain_maintenance1`) that lost the device on
+  NVIDIA under Linux.
+- **The compute route's first barrier** (`c8d13ab`) left out the stage its submit waits at, so the
+  layout transition could run while the game's graphics queue still wrote the frame.
+
+Left out: the 2.0 line's rule which window a panel follows, and its present outside of the device lock
+(Linux only).
+
+Verification on an Intel Arc B390 (driver 32.0.101.9175), the layer loaded under a manifest name of its
+own beside the installed one (`VK_LOADER_DEBUG=layer` names the DLL the loader took):
+
+- The 12 layer CTests pass on x64 and x86. The core and hook suites were not run.
+- `cfx_vk_host --frames 500 --fifo --bright --screenshot`, the panel on an `_SRGB` swapchain against the
+  same panel on a UNORM one: 99.16 % of its pixels differed by more than 24 of 255 with the layer of
+  `b3587b1`, 0.64 % do with this one (x86: 0.63 %). On UNORM old and new differ in 0.50 %, all of them
+  in the frame rate and frame time values and the chart.
+- Two windows of one device: with the layer of `b3587b1` the first window kept "55 FPS" while the second
+  read 120 and then 30, and still did after the second was closed (no pixel of its text changed); now
+  both panels are equal to the pixel at both times, and the first one goes on alone.
+- The calls below the layer (`VK_LAYER_LUNARG_api_dump`): 2 of 3 views were made before their image was
+  acquired, now none. The deferred allocation itself was not run: this driver has no
+  `VK_EXT_swapchain_maintenance1`.
+- A frame drawn on the graphics queue and presented from the compute family, with synchronization
+  validation: 3 errors `SYNC-HAZARD-WRITE-AFTER-WRITE` in each of three runs before, none in three runs
+  now. `cfx_vk_host --validation` reports 0 errors on UNORM, `_SRGB` and through 12 resizes.
+
+Not checked: any game, an NVIDIA or AMD GPU, HDR10 and scRGB swapchains (the display offers neither).
+The installed layers were not touched; a game test needs both DLLs and manifests in
+`C:\Program Files\CapFrameX\vulkan` and `vulkan\x86`, or a development registration (see "Updating").
+
+| Updated component | SHA-256 |
+| --- | --- |
+| native\vk\cfx_osd_vklayer.dll | `1B50C5AD80FDE5328EE2A591A84722EF94A9E694D4315A1F102A096849EDE4C0` |
+| native\vk\x86\cfx_osd_vklayer.dll | `5F7C488716CCFEF2CEB6238FCBEE77499A0BC526197C041FB760BA6FB18D0BD4` |
+| native\vk\cfx_osd_vklayer.json | `6E68D7199966CA4F29673D47B392D5CA90F01F65B30DCF254EF55B5ECC61CEEC` |
+| native\vk\x86\cfx_osd_vklayer.json | `6E68D7199966CA4F29673D47B392D5CA90F01F65B30DCF254EF55B5ECC61CEEC` |
+
+These are unsigned development binaries.
+
 ### Signed 1.9.3 release build (2026-12-15)
 
 For the CapFrameX 1.9.3 release (build 1.9.3.2) all five native DLLs, Interop and Controls were
