@@ -462,9 +462,9 @@ do before, and leaves systemd alone when the unit it wrote is not one that sessi
 **In use** (2026-12-18, run by the owner): installed into a new home directory, with the daemon from there
 and the published service, a test program on X11 loads both layers by itself, the capture nearer to the
 application, and draws AQUALINE: 829 presents composited on Intel and 847 on NVIDIA, none failed, every picture
-read back after the first panel shows it. Inside Steam's container both layers loaded and reached the daemon, the
-overlay first; whether they draw there as installed is open, because the service of those two cases
-had ended before (see the log).
+read back after the first panel shows it. Inside Steam's container it draws as well, with the overlay nearer to the
+application there: 729 presents on Intel, 732 on NVIDIA, none failed. A Proton game with exactly this installation
+was not run; X5's had a manifest for each layer.
 
 Not done: an installation on the owner's machine in place of the capture layer there, 32 bit, packages.
 
