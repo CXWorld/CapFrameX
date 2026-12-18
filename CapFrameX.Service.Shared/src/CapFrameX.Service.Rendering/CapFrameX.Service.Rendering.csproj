@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The overlay's renderer outside a game: CapFrameX.OSD's scene core as a library, asked for a
+       picture of a design. One project for both platforms, because the library has the same functions
+       on both; each host says what its library is called and brings the file. -->
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="CapFrameX.Service.Shared.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\CapFrameX.Service.Core\CapFrameX.Service.Core.csproj" />
+  </ItemGroup>
+
+</Project>

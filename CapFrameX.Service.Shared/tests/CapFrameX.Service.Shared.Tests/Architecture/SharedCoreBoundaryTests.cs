@@ -8,6 +8,7 @@ using CapFrameX.Service.Contracts.Frames;
 using CapFrameX.Service.Core.Platform;
 using CapFrameX.Service.Data;
 using CapFrameX.Service.Records;
+using CapFrameX.Service.Rendering;
 
 namespace CapFrameX.Service.Shared.Tests.Architecture;
 
@@ -29,6 +30,7 @@ public sealed class SharedCoreBoundaryTests
         typeof(AnalysisSettings).Assembly,
         typeof(CapFrameXDbContext).Assembly,
         typeof(CapFrameXApiExtensions).Assembly,
+        typeof(OverlayPreviewRenderer).Assembly,
     ];
 
     public static TheoryData<string> Shared =>
@@ -132,7 +134,9 @@ public sealed class SharedCoreBoundaryTests
     [MemberData(nameof(Shared))]
     public void Shared_assembly_calls_no_native_library(string assemblyName)
     {
-        // A P/Invoke names a library of one operating system; [LibraryImport] ends in one as well.
+        // A P/Invoke names a library of one operating system; [LibraryImport] ends in one as well. The
+        // rendering project calls the overlay's renderer, which has the same functions on both systems:
+        // the host says which file it is, so that project passes here without naming one.
         var native = LoadableTypes(Resolve(assemblyName))
             .SelectMany(type => type
                 .GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly)
@@ -183,6 +187,7 @@ public sealed class SharedCoreBoundaryTests
             "IInstallation",
             "ILegacyCaptureLocator",
             "IOverlayBackend",
+            "IOverlayPreviewRenderer",
             "IPlatformInfo",
             "IPrivilegeInfo",
             "ISoundPlayer",

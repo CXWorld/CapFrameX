@@ -83,9 +83,6 @@ internal sealed class FakeOverlayBackend : IOverlayBackend
         ValuesPublished++;
     });
 
-    public ValueTask<byte[]?> RenderPreviewAsync(string templateJson, int width, int height, CancellationToken cancellationToken = default) =>
-        ValueTask.FromResult<byte[]?>(null);
-
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     private ValueTask Note(string call, Action change)

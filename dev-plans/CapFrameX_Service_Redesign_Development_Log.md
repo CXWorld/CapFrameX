@@ -4793,6 +4793,47 @@ no LNK4199. The thread sanitizer: `exit-presenting` and `exit-late`, three runs 
 
 **Known gaps.** The thread sanitizer is not part of CTest. Neither fault was provoked in a game.
 
+## 2026-12-18 - A picture of an overlay design from the service
+
+**Scope.** The preview of the OSD plan, section 6, and of the overlay plan, 6.2: what the editor of the overlay needs next. `CapFrameX.OSD`, branch
+`claude/osd-canvas`, `17c71e9`, and this repository. No editor.
+
+**Modules.** OSD: `PreviewCore` and `osd_preview_c_api.cpp` (shared), `preview_linux.cpp`, the target `cfx_osd_preview`,
+the test `preview` on both platforms. Service: the project `CapFrameX.Service.Rendering`, the port
+`IOverlayPreviewRenderer`, `OverlayPreviews`, `OverlaySampleData`, two routes of `OverlayController`, the capability `overlay.preview`.
+
+**Decisions.**
+- **The preview of 1.9's designer, not the frame producer**, as the plan had it: it already draws on one thread, on demand and into a buffer of the
+  caller, and the service calls the same functions on both platforms. Moving it to the shared core changed none of 1.9's 4,300 comparison pictures.
+- **What it shows has to be the overlay.** The comparison with the producer found two differences nobody would have
+  named by looking: a panel centred on half a pixel draws every edge and glyph differently, and the charts had a scale of their
+  own. 15 of 102 pictures were equal at first, 42 after the first correction, 102 after the second.
+- **A port of its own.** `IOverlayBackend.RenderPreviewAsync` is gone: the Windows service has no overlay
+  yet, and a machine without the layer can edit designs too.
+- **The shared core calls a native library for the first time.** The rule was that platform modules do that. This library has the same functions on
+  both systems, and the host says which file it is; the boundary test says so.
+- **Sample readings, not this machine's**, as the overlay plan asks. Two pictures of one design can be compared, and no sensor is
+  read for a page nobody looks at. The numbers about the frames are counted from the sample's own frames by
+  `OverlayFrameMetrics`, so a chart and the frame rate beside it agree.
+- **PNG without a package**: an encoder of 100 lines, read back by the decoder in its tests.
+
+**Verification.**
+
+| | Result |
+|---|---|
+| Transparent preview against the producer's panel, 34 designs, three zooms, bytes | 102 of 102 on Linux and on Windows |
+| OSD suites | Linux 85 of 85; Windows core 24 of 24, hook 38 of 38 twice, layer 13 of 13 twice; design 707 checks |
+| Service solutions, with the Windows library | Linux 1,728 passed; Windows 1,439 passed, 6 skipped |
+| Published service on the Linux machine, own directories and port | routes, refusals and sizes; 12 to 15 % of a core for ten pictures a second, 30 to 50 % in the first seconds |
+
+**The shipped Windows core.** It was too old for the preview, and the service said so. The owner had it updated the same day: the
+core alone, from a clean clone of `17c71e9`. 4,300 pictures of the signed 1.9.3 core and of this one are equal in every byte. It
+is not signed yet; the README of the folder has the details.
+
+**Known gaps.** The Windows service was not started. The tests with the library need its path in `CFX_OSD_PREVIEW_LIBRARY` and are skipped without it; on Linux
+the published service and a small program of the same classes ran, not those tests. Both hosts run with the server garbage collector, the default of the web SDK;
+whether a service of this size wants it was not looked at.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:

@@ -149,7 +149,8 @@ these.
 | `IFrameSource` | discover presenting processes; stream normalised `FrameSample`s per target; report which frame metrics the source can deliver | PresentMon (ETW) | the capture layer `VK_LAYER_capframex_capture` through `capframex-daemon`, over two Unix sockets (Linux plan 3.1); the `CapFrameX.OSD` Vulkan layer takes the capture layer's place when the overlay comes |
 | `ITelemetrySource` | sensor catalogue, snapshot stream, well-known metric mapping (3.2) | LHM port + PawnIO, NVAPI, ADLX, IGCL | kernel interfaces + NVML; NVAPI beside it planned (Linux plan 4.1) |
 | `IHotkeyBackend` | register/unregister global hotkeys, report what is possible | Win32 | X11 / portal (restricted on Wayland) |
-| `IOverlayBackend` | apply overlay profile, show/hide, state, preview | `CapFrameX.OSD`: hook-free window, DXGI hook, Vulkan layer; RTSS | `CapFrameX.OSD` Vulkan layer (same scene model and compositor) |
+| `IOverlayPreviewRenderer` | a picture of an overlay design, without an overlay (OSD plan, section 6) | `cfx_osd_core.dll` | `libcfx_osd_core.so`; one shared project calls both |
+| `IOverlayBackend` | apply overlay profile, show/hide, state | `CapFrameX.OSD`: hook-free window, DXGI hook, Vulkan layer; RTSS | `CapFrameX.OSD` Vulkan layer (same scene model and compositor) |
 | `ISystemInfoProvider` | CPU/GPU/RAM/board/OS/driver strings for `SessionInfo` and UI chips | WMI, registry, vendor APIs | `/proc`, `/sys`, DMI, Vulkan device properties |
 | `IAppPaths` | config, data, capture, log, runtime directories; portable mode; how two paths are told apart (`PathComparer`) | Known Folders, case ignored | XDG, case counts |
 | `ITrash` | move a record to the platform trash | `IFileOperation` | freedesktop trash spec |

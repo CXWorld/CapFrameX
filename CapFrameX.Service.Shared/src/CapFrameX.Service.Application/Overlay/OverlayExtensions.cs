@@ -17,8 +17,8 @@ public static class OverlayExtensions
     /// <summary>
     /// Registers the overlay: the shipped designs, the user's profiles, the coordinator and the capability. A host
     /// registers its <see cref="IOverlayBackend"/> as well; one without gets a backend that says
-    /// <paramref name="unavailableReason"/>. The capture and the telemetry are registered by their own
-    /// extensions.
+    /// <paramref name="unavailableReason"/>, and one without an <see cref="IOverlayPreviewRenderer"/> has no
+    /// previews. The capture and the telemetry are registered by their own extensions.
     /// </summary>
     /// <remarks>
     /// Nothing is created at start-up unless a design was active when the service ended; else the first
@@ -56,7 +56,15 @@ public static class OverlayExtensions
             provider.GetRequiredService<OverlayProfiles>(),
             provider.GetRequiredService<OverlaySelection>()));
 
+        // Pictures of designs, which need no overlay: a host that can draw them registers the renderer.
+        services.TryAddSingleton(provider => new OverlayPreviews(
+            provider.GetRequiredService<OverlayPresets>(),
+            provider.GetRequiredService<OverlayProfiles>(),
+            provider.GetRequiredService<AnalysisSettings>(),
+            provider.GetService<IOverlayPreviewRenderer>()));
+
         services.AddSingleton<ICapabilitySource, OverlayCapabilities>();
+        services.AddSingleton<ICapabilitySource, OverlayPreviewCapability>();
         services.AddHostedService<OverlayRestore>();
 
         return services;

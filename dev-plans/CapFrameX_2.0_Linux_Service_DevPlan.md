@@ -849,6 +849,9 @@ sends nothing. During the start of Steam and a game only the game connected.
   container picked the user-level layer up. No package exists; the 32-bit layer builds and is
   installed by nothing. Since 2026-12-18 both ways install the overlay layer too, where
   `CFX_OVERLAY_LAYER_DIR` names its build, through one manifest for both layers (OSD plan 5.2).
+- The service needs `libcfx_osd_core.so` beside it for previews of overlay designs (OSD plan, section 6): its
+  project takes it from the build of the OSD checkout, or from the folder `CfxOsdPreviewDir` names,
+  with its `THIRD-PARTY-NOTICES.txt`. A package built without it has a service without previews.
 - Native: the OSD layer built from the `CapFrameX.OSD` checkout (`CapFrameX.OSD.Linux/native`) or
   staged from the prebuilt folder, beside the capture layer of `CapFrameX.Service.Linux/native/layer`; manifest installed to
   `/usr/share/vulkan/implicit_layer.d/` (package) or `~/.local/share/vulkan/implicit_layer.d/`

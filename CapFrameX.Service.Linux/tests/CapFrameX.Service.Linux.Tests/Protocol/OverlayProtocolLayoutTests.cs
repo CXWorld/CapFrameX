@@ -3,7 +3,7 @@ using System.Reflection;
 using CapFrameX.Service.Core.Platform;
 using CapFrameX.Service.Linux.Capture.Protocol;
 using CapFrameX.Service.Linux.Overlay.Protocol;
-using CapFrameX.Service.Linux.Overlay.Scenes;
+using CapFrameX.Service.Rendering;
 
 namespace CapFrameX.Service.Linux.Tests.Protocol;
 
@@ -130,7 +130,11 @@ public sealed class OverlayProtocolLayoutTests
     {
         Assert.Equal(Constants.Keys.Order(), Numbers.Keys.Concat(LayerConstants).Order());
         Assert.All(Numbers, number => Assert.Equal((number.Key, Constants[number.Key]), (number.Key, number.Value)));
-        Assert.Equal(OverlayProtocol.MaxImageSide, PngDecoder.MaximumSide);
+
+        // The shared template knows the same bounds, so what it lets through fits a scene.
+        Assert.Equal(
+            (OverlayProtocol.MaxImageSide, OverlayProtocol.MaxImages, OverlayProtocol.MaxTemplate),
+            (PngDecoder.MaximumSide, OverlayTemplate.MaximumPictures, OverlayTemplate.MaximumSize));
 
         // What the daemon answers fits the buffer the service reads it with.
         Assert.All(Structures.Values, size => Assert.InRange(size, 1, LayerProtocol.MaxClientPayload));

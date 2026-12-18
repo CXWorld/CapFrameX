@@ -17,6 +17,7 @@ using CapFrameX.Service.Linux.Capture.FrameSource;
 using CapFrameX.Service.Linux.Overlay;
 using CapFrameX.Service.Linux.Platform;
 using CapFrameX.Service.Linux.Telemetry;
+using CapFrameX.Service.Rendering;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Hosting;
 using System.Net;
@@ -114,6 +115,7 @@ builder.Services.AddSingleton<IOverlayBackend>(provider => new DaemonOverlayBack
     provider.GetService<TimeProvider>(),
     provider.GetRequiredService<ILogger<DaemonOverlayBackend>>()));
 builder.Services.AddCapFrameXOverlay();
+builder.Services.AddCapFrameXOverlayPreview("libcfx_osd_core.so");
 builder.Services.AddCapFrameXReport();
 builder.Services.AddCapFrameXApi(new CapFrameXApiOptions { Token = token, Port = port });
 

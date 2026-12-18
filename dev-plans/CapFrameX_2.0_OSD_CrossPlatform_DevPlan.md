@@ -24,7 +24,9 @@ Last updated: 2026-12-18
 > drawn with live values in vkcube on both GPUs and in a Proton game (sections 4.2 and 4.3). X5 is
 > done as far as the test machine goes (section 5.1): the matrix, nine corrections, and what needs
 > other hardware or packages. The layer is installed with the capture layer for one user (section 5.2);
-> distribution packages do not exist. Next: the questions of section 4.3, "Open", and X6.
+> distribution packages do not exist. The service draws previews of designs on both platforms
+> (section 6). Next: the questions of section 4.3,
+> "Open", the editor of the overlay plan, and X6.
 
 ## 1. What can be reused
 
@@ -172,7 +174,7 @@ State after the split (2026-12-18; details in the development log's entry of tha
 | Hook-free desktop overlay window | yes | no equivalent planned - Wayland offers no portable always-on-top overlay surface; gamescope is examined in X5 |
 | DXGI hook (D3D11/D3D12) | yes | not needed - DXVK/VKD3D-Proton titles arrive as Vulkan |
 | OpenGL titles | not covered | not covered in 2.0 |
-| Editor preview | 2.0: off screen through the CPU frame producer | the same path (section 6) |
+| Preview | 2.0: off screen, `cfx_osd_core.dll` in the service | the same functions, `libcfx_osd_core.so` (section 6) |
 | Managed interop / WPF controls | 1.9 editor | none - the Angular editor talks to the service |
 
 ## 4. The two porting seams
@@ -337,7 +339,7 @@ daemon, the published service, the installed capture layer beside the overlay la
   `OverlayDesigns/profiles.json`, and a design that names hardware this PC does not have shows dashes there: mapping it
   belongs to an import, as in 1.9.
 - **Profiles** are built since 2026-12-18 (overlay plan 6.3): whole designs as files, and the active one is
-  shown again when the service starts. What is missing is the editor, and the preview it needs (section 6).
+  shown again when the service starts. The preview an editor needs is there as well (section 6); the editor is not.
 - **Not bound yet**: run history table, stutter share, GPU busy deviation, upscaler version, frame
   generation factor, GPU driver; on Linux also what the capture layer does not deliver (GPU busy, PC
   latency, animation error). Such a value shows a dash.
@@ -345,7 +347,10 @@ daemon, the published service, the installed capture layer beside the overlay la
   processor, and empty bars on a smaller one. 1.9 lays the group out again
   (`OverlayRuntimeSourceBinder`).
 - **Classic rows** have no message in the protocol; the pixel orbit is not applied; a JPEG in a design
-  is left out, with a note in the state; `RenderPreviewAsync` answers that there is none (section 6).
+  is left out, with a note in the state.
+- **A service that starts again while the overlay is hidden** names no target: to know one it would have to
+  watch the processes, which an overlay nobody sees does not do. So the layer lets go of its renderer 5 s after the old service
+  ended, and the next show builds it again.
 - **The Performance Strip's producer thread**: two charts of 1,200 px, up to 12 pre-scrolled copies
   each, 100 times per second. Shared code, so Windows pays it as well; not measured there.
 - **Packaging**: the user installation has the overlay layer (5.2); .deb, Arch and AppImage are the
@@ -474,14 +479,47 @@ was not run; X5's had a manifest for each layer.
 
 Not done: an installation on the owner's machine in place of the capture layer there, 32 bit, packages.
 
-## 6. Editor preview on both platforms
+## 6. Preview on both platforms
 
-The CPU frame producer turns a template and metrics into BGRA frames without a window or a GPU.
-A small addition to the C API - render one frame of a given template into a caller's buffer - gives
-the service the off-screen preview the overlay plan asks for, on both platforms.
-`cfx_osd_render_scene` (X1) does it as a tool today, with the layout as JSON; it is also the harness
-that compares the two rasterisers. The port's `RenderPreviewAsync` returns nothing on Linux until the
-service has the core as a library.
+**Built on 2026-12-18.** The service draws a design without a game, a window or a GPU, with the overlay's own
+renderer: `POST /api/overlay/preview` answers a PNG, `POST /api/overlay/preview/layout` where the tiles lie.
+
+**In the core.** The windowless preview of 1.9's designer (`cfx_osd_preview_create_bitmap`) had all
+of it but a way to show the overlay itself: it centres a design on a checkerboard and fits the scale of
+its charts to the samples. It moved from the Windows tree to the shared core (`PreviewCore`); Windows keeps
+the one in a child window. New are `cfx_osd_preview_set_view` (zoom, margin, transparent or checkerboard),
+`cfx_osd_preview_get_panel_size` and `cfx_osd_preview_load_design` (with decoded pictures). The transparent
+picture lies on whole pixels, has the overlay's chart scales and does not depend on the picture before. On
+Linux the functions are a library of their own, `libcfx_osd_core.so` (2.8 MB, exports nothing else).
+
+**In the service.** One project for both platforms, `CapFrameX.Service.Rendering`: it calls the library, encodes the PNG and holds
+the PNG decoder that was the Linux overlay's. Each host names the library's file and ships it beside itself
+(`CfxOsdSourceDir`, `CfxOsdPreviewDir` in the two host projects). The port is `IOverlayPreviewRenderer`, no longer a method
+of `IOverlayBackend`: a machine that cannot show an overlay can still draw one, the Windows service
+for now. A service without the library, or with one that is older, says so as capability
+`overlay.preview` and with 409. One thread draws, and ends with everything it holds 30 s after the last picture.
+
+**Readings** are made up (`OverlaySampleData`): the same for the same moment, with a "stress" variant - hot, throttled,
+stuttering, frame generation on. The frame rates and times are counted from the made-up frames by the code that
+counts a game's. A caller can replace any of them by key. They do not say what this machine has a source for.
+
+| Checked on 2026-12-18 | Result |
+|---|---|
+| The transparent picture against the panel of the CPU producer: the 34 shipped designs at 100, 150 and 200 %, with charts, byte for byte; the full-width one on a target that gives it its own width | Linux 102 of 102, Windows 102 of 102. Without the overlay's chart scales 42, without whole pixels either 15 |
+| 1.9's preview and producer before and after the move: 4,300 pictures | 0 differ |
+| Published service on the Linux machine, private directories: shipped and unsaved designs, stress, sizes, refusals | as specified |
+| Cost there, ten pictures a second of Capture Session | 12 to 15 % of one core once .NET has compiled the code, 30 to 50 % in the first seconds; nothing when nobody asks |
+| Memory of the service there | 119 MB before, 181 MB while it draws, 163 MB after. In a small program of the same classes 21 MB more stayed until the library gave them back (`malloc_trim`) |
+
+**The Windows core that is shipped** (`external/CapFrameX.OSD-prebuilt`) is from this state since the same day, at
+the owner's word: `17c71e9`, unsigned. Byte for byte the pictures of the signed one of 1.9.3.
+
+**Open:** The Windows service itself was not started, only its tests ran with the library. A
+full-width design is drawn at the width it was made at. Live readings of this machine in the preview, if
+the editor wants them, have to be bound like an active design's; the caller can pass values until then. Classic rows have no place in a preview either.
+
+`cfx_osd_render_scene` stays the tool that compares the two canvases; `--preview` takes the preview in
+place of the producer.
 
 ## 7. Phases
 
@@ -492,6 +530,7 @@ service has the core as a library.
 | **X2** Platform seam | layer services, the feed behind readers, layouts with asserted sizes, the transport over the daemon (4.2) | **done 2026-12-18**: Windows suites green and 4,300 rendered results unchanged; daemon, layer side and service tested each against a played peer, the daemon and the layer also under the sanitizers |
 | **X3** Linux layer bring-up | build, manifest, loader negotiation, compositor on the drivers | **done for Intel (ANV) and NVIDIA** with the test pattern feed, vkcube and one Proton title (1.2). Open: RADV, an HDR swap chain, the validation layer, a 32-bit build, a native Vulkan game |
 | **X4** The real feed on Linux | target, design and values from the service through the daemon; `IOverlayBackend` of `CapFrameX.Service.Linux`; pictures decoded by the service (4.3) | **done 2026-12-18**: two shipped designs with live values in vkcube and in a Proton title, idle rules and cost measured. Open points in 4.3 |
+| **Preview** for the editor | section 6 | **done 2026-12-18** |
 | **X5** Parity and robustness | swap-chain recreation, several swap chains, queue-family cases, minimise/resize, gamescope, Steam overlay and MangoHud drawing at once, order of the two CapFrameX layers, Flatpak | **done 2026-12-18** but for what the machine lacks (5.1): matrix and known incompatibilities in the Linux README; gamescope, Flatpak, RADV, HDR and 32 bit are open |
 | **X6** Overlay-plan widgets on both backends | G1-G14 of the overlay plan against `Canvas` | the five presets render on both platforms as close as the designs of X1 (4.1, the comparison) |
 

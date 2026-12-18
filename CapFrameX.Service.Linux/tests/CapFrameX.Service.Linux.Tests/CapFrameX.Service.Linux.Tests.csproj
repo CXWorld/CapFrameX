@@ -34,6 +34,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The pictures the tests of the shared decoder make up, for the scenes of this platform. -->
+    <Compile Include="..\..\..\CapFrameX.Service.Shared\tests\CapFrameX.Service.Shared.Tests\Rendering\TestPng.cs" Link="Overlay\TestPng.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- The capture protocol as the C compiler lays it out, which the native build checks against
          capframex_protocol.h. The protocol tests compare the service's sizes and offsets with the
          same file, so neither side can change the protocol without the other noticing. -->
