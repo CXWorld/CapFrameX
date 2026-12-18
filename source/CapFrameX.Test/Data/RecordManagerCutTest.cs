@@ -156,6 +156,28 @@ namespace CapFrameX.Test.Data
             Assert.AreEqual(0, Directory.GetFiles(switchedFolder, "*.json").Length);
         }
 
+        [TestMethod]
+        public async Task Cut_OfARecordWithAHostileProcessName_StaysInTheRecordFolder()
+        {
+            // A downloaded record keeps the process name of its file; cut, it named the elevated write.
+            string sibling = Path.Combine(Path.GetDirectoryName(_folder), "Escaped_" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(sibling);
+            try
+            {
+                var session = SessionWithSensors(seconds: 10, sensorSamples: 40);
+                session.Info.ProcessName = $@"\..\..\{Path.GetFileName(sibling)}\x.exe";
+
+                await Cut(session, inverse: false, startTime: 2, endTime: 4);
+
+                Assert.AreEqual(0, Directory.GetFiles(sibling).Length, "The cut left the record folder.");
+                Assert.AreEqual(1, Directory.GetFiles(_folder, "*.json").Length);
+            }
+            finally
+            {
+                Directory.Delete(sibling, true);
+            }
+        }
+
         private static RecordManager Manager(IObservable<DirectoryInfo> recordFolders)
         {
             var observer = new Mock<IRecordDirectoryObserver>();
