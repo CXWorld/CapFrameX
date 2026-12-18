@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Reactive.Linq;
 using System.Threading;
 using CapFrameX.Contracts.Configuration;
@@ -47,6 +48,7 @@ namespace CapFrameX.OSD.Integration
         private readonly IDisposable _zoomSub;
         private readonly IDisposable _resolutionScalingSub;
         private readonly IDisposable _fontFamilySub;
+        private readonly IDisposable _textStyleSub;
         private readonly OverlayDesignRuntimePublisher _designRuntime;
         private readonly IDisposable _designSub;
         private readonly object _designGate = new object();
@@ -173,6 +175,7 @@ namespace CapFrameX.OSD.Integration
             _osd.SetReferenceHeight(ReferenceHeight(appConfiguration.OsdScaleWithResolution));
             // Retained the same way; only the classic layout uses it, designs keep their fonts.
             _osd.SetFontFamily(appConfiguration.OsdFontFamily);
+            _osd.SetTextStyle(ClassicTextStyle.From(appConfiguration));
 
             // FrameDataStream contains rows for every ETW process. Capture the selected game's PID
             // before activating the feed so foreign desktop/process rows cannot alter its graph
@@ -224,6 +227,10 @@ namespace CapFrameX.OSD.Integration
             _fontFamilySub = appConfiguration.OnValueChanged
                 .Where(x => x.key == nameof(IAppConfiguration.OsdFontFamily))
                 .Subscribe(x => _osd.SetFontFamily(x.value as string));
+            // Read whole: the four settings make one native style.
+            _textStyleSub = appConfiguration.OnValueChanged
+                .Where(x => ClassicTextStyle.SettingKeys.Contains(x.key))
+                .Subscribe(_ => _osd.SetTextStyle(ClassicTextStyle.From(appConfiguration)));
             if (_designRuntime != null)
                 _designSub = _designRuntime.Snapshots.Subscribe(snapshot =>
                 {
@@ -702,6 +709,7 @@ namespace CapFrameX.OSD.Integration
             _zoomSub?.Dispose();
             _resolutionScalingSub?.Dispose();
             _fontFamilySub?.Dispose();
+            _textStyleSub?.Dispose();
             _targetPidSub?.Dispose();
             _processCountSub?.Dispose();
             lock (_designGate) _osd?.Dispose();
