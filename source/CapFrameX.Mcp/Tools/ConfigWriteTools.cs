@@ -19,7 +19,9 @@ namespace CapFrameX.Mcp.Tools
     [McpServerToolType]
     public class ConfigWriteTools
     {
-        // Properties on IAppConfiguration that we never expose via cfx_set_config — too risky or non-trivial to round-trip.
+        // Properties on IAppConfiguration that we never expose via cfx_set_config: too risky or non-trivial to
+        // round-trip, or they decide who reaches the app, where the elevated app reads, writes and opens files,
+        // and what starts with Windows.
         private static readonly HashSet<string> ConfigSetDenylist = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
             "OnValueChanged",
@@ -28,6 +30,17 @@ namespace CapFrameX.Mcp.Tools
             "ComparisonLineGraphColors",
             "RecordListHeaderOrder",
             "LastAppNotificationTimestamp",
+            "McpEnabled",
+            "McpAccessToken",
+            "WebservicePort",
+            "WebserviceAllowRemoteAccess",
+            "Autostart",
+            "ObservedDirectory",
+            "CaptureRootDirectory",
+            "ScreenshotDirectory",
+            "CloudDownloadDirectory",
+            "PingURL",
+            "DeclinedPortableVulkanLayerSignature",
         };
 
         private readonly IAppConfiguration _config;
@@ -289,7 +302,7 @@ namespace CapFrameX.Mcp.Tools
             [Description("New comment string. Empty/null clears the comment.")] string comment)
         {
             if (string.IsNullOrWhiteSpace(id)) throw new ArgumentException("id must be provided", nameof(id));
-            if (!File.Exists(id)) throw new FileNotFoundException("Record not found", id);
+            if (!McpRecordPath.Exists(id)) throw new FileNotFoundException("Record not found", id);
 
             var info = await _recordManager.GetFileRecordInfo(new FileInfo(id)).ConfigureAwait(false);
             if (info == null)

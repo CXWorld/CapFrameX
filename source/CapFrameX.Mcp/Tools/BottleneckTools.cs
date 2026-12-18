@@ -38,7 +38,7 @@ namespace CapFrameX.Mcp.Tools
         {
             if (string.IsNullOrWhiteSpace(id))
                 throw new ArgumentException("id must be provided", nameof(id));
-            if (!File.Exists(id))
+            if (!McpRecordPath.Exists(id))
                 throw new FileNotFoundException("Record not found", id);
 
             var session = _recordTools.SafeLoad(id);

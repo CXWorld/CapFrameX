@@ -536,6 +536,21 @@ namespace CapFrameX.ViewModel
             set
             {
                 _appConfiguration.McpEnabled = value;
+                if (value && string.IsNullOrWhiteSpace(_appConfiguration.McpAccessToken))
+                    _appConfiguration.McpAccessToken = AccessToken.New();
+                RaisePropertyChanged();
+                RaisePropertyChanged(nameof(McpAccessToken));
+            }
+        }
+
+        public string McpAccessToken => _appConfiguration.McpAccessToken;
+
+        public bool WebserviceAllowRemoteAccess
+        {
+            get { return _appConfiguration.WebserviceAllowRemoteAccess; }
+            set
+            {
+                _appConfiguration.WebserviceAllowRemoteAccess = value;
                 RaisePropertyChanged();
             }
         }

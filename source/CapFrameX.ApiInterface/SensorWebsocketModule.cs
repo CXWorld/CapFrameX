@@ -26,6 +26,7 @@ namespace CapFrameX.ApiInterface
             this.sensorService = sensorService;
             this.sensorConfig = sensorConfig;
             this.wsActivePropertySetterAction = wsActivePropertySetterAction;
+            MaxMessageSize = 4096;
             SetupSensorService();
             sensorService.SensorSnapshotStream
                 .Where(x => ActiveContexts.Count > 0)

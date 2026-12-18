@@ -229,14 +229,16 @@ CapFrameX ships an in-process MCP server that lets compatible AI clients read re
 
 No additional install. The MCP server is part of `CapFrameX.exe`.
 
+The server only answers clients that send its access token, so that no website or other program can drive CapFrameX through it. Switch it on under **Settings → Remote → Enable MCP server** and restart CapFrameX; the **MCP access token** appears below the switch. Clients send it in the header `Authorization: Bearer <token>`. It stays the same until you clear `McpAccessToken` in `AppSettings.json`.
+
 ## Setup with Claude Code
 
-1. Make sure CapFrameX is running.
-2. Look up the active port in `%appdata%/CapFrameX/Logs/CapFrameX.log` (search for the line `MCP endpoint available at http://localhost:<port>/mcp`) or open `%appdata%/CapFrameX/Configuration/AppSettings.json` and read `WebservicePort`.
+1. Make sure CapFrameX is running and the MCP server is enabled.
+2. Look up the active port in `%appdata%/CapFrameX/Logs/CapFrameX.log` (search for the line `MCP endpoint available at http://localhost:<port>/mcp`) or open `%appdata%/CapFrameX/Configuration/AppSettings.json` and read `WebservicePort`. Copy the token from the settings.
 3. Register the server with Claude Code (one-time):
 
    ```bash
-   claude mcp add -s user capframex --transport http http://localhost:<port>/mcp
+   claude mcp add -s user capframex --transport http http://localhost:<port>/mcp --header "Authorization: Bearer <token>"
    ```
 
 4. Verify:
@@ -263,7 +265,8 @@ Add this to your `claude_desktop_config.json` (Settings → Developer → Edit C
 {
   "mcpServers": {
     "capframex": {
-      "url": "http://localhost:<port>/mcp"
+      "url": "http://localhost:<port>/mcp",
+      "headers": { "Authorization": "Bearer <token>" }
     }
   }
 }
@@ -338,8 +341,12 @@ In `%appdata%/CapFrameX/Configuration/AppSettings.json`:
 
 | Key | Default | Effect |
 | --- | --- | --- |
-| `McpEnabled` | `true` | Toggle the MCP module on/off. When `false`, the rest of the local API still runs. |
+| `McpEnabled` | `false` | Toggle the MCP module on/off. When `false`, the rest of the local API still runs. |
+| `McpAccessToken` | generated | The token clients send as `Authorization: Bearer <token>`. Generated when MCP is enabled; clear it to get a new one at the next start. |
+| `WebserviceAllowRemoteAccess` | `false` | **Settings → Remote → Allow access from the network.** Off: only programs and pages on this PC reach the local API and MCP. On: devices in the local network (private addresses) too. Takes effect at once. |
 | `WebservicePort` | `"1337"` | Shared with the existing local API. The MCP endpoint lives at `/mcp` on that same port. |
+
+Browser pages reach the local API only from this PC (`http://localhost:…`) or, with network access, from a local network address. OBS browser sources with a local file are allowed; a page from the internet is refused. Every refusal is logged as `Web server: refused …`.
 
 To disable MCP: set `McpEnabled` to `false` and restart CapFrameX. Logs related to the MCP server appear in the standard CapFrameX log file (`%appdata%/CapFrameX/Logs/CapFrameX.log`).
 
