@@ -171,7 +171,7 @@ used by CapFrameX today.
 | G12 | text with placeholders (`{gpuName}`, banner text) | `text` is static; `set_metric_text` exists | `text.key` binding to a text metric |
 | G13 | timer formatting | none | `metric.format: "time"` |
 | G14 | template versioning | `"version": 1` | templates of this plan are `"version": 2`; v1 and the entry-list scene keep working unchanged |
-| G15 | preview inside the Angular/CEF UI | preview needs a parent HWND (built for WPF `HwndHost`) | see 6.2 - built on the existing CPU frame producer (`cfx_osd_create_cpu`), identical on both platforms (OSD plan section 6) |
+| G15 | preview inside the Angular/CEF UI | preview needs a parent HWND (built for WPF `HwndHost`) | **done 2026-12-18**: the core's windowless preview, on both platforms, through the service (6.2, OSD plan section 6) |
 
 Rules for the core work: no per-frame allocations in the new widgets, bars/gauges are Direct2D
 geometry (not sprites), the dense line chart stays on the raw-D3D11 layer, and every new widget
@@ -240,6 +240,23 @@ API: `POST /api/overlay/preview` (template JSON, size, background: checkerboard 
 sample screenshot) -> `image/png`; synthetic metrics with a "stress" toggle (throttle, stutter, FG
 on) so every state of 1.3 can be seen without provoking it in a game.
 
+**Built on 2026-12-18** (OSD plan, section 6):
+
+```
+POST /api/overlay/preview          { profileId | design, zoomPercent?, width?, height?, margin?,
+                                     background?, stress?, time?, values? }      -> image/png
+POST /api/overlay/preview/layout   the same body   -> { width, height, scale, panel, tiles[], problem? }
+```
+
+- The picture is transparent, so the page puts it on whatever it likes, dark, light or a screenshot;
+  `background: "checkerboard"` is 1.9's.
+- Without a size it is as large as the design; a width alone makes a thumbnail of the context list.
+- `time` in seconds moves the sample readings: an editor that passes growing ones has a live preview. `values` replaces
+  readings by key.
+- `tiles` are the entries of `root.children`, so the page finds the tile under the pointer. The layout
+  changes with the design and the size, not with the readings: one request per edit is enough.
+- It needs no overlay on the machine, only the capability `overlay.preview`.
+
 ### 6.3 Service API
 ```
 GET            /api/overlay/profiles            the user's profiles, without their designs
@@ -247,7 +264,7 @@ GET            /api/overlay/profiles/{id}       one with its design
 POST           /api/overlay/profiles            { name?, design } or { name?, copyOf }
 PATCH/DELETE   /api/overlay/profiles/{id}       { name?, design?, expectedRevision? }
 GET            /api/overlay/presets             shipped templates (read-only)
-POST           /api/overlay/preview             see 6.2
+POST           /api/overlay/preview[/layout]    see 6.2
 GET            /api/overlay/state               delivery path, target pid, hook status, last error
 POST           /api/overlay/active              { profileId, visible }   a profile or a preset
 SSE            overlay.stateChanged, overlay.profilesChanged
@@ -255,7 +272,7 @@ SSE            overlay.stateChanged, overlay.profilesChanged
 **Built on 2026-12-18** (OSD plan 4.3): `presets`, `state`, `active` and the event, over the shipped
 designs of 1.9 (`overlay-templates`), with the Linux implementation of the port; an empty `profileId`
 ends the overlay. The same day **the profiles** (`OverlayProfiles`), and the active design with its visibility
-outlives the service (`OverlaySelection.json`). The preview is not built.
+outlives the service (`OverlaySelection.json`), and **the preview** (6.2).
 
 Endpoints, profile model (`OverlayProfiles` in `Service.Application`) and the preview endpoint live
 in `CapFrameX.Service.Shared`; applying a profile goes through the `IOverlayBackend` port, implemented
