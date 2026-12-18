@@ -5,7 +5,7 @@ using System.Text.RegularExpressions;
 public class AlphanumericComparer : IComparer<string>
 {
     // Singleton instance for reuse
-    public static readonly AlphanumericComparer Instance = new AlphanumericComparer();
+    public static readonly AlphanumericComparer Instance = new();
 
     private AlphanumericComparer() { }
 

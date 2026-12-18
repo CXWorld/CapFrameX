@@ -101,7 +101,7 @@
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
-    <PackageReference Include="RAMSPDToolkit-NDD" />
+    <PackageReference Include="BlackSharp.Hardware.Memory" />
     <PackageReference Include="Serilog" />
     <PackageReference Include="System.Management" />
     <PackageReference Include="System.Reactive" />

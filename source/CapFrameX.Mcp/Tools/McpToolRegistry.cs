@@ -113,6 +113,17 @@ namespace CapFrameX.Mcp.Tools
 
         private static object GetDefault(Type t) => t.IsValueType ? Activator.CreateInstance(t) : null;
 
+        /// <summary>JToken.Parse without reading date-like strings as dates, which would change them on the way back to text.</summary>
+        private static JToken ParseVerbatim(string json)
+        {
+            using var reader = new JsonTextReader(new System.IO.StringReader(json)) { DateParseHandling = DateParseHandling.None };
+            var token = JToken.ReadFrom(reader);
+            while (reader.Read())
+                if (reader.TokenType != JsonToken.Comment)
+                    throw new JsonReaderException("Additional text found in JSON string after parsing content.");
+            return token;
+        }
+
         private static object ConvertArgument(JToken token, ParameterInfo parameter)
         {
             var type = parameter.ParameterType;
@@ -121,7 +132,7 @@ namespace CapFrameX.Mcp.Tools
             // Some clients send a JSON parameter as its serialized text.
             if (token.Type == JTokenType.String && type != typeof(JValue))
             {
-                try { token = JToken.Parse((string)token); }
+                try { token = ParseVerbatim((string)token); }
                 catch (JsonException ex)
                 {
                     throw new ArgumentException($"Parameter '{parameter.Name}' is not valid JSON: {ex.Message}", parameter.Name, ex);

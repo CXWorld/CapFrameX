@@ -7,8 +7,8 @@ revision `e481b8f6d23515be2e63ba166ce593ca8992b08e` (tag `v2.4.0`).
 The 2026-09-27 release rebuild uses .NET SDK 10.0.401, Release, `win-x64`, and a
 self-contained compressed single-file publish with native libraries included.
 It contains .NET and ASP.NET Core 10.0.12, so this service does not require an
-additional ASP.NET runtime installation. CapFrameX itself still requires the
-.NET 10 Desktop Runtime x64.
+additional ASP.NET runtime installation. CapFrameX itself requires the
+.NET 11 Desktop Runtime x64 from 1.9.3 on (1.9.0 to 1.9.2: .NET 10).
 
 The executable is Authenticode-signed with the CapFrameX publisher's Certum
 certificate and a SHA-256 RFC 3161 timestamp. The adjacent `VERSION` identifies

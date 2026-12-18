@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
@@ -9,12 +10,31 @@ namespace CapFrameX.Test.Integration
     // A chart's graph line width and its outline width are empty until a width is typed in, and the
     // renderer then draws one pixel. The empty fields looked as if no width were in use; they show that
     // pixel in the field's design units as a placeholder, as an empty color field shows its default.
+    // The editor writes numbers in the culture of Windows (OsdEditorControl takes its Language from
+    // CurrentCulture) and reads a point or a comma; the placeholder is written like the field. Until
+    // 2026-12-12 this test expected the English point and failed on a German Windows.
     [STATestClass]
     [DoNotParallelize]
     public class OverlayChartWidthFieldTest
     {
         [TestMethod]
-        public void EmptyChartWidthFieldsShowTheOnePixelTheRendererDraws()
+        [DataRow("en-US", "0.67 (1 px)", "1.5")]
+        [DataRow("de-DE", "0,67 (1 px)", "1,5")]
+        public void EmptyChartWidthFieldsShowTheOnePixelTheRendererDraws(string cultureName, string onePixel, string outlineWidth)
+        {
+            CultureInfo previous = CultureInfo.CurrentCulture;
+            try
+            {
+                CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(cultureName);
+                ShowTheOnePixelTheRendererDraws(onePixel, outlineWidth);
+            }
+            finally
+            {
+                CultureInfo.CurrentCulture = previous;
+            }
+        }
+
+        private static void ShowTheOnePixelTheRendererDraws(string onePixel, string outlineWidth)
         {
             var document = new OsdDesignDocument { Name = "Widths", Width = 640, CanvasHeight = 320, IsCanvas = true, Padding = 12, Gap = 8, GridSize = 8, Scale = 1.5 };
             document.Tiles.Add(new OsdDesignTile
@@ -38,8 +58,8 @@ namespace CapFrameX.Test.Integration
             // One pixel at scale 1.5 is 0.67 design units; the outline's width of its own hides its placeholder.
             Assert.AreEqual("", graph.Text);
             Assert.IsTrue(graphDefault.IsVisible, "An empty graph line width shows its default.");
-            Assert.AreEqual("0.67 (1 px)", graphDefault.Text);
-            Assert.AreEqual("1.5", outline.Text);
+            Assert.AreEqual(onePixel, graphDefault.Text);
+            Assert.AreEqual(outlineWidth, outline.Text);
             Assert.IsFalse(outlineDefault.IsVisible, "A width typed in replaces the placeholder.");
 
             // A width typed in reaches the tile and hides the placeholder; clearing it shows the default again.
@@ -56,7 +76,7 @@ namespace CapFrameX.Test.Integration
             Assert.IsNull(chart.ChartLineWidth);
             Assert.IsNull(chart.ChartBorderWidth);
             Assert.IsTrue(graphDefault.IsVisible && outlineDefault.IsVisible, "Cleared fields show the default again.");
-            Assert.AreEqual("0.67 (1 px)", outlineDefault.Text);
+            Assert.AreEqual(onePixel, outlineDefault.Text);
 
             // The placeholder follows the design's scale.
             host.Editor.Document.Scale = 1;

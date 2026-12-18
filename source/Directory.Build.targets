@@ -27,4 +27,15 @@
                        Exclude="$(_CfxOsdSourceDir)**\bin\**;$(_CfxOsdSourceDir)**\obj\**" />
   </ItemGroup>
 
+  <!-- BlackSharp.Hardware.* ship satellite assemblies in 23 cultures for their own sensor and
+       information names. CapFrameX names the DIMMs itself and shows none of them, so they stay out of
+       every output folder and so out of the installer (46 files, 1.3 MB, in folders such as de-DE). -->
+  <Target Name="DropBlackSharpSatelliteAssemblies" AfterTargets="ResolvePackageAssets">
+    <ItemGroup>
+      <_CfxBlackSharpSatellite Include="@(ResourceCopyLocalItems)"
+                               Condition="$([System.String]::Copy('%(ResourceCopyLocalItems.NuGetPackageId)').StartsWith('BlackSharp.'))" />
+      <ResourceCopyLocalItems Remove="@(_CfxBlackSharpSatellite)" />
+    </ItemGroup>
+  </Target>
+
 </Project>

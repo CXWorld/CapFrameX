@@ -11,8 +11,8 @@ version taken from that name.
 - Source: branch `cfx/bugfixes` of [CXPresentMon](https://github.com/DevTechProfile/CXPresentMon),
   revision `02c46e05`. `--help` prints "PresentMon 2.6.1 (CapFrameX build, based on Intel
   PresentMon main 2026-12-04, includes 2.6.1)".
-- SHA-256 before signing: `090d7461b4f13735be25056adfaeab93222f18bdeb83e54d33667efd79b69351`
-  (build of December 7, 2026). The hash of the signed file follows once it is signed.
+- SHA-256: `bd067335bec8457f65d9ccdef89b57979b5fd2154524d57c9be29ffca2082acc` (build of
+  December 7, 2026, signed on December 12; unsigned it was `090d7461…`).
 - Replaces the build of November 14, 2026 (SHA-256 `8b3de613…`, signed), which had part 7
   without the time bound. It was documented as revision `4300683b` of `cfx/main`, a commit
   that is no longer on GitHub: `cfx/main` was rebuilt on December 1, then merged into

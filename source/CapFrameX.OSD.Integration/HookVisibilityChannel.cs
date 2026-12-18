@@ -57,7 +57,18 @@ namespace CapFrameX.OSD.Integration
 
         /// <summary>Creates the toggle event with <paramref name="initiallyVisible"/> as its initial state.</summary>
         public static HookVisibilityChannel Create(bool initiallyVisible)
+            => Create(initiallyVisible, EventName);
+
+        /// <summary>
+        /// The channel on an event of another name. An event that exists is opened as it is, and
+        /// every later <see cref="SetVisible"/> reaches whoever shares it: tests therefore use a
+        /// name of their own, never <see cref="EventName"/>, which a running CapFrameX and the
+        /// hooks in its games share.
+        /// </summary>
+        internal static HookVisibilityChannel Create(bool initiallyVisible, string eventName)
         {
+            if (string.IsNullOrWhiteSpace(eventName))
+                throw new ArgumentException("An event name is required.", nameof(eventName));
             var channel = new HookVisibilityChannel();
             try
             {
@@ -75,10 +86,10 @@ namespace CapFrameX.OSD.Integration
                         lpSecurityDescriptor = psd,
                         bInheritHandle = 0
                     };
-                    channel._handle = CreateEventW(ref sa, true, initiallyVisible, EventName);
+                    channel._handle = CreateEventW(ref sa, true, initiallyVisible, eventName);
                     int err = Marshal.GetLastWin32Error();
                     if (channel._handle == IntPtr.Zero)
-                        Log.Warning("HookOverlay: CreateEvent('{name}') failed ({err}); ALT+O won't reach the hook", EventName, err);
+                        Log.Warning("HookOverlay: CreateEvent('{name}') failed ({err}); ALT+O won't reach the hook", eventName, err);
                 }
                 finally
                 {

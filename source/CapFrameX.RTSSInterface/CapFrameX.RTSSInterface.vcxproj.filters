@@ -36,6 +36,9 @@
     <ClInclude Include="RTSSFrameTimeRing.h">
       <Filter>Headerdateien</Filter>
     </ClInclude>
+    <ClInclude Include="RTSSSharedMemoryView.h">
+      <Filter>Headerdateien</Filter>
+    </ClInclude>
     <ClInclude Include="OverlayEntry.h">
       <Filter>Headerdateien</Filter>
     </ClInclude>

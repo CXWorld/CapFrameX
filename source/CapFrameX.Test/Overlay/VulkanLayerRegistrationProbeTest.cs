@@ -13,8 +13,8 @@ namespace CapFrameX.Test.Overlay
     [TestClass]
     public class VulkanLayerRegistrationProbeTest
     {
-        private const string Manifest64 = @"C:\Program Files\CapFrameX\vulkan\cfx_osd_vklayer_v1.json";
-        private const string Manifest32 = @"C:\Program Files\CapFrameX\vulkan\x86\cfx_osd_vklayer_v1.json";
+        private const string Manifest64 = @"C:\Program Files\CapFrameX\vulkan\cfx_osd_vklayer.json";
+        private const string Manifest32 = @"C:\Program Files\CapFrameX\vulkan\x86\cfx_osd_vklayer.json";
 
         private static VulkanLayerRegistryEntry Entry(VulkanLayerRegistryLocation location, string manifest,
             VulkanLayerLibraryBitness bitness, bool enabled = true, bool readable = true)
@@ -111,6 +111,16 @@ namespace CapFrameX.Test.Overlay
 
             Assert.AreEqual(VulkanLayerRegistrationState.Registered, status.State);
             StringAssert.Contains(status.Detail, "Leftover registration without manifest: " + leftover);
+        }
+
+        [TestMethod]
+        public void IsCapFrameXManifestName_KnowsTheNamesOfEveryRelease()
+        {
+            Assert.IsTrue(VulkanLayerRegistrationProbe.IsCapFrameXManifestName(Manifest64));
+            Assert.IsTrue(VulkanLayerRegistrationProbe.IsCapFrameXManifestName(
+                @"C:\Program Files\CapFrameX\vulkan\x86\cfx_osd_vklayer_v1.json"));
+            Assert.IsFalse(VulkanLayerRegistrationProbe.IsCapFrameXManifestName(
+                @"C:\Program Files (x86)\RivaTuner Statistics Server\Vulkan\RTSSVkLayer64.json"));
         }
 
         [TestMethod]

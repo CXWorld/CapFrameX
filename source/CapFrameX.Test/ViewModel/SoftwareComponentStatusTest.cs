@@ -75,11 +75,11 @@ namespace CapFrameX.Test.ViewModel
         public void FromVulkanLayer_Registered_ShowsManifestVersionAndPaths()
         {
             var status = SoftwareComponentStatus.FromVulkanLayer(new VulkanLayerRegistrationStatus(
-                VulkanLayerRegistrationState.Registered, "1", @"x64: C:\cfx\cfx_osd_vklayer_v1.json"));
+                VulkanLayerRegistrationState.Registered, "1", @"x64: C:\cfx\cfx_osd_vklayer.json"));
 
             Assert.AreEqual("v1", status.Version);
             Assert.AreEqual("Registered", status.State);
-            StringAssert.Contains(status.ToolTip, @"x64: C:\cfx\cfx_osd_vklayer_v1.json");
+            StringAssert.Contains(status.ToolTip, @"x64: C:\cfx\cfx_osd_vklayer.json");
         }
 
         [TestMethod]

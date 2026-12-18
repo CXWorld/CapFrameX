@@ -291,6 +291,19 @@ namespace CapFrameX.Test.Webservice
         }
 
         [TestMethod]
+        public async Task UploadCapturesHandler_ProcessNameThatIsNoFileName_IsRejected()
+        {
+            // Clients name the downloaded file after it.
+            var service = new Mock<ISessionService>(MockBehavior.Strict);
+            var session = CreateSession("traversal");
+            session.Info.ProcessName = @"..\..\..\Windows\System32\game";
+            var handler = new UploadCapturesHandler(new UploadSessionsCommandValidator(), service.Object);
+
+            await Assert.ThrowsExactlyAsync<ValidationException>(() =>
+                handler.Handle(new UploadSessionsCommand { Sessions = new ISession[] { session } }, CancellationToken.None));
+        }
+
+        [TestMethod]
         public async Task SearchSessionsHandler_ForwardsEveryFilter()
         {
             var match = CreateSessionData("match", FileId.ToString());

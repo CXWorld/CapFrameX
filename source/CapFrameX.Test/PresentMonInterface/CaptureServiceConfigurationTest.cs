@@ -24,6 +24,37 @@ namespace CapFrameX.Test.PresentMonInterface
         }
 
         [TestMethod]
+        [DataRow(@"..\..\Windows\x", DisplayName = "back slashes")]
+        [DataRow("../../x", DisplayName = "forward slashes")]
+        [DataRow(@"C:\Windows\x", DisplayName = "absolute path")]
+        [DataRow("x:stream", DisplayName = "alternate data stream")]
+        [DataRow("a|b<c>\"d*", DisplayName = "other invalid characters")]
+        [DataRow(null, DisplayName = "none")]
+        public void GetCaptureFilename_AProcessNameNeverLeavesTheFileName(string processName)
+        {
+            // A record's process name comes from its file, also from a cloud download, and the elevated
+            // app saves cuts and aggregations under this name.
+            string fileName = CaptureServiceConfiguration.GetCaptureFilename(processName, new DateTime(2026, 12, 17, 20, 30, 0));
+
+            Assert.AreEqual(fileName, System.IO.Path.GetFileName(fileName));
+            Assert.AreEqual(-1, fileName.IndexOfAny(System.IO.Path.GetInvalidFileNameChars()), fileName);
+            StringAssert.StartsWith(fileName, "CapFrameX-");
+            StringAssert.EndsWith(fileName, ".exe-2026-12-17T203000.json");
+        }
+
+        [TestMethod]
+        [DataRow("vkcube", DisplayName = "without extension (capture)")]
+        [DataRow("vkcube.exe", DisplayName = "with extension (aggregation)")]
+        [DataRow("vkcube.EXE", DisplayName = "upper case extension")]
+        public void GetCaptureFilename_NamesTheExtensionOnce(string processName)
+        {
+            // The aggregation passes the process name of a record, which ends in .exe: its file was named
+            // "CapFrameX-vkcube.exe.exe-...".
+            Assert.AreEqual("CapFrameX-vkcube.exe-2026-12-17T205704.json",
+                CaptureServiceConfiguration.GetCaptureFilename(processName, new DateTime(2026, 12, 17, 20, 57, 4)));
+        }
+
+        [TestMethod]
         public void GetCaptureFilename_PadsTheTimeOfDay()
         {
             Assert.AreEqual("CapFrameX-game.exe-2026-10-15T101704.json",

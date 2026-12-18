@@ -155,11 +155,12 @@ namespace CapFrameX.OSD.Integration
     }
 
     /// <summary>
-    /// Reads what the in-game hook knows about the upscaler and the frame generation of a
-    /// process and names their versions and the factor of the frame generation. The hook reports
-    /// the upscalers with their versions; the state here are the module versions of the DLSS and
-    /// XeSS frame generation libraries, which are scanned in the background, and the last frame
-    /// counts the factor is measured from.
+    /// Reads what the in-game renderer knows about the upscaler and the frame generation of a
+    /// process and names their versions and the factor of the frame generation: the hook in a
+    /// Direct3D game, the Vulkan layer in a Vulkan game (<see cref="FrameGenerationTelemetryReader"/>).
+    /// Either one reports the upscalers with their versions; the state here are the module
+    /// versions of the DLSS and XeSS frame generation libraries, which are scanned in the
+    /// background, and the last frame counts the factor is measured from.
     /// </summary>
     public sealed class UpscalingTechnologyVersionService : IUpscalingTechnologyVersionService
     {
@@ -169,20 +170,23 @@ namespace CapFrameX.OSD.Integration
         private readonly FrameGenerationFactorTracker _factorTracker =
             new FrameGenerationFactorTracker();
         private int _factorProcessId;
+        private ETelemetryHost _factorHost;
 
         /// <inheritdoc />
         public string GetUpscalerVersion(int processId)
         {
-            // Two blocks of the hook: the FSR context the game dispatches, and the DLSS and XeSS
-            // libraries it evaluates. A hook from before either one simply lacks that mapping.
-            bool fsrKnown = HookFidelityFxVersionProbe.TryRead(processId,
-                out HookFidelityFxVersions fsr);
-            bool usesKnown = HookUpscalerUseProbe.TryRead(processId, out HookUpscalerUses uses);
-            if (!fsrKnown && !usesKnown) return null;
-            // The hook stamps with GetTickCount64, which counts sleep time;
+            // Both hosts stamp with GetTickCount64, which counts sleep time;
             // Environment.TickCount64 does not since .NET 11.
-            return UpscalingVersionText.Upscaler(fsr.Upscaler, uses,
-                HookStatusProbe.CurrentTickCount);
+            ulong now = HookStatusProbe.CurrentTickCount;
+            ETelemetryHost host = FrameGenerationTelemetryReader.HostOf(processId, now);
+            // Two blocks of the host: the FSR context the game dispatches, and the DLSS and XeSS
+            // libraries it evaluates. A hook or layer from before either one lacks that mapping.
+            bool fsrKnown = HookFidelityFxVersionProbe.TryRead(processId,
+                out HookFidelityFxVersions fsr, host);
+            bool usesKnown = HookUpscalerUseProbe.TryRead(processId, out HookUpscalerUses uses,
+                host);
+            if (!fsrKnown && !usesKnown) return null;
+            return UpscalingVersionText.Upscaler(fsr.Upscaler, uses, now);
         }
 
         /// <inheritdoc />
@@ -190,17 +194,17 @@ namespace CapFrameX.OSD.Integration
         {
             // Nothing is read for a frame generation that is switched off: a process without
             // one is never scanned for its libraries.
-            if (!TryReadFrameGeneration(processId, out NativeHookStatusSnapshot native,
-                    out ulong now) ||
-                native.FgActivity != UpscalingVersionText.ActivityActive)
+            if (!FrameGenerationTelemetryReader.TryRead(processId,
+                    out FrameGenerationTelemetry telemetry) ||
+                telemetry.Activity != UpscalingVersionText.ActivityActive)
                 return null;
 
             HookFidelityFxVersions fsr = default;
             RuntimeFileVersion? dlss = null, xess = null;
-            switch (native.FgTechnology)
+            switch (telemetry.Technology)
             {
                 case UpscalingVersionText.TechnologyFsr:
-                    HookFidelityFxVersionProbe.TryRead(processId, out fsr);
+                    HookFidelityFxVersionProbe.TryRead(processId, out fsr, telemetry.Host);
                     break;
                 case UpscalingVersionText.TechnologyDlss:
                     dlss = _moduleVersions.GetVersion(processId,
@@ -211,51 +215,41 @@ namespace CapFrameX.OSD.Integration
                         EFrameGenerationRuntime.XessFrameGeneration);
                     break;
             }
-            return UpscalingVersionText.FrameGeneration(native.FgTechnology, native.FgActivity,
-                fsr.FrameGeneration, now, dlss, xess);
+            return UpscalingVersionText.FrameGeneration(telemetry.Technology, telemetry.Activity,
+                fsr.FrameGeneration, telemetry.NowTickMs, dlss, xess);
         }
 
         /// <inheritdoc />
         public string GetFrameGenerationFactor(int processId)
         {
-            // Measured while frame generation is on, and while the hook cannot tell: it learns
+            // Measured while frame generation is on, and while the host cannot tell: it learns
             // the state from a control call, and a game that switched its frame generation on
-            // before the hook attached may never make one again. Only "off" ends the measurement.
-            bool measurable = TryReadFrameGeneration(processId,
-                    out NativeHookStatusSnapshot native, out ulong now) &&
-                native.FgActivity != UpscalingVersionText.ActivityInactive;
+            // before the host attached may never make one again. Only "off" ends the measurement.
+            bool measurable = FrameGenerationTelemetryReader.TryRead(processId,
+                    out FrameGenerationTelemetry telemetry) &&
+                telemetry.Activity != UpscalingVersionText.ActivityInactive;
             HookFrameCounts counts = default;
-            bool counted = measurable && HookFrameCountsProbe.TryRead(processId, out counts);
+            // The counters of the host that reported the state: each host counts for itself.
+            bool counted = measurable &&
+                HookFrameCountsProbe.TryRead(processId, out counts, telemetry.Host);
 
             double? factor;
             lock (_factorLock)
             {
-                // A measurement belongs to one process and one stretch of frame generation: what
-                // was counted while it was off must not reach into the next span.
-                if (!counted || processId != _factorProcessId)
+                // A measurement belongs to one process, one host and one stretch of frame
+                // generation: what was counted while it was off, or by the other host, must not
+                // reach into the next span.
+                if (!counted || processId != _factorProcessId || telemetry.Host != _factorHost)
                 {
                     _factorTracker.Reset();
                     _factorProcessId = counted ? processId : 0;
+                    _factorHost = telemetry.Host;
                 }
                 if (!counted) return null;
-                factor = _factorTracker.Observe(counts, now, native.FgTechnology,
-                    native.FgActivity);
+                factor = _factorTracker.Observe(counts, telemetry.NowTickMs, telemetry.Technology,
+                    telemetry.Activity);
             }
             return factor == null ? null : UpscalingVersionText.FrameGenerationFactor(factor.Value);
-        }
-
-        // The frame generation telemetry of the hook, while its heartbeat is current.
-        private static bool TryReadFrameGeneration(int processId,
-            out NativeHookStatusSnapshot native, out ulong now)
-        {
-            native = default;
-            now = 0;
-            if (processId <= 0 || !HookStatusProbe.TryRead(processId, out native, out _))
-                return false;
-            now = HookStatusProbe.CurrentTickCount;
-            long heartbeatAge = HookStatusProbe.GetHeartbeatAgeMilliseconds(
-                native.LastHeartbeatTickMs, now);
-            return heartbeatAge >= 0 && heartbeatAge <= UpscalingVersionText.HeartbeatWindowMs;
         }
     }
 }

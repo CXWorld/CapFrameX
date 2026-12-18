@@ -12,6 +12,217 @@ only prebuilts even when OSD sources are available.
 
 ## Build provenance
 
+### Signed 1.9.3 release build (2026-12-15)
+
+For the CapFrameX 1.9.3 release (build 1.9.3.2) all five native DLLs, Interop and Controls were
+rebuilt from a clean checkout of OSD commit `b3587b1bfbb1730548ed56af39a8fe6407e7d9e8` (`main`): the
+native trees in fresh CMake output directories (VS 2026/v145, `RelWithDebInfo`, x64 and Win32, Vulkan
+SDK 1.4.335.0), Interop in `Release|x64` for `net11.0-windows`, Controls by the CapFrameX Release
+build from the sibling checkout. The sources are those of the entries below; the Vulkan layers, which
+the entry of 2026-12-15 could not rebuild, are from the same commit now. Every file carries the
+CapFrameX publisher's Certum signature (`C0D5481E2ACBB9DD104A825A81EECF55557BA783`) with an RFC 3161
+timestamp. Both Vulkan manifests, the catalogs and the MinHook license are unchanged.
+
+Verification, with these binaries (before signing) staged into the test output: the native CTest
+suites passed 117 of 117 tests (17 core, 38 per hook bitness, 12 per layer bitness) in the complete
+run; in a first run one of the 707 checks of the core's `design` test failed (two full repaints of
+the run history tile differed in 2 pixels by up to 8 levels), and six repetitions of that test
+passed. The CapFrameX suite passed 4052 of 4052 tests without the `Integration` category.
+
+| Updated component | SHA-256 |
+| --- | --- |
+| native\cfx_osd_core.dll | `4F825EA992163CE9BAF2154306764022FFC93F9DC24BDF3B68CFD64169719ABF` |
+| native\cfx_osd_hook.dll | `552CE069D5142AE31CC945756FFB064E4B92BFC3536724F26BC5FF5A312381B8` |
+| native\x86\cfx_osd_hook.dll | `FB4B99133F8908CD289DBB12722B1FA636D4D00534508633736290749B97AE99` |
+| native\vk\cfx_osd_vklayer.dll | `EFC1777BB26EB759909D76AFA5AEDE38BD3A873FF86D33B1616C65C44D0F9F82` |
+| native\vk\x86\cfx_osd_vklayer.dll | `463AB76CF4A5B154EB65FA3BE7C17D1BCBD418E9C2D73FA72D7501D2B1672DCA` |
+| net11.0-windows\CapFrameX.OSD.Interop.dll | `92C99CF60C87576BA5219DA930B662F91688D8CD1711F2B05FFA5406A94A794F` |
+| net11.0-windows\CapFrameX.OSD.Controls.dll | `190E453426F29D791EF030AD7FDB8CA63F99EF35064626B0F6F4F294066275F5` |
+
+### Value sizes up to 128, gauge value sizes and larger gauges (2026-12-15)
+
+The core, both hooks and Controls were rebuilt from OSD commit `b3587b1bfbb1730548ed56af39a8fe6407e7d9e8`
+(`main`, one commit on `549ac93`; built from the working tree that was committed unchanged right after):
+the core (`build`) and both hooks (`hook_poc\build`, `hook_poc\build-x86`), `RelWithDebInfo`,
+incremental, VS 2026/v145 with MSVC 14.52, and Controls with .NET SDK 11.0.101 (`dotnet build
+CapFrameX.OSD.sln -c Release --no-incremental`), which names `b3587b1` as its product version. The
+three native trees had to be configured anew: their caches still named MSVC 14.51, which Visual Studio
+no longer has.
+
+- **Value / text size up to 128** (Controls): a metric's, text's, icon's and run history's size is
+  10..128 design units instead of 10..72 (`OsdDesignDocument.MinimumValueSize`/`MaximumValueSize`);
+  × the largest design scale of 2 that is the renderer's 256. Asked for by a user whose own tool
+  creates designs and who scaled whole designs up to get larger values.
+- **A gauge's value size** (core and Controls): a gauge drew its value in the theme font size (14 ×
+  scale) whatever its size. Its optional `"valueSize"` (`GaugeWidget::valueSize`; the editor's
+  `OsdDesignTile.GaugeValueSize`, "Value size" under "Gauge arc", 10..128, MCP `gaugeValueSize`) draws
+  it in that size, its line grown around the ring's centre, and shrinks it to the tile's width and the
+  diameter. Without it the scene carries no `valueSize` and the gauge draws as before.
+- **Larger gauges in a grid** (Controls): a gauge's height, its diameter, goes up to 512
+  (`MaximumGaugeHeight`, the renderer's 1024 at scale 2); every other kind but a row block stays at 240.
+
+A Controls build without this change rejects designs with `gaugeValueSize`, a value size above 72 or a
+grid gauge above 240; older renderers draw a gauge's value in the theme size.
+
+**The Vulkan layers were not rebuilt.** `vk_layer` needs the LunarG Vulkan SDK, which this PC does not
+have. The layers compile the core sources, so the two here (those of 2026-12-13, `553F850B…`,
+`45A4BCC6…`) lack the gauge value size: Vulkan games draw a gauge's value in the theme size until they
+are rebuilt from `b3587b1` or later on a PC with the SDK. Value sizes up to 128 and larger gauges need
+no new layer (its limits are 256 and 1024). The installed layers were not touched. Interop (its
+sources are unchanged since `d85a23d`), both Vulkan manifests and the catalogs are unchanged: the new
+field takes the existing "Value size" text (`Editor_102`).
+
+Verification: all 17 core CTests pass, among them `design` with 707 checks (the new
+`gaugeValueSizeTests`: parsing, export, zoom, range, and in raster pictures a larger, centred value
+that shrinks to fit its tile). Of the 38 hook CTests 37 pass on x64 and x86, without compiler warnings;
+`hook_log_thread_exit` fails on both because its child process takes longer than 5 s to exit from this
+PC's drive D:. The same test built from `549ac93` fails there as well, and both pass in 0.3 s from C:.
+The editor demo's `--verify` (1823 checks) and `--verify-native` (1244 checks for 68 templates) passed
+with these builds. A CapFrameX Release build of `release/1.9.3` with `CfxOsdFromSource=false` staged
+exactly this core and Controls and the unchanged Interop into the test output and ran the tests outside
+the `Integration` category: 4051 of 4052 passed, among them the gauge value size and grid height through
+the MCP tile document and a whole design file imported over MCP. The failure,
+`GenericStarterBindsOnEveryMachineAsTheDesignerBindsIt` for one simulated PC, is the test's export
+replacing the `design.json` it had just read (`File.Move` denied, most likely a scanner holding the
+file); of two reruns of `OverlayDesignTransferTest` (571 tests) one passed whole, one failed the same
+case. Neither the test nor the export changed here.
+
+| Updated component | SHA-256 |
+| --- | --- |
+| native\cfx_osd_core.dll | `95FDE2514C2B94F4EDC4BE0859C0B4DD79847BCF9530832104786D0794CDF242` |
+| native\cfx_osd_hook.dll | `AE85E0D3BEF13FF684340E7B281E2DEF343010BCE49701C110CB81F0CC855491` |
+| native\x86\cfx_osd_hook.dll | `883BA891A81CA41314DEBDF8103CA97E6DBA5773FEC45916A60DDAB8806816E2` |
+| net11.0-windows\CapFrameX.OSD.Controls.dll | `8C3BFD1BF0CBC070729114FA55FD6ED030CF8704811D672A6362484A7F663C6F` |
+
+Learned compatibility profiles are bound to the hook build hash, so CapFrameX re-verifies learned
+routes once with these hooks. These are unsigned development binaries.
+
+### Frame generation telemetry in the Vulkan layer (2026-12-13)
+
+The five native binaries were rebuilt from OSD commit `549ac93e6e06ab5c4223132b7aeea9bf42473a1d`
+(`main`, working tree clean) on the RTX 5090 PC: the core (`build`), both hooks (`hook_poc\build`,
+`hook_poc\build-x86`) and both layers (`vk_layer\build`, `vk_layer\build-x86`), `RelWithDebInfo`,
+incremental, VS 2026/v145 with MSVC 14.52. Against `d85a23d`, the source of the binaries of the fresh
+rebuild below, three commits changed native sources:
+
+- **Frame generation telemetry in the Vulkan layer** (`c22c900`). Once the layer activated for the
+  target PID it observes FidelityFX, Streamline and the Vulkan evaluation exports of the DLSS and XeSS
+  upscalers, counts every `vkQueuePresentKHR` and publishes `Local\CfxOsdVk…V1_<pid>`. CapFrameX's frame
+  generation and upscaler entries need it in Vulkan games (CapFrameX CLAUDE.md, "Upscaler and frame
+  generation versions, frame generation factor"). The layer compiles the hook's telemetry units, which
+  the commit changed so that either host can run them; the hook keeps its mapping names
+  (`Local\CfxOsdHook…V1_<pid>`).
+- **Present results logged only when they change** (`53cc25b`, layer only). With `CFX_VKLAYER_LOG=1`,
+  Doom: The Dark Ages wrote one line per `VK_SUBOPTIMAL_KHR` present before, 36586 lines in 3.5 minutes.
+- **The chart layer of a row block that leaves out its graphs** (`7728e0a`), in the core's `Scene.cpp`,
+  which the hooks and the layers compile too. The in-game producers rastered the whole panel on every
+  chart tick before: 974 instead of 40 rasters per 10 s for a Hybrid Benchmark with a 160 px row block.
+
+Controls and Interop were not rebuilt: no managed source changed since `d85a23d`. The catalogs and both
+Vulkan manifests are unchanged.
+
+Verification: 16 of the 17 core CTests pass; `chart_gpu_raster` fails ("retracing a line must not
+accumulate opacity"), as it does on this PC's RTX 5090 with unchanged sources (entry of 2026-11-22). The
+38 hook CTests and the 12 Vulkan CTests pass on x64 and x86, `vulkan_frame_generation_telemetry` and
+`vulkan_present_result_log` among them, all without compiler warnings. The link step of both layers
+reports LNK4199 for the same three delay-load options as in the fresh rebuild below. The editor demo's
+`--verify` (1811 checks) and `--verify-native` (1241 checks for 68 templates) passed with this core. No
+game ran with these binaries. The Doom run of 2026-12-13 recorded in CapFrameX's CLAUDE.md used a build
+of `c22c900` on the RX 9070 XT PC.
+
+The installed layers in `C:\Program Files\CapFrameX\vulkan` and `vulkan\x86` of the RTX 5090 PC were
+replaced by those of this entry. They hold the only CapFrameX registrations in both HKLM views. The
+replaced DLLs (`B3299A4D…`, `CF3E6F09…`, those of the fresh rebuild of 2026-11-22) are in
+`backup-pre-vk-fg-telemetry-20261213-104743` beside them. The manifests there were then switched to the
+version-2 `cfx_osd_vklayer.json`, as on the RX 9070 XT PC: both registrations name it, and the `_v1`
+registrations and files are gone. The `_v1` manifests and exports of both `ImplicitLayers` views are in
+`backup-pre-manifest-v2-20261213-105723`. vkcube loaded the installed x64 layer and the x86
+`cfx_vk_host` the installed x86 layer.
+
+| Updated component | SHA-256 |
+| --- | --- |
+| native\cfx_osd_core.dll | `92DD59CD62E191E6BA2E4F252ED457B5470A18DF540A33008B9D4A8150B1C676` |
+| native\cfx_osd_hook.dll | `AF969A86AA1F6FE0AEB09241A329CB80F7B0ABC371E8E5322D11171D1BF7EE73` |
+| native\x86\cfx_osd_hook.dll | `E66833D52AA3001288CFC996BCC07638C03C60C2CAEE51FC9BB489635343BBE8` |
+| native\vk\cfx_osd_vklayer.dll | `553F850BDC75FBEFCF5171789C947622CE63ADB9B7158157995E593A62CBBE50` |
+| native\vk\x86\cfx_osd_vklayer.dll | `45A4BCC65ED928E20C4E2C8492305ECF695BE7570CF420227B0EE4AE9C1095FD` |
+
+Learned compatibility profiles are bound to the hook build hash, so CapFrameX re-verifies learned
+routes once with these hooks. These are unsigned development binaries.
+
+### Vulkan layer version 2, manifests without `_v1` (2026-12-12)
+
+Both Vulkan manifests carry `implementation_version` 2. They had 1 from the layer's first manifest (OSD
+`d64502f`, 2026-07-10) through every release up to 1.9.2, although the layer changed in nearly all of
+them. The number is the layer's version: CapFrameX's Info tab reads "Version 2", `vulkaninfo` "version 2".
+It rises by one for every release whose layer differs from the previous release's (OSD repo CLAUDE.md,
+beside the registration rules). The change was made in the OSD repo's `vk_layer/cfx_osd_vklayer.json`
+and copied into both manifests here. No binary changed; the DLLs are those of the entry below.
+
+The manifests are named `cfx_osd_vklayer.json` now, as the OSD build emits them, instead of
+`cfx_osd_vklayer_v1.json`. The suffix came with the first installer integration (2026-07-12) as a
+"versioned manifest" without a recorded reason, and nothing read it: the loader identifies the layer by
+the name inside. The installer's registry components got new GUIDs, since the value names are their key
+paths. Every release with the layer (1.9.0 on) purges all `cfx_osd_vklayer*.json` registrations before it
+writes its own, so an update from 1.9.2 and a rollback to it both end with one registration per view.
+An incremental build removes the `_v1` manifests from an output folder it built before (IncrementalClean;
+Visual Studio's Debug build on the development PC did).
+
+On the RX 9070 XT PC (Ryzen 7 9800X3D), the installed layers in `C:\Program Files\CapFrameX\vulkan` and
+`vulkan\x86` (the only CapFrameX registrations in both HKLM views) were replaced by the DLLs of the entry
+below and by these manifests, under their new name: both registrations name `cfx_osd_vklayer.json`, the
+`_v1` registrations and files are gone. The replaced files (`6DC34EF3…`, `FB8E397D…`, those of the entry
+of 2026-11-14, and both manifests with version 1) and exports of both `ImplicitLayers` views from before
+the rename are in `backup-pre-fresh-1.9.3-rebuild-20261212-092703` beside them. Both loaders report
+version 2; vkcube loaded the installed x64 layer and CapFrameX.Test's `cfx_vulkan_x86` the installed x86
+layer.
+
+| Updated component | SHA-256 |
+| --- | --- |
+| native\vk\cfx_osd_vklayer.json | `E74D7E4F4386AFFC2146858F0AEF0DBFC723A8B3CF6CFBBB4D0157783398F680` |
+| native\vk\x86\cfx_osd_vklayer.json | `E74D7E4F4386AFFC2146858F0AEF0DBFC723A8B3CF6CFBBB4D0157783398F680` |
+
+### Fresh rebuild for 1.9.3 (2026-12-11)
+
+The whole folder was rebuilt fresh from OSD commit `d85a23d61dcae743a4e07919e14b38aba9f6ea54` (`main`,
+working tree clean), the commit of the entry below, on the Panther Lake development PC (Core Ultra X7
+358H, Arc B390): all five native trees clean (VS 2026/v145 with MSVC 14.52, `RelWithDebInfo`,
+`--clean-first`, x64 and x86), then Controls and Interop (.NET SDK 11.0.100,
+`dotnet build CapFrameX.OSD.sln -c Release --no-incremental`), and every file was copied. No source
+changed: the native sources are those of `0084f72` (the fresh rebuild of 2026-11-22), the managed ones
+those of the entry below. The binaries differ because these builds are not reproducible byte for byte;
+Interop now names `d85a23d` as its product version instead of `0084f72`. The catalogs here and both
+Vulkan manifests are unchanged.
+
+Verification: all 17 core CTests pass, `chart_gpu_raster` included (on this PC's Arc B390). The 38 hook
+CTests and the 10 Vulkan CTests pass on x64 and x86, all without compiler warnings; the link step of both
+layers reports LNK4199 for three delay-load options without imports (`d3d12.dll`, `dxgi.dll`,
+`windowscodecs.dll`). The editor demo's `--verify` (1811 checks) and `--verify-native` (1241 checks for 68
+templates) passed with these builds. A CapFrameX Release rebuild of `release/1.9.3` (`b8ad960c`) with
+`CfxOsdFromSource=false` staged exactly these seven binaries into the app output and ran the tests outside
+the `Integration` category: 3984 of 3987 passed. The three failures are the `Verify_*` tests of
+`PackageSignatureTest`, which fail since `b8ad960c` because its `CX-PresentMon-2.6.1-x64.exe` is not
+signed yet.
+
+The installed layers in `C:\Program Files\CapFrameX\vulkan` and `vulkan\x86` of this PC (the only
+CapFrameX registrations in both HKLM views) were replaced by those of this entry; the replaced ones
+(`392E8A68…`, `C652D122…`, those of the target size entry of 2026-11-22, without the run history
+tables) are in `backup-pre-fresh-1.9.3-rebuild-20261211-154304` beside them. vkcube loaded the installed
+x64 layer and the x86 `cfx_vk_host` the installed x86 layer; no game ran with these binaries yet.
+
+| Updated component | SHA-256 |
+| --- | --- |
+| native\cfx_osd_core.dll | `B5E822B53429AEC99F1C4FF96589E4DB1FAC478E4A6F1DBFDF9C79AF0AE213DB` |
+| native\cfx_osd_hook.dll | `071396F3E1008818D0E4877A82FC3494D2FD2C089E5E92AD48524D6378CDB17D` |
+| native\x86\cfx_osd_hook.dll | `0AE8E619AD00419EF08AB4EE945642ACB45551F3D5B2FF4E5E965EF1B4C75540` |
+| native\vk\cfx_osd_vklayer.dll | `8A4D8A38A0B88DBAB612B86C7ACE55C49D4C7A33FE484E377678A1D2C0ADB6B0` |
+| native\vk\x86\cfx_osd_vklayer.dll | `CFD2AE2ADCE389CD8D48669DEA31A58543F340A58444626A1C08040D3C176AEA` |
+| net11.0-windows\CapFrameX.OSD.Controls.dll | `7F11CF912CF94A0A41790618063E640E2F3D547EA188F154C36885A21B65C990` |
+| net11.0-windows\CapFrameX.OSD.Interop.dll | `55994BFEB97EAB935C8408BB2361E56D09003B8503A8BB5CB20C5ECC52256D44` |
+
+Learned compatibility profiles are bound to the hook build hash, so CapFrameX re-verifies learned
+routes once with these hooks. These are unsigned development binaries.
+
 ### Snapping with alignment guides, group readings and member labels (2026-12-05)
 
 Controls was rebuilt (.NET SDK 11.0.100, `dotnet build CapFrameX.OSD.sln -c Release --no-incremental`)
@@ -2985,14 +3196,15 @@ As of the frame-generation telemetry rebuild (2026-10-14):
 - `native/x86/` — x86 DXGI hook. The hook DLL alone: `HookInjector` resolves the target's 32-bit
   `LoadLibraryW` from the x64 app, so no separate 32-bit injector is shipped
 - `native/MinHook.LICENSE.txt` — BSD license for MinHook, statically linked into both DXGI hooks
-- `native/vk/` — x64 Vulkan implicit layer + versioned loader manifest
+- `native/vk/` — x64 Vulkan implicit layer + loader manifest (`cfx_osd_vklayer.json`; up to 1.9.2
+  `cfx_osd_vklayer_v1.json`)
 - `native/vk/x86/` — the same pair for 32-bit Vulkan games
 
 Both manifests are byte-identical; only their folder decides which DLL the loader picks up,
 because `library_path` inside them is relative. Keep each DLL next to its manifest.
 
 The current installer defaults to `C:\Program Files\CapFrameX`. It installs
-`cfx_osd_vklayer.dll` and `cfx_osd_vklayer_v1.json` in
+`cfx_osd_vklayer.dll` and `cfx_osd_vklayer.json` in
 `C:\Program Files\CapFrameX\vulkan` for x64 and
 `C:\Program Files\CapFrameX\vulkan\x86` for x86. Earlier installers used
 `C:\Program Files (x86)\CapFrameX`.
@@ -3031,8 +3243,8 @@ Pop-Location
 
 Then copy the managed bridge, core, x64/x86 hooks, and both Vulkan layers/manifests from their
 `RelWithDebInfo` outputs into the matching folders above, and record the matching OSD commit
-and payload hashes in this document. The Vulkan manifest is renamed on the way in: the build emits `cfx_osd_vklayer.json`,
-this tree keeps the versioned `cfx_osd_vklayer_v1.json`.
+and payload hashes in this document. The Vulkan manifests keep the name the build emits,
+`cfx_osd_vklayer.json`.
 
 Copy those files one by one, never a whole `RelWithDebInfo` folder: the build outputs also
 hold the ctest executables and `cfx_inject.exe`. That injector was deliberately dropped when
@@ -3044,10 +3256,12 @@ compiles `vk_layer/src` with its shaders, the core sources (`${CFX_OSD_CORE_SRC}
 feed sources listed in `HOOK_SHARED_SRC` (`vk_layer/CMakeLists.txt`). After a change to any of them,
 the `vk` DLLs here carry new code, but Vulkan games keep loading the registered copies, normally
 `C:\Program Files\CapFrameX\vulkan` and `vulkan\x86`. Copy both new `cfx_osd_vklayer.dll` there
-(elevated; the manifests stay), or register this checkout's payload as described below, and keep a
-backup of the replaced DLLs. A change to another `hook_poc` header alone does not change the layer's
-behavior, only `CFX_VK_COMPATIBILITY_BUILD`, the build hash CapFrameX binds learned Vulkan profiles to;
-updating the installed copies is optional then.
+(elevated), or register this checkout's payload as described below, and keep a backup of the replaced
+DLLs. The manifests there only change with the layer's version: the first layer change after a release
+raises `implementation_version` by one, in the OSD repo's `vk_layer/cfx_osd_vklayer.json` and in both
+manifests here, and then both manifests go to Program Files too. A change to another `hook_poc`
+header alone does not change the layer's behavior, only `CFX_VK_COMPATIBILITY_BUILD`, the build hash
+CapFrameX binds learned Vulkan profiles to; updating the installed copies is optional then.
 
 For Vulkan runtime tests, also check the manifest paths registered in both HKLM registry views.
 The loader uses the DLL beside each registered manifest, even when CapFrameX runs from its

@@ -45,7 +45,9 @@ namespace CapFrameX.OSD.Integration
     /// Reads how many frames the in-game hook saw reach the display and how many the application
     /// rendered for its frame generation (<c>Local\CfxOsdHookFrameCountsV1_&lt;pid&gt;</c>,
     /// frame_generation_counts.cpp). A side channel beside the hook status block: a hook from
-    /// before it simply has no such mapping.
+    /// before it simply has no such mapping. The Vulkan layer counts the same in a Vulkan game
+    /// (<c>Local\CfxOsdVkFrameCountsV1_&lt;pid&gt;</c>): every vkQueuePresentKHR is a displayed
+    /// frame, and it has no proxy Presents.
     /// </summary>
     internal static class HookFrameCountsProbe
     {
@@ -56,18 +58,21 @@ namespace CapFrameX.OSD.Integration
         internal const int TickOffset = 24;
         internal const int CountsOffset = 32;
         internal const int CountCount = 6;
+        private const string Block = "FrameCounts";
 
-        internal static string MappingName(int pid) => $"Local\\CfxOsdHookFrameCountsV1_{pid}";
+        internal static string MappingName(int pid, ETelemetryHost host = ETelemetryHost.Hook)
+            => TelemetryChannel.MappingName(host, Block, pid);
 
         /// <summary>
         /// False without the mapping, which is the normal state for every process without a
         /// current hook, and while the hook is writing.
         /// </summary>
-        internal static bool TryRead(int pid, out HookFrameCounts counts)
+        internal static bool TryRead(int pid, out HookFrameCounts counts,
+            ETelemetryHost host = ETelemetryHost.Hook)
         {
             counts = default;
             return pid > 0 &&
-                   HookSideChannel.TryCopy(MappingName(pid), Size, PublicationOffset,
+                   HookSideChannel.TryCopy(MappingName(pid, host), Size, PublicationOffset,
                        out byte[] block) &&
                    TryParse(block, pid, out counts);
         }

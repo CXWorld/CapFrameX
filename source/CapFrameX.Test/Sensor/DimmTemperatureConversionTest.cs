@@ -1,8 +1,8 @@
 using System;
 using System.Reflection;
+using BlackSharp.Hardware.Memory.Hardware;
 using LibreHardwareMonitor.Hardware.Memory;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
-using RAMSPDToolkit.SPD;
 
 namespace CapFrameX.Test.Sensor
 {
@@ -10,19 +10,20 @@ namespace CapFrameX.Test.Sensor
     public class DimmTemperatureConversionTest
     {
         [TestMethod]
-        public void Ddr5TemperatureConversionMatchesTheToolkit()
+        public void TemperatureConversionMatchesTheLibrary()
         {
-            // DimmMemory reads MR49/MR50 itself and converts like the toolkit's internal converter.
-            Type converter = typeof(DDR5Accessor).Assembly.GetType("RAMSPDToolkit.Utilities.SPDTemperatureConverter", throwOnError: true);
-            MethodInfo convert = converter.GetMethod("CheckAndConvertTemperature", BindingFlags.Public | BindingFlags.Static);
+            // DimmTemperatureReader reads the temperature register itself and converts like the
+            // library's internal converter.
+            Type converter = typeof(MemoryHardware).Assembly.GetType("BlackSharp.Hardware.Memory.Reading.SPDTemperatureConverter", throwOnError: true);
+            MethodInfo convert = converter.GetMethod("ConvertTemperature", BindingFlags.Public | BindingFlags.Static);
 
             for (int raw = 0; raw <= ushort.MaxValue; raw++)
             {
-                float expected = (float)convert.Invoke(null, new object[] { (ushort)raw });
-                Assert.AreEqual(expected, DimmMemory.ConvertTemperature((ushort)raw), $"raw 0x{raw:X4}");
+                float expected = (float)(double)convert.Invoke(null, new object[] { (ushort)raw });
+                Assert.AreEqual(expected, DimmTemperatureReader.ConvertTemperature((ushort)raw), $"raw 0x{raw:X4}");
             }
 
-            Assert.AreEqual(37.75f, DimmMemory.ConvertTemperature(0x025C));
+            Assert.AreEqual(37.75f, DimmTemperatureReader.ConvertTemperature(0x025C));
         }
     }
 }

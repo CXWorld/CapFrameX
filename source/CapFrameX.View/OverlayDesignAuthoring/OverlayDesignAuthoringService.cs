@@ -9,7 +9,6 @@ using System.Windows.Threading;
 using CapFrameX.Contracts.Overlay;
 using CapFrameX.OSD.Controls;
 using CapFrameX.OSD.Integration;
-using CapFrameX.OSD.Interop;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using Serilog;
@@ -84,7 +83,8 @@ namespace CapFrameX.View.OverlayDesignAuthoring
                     document = template.CreateDocument();
                     document.Name = name;
                     document.BindPresetSources(sources);
-                    PrepareTemplateCanvas(document);
+                    // The editor's template step: the flowing layout becomes canvas frames the renderer measured.
+                    OverlayTileDocument.EnableMeasuredCanvas(document);
                     OverlayTileDocument.Validate(document);
                 }
                 else
@@ -115,6 +115,93 @@ namespace CapFrameX.View.OverlayDesignAuthoring
             }).ConfigureAwait(false);
         }
 
+        public async Task<OverlayDesignProfileContent> ImportProfileAsync(string designJson, string name, string replaceProfile, bool adaptToThisMachine)
+        {
+            if (string.IsNullOrWhiteSpace(designJson))
+                throw new OverlayDesignAuthoringException("'design' must be the whole design file as the tile editor exports it.");
+            bool replace = !string.IsNullOrWhiteSpace(replaceProfile);
+            if (replace && !string.IsNullOrWhiteSpace(name))
+                throw new OverlayDesignAuthoringException("Give either a name for a new profile or replaceProfile, not both: a replaced profile keeps its name.");
+            if (!replace && !string.IsNullOrWhiteSpace(name)) name = ValidateName(name);
+            // The editor's import: without this machine's readings the design is kept as it came.
+            var catalog = adaptToThisMachine ? await LoadCatalogAsync().ConfigureAwait(false) : null;
+            var sources = catalog == null ? await LoadSourcesAsync().ConfigureAwait(false) : OverlayDesignSources.ToEditorSources(catalog);
+            return await RunAsync(async () =>
+            {
+                EnsureEditorAllowsChanges();
+                OverlayDesignImportResult imported;
+                try
+                {
+                    imported = OverlayDesignProfileTransfer.ImportJson(designJson, catalog);
+                }
+                catch (Exception error) when (OverlayTileDocument.IsEditorError(error) || error is System.Text.Json.JsonException)
+                {
+                    throw new OverlayDesignAuthoringException("The design file cannot be imported: " + error.Message + DescribeImportFormat(designJson), error);
+                }
+                var warnings = new List<string>();
+                if (adaptToThisMachine && catalog == null)
+                    warnings.Add("This machine's readings are unknown, so the design was imported as it came, with the sensors of the machine it was made on.");
+                var store = OpenStore();
+                var document = OsdDesignDocument.FromJson(imported.DesignJson);
+                OverlayDesignProfile saved;
+                if (replace)
+                {
+                    var current = Resolve(store, replaceProfile);
+                    document.Name = current.Name;
+                    saved = store.Save(current.Id, Serialize(document, current.Name));
+                    Log.Information("MCP tile authoring: imported a design file into profile '{name}' ({id})", saved.Name, saved.Id);
+                }
+                else
+                {
+                    if (string.IsNullOrWhiteSpace(name))
+                    {
+                        if (string.IsNullOrWhiteSpace(imported.Name))
+                            throw new OverlayDesignAuthoringException("The design file names no profile. Give the new profile a name.");
+                        name = ValidateName(imported.Name);
+                    }
+                    var existing = store.Profiles.FirstOrDefault(profile => string.Equals(profile.Name, name, StringComparison.OrdinalIgnoreCase));
+                    if (existing != null)
+                        throw new OverlayDesignAuthoringException($"A tile profile named '{existing.Name}' already exists. Choose another name, or replace that profile with replaceProfile.");
+                    document.Name = name;
+                    saved = store.Create(name, Serialize(document, name));
+                    Log.Information("MCP tile authoring: imported a design file as profile '{name}' ({id})", saved.Name, saved.Id);
+                }
+                var content = await AfterWriteAsync(saved, warnings, sources).ConfigureAwait(true);
+                content.Import = Summarize(imported);
+                return content;
+            }).ConfigureAwait(false);
+        }
+
+        private static OverlayDesignImportSummary Summarize(OverlayDesignImportResult imported) => new OverlayDesignImportSummary
+        {
+            IsGeneric = imported.IsGeneric,
+            IsMapped = imported.IsMapped,
+            Devices = imported.Devices.Select(device => new OverlayDesignImportDevice
+            {
+                SourceDevice = device.SourceDevice, TargetDevice = device.TargetDevice, Kind = device.Kind.ToString(),
+                Vendor = device.Vendor, Issue = device.Issue?.ToString()
+            }).ToArray(),
+            Unresolved = imported.Unresolved.Select(reading => new OverlayDesignImportReading
+            {
+                Tile = reading.Tile, Key = reading.Key, Issue = reading.Issue.ToString()
+            }).ToArray()
+        };
+
+        // A tile document is the other format clients hold; point them at the tool that takes it.
+        private static string DescribeImportFormat(string designJson)
+        {
+            try
+            {
+                var json = JObject.Parse(designJson);
+                if (json["root"] == null && json["tiles"] is JArray)
+                    return " This is a tile document, not a design file: create it with cfx_create_tile_profile or cfx_update_tile_profile.";
+            }
+            catch (JsonException)
+            {
+            }
+            return " A design file is the JSON the tile editor exports (version 1, editor format cfx-grid), passed whole and unchanged.";
+        }
+
         public async Task<OverlayDesignProfileContent> EditProfileAsync(string profile, string operationsJson)
         {
             JArray operations;
@@ -132,9 +219,14 @@ namespace CapFrameX.View.OverlayDesignAuthoring
                 EnsureEditorAllowsChanges();
                 var store = OpenStore();
                 var current = Resolve(store, profile);
-                var edited = OverlayTileDocument.ApplyOperations(
-                    OverlayTileDocument.ToJson(OsdDesignDocument.FromJson(current.DesignJson)), operations);
                 var warnings = new List<string>();
+                var edited = OverlayTileDocument.ApplyOperations(
+                    OverlayTileDocument.ToJson(OsdDesignDocument.FromJson(current.DesignJson)), operations,
+                    new OverlayTileEditContext
+                    {
+                        Name = current.Name, Sources = sources, Warnings = warnings,
+                        LoadProfile = other => OsdDesignDocument.FromJson(Resolve(store, other).DesignJson)
+                    });
                 var document = OverlayTileDocument.FromJson(edited, current.Name, sources, warnings);
                 var saved = store.Save(current.Id, Serialize(document, current.Name));
                 Log.Information("MCP tile authoring: applied {count} edit(s) to profile '{name}' ({id})", operations.Count, saved.Name, saved.Id);
@@ -301,14 +393,23 @@ namespace CapFrameX.View.OverlayDesignAuthoring
                     Key = source.Key, Name = source.Name, Unit = source.Unit, Category = source.Category,
                     Subcategory = source.Subcategory, Device = source.DeviceName, SemanticKey = source.SemanticKey,
                     IsText = source.IsText, IsAvailable = source.IsAvailable,
-                    GroupKey = membership.TryGetValue(source.Key, out string groupKey) ? groupKey : null
+                    GroupKey = membership.TryGetValue(source.Key, out string groupKey) ? groupKey : null,
+                    CoreType = OverlayTileDocument.NormalizeCoreType(source.CoreType)
                 }).ToArray(),
                 Groups = groups.Select(group => new OverlayDesignSourceGroupInfo
                 {
                     Key = group.Key, Name = group.Name, Category = group.Category, Device = group.DeviceName,
-                    Unit = group.Unit, MemberCount = group.Sources.Count
+                    Unit = group.Unit, MemberCount = group.Sources.Count, CoreTypes = CoreTypesOf(group)
                 }).ToArray()
             };
+        }
+
+        // As the editor's reading picker: a family offers its core types only when it has several.
+        private static IReadOnlyList<string> CoreTypesOf(OsdSourceGroup group)
+        {
+            var types = group.Sources.Select(source => OverlayTileDocument.NormalizeCoreType(source.CoreType))
+                .Where(type => type != null).Distinct().ToArray();
+            return types.Length < 2 ? null : new[] { "P", "E", "LPE", "D", "LP" }.Where(types.Contains).ToArray();
         }
 
         public IReadOnlyList<OverlayDesignTemplateInfo> GetTemplates() =>
@@ -500,16 +601,23 @@ namespace CapFrameX.View.OverlayDesignAuthoring
 
         private async Task<IReadOnlyList<OsdTelemetrySource>> LoadSourcesAsync()
         {
-            if (_telemetry == null) return Array.Empty<OsdTelemetrySource>();
+            var catalog = await LoadCatalogAsync().ConfigureAwait(false);
+            return catalog == null ? Array.Empty<OsdTelemetrySource>() : OverlayDesignSources.ToEditorSources(catalog);
+        }
+
+        /// <summary>This machine's readings as the telemetry reports them; null when they are unknown.</summary>
+        private async Task<IReadOnlyList<OverlayTelemetrySource>> LoadCatalogAsync()
+        {
+            if (_telemetry == null) return null;
             try
             {
-                return OverlayDesignSources.ToEditorSources(await _telemetry.GetSourcesAsync().ConfigureAwait(false));
+                return await _telemetry.GetSourcesAsync().ConfigureAwait(false);
             }
             catch (Exception error) when (error is not OutOfMemoryException)
             {
                 // Authoring keeps working without a catalog; only key checks and bindings are skipped.
                 Log.Warning(error, "MCP tile authoring: the telemetry catalog is unavailable");
-                return Array.Empty<OsdTelemetrySource>();
+                return null;
             }
         }
 
@@ -528,30 +636,6 @@ namespace CapFrameX.View.OverlayDesignAuthoring
                 Log.Debug(error, "MCP tile authoring: no live snapshot for the preview");
                 return null;
             }
-        }
-
-        /// <summary>The editor's template step: freeze the flowing layout into canvas frames measured by the native renderer.</summary>
-        private static void PrepareTemplateCanvas(OsdDesignDocument document)
-        {
-            try
-            {
-                using var native = new OsdPreview();
-                if (native.CreateBitmap(800, 2000) && native.LoadTemplateJson(document.ToJson()))
-                {
-                    var bounds = new OsdPreviewTileRect[OsdDesignDocument.MaximumTiles];
-                    if (native.GetLayout(out var layout, bounds) == document.Tiles.Count && layout.Scale > 0)
-                    {
-                        double scale = layout.Scale * document.Scale;
-                        document.EnableCanvas(bounds.Take(document.Tiles.Count).Select(b => new System.Windows.Rect(
-                            (b.X - layout.X) / scale, (b.Y - layout.Y) / scale, b.Width / scale, b.Height / scale)).ToArray());
-                        return;
-                    }
-                }
-            }
-            catch (Exception error) when (error is DllNotFoundException || error is EntryPointNotFoundException || error is BadImageFormatException)
-            {
-            }
-            document.EnableCanvas();
         }
     }
 }

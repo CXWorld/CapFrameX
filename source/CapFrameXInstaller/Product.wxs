@@ -183,13 +183,15 @@
            registered in a view whose processes cannot load its DLL does not merely fail —
            it shadows the correct registration and disables the layer for that bitness.
            Bitness="always64" writes the 64-bit view, Bitness="always32" writes WOW6432Node.
-           These GUIDs changed for the move out of Program Files (x86), since the registry value
-           names contain that path. A future manifest filename/version must get new GUIDs too. The major
-           upgrade then removes this component and its old path-valued registry entry. -->
-      <Component Id="VulkanLayerRegistration" Guid="2C95CC5D-0A0E-4BA1-81F5-A4EC52D01279" Bitness="always64">
+           The registry value names contain the manifest's path, which is these components' key
+           path, so a new path needs new GUIDs: they changed for the move out of Program Files (x86)
+           and again in 1.9.3, when the manifest lost its _v1 suffix. The major upgrade then removes
+           the old component and its old path-valued registry entry, and PurgeVulkanLayers removes
+           every cfx_osd_vklayer*.json registration before WriteRegistryValues anyway. -->
+      <Component Id="VulkanLayerRegistration" Guid="D017B4C5-6421-450E-9372-22D51CAD1E03" Bitness="always64">
         <RegistryValue Root="HKLM"
                        Key="SOFTWARE\Khronos\Vulkan\ImplicitLayers"
-                       Name="[INSTALLFOLDER]vulkan\cfx_osd_vklayer_v1.json"
+                       Name="[INSTALLFOLDER]vulkan\cfx_osd_vklayer.json"
                        Type="integer"
                        Value="0"
                        KeyPath="yes" />
@@ -200,10 +202,10 @@
          carries nothing but a registry value, so the bitness-neutral TARGETDIR is the correct
          anchor — [INSTALLFOLDER] in the value name is a property reference and resolves to the
          real install path regardless of where the component lives. -->
-    <Component Id="VulkanLayerRegistrationX86" Guid="CF3827DA-D1E9-4B87-9F1E-2A7267538A07" Directory="TARGETDIR" Bitness="always32">
+    <Component Id="VulkanLayerRegistrationX86" Guid="E9F12A53-6145-428E-9616-A6168E50A94C" Directory="TARGETDIR" Bitness="always32">
       <RegistryValue Root="HKLM"
                      Key="SOFTWARE\Khronos\Vulkan\ImplicitLayers"
-                     Name="[INSTALLFOLDER]vulkan\x86\cfx_osd_vklayer_v1.json"
+                     Name="[INSTALLFOLDER]vulkan\x86\cfx_osd_vklayer.json"
                      Type="integer"
                      Value="0"
                      KeyPath="yes" />

@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Reactive.Linq;
 using System.Reactive.Subjects;
@@ -13,6 +15,49 @@ namespace CapFrameX.Test.Integration
     public class HookOverlayStatusEvaluatorTest
     {
         private const ulong Now = 10000;
+
+        // A manager on a visibility event of its own. The live event is system-wide, and every
+        // manager hides its hook once at construction: on the live one, a test run hid the overlay
+        // in the game beside a running CapFrameX until the next change of its visibility.
+        private static HookOverlayManager NewManager(IAppConfiguration configuration,
+            IObservable<int> pids, IObservable<string[]> rows, string visibilityEventName = null)
+            => new HookOverlayManager(configuration, pids, rows, processIdColumnIndex: 0,
+                runtimeColumnIndex: 1,
+                visibilityEventName: visibilityEventName ?? NewVisibilityEventName(),
+                dllPathOverride: @"C:\missing\cfx_osd_hook.dll");
+
+        private static string NewVisibilityEventName()
+            => @"Local\CfxOsdOverlayVisibleTest_" + Guid.NewGuid().ToString("N");
+
+        [TestMethod]
+        public void TheManagerOfATestHidesAndShowsItsOwnVisibilityEvent()
+        {
+            // The event exists and is signalled before the manager opens it, as the live one of a
+            // running CapFrameX would be. A manager without a target hides its hook at construction.
+            string name = NewVisibilityEventName();
+            Assert.AreNotEqual(HookVisibilityChannel.EventName, name);
+            using var shared = new System.Threading.EventWaitHandle(true,
+                System.Threading.EventResetMode.ManualReset, name);
+            using var changes = new Subject<(string key, object value)>();
+            using var pids = new BehaviorSubject<int>(0);
+            using var rows = new Subject<string[]>();
+            var configuration = new Mock<IAppConfiguration>();
+            configuration.SetupGet(x => x.OnValueChanged).Returns(changes);
+            configuration.SetupGet(x => x.EnableHookOverlay).Returns(true);
+            configuration.SetupGet(x => x.IsOverlayActive).Returns(true);
+
+            using (NewManager(configuration.Object, pids, rows, name))
+                Assert.IsFalse(shared.WaitOne(0), "The manager reset the event it was given.");
+
+            // The channel itself, both ways.
+            using var channel = HookVisibilityChannel.Create(initiallyVisible: false, name);
+            channel.SetVisible(true);
+            Assert.IsTrue(shared.WaitOne(0));
+            channel.SetVisible(false);
+            Assert.IsFalse(shared.WaitOne(0));
+            Assert.ThrowsExactly<ArgumentException>(
+                () => HookVisibilityChannel.Create(initiallyVisible: false, " "));
+        }
 
         [TestMethod]
         public void ForeignPresenterActivity_FollowsCurrentNativeState()
@@ -565,9 +610,49 @@ namespace CapFrameX.Test.Integration
             configuration.SetupGet(x => x.EnableHookOverlay).Returns(true);
             configuration.SetupGet(x => x.IsOverlayActive).Returns(true);
 
-            using var manager = new HookOverlayManager(configuration.Object, pids, rows,
-                processIdColumnIndex: 0, runtimeColumnIndex: 1,
-                dllPathOverride: @"C:\missing\cfx_osd_hook.dll");
+            using var manager = NewManager(configuration.Object, pids, rows);
+        }
+
+        [TestMethod]
+        public void TheShowRaisesTheVisibilityAfterThePublishers_TheHideBeforeThem()
+        {
+            // 2026-12-12: the visibility went up first, and a present of the hook read the hide
+            // state of the metrics (target 0, no entries) and design channels before they were
+            // published again: it dropped the design for the classic layout for about 20 ms.
+            using var changes = new Subject<(string key, object value)>();
+            using var pids = new BehaviorSubject<int>(0);
+            using var rows = new Subject<string[]>();
+            var configuration = new Mock<IAppConfiguration>();
+            configuration.SetupGet(x => x.OnValueChanged).Returns(changes);
+            configuration.SetupGet(x => x.EnableHookOverlay).Returns(true);
+            bool active = true;
+            configuration.SetupGet(x => x.IsOverlayActive).Returns(() => active);
+            using var manager = NewManager(configuration.Object, pids, rows);
+            var order = new List<string>();
+            manager.VisibilityUpdated = _ => order.Add("visibility");
+            // The publishers subscribe after the manager, as in the Bootstrapper.
+            using var publishers = changes.Where(x => x.key == nameof(IAppConfiguration.IsOverlayActive))
+                .Subscribe(_ => order.Add("publishers"));
+            void Toggle(bool shown)
+            {
+                active = shown;
+                changes.OnNext((nameof(IAppConfiguration.IsOverlayActive), shown));
+            }
+
+            Toggle(false);
+            Toggle(true);
+            CollectionAssert.AreEqual(new[] { "visibility", "publishers", "visibility", "publishers" }, order,
+                "Without ShowAfterPublishers both toggles reach the hook first.");
+
+            order.Clear();
+            manager.ShowAfterPublishers();
+            Toggle(false);
+            CollectionAssert.AreEqual(new[] { "visibility", "publishers" }, order,
+                "A hide hides the hook before the publishers withdraw its data.");
+            order.Clear();
+            Toggle(true);
+            CollectionAssert.AreEqual(new[] { "publishers", "visibility" }, order,
+                "A show raises the visibility after the publishers published.");
         }
 
         [TestMethod]
@@ -582,9 +667,7 @@ namespace CapFrameX.Test.Integration
             // Not selected: rows are tracked for the probe but nothing is injected.
             configuration.SetupGet(x => x.EnableHookOverlay).Returns(false);
             configuration.SetupGet(x => x.IsOverlayActive).Returns(true);
-            using var manager = new HookOverlayManager(configuration.Object, pids, rows,
-                processIdColumnIndex: 0, runtimeColumnIndex: 1,
-                dllPathOverride: @"C:\missing\cfx_osd_hook.dll");
+            using var manager = NewManager(configuration.Object, pids, rows);
             ulong now() => HookStatusProbe.CurrentTickCount;
 
             pids.OnNext(pid);
@@ -702,9 +785,7 @@ namespace CapFrameX.Test.Integration
             configuration.SetupGet(x => x.OnValueChanged).Returns(changes);
             configuration.SetupGet(x => x.EnableHookOverlay).Returns(true);
             configuration.SetupGet(x => x.IsOverlayActive).Returns(true);
-            using var manager = new HookOverlayManager(configuration.Object, pids, rows,
-                processIdColumnIndex: 0, runtimeColumnIndex: 1,
-                dllPathOverride: @"C:\missing\cfx_osd_hook.dll");
+            using var manager = NewManager(configuration.Object, pids, rows);
             bool standsIn() => manager.HookFreeFallbackStream.FirstAsync().Wait();
 
             Assert.IsFalse(standsIn(), "no target yet");
@@ -734,9 +815,7 @@ namespace CapFrameX.Test.Integration
             configuration.SetupGet(x => x.OnValueChanged).Returns(changes);
             configuration.SetupGet(x => x.EnableHookOverlay).Returns(true);
             configuration.SetupGet(x => x.IsOverlayActive).Returns(true);
-            using var manager = new HookOverlayManager(configuration.Object, pids, rows,
-                processIdColumnIndex: 0, runtimeColumnIndex: 1,
-                dllPathOverride: @"C:\missing\cfx_osd_hook.dll");
+            using var manager = NewManager(configuration.Object, pids, rows);
             bool standsIn() => manager.HookFreeFallbackStream.FirstAsync().Wait();
 
             pids.OnNext(pid);

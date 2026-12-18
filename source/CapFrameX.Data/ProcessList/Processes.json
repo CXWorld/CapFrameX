@@ -6,6 +6,12 @@
     "LastCaptureTime": null
   },
   {
+    "Name": "007FirstLight",
+    "DisplayName": "007 First Light",
+    "IsBlacklisted": false,
+    "LastCaptureTime": null
+  },
+  {
     "Name": "1Password",
     "DisplayName": null,
     "IsBlacklisted": true,
@@ -31,6 +37,18 @@
   },
   {
     "Name": "4KCaptureUtility",
+    "DisplayName": null,
+    "IsBlacklisted": true,
+    "LastCaptureTime": null
+  },
+  {
+    "Name": "A HUB",
+    "DisplayName": null,
+    "IsBlacklisted": true,
+    "LastCaptureTime": null
+  },
+  {
+    "Name": "ABDownloadManager",
     "DisplayName": null,
     "IsBlacklisted": true,
     "LastCaptureTime": null
@@ -120,6 +138,12 @@
     "LastCaptureTime": null
   },
   {
+    "Name": "AdvancedSettings",
+    "DisplayName": null,
+    "IsBlacklisted": true,
+    "LastCaptureTime": null
+  },
+  {
     "Name": "afop",
     "DisplayName": "Avatar: Frontiers of Pandora",
     "IsBlacklisted": false,
@@ -133,8 +157,8 @@
   },
   {
     "Name": "AimLab_tb",
-    "DisplayName": null,
-    "IsBlacklisted": true,
+    "DisplayName": "Aimlabs",
+    "IsBlacklisted": false,
     "LastCaptureTime": null
   },
   {
@@ -198,6 +222,12 @@
     "LastCaptureTime": null
   },
   {
+    "Name": "AMDRSServ",
+    "DisplayName": null,
+    "IsBlacklisted": true,
+    "LastCaptureTime": null
+  },
+  {
     "Name": "AMDRSSrcExt",
     "DisplayName": null,
     "IsBlacklisted": true,
@@ -218,6 +248,12 @@
   {
     "Name": "AMS2AVX",
     "DisplayName": "Automobilista 2 (AVX)",
+    "IsBlacklisted": false,
+    "LastCaptureTime": null
+  },
+  {
+    "Name": "amtrucks",
+    "DisplayName": "American Truck Simulator",
     "IsBlacklisted": false,
     "LastCaptureTime": null
   },
@@ -243,6 +279,18 @@
     "Name": "anno5",
     "DisplayName": "Anno 2070",
     "IsBlacklisted": false,
+    "LastCaptureTime": null
+  },
+  {
+    "Name": "Antigravity",
+    "DisplayName": null,
+    "IsBlacklisted": true,
+    "LastCaptureTime": null
+  },
+  {
+    "Name": "AnyDesk",
+    "DisplayName": null,
+    "IsBlacklisted": true,
     "LastCaptureTime": null
   },
   {
@@ -445,6 +493,12 @@
   },
   {
     "Name": "auth",
+    "DisplayName": null,
+    "IsBlacklisted": true,
+    "LastCaptureTime": null
+  },
+  {
+    "Name": "Authenticator",
     "DisplayName": null,
     "IsBlacklisted": true,
     "LastCaptureTime": null
@@ -744,6 +798,12 @@
     "LastCaptureTime": null
   },
   {
+    "Name": "Boris FX Hub",
+    "DisplayName": null,
+    "IsBlacklisted": true,
+    "LastCaptureTime": null
+  },
+  {
     "Name": "brave",
     "DisplayName": null,
     "IsBlacklisted": true,
@@ -816,7 +876,19 @@
     "LastCaptureTime": null
   },
   {
+    "Name": "CapFrameX.DevBoard",
+    "DisplayName": null,
+    "IsBlacklisted": true,
+    "LastCaptureTime": null
+  },
+  {
     "Name": "CCleaner64",
+    "DisplayName": null,
+    "IsBlacklisted": true,
+    "LastCaptureTime": null
+  },
+  {
+    "Name": "cef_frame_render",
     "DisplayName": null,
     "IsBlacklisted": true,
     "LastCaptureTime": null
@@ -835,6 +907,12 @@
   },
   {
     "Name": "ChatGPT",
+    "DisplayName": null,
+    "IsBlacklisted": true,
+    "LastCaptureTime": null
+  },
+  {
+    "Name": "ChatGPT Classic",
     "DisplayName": null,
     "IsBlacklisted": true,
     "LastCaptureTime": null
@@ -906,9 +984,21 @@
     "LastCaptureTime": null
   },
   {
+    "Name": "claude",
+    "DisplayName": null,
+    "IsBlacklisted": true,
+    "LastCaptureTime": null
+  },
+  {
     "Name": "ClientG",
     "DisplayName": "Command & Conquer Remastered",
     "IsBlacklisted": false,
+    "LastCaptureTime": null
+  },
+  {
+    "Name": "cmd",
+    "DisplayName": null,
+    "IsBlacklisted": true,
     "LastCaptureTime": null
   },
   {
@@ -936,8 +1026,20 @@
     "LastCaptureTime": null
   },
   {
+    "Name": "codex-computer-use",
+    "DisplayName": null,
+    "IsBlacklisted": true,
+    "LastCaptureTime": null
+  },
+  {
     "Name": "CoDWaw",
     "DisplayName": "Call of Duty: World at War",
+    "IsBlacklisted": false,
+    "LastCaptureTime": null
+  },
+  {
+    "Name": "CombatMaster",
+    "DisplayName": "Combat Master",
     "IsBlacklisted": false,
     "LastCaptureTime": null
   },
@@ -955,6 +1057,18 @@
   },
   {
     "Name": "commsapps",
+    "DisplayName": null,
+    "IsBlacklisted": true,
+    "LastCaptureTime": null
+  },
+  {
+    "Name": "conhost",
+    "DisplayName": null,
+    "IsBlacklisted": true,
+    "LastCaptureTime": null
+  },
+  {
+    "Name": "consent",
     "DisplayName": null,
     "IsBlacklisted": true,
     "LastCaptureTime": null
@@ -979,6 +1093,12 @@
   },
   {
     "Name": "Cookie Clicker",
+    "DisplayName": "Cookie Clicker",
+    "IsBlacklisted": false,
+    "LastCaptureTime": null
+  },
+  {
+    "Name": "copilotapp",
     "DisplayName": null,
     "IsBlacklisted": true,
     "LastCaptureTime": null
@@ -997,12 +1117,18 @@
   },
   {
     "Name": "cp2TreasuresOfMontezuma3",
+    "DisplayName": "The Treasures of Montezuma 3",
+    "IsBlacklisted": false,
+    "LastCaptureTime": null
+  },
+  {
+    "Name": "CPUDoc",
     "DisplayName": null,
     "IsBlacklisted": true,
     "LastCaptureTime": null
   },
   {
-    "Name": "CPUDoc",
+    "Name": "crashpad_handler",
     "DisplayName": null,
     "IsBlacklisted": true,
     "LastCaptureTime": null
@@ -1026,8 +1152,20 @@
     "LastCaptureTime": null
   },
   {
+    "Name": "CrimsonDesert",
+    "DisplayName": "Crimson Desert",
+    "IsBlacklisted": false,
+    "LastCaptureTime": null
+  },
+  {
     "Name": "Cronos-Win64-Shipping",
     "DisplayName": "Cronos: The New Dawn",
+    "IsBlacklisted": false,
+    "LastCaptureTime": null
+  },
+  {
+    "Name": "crosvm",
+    "DisplayName": null,
     "IsBlacklisted": false,
     "LastCaptureTime": null
   },
@@ -1188,6 +1326,12 @@
     "LastCaptureTime": null
   },
   {
+    "Name": "DbgX.Shell",
+    "DisplayName": null,
+    "IsBlacklisted": true,
+    "LastCaptureTime": null
+  },
+  {
     "Name": "DCv2",
     "DisplayName": null,
     "IsBlacklisted": true,
@@ -1227,6 +1371,12 @@
     "Name": "DeltaForceClient-Win64-Shipping",
     "DisplayName": "Delta Force: Hawk Ops",
     "IsBlacklisted": false,
+    "LastCaptureTime": null
+  },
+  {
+    "Name": "DependenciesGui",
+    "DisplayName": null,
+    "IsBlacklisted": true,
     "LastCaptureTime": null
   },
   {
@@ -1296,6 +1446,12 @@
     "LastCaptureTime": null
   },
   {
+    "Name": "discord-audio-binder",
+    "DisplayName": null,
+    "IsBlacklisted": true,
+    "LastCaptureTime": null
+  },
+  {
     "Name": "DiscordCanary",
     "DisplayName": null,
     "IsBlacklisted": true,
@@ -1327,6 +1483,12 @@
   },
   {
     "Name": "dllhost",
+    "DisplayName": null,
+    "IsBlacklisted": true,
+    "LastCaptureTime": null
+  },
+  {
+    "Name": "dlss5oneclick",
     "DisplayName": null,
     "IsBlacklisted": true,
     "LastCaptureTime": null
@@ -1430,6 +1592,24 @@
   {
     "Name": "ds",
     "DisplayName": "Death Stranding",
+    "IsBlacklisted": false,
+    "LastCaptureTime": null
+  },
+  {
+    "Name": "DS2",
+    "DisplayName": "DEATH STRANDING 2: ON THE BEACH",
+    "IsBlacklisted": false,
+    "LastCaptureTime": null
+  },
+  {
+    "Name": "DS4Windows",
+    "DisplayName": null,
+    "IsBlacklisted": true,
+    "LastCaptureTime": null
+  },
+  {
+    "Name": "DSPGAME",
+    "DisplayName": "Dyson Sphere Program",
     "IsBlacklisted": false,
     "LastCaptureTime": null
   },
@@ -1560,6 +1740,12 @@
     "LastCaptureTime": null
   },
   {
+    "Name": "elevation_service",
+    "DisplayName": null,
+    "IsBlacklisted": true,
+    "LastCaptureTime": null
+  },
+  {
     "Name": "ELEX",
     "DisplayName": "ELEX",
     "IsBlacklisted": false,
@@ -1581,6 +1767,12 @@
     "Name": "Empire-Win64-Shipping",
     "DisplayName": "Empire of the Ants",
     "IsBlacklisted": false,
+    "LastCaptureTime": null
+  },
+  {
+    "Name": "EnableFVOverlay_x64",
+    "DisplayName": null,
+    "IsBlacklisted": true,
     "LastCaptureTime": null
   },
   {
@@ -1662,6 +1854,12 @@
     "LastCaptureTime": null
   },
   {
+    "Name": "eurotrucks2",
+    "DisplayName": "Euro Truck Simulator 2 - Steam",
+    "IsBlacklisted": false,
+    "LastCaptureTime": null
+  },
+  {
     "Name": "Evernote",
     "DisplayName": null,
     "IsBlacklisted": true,
@@ -1677,6 +1875,18 @@
     "Name": "exefile",
     "DisplayName": "Eve Online",
     "IsBlacklisted": false,
+    "LastCaptureTime": null
+  },
+  {
+    "Name": "ExitLag",
+    "DisplayName": null,
+    "IsBlacklisted": true,
+    "LastCaptureTime": null
+  },
+  {
+    "Name": "EXM",
+    "DisplayName": null,
+    "IsBlacklisted": true,
     "LastCaptureTime": null
   },
   {
@@ -1830,6 +2040,18 @@
     "LastCaptureTime": null
   },
   {
+    "Name": "Fenix",
+    "DisplayName": null,
+    "IsBlacklisted": true,
+    "LastCaptureTime": null
+  },
+  {
+    "Name": "Ferdium",
+    "DisplayName": null,
+    "IsBlacklisted": true,
+    "LastCaptureTime": null
+  },
+  {
     "Name": "FF9",
     "DisplayName": "Final Fantasy IX",
     "IsBlacklisted": false,
@@ -1920,6 +2142,18 @@
     "LastCaptureTime": null
   },
   {
+    "Name": "FlightSimulator2024",
+    "DisplayName": "Microsoft Flight Simulator 2024 - 1.6.34.0",
+    "IsBlacklisted": false,
+    "LastCaptureTime": null
+  },
+  {
+    "Name": "FlyByWire Installer",
+    "DisplayName": null,
+    "IsBlacklisted": true,
+    "LastCaptureTime": null
+  },
+  {
     "Name": "fork",
     "DisplayName": "Fork Git Client",
     "IsBlacklisted": true,
@@ -1956,7 +2190,19 @@
     "LastCaptureTime": null
   },
   {
+    "Name": "forzahorizon6",
+    "DisplayName": "Forza Horizon 6",
+    "IsBlacklisted": false,
+    "LastCaptureTime": null
+  },
+  {
     "Name": "FPilot",
+    "DisplayName": null,
+    "IsBlacklisted": true,
+    "LastCaptureTime": null
+  },
+  {
+    "Name": "FPSRunner",
     "DisplayName": null,
     "IsBlacklisted": true,
     "LastCaptureTime": null
@@ -2022,6 +2268,12 @@
     "LastCaptureTime": null
   },
   {
+    "Name": "GalaxyClient",
+    "DisplayName": null,
+    "IsBlacklisted": true,
+    "LastCaptureTime": null
+  },
+  {
     "Name": "GalaxyClient Helper",
     "DisplayName": null,
     "IsBlacklisted": true,
@@ -2029,6 +2281,12 @@
   },
   {
     "Name": "GalaxyClient_Helper",
+    "DisplayName": null,
+    "IsBlacklisted": true,
+    "LastCaptureTime": null
+  },
+  {
+    "Name": "GalaxyClientService",
     "DisplayName": null,
     "IsBlacklisted": true,
     "LastCaptureTime": null
@@ -2058,6 +2316,12 @@
     "LastCaptureTime": null
   },
   {
+    "Name": "Games",
+    "DisplayName": null,
+    "IsBlacklisted": true,
+    "LastCaptureTime": null
+  },
+  {
     "Name": "GameTurbo",
     "DisplayName": null,
     "IsBlacklisted": true,
@@ -2079,6 +2343,12 @@
     "Name": "Gears5",
     "DisplayName": "Gears 5",
     "IsBlacklisted": false,
+    "LastCaptureTime": null
+  },
+  {
+    "Name": "GeForceNOW",
+    "DisplayName": null,
+    "IsBlacklisted": true,
     "LastCaptureTime": null
   },
   {
@@ -2130,6 +2400,12 @@
     "LastCaptureTime": null
   },
   {
+    "Name": "GOG Galaxy Notifications Renderer",
+    "DisplayName": null,
+    "IsBlacklisted": true,
+    "LastCaptureTime": null
+  },
+  {
     "Name": "GoogleDriveFS",
     "DisplayName": null,
     "IsBlacklisted": true,
@@ -2167,6 +2443,12 @@
   },
   {
     "Name": "gpushark_x64",
+    "DisplayName": null,
+    "IsBlacklisted": true,
+    "LastCaptureTime": null
+  },
+  {
+    "Name": "GPU-Z",
     "DisplayName": null,
     "IsBlacklisted": true,
     "LastCaptureTime": null
@@ -2245,6 +2527,12 @@
   },
   {
     "Name": "HandBrake",
+    "DisplayName": null,
+    "IsBlacklisted": true,
+    "LastCaptureTime": null
+  },
+  {
+    "Name": "HangarControl",
     "DisplayName": null,
     "IsBlacklisted": true,
     "LastCaptureTime": null
@@ -2526,6 +2814,12 @@
     "LastCaptureTime": null
   },
   {
+    "Name": "java",
+    "DisplayName": null,
+    "IsBlacklisted": true,
+    "LastCaptureTime": null
+  },
+  {
     "Name": "javaw",
     "DisplayName": "Minecraft",
     "IsBlacklisted": false,
@@ -2539,6 +2833,12 @@
   },
   {
     "Name": "jetbrains-toolbox",
+    "DisplayName": null,
+    "IsBlacklisted": true,
+    "LastCaptureTime": null
+  },
+  {
+    "Name": "Joplin",
     "DisplayName": null,
     "IsBlacklisted": true,
     "LastCaptureTime": null
@@ -2577,6 +2877,12 @@
     "Name": "KFGame",
     "DisplayName": "Killing Floor 2",
     "IsBlacklisted": false,
+    "LastCaptureTime": null
+  },
+  {
+    "Name": "Killer",
+    "DisplayName": null,
+    "IsBlacklisted": true,
     "LastCaptureTime": null
   },
   {
@@ -2652,6 +2958,12 @@
     "LastCaptureTime": null
   },
   {
+    "Name": "League of Legends",
+    "DisplayName": "League of Legends (TM) Client",
+    "IsBlacklisted": false,
+    "LastCaptureTime": null
+  },
+  {
     "Name": "LeagueClientUxRender",
     "DisplayName": null,
     "IsBlacklisted": true,
@@ -2666,6 +2978,12 @@
   {
     "Name": "left4dead2",
     "DisplayName": "Left 4 Dead 2",
+    "IsBlacklisted": false,
+    "LastCaptureTime": null
+  },
+  {
+    "Name": "LEGOBatmanLotDK-Win64-Shipping",
+    "DisplayName": "Lego Batman",
     "IsBlacklisted": false,
     "LastCaptureTime": null
   },
@@ -2713,6 +3031,12 @@
   },
   {
     "Name": "LivePreviewSurface",
+    "DisplayName": null,
+    "IsBlacklisted": true,
+    "LastCaptureTime": null
+  },
+  {
+    "Name": "LM Studio",
     "DisplayName": null,
     "IsBlacklisted": true,
     "LastCaptureTime": null
@@ -2791,8 +3115,8 @@
   },
   {
     "Name": "MabinogiMobile",
-    "DisplayName": null,
-    "IsBlacklisted": true,
+    "DisplayName": "Mabinogi Mobile",
+    "IsBlacklisted": false,
     "LastCaptureTime": null
   },
   {
@@ -2841,6 +3165,12 @@
     "Name": "ManorLords-Win64-Shipping",
     "DisplayName": "Manor Lords",
     "IsBlacklisted": false,
+    "LastCaptureTime": null
+  },
+  {
+    "Name": "MarvelRivals_Launcher",
+    "DisplayName": null,
+    "IsBlacklisted": true,
     "LastCaptureTime": null
   },
   {
@@ -3000,6 +3330,12 @@
     "LastCaptureTime": null
   },
   {
+    "Name": "MicrosoftEdgeUpdate",
+    "DisplayName": null,
+    "IsBlacklisted": true,
+    "LastCaptureTime": null
+  },
+  {
     "Name": "MicrosoftSecurityApp",
     "DisplayName": null,
     "IsBlacklisted": true,
@@ -3114,6 +3450,12 @@
     "LastCaptureTime": null
   },
   {
+    "Name": "mscorsvw",
+    "DisplayName": null,
+    "IsBlacklisted": true,
+    "LastCaptureTime": null
+  },
+  {
     "Name": "msedge",
     "DisplayName": null,
     "IsBlacklisted": true,
@@ -3121,6 +3463,12 @@
   },
   {
     "Name": "msedgewebview2",
+    "DisplayName": null,
+    "IsBlacklisted": true,
+    "LastCaptureTime": null
+  },
+  {
+    "Name": "MSFS_AutoFPS",
     "DisplayName": null,
     "IsBlacklisted": true,
     "LastCaptureTime": null
@@ -3175,6 +3523,12 @@
   },
   {
     "Name": "nearby_share",
+    "DisplayName": null,
+    "IsBlacklisted": true,
+    "LastCaptureTime": null
+  },
+  {
+    "Name": "nearby_share_launcher",
     "DisplayName": null,
     "IsBlacklisted": true,
     "LastCaptureTime": null
@@ -3236,6 +3590,12 @@
   {
     "Name": "Nino2",
     "DisplayName": "Ni No Kuni 2: Revenant Kingdom",
+    "IsBlacklisted": false,
+    "LastCaptureTime": null
+  },
+  {
+    "Name": "Nioh3",
+    "DisplayName": "Nioh 3",
     "IsBlacklisted": false,
     "LastCaptureTime": null
   },
@@ -3319,6 +3679,24 @@
   },
   {
     "Name": "NVIDIA Share",
+    "DisplayName": null,
+    "IsBlacklisted": true,
+    "LastCaptureTime": null
+  },
+  {
+    "Name": "nvidia-smi",
+    "DisplayName": null,
+    "IsBlacklisted": true,
+    "LastCaptureTime": null
+  },
+  {
+    "Name": "nvngx_update",
+    "DisplayName": null,
+    "IsBlacklisted": true,
+    "LastCaptureTime": null
+  },
+  {
+    "Name": "NVPI-R",
     "DisplayName": null,
     "IsBlacklisted": true,
     "LastCaptureTime": null
@@ -3409,6 +3787,12 @@
   },
   {
     "Name": "OpenOSRS",
+    "DisplayName": "Old School RuneScape",
+    "IsBlacklisted": false,
+    "LastCaptureTime": null
+  },
+  {
+    "Name": "OpenVPNConnect",
     "DisplayName": null,
     "IsBlacklisted": true,
     "LastCaptureTime": null
@@ -3421,6 +3805,12 @@
   },
   {
     "Name": "opera",
+    "DisplayName": null,
+    "IsBlacklisted": true,
+    "LastCaptureTime": null
+  },
+  {
+    "Name": "Orbx Central",
     "DisplayName": null,
     "IsBlacklisted": true,
     "LastCaptureTime": null
@@ -3474,6 +3864,12 @@
     "LastCaptureTime": null
   },
   {
+    "Name": "ow-obs",
+    "DisplayName": null,
+    "IsBlacklisted": true,
+    "LastCaptureTime": null
+  },
+  {
     "Name": "PAD.Console.Host",
     "DisplayName": null,
     "IsBlacklisted": true,
@@ -3505,6 +3901,12 @@
   },
   {
     "Name": "Paradox Launcher",
+    "DisplayName": null,
+    "IsBlacklisted": true,
+    "LastCaptureTime": null
+  },
+  {
+    "Name": "parsecd",
     "DisplayName": null,
     "IsBlacklisted": true,
     "LastCaptureTime": null
@@ -3642,6 +4044,12 @@
     "LastCaptureTime": null
   },
   {
+    "Name": "PmcReader.TestApp",
+    "DisplayName": null,
+    "IsBlacklisted": true,
+    "LastCaptureTime": null
+  },
+  {
     "Name": "pol",
     "DisplayName": "FINAL FANTASY XI",
     "IsBlacklisted": false,
@@ -3708,6 +4116,12 @@
     "LastCaptureTime": null
   },
   {
+    "Name": "PresentMon-2.3.1-x64-DLSS4",
+    "DisplayName": null,
+    "IsBlacklisted": true,
+    "LastCaptureTime": null
+  },
+  {
     "Name": "Project_Plague-Win64-Shipping",
     "DisplayName": "Wuchang: Fallen Feathers",
     "IsBlacklisted": false,
@@ -3729,6 +4143,12 @@
     "Name": "proven_ground_client",
     "DisplayName": "Conqueror's Blade",
     "IsBlacklisted": false,
+    "LastCaptureTime": null
+  },
+  {
+    "Name": "PSExpressCore",
+    "DisplayName": null,
+    "IsBlacklisted": true,
     "LastCaptureTime": null
   },
   {
@@ -3936,6 +4356,12 @@
     "LastCaptureTime": null
   },
   {
+    "Name": "re9",
+    "DisplayName": "Resident Evil Requiem",
+    "IsBlacklisted": false,
+    "LastCaptureTime": null
+  },
+  {
     "Name": "ReadyFor",
     "DisplayName": null,
     "IsBlacklisted": true,
@@ -3951,6 +4377,12 @@
     "Name": "Realm",
     "DisplayName": "Realm Royale",
     "IsBlacklisted": false,
+    "LastCaptureTime": null
+  },
+  {
+    "Name": "red4-conflicts",
+    "DisplayName": null,
+    "IsBlacklisted": true,
     "LastCaptureTime": null
   },
   {
@@ -4044,9 +4476,15 @@
     "LastCaptureTime": null
   },
   {
-    "Name": "RobloxPlayerBeta",
+    "Name": "Riot Client",
     "DisplayName": null,
     "IsBlacklisted": true,
+    "LastCaptureTime": null
+  },
+  {
+    "Name": "RobloxPlayerBeta",
+    "DisplayName": "Roblox",
+    "IsBlacklisted": false,
     "LastCaptureTime": null
   },
   {
@@ -4087,6 +4525,12 @@
   },
   {
     "Name": "RSI Launcher",
+    "DisplayName": null,
+    "IsBlacklisted": true,
+    "LastCaptureTime": null
+  },
+  {
+    "Name": "RSServCmd",
     "DisplayName": null,
     "IsBlacklisted": true,
     "LastCaptureTime": null
@@ -4137,6 +4581,12 @@
     "Name": "Sam4",
     "DisplayName": "Serious Sam 4",
     "IsBlacklisted": false,
+    "LastCaptureTime": null
+  },
+  {
+    "Name": "SamsungMagician",
+    "DisplayName": null,
+    "IsBlacklisted": true,
     "LastCaptureTime": null
   },
   {
@@ -4392,6 +4842,12 @@
     "LastCaptureTime": null
   },
   {
+    "Name": "smartscreen",
+    "DisplayName": null,
+    "IsBlacklisted": true,
+    "LastCaptureTime": null
+  },
+  {
     "Name": "sniper5_dx12",
     "DisplayName": "Sniper Elite 5",
     "IsBlacklisted": false,
@@ -4437,6 +4893,12 @@
     "Name": "SoulcaliburVI",
     "DisplayName": "SoulCalibur VI",
     "IsBlacklisted": false,
+    "LastCaptureTime": null
+  },
+  {
+    "Name": "SoundMirror-PC",
+    "DisplayName": null,
+    "IsBlacklisted": true,
     "LastCaptureTime": null
   },
   {
@@ -4536,6 +4998,12 @@
     "LastCaptureTime": null
   },
   {
+    "Name": "STARFACE App",
+    "DisplayName": null,
+    "IsBlacklisted": true,
+    "LastCaptureTime": null
+  },
+  {
     "Name": "start_protected_game",
     "DisplayName": null,
     "IsBlacklisted": true,
@@ -4584,6 +5052,12 @@
     "LastCaptureTime": null
   },
   {
+    "Name": "SteelSeriesCaptureSvc",
+    "DisplayName": null,
+    "IsBlacklisted": true,
+    "LastCaptureTime": null
+  },
+  {
     "Name": "SteelSeriesGG",
     "DisplayName": null,
     "IsBlacklisted": true,
@@ -4611,6 +5085,12 @@
     "Name": "stormworks64",
     "DisplayName": "Stormworks: Build And Rescue",
     "IsBlacklisted": false,
+    "LastCaptureTime": null
+  },
+  {
+    "Name": "StoveCefHelper",
+    "DisplayName": null,
+    "IsBlacklisted": true,
     "LastCaptureTime": null
   },
   {
@@ -4650,6 +5130,12 @@
     "LastCaptureTime": null
   },
   {
+    "Name": "STVoyager-Win64-Shipping",
+    "DisplayName": "Star Trek: Voyager - Across the Unknown",
+    "IsBlacklisted": false,
+    "LastCaptureTime": null
+  },
+  {
     "Name": "Subnautica",
     "DisplayName": "Subnautica",
     "IsBlacklisted": false,
@@ -4658,6 +5144,12 @@
   {
     "Name": "SuperMeatBoy",
     "DisplayName": "Super Meat Boy",
+    "IsBlacklisted": false,
+    "LastCaptureTime": null
+  },
+  {
+    "Name": "superposition",
+    "DisplayName": "UNIGINE Superposition Benchmark",
     "IsBlacklisted": false,
     "LastCaptureTime": null
   },
@@ -4713,6 +5205,12 @@
     "Name": "t6sp",
     "DisplayName": "Call of Duty: Black Ops",
     "IsBlacklisted": false,
+    "LastCaptureTime": null
+  },
+  {
+    "Name": "Tabby",
+    "DisplayName": null,
+    "IsBlacklisted": true,
     "LastCaptureTime": null
   },
   {
@@ -4782,6 +5280,24 @@
     "LastCaptureTime": null
   },
   {
+    "Name": "temp_3bdfc9d486f242bdef716d6171fcc041",
+    "DisplayName": null,
+    "IsBlacklisted": true,
+    "LastCaptureTime": null
+  },
+  {
+    "Name": "temp_3bdfc9d486f242bdef716d6171fcc041 (1)",
+    "DisplayName": null,
+    "IsBlacklisted": true,
+    "LastCaptureTime": null
+  },
+  {
+    "Name": "temp_55378fa22eff4403dae46bf6f2453db5 (1)",
+    "DisplayName": null,
+    "IsBlacklisted": true,
+    "LastCaptureTime": null
+  },
+  {
     "Name": "Tempest-Win64-Shipping",
     "DisplayName": "Tempest Rising",
     "IsBlacklisted": false,
@@ -4815,6 +5331,12 @@
     "Name": "Terraria",
     "DisplayName": "Terraria",
     "IsBlacklisted": false,
+    "LastCaptureTime": null
+  },
+  {
+    "Name": "testhost",
+    "DisplayName": null,
+    "IsBlacklisted": true,
     "LastCaptureTime": null
   },
   {
@@ -4986,6 +5508,12 @@
     "LastCaptureTime": null
   },
   {
+    "Name": "Topaz Gigapixel",
+    "DisplayName": "Topaz Gigapixel Pro [Non_AI]",
+    "IsBlacklisted": false,
+    "LastCaptureTime": null
+  },
+  {
     "Name": "Torchlight",
     "DisplayName": "Torchlight",
     "IsBlacklisted": false,
@@ -4998,15 +5526,27 @@
     "LastCaptureTime": null
   },
   {
+    "Name": "TRACERT.EXE",
+    "DisplayName": null,
+    "IsBlacklisted": true,
+    "LastCaptureTime": null
+  },
+  {
     "Name": "Trackmania",
     "DisplayName": "Trackmania",
     "IsBlacklisted": false,
     "LastCaptureTime": null
   },
   {
+    "Name": "TrainSimWorld",
+    "DisplayName": "Train Sim World 6®",
+    "IsBlacklisted": false,
+    "LastCaptureTime": null
+  },
+  {
     "Name": "Transformice",
-    "DisplayName": null,
-    "IsBlacklisted": true,
+    "DisplayName": "Transformice",
+    "IsBlacklisted": false,
     "LastCaptureTime": null
   },
   {
@@ -5058,6 +5598,12 @@
     "LastCaptureTime": null
   },
   {
+    "Name": "TwinCAT.Package.Manager.GuiU",
+    "DisplayName": null,
+    "IsBlacklisted": true,
+    "LastCaptureTime": null
+  },
+  {
     "Name": "Twinkle Tray",
     "DisplayName": null,
     "IsBlacklisted": true,
@@ -5070,6 +5616,12 @@
     "LastCaptureTime": null
   },
   {
+    "Name": "UbisoftGameLauncher64",
+    "DisplayName": null,
+    "IsBlacklisted": true,
+    "LastCaptureTime": null
+  },
+  {
     "Name": "UEBS",
     "DisplayName": "Ultimate Epic Battle Simulator",
     "IsBlacklisted": false,
@@ -5077,6 +5629,12 @@
   },
   {
     "Name": "UGREEN NAS",
+    "DisplayName": null,
+    "IsBlacklisted": true,
+    "LastCaptureTime": null
+  },
+  {
+    "Name": "ui32",
     "DisplayName": null,
     "IsBlacklisted": true,
     "LastCaptureTime": null
@@ -5125,8 +5683,8 @@
   },
   {
     "Name": "VaM",
-    "DisplayName": null,
-    "IsBlacklisted": true,
+    "DisplayName": "Virt-A-Mate",
+    "IsBlacklisted": false,
     "LastCaptureTime": null
   },
   {
@@ -5149,6 +5707,18 @@
   },
   {
     "Name": "VarjoCompositor",
+    "DisplayName": null,
+    "IsBlacklisted": true,
+    "LastCaptureTime": null
+  },
+  {
+    "Name": "vds",
+    "DisplayName": null,
+    "IsBlacklisted": true,
+    "LastCaptureTime": null
+  },
+  {
+    "Name": "Veeam.Endpoint.Tray",
     "DisplayName": null,
     "IsBlacklisted": true,
     "LastCaptureTime": null
@@ -5203,8 +5773,8 @@
   },
   {
     "Name": "VRChat",
-    "DisplayName": null,
-    "IsBlacklisted": true,
+    "DisplayName": "VRChat",
+    "IsBlacklisted": false,
     "LastCaptureTime": null
   },
   {
@@ -5316,6 +5886,12 @@
     "LastCaptureTime": null
   },
   {
+    "Name": "webwallpaper32",
+    "DisplayName": null,
+    "IsBlacklisted": true,
+    "LastCaptureTime": null
+  },
+  {
     "Name": "WeMod",
     "DisplayName": null,
     "IsBlacklisted": true,
@@ -5397,6 +5973,12 @@
     "Name": "Wonderlands",
     "DisplayName": "Tiny Tina's Wonderlands",
     "IsBlacklisted": false,
+    "LastCaptureTime": null
+  },
+  {
+    "Name": "Wootility",
+    "DisplayName": null,
+    "IsBlacklisted": true,
     "LastCaptureTime": null
   },
   {
@@ -5496,6 +6078,12 @@
     "LastCaptureTime": null
   },
   {
+    "Name": "x64launcher",
+    "DisplayName": null,
+    "IsBlacklisted": true,
+    "LastCaptureTime": null
+  },
+  {
     "Name": "XboxApp",
     "DisplayName": null,
     "IsBlacklisted": true,
@@ -5583,6 +6171,12 @@
     "Name": "ZA4_vulkan",
     "DisplayName": "Zomby Army 4: Dead War (Vulkan)",
     "IsBlacklisted": false,
+    "LastCaptureTime": null
+  },
+  {
+    "Name": "zen",
+    "DisplayName": null,
+    "IsBlacklisted": true,
     "LastCaptureTime": null
   },
   {

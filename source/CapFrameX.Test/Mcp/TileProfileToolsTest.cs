@@ -1,6 +1,7 @@
 using CapFrameX.Contracts.Overlay;
 using CapFrameX.Mcp;
 using CapFrameX.Mcp.Tools;
+using CapFrameX.View.OverlayDesignAuthoring;
 using DryIoc;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Moq;
@@ -28,7 +29,7 @@ namespace CapFrameX.Test.Mcp
             CollectionAssert.AreEqual(new[]
             {
                 "cfx_activate_tile_profile", "cfx_create_tile_profile", "cfx_deactivate_tile_profile", "cfx_delete_tile_profile",
-                "cfx_edit_tile_profile", "cfx_get_tile_design_guide", "cfx_get_tile_profile", "cfx_list_tile_profiles",
+                "cfx_edit_tile_profile", "cfx_get_tile_design_guide", "cfx_get_tile_profile", "cfx_import_tile_profile", "cfx_list_tile_profiles",
                 "cfx_list_tile_sources", "cfx_list_tile_templates", "cfx_open_tile_editor", "cfx_rename_tile_profile",
                 "cfx_render_tile_profile", "cfx_update_tile_profile"
             }, names);
@@ -37,8 +38,13 @@ namespace CapFrameX.Test.Mcp
             Assert.IsTrue(registry.TryGet("cfx_edit_tile_profile", out var edit));
             var operations = edit.InputSchema["properties"]["operations"];
             Assert.AreEqual("array", (string)operations["type"]);
-            CollectionAssert.Contains(operations["items"]["properties"]["op"]["enum"].Values<string>().ToArray(), "updateTile");
+            var properties = operations["items"]["properties"];
+            CollectionAssert.AreEqual(OverlayTileDocument.OperationNames.ToArray(), properties["op"]["enum"].Values<string>().ToArray(),
+                "The schema names the operations the tile document applies.");
+            CollectionAssert.AreEqual(OverlayTileDocument.PresetNames.ToArray(), properties["preset"]["enum"].Values<string>().ToArray());
             StringAssert.Contains((string)operations["description"], "applied in order");
+            foreach (string name in OverlayTileDocument.OperationNames)
+                StringAssert.Contains(edit.Description, name, $"The tool description has to name {name}.");
         }
 
         [TestMethod]
@@ -68,6 +74,35 @@ namespace CapFrameX.Test.Mcp
             Assert.AreEqual(320, (int)result["outline"]["width"]);
             Assert.AreEqual("A warning", (string)result["warnings"][0]);
             Assert.AreEqual("abc", (string)result["profile"]["id"]);
+        }
+
+        [TestMethod]
+        public async Task ADesignFileReachesTheImportVerbatimAndTheResultReportsTheMapping()
+        {
+            var authoring = new Mock<IOverlayDesignAuthoringService>();
+            string received = null;
+            var content = Content();
+            content.Import = new OverlayDesignImportSummary
+            {
+                IsMapped = true,
+                Unresolved = new[] { new OverlayDesignImportReading { Tile = "GPU", Key = "sensor:x", Issue = "NoMatchingDevice" } }
+            };
+            authoring.Setup(service => service.ImportProfileAsync(It.IsAny<string>(), null, "Test", true))
+                .Callback<string, string, string, bool>((design, _, _, _) => received = design)
+                .ReturnsAsync(content);
+            var registry = CreateRegistry(authoring);
+            Assert.IsTrue(registry.TryGet("cfx_import_tile_profile", out var import));
+            Assert.AreEqual("object", (string)import.InputSchema["properties"]["design"]["type"]);
+            // Strings that look like dates must not come back in another format: the import compares the file exactly.
+            const string file = @"{""version"":1,""name"":""2026-12-15"",""root"":{""type"":""text"",""text"":""2026-12-15T10:00:00Z""}}";
+
+            var result = (JObject)await registry.InvokeAsync(import, new JObject { ["design"] = file, ["replaceProfile"] = "Test" });
+
+            Assert.AreEqual(file, received, "A file sent as text reaches the import unchanged, date-like strings included.");
+            Assert.AreEqual("NoMatchingDevice", (string)result["import"]["unresolved"][0]["issue"]);
+            Assert.IsTrue((bool)result["import"]["isMapped"]);
+            Assert.AreEqual("abc", (string)result["profile"]["id"]);
+            Assert.IsNotNull(result["outline"]);
         }
 
         [TestMethod]

@@ -49,7 +49,7 @@ function Test-Administrator {
 }
 
 function Get-LayerPayload([string]$Folder, [string]$View, [int]$ExpectedMachine) {
-    $manifest = Join-Path $Folder 'cfx_osd_vklayer_v1.json'
+    $manifest = Join-Path $Folder 'cfx_osd_vklayer.json'
     if (-not (Test-Path -LiteralPath $manifest -PathType Leaf)) { throw "Manifest missing: $manifest" }
     $manifest = (Get-Item -LiteralPath $manifest).FullName
     $document = Get-Content -LiteralPath $manifest -Raw | ConvertFrom-Json
@@ -77,7 +77,8 @@ function Get-LayerPayload([string]$Folder, [string]$View, [int]$ExpectedMachine)
 
 function Test-CapFrameXRegistration([string]$Name) {
     if (-not [IO.Path]::IsPathRooted($Name)) { return $false }
-    # Exact dedicated manifest names also identify stale registrations whose files were removed.
+    # Exact dedicated manifest names also identify stale registrations whose files were removed;
+    # _v1 is the name up to 1.9.2.
     if ([IO.Path]::GetFileName($Name) -notmatch '^cfx_osd_vklayer(?:_v1)?\.json$') { return $false }
     if (Test-Path -LiteralPath $Name -PathType Leaf) {
         try { return (Get-Content -LiteralPath $Name -Raw | ConvertFrom-Json).layer.name -ceq $layerName }

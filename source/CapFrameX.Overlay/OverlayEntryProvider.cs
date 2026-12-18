@@ -1799,8 +1799,9 @@ namespace CapFrameX.Overlay
             }
         }
 
-        // Only the in-game hook proves which upscaler and which frame generation a game runs, so
-        // the other renderers have no value. A runtime that is merely loaded names nothing.
+        // Only the in-game renderer (the hook, or the Vulkan layer in a Vulkan game) proves which
+        // upscaler and which frame generation a game runs, so the other renderers have no value.
+        // A runtime that is merely loaded names nothing.
         private string GetUpscalerVersion()
             => _appConfiguration.EnableHookOverlay && _currentProcessId > 0
                 ? _upscalingTechnologyVersions?.GetUpscalerVersion(_currentProcessId) : null;

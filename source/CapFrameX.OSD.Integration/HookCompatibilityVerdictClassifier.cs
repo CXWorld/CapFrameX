@@ -29,7 +29,13 @@ namespace CapFrameX.OSD.Integration
         /// </summary>
         Inconclusive,
         /// <summary>A replacement swapchain has no proven presentation queue yet.</summary>
-        QueueRebinding
+        QueueRebinding,
+        /// <summary>
+        /// The hook draws, but only into the application's frame, before a running frame
+        /// generation makes its frames out of it (see
+        /// <see cref="HookCompatibilityVerdictClassifier.DrawsBeforeFrameGeneration"/>).
+        /// </summary>
+        DrawsBeforeFrameGeneration
     }
 
     /// <summary>
@@ -57,6 +63,13 @@ namespace CapFrameX.OSD.Integration
         /// the hook could have missed. The default (false) keeps the clocks running.
         /// </summary>
         public bool TargetNotPresenting;
+        /// <summary>
+        /// Since when the hook has been drawing only before a running frame generation
+        /// (<see cref="HookCompatibilityVerdictClassifier.DrawsBeforeFrameGeneration"/>) while the
+        /// ladder holds a stage that draws after it and that the hook can take live. Zero while
+        /// either does not hold: without such a stage the draws before it are the best there is.
+        /// </summary>
+        public ulong BeforeFrameGenerationSinceTickMs;
     }
 
     /// <summary>
@@ -74,6 +87,30 @@ namespace CapFrameX.OSD.Integration
         // this window. Generous on purpose: a wrong "not presenting" only delays a verdict,
         // while a wrong "presenting" brings back the false NoPresent of a slow-loading title.
         internal const ulong ProbeTargetPresentRecentMs = 3000;
+        // OverlayPresentSource::FidelityFxProxy + 1, as the hook stamps the route of its draws in
+        // the status and render progress blocks (0 before any present).
+        internal const int FidelityFxProxyRouteSource = 3;
+        // How long draws before a running frame generation have to last before the stage ends:
+        // a game switches its frame generation off and on again within milliseconds whenever it
+        // rebuilds the context (a resolution or quality change).
+        internal const ulong ProbeBeforeFrameGenerationMs = 2000;
+
+        /// <summary>
+        /// True while the hook draws through a FidelityFX proxy and FSR frame generation is on.
+        /// The proxy's Present is the application's: the hook draws once per rendered frame, into
+        /// the frame the runtime generates from, and what the generated frames show of that is up
+        /// to the game's integration. In The Last Caretaker (FSR 4 frame generation, 2026-12-12)
+        /// the overlay flickered while the hook drew steadily, 160 times beside 320 displayed
+        /// frames in two seconds. Only a draw on the runtime's own Presents is on every displayed
+        /// frame, which the stage without the FidelityFX lifecycle hooks does.
+        /// </summary>
+        internal static bool DrawsBeforeFrameGeneration(NativeHookStatusSnapshot snapshot)
+            => snapshot.Version >= HookStatusProbe.Version2 &&
+               snapshot.Progress?.RouteSource == FidelityFxProxyRouteSource &&
+               snapshot.FgTechnology == UpscalingVersionText.TechnologyFsr &&
+               snapshot.FgActivity == UpscalingVersionText.ActivityActive &&
+               (snapshot.AppliedFlags & (uint)NativeHookCompatibilityFlags
+                   .DisableFidelityFxSwapchainLifecycleHooks) == 0;
 
         /// <summary>
         /// True while PresentMon still sees Presents from the target. <paramref name="lastRowTickMs"/>
@@ -160,9 +197,25 @@ namespace CapFrameX.OSD.Integration
 
             if (nativeState == EHookOverlayStatus.Active)
             {
+                // Draws before a running frame generation prove no stage, and they end one, also
+                // a verified one, once they lasted: the session only starts this clock while a
+                // stage that draws after the frame generation is left to take live.
+                if (timings.BeforeFrameGenerationSinceTickMs != 0)
+                    return Elapsed(timings.BeforeFrameGenerationSinceTickMs, timings.NowTickMs) >=
+                           ProbeBeforeFrameGenerationMs
+                        ? HookCompatibilityVerdict.DrawsBeforeFrameGeneration
+                        : HookCompatibilityVerdict.Pending;
+
+                // A generic stage proves itself with draws of the generic route. While a FidelityFX
+                // replacement swapchain owns presentation, the hook draws only through that proxy,
+                // on its creation queue, by design and with the stage's flags: the confirmed render
+                // progress of that route is the proof. Without it the stage of The Last Caretaker
+                // with FSR-FG drew for two minutes, never verified and was failed by the first
+                // ResizeBuffers after its budget (2026-12-12).
                 bool coverageProven = stage == null || !stage.IsGeneric ||
                     snapshot.Version < HookStatusProbe.Version2 ||
-                    snapshot.CoverageSubmitted > 0;
+                    snapshot.CoverageSubmitted > 0 ||
+                    snapshot.Progress?.RouteSource == FidelityFxProxyRouteSource;
                 if (coverageProven && timings.RenderProgressConfirmed &&
                     Elapsed(timings.SuccessSinceTickMs, timings.NowTickMs) >= ProbeSuccessConfirmMs)
                     return HookCompatibilityVerdict.Success;
@@ -229,6 +282,10 @@ namespace CapFrameX.OSD.Integration
                 case HookCompatibilityVerdict.QueueRebinding:
                     return "waiting for the replacement swapchain's presentation queue; " +
                         "live recovery remains enabled";
+                case HookCompatibilityVerdict.DrawsBeforeFrameGeneration:
+                    return "FSR frame generation is on and the in-game overlay is drawn through " +
+                        "the FidelityFX proxy, before the frames are generated; the generated " +
+                        "frames do not show it reliably";
                 case HookCompatibilityVerdict.StatusTimeout:
                     return lastNativeStatusTickMs > 0
                         ? $"native hook status was unavailable for more than {HookOverlayManager.HookHandshakeTimeoutMs / 1000} seconds"

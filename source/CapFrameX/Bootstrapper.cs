@@ -77,14 +77,14 @@ namespace CapFrameX
             _hookFrametimePublisher, _hookOverlayManager, _osdOverlayBridge);
 
         /// <summary>
-        /// While the splash screen is up, the shell stays minimized after its warm-up
-        /// Show(); App reveals it via <see cref="PendingMainWindowState"/> as soon as the
-        /// Prism initialization is through, so the splash covers the shell construction and nothing
-        /// more.
+        /// While the splash screen is up, the shell is shown cloaked (<see cref="MainWindowReveal"/>);
+        /// App lets it appear with its first frame once the Prism initialization is through
+        /// (<see cref="MainWindowShownCloaked"/>), so the splash covers the shell construction and
+        /// nothing more.
         /// </summary>
         public bool DeferMainWindowRestore { get; set; }
 
-        public WindowState? PendingMainWindowState { get; private set; }
+        public bool MainWindowShownCloaked { get; private set; }
 
         protected override Window CreateShell()
         {
@@ -228,6 +228,9 @@ namespace CapFrameX
                         rtssService.ProcessIdStream,
                         _pixelOrbit,
                         () => _overlayDesignService?.CurrentDesign);
+                    // Both publishers exist now: a show raises the hook's visibility only after
+                    // they published for it, a hide hides the hook before they withdraw.
+                    _hookOverlayManager.ShowAfterPublishers();
                 }
 
                 // PresentMon graph source for the hook: stream the SAME per-frame frametime +
@@ -263,11 +266,18 @@ namespace CapFrameX
                 // get last tracked WindowState
                 var startupWindowState = Current.MainWindow.WindowState;
 
-                // initial startup with minimized window
                 using (StartupPerformanceLogger.Measure("Main window first show"))
                 {
-                    Current.MainWindow.WindowState = WindowState.Minimized;
-                    Current.MainWindow.Show();
+                    if (DeferMainWindowRestore && !config.StartMinimized)
+                    {
+                        MainWindowReveal.ShowCloaked(Current.MainWindow, startupWindowState);
+                        MainWindowShownCloaked = true;
+                    }
+                    else
+                    {
+                        Current.MainWindow.WindowState = WindowState.Minimized;
+                        Current.MainWindow.Show();
+                    }
                 }
 
                 // set window to tray or revert back to last tracked WindowState
@@ -276,11 +286,7 @@ namespace CapFrameX
                         Current.MainWindow.Hide();
                     else
                         Current.MainWindow.WindowState = WindowState.Minimized;
-                else if (DeferMainWindowRestore)
-                    // Splash screen active: hand the restore over to App, which reveals the
-                    // window once this method returned.
-                    PendingMainWindowState = startupWindowState;
-                else
+                else if (!MainWindowShownCloaked)
                         Current.MainWindow.WindowState = startupWindowState;
 
                 LogWindowState();

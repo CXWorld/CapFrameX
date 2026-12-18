@@ -16,8 +16,9 @@ namespace CapFrameX
     /// Offers to register the Vulkan layers at the start of the portable version, which writes no
     /// registry values on its own (<see cref="PortableVulkanLayerCheck"/>). The script runs with the
     /// rights of CapFrameX, which always runs elevated, so it needs no UAC prompt
-    /// (<see cref="VulkanLayerRegistrationScript"/>). A declined offer comes back only once the
-    /// layers of this folder or their registration change.
+    /// (<see cref="VulkanLayerRegistrationScript"/>). It registers a copy in a folder only administrators
+    /// can change (<see cref="PortableVulkanLayerCopy"/>), never the layers of this folder, which may lie
+    /// anywhere. A declined offer comes back only once the layers of this folder or their registration change.
     /// </summary>
     internal static class PortableVulkanLayerPrompt
     {
@@ -52,10 +53,10 @@ namespace CapFrameX
                 Log.Logger.Information("Portable Vulkan layer: {Action} needed. Registered now:{NewLine}{Detail}",
                     assessment.Action, Environment.NewLine, assessment.Detail);
 
-                string layerFolder = Path.GetDirectoryName(scriptPath);
+                string copyRoot = PortableVulkanLayerCopy.GetRoot();
                 string question = assessment.Action == PortableVulkanLayerAction.Install
-                    ? CxLang.Format("PortableVulkanLayerPrompt_Install01", layerFolder, PortableVulkanLayerCheck.ScriptFileName)
-                    : CxLang.Format("PortableVulkanLayerPrompt_Update012", assessment.Detail, layerFolder, PortableVulkanLayerCheck.ScriptFileName);
+                    ? CxLang.Format("PortableVulkanLayerPrompt_Install01", copyRoot, PortableVulkanLayerCheck.ScriptFileName)
+                    : CxLang.Format("PortableVulkanLayerPrompt_Update012", assessment.Detail, copyRoot, PortableVulkanLayerCheck.ScriptFileName);
 
                 if (MessageBox.Show(question, CxLang.T("PortableVulkanLayerPrompt_Title"),
                     MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
@@ -65,7 +66,19 @@ namespace CapFrameX
                     return;
                 }
 
-                var result = await Task.Run(() => VulkanLayerRegistrationScript.Run(scriptPath, ScriptTimeout));
+                string copyProblem = null;
+                string copy = await Task.Run(() => PortableVulkanLayerCopy.Prepare(PortableVulkanLayerCheck.GetLayerFolder(appDirectory), out copyProblem));
+                if (copy == null)
+                {
+                    Log.Logger.Warning("Portable Vulkan layer: the protected copy could not be prepared: {Problem}", copyProblem);
+                    MessageBox.Show(CxLang.Format("PortableVulkanLayerPrompt_Failed0", copyProblem), CxLang.T("PortableVulkanLayerPrompt_Title"),
+                        MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+
+                Log.Logger.Information("Portable Vulkan layer: registering the protected copy in {Folder}.", copy);
+                string copiedScript = Path.Combine(copy, PortableVulkanLayerCheck.ScriptFileName);
+                var result = await Task.Run(() => VulkanLayerRegistrationScript.Run(copiedScript, ScriptTimeout));
                 var after = await Task.Run(() => Assess(appDirectory));
                 bool registered = result.ExitCode == 0 && after?.Action == PortableVulkanLayerAction.None;
 

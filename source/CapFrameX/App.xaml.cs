@@ -26,6 +26,7 @@ using System.Globalization;
 using System.IO;
 using System.Net.Http;
 using System.Reactive.Linq;
+using System.Runtime.InteropServices;
 using System.Security.Principal;
 using System.Threading;
 using System.Threading.Tasks;
@@ -187,9 +188,10 @@ namespace CapFrameX
                 // to be on its way out by the time it starts.
                 using (StartupPerformanceLogger.Measure("Pending update installation"))
                 {
+                    var runningVersion = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version;
                     var installerStarted = UpdateInstaller.TryStartPendingUpdate(
                         PathService.GetUpdatesFolder(),
-                        System.Reflection.Assembly.GetExecutingAssembly().GetName().Version,
+                        runningVersion,
                         message => Log.Logger.Information(message),
                         (exception, message) =>
                         {
@@ -197,7 +199,8 @@ namespace CapFrameX
                                 Log.Logger.Error(message);
                             else
                                 Log.Logger.Error(exception, message);
-                        });
+                        },
+                        (version, question) => ConfirmPendingInstall(version, question, runningVersion));
 
                     if (installerStarted)
                     {
@@ -366,7 +369,7 @@ namespace CapFrameX
         }
 
         /// <summary>
-        /// Restores the main window and closes the splash screen.
+        /// Lets the main window appear with its first frame and then closes the splash screen.
         /// <para>
         /// This deliberately does not wait for the sensor service. Hardware detection takes
         /// roughly as long as the entire rest of the startup, and it used to hold the window
@@ -381,22 +384,34 @@ namespace CapFrameX
             if (!splashShown)
                 return;
 
+            var window = Current.MainWindow;
+            if (!MainWindowShownCloaked || _startupAborted || window == null)
+            {
+                SplashScreenHost.Close();
+                return;
+            }
+
             try
             {
-                var pendingWindowState = PendingMainWindowState;
-
-                if (pendingWindowState.HasValue && !_startupAborted && Current.MainWindow != null)
+                MainWindowReveal.RevealWhenRendered(window, () =>
                 {
-                    Current.MainWindow.WindowState = pendingWindowState.Value;
-                    Current.MainWindow.Activate();
-                }
+                    try
+                    {
+                        window.Activate();
+                    }
+                    catch (Exception ex)
+                    {
+                        Log.Logger.Error(ex, "Error while revealing the main window.");
+                    }
+                    finally
+                    {
+                        SplashScreenHost.Close();
+                    }
+                });
             }
             catch (Exception ex)
             {
                 Log.Logger.Error(ex, "Error while revealing the main window.");
-            }
-            finally
-            {
                 SplashScreenHost.Close();
             }
         }
@@ -435,6 +450,29 @@ namespace CapFrameX
                 Log.Logger.Error(ex, "Error while checking for a start from a temporary folder.");
                 return false;
             }
+        }
+
+        private const uint MB_YESNO = 0x4, MB_ICONWARNING = 0x30, MB_DEFBUTTON2 = 0x100, MB_SETFOREGROUND = 0x10000, MB_TOPMOST = 0x40000;
+        private const int IDYES = 6;
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern int MessageBoxW(IntPtr owner, string text, string caption, uint type);
+
+        /// <summary>
+        /// Asks before a staged package is installed. No window exists yet, and a start by the
+        /// autostart task may not own the foreground, so the question is topmost: hidden behind other
+        /// windows, it would hold the whole start without anything of CapFrameX on screen.
+        /// </summary>
+        private static bool ConfirmPendingInstall(Version version, PendingInstallQuestion question, Version runningVersion)
+        {
+            CxLang.Instance.SetUiLanguage(PeekSetting<string>("UiLanguage") ?? CultureInfo.CurrentUICulture.TwoLetterISOLanguageName);
+            var older = question == PendingInstallQuestion.OlderVersion;
+            var text = older
+                ? CxLang.Format("Appxaml_InstallOlderVersion01", version, runningVersion)
+                : CxLang.Format("Appxaml_InstallUnverifiedVersion01", version, runningVersion);
+            var title = older ? CxLang.T("Appxaml_InstallOlderVersionTitle") : CxLang.T("Appxaml_InstallUnverifiedVersionTitle");
+            return MessageBoxW(IntPtr.Zero, text, title,
+                MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2 | MB_SETFOREGROUND | MB_TOPMOST) == IDYES;
         }
 
         /// <summary>

@@ -69,7 +69,8 @@ namespace CapFrameX.ViewModel.SubModels
             {
                 string logDirectory = Path.Combine(Path.GetTempPath(), "cfx-osd-logs");
                 Directory.CreateDirectory(logDirectory);
-                Process.Start(new ProcessStartInfo(logDirectory) { UseShellExecute = true });
+                if (!FolderLauncher.Open(logDirectory))
+                    Error = CxLang.Format("ExtendedOsdLoggingViewModel_FolderCouldNotBeOpened0", logDirectory);
             }
             catch (Exception ex)
             {

@@ -138,7 +138,8 @@ namespace CapFrameX.Test.Sensor
         }
 
         [TestMethod]
-        // JEDEC ID next to the JEP106 name RAMSPDToolkit decodes from SPD for the same vendor.
+        // JEDEC ID next to the JEP106 name the SPD decoding (BlackSharp.Hardware.Memory, formerly
+        // RAMSPDToolkit) reads for the same vendor.
         [DataRow("802C", "Micron Technology")]
         [DataRow("2C00", "Micron Technology")]
         [DataRow("80AD", "SK Hynix")]

@@ -81,6 +81,9 @@ namespace CapFrameX.OSD.Integration
         private readonly IDisposable _pidSub;
         private readonly IDisposable _enabledSub;
         private readonly IDisposable _visibilitySub;
+        // The show's subscription behind the publishers' (ShowAfterPublishers); null until then.
+        private IDisposable _showSub;
+        private volatile bool _showFollowsPublishers;
         private readonly IDisposable _runtimeSub;
         private readonly BehaviorSubject<bool> _hookFreeFallbackStream =
             new BehaviorSubject<bool>(false);
@@ -194,6 +197,21 @@ namespace CapFrameX.OSD.Integration
             string dllPathOverride = null, HookOverlayStatusService statusService = null,
             HookLearnedProfileStore learnedStore = null, HookProfileReportService profileReports = null,
             string configurationFolder = null)
+            : this(appConfiguration, processIdStream, frameDataStream, processIdColumnIndex,
+                runtimeColumnIndex, HookVisibilityChannel.EventName, dllPathOverride, statusService,
+                learnedStore, profileReports, configurationFolder)
+        {
+        }
+
+        // Tests use a visibility event of their own instead of the live one. The event is
+        // system-wide: until 2026-12-12 every manager a test built reset the event of a running
+        // CapFrameX, so a test run hid the overlay in the game beside it until the next change of
+        // its visibility (The Last Caretaker: hidden at the second the tests started).
+        internal HookOverlayManager(IAppConfiguration appConfiguration, IObservable<int> processIdStream,
+            IObservable<string[]> frameDataStream, int processIdColumnIndex, int runtimeColumnIndex,
+            string visibilityEventName, string dllPathOverride = null,
+            HookOverlayStatusService statusService = null, HookLearnedProfileStore learnedStore = null,
+            HookProfileReportService profileReports = null, string configurationFolder = null)
         {
             _appConfiguration = appConfiguration ?? throw new ArgumentNullException(nameof(appConfiguration));
             if (processIdStream == null) throw new ArgumentNullException(nameof(processIdStream));
@@ -227,7 +245,8 @@ namespace CapFrameX.OSD.Integration
             // IsOverlayActive), so unchecking the box hides the resident overlay LIVE — otherwise the
             // already-injected hook keeps drawing (it doesn't otherwise learn it was disabled).
             _visibility = HookVisibilityChannel.Create(
-                _enabled && appConfiguration.IsOverlayActive && IsDxgiRuntime(_currentRuntime));
+                _enabled && appConfiguration.IsOverlayActive && IsDxgiRuntime(_currentRuntime),
+                visibilityEventName);
 
             // BehaviorSubject-backed streams can emit synchronously from Subscribe. Create the
             // early-start timer first because that initial PID 0 passes through OnProcessId and
@@ -239,9 +258,15 @@ namespace CapFrameX.OSD.Integration
                 .Where(x => x.key == nameof(IAppConfiguration.EnableHookOverlay))
                 .Subscribe(x => OnEnabledChanged((bool)x.value));
 
+            // The hide hides the hook here, before the publishers withdraw its data. The show moves
+            // behind them once ShowAfterPublishers was called (see there).
             _visibilitySub = appConfiguration.OnValueChanged
                 .Where(x => x.key == nameof(IAppConfiguration.IsOverlayActive))
-                .Subscribe(_ => UpdateHookVisibility());
+                .Subscribe(x =>
+                {
+                    if (!_showFollowsPublishers || !(x.value is bool shown && shown))
+                        UpdateHookVisibility();
+                });
 
             // Only act on a genuinely new PID; ignore repeats and the 0 placeholder.
             _pidSub = processIdStream
@@ -302,6 +327,28 @@ namespace CapFrameX.OSD.Integration
             PublishStatus();
         }
 
+        /// <summary>
+        /// Makes the show raise the hook's visibility only after the observers that subscribed to
+        /// <see cref="IAppConfiguration.OnValueChanged"/> before this call: the metrics and design
+        /// publishers, which publish their snapshots for the shown overlay there. A hide still hides
+        /// the hook first, before they withdraw its data. Call once, after constructing them.
+        /// Raised first, the visibility let the hook read the hide state for a present or two: on
+        /// 2026-12-12 it dropped the design for the classic layout for about 20 ms after one of three
+        /// captures and parsed it again ("custom design cleared -> classic entries").
+        /// </summary>
+        public void ShowAfterPublishers()
+        {
+            if (_showSub != null) return;
+            _showFollowsPublishers = true;
+            _showSub = _appConfiguration.OnValueChanged
+                .Where(x => x.key == nameof(IAppConfiguration.IsOverlayActive) &&
+                            x.value is bool shown && shown)
+                .Subscribe(_ => UpdateHookVisibility());
+        }
+
+        // Tests observe every visibility update (the event itself is Global\ and needs rights).
+        internal Action<bool> VisibilityUpdated { get; set; }
+
         // The hook draws only while it is BOTH enabled and toggled on (ALT+O). Push that combined
         // state to the in-game hook through the named visibility event. A hook that stood down
         // stays hidden; nothing else takes its place.
@@ -315,8 +362,10 @@ namespace CapFrameX.OSD.Integration
                 unavailable = _inGameUnavailable;
             }
 
-            _visibility.SetVisible(_enabled && _appConfiguration.IsOverlayActive &&
-                targetAllowed && !unavailable && IsDxgiRuntime(_currentRuntime));
+            bool visible = _enabled && _appConfiguration.IsOverlayActive &&
+                targetAllowed && !unavailable && IsDxgiRuntime(_currentRuntime);
+            _visibility.SetVisible(visible);
+            VisibilityUpdated?.Invoke(visible);
         }
 
         private void OnProcessId(int pid)
@@ -836,7 +885,7 @@ namespace CapFrameX.OSD.Integration
                     // block CapFrameX builds/updates while an injected game runs. The copy lives under
                     // LocalAppData\hook\<arch>\, named by content hash, so a new build gets a new file and
                     // never collides with a copy a running game still holds.
-                    string injectable = PrepareInjectableCopy(sourceDll, arch);
+                    using InjectableHookCopy injectable = PrepareInjectableCopy(sourceDll, arch);
                     if (injectable == null)
                     {
                         TimeSpan retryDelay = RegisterInjectionFailure(pid,
@@ -880,7 +929,7 @@ namespace CapFrameX.OSD.Integration
                         ReleaseInjectionReservation(pid);
                         return;
                     }
-                    bool ok = HookInjector.TryInject(pid, injectable, out error);
+                    bool ok = HookInjector.TryInject(pid, injectable.Path, out error);
 
                     if (ok)
                     {
@@ -1127,8 +1176,12 @@ namespace CapFrameX.OSD.Integration
             for (int i = 0; i < ladder.Length; i++)
                 ladder[i] = session.Plan.Ladder[i].DisplayName;
 
-            if (skipUnchanged && stage != null &&
-                _learnedStore.TryGet(processName, signature, out HookLearnedProfileEntry known) &&
+            // A late launch cannot take the early injection away from the entry it ran for.
+            bool hasEntry = _learnedStore.TryGet(processName, signature,
+                out HookLearnedProfileEntry known);
+            if (hasEntry) stage = known.StageToRecord(stage, planned.AttachMode);
+
+            if (skipUnchanged && stage != null && hasEntry &&
                 known.RecordsVerifiedOutcome(stage, _hookBuildHash.Value, earlySignature, ladder))
             {
                 Log.Debug("HookOverlay: learned profile for '{process}' ({signature}) already records stage {stage} as verified",
@@ -1593,7 +1646,7 @@ namespace CapFrameX.OSD.Integration
                             arch, pid, failure, retryDelay.TotalSeconds);
                         return;
                     }
-                    string injectable = PrepareInjectableCopy(sourceDll, arch);
+                    using InjectableHookCopy injectable = PrepareInjectableCopy(sourceDll, arch);
                     if (injectable == null)
                     {
                         TimeSpan retryDelay = RegisterEarlyInjectionFailure(pid,
@@ -1628,7 +1681,7 @@ namespace CapFrameX.OSD.Integration
                         return;
                     }
 
-                    bool ok = HookInjector.TryInject(pid, injectable, out string error);
+                    bool ok = HookInjector.TryInject(pid, injectable.Path, out string error);
                     if (ok)
                     {
                         RegisterInjectionSuccess(pid);
@@ -2133,8 +2186,16 @@ namespace CapFrameX.OSD.Integration
                 _probeStandDownSinceTickMs = 0;
                 _evidenceRescanIntervalMs = 0;
                 rearmCount = ++_probeRearmCount;
-                // The hook is already injected; the session needs that to start observing.
-                actions = rearmed.OnInjectionSucceeded(nowTickMs);
+                // The hook is already injected; the session needs that to start observing. The
+                // fallback of the old session goes with it: it hides the hook, and a hidden hook
+                // only yields inconclusive samples, so the new stage was never judged and the
+                // overlay stayed off (The Last Caretaker, 2026-12-12). A stage that fails again
+                // sets it again.
+                var rearmActions = new List<HookProbeAction>(rearmed.OnInjectionSucceeded(nowTickMs))
+                {
+                    new HookProbeAction(HookProbeActionKind.SetFallback)
+                };
+                actions = rearmActions;
             }
 
             Log.Information(
@@ -2755,26 +2816,21 @@ namespace CapFrameX.OSD.Integration
             }
         }
 
-        private string PrepareInjectableCopy(string sourceDll, string arch)
+        private InjectableHookCopy PrepareInjectableCopy(string sourceDll, string arch)
         {
             try
             {
                 string tag = ComputeHookTag(sourceDll);
                 if (tag == null) return null;
 
-                var dir = Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    "CapFrameX", "hook", arch);
-                Directory.CreateDirectory(dir);
-                var target = Path.Combine(dir, $"cfx_osd_hook_{tag}.dll");
-
-                if (!File.Exists(target))
-                {
-                    try { File.Copy(sourceDll, target, overwrite: false); }
-                    catch (IOException) { /* created concurrently, or same-content file already present */ }
-                }
-                TryCleanupOldCopies(dir, target);
-                return File.Exists(target) ? target : null;
+                var root = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+                var dir = Path.Combine(root, "CapFrameX", "hook", arch);
+                var copy = InjectableHookCopy.Open(sourceDll, root, dir, $"cfx_osd_hook_{tag}.dll");
+                if (copy == null)
+                    Log.Warning("HookOverlay: the {arch} hook copy in '{dir}' does not match {dll} and could not be replaced", arch, dir, sourceDll);
+                else
+                    TryCleanupOldCopies(dir, copy.Path);
+                return copy;
             }
             catch (Exception ex)
             {
@@ -2989,6 +3045,7 @@ namespace CapFrameX.OSD.Integration
             _pidSub?.Dispose();
             _enabledSub?.Dispose();
             _visibilitySub?.Dispose();
+            _showSub?.Dispose();
             _runtimeSub?.Dispose();
             _profileReports?.End(_currentPid, "host-stopped");
             _learnedStoreSub?.Dispose();

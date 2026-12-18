@@ -84,6 +84,18 @@ witness"). It needs no administrator rights but an unlocked interactive desktop 
 window is not elevated above the test process; otherwise it reports itself inconclusive. The presses
 go to the foreground window, so do not type meanwhile.
 
+The other tests may run beside a running CapFrameX and its game. What the app shares with its
+hooks is system-wide, so a test never creates it under the live name: the metrics, placement and
+frametime mappings get names of their own through the internal constructors of their publishers
+(`Local\…Test_<guid>`), the design channel is a fake, and the visibility event comes through the
+internal constructor of `HookOverlayManager` (`HookOverlayStatusEvaluatorTest.NewManager`). An
+event or mapping that exists is opened as it is. Until 2026-12-12 every manager a test built opened
+`Global\CfxOsdOverlayVisible` and reset it, as a manager without a target does at construction: a
+test run hid the in-game overlay of the running app until its visibility changed again (The Last
+Caretaker: `overlay hidden` in `cfxhook.log` at the second the tests started, no cause in
+`CapFrameX.log`). A new test that needs a manager or a publisher takes those constructors. Test:
+`HookOverlayStatusEvaluatorTest` (`TheManagerOfATestHidesAndShowsItsOwnVisibilityEvent`).
+
 ### Measure CPU load
 `scripts\Measure-CpuLoad.ps1` (elevated, no CapFrameX running) measures the CPU time and cycles of
 CapFrameX.exe and its PresentMon process without capturing: `Idle`, `PresentMon` (game running,
@@ -406,6 +418,36 @@ hide) kept of the hidden time. The core then re-anchors its replay on the newest
 the samples from before the hide and then jumped over the gap: the hook-free one because its feed
 followed the visibility, the in-game ones once they kept their instance through the hide.
 
+The show publishes the whole metrics snapshot with the target (`HookMetricsPublisher.OnOverlayActiveChanged`,
+`PublishEntriesLocked`), and `HookMetricsChannel.SetTargetPid` withdraws only the entries, never the
+header flags: they are settings (graph source, zoom, opacity, replay buffer), and the hook and the
+Vulkan layer apply every flag word they read. Until 2026-12-12 the show wrote the game's PID with no
+entries and flags 0 until the next tick; a hook that read that snapshot switched to its own presents,
+which clears the charts, and to 100 % zoom, then back. After two of four captures in The Last
+Caretaker the charts started empty and stood still for about 3 s (`cfx_osd.log`: `structure changed:
+46 -> 0 entries`, `charts resume … delay=0`). Test: `HookMetricsPublisherTest`
+(`ShowingTheOverlay_PublishesTheSettingsWithTheTarget`).
+
+A hide still withdraws the data: the metrics channel's target becomes 0 and the design channel is
+disabled, and the Vulkan layer, which reads no visibility event, hides only through that. So the
+order around the visibility event decides what the hook reads. All three react to the same
+`IsOverlayActive` notification, synchronously and in subscription order, and `HookOverlayManager`
+is created before both publishers. A hide therefore hides the hook first; the show raises the
+visibility only after the publishers published, through the subscription
+`HookOverlayManager.ShowAfterPublishers` adds, which `Bootstrapper` calls after creating them.
+Until 2026-12-12 the show raised it first, and after one of three captures the hook read the hide
+state for about 20 ms: "custom design cleared -> classic entries", the design parsed again. Test:
+`HookOverlayStatusEvaluatorTest` (`TheShowRaisesTheVisibilityAfterThePublishers_TheHideBeforeThem`).
+
+### Injectable hook copy
+
+The hook is injected from a copy, `%LOCALAPPDATA%\CapFrameX\hook\<arch>\cfx_osd_hook_<tag>.dll`, so a
+running game does not lock the staged DLL. Any process of the user can write there, and the elevated
+CapFrameX injects into games that may run elevated, so `InjectableHookCopy` uses the copy only while its
+SHA-256 equals the staged DLL's (otherwise it replaces it) and holds it open without write or delete
+sharing until `LoadLibraryW` returned; a junction or link between LocalAppData and the copy is refused.
+Until 2026-12-16 an existing file of that name was injected as it was. Test: `InjectableHookCopyTest`.
+
 ### Hook-free stand-in: Direct3D 9, anti-cheat and blacklist
 
 Only the selected renderer draws: an in-game overlay that cannot run leaves the game without an
@@ -545,9 +587,10 @@ issue 481) name what the target runs, as "FSR 3.1.5", "DLSS 310.7.130", "DLSS RR
 display per rendered one ("2x", "3x", "4x"), in the classic rows, tile designs (semantic keys
 `upscalerVersion`, `frameGenerationVersion`, `frameGenerationFactor`) and the remote API. Only what
 is proven to run is named, never what is merely loaded or set: games load the libraries of
-every technique they ship. The proof comes from the in-game hook, so both entries are renderer-gated
-like `FrameGenerationTechnology` and `FrameGenerationStatus` and read "N/A" with RTSS, the hook-free
-window and the Vulkan layer. Unlike those two, which the hook's OSD substitutes in its classic rows,
+every technique they ship. The proof comes from the in-game renderer, the hook in a Direct3D game
+and the Vulkan layer in a Vulkan game (see "Vulkan games" below), so the entries are renderer-gated
+like `FrameGenerationTechnology` and `FrameGenerationStatus` and read "N/A" with RTSS and the
+hook-free window. Unlike those two, which the hook's and the layer's OSD substitute in their classic rows,
 CapFrameX fills in these values: `OverlayEntryProvider` asks `IUpscalingTechnologyVersionService`
 (`UpscalingTechnologyVersionService`, `CapFrameX.OSD.Integration`) for the target PID, for a shown
 row and for `GetTelemetryValues`; the texts come from `UpscalingVersionText` (pure).
@@ -597,11 +640,17 @@ row and for `GetTelemetryValues`; the texts come from `UpscalingVersionText` (pu
   module of each version. The scan runs in the background, only while that technique is on, again
   after 2 s while its library is missing and after 30 s otherwise; the caller gets the last finished
   scan.
-- **The frame generation factor** is measured, because nothing says it: the NVIDIA app overrides
-  the factor a game asks for, a dynamic factor changes by itself, and PresentMon marks every frame
-  of DLSS and FSR frame generation `Application` (all 2.9 million frames of the 130 capture files
-  on the development PC). The hook counts the frames that reach the display (native Presents) and
-  the frames the game renders, and publishes both about four times per second
+- **The frame generation factor** is measured, because nothing says it for every technique: the
+  NVIDIA app overrides the factor a game asks for, a dynamic factor changes by itself, and
+  PresentMon names generated frames only where the runtime or the driver reports them. Its
+  `FrameType` reads "Intel XeSS-FG" for XeSS-FG on any card, "AMD AFMF" for AFMF and, on a Radeon,
+  "AMD FSR-FG" for FSR frame generation: 2602 of the 5203 frames of The Last Caretaker with FSR 4
+  on an RX 9070 XT (2026-12-12). CX-PresentMon builds before named those frames "AMD FSR FG" or
+  "Unknown" (Mafia: The Old Country and Resident Evil Requiem on 2026-10-31), which
+  `PresentMonProcessList.IsGeneratedFrame` still counts as generated. DLSS frame generation and,
+  on a GeForce, FSR frame generation stay `Application`: all 2.9 million frames of the 130 capture
+  files of the RTX 5090 PC (2026-11-21). The hook counts the frames that reach the display (native
+  Presents) and the frames the game renders, and publishes both about four times per second
   (`Local\CfxOsdHookFrameCountsV1_<pid>`, 80 bytes, `HookFrameCountsProbe`; OSD repo CLAUDE.md,
   "Frame generation factor"). `FrameGenerationFactorTracker` (pure) divides the differences of two
   publications about 2 s apart (at least 900 ms; publications are kept 10 s for a slow refresh).
@@ -625,7 +674,34 @@ row and for `GetTelemetryValues`; the texts come from `UpscalingVersionText` (pu
   cursor in Control Resonant), and one decimal in between ("2.5x": a dynamic factor, the seconds
   after a switch). The value needs regular calls: the measurement spans them, so the first value
   comes with the third refresh.
-- **Not covered:** FSR 1, 2 and 3.0 linked into the game, Vulkan titles, DirectSR, the DLSS
+- **Vulkan games** never get the hook (`DXGI injection … suppressed (recent Vulkan presents)`), so
+  until 2026-12-12 all five entries were empty or "N/A" there, also with frame generation on (Doom:
+  The Dark Ages on an RX 9070 XT). The Vulkan layer now hosts the same observers (OSD repo
+  CLAUDE.md, "Frame generation telemetry in the Vulkan layer"): once it activated for the target
+  PID it patches the same exports of the FidelityFX Vulkan libraries (`amd_fidelityfx_loader_vk.dll`,
+  which Doom imports, `amd_fidelityfx_vk.dll`, `amd_fidelityfx_framegeneration_vk.dll`,
+  `amd_fidelityfx_upscaler_vk.dll`), of `sl.interposer.dll` and the Vulkan evaluation exports of the
+  DLSS and XeSS upscaler libraries (`NVSDK_NGX_VULKAN_EvaluateFeature`, `xessVKExecute`), and counts
+  every `vkQueuePresentKHR` as a displayed frame: the presenter of a frame generation presents the
+  generated frames through the same call. It publishes the hook's three blocks under names of its
+  own (`Local\CfxOsdVkFrameCountsV1_<pid>`, `…VkFidelityFxV1…`, `…VkUpscalerUseV1…`; a process may
+  hold the hook too, and each host counts for itself) and, having no status block, the state in
+  `Local\CfxOsdVkFrameGenerationV1_<pid>` (`FrameGenerationStateProbe`, 48 bytes: the side channels'
+  header, the GetTickCount64 of the publication as heartbeat, technology, activity, the armed
+  providers, the revision). `FrameGenerationTelemetryReader` picks the telemetry of a process: the
+  layer's while its state is at most 3 s old, else the hook's while its heartbeat is. The layer
+  comes first because it only publishes in a game that presents through Vulkan, where it sees every
+  displayed frame and the game's Vulkan libraries. `UpscalingTechnologyVersionService` reads the
+  frame counts and versions of the host that reported the state (`ETelemetryHost`; the factor
+  starts over when the host changes), `OverlayTelemetryService` the tile values of the technology
+  and the status, and the layer's OSD substitutes those two in its classic rows as the hook's does.
+  The layer must contain this change: games load the registered copies under
+  `C:\Program Files\CapFrameX\vulkan` (and `vulkan\x86`), which have to be replaced and the game
+  restarted; an older layer publishes none of the blocks and the entries stay "N/A". OsdDebug.json
+  `"vkNoFgTelemetry"` (or `CFX_VK_NO_FG_TELEMETRY=1`) keeps the observers out of a game.
+  PresentMon is not used: the Doom captures of the RX 9070 XT hold only `Application` frames, and
+  nobody recorded whether frame generation was on.
+- **Not covered:** FSR 1, 2 and 3.0 linked into the game, DirectSR, the DLSS
   preset, driver-side frame generation (AFMF, Smooth Motion: nothing is presented in the game's
   process) and the factor of Streamline 1.x titles on the generic route (no frame tokens). A hook
   from before this change has none of the three mappings, so the prebuilt hooks must contain them.
@@ -640,10 +716,56 @@ second for DLSS 4x.
 **DLSS frame generation must not be hooked at its own library**: with `nvngx_dlssg.dll` patched every
 evaluation failed (OSD repo CLAUDE.md, "Never patch `nvngx_dlssg.dll`"), which is why its version
 still comes from the module scan. The PC has no Radeon: whether a context behind the driver's FSR 4
-upgrade reports 4.x is unverified. Tests: `HookFidelityFxVersionProbeTest`, `HookUpscalerUseProbeTest`,
+upgrade reports 4.x is unverified.
+
+The Vulkan path was first checked without a game (2026-12-12, RX 9070 XT): the built layers (x64 and
+x86) in the Vulkan test host, which loads a stand-in FidelityFX library while it presents and
+prepares one frame per three presents: the layer armed its hooks at the load, reported FSR frame
+generation as on, counted 3.00 displayed frames per prepared one and named the provider of the
+dispatched context, and the host exited cleanly (OSD CTest `vulkan_frame_generation_telemetry`).
+The hooks arm with MinHook on the three FidelityFX libraries of Doom: The Dark Ages, calls through
+the armed exports reach them, and they list FSR 3.1.6 for the upscaler and the frame generation
+(file versions 4.1.2 and 4.0.2).
+CapFrameX.Test's `tools\verify-osd-vulkan-frame-generation.ps1` runs the whole chain with the classes
+of this repository: its Vulkan application calls stand-ins for FidelityFX, Streamline and the DLSS
+and XeSS upscalers the way a game does, the staged layer observes them, and a harness that
+references `CapFrameX.OSD.Integration` (`InternalsVisibleTo` `CapFrameX.VulkanFrameGenerationHarness`)
+reads `FrameGenerationTelemetryReader` and `UpscalingTechnologyVersionService` every half second, as
+the overlay refresh does. 21 cases per architecture passed on x64 and x86 (2026-12-13): FSR at 2x,
+3x and 4x, recognized from the frame counters after a switch the layer could not see, a library
+that loads late, one that is loaded and never called, the game switching on and off, DLSS through
+Streamline, every upscaler, and the kill switch.
+
+One game ran with it: Doom: The Dark Ages on the RX 9070 XT (2026-12-13, the installed layers
+replaced with the build of OSD `c22c900`). `cfx_vklayer.log` of the run: the layer activated for
+the game and logged `frame generation telemetry armed (vulkan layer)` 0.2 s later, with its hooks
+on Streamline, FidelityFX and XeSS, whose libraries the game loads on a Radeon too. When the game
+switched FSR frame generation on, `FSR-FG control ON accepted` followed, and the dispatched
+contexts named provider 4.1.2 for the upscaler and 4.0.2 for the frame generation: the file
+versions of the two libraries, not the 3.1.6 both list, which the entries had been expected to
+read. The layer followed three more switches (off and on within 30 ms, off and on across a new
+swapchain, off), every Vulkan verdict of CapFrameX was `Success`, and the maintainer saw the
+frame generation recognized in the overlay. The run ended after seven minutes when the PC went
+down hard (Kernel-Power 41 without a bugcheck code, no dump): every log stops mid-stream, the
+game presented 180 frames per second up to the last line, and nothing in the logs names a cause,
+so the layer is neither implicated nor cleared and the run has to be repeated. The maintainer
+tested the layer's telemetry again before the 1.9.3 release and reported no errors (2026-12-15; the
+runs are not recorded here). Unverified: the
+factor in a game, that is whether every present of a frame generation passes the layer (the
+stand-in application presents every frame itself, from one thread; in Doom the layer saw 120 to
+136 presents per second with the frame generation on, and the rendered frames are in no log); a
+real DLSS frame generation in a Vulkan game (a GeForce was not at hand) and its version; the
+Vulkan evaluation exports of the real DLSS and XeSS libraries under an evaluation (the Direct3D
+exports of the same libraries tolerate the patch, and the XeSS hooks armed in Doom, where FSR
+upscaled); PresentMon's `FrameType` in a Vulkan game.
+
+Tests: `HookFidelityFxVersionProbeTest`, `HookUpscalerUseProbeTest`,
 `HookFrameCountsProbeTest`, `FrameGenerationFactorTrackerTest`, `UpscalingVersionTextTest`,
-`FrameGenerationRuntimeModulesTest`, `UpscalingVersionEntryTest`; native: `fidelityfx_provider_version`,
-`upscaler_runtime_use`, `frame_generation_counts`.
+`FrameGenerationRuntimeModulesTest`, `UpscalingVersionEntryTest`, `FrameGenerationTelemetryTest`,
+`UpscalingTechnologyVersionServiceTest`; native: `fidelityfx_provider_version`,
+`upscaler_runtime_use`, `frame_generation_counts`, `frame_generation_telemetry`,
+`vulkan_frame_generation_telemetry` (vk_layer); CapFrameX.Test:
+`verify-osd-vulkan-frame-generation.ps1`.
 
 ### Online FPS metrics
 
@@ -777,7 +899,9 @@ is exported and the line keeps the process-wide width (`chartLineWidth` in OsdDe
 empty width field, this one and the outline's, shows that pixel as a grey placeholder in the field's
 design units, "0.67 (1 px)" at scale 1.5 (`OsdOnePixelWidthConverter`, 1 / scale; the renderer keeps the
 pixel at every zoom, a typed width grows with it): an empty field looked as if no width were in use
-(2026-11-21). The container scaling, the tile style copy and a change of kind treat it like the outline
+(2026-11-21). It is written like the field, in the culture of Windows (`OsdEditorControl` takes its
+`Language` from `CurrentCulture`; a German Windows reads "0,67 (1 px)"), and the field reads a point or a
+comma; the test checks both cultures. The container scaling, the tile style copy and a change of kind treat it like the outline
 width. The Performance Strip starter sets it since catalog version 35 (1 and 2 design units, see
 "Full-width designs"). The prebuilt core, hooks, layers and Controls must contain this change: a
 Controls build without it rejects designs that set it, older renderers draw one-pixel lines. Tests: OSD
@@ -1010,6 +1134,11 @@ outlier exactly when |Δ| exceeds `OutlierPercentageOverlay` (one run: no deviat
   change, down when it grew and back up when it shrank. Shrinking moves them up only as far as no tile
   above them that stays comes closer than the design's gap. The canvas, or the container (as
   `GrowTileToHeight`), grows when needed; in a flow design the tile's height follows its runs anyway.
+  The MCP tile document fits from the `frameHeight` it is given, so that height has to be the one the
+  tile had: `updateTile` refuses another one and keeps the stored one for `null`
+  (`OverlayTileDocument.KeepRunHistoryHeight`). Until 2026-12-12 a `frameHeight` of 60 on a tile of 152
+  left the tile as it was and moved every tile below it 92 down. In a new tile or a whole document
+  the given height still only says how tall the tile was.
 - **Renderers.** The native widget draws in every CapFrameX renderer and preview; a design with it
   needs the prebuilt core, hooks, Vulkan layers and Controls of this change (older ones reject the
   scene: unknown widget type). Its signature is the payload text, so the hook-free window repaints the
@@ -1017,7 +1146,8 @@ outlier exactly when |Δ| exceeds `OutlierPercentageOverlay` (one run: no deviat
 
 Tests: `RunHistoryTableTest` (payload, `OverlayService` with outlier replacement and aggregation,
 telemetry source), `OverlayRunHistoryTileTest` (reserved room, translation both ways, the gap rule,
-validation, flow designs, styles, MCP document, the renderer's pixels); OSD `design_test`
+validation, flow designs, styles, MCP document, the renderer's pixels), `OverlayTileDocumentTest`
+(`ARunHistoryKeepsItsHeightAndTheTilesBelowFollowOnlyItsRows`); OSD `design_test`
 (`runHistoryTests`, `partial_repaint`).
 
 ### Capture Session starter
@@ -1330,7 +1460,9 @@ Only the in-game hook and the Vulkan layer still read it at load:
 
 Vulkan games present through the driver's ICD, so the DXGI Present hook never fires. They are served by an implicit loader layer (`VK_LAYER_CAPFRAMEX_overlay`) staged one folder per bitness — `vulkan\cfx_osd_vklayer.dll` and `vulkan\x86\cfx_osd_vklayer.dll`, mirroring the hook's `hook\` / `hook\x86\` split. Both manifests are byte-identical; `library_path` inside them is relative, so only the folder decides which DLL the loader picks up. The x86 layer comes from its own CMake tree in the OSD repo (`vk_layer`, `cmake -B build-x86 -A Win32`).
 
-The current installer defaults to `C:\Program Files\CapFrameX`: the x64 layer and its `cfx_osd_vklayer_v1.json` manifest go in `C:\Program Files\CapFrameX\vulkan`, and the x86 pair goes in `C:\Program Files\CapFrameX\vulkan\x86`. `Program Files (x86)\CapFrameX` is the legacy install location. Before updating a runtime layer, inspect the manifest paths in both HKLM registry views; development registrations may point at build outputs, and updating those outputs does not update the installed DLLs.
+The current installer defaults to `C:\Program Files\CapFrameX`: the x64 layer and its `cfx_osd_vklayer.json` manifest go in `C:\Program Files\CapFrameX\vulkan`, and the x86 pair goes in `C:\Program Files\CapFrameX\vulkan\x86`. `Program Files (x86)\CapFrameX` is the legacy install location. Before updating a runtime layer, inspect the manifest paths in both HKLM registry views; development registrations may point at build outputs, and updating those outputs does not update the installed DLLs.
+
+The layer's version is the manifest's `implementation_version`, which the Info tab (`VulkanLayerRegistrationProbe`) and `vulkaninfo` show; the DLL carries none. It rises by one for every release whose layer differs from the previous release's: 1 up to 1.9.2, 2 from 1.9.3 on. Raise it in the OSD repo's `vk_layer/cfx_osd_vklayer.json` and in both prebuilt copies of that file, which stay byte-identical. Up to 1.9.2 the manifest was named `cfx_osd_vklayer_v1.json`; nothing read the suffix, the loader identifies the layer by the name inside. The installer's purge (`PurgeVulkanLayers`), the Info tab (`VulkanLayerRegistrationProbe.IsCapFrameXManifestName`) and both registration scripts recognize a registration of either name by the prefix `cfx_osd_vklayer`, so an update from 1.9.2 and a rollback to it end with one registration per view. A changed manifest name or path needs new GUIDs for the two registry components in `Product.wxs`, whose key paths are the value names.
 
 Registration is bitness-scoped and this is load-bearing: the loader identifies a layer by the NAME in its manifest, so a manifest reachable by processes that cannot load its DLL **shadows** the correct registration and disables the layer for that bitness. `CapFrameXInstaller` therefore ships one component per bitness — `Bitness="always64"` for the 64-bit view, `Bitness="always32"` for `WOW6432Node`. The 32-bit one is anchored to `TARGETDIR`, not `INSTALLFOLDER`, because ICE80 rejects a 32-bit component in a directory below `ProgramFiles64Folder`.
 
@@ -1353,8 +1485,16 @@ it is the startup page, so no navigation refreshes it while the prompt runs. A N
 `DeclinedPortableVulkanLayerSignature`, a hash over the own layers and the visible registrations, so the
 prompt returns only once one of them changes. The MSI excludes the script; CI requires it in the app
 output; release signing signs it like every `.ps1`. Keep its registration rules in step with the
-probe and the installer's purge. Tests: `PortableVulkanLayerCheckTest` (runs the script with
-`-ValidateOnly`).
+probe and the installer's purge. What gets registered is never the app's own `vulkan` folder but a copy
+in `%ProgramData%\CapFrameX\VulkanLayer\<content hash>` (`PortableVulkanLayerCopy`), and the script of
+the copy registers it: every Vulkan process, elevated ones and those of other users included, loads a
+registered layer, and the script runs elevated, while the portable version may run from Downloads or the
+Desktop, where any program of the user can replace files. The copy takes over `%ProgramData%\CapFrameX`
+and `VulkanLayer` (owner Administrators, a protected ACL: Administrators and SYSTEM change, users and app
+containers read), replaces a folder that is no exact copy, compares every file by SHA-256, refuses links
+and checks the result with `AdministratorOnlyPath`; copies of older builds are removed once no game holds
+them. Until 2026-12-16 the app folder itself was registered. Tests: `PortableVulkanLayerCheckTest` (runs
+the script with `-ValidateOnly`), `PortableVulkanLayerCopyTest`, `AdministratorOnlyPathTest`.
 
 ## In-game hook compatibility probing
 
@@ -1411,8 +1551,22 @@ settings are ignored. All of it is pure and unit-tested; the manager only execut
   FSR-FG modules, a `dxgi.dll` outside System32/SysWOW64 (OptiScaler), duplicate FidelityFX loader copies.
   Late attach with FG evidence starts on generic; loader duplicates or a dxgi proxy start on generic-without-FFX;
   a catalog entry is always stage 1 and the ladder continues after it. A learned stage (pending, verified,
-  or from an older hook build) only starts at a route that ladder still contains (`CanReuseLearnedStage`),
-  never before a catalog/user profile. A verified entry is the start stage; the rest of the ladder stays.
+  or from an older hook build) starts the ladder when the ladder holds it or when it comes after the
+  catalog's stage, never before a catalog/user profile (`ResolveLearnedStart`). A stage without early
+  injection was learned by a launch the hook joined late and carries no timing of its own: under a
+  catalog profile it runs with the catalog's injection timing. A verified entry is the start stage; the
+  rest of the ladder stays. Until 2026-12-12 only a stage on the ladder counted, and the ladder of an
+  early attach may be planned before the game loaded what puts the stage on it. The Last Caretaker
+  (profile generic + early injection) had the stage without the FidelityFX lifecycle hooks learned
+  and still started on the profile's stage, drawing through the FidelityFX proxy until frame
+  generation moved it again. The entry had also lost its early injection: a CapFrameX started next to
+  the running game runs an early stage without it and stored that stage (18:02 `… + no FidelityFX
+  lifecycle hooks + early injection`, 18:04 the same without, 18:36 the next launch `[catalog]`). A
+  late launch now keeps the early injection of an entry that holds the same routing
+  (`HookLearnedProfileEntry.StageToRecord`, applied in `RecordStageOutcome`); for a title without a
+  profile the entry's early stage is also what registers its early-injection target. Tests:
+  `HookCompatibilityStagePlannerTest` (`Plan_ALearnedRoutingAfterTheCatalog…`,
+  `Plan_ALearnedRoutingBeforeTheCatalog…`, `StageToRecord_ALateLaunchKeepsTheEarlyInjection…`).
   Exhaustion belongs to the observed run: it runs without an overlay and the entry is marked
   exhausted, but the next launch probes again. There is no reset in the UI: delete
   `HookCompatibilityProfiles.learned.json` while CapFrameX is closed (the store loads once and rewrites it).
@@ -1431,6 +1585,38 @@ settings are ignored. All of it is pure and unit-tested; the manager only execut
   keeps `verified` until a real failure revokes it, because an unverified entry is not reused on the next
   launch and quitting a game passes through exactly such a moment. A reconfirmation that changes nothing
   is not written (`HookLearnedProfileEntry.RecordsVerifiedOutcome`) and logs its verdict at Debug.
+  A generic stage verifies with present coverage of the generic route, or with confirmed render
+  progress through a FidelityFX proxy (`FidelityFxProxyRouteSource`, the route the render progress
+  block names): while a FidelityFX replacement swapchain owns presentation, the hook draws only
+  through that proxy on its creation queue, by design. Until 2026-12-12 such draws never counted: The
+  Last Caretaker with FSR-FG, injected early, drew for two minutes without a verdict, and the first
+  `ResizeBuffers` after the stage budget restarted the render progress check and failed the stage
+  with `RendererStalled` (the hook log shows `native D3D12 FidelityFX session … submitted overlay`
+  until CapFrameX hid it). Test: `HookFrameGenerationSwitchTest`
+  (`DrawsThroughTheFidelityFxProxy_VerifyAGenericStage`).
+  That proof only holds while the proxy passes every frame through. With FSR frame generation on
+  (`FgTechnology` FSR, `FgActivity` active) the proxy's Present is still the application's: the
+  hook draws once per rendered frame, into the frame the runtime generates from, and what the
+  generated frames show of it is up to the game's integration. In The Last Caretaker (FSR 4 frame
+  generation, same day) the overlay flickered while the hook drew steadily (`frame counts in 2.0 s:
+  displayed 320, proxy presents 160`). Such draws
+  (`HookCompatibilityVerdictClassifier.DrawsBeforeFrameGeneration`) verify no stage and, after 2 s
+  (`ProbeBeforeFrameGenerationMs`: a context rebuild switches the frame generation off and on
+  within milliseconds), end one with `DrawsBeforeFrameGeneration`, a verified one too. The next
+  stage is the one without the FidelityFX lifecycle hooks of the same injection timing, whatever
+  the stage: only it draws on the Presents of the runtime (in `cfxhook.log` a process under flags
+  `0xC` keeps `generic D3D12 profile Present coverage` at every attempt submitted after
+  `FidelityFX frame-generation control ON accepted`, on the runtime's presenter thread). The
+  session starts that clock only while the hook can
+  take the stage live (`StageAfterFrameGeneration`); otherwise the draws stay, because a restart or
+  no overlay would be worse. A ladder planned before the game loaded FidelityFX lacks the stage (an
+  early attach: one launch of the game planned with `[FSR-FG, d3d12]`, another with `[d3d12]` and
+  one stage), so the session adds it (`HookCompatibilityStagePlanner.WithFidelityFxFreeStage`): a
+  draw through a FidelityFX proxy proves the runtime better than a module list. Tests:
+  `HookFrameGenerationSwitchTest` (`DrawsThroughTheFidelityFxProxy_MoveToTheRuntimesPresents…`,
+  `…_StayWithoutAStageTheHookCanTakeLive`), `HookCompatibilityStagePlannerTest`
+  (`ResolveEscalation_DrawsBeforeFrameGeneration…`, `WithFidelityFxFreeStage_…`),
+  `HookCompatibilityVerdictClassifierTest` (`Classify_DrawsBeforeARunningFrameGeneration…`).
 - **Generic route on a D3D11 title**: Metro 2033 Redux imports `amd_fidelityfx_dx12.dll` (evidence
   `FSR-FG`) and presents D3D11. On a Radeon with FSR selected it also had `d3d12.dll` loaded, so a
   late attach starts on the generic route. The hook picks the renderer per swapchain like RTSS: under
@@ -1457,7 +1643,21 @@ settings are ignored. All of it is pure and unit-tested; the manager only execut
   and the injection delay still need a fresh process: `ScheduleRestart` sets status `RestartPending`, the
   session runs without an overlay, the next stage is persisted as pending and applied on the next
   launch. The session waits up to 3 s for the hook to echo the flags in `AppliedFlags` before it judges the
-  new stage; no echo → restart.
+  new stage; no echo → restart. A stage that stood down or stalled (`ForeignPresenter`, `RendererStalled`)
+  continues on the next routing of the same injection timing, vendor-aware → generic → generic without
+  the FidelityFX lifecycle hooks, which the hook takes live; only a late stage then falls back to early
+  injection. A late launch under an early stage also gets the late run of every early stage after it
+  (`HookCompatibilityStagePlanner.Plan`). Until 2026-12-12 an early stage ended the ladder there, and a
+  profile with early injection left only early stages after its late run: The Last Caretaker with
+  FSR-FG (profile generic + early injection, a FidelityFX replacement swapchain owning presentation)
+  asked for a game restart for the very stage that had already run early in that process, while the
+  lifecycle switch, the stage meant for that case, was never tried. The hook's `ForeignPresenter` stays
+  set until a draw succeeds, a routing bit changes or the runtime gives presentation back, so a
+  CapFrameX started next to the game judges its first stage at the first sample by what the resident
+  hook saw under the same flags. Tests: `HookCompatibilityStagePlannerTest`
+  (`Plan_LateAttachOffersTheLaterRoutesOfAnEarlyProfileWithoutEarlyInjection`,
+  `ResolveEscalation_AnEarlyStageThatStoodDownContinuesOnTheLaterEarlyRoutes`),
+  `HookCompatibilityProbeSessionTest` (`ForeignPresenterUnderAnEarlyProfileRunLate_…`).
 - **A frame-generation switch inside the running game** is the case the ladder alone cannot see: the probe
   settled minutes earlier, and a new runtime taking over presentation stands the hook down for good.
   `TryRearmProbeOnEvidenceChange` re-scans the target's modules while the overlay is down (after
@@ -1466,7 +1666,9 @@ settings are ignored. All of it is pure and unit-tested; the manager only execut
   the first scans see; at most `MaxProbeRearmsPerProcess` times) and re-plans through
   `HookCompatibilityStagePlanner.Replan` when the evidence signature really changed. `Replan` keeps the
   stage the hook is running in the ladder and never starts below it, so what the re-probe learns
-  describes what is actually in effect.
+  describes what is actually in effect. The re-probe lifts the old session's fallback: the fallback
+  hides the hook, a hidden hook yields only inconclusive samples, and until 2026-12-12 the new stage
+  was therefore never judged and the overlay stayed off until CapFrameX restarted.
 - **Status polling**: the timer runs at 1 s and at 250 ms while a session probes or reconfirms. A
   paused target (overlay hidden, hook idle or dormant, no Presents) answers `Inconclusive`, and every
   pause of a learned route turns into a reconfirmation, so such a session is polled at 1 s until it
@@ -1493,13 +1695,49 @@ unrelated edits.
 
 - **UI thread**: every operation runs on the app dispatcher, which owns the designer window and the
   native bitmap preview (`OverlayDesignPreviewRenderer`, the editor's renderer).
+- **Design files** (`cfx_import_tile_profile`, `ImportProfileAsync`): the other format, the file the
+  designer's Export writes. It goes through `OverlayDesignProfileTransfer.ImportJson`, the editor's
+  Import (`OsdDesignDocument.FromJson`, which accepts only exactly what the editor exports, then
+  `OverlayDesignImportMapper` unless `adaptToThisMachine` is false), into a new profile (the file's
+  name unless one is given) or a saved one (`replaceProfile`, which keeps id and name). The result
+  carries `OverlayDesignImportSummary`: generic or mapped, the devices and the unresolved readings,
+  which the designer's dialog lists. Without the telemetry catalog the design is kept as it came, as
+  in the designer. The file is compared exactly, so the MCP module reads requests and JSON sent as text
+  with `DateParseHandling.None` (`McpModule.RequestSettings`, `McpToolRegistry.ParseVerbatim`): until
+  2026-12-15 a string that looked like a date became a `DateTime` and came back in another format, in
+  every tool argument. Tests: `OverlayDesignAuthoringServiceTest` (`DesignFiles…`, `OnlyWhole…`,
+  `SensorsOfAnotherMachine…`), `TileProfileToolsTest`, `TileProfileMcpEndpointTest`.
 - **Editor guard**: unsaved changes or a pending prompt in the open designer refuse every library
   write (the store's stale-writer check would otherwise fail the user's next save). After a write the
   designer reloads on the changed profile (`OverlayDesignerControl.ReloadLibraryAsync`, a no-op while
   it has edits), and `IOverlayDesignService.RefreshProfiles` lets an active design update on screen.
 - **Binding**: semantic keys and template roles bind to this machine's sources through
   `BindPresetSources`, as when the editor applies a template; `groupKey` set to an
-  `OsdSourceGroup` key fills a group's members. Omitted canvas frames are laid out by column.
+  `OsdSourceGroup` key fills a group's members, and a key that ends in a CPU core type
+  (`device|family|unit|P`, as the editor's reading picker stores it) takes the members of that type
+  alone. The source catalog names a reading's `coreType` and a family's `coreTypes` (only when it has
+  several, as the picker). Omitted canvas frames are laid out by column. A column's width is rounded
+  down to a thousandth (`NaturalWidth`): rounded up, three columns of 154.667 and their gaps were
+  0.001 wider than a canvas of 480 with a gap of 8, and nothing was placed in the last column (until
+  2026-12-12; `EveryColumnIsUsedWhenAColumnIsNoRoundNumberOfUnitsWide`).
+- **Edit operations** (`OverlayTileDocument.ApplyOperations`, names in `OperationNames`): `setDocument`,
+  `addTile`, `updateTile`, `removeTile`, `moveTile`, `duplicateTile` and `resetColors` change the tile
+  document's JSON. The editor's commands run on its model (`ModelOperations`, since 2026-12-12): the
+  document as it stands becomes an `OsdDesignDocument` (`FromJson`: laid out, bound, validated, so the
+  design has to be valid at that point), the model method runs, and `ToJson` makes it the document
+  again. They are `placeIntoContainer` (`GroupIntoContainer`), `trimContainer`, `resizeContainer` (one
+  side given takes the other along, as a typed size in the editor), `mergeProfile` (`Merge`; the other
+  profile comes from `OverlayTileEditContext.LoadProfile`, bound and measured as `MergeDesign` does),
+  `addPreset` (`stutterCharts`, `cfxBanner`, `cfxLogo`; the Ryzen badges are internal to the Controls),
+  `copyStyle`, `setGroupReadings` (`ReplaceGroupReadings`), `numberGroupMembers`,
+  `resetGroupMemberLabels`, `fitGroupToContent`, `setBarOrientation` and `enableCanvas`
+  (`EnableMeasuredCanvas`, the editor's measured conversion, which creating from a template uses too).
+  Two deliberate differences from the editor: a locked tile is no obstacle, as for every MCP edit, and
+  `setBarOrientation` lets a top-level canvas grow first, because a canvas fitted to its tiles would
+  cut the turned bar short. A new operation needs its name in `OperationNames`, in the schema and the
+  description of `cfx_edit_tile_profile` and a `- name:` entry in the guide; `TileProfileToolsTest` and
+  `OverlayTileDocumentTest` compare all four. Not covered: import and export of design files, images
+  from a file path or an SVG, undo, and aligning or distributing tiles.
 - **Guide**: `cfx_get_tile_design_guide` returns `OverlayTileDesignGuide`. Update it when the
   Controls assembly adds widget kinds, fields or ranges; the field list at its end is generated.
 - **MCP infrastructure**: a tool may return `McpToolResult` for several content blocks (the render
@@ -1586,6 +1824,21 @@ from the catalog and wait in the user-writable marker, so the catalog parser and
 would still run foreign code or write files elevated. One package outside the list rejects the whole
 catalog, so **a new argument has to ship in the allowlist before any release uses it**.
 
+The marker lies in a folder any process of the user can write, so it proves no rollback the user chose:
+any program could stage a genuine older release with `AllowDowngrade`, or name it as a newer version, and
+have the elevated start install it silently. So the version that counts is the package's: the file version
+of the `.exe`'s version resource, which its signature covers, read while the handle denies writers. A
+package whose version differs from the marker's, or that has none, is discarded, as is every package while
+the running version is unknown. `TryStartPendingUpdate` asks before it starts an older version, also right
+after a rollback the update dialog started, and before every `.msi`, whose version it cannot read this way
+(`PendingInstallQuestion`; `App.ConfirmPendingInstall`, a topmost Win32 message box, because no window exists
+yet and a start by the autostart task may not own the foreground). Tests: `UpdateInstallerTest`, whose signed
+package is `benchlab-service\BL_Service.exe` (version 2.4.0.0); the installer start is a recorder there.
+The download checks the same (`PackageIntegrity.CheckVersion`) right after the signature and reports a
+mismatch in the update dialog (`UpdateService_PackageVersionMismatch`), instead of a restart that discards
+the package. **A release's catalog version must equal the setup's file version**: Burn writes the bundle
+version into it (the 1.9.3.2 setup reads 1.9.3.2), and a catalog entry that differs is never installed.
+
 Version comparison is normalized to `Major.Minor.Build`: assembly versions carry a fourth component
 that manifests do not, and `Version` sorts an unset component below zero, so `1.9.1` would otherwise
 look older than `1.9.1.0`.
@@ -1632,6 +1885,21 @@ thread pool, so every capture start ended the app (crash reports of 1.8.6.2, Qua
 now returns an empty array, and the heartbeat logs a failed read once per capture and goes on. Tests:
 `RtssFrameTimesTest` (the ring through `RTSSCSharpWrapper.CollectRingFrameTimes`, internal to
 CapFrameX.Test), `CaptureManagerTest` (`CaptureWithRTSSFrameTimes_SurvivesAFailingRead`).
+
+## RTSS shared memory bounds
+
+`RTSSSharedMemoryV2` is a session-local name: while RTSS is not running, any process of the session
+can create it. Every function in `RTSSCoreControl.cpp` that opens it reads the header only when the
+committed view (`RTSSSharedMemoryView::Size`, `VirtualQuery`) holds the header fields up to `dwBusy`
+(`RTSSHeaderSize`; not `sizeof(RTSS_SHARED_MEMORY)`, which includes this SDK's OSD and application arrays
+and so the size of the whole section, which an RTSS built against another SDK need not match). Every
+walk reads the array offset, count and entry size once (`RTSSSharedMemoryView::Array`) and uses an entry
+only when its whole stride lies inside the view and holds the fields it reads; owner names are read
+bounded, and every path unmaps the view and closes the handle. Until 2026-12-16 the walks trusted the
+header and wrote the OSD text and the owner wherever it pointed, inside the elevated process. Tests:
+`RtssSharedMemoryViewTest` (the bounds, through `RTSSCSharpWrapper.IsSharedMemoryEntryInView`) and
+`RtssSharedMemoryTest`, which creates its own `RTSSSharedMemoryV2` (reserved only; committed with an OSD
+slot inside the view; committed with offsets outside it) and is inconclusive while RTSS runs.
 
 ## FrameView sensor import
 
@@ -1695,6 +1963,30 @@ short in every language: the metric selections of the Aggregation and Comparison
 characters. `zh.json` shows technical terms as "中文 (English)" elsewhere, but not in these names, and
 its GPU and CPU Active metrics start with "GPU 活动" and "CPU 活动" so they differ within the visible
 part.
+
+## Screenshot file names
+
+The colour bar's screenshot button names a screenshot `CX_<time>_<page>.png`, on the Analysis page
+`CX_<time>_<game>_<comment>.png`. A long comment made the path longer than MAX_PATH, and GDI+'s
+`Image.Save(string)` refused it ("A generic error occurred in GDI+"): the Analysis page saved nothing
+while the other pages kept working (a user's log of 1.9.3.2: 40 failures, every path 260 to 299
+characters long). `ScreenshotFile` (`CapFrameX.View`) cuts the description so that the path fits 259
+characters and the name 255, keeping at least `CX_<time>`, and writes the PNG through a `FileStream`,
+which also takes a folder that alone is longer. Tests: `ScreenshotFileTest`.
+
+## Main window at startup
+
+While the splash screen is up, `Bootstrapper` shows the shell through `MainWindowReveal.ShowCloaked`:
+in its saved state, cloaked by DWM, which hides it but still lets WPF draw it. `App.RevealMainWindow`
+uncloaks it with its first frame (`ContentRendered`), after 3 s without one, or at once when it was
+saved minimized (a minimized window draws nothing), and only then closes the splash. A window nobody
+reveals within 15 s appears anyway (`RevealFailsafe`): a startup that failed after the cloak never reaches
+the reveal and left the app running invisibly, with its single instance. A window without a saved position
+(the first start) is centered. Until 2026-12-16 the shell was shown minimized and
+restored at that point: a minimized window is never drawn, so Windows animated it out of the taskbar
+empty and black before its first frame came, 250 ms on a first start (light theme, at 0,0) and about
+100 ms otherwise. A start to the tray or minimized (`StartMinimized`) still shows it minimized,
+without a splash. Tests: `MainWindowRevealTest`.
 
 ## Text field styles
 
@@ -1886,13 +2178,63 @@ maintainer, 2026-12-01): take 2.0.1 or build it with `PAWNIO_UNRESTRICTED`. The 
 release **0.2.12** (2026-11-17), byte for byte; only `IntelMSR.bin` differs from 0.2.11. To update,
 download the release's `release_<x>.zip`, compare its SHA-256 with the digest GitHub lists, replace the
 `.bin` files and record the release here. CapFrameX loads AMDFamily0F/10/17, IntelMCHBAR, IntelMSR,
-IntelOOBMSM, Nvidia, RyzenSMU, the three SMBus modules of the DIMM temperatures (`RAMSPDToolkitDriver`:
-I801, PIIX4, NCT6793) and, with the motherboard group (off in CapFrameX), LpcIO and LpcACPIEC; the
-others are embedded but never loaded.
+IntelOOBMSM, Nvidia, RyzenSMU, the four SMBus modules of the DIMMs (`PawnIoMemoryModuleSet`: I801,
+PIIX4, NCT6793, IntelSkylakeIMC) and, with the motherboard group (off in CapFrameX), LpcIO and
+LpcACPIEC; the others are embedded but never loaded.
 
 `PawnIo.Execute`, and so `IntelMsr.ReadMsr`, returns zeros and no error when the module is not loaded
 (no administrator rights) or refuses a call (an MSR off its allow-list, a #GP). Where 0 is a valid
 value, read through `ExecuteHr`, for MSRs `IntelMsr.TryReadMsr`.
+
+### DIMMs: BlackSharp.Hardware.Memory over PawnIO
+
+The DIMMs (`MemoryGroup`, `DimmMemory`) come from `BlackSharp.Hardware.Memory` (1.0.4, 2026-12-10), the
+successor of RAMSPDToolkit, whose author stopped it with 1.6.4 (README of 2026-12-10). The library
+depends on `BlackSharp.Driver`, which carries a kernel driver of its own (HAWK, attestation-signed,
+embedded in `BlackSharp.Driver.dll`) and installs it in `DriverDevice.TryOpen`. CapFrameX never calls
+that: it hands the library an `IMemorySMBusTransport` over the PawnIO SMBus modules (`PawnIo/Memory`,
+adapted from LibreHardwareMonitor's `KernelDriver/PawnIo/Memory` of its pull request 2666). The modules
+load in the order I801, PIIX4 port 0, PIIX4 port 1, NCT6793, Skylake IMC; that is the order of the
+controllers and so of the slot numbers (controller position × 8 + SPD address − 0x50). Every transfer
+holds the system-wide SMBus mutex (`Access_SMBUS.HTP.Method`, `DriverHardwareAccessMutexes`).
+
+Discovery reads the SPD of every module once (`MemoryHardwareProvider.DiscoverMemoryHardware`), without
+PMIC telemetry, which needs writes to select the ADC channels, and without a first temperature. After
+that only the temperatures are read, by `DimmTemperatureReader`: one word per module and
+`TemperatureRefreshInterval` (2 s, the phases spread over the modules), MR49/MR50 of the SPD5118 hub on
+DDR5, register 5 of the JC-42.4 sensor on DDR3 and DDR4. The library's own refresh writes the page
+register MR11 before every DDR5 temperature, a second transfer, although the hub registers do not depend
+on the page. The identifiers are those of the RAMSPDToolkit versions: `/memory/dimm/<slot>`, the
+temperature's index is the slot, the capacity's 15 on DDR5 and 18 otherwise, the name
+"<vendor> - <part number> (#<slot>)". The library would write its errors to
+`%LOCALAPPDATA%\BlackSharp\Logs`; `MemoryGroup` switches its log off and writes the controllers and
+modules to CapFrameX.log (`Memory: …`).
+
+DDR4 modules share one SPD page (EE1004): a write to SPA0 (0x36) or SPA1 (0x37) switches every module on the
+bus. The library selects the page for every SPD read and never selects page 0 again, and the part number lies
+on page 1, so every discovery leaves page 1 selected. Its memory type detection reads byte 2 without selecting
+a page; on page 1 that is byte 258, and nothing was found. The library recovers (it recognizes upper-page data,
+reads the page from the Read Page Address 0x36, which does not acknowledge on page 1, and selects page 0) only
+through `IMemorySMBusReceiveByteTransport`, which the PawnIO transport lacked until 2026-12-17: only the first
+start after a power cycle found DDR4 modules, every later one logged "no DIMM found on the SMBus
+controllers". `TryReceiveByte` is an `ioctl_smbus_xfer` with protocol 1 (`I2C_SMBUS_BYTE`, read, no command
+byte), which the i801 and PIIX4 modules support and NCT6793 refuses. DDR5 selects its page through the hub
+register MR11 and was never affected. Tests: `PawnIoMemorySMBusTransportTest`
+(simulated i801 and AMD PIIX4 buses with two DDR4 modules, the NCT6798 beside the i801; PIIX4 reads the SPD
+without block reads; `IPawnIoModuleDevice` is the seam, and
+`MemoryGroup.CreateProvider` the discovery options the group uses).
+
+Checked on the development PC (9800X3D, 2 × G.Skill DDR5 in slots 1 and 3, 2026-12-12): the same names
+and identifiers as with RAMSPDToolkit, 39 °C, a temperature read 0.6 to 0.7 ms (at most 1.2 ms), no
+HAWK service and no BlackSharp log folder. The discovery takes 634 ms instead of about 0.4 s: the library
+reads the whole SPD at discovery, and PIIX4 transfers at most a word, so a DDR5 module costs 512 reads.
+
+Vendor names come from the library's JEP106 table, generated from JEP106BP and kept internal:
+`JedecManufacturerTable` binds it by name and adds the seven entries the table lacks against
+RAMSPDToolkit's (JEP106BN), Silicon Power among them; all have long names. `ManufacturerBrandResolver`
+resolves SMBIOS module IDs through the same table. A library update that renames the table or adds one
+of the seven fails `JedecManufacturerTableTest`. Tests: `DimmMemoryTest`, `DimmTemperatureConversionTest`,
+`JedecManufacturerTableTest`, `ManufacturerBrandResolverTest`.
 
 ### Intel performance limit reasons
 

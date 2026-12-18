@@ -21,6 +21,10 @@ namespace CapFrameX.Mcp
     /// </summary>
     public sealed class McpModule : WebModuleBase
     {
+        // Arguments reach the tools as they were sent: a string that looks like a date stays a string.
+        // Read as a date, it came back in another format and broke JSON a tool takes verbatim (a design file).
+        internal static readonly JsonSerializerSettings RequestSettings = new JsonSerializerSettings { DateParseHandling = DateParseHandling.None };
+
         private readonly McpToolRegistry _registry;
         private readonly string _serverVersion;
 
@@ -54,7 +58,7 @@ namespace CapFrameX.Mcp
             bool isNotification = false;
             try
             {
-                var request = JsonConvert.DeserializeObject<JsonRpcRequest>(body);
+                var request = JsonConvert.DeserializeObject<JsonRpcRequest>(body, RequestSettings);
                 if (request == null || string.IsNullOrEmpty(request.Method))
                 {
                     response = JsonRpcResponse.ErrorResult(null, McpProtocol.ErrorCodes.InvalidRequest, "Invalid JSON-RPC request");

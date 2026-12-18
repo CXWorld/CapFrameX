@@ -7,6 +7,9 @@
        of changing the version here. -->
 
   <ItemGroup>
+    <!-- DIMM detection and SPD decoding (successor of RAMSPDToolkit). Reaches the SMBus through
+         LibreHardwareMonitorLib's PawnIO transport; its HAWK driver (BlackSharp.Driver) is never opened. -->
+    <PackageVersion Include="BlackSharp.Hardware.Memory" Version="1.0.4" />
     <PackageVersion Include="DryIoc.dll" Version="5.4.3" />
     <PackageVersion Include="DynamicData" Version="9.5.0" />
     <PackageVersion Include="EmbedIO" Version="3.5.2" />
@@ -26,9 +29,12 @@
     <PackageVersion Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="11.0.0" />
     <PackageVersion Include="Microsoft.AspNetCore.Http" Version="2.3.13" />
     <PackageVersion Include="Microsoft.AspNetCore.Http.Abstractions" Version="2.3.13" />
-    <PackageVersion Include="Microsoft.AspNetCore.Mvc.NewtonsoftJson" Version="11.0.0" />
+    <!-- 11.0.0 is affected by CVE-2026-133292 (fixed in 11.0.1). -->
+    <PackageVersion Include="Microsoft.AspNetCore.Mvc.NewtonsoftJson" Version="11.0.1" />
     <!-- Referenced directly: Microsoft.AspNetCore.Http 2.3.14 still pulls 2.3.13, affected by CVE-2026-118750 (fixed in 2.3.14). -->
     <PackageVersion Include="Microsoft.AspNetCore.WebUtilities" Version="2.3.14" />
+    <!-- Referenced directly: System.IdentityModel.Tokens.Jwt pulls 10.0.2 through Microsoft.IdentityModel.Tokens (also in 8.25.0), affected by CVE-2026-128145 (fixed in 10.0.16 and 11.0.1). -->
+    <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="11.0.1" />
     <PackageVersion Include="Microsoft.Extensions.Logging" Version="11.0.0" />
     <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="11.0.0" />
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.11.0" />
@@ -51,7 +57,6 @@
     <PackageVersion Include="Prism.Core" Version="9.0.537" />
     <PackageVersion Include="Prism.DryIoc" Version="9.0.537" />
     <PackageVersion Include="Prism.Wpf" Version="9.0.537" />
-    <PackageVersion Include="RAMSPDToolkit-NDD" Version="1.6.4" />
     <PackageVersion Include="SerialPortStream" Version="2.4.2" />
     <PackageVersion Include="Serilog" Version="4.4.0" />
     <PackageVersion Include="Serilog.AspNetCore" Version="10.0.0" />
