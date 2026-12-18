@@ -15,6 +15,9 @@ public sealed record PresentingProcess(int ProcessId, string ProcessName, string
     /// <summary>The GPU it presents on, as the driver names it, when the source knows it.</summary>
     public string? GpuName { get; init; }
 
+    /// <summary>The version of that GPU's driver, when the source knows it: <c>595.71.05</c>, <c>Mesa 25.1.5</c>.</summary>
+    public string? GpuDriver { get; init; }
+
     /// <summary>What the process presented during the last seconds; <c>null</c> before anything was counted.</summary>
     public ProcessActivity? Activity { get; init; }
 }

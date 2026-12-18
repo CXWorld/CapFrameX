@@ -1,6 +1,7 @@
 using CapFrameX.Service.Analysis;
 using CapFrameX.Service.Application.Capture;
 using CapFrameX.Service.Contracts.Frames;
+using CapFrameX.Statistics.NetStandard;
 using CapFrameX.Statistics.NetStandard.Contracts;
 
 namespace CapFrameX.Service.Application.Overlay;
@@ -10,13 +11,36 @@ namespace CapFrameX.Service.Application.Overlay;
 /// <c>cpuActiveTime</c> and their like show.
 /// </summary>
 /// <remarks>
-/// The names and meanings are CapFrameX 1.x's, whose designs use them: the averages and lows run over
-/// the window of <see cref="OnlineMetrics"/>, the current frame rate and frame time are the mean over
-/// the last second, the time between two refreshes. Thread-safe.
+/// <para>
+/// The names and meanings are CapFrameX 1.x's (<c>OnlineMetricService</c>), whose designs use them, and so
+/// is how far each looks back:
+/// </para>
+/// <list type="bullet">
+/// <item>averages, percentiles and lows, the busy times and their deviation: the window of
+/// <see cref="OnlineMetrics"/>, 20 seconds;</item>
+/// <item>the share of stutter: five seconds;</item>
+/// <item>the PC latency: one second, and nothing where most frames have none;</item>
+/// <item>the animation error: the largest of half a second, with its sign - the mean of it is near zero
+/// in any game.</item>
+/// </list>
+/// <para>
+/// The current frame rate, frame time and display time are the mean over the last second, the time between
+/// two refreshes; 1.x takes half of that. Thread-safe.
+/// </para>
 /// </remarks>
-/// <param name="settings">The analysis options, which set the rounding.</param>
+/// <param name="settings">The analysis options, which set the rounding and what counts as stutter.</param>
 public sealed class OverlayFrameMetrics(AnalysisSettings settings)
 {
+    private const double StutterSeconds = 5;
+    private const double CurrentSeconds = 1;
+    private const double AnimationErrorSeconds = 0.5;
+
+    /// <summary>The least share of frames that need a latency before there is one, as in 1.x.</summary>
+    private const double LatencyShare = 0.4;
+
+    /// <summary>1.x's bound for the animation error; beyond it something else went wrong.</summary>
+    private const double LargestAnimationError = 1000;
+
     private static readonly (string Key, EMetric Metric)[] WindowMetrics =
     [
         ("fps", EMetric.Average),
@@ -31,29 +55,36 @@ public sealed class OverlayFrameMetrics(AnalysisSettings settings)
     private static readonly EMetric[] Metrics = [.. WindowMetrics.Select(entry => entry.Metric)];
 
     // What the frame source has to deliver for a key; the rest every source has.
-    private static readonly (string Key, FrameMetrics Metric, Func<FrameSample, double?> Value)[] FrameColumns =
+    private static readonly (string Key, FrameMetrics Metric)[] SourceMetrics =
     [
-        ("displayTime", FrameMetrics.DisplayChange, frame => frame.MsBetweenDisplayChange),
-        ("gpuActiveTime", FrameMetrics.GpuBusy, frame => frame.MsGpuBusy),
-        ("cpuActiveTime", FrameMetrics.CpuBusy, frame => frame.MsCpuBusy),
-        ("pcLatency", FrameMetrics.PcLatency, frame => frame.MsPcLatency),
-        ("animationError", FrameMetrics.AnimationError, frame => frame.MsAnimationError is { } error ? Math.Abs(error) : null),
+        ("displayTime", FrameMetrics.DisplayChange),
+        ("gpuActiveTime", FrameMetrics.GpuBusy),
+        ("gpuActiveDeviation", FrameMetrics.GpuBusy),
+        ("cpuActiveTime", FrameMetrics.CpuBusy),
+        ("pcLatency", FrameMetrics.PcLatency),
+        ("animationError", FrameMetrics.AnimationError),
     ];
 
     private readonly OnlineMetrics _online = new(settings);
+    private readonly FrametimeStatisticProvider _statistics = new(settings);
     private readonly Lock _gate = new();
-    private readonly Queue<(double Time, double?[] Values)> _columns = new();
-    private readonly double[] _sums = new double[FrameColumns.Length];
-    private readonly int[] _counts = new int[FrameColumns.Length];
+
+    // The frames of the long window with their running means, and those of the last five seconds.
+    private readonly Queue<FrameSample> _window = new();
+    private readonly Queue<FrameSample> _recent = new();
+    private Mean _frameTime;
+    private Mean _gpuBusy;
+    private Mean _cpuBusy;
     private int _processId;
+    private double _newest = double.NaN;
 
     /// <summary>Whether a key is one of these numbers, and the frame source delivers what it needs.</summary>
     /// <param name="key">The key.</param>
     /// <param name="available">What the frame source delivers.</param>
     public static bool Serves(string key, FrameMetrics available) =>
-        key is "fpsCurrent" or "frametimeCurrent" or "frametime"
+        key is "fpsCurrent" or "frametimeCurrent" or "frametime" or "stuttering"
         || WindowMetrics.Any(entry => entry.Key == key)
-        || FrameColumns.Any(entry => entry.Key == key && available.HasFlag(entry.Metric));
+        || SourceMetrics.Any(entry => entry.Key == key && available.HasFlag(entry.Metric));
 
     /// <summary>Adds a frame.</summary>
     /// <param name="frame">The frame.</param>
@@ -63,43 +94,27 @@ public sealed class OverlayFrameMetrics(AnalysisSettings settings)
 
         lock (_gate)
         {
-            if (frame.ProcessId != _processId)
+            // As OnlineMetrics starts over: another game, or one that stood still.
+            if (frame.ProcessId != _processId || frame.TimeInSeconds < _newest
+                || frame.TimeInSeconds - _newest > OnlineMetrics.ResetGapSeconds)
             {
                 ResetLocked();
                 _processId = frame.ProcessId;
             }
 
-            var values = new double?[FrameColumns.Length];
-            var any = false;
+            _newest = frame.TimeInSeconds;
+            _window.Enqueue(frame);
+            _recent.Enqueue(frame);
+            Count(frame, 1);
 
-            for (var column = 0; column < values.Length; column++)
+            while (_newest - _window.Peek().TimeInSeconds > _online.WindowSeconds)
             {
-                if (FrameColumns[column].Value(frame) is { } value && double.IsFinite(value))
-                {
-                    values[column] = value;
-                    _sums[column] += value;
-                    _counts[column]++;
-                    any = true;
-                }
+                Count(_window.Dequeue(), -1);
             }
 
-            if (any)
+            while (_newest - _recent.Peek().TimeInSeconds > StutterSeconds)
             {
-                _columns.Enqueue((frame.TimeInSeconds, values));
-            }
-
-            while (_columns.Count > 0 && frame.TimeInSeconds - _columns.Peek().Time > _online.WindowSeconds)
-            {
-                var (_, old) = _columns.Dequeue();
-
-                for (var column = 0; column < old.Length; column++)
-                {
-                    if (old[column] is { } value)
-                    {
-                        _sums[column] -= value;
-                        _counts[column]--;
-                    }
-                }
+                _recent.Dequeue();
             }
         }
     }
@@ -130,14 +145,21 @@ public sealed class OverlayFrameMetrics(AnalysisSettings settings)
             Add(WindowMetrics[index].Key, window[index]);
         }
 
-        Add("frametime", window[0] is > 0 and { } average ? Math.Round(1000 / average, 2, MidpointRounding.AwayFromZero) : null);
-
         lock (_gate)
         {
-            for (var column = 0; column < FrameColumns.Length; column++)
+            Add("frametime", _frameTime.Value);
+            Add("gpuActiveTime", _gpuBusy.Value);
+            Add("cpuActiveTime", _cpuBusy.Value);
+
+            if (_frameTime.Value is { } frameTime && _gpuBusy.Value is { } gpuBusy)
             {
-                Add(FrameColumns[column].Key, _counts[column] > 0 ? Math.Round(_sums[column] / _counts[column], 2) : null);
+                Add("gpuActiveDeviation", Math.Round(Math.Abs((gpuBusy - frameTime) / frameTime * 100), MidpointRounding.AwayFromZero));
             }
+
+            Add("stuttering", Stuttering());
+            Add("displayTime", Since(CurrentSeconds).Select(frame => Time(frame.MsBetweenDisplayChange)).Average());
+            Add("pcLatency", Latency());
+            Add("animationError", AnimationError());
         }
 
         return values;
@@ -146,15 +168,80 @@ public sealed class OverlayFrameMetrics(AnalysisSettings settings)
         {
             if (value is { } number && double.IsFinite(number))
             {
-                values[key] = number;
+                values[key] = Math.Round(number, 2, MidpointRounding.AwayFromZero);
             }
         }
     }
 
+    /// <summary>The share of time spent in frames that took far longer than the others, in per cent.</summary>
+    private double? Stuttering()
+    {
+        var times = _recent.Select(frame => Time(frame.MsBetweenPresents)).OfType<double>().ToList();
+
+        return times.Count > 0 ? _statistics.GetOnlineStutteringTimePercentage(times, settings.StutteringFactor) : null;
+    }
+
+    private double? Latency()
+    {
+        var frames = Since(CurrentSeconds).ToList();
+        var latencies = frames.Select(frame => Time(frame.MsPcLatency)).OfType<double>().ToList();
+
+        return latencies.Count > 0 && latencies.Count >= frames.Count * LatencyShare ? latencies.Average() : null;
+    }
+
+    private double? AnimationError()
+    {
+        double? largest = null;
+
+        foreach (var frame in Since(AnimationErrorSeconds))
+        {
+            // Of two alike the later one, as in 1.x.
+            if (frame.MsAnimationError is { } error && double.IsFinite(error) && Math.Abs(error) >= Math.Abs(largest ?? 0))
+            {
+                largest = error;
+            }
+        }
+
+        return largest is { } found ? Math.Clamp(found, -LargestAnimationError, LargestAnimationError) : null;
+    }
+
+    private IEnumerable<FrameSample> Since(double seconds) => _recent.SkipWhile(frame => _newest - frame.TimeInSeconds > seconds);
+
+    /// <summary>A time that can be one.</summary>
+    private static double? Time(double? milliseconds) => milliseconds is { } value && value > 0 && double.IsFinite(value) ? value : null;
+
+    private void Count(in FrameSample frame, int sign)
+    {
+        _frameTime.Count(Time(frame.MsBetweenPresents), sign);
+        _gpuBusy.Count(Finite(frame.MsGpuBusy), sign);
+        _cpuBusy.Count(Finite(frame.MsCpuBusy), sign);
+
+        static double? Finite(double? value) => value is { } number && double.IsFinite(number) ? number : null;
+    }
+
     private void ResetLocked()
     {
-        _columns.Clear();
-        Array.Clear(_sums);
-        Array.Clear(_counts);
+        _window.Clear();
+        _recent.Clear();
+        _frameTime = _gpuBusy = _cpuBusy = default;
+        _newest = double.NaN;
+    }
+
+    /// <summary>A mean frames are added to and taken from.</summary>
+    private struct Mean
+    {
+        private double _sum;
+        private int _count;
+
+        public readonly double? Value => _count > 0 ? _sum / _count : null;
+
+        public void Count(double? value, int sign)
+        {
+            if (value is { } number)
+            {
+                _sum += sign * number;
+                _count += sign;
+            }
+        }
     }
 }

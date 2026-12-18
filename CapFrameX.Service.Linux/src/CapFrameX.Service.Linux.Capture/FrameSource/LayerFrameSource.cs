@@ -160,6 +160,7 @@ public sealed class LayerFrameSource : IFrameSource
                 {
                     ExecutablePath = process.Path,
                     GpuName = process.Gpu,
+                    GpuDriver = process.Driver,
                     Activity = _activity.Get(processId),
                 });
             }
@@ -294,6 +295,7 @@ public sealed class LayerFrameSource : IFrameSource
             known.Name = process.Name;
             known.Api = GraphicsApiOf(process.Engine);
             known.Gpu = process.GpuName is { Length: > 0 } gpu ? gpu : known.Gpu;
+            known.Driver = process.GpuDriver ?? known.Driver;
             known.IsWine = process.IsWine;
             known.Claimed = process.Metrics;
 
@@ -571,6 +573,9 @@ public sealed class LayerFrameSource : IFrameSource
 
         /// <summary>The GPU of its newest swap chain; <c>null</c> before it created one.</summary>
         public string? Gpu { get; set; }
+
+        /// <summary>The version of that GPU's driver.</summary>
+        public string? Driver { get; set; }
 
         /// <summary>Whether it runs a Windows program, whose executable is Wine's and not its own.</summary>
         public bool IsWine { get; set; }

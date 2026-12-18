@@ -1,4 +1,5 @@
 using System.Text.Json;
+using CapFrameX.Data.Session.Classes;
 using CapFrameX.Service.Analysis;
 using CapFrameX.Service.Application.Capture;
 using CapFrameX.Service.Application.Demand;
@@ -47,6 +48,7 @@ public sealed class OverlayCoordinatorTests : IAsyncLifetime
     private readonly TemporaryFolder _folder = new();
     private readonly AnalysisSettings _analysis = new();
     private readonly OverlayProfiles _profiles;
+    private readonly RunHistory _history;
     private OverlayCoordinator _overlay;
     private int _hubsAskedFor;
 
@@ -60,7 +62,7 @@ public sealed class OverlayCoordinatorTests : IAsyncLifetime
         _telemetry = new FakeTelemetrySource(_time, Sensors);
         _processes = new CaptureProcessList(_source, new CaptureIgnoreList(catalog), catalog, _demand, _time);
         _capture = new CaptureOrchestrator(
-            _source, _processes, new RunHistory(analysis, _settings), _settings, new RecordingWriter(), catalog, _events, _time);
+            _source, _processes, _history = new RunHistory(analysis, _settings), _settings, new RecordingWriter(), catalog, _events, _time);
         _hub = new SensorHub(_telemetry, _demand, _events, () => new SensorSettingsDto(250, new Dictionary<string, bool>()), _time);
         _profiles = new OverlayProfiles(_folder, Presets, _events);
         _overlay = Coordinator();
@@ -86,7 +88,20 @@ public sealed class OverlayCoordinatorTests : IAsyncLifetime
         _time,
         logger: null,
         _profiles,
-        new OverlaySelection(_folder));
+        new OverlaySelection(_folder),
+        _history,
+        new Platform());
+
+    private sealed class Platform : IPlatformInfo
+    {
+        public string Id => "test";
+
+        public string Description => "Pop!_OS 24.04 LTS";
+
+        public string Architecture => "X64";
+
+        public string ExecutableExtension => string.Empty;
+    }
 
     /// <summary>The service ends and starts again.</summary>
     private async Task RestartAsync()
@@ -133,6 +148,7 @@ public sealed class OverlayCoordinatorTests : IAsyncLifetime
         {
             Activity = Activities.Of(),
             GpuName = "NVIDIA RTX A2000 8GB Laptop GPU",
+            GpuDriver = "595.71.05",
         });
 
         _time.Advance(TimeSpan.FromSeconds(1));
@@ -141,6 +157,86 @@ public sealed class OverlayCoordinatorTests : IAsyncLifetime
 
     private string[] LeasedSensors() =>
         [.. _demand.ActiveKeys.Where(key => key.StartsWith("sensor[", StringComparison.Ordinal)).Order(StringComparer.Ordinal)];
+
+    [Fact]
+    public async Task What_the_service_knows_about_the_target_the_session_and_the_system_is_shown()
+    {
+        string[] keys =
+        [
+            "metric/GPUDriver", "metric/Resolution", "metric/HookOverlayStatus", "metric/OS", "metric/SystemTime",
+            "metric/RunHistoryTable", "metric/RunHistory", "metric/RunHistoryCount", "metric/RunHistoryOutlierCount", "metric/RunHistoryAggregation",
+            "metric/OnlineStutteringPercentage", "metric/OnlineGpuActiveTimePercentageDeviation",
+        ];
+
+        var design = JsonSerializer.SerializeToElement(new
+        {
+            version = 1,
+            name = "All",
+            root = new { type = "panel", children = keys.Select(key => new { type = "metric", key }).ToArray() },
+        });
+
+        var shown = await Show(_profiles.Create(new CreateOverlayProfileRequest("All", design)).Profile!.Id);
+        Assert.Empty(shown.State.UnboundKeys);
+        await PlayAsync();
+
+        // A run before anything is captured, then one, with the game stuttering in between.
+        await NextValues(values => (string?)values["metric/GPUDriver"] == "595.71.05");
+        var values = _backend.Values;
+        Assert.Equal("Pop!_OS 24.04 LTS", (string?)values["metric/OS"]);
+        Assert.Equal(_time.GetLocalNow().ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture), (string?)values["metric/SystemTime"]);
+        Assert.Equal((0d, 0d), ((double)values["metric/RunHistoryCount"]!, (double)values["metric/RunHistoryOutlierCount"]!));
+        Assert.Equal("RH1\t1\t3\t1\t1\nC\tAvg\tP1\tP0.2\nT\tResult\tOff", (string?)values["metric/RunHistoryTable"]);
+
+        // Nothing is made up: no run, no result, no picture size while nothing is drawn.
+        Assert.All(["metric/RunHistory", "metric/RunHistoryAggregation", "metric/Resolution"], key => Assert.False(values.ContainsKey(key), key));
+
+        _history.Add(new CapturedRun(_time.GetUtcNow(), "Game", new SessionRun { CaptureData = Frames(10) }, 6));
+        _backend.Report(new OverlayBackendState(OverlayDelivery.Drawing, OverlayDeliveryPaths.VulkanLayer, null, 2560, 1440));
+
+        await NextValues(values => values.ContainsKey("metric/RunHistory"));
+        values = _backend.Values;
+        Assert.Equal(("2560x1440", "Active", 1d), ((string?)values["metric/Resolution"], (string?)values["metric/HookOverlayStatus"], (double)values["metric/RunHistoryCount"]!));
+        Assert.Equal("Avg=100.0 FPS | P1=100.0 FPS | P0.2=100.0 FPS", (string?)values["metric/RunHistory"]);
+        Assert.Contains("\nR\t100.0\t100.0\t100.0\t-\t0\n", (string?)values["metric/RunHistoryTable"], StringComparison.Ordinal);
+
+        // The runs are the same after a change of what they are compared by; the table says which column it is.
+        _settings.Set(new CaptureSettingsPatch(RelatedMetric: "average"));
+        await NextValues(values => ((string?)values["metric/RunHistoryTable"])!.StartsWith("RH1\t1\t3\t1\t0\n", StringComparison.Ordinal));
+        _history.Reset();
+        await NextValues(values => (double)values["metric/RunHistoryCount"]! == 0 && !values.ContainsKey("metric/RunHistory"));
+
+        await Eventually.True(() => _source.SubscriptionsOf(GamePid).Count == 1, "nobody counts the game's frames");
+        var before = _capture.FramesReceived;
+        _source.Present(GamePid, 10, TimeSpan.FromSeconds(0.9));
+        _source.Present(GamePid, 100, TimeSpan.FromSeconds(0.1));
+        await Eventually.True(() => _capture.FramesReceived >= before + 91, "frames went missing");
+        await NextValues(values => values.ContainsKey("metric/OnlineStutteringPercentage"));
+        Assert.Equal(10, (double)_backend.Values["metric/OnlineStutteringPercentage"]!, 1);
+        Assert.Equal(20, (double)_backend.Values["metric/OnlineGpuActiveTimePercentageDeviation"]!, 1);
+    }
+
+    private static SessionCaptureData Frames(double frameMs, int frames = 600)
+    {
+        var data = new SessionCaptureData(frames);
+
+        for (var index = 0; index < frames; index++)
+        {
+            data.MsBetweenPresents[index] = frameMs;
+            data.TimeInSeconds[index] = index * frameMs / 1000;
+        }
+
+        return data;
+    }
+
+    /// <summary>Refreshes until the published values have what a test waits for.</summary>
+    private Task NextValues(Func<System.Text.Json.Nodes.JsonObject, bool> ready) => Eventually.True(
+        () =>
+        {
+            _time.Advance(OverlayCoordinator.RefreshInterval);
+
+            return ready(_backend.Values);
+        },
+        "the values never came");
 
     [Fact]
     public void Before_a_design_is_applied_nothing_is_watched_read_or_asked()

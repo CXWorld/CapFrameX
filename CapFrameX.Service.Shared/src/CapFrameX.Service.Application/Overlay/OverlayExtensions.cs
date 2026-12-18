@@ -54,7 +54,9 @@ public static class OverlayExtensions
             provider.GetRequiredService<TimeProvider>(),
             provider.GetRequiredService<ILogger<OverlayCoordinator>>(),
             provider.GetRequiredService<OverlayProfiles>(),
-            provider.GetRequiredService<OverlaySelection>()));
+            provider.GetRequiredService<OverlaySelection>(),
+            provider.GetRequiredService<RunHistory>(),
+            provider.GetService<IPlatformInfo>()));
 
         // Pictures of designs, which need no overlay: a host that can draw them registers the renderer.
         services.TryAddSingleton(provider => new OverlayPreviews(

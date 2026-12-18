@@ -141,6 +141,9 @@ public sealed record LayerProcess(int ProcessId, string Name)
     /// <summary>The GPU its newest swap chain belongs to; empty before it created one.</summary>
     public string GpuName { get; init; } = string.Empty;
 
+    /// <summary>The version of that GPU's driver (<see cref="Protocol.VulkanDrivers"/>); <c>null</c> before it created one.</summary>
+    public string? GpuDriver { get; init; }
+
     /// <summary>Width of its newest swap chain in pixels; zero without one.</summary>
     public int Width { get; init; }
 

@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using CapFrameX.Service.Analysis;
+using CapFrameX.Service.Contracts.Capture;
 using CapFrameX.Service.Contracts.Frames;
 using CapFrameX.Service.Core.Platform;
 
@@ -29,9 +30,9 @@ public static partial class OverlaySampleData
     private const double ChartSeconds = 10;
 
     /// <summary>A reading: well, under stress, and how far it moves around that.</summary>
-    private readonly record struct Reading(double Normal, double Stress, double Amplitude = 0);
+    private readonly record struct Sample(double Normal, double Stress, double Amplitude = 0);
 
-    private static readonly Dictionary<string, Reading> Numbers = new(StringComparer.Ordinal)
+    private static readonly Dictionary<string, Sample> Numbers = new(StringComparer.Ordinal)
     {
         ["gpuLoad"] = new(96, 99, 1),
         ["gpuTemp"] = new(63, 86, 0.6),
@@ -59,11 +60,7 @@ public static partial class OverlaySampleData
         ["pmdCpuPower"] = new(94, 212, 5),
         ["pmdSystemPower"] = new(436, 648, 12),
         ["appCpuLoad"] = new(1.1, 1.4, 0.1),
-        ["gpuActiveDeviation"] = new(4, 23, 1),
-        ["stuttering"] = new(0.3, 6.8),
         ["captureTimer"] = new(0, 12),
-        ["runCount"] = new(3, 3),
-        ["runOutlierCount"] = new(0, 1),
         ["batteryLevel"] = new(78, 9),
         ["ping"] = new(18, 143, 2),
     };
@@ -91,17 +88,30 @@ public static partial class OverlaySampleData
         ["frameGenerationVersion"] = ("DLSS 310.7.1", "DLSS 310.7.1"),
         ["frameGenerationStatus"] = ("Off", "On"),
         ["frameGenerationFactor"] = ("1x", "2x"),
-        ["runHistory"] = ("Run 3", "Run 3"),
-        ["runAggregation"] = ("142.6 FPS", "71.8 FPS"),
-
-        // The table of three runs, in the renderer's line format (RunHistory.h of CapFrameX.OSD).
-        ["runHistoryTable"] = (
-            "RH1\t1\t3\t1\t1\nC\tAvg\tP1\tP0.2\nR\t142.1\t117.3\t98.4\t0\t0\nR\t143.2\t118.9\t99.7\t1.4\t0\nR\t142.5\t116.8\t97.9\t-0.4\t0\nA\t142.6\t117.7\t98.7\nT\tResult\tOff",
-            "RH1\t1\t3\t1\t1\nC\tAvg\tP1\tP0.2\nR\t72.4\t38.6\t21.9\t0\t0\nR\t71.3\t39.1\t22.4\t1.3\t0\nR\t64.8\t27.2\t15.3\t-29.5\t1\nT\tResult\tOff"),
     };
 
+    /// <summary>A session of three runs: aggregated, or under stress with an outlier that has to be repeated.</summary>
+    private static readonly (CaptureHistoryDto Normal, CaptureHistoryDto Stress) Sessions = (
+        Session(new CaptureResultDto(142.6, 117.7, 98.7, 3), (142.1, 117.3, 98.4, 0, false), (143.2, 118.9, 99.7, 1.36, false), (142.5, 116.8, 97.9, -0.43, false)),
+        Session(null, (72.4, 38.6, 21.9, 0, false), (71.3, 39.1, 22.4, 1.3, false), (64.8, 27.2, 15.3, -29.53, true)));
+
+    private static CaptureHistoryDto Session(CaptureResultDto? result, params (double Average, double Second, double Third, double Deviation, bool Outlier)[] runs) =>
+        new(
+            Enabled: true,
+            Slots: 3,
+            SecondMetric: "p1",
+            ThirdMetric: "p0dot2",
+            RelatedMetric: "second",
+            OutlierPercentage: 3,
+            Aggregate: true,
+            [.. runs.Select((run, index) => new CaptureRunDto(
+                index + 1, DateTimeOffset.UnixEpoch, "SampleGame", 20, 2850, run.Average, run.Second, run.Third, run.Deviation, run.Outlier, null))],
+            ResultSoFar: null,
+            result,
+            AggregatedFileName: null);
+
     /// <summary>Readings of one sensor a design names, by the sensor's type.</summary>
-    private static readonly Dictionary<string, Reading> ByType = new(StringComparer.OrdinalIgnoreCase)
+    private static readonly Dictionary<string, Sample> ByType = new(StringComparer.OrdinalIgnoreCase)
     {
         ["load"] = new(46, 93, 3),
         ["temperature"] = new(62, 93, 0.6),
@@ -129,6 +139,8 @@ public static partial class OverlaySampleData
     public static OverlaySample Create(IEnumerable<string> keys, bool stress, double seconds, AnalysisSettings settings)
     {
         var (frames, numbers) = Frames(stress, seconds, settings);
+        var session = stress ? Sessions.Stress : Sessions.Normal;
+        var digits = settings.FpsValuesRoundingDigits;
         var values = new Dictionary<string, object>(StringComparer.Ordinal);
 
         foreach (var key in keys)
@@ -140,13 +152,24 @@ public static partial class OverlaySampleData
         }
 
         return new OverlaySample(values, frames);
+
+        object? Value(string key, bool stress, double seconds, IReadOnlyDictionary<string, double> numbers) =>
+            (SavedOverlayKeys.Meaning(key) ?? key) switch
+            {
+                "runHistoryTable" => OverlayRunHistory.Table(session, digits),
+                "runHistory" => OverlayRunHistory.Runs(session, digits),
+                "runAggregation" => OverlayRunHistory.Result(session, digits),
+                "runCount" => (double)session.Runs.Count,
+                "runOutlierCount" => (double)session.Runs.Count(run => run.Outlier),
+                _ => Reading(key, stress, seconds, numbers),
+            };
     }
 
-    private static object? Value(string key, bool stress, double seconds, IReadOnlyDictionary<string, double> frames)
+    private static object? Reading(string key, bool stress, double seconds, IReadOnlyDictionary<string, double> frames)
     {
         if (SavedOverlayKeys.Meaning(key) is { } meaning)
         {
-            return Value(meaning, stress, seconds, frames);
+            return Reading(meaning, stress, seconds, frames);
         }
 
         if (frames.TryGetValue(key, out var counted))
@@ -171,7 +194,7 @@ public static partial class OverlaySampleData
 
         if (AverageKey().Match(key) is { Success: true } average)
         {
-            return Value(average.Groups["key"].Value, stress, seconds, frames);
+            return Reading(average.Groups["key"].Value, stress, seconds, frames);
         }
 
         // A sensor by its names or its id: the type is a part of both.
@@ -188,18 +211,18 @@ public static partial class OverlaySampleData
     /// <summary>The reading of one core or memory module: each is a little different from the next.</summary>
     private static object? Member(string key, string what, bool stress, double seconds) => what switch
     {
-        "role:cpu-loads" => Math.Clamp(Spread(At(new Reading(42, 92, 5), key, stress, seconds), key, stress ? 0.08 : 0.8), 1, 100),
-        "role:cpu-clocks" => Spread(At(new Reading(5150, 4275, 25), key, stress, seconds), key, 0.04),
-        "role:cpu-effective-clocks" => Spread(At(new Reading(3100, 4050, 40), key, stress, seconds), key, 0.3),
-        "role:cpu-temperatures" => Spread(At(new Reading(62, 93, 0.8), key, stress, seconds), key, 0.06),
-        "role:cpu-thermal-headroom" => Spread(At(new Reading(33, 2, 0.8), key, stress, seconds), key, 0.1),
-        "role:cpu-core-power" => Spread(At(new Reading(7.4, 16.8, 0.4), key, stress, seconds), key, 0.3),
-        "role:cpu-core-vid" => Spread(At(new Reading(1.18, 1.31), key, stress, seconds), key, 0.03),
-        "vramChipTemp" => Spread(At(new Reading(70, 92, 0.2), key, stress, seconds), key, stress ? 0.15 : 0.06),
+        "role:cpu-loads" => Math.Clamp(Spread(At(new Sample(42, 92, 5), key, stress, seconds), key, stress ? 0.08 : 0.8), 1, 100),
+        "role:cpu-clocks" => Spread(At(new Sample(5150, 4275, 25), key, stress, seconds), key, 0.04),
+        "role:cpu-effective-clocks" => Spread(At(new Sample(3100, 4050, 40), key, stress, seconds), key, 0.3),
+        "role:cpu-temperatures" => Spread(At(new Sample(62, 93, 0.8), key, stress, seconds), key, 0.06),
+        "role:cpu-thermal-headroom" => Spread(At(new Sample(33, 2, 0.8), key, stress, seconds), key, 0.1),
+        "role:cpu-core-power" => Spread(At(new Sample(7.4, 16.8, 0.4), key, stress, seconds), key, 0.3),
+        "role:cpu-core-vid" => Spread(At(new Sample(1.18, 1.31), key, stress, seconds), key, 0.03),
+        "vramChipTemp" => Spread(At(new Sample(70, 92, 0.2), key, stress, seconds), key, stress ? 0.15 : 0.06),
         _ => null,
     };
 
-    private static double At(Reading reading, string key, bool stress, double seconds) =>
+    private static double At(Sample reading, string key, bool stress, double seconds) =>
         (stress ? reading.Stress : reading.Normal) + (reading.Amplitude * Math.Sin((seconds / 3.1) + (Fraction(key) * Math.Tau)));
 
     private static double Spread(double value, string key, double share) => value * (1 + (share * (Fraction(key) - 0.5)));

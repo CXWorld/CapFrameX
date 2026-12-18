@@ -735,6 +735,7 @@ public sealed class DaemonLayerLink : ILayerLink
             ApplicationName = info.ApplicationName,
             Launcher = info.Launcher,
             GpuName = info.GpuName,
+            GpuDriver = VulkanDrivers.Describe(info.VendorId, info.DriverVersion, info.GpuName),
             Width = (int)Math.Min(info.Width, int.MaxValue),
             Height = (int)Math.Min(info.Height, int.MaxValue),
             PresentMode = presentMode?.Name,
