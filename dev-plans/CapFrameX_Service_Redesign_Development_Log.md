@@ -4473,6 +4473,89 @@ NVIDIA 595; GCC 13):
 - On the test machine `~/cfx/osd-canvas` holds the sources, builds, run scripts and read-back frames.
   The layer manifest of the Proton run is removed, the game's launch options are restored.
 
+## 2026-12-18 - The overlay on Linux shows CapFrameX's designs with live values (X2, X4)
+
+**Scope.** Phases X2 and X4 of `CapFrameX_2.0_OSD_CrossPlatform_DevPlan.md`: one feed for both Vulkan
+layers, the transport from the service through the daemon into the overlay layer, the service's part
+that drives it, and the measurements. A design from `overlay-templates` is applied over the API and
+drawn in the game a capture would record.
+
+**Modules.**
+- `CapFrameX.OSD`, branch `claude/osd-canvas` on `d8904e4`:
+  - `6842a6a` the feed in `CapFrameX.OSD.Shared` (`osd_feed_core`, `overlay_design_feed`) behind four
+    readers; Windows implements them with its mappings.
+  - `288df7e` the Linux layer's connection (`overlay_link`, `overlay_readers_linux`), pictures as pixels
+    through the C ABI (`cfx_osd_submit_design`), no image decoder in the layer.
+  - `6a11e4e` documents.
+- This repository, branch `claude/osd-canvas-796c00` on `4611502e`:
+  - `e124942a` the overlay protocol and its half of `capframex-daemon` (`native/protocol`,
+    `native/daemon/overlay.c`, `native/tests/overlay_test.py`).
+  - `bddf551e`, `b8b7c8bd` `IOverlayBackend` and `CapFrameX.Service.Linux.Overlay`,
+    `CapFrameX.Service.Application/Overlay`, `OverlayController`, the registration in both hosts.
+  - this entry, the plans and `CapFrameX.Service.Linux/native/README.md`.
+
+**Decisions.**
+- **The overlay layer has a connection of its own to the daemon**, on the sockets of the capture
+  protocol and under a version of its own. The first message decides which protocol a connection
+  speaks, so what is installed today keeps working with a new daemon, and a new layer or service
+  recognises an old daemon by its closing the connection.
+- **Shared memory with one slot per layer.** A process that is not the target does one comparison per
+  present. The slot holds a futex on the daemon's robust list: the kernel marks it when the daemon
+  dies.
+- **The service decodes the pictures**, with a PNG decoder of our own in managed code (no package
+  added), and the layer gets bounded pixels.
+- **The port says what is wanted**, not what to do: the backend keeps the last of everything and tells
+  it to every new connection.
+- **The target is the capture target**, and only a shown overlay costs anything: process list, frames
+  and exactly the sensors the design shows are leased. Hidden, nothing is read and the game is kept.
+- **All readings of a design are of one GPU**, the one the game presents on. An earlier version took a
+  missing reading from the other GPU, which put the NVIDIA card's temperature under "UHD 770".
+- **1.9's semantic keys are read as they are** (and `sensor:` keys by their names). Whether 2.0's
+  templates name `WellKnownMetrics` instead is the owner's to decide.
+- **Windows behaves as before**, including a flaw of 1.9 that came to light: the layer's feed was
+  written to release its renderer 5 s after CapFrameX fell silent and never did.
+
+**Verification: Windows.**
+
+| | Result |
+|---|---|
+| Core, hook (x64, x86), layer (x64, x86) | 22 of 22 (`design` by itself: 707 checks, 0 failures); 38 of 38 each; 12 of 12 each. Once, with other work in parallel, `vulkan_frame_generation_telemetry` (x64) failed; alone it passed three times on either architecture, and in the next full run |
+| Editor demo; 4,300 rendered results against the build before | `--verify` 1,823, `--verify-native` 1,244 checks; 0 differ |
+| `cfx_vk_host`, the new layer beside the old in seven cases (demo, 20 resizes, entry set, wrong target, change of target, design, hidden) | the same overlay but for live values; no pixel where nothing is shown |
+| `CapFrameX.Service.Windows.sln` | 1,315 passed, 6 skipped |
+
+**Verification: Linux.**
+
+| | Result |
+|---|---|
+| Daemon | 8 of 8 tests, among them 17 cases of the overlay; the capture protocol's cases unchanged; both suites under the address and undefined behaviour sanitizers |
+| Layer | 22 of 22 tests; the connection's 141 checks and the feed also under the thread sanitizer |
+| `CapFrameX.Service.Linux.sln` | 1,639 passed (1,511 before) |
+| The PNG decoder against Pillow, the 73 pictures of the shipped designs | every byte the same |
+| vkcube with the published service: AQUALINE and Anime-Lunar, both GPUs, Wayland and X11 | 332 to 854 presents composited per run, 1 to 4 waited for the first panel, none failed; all eight read-back frames show the design with the right GPU's values |
+| The Last Caretaker through Proton, 3840x2400, NVIDIA | 5,433 presents composited, one waited, none failed. Frame time over three rounds: AQUALINE 26.9 ms, hidden 26.9, Anime-Lunar 27.0, at rest 27.1 |
+| At rest | no thread, no allocation, no system call more than without the layer; 0.55 ns per present for the check |
+| Cost per frame, vkcube unthrottled | Intel 113 to 117 us (AQUALINE), 84 to 86 (Anime-Lunar), 5 to 6 hidden; NVIDIA 21 to 28 us, 7 to 10 hidden; at rest none on either |
+| At 144 FPS on the Intel GPU | the frame rate stays; 10 % more GPU clocks than the cube alone |
+| The service killed, the daemon killed and started again, a hide of 14 s, a capture with auto-hide | drawn again without touching the game; the renderer kept over the hide; hidden for the capture and back |
+| The capture layer beside it | no frame lost in any run |
+
+**Known gaps.**
+- The active design is not stored, and there are no profiles and no preview (overlay plan 6.2, 6.3).
+- No source yet for run history, stutter share, GPU busy deviation, upscaler, frame generation factor
+  and driver version. A group of cores is not laid out again for the processor it finds.
+- No classic rows, no pixel orbit, no display-time charts, no JPEG on the Linux path.
+- The producer thread takes 224 ms of CPU per second for the Performance Strip (19 to 50 for three other
+  designs). Shared code; not measured on Windows.
+- The Windows service was built and tested, not started; the Windows binaries of the OSD ran in no game.
+- Not checked on Linux: RADV, HDR, gamescope, Flatpak, a second overlay, a 32-bit game, and the text by
+  anyone's eye on the display itself.
+- Nothing installs the overlay layer, and the installed daemon of the test machine is the old one.
+  `external/CapFrameX.OSD-prebuilt` is unchanged. Nothing was pushed.
+- On the test machine `~/cfx/osd-canvas` holds sources, builds, the published service, run scripts and
+  read-back frames. The layer manifest of the Proton run is removed, the game's launch options are
+  restored, the installed layer and daemon were not touched.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:

@@ -9,6 +9,11 @@
  *   - it tells a layer to send frames only while a client wants them, so a game nobody looks at
  *     pays nothing.
  *
+ * The same sockets serve the overlay (capframex_overlay_protocol.h). The first message of a
+ * connection says which of the two it is about; an overlay layer is a second connection of a
+ * process, beside the one of the capture layer. One client publishes the overlay, the newest one.
+ * What it publishes lives in overlay.c.
+ *
  * Nothing here blocks. What a client does not read is kept for it up to CLIENT_OUTPUT_LIMIT; a
  * client beyond that is disconnected and has to come back. Only this user's processes may connect
  * (socket mode 0600, checked again against the kernel's peer credentials), and what they send is
@@ -33,11 +38,13 @@
 #include <time.h>
 #include <unistd.h>
 
+#include "capframex_overlay_protocol.h"
 #include "capframex_protocol.h"
 #include "log.h"
+#include "overlay.h"
 #include "process_info.h"
 
-#define MAX_LAYERS 512
+#define MAX_LAYERS 1024 /* connections: a process may have a capture layer and an overlay layer */
 #define MAX_CLIENTS 32
 #define MAX_SWAPCHAINS 64
 #define MAX_SUBSCRIPTIONS 1024
@@ -71,6 +78,9 @@ typedef struct layer_peer {
     uint32_t swapchain_count;
     uint32_t swapchain_capacity;
     uint64_t frames;
+    bool overlay;   /* an overlay layer: never greeted as a capture layer, and has a slot */
+    uint32_t overlay_slot;
+    cfx_overlay_process overlay_info;
 } layer_peer;
 
 typedef struct client_peer {
@@ -78,7 +88,9 @@ typedef struct client_peer {
     struct client_peer* next;
     bool greeted;
     bool writing; /* EPOLLOUT is armed */
-    uint8_t input[sizeof(cfx_message_header) + CFX_MAX_CLIENT_REQUEST];
+    bool overlay; /* publishes the overlay; never greeted as a capture client */
+    uint8_t* input;
+    size_t input_capacity; /* a header and the largest payload this client may send */
     size_t input_size;
     uint8_t* output; /* bytes output_sent..output_size wait for the socket */
     size_t output_size;
@@ -97,6 +109,7 @@ static struct {
     source signals;
     layer_peer* layers;
     client_peer* clients;
+    client_peer* publisher; /* of the overlay; NULL without one */
     size_t layer_count;
     size_t client_count;
     bool stopping;
@@ -141,6 +154,11 @@ static void client_close(client_peer* client, const char* reason) {
 
     LOG_INFO("client %d disconnected: %s", client->source.fd, reason);
     close_source(&client->source);
+
+    if (server.publisher == client) {
+        server.publisher = NULL;
+        cfx_overlay_reset();
+    }
 }
 
 static void client_arm_output(client_peer* client, bool writing) {
@@ -298,8 +316,16 @@ static void broadcast(uint32_t type, const void* payload, size_t size) {
     }
 }
 
+static void overlay_layer_closed(layer_peer* layer, const char* reason);
+
 static void layer_close(layer_peer* layer, const char* reason) {
     if (layer->source.closed) {
+        return;
+    }
+
+    if (layer->overlay) {
+        close_source(&layer->source);
+        overlay_layer_closed(layer, reason);
         return;
     }
 
@@ -313,7 +339,8 @@ static void layer_close(layer_peer* layer, const char* reason) {
     }
 }
 
-static bool layer_send(layer_peer* layer, uint32_t type, const void* payload, uint32_t size) {
+/* With a descriptor to hand over, or -1. */
+static bool layer_send_descriptor(layer_peer* layer, uint32_t type, const void* payload, uint32_t size, int descriptor) {
     struct {
         cfx_message_header header;
         uint8_t payload[64];
@@ -325,7 +352,25 @@ static bool layer_send(layer_peer* layer, uint32_t type, const void* payload, ui
 
     memcpy(message.payload, payload, size);
 
-    ssize_t sent = send(layer->source.fd, &message, sizeof(message.header) + size, MSG_DONTWAIT | MSG_NOSIGNAL);
+    struct iovec part = {.iov_base = &message, .iov_len = sizeof(message.header) + size};
+    struct msghdr datagram = {.msg_iov = &part, .msg_iovlen = 1};
+    union {
+        struct cmsghdr header; /* for its alignment */
+        uint8_t bytes[CMSG_SPACE(sizeof(int))];
+    } control = {0};
+
+    if (descriptor >= 0) {
+        datagram.msg_control = control.bytes;
+        datagram.msg_controllen = sizeof(control.bytes);
+
+        struct cmsghdr* rights = CMSG_FIRSTHDR(&datagram);
+        rights->cmsg_level = SOL_SOCKET;
+        rights->cmsg_type = SCM_RIGHTS;
+        rights->cmsg_len = CMSG_LEN(sizeof(int));
+        memcpy(CMSG_DATA(rights), &descriptor, sizeof(descriptor));
+    }
+
+    ssize_t sent = sendmsg(layer->source.fd, &datagram, MSG_DONTWAIT | MSG_NOSIGNAL);
 
     if (sent == (ssize_t)(sizeof(message.header) + size)) {
         return true;
@@ -335,6 +380,10 @@ static bool layer_send(layer_peer* layer, uint32_t type, const void* payload, ui
      * or stuck, and it connects again when it is back. */
     layer_close(layer, "it does not take messages");
     return false;
+}
+
+static bool layer_send(layer_peer* layer, uint32_t type, const void* payload, uint32_t size) {
+    return layer_send_descriptor(layer, type, payload, size, -1);
 }
 
 /* Tells a layer whether to send frames, when that changed. */
@@ -540,6 +589,99 @@ static void layer_frames(layer_peer* layer, const uint8_t* payload, uint32_t siz
     }
 }
 
+/* ---- overlay layers ----------------------------------------------------------------------- */
+
+static void publish_overlay_process(const layer_peer* layer) {
+    if (server.publisher != NULL) {
+        client_send(server.publisher, CFX_MSG_OVERLAY_PROCESS, &layer->overlay_info, sizeof(layer->overlay_info), NULL, 0);
+    }
+}
+
+static void overlay_layer_closed(layer_peer* layer, const char* reason) {
+    LOG_INFO("overlay layer of pid %d disconnected: %s", layer->info.pid, reason);
+    cfx_overlay_release_slot(layer->overlay_slot);
+
+    if (!layer->replaced && server.publisher != NULL) {
+        cfx_overlay_process_ref gone = {.pid = layer->info.pid};
+        client_send(server.publisher, CFX_MSG_OVERLAY_PROCESS_GONE, &gone, sizeof(gone), NULL, 0);
+    }
+}
+
+static void overlay_layer_hello(layer_peer* layer, const uint8_t* payload, uint32_t size) {
+    cfx_overlay_layer_welcome welcome = {
+        .overlay_version = CFX_OVERLAY_PROTOCOL_VERSION, .daemon_version = CFX_DAEMON_VERSION};
+    cfx_overlay_layer_hello hello = {0};
+
+    if (size == sizeof(hello)) {
+        memcpy(&hello, payload, sizeof(hello));
+    }
+
+    const char* refusal = layer->greeted || layer->overlay ? "it introduced itself twice"
+        : hello.overlay_version != CFX_OVERLAY_PROTOCOL_VERSION ? "overlay protocol version"
+        : !cfx_overlay_open() ? "no shared memory" : NULL;
+
+    if (refusal == NULL) {
+        if (layer->info.pid <= 0) {
+            layer->info.pid = hello.pid;
+        }
+
+        /* A process that connects again before its old connection was noticed as gone. */
+        for (layer_peer* other = server.layers; other != NULL; other = other->next) {
+            if (other != layer && other->overlay && !other->source.closed && other->info.pid == layer->info.pid) {
+                other->replaced = true;
+                layer_close(other, "its process connected again");
+            }
+        }
+
+        welcome.slot = cfx_overlay_take_slot(layer->info.pid);
+        refusal = welcome.slot == CFX_OVERLAY_MAX_LAYERS ? "every slot is taken" : NULL;
+    }
+
+    if (refusal != NULL) {
+        LOG_WARN("turned away the overlay layer of pid %d: %s", layer->info.pid, refusal);
+
+        if (layer_send(layer, CFX_MSG_OVERLAY_LAYER_WELCOME, &welcome, sizeof(welcome))) {
+            layer_close(layer, refusal);
+        }
+
+        return;
+    }
+
+    layer->overlay = true;
+    layer->overlay_slot = welcome.slot;
+    layer->overlay_info = (cfx_overlay_process){
+        .pid = layer->info.pid,
+        .layer_pid = hello.pid,
+        .layer_version = hello.layer_version,
+        .pointer_bits = hello.pointer_bits,
+    };
+    welcome.accepted = 1;
+
+    if (layer_send_descriptor(layer, CFX_MSG_OVERLAY_LAYER_WELCOME, &welcome, sizeof(welcome),
+                              cfx_overlay_block_descriptor())) {
+        LOG_INFO("overlay layer connected: pid %d, slot %u", layer->info.pid, welcome.slot);
+        publish_overlay_process(layer);
+    }
+}
+
+static void overlay_layer_message(layer_peer* layer, uint32_t type, const uint8_t* payload, uint32_t size) {
+    if (type == CFX_MSG_OVERLAY_SCENE_REQUEST) {
+        int descriptor;
+        cfx_overlay_scene_ref current = cfx_overlay_current_scene(&descriptor);
+
+        /* Whatever it asked for, it gets the current one: a scene it missed is of no use. */
+        layer_send_descriptor(layer, CFX_MSG_OVERLAY_SCENE, &current, sizeof(current), descriptor);
+    } else if (type == CFX_MSG_OVERLAY_REPORT && size == sizeof(cfx_overlay_report)) {
+        cfx_overlay_report* report = &layer->overlay_info.report;
+
+        memcpy(report, payload, sizeof(*report));
+        report->detail[sizeof(report->detail) - 1] = '\0';
+        LOG_DEBUG("overlay of pid %d: state %u, scene %llu, %ux%u %s", layer->info.pid, report->state,
+                  (unsigned long long)report->scene_revision, report->width, report->height, report->detail);
+        publish_overlay_process(layer);
+    }
+}
+
 static void layer_readable(layer_peer* layer) {
     /* Aligned for the structures that are copied out of it. */
     static uint64_t storage[CFX_MAX_LAYER_MESSAGE / sizeof(uint64_t)];
@@ -582,7 +724,11 @@ static void layer_readable(layer_peer* layer) {
 
         const uint8_t* payload = buffer + sizeof(header);
 
-        if (header.type == CFX_MSG_LAYER_HELLO) {
+        if (header.type == CFX_MSG_OVERLAY_LAYER_HELLO) {
+            overlay_layer_hello(layer, payload, header.payload_size);
+        } else if (layer->overlay) {
+            overlay_layer_message(layer, header.type, payload, header.payload_size);
+        } else if (header.type == CFX_MSG_LAYER_HELLO) {
             layer_hello(layer, payload, header.payload_size);
         } else if (!layer->greeted) {
             layer_close(layer, "it did not introduce itself");
@@ -636,7 +782,94 @@ static void client_subscribe(client_peer* client, int32_t pid, bool subscribe) {
     }
 }
 
+static void overlay_client_hello(client_peer* client, const cfx_message_header* header, const uint8_t* payload) {
+    cfx_overlay_client_welcome welcome = {
+        .overlay_version = CFX_OVERLAY_PROTOCOL_VERSION, .daemon_version = CFX_DAEMON_VERSION};
+    cfx_overlay_client_hello hello = {0};
+
+    if (header->payload_size == sizeof(hello)) {
+        memcpy(&hello, payload, sizeof(hello));
+    }
+
+    const size_t capacity = sizeof(cfx_message_header) + CFX_OVERLAY_MAX_REQUEST;
+    uint8_t* input = NULL;
+    const char* refusal = client->greeted || client->overlay ? "it introduced itself twice"
+        : hello.overlay_version != CFX_OVERLAY_PROTOCOL_VERSION ? "overlay protocol version"
+        : !cfx_overlay_open() || (input = malloc(capacity)) == NULL ? "no memory" : NULL;
+
+    welcome.accepted = refusal == NULL;
+    client_send(client, CFX_MSG_OVERLAY_CLIENT_WELCOME, &welcome, sizeof(welcome), NULL, 0);
+
+    if (refusal != NULL) {
+        LOG_WARN("turned away client %d, which wants to publish the overlay: %s", client->source.fd, refusal);
+        client_close(client, refusal);
+        return;
+    }
+
+    /* The caller moves what is left of the input after this message; until then both live. */
+    memcpy(input, client->input, client->input_size);
+    free(client->input);
+    client->input = input;
+    client->input_capacity = capacity;
+    client->overlay = true;
+
+    if (server.publisher != NULL) {
+        client_close(server.publisher, "another client publishes the overlay now");
+    }
+
+    server.publisher = client;
+    LOG_INFO("client %d publishes the overlay", client->source.fd);
+
+    for (layer_peer* layer = server.layers; layer != NULL; layer = layer->next) {
+        if (layer->overlay && !layer->source.closed) {
+            publish_overlay_process(layer);
+        }
+    }
+}
+
+static void overlay_client_message(client_peer* client, const cfx_message_header* header, const uint8_t* payload) {
+    const char* problem = NULL;
+
+    switch (header->type) {
+        case CFX_MSG_OVERLAY_TARGET:
+            problem = cfx_overlay_set_target(payload, header->payload_size);
+            break;
+
+        case CFX_MSG_OVERLAY_OPTIONS:
+            problem = cfx_overlay_set_options(payload, header->payload_size);
+            break;
+
+        case CFX_MSG_OVERLAY_VALUES:
+            problem = cfx_overlay_set_values(payload, header->payload_size);
+            break;
+
+        case CFX_MSG_OVERLAY_SCENE_BEGIN:
+            problem = cfx_overlay_scene_begin(payload, header->payload_size);
+            break;
+
+        case CFX_MSG_OVERLAY_SCENE_DATA:
+            problem = cfx_overlay_scene_data(payload, header->payload_size);
+            break;
+
+        case CFX_MSG_OVERLAY_SCENE_END:
+            problem = cfx_overlay_scene_end(payload, header->payload_size);
+            break;
+
+        default:
+            break;
+    }
+
+    if (problem != NULL) {
+        client_close(client, problem);
+    }
+}
+
 static void client_message(client_peer* client, const cfx_message_header* header, const uint8_t* payload) {
+    if (client->overlay) {
+        overlay_client_message(client, header, payload);
+        return;
+    }
+
     if (header->type == CFX_MSG_CLIENT_HELLO) {
         cfx_welcome welcome = {.protocol_version = CFX_PROTOCOL_VERSION, .daemon_version = CFX_DAEMON_VERSION};
         cfx_client_hello hello = {0};
@@ -685,7 +918,7 @@ static void client_message(client_peer* client, const cfx_message_header* header
 
 static void client_readable(client_peer* client) {
     ssize_t size = recv(client->source.fd, client->input + client->input_size,
-                        sizeof(client->input) - client->input_size, MSG_DONTWAIT);
+                        client->input_capacity - client->input_size, MSG_DONTWAIT);
 
     if (size == 0) {
         client_close(client, "it closed the connection");
@@ -708,7 +941,7 @@ static void client_readable(client_peer* client) {
         cfx_message_header header;
         memcpy(&header, client->input + offset, sizeof(header));
 
-        if (header.payload_size > CFX_MAX_CLIENT_REQUEST) {
+        if (header.payload_size > client->input_capacity - sizeof(header)) {
             client_close(client, "message of an impossible size");
             return;
         }
@@ -717,7 +950,12 @@ static void client_readable(client_peer* client) {
             break;
         }
 
-        client_message(client, &header, client->input + offset + sizeof(header));
+        if (header.type == CFX_MSG_OVERLAY_CLIENT_HELLO) {
+            overlay_client_hello(client, &header, client->input + offset + sizeof(header));
+        } else {
+            client_message(client, &header, client->input + offset + sizeof(header));
+        }
+
         offset += sizeof(header) + header.payload_size;
     }
 
@@ -783,8 +1021,14 @@ static void accept_client(void) {
 
     client_peer* client = server.client_count < MAX_CLIENTS ? calloc(1, sizeof(*client)) : NULL;
 
-    if (client == NULL) {
+    if (client != NULL) {
+        client->input_capacity = sizeof(cfx_message_header) + CFX_MAX_CLIENT_REQUEST;
+        client->input = malloc(client->input_capacity);
+    }
+
+    if (client == NULL || client->input == NULL) {
         LOG_WARN("turned away a client: %d clients are connected already", MAX_CLIENTS);
+        free(client);
         close(fd);
         return;
     }
@@ -811,6 +1055,7 @@ static void reap(void) {
         }
 
         *link = client->next;
+        free(client->input);
         free(client->output);
         free(client->subscriptions);
         free(client);
@@ -1025,6 +1270,7 @@ int cfx_server_run(const char* socket_directory) {
     }
 
     reap();
+    cfx_overlay_close();
     close(server.signals.fd);
     close(server.epoll);
     close(server.lock_fd);

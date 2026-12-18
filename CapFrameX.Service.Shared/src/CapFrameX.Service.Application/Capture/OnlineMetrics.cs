@@ -115,6 +115,26 @@ public sealed class OnlineMetrics(AnalysisSettings settings, double windowSecond
         }
     }
 
+    /// <summary>
+    /// Metrics of the window beyond those of <see cref="Snapshot"/>, in the order they were asked
+    /// for; <c>null</c> for each while the window is empty.
+    /// </summary>
+    /// <param name="metrics">Metrics <see cref="OnlineFpsWindow.Supports"/> answers.</param>
+    public double?[] Get(IReadOnlyList<EMetric> metrics)
+    {
+        lock (_gate)
+        {
+            if (_window.Count == 0)
+            {
+                return new double?[metrics.Count];
+            }
+
+            _fps.Load(_window.Select(entry => entry.FrameTime));
+
+            return [.. metrics.Select(metric => Clean(_fps.Get(metric, settings.FpsValuesRoundingDigits)))];
+        }
+    }
+
     private void ResetLocked()
     {
         _window.Clear();

@@ -905,7 +905,7 @@ sends nothing. During the start of Steam and a game only the game connected.
 | **L2** | Telemetry per accepted validation report; optional helper; NVAPI beside NVML (4.1) | sensors + well-known metrics live in UI and in records; unavailable metrics carry reasons; an NVIDIA card shows its hot spot and voltage and still goes to sleep when idle |
 | **L3** | Protocol hardening and idle-cost rules for the layer (done 2026-12-16 with protocol 2, section 3); whether the service takes the daemon's place is open (3.1) | layer idle cost verified (section 7); reconnect after a daemon and a service restart |
 | **L4** | Frame-metric gap work (3.3 #1-#4), hotkeys (section 6), `capframex-ctl` | capability matrix documented per GPU vendor/driver |
-| **L5** | `Linux.Overlay`: profile + metrics feed to the OSD layer (OSD plan X3-X6); in-layer hotkey | the five presets of the overlay plan render in a native and a Proton title |
+| **L5** | `Linux.Overlay`: profile + metrics feed to the OSD layer (OSD plan X3-X6); in-layer hotkey. **Begun 2026-12-18**: the shipped designs of 1.9 with live values, in vkcube and a Proton title (OSD plan 4.3); profiles, hotkey and the five presets are open | the five presets of the overlay plan render in a native and a Proton title |
 | **L6** | Packaging (section 8), Flatpak extension | install/upgrade/remove on the distro matrix of the UI plan |
 
 L0 and L1 do not depend on the telemetry validation; the validation runs in parallel from day one.

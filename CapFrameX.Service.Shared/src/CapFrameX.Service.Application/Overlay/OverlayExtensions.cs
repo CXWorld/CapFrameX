@@ -1,0 +1,55 @@
+using CapFrameX.Service.Analysis;
+using CapFrameX.Service.Application.Capture;
+using CapFrameX.Service.Application.Demand;
+using CapFrameX.Service.Application.Telemetry;
+using CapFrameX.Service.Core.Bridge;
+using CapFrameX.Service.Core.Capabilities;
+using CapFrameX.Service.Core.Platform;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
+
+namespace CapFrameX.Service.Application.Overlay;
+
+/// <summary>Registers the overlay with a composition root.</summary>
+public static class OverlayExtensions
+{
+    /// <summary>
+    /// Registers the overlay: the shipped designs, the coordinator and the capability. A host
+    /// registers its <see cref="IOverlayBackend"/> as well; one without gets a backend that says
+    /// <paramref name="unavailableReason"/>. The capture and the telemetry are registered by their own
+    /// extensions.
+    /// </summary>
+    /// <remarks>Nothing is created at start-up; the first question about the overlay creates it.</remarks>
+    /// <param name="services">The host's service collection.</param>
+    /// <param name="unavailableReason">What to say where the host has no backend.</param>
+    public static IServiceCollection AddCapFrameXOverlay(
+        this IServiceCollection services,
+        string unavailableReason = "This service cannot show an overlay yet.")
+    {
+        ArgumentNullException.ThrowIfNull(services);
+
+        services.TryAddSingleton(TimeProvider.System);
+        services.TryAddSingleton<IOverlayBackend>(_ => new UnavailableOverlayBackend(unavailableReason));
+        services.TryAddSingleton(provider => new OverlayPresets(
+            Path.Combine(provider.GetRequiredService<IInstallation>().ResourceDirectory, OverlayPresets.FolderName),
+            provider.GetRequiredService<ILogger<OverlayPresets>>()));
+
+        services.TryAddSingleton(provider => new OverlayCoordinator(
+            provider.GetRequiredService<IOverlayBackend>(),
+            provider.GetRequiredService<OverlayPresets>(),
+            provider.GetRequiredService<CaptureProcessList>(),
+            provider.GetRequiredService<CaptureOrchestrator>(),
+            provider.GetRequiredService<SensorHub>,
+            provider.GetRequiredService<DemandRegistry>(),
+            provider.GetRequiredService<ICaptureSettings>(),
+            provider.GetRequiredService<IBridgeEventPublisher>(),
+            provider.GetRequiredService<AnalysisSettings>(),
+            provider.GetRequiredService<TimeProvider>(),
+            provider.GetRequiredService<ILogger<OverlayCoordinator>>()));
+
+        services.AddSingleton<ICapabilitySource, OverlayCapabilities>();
+
+        return services;
+    }
+}

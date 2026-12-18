@@ -342,7 +342,10 @@ public sealed class CaptureProcessList : IAsyncDisposable
             activity?.HasGeneratedFrames ?? false,
             activity?.RecentFrameTimes ?? [],
             ignored,
-            isTarget);
+            isTarget)
+        {
+            GpuName = process.GpuName,
+        };
     }
 
     /// <summary>

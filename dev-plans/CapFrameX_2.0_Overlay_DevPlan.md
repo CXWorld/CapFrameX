@@ -249,6 +249,10 @@ GET            /api/overlay/state               delivery path, target pid, hook 
 POST           /api/overlay/active              { profileId, visible }
 SSE            overlay.stateChanged
 ```
+**Built on 2026-12-18** (OSD plan 4.3): `presets`, `state`, `active` and the event, over the shipped
+designs of 1.9 (`overlay-templates`), with the Linux implementation of the port; `profileId` names a
+preset, an empty one ends the overlay. Profiles and the preview are not built.
+
 Endpoints, profile model (`OverlayProfiles` in `Service.Application`) and the preview endpoint live
 in `CapFrameX.Service.Shared`; applying a profile goes through the `IOverlayBackend` port, implemented
 in `CapFrameX.Service.Windows` and `CapFrameX.Service.Linux`.
@@ -292,17 +296,16 @@ above all its Vulkan layer, is reused for Linux. Details in
 
 - **One renderer code base.** Scene model, widgets, layout, JSON templates, animation and the
   Vulkan compositor are shared between Windows and Linux (`CapFrameX.OSD.Shared` of the OSD
-  repository). As of 2026-12-18 that holds for the compositor, which runs on Linux; the scene
-  model and the widgets follow once they draw through the `Canvas` interface. Linux differs in two
-  places: the 2D rasteriser behind `Canvas` (portable CPU rasteriser instead of Direct2D) and the
-  transport of the feed (the daemon's socket instead of named mappings).
+  repository). As of 2026-12-18 that holds for all of it, the feed's logic included. Linux differs in
+  two places: the 2D rasteriser behind `Canvas` (a CPU canvas on FreeType instead of Direct2D) and
+  the transport of the feed (the daemon instead of named mappings).
 - **The gap list of section 5 is implemented once**, against `Canvas`, in the shared core - phase O2
   of this plan is phase X6 of the OSD plan and delivers the widgets to both platforms at the same
   time. There is no O2-L.
-- **Same templates, presets, metric keys, profiles** on both platforms. Fonts are open: the
-  shipped designs name Bahnschrift and Segoe fonts, which Linux lacks and which cannot be shipped
-  with it (OSD plan 4.1); profiles are
-  file-compatible and live under `$XDG_CONFIG_HOME/capframex/` on Linux.
+- **Same templates, presets, metric keys, profiles** on both platforms. The shipped designs name
+  Bahnschrift and Segoe fonts, which Linux lacks and which cannot be shipped with it; the layer
+  embeds substitutes that keep their layout (OSD plan 4.1). Profiles are file-compatible and live
+  under `$XDG_CONFIG_HOME/capframex/` on Linux.
 - **Same preview.** The offscreen preview of 6.2 (option A) is built on the core's CPU frame
   producer and therefore works identically on Linux; no platform-specific preview capability.
 - **Delivery paths on Linux:** the Vulkan layer only - which, through Proton, also covers D3D9-12

@@ -1,0 +1,113 @@
+const CFX_OVERLAY_PROTOCOL_VERSION 1
+const CFX_OVERLAY_MAX_REQUEST 65536
+const CFX_OVERLAY_MAX_VALUES 61440
+const CFX_OVERLAY_MAX_TEMPLATE 1048576
+const CFX_OVERLAY_MAX_IMAGES 64
+const CFX_OVERLAY_MAX_IMAGE_SIDE 2048
+const CFX_OVERLAY_MAX_SCENE 68157440
+const CFX_OVERLAY_MAX_LAYERS 512
+const CFX_OVERLAY_ANCHOR_TOP_LEFT 0
+const CFX_OVERLAY_ANCHOR_TOP_RIGHT 1
+const CFX_OVERLAY_ANCHOR_BOTTOM_LEFT 2
+const CFX_OVERLAY_ANCHOR_BOTTOM_RIGHT 3
+const CFX_OVERLAY_ANCHOR_TOP_CENTER 4
+const CFX_OVERLAY_MAX_MARGIN 8192
+const CFX_OVERLAY_MIN_ZOOM 50
+const CFX_OVERLAY_MAX_ZOOM 250
+const CFX_OVERLAY_OPTION_RESOLUTION_SCALE 1
+const CFX_OVERLAY_SCENE_MAGIC 827545667
+const CFX_OVERLAY_BLOCK_MAGIC 826431555
+const CFX_OVERLAY_IDLE 0
+const CFX_OVERLAY_SHOWN 1
+const CFX_OVERLAY_HIDDEN 2
+const CFX_OVERLAY_OWNER_DIED 1073741824
+const CFX_OVERLAY_VALUES_OFFSET 160
+const CFX_OVERLAY_SLOTS_OFFSET 61632
+const CFX_OVERLAY_BLOCK_SIZE 94400
+const CFX_OVERLAY_REPORT_DRAWING 1
+const CFX_OVERLAY_REPORT_HIDDEN 2
+const CFX_OVERLAY_REPORT_REJECTED 3
+const CFX_OVERLAY_REPORT_FAILED 4
+const CFX_MSG_OVERLAY_LAYER_HELLO 769
+const CFX_MSG_OVERLAY_SCENE_REQUEST 770
+const CFX_MSG_OVERLAY_REPORT 771
+const CFX_MSG_OVERLAY_LAYER_WELCOME 897
+const CFX_MSG_OVERLAY_SCENE 898
+const CFX_MSG_OVERLAY_CLIENT_HELLO 1025
+const CFX_MSG_OVERLAY_TARGET 1026
+const CFX_MSG_OVERLAY_OPTIONS 1027
+const CFX_MSG_OVERLAY_VALUES 1028
+const CFX_MSG_OVERLAY_SCENE_BEGIN 1029
+const CFX_MSG_OVERLAY_SCENE_DATA 1030
+const CFX_MSG_OVERLAY_SCENE_END 1031
+const CFX_MSG_OVERLAY_CLIENT_WELCOME 1153
+const CFX_MSG_OVERLAY_PROCESS 1154
+const CFX_MSG_OVERLAY_PROCESS_GONE 1155
+struct cfx_overlay_client_hello 8
+field cfx_overlay_client_hello.overlay_version 0 4
+struct cfx_overlay_client_welcome 16
+field cfx_overlay_client_welcome.overlay_version 0 4
+field cfx_overlay_client_welcome.accepted 4 4
+field cfx_overlay_client_welcome.daemon_version 8 4
+struct cfx_overlay_target 8
+field cfx_overlay_target.pid 0 4
+field cfx_overlay_target.visible 4 4
+struct cfx_overlay_options 24
+field cfx_overlay_options.zoom_percent 0 4
+field cfx_overlay_options.anchor 4 4
+field cfx_overlay_options.margin_x 8 4
+field cfx_overlay_options.margin_y 12 4
+field cfx_overlay_options.flags 16 4
+struct cfx_overlay_revision 8
+field cfx_overlay_revision.revision 0 8
+struct cfx_overlay_scene_ref 16
+field cfx_overlay_scene_ref.revision 0 8
+field cfx_overlay_scene_ref.size 8 4
+struct cfx_overlay_scene 32
+field cfx_overlay_scene.magic 0 4
+field cfx_overlay_scene.overlay_version 4 4
+field cfx_overlay_scene.revision 8 8
+field cfx_overlay_scene.template_offset 16 4
+field cfx_overlay_scene.template_size 20 4
+field cfx_overlay_scene.image_count 24 4
+struct cfx_overlay_image 16
+field cfx_overlay_image.width 0 4
+field cfx_overlay_image.height 4 4
+field cfx_overlay_image.offset 8 4
+struct cfx_overlay_state 160
+field cfx_overlay_state.magic 0 4
+field cfx_overlay_state.overlay_version 4 4
+field cfx_overlay_state.sequence 8 4
+field cfx_overlay_state.values_size 12 4
+field cfx_overlay_state.scene_revision 16 8
+field cfx_overlay_state.values_revision 24 8
+field cfx_overlay_state.written_ns 32 8
+field cfx_overlay_state.options 40 24
+field cfx_overlay_state.scene_size 64 4
+struct cfx_overlay_slot 64
+field cfx_overlay_slot.state 0 4
+field cfx_overlay_slot.owner 4 4
+struct cfx_overlay_layer_hello 16
+field cfx_overlay_layer_hello.overlay_version 0 4
+field cfx_overlay_layer_hello.layer_version 4 4
+field cfx_overlay_layer_hello.pid 8 4
+field cfx_overlay_layer_hello.pointer_bits 12 4
+struct cfx_overlay_layer_welcome 16
+field cfx_overlay_layer_welcome.overlay_version 0 4
+field cfx_overlay_layer_welcome.accepted 4 4
+field cfx_overlay_layer_welcome.daemon_version 8 4
+field cfx_overlay_layer_welcome.slot 12 4
+struct cfx_overlay_report 128
+field cfx_overlay_report.state 0 4
+field cfx_overlay_report.width 4 4
+field cfx_overlay_report.height 8 4
+field cfx_overlay_report.scene_revision 16 8
+field cfx_overlay_report.detail 24 104
+struct cfx_overlay_process 144
+field cfx_overlay_process.pid 0 4
+field cfx_overlay_process.layer_pid 4 4
+field cfx_overlay_process.layer_version 8 4
+field cfx_overlay_process.pointer_bits 12 4
+field cfx_overlay_process.report 16 128
+struct cfx_overlay_process_ref 8
+field cfx_overlay_process_ref.pid 0 4

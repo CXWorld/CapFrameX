@@ -5,20 +5,56 @@ namespace CapFrameX.Service.Core.Platform;
 /// CapFrameX.OSD; what differs is the delivery path - hook-free window, DXGI hook and Vulkan layer
 /// on Windows, the Vulkan layer on Linux.
 /// </summary>
+/// <remarks>
+/// Every call says what is wanted from now on, not what to do once: a backend whose way into the
+/// game breaks - a daemon that restarts, a game that starts later - brings the latest of each there
+/// when it can, without being asked again. So the calls return as soon as the wish is noted, and
+/// what became of it is in <see cref="State"/>.
+/// </remarks>
 public interface IOverlayBackend : IAsyncDisposable
 {
     /// <summary>Whether an overlay can be shown at all, with a reason when it cannot.</summary>
     PlatformAvailability Availability { get; }
 
-    /// <summary>Applies an overlay scene description; replaces whatever was applied before.</summary>
+    /// <summary>What became of the overlay in the target process.</summary>
+    OverlayBackendState State { get; }
+
+    /// <summary>Raised when <see cref="State"/> changed, on any thread; keep it short.</summary>
+    event Action? StateChanged;
+
+    /// <summary>
+    /// Applies an overlay scene description; replaces whatever was applied before. <c>null</c> ends
+    /// the overlay and lets go of what it needs.
+    /// </summary>
     /// <param name="templateJson">Scene description in the CapFrameX.OSD template format.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
-    ValueTask ApplyAsync(string templateJson, CancellationToken cancellationToken = default);
+    /// <exception cref="OverlaySceneException">The scene is not one the backend can deliver.</exception>
+    ValueTask ApplyAsync(string? templateJson, CancellationToken cancellationToken = default);
+
+    /// <summary>Says which process shows the overlay.</summary>
+    /// <param name="processId">The process, or <c>null</c> for none.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    ValueTask SetTargetAsync(int? processId, CancellationToken cancellationToken = default);
 
     /// <summary>Shows or hides the overlay without discarding the applied scene.</summary>
     /// <param name="visible">Whether the overlay should be visible.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     ValueTask SetVisibleAsync(bool visible, CancellationToken cancellationToken = default);
+
+    /// <summary>Sets size and place of the overlay.</summary>
+    /// <param name="options">The options.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    ValueTask SetOptionsAsync(OverlayOptions options, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Publishes the values of the scene's keys. Called once per overlay refresh, also when nothing
+    /// changed: an overlay whose values stop coming is taken away after a while.
+    /// </summary>
+    /// <param name="valuesJson">
+    /// A JSON object: key to number or string. A key that is missing has no reading now.
+    /// </param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    ValueTask PublishValuesAsync(string valuesJson, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Renders one frame of a scene off screen, for the editor preview. Returns PNG bytes, or
@@ -33,4 +69,97 @@ public interface IOverlayBackend : IAsyncDisposable
         int width,
         int height,
         CancellationToken cancellationToken = default);
+}
+
+/// <summary>Size and place of the overlay.</summary>
+/// <param name="ZoomPercent">Size in percent, 50 to 250.</param>
+/// <param name="Anchor">The corner the overlay sits at.</param>
+/// <param name="MarginX">Pixels from that corner, horizontally.</param>
+/// <param name="MarginY">Pixels from that corner, vertically.</param>
+/// <param name="ScaleWithResolution">Whether size and margins follow the height of the picture, 1080 lines being 100 %.</param>
+public sealed record OverlayOptions(
+    int ZoomPercent = 100,
+    OverlayAnchor Anchor = OverlayAnchor.TopLeft,
+    int MarginX = 30,
+    int MarginY = 30,
+    bool ScaleWithResolution = false);
+
+/// <summary>Where an overlay sits.</summary>
+public enum OverlayAnchor
+{
+    /// <summary>Top left corner.</summary>
+    TopLeft = 0,
+
+    /// <summary>Top right corner.</summary>
+    TopRight,
+
+    /// <summary>Bottom left corner.</summary>
+    BottomLeft,
+
+    /// <summary>Bottom right corner.</summary>
+    BottomRight,
+
+    /// <summary>In the middle of the top edge.</summary>
+    TopCenter,
+}
+
+/// <summary>What became of the overlay in the target process.</summary>
+public enum OverlayDelivery
+{
+    /// <summary>No scene is applied.</summary>
+    Off,
+
+    /// <summary>There is no target, or the way into it does not exist yet.</summary>
+    Waiting,
+
+    /// <summary>The target runs, but nothing of CapFrameX that could draw is in it.</summary>
+    Unreachable,
+
+    /// <summary>The overlay is drawn.</summary>
+    Drawing,
+
+    /// <summary>The overlay is hidden.</summary>
+    Hidden,
+
+    /// <summary>The renderer does not accept the scene; a scene applied before may still be shown.</summary>
+    Rejected,
+
+    /// <summary>The renderer cannot draw into the target.</summary>
+    Failed,
+}
+
+/// <summary>What became of the overlay in the target process.</summary>
+/// <param name="Delivery">How far it got.</param>
+/// <param name="Path">The delivery path, for example <c>vulkanLayer</c>; <c>null</c> while there is none.</param>
+/// <param name="Detail">Why, in words, when there is something to say.</param>
+/// <param name="Width">Width of the picture the overlay is drawn into; 0 while unknown.</param>
+/// <param name="Height">Its height.</param>
+public sealed record OverlayBackendState(
+    OverlayDelivery Delivery,
+    string? Path = null,
+    string? Detail = null,
+    int Width = 0,
+    int Height = 0)
+{
+    /// <summary>Nothing is applied.</summary>
+    public static OverlayBackendState Off { get; } = new(OverlayDelivery.Off);
+}
+
+/// <summary>A scene cannot be delivered: it is not one, or it is larger than the backend allows.</summary>
+public sealed class OverlaySceneException : Exception
+{
+    /// <summary>Creates the exception.</summary>
+    /// <param name="message">What is wrong with the scene, phrased for a user.</param>
+    public OverlaySceneException(string message)
+        : base(message)
+    {
+    }
+
+    /// <summary>Creates the exception.</summary>
+    /// <param name="message">What is wrong with the scene, phrased for a user.</param>
+    /// <param name="inner">What found it.</param>
+    public OverlaySceneException(string message, Exception inner)
+        : base(message, inner)
+    {
+    }
 }
