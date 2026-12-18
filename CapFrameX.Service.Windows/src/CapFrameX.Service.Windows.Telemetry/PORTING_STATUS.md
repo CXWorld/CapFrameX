@@ -1,12 +1,61 @@
 # CapFrameX.Service.Monitoring - Porting Status
 
-Last updated: 2026-05-21
+Last updated: 2026-12-18
 
 ## Overview
 
-`CapFrameX.Service.Monitoring` is the service-side port of `source/LibreHardwareMonitorLib`.
+`CapFrameX.Service.Monitoring` (project `CapFrameX.Service.Windows.Telemetry`) is the service-side
+port of `source/LibreHardwareMonitorLib`.
 
-The current service tree has been synchronized with the latest local legacy library state. A file-level comparison after namespace/resource adaptation reports no missing legacy files in the service project.
+## The copy and how it is kept in step (2026-12-18)
+
+The service does not reference the library: `Hardware`, `Interop`, `PawnIo`, `Software`, `Resources`
+and `NativeMethods.txt/.json` here are a copy of it. The copy is the library with its namespaces
+renamed and nothing else (`LibreHardwareMonitor` to `CapFrameX.Service.Monitoring`,
+`CapFrameX.Monitoring.Contracts` and `CapFrameX.Extensions` to the stand-ins in `Contracts` and
+`Extensions`, the resource names spelled out). So:
+
+- **Hardware code is changed in the library, never in the copy.** A fix made here would be lost
+  with the next sync and would be missing in the 1.x application.
+- `python CapFrameX.Service.Windows/tools/sync-hardware-copy.py check` lists every file in which
+  the copy is not the library (exit code 1 if any); `apply` rewrites the copy. After `apply`,
+  compare the library's `PackageReference` items with this project file by hand: the service lists
+  its packages with versions of its own.
+- What is the service's own and the script leaves alone: the project file, `Contracts`,
+  `Extensions`, `Telemetry` (the adapter to `ITelemetrySource`) and this document.
+
+State: in step with the library of `release/1.9.4` (`94b7213b`). Before, the copy was the library
+of `release/1.9.1` as of 2026-09-20; the script's rules reproduce that copy from that library file
+for file, which is how they were found. The sync of 2026-12-18 wrote 40 files and removed
+`RAMSPDToolkitDriver.cs`. What it brought, by release:
+
+- 1.9.1 after the first sync: IGCL telemetry v1 sensors, fans and PSU rails; the AMD SmartShift
+  sensor; the log lines that explain a PawnIO code integrity refusal (`PawnIoDriverStatus`).
+- 1.9.2: RAM manufacturers from SPD data (`JedecManufacturerTable`); AMD CCD topology and the
+  clocks per core type (`CPU P Max`, `CPU E Max`, `CPU LPE Max`; `AmdCpuTopology`,
+  `CoreTypeClockSensor`); `GPU Memory Total` on Radeon cards; cheaper polls (no D3DKMT node query,
+  DIMM and SATA reads throttled, `RefreshThrottle`); `GPU Memory Temperature Spread` on GeForce
+  cards.
+- 1.9.3: a log line per hardware detection step; the Intel performance limit reasons as eleven
+  factor sensors (`IntelPerfLimitReasons`, PawnIO module `IntelMSR.bin` of release 0.2.12); the
+  DIMM temperatures through BlackSharp.Hardware.Memory over PawnIO instead of RAMSPDToolkit
+  (`PawnIo/Memory`, `DimmTemperatureReader`).
+- 1.9.4: DDR4 modules left on SPD page 1 are found again.
+
+Packages changed with it: `BlackSharp.Hardware.Memory` 1.0.4 in place of `RAMSPDToolkit-NDD`,
+`Microsoft.Windows.CsWin32` 0.3.367 (the copied code is written against its generated types, with
+`NativeMethods.json`), `HidSharp` 2.6.4. Serilog and System.Reactive stay on the service's
+versions; the copied code compiles against them. `CapFrameX.Service.Windows/Directory.Build.targets`
+keeps BlackSharp's 46 satellite assemblies out of the service's output, as
+`source/Directory.Build.targets` does for the application.
+
+Checked: the project builds, the Windows service solution's tests pass as before (1,244 passed, 6
+skipped, the 82 of `CapFrameX.Service.Windows.Telemetry.Tests` among them). On the development
+laptop (Core Ultra X7 358H, Arc B390), not elevated, the catalogue has 85 sensors where it had 82:
+`CPU P Max`, `CPU E Max` and `CPU LPE Max` are new, none is gone. Not checked: anything that needs
+PawnIO (the limit reasons, the DIMM temperatures), a Radeon or a GeForce card, the values against
+1.9.4 on one machine (W7 of the Windows service plan). None of the new sensors has a well-known
+metric key; `LhmSensorMapping` describes them by type and name like any other sensor.
 
 ## Current Build Status
 
@@ -85,7 +134,7 @@ This fixes the earlier missing CsWin32-generated type errors.
 - CPU monitoring for AMD and Intel paths inherited from LibreHardwareMonitorLib.
 - GPU monitoring for NVIDIA, AMD, and Intel paths.
 - Motherboard, SuperIO, embedded controller, voltage, temperature, and fan sensors.
-- Memory and SPD reading through RAMSPDToolkit.
+- Memory and SPD reading through BlackSharp.Hardware.Memory over PawnIO.
 - Storage and NVMe health monitoring.
 - Battery and network monitoring.
 - PSU and controller integrations.

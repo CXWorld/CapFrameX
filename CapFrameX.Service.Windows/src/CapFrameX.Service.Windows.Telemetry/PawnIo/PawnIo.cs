@@ -13,7 +13,7 @@ namespace CapFrameX.Service.Monitoring.PawnIo;
 /// <summary>
 /// Provides functionality to interact with the PawnIO driver for executing functions in loaded PawnIO modules.
 /// </summary>
-internal class PawnIo
+internal class PawnIo : Memory.IPawnIoModuleDevice
 {
     private const uint DEVICE_TYPE = 41394u << 16;
     private const int FN_NAME_LENGTH = 32;
@@ -173,6 +173,11 @@ internal class PawnIo
         returnSize = 0;
         return PInvoke.HRESULT_FROM_WIN32((WIN32_ERROR)Marshal.GetLastWin32Error());
     }
+
+    int Memory.IPawnIoModuleDevice.ExecuteHr(string name, long[] inBuffer, uint inSize, long[] outBuffer, uint outSize, out uint returnSize) =>
+        ExecuteHr(name, inBuffer, inSize, outBuffer, outSize, out returnSize);
+
+    void Memory.IPawnIoModuleDevice.Close() => Close();
 
     private enum ControlCode : uint
     {

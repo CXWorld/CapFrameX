@@ -4334,6 +4334,59 @@ and retired the daemon, is replaced.
   the split repository and its run scripts in `~/cfx/osd`. Starting the Steam game let Steam
   install a pending update of it (886 MB).
 
+## 2026-12-18 - 1.9.3 and 1.9.4 brought into the 2.0 branches: the merge, and the Windows service's hardware code
+
+**Scope.** The owner asked for the overlay and hardware telemetry changes of 1.9.3 and 1.9.4 in the
+2.0 branches, as far as they were still missing.
+
+**What was missing.**
+- OSD repository: nothing. Its `release/2.0.0` was cut from `main` at `b3587b1` on this day, the
+  revision 1.9.3 and 1.9.4 ship as prebuilts.
+- This repository, `source/` and the prebuilts: `release/2.0.0` had last taken the 1.9 line on
+  2026-12-07 (`b8ad960c`); 41 commits of `release/1.9.3` and `release/1.9.4` were missing.
+- This repository, the Windows service: `CapFrameX.Service.Windows.Telemetry` does not reference
+  `source/LibreHardwareMonitorLib`, it carries a copy, and that copy was the library of
+  `release/1.9.1` as of 2026-09-20. A merge of the 1.9 line never reaches it. Missing there: every
+  hardware change of 1.9.2, 1.9.3 and 1.9.4, 20 commits over 42 files.
+- The service has no overlay code of its own to bring anything into: `IOverlayBackend` has no
+  implementation yet, and `CapFrameX.Service.Windows.Overlay` is a small helper program from
+  2026-09 (a shared memory writer and a named pipe client), not a port of the application's
+  overlay code.
+
+**Done.**
+- `release/1.9.4` (`94b7213b`) merged into `release/2.0.0` as a whole (`5e680cd4`): picking the 25
+  overlay and telemetry commits out of 41 would have left `source/` in a state no release had.
+  One conflict, in `CapFrameX.OSD.Integration.csproj`: 1.9.4's manifest names without `_v1`, with
+  this branch's layout-aware paths. The version file reads 1.9.4.0.
+- The service's hardware copy brought to the library of 1.9.4. The copy turned out to be purely
+  mechanical: with the namespaces renamed, the library of 2026-09-20 reproduces it file for file,
+  without a single local change. So the same renaming was applied to the library of 1.9.4 (40
+  files written, `RAMSPDToolkitDriver.cs` removed), and the rules are kept as
+  `CapFrameX.Service.Windows/tools/sync-hardware-copy.py` (`check`, `apply`), with the rule that
+  hardware code is changed in the library only (`PORTING_STATUS.md` of the telemetry project).
+- The service's project file follows the library's packages where the code needs it
+  (`BlackSharp.Hardware.Memory` 1.0.4 for `RAMSPDToolkit-NDD`, CsWin32 0.3.367, HidSharp 2.6.4), and
+  `CapFrameX.Service.Windows/Directory.Build.targets` keeps BlackSharp's 46 satellite assemblies
+  out of the service's output.
+
+**Verification.**
+
+| | Result |
+|---|---|
+| The application from the merged tree, against the OSD checkout in the split layout | builds (MSBuild, Release x64), no error |
+| `sync-hardware-copy.py check` after the sync | 0 files in which the copy is not the library |
+| Windows service solution | builds; 1,244 tests passed, 6 skipped, as before the sync |
+| The catalogue on the development laptop (Core Ultra X7 358H, Arc B390), not elevated, before and after | 82 sensors before, 85 after: `CPU P Max`, `CPU E Max`, `CPU LPE Max` new, none gone |
+
+**Known gaps.**
+- Nothing that needs PawnIO was read (the Intel limit reasons, the DIMM temperatures over
+  BlackSharp), and no Radeon or GeForce card: the values against 1.9.4 on one machine stay W7.
+- The new sensors have no well-known metric key and are not logged by default, as in 1.x.
+- The Linux source has no per-core-type clocks (`CPU P Max`, `CPU E Max`) yet.
+- The unit tests of the hardware classes live in `source/CapFrameX.Test` and run against the
+  library; the copy is covered by its equality with the library, not by tests of its own.
+- `CapFrameX.Test` was not run after the merge, only the application was built.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:

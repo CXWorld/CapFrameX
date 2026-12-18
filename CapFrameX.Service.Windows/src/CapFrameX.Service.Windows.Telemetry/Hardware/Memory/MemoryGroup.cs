@@ -6,56 +6,87 @@
 
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
+using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using BlackSharp.Hardware.Abstractions.Logging;
+using BlackSharp.Hardware.Memory.Hardware;
+using BlackSharp.Hardware.Memory.Provider;
+using BlackSharp.Hardware.Memory.Reading;
 using CapFrameX.Service.Monitoring.Contracts;
-using RAMSPDToolkit.I2CSMBus;
-using RAMSPDToolkit.SPD;
-using RAMSPDToolkit.SPD.Enums;
-using RAMSPDToolkit.SPD.Interop.Shared;
-using RAMSPDToolkit.Windows.Driver;
+using CapFrameX.Service.Monitoring.PawnIo.Memory;
+using Serilog;
+using BlackSharpLogLevel = BlackSharp.Core.Logging.LogLevel;
 
 namespace CapFrameX.Service.Monitoring.Hardware.Memory;
 
+/// <summary>
+/// Virtual and total memory, and one <see cref="DimmMemory"/> per module whose SPD BlackSharp.Hardware.Memory
+/// reads through the PawnIO SMBus modules. Discovery reads every module's SPD once; afterwards only the
+/// temperatures are read, one SMBus word per module and refresh interval (<see cref="DimmTemperatureReader"/>).
+/// </summary>
 internal class MemoryGroup : IGroup, IHardwareChanged
 {
-    private static readonly object _lock = new();
+    private readonly object _lock = new();
+    private readonly ISensorConfig _sensorConfig;
+    private readonly PawnIoMemoryModuleSet _modules;
+    private readonly PawnIoMemorySMBusTransport _transport;
+    private readonly MemoryHardwareProvider _provider;
     private List<Hardware> _hardware = [];
 
     private CancellationTokenSource _cancellationTokenSource;
     private Exception _lastException;
-    private bool _disposed = false;
-    private readonly ISensorConfig _sensorConfig;
+    private bool _disposed;
+
+    static MemoryGroup()
+    {
+        // The library writes errors to %LOCALAPPDATA%\BlackSharp\Logs by default. CapFrameX logs the
+        // discovery itself, so nothing is written outside its own log folder.
+        try
+        {
+            HardwareAssemblyLogging.SetLogLevel(BlackSharpLogLevel.Disabled);
+        }
+        catch (Exception ex)
+        {
+            Log.Warning(ex, "Memory: the BlackSharp log could not be switched off");
+        }
+    }
 
     public MemoryGroup(ISettings settings, ISensorConfig sensorConfig = null)
     {
         _sensorConfig = sensorConfig;
 
-        if (DriverManager.Driver is null || !DriverManager.Driver.IsOpen)
-        {
-            // Assign implementation of IDriver.
-            DriverManager.Driver = new RAMSPDToolkitDriver();
-            SMBusManager.UseWMI = false;
-        }
-
         _hardware.Add(new VirtualMemory(settings));
         _hardware.Add(new TotalMemory(settings));
 
-        if (DriverManager.Driver == null || !DriverManager.LoadDriver())
+        try
         {
+            _modules = new PawnIoMemoryModuleSet();
+            _transport = new PawnIoMemorySMBusTransport(_modules.Modules);
+
+            if (_transport.Controllers.Count == 0)
+            {
+                Log.Information("Memory: no SMBus controller for the DIMMs (PawnIO modules loaded: {Modules})", _modules.Modules.Count);
+                return;
+            }
+
+            _provider = CreateProvider(_transport);
+        }
+        catch (Exception ex)
+        {
+            _lastException = ex;
+            Log.Warning(ex, "Memory: the SMBus access for the DIMMs could not be set up");
             return;
         }
 
         if (!TryAddDimms(settings))
-        {
             StartRetryTask(settings);
-        }
     }
 
     public event HardwareEventHandler HardwareAdded;
-    public event HardwareEventHandler HardwareRemoved;
+    // DIMMs are only ever added, by the retry task; none is removed while the group lives.
+    public event HardwareEventHandler HardwareRemoved { add { } remove { } }
 
     public IReadOnlyList<IHardware> Hardware => _hardware;
 
@@ -66,6 +97,12 @@ internal class MemoryGroup : IGroup, IHardwareChanged
         if (_lastException != null)
         {
             report.AppendLine($"Error while detecting memory: {_lastException.Message}");
+        }
+
+        if (_transport != null)
+        {
+            report.AppendLine($"SMBus controllers: {string.Join(", ", _transport.Controllers.Select(controller => controller.Name))}");
+            report.AppendLine();
         }
 
         foreach (Hardware hardware in _hardware)
@@ -94,7 +131,28 @@ internal class MemoryGroup : IGroup, IHardwareChanged
 
             _hardware = [];
             _disposed = true;
+
+            _modules?.Dispose();
         }
+    }
+
+    /// <summary>
+    /// The discovery of the DIMMs on the PawnIO transport, as the group runs it.
+    /// </summary>
+    internal static MemoryHardwareProvider CreateProvider(PawnIoMemorySMBusTransport transport)
+    {
+        return new MemoryHardwareProvider(transport, new MemoryHardwareProviderOptions
+        {
+            IncludeSystemMemoryHardware = false,
+            IncludeMemoryControllerHardware = false,
+            ReaderOptions = new MemoryReaderOptions
+            {
+                // PMIC telemetry needs writes to select the ADC channels, and its sensors are not shown.
+                PMICTelemetryAccessMode = MemoryPMICTelemetryAccessMode.Disabled,
+                // DimmMemory reads the temperatures itself, the first one with the first poll.
+                ReadVolatileData = false,
+            },
+        });
     }
 
     private bool TryAddDimms(ISettings settings)
@@ -104,21 +162,21 @@ internal class MemoryGroup : IGroup, IHardwareChanged
             lock (_lock)
             {
                 if (_disposed)
-                {
                     return false;
-                }
 
-                if (DetectThermalSensors(out List<SPDAccessor> accessors))
-                {
-                    AddDimms(accessors, settings);
-                    return true;
-                }
+                IReadOnlyList<MemoryHardware> modules = _provider.DiscoverMemoryHardware();
+
+                if (modules.Count == 0)
+                    return false;
+
+                AddDimms(modules, settings);
+                return true;
             }
         }
         catch (Exception ex)
         {
             _lastException = ex;
-            Debug.Assert(false, "Exception while detecting RAM: " + ex.Message);
+            Log.Warning(ex, "Memory: the DIMM detection failed");
         }
 
         return false;
@@ -127,73 +185,51 @@ internal class MemoryGroup : IGroup, IHardwareChanged
     private void StartRetryTask(ISettings settings)
     {
         _cancellationTokenSource = new CancellationTokenSource();
+        CancellationToken token = _cancellationTokenSource.Token;
 
         Task.Run(async () =>
         {
             int retryRemaining = 5;
 
-            while (!_cancellationTokenSource.IsCancellationRequested && --retryRemaining > 0)
+            while (!token.IsCancellationRequested && --retryRemaining > 0)
             {
-                await Task.Delay(TimeSpan.FromSeconds(2.5), _cancellationTokenSource.Token).ConfigureAwait(false);
+                await Task.Delay(TimeSpan.FromSeconds(2.5), token).ConfigureAwait(false);
 
                 if (TryAddDimms(settings))
-                {
-                    break;
-                }
+                    return;
             }
-        }, _cancellationTokenSource.Token);
+
+            Log.Information("Memory: no DIMM found on the SMBus controllers {Controllers}", string.Join(", ", _transport.Controllers.Select(controller => controller.Name)));
+        }, token);
     }
 
-    private static bool DetectThermalSensors(out List<SPDAccessor> accessors)
-    {
-        accessors = [];
-
-        bool ramDetected = false;
-
-        SMBusManager.DetectSMBuses();
-
-        //Go through detected SMBuses
-        foreach (SMBusInterface smbus in SMBusManager.RegisteredSMBuses)
-        {
-            //Go through possible RAM slots
-            for (byte i = SPDConstants.SPD_BEGIN; i <= SPDConstants.SPD_END; ++i)
-            {
-                //Detect type of RAM, if available
-                SPDDetector detector = new(smbus, i);
-
-                //RAM available and detected
-                if (detector.Accessor != null)
-                {
-                    //Add all detected modules
-                    accessors.Add(detector.Accessor);
-
-                    ramDetected = true;
-                }
-            }
-        }
-
-        return ramDetected;
-    }
-
-    private void AddDimms(List<SPDAccessor> accessors, ISettings settings)
+    private void AddDimms(IReadOnlyList<MemoryHardware> modules, ISettings settings)
     {
         List<Hardware> additions = [];
 
-        foreach (SPDAccessor ram in accessors)
+        for (int moduleIndex = 0; moduleIndex < modules.Count; moduleIndex++)
         {
-            //Default value
-            string name = $"DIMM #{ram.Index}";
+            MemoryHardware module = modules[moduleIndex];
 
-            //Check if we can switch to the correct page
-            if (ram.ChangePage(PageData.ModulePartNumber))
-                name = $"{ram.GetModuleManufacturerString()} - {ram.ModulePartNumber()} (#{ram.Index})";
+            // Spread the modules' temperature reads evenly over the refresh interval, so one poll never
+            // waits for more than one module.
+            TimeSpan temperatureRefreshPhase = TimeSpan.FromTicks(DimmMemory.TemperatureRefreshInterval.Ticks * moduleIndex / modules.Count);
 
-            DimmMemory memory = new(ram, name, new Identifier("memory", "dimm", $"{ram.Index}"), settings, _sensorConfig);
-            additions.Add(memory);
+            DimmTemperatureReader temperatureReader = DimmTemperatureReader.Create(_transport, module.Snapshot);
+            additions.Add(new DimmMemory(module, temperatureReader, temperatureRefreshPhase, settings, _sensorConfig));
+
+            Log.Information("Memory: {Type} DIMM in slot {Slot} on {Controller} at 0x{Address:X2}: {Manufacturer} {PartNumber}, {Capacity} GB, thermal sensor {ThermalSensor}",
+                module.Snapshot.MemoryType,
+                module.Snapshot.Location.SlotIndex,
+                _transport.Controllers.ElementAtOrDefault((int)module.Snapshot.Location.SMBusControllerIndex)?.Name,
+                module.Snapshot.Location.SPDAddress,
+                module.Manufacturer,
+                module.Model,
+                module.Snapshot.StaticData.CapacityGB,
+                temperatureReader != null ? "read" : module.Snapshot.Location.HasThermalSensor == true ? "disabled" : "absent");
         }
 
         _hardware = [.. _hardware, .. additions];
-        foreach (Hardware hardware in additions)
-            HardwareAdded?.Invoke(hardware);
+        additions.ForEach(hardware => HardwareAdded?.Invoke(hardware));
     }
 }

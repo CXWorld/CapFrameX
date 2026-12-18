@@ -223,7 +223,7 @@ specifics:
 | W4 | Privilege-boundary rules of section 4 in `Service.Api` + tests (path canonicalisation, Host/Origin, token) | negative tests green; route review signed off |
 | W5 | `Windows.Platform` ports | conformance suite green with real Windows ports |
 | W6 | `Windows.Capture` re-based on merged 1.9.1 PresentMon integration, `IFrameSource` | integration tests against `vkcube` (the 1.9.1 `Integration` category, elevated) pass; metric capability flags correct |
-| W7 | `Windows.Telemetry` as `ITelemetrySource`, PawnIO capability reporting, well-known metrics | sensor values match 1.9.1 on the same machine; no exit crash (ADLX) |
+| W7 | `Windows.Telemetry` as `ITelemetrySource`, PawnIO capability reporting, well-known metrics | sensor values match 1.9.4 on the same machine (the hardware code is a copy of `source/LibreHardwareMonitorLib`, in step with `release/1.9.4` since 2026-12-18; `tools/sync-hardware-copy.py check` says whether it still is); no exit crash (ADLX) |
 | W8 | `Windows.Input` as `IHotkeyBackend` | capture start/stop by hotkey with the UI closed |
 | W9 | `Windows.Overlay` (move of the 1.9.1 overlay stack into the service process) | hook-free, DXGI hook and Vulkan layer paths verified in one title each; learned profiles keep working |
 

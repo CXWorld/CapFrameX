@@ -4,146 +4,155 @@
 // Partial Copyright (C) Michael Möller <mmoeller@openhardwaremonitor.org> and Contributors.
 // All Rights Reserved.
 
+using System;
+using System.Collections.Generic;
+using BlackSharp.Hardware.Memory.Hardware;
+using BlackSharp.Hardware.Memory.Models;
 using CapFrameX.Service.Monitoring.Contracts;
 using CapFrameX.Service.Monitoring.Hardware.Memory.Sensors;
-using RAMSPDToolkit.SPD;
-using RAMSPDToolkit.SPD.Interfaces;
-using RAMSPDToolkit.SPD.Interop.Shared;
+using BlackSharpMemoryType = BlackSharp.Hardware.Memory.Enums.MemoryType;
 
 namespace CapFrameX.Service.Monitoring.Hardware.Memory;
 
 internal sealed class DimmMemory : Hardware
 {
-    private readonly SpdThermalSensor _thermalSensor;
+    /// <summary>
+    /// Minimum time between two temperature reads of one module.
+    /// </summary>
+    internal static readonly TimeSpan TemperatureRefreshInterval = TimeSpan.FromSeconds(2);
 
-    public DimmMemory(SPDAccessor accessor, string name, Identifier identifier, ISettings settings, ISensorConfig sensorConfig = null)
-        : base(name, identifier, settings)
+    // Sensor indices of the capacity, as the RAMSPDToolkit versions numbered them, so saved sensor
+    // settings keep their identifiers.
+    private const int Ddr5CapacityIndex = 15;
+    private const int CapacityIndex = 18;
+
+    private static readonly char[] SpdPadding = ['\0', ' ', '\t', '\r', '\n'];
+
+    private readonly SpdThermalSensor _thermalSensor;
+    private readonly string _manufacturer;
+    private readonly string _partNumber;
+
+    // temperatureReader: null when the module has no usable thermal sensor. temperatureRefreshPhase offsets
+    // this module's temperature reads from those of the other modules.
+    public DimmMemory(MemoryHardware module, DimmTemperatureReader temperatureReader, TimeSpan temperatureRefreshPhase, ISettings settings, ISensorConfig sensorConfig = null)
+        : this(module.Snapshot, temperatureReader, temperatureRefreshPhase, settings, sensorConfig)
+    { }
+
+    internal DimmMemory(MemoryModuleSnapshot snapshot, DimmTemperatureReader temperatureReader, TimeSpan temperatureRefreshPhase, ISettings settings, ISensorConfig sensorConfig = null)
+        : this(snapshot.Location.SlotIndex, snapshot.MemoryType, ManufacturerName(snapshot), Clean(snapshot.StaticData.ModulePartNumber), snapshot.StaticData.CapacityGB, temperatureReader, temperatureRefreshPhase, settings, sensorConfig)
+    { }
+
+    private DimmMemory(int slot, BlackSharpMemoryType memoryType, string manufacturer, string partNumber, double? capacityGB, DimmTemperatureReader temperatureReader, TimeSpan temperatureRefreshPhase, ISettings settings, ISensorConfig sensorConfig)
+        : base(DisplayName(slot, manufacturer, partNumber), new Identifier("memory", "dimm", $"{slot}"), settings)
     {
-        //Only add thermal sensor if present
-        if (accessor is IThermalSensor ts && ts.HasThermalSensor)
+        _manufacturer = manufacturer;
+        _partNumber = partNumber;
+
+        if (temperatureReader != null)
         {
-            //Check which kind of RAM we have
-            switch (accessor.MemoryType())
-            {
-                case SPDMemoryType.SPD_DDR4_SDRAM:
-                case SPDMemoryType.SPD_DDR4E_SDRAM:
-                case SPDMemoryType.SPD_LPDDR4_SDRAM:
-                case SPDMemoryType.SPD_LPDDR4X_SDRAM:
-                case SPDMemoryType.SPD_DDR5_SDRAM:
-                case SPDMemoryType.SPD_LPDDR5_SDRAM:
-                    _thermalSensor = new SpdThermalSensor($"DIMM #{accessor.Index}",
-                        accessor.Index,
-                        SensorType.Temperature,
-                        this,
-                        settings,
-                        accessor as IThermalSensor,
-                        sensorConfig)
-                    { PresentationSortKey = $"1_{accessor.Index}"};
-                    break;
-            }
+            _thermalSensor = new SpdThermalSensor($"DIMM #{slot}",
+                slot,
+                SensorType.Temperature,
+                this,
+                settings,
+                temperatureReader.Read,
+                new RefreshThrottle(TemperatureRefreshInterval, temperatureRefreshPhase),
+                sensorConfig)
+            { PresentationSortKey = $"1_{slot}" };
+
+            ActivateSensor(_thermalSensor);
         }
 
-        bool hasThermalSensor = _thermalSensor != null;
+        if (capacityGB is double capacity)
+        {
+            var sensor = new Sensor("Capacity", memoryType == BlackSharpMemoryType.DDR5 ? Ddr5CapacityIndex : CapacityIndex, false, SensorType.Data, this, null, _settings)
+            {
+                Value = (float)capacity,
+            };
 
-        //Add thermal sensor
-        if (hasThermalSensor)
-            ActivateSensor(_thermalSensor);
-
-        //Add other sensors
-        CreateSensors(accessor, hasThermalSensor);
+            ActivateSensor(sensor);
+        }
     }
 
     public override HardwareType HardwareType => HardwareType.Memory;
+
+    public override IDictionary<string, string> Properties
+    {
+        get
+        {
+            // Identity is read during discovery; reading properties never accesses the SMBus.
+            SortedDictionary<string, string> properties = new();
+
+            if (!string.IsNullOrWhiteSpace(_manufacturer))
+                properties.Add("Manufacturer", _manufacturer);
+
+            if (!string.IsNullOrWhiteSpace(_partNumber))
+                properties.Add("PartNumber", _partNumber);
+
+            return properties;
+        }
+    }
 
     public override void Update()
     {
         _thermalSensor?.UpdateSensor();
     }
 
-    private void CreateSensors(SPDAccessor accessor, bool hasThermalSensor)
+    internal static string DisplayName(int slot, string manufacturer, string partNumber)
     {
-        if (accessor is DDR4Accessor ddr4)
-        {
-            CreateSensorsDDR4(ddr4, hasThermalSensor, addTimings: false);
-        }
-        else if (accessor is DDR5Accessor ddr5)
-        {
-            CreateSensorsDDR5(ddr5, hasThermalSensor, addTimings: false);
-        }
+        bool hasManufacturer = !string.IsNullOrWhiteSpace(manufacturer);
+        bool hasPartNumber = !string.IsNullOrWhiteSpace(partNumber);
+
+        if (hasManufacturer && hasPartNumber)
+            return $"{manufacturer} - {partNumber} (#{slot})";
+
+        if (hasManufacturer || hasPartNumber)
+            return $"{(hasManufacturer ? manufacturer : partNumber)} (#{slot})";
+
+        return $"DIMM #{slot}";
     }
 
-    private void CreateSensorsDDR4(DDR4Accessor accessor, bool hasThermalSensor, bool addTimings = false)
+    // The JEP106 name of the module manufacturer. The library reports an ID its table lacks by the ID
+    // ("JEP106(Bank 7, Code 0xD3)"), which is no name: then the ID from the SPD is looked up in
+    // JedecManufacturerTable, which adds the entries the library's table lost. Null when neither knows it.
+    internal static string ManufacturerName(MemoryModuleSnapshot snapshot)
     {
-        //if (hasThermalSensor)
-        //{
-        //    //Temperature Resolution (fixed value)
-        //    AddSensor("Temperature Sensor Resolution", 0, false, SensorType.Temperature, accessor.TemperatureResolution);
-        //}
+        MemoryStaticData staticData = snapshot.StaticData;
+        string manufacturer = Clean(staticData.ModuleManufacturer);
 
-        if (addTimings)
-        {
-            //Timings
-            AddSensor("tCKAVGmin (Minimum Cycle Time)", 1, false, SensorType.Timing, (float)accessor.SDRAMTimings.MinimumCycleTime);
-            AddSensor("tCKAVGmax (Maximum Cycle Time)", 2, false, SensorType.Timing, (float)accessor.SDRAMTimings.MaximumCycleTime);
-            AddSensor("tAA (CAS Latency Time)", 3, false, SensorType.Timing, (float)accessor.SDRAMTimings.MinimumCASLatencyTime);
-            AddSensor("tRCD (RAS to CAS Delay Time)", 4, false, SensorType.Timing, (float)accessor.SDRAMTimings.MinimumRASToCASDelayTime);
-            AddSensor("tRP (Row Precharge Delay Time)", 5, false, SensorType.Timing, (float)accessor.SDRAMTimings.MinimumRowPrechargeDelayTime);
-            AddSensor("tRAS (Active to Precharge Delay Time)", 6, false, SensorType.Timing, (float)accessor.SDRAMTimings.MinimumActiveToPrechargeDelayTime);
-            AddSensor("tRC (Active to Active/Refresh Delay Time)", 7, false, SensorType.Timing, (float)accessor.SDRAMTimings.MinimumActiveToActiveRefreshDelayTime);
-            AddSensor("tRFC1 (Refresh Recovery Delay Time)", 8, false, SensorType.Timing, (float)accessor.SDRAMTimings.MinimumRefreshRecoveryDelayTime1);
-            AddSensor("tRFC2 (Refresh Recovery Delay Time)", 9, false, SensorType.Timing, (float)accessor.SDRAMTimings.MinimumRefreshRecoveryDelayTime2);
-            AddSensor("tRFC4 (Refresh Recovery Delay Time)", 10, false, SensorType.Timing, (float)accessor.SDRAMTimings.MinimumRefreshRecoveryDelayTime4);
-            AddSensor("tFAW (Four Activate Window Time)", 11, false, SensorType.Timing, (float)accessor.SDRAMTimings.MinimumFourActivateWindowTime);
-            AddSensor("tRRD_S (Activate to Activate Delay Time)", 12, false, SensorType.Timing, (float)accessor.SDRAMTimings.MinimumActivateToActivateDelay_DiffGroup);
-            AddSensor("tRRD_L (Activate to Activate Delay Time)", 13, false, SensorType.Timing, (float)accessor.SDRAMTimings.MinimumActivateToActivateDelay_SameGroup);
-            AddSensor("tCCD_L (CAS to CAS Delay Time)", 14, false, SensorType.Timing, (float)accessor.SDRAMTimings.MinimumCASToCASDelay_SameGroup);
-            AddSensor("tWR (Write Recovery Time)", 15, false, SensorType.Timing, (float)accessor.SDRAMTimings.MinimumWriteRecoveryTime);
-            AddSensor("tWTR_S (Write to Read Time)", 16, false, SensorType.Timing, (float)accessor.SDRAMTimings.MinimumWriteToReadTime_DiffGroup);
-            AddSensor("tWTR_L (Write to Read Time)", 17, false, SensorType.Timing, (float)accessor.SDRAMTimings.MinimumWriteToReadTime_SameGroup);
-        }
+        if (manufacturer != null && manufacturer != Clean(staticData.ModuleManufacturerID) && !manufacturer.StartsWith("JEP106(", StringComparison.Ordinal))
+            return manufacturer;
 
-        //Data
-        AddSensor("Capacity", 18, false, SensorType.Data, accessor.GetCapacity());
+        return TryReadModuleManufacturerId(snapshot, out ushort id) && JedecManufacturerTable.TryGetName(id, out string name)
+            ? name
+            : null;
     }
 
-    private void CreateSensorsDDR5(DDR5Accessor accessor, bool hasThermalSensor, bool addTimings = false)
+    // The JEDEC module manufacturer ID of the SPD (continuation codes, then the code): DDR5 bytes 512-513,
+    // DDR4 320-321, DDR3 117-118.
+    internal static bool TryReadModuleManufacturerId(MemoryModuleSnapshot snapshot, out ushort id)
     {
-        //if (hasThermalSensor)
-        //{
-        //    //Temperature Resolution (fixed value)
-        //    AddSensor("Temperature Sensor Resolution", 0, false, SensorType.Temperature, accessor.TemperatureResolution);
-        //}
+        id = 0;
 
-        if (addTimings)
+        int offset = snapshot.MemoryType switch
         {
-            //Timings
-            AddSensor("tCKAVGmin (Minimum Cycle Time)", 1, false, SensorType.Timing, (float)accessor.SDRAMTimings.MinimumCycleTime);
-            AddSensor("tCKAVGmax (Maximum Cycle Time)", 2, false, SensorType.Timing, (float)accessor.SDRAMTimings.MaximumCycleTime);
-            AddSensor("tAA (CAS Latency Time)", 3, false, SensorType.Timing, (float)accessor.SDRAMTimings.MinimumCASLatencyTime);
-            AddSensor("tRCD (RAS to CAS Delay Time)", 4, false, SensorType.Timing, (float)accessor.SDRAMTimings.MinimumRASToCASDelayTime);
-            AddSensor("tRP (Row Precharge Delay Time)", 5, false, SensorType.Timing, (float)accessor.SDRAMTimings.MinimumRowPrechargeDelayTime);
-            AddSensor("tRAS (Active to Precharge Delay Time)", 6, false, SensorType.Timing, (float)accessor.SDRAMTimings.MinimumActiveToPrechargeDelayTime);
-            AddSensor("tRC (Active to Active/Refresh Delay Time)", 7, false, SensorType.Timing, (float)accessor.SDRAMTimings.MinimumActiveToActiveRefreshDelayTime);
-            AddSensor("tWR (Write Recovery Time)", 8, false, SensorType.Timing, (float)accessor.SDRAMTimings.MinimumWriteRecoveryTime);
-            AddSensor("tRFC1 (Normal Refresh Recovery Time)", 9, false, SensorType.Timing, (float)accessor.SDRAMTimings.NormalRefreshRecoveryTime);
-            AddSensor("tRFC2 (Fine Granularity Refresh Recovery Time)", 10, false, SensorType.Timing, (float)accessor.SDRAMTimings.FineGranularityRefreshRecoveryTime);
-            AddSensor("tRFCsb (Same Bank Refresh Recovery Time)", 11, false, SensorType.Timing, (float)accessor.SDRAMTimings.SameBankRefreshRecoveryTime);
-            AddSensor("tRFC1_dlr (Normal Refresh Recovery Time 3DS)", 12, false, SensorType.Timing, (float)accessor.SDRAMTimings.NormalRefreshRecoveryTime_3DSDifferentLogicalRank);
-            AddSensor("tRFC2_dlr (Fine Granularity Refresh Recovery Time 3DS)", 13, false, SensorType.Timing, (float)accessor.SDRAMTimings.FineGranularityRefreshRecoveryTime_3DSDifferentLogicalRank);
-            AddSensor("tRFCsb_dlr (Same Bank Refresh Recovery Time 3DS)", 14, false, SensorType.Timing, (float)accessor.SDRAMTimings.SameBankRefreshRecoveryTime_3DSDifferentLogicalRank);
-        }
-
-        //Data
-        AddSensor("Capacity", 15, false, SensorType.Data, accessor.GetCapacity());
-    }
-
-    private void AddSensor(string name, int index, bool defaultHidden, SensorType sensorType, float value)
-    {
-        var sensor = new Sensor(name, index, defaultHidden, sensorType, this, null, _settings)
-        {
-            Value = value,
+            BlackSharpMemoryType.DDR5 => 512,
+            BlackSharpMemoryType.DDR4 => 320,
+            BlackSharpMemoryType.DDR3 => 117,
+            _ => -1
         };
 
-        ActivateSensor(sensor);
+        byte[] spd = offset < 0 ? null : snapshot.DumpSPD();
+        if (spd == null || spd.Length < offset + 2)
+            return false;
+
+        id = (ushort)(spd[offset] | (spd[offset + 1] << 8));
+        return id != 0;
+    }
+
+    private static string Clean(string value)
+    {
+        string trimmed = value?.Trim(SpdPadding);
+        return string.IsNullOrEmpty(trimmed) ? null : trimmed;
     }
 }

@@ -44,9 +44,15 @@ internal sealed class AmdGpu : GenericGpu
 
     // Memory sensors (VRAM)
     private readonly Sensor _memoryUsed;
+    private readonly Sensor _memoryTotal;
     private readonly Sensor _sharedMemory;
 
-    public AmdGpu(uint adapterIndex, ADLX.AdlxDeviceInfo deviceInfo, ISettings settings, ISensorConfig sensorConfig = null)
+    // System-wide AMD SmartShift; only on the adapter chosen by AmdGpuGroup, null elsewhere
+    private readonly Sensor _smartShift;
+    private bool _smartShiftUnsupported;
+
+    public AmdGpu(uint adapterIndex, ADLX.AdlxDeviceInfo deviceInfo, ISettings settings, ISensorConfig sensorConfig = null,
+        bool reportsSystemMetrics = false)
         : base(deviceInfo.GpuName?.Trim() ?? "AMD GPU",
                new Identifier("gpu-amd", adapterIndex.ToString(CultureInfo.InvariantCulture)),
                settings,
@@ -105,8 +111,24 @@ internal sealed class AmdGpu : GenericGpu
         // Memory sensors
         _memoryUsed = new Sensor("GPU Memory Dedicated", 0, SensorType.Data, this, settings)
         { IsPresentationDefault = true, PresentationSortKey = $"{index}_6_0" };
+        _memoryTotal = new Sensor("GPU Memory Total", 2, SensorType.Data, this, settings)
+        { PresentationSortKey = $"{index}_6_2" };
         _sharedMemory = new Sensor("GPU Memory Shared", 3, SensorType.Data, this, settings)
         { PresentationSortKey = $"{index}_6_1" };
+
+        // Capacity is static device information and does not depend on telemetry support.
+        if (deviceInfo.TotalVramMB > 0)
+        {
+            _memoryTotal.Value = deviceInfo.TotalVramMB / 1024f;
+            ActivateSensor(_memoryTotal);
+        }
+
+        // SmartShift: -100 (power shifted to the CPU) .. +100 (shifted to the GPU)
+        if (reportsSystemMetrics)
+        {
+            _smartShift = new Sensor("GPU SmartShift", 0, SensorType.Factor, this, settings)
+            { PresentationSortKey = $"{index}_10_0" };
+        }
 
         if (TryResolveWddmDevice(deviceInfo, out string deviceId, out D3DDisplayDevice.D3DDeviceInfo wddmDeviceInfo))
         {
@@ -215,6 +237,9 @@ internal sealed class AmdGpu : GenericGpu
         UpdateProcessMemorySensors();
         TryUpdateWddmMemorySensors(false, out _);
 
+        // System metrics have their own ADLX query and do not depend on this adapter's telemetry.
+        UpdateSmartShift();
+
         // ADLX is initialized lazily so merely detecting an unselected AMD iGPU does not enter
         // its driver telemetry path. A failed support query disables ADLX for this adapter while
         // the vendor-neutral WDDM sensors above remain available.
@@ -257,6 +282,30 @@ internal sealed class AmdGpu : GenericGpu
             // Shared memory from ADLX (in MB, convert to GB)
             _sharedMemory.Value = telemetry.GpuSharedMemorySupported ? (float)(telemetry.GpuSharedMemoryValue / 1024.0) : null;
         }
+    }
+
+    private void UpdateSmartShift()
+    {
+        if (_smartShift == null || _smartShiftUnsupported)
+            return;
+
+        ADLX.AdlxSystemMetrics systemMetrics = new();
+        if (!ADLX.GetSystemMetrics(1000, ref systemMetrics))
+        {
+            _smartShift.Value = null;
+            return;
+        }
+
+        if (!systemMetrics.SmartShiftSupported)
+        {
+            // A platform capability: stop querying systems without SmartShift.
+            _smartShiftUnsupported = true;
+            _smartShift.Value = null;
+            return;
+        }
+
+        _smartShift.Value = systemMetrics.SmartShiftValue;
+        ActivateSensor(_smartShift);
     }
 
     public override void Close()
@@ -357,6 +406,10 @@ internal sealed class AmdGpu : GenericGpu
             : "Unavailable");
         r.Append("UniqueId: ");
         r.AppendLine(_deviceInfo.Id.ToString(CultureInfo.InvariantCulture));
+        r.Append("Total VRAM (MB): ");
+        r.AppendLine(_deviceInfo.TotalVramMB > 0
+            ? _deviceInfo.TotalVramMB.ToString(CultureInfo.InvariantCulture)
+            : "Unavailable");
         r.AppendLine();
 
         r.AppendLine("ADLX Telemetry Support");

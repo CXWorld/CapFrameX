@@ -23,6 +23,8 @@ internal sealed class IntelCpu : GenericCpu
     private readonly Sensor[][] _threadEffectiveClocks;
     private readonly Sensor _coreEffectiveMax;
     private readonly Sensor _maxClock;
+    private readonly CoreTypeClockSensor[] _coreTypeMaxClocks;
+    private readonly CoreTypeClockSensor[] _coreTypeMaxEffectiveClocks;
     private readonly Sensor _coreMax;
     private readonly Sensor[] _coreTemperatures;
     private readonly Sensor[] _coreVIDs;
@@ -68,6 +70,10 @@ internal sealed class IntelCpu : GenericCpu
     private readonly bool _hasOobmsmClocks;
     private readonly bool _hasOcMailboxClocks;
     private bool _effectiveClockPollingActive;
+
+    // One sensor per status bit of MSR_CORE_PERF_LIMIT_REASONS, in the order of
+    // IntelPerfLimitReasons.Reasons; empty where the register cannot be read.
+    private readonly Sensor[] _perfLimitReasonSensors = Array.Empty<Sensor>();
 
     public IntelCpu(int processorIndex, CpuId[][] cpuId, ISettings settings, ISensorConfig sensorConfig = null)
         : base(processorIndex, cpuId, settings, sensorConfig)
@@ -651,6 +657,31 @@ internal sealed class IntelCpu : GenericCpu
             }
         }
 
+        // Append the core-type aggregates after the existing clock sensor range so
+        // persisted identifiers for per-core and platform clocks remain unchanged.
+        int coreTypeSensorIndex = _hasAperfMperf
+            ? _coreClocks.Length + 2 + _threadEffectiveClocks.Sum(t => t.Length) + 2
+            : _coreClocks.Length + 2;
+        if (_hasUncoreClock)
+            coreTypeSensorIndex++;
+        if (_hasImc)
+            coreTypeSensorIndex += 4;
+        if (_hasOobmsmClocks || _hasOcMailboxClocks)
+            coreTypeSensorIndex += 2;
+
+        CpuCoreType[] coreTypes = Enumerable.Range(0, _coreCount).Select(GetCoreType).ToArray();
+        _coreTypeMaxClocks = CoreTypeClockSensor.Create(IsHybrid, this, settings,
+            _coreClocks.Select((sensor, i) => (coreTypes[i], (ISensor)sensor)),
+            false, ref coreTypeSensorIndex);
+        _coreTypeMaxEffectiveClocks = CoreTypeClockSensor.Create(IsHybrid, this, settings,
+            _threadEffectiveClocks.SelectMany((sensors, i) => sensors.Select(sensor => (coreTypes[i], (ISensor)sensor))),
+            true, ref coreTypeSensorIndex);
+
+        foreach (CoreTypeClockSensor aggregate in _coreTypeMaxClocks)
+            ActivateSensor(aggregate.Sensor);
+        foreach (CoreTypeClockSensor aggregate in _coreTypeMaxEffectiveClocks)
+            ActivateSensor(aggregate.Sensor);
+
         if (_microArchitecture is MicroArchitecture.Airmont or
             MicroArchitecture.AlderLake or
             MicroArchitecture.ArrowLake or
@@ -734,6 +765,24 @@ internal sealed class IntelCpu : GenericCpu
             _coreVIDs[i] = new Sensor(CoreString(i), i + 1, SensorType.Voltage, this, settings)
             { PresentationSortKey = $"4_1_{i}" };
             ActivateSensor(_coreVIDs[i]);
+        }
+
+        // Performance limit reasons, 1 while the reason holds the cores back, else 0
+        // (like the NVIDIA GPU limits). A PawnIO IntelMSR module before 0.2.12 refuses
+        // the read, and so does a processor without the register: no sensors then.
+        // TryReadMsr, because ReadMsr reports a refused read as a value of 0.
+        if (IntelPerfLimitReasons.IsSupported(_family, _model) &&
+            _msrModule.TryReadMsr(IntelPerfLimitReasons.MsrCorePerfLimitReasons, out ulong _, _cpuId[0][0].Affinity))
+        {
+            int perfLimitSensorIndex = IntelPerfLimitReasons.FirstSensorIndex(_memoryGear?.Index);
+            _perfLimitReasonSensors = new Sensor[IntelPerfLimitReasons.Reasons.Count];
+            for (int i = 0; i < _perfLimitReasonSensors.Length; i++)
+            {
+                _perfLimitReasonSensors[i] = new Sensor(IntelPerfLimitReasons.Reasons[i].SensorName,
+                    perfLimitSensorIndex + i, SensorType.Factor, this, settings)
+                { PresentationSortKey = $"5_0_{i}" };
+                ActivateSensor(_perfLimitReasonSensors[i]);
+            }
         }
 
         Update();
@@ -1021,6 +1070,8 @@ internal sealed class IntelCpu : GenericCpu
             }
         }
 
+        UpdatePerfLimitReasons();
+
         bool shouldPollUncoreClock = SensorPolling.ShouldEvaluate(_sensorConfig, _uncoreClock);
         bool shouldPollImcSensors = ShouldEvaluateImcSensors();
         bool shouldPollFabricClocks = ShouldEvaluateFabricClocks();
@@ -1083,6 +1134,8 @@ internal sealed class IntelCpu : GenericCpu
             }
 
             _maxClock.Value = _coreClocks.Max(clk => clk.Value);
+            foreach (CoreTypeClockSensor aggregate in _coreTypeMaxClocks)
+                aggregate.Update();
 
             if (newBusClock > 0)
             {
@@ -1310,6 +1363,23 @@ internal sealed class IntelCpu : GenericCpu
         }
     }
 
+    private void UpdatePerfLimitReasons()
+    {
+        if (!SensorPolling.ShouldEvaluateAny(_sensorConfig, _perfLimitReasonSensors))
+            return;
+
+        // Package scoped: read on the first thread of this processor, like the package
+        // temperature. A failed read leaves the sensors empty instead of reading 0.
+        bool read = _msrModule.TryReadMsr(IntelPerfLimitReasons.MsrCorePerfLimitReasons,
+            out ulong registerValue, _cpuId[0][0].Affinity);
+        for (int i = 0; i < _perfLimitReasonSensors.Length; i++)
+        {
+            _perfLimitReasonSensors[i].Value = read
+                ? IntelPerfLimitReasons.Reasons[i].IsActive(registerValue) ? 1 : 0
+                : null;
+        }
+    }
+
     private bool ShouldEvaluateCoreTemperatures()
     {
         bool evaluate = SensorPolling.ShouldEvaluate(_sensorConfig, _coreMax);
@@ -1339,6 +1409,7 @@ internal sealed class IntelCpu : GenericCpu
     {
         bool evaluate = SensorPolling.ShouldEvaluate(_sensorConfig, _coreEffectiveAvg);
         evaluate |= SensorPolling.ShouldEvaluate(_sensorConfig, _coreEffectiveMax);
+        evaluate |= SensorPolling.ShouldEvaluateAny(_sensorConfig, _coreTypeMaxEffectiveClocks.Select(aggregate => aggregate.Sensor));
 
         foreach (Sensor[] coreSensors in _threadEffectiveClocks)
             evaluate |= SensorPolling.ShouldEvaluateAny(_sensorConfig, coreSensors);
@@ -1371,6 +1442,8 @@ internal sealed class IntelCpu : GenericCpu
 
         _coreEffectiveAvg.Value = null;
         _coreEffectiveMax.Value = null;
+        foreach (CoreTypeClockSensor aggregate in _coreTypeMaxEffectiveClocks)
+            aggregate.Update();
     }
 
     private void UpdateEffectiveClocks()
@@ -1443,6 +1516,9 @@ internal sealed class IntelCpu : GenericCpu
             _coreEffectiveAvg.Value = null;
             _coreEffectiveMax.Value = null;
         }
+
+        foreach (CoreTypeClockSensor aggregate in _coreTypeMaxEffectiveClocks)
+            aggregate.Update();
     }
 
     [SuppressMessage("ReSharper", "IdentifierTypo")]
