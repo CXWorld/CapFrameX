@@ -16,8 +16,13 @@ Last updated: 2026-12-18
 > the OSD layer (section 5).
 >
 > This plan replaces the Linux approach of the overlay plan (its section 9 once assumed an ImGui
-> renderer inside the old capture layer). What was measured is in section 1.2; everything else is
-> a plan.
+> renderer inside the old capture layer). What was measured is in sections 1.2 and 4.1; everything
+> else is a plan.
+>
+> **State (2026-12-18):** X0 and X1 are done, on branches: the scene core draws through a canvas,
+> with Direct2D on Windows and a CPU canvas on FreeType on Linux, and the Linux layer composites it
+> in vkcube and in a Proton game. What it shows is a demo overlay; the channel to the service is
+> next (X2, X4).
 
 ## 1. What can be reused
 
@@ -30,7 +35,7 @@ Surveyed again on `main` of 2026-12-18 (`b3587b1`). The first survey (2026-09-20
 |---|---|---|---|
 | **Compositor and loader chaining** | `vk_compositor.cpp` (1,757), `layer.cpp` (481), `vk_layer_priv.h`, five shaders, `cpu_chart_store` (222), `present_result_log.h` | Vulkan only. Win32 came in through eight calls (`GetTickCount64`, `GetCurrentThreadId`, the window for the HDR white level, the debug switches) | **shared as it is.** Runs on Linux, measured (1.2) |
 | **Feed** | `osd_feed.cpp` (655) and what it uses from `hook_poc`: metrics, design, placement and frame time blocks, frame ring, arbiter, present statistics (about 2,000 lines) | the logic is neutral; the transport is named Windows mappings, QPC and a mutex shared with the DXGI hook | **logic reusable, transport not.** Linux has a socket and a daemon already (4.2) |
-| **Scene renderer (core)** | `Widget` (2,604), `OsdInstance` (3,356), `Config` (811), `Scene`, `ClassicRows`, `ScrollChart`, `Renderer` (641), `CpuTextRaster` (182), `TextRendering.h` | layout and scene model are neutral, every draw is Direct2D, DirectWrite or WIC | **the work that remains** (4.1) |
+| **Scene renderer (core)** | `Widget` (2,604), `OsdInstance` (3,356), `Config` (811), `Scene`, `ClassicRows`, `ScrollChart`, `Renderer` (641), `CpuTextRaster` (182), `TextRendering.h` | layout and scene model were neutral, every draw was Direct2D, DirectWrite or WIC | **shared since X1**, behind a canvas (4.1); `Renderer`, `ScrollChart` and the window half of `OsdInstance` stay on Windows |
 | Pure logic of the core | `ChartGeometry.h` (the chart line raster), `ReplayBuffer.h`, `RenderPacing.h`, `CountedFramerate.h`, `StutterThreshold.h`, `DirtyRects.h`, `Diagnostics.h`, `LayoutScale.h`, `TileSignature.h`, `Animator` | none | **shared as it is**; their tests pass under GCC |
 | Windows renderers and hosts | `GraphicsDevice`, `OverlayWindow`, `ChartLayer` (D3D11), `MpoDiag`, `PreviewInstance`, `ColorManagement`; `hook_poc` (DXGI hook, MinHook, frame generation routing); the frame generation observers of the layer (`fg_telemetry_host`); `CapFrameX.OSD.Interop`, `.Controls`, `.Editor.Demo` | D3D11, DXGI, DirectComposition, HWND, Windows libraries, WPF | **Windows only** |
 
@@ -68,8 +73,8 @@ split repository (section 2), with the same results.
 | Shared logic under GCC | `replay_buffer`, `chart_geometry`, `hook_free_pacing`, `cpu_chart_store`, `vulkan_present_result_log` pass |
 
 Not measured: AMD (RADV), an HDR swap chain, gamescope, Flatpak, MangoHud drawing at the same
-time, a 32-bit build (the machine has no `g++-multilib`), the CPU cost of the real scene renderer
-(the stand-in's producer is not it).
+time, a 32-bit build (the machine has no `g++-multilib`). The same cases with the real scene renderer
+in place of the stand-in: section 4.1, "Measured".
 
 ## 2. The split (made 2026-12-18 on `release/2.0.0` of `CapFrameX.OSD`)
 
@@ -80,16 +85,18 @@ whose fixes were expensive (`vk_compositor.cpp`, the loader chaining, the compat
 CapFrameX.OSD/                              the repository
 |-- CapFrameX.OSD.Shared/native/            no operating system header; builds with MSVC and GCC
 |   |-- include/cfx/osd/osd_c_api.h         the public C ABI
-|   |-- core/                               CoreTypes.h (Color, PointF, SizeF, RectF), OutputColorSpace.h,
-|   |                                       ChartGeometry.h, ReplayBuffer.h, RenderPacing.h, CountedFramerate.h,
-|   |                                       StutterThreshold.h, DirtyRects.h, Diagnostics.h, LayoutScale.h,
-|   |                                       TileSignature.h, Animator
-|   |-- ingame/                             what the in-game hosts share: cpu_chart_store, and the interfaces
-|   |                                       present_stats.h and renderer_arbiter.h
+|   |-- core/                               the scene core (X1): Config, Scene, ClassicRows, Widget, OsdCore (feeds,
+|   |                                       replay clock, CPU frame producer), osd_c_api.cpp; its two seams Canvas.h
+|   |                                       and CorePlatform.h; the helpers without any drawing (ChartGeometry.h,
+|   |                                       ReplayBuffer.h, CountedFramerate.h, TileSignature.h, Animator, ...)
+|   |-- ingame/                             what the in-game hosts share: cpu_chart_store, frame_ring,
+|   |                                       numeric_frame_means.h, and the interfaces present_stats.h, renderer_arbiter.h
 |   |-- vk_layer/                           layer.cpp, vk_compositor.cpp, vk_layer_priv.h, osd_feed.h,
+|   |                                       panel_frame_sink and demo_entries.h (both feeds),
 |   |                                       vk_compatibility.h + vk_compatibility_policy.cpp, present_result_log.h,
 |   |                                       platform.h and layer_log.h (the platform seam, 4.2), shaders/
-|   |-- tests/                              replay_buffer, chart_geometry, hook_free_pacing
+|   |-- tests/                              the pure CPU suites, scene_core and core_text among them
+|   |-- tools/                              render_scene.cpp (a template as PNG on either platform), compare-scenes.py
 |   |-- templates/, third_party/nlohmann/
 |   `-- CMakeLists.txt                      the tests of the shared code; both platform builds add it
 |-- CapFrameX.OSD.Windows/
@@ -100,18 +107,21 @@ CapFrameX.OSD/                              the repository
 |   |-- src/                                CapFrameX.OSD.Interop, .Controls, .Editor.Demo (WPF)
 |   `-- CapFrameX.OSD.Windows.sln
 |-- CapFrameX.OSD.Linux/native/
-|   |-- CMakeLists.txt                      libcfx_osd_vklayer.so, its manifest, the shared tests
-|   |-- vk_layer/                           platform_linux.cpp, arbiter_linux.cpp, present_stats_linux.cpp,
-|   |                                       compatibility_linux.cpp, test_pattern_feed.cpp, exports.map
-|   `-- tools/                              check-exports.sh, check-panel.py
+|   |-- CMakeLists.txt                      libcfx_osd_vklayer.so, its manifest, the tests
+|   |-- core/                               cpu_canvas, cpu_fonts (FreeType), image_decode.cpp (stb_image),
+|   |                                       core_platform_linux.cpp, osd_instance_linux.cpp, fonts_embedded.S
+|   |-- vk_layer/                           osd_feed_linux.cpp, test_pattern.cpp, present_frame_ring_linux.cpp,
+|   |                                       platform_linux.cpp, arbiter_linux.cpp, present_stats_linux.cpp,
+|   |                                       compatibility_linux.cpp, exports.map
+|   |-- third_party/                        freetype, stb, fonts (README.md: versions, hashes, licences)
+|   `-- tools/                              check-exports.sh, check-panel.py, build-symbol-font.py
 `-- Documentation/, dev plans/, CLAUDE.md, README.md
 ```
 
 Rules:
 - **`CapFrameX.OSD.Shared` includes no `<windows.h>`, no POSIX header and no Direct2D.** A file
-  moves there only once it compiles on both platforms; until the core has a canvas (4.1) its
-  drawing files stay in `CapFrameX.OSD.Windows`. On Windows the layer's translation units still
-  see `windows.h`, through Vulkan's platform switch.
+  moves there only once it compiles on both platforms. On Windows the layer's translation units
+  still see `windows.h`, through Vulkan's platform switch.
 - The shared sources are compiled by the platform builds, which list them by path: a layer and a
   hook are one self-contained library each, with the C++ runtime linked in.
 - **The Windows binaries must stay equivalent in behaviour.** They are production code of 1.9 and
@@ -137,7 +147,7 @@ State after the split (2026-12-18; details in the development log's entry of tha
   the shared code and `vulkan_layer_exports`); the ten vkcube cases of 1.2 pass with it.
 - This repository builds `CapFrameX.OSD.Integration` against the split checkout and stages the
   binaries of the new build trees.
-- Nothing of it is committed yet, and no game ran with the Windows binaries of the new folders.
+- No game ran with the Windows binaries of the new folders.
 
 ## 3. What is reused, what is Windows-only, what is new
 
@@ -145,68 +155,95 @@ State after the split (2026-12-18; details in the development log's entry of tha
 |---|---|---|
 | Vulkan layer: loader chaining, compositor, shaders, route policy | shared | shared (runs) |
 | Pure logic of the core: chart raster, replay, pacing, dirty rectangles | shared | shared (tests pass) |
-| Scene model, widgets, layout, JSON templates | Windows folder until the canvas exists, then shared | through the canvas (**new**, 4.1) |
-| 2D rasteriser | Direct2D/DirectWrite/WIC (unchanged) | portable CPU rasteriser (**new**, 4.1) |
-| Feed logic (entry set, sequence gate, graph source) | Windows folder until the transport is behind an interface | the same logic on a Linux transport (**new**, 4.2) |
+| Scene model, widgets, layout, JSON templates, CPU frame producer | shared (X1) | shared (X1) |
+| 2D rasteriser, the canvas's backend | Direct2D/DirectWrite/WIC, as before | `CpuCanvas`: FreeType and blending of its own (X1) |
+| Fonts | the system's | DINish, Selawik and 13 icons in the library; CJK from the system (4.1) |
+| Feed logic (entry set, sequence gate, graph source) | Windows folder until the transport is behind an interface; frame sink, frame ring and demo entries shared | the demo overlay; the same logic on a Linux transport is **to build** (4.2) |
 | Transport and synchronisation | named file mappings (unchanged) | the daemon's socket (**new**, 4.2) |
 | Present capture | PresentMon | the capture layer and the daemon of `CapFrameX.Service.Linux` (section 5) |
 | Frame generation and upscaler observers | hook and layer (MinHook on the vendors' libraries) | none: under Proton those libraries run inside Wine (open, section 8) |
 | Hook-free desktop overlay window | yes | no equivalent planned - Wayland offers no portable always-on-top overlay surface; gamescope is examined in X5 |
 | DXGI hook (D3D11/D3D12) | yes | not needed - DXVK/VKD3D-Proton titles arrive as Vulkan |
 | OpenGL titles | not covered | not covered in 2.0 |
-| Editor preview | 2.0: off screen through the CPU frame producer | the same path once the canvas exists (section 6) |
+| Editor preview | 2.0: off screen through the CPU frame producer | the same path (section 6) |
 | Managed interop / WPF controls | 1.9 editor | none - the Angular editor talks to the service |
 
 ## 4. The two porting seams
 
-### 4.1 Canvas: a portable rasteriser behind `Renderer`
+### 4.1 Canvas: the scene core's drawing seam (X1, done 2026-12-18)
 
-What a backend has to provide, read from `Renderer.cpp` and the places that go past it:
-- filled and stroked rectangles and rounded rectangles, lines, an ellipse stroke, an arc as a path
-  with round caps; axis-aligned clips (aliased and antialiased), one opacity layer, a transform
-  (the preview, one widget);
-- an A8 opacity mask filled with a colour: the chart lines, whose coverage the shared
-  `RasterizeChartCoverage` already computes without any 2D library;
-- bitmaps: created from BGRA, drawn scaled (linear) and copied (nearest), with opacity; an image
-  decoder for the designs' PNGs (WIC today);
-- text: family, size, weight; no wrapping; alignment in both directions; trimming with an
-  ellipsis; measuring (width with trailing white space, height); the ink box of a glyph (icons are
-  centred on it); grayscale antialiasing; DirectWrite's natural rendering mode and its font
-  fallback (CJK labels).
+**The seam.** `Canvas` (`CapFrameX.OSD.Shared/native/core/Canvas.h`) holds everything the core draws
+or measures: rectangles and rounded rectangles, lines, an ellipse stroke, an arc with round caps,
+clips, a scale, the chart lines' A8 coverage, images, text with its measures and the ink box of an
+icon. No DirectWrite type is left in it. `Renderer` is its Direct2D backend with the code it had; the
+14 places of `Widget.cpp` that called the render target went behind it. `CorePlatform.h` is what the
+core asks the operating system (log, UTF-8, number formats, clock, the producer's event). The core
+itself, with the feeds, the replay clock and the CPU frame producer (`OsdCore`), is shared; on Windows
+`OsdInstance` derives from it and adds the window and D3D11.
 
-`Renderer` becomes the explicit `Canvas` interface, with no DirectWrite type in it; the 14 direct
-render-target calls of `Widget.cpp` move behind it; Direct2D becomes the Windows backend. Text is
-the demanding part: widgets measure text for layout, the shipped designs were tuned against
-DirectWrite's measures, so the measures must come from the backend that draws.
+Text stays `std::wstring`, against this plan's first idea of UTF-8 throughout: UTF-16 on Windows,
+where it goes to DirectWrite as it did, UTF-32 on Linux. The public ABI was UTF-8 already.
 
-Backend candidates for Linux - all statically linked into the layer, which lives inside arbitrary
-game processes and must not depend on (or clash with) system libraries:
+**Rasteriser: FreeType 2.15.0**, for glyphs and for shapes, with blending, clips and images of our
+own (`CpuCanvas`, about 1,000 lines). Not Blend2D, this plan's first candidate:
 
-| Candidate | Licence | Assessment (unverified, to be settled in X1) |
-|---|---|---|
-| **Blend2D** (+ its built-in OpenType text) | zlib | fast CPU rasteriser, path and stroke API, small; text shaping is basic (no HarfBuzz) - enough for Latin labels and digits, not for the CJK labels of the Chinese catalogue. **First choice for the spike.** |
-| ThorVG (SW engine) | MIT | small, TTF loader included; less mature text metrics |
-| Skia | BSD | complete, but huge for a library loaded into every Vulkan process |
-| Cairo + FreeType + HarfBuzz | LGPL/MPL/MIT | proven quality, but larger, static-linking obligations, slower rasteriser |
-| Dear ImGui (the old Linux plan) | MIT | would bypass scene model, widgets and compositor. Rejected. |
+| Candidate | Why, why not |
+|---|---|
+| **FreeType** (FTL) | its light auto-hinter aligns text to the pixel rows alone, which is what DirectWrite's natural mode does and what keeps 7 px captions readable; its outline rasteriser serves the few shapes the widgets need; plain C, no generated code |
+| Blend2D (zlib) | documents no hinting; no releases; its build without a JIT compiler is called experimental, and generating code inside a game is out of the question for anti-cheat systems |
+| ThorVG (MIT) | documents neither hinting nor text measuring |
+| Cairo | needs FreeType besides |
+| Skia | far too large for a library in every Vulkan process |
 
-**Fonts** are a product question of their own, not a detail of the backend: the designs name
-Bahnschrift and Segoe fonts. Linux needs bundled, redistributable fonts and a mapping from the
-names the designs carry (a condensed sans for Bahnschrift, an icon font with the glyphs the designs
-use from Segoe MDL2 Assets), and the layout of every shipped design has to be checked with them.
-Decided in X1 together with the backend; until then no design is promised to look the same.
+**It follows Direct2D, measured.** What Direct2D and DirectWrite do was measured on Windows 11 and
+written into the test `cpu_canvas` as values: line boxes, pair kerning, unrounded advances, baselines
+on whole pixels, glyphs at quarters of a pixel, rectangle edges on eighths, exact clip edges, the
+contrast step and gamma correction of grayscale text, corner radii limited per axis, bilinear images.
 
-Spike **X1** (about a week): the `Canvas` interface with the Direct2D backend unchanged in
-behaviour; one portable backend; the default template and two shipped designs (one with images,
-one with icons) through the CPU frame producer on Linux and on Windows; a comparison report
-(layout, glyph edges within a tolerance, raster time for a full panel at 4K); the font mapping.
+**Fonts.** Windows' fonts may not be redistributed. Embedded instead, with the owner's approval of
+the downloads: **DINish** 4.007 (OFL) for Bahnschrift, **Selawik** 1.01 (OFL, made by Microsoft with
+Segoe UI's metrics) for Segoe UI and every unknown name, and a font of 13 icons built from **Fluent UI
+System Icons** (MIT) at their Segoe MDL2 Assets code points. A family carries the line box of the font
+it stands in for and, per weight, a width factor and the strokes it lacks, so the designs keep their
+layout. Chinese, Japanese and Korean characters come from the system's fonts, which Proton's
+container shows below `/run/host` (seen there, Steam Linux Runtime 4; not drawn from inside a game
+yet). Only AQUALINE draws icon glyphs (two); the other designs embed PNG images (107 in 25
+designs), which **stb_image** 2.34 decodes. Sources, commits, hashes and licences:
+`CapFrameX.OSD.Linux/native/third_party/README.md`. All of it adds 1.8 MB to the stripped library
+(1.2 to 3.0 MB), 0.5 MB of that fonts.
 
-Follow-up question, decided after X1 with numbers: should the Windows in-game paths later switch to
-the portable rasteriser too? Default: **no change on Windows** until Linux has shipped.
+**Windows unchanged.** After each step 4,300 rendered results (102 templates, both previews and the
+CPU producer, several zooms and font settings) were compared byte for byte with `release/2.0.0` before
+X1: none differs. Test suites as before.
 
-Details for the shared core: `std::wstring` is UTF-16 on Windows and UTF-32 on Linux - the core
-moves to UTF-8 `std::string` and converts at the Direct2D boundary; `HRESULT`-returning calls
-become a neutral status; `Common.h` already takes its neutral types from `CoreTypes.h`.
+**The comparison.** 34 shipped designs and the default template, the same metrics, rendered by
+`cfx_osd_render_scene` on both platforms:
+
+| | Result |
+|---|---|
+| Tile rectangles | 0.00 px apart, but for one design with 0.29 px |
+| Width of 1,663 texts, Linux / Windows | median 1.000; 5 to 95 %: 0.965 to 1.072; the extremes are single short texts: a dash at 0.81, "12" in a semibold at 1.15, the two icons at 1.18 |
+| A text wider than its tile | one: `@channel_name` of Anime-Neon-Night, 156.7 in 155.2 px |
+| Pixels outside texts that differ by more than 8 of 255 | 0.23 %, mostly charts and dots whose place follows a measured text |
+| Pixels inside text rectangles that differ by more than 64 | 1 to 10 %: the glyph edges of another font |
+
+**Measured.** ThinkPad P16 (i5-12600HX, UHD 770, RTX A2000), governor `powersave`, one thread:
+
+| | Result |
+|---|---|
+| Raster of one panel at 200 % (median; first frame) | Capture-Session 720x1360 1.25 ms (3.3), AQUALINE 480x1208 1.00 (2.3), FUSION-RPL 676x1451 1.72 (4.8), default template 544x709 0.37 (1.0) |
+| A 3840x2160 frame full of panels | 7.8 to 10.5 ms (first 11 to 19) |
+| vkcube, 10 cases as in 1.2, the demo overlay with text and a live chart | after the first 4 or 5 presents, which wait for the first panel, every present composited (264 to 955 per case), none failed; the static texts pixel-identical in the six read-back frames |
+| The Last Caretaker through Proton, 3840x2400, NVIDIA | 2,503 presents composited, one waited, none failed; text and chart in the read-back frame; the capture layer beside it 188 of 188 frames in 5 s |
+| Cost, vkcube unthrottled, two rounds | Intel: 6,080 FPS without the layer, 6,090 to 6,109 dormant, 4,442 to 4,455 compositing (61 us per frame), 3,734 compute. NVIDIA: 1,232 to 1,236 without, 1,237 to 1,239 dormant, 1,197 to 1,217 compositing (13 to 29 us), 1,182 to 1,184 compute. The demo panel is smaller than the test pattern of 1.2 (272x215 against 480x220), so the two costs do not compare |
+
+Not measured: a shipped design inside a game, its cost on a game's CPU, text quality judged by
+anyone but the pixel comparison, RADV, HDR.
+
+**Direct2D on Windows stays.** Should the Windows in-game paths later switch to the portable
+rasteriser too? Default as before: no change until Linux has shipped. On one laptop Direct2D took 4.8
+to 16.5 ms for the panels above, but that is another machine than the Linux one; a decision needs
+both on the same hardware.
 
 ### 4.2 Platform seam: services of the layer, then the feed
 
@@ -221,7 +258,9 @@ is always granted (no second renderer in the process), the statistics are off, n
 requested (`CFX_VK_ROUTE` forces one for tests), the verdicts go to the log
 (`CFX_VKLAYER_LOG=1` or a path; below the home directory, which Proton's container shares).
 
-**To build: the feed.** `osd_feed.cpp` reads four mappings on Windows. On Linux the layer already
+**To build: the feed.** The Linux feed (`osd_feed_linux.cpp`) draws the demo overlay from the layer's
+own presents; what it shares with the Windows feed so far is the frame sink, the frame ring with
+its means and the demo entries. `osd_feed.cpp` reads four mappings on Windows. On Linux the layer already
 has a neighbour with a connection to the service: the capture layer talks to `capframex-daemon`
 over a datagram socket below `$HOME/.config/capframex` (protocol version 2). Two ways, to be
 decided before X4:
@@ -268,24 +307,39 @@ thread only while visible.
 
 The CPU frame producer turns a template and metrics into BGRA frames without a window or a GPU.
 A small addition to the C API - render one frame of a given template into a caller's buffer - gives
-the service the off-screen preview the overlay plan asks for, identically on both platforms once
-the canvas exists, and is the test harness for the rasteriser (golden images without a GPU).
+the service the off-screen preview the overlay plan asks for, on both platforms.
+`cfx_osd_render_scene` (X1) does it as a tool today, with the layout as JSON; it is also the harness
+that compares the two rasterisers.
 
 ## 7. Phases
 
 | Phase | Scope | State / acceptance |
 |---|---|---|
 | **X0** Restructure | the three folders, CMake of each, the main repository's build files | **done 2026-12-18** (section 2). Open: a smoke test of the Windows binaries in one D3D11, one D3D12 and one Vulkan title before anything of this branch ships; the paths in `CapFrameX.Test` |
-| **X1** Canvas and rasteriser spike | 4.1 | comparison report, raster time, font mapping, decision recorded |
+| **X1** Canvas and rasteriser | 4.1 | **done 2026-12-18**: the seam, the shared core, FreeType, the fonts, the report and the numbers; the layer draws the demo overlay with it |
 | **X2** Platform seam | layer services: **done**. Feed transport behind an interface, layouts with asserted sizes, POSIX transport (4.2) | Windows regression suite green; the transport unit-tested (fd passing, reconnect) |
 | **X3** Linux layer bring-up | build, manifest, loader negotiation, compositor on the drivers | **done for Intel (ANV) and NVIDIA** with the test pattern feed, vkcube and one Proton title (1.2). Open: RADV, an HDR swap chain, the validation layer, a 32-bit build, a native Vulkan game |
-| **X4** The real feed on Linux | the core with the portable rasteriser in the layer; target, design and metrics from the service through the daemon (4.2); `IOverlayBackend` of `CapFrameX.Service.Linux` | a shipped design drawn with live metrics in vkcube and in a Proton title; idle rules measured |
+| **X4** The real feed on Linux | target, design and metrics from the service through the daemon (4.2); `IOverlayBackend` of `CapFrameX.Service.Linux`; the points below | a shipped design drawn with live metrics in vkcube and in a Proton title; idle rules measured |
 | **X5** Parity and robustness | swap-chain recreation, several swap chains, queue-family cases, minimise/resize, gamescope, Steam overlay and MangoHud drawing at once, order of the two CapFrameX layers, Flatpak | test matrix documented; known-incompatible list seeded |
-| **X6** Overlay-plan widgets on both backends | G1-G14 of the overlay plan against `Canvas` | the five presets render on both platforms within the tolerance of X1 |
+| **X6** Overlay-plan widgets on both backends | G1-G14 of the overlay plan against `Canvas` | the five presets render on both platforms as close as the designs of X1 (4.1, the comparison) |
 
-Dependencies: X1 decides how much of the core moves to `CapFrameX.OSD.Shared` and when. X4 needs
-X1 and X2 and pairs with Linux service phase L5. X3's open points need hardware (an AMD card, an
-HDR display).
+Dependencies: X4 needs X2 and pairs with Linux service phase L5. X3's open points need hardware
+(an AMD card, an HDR display).
+
+What X1 leaves to X4:
+- **One feed instead of two.** The Windows feed's logic (entry set per publish, design feed, zoom,
+  placement, hide and resume, teardown) moves to `CapFrameX.OSD.Shared` once its four readers are
+  behind an interface (X2), and replaces the demo branch of `osd_feed_linux.cpp`.
+- **The service decodes the images of a design and the layer gets pixels.** stb_image is not a
+  hardened decoder, designs are shared between users, and it runs inside the game. That has to
+  happen before anything ships; only `image_decode.cpp` knows the decoder, and
+  `CFX_OSD_IMAGE_DECODER=OFF` already builds without it. It needs an image resource in the C ABI and
+  in the channel.
+- **A shipped design in a game**, with its cost on the producer thread and in the present, on the
+  Intel GPU above all.
+- **CJK labels**: one regular weight from the system's font, thinner than on Windows; nothing is drawn
+  where the system has no such font. Drawing them inside Proton's container is untested.
+- **A game's `exit()`** while the producer runs is covered by a test for the feed, not yet in games.
 
 ## 8. Risks
 
@@ -293,11 +347,12 @@ HDR display).
 |---|---|
 | The split destabilises the production Windows paths | files moved without content changes; the eight replaced calls keep their code in `platform_win32.cpp`; the suites of core, hook and layer run from the new folders; `main` and the 1.9 line are untouched; smoke test in real titles before the branch ships |
 | A checkout on `release/2.0.0` beside a 1.9 working tree of this repository | the build files accept both layouts; the old build trees stay on disk and ignored; the `CapFrameX.Test` scripts need the new paths before they run against the branch |
-| Text looks or measures differently on Linux, designs shift | measures from the drawing backend; bundled fonts with a mapping; every shipped design checked in X1/X6; a tolerance agreed in X1 |
-| No redistributable match for a font a design names | X1 decides the substitutes; a design may carry a Linux font of its own |
+| Text looks or measures differently on Linux, designs shift | measures from the drawing backend; substitute fonts fitted per weight; all 34 shipped designs compared (4.1). Open: the owner's eye on the result, and new designs, which `cfx_osd_render_scene` compares |
+| A new design uses an icon the symbol font lacks | it is not drawn on Linux: `tools/build-symbol-font.py` holds the list, the designs' icons have to be checked when a starter is added |
+| The image decoder in the layer is reachable with a foreign design | the service decodes (X4); until then the layer takes no design from outside |
 | Statically linked third-party code inside game processes (symbol clashes, size, anti-cheat heuristics) | hidden visibility and a version script, checked by the test `vulkan_layer_exports`; static libstdc++; staged loading (rasteriser only with an overlay lease) |
 | Proton, pressure-vessel or Flatpak cannot reach the service | socket below `$HOME` and fd passing; a Flatpak Vulkan-layer extension (Linux service plan section 8) |
 | HDR on Linux: no SDR white level, formats untested | X3's open point; until then an overlay on an HDR output is composited at 80 nits |
 | Frame generation and upscaler entries stay empty on Linux | the observers patch Windows libraries; whether they can run inside Wine or read from outside is open and not part of X0-X6 |
 | Two CapFrameX layers in every game | measured compatible (section 5); merge kept as an option |
-| Cost of the composite on integrated GPUs (about 120 us per frame at 6,000 FPS on the UHD 770) | measure with the real feed in X4 at game frame rates; the compositor uploads only changed chart rows |
+| Cost of the composite on integrated GPUs (61 us per frame for the demo overlay, about 120 us for the larger test pattern, at 4,400 and 3,500 FPS on the UHD 770) | measure with the real feed in X4 at game frame rates; the compositor uploads only changed chart rows |

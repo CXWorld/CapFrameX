@@ -4334,6 +4334,92 @@ and retired the daemon, is replaced.
   the split repository and its run scripts in `~/cfx/osd`. Starting the Steam game let Steam
   install a pending update of it (886 MB).
 
+## 2026-12-18 - CapFrameX.OSD on Linux: the scene core draws through a canvas, the layer shows text and charts (X1)
+
+**Scope.** Phase X1 of `CapFrameX_2.0_OSD_CrossPlatform_DevPlan.md`, carried on until the Linux layer
+draws a real scene: the canvas seam in the Windows renderer, the scene core shared, a CPU canvas with
+fonts for Linux, and the core behind the Linux layer's feed in place of the test pattern. OSD
+repository, branch `claude/osd-canvas` from `release/2.0.0` (`08a0ff4`):
+
+| Commit | What |
+|---|---|
+| `72d8d74` | the scene draws on a `Canvas`; Direct2D becomes its Windows backend |
+| `da977a4` | the scene core moves into `CapFrameX.OSD.Shared` (moves alone) |
+| `31988cd` | the core and the CPU frame producer build on Windows and Linux |
+| `6db88e4` | `CpuCanvas` on FreeType, the embedded fonts, the comparison tool |
+| `f52874e` | the Linux layer's feed drives the core |
+| `3da8d04` | CLAUDE.md and the READMEs |
+
+**Files.**
+- `CapFrameX.OSD.Shared/native/core`: `Canvas.h`, `CorePlatform.h`, `OsdCore` (the feeds, the replay
+  clock and the CPU frame producer, taken out of `OsdInstance`), `Widget`, `Scene`, `Config`,
+  `ClassicRows`, `osd_c_api.cpp`. `ingame`: `frame_ring`, `numeric_frame_means.h`. `vk_layer`:
+  `panel_frame_sink`, `demo_entries.h`. `tools`: `render_scene.cpp`, `compare-scenes.py`.
+- `CapFrameX.OSD.Windows/native`: `Renderer` implements `Canvas`; `OsdInstance` derives from `OsdCore`
+  and keeps the window and D3D11; `apps/frame_dump` (new) renders templates for a comparison.
+- `CapFrameX.OSD.Linux/native`: `core/` (`cpu_canvas`, `cpu_fonts`, `image_decode.cpp`,
+  `core_platform_linux.cpp`, `osd_instance_linux.cpp`), `vk_layer/osd_feed_linux.cpp`,
+  `test_pattern.cpp` (the former stand-in feed, now `CFX_VK_DEMO=pattern`), `third_party/`.
+- This repository: the plan and this entry.
+
+**Decisions.**
+- **FreeType is the rasteriser, not Blend2D.** Its light auto-hinter aligns text to the pixel rows
+  alone, as DirectWrite's natural mode does. Blend2D documents no hinting, has no releases, and calls
+  its build without a JIT compiler experimental; generated code inside a game is out of the question.
+- **The Windows canvas is the reference.** What Direct2D and DirectWrite do was measured (line boxes,
+  kerning, subpixel positions, edges, the gamma correction of text) and is held as values in the
+  test `cpu_canvas`.
+- **Fonts:** DINish for Bahnschrift, Selawik for Segoe UI, 13 icons of Fluent UI System Icons at their
+  Segoe MDL2 Assets code points, each fitted per weight by a width factor and added strokes; CJK from
+  the system's fonts.
+- **Five downloads, approved by the owner on 2026-12-18** and vendored with version, commit, hash and
+  licence (`CapFrameX.OSD.Linux/native/third_party/README.md`): FreeType 2.15.0 (FTL), stb_image 2.34
+  (MIT), DINish 4.007 and Selawik 1.01 (OFL), Fluent UI System Icons (MIT).
+- Text in the core stays `std::wstring`, UTF-16 on Windows and UTF-32 on Linux, against the plan's idea
+  of UTF-8: the path to DirectWrite stays as it was.
+- The image decoder sits in one file that a build option leaves out: before a release the service
+  has to decode a design's images and hand the layer pixels (plan, "What X1 leaves to X4").
+
+**Verification: Windows unchanged.** After every step, against the build of `08a0ff4`:
+
+| | Result |
+|---|---|
+| 102 templates (34 shipped designs, 68 of the gallery) through the CPU producer and both previews, several zooms and font settings: 4,300 results, byte for byte | 0 differ |
+| The D3D11 in-game paths of `cfx_osd_extern_test`: producer thread, present thread, a device without BGRA support | the final frames identical |
+| Core | 22 of 22 under CTest; `design`, which exceeds CTest's 30 s on this laptop, by itself: 707 checks, 0 failures |
+| Hook, x64 and x86 | 38 of 38 each |
+| Layer, x64 and x86 | 12 of 12 each. Once, with other suites in parallel, `vulkan_frame_generation_telemetry` (x86) failed at 6 to 10 FPS; alone it passed three times, and in the next full run |
+| Editor demo | `--verify` 1,823, `--verify-native` 1,244 checks |
+| The layer in `cfx_vk_host` beside the one of `08a0ff4`: demo overlay, 20 resizes, design feed, hide | the same frames but for the live values; after the hide 0 pixels differ |
+
+**Verification: Linux** (ThinkPad P16, i5-12600HX, Pop!_OS 24.04, UHD 770 with Mesa 26.1, RTX A2000 with
+NVIDIA 595; GCC 13):
+
+| | Result |
+|---|---|
+| Tests | 16 of 16. `cpu_canvas` (156 checks) and all 35 templates without a report under the address and undefined behaviour sanitizers, the feed's five cases also under the thread sanitizer |
+| The library | exports the loader's entry point alone, needs libc and libm alone, 3.0 MB stripped (1.2 MB with the stand-in) |
+| 35 templates against Direct2D, 1,663 texts | tiles in place (largest shift 0.29 px); text widths median 1.000, 5 to 95 % 0.965 to 1.072; one text 1.5 px wider than its tile; 0.23 % of the pixels outside texts differ by more than 8 of 255, inside texts 1 to 10 % by more than 64 |
+| Raster, one thread, 200 % zoom | a panel 0.4 to 1.7 ms, its first frame 1.0 to 4.8 ms; a 3840x2160 frame full of panels 7.8 to 10.5 ms |
+| vkcube, 10 cases: both GPUs, Wayland and X11, graphics and compute route, soft hide, clean exit | text and a live chart in the six read-back frames, the static texts pixel-identical in all; 264 to 955 presents composited per case, none failed, the first 4 or 5 waited for the first panel |
+| The test pattern on both GPUs | 639 and 712 presents, none failed; colours exact to the value |
+| The Last Caretaker through Proton, 3840x2400, NVIDIA | 2,503 presents composited, one waited, none failed; the overlay in the read-back frame; released at the game's end. The capture layer beside it: 188 of 188 frames in 5 s |
+| Cost, vkcube unthrottled, two rounds | Intel 6,080 FPS without the layer, 6,090 to 6,109 dormant, 4,442 to 4,455 compositing (61 us per frame). NVIDIA 1,232 to 1,236, 1,237 to 1,239, 1,197 to 1,217 (13 to 29 us) |
+
+**Known gaps.**
+- The Linux layer draws the demo overlay only, from its own presents: no service data, no design, no
+  hide or placement from CapFrameX (X2, X4).
+- No shipped design was drawn inside a game, so its cost there is unknown. Nobody has judged the text
+  by eye on the Linux display; the comparison is of pixels.
+- The Windows binaries ran in no game, as after the split. The metrics feed of `cfx_vk_host` needs
+  administrator rights and was not run; the demo and the design feed were.
+- Not checked on Linux: RADV, HDR, gamescope, Flatpak, a second overlay, a 32-bit build, CJK labels
+  inside Proton's container (the system's font is visible there below `/run/host`).
+- CJK labels are drawn in one weight, thinner than on Windows. An icon outside the 13 is not drawn.
+- `external/CapFrameX.OSD-prebuilt` is unchanged. Nothing was pushed.
+- On the test machine `~/cfx/osd-canvas` holds the sources, builds, run scripts and read-back frames.
+  The layer manifest of the Proton run is removed, the game's launch options are restored.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:
