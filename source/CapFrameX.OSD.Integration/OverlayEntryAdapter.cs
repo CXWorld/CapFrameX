@@ -12,7 +12,7 @@ namespace CapFrameX.OSD.Integration
     /// Maps CapFrameX <see cref="IOverlayEntry"/> items (as delivered by
     /// <c>IOverlayService.OSDUpdateNotifier</c> / <c>OnDictionaryUpdated</c>) to the
     /// renderer's neutral <see cref="OsdEntry"/> model. Only entries that are enabled
-    /// and flagged for the overlay are forwarded.
+    /// and flagged for the overlay (or for its graph alone) are forwarded.
     /// </summary>
     public static class OverlayEntryAdapter
     {
@@ -27,7 +27,9 @@ namespace CapFrameX.OSD.Integration
 
             foreach (var e in entries)
             {
-                if (e == null || !e.ShowOnOverlay || !e.IsEntryEnabled) continue;
+                if (e == null || !e.IsEntryEnabled) continue;
+                bool graphOnly = IsGraphOnly(e);
+                if (!e.ShowOnOverlay && !graphOnly) continue;
 
                 // RTSS expands this placeholder from its own run-history state. The CX renderers
                 // receive that state explicitly and create one real row per configured run, so an
@@ -51,6 +53,7 @@ namespace CapFrameX.OSD.Integration
                     Color = OsdColor.FromCapFrameXHex(e.Color),
                     GroupColor = OsdColor.FromCapFrameXHex(e.GroupColor),
                     ShowGraph = e.ShowGraph,
+                    GraphOnly = graphOnly,
                     ValueDisplayMode = (OsdValueDisplayMode)OverlayPercentageBar.GetDisplayMode(e),
                     Digits = ExtractDigits(e.ValueAlignmentAndDigits),
                     Separators = e.GroupSeparators,
@@ -136,6 +139,14 @@ namespace CapFrameX.OSD.Integration
             }
             return list;
         }
+
+        /// <summary>
+        /// "OSD" unchecked with "Graph" checked draws the chart without the row, as in RTSS.
+        /// <c>ShowGraphIsEnabled</c> keeps a graph saved for an entry that cannot draw one from
+        /// leaving anything behind.
+        /// </summary>
+        internal static bool IsGraphOnly(IOverlayEntry e) =>
+            e.IsEntryEnabled && !e.ShowOnOverlay && e.ShowGraph && e.ShowGraphIsEnabled;
 
         private static void AddRunHistoryEntries(List<OsdEntry> list, IOverlayEntry template,
             IReadOnlyList<string> runHistory, IReadOnlyList<bool> outlierFlags,

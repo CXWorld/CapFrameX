@@ -416,7 +416,8 @@ namespace CapFrameX.OSD.Integration
             {
                 foreach (var entry in entries)
                 {
-                    if (entry == null || !entry.IsEntryEnabled || !entry.ShowOnOverlay || !entry.ShowGraph)
+                    if (entry == null || !entry.IsEntryEnabled || !entry.ShowGraph ||
+                        !(entry.ShowOnOverlay || OverlayEntryAdapter.IsGraphOnly(entry)))
                     {
                         continue;
                     }

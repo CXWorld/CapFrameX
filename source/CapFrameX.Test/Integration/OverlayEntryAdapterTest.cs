@@ -228,6 +228,44 @@ namespace CapFrameX.Test.Integration
         }
 
         [TestMethod]
+        [DataRow(false, true, true, 1, true)]
+        [DataRow(true, true, true, 1, false)]
+        [DataRow(true, false, true, 1, false)]
+        [DataRow(false, false, true, 0, false)]
+        // A graph saved for an entry that cannot draw one must not leave a row or a chart behind.
+        [DataRow(false, true, false, 0, false)]
+        public void ToOsdEntries_GraphWithoutOsd_ReachesTheRendererAsGraphOnly(bool osd, bool graph,
+            bool graphPossible, int expectedCount, bool expectedGraphOnly)
+        {
+            var entry = new OverlayEntryWrapper("Frametime")
+            {
+                GroupName = "", IsEntryEnabled = true, ShowOnOverlay = osd, ShowGraph = graph,
+                ShowGraphIsEnabled = graphPossible, IsNumeric = true, Value = 8d
+            };
+
+            var result = OverlayEntryAdapter.ToOsdEntries(new[] { entry });
+
+            Assert.AreEqual(expectedCount, result.Count);
+            if (expectedCount == 0) return;
+            Assert.AreEqual(expectedGraphOnly, result[0].GraphOnly);
+            Assert.AreEqual(graph, result[0].ShowGraph);
+            Assert.AreEqual("", result[0].Group);
+        }
+
+        [TestMethod]
+        public void ToOsdEntries_GraphOnlyIsNeverSetForADisabledEntry()
+        {
+            var entry = new OverlayEntryWrapper("Frametime")
+            {
+                IsEntryEnabled = false, ShowOnOverlay = false, ShowGraph = true,
+                ShowGraphIsEnabled = true
+            };
+
+            Assert.AreEqual(0, OverlayEntryAdapter.ToOsdEntries(new[] { entry }).Count);
+            Assert.IsFalse(OverlayEntryAdapter.IsGraphOnly(entry));
+        }
+
+        [TestMethod]
         public void EnthusiastTemplate_EnablesDisplayTimeOnlyWhenRendererProvidesIt()
         {
             var rtssConfig = new Mock<IAppConfiguration>();
