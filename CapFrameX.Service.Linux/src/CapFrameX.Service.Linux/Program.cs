@@ -2,6 +2,7 @@ using CapFrameX.Service.Api;
 using CapFrameX.Service.Application.Aggregation;
 using CapFrameX.Service.Application.Capture;
 using CapFrameX.Service.Application.Comparison;
+using CapFrameX.Service.Application.Overlay;
 using CapFrameX.Service.Application.Records;
 using CapFrameX.Service.Application.Report;
 using CapFrameX.Service.Application.Settings;
@@ -13,6 +14,7 @@ using CapFrameX.Service.Data;
 using CapFrameX.Service.Core.Security;
 using CapFrameX.Service.Linux.Capture.Daemon;
 using CapFrameX.Service.Linux.Capture.FrameSource;
+using CapFrameX.Service.Linux.Overlay;
 using CapFrameX.Service.Linux.Platform;
 using CapFrameX.Service.Linux.Telemetry;
 using Microsoft.Extensions.Logging;
@@ -92,11 +94,7 @@ builder.Services.AddSingleton<ICapabilitySource, LinuxPlatformCapabilities>();
 // the capture assembly is loaded - and nothing connects - before something watches the processes
 // (architecture plan 8.2).
 builder.Services.AddSingleton<ILayerLink>(provider => new DaemonLayerLink(
-    DaemonSocketPath.For(
-        Environment.GetEnvironmentVariable("HOME") is { Length: > 0 } home
-            ? home
-            : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-        Environment.GetEnvironmentVariable(DaemonSocketPath.DirectoryVariable)),
+    DaemonSocket(),
     provider.GetService<TimeProvider>(),
     provider.GetRequiredService<ILogger<DaemonLayerLink>>()));
 builder.Services.AddSingleton<IProcessInspector>(_ => new ProcFsProcessInspector());
@@ -108,6 +106,14 @@ builder.Services.AddSingleton<IFrameSource>(provider => new LayerFrameSource(
 builder.Services.AddSingleton<IHotkeyBackend>(new UnavailableHotkeyBackend(
     "Global hotkeys on Linux go through the desktop's global shortcuts portal, which this service does not use yet."));
 builder.Services.AddCapFrameXCapture();
+
+// The overlay is drawn by CapFrameX's Vulkan overlay layer inside the game. It hangs on the same
+// daemon, over a connection of its own that exists only while a design is shown.
+builder.Services.AddSingleton<IOverlayBackend>(provider => new DaemonOverlayBackend(
+    new UnixSocketDaemonEndpoint(DaemonSocket()),
+    provider.GetService<TimeProvider>(),
+    provider.GetRequiredService<ILogger<DaemonOverlayBackend>>()));
+builder.Services.AddCapFrameXOverlay();
 builder.Services.AddCapFrameXReport();
 builder.Services.AddCapFrameXApi(new CapFrameXApiOptions { Token = token, Port = port });
 
@@ -138,6 +144,12 @@ finally
 }
 
 return 0;
+
+static string DaemonSocket() => DaemonSocketPath.For(
+    Environment.GetEnvironmentVariable("HOME") is { Length: > 0 } home
+        ? home
+        : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+    Environment.GetEnvironmentVariable(DaemonSocketPath.DirectoryVariable));
 
 static bool IsPortTaken(int port)
 {

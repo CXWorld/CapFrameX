@@ -25,7 +25,11 @@ public sealed record CaptureProcessDto(
     bool HasGeneratedFrames,
     IReadOnlyList<double> RecentFrameTimes,
     bool Ignored,
-    bool IsTarget);
+    bool IsTarget)
+{
+    /// <summary>The GPU it presents on, as the driver names it, when the frame source knows it.</summary>
+    public string? GpuName { get; init; }
+}
 
 /// <summary>The process list: every presenting process, the target, and the ignore list.</summary>
 /// <param name="Processes">Every process the source sees presenting, the ignored ones included and marked.</param>

@@ -192,6 +192,11 @@ public sealed class SensorHub : IAsyncDisposable
         return catalog;
     }
 
+    /// <summary>Every sensor of this machine, in the catalogue's order; none where the source offers none.</summary>
+    /// <param name="cancellationToken">Cancels the enumeration.</param>
+    public Task<IReadOnlyList<SensorDescriptor>> GetSensorsAsync(CancellationToken cancellationToken = default) =>
+        LoadCatalogAsync(refresh: false, cancellationToken);
+
     /// <summary>The sensors captures log, by id, in the catalogue's order.</summary>
     /// <param name="cancellationToken">Cancels the enumeration.</param>
     public async Task<IReadOnlyList<string>> GetLoggedSensorIdsAsync(CancellationToken cancellationToken = default) =>

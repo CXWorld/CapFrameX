@@ -19,4 +19,10 @@ public static class BridgeEventTypes
 
     /// <summary>A saved comparison set was created, changed or deleted; the payload names it.</summary>
     public const string ComparisonsChanged = "comparisons.changed";
+
+    /// <summary>
+    /// The overlay changed: another design, shown or hidden, another target, or what became of it
+    /// there. Carries an <c>OverlayStateDto</c>.
+    /// </summary>
+    public const string OverlayStateChanged = "overlay.stateChanged";
 }

@@ -5,6 +5,7 @@ using CapFrameX.Service.Capture.FrameSource;
 using CapFrameX.Service.Input;
 using CapFrameX.Service.Application.Comparison;
 using CapFrameX.Service.Application.Records;
+using CapFrameX.Service.Application.Overlay;
 using CapFrameX.Service.Application.Report;
 using CapFrameX.Service.Application.Settings;
 using CapFrameX.Service.Application.Telemetry;
@@ -105,6 +106,7 @@ builder.Services.AddSingleton<IFrameSource, PresentMonFrameSource>();
 builder.Services.AddSingleton<IHotkeyBackend, Win32HotkeyBackend>();
 builder.Services.AddSingleton<ISoundPlayer, WindowsSoundPlayer>();
 builder.Services.AddCapFrameXCapture();
+builder.Services.AddCapFrameXOverlay("The overlay of CapFrameX 1.x has not been moved to this service yet.");
 builder.Services.AddCapFrameXReport();
 builder.Services.AddCapFrameXApi(new CapFrameXApiOptions { Token = token, Port = port });
 

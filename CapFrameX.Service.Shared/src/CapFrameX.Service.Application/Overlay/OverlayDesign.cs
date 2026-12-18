@@ -1,0 +1,180 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using CapFrameX.Service.Core.Platform;
+
+namespace CapFrameX.Service.Application.Overlay;
+
+/// <summary>
+/// An overlay design as the service runs it: the template for the renderer, and what it asks for.
+/// </summary>
+/// <remarks>
+/// The file is what CapFrameX's designer saves: the renderer's template with the designer's own data
+/// beside it. The renderer gets the template alone. What CapFrameX 1.x reads in
+/// <c>OverlayRuntimeDesign</c> is read here from the same members.
+/// </remarks>
+public sealed class OverlayDesign
+{
+    /// <summary>The most widgets a design may have, as in CapFrameX 1.x.</summary>
+    public const int MaximumWidgets = 512;
+
+    private const int MaximumDepth = 32;
+    private const int MaximumKeyBytes = 2048;
+
+    private OverlayDesign(string id, string name, string templateJson, IReadOnlyList<string> keys, OverlayOptions options)
+    {
+        Id = id;
+        Name = name;
+        TemplateJson = templateJson;
+        Keys = keys;
+        Options = options;
+    }
+
+    /// <summary>The design's identity.</summary>
+    public string Id { get; }
+
+    /// <summary>Its name.</summary>
+    public string Name { get; }
+
+    /// <summary>The renderer's template.</summary>
+    public string TemplateJson { get; }
+
+    /// <summary>The keys its widgets read, each once, sorted.</summary>
+    public IReadOnlyList<string> Keys { get; }
+
+    /// <summary>Size and place the design was saved with.</summary>
+    public OverlayOptions Options { get; }
+
+    /// <summary>Reads a design.</summary>
+    /// <param name="id">Its identity.</param>
+    /// <param name="json">The saved file.</param>
+    /// <exception cref="OverlaySceneException">It is not a design.</exception>
+    public static OverlayDesign Parse(string id, string json)
+    {
+        JsonObject document;
+
+        try
+        {
+            document = JsonNode.Parse(json, documentOptions: new JsonDocumentOptions { MaxDepth = 96, AllowDuplicateProperties = false }) as JsonObject
+                ?? throw new OverlaySceneException("The file is not an overlay design.");
+        }
+        catch (JsonException exception)
+        {
+            throw new OverlaySceneException($"The file is not an overlay design: {exception.Message}", exception);
+        }
+
+        if (Number(document["version"]) != 1 || document["root"] is not JsonObject root)
+        {
+            throw new OverlaySceneException("The file is not an overlay design of a version this service knows.");
+        }
+
+        var keys = new SortedSet<string>(StringComparer.Ordinal);
+        var widgets = 0;
+
+        Inspect(root, 0, ref widgets, keys);
+
+        var options = new OverlayOptions(
+            Anchor: Text(document["anchor"]) switch
+            {
+                "top_right" => OverlayAnchor.TopRight,
+                "bottom_left" => OverlayAnchor.BottomLeft,
+                "bottom_right" => OverlayAnchor.BottomRight,
+                "top_center" => OverlayAnchor.TopCenter,
+                _ => OverlayAnchor.TopLeft,
+            },
+            MarginX: Margin(document["marginX"]),
+            MarginY: Margin(document["marginY"]));
+
+        var name = Text(document["name"]) is { Length: > 0 } named ? named : id;
+
+        // The designer's data, and the pixel orbit, which is the host's to apply.
+        RemoveDesignerData(document);
+        document.Remove("pixelShift");
+
+        return new OverlayDesign(id, name, document.ToJsonString(Compact), [.. keys], options);
+    }
+
+    private static void Inspect(JsonObject widget, int depth, ref int widgets, SortedSet<string> keys)
+    {
+        if (depth > MaximumDepth || ++widgets > MaximumWidgets)
+        {
+            throw new OverlaySceneException($"The design has more than {MaximumWidgets} widgets, or they are nested too deep.");
+        }
+
+        AddKey(widget["key"], keys);
+        AddKey(widget["secondaryKey"], keys);
+
+        // A heatmap reads one key per cell.
+        if (widget["keys"] is JsonArray cells)
+        {
+            foreach (var cell in cells)
+            {
+                AddKey(cell, keys);
+            }
+        }
+
+        if (widget["children"] is JsonArray children)
+        {
+            foreach (var child in children)
+            {
+                Inspect(
+                    child as JsonObject ?? throw new OverlaySceneException("A widget of the design is not one."),
+                    depth + 1,
+                    ref widgets,
+                    keys);
+            }
+        }
+    }
+
+    private static void AddKey(JsonNode? node, SortedSet<string> keys)
+    {
+        if (Text(node) is not { Length: > 0 } key)
+        {
+            return;
+        }
+
+        if (key.Contains('\0') || System.Text.Encoding.UTF8.GetByteCount(key) > MaximumKeyBytes)
+        {
+            throw new OverlaySceneException("The design names a reading the renderer cannot take.");
+        }
+
+        keys.Add(key);
+    }
+
+    private static void RemoveDesignerData(JsonNode? node)
+    {
+        switch (node)
+        {
+            case JsonObject item:
+                item.Remove("editor");
+
+                foreach (var (_, value) in item)
+                {
+                    RemoveDesignerData(value);
+                }
+
+                break;
+
+            case JsonArray items:
+                foreach (var value in items)
+                {
+                    RemoveDesignerData(value);
+                }
+
+                break;
+        }
+    }
+
+    private static string? Text(JsonNode? node) =>
+        node is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
+
+    private static double? Number(JsonNode? node) =>
+        node is JsonValue value && value.TryGetValue<double>(out var number) ? number : null;
+
+    private static int Margin(JsonNode? node) => (int)Math.Clamp(Number(node) ?? 30, 0, 8192);
+
+    private static readonly JsonSerializerOptions Compact = new()
+    {
+        // The renderer reads UTF-8; escaping what is not ASCII only makes the text longer.
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    };
+}

@@ -21,6 +21,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\CapFrameX.Service.Linux.Capture\CapFrameX.Service.Linux.Capture.csproj" />
+    <ProjectReference Include="..\..\src\CapFrameX.Service.Linux.Overlay\CapFrameX.Service.Linux.Overlay.csproj" />
     <ProjectReference Include="..\..\src\CapFrameX.Service.Linux.Platform\CapFrameX.Service.Linux.Platform.csproj" />
     <ProjectReference Include="..\..\src\CapFrameX.Service.Linux.Telemetry\CapFrameX.Service.Linux.Telemetry.csproj" />
   </ItemGroup>
@@ -37,6 +38,8 @@
          capframex_protocol.h. The protocol tests compare the service's sizes and offsets with the
          same file, so neither side can change the protocol without the other noticing. -->
     <Content Include="..\..\native\tests\protocol-layout.txt" Link="Protocol\protocol-layout.txt" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The same for the overlay protocol (capframex_overlay_protocol.h). -->
+    <Content Include="..\..\native\tests\overlay-protocol-layout.txt" Link="Protocol\overlay-protocol-layout.txt" CopyToOutputDirectory="PreserveNewest" />
     <!-- The same for the telemetry helper's protocol (capframex_helper_protocol.h). -->
     <Content Include="..\..\native\tests\helper-protocol-layout.txt" Link="Protocol\helper-protocol-layout.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

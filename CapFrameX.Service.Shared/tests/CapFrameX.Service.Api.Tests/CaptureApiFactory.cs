@@ -1,5 +1,6 @@
 using System.Threading.Channels;
 using CapFrameX.Service.Application.Capture;
+using CapFrameX.Service.Application.Overlay;
 using CapFrameX.Service.Application.Records;
 using CapFrameX.Service.Application.Telemetry;
 using CapFrameX.Service.Contracts.Frames;
@@ -46,6 +47,12 @@ public sealed class CaptureApiFactory : IAsyncLifetime
     /// </summary>
     public ITelemetrySource? Telemetry { get; init; }
 
+    /// <summary>Set before <see cref="InitializeAsync"/> to register the overlay, as both hosts do.</summary>
+    public bool Overlay { get; init; }
+
+    /// <summary>The host's overlay; without one the registered overlay is the one that says why there is none.</summary>
+    public IOverlayBackend? OverlayBackend { get; init; }
+
     public async Task InitializeAsync()
     {
         Source = new ScriptedFrameSource(Time, UnavailableReason);
@@ -82,6 +89,16 @@ public sealed class CaptureApiFactory : IAsyncLifetime
         }
 
         builder.Services.AddCapFrameXCapture();
+
+        if (OverlayBackend is not null)
+        {
+            builder.Services.AddSingleton(OverlayBackend);
+        }
+
+        if (Overlay)
+        {
+            builder.Services.AddCapFrameXOverlay();
+        }
 
         builder.Services.AddTestPlatform();
 

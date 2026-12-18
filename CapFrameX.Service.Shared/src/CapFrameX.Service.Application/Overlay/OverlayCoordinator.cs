@@ -1,0 +1,394 @@
+using CapFrameX.Service.Analysis;
+using CapFrameX.Service.Application.Capture;
+using CapFrameX.Service.Application.Demand;
+using CapFrameX.Service.Application.Telemetry;
+using CapFrameX.Service.Contracts.Bridge;
+using CapFrameX.Service.Contracts.Capture;
+using CapFrameX.Service.Contracts.Overlay;
+using CapFrameX.Service.Core.Bridge;
+using CapFrameX.Service.Core.Platform;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+
+namespace CapFrameX.Service.Application.Overlay;
+
+/// <summary>What an overlay command came to.</summary>
+/// <param name="Accepted">Whether it was carried out.</param>
+/// <param name="Problem">Why not, in words; <c>null</c> when it was.</param>
+/// <param name="Unknown">Whether it named a design there is none of.</param>
+/// <param name="State">The overlay after it.</param>
+public readonly record struct OverlayCommandResult(bool Accepted, string? Problem, bool Unknown, OverlayStateDto State);
+
+/// <summary>
+/// Drives the platform's overlay (<see cref="IOverlayBackend"/>): which design, in which process,
+/// with which values.
+/// </summary>
+/// <remarks>
+/// <para>
+/// The process is the capture target, so the overlay shows the game a capture would record. While a
+/// design is active and shown, the process list is watched, the target's frames are counted and the
+/// sensors the design reads - those and no others - are leased; once per
+/// <see cref="RefreshInterval"/> their values go to the backend. Switched off, the overlay keeps its
+/// place in the game and nothing is read for it.
+/// </para>
+/// <para>
+/// The active design lives as long as the service: where profiles are kept and whether one starts
+/// with the service is for the overlay editor to decide.
+/// </para>
+/// </remarks>
+public sealed class OverlayCoordinator : IAsyncDisposable
+{
+    /// <summary>How often the values are renewed: CapFrameX 1.x's default overlay refresh.</summary>
+    public static readonly TimeSpan RefreshInterval = TimeSpan.FromSeconds(1);
+
+    private static readonly IReadOnlyList<string> NoKeys = [];
+
+    private readonly IOverlayBackend _backend;
+    private readonly OverlayPresets _presets;
+    private readonly CaptureProcessList _processes;
+    private readonly CaptureOrchestrator _capture;
+    private readonly Func<SensorHub> _hub;
+    private readonly DemandRegistry _demand;
+    private readonly ICaptureSettings _settings;
+    private readonly IBridgeEventPublisher _events;
+    private readonly AnalysisSettings _analysis;
+    private readonly TimeProvider _time;
+    private readonly ILogger _logger;
+
+    private readonly SemaphoreSlim _commands = new(1, 1);
+    private readonly Lock _gate = new();
+    private OverlayDesign? _design;
+    private bool _visible = true;
+    private OverlaySession? _session;
+    private OverlayStateDto? _announced;
+    private bool _disposed;
+
+    /// <summary>Creates the coordinator; nothing is shown and nothing is read.</summary>
+    public OverlayCoordinator(
+        IOverlayBackend backend,
+        OverlayPresets presets,
+        CaptureProcessList processes,
+        CaptureOrchestrator capture,
+        Func<SensorHub> hub,
+        DemandRegistry demand,
+        ICaptureSettings settings,
+        IBridgeEventPublisher events,
+        AnalysisSettings analysis,
+        TimeProvider? time = null,
+        ILogger<OverlayCoordinator>? logger = null)
+    {
+        _backend = backend ?? throw new ArgumentNullException(nameof(backend));
+        _presets = presets ?? throw new ArgumentNullException(nameof(presets));
+        _processes = processes ?? throw new ArgumentNullException(nameof(processes));
+        _capture = capture ?? throw new ArgumentNullException(nameof(capture));
+        _hub = hub ?? throw new ArgumentNullException(nameof(hub));
+        _demand = demand ?? throw new ArgumentNullException(nameof(demand));
+        _settings = settings ?? throw new ArgumentNullException(nameof(settings));
+        _events = events ?? throw new ArgumentNullException(nameof(events));
+        _analysis = analysis ?? throw new ArgumentNullException(nameof(analysis));
+        _time = time ?? TimeProvider.System;
+        _logger = logger ?? NullLogger<OverlayCoordinator>.Instance;
+
+        _backend.StateChanged += Announce;
+        _processes.TargetChanged += OnTargetChanged;
+        _capture.StatusChanged += OnCaptureStatusChanged;
+    }
+
+    /// <summary>The overlay as it stands.</summary>
+    public OverlayStateDto State
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return Describe();
+            }
+        }
+    }
+
+    /// <summary>Changes what is shown.</summary>
+    /// <param name="request">The design, whether it is shown, or both.</param>
+    /// <param name="cancellationToken">Cancels the command before it begins.</param>
+    public async Task<OverlayCommandResult> SetAsync(OverlayActiveRequest request, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        await _commands.WaitAsync(cancellationToken);
+
+        try
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+
+            var design = _design;
+
+            if (request.ProfileId is { } id)
+            {
+                if (id.Length == 0)
+                {
+                    design = null;
+                }
+                else if (_presets.Find(id) is { } found)
+                {
+                    design = found;
+                }
+                else
+                {
+                    return new OverlayCommandResult(false, $"There is no overlay design '{id}'.", Unknown: true, State);
+                }
+            }
+
+            if (design is not null && _backend.Availability is { IsAvailable: false } unavailable)
+            {
+                return new OverlayCommandResult(false, unavailable.Reason ?? "This machine cannot show an overlay.", false, State);
+            }
+
+            await ApplyAsync(design, request.Visible);
+
+            return new OverlayCommandResult(true, null, false, State);
+        }
+        catch (OverlaySceneException exception)
+        {
+            return new OverlayCommandResult(false, exception.Message, false, State);
+        }
+        finally
+        {
+            _commands.Release();
+        }
+    }
+
+    /// <inheritdoc />
+    public async ValueTask DisposeAsync()
+    {
+        OverlaySession? session;
+
+        await _commands.WaitAsync();
+
+        try
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _disposed = true;
+
+            lock (_gate)
+            {
+                session = _session;
+                _session = null;
+                _design = null;
+            }
+        }
+        finally
+        {
+            _commands.Release();
+        }
+
+        _backend.StateChanged -= Announce;
+        _processes.TargetChanged -= OnTargetChanged;
+        _capture.StatusChanged -= OnCaptureStatusChanged;
+        session?.Dispose();
+    }
+
+    /// <summary>What the session keys of a design say; a text, a number or nothing.</summary>
+    internal object? SessionValue(string key)
+    {
+        switch (key)
+        {
+            case "processName":
+                return TargetProcess?.Name;
+
+            case "graphicsApi":
+                return TargetProcess?.GraphicsApi;
+
+            case "presentMode":
+                return TargetProcess?.PresentMode;
+
+            case "captureStatus":
+                return _capture.Status.State switch
+                {
+                    CaptureStates.Armed => "Ready",
+                    CaptureStates.Delay => "Starting",
+                    CaptureStates.Capturing => "Capturing",
+                    CaptureStates.Processing => "Processing",
+                    _ => "No target",
+                };
+
+            case "captureTimer":
+                var status = _capture.Status;
+
+                return status.DelayRemainingSeconds is { } remaining ? -Math.Ceiling(remaining)
+                    : status.ElapsedSeconds is { } elapsed ? Math.Floor(elapsed)
+                    : 0d;
+
+            default:
+                return null;
+        }
+    }
+
+    /// <summary>The target as the process list describes it.</summary>
+    internal CaptureProcessDto? TargetProcess => _processes.Current.Processes.FirstOrDefault(process => process.IsTarget);
+
+    /// <summary>Tells the event stream when the state is another one.</summary>
+    internal void Announce()
+    {
+        OverlayStateDto state;
+
+        lock (_gate)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            state = Describe();
+
+            if (_announced is { } last && Same(last, state))
+            {
+                return;
+            }
+
+            _announced = state;
+        }
+
+        _events.Publish(BridgeEventTypes.OverlayStateChanged, state);
+    }
+
+    /// <summary>Makes a design the active one. Under the command gate.</summary>
+    private async Task ApplyAsync(OverlayDesign? design, bool? visible)
+    {
+        var changed = !ReferenceEquals(design, _design);
+
+        if (changed)
+        {
+            if (design is not null)
+            {
+                await _backend.SetOptionsAsync(design.Options, CancellationToken.None);
+            }
+
+            // The one step that can fail; the overlay shown so far is still whole then.
+            await _backend.ApplyAsync(design?.TemplateJson, CancellationToken.None);
+        }
+
+        OverlaySession? ended = null;
+
+        lock (_gate)
+        {
+            _design = design;
+            _visible = visible ?? ((changed && design is not null) || _visible);
+
+            if (changed || !_visible)
+            {
+                ended = _session;
+                _session = null;
+            }
+        }
+
+        ended?.Dispose();
+
+        if (design is not null && _visible && _session is null)
+        {
+            var session = new OverlaySession(this, design, _backend, _processes, _capture, _hub, _demand, _analysis, _time, _logger);
+
+            lock (_gate)
+            {
+                _session = session;
+            }
+
+            // Before anything else the overlay gets values, if only of the frames: without fresh
+            // ones it would not be drawn, and finding the sensors can take seconds the first time.
+            await session.RefreshAsync();
+            session.Start();
+        }
+
+        await FollowTargetAsync();
+        await UpdateVisibilityAsync();
+        Announce();
+    }
+
+    private void OnTargetChanged(CaptureTargetDto? target) => _ = FollowTargetAsync();
+
+    private void OnCaptureStatusChanged(CaptureStatusDto status) => _ = UpdateVisibilityAsync();
+
+    private async Task FollowTargetAsync()
+    {
+        try
+        {
+            await _backend.SetTargetAsync(_design is null ? null : _processes.Target?.ProcessId);
+            Announce();
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            _logger.LogWarning(exception, "Overlay: the target could not be handed on.");
+        }
+    }
+
+    private async Task UpdateVisibilityAsync()
+    {
+        try
+        {
+            bool shown;
+
+            lock (_gate)
+            {
+                shown = _design is not null && _visible && !HiddenByCapture();
+            }
+
+            await _backend.SetVisibleAsync(shown);
+            Announce();
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            _logger.LogWarning(exception, "Overlay: it could not be shown or hidden.");
+        }
+    }
+
+    private bool HiddenByCapture() =>
+        _settings.Current.HideOverlayWhileCapturing && _capture.Status.State == CaptureStates.Capturing;
+
+    private static bool Same(OverlayStateDto a, OverlayStateDto b) =>
+        a with { UnboundKeys = NoKeys } == b with { UnboundKeys = NoKeys } && a.UnboundKeys.SequenceEqual(b.UnboundKeys);
+
+    /// <summary>The state. Under the lock.</summary>
+    private OverlayStateDto Describe()
+    {
+        var availability = _backend.Availability;
+        var target = _design is null ? null : _processes.Target;
+        var delivery = _backend.State;
+
+        var (state, detail) = (_design, target) switch
+        {
+            (null, _) => (OverlayStates.Off, (string?)null),
+            _ when !availability.IsAvailable => (OverlayStates.Waiting, availability.Reason),
+            _ when !_visible => (OverlayStates.Hidden, null),
+            _ when HiddenByCapture() => (OverlayStates.Hidden, "Hidden while the capture records."),
+            (_, null) => (OverlayStates.Waiting, "No game is presenting."),
+            _ => (Name(delivery.Delivery), delivery.Detail),
+        };
+
+        return new OverlayStateDto(
+            availability.IsAvailable,
+            availability.IsAvailable ? null : availability.Reason,
+            _design?.Id,
+            _design?.Name,
+            _design is not null && _visible,
+            state,
+            detail,
+            _design is null ? null : delivery.Path,
+            target?.ProcessId,
+            target?.ProcessName,
+            delivery.Width > 0 ? delivery.Width : null,
+            delivery.Height > 0 ? delivery.Height : null,
+            _session?.UnboundKeys ?? NoKeys);
+    }
+
+    private static string Name(OverlayDelivery delivery) => delivery switch
+    {
+        OverlayDelivery.Drawing => OverlayStates.Drawing,
+        OverlayDelivery.Hidden => OverlayStates.Hidden,
+        OverlayDelivery.Rejected => OverlayStates.Rejected,
+        OverlayDelivery.Failed => OverlayStates.Failed,
+        OverlayDelivery.Unreachable => OverlayStates.Unreachable,
+        _ => OverlayStates.Waiting,
+    };
+}
