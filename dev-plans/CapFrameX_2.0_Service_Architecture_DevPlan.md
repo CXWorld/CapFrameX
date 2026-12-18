@@ -100,7 +100,7 @@ CapFrameX.Service.Linux/                       net11.0, RID linux-x64 (linux-arm
 |   |-- CapFrameX.Service.Linux.Overlay        layer overlay control
 |   `-- CapFrameX.Service.Linux.Platform       XDG paths, trash, system info
 |-- native/
-|   |-- layer/                                 the capture layer VK_LAYER_capframex_capture (since 2026-12-16; the CapFrameX.OSD `linux/vk_layer` build takes its place with the overlay)
+|   |-- layer/                                 the capture layer VK_LAYER_capframex_capture (since 2026-12-16; the overlay's layer is built from `CapFrameX.OSD.Linux` of the OSD repository and runs beside it)
 |   |-- daemon/                                capframex-daemon: passes the layer's frames on to the service (since 2026-12-16)
 |   |-- protocol/                              the one definition of what layer, daemon and service say to each other
 |   `-- telemetry-helper/                      optional privileged helper (Linux plan section 5)
@@ -128,8 +128,8 @@ Migration of what exists today:
   Windows-only and moves to `Windows.Overlay`.
 - `capframex-linux/src/layer` and `src/daemon` -> `CapFrameX.Service.Linux/native/layer` and
   `native/daemon` (done 2026-12-16, rewritten for protocol 2: they are the Linux frame source, not
-  a stopgap; Linux plan section 3). The Linux build of the `CapFrameX.OSD` Vulkan layer replaces
-  the capture layer when the overlay comes (OSD plan);
+  a stopgap; Linux plan section 3). The Linux build of the `CapFrameX.OSD` Vulkan layer draws
+  the overlay beside the capture layer (OSD plan, section 5; measured together on 2026-12-18);
   `capframex-linux/src/app` (Avalonia) is salvaged and deleted (Linux plan, section 2); its two plan
   documents move to `dev-plans/archive/`. The `capframex-linux/` folder disappears.
 - `CapFrameX.UI/src-tauri/` is removed once the CEF host in `CapFrameX.UI/host/` is accepted (UI

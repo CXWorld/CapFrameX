@@ -4246,6 +4246,94 @@ plans changed.
   second read).
 - Nothing was pushed. The tracks' worktrees and branches still exist.
 
+## 2026-12-18 - CapFrameX.OSD: the Vulkan compositor runs on Linux; the repository split into Shared, Windows and Linux
+
+**Scope.** How far the Vulkan path of `CapFrameX.OSD` can be reused on Linux, measured; then, on
+the owner's word, the branch `release/2.0.0` of the OSD repository with its code divided into
+`CapFrameX.OSD.Shared`, `CapFrameX.OSD.Windows` and `CapFrameX.OSD.Linux`. The plan
+`CapFrameX_2.0_OSD_CrossPlatform_DevPlan.md` was rewritten with both.
+
+**Finding.** Three layers, three answers (plan, section 1). The compositor and the loader chaining
+(`vk_compositor.cpp`, `layer.cpp`, the shaders, `cpu_chart_store`) are Vulkan only and run on Linux
+as they are. The feed's logic is neutral, its transport (named mappings, QPC) is not. The scene
+renderer draws through Direct2D, DirectWrite and WIC: a Linux rasteriser behind it is the work that
+remains, with the fonts the designs name (Bahnschrift, Segoe) as a question of its own. The plan of
+2026-09-20 had called the core portable through `Renderer`; since then it grew by 7,861 lines and
+`Widget.cpp` calls the render target directly in 14 places.
+
+**Measured on the test machine** (ThinkPad P16, Pop!_OS 24.04, UHD 770 with Mesa 26.1, RTX A2000
+with NVIDIA 595), with a stand-in feed that delivers a test panel and a scrolling chart through
+`osd_feed.h`:
+
+| | Result |
+|---|---|
+| Build with GCC 13 | no error; exports the loader's entry point alone, needs libc and libm alone, 1.2 MB stripped |
+| vkcube, 10 cases (both GPUs; Wayland and X11; graphics and compute route; soft hide; clean exit) | every present composited, none failed; the panel in the read-back frame exact to the value (position, opaque colours, 50 % white, 80 % background) |
+| The Last Caretaker through Proton, 3840x2400, NVIDIA | 2,047 and 2,586 presents composited, none failed; panel in the read-back frame; clean release at the end |
+| The capture layer in the same process | in every run; 194 of 194 and 190 of 190 frames reached the daemon. It sits nearer to the application than the overlay layer |
+| Cost, vkcube unthrottled | NVIDIA 1,235 FPS without, 1,236 dormant, 1,186 to 1,201 compositing; Intel 6,106 / 6,082 / 3,482 to 3,493 |
+
+A frame is read back through Mesa's screenshot layer, named after ours in `VK_INSTANCE_LAYERS`; it
+works on NVIDIA and inside Proton's container. `cosmic-screenshot` fails from SSH.
+
+**The split** (OSD repository, `release/2.0.0`, from `main` at `b3587b1`; the remote branch of that
+name stood at `4e362b1` of 2026-09-20, an ancestor). 340 tracked files moved without a content
+change:
+- `CapFrameX.OSD.Shared/native`: the C ABI, eleven neutral core files, `cpu_chart_store`, the
+  interfaces `present_stats.h` and `renderer_arbiter.h`, the layer's `layer.cpp`,
+  `vk_compositor.cpp`, shaders and interface headers, three pure CPU tests, the template, nlohmann.
+- `CapFrameX.OSD.Windows/native`: everything else of the former `CapFrameX.OSD` folder with its
+  inner structure; `CapFrameX.OSD.Windows/src`: the three managed projects;
+  `CapFrameX.OSD.Windows.sln`.
+- `CapFrameX.OSD.Linux/native` (new): CMake project of `libcfx_osd_vklayer.so`, the Linux side of
+  the layer's interfaces, the test pattern feed, an export check.
+
+Changes to content, on top of the moves:
+- The layer's shared files call the platform through `platform.h` (clock, thread id, debug
+  switches, SDR white) and `layer_log.h` instead of eight Win32 calls; `platform_win32.cpp` holds
+  the code that stood inline. `CompositeContext` and `SelectCompositeRoute` moved into the shared
+  `vk_compatibility_policy.cpp`; the channel to CapFrameX stays in the Windows file.
+- `CoreTypes.h` (Color, PointF, SizeF, RectF) and `OutputColorSpace.h` were taken out of
+  `Common.h` and `ColorManagement.h`, which include them. `osd_c_api.h` has no import/export
+  decoration outside Windows.
+- The three CMake projects of Windows take the shared files by path; the shared tests are defined
+  once (`CapFrameX.OSD.Shared/native/CMakeLists.txt`) and added by the Windows core project and by
+  the Linux project.
+- This repository: `source/Directory.Build.props` finds either layout of the checkout
+  (`_CfxOsdManagedDir`, `_CfxOsdNativeTreeDir`, `_CfxOsdSharedNativeDir`); the four project files
+  and `Directory.Build.targets` use them.
+
+**Decision.** Capture and overlay stay two layers on Linux for now (requirement of 2026-12-16;
+measured together above). The plan's former section 5, which moved the capture into the OSD layer
+and retired the daemon, is replaced.
+
+**Verification of the split.**
+
+| | Result |
+|---|---|
+| Windows core (`CapFrameX.OSD.Windows/native`, x64) | builds without a warning; 18 of 19 suites pass under CTest, `design` exceeds its 30 s limit on the development laptop with 34.7 s (the build of `main` from 2026-12-11: 33.8 s) and ends by itself with 707 checks, no failure |
+| Windows hook, x64 and x86 | build without a warning; 38 of 38 tests each |
+| Windows layer, x64 and x86 | build without a warning; 12 of 12 tests each, `vulkan_frame_generation_telemetry` (the built layer in `cfx_vk_host`) among them |
+| The rebuilt layer with its real core in `cfx_vk_host`, demo overlay, 3,000 frames | composited, clean exit, no validation error; the overlay in the read-back image |
+| Managed projects (`CapFrameX.OSD.Windows.sln`, Release) | build; editor demo `--verify` 1,823 checks, `--verify-native` 1,244 checks for 68 templates |
+| Linux (`CapFrameX.OSD.Linux/native`, GCC 13, SPIR-V headers of the Windows build) | builds; 6 of 6 tests; the ten vkcube cases again, every present composited, none failed |
+| This repository against the split checkout | `CfxOsdFromSource` true; `CapFrameX.OSD.Integration` builds and stages the core, both hooks and both layers of the new build trees (compared byte for byte). Against a checkout in the old layout the old paths; without a checkout the prebuilt mode |
+
+**Known gaps.**
+- Nothing is committed in either repository. In the OSD repository the index holds the moves
+  alone and the working tree the changes on top, so the two can be committed apart.
+- No real game ran with the Windows binaries of the new folders (plan, X0's open point), and the
+  WPF application as a whole was not built against them, only `CapFrameX.OSD.Integration`.
+- The scripts of `CapFrameX.Test` (19 of its `tools\*.ps1`) name the paths before the split.
+- While the OSD checkout is on `release/2.0.0`, a 1.9 working tree of this repository builds from
+  the prebuilt binaries: its build files know the old layout only.
+- Linux: no rasteriser, no feed from the service, no packaging; RADV, HDR, gamescope, Flatpak, a
+  second overlay drawing at once and a 32-bit build are unchecked (the test machine has no
+  `g++-multilib`, and `glslangValidator` is not installed there).
+- On the test machine the probe of the first measurement is left in `~/cfx/osdprobe`, the build of
+  the split repository and its run scripts in `~/cfx/osd`. Starting the Steam game let Steam
+  install a pending update of it (886 MB).
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:

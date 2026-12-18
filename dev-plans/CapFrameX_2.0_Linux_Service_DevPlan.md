@@ -17,11 +17,13 @@ Last updated: 2026-12-17
 > `CapFrameX.Service.Linux.sln` includes the shared projects; nothing here references
 > `CapFrameX.Service.Windows`.
 >
-> **Layer (requirement 2026-09-20):** the Linux Vulkan layer is the **`CapFrameX.OSD` Vulkan layer**,
-> built for Linux, with the capture code of the old `capframex-linux` layer ported into it - one
-> layer for presents *and* overlay. See `CapFrameX_2.0_OSD_CrossPlatform_DevPlan.md` (sections 4-5).
-> Where this plan says "the layer", phases L1-L2 mean the old C layer (bring-up), L3 onwards the
-> OSD layer.
+> **Layers (requirement 2026-09-20, as it stands since 2026-12-18):** the overlay on Linux is drawn
+> by the **`CapFrameX.OSD` Vulkan layer**, built for Linux from `CapFrameX.OSD.Shared` and
+> `CapFrameX.OSD.Linux` of that repository (its `release/2.0.0`). The presents keep coming from the
+> capture layer of this folder (requirement 2026-12-16, below): two implicit layers, measured
+> together on 2026-12-18. Merging them is an option for later, not the plan. See
+> `CapFrameX_2.0_OSD_CrossPlatform_DevPlan.md` (sections 1.2, 4 and 5). Where this plan says "the
+> layer" it means the capture layer; the other one is "the OSD layer".
 >
 > **Frame source (requirement 2026-12-16):** on Linux the frame times come from the global Vulkan
 > layer and the daemon of the side project, taken into `CapFrameX.Service.Linux/native/` and
@@ -133,7 +135,7 @@ its jobs - socket server, process registry - are what `IFrameSource` does anyway
 between layer and service is one more hop and one more lifecycle. Both are still true. Against it
 stand the second point above (a managed process pauses, a 100 kB C program in an epoll loop does
 not) and a service that is not always running while games are. The requirement of 2026-12-16 keeps
-the daemon; the question comes back when the OSD layer replaces this one (OSD plan X4).
+the daemon; the question comes back if the two layers are ever merged (OSD plan, section 5).
 
 **State on 2026-12-16.** Layer and daemon were built and run on the test machine (section 1).
 Each line was measured there:
@@ -846,8 +848,8 @@ sends nothing. During the start of Steam and a game only the game connected.
   `library_path` and enables the daemon as the systemd user service `capframex-daemon`. Steam's
   container picked the user-level layer up. No package exists; the 32-bit layer builds and is
   installed by nothing.
-- Native: layer built from the `CapFrameX.OSD` submodule (`linux/vk_layer`) or staged from the
-  prebuilt folder, through `CapFrameX.Service.Linux/native/layer`; manifest installed to
+- Native: the OSD layer built from the `CapFrameX.OSD` checkout (`CapFrameX.OSD.Linux/native`) or
+  staged from the prebuilt folder, beside the capture layer of `CapFrameX.Service.Linux/native/layer`; manifest installed to
   `/usr/share/vulkan/implicit_layer.d/` (package) or `~/.local/share/vulkan/implicit_layer.d/`
   (user install/AppImage helper), with a **relative or install-prefix-correct** `library_path`
   instead of today's hard-coded `/usr/lib/...`; 32-bit layer build for 32-bit Proton titles

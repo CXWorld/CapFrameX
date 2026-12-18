@@ -291,13 +291,17 @@ above all its Vulkan layer, is reused for Linux. Details in
 `CapFrameX_2.0_OSD_CrossPlatform_DevPlan.md`; what it means for this plan:
 
 - **One renderer code base.** Scene model, widgets, layout, JSON templates, animation and the
-  Vulkan compositor are shared between Windows and Linux (`CapFrameX.OSD/shared`). Linux differs in
-  two places only: the 2D rasteriser behind the `Canvas` interface (portable CPU rasteriser instead
-  of Direct2D) and the IPC shim (memfd + Unix socket instead of named mappings).
-- **The gap list of section 5 is implemented once**, against `Canvas`, in `shared/core` - phase O2
+  Vulkan compositor are shared between Windows and Linux (`CapFrameX.OSD.Shared` of the OSD
+  repository). As of 2026-12-18 that holds for the compositor, which runs on Linux; the scene
+  model and the widgets follow once they draw through the `Canvas` interface. Linux differs in two
+  places: the 2D rasteriser behind `Canvas` (portable CPU rasteriser instead of Direct2D) and the
+  transport of the feed (the daemon's socket instead of named mappings).
+- **The gap list of section 5 is implemented once**, against `Canvas`, in the shared core - phase O2
   of this plan is phase X6 of the OSD plan and delivers the widgets to both platforms at the same
   time. There is no O2-L.
-- **Same templates, presets, fonts, metric keys, profiles** on both platforms; profiles are
+- **Same templates, presets, metric keys, profiles** on both platforms. Fonts are open: the
+  shipped designs name Bahnschrift and Segoe fonts, which Linux lacks and which cannot be shipped
+  with it (OSD plan 4.1); profiles are
   file-compatible and live under `$XDG_CONFIG_HOME/capframex/` on Linux.
 - **Same preview.** The offscreen preview of 6.2 (option A) is built on the core's CPU frame
   producer and therefore works identically on Linux; no platform-specific preview capability.
