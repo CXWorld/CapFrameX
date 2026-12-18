@@ -4821,8 +4821,8 @@ the test `preview` on both platforms. Service: the project `CapFrameX.Service.Re
 
 | | Result |
 |---|---|
-| Transparent preview against the producer's panel, 34 designs, three zooms, bytes | 102 of 102 on Linux and on Windows |
-| OSD suites | Linux 85 of 85; Windows core 24 of 24, hook 38 of 38 twice, layer 13 of 13 twice; design 707 checks |
+| Transparent preview against the producer's panel, 34 designs, three zooms, bytes; the full-width design with `--target <its width + 48>` | 102 of 102 on Linux and on Windows |
+| OSD suites | Linux 85 of 85; Windows core 25 of 25, hook 38 of 38 twice, layer 13 of 13 twice; design 707 checks |
 | Service solutions, with the Windows library | Linux 1,728 passed; Windows 1,439 passed, 6 skipped |
 | Published service on the Linux machine, own directories and port | routes, refusals and sizes; 12 to 15 % of a core for ten pictures a second, 30 to 50 % in the first seconds |
 
@@ -4833,6 +4833,46 @@ is not signed yet; the README of the folder has the details.
 **Known gaps.** The Windows service was not started. The tests with the library need its path in `CFX_OSD_PREVIEW_LIBRARY` and are skipped without it; on Linux
 the published service and a small program of the same classes ran, not those tests. Both hosts run with the server garbage collector, the default of the web SDK;
 whether a service of this size wants it was not looked at.
+
+## 2026-12-18 - The values the overlay showed as dashes
+
+**Scope.** The owner's choice between this and present timing: what section 4.3 of the OSD plan listed as not bound. No change
+in the OSD repository but a sentence in a README.
+
+**Modules.** `CapFrameX.Service.Application/Overlay`: `OverlayRunHistory` (new), `OverlayFrameMetrics`, `OverlayCoordinator`,
+`OverlayBinding`, `OverlaySampleData`; `CapFrameX.Service.Linux.Capture`: `VulkanDrivers` (new), on its way through
+`LayerProcess`, `PresentingProcess` and `CaptureProcessDto`.
+
+**What there is now.** The run history table and 1.9's four single values of it, the stutter share, the GPU busy
+deviation, the GPU driver (Linux), the resolution, the state of the overlay, the battery's charge, the time of day, the
+operating system. What is left, with the reason for each, is the table in the OSD plan, 4.3.
+
+**Decisions.**
+- **The driver comes from the capture layer**, which sends its number with every process; the service read it and used it for nothing. NVIDIA packs
+  it differently from the others, and Mesa's drivers are told by the vendor or by their name in the device's: `595.104.02`, `Mesa 26.1.6`.
+  It is the driver of the GPU the game runs on, so a second GPU cannot be shown by mistake.
+- **The table's captions are English.** 1.9 translates them into the overlay's language, which 2.0 does not have yet.
+- **The history is described once per change**, not once per refresh: it measures every frame of every run.
+- **The sample readings of the preview go through the same code**, so the table and the stutter share of a preview are no
+  second version.
+
+**A fault of the first version.** PC latency, display time and animation error were means over 20 seconds. 1.9 takes one second
+for the latency and shows none when fewer than two of five frames have one; its animation error is the largest of half a second,
+with its sign, since the mean of it is near zero in any game. Both are 1.9's now; the display time is over the last second like the
+frame time beside it. None of the three is delivered on Linux unless the present timing experiment is on, so no overlay is known to have shown the wrong ones; the preview's samples did.
+
+**Verification.**
+
+| | Result |
+|---|---|
+| 1.9's `OnlineMetricService` and `OverlayFrameMetrics` with the same made-up frames, 12 runs of 30 s, eight values at 259 moments | 2,072 compared, none differs by more than the rounding of 1.9, which rounds two means before it divides them: the GPU busy deviation is off by 1 % at times |
+| 1.9's `RunHistoryTablePayload` and `OverlayRunHistory.Table`, 2,000 random sessions | the same text each time |
+| vkcube on Intel and NVIDIA, published service, own daemon and directories, the installed capture layer: stopped for 80 ms about once a second, then three runs, the third one stuttering, then one in its place | pictures read back out of the program: stutter 10.0 % and 0.0 %, the table run by run, the outlier in red, the result after the fourth run; every number as the API has it. 4,929 to 5,455 presents composited, none failed |
+| Driver versions against the system's own | `595.104.02` and `26.1.6` as in `/proc/driver/nvidia/version` and the installed package |
+| Service solutions | Linux 1,774 passed; Windows 1,476 passed, 6 skipped |
+
+**Known gaps.** Not run in a game. The deviation of the GPU busy time has no source on Linux, so it was only compared with 1.9's
+code. The battery's charge was not looked at on a machine.
 
 ## Documentation Rules For Future Steps
 
