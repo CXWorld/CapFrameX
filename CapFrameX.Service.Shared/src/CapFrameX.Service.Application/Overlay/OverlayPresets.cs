@@ -6,11 +6,12 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace CapFrameX.Service.Application.Overlay;
 
 /// <summary>
-/// The shipped overlay designs: CapFrameX's <c>overlay-templates</c>, installed beside the service.
+/// The shipped overlay designs: the folder <c>overlay-templates</c> beside the service.
 /// </summary>
 /// <remarks>
-/// Read when they are asked for. A file that is no design - the folder also holds the row list of
-/// CapFrameX 1.x - is left out.
+/// Read when they are asked for. A file that is no design is left out. The designs are those of
+/// <c>CapFrameX.Service.Shared/overlay-designs</c>, a few of CapFrameX 1.x's, and on Linux those of
+/// <c>CapFrameX.Service.Linux/overlay-designs</c>.
 /// </remarks>
 /// <param name="directory">The folder.</param>
 /// <param name="logger">Records files that cannot be read.</param>

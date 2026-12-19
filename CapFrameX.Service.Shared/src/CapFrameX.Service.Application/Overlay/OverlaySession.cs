@@ -30,6 +30,7 @@ internal sealed class OverlaySession : IDisposable
     private readonly CancellationTokenSource _ending = new();
     private readonly List<IDisposable> _leases = [];
     private readonly List<IDisposable> _sensorLeases = [];
+    private IDisposable? _listener;
     private IReadOnlyList<SensorDescriptor> _sensors = [];
     private OverlayReadings _readings;
     private string? _gpu;
@@ -39,7 +40,11 @@ internal sealed class OverlaySession : IDisposable
     private int _refreshes;
     private bool _disposed;
 
-    /// <summary>Takes what a shown overlay needs but the sensors, which are found later.</summary>
+    /// <summary>
+    /// Takes what a shown overlay needs but the sensors, which are found later. From a session before it,
+    /// which has not ended yet, it takes over the frames: another design of the same game goes on with
+    /// its frame rates, where a new count would show none for a second and a young average after that.
+    /// </summary>
     public OverlaySession(
         OverlayCoordinator owner,
         OverlayDesign design,
@@ -50,7 +55,8 @@ internal sealed class OverlaySession : IDisposable
         DemandRegistry demand,
         AnalysisSettings analysis,
         TimeProvider time,
-        ILogger logger)
+        ILogger logger,
+        OverlaySession? before)
     {
         _owner = owner;
         _design = design;
@@ -60,12 +66,20 @@ internal sealed class OverlaySession : IDisposable
         _demand = demand;
         _time = time;
         _logger = logger;
-        _frames = new OverlayFrameMetrics(analysis);
         _readings = Bind();
 
         _leases.Add(demand.Acquire(DemandKeys.Overlay));
         _leases.Add(processes.Acquire());
-        _leases.Add(capture.AddFrameListener(_frames.Add));
+
+        if (before?.HandOverFrames() is { } taken)
+        {
+            (_frames, _targetProcessId, _listener) = taken;
+        }
+        else
+        {
+            _frames = new OverlayFrameMetrics(analysis);
+            _listener = capture.AddFrameListener(_frames.Add);
+        }
     }
 
     /// <summary>Keys of the design nothing on this machine reads.</summary>
@@ -159,9 +173,10 @@ internal sealed class OverlaySession : IDisposable
 
             _disposed = true;
             _timer?.Dispose();
-            leases = [.. _sensorLeases, .. _leases];
+            leases = [.. _sensorLeases, .. _leases, .. _listener is { } listener ? [listener] : Array.Empty<IDisposable>()];
             _sensorLeases.Clear();
             _leases.Clear();
+            _listener = null;
         }
 
         _ending.Cancel();
@@ -169,6 +184,22 @@ internal sealed class OverlaySession : IDisposable
         foreach (var lease in leases)
         {
             lease.Dispose();
+        }
+    }
+
+    /// <summary>Gives away the frames with the listener that counts them; nothing once the session has ended.</summary>
+    private (OverlayFrameMetrics Frames, int ProcessId, IDisposable Listener)? HandOverFrames()
+    {
+        lock (_gate)
+        {
+            if (_listener is not { } listener)
+            {
+                return null;
+            }
+
+            _listener = null;
+
+            return (_frames, _targetProcessId, listener);
         }
     }
 

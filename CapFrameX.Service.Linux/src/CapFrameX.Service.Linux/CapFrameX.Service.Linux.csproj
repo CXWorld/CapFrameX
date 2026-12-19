@@ -25,6 +25,13 @@
     <ProjectReference Include="..\CapFrameX.Service.Linux.Telemetry\CapFrameX.Service.Linux.Telemetry.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- The overlay designs only this service ships, beside those of every platform. -->
+    <Content Include="..\..\overlay-designs\*.json"
+             Link="overlay-templates\%(Filename)%(Extension)"
+             CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <!-- The overlay's renderer as a library, which draws the preview of a design. It is built in
        CapFrameX.OSD (CapFrameX.OSD.Linux/native, target cfx_osd_preview); a service without it says that
        it has no preview. CfxOsdPreviewDir names another folder, for example the one a build machine filled. -->

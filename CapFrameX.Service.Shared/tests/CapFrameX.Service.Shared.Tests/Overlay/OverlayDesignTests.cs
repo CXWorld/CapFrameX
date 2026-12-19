@@ -1,7 +1,9 @@
 using System.Text.Json.Nodes;
 using CapFrameX.Service.Application.Overlay;
 using CapFrameX.Service.Contracts.Frames;
+using CapFrameX.Service.Contracts.Overlay;
 using CapFrameX.Service.Core.Platform;
+using CapFrameX.Service.Shared.Tests.Capture;
 
 namespace CapFrameX.Service.Shared.Tests.Overlay;
 
@@ -89,6 +91,12 @@ public sealed class OverlayPresetsTests
 
     private static readonly OverlayPresets Presets = new(Folder);
 
+    /// <summary>Those only the Linux service ships; its host puts them into the same folder.</summary>
+    private static readonly OverlayPresets LinuxPresets = new(Folder + "-linux");
+
+    private static IEnumerable<OverlayDesign> Designs =>
+        new[] { Presets, LinuxPresets }.SelectMany(presets => presets.All.Select(preset => presets.Find(preset.Id)!));
+
     /// <summary>
     /// Keys of shipped designs no CapFrameX service reads yet: both need the renderer in the game to watch
     /// its upscaling and frame generation libraries.
@@ -96,16 +104,81 @@ public sealed class OverlayPresetsTests
     private static readonly string[] NotYet = ["frameGenerationFactor", "upscalerVersion"];
 
     [Fact]
-    public void Every_design_file_of_the_folder_is_offered_and_the_row_list_of_1x_is_not()
+    public void Every_design_file_of_the_folder_is_offered()
     {
-        var files = Directory.GetFiles(Folder, "*.json")
-            .Select(Path.GetFileNameWithoutExtension)
-            .Where(name => name != "OverlayEntryConfiguration_0")
-            .Order(StringComparer.Ordinal);
+        var files = Directory.GetFiles(Folder, "*.json").Select(Path.GetFileNameWithoutExtension).Order(StringComparer.Ordinal);
 
         Assert.Equal(files, Presets.All.Select(preset => preset.Id).Order(StringComparer.Ordinal));
         Assert.Contains(Presets.All, preset => preset is { Id: "AQUALINE-GeForce-RTX", Name: "AQUALINE - GeForce RTX" });
         Assert.All(Presets.All, preset => Assert.NotNull(Presets.Find(preset.Id)));
+    }
+
+    /// <summary>
+    /// 2.0 has designs of its own in a folder of its own; the files of 1.x stay as they are. Whoever had one
+    /// active finds its successor under the same id and the same name.
+    /// </summary>
+    [Fact]
+    public void Every_design_of_1x_has_a_successor_of_the_same_name()
+    {
+        var old = new OverlayPresets(RepositoryFolder("overlay-templates"));
+
+        Assert.Equal(34, old.All.Count);
+        Assert.All(old.All, design => Assert.Contains(design, Presets.All));
+        Assert.Equal(
+            ["Daylight", "Scoreboard", "Shorts", "Spectrum"],
+            Presets.All.Except(old.All).Select(design => design.Id).Order(StringComparer.Ordinal));
+
+        // What follows the work of others, and the dim one for OLED screens, is the file of 1.x.
+        var kept = old.All
+            .Where(design => File.ReadAllBytes(Path.Combine(Folder, design.Id + ".json")).AsSpan().SequenceEqual(File.ReadAllBytes(Path.Combine(RepositoryFolder("overlay-templates"), design.Id + ".json"))))
+            .Select(design => design.Id)
+            .Order(StringComparer.Ordinal);
+
+        Assert.Equal(
+            ["NVIDIA-GeForce-RTX-GREENLINE", "OLED-Minimal", "Slick-Overlay-Compact-2x2", "Slick-Overlay-Single-Line", "Slick-Overlay-Vertical-Panel", "Slick-Overlay-Wide-3-Rows"],
+            kept);
+    }
+
+    /// <summary>A copy is written again with every change of its name, in a longer form than the shipped file's.</summary>
+    [Fact]
+    public void Every_shipped_design_can_be_copied_and_renamed_twice()
+    {
+        using var folder = new TemporaryFolder();
+
+        foreach (var presets in new[] { Presets, LinuxPresets })
+        {
+            var profiles = new OverlayProfiles(folder, presets, new RecordingEvents());
+
+            foreach (var preset in presets.All)
+            {
+                var copy = profiles.Create(new CreateOverlayProfileRequest("Mine", CopyOf: preset.Id));
+                Assert.True(copy.IsSuccess, $"{preset.Id}: {copy.Error}");
+
+                foreach (var name in new[] { "Once", "Twice" })
+                {
+                    var renamed = profiles.Update(copy.Profile!.Id, new UpdateOverlayProfileRequest(name));
+                    Assert.True(renamed.IsSuccess, $"{preset.Id}: {renamed.Error}");
+                }
+
+                Assert.True(profiles.Delete(copy.Profile!.Id).IsSuccess);
+            }
+        }
+    }
+
+    [Fact]
+    public void Linux_has_three_designs_of_its_own() =>
+        Assert.Equal(["Linux-Adwaita", "Linux-Fetch", "Linux-Tiling"], LinuxPresets.All.Select(design => design.Id).Order(StringComparer.Ordinal));
+
+    internal static string RepositoryFolder(string name)
+    {
+        var folder = new DirectoryInfo(AppContext.BaseDirectory);
+
+        while (folder is not null && !File.Exists(Path.Combine(folder.FullName, "CapFrameX.sln")))
+        {
+            folder = folder.Parent;
+        }
+
+        return Path.Combine(folder!.FullName, name);
     }
 
     [Fact]
@@ -115,7 +188,6 @@ public sealed class OverlayPresetsTests
     [Theory]
     [InlineData("")]
     [InlineData("aqualine")]
-    [InlineData("OverlayEntryConfiguration_0")]
     [InlineData("../overlay-templates/AQUALINE-GeForce-RTX")]
     public void Only_a_listed_id_names_a_design(string id) => Assert.Null(Presets.Find(id));
 
@@ -133,8 +205,7 @@ public sealed class OverlayPresetsTests
     {
         var machine = OverlayBindingTests.FullMachine();
 
-        var unbound = Presets.All
-            .Select(preset => Presets.Find(preset.Id)!)
+        var unbound = Designs
             .SelectMany(design => OverlayBinding
                 .Create(design.Keys, machine, (FrameMetrics)~0, null)
                 .UnboundKeys.Select(key => $"{design.Id}: {key}"))

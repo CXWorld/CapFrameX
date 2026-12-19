@@ -4919,6 +4919,48 @@ capability. Service: the section `overlay` of the settings (`PersistedOverlaySet
 game. The frontend does not listen for `capture.historyChanged`, which the capture store expects: a run that is added does not appear in the
 open capture view by itself, going by the code. Found in passing, not tried and not changed.
 
+## 2026-12-19 - Overlay designs of 2.0's own
+
+**Scope.** 2.0 shipped the 34 designs of 1.9. It now ships 41: 28 of those revised, six unchanged, four new ones and three for Linux
+(overlay plan 4.2). The owner asked for brighter, more colourful designs that hold up in gameplay videos, and for a style of their own
+for Linux.
+
+**Modules.** `scripts/OverlayDesigns` (builds the designs), `CapFrameX.Service.Shared/overlay-designs`,
+`CapFrameX.Service.Linux/overlay-designs`, the `Content` items of both services, `OverlaySession` and `OverlayCoordinator`,
+`OverlayPreviews`. In `CapFrameX.OSD`: Fira Mono and FreeType's `psnames`.
+
+**Decisions.**
+- **1.9's files are not touched.** 1.9 replaces unmodified copies in its users' libraries when its catalog changes, and its look is its own.
+- **A revised design keeps its id and its name**: what was active stays active.
+- **The designs are written by 1.9's own classes**, so 1.9 can import every one of them. 2.0 has no editor model of its own yet.
+- **No plates behind the values of the Performance Strip, an outline instead** (the owner). The renderer has none, so the design draws
+  each value twelve times dark and once in its colour.
+- **1.x's row list is no longer shipped with the services.** Nothing read it.
+
+**Found on the way and fixed.**
+- **Another design began a new count of the frames.** For a second its frame rates were dashes, and the averages started over. The
+  frames now go from one design to the next.
+- **A reading the PC does not have was a white dash**, invisible on the light plates. The renderer draws it in the design's text
+  colour, which now differs enough from every plate on which a reading is commonly missing.
+- **Noto Sans CJK could not be opened on Linux**: FreeType lacked its module for such fonts. It came to light with Fira Mono.
+- The sample PC of a preview ran "Windows 11" on Linux too. It now runs the system the service runs on.
+
+**Verification.**
+
+| | Result |
+|---|---|
+| Service solutions | Linux 1,786 passed; Windows 1,488 passed, 6 skipped |
+| No text is cut off: the 35 designs with sample values at 100 %, with long names and four-digit frame rates at 110 and 150 %, against the same without clipping | equal to the pixel; a frame made too low on purpose is found |
+| The 35 files read by 1.9's `OsdDesignDocument.FromJson` | all |
+| All 41 designs one after the other in a running vkcube, on the Intel and on the NVIDIA GPU | 82 of 82 drawn, none refused |
+| A window 1900 pixels wide | the strip's outline keeps its width |
+| Dashes against their plates, measured in all 35 designs without any reading | 2.1 : 1 or more, but for the frame time on the dark plates of SPECTRUM and Capture Session, which is missing only until the first frames, and the clock of TILING, which is always there |
+| The overlay view with the published Linux service | 41 designs with pictures, in both themes |
+
+**Known gaps.** Not seen in a game, and not in a recorded video: the check for videos was a still picture behind the designs, encoded
+at 360p and 0.5 Mbit/s. Windows drew the designs as previews only; its service was not started. The readings of the development
+PC lack the core types, the GPU's memory modules and the CPU's power, so those tiles were seen with sample values alone.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:

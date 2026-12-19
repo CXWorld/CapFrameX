@@ -127,6 +127,17 @@ sensor value) + 2 animated rainbow + 2 power-detector-only. In CapFrameX this co
 | **CX Capture** | FPS, frametime, capture module, run history | benchmarking workflow |
 | **CX Classic** | today's row list | migration path for existing `OverlayEntryConfiguration_*.json` users |
 
+**Shipped since 2026-12-19, the owner's decision:** whole designs instead of these five, and not 1.9's as they were. They are
+brighter and more colourful, close to 2.0's look, and made to be read in a video of a game.
+
+- 28 revised designs of 1.9 under their old ids and names, so a design somebody had active is found again.
+- SPECTRUM, DAYLIGHT, SCOREBOARD and SHORTS are new.
+- FETCH, TILING and ADWAITA come with the Linux service only and look like its desktops: a terminal, a tiling window manager, GNOME.
+- Six of 1.9's are unchanged: GREENLINE and the four Slick Overlays follow the work of others, OLED Minimal is dim on purpose.
+- The Performance Strip has an outlined font and no plates behind its values.
+
+1.9 keeps its own files (`overlay-templates`). `scripts/OverlayDesigns` builds the new ones and says what they follow.
+
 Deliverable of O1: static mockups of all five in `dev-plans/mockups/overlay/` (HTML/SVG, accent as a
 CSS variable so variants are one-line changes), reviewed before any core work starts.
 
