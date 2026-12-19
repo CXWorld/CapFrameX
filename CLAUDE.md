@@ -219,7 +219,7 @@ persistence layer was dropped.
 
 The hook-free OSD lives in the **private** repo [CXWorld/CapFrameX.OSD](https://github.com/CXWorld/CapFrameX.OSD), checked out separately at `..\CapFrameX.OSD`, a sibling of this repository. Prebuilt binaries in `external/CapFrameX.OSD-prebuilt/` let the public repo build without private sources:
 
-- `source/Directory.Build.props` detects the sibling checkout and selects source builds for Interop and Controls. Override its location with `CfxOsdSourceDir`; the legacy `CfxOsdSubmoduleDir` override remains supported. Without source, builds reference the prebuilt DLLs. Force the fallback with `/p:CfxOsdFromSource=false`.
+- `source/Directory.Build.props` detects the sibling checkout and selects source builds for Interop and Controls. Override its location with `CfxOsdSourceDir`; the legacy `CfxOsdSubmoduleDir` override remains supported. Without source, builds reference the prebuilt DLLs. Force the fallback with `/p:CfxOsdFromSource=false`, and add `/restore` when the previous build used the sources: the restored assets still list the private projects.
 - The native renderer `cfx_osd_core.dll` is staged from the selected checkout's CMake output if built (`../CapFrameX.OSD/CapFrameX.OSD/build/bin/RelWithDebInfo`), else from the prebuilt folder. Explicit prebuilt mode also applies to hooks and Vulkan payloads.
 - `source/CapFrameX.OSD.Integration` (adapter mapping `IOverlayEntry` onto the OSD, references `CapFrameX.Contracts`) intentionally stays in this repo; everything CapFrameX-independent (native core, Interop, WPF editor controls) lives in the OSD repo.
 - After OSD changes: update the DLLs in `external/CapFrameX.OSD-prebuilt/` (see its README) and record their source revision and hashes there. When the Vulkan layer code changed, also replace the installed layers (`C:\Program Files\CapFrameX\vulkan` and `vulkan\x86`): games load the registered copies, not the build output (the README's "Updating" section says which sources count).
@@ -996,9 +996,7 @@ installed layers must be replaced before a Vulkan game shows the style.
 
 The pull request carries the prebuilt DLLs of `external/CapFrameX.OSD-prebuilt` built from the OSD
 branch by its README's process (unsigned development binaries, recorded there with the OSD commit and
-hashes), so CapFrameX builds without the private repo; Dev signs them at the release. A prebuilt-only
-build needs `/restore` with `/p:CfxOsdFromSource=false`: assets restored against the checkout still list
-its projects, which MSBuild then compiles from source. Tests:
+hashes), so CapFrameX builds without the private repo; Dev signs them at the release. Tests:
 `ClassicTextStyleTest`, `OverlayTextStyleTest`, `OverlayUnitSuperscriptTest`, `OverlayEntryAdapterTest`
 (`ToOsdEntries_Graph*`, `ToOsdEntries_PassesTheUnitStyleOfTheEntry`), `OsdOverlayBridgeGraphFeedTest`,
 `OverlayClassicPreviewFeedTest` (`PreviewKeepsAGraphOnlyEntryGraphOnly`), `HookMetricsChannelTest`

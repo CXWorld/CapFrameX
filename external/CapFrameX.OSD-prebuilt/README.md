@@ -24,34 +24,23 @@ Controls sources are those of `b3587b1`; the DLL was rebuilt with the rest. Both
 `implementation_version` 3, byte for byte: the layer changed in the release that raised it (1.9.4). The
 catalogs and the MinHook license are unchanged.
 
-What changed, for the classic rows of the CapFrameX renderers (CapFrameX issues 501 and 478; OSD repo
-CLAUDE.md, "Classic rows: RTSS parity (2026-12)"):
+What changed, for the classic rows of the CapFrameX renderers (CapFrameX issues 501 and 478; details,
+API names and the channel layout: OSD repo CLAUDE.md, "Classic rows: RTSS parity (2026-12)"):
 
-- **An empty group name shows no label**, as in RTSS; a panel whose rows all lack one starts the values at
-  its inner edge. This holds for the row blocks of designs too.
-- **A graph without its row**: `show_graph` 2 (Interop `OsdEntry.GraphOnly`) draws the chart and no value
-  cell.
-- **Raised units per entry**: `cfx_osd_entry_v3.unit_style` (`cfx_osd_update_entries_v3`,
-  `cfx_osd_preview_update_entries_v3`; Interop `OsdEntry.UnitRaised`, falling back to v2 on an older
-  core). A raised unit is drawn at half the value size with the top of its capitals at the top of the
-  digits; every unit of a column, raised or not, starts after the same gap, a space at half the value
-  size.
-- **Bold text and a text outline**: `cfx_osd_set_text_style` (Interop `OsdHost.SetTextStyle`), flags bit0
-  bold, bit1 outline, 1 or 2 physical pixels; a raised unit keeps a 1 px outline at 2 px.
-- **Metrics channel**: header bit7 with the 16-byte style block at 0x18080 and, with its flag bit2, a
-  256-byte unit-style array at 0x18090 (one byte per record), which the hooks and the layers read inside
-  the sequence window and pass on as v3 entries. The channel version stays 5.
+- **An empty group name shows no label**, as in RTSS, also in the row blocks of designs.
+- **A graph without its row**: `show_graph` 2 draws the chart and no value cell.
+- **Raised units per entry** (v3 entries), aligned with the top of the digits, one unit gap per column.
+- **Bold text and a text outline** of 1 or 2 px; a raised unit keeps a 1 px outline at 2 px.
+- **Metrics channel**: the hooks and the layers read the style block (bit7) and the unit-style array.
 
 Verification: 16 of the 17 core CTests pass, `design` and `row_alignment` among them; `chart_gpu_raster`
 fails ("retracing a line must not accumulate opacity"), identically on an untouched checkout of `b3587b1`
 on this PC, while `chart_gpu_raster_warp` passes. The 38 hook CTests pass on x64 and x86 and the 12 Vulkan
 CTests on x64 and x86, all without compiler warnings; the link step of both layers reports LNK4199 for
-the same three delay-load options as before. A CapFrameX Release build of `feature/501-rtss-parity`
-with `/restore /p:CfxOsdFromSource=false` staged exactly these binaries into the app and test output and
-passed 4182 of 4182 tests without the `Integration` category. The restore matters: assets restored with
-the source checkout still list its projects as transitive references, which a build without `/restore`
-compiles from source. No game ran with these binaries; the installed layers and the registry were not
-touched.
+the same three delay-load options as before. CapFrameX `feature/501-rtss-parity`, Release,
+built with `/restore /p:CfxOsdFromSource=false` staged exactly these binaries into the app and test output
+and passed 4182 of 4182 tests without the `Integration` category. No game ran with these binaries; the
+installed layers and the registry were not touched.
 
 | Updated component | SHA-256 |
 | --- | --- |
