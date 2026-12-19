@@ -1,21 +1,26 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!-- The editor of overlay designs: editing sessions around the model of CapFrameX 1.x's designer, which CapFrameX.OSD
-       holds for both programs (CapFrameX.OSD.Design). A checkout without it builds a service without an editor, which
-       says so in its capabilities. CfxOsdSourceDir names another place of the checkout. -->
+       holds for both programs (CapFrameX.OSD.Design). Its sources are private: without a checkout of them beside this one the
+       built library of external/CapFrameX.OSD-prebuilt is taken. CfxOsdSourceDir names another place of the checkout, and
+       CfxOsdFromSource=false takes the library all the same. With neither the service has no editor and says so. -->
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <CfxOsdSourceDir Condition="'$(CfxOsdSourceDir)' == ''">$(MSBuildThisFileDirectory)..\..\..\..\CapFrameX.OSD\</CfxOsdSourceDir>
     <_CfxOsdDesign>$([MSBuild]::EnsureTrailingSlash('$(CfxOsdSourceDir)'))CapFrameX.OSD.Shared\src\CapFrameX.OSD.Design\CapFrameX.OSD.Design.csproj</_CfxOsdDesign>
-    <HasOverlayDesignModel Condition="Exists('$(_CfxOsdDesign)')">true</HasOverlayDesignModel>
+    <_CfxOsdDesignLibrary>$(MSBuildThisFileDirectory)..\..\..\external\CapFrameX.OSD-prebuilt\net11.0\CapFrameX.OSD.Design.dll</_CfxOsdDesignLibrary>
+    <_CfxOsdDesignFrom Condition="'$(CfxOsdFromSource)' != 'false' And Exists('$(_CfxOsdDesign)')">source</_CfxOsdDesignFrom>
+    <_CfxOsdDesignFrom Condition="'$(_CfxOsdDesignFrom)' == '' And Exists('$(_CfxOsdDesignLibrary)')">library</_CfxOsdDesignFrom>
+    <HasOverlayDesignModel Condition="'$(_CfxOsdDesignFrom)' != ''">true</HasOverlayDesignModel>
     <DefineConstants Condition="'$(HasOverlayDesignModel)' == 'true'">$(DefineConstants);OVERLAY_DESIGN_MODEL</DefineConstants>
   </PropertyGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\CapFrameX.Service.Application\CapFrameX.Service.Application.csproj" />
-    <ProjectReference Include="$(_CfxOsdDesign)" Condition="'$(HasOverlayDesignModel)' == 'true'" />
+    <ProjectReference Include="$(_CfxOsdDesign)" Condition="'$(_CfxOsdDesignFrom)' == 'source'" />
+    <Reference Include="CapFrameX.OSD.Design" HintPath="$(_CfxOsdDesignLibrary)" Condition="'$(_CfxOsdDesignFrom)' == 'library'" />
   </ItemGroup>
 
   <ItemGroup>

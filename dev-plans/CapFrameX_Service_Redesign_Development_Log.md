@@ -4980,7 +4980,8 @@ the port `IOverlayEditor`, `OverlayEditorController`, the capability `overlay.ed
 - **Sessions in the service** with a revision per change. They survive a reload and a look at another view, and two windows share one.
 - **Entering a container moved from E4 to E1**: 16 of the 41 shipped designs are one container, and 22 more are one with a picture or two.
   Such a design opens inside it.
-- **A build without the OSD sources has no editor** and says so; the tests of the editor are skipped there.
+- **A build without the OSD sources takes the built library** from `external/CapFrameX.OSD-prebuilt`, which the owner let in on the same day.
+  Without either it has no editor and says so; the tests of the editor are skipped there.
 
 **Fixed in passing**, found by the session that checks this work: "Hide in game" is also offered while another design is looked at; the notice
 that the service does not answer goes away when it answers again; ADWAITA keeps a gap between "Average" and four digits; the frontend
@@ -4999,7 +5000,8 @@ hears `capture.historyChanged`.
 | All 41 shipped designs copied, edited eight times each, saved by the Linux service, read by 1.9's model | all read, and written again the same |
 | What an edit costs on the Linux PC (i5-12600HX) | 23 ms in the middle, 49 ms for 95 of 100; the answer while dragging 7.5 ms through a tunnel |
 | vkcube with the overlay while its design is edited | nothing changes before saving; the saved design is there at the next look, two seconds later; saving took 46 ms |
-| A build without the OSD sources | builds; 17 tests skipped, the API says why there is no editor |
+| A build without the OSD sources, with the library | all tests as above, none of the editor's skipped; the library against the signed Controls of 1.9.3: the same 2,760 edits, no difference |
+| A build with neither | builds; 17 tests skipped, the API says why there is no editor |
 
 A race the browser tests found: Escape pressed while a dropped tile was on its way to the service was swallowed. It now leaves the container.
 

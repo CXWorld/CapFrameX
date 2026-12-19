@@ -391,9 +391,9 @@ SSE    overlay.editorChanged                { id, revision }
 repository (`CapFrameX.OSD.Windows/tests`) makes the same edits with both assemblies, the new one and 1.9's own, and compares the files byte
 for byte after each. `FromJson` is its own check: it refuses a file that it would not write the same way.
 
-**The library in the public repository.** The OSD sources are private, so a build without them has no editor; the service then says so
-(`overlay.editor` in its capabilities), as it does for the preview. Whether a built `CapFrameX.OSD.Design.dll` joins
-`external/CapFrameX.OSD-prebuilt` is the owner's decision; nothing of 1.9 would use it.
+**The library in the public repository** (the owner, 2026-12-19). The OSD sources are private, so the built `CapFrameX.OSD.Design.dll` lies in
+`external/CapFrameX.OSD-prebuilt` and is taken where there is no checkout of them; nothing of 1.9 uses it. It has to be rebuilt after a
+change of the model. With neither, the service has no editor and says so (`overlay.editor` in its capabilities).
 
 **Nothing has to be downloaded.** 1.9 draws SVG files with SharpVectors, which needs WPF; the browser draws them itself and sends a PNG.
 
