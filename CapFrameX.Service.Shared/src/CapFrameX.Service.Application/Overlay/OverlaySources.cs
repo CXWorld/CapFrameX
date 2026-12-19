@@ -1,0 +1,208 @@
+using CapFrameX.Service.Contracts.Frames;
+using CapFrameX.Service.Contracts.Overlay;
+using CapFrameX.Service.Contracts.Telemetry;
+using CapFrameX.Service.Core.Platform;
+
+namespace CapFrameX.Service.Application.Overlay;
+
+/// <summary>
+/// What a tile of a design can read: the readings every PC has by their meaning ("gpuTemp"), and this PC's sensors one
+/// by one.
+/// </summary>
+/// <remarks>
+/// <para>
+/// A design that reads by meaning fits any PC, so these come first and an editor offers them before the sensor behind
+/// them. 1.x's designer writes the source it found instead; both programs read both.
+/// </para>
+/// <para>
+/// A single sensor is named as 1.x names it, by device, type and sensor, so a design goes back and forth between the
+/// two. Only where a machine has such a sensor twice its id here is added.
+/// </para>
+/// </remarks>
+/// <param name="sensors">Asks for the sensors of this machine. The first answer may take seconds.</param>
+/// <param name="frames">What the frame source delivers.</param>
+public sealed class OverlaySources(Func<CancellationToken, Task<IReadOnlyList<SensorDescriptor>>> sensors, Func<FrameMetrics> frames)
+{
+    private const string Frames = "Frames";
+    private const string Game = "Game and capture";
+    private const string Gpu = "GPU";
+    private const string Cpu = "CPU";
+    private const string Memory = "Memory";
+    private const string Pc = "System";
+
+    private sealed record Meaning(string Key, string Name, string Unit, string Category, bool IsText = false);
+
+    private static readonly Meaning[] Meanings =
+    [
+        new("fpsCurrent", "Frame rate", "FPS", Frames),
+        new("fps", "Average frame rate", "FPS", Frames),
+        new("fps1pctLow", "1 % low", "FPS", Frames),
+        new("fps0dot1pctLow", "0.1 % low", "FPS", Frames),
+        new("fps0dot2pctLow", "0.2 % low", "FPS", Frames),
+        new("fpsP1", "P1", "FPS", Frames),
+        new("fpsP0dot1", "P0.1", "FPS", Frames),
+        new("fpsP0dot2", "P0.2", "FPS", Frames),
+        new("frametimeCurrent", "Frame time", "ms", Frames),
+        new("frametime", "Average frame time", "ms", Frames),
+        new("displayTime", "Display time", "ms", Frames),
+        new("stuttering", "Stutter", "%", Frames),
+        new("gpuActiveTime", "GPU busy", "ms", Frames),
+        new("gpuActiveDeviation", "GPU busy deviation", "%", Frames),
+        new("cpuActiveTime", "CPU busy", "ms", Frames),
+        new("pcLatency", "PC latency", "ms", Frames),
+        new("animationError", "Animation error", "ms", Frames),
+        new("processName", "Game", "", Game, IsText: true),
+        new("graphicsApi", "Graphics API", "", Game, IsText: true),
+        new("presentMode", "Present mode", "", Game, IsText: true),
+        new("resolution", "Resolution", "", Game, IsText: true),
+        new("captureStatus", "Capture status", "", Game, IsText: true),
+        new("captureTimer", "Capture timer", "s", Game),
+        new("runHistory", "Runs", "", Game, IsText: true),
+        new("runAggregation", "Result of the runs", "", Game, IsText: true),
+        new("runCount", "Number of runs", "", Game),
+        new("runOutlierCount", "Number of outliers", "", Game),
+        new("gpuNameShort", "GPU name, short", "", Gpu, IsText: true),
+        new("gpuName", "GPU name", "", Gpu, IsText: true),
+        new("gpuLoad", "GPU load", "%", Gpu),
+        new("gpuTemp", "GPU temperature", "°C", Gpu),
+        new("gpuHotSpot", "GPU hot spot", "°C", Gpu),
+        new("gpuPower", "GPU power", "W", Gpu),
+        new("gpuClock", "GPU clock", "MHz", Gpu),
+        new("gpuMemoryClock", "GPU memory clock", "MHz", Gpu),
+        new("gpuFan", "GPU fan", "RPM", Gpu),
+        new("gpuFanPercent", "GPU fan, percent", "%", Gpu),
+        new("vramUsed", "VRAM used", "GB", Gpu),
+        new("vramTotal", "VRAM", "GB", Gpu),
+        new("vramLoad", "VRAM load", "%", Gpu),
+        new("vramTemp", "VRAM temperature", "°C", Gpu),
+        new("vramTempSpread", "VRAM temperature spread", "°C", Gpu),
+        new("gpuDriver", "GPU driver", "", Gpu, IsText: true),
+        new("cpuNameShort", "CPU name, short", "", Cpu, IsText: true),
+        new("cpuName", "CPU name", "", Cpu, IsText: true),
+        new("cpuLoad", "CPU load", "%", Cpu),
+        new("cpuTemp", "CPU temperature", "°C", Cpu),
+        new("cpuPower", "CPU power", "W", Cpu),
+        new("cpuClock", "CPU clock", "MHz", Cpu),
+        new("cpuPCoreClock", "P-core clock", "MHz", Cpu),
+        new("cpuECoreClock", "E-core clock", "MHz", Cpu),
+        new("ramUsed", "RAM used", "GB", Memory),
+        new("ramTotal", "RAM", "GB", Memory),
+        new("ramLoad", "RAM load", "%", Memory),
+        new("batteryLevel", "Battery", "%", Pc),
+        new("systemTime", "Time", "", Pc, IsText: true),
+        new("osVersion", "Operating system", "", Pc, IsText: true),
+        new("hookStatus", "Overlay status", "", Pc, IsText: true),
+    ];
+
+    /// <summary>What this service has no reading for, but a design of 1.x may name.</summary>
+    private static readonly Dictionary<string, string> OtherNames = new(StringComparer.Ordinal)
+    {
+        ["runHistoryTable"] = "Run history",
+        ["upscalerVersion"] = "Upscaler",
+        ["frameGenerationTechnology"] = "Frame generation",
+        ["frameGenerationVersion"] = "Frame generation version",
+        ["frameGenerationStatus"] = "Frame generation status",
+        ["frameGenerationFactor"] = "Frame generation factor",
+        ["pmdGpuPower"] = "GPU power, measured",
+        ["pmdCpuPower"] = "CPU power, measured",
+        ["pmdSystemPower"] = "System power, measured",
+        ["appCpuLoad"] = "CPU load of CapFrameX",
+        ["ramDescription"] = "Memory modules",
+        ["mainboardName"] = "Mainboard",
+        ["batteryRemaining"] = "Battery time",
+        ["ping"] = "Ping",
+        ["frametimes"] = "Frame times",
+        ["displaytimes"] = "Display times",
+        ["framerates"] = "Frame rates",
+        ["framespersecond"] = "Counted frame rate",
+    };
+
+    /// <summary>Everything a tile can read here, with what this PC does not have marked so.</summary>
+    /// <param name="cancellationToken">Cancels the question.</param>
+    public async Task<IReadOnlyList<OverlaySourceDto>> GetAsync(CancellationToken cancellationToken = default) =>
+        List(await sensors(cancellationToken), frames());
+
+    /// <summary>The meaning or the sensor a key stands for, spelled in one way.</summary>
+    /// <param name="key">The key of a design.</param>
+    public static string Canonical(string key) =>
+        SavedOverlayKeys.Meaning(key)
+        ?? (SavedOverlayKeys.TryReadSensor(key, out var names, out _) && names is not null ? SavedOverlayKeys.SensorKey(names) : key);
+
+    /// <summary>What a key is called, on any PC.</summary>
+    /// <param name="key">The key of a design.</param>
+    public static string NameOf(string key)
+    {
+        var meaning = Canonical(key);
+
+        if (Meanings.FirstOrDefault(known => known.Key == meaning) is { } found)
+        {
+            return found.Name;
+        }
+
+        if (OtherNames.TryGetValue(meaning, out var name))
+        {
+            return name;
+        }
+
+        if (meaning.StartsWith("vramChipTemp", StringComparison.Ordinal))
+        {
+            return $"Memory module {meaning["vramChipTemp".Length..]}";
+        }
+
+        // "AMD Ryzen 7 9800X3D/temperature/CPU Package": the sensor is the last part.
+        return SavedOverlayKeys.TryReadSensor(key, out var names, out var id) ? (names ?? id)!.Split('/')[^1] : key;
+    }
+
+    /// <summary>Whether a key reads a text.</summary>
+    /// <param name="key">The key of a design.</param>
+    public static bool IsText(string key) => Canonical(key) is var meaning && Meanings.Any(known => known.Key == meaning && known.IsText);
+
+    internal static IReadOnlyList<OverlaySourceDto> List(IReadOnlyList<SensorDescriptor> sensors, FrameMetrics frames)
+    {
+        var modules = Enumerable.Range(1, 48).Select(module => $"vramChipTemp{module}").ToArray();
+        var bound = OverlayBinding.Create([.. Meanings.Select(meaning => meaning.Key), .. modules], sensors, frames, targetGpu: null).Sources;
+
+        var sources = Meanings
+            .Select(meaning => new OverlaySourceDto(meaning.Key, meaning.Name, meaning.Unit, meaning.Category, null, meaning.IsText, bound.ContainsKey(meaning.Key)))
+            .ToList();
+
+        sources.AddRange(modules.Where(bound.ContainsKey).Select(key => new OverlaySourceDto(key, NameOf(key), "°C", Gpu, null, false, true)));
+
+        var devices = sensors
+            .GroupBy(sensor => sensor.HardwareName, StringComparer.Ordinal)
+            .ToDictionary(device => device.Key, device => device.Select(sensor => sensor.HardwareId).Distinct(StringComparer.Ordinal).ToList(), StringComparer.Ordinal);
+
+        foreach (var named in sensors.GroupBy(NamesOf, StringComparer.Ordinal))
+        {
+            foreach (var sensor in named)
+            {
+                var twins = devices[sensor.HardwareName];
+
+                sources.Add(new OverlaySourceDto(
+                    SavedOverlayKeys.SensorKey(named.Key, named.Count() > 1 ? sensor.Id : null),
+                    sensor.Name,
+                    sensor.Unit,
+                    TypeName(sensor.Type),
+                    twins.Count > 1 ? $"{sensor.HardwareName} #{twins.IndexOf(sensor.HardwareId) + 1}" : sensor.HardwareName,
+                    false,
+                    true));
+            }
+        }
+
+        return sources;
+    }
+
+    private static string NamesOf(SensorDescriptor sensor) => $"{sensor.HardwareName}/{sensor.Type.ToLowerInvariant()}/{sensor.Name}";
+
+    private static string TypeName(string type) => type.ToLowerInvariant() switch
+    {
+        "clock" or "frequency" or "datarate" => "Clocks",
+        "temperature" => "Temperatures",
+        "power" or "energy" or "voltage" or "current" => "Power and voltage",
+        "load" or "factor" or "level" => "Load",
+        "data" or "smalldata" => "Capacity",
+        "fan" or "control" or "flow" => "Cooling",
+        "throughput" => "Throughput",
+        _ => "Other",
+    };
+}

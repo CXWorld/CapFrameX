@@ -12,12 +12,14 @@ namespace CapFrameX.Service.OverlayEditor;
 /// <param name="presets">The shipped ones, to tell them from designs there are not.</param>
 /// <param name="events">Where a change is announced.</param>
 /// <param name="renderer">The host's renderer; <c>null</c> where it registered none.</param>
+/// <param name="sources">What a tile can read; <c>null</c> where the host does not say.</param>
 /// <param name="overlay">The overlay, which shows a saved design at once; <c>null</c> without one.</param>
 internal sealed class OverlayEditorSessions(
     OverlayProfiles profiles,
     OverlayPresets presets,
     IBridgeEventPublisher events,
     IOverlayPreviewRenderer? renderer = null,
+    OverlaySources? sources = null,
     OverlayCoordinator? overlay = null) : IOverlayEditor, IDisposable
 {
     /// <summary>How many designs may be open. The one untouched for the longest makes room, unless it has unsaved edits.</summary>
@@ -113,6 +115,12 @@ internal sealed class OverlayEditorSessions(
 
             var revision = session.Revision;
 
+            // Only what changes a reading needs to know this PC, whose sensors may take seconds the first time.
+            if (sources is not null && EditingSession.NeedsSources(request.Operations))
+            {
+                session.SetSources(await sources.GetAsync(cancellationToken));
+            }
+
             if (await session.EditAsync(request.Operations, request.Continues, cancellationToken) is { } reason)
             {
                 return Refused(reason);
@@ -206,6 +214,24 @@ internal sealed class OverlayEditorSessions(
             }
 
             return at >= 0;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <inheritdoc />
+    public async Task ForgetAsync(string profileId)
+    {
+        await _gate.WaitAsync();
+
+        try
+        {
+            if (_sessions.FindIndex(open => open.Session.ProfileId == profileId) is var at and >= 0)
+            {
+                End(at);
+            }
         }
         finally
         {

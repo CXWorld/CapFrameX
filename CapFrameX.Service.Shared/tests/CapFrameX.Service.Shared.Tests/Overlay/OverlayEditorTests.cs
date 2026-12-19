@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using CapFrameX.Service.Analysis;
 using CapFrameX.Service.Application.Overlay;
 using CapFrameX.Service.Contracts.Bridge;
+using CapFrameX.Service.Contracts.Frames;
 using CapFrameX.Service.Contracts.Overlay;
 using CapFrameX.Service.Core.Bridge;
 using CapFrameX.Service.Core.Platform;
@@ -40,6 +41,7 @@ public sealed class OverlayEditorTests : IDisposable
             .AddSingleton(_profiles)
             .AddSingleton<IBridgeEventPublisher>(_events)
             .AddSingleton<IOverlayPreviewRenderer>(_renderer)
+            .AddSingleton(new OverlaySources(_ => Task.FromResult(OverlaySourcesTests.Sensors), () => FrameMetrics.None))
             .AddCapFrameXOverlayEditor()
             .BuildServiceProvider();
     }
@@ -169,6 +171,12 @@ public sealed class OverlayEditorTests : IDisposable
         Assert.Contains("frame", await RefusedAsync(session, new OverlayEditOperation(OverlayEditOperations.PlaceTile, "0")), StringComparison.Ordinal);
         Assert.Contains("needs a number", await RefusedAsync(session, Update("0", "x", "left")), StringComparison.Ordinal);
         Assert.Contains("cannot be changed", await RefusedAsync(session, Update("0", "dataUri", "x")), StringComparison.Ordinal);
+        Assert.Contains("cannot be changed", await RefusedAsync(session, Update("0", "sweepAngle", 90)), StringComparison.Ordinal);
+        Assert.Contains("whole number", await RefusedAsync(session, Update("0", "digits", 1.5)), StringComparison.Ordinal);
+        Assert.Contains("needs a value", await RefusedAsync(session, Update("0", "digits", null)), StringComparison.Ordinal);
+        Assert.NotEmpty(await RefusedAsync(session, Update("0", "valueSize", 900)));
+        Assert.NotEmpty(await RefusedAsync(session, Update("0", "align", "middle")));
+        Assert.NotEmpty(await RefusedAsync(session, Update("0", "valueColor", "blue")));
         Assert.Contains("does not know", await RefusedAsync(session, new OverlayEditOperation("paint")), StringComparison.Ordinal);
         Assert.Contains("one level", await RefusedAsync(session, new OverlayEditOperation(OverlayEditOperations.RemoveTile, Paths: ["0", "2/0"])), StringComparison.Ordinal);
 
@@ -346,6 +354,151 @@ public sealed class OverlayEditorTests : IDisposable
     }
 
     [WithEditorFact]
+    public async Task A_tile_reads_something_else()
+    {
+        var session = await OpenAsync(Canvas());
+        Assert.Equal(new OverlayEditorReadingDto("fps", "Average frame rate"), session.Tiles[0].Reading);
+        Assert.Null(session.Tiles[2].Reading);
+
+        // Its unit comes along; a label somebody gave stays.
+        var edited = await EditAsync(session, Update("0", "key", "gpuTemp"));
+        Assert.Equal(("gpuTemp", "°C", "left"), (Field(edited, "0", "key"), Field(edited, "0", "unit"), Field(edited, "0", "label")));
+        Assert.Equal("GPU temperature", edited.Tiles[0].Reading!.Name);
+
+        // One sensor of this PC, as 1.x writes it.
+        edited = await EditAsync(edited, Update("0", "label", ""), Update("0", "key", "sensor:Arc%20B580%2Ftemperature%2FGPU%20Memory"));
+        Assert.Equal(("sensor:Arc%20B580%2Ftemperature%2FGPU%20Memory", "GPU Memory"), (Field(edited, "0", "key"), Field(edited, "0", "label")));
+
+        // A label that only repeats the key follows.
+        edited = await EditAsync(edited, Update("0", "key", "fps"));
+        edited = await EditAsync(edited, Update("0", "label", "fps"), Update("0", "key", "processName"));
+        Assert.Equal("Game", Field(edited, "0", "label"));
+        Assert.Contains("valueLines", edited.Tiles[0].Editable);
+
+        Assert.Contains("'GPU fan'", await RefusedAsync(edited, Update("0", "key", "gpuFan")), StringComparison.Ordinal);
+        Assert.Contains("knows no reading 'GPU Core'", await RefusedAsync(edited, Update("0", "key", "sensor:RTX%205090%2Fload%2FGPU%20Core")), StringComparison.Ordinal);
+
+        // A bar of a text is none.
+        edited = await EditAsync(edited, Update("0", "key", "gpuLoad"), Update("0", "kind", "bar"));
+        Assert.NotEmpty(await RefusedAsync(edited, Update("0", "key", "processName")));
+    }
+
+    [WithEditorFact]
+    public async Task A_second_reading_stands_beside_the_first_one()
+    {
+        var session = await OpenAsync(Canvas());
+        Assert.DoesNotContain("separator", session.Tiles[0].Editable);
+
+        var edited = await EditAsync(session, Update("0", "key", "vramUsed"), Update("0", "secondaryKey", "vramTotal"), Update("0", "separator", " / "), Update("0", "secondaryUnit", "GB"), Update("0", "secondaryDigits", 1));
+        Assert.Equal("VRAM", edited.Tiles[0].SecondReading!.Name);
+        Assert.Contains("secondaryDigits", edited.Tiles[0].Editable);
+        Assert.Equal(1, edited.Tiles[0].Fields.GetProperty("secondaryDigits").GetInt32());
+
+        edited = await EditAsync(edited, Update("0", "secondaryKey", null));
+        Assert.Null(edited.Tiles[0].SecondReading);
+        Assert.False(edited.Tiles[0].Fields.TryGetProperty("secondaryDigits", out _));
+    }
+
+    [WithEditorFact]
+    public async Task Another_kind_keeps_what_it_has_a_place_for()
+    {
+        var session = await EditAsync(await OpenAsync(Canvas()), Update("0", "valueColor", "#102030"), Update("0", "unitColor", "#405060"), Update("0", "labelSize", 20), Update("0", "unit", "FPS"));
+        var bar = (await EditAsync(session, Update("0", "kind", "bar"))).Tiles[0];
+        Assert.Equal(("bar", "#102030"), (bar.Kind, bar.Fields.GetProperty("valueColor").GetString()));
+        Assert.False(bar.Fields.TryGetProperty("unitColor", out _));
+        Assert.Equal(["kind", "label", "key", "unit", "digits", "minimum", "maximum", "orientation", "thickness", "showValue", "padding", "borderWidth"], bar.Editable);
+
+        // A thicker track makes the tile grow, and a vertical bar is as tall as the other one was long.
+        session = (await Editor.GetAsync(session.Id)).Value!;
+        session = await EditAsync(session, Update("0", "thickness", 60));
+        Assert.Equal(112, session.Tiles[0].Frame.Height);
+        session = await EditAsync(session, Place("2", 0, 400, 408, 120), Update("0", "orientation", "vertical"));
+        Assert.Equal((112d, 200d), (session.Tiles[0].Frame.Width, session.Tiles[0].Frame.Height));
+        Assert.DoesNotContain("thickness", session.Tiles[0].Editable);
+
+        // An icon is one from the start, and grows in both directions.
+        session = await EditAsync(session, Update("0", "kind", "icon"), Place("0", 0, 0, 64, 64));
+        Assert.Equal("\uE9D9", Field(session, "0", "glyph"));
+        session = await EditAsync(session, Update("0", "glyph", "\uE950"), Update("0", "valueSize", 56));
+        Assert.Equal(session.Tiles[0].Frame.Width, session.Tiles[0].Frame.Height);
+        Assert.NotEmpty(await RefusedAsync(session, Update("0", "glyph", "x")));
+
+        // A run history takes the room of its runs.
+        session = await EditAsync(session, Update("1", "kind", "runHistory"));
+        Assert.True(session.Tiles[1].FixedHeight);
+        Assert.Equal("runHistoryTable", Field(session, "1", "key"));
+        Assert.NotEmpty(await RefusedAsync(session, Update("1", "kind", "container")));
+        Assert.NotEmpty(await RefusedAsync(session, Update("2", "kind", "metric")));
+    }
+
+    [WithEditorFact]
+    public async Task A_gauge_needs_room_in_a_design_that_is_drawn_smaller()
+    {
+        // At its full size the same low tile holds one.
+        var session = await OpenAsync(Canvas());
+        session = await EditAsync(session, Place("0", 0, 0, 200, 30));
+        session = await EditAsync(session, Update("0", "kind", "gauge"));
+        Assert.Equal("gauge", session.Tiles[0].Kind);
+
+        // This one is drawn at less than its size, and the power of its GPU stands in a tile 26 high.
+        session = (await Editor.OpenAsync(Copy("Slick-Overlay-Compact-2x2"))).Value!;
+        var low = session.Tiles[1].Children[15];
+        Assert.Equal(26, low.Frame.Height);
+        Assert.True(session.Document.Scale < 1);
+
+        var needed = Math.Ceiling(16 / session.Document.Scale);
+        Assert.Equal(
+            FormattableString.Invariant($"This tile is too small for a gauge, which needs {needed} × {needed + 18} in this design."),
+            await RefusedAsync(session, Update(low.Path, "padding", 0), Update(low.Path, "kind", "gauge")));
+
+        session = await EditAsync(session, Update(low.Path, "padding", 0), Place(low.Path, low.Frame.X, low.Frame.Y, low.Frame.Width, needed + 18), Update(low.Path, "kind", "gauge"));
+        Assert.Equal("gauge", session.Tiles[1].Children[15].Kind);
+    }
+
+    [WithEditorFact]
+    public async Task A_tile_has_colours_of_its_own_or_the_defaults()
+    {
+        var session = await OpenAsync(Canvas());
+        Assert.Equal(["labelColor", "valueColor", "backgroundColor", "borderColor"], session.Tiles[0].Colors.Select(color => color.Field));
+        Assert.All(session.Tiles[0].Colors, color => Assert.Null(color.Value));
+        Assert.Equal("#F2F4F8FF", Color(session, "0", "valueColor").Effective);
+
+        var edited = await EditAsync(session, Update("0", "valueColor", "#8ee53f"), Update("0", "backgroundColor", "#102030CC"), Update("0", "borderWidth", 2));
+        Assert.Equal(("#8ee53f", "#8ee53f"), (Color(edited, "0", "valueColor").Value, Color(edited, "0", "valueColor").Effective));
+        Assert.Equal(["#00000000"], session.Document.Palette.Concat(["#00000000"]));
+        Assert.Equal(["#102030CC", "#8EE53F"], edited.Document.Palette);
+
+        // To the others of the kind on this level, and not to those in the container.
+        edited = await EditAsync(edited, new OverlayEditOperation(OverlayEditOperations.CopyStyle, "0"));
+        Assert.Equal("#8ee53f", Color(edited, "1", "valueColor").Value);
+        Assert.Equal(2, edited.Tiles[1].Fields.GetProperty("borderWidth").GetDouble());
+        Assert.Null(edited.Tiles[2].Children[0].Colors.Single(color => color.Field == "valueColor").Value);
+
+        edited = await EditAsync(edited, new OverlayEditOperation(OverlayEditOperations.ResetColors, "0"));
+        Assert.All(edited.Tiles[0].Colors, color => Assert.Null(color.Value));
+        edited = await EditAsync(edited, Update("1", "valueColor", null));
+        Assert.Null(Color(edited, "1", "valueColor").Value);
+
+        OverlayEditorColorDto Color(OverlayEditorDto design, string path, string field) => design.Tiles[int.Parse(path)].Colors.Single(color => color.Field == field);
+    }
+
+    [WithEditorFact]
+    public async Task Font_and_opacity_are_the_designs()
+    {
+        var session = await OpenAsync(Canvas());
+        Assert.Equal(("Segoe UI", 1d), (session.Document.FontFamily, session.Document.TileOpacity));
+
+        var edited = await EditAsync(session, new OverlayEditOperation(OverlayEditOperations.SetDocument, Values: new Dictionary<string, JsonElement>
+        {
+            ["fontFamily"] = JsonSerializer.SerializeToElement("Bahnschrift"), ["tileOpacity"] = JsonSerializer.SerializeToElement(0.5),
+        }));
+
+        Assert.Equal(("Bahnschrift", 0.5), (edited.Document.FontFamily, edited.Document.TileOpacity));
+        Assert.Contains("Bahnschrift", Editor.Design(session.Id)!.TemplateJson, StringComparison.Ordinal);
+        Assert.Contains("#20242C76", Editor.Design(session.Id)!.TemplateJson, StringComparison.Ordinal);
+    }
+
+    [WithEditorFact]
     public async Task The_grid_is_the_designs_and_is_saved_with_it()
     {
         var session = await OpenAsync(Canvas());
@@ -507,6 +660,8 @@ public sealed class OverlayEditorTests : IDisposable
         Assert.Equal(OverlayPreviewStatus.NotFound, (await previews.RenderAsync(new OverlayPreviewRequest(EditorId: "gone"))).Status);
         Assert.Equal(OverlayPreviewStatus.Invalid, (await previews.RenderAsync(new OverlayPreviewRequest(ProfileId: "a", EditorId: session.Id))).Status);
     }
+
+    private static string? Field(OverlayEditorDto session, string path, string name) => session.Tiles[int.Parse(path)].Fields.GetProperty(name).GetString();
 
     private static IEnumerable<string> Labels(OverlayEditorDto session) => session.Tiles.Select(tile => tile.Fields.GetProperty("label").GetString()!);
 

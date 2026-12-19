@@ -126,6 +126,8 @@ internal sealed partial class EditingSession
                 return null;
             }
 
+            MakeSureGaugesFit();
+
             // The renderer has the last word, as in 1.x: a design it does not draw is not taken.
             var design = OverlayDesign.Parse(Id, json);
             _measured = await MeasureAsync(design, Document, cancellationToken);
@@ -230,7 +232,10 @@ internal sealed partial class EditingSession
                 Document.GridSize,
                 Document.ShowGrid,
                 Document.SnapToGrid,
-                Document.FullWidth),
+                Document.FullWidth,
+                Document.FontFamily,
+                Document.TileOpacity,
+                Palette()),
             Describe(Document.Tiles, null, default),
             [.. _state.SelectedTiles.Select(tile => string.Create(CultureInfo.InvariantCulture, $"{level}{_state.EditingTiles.IndexOf(tile)}"))]);
     }
@@ -254,6 +259,14 @@ internal sealed partial class EditingSession
                 tile.Locked == true,
                 tile.IsRunHistory,
                 JsonSerializer.SerializeToElement(tile, TileFields),
+                [.. Editable(tile)],
+                tile.Kind is "metric" or "bar" or "gauge" or "chart" ? ReadingOf(tile.Key) : null,
+                tile.Kind == "metric" ? ReadingOf(tile.SecondaryKey) : null,
+                [.. OsdTileStyle.PartsOf(tile).Select(part => new OverlayEditorColorDto(
+                    part.Field,
+                    part.Caption,
+                    OsdTileStyle.DrawnColor(tile, part.Field),
+                    OsdTileStyle.Resolve(Document, tile, part.Field)))],
                 Describe(tile.Children, path, new Point(origin.X + frame.X + padding, origin.Y + frame.Y + padding))));
         }
 
@@ -267,6 +280,30 @@ internal sealed partial class EditingSession
         Json = json;
         Design = design;
         Revision++;
+    }
+
+    /// <summary>
+    /// Says what is wrong with a gauge the renderer would not draw: one below 16 pixels. Its own answer is no more than
+    /// that it does not accept the design.
+    /// </summary>
+    private void MakeSureGaugesFit()
+    {
+        foreach (var tile in Document.IsCanvas ? Document.EnumerateTiles().Where(tile => tile.Kind == "gauge") : [])
+        {
+            // Below the arc stands the label, in a line of 18. The model makes the arc 16 high before it scales it, so
+            // a low tile is only too low in a design that is drawn smaller.
+            var padding = 2 * Document.EffectivePadding(tile);
+            var diameter = Math.Min(tile.FrameWidth!.Value - padding, Math.Max(16, tile.FrameHeight!.Value - padding - 18));
+
+            if (diameter * Document.Scale < 16)
+            {
+                var needed = Math.Ceiling(16 / Document.Scale + padding);
+
+                throw new EditRefusedException(string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"This tile is too small for a gauge, which needs {needed} × {needed + 18} in this design."));
+            }
+        }
     }
 
     /// <summary>

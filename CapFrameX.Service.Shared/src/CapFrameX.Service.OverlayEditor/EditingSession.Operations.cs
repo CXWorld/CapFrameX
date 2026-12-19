@@ -39,6 +39,15 @@ internal sealed partial class EditingSession
                 _state.SelectedTile = moved;
                 break;
 
+            case OverlayEditOperations.ResetColors:
+                OsdTileStyle.Reset(Free(Enter(operation.Path)));
+                break;
+
+            case OverlayEditOperations.CopyStyle:
+                Free(Enter(operation.Path));
+                _state.CopyStyleToSameKind();
+                break;
+
             case OverlayEditOperations.SetDocument:
                 SetDocument(operation);
                 break;
@@ -192,10 +201,6 @@ internal sealed partial class EditingSession
 
             switch (name)
             {
-                case "label":
-                    tile.Label = value.ValueKind == JsonValueKind.Null ? string.Empty : Text(name, value);
-                    break;
-
                 case "x":
                     tile.X = Number(name, value);
                     break;
@@ -213,7 +218,8 @@ internal sealed partial class EditingSession
                     break;
 
                 default:
-                    throw new EditRefusedException($"The field '{name}' of a tile cannot be changed here.");
+                    SetField(tile, name, value);
+                    break;
             }
         }
     }
@@ -234,6 +240,14 @@ internal sealed partial class EditingSession
 
                 case "snapToGrid":
                     Document.SnapToGrid = Flag(name, value);
+                    break;
+
+                case "fontFamily":
+                    Document.FontFamily = Text(name, value);
+                    break;
+
+                case "tileOpacity":
+                    Document.TileOpacity = Number(name, value);
                     break;
 
                 default:

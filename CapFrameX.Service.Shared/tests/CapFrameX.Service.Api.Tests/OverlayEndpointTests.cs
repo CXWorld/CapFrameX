@@ -386,6 +386,16 @@ public sealed class OverlayEndpointTests
             Assert.Equal(HttpStatusCode.OK, (await client.GetAsync($"{route}/{session.Id}")).StatusCode);
             Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync($"{route}/{session.Id}")).StatusCode);
             Assert.Equal(HttpStatusCode.NotFound, (await client.DeleteAsync($"{route}/{session.Id}")).StatusCode);
+
+            // What a tile can read is said without a sensor as well, and a deleted design is not edited any more.
+            var sources = (await client.GetFromJsonAsync<OverlaySourcesResponse>("/api/overlay/sources", Json))!.Sources;
+            Assert.True(sources.Single(source => source.Key == "fps").Available);
+            Assert.False(sources.Single(source => source.Key == "gpuTemp").Available);
+
+            await client.PostAsJsonAsync(route, new { profileId = profile.Id }, Json);
+            Assert.Single((await client.GetFromJsonAsync<OverlayEditorsResponse>(route, Json))!.Sessions);
+            await client.DeleteAsync($"/api/overlay/profiles/{profile.Id}");
+            Assert.Empty((await client.GetFromJsonAsync<OverlayEditorsResponse>(route, Json))!.Sessions);
         }
         finally
         {

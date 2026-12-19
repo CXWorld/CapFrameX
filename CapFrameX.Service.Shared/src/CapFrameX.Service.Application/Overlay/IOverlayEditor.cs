@@ -57,6 +57,9 @@ public interface IOverlayEditor
     /// <summary>Ends a session with what was not saved.</summary>
     Task<bool> CloseAsync(string id);
 
+    /// <summary>Ends the session of a profile that was deleted: another one may get its id.</summary>
+    Task ForgetAsync(string profileId);
+
     /// <summary>The design of a session as it stands, for its preview; <c>null</c> for an unknown session.</summary>
     OverlayDesign? Design(string id);
 }

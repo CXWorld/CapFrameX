@@ -2,6 +2,20 @@ using System.Text.Json;
 
 namespace CapFrameX.Service.Contracts.Overlay;
 
+/// <summary>What a tile can read.</summary>
+/// <param name="Sources">The readings every PC has first, then this PC's sensors.</param>
+public sealed record OverlaySourcesResponse(IReadOnlyList<OverlaySourceDto> Sources);
+
+/// <summary>Something a tile can read.</summary>
+/// <param name="Key">What a design writes for it.</param>
+/// <param name="Name">What it is called.</param>
+/// <param name="Unit">The unit of its values; empty without one.</param>
+/// <param name="Category">What it belongs to.</param>
+/// <param name="Device">The hardware of a single sensor; <c>null</c> for a reading every PC has by its meaning.</param>
+/// <param name="IsText">Whether it is a text and no number.</param>
+/// <param name="Available">Whether this PC has it.</param>
+public sealed record OverlaySourceDto(string Key, string Name, string Unit, string Category, string? Device, bool IsText, bool Available);
+
 /// <summary>Opens a design of the user's for editing.</summary>
 /// <param name="ProfileId">The profile. A shipped design is copied first.</param>
 public sealed record OpenOverlayEditorRequest(string ProfileId);
@@ -46,6 +60,9 @@ public sealed record OverlayEditorDto(
 /// <param name="ShowGrid">Whether the editor shows the grid.</param>
 /// <param name="SnapToGrid">Whether a moved tile lands on the grid.</param>
 /// <param name="FullWidth">Whether it spans the game's picture between the margins.</param>
+/// <param name="FontFamily">The font of every text.</param>
+/// <param name="TileOpacity">How opaque the backgrounds of the tiles are, 0 to 1, on top of their own.</param>
+/// <param name="Palette">The colours the design has, the most frequent one first.</param>
 public sealed record OverlayEditorDocumentDto(
     string Layout,
     double Width,
@@ -54,7 +71,10 @@ public sealed record OverlayEditorDocumentDto(
     double GridSize,
     bool ShowGrid,
     bool SnapToGrid,
-    bool FullWidth);
+    bool FullWidth,
+    string FontFamily,
+    double TileOpacity,
+    IReadOnlyList<string> Palette);
 
 /// <summary>How a design arranges its tiles.</summary>
 public static class OverlayEditorLayouts
@@ -74,6 +94,10 @@ public static class OverlayEditorLayouts
 /// <param name="Locked">Whether it is protected from being moved and changed. The tiles of a locked container are too.</param>
 /// <param name="FixedHeight">Whether its height follows from its content.</param>
 /// <param name="Fields">Its fields under the names of CapFrameX 1.x, without pictures and without the tiles it holds.</param>
+/// <param name="Editable">The names of those that mean something for it as it is set up, and can be changed.</param>
+/// <param name="Reading">What it reads; <c>null</c> for a tile that reads nothing.</param>
+/// <param name="SecondReading">What it reads beside that.</param>
+/// <param name="Colors">The colours it draws.</param>
 /// <param name="Children">The tiles it holds.</param>
 public sealed record OverlayEditorTileDto(
     string Path,
@@ -83,7 +107,23 @@ public sealed record OverlayEditorTileDto(
     bool Locked,
     bool FixedHeight,
     JsonElement Fields,
+    IReadOnlyList<string> Editable,
+    OverlayEditorReadingDto? Reading,
+    OverlayEditorReadingDto? SecondReading,
+    IReadOnlyList<OverlayEditorColorDto> Colors,
     IReadOnlyList<OverlayEditorTileDto> Children);
+
+/// <summary>What a tile reads.</summary>
+/// <param name="Key">The reading, spelled as in <see cref="OverlaySourceDto.Key"/>.</param>
+/// <param name="Name">What it is called, also where this PC does not have it.</param>
+public sealed record OverlayEditorReadingDto(string Key, string Name);
+
+/// <summary>A colour a tile draws.</summary>
+/// <param name="Field">The field it is stored in.</param>
+/// <param name="Caption">What it colours.</param>
+/// <param name="Value">The tile's own colour, <c>#RRGGBB</c> or <c>#RRGGBBAA</c>; <c>null</c> for the default.</param>
+/// <param name="Effective">The colour it draws.</param>
+public sealed record OverlayEditorColorDto(string Field, string Caption, string? Value, string Effective);
 
 /// <summary>A rectangle in units of the design.</summary>
 /// <param name="X">Its left edge.</param>
@@ -142,6 +182,12 @@ public static class OverlayEditOperations
 
     /// <summary>Changes fields of the design to <c>values</c>.</summary>
     public const string SetDocument = "setDocument";
+
+    /// <summary>Takes a tile's own colours away, so that it draws the defaults.</summary>
+    public const string ResetColors = "resetColors";
+
+    /// <summary>Gives a tile's colours and border to the others of its kind on its level.</summary>
+    public const string CopyStyle = "copyStyle";
 
     /// <summary>Gives every tile of a flow design the place it has.</summary>
     public const string EnableCanvas = "enableCanvas";
