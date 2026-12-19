@@ -62,6 +62,9 @@ export interface OverlayEditorFixture {
   /** What a tile can read; null lets the answer wait, as a service does that still looks for the hardware. */
   sources: OverlaySourceDto[] | null;
 
+  /** What an answer to an edit waits for, as it does for a service that is busy. */
+  answers: Promise<void> | null;
+
   /** The sentence and the status the next change is refused with, instead of being made. */
   refuse: { detail: string; status: number } | null;
 }
@@ -177,7 +180,7 @@ export const WITH_GROUP: Design = {
 const OTHER: Design = { ...START, tiles: [tile('metric', 'Theirs', 0, 0, 200, 80), tile('text', 'Note', 0, 100, 200, 40, { fields: { label: 'Heading', text: 'Their heading' } })] };
 
 export async function stubEditor(page: Page, design: Design = START): Promise<OverlayEditorFixture> {
-  const fixture: OverlayEditorFixture = { design: structuredClone(design), revision: 1, edits: [], snaps: [], saves: [], closed: 0, looked: [], sources: SOURCES, refuse: null };
+  const fixture: OverlayEditorFixture = { design: structuredClone(design), revision: 1, edits: [], snaps: [], saves: [], closed: 0, looked: [], sources: SOURCES, answers: null, refuse: null };
   const undo: string[] = [];
   const redo: string[] = [];
   let saved = JSON.stringify(fixture.design);
@@ -291,7 +294,7 @@ export async function stubEditor(page: Page, design: Design = START): Promise<Ov
       }
     }
 
-    return answer(session());
+    return fixture.answers ? fixture.answers.then(() => answer(session())) : answer(session());
   });
   await page.route('**/api/overlay/editor/contents/*', (route) => {
     const { tiles, document } = OTHER;

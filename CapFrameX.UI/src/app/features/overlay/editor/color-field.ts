@@ -2,6 +2,8 @@ import { A11yModule } from '@angular/cdk/a11y';
 import { CdkConnectedOverlay, CdkOverlayOrigin, ConnectedPosition } from '@angular/cdk/overlay';
 import { ChangeDetectionStrategy, ChangeDetectorRef, Component, computed, inject, input, signal } from '@angular/core';
 
+import { TypedValue } from '../typed-value';
+
 /** A colour as a design writes it: `#RRGGBB`, or `#RRGGBBAA` with how opaque it is. */
 const COLOR = /^#([0-9a-f]{6})([0-9a-f]{2})?$/i;
 
@@ -46,7 +48,7 @@ const POSITIONS: ConnectedPosition[] = [
 @Component({
   selector: 'cx-color-field',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [A11yModule, CdkConnectedOverlay, CdkOverlayOrigin],
+  imports: [A11yModule, CdkConnectedOverlay, CdkOverlayOrigin, TypedValue],
   template: `
     <span class="caption">{{ caption() }}</span>
     <button
@@ -63,14 +65,15 @@ const POSITIONS: ConnectedPosition[] = [
       <span [style.background]="effective()"></span>
     </button>
     <input
+      #field="cxTypedValue"
       type="text"
       spellcheck="false"
       maxlength="9"
       [attr.aria-label]="caption() + ', as a hexadecimal number'"
       [placeholder]="effective()"
-      [value]="value() ?? ''"
+      [cxTypedValue]="value()"
       [disabled]="disabled()"
-      (change)="type($any($event.target))"
+      (change)="type($any($event.target).value, field)"
       (keydown.enter)="$any($event.target).blur()"
     />
 
@@ -113,10 +116,10 @@ const POSITIONS: ConnectedPosition[] = [
       font-size: var(--cx-text-12);
     }
 
+    /* In a second line rather than cut off: the captions are 1.x's, and some are longer than the column. */
     .caption {
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
+      line-height: 1.25;
+      overflow-wrap: anywhere;
     }
 
     /* A chequered ground, so a colour that lets something through looks like one. */
@@ -243,12 +246,12 @@ export class ColorField {
     }
   }
 
-  protected async type(field: HTMLInputElement): Promise<void> {
-    const color = field.value.trim() === '' ? null : typed(field.value);
+  protected async type(text: string, field: TypedValue): Promise<void> {
+    const color = text.trim() === '' ? null : typed(text);
 
-    // What is no colour goes back; so does what the design refuses. What it has already nobody needs to send.
-    if ((color === null && field.value.trim() !== '') || color === (this.value()?.toUpperCase() ?? null) || !(await this.save()(color))) {
-      field.value = this.value() ?? '';
+    // What is no colour goes back; so does what the design refuses.
+    if ((color === null && text.trim() !== '') || !(await this.save()(color))) {
+      field.again();
     }
   }
 }

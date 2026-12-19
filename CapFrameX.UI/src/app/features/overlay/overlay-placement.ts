@@ -10,6 +10,7 @@ import { Switch } from '../../ui/switch/switch';
 import { BACKDROP_STYLES } from './overlay-backdrop';
 import { ANCHORS, SCREENS, Size, placeOn, sizeOn, zoomOn } from './overlay-geometry';
 import { OverlayEntry, OverlayStore } from './overlay-store';
+import { TypedValue } from './typed-value';
 
 /** The design as it lies on the small screen. */
 interface Placed {
@@ -33,7 +34,7 @@ interface Placed {
 @Component({
   selector: 'cx-overlay-placement',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Segmented, Switch],
+  imports: [Segmented, Switch, TypedValue],
   host: { class: 'cx-overlay-placement' },
   template: `
     <h4>Size and position</h4>
@@ -83,26 +84,28 @@ interface Placed {
       <label class="field">
         <span>X</span>
         <input
+          #side="cxTypedValue"
           type="number"
           min="0"
           [attr.max]="limits.maximumMargin"
           aria-label="Distance from the side in pixels"
-          [value]="settings().marginX"
+          [cxTypedValue]="settings().marginX"
           [disabled]="!store.hasPlacement()"
-          (change)="number($event, settings().marginX, 'marginX')"
+          (change)="number($any($event.target).valueAsNumber, 'marginX', side)"
           (keydown.enter)="$any($event.target).blur()"
         />
       </label>
       <label class="field">
         <span>Y</span>
         <input
+          #edge="cxTypedValue"
           type="number"
           min="0"
           [attr.max]="limits.maximumMargin"
           aria-label="Distance from the top or bottom in pixels"
-          [value]="settings().marginY"
+          [cxTypedValue]="settings().marginY"
           [disabled]="!store.hasPlacement()"
-          (change)="number($event, settings().marginY, 'marginY')"
+          (change)="number($any($event.target).valueAsNumber, 'marginY', edge)"
           (keydown.enter)="$any($event.target).blur()"
         />
       </label>
@@ -422,17 +425,15 @@ export class OverlayPlacement {
   }
 
   /** Sends a margin; what is no number, or refused, goes back to what is set. */
-  protected async number(event: Event, current: number, field: 'marginX' | 'marginY'): Promise<void> {
-    const input = event.target as HTMLInputElement;
-
+  protected async number(value: number, field: 'marginX' | 'marginY', typed: TypedValue): Promise<void> {
     try {
-      if (!Number.isInteger(input.valueAsNumber)) {
+      if (!Number.isInteger(value)) {
         throw new Error('not a whole number');
       }
 
-      await this.store.place({ [field]: input.valueAsNumber });
+      await this.store.place({ [field]: value });
     } catch {
-      input.value = String(current);
+      typed.again();
     }
   }
 

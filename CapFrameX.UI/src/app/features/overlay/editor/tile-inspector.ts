@@ -10,6 +10,7 @@ import { PICTURE_TYPES, PictureError, readPicture } from './picture';
 import { ReadingPicker } from './reading-picker';
 import { TileField, sectionsOf, valueOf } from './tile-fields';
 import { containersOf, kindName, shown, tileName } from './tiles';
+import { TypedValue } from '../typed-value';
 
 /** The numbers of a tile's place, by the names the service has for them. */
 const PLACE = [
@@ -32,7 +33,7 @@ const FONTS = ['Bahnschrift', 'Segoe UI', 'Cascadia Mono', 'Consolas'];
 @Component({
   selector: 'cx-tile-inspector',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ColorField, GroupMembers, NgTemplateOutlet, ReadingPicker, Switch],
+  imports: [ColorField, GroupMembers, NgTemplateOutlet, ReadingPicker, Switch, TypedValue],
   host: { class: 'cx-tile-inspector' },
   template: `
     @if (store.selected(); as tile) {
@@ -99,12 +100,13 @@ const FONTS = ['Bahnschrift', 'Segoe UI', 'Cascadia Mono', 'Consolas'];
             <label class="cx-field">
               <span>{{ number.label }}</span>
               <input
+                #typed="cxTypedValue"
                 type="number"
                 step="any"
-                [value]="shown(tile.frame[number.of])"
+                [cxTypedValue]="shown(tile.frame[number.of])"
                 [disabled]="!store.canEdit() || (number.id === 'frameHeight' && tile.fixedHeight)"
                 [attr.aria-label]="number.label + ' of ' + name(tile)"
-                (change)="move(number.id, tile.frame[number.of], $any($event.target))"
+                (change)="move(number.id, $any($event.target), typed)"
                 (keydown.enter)="$any($event.target).blur()"
               />
             </label>
@@ -147,7 +149,15 @@ const FONTS = ['Bahnschrift', 'Segoe UI', 'Cascadia Mono', 'Consolas'];
         <h4 id="cx-design-heading">Whole design</h4>
         <label class="cx-field">
           <span>Font</span>
-          <input type="text" list="cx-design-fonts" maxlength="128" [value]="document.fontFamily" (change)="font(document.fontFamily, $any($event.target))" (keydown.enter)="$any($event.target).blur()" />
+          <input
+            #family="cxTypedValue"
+            type="text"
+            list="cx-design-fonts"
+            maxlength="128"
+            [cxTypedValue]="document.fontFamily"
+            (change)="font($any($event.target), family)"
+            (keydown.enter)="$any($event.target).blur()"
+          />
           <datalist id="cx-design-fonts">
             @for (font of fonts; track font) {
               <option [value]="font"></option>
@@ -183,11 +193,12 @@ const FONTS = ['Bahnschrift', 'Segoe UI', 'Cascadia Mono', 'Consolas'];
         <label class="cx-field cell">
           <span>Cell of the grid</span>
           <input
+            #size="cxTypedValue"
             type="number"
             min="1"
             max="128"
-            [value]="document.gridSize"
-            (change)="cell(document.gridSize, $any($event.target))"
+            [cxTypedValue]="document.gridSize"
+            (change)="cell($any($event.target), size)"
             (keydown.enter)="$any($event.target).blur()"
           />
         </label>
@@ -266,21 +277,22 @@ const FONTS = ['Bahnschrift', 'Segoe UI', 'Cascadia Mono', 'Consolas'];
             @case ('lines') {
               <label class="cx-field wide">
                 <span>{{ field.label }}</span>
-                <textarea rows="2" maxlength="500" [value]="value(field) ?? ''" [disabled]="!store.canEdit()" (change)="write(field, $any($event.target))" (keydown.enter)="apply($event)"></textarea>
+                <textarea #typed="cxTypedValue" rows="2" maxlength="500" [cxTypedValue]="value(field)" [disabled]="!store.canEdit()" (change)="write(field, $any($event.target), typed)" (keydown.enter)="apply($event)"></textarea>
               </label>
             }
             @default {
               <label class="cx-field" [class.wide]="!field.half">
                 <span>{{ field.label }}</span>
                 <input
+                  #typed="cxTypedValue"
                   step="any"
                   [type]="field.input"
                   [attr.min]="field.minimum"
                   [attr.max]="field.maximum"
                   [placeholder]="field.empty ?? ''"
-                  [value]="field.input === 'number' ? number(field) : (value(field) ?? '')"
+                  [cxTypedValue]="field.input === 'number' ? number(field) : value(field)"
                   [disabled]="!store.canEdit()"
-                  (change)="write(field, $any($event.target))"
+                  (change)="write(field, $any($event.target), typed)"
                   (keydown.enter)="$any($event.target).blur()"
                 />
               </label>
@@ -500,27 +512,20 @@ export class TileInspector {
   }
 
   /** Sends a field that was left. An empty one takes the value away, where the tile can do without it. */
-  protected async write(field: TileField, input: HTMLInputElement | HTMLTextAreaElement): Promise<void> {
-    const before = field.input === 'number' ? this.number(field) : String(this.value(field) ?? '');
-
-    if (input.value === before && !(input as HTMLInputElement).validity.badInput) {
-      return;
-    }
-
+  protected async write(field: TileField, input: HTMLInputElement | HTMLTextAreaElement, typed: TypedValue): Promise<void> {
     const value = field.input !== 'number' ? input.value || (field.empty === undefined ? '' : null) : input.value === '' ? null : Number(input.value);
     const possible = !(input as HTMLInputElement).validity.badInput && (value !== null || field.empty !== undefined);
 
     if (!possible || !(await this.change({ [field.id]: value }))) {
-      input.value = before;
+      typed.again();
     }
   }
 
   protected async choose(field: TileField, select: HTMLSelectElement): Promise<void> {
-    const before = String(this.value(field) ?? field.empty ?? '');
     const chosen = field.choices!.find(({ value }) => String(value) === select.value)!.value;
 
     if (!(await this.change({ [field.id]: chosen === '' ? null : chosen }))) {
-      select.value = before;
+      select.value = String(this.value(field) ?? field.empty ?? '');
     }
   }
 
@@ -582,12 +587,11 @@ export class TileInspector {
     }
   }
 
-  protected async move(field: string, before: number, input: HTMLInputElement): Promise<void> {
+  protected async move(field: string, input: HTMLInputElement, typed: TypedValue): Promise<void> {
     const value = input.valueAsNumber;
 
-    // A field shows two decimals: one that was only looked at does not round its tile.
-    if (value !== shown(before) && (!Number.isFinite(value) || !(await this.resize({ [field]: value })))) {
-      input.value = String(shown(before));
+    if (!Number.isFinite(value) || !(await this.resize({ [field]: value }))) {
+      typed.again();
     }
   }
 
@@ -597,17 +601,17 @@ export class TileInspector {
     return this.store.edit([{ op: 'updateTile', path, values, ...this.store.keeping(path) }]);
   }
 
-  protected async cell(before: number, input: HTMLInputElement): Promise<void> {
+  protected async cell(input: HTMLInputElement, typed: TypedValue): Promise<void> {
     const value = input.valueAsNumber;
 
-    if (value !== before && (!Number.isFinite(value) || !(await this.design({ gridSize: value })))) {
-      input.value = String(before);
+    if (!Number.isFinite(value) || !(await this.design({ gridSize: value }))) {
+      typed.again();
     }
   }
 
-  protected async font(before: string, input: HTMLInputElement): Promise<void> {
-    if (input.value.trim() !== before && !(await this.design({ fontFamily: input.value.trim() }))) {
-      input.value = before;
+  protected async font(input: HTMLInputElement, typed: TypedValue): Promise<void> {
+    if (!(await this.design({ fontFamily: input.value.trim() }))) {
+      typed.again();
     }
   }
 

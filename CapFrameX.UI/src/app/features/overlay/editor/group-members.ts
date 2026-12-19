@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 
 import { GroupCommand, OverlayEditorTileDto, OverlaySourceDto, OverlaySourceGroupDto } from '../../../data-access/overlay-editor-client';
 import { OverlayEditorStore } from './editor-store';
+import { TypedValue } from '../typed-value';
 
 /** A reading of a group as the list shows it. */
 export interface MemberRow {
@@ -41,6 +42,7 @@ export function rowsOf(tile: OverlayEditorTileDto | null, sources: readonly Over
 @Component({
   selector: 'cx-group-members',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [TypedValue],
   host: { class: 'cx-group-members' },
   template: `
     <div class="buttons">
@@ -63,14 +65,15 @@ export function rowsOf(tile: OverlayEditorTileDto | null, sources: readonly Over
             (change)="show(row, $any($event.target))"
           />
           <input
+            #typed="cxTypedValue"
             type="text"
             maxlength="120"
-            [value]="row.label"
+            [cxTypedValue]="row.label"
             [placeholder]="row.name"
             [disabled]="!store.canEdit()"
             [attr.aria-label]="'Label of ' + row.name"
             [title]="row.name"
-            (change)="write(row, $any($event.target))"
+            (change)="write(row, $any($event.target).value, typed)"
             (keydown.enter)="$any($event.target).blur()"
           />
         </li>
@@ -185,13 +188,13 @@ export class GroupMembers {
 
   protected async show(row: MemberRow, box: HTMLInputElement): Promise<void> {
     if (!(await this.change({ index: row.index, shown: box.checked }))) {
-      box.checked = row.shown;
+      box.checked = this.rows()[row.index]?.shown ?? false;
     }
   }
 
-  protected async write(row: MemberRow, field: HTMLInputElement): Promise<void> {
-    if (field.value !== row.label && !(await this.change({ index: row.index, label: field.value }))) {
-      field.value = row.label;
+  protected async write(row: MemberRow, label: string, typed: TypedValue): Promise<void> {
+    if (!(await this.change({ index: row.index, label }))) {
+      typed.again();
     }
   }
 

@@ -228,6 +228,18 @@ test.describe('the list and the fields', () => {
     await expect(page.getByRole('alert')).toHaveText('Tile X must be between 0 and 200.');
     await expect(x).toHaveValue('16');
 
+    // The same for the fields of the design, each with its own value.
+    for (const [field, wrong, right] of [
+      [page.getByRole('combobox', { name: 'Font' }), 'No such font', 'Segoe UI'],
+      [page.getByRole('spinbutton', { name: 'Cell of the grid' }), '500', '8'],
+    ] as const) {
+      editor.refuse = { detail: 'It is refused.', status: 422 };
+      await field.fill(wrong);
+      await field.press('Enter');
+      await expect(page.getByRole('alert')).toHaveText('It is refused.');
+      await expect(field).toHaveValue(right);
+    }
+
     const label = page.getByRole('textbox', { name: 'Label', exact: true });
 
     await label.fill('FPS now');
@@ -241,6 +253,37 @@ test.describe('the list and the fields', () => {
 
     await page.getByRole('switch', { name: 'Show grid' }).click();
     await expect(page.locator('cx-tile-layer .grid')).toHaveCount(0);
+  });
+
+  test('what is typed stays when the answer to the last edit comes meanwhile', async ({ page }) => {
+    const { editor } = await open(page);
+    const fields = [
+      { field: page.getByRole('spinbutton', { name: 'X of Frame rate' }), name: 'x', typed: ['16', '90'], sent: [16, 90] },
+      { field: page.getByRole('textbox', { name: 'Label', exact: true }), name: 'label', typed: ['One', 'Two'], sent: ['One', 'Two'] },
+      { field: page.getByRole('textbox', { name: 'Value, as a hexadecimal number' }), name: 'valueColor', typed: ['#111111', '#222222'], sent: ['#111111', '#222222'] },
+    ];
+
+    for (const { field, name, typed, sent } of fields) {
+      const sentBefore = editor.edits.length;
+      let answer = () => {};
+
+      editor.answers = new Promise((done) => (answer = done));
+      await field.fill(typed[0]);
+      await field.press('Enter');
+      await expect.poll(() => editor.edits.length).toBe(sentBefore + 1);
+      await field.fill(typed[1]);
+
+      const answered = page.waitForResponse('**/edit');
+
+      answer();
+      editor.answers = null;
+      await (await answered).finished();
+      await page.evaluate(() => new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn))));
+      await expect(field).toHaveValue(typed[1]);
+      await field.press('Enter');
+      await expect.poll(() => editor.edits.slice(sentBefore).map(({ operations }) => operations[0].values)).toEqual(sent.map((value) => ({ [name]: value })));
+      await expect(field).toHaveValue(typed[1]);
+    }
   });
 
   test('a locked tile stays where it is', async ({ page }) => {
