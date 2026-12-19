@@ -165,14 +165,14 @@ namespace CapFrameX.Test.Integration
             Assert.AreEqual(ClassicTextStyle.From(context.Configuration), context.PublishedTextStyle());
             Assert.AreNotEqual(0u, context.PublishedFlags() & HookMetricsChannel.FlagTextStyle);
 
-            context.Configuration.OsdSmallUnits = false;
+            context.Configuration.OsdBoldText = true;
             context.Configuration.OsdTextOutline = true;
             context.Configuration.OsdTextOutlineColor = "3366CC";
             context.Configuration.OsdTextOutlineWidth = 5;
             context.Tick();
             var style = context.PublishedTextStyle();
             Assert.AreEqual(ClassicTextStyle.From(context.Configuration), style);
-            Assert.IsTrue(style.Outline && !style.SmallUnits);
+            Assert.IsTrue(style.Outline && style.Bold);
             Assert.AreEqual(2, style.OutlinePx, "The width is limited to 1..2 px before it travels.");
         }
 

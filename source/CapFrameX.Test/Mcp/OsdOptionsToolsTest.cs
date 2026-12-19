@@ -234,41 +234,41 @@ namespace CapFrameX.Test.Mcp
         }
 
         [TestMethod]
-        public void SetOsdOptions_SmallUnitsAndTextOutlineAreAppliedAndReadBack()
+        public void SetOsdOptions_BoldTextAndTextOutlineAreAppliedAndReadBack()
         {
             var config = CreateConfiguration();
-            config.Object.OsdSmallUnits = true;
+            config.Object.OsdBoldText = true;
             config.Object.OsdTextOutline = false;
             config.Object.OsdTextOutlineColor = "FF000000";
             config.Object.OsdTextOutlineWidth = 1;
             var tool = CreateOsdOptionsTool(config);
 
             var snapshot = tool.GetOsdOptions();
-            Assert.IsTrue(snapshot.SmallUnits);
+            Assert.IsTrue(snapshot.BoldText);
             Assert.IsFalse(snapshot.TextOutline);
             Assert.AreEqual("FF000000", snapshot.TextOutlineColor);
             Assert.AreEqual(1, snapshot.TextOutlineWidth);
 
-            var set = tool.SetOsdOptions(smallUnits: false, textOutline: true, textOutlineColor: "3366cc", textOutlineWidth: 2);
+            var set = tool.SetOsdOptions(boldText: false, textOutline: true, textOutlineColor: "3366cc", textOutlineWidth: 2);
 
-            Assert.IsFalse(config.Object.OsdSmallUnits);
+            Assert.IsFalse(config.Object.OsdBoldText);
             Assert.IsTrue(config.Object.OsdTextOutline);
             Assert.AreEqual("FF3366CC", config.Object.OsdTextOutlineColor, "Six digits are stored as opaque AARRGGBB.");
             Assert.AreEqual(2, config.Object.OsdTextOutlineWidth);
-            Assert.IsFalse(set.Options.SmallUnits);
+            Assert.IsFalse(set.Options.BoldText);
             Assert.IsTrue(set.Options.TextOutline);
             Assert.AreEqual("FF3366CC", set.Options.TextOutlineColor);
             Assert.AreEqual(2, set.Options.TextOutlineWidth);
             Assert.AreEqual(4, set.ChangedCount);
             CollectionAssert.IsSubsetOf(new[]
             {
-                nameof(IAppConfiguration.OsdSmallUnits),
+                nameof(IAppConfiguration.OsdBoldText),
                 nameof(IAppConfiguration.OsdTextOutline),
                 nameof(IAppConfiguration.OsdTextOutlineColor),
                 nameof(IAppConfiguration.OsdTextOutlineWidth),
             }, set.ChangedProperties);
 
-            Assert.AreEqual(0, tool.SetOsdOptions(smallUnits: false, textOutline: true,
+            Assert.AreEqual(0, tool.SetOsdOptions(boldText: false, textOutline: true,
                 textOutlineColor: "ff3366cc", textOutlineWidth: 2).ChangedCount);
 
             var argb = tool.SetOsdOptions(textOutlineColor: "80ffeedd");
@@ -280,7 +280,7 @@ namespace CapFrameX.Test.Mcp
         public void SetOsdOptions_TextStyleArgumentsLeftOutChangeNothing()
         {
             var config = CreateConfiguration();
-            config.Object.OsdSmallUnits = true;
+            config.Object.OsdBoldText = true;
             config.Object.OsdTextOutline = true;
             config.Object.OsdTextOutlineColor = "FF112233";
             config.Object.OsdTextOutlineWidth = 2;
@@ -288,11 +288,11 @@ namespace CapFrameX.Test.Mcp
 
             var set = tool.SetOsdOptions(zoom: 150);
 
-            Assert.IsTrue(config.Object.OsdSmallUnits);
+            Assert.IsTrue(config.Object.OsdBoldText);
             Assert.IsTrue(config.Object.OsdTextOutline);
             Assert.AreEqual("FF112233", config.Object.OsdTextOutlineColor);
             Assert.AreEqual(2, config.Object.OsdTextOutlineWidth);
-            CollectionAssert.DoesNotContain(set.ChangedProperties, nameof(IAppConfiguration.OsdSmallUnits));
+            CollectionAssert.DoesNotContain(set.ChangedProperties, nameof(IAppConfiguration.OsdBoldText));
             CollectionAssert.DoesNotContain(set.ChangedProperties, nameof(IAppConfiguration.OsdTextOutlineColor));
         }
 
@@ -300,7 +300,7 @@ namespace CapFrameX.Test.Mcp
         public void SetOsdOptions_InvalidTextOutlineInputIsRejectedBeforeAnythingIsWritten()
         {
             var config = CreateConfiguration();
-            config.Object.OsdSmallUnits = true;
+            config.Object.OsdBoldText = true;
             config.Object.OsdTextOutlineColor = "FF000000";
             config.Object.OsdTextOutlineWidth = 1;
             var tool = CreateOsdOptionsTool(config);
@@ -308,14 +308,14 @@ namespace CapFrameX.Test.Mcp
             foreach (var color in new[] { string.Empty, "#FF0000", "12345", "1234567", "GG0000", "FF00000000" })
             {
                 Assert.ThrowsExactly<ArgumentException>(
-                    () => tool.SetOsdOptions(smallUnits: false, textOutlineColor: color), color);
+                    () => tool.SetOsdOptions(boldText: false, textOutlineColor: color), color);
             }
             Assert.ThrowsExactly<ArgumentOutOfRangeException>(
-                () => tool.SetOsdOptions(smallUnits: false, textOutlineWidth: 0));
+                () => tool.SetOsdOptions(boldText: false, textOutlineWidth: 0));
             Assert.ThrowsExactly<ArgumentOutOfRangeException>(
-                () => tool.SetOsdOptions(smallUnits: false, textOutlineWidth: 3));
+                () => tool.SetOsdOptions(boldText: false, textOutlineWidth: 3));
 
-            Assert.IsTrue(config.Object.OsdSmallUnits);
+            Assert.IsTrue(config.Object.OsdBoldText);
             Assert.AreEqual("FF000000", config.Object.OsdTextOutlineColor);
             Assert.AreEqual(1, config.Object.OsdTextOutlineWidth);
         }

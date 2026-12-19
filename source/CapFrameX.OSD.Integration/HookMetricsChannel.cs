@@ -62,7 +62,7 @@ namespace CapFrameX.OSD.Integration
         // bit6: the classic layout's font family follows the records at OffFontFamily
         // (CFX_METRICS_FLAG_FONT_FAMILY). Publish sets it with the name; old hooks ignore both.
         internal const uint FlagFontFamily = 64u;
-        // bit7: the classic layout's text style (small units, outline) follows the font at
+        // bit7: the classic layout's text style (bold text, outline) follows the font at
         // OffTextStyle (CFX_METRICS_FLAG_TEXT_STYLE). Publish sets it with every block; without it
         // the hook applies the core's default style.
         internal const uint FlagTextStyle = 128u;
@@ -91,7 +91,7 @@ namespace CapFrameX.OSD.Integration
         // Behind the largest record area, so neither the record layout nor the version changes:
         // UTF-8, NUL-terminated within SzFontFamily (CFX_METRICS_FONT_FAMILY_OFFSET / _BYTES).
         internal const int OffFontFamily = 0x18000, SzFontFamily = 128;
-        // u32 flags (bit0 small units, bit1 outline), u32 outlineRgba, i32 outlinePx, u32 reserved 0
+        // u32 flags (bit0 bold, bit1 outline), u32 outlineRgba, i32 outlinePx, u32 reserved 0
         // (CFX_METRICS_TEXT_STYLE_OFFSET / _BYTES), right behind the font field.
         internal const int OffTextStyle = 0x18080, SzTextStyle = 16;
 

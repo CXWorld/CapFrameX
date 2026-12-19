@@ -1485,12 +1485,12 @@
 
 									<DockPanel Margin="0 12 0 0">
 										<CheckBox DockPanel.Dock="Right" Margin="12 0 5 0" VerticalAlignment="Center"
-												  IsChecked="{Binding OsdSmallUnits, Mode=TwoWay}"
+												  IsChecked="{Binding OsdBoldText, Mode=TwoWay}"
 												  Style="{StaticResource MaterialDesignCheckBox}"/>
 										<StackPanel>
-											<TextBlock FontWeight="SemiBold" Text="{loc:Tr OverlayView_SmallUnits}"/>
+											<TextBlock FontWeight="SemiBold" Text="{loc:Tr OverlayView_BoldText}"/>
 											<TextBlock Style="{StaticResource OsdOptionsDescription}"
-													   Text="{loc:Tr OverlayView_SmallUnitsDescription}"/>
+													   Text="{loc:Tr OverlayView_BoldTextDescription}"/>
 										</StackPanel>
 									</DockPanel>
 

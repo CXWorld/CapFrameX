@@ -13,12 +13,12 @@ namespace CapFrameX.Test.Configuration
     public class ClassicTextStyleTest
     {
         [TestMethod]
-        public void TheSettingsDefaultToSmallUnitsAndNoOutline()
+        public void TheSettingsDefaultToRegularTextAndNoOutline()
         {
             IAppConfiguration config = new CapFrameXConfiguration(
                 NullLogger<CapFrameXConfiguration>.Instance, new MemorySettings());
 
-            Assert.IsTrue(config.OsdSmallUnits);
+            Assert.IsFalse(config.OsdBoldText);
             Assert.IsFalse(config.OsdTextOutline);
             Assert.AreEqual("FF000000", config.OsdTextOutlineColor);
             Assert.AreEqual(CapFrameXConfiguration.DefaultOsdTextOutlineColor, config.OsdTextOutlineColor);
@@ -26,11 +26,11 @@ namespace CapFrameX.Test.Configuration
         }
 
         [TestMethod]
-        public void TheDefaultsGiveSmallUnitsWithoutAnOutline()
+        public void BoldTextSetsTheBoldFlag()
         {
             var style = ClassicTextStyle.From(Config(true, false, "FF000000", 1));
 
-            Assert.IsTrue(style.SmallUnits);
+            Assert.IsTrue(style.Bold);
             Assert.IsFalse(style.Outline);
             Assert.AreEqual(1, style.OutlinePx);
             Assert.AreEqual(0x000000FFu, style.OutlineRgba);
@@ -71,11 +71,11 @@ namespace CapFrameX.Test.Configuration
         }
 
         [TestMethod]
-        public void SmallUnitsOffClearsTheFlag()
+        public void RegularTextClearsTheBoldFlag()
         {
             var style = ClassicTextStyle.From(Config(false, true, "FF000000", 1));
 
-            Assert.IsFalse(style.SmallUnits);
+            Assert.IsFalse(style.Bold);
             Assert.AreEqual(2u, style.Flags);
         }
 
@@ -84,17 +84,17 @@ namespace CapFrameX.Test.Configuration
         {
             CollectionAssert.AreEquivalent(new[]
             {
-                nameof(IAppConfiguration.OsdSmallUnits),
+                nameof(IAppConfiguration.OsdBoldText),
                 nameof(IAppConfiguration.OsdTextOutline),
                 nameof(IAppConfiguration.OsdTextOutlineColor),
                 nameof(IAppConfiguration.OsdTextOutlineWidth)
             }, new List<string>(ClassicTextStyle.SettingKeys));
         }
 
-        private static IAppConfiguration Config(bool smallUnits, bool outline, string color, int width)
+        private static IAppConfiguration Config(bool boldText, bool outline, string color, int width)
         {
             var config = new Mock<IAppConfiguration>();
-            config.SetupGet(x => x.OsdSmallUnits).Returns(smallUnits);
+            config.SetupGet(x => x.OsdBoldText).Returns(boldText);
             config.SetupGet(x => x.OsdTextOutline).Returns(outline);
             config.SetupGet(x => x.OsdTextOutlineColor).Returns(color);
             config.SetupGet(x => x.OsdTextOutlineWidth).Returns(width);

@@ -17,7 +17,7 @@ using System.Threading.Tasks;
 namespace CapFrameX.Test.ViewModel
 {
     /// <summary>
-    /// The classic-row text options of the Overlay tab (small units, text outline) read and write the
+    /// The classic-row text options of the Overlay tab (bold text, text outline) read and write the
     /// settings the renderers follow and tell the view about every change.
     /// </summary>
     [STATestClass]
@@ -29,12 +29,12 @@ namespace CapFrameX.Test.ViewModel
         public void TheOptionsReadTheSettings()
         {
             var viewModel = CreateViewModel();
-            _configuration.Object.OsdSmallUnits = true;
+            _configuration.Object.OsdBoldText = true;
             _configuration.Object.OsdTextOutline = true;
             _configuration.Object.OsdTextOutlineColor = "FF336699";
             _configuration.Object.OsdTextOutlineWidth = 2;
 
-            Assert.IsTrue(viewModel.OsdSmallUnits);
+            Assert.IsTrue(viewModel.OsdBoldText);
             Assert.IsTrue(viewModel.OsdTextOutline);
             Assert.AreEqual("FF336699", viewModel.OsdTextOutlineColor);
             Assert.AreEqual(2, viewModel.OsdTextOutlineWidth);
@@ -47,19 +47,19 @@ namespace CapFrameX.Test.ViewModel
             var raised = new List<string>();
             viewModel.PropertyChanged += (sender, args) => raised.Add(args.PropertyName);
 
-            viewModel.OsdSmallUnits = true;
+            viewModel.OsdBoldText = true;
             viewModel.OsdTextOutline = true;
             viewModel.OsdTextOutlineColor = "80FF0000";
             viewModel.OsdTextOutlineWidth = 2;
 
-            Assert.IsTrue(_configuration.Object.OsdSmallUnits);
+            Assert.IsTrue(_configuration.Object.OsdBoldText);
             Assert.IsTrue(_configuration.Object.OsdTextOutline);
             Assert.AreEqual("80FF0000", _configuration.Object.OsdTextOutlineColor);
             Assert.AreEqual(2, _configuration.Object.OsdTextOutlineWidth);
             CollectionAssert.IsSubsetOf(
                 new[]
                 {
-                    nameof(OverlayViewModel.OsdSmallUnits),
+                    nameof(OverlayViewModel.OsdBoldText),
                     nameof(OverlayViewModel.OsdTextOutline),
                     nameof(OverlayViewModel.OsdTextOutlineColor),
                     nameof(OverlayViewModel.OsdTextOutlineWidth)

@@ -257,11 +257,10 @@ namespace CapFrameX.Contracts.Configuration
 		string OsdFontFamily { get; set; }
 
 		/// <summary>
-		/// Draws the unit of a classic row (FPS, ms, %, °C) small and raised beside its value, as RTSS
-		/// does (default on). Classic layout of the CapFrameX renderers only; a design keeps its own
-		/// unit style. Does not affect RTSS.
+		/// Draws every text of the classic layout bold in the CapFrameX renderers (default off). A design
+		/// keeps its own style; RTSS keeps its own font settings.
 		/// </summary>
-		bool OsdSmallUnits { get; set; }
+		bool OsdBoldText { get; set; }
 
 		/// <summary>Outlines the text of the classic layout in the CapFrameX renderers (default off). Does not affect RTSS.</summary>
 		bool OsdTextOutline { get; set; }

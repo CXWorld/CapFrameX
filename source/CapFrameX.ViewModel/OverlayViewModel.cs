@@ -635,12 +635,12 @@ namespace CapFrameX.ViewModel
         }
 
         // Text style of the classic rows in the CapFrameX renderers; designs and RTSS are unaffected.
-        public bool OsdSmallUnits
+        public bool OsdBoldText
         {
-            get { return _appConfiguration.OsdSmallUnits; }
+            get { return _appConfiguration.OsdBoldText; }
             set
             {
-                _appConfiguration.OsdSmallUnits = value;
+                _appConfiguration.OsdBoldText = value;
                 RaisePropertyChanged();
             }
         }

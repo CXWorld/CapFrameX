@@ -10,7 +10,7 @@ using Moq;
 
 namespace CapFrameX.Test.Integration
 {
-    /// <summary>The classic text style (small units, outline) reaches the hook-free renderer.</summary>
+    /// <summary>The classic text style (bold text, outline) reaches the hook-free renderer.</summary>
     [STATestClass]
     [DoNotParallelize]
     public class OverlayTextStyleTest
@@ -21,12 +21,12 @@ namespace CapFrameX.Test.Integration
             using var configChanges = new Subject<(string key, object value)>();
             using var active = new Subject<bool>();
             using var entries = new Subject<IOverlayEntry[]>();
-            bool smallUnits = true, outline = false;
+            bool boldText = true, outline = false;
             string color = "FF000000";
             int width = 1;
             var config = new Mock<IAppConfiguration>();
             config.SetupGet(x => x.OnValueChanged).Returns(configChanges);
-            config.SetupGet(x => x.OsdSmallUnits).Returns(() => smallUnits);
+            config.SetupGet(x => x.OsdBoldText).Returns(() => boldText);
             config.SetupGet(x => x.OsdTextOutline).Returns(() => outline);
             config.SetupGet(x => x.OsdTextOutlineColor).Returns(() => color);
             config.SetupGet(x => x.OsdTextOutlineWidth).Returns(() => width);
@@ -43,10 +43,10 @@ namespace CapFrameX.Test.Integration
             Assert.AreEqual(new OsdTextStyle(true, false, 0x000000FFu, 1), ReadField<OsdTextStyle>(host, "_textStyle"),
                 "A stored style must reach the renderer before it is first created.");
 
-            smallUnits = false;
-            configChanges.OnNext((nameof(IAppConfiguration.OsdSmallUnits), false));
-            AssertStyle("small units");
-            Assert.IsFalse(ReadField<OsdTextStyle>(host, "_textStyle").SmallUnits);
+            boldText = false;
+            configChanges.OnNext((nameof(IAppConfiguration.OsdBoldText), false));
+            AssertStyle("bold text");
+            Assert.IsFalse(ReadField<OsdTextStyle>(host, "_textStyle").Bold);
 
             outline = true;
             configChanges.OnNext((nameof(IAppConfiguration.OsdTextOutline), true));

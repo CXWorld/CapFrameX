@@ -193,7 +193,7 @@ namespace CapFrameX.Test.Integration
         public void Publish_TextStyle_TravelsBehindTheFontWithBitSeven()
         {
             var entries = new List<OsdEntry> { new OsdEntry { Identifier = "Framerate", IsNumeric = true } };
-            var style = new OsdTextStyle(SmallUnits: true, Outline: true, OutlineRgba: 0x112233FFu, OutlinePx: 2);
+            var style = new OsdTextStyle(Bold: true, Outline: true, OutlineRgba: 0x112233FFu, OutlinePx: 2);
 
             using (var channel = HookMetricsChannel.Create(targetPid: 4249, mapName: TestMapName))
             {

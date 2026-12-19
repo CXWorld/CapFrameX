@@ -870,9 +870,9 @@ namespace CapFrameX.Configuration
             set => Set(string.IsNullOrWhiteSpace(value) ? DefaultOsdFontFamily : value.Trim());
         }
 
-        public bool OsdSmallUnits
+        public bool OsdBoldText
         {
-            get => Get<bool>(true);
+            get => Get<bool>(false);
             set => Set(value);
         }
 
