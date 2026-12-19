@@ -234,6 +234,8 @@ test.describe('the overlay in the game', () => {
 
     // Another design is looked at; the one in the game is named and leads back.
     await entry(page, 'Capture Session').click();
+    await expect(page.getByRole('button', { name: 'Show in game' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Hide in game' })).toBeVisible();
     await status(page).getByRole('button', { name: 'Mine' }).click();
     await expect(heading(page)).toHaveText('Mine');
 

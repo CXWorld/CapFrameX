@@ -65,7 +65,11 @@ export interface OverlayStateDto {
 
 /** A picture of a design with sample readings. A design that does not fit is drawn smaller, never larger. */
 export interface OverlayPreviewRequest {
-  profileId: string;
+  /** A saved design or a shipped one. This or `editorId`. */
+  profileId?: string;
+
+  /** The design of an editing session, as it stands. */
+  editorId?: string;
 
   /** 50 to 300. */
   zoomPercent?: number;

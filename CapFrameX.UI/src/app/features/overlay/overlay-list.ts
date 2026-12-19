@@ -106,6 +106,7 @@ import { OverlayThumb } from './overlay-thumb';
           @if (entry.shipped) {
             <button type="button" class="cx-menu-item" cdkMenuItem (cdkMenuItemTriggered)="store.copy(entry, button)">Copy to my overlays…</button>
           } @else {
+            <button type="button" class="cx-menu-item" cdkMenuItem [cdkMenuItemDisabled]="!store.canEdit() || inline()" (cdkMenuItemTriggered)="store.edit(id)">Edit</button>
             <button type="button" class="cx-menu-item" cdkMenuItem (cdkMenuItemTriggered)="store.rename(entry, button)">Rename…</button>
             <button type="button" class="cx-menu-item" cdkMenuItem (cdkMenuItemTriggered)="store.copy(entry, button)">Duplicate…</button>
             <button type="button" class="cx-menu-item" cdkMenuItem (cdkMenuItemTriggered)="store.export(entry)">Export</button>

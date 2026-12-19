@@ -40,6 +40,12 @@ export const routes: Routes = [
     loadComponent: () => import('./features/overlay/overlay-view').then((m) => m.OverlayView),
   },
   {
+    path: 'overlay/edit/:profileId',
+    title: 'Edit overlay',
+    data: { [CONTEXT_LIST]: true },
+    loadComponent: () => import('./features/overlay/editor/editor-view').then((m) => m.OverlayEditorView),
+  },
+  {
     path: 'comparison',
     title: 'Comparison',
     data: { [CONTEXT_LIST]: true },
