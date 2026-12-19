@@ -2,7 +2,7 @@ import { DIALOG_DATA, Dialog, DialogRef } from '@angular/cdk/dialog';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 
-import { DIALOG_OPTIONS } from '../../ui/dialog/dialog';
+import { DIALOG_OPTIONS } from './dialog';
 
 /** What the dialog asks for. */
 export interface NameDialogOptions {

@@ -22,7 +22,7 @@ import { DEFAULT_LABEL, isLabelContext } from './comparison-labels';
 import { DEFAULT_SORT, isSortKey } from './comparison-sort';
 import { ComparisonState, ComparisonTab, DEFAULT_METRICS, OpenSet, isComparisonTab } from './comparison-state';
 import { explain } from './keyed-requests';
-import { askName } from './name-dialog';
+import { askName } from '../../ui/dialog/name-dialog';
 
 /** What makes two comparisons the same, for "modified": the records, their names, the arrangement. */
 interface Snapshot {

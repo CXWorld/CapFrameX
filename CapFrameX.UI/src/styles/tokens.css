@@ -239,7 +239,15 @@
   }
 }
 
+/* The theme chosen in the application is also the one of what the browser draws itself: scroll bars,
+   sliders, the list of a select. Without it those follow the system, whatever the theme is. */
+:root[data-cx-theme="light"] {
+  color-scheme: light;
+}
+
 :root[data-cx-theme="dark"] {
+  color-scheme: dark;
+
   --cx-bg: #0f1115;
   --cx-bg-chrome: #0b0d10;
   --cx-bg-panel: #12151a;

@@ -184,17 +184,7 @@ public sealed class OverlayController : ControllerBase
 
         var outcome = await previews.MeasureAsync(request, cancellationToken);
 
-        return outcome.Value is { } layout
-            ? Ok(new OverlayPreviewLayoutDto(
-                layout.Width,
-                layout.Height,
-                layout.Scale,
-                Bounds(layout.Panel),
-                [.. layout.Tiles.Select(Bounds)],
-                layout.Problem))
-            : NoPreview(outcome.Status, outcome.Error);
-
-        static OverlayPreviewBoundsDto Bounds(OverlayPreviewBounds bounds) => new(bounds.X, bounds.Y, bounds.Width, bounds.Height);
+        return outcome.Value is { } layout ? Ok(layout) : NoPreview(outcome.Status, outcome.Error);
     }
 
     private ObjectResult NoPreview(OverlayPreviewStatus status, string? error) => Problem(

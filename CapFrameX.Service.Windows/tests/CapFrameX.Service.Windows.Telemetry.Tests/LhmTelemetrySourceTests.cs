@@ -1,3 +1,4 @@
+using System.Globalization;
 using CapFrameX.Service.Contracts.Telemetry;
 using CapFrameX.Service.Monitoring.Hardware;
 using CapFrameX.Service.Monitoring.Hardware.Simulation;
@@ -123,8 +124,9 @@ public sealed class LhmTelemetrySourceTests : IAsyncDisposable
 
         var value = (await _source.ReadAsync([id]))[0].Value!.Value;
 
-        // 71.3f widened plainly would read 71.30000305; seven significant digits at most.
-        Assert.True(value.ToString("R").Replace(".", string.Empty).TrimStart('0', '-').Length <= 8, value.ToString("R"));
+        // The hardware reports a float. 71.3f widened plainly would be 71.30000305 and not the 71.3 the float
+        // reads as. How many digits that takes is the reading's own matter: nine at most, not always fewer.
+        Assert.Equal(double.Parse(((float)value).ToString("R", CultureInfo.InvariantCulture), CultureInfo.InvariantCulture), value);
     }
 
     [Fact]

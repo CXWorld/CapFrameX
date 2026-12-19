@@ -72,6 +72,7 @@ public sealed record ImportSettingsDto(bool Offered);
 /// <param name="Sensors">How often sensors are read, and which ones captures log.</param>
 /// <param name="Report">Which columns a report shows, and its two switches.</param>
 /// <param name="Aggregation">How saved captures are aggregated; see <see cref="Aggregation.AggregationSettingsDto"/>.</param>
+/// <param name="Overlay">Size and place of the overlay.</param>
 /// <param name="Capture">The capture settings; see <see cref="Capture.CaptureSettingsDto"/>.</param>
 /// <param name="Comparison">What is remembered about the comparison view: the saved set that was open last.</param>
 public sealed record AppSettingsDto(
@@ -83,5 +84,6 @@ public sealed record AppSettingsDto(
     SensorSettingsDto Sensors,
     Report.ReportSettingsDto Report,
     Aggregation.AggregationSettingsDto Aggregation,
+    Overlay.OverlaySettingsDto Overlay,
     Capture.CaptureSettingsDto? Capture = null,
     Comparison.ComparisonSettingsDto? Comparison = null);

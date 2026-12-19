@@ -80,6 +80,9 @@ public sealed class PersistedSettings
     /// <summary>The capture settings, a section of their own.</summary>
     public Capture.PersistedCaptureSettings Capture { get; set; } = new();
 
+    /// <summary>Size and place of the overlay, a section of their own.</summary>
+    public Overlay.PersistedOverlaySettings Overlay { get; set; } = new();
+
     /// <summary>The aggregation options, a section of their own.</summary>
     public Aggregation.PersistedAggregationSettings Aggregation { get; set; } = new();
 

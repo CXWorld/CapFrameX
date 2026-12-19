@@ -30,6 +30,8 @@ export const BRIDGE_EVENT_TYPES: readonly string[] = [
   'records.changed',
   'settings.changed',
   'comparisons.changed',
+  'overlay.stateChanged',
+  'overlay.profilesChanged',
 ];
 
 /**

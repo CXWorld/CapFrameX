@@ -97,6 +97,11 @@ public static class SettingsValidator
             Aggregation.AggregationSettingsValidator.Apply(aggregation, result.Aggregation, errors);
         }
 
+        if (patch.Overlay is { } overlay)
+        {
+            Overlay.PersistedOverlaySettings.Apply(overlay, result.Overlay, errors);
+        }
+
         if (patch.Comparison is { } comparison)
         {
             Comparison.PersistedComparisonSettings.Apply(comparison, result.Comparison, errors);
@@ -131,6 +136,7 @@ public static class SettingsValidator
             Report = (settings.Report ?? new()).Copy(),
             Capture = (settings.Capture ?? new()).Copy(),
             Aggregation = (settings.Aggregation ?? new()).Copy(),
+            Overlay = (settings.Overlay ?? new()).Copy(),
             Comparison = (settings.Comparison ?? new()).Copy(),
         };
     }

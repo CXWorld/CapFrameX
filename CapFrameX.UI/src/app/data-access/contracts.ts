@@ -247,6 +247,9 @@ export interface AppSettingsDto {
   /** How saved captures are aggregated. */
   aggregation?: import('./aggregation-contracts').AggregationOptions;
 
+  /** Size and place of the overlay. */
+  overlay?: import('./overlay-contracts').OverlaySettingsDto;
+
   /** The capture settings; missing or null from a service that does not capture. */
   capture?: import('./capture-contracts').CaptureSettingsDto | null;
 
@@ -264,6 +267,7 @@ export interface AppSettingsPatch {
   sensors?: import('./sensor-contracts').SensorSettingsPatch;
   aggregation?: Partial<import('./aggregation-contracts').AggregationOptions>;
   capture?: import('./capture-contracts').CaptureSettingsPatch;
+  overlay?: import('./overlay-contracts').OverlaySettingsPatch;
   comparison?: import('./comparison-contracts').ComparisonSettingsPatch;
 }
 

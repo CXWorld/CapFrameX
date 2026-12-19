@@ -65,15 +65,30 @@ public sealed class OverlayPreviews(
     /// <param name="request">What to draw.</param>
     /// <param name="cancellationToken">Cancels it before it begins.</param>
     public Task<OverlayPreviewOutcome<OverlayPreviewPicture>> RenderAsync(OverlayPreviewRequest request, CancellationToken cancellationToken = default) =>
-        DoAsync(request, withReadings: true, scene => renderer!.RenderAsync(scene, cancellationToken));
+        DoAsync(request, withReadings: true, (_, scene) => renderer!.RenderAsync(scene, cancellationToken));
 
     /// <summary>Says where the tiles of a preview lie.</summary>
     /// <param name="request">What would be drawn; its readings do not matter.</param>
     /// <param name="cancellationToken">Cancels it before it begins.</param>
-    public Task<OverlayPreviewOutcome<OverlayPreviewLayout>> MeasureAsync(OverlayPreviewRequest request, CancellationToken cancellationToken = default) =>
-        DoAsync(request, withReadings: false, scene => renderer!.MeasureAsync(scene, cancellationToken));
+    public Task<OverlayPreviewOutcome<OverlayPreviewLayoutDto>> MeasureAsync(OverlayPreviewRequest request, CancellationToken cancellationToken = default) =>
+        DoAsync(request, withReadings: false, async (design, scene) =>
+        {
+            var layout = await renderer!.MeasureAsync(scene, cancellationToken);
 
-    private async Task<OverlayPreviewOutcome<T>> DoAsync<T>(OverlayPreviewRequest request, bool withReadings, Func<OverlayPreviewScene, Task<T>> ask)
+            return new OverlayPreviewLayoutDto(
+                layout.Width,
+                layout.Height,
+                layout.Scale,
+                Bounds(layout.Panel),
+                [.. layout.Tiles.Select(Bounds)],
+                layout.Problem,
+                design.FullWidth,
+                design.Edge);
+        });
+
+    private static OverlayPreviewBoundsDto Bounds(OverlayPreviewBounds bounds) => new(bounds.X, bounds.Y, bounds.Width, bounds.Height);
+
+    private async Task<OverlayPreviewOutcome<T>> DoAsync<T>(OverlayPreviewRequest request, bool withReadings, Func<OverlayDesign, OverlayPreviewScene, Task<T>> ask)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -103,6 +118,7 @@ public sealed class OverlayPreviews(
                 : new OverlaySample(new Dictionary<string, object>(), []);
 
             return new(OverlayPreviewStatus.Ok, await ask(
+                design,
                 new OverlayPreviewScene(design.TemplateJson, Compose(sample.Values, request.Values), sample.Frames)
                 {
                     Zoom = request.ZoomPercent / 100.0,

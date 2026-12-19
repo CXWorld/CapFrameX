@@ -42,17 +42,18 @@ public sealed class OverlayDesignTests
     }
 
     [Theory]
-    [InlineData("top_right", OverlayAnchor.TopRight)]
-    [InlineData("bottom_left", OverlayAnchor.BottomLeft)]
-    [InlineData("bottom_right", OverlayAnchor.BottomRight)]
-    [InlineData("top_center", OverlayAnchor.TopCenter)]
-    [InlineData("top_left", OverlayAnchor.TopLeft)]
-    [InlineData("sideways", OverlayAnchor.TopLeft)]
-    public void Size_and_place_are_the_designs(string anchor, OverlayAnchor expected)
+    [InlineData("", false, null)]
+    [InlineData("\"fullWidth\":true,", true, null)]
+    [InlineData("\"fullWidth\":true,\"edge\":\"bottom\",", true, "bottom")]
+    [InlineData("\"fullWidth\":true,\"edge\":\"top\",", true, "top")]
+    [InlineData("\"fullWidth\":true,\"edge\":\"left\",", true, null)]
+    [InlineData("\"fullWidth\":false,\"edge\":\"bottom\",", false, null)]
+    [InlineData("\"edge\":\"bottom\",", false, null)]
+    public void Only_a_full_width_design_has_an_edge_of_its_own(string members, bool fullWidth, string? edge)
     {
-        var design = OverlayDesign.Parse("test", Design("", $"\"anchor\":\"{anchor}\",\"marginX\":12,\"marginY\":99999,"));
+        var design = OverlayDesign.Parse("test", Design("", members));
 
-        Assert.Equal(new OverlayOptions(100, expected, 12, 8192), design.Options);
+        Assert.Equal((fullWidth, edge), (design.FullWidth, design.Edge));
     }
 
     [Theory]

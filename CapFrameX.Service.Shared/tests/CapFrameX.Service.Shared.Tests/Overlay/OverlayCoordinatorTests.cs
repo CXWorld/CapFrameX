@@ -38,6 +38,7 @@ public sealed class OverlayCoordinatorTests : IAsyncLifetime
     private readonly FakeTimeProvider _time = new(new DateTimeOffset(2026, 12, 18, 12, 0, 0, TimeSpan.Zero));
     private readonly FakeOverlayBackend _backend = new();
     private readonly FakeCaptureSettings _settings = new();
+    private readonly Placement _placement = new();
     private readonly RecordingEvents _events = new();
     private readonly DemandRegistry _demand;
     private readonly FakeFrameSource _source;
@@ -90,7 +91,21 @@ public sealed class OverlayCoordinatorTests : IAsyncLifetime
         _profiles,
         new OverlaySelection(_folder),
         _history,
-        new Platform());
+        new Platform(),
+        _placement);
+
+    private sealed class Placement : IOverlaySettings
+    {
+        public OverlayOptions Options { get; private set; } = new();
+
+        public event Action? Changed;
+
+        public void Set(OverlayOptions options)
+        {
+            Options = options;
+            Changed?.Invoke();
+        }
+    }
 
     private sealed class Platform : IPlatformInfo
     {
@@ -378,6 +393,32 @@ public sealed class OverlayCoordinatorTests : IAsyncLifetime
         Assert.DoesNotContain("\"editor\"", _backend.Template);
         Assert.True(_backend.Visible);
         Assert.Contains(_events.Events, entry => entry.Type == BridgeEventTypes.OverlayStateChanged);
+    }
+
+    [Fact]
+    public async Task Size_and_place_are_the_users_and_not_the_designs()
+    {
+        var design = JsonSerializer.SerializeToElement(new
+        {
+            version = 1,
+            name = "Mine",
+            anchor = "bottom_left",
+            marginX = 12,
+            marginY = 12,
+            root = new { type = "panel", children = new[] { new { type = "metric", key = "fps" } } },
+        });
+
+        // Nobody is told while there is no overlay.
+        _placement.Set(new OverlayOptions(120, OverlayAnchor.TopRight, 40, 50));
+        Assert.Empty(_backend.Calls);
+
+        await Show(_profiles.Create(new CreateOverlayProfileRequest("Mine", design)).Profile!.Id);
+        Assert.Equal(new OverlayOptions(120, OverlayAnchor.TopRight, 40, 50), _backend.Options);
+
+        // A change reaches the overlay that is shown, and its design is not sent again for it.
+        _placement.Set(new OverlayOptions(80, OverlayAnchor.TopCenter, 0, 10, true));
+        await Eventually.True(() => _backend.Options == new OverlayOptions(80, OverlayAnchor.TopCenter, 0, 10, true), "the change was not handed on");
+        Assert.Equal(1, _backend.Calls.Count(call => call == "scene"));
     }
 
     [Fact]

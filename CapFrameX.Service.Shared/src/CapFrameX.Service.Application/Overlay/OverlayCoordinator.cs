@@ -60,6 +60,7 @@ public sealed class OverlayCoordinator : IAsyncDisposable
     private readonly Func<SensorHub> _hub;
     private readonly DemandRegistry _demand;
     private readonly ICaptureSettings _settings;
+    private readonly IOverlaySettings? _placement;
     private readonly IBridgeEventPublisher _events;
     private readonly AnalysisSettings _analysis;
     private readonly TimeProvider _time;
@@ -92,7 +93,8 @@ public sealed class OverlayCoordinator : IAsyncDisposable
         OverlayProfiles? profiles = null,
         OverlaySelection? selection = null,
         RunHistory? history = null,
-        IPlatformInfo? platform = null)
+        IPlatformInfo? platform = null,
+        IOverlaySettings? placement = null)
     {
         _backend = backend ?? throw new ArgumentNullException(nameof(backend));
         _presets = presets ?? throw new ArgumentNullException(nameof(presets));
@@ -109,12 +111,18 @@ public sealed class OverlayCoordinator : IAsyncDisposable
         _selection = selection;
         _history = history;
         _platform = platform;
+        _placement = placement;
 
         if (_history is not null)
         {
             ForgetRuns();
             _history.Changed += OnHistoryChanged;
             _settings.Changed += OnCaptureSettingsChanged;
+        }
+
+        if (_placement is not null)
+        {
+            _placement.Changed += OnPlacementChanged;
         }
 
         _backend.StateChanged += Announce;
@@ -296,6 +304,11 @@ public sealed class OverlayCoordinator : IAsyncDisposable
             _settings.Changed -= OnCaptureSettingsChanged;
         }
 
+        if (_placement is not null)
+        {
+            _placement.Changed -= OnPlacementChanged;
+        }
+
         _backend.StateChanged -= Announce;
         _processes.TargetChanged -= OnTargetChanged;
         _capture.StatusChanged -= OnCaptureStatusChanged;
@@ -429,7 +442,7 @@ public sealed class OverlayCoordinator : IAsyncDisposable
         {
             if (design is not null)
             {
-                await _backend.SetOptionsAsync(design.Options, CancellationToken.None);
+                await _backend.SetOptionsAsync(_placement?.Options ?? new OverlayOptions(), CancellationToken.None);
             }
 
             // The one step that can fail; the overlay shown so far is still whole then.
@@ -473,6 +486,30 @@ public sealed class OverlayCoordinator : IAsyncDisposable
     }
 
     private void OnTargetChanged(CaptureTargetDto? target) => _ = FollowTargetAsync(settled: true);
+
+    private void OnPlacementChanged() => _ = FollowPlacementAsync();
+
+    /// <summary>Takes over another size or place. An overlay that is not active takes it with its design.</summary>
+    private async Task FollowPlacementAsync()
+    {
+        await _commands.WaitAsync();
+
+        try
+        {
+            if (!_disposed && _design is not null)
+            {
+                await _backend.SetOptionsAsync(_placement!.Options, CancellationToken.None);
+            }
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            _logger.LogWarning(exception, "Overlay: its size and place could not be changed.");
+        }
+        finally
+        {
+            _commands.Release();
+        }
+    }
 
     private void OnCaptureStatusChanged(CaptureStatusDto status) => _ = UpdateVisibilityAsync();
 

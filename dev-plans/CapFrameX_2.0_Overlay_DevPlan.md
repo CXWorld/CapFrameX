@@ -215,6 +215,31 @@ route, so each widget needs the same fallback treatment the existing ones have (
 ## 6. Editor in the Angular UI (rail item "Overlay")
 
 ### 6.1 Layout - follows the central UI mockup
+
+**First slice, built on 2026-12-19** (`CapFrameX.UI/src/app/features/overlay`). It manages designs and does not edit them:
+
+- **Context list**: "My overlays" and "Shipped designs", each with a picture of its upper part, drawn by the service when the
+  row comes into sight; search, import of a design file, a menu per design (show, copy, rename, export, delete). The picture is the
+  head of the design and not the whole: shrunk to the height of a row, the 34 shipped designs look alike.
+- **Workspace**: what became of the overlay (state, game, delivery path, the size of its picture, the service's reason), "Show in
+  game" / "Hide in game" / "Switch off", and the live preview: sample readings that move, ten pictures a second at most, with the
+  stress readings, a pause and three backdrops. The design that is looked at and the one that is active need not be the same.
+- **Size and position** (below), with a small screen that shows the design at its place and in its size for 1080p, 1440p, 4K or
+  the game's own resolution; "Hide while capturing"; and the active design's keys nothing on this PC reads.
+- A machine without an overlay opens the view all the same: designs, preview and options do not need one, and it says why there is none.
+- The compact window of the Overlay mode has the list and the switches, without the preview (the layout F11 is still to be drawn).
+
+**Left out, and open:** the tile editor, classic rows, hotkeys, the choice of the renderer on Windows, the pixel orbit, the overlay's
+language, and fitting an imported design to this PC's hardware. How far this view goes towards an editor is the owner's decision:
+the rest of this section was written for five presets with a few switches each, and 2.0 keeps whole designs of 1.9 instead.
+
+**Size and position are settings, not part of a design** (`overlay` in `/api/settings`: `zoomPercent` 50 to 200,
+`scaleWithResolution`, `anchor`, `marginX`, `marginY` 0 to 2000). 1.9 does the same, and its import refuses a design that names
+another corner or other margins than its editor writes. The service read them from the design until then, so every design sat at
+24, 24; now they start at 1.9's 30, 30. A change reaches the overlay in the game at once.
+
+The plan as it was written before:
+
 - **Context list**: presets ("Shipped") and the user's profiles ("My overlays"); card = name +
   small static thumbnail. Profile slots 0/1/2 of the legacy app map onto three pinned profiles so
   the existing profile hotkeys keep working.
@@ -253,6 +278,8 @@ POST /api/overlay/preview/layout   the same body   -> { width, height, scale, pa
 - Without a size it is as large as the design; a width alone makes a thumbnail of the context list.
 - `time` in seconds moves the sample readings: an editor that passes growing ones has a live preview. `values` replaces
   readings by key.
+- `fullWidth` and `edge` of the layout say whether the design spans the game's picture and at which edge. The picture itself is drawn at
+  the width the design was made at.
 - `tiles` are the entries of `root.children`, so the page finds the tile under the pointer. The layout
   changes with the design and the size, not with the readings: one request per edit is enough.
 - It needs no overlay on the machine, only the capability `overlay.preview`.
@@ -298,7 +325,7 @@ format works in 2.0 as it is, and 2.0 keeps 1.9's names for the readings (OSD pl
 | **O1** Design | static mockups of the five presets (4K and 1080p scale, three accents, all states of 1.3, n/a states); module spec sheet (sizes in design units, type scale, icon set) | review sign-off; contrast checks pass; mockups in `dev-plans/mockups/overlay/` |
 | **O2** Core widgets (= OSD plan X6, written once against `Canvas` for both platforms) | G1-G14 in `CapFrameX.OSD/shared/core`; demo host shows `CX Benchmark` on synthetic metrics; v1 templates and entry-list scenes render unchanged | golden-image tests per widget; frame cost of `CX Benchmark` in the hook-free path within the current budget (measure before/after, log in the OSD repo); all three delivery paths verified in one D3D11, one D3D12 (FG on/off) and one Vulkan title |
 | **O3** Data + service | metric keys of 4.3 published by the service; throttle flags per vendor; profile storage + API (6.3); offscreen preview (G15, option A) | `CX Benchmark` live in a game with real data; unavailable sensors show the n/a state |
-| **O4** Editor | Overlay view per 6.1 | preset -> customise accent/modules/scale -> save -> restart -> restored; live apply < 200 ms; keyboard-only operable |
+| **O4** Editor | Overlay view per 6.1. **First slice done 2026-12-19**: designs, preview, what is shown in the game, size and position; no editing | preset -> customise accent/modules/scale -> save -> restart -> restored; live apply < 200 ms; keyboard-only operable |
 | **O5** Migration + polish | legacy `OverlayEntryConfiguration_*.json` -> `CX Classic` profiles; auto-scale by resolution; docs; optional hue cycle | existing users see their overlay unchanged after upgrade; round-trip without data loss |
 
 O1 can start immediately and in parallel with UI milestones M0/M1. O2 can start after the 1.9.1

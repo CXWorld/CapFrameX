@@ -1,6 +1,6 @@
 # CapFrameX.OSD on Windows and Linux - Development Plan
 
-Last updated: 2026-12-18
+Last updated: 2026-12-19
 
 > **Requirement (2026-09-20):** the code of `CapFrameX.OSD` is carried over into 2.0 as far as
 > possible. In particular the **Vulkan layer** work (composite pipeline, swap-chain/queue handling,
@@ -25,8 +25,9 @@ Last updated: 2026-12-18
 > done as far as the test machine goes (section 5.1): the matrix, nine corrections, and what needs
 > other hardware or packages. The layer is installed with the capture layer for one user (section 5.2);
 > distribution packages do not exist. The service draws previews of designs on both platforms
-> (section 6). Next: the questions of section 4.3,
-> "Open", the editor of the overlay plan, and X6.
+> (section 6), and the frontend has a view that manages designs and shows what became of the overlay
+> (overlay plan 6.1, 2026-12-19). Next: the questions of section 4.3, "Open", how far that view becomes an
+> editor, and X6.
 
 ## 1. What can be reused
 
@@ -311,6 +312,10 @@ ring from the service, so a chart of display times stays empty.
 - **The API**: `GET /api/overlay/presets`, `GET /api/overlay/state`, `POST /api/overlay/active`
   (`profileId`, `visible`), the event `overlay.stateChanged`, the capability `overlay`. On Windows the
   same routes answer that there is no overlay yet.
+- **Size and place** are the user's settings since 2026-12-19 (`overlay` in `/api/settings`, `IOverlaySettings`), as in 1.9, and no
+  longer the design's. Compared in vkcube (1280x900, Intel) for seven combinations of corner, margins, zoom and scaling: the overlay lay
+  where the view's small screen has it, within one pixel; for the Performance Strip its plots were measured, which begin
+  3 pixels inside.
 - **Keys.** The designs' semantic keys of 1.9 (`gpuLoad`, `fps1pctLow`, `role:cpu-loads|P/3`,
   `avg:10:...`) are read as they are; where a `WellKnownMetrics` key exists, its sensor answers. With
   several GPUs every reading is of the one the game presents on, which the capture layer names.
@@ -339,7 +344,8 @@ daemon, the published service, the installed capture layer beside the overlay la
   `OverlayDesigns/profiles.json`, and a design that names hardware this PC does not have shows dashes there: mapping it
   belongs to an import, as in 1.9.
 - **Profiles** are built since 2026-12-18 (overlay plan 6.3): whole designs as files, and the active one is
-  shown again when the service starts. The preview an editor needs is there as well (section 6); the editor is not.
+  shown again when the service starts. The preview an editor needs is there as well (section 6), and the view that
+  manages them (overlay plan 6.1); the editor is not.
 - **Values without a source.** Since the evening of 2026-12-18 the service also has the run history (the table
   and 1.9's single texts), the stutter share, the GPU busy deviation, the GPU driver, the resolution, the state of the
   overlay, the battery's charge, the time of day and the operating system. What still shows a dash, and why:

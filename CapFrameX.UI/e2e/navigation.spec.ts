@@ -13,7 +13,6 @@ test.describe('the rail', () => {
     await stubService(page, { desktop: { desktop: 'windows' } });
     await answerCapabilities(page, [
       { id: 'capture', state: 'unavailable', reason: 'PresentMon is not installed.' },
-      { id: 'telemetry', state: 'available' },
     ]);
     await page.goto('/analysis');
 
@@ -25,9 +24,9 @@ test.describe('the rail', () => {
     await expect(capture).toHaveAccessibleDescription('PresentMon is not installed.');
     await expect(capture).toHaveAttribute('title', 'Capture: PresentMon is not installed.');
 
-    // The overlay was never named by the service: it is not assumed.
-    await expect(rail.getByRole('link', { name: 'Overlay' })).toHaveAccessibleDescription('The service does not offer this.');
-    await expect(rail.getByRole('link', { name: 'Sensors' })).not.toHaveAttribute('aria-disabled');
+    // The telemetry was never named by the service: it is not assumed. The overlay view does without its capability.
+    await expect(rail.getByRole('link', { name: 'Sensors' })).toHaveAccessibleDescription('The service does not offer this.');
+    await expect(rail.getByRole('link', { name: 'Overlay' })).not.toHaveAttribute('aria-disabled');
 
     // Playwright refuses to click what says it is disabled; a user can, and nothing happens.
     await capture.click({ force: true });

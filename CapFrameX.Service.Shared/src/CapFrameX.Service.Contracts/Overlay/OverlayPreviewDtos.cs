@@ -45,13 +45,20 @@ public static class OverlayPreviewBackgrounds
 /// <param name="Panel">The design.</param>
 /// <param name="Tiles">The entries of the design's <c>root.children</c>, in their order.</param>
 /// <param name="Problem">Something of the design that is not shown, in words; <c>null</c> when all is.</param>
+/// <param name="FullWidth">Whether the design spans the game's picture between the left and the right margin.</param>
+/// <param name="Edge">
+/// The edge such a design sits at whatever corner the user chose, <c>top</c> or <c>bottom</c>; <c>null</c>
+/// where it follows the corner.
+/// </param>
 public sealed record OverlayPreviewLayoutDto(
     int Width,
     int Height,
     double Scale,
     OverlayPreviewBoundsDto Panel,
     IReadOnlyList<OverlayPreviewBoundsDto> Tiles,
-    string? Problem);
+    string? Problem,
+    bool FullWidth = false,
+    string? Edge = null);
 
 /// <summary>A rectangle.</summary>
 /// <param name="X">Its left edge.</param>
