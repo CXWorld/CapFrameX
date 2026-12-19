@@ -5098,6 +5098,36 @@ The browser tests found that a quick pointer left an item of the palette before 
 made itself, not with a file manager. Existing tiles cannot be dragged into a container or out of one, and group tiles have no fields of their own
 yet: both are slice E4. The comparison with 1.9's window was again a program for this one check.
 
+## 2026-12-19 - The comparison with 1.9's designer is a program of its own
+
+**Scope.** The slices E1 to E3 of the tile editor were compared with 1.9's window by programs that lay in no repository. The session that checks
+this work could not repeat that. And the bug found in 1.9 with slice E3 is fixed.
+
+**Modules.** `CapFrameX.EditorParity` in `CapFrameX.Service.Windows/tools`, with a README. It sees the internals of `Service.OverlayEditor`. In
+the OSD repository `PlaceCanvasItem` of `OsdEditorControl.Canvas.cs`: `5d80907` on `claude/osd-bar-group-drop`, cut from `main` for 1.9, and the
+same as `260d9a8` on `claude/osd-canvas` for 2.0.
+
+**Decisions.**
+- **The program lives here and not beside `DesignParity`**, because it needs the service, which the OSD repository does not know. It is in no
+  solution: it needs WPF and the private sources.
+- **It works at every level of a design.** The gestures of the first slice were compared at the outer level only.
+- **Small gauges are the one exception it makes**, and it asks the renderer about each.
+
+**The bug in 1.9.** A group of bars dragged from the palette into the preview was refused, because its bars were laid out before the tile had a
+place. A new one gets its place and its natural size first now. All other tiles are placed as before. A build of 1.9 gets the fix with a new
+`CapFrameX.OSD.Controls.dll`; the one in `external/CapFrameX.OSD-prebuilt` is still that of 1.9.3.
+
+**Verification.**
+
+| | Result |
+|---|---|
+| `EditorParity` over the 34 designs of 1.9 | 261 gestures, 636 changes of fields, 408 additions: no difference. Groups of bars are taken by both |
+| Three faults put into the service (a minimum width, a label, the range of gigabytes) | all found, the third one after the program had learned to add a gauge with a chosen reading |
+| The editor demo's `--verify`, on the 1.9 line and on the 2.0 line | passed, 1,835 checks on the 1.9 line; the new one fails without the fix |
+| The 1.9 suite with Controls built from the fix, without the `Integration` category | 4,128 of 4,128 passed |
+
+**Known gaps.** The mouse itself was not used in 1.9's window: the checks call what its drop handler calls. 1.9 was not started.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:

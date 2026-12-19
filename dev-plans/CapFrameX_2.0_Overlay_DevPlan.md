@@ -402,7 +402,8 @@ change of the model. With neither, the service has no editor and says so (`overl
 
 **The rules of the window.** About 300 lines of 1.9's rules are in the code of its window and not in its model: how far a design
 grows with a tile that is moved past its edge, how small a tile gets, where a copy goes, what a nudge does at the edge. They are written again in
-`EditingSession.Gestures.cs`, and were compared with 1.9's own window, gesture by gesture.
+`EditingSession.Gestures.cs`. `CapFrameX.EditorParity` (`CapFrameX.Service.Windows/tools`) does the same in 1.9's own window and in an editing
+session and compares the designs after every step. Every slice extends it.
 
 **What a tile shows.** The service says for every tile which fields it has as it is set up (`editable`), which colours it draws and what they
 are without one of their own (`colors`), and what its reading is called. The page has a table of captions and controls, and no
