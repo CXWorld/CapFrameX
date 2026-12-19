@@ -961,7 +961,9 @@ RTSS needed no change. The drawing is native (OSD repo CLAUDE.md, "Classic rows:
   `ClassicTextStyle.From` turns them into the native `OsdTextStyle`; an invalid color is opaque black.
   The outline is always opaque, whatever alpha the setting holds: a translucent outline costs the core
   one Direct2D layer per text and frame, in the game too, and RTSS's outline is opaque. The text's own
-  alpha still fades it. Without the outline nothing extra is drawn. Both settings apply to the classic
+  alpha still fades it. Without the outline nothing extra is drawn. With small units on and the width
+  at 2, the small unit is outlined 1 px wide: 2 px on half-size text blurs it into a blob (the core
+  does it; the setting is unchanged). Both settings apply to the classic
   layout only; a design keeps its own style, as with the overlay font.
 
 The hook-free window takes the style through `OsdHost.SetTextStyle` at start and whenever one of the
