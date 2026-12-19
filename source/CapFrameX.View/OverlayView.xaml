@@ -1483,6 +1483,73 @@
 										</ComboBox.ItemsPanel>
 									</ComboBox>
 
+									<DockPanel Margin="0 12 0 0">
+										<CheckBox DockPanel.Dock="Right" Margin="12 0 5 0" VerticalAlignment="Center"
+												  IsChecked="{Binding OsdSmallUnits, Mode=TwoWay}"
+												  Style="{StaticResource MaterialDesignCheckBox}"/>
+										<StackPanel>
+											<TextBlock FontWeight="SemiBold" Text="{loc:Tr OverlayView_SmallUnits}"/>
+											<TextBlock Style="{StaticResource OsdOptionsDescription}"
+													   Text="{loc:Tr OverlayView_SmallUnitsDescription}"/>
+										</StackPanel>
+									</DockPanel>
+
+									<DockPanel Margin="0 12 0 0">
+										<CheckBox DockPanel.Dock="Right" Margin="12 0 5 0" VerticalAlignment="Center"
+												  IsChecked="{Binding OsdTextOutline, Mode=TwoWay}"
+												  Style="{StaticResource MaterialDesignCheckBox}"/>
+										<StackPanel>
+											<TextBlock FontWeight="SemiBold" Text="{loc:Tr OverlayView_TextOutline}"/>
+											<TextBlock Style="{StaticResource OsdOptionsDescription}"
+													   Text="{loc:Tr OverlayView_TextOutlineDescription}"/>
+										</StackPanel>
+									</DockPanel>
+
+									<Grid Margin="0 8 0 0" IsEnabled="{Binding OsdTextOutline}">
+										<Grid.ColumnDefinitions>
+											<ColumnDefinition Width="*"/>
+											<ColumnDefinition Width="Auto"/>
+										</Grid.ColumnDefinitions>
+										<TextBlock VerticalAlignment="Center" TextWrapping="Wrap" Text="{loc:Tr OverlayView_TextOutlineColor}"/>
+										<!-- No alpha channel: the renderers always draw the outline opaque. -->
+										<ctrls:CXColorPicker Grid.Column="1" Width="25" Height="25" Margin="12 0 5 0"
+															 Background="{DynamicResource MaterialDesign.Brush.TextBox.FilledBackground}"
+															 SelectedColor="{Binding OsdTextOutlineColor, Mode=TwoWay, Converter={StaticResource StringColorConverter}}"
+															 UsingAlphaChannel="False" DisplayColorAndName="False" AvailableColorsSortingMode="HueSaturationBrightness">
+											<ctrls:CXColorPicker.ButtonStyle>
+												<Style TargetType="ToggleButton">
+													<Setter Property="Template">
+														<Setter.Value>
+															<ControlTemplate TargetType="ToggleButton">
+																<Border Background="{TemplateBinding Background}"
+																		BorderBrush="{TemplateBinding BorderBrush}"
+																		BorderThickness="1"
+																		SnapsToDevicePixels="True">
+																	<ContentPresenter Content="{TemplateBinding Content}"
+																					  ContentTemplate="{TemplateBinding ContentTemplate}"
+																					  ContentTemplateSelector="{TemplateBinding ContentTemplateSelector}"
+																					  VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+																					  HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"/>
+																</Border>
+															</ControlTemplate>
+														</Setter.Value>
+													</Setter>
+												</Style>
+											</ctrls:CXColorPicker.ButtonStyle>
+										</ctrls:CXColorPicker>
+									</Grid>
+
+									<Grid Margin="0 8 0 0" IsEnabled="{Binding OsdTextOutline}">
+										<Grid.ColumnDefinitions>
+											<ColumnDefinition Width="*"/>
+											<ColumnDefinition Width="Auto"/>
+										</Grid.ColumnDefinitions>
+										<TextBlock VerticalAlignment="Center" TextWrapping="Wrap" Text="{loc:Tr OverlayView_TextOutlineWidth}"/>
+										<ComboBox Grid.Column="1" Width="64" Margin="12 0 0 0" VerticalAlignment="Center"
+												  ItemsSource="{Binding OsdTextOutlineWidths}"
+												  SelectedItem="{Binding OsdTextOutlineWidth, Mode=TwoWay}"/>
+									</Grid>
+
 									<Separator Margin="0 12 0 4" Background="{DynamicResource MaterialDesign.Brush.TextBox.HoverBackground}"/>
 									<DockPanel Margin="0 8 0 0">
 										<CheckBox DockPanel.Dock="Right" Margin="12 0 5 0" VerticalAlignment="Center"
