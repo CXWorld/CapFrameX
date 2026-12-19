@@ -935,6 +935,60 @@ edges are about 25 % sharper and text widths are unchanged. OsdDebug.json `"text
 contain this change (2026-11-13); older ones draw as before. Details: the OSD repo's CLAUDE.md,
 "Text rendering".
 
+### Classic rows: RTSS parity
+
+Issues 501 and 478 (2026-12): a row profile made for RTSS looks the same in the CapFrameX renderers.
+RTSS needed no change. The drawing is native (OSD repo CLAUDE.md, "Classic rows: RTSS parity
+(2026-12)"); CapFrameX adds the settings and passes them on.
+
+- **An empty group name shows no label**, as in RTSS. Before, the core put the entry's description
+  there. A panel whose rows all lack a label starts the values at its inner edge; mixed rows keep the
+  shared value column. Nothing changes in CapFrameX: the group reaches the core empty. This also holds
+  for the classic-row blocks of designs (the Hybrid starters) and the designer preview, because it is
+  what the row profile means, not its style.
+- **A graph without its row**: "OSD" unchecked and "Graph" checked, as RTSS shows it
+  (`OverlayService.SelectRtssEntries`: `ShowOnOverlay || ShowGraph`). `OverlayEntryAdapter.IsGraphOnly`
+  (enabled, `ShowGraph` and `ShowGraphIsEnabled`, so a graph saved for an entry that cannot draw one
+  leaves nothing) passes it as `OsdEntry.GraphOnly`, the native `show_graph` 2; the hook channel writes
+  `RShowGraph` 2. `OsdOverlayBridge.GetFrameFeedRequirements` subscribes to frames for it. Like the
+  empty group, it reaches design blocks and the designer preview (`OverlayClassicPreviewFeed`).
+- **Small units and the text outline** (Overlay tab, OSD options, below "Overlay font"; MCP
+  `smallUnits`, `textOutline`, `textOutlineColor`, `textOutlineWidth`): `OsdSmallUnits` (default on;
+  the unit at half the value size, raised like RTSS's superscript, also the "%" of a text-and-bar
+  cell), `OsdTextOutline` (default off), `OsdTextOutlineColor` (`AARRGGBB` without '#', default
+  `FF000000`; the UI picker shows only 8 digits, so MCP stores 6 as `FF` + `RRGGBB`) and
+  `OsdTextOutlineWidth` (physical pixels, default 1, limited to 1..2 where it is used, never zoomed).
+  `ClassicTextStyle.From` turns them into the native `OsdTextStyle`; an invalid color is opaque black.
+  The outline is always opaque, whatever alpha the setting holds: a translucent outline costs the core
+  one Direct2D layer per text and frame, in the game too, and RTSS's outline is opaque. The text's own
+  alpha still fades it. Without the outline nothing extra is drawn. Both settings apply to the classic
+  layout only; a design keeps its own style, as with the overlay font.
+
+The hook-free window takes the style through `OsdHost.SetTextStyle` at start and whenever one of the
+four settings changes (`ClassicTextStyle.SettingKeys`; retained across renderer restarts). The hook and
+the Vulkan layer take it with every publication: `HookMetricsChannel.Publish` sets header bit7
+(`FlagTextStyle`, 128) and writes 16 bytes at `OffTextStyle` (0x18080, behind the font field):
+`u32 flags` (bit0 small units, bit1 outline), `u32 outlineRgba`, `i32 outlinePx`, `u32 0`. The version
+stays 5.
+
+Compatibility: a hook, layer or core from before this change ignores bit7 and reads `show_graph` 2 as
+1, so a graph-only entry shows its row again, there are no small units or outline, and an empty group
+still shows the description. A CapFrameX from before with a new core never sends 2 or bit7, but an
+empty group has no label. In an installation both ship together; the mix occurs with hooks still
+resident in a running game. The Vulkan layer changed, so the release raises its manifest's
+`implementation_version` (Dev's step, see "Vulkan titles") and the installed layers must be replaced
+before a Vulkan game shows the style.
+
+Two pull requests in order: the OSD one first. Without the private repo CapFrameX builds against
+`external/CapFrameX.OSD-prebuilt`, whose Interop has neither `OsdHost.SetTextStyle` nor
+`OsdEntry.GraphOnly`, so the CapFrameX side builds only once Dev has published signed prebuilt DLLs
+of that change. Tests: `ClassicTextStyleTest`, `OverlayTextStyleTest`, `OverlayEntryAdapterTest`
+(`ToOsdEntries_Graph*`), `OsdOverlayBridgeGraphFeedTest`, `OverlayClassicPreviewFeedTest`
+(`PreviewKeepsAGraphOnlyEntryGraphOnly`), `HookMetricsChannelTest` (`Publish_TextStyle_*`,
+`Publish_GraphOnlyEntry_*`), `HookMetricsPublisherTest`
+(`EveryTickPublishesTheClassicTextStyleOfTheSettings`), `OverlayViewModelTextStyleTest`,
+`OsdOptionsToolsTest` (`SetOsdOptions_*TextOutline*`, `*TextStyle*`).
+
 ### Tile styles
 
 Every tile owns its colors; the design shares only `TileOpacity` and the font (the editor's Style
