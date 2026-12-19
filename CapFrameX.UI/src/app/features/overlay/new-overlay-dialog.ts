@@ -4,7 +4,7 @@ import { firstValueFrom } from 'rxjs';
 
 import { OVERLAY_NAME_LENGTH } from '../../data-access/overlay-contracts';
 import { OverlayEditorClient, OverlayTemplateDto } from '../../data-access/overlay-editor-client';
-import { DIALOG_OPTIONS } from '../../ui/dialog/dialog';
+import { openDialog } from '../../ui/dialog/dialog';
 import { SearchField } from '../../ui/search-field/search-field';
 import { OverlayEntry } from './overlay-store';
 import { OverlayThumb } from './overlay-thumb';
@@ -248,8 +248,7 @@ export class NewOverlayDialog {
 
 /** Asks for the beginning of a new overlay and has it made. */
 export async function askTemplate(dialog: Dialog, options: NewOverlayOptions): Promise<void> {
-  const ref = dialog.open(NewOverlayDialog, {
-    ...DIALOG_OPTIONS,
+  const ref = openDialog(dialog, NewOverlayDialog, {
     width: '760px',
     ariaLabelledBy: 'cx-new-overlay-title',
     restoreFocus: options.returnFocusTo ?? true,

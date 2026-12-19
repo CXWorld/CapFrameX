@@ -6,7 +6,7 @@ import { firstValueFrom, forkJoin } from 'rxjs';
 import { OverlayClient } from '../../../data-access/overlay-client';
 import { OverlayPreviewBoundsDto } from '../../../data-access/overlay-contracts';
 import { OverlayContentsDto, OverlayEditorClient } from '../../../data-access/overlay-editor-client';
-import { DIALOG_OPTIONS } from '../../../ui/dialog/dialog';
+import { openDialog } from '../../../ui/dialog/dialog';
 import { SearchField } from '../../../ui/search-field/search-field';
 import { OverlayEntry, OverlayStore, reasonOf } from '../overlay-store';
 import { OverlayThumb } from '../overlay-thumb';
@@ -418,8 +418,7 @@ export class OtherOverlayDialog {
 
 /** Asks which tiles of which other overlay are added, and has it done. */
 export async function askOther(dialog: Dialog, options: OtherOverlayOptions): Promise<void> {
-  const ref = dialog.open(OtherOverlayDialog, {
-    ...DIALOG_OPTIONS,
+  const ref = openDialog(dialog, OtherOverlayDialog, {
     width: '720px',
     ariaLabelledBy: 'cx-other-overlay-title',
     restoreFocus: options.returnFocusTo ?? true,

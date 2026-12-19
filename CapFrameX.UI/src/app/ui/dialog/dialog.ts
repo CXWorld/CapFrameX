@@ -1,5 +1,6 @@
 import { DIALOG_DATA, Dialog, DialogConfig, DialogRef } from '@angular/cdk/dialog';
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { ComponentType } from '@angular/cdk/portal';
+import { ApplicationRef, ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 
 /**
@@ -7,18 +8,38 @@ import { firstValueFrom } from 'rxjs';
  *
  * The behaviour is the CDK's; this is where it meets the look in `controls.css`: the pane and the
  * backdrop get their classes, the width stays inside a small window, and the focus goes to the
- * first field or button and back to where it was when the dialog closes. Spread it under a
- * dialog's own options:
- *
- *     dialog.open(SomeDialog, { ...DIALOG_OPTIONS, width: '420px', data })
+ * first field or button and back to where it was when the dialog closes.
  */
-export const DIALOG_OPTIONS = {
+const DIALOG_OPTIONS = {
   panelClass: 'cx-dialog-pane',
   backdropClass: 'cx-dialog-backdrop',
   maxWidth: 'calc(100vw - 32px)',
   autoFocus: 'first-tabbable',
   restoreFocus: true,
 } satisfies DialogConfig;
+
+/**
+ * Opens a dialog with the options of all of them under its own, and the focus in it before the next key:
+ *
+ *     openDialog<Answer, Data>(dialog, SomeDialog, { width: '420px', data })
+ *
+ * The CDK moves the focus when the page is drawn the next time. A key that comes before belongs to the button that
+ * opened the dialog still, so Enter pressed twice opened two of them, one over the other.
+ */
+export function openDialog<R = unknown, D = unknown, C = unknown>(
+  dialog: Dialog,
+  component: ComponentType<C>,
+  options: DialogConfig<D, DialogRef<R, C>>,
+): DialogRef<R, C> {
+  const ref = dialog.open<R, D, C>(component, { ...DIALOG_OPTIONS, ...options });
+
+  const page = ref.componentRef?.injector.get(ApplicationRef);
+
+  // Right behind what opened it and not within: a menu first gives the focus back to its button.
+  queueMicrotask(() => page?.tick());
+
+  return ref;
+}
 
 /** What a confirmation asks. */
 export interface ConfirmOptions {
@@ -74,8 +95,7 @@ export class ConfirmDialog {
 
 /** Asks, and answers whether the user confirmed. Closing the dialog any other way is a no. */
 export async function confirm(dialog: Dialog, options: ConfirmOptions): Promise<boolean> {
-  const ref = dialog.open<boolean, ConfirmOptions>(ConfirmDialog, {
-    ...DIALOG_OPTIONS,
+  const ref = openDialog<boolean, ConfirmOptions>(dialog, ConfirmDialog, {
     width: '400px',
     // The CDK's container is the dialog to a screen reader: its role and labels are set here.
     role: 'alertdialog',

@@ -83,6 +83,9 @@ test.describe('the designs', () => {
 
     await page.getByRole('button', { name: 'More for this overlay' }).click();
     await page.getByRole('menuitem', { name: 'Rename…' }).click();
+
+    // The menu gives the focus back to its button, and the dialog has it all the same.
+    await expect(page.getByRole('textbox', { name: 'Name of the overlay' })).toBeFocused();
     await page.getByRole('textbox', { name: 'Name of the overlay' }).fill('Runs');
     await page.keyboard.press('Enter');
     await expect(heading(page)).toHaveText('Runs');
@@ -315,9 +318,23 @@ test.describe('the overlay in the game', () => {
     await expect(status(page)).toContainText(reason);
     await expect(page.getByRole('button', { name: 'Show in game' })).toBeDisabled();
 
-    await page.getByRole('button', { name: 'Copy to my overlays' }).click();
+    // The prompt has the focus right behind the click: a key that comes next is not the button's any more.
+    const copy = page.getByRole('button', { name: 'Copy to my overlays' });
+
+    expect(
+      await copy.evaluate(async (button: HTMLElement) => {
+        button.focus();
+        button.click();
+        await Promise.resolve();
+
+        return document.activeElement?.closest('cx-name-dialog') !== null;
+      }),
+    ).toBe(true);
+    await page.keyboard.press('Escape');
+    await copy.click();
     await page.keyboard.press('Enter');
     await expect(page.locator('.sub')).toContainText('Saved');
+    await expect(page.locator('cx-name-dialog')).toHaveCount(0);
   });
 });
 
