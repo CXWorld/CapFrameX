@@ -5270,6 +5270,49 @@ the limits (section 6.4 of the plan). A long caption of a colour, such as
 
 **Known gaps.** The fields of other views were not changed.
 
+## 2026-12-19 - The fifth slice of the tile editor: charts, run histories, the design itself
+
+**Scope.** Slice E5 of the overlay plan (section 6.4), on the owner's word: charts with their lines and thresholds, run histories, and what belongs to
+a design as a whole - size, scale, spacings, full width and edge, fitting it to its tiles, designs that arrange their tiles themselves, the wish for a
+pixel orbit, and the fonts of this PC as a list.
+
+**Modules.**
+- `Service.OverlayEditor`: `EditingSession.Charts.cs` and `.Design.cs` (new), `.Content.cs`. Operations `addChartLine`, `updateChartLine`,
+  `removeChartLine`, `fitCanvas`; further fields of `setDocument` and `updateTile`.
+- `Service.Core`: the port `IOverlayFonts`. `Service.Windows.Platform`: `DirectWriteFonts`. `Service.Linux.Overlay`: `EmbeddedOverlayFonts`.
+  `Service.Application`: `OverlayFonts`, behind `GET /api/overlay/fonts`.
+- CapFrameX.UI: the inspector has two sides, "Tile" and "Design" (`editor-inspector.ts`, `design-inspector.ts`); `chart-lines.ts`, `font-picker.ts`,
+  `slider-field.ts`. The list of the reading picker is a part of its own (`list-picker.ts`), which the fonts use too.
+- `EditorParity`: the parts `charts` and `design`, and the gallery's designs, which arrange their tiles themselves.
+
+**Decisions.**
+- **The list of fonts is the renderer's, not the system's.** On Linux the overlay draws five fonts it brings along and its stand-in for Segoe UI for every
+  other name, so a list of what is installed there would promise what nobody sees. On Windows it is DirectWrite's, whose families differ from those of
+  GDI and the registry ("Segoe UI Semibold" is none).
+- **What is refused is not offered.** The service says what a line of a chart can be beside the others, and the page shows only that.
+- **A design smaller than its tiles** is refused with how far they reach. 1.9 names the limits of a tile nobody touched.
+- **The name of a line** can be written, for which 1.9's window has no field. One nobody wrote follows its line, also where a counted frame rate
+  becomes another series: 1.9 (`OsdChartLine.IsDefaultLabel`) takes "FPS (counted)" for a name somebody wrote and leaves it. Its code was not changed.
+
+**Verification.**
+
+| | Result |
+|---|---|
+| `EditorParity`, all seven parts; `fields`, `charts` and `design` also with 59 designs of the gallery | 261, 1,929, 408, 312, 721, 4,305 and 1,412 steps, no difference. Two deliberate faults were found |
+| Every test project of both service solutions, on Windows | 2,100 passed, 6 skipped. The 249 of the overlay pass with the built library as well, in a copy without the private sources |
+| 63 designs (41 shipped, 22 templates) on the Linux PC, 1,439 edits | all saved; the signed library of 1.9.3 opens all 63 and writes each the same byte for byte. An edit takes 24 to 37 ms (middle), 63 ms (95 %) |
+| The shared tests of the service on the Linux PC | 593, of which one needs the repository and fails there, 6 skipped |
+| By hand in Edge against the Linux service: a new chart with a threshold and another line, a design of a given size, scale, font and edge, one in columns | taken, saved, and what is refused goes back with the reason |
+| The fonts of the list on Linux | five different pictures; "Ubuntu" and "DejaVu Sans" look like Segoe UI |
+| `vkcube` on Linux: a strip at the bottom edge gets a threshold, grid lines, a run history, another font and the top edge, then its own width | the game shows each after saving, and nothing before |
+| Unit tests of the frontend, linter | 370 passed, clean |
+| Browser tests that answer the API themselves, in Edge | 333: 59 of the tile editor, 26 of the overlay view, 248 others, all passed |
+
+**Known gaps.**
+- 2.0 does not move the overlay by the pixel orbit. The page says so.
+- A run history that gets more rows moves the tiles below it, as in 1.9. A picture that lies behind it, as in the new "Capture Session", keeps its height.
+- Not run: the Windows service, the desktop host, a real game. The list of fonts on Windows was only asked by a test.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:

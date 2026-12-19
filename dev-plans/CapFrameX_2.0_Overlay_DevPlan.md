@@ -379,6 +379,7 @@ DELETE /api/overlay/editor/{id}                                                 
 POST   /api/overlay/preview[/layout]        { editorId, ... }                    the picture of the session's design
 SSE    overlay.editorChanged                { id, revision }
 GET    /api/overlay/sources                                                      -> what a tile can read, which of it this PC has, and its groups of cores
+GET    /api/overlay/fonts                                                        -> the fonts a design can name on this PC
 GET    /api/overlay/editor/templates                                             -> what a new design can begin with
 GET    /api/overlay/editor/contents/{overlayId}                                  -> the tiles of a saved design, which an edit can add to another one
 POST   /api/overlay/profiles                { name, template }                   a profile that begins with one; its preview: { templateId }
@@ -408,7 +409,8 @@ change of the model. With neither, the service has no editor and says so (`overl
 
 **The rules of the window.** About 300 lines of 1.9's rules are in the code of its window and not in its model: how far a design
 grows with a tile that is moved past its edge, how small a tile gets, where a copy goes, what a nudge does at the edge. They are written again in
-`EditingSession.Gestures.cs`. `CapFrameX.EditorParity` (`CapFrameX.Service.Windows/tools`) does the same in 1.9's own window and in an editing
+`EditingSession.Gestures.cs`, and what adding a line to a chart or fitting a design to its tiles does in `.Charts.cs` and `.Design.cs`.
+`CapFrameX.EditorParity` (`CapFrameX.Service.Windows/tools`) does the same in 1.9's own window and in an editing
 session and compares the designs after every step. Every slice extends it.
 
 **What a tile shows.** The service says for every tile which fields it has as it is set up (`editable`), which colours it draws and what they
@@ -438,6 +440,20 @@ the editor, as in 1.9, and goes with the edit (`keepContents`).
 **Tiles of another design** are copies of what was saved there last. `OsdDesignDocument.Merge` gives them the colours and the spacing they had there.
 2.0 leaves their readings to their meaning, where 1.9 binds them to the PC.
 
+**Charts.** A chart with several lines has its series and colours in them. The service says for every line what it can be beside the others (one
+axis: all in milliseconds or all in FPS, and a threshold only beside a line of values), so the page offers nothing that is refused. The name of a line
+nobody wrote follows the line. 1.9 does that too, but not for a counted frame rate, whose name it takes for a written one; its window also has no field for
+the name, and this one has.
+
+**The design itself** has a side of its own in the inspector: "Tile" and "Design". Choosing a tile brings its fields back. A design that is made smaller
+than its tiles is refused with how far they reach, where 1.9 names the limits of a tile nobody touched.
+
+**Fonts.** `/api/overlay/fonts` names what the overlay draws on this PC, which is a question to the renderer (`IOverlayFonts`): on Windows the families
+DirectWrite finds, on Linux the five CapFrameX.OSD brings along. A list of the fonts installed on Linux would be wrong, since the renderer draws
+its stand-in for Segoe UI for every other name. Four look alike on both and come first. Any other name can be typed.
+
+**The pixel orbit** is a wish of the design that 1.9 follows and 2.0 keeps. The page says so.
+
 **Pictures** are made in the browser: a PNG or JPEG of at most 128 KB and 1024 pixels, 1.9's limits, from a PNG, JPEG or SVG file. The service only
 takes the result.
 
@@ -452,7 +468,7 @@ meaning.
 | **E2**, done 2026-12-19 | **Content and look.** The inspector of every single tile: reading, text, unit, decimals, range, number format, second reading, typography, colours with their defaults, copying a style; font and opacity of the design | show other readings, in other colours |
 | **E3**, done 2026-12-19 | **Add.** The palette: widgets, the readings of this PC with search and filters, ready-made tiles, pictures and icons, dragged onto the design or appended; a new design, empty or from a template | build a design from nothing |
 | **E4**, done 2026-12-19 | **Containers and groups.** Several selected tiles, making containers, trimming and scaling them; group tiles with their readings, members, labels, bars and heatmap; merging designs | change every design there is, down to the last tile |
-| **E5** | **Charts, run history, the design itself.** Chart lines, thresholds, widths and grid lines; run history; size, scale, spacing, full width and edge, fit to content, flow designs, pixel orbit | everything 1.9's designer does |
+| **E5**, done 2026-12-19 | **Charts, run history, the design itself.** Chart lines, thresholds, widths and grid lines; run history; size, scale, spacing, full width and edge, fit to content, flow designs, pixel orbit | everything 1.9's designer does |
 | **E6** | **Fit to this PC, and what 1.9 has around it.** Mapping an imported design to this PC's hardware, the preview with the readings of this PC, an unsaved session that outlives the service, the editor's language | hand designs over between PCs |
 
 Each slice ends with: its functions in the table below marked, the byte comparison with 1.9 extended to its operations, and a run against the
@@ -484,7 +500,7 @@ Linux service with the edited design in vkcube.
 | Icon and its size; fit and opacity of a picture | E2 |
 | Tile style: the colours a kind draws, with the default as a hint; picker, reset, copy to tiles of the same kind | E2 |
 | Font and tile opacity of the design | E2 |
-| The fonts of this PC as a list. Until then the field takes any name and offers four | E5 |
+| The fonts of this PC as a list; any other name can be typed | E5 |
 | Palette of widgets; readings by category and device; groups of readings; drag or double click | E3 |
 | A reading dropped on a tile binds it | E3 |
 | Ready-made tiles: stutter charts, CapFrameX banner and logo, Ryzen badges | E3 |
@@ -499,7 +515,7 @@ Linux service with the edited design in vkcube.
 | Run history: runs, result, deviation; the tiles below follow | E5 |
 | Design: width and height, fit to content, scale, gap, padding, corner radius, columns of a flow design | E5 |
 | Full width and its edge | E5 |
-| Pixel orbit: the design's wish for it. Moving the overlay in the game is the service's work and not built yet | E5 |
+| Pixel orbit: the design's wish for it. Moving the overlay in the game is the service's work and not built yet | E5, the wish |
 | Import that maps the design to this PC's hardware, with what could not be mapped | E6 |
 | Live telemetry in the preview | E6 |
 | The designer's languages | E6, with the language of 2.0's interface |
