@@ -240,9 +240,11 @@ route, so each widget needs the same fallback treatment the existing ones have (
 - A machine without an overlay opens the view all the same: designs, preview and options do not need one, and it says why there is none.
 - The compact window of the Overlay mode has the list and the switches, without the preview (the layout F11 is still to be drawn).
 
-**Left out, and open:** the tile editor, classic rows, hotkeys, the choice of the renderer on Windows, the pixel orbit, the overlay's
-language, and fitting an imported design to this PC's hardware. How far this view goes towards an editor is the owner's decision:
-the rest of this section was written for five presets with a few switches each, and 2.0 keeps whole designs of 1.9 instead.
+**Left out, and open:** classic rows, hotkeys, the choice of the renderer on Windows, the pixel orbit in the game, the overlay's
+language.
+
+**The owner's decision on 2026-12-19: "Voller Kachel-Editor wie in 1.9"**, a full tile editor like 1.9's. Section 6.4 plans it. The
+text that follows here was written for five presets with a few switches each and no longer says what is built.
 
 **Size and position are settings, not part of a design** (`overlay` in `/api/settings`: `zoomPercent` 50 to 200,
 `scaleWithResolution`, `anchor`, `marginX`, `marginY` 0 to 2000). 1.9 does the same, and its import refuses a design that names
@@ -328,6 +330,138 @@ it costs: an improved preset does not reach a profile that was copied from it.
 **Compatibility with 1.9 (the owner, 2026-12-18):** 1.9's profiles are not taken over for now, but a design in 1.9's
 format works in 2.0 as it is, and 2.0 keeps 1.9's names for the readings (OSD plan 4.3).
 
+### 6.4 The tile editor
+
+1.9's designer is the reference. "Like 1.9" is measured by the table at the end of this section.
+
+**Where the editing model lives: in one place, for both programs.** 1.9's rules are about 3,500 lines in the OSD repository's
+`CapFrameX.OSD.Controls`: the document with its validation, layout, binding and exact export (`OsdDesignDocument`), the snapping rules
+(`OsdTileSnapping`), and the state of the editor (`OsdEditorState`), which holds what an edit sets off: a bar that gets thicker grows its
+tile, a run history moves the tiles below it, a tile of another kind drops what only the old kind had. The assembly is WPF, these files
+are not: they use `Rect`, `Point`, `Size` and a picture's size from it. So the same files are compiled a second time:
+
+- **`CapFrameX.OSD.Design`** (OSD repository, `CapFrameX.OSD.Shared/src`, `net11.0`) links them and brings the few WPF types itself. The
+  Controls project and 1.9's binaries do not change. Tried on 2026-12-19 before this was written: it compiles without a change to
+  a rule.
+- **`CapFrameX.Service.OverlayEditor`** (`CapFrameX.Service.Shared/src`) is new code around it: editing sessions, operations, undo. It
+  implements a port of `Service.Application`, so nothing else knows the library.
+
+| Alternative | Why not |
+|---|---|
+| The rules again in TypeScript, the browser writes the design | two editors that drift; 1.9's import compares every number, and its rules change with every release |
+| The rules again in this repository | the same drift, and the source is private: publishing it is another decision |
+| 1.9's MCP contract as it is: a tile document and a list of operations, no state between two calls | made for a program that sends a few edits. It knows no selection, no undo and no gesture, works on the document below the editor's state, and a design with pictures is up to 1 MB in both directions at every edit. Its **names** for fields and operations are taken over, and 2.0's MCP server can use the same sessions later |
+
+**What the browser does and what the service does.** The browser is the window, the service is the editor.
+
+| Browser | Service |
+|---|---|
+| draws the picture, outlines, handles, grid and guides; knows the pointer, the keyboard, the selection and the level being edited | holds the document and applies edits with 1.9's rules; undo and redo; whether there is something to save |
+| asks while dragging where the tile would land, and shows the answer | answers with the frame and the guides (`OsdTileSnapping`); the drop sends back that frame, so a tile lands where its outline was |
+| shows fields by what the service says about a tile | says which fields a kind has, its limits, its colours and their defaults |
+| | saves the profile, which an active overlay then shows |
+
+Asking the service at every move of the pointer is a local request of a few milliseconds, one at a time, the newest position next. The
+alternative is a second copy of the snapping rules in TypeScript.
+
+**An editing session** belongs to one profile of the user's. It lives in the service, so it survives a reload of the page and a look at
+another view; opening the profile again joins it. It ends with "Save and close" or "Discard". A shipped design is copied first.
+
+```
+GET    /api/overlay/editor                                                       -> which designs are being edited, and which have unsaved edits
+POST   /api/overlay/editor                  { profileId }                        -> the session as it stands
+GET    /api/overlay/editor/{id}                                                  -> the same
+POST   /api/overlay/editor/{id}/edit        { revision, operations[], continues? } -> the session after it, or why not (nothing changed)
+POST   /api/overlay/editor/{id}/undo, /redo { revision }
+POST   /api/overlay/editor/{id}/snap        { path, gesture, frame, tolerance, free, copy } -> { frame, guides[] }
+POST   /api/overlay/editor/{id}/save        { revision }                         -> the session, with nothing left to save
+DELETE /api/overlay/editor/{id}                                                  discards what was not saved
+POST   /api/overlay/preview[/layout]        { editorId, ... }                    the picture of the session's design
+SSE    overlay.editorChanged                { id, revision }
+```
+
+- A tile is named by its path (`2`, `2/0`), as in 1.9's tile document, and carries the fields of 1.9's tile metadata under their names.
+  Pictures stay in the service; the page gets their size.
+- Every edit names the revision it was made on. An edit on an older one is refused with the session as it is now: two windows may have
+  the same design open.
+- An edit is one undo step, whatever it consists of. `continues` adds to the last one (an arrow key held down). 50 steps, as in 1.9.
+- A refused edit changes nothing, and says why in 1.9's words.
+
+**Compatibility.** What is saved is `OsdDesignDocument.ToJson()`, the same method 1.9's designer saves with. `DesignParity` in the OSD
+repository (`CapFrameX.OSD.Windows/tests`) makes the same edits with both assemblies, the new one and 1.9's own, and compares the files byte
+for byte after each. `FromJson` is its own check: it refuses a file that it would not write the same way.
+
+**The library in the public repository.** The OSD sources are private, so a build without them has no editor; the service then says so
+(`overlay.editor` in its capabilities), as it does for the preview. Whether a built `CapFrameX.OSD.Design.dll` joins
+`external/CapFrameX.OSD-prebuilt` is the owner's decision; nothing of 1.9 would use it.
+
+**Nothing has to be downloaded.** 1.9 draws SVG files with SharpVectors, which needs WPF; the browser draws them itself and sends a PNG.
+
+**The rules of the window.** About 300 lines of 1.9's rules are in the code of its window and not in its model: how far a design
+grows with a tile that is moved past its edge, how small a tile gets, where a copy goes, what a nudge does at the edge. They are written again in
+`EditingSession.Gestures.cs`, and were compared with 1.9's own window, gesture by gesture.
+
+#### Slices
+
+| | Slice | The owner can |
+|---|---|---|
+| **E1**, done 2026-12-19 | **Arrange.** Sessions, undo, save; the list of tiles; select, move, resize, with grid, magnet and guides; arrow keys; typed position and size; order, duplicate, remove, lock, label; entering a container | rearrange any design: move, enlarge, remove tiles, and see it in the game after saving |
+| **E2** | **Content and look.** The inspector of every single tile: reading, text, unit, decimals, range, number format, second reading, typography, colours with their defaults, copying a style; font and opacity of the design | show other readings, in other colours |
+| **E3** | **Add.** The palette: widgets, the readings of this PC with search and filters, ready-made tiles, pictures and icons, dragged onto the design or appended; a new design, empty or from a template | build a design from nothing |
+| **E4** | **Containers and groups.** Several selected tiles, making containers, trimming and scaling them; group tiles with their readings, members, labels, bars and heatmap; merging designs | change every design there is, down to the last tile |
+| **E5** | **Charts, run history, the design itself.** Chart lines, thresholds, widths and grid lines; run history; size, scale, spacing, full width and edge, fit to content, flow designs, pixel orbit | everything 1.9's designer does |
+| **E6** | **Fit to this PC, and what 1.9 has around it.** Mapping an imported design to this PC's hardware, the preview with the readings of this PC, an unsaved session that outlives the service, the editor's language | hand designs over between PCs |
+
+Each slice ends with: its functions in the table below marked, the byte comparison with 1.9 extended to its operations, and a run against the
+Linux service with the edited design in vkcube.
+
+#### The functions of 1.9's designer
+
+| Function | Slice |
+|---|---|
+| Open a profile, save it, discard edits, warning about unsaved ones | E1 |
+| Undo and redo, 50 steps; a refused edit leaves the design as it was and says why | E1 |
+| List of tiles in drawing order; forward, backward, drag within the list; duplicate; remove (also the Delete key); lock | E1 |
+| Select in the preview and in the list; move with the pointer; handles for width and height; Escape cancels | E1 |
+| Grid: cell size, snap to it, show it | E1 |
+| Snap to other tiles, to the canvas, to equal distances and sizes, with guides; Alt places freely; "Snap to tiles" | E1 |
+| Ctrl and drag duplicates | E1 |
+| Containers: entering one and leaving it. In E1 and not with the others in E4, because most shipped designs are one container | E1 |
+| Arrow keys by one unit, with Shift by one cell; a series is one undo step | E1 |
+| Typed position and size | E1 |
+| The canvas grows with a tile that is moved past its edge | E1 |
+| Label of a tile; design name (with "Rename" in the overlay view) | E1 |
+| Flow designs: moving a tile turns them into a canvas with the places the renderer measured | E1 |
+| Kind of a tile, and what a change of kind keeps | E2 |
+| Reading of a tile, with search; what is not available on this PC | E2 |
+| Text, unit, decimals, range, label position, lines of a text reading, size of the value | E2 |
+| Typography: label and unit size, alignment; padding and border | E2 |
+| Multiplier, number format, second reading with separator, multiplier, decimals and unit | E2 |
+| Gauge: arc, thickness, value; bar: direction, thickness, value | E2 |
+| Icon and its size; fit and opacity of a picture | E2 |
+| Tile style: the colours a kind draws, with the default as a hint; picker, reset, copy to tiles of the same kind | E2 |
+| Font and tile opacity of the design | E2 |
+| Palette of widgets; readings by category and device; groups of readings; drag or double click | E3 |
+| A reading dropped on a tile binds it | E3 |
+| Ready-made tiles: stutter charts, CapFrameX banner and logo, Ryzen badges | E3 |
+| Import of a picture (PNG, JPEG, SVG), also by dropping a file | E3 |
+| Template gallery; a new design | E3 |
+| Several selected tiles: Ctrl and click; moving, removing, placing into a container | E4 |
+| Containers: make one of a selection, drop into and out of one, trim, resize without scaling the contents | E4 |
+| Group tiles: display, columns, bar size, rows, core types, heatmap window, fit to content | E4 |
+| Readings of a group: those of this PC, members on and off, refresh, labels, numbering, defaults | E4 |
+| Merge another design, or a container of it | E4 |
+| Chart: series, background, outline, labels, badge, grid lines, both line widths; lines and stutter thresholds, up to four | E5 |
+| Run history: runs, result, deviation; the tiles below follow | E5 |
+| Design: width and height, fit to content, scale, gap, padding, corner radius, columns of a flow design | E5 |
+| Full width and its edge | E5 |
+| Pixel orbit: the design's wish for it. Moving the overlay in the game is the service's work and not built yet | E5 |
+| Import that maps the design to this PC's hardware, with what could not be mapped | E6 |
+| Live telemetry in the preview | E6 |
+| The designer's languages | E6, with the language of 2.0's interface |
+| The block of classic rows: 2.0 has no row profiles | kept as it is in a design that has one; editing it comes with the rows, not planned here |
+| Help, the split panels' widths, window placement | the interface has its own |
+
 ## 7. Phases
 
 | Phase | Scope | Acceptance |
@@ -336,7 +470,7 @@ format works in 2.0 as it is, and 2.0 keeps 1.9's names for the readings (OSD pl
 | **O1** Design | static mockups of the five presets (4K and 1080p scale, three accents, all states of 1.3, n/a states); module spec sheet (sizes in design units, type scale, icon set) | review sign-off; contrast checks pass; mockups in `dev-plans/mockups/overlay/` |
 | **O2** Core widgets (= OSD plan X6, written once against `Canvas` for both platforms) | G1-G14 in `CapFrameX.OSD/shared/core`; demo host shows `CX Benchmark` on synthetic metrics; v1 templates and entry-list scenes render unchanged | golden-image tests per widget; frame cost of `CX Benchmark` in the hook-free path within the current budget (measure before/after, log in the OSD repo); all three delivery paths verified in one D3D11, one D3D12 (FG on/off) and one Vulkan title |
 | **O3** Data + service | metric keys of 4.3 published by the service; throttle flags per vendor; profile storage + API (6.3); offscreen preview (G15, option A) | `CX Benchmark` live in a game with real data; unavailable sensors show the n/a state |
-| **O4** Editor | Overlay view per 6.1. **First slice done 2026-12-19**: designs, preview, what is shown in the game, size and position; no editing | preset -> customise accent/modules/scale -> save -> restart -> restored; live apply < 200 ms; keyboard-only operable |
+| **O4** Editor | Overlay view per 6.1 (**done 2026-12-19**: designs, preview, what is shown in the game, size and position) and the tile editor of 6.4 in the slices E1 to E6 | every function of 1.9's designer in the table of 6.4 is there or named as left out; every design saved is one 1.9 imports and exports unchanged; keyboard-only operable; an edit shows in the preview within 200 ms |
 | **O5** Migration + polish | legacy `OverlayEntryConfiguration_*.json` -> `CX Classic` profiles; auto-scale by resolution; docs; optional hue cycle | existing users see their overlay unchanged after upgrade; round-trip without data loss |
 
 O1 can start immediately and in parallel with UI milestones M0/M1. O2 can start after the 1.9.1

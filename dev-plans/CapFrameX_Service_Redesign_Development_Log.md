@@ -4961,6 +4961,52 @@ for Linux.
 at 360p and 0.5 Mbit/s. Windows drew the designs as previews only; its service was not started. The readings of the development
 PC lack the core types, the GPU's memory modules and the CPU's power, so those tiles were seen with sample values alone.
 
+## 2026-12-19 - The tile editor, slice E1: arranging
+
+**Scope.** The owner decided that the overlay view becomes a full tile editor like 1.9's. Section 6.4 of the overlay plan has the
+architecture, six slices and the list of 1.9's functions; this is the first slice. A design of the user's can be opened, its tiles
+moved, resized, ordered, copied, removed, locked and labelled, with the grid, the magnet and the guides of 1.9, undo, and saving.
+
+**Modules.** OSD repository: `CapFrameX.OSD.Design` (1.9's editing model for `net11.0`) and `DesignParity`. Here: `CapFrameX.Service.OverlayEditor`,
+the port `IOverlayEditor`, `OverlayEditorController`, the capability `overlay.editor`, previews of an editing session; in the frontend
+`features/overlay/editor` and `data-access/overlay-editor-client.ts`.
+
+**Decisions.**
+- **One model for both programs.** 1.9's files are compiled a second time, without WPF, instead of being written again. They
+  took a handful of value types and no change to a rule. One file was divided: what `OsdLocalization.cs` had for XAML is now in
+  `OsdLocalizationMarkup.cs`, in the same assembly.
+- **The service edits, the browser points.** The browser asks where a tile in the hand lands and draws the answer. One request at a time,
+  the newest position next.
+- **Sessions in the service** with a revision per change. They survive a reload and a look at another view, and two windows share one.
+- **Entering a container moved from E4 to E1**: 16 of the 41 shipped designs are one container, and 22 more are one with a picture or two.
+  Such a design opens inside it.
+- **A build without the OSD sources has no editor** and says so; the tests of the editor are skipped there.
+
+**Fixed in passing**, found by the session that checks this work: "Hide in game" is also offered while another design is looked at; the notice
+that the service does not answer goes away when it answers again; ADWAITA keeps a gap between "Average" and four digits; the frontend
+hears `capture.historyChanged`.
+
+**Verification.**
+
+| | Result |
+|---|---|
+| Service solutions | Linux 1,808 passed; Windows 1,510 passed, 6 skipped |
+| Unit tests of the frontend, linter | 340 passed, clean |
+| Browser tests of the editor against a service of their own, in Edge | 17, three times side by side: passed |
+| The other browser tests that answer the API themselves | 274 passed |
+| The model against 1.9's assembly (`DesignParity`): 69 design files, 2,760 made-up edits of 22 sorts | no difference in a byte; 515 edits refused by both in the same words |
+| The gestures against 1.9's window: 2,010 moves, copies, resizes, nudges, duplicates and removals in all 69 files | the same landing places, guides and files; a minimum width wrong by one unit on purpose is found |
+| All 41 shipped designs copied, edited eight times each, saved by the Linux service, read by 1.9's model | all read, and written again the same |
+| What an edit costs on the Linux PC (i5-12600HX) | 23 ms in the middle, 49 ms for 95 of 100; the answer while dragging 7.5 ms through a tunnel |
+| vkcube with the overlay while its design is edited | nothing changes before saving; the saved design is there at the next look, two seconds later; saving took 46 ms |
+| A build without the OSD sources | builds; 17 tests skipped, the API says why there is no editor |
+
+A race the browser tests found: Escape pressed while a dropped tile was on its way to the service was swallowed. It now leaves the container.
+
+**Known gaps.** The Windows service was not started, so the editor ran in a browser on Windows against the Linux service only, and not in
+the desktop host. No game. Flow designs, which none of the shipped ones is, were only edited in tests. An unsaved session ends with the service (E6). The
+comparison with 1.9's window was a program for this one check and is not in the repositories.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:
