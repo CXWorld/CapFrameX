@@ -165,7 +165,7 @@ State after the split (2026-12-18; details in the development log's entry of tha
 | Pure logic of the core: chart raster, replay, pacing, dirty rectangles | shared | shared (tests pass) |
 | Scene model, widgets, layout, JSON templates, CPU frame producer | shared (X1) | shared (X1) |
 | 2D rasteriser, the canvas's backend | Direct2D/DirectWrite/WIC, as before | `CpuCanvas`: FreeType and blending of its own (X1) |
-| Fonts | the system's | DINish, Selawik and 13 icons in the library; CJK from the system (4.1) |
+| Fonts | the system's | DINish, Selawik, Fira Mono and 13 icons in the library; CJK from the system (4.1) |
 | Feed logic (entry set, design feed, sequence gate, graph source, hide and resume) | shared (X2) | shared (X2); no classic rows yet |
 | Transport and synchronisation | named file mappings (unchanged) | the daemon's sockets, a shared memory block and sealed scene files (X2, 4.2) |
 | The pictures of a design | WIC, in the game's process | decoded by the service, pixels for the layer (X4) |
@@ -225,6 +225,10 @@ designs), which **stb_image** 2.34 decodes. Sources, commits, hashes and licence
 **Windows unchanged.** After each step 4,300 rendered results (102 templates, both previews and the
 CPU producer, several zooms and font settings) were compared byte for byte with `release/2.0.0` before
 X1: none differs. Test suites as before.
+
+**Fira Mono** (OFL) followed on 2026-12-19, with the owner's approval and from the Linux PC's own package: it stands for Cascadia Mono
+and Consolas, which the terminal designs for Linux name (overlay plan 4.2). Its files are CFF and need FreeType's module `psnames`. Without
+it Noto Sans CJK could not be opened either, so a system that has no other font for Chinese, Japanese and Korean showed none of it.
 
 **The comparison.** 34 shipped designs and the default template, the same metrics, rendered by
 `cfx_osd_render_scene` on both platforms:
