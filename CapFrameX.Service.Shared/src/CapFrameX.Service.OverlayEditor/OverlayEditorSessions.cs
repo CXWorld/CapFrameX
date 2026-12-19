@@ -158,19 +158,12 @@ internal sealed class OverlayEditorSessions(
     public Task<OverlayEditorOutcome<OverlaySnapDto>> SnapAsync(string id, OverlaySnapRequest request, CancellationToken cancellationToken = default) =>
         WithAsync(id, null, async (session, _) =>
         {
-            try
+            if (sources is not null && session.NeedsSourcesFor(request))
             {
-                if (sources is not null && session.NeedsSourcesFor(request))
-                {
-                    session.SetSources(await sources.GetAsync(cancellationToken));
-                }
+                session.SetSources(await sources.GetAsync(cancellationToken));
+            }
 
-                return new OverlayEditorOutcome<OverlaySnapDto>(OverlayEditorStatus.Ok, session.Snap(request));
-            }
-            catch (EditRefusedException exception)
-            {
-                return new(OverlayEditorStatus.Refused, Error: exception.Message);
-            }
+            return new OverlayEditorOutcome<OverlaySnapDto>(OverlayEditorStatus.Ok, session.Snap(request));
         }, cancellationToken);
 
     /// <inheritdoc />
@@ -276,7 +269,7 @@ internal sealed class OverlayEditorSessions(
         {
             return EditingSession.Renamed(session.SavedJson, profile.Name) == EditingSession.Renamed(profile.Design.GetRawText(), profile.Name);
         }
-        catch (FormatException)
+        catch (Exception exception) when (exception is FormatException or EditRefusedException)
         {
             return false;
         }
@@ -311,6 +304,10 @@ internal sealed class OverlayEditorSessions(
             _sessions.Add(open);
 
             return await work(open.Session, _sessions.Count - 1);
+        }
+        catch (EditRefusedException exception)
+        {
+            return new(OverlayEditorStatus.Refused, Error: exception.Message);
         }
         finally
         {

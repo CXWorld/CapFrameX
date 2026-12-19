@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using CapFrameX.Service.Analysis;
@@ -504,6 +505,73 @@ public sealed class OverlayEditorTests : IDisposable
     }
 
     [WithEditorFact]
+    public async Task A_design_is_never_larger_than_1x_takes_it()
+    {
+        // Two pictures of the largest size and a third: each stands in the design twice.
+        var session = await EditAsync(
+            await OpenAsync(Canvas()),
+            AddTo("", "image", picture: Picture(128 * 1024)),
+            AddTo("", "image", picture: Picture(128 * 1024)),
+            AddTo("", "image"));
+
+        // The largest picture that still fits: the design then ends a few bytes below the limit.
+        var (fits, large) = (0, 128 * 1024);
+
+        while (large - fits > 1)
+        {
+            var bytes = (fits + large) / 2;
+            var edited = await Editor.EditAsync(session.Id, new OverlayEditRequest(session.Revision, [Update("5", "dataUri", Picture(bytes))]));
+
+            Assert.True(edited.Status == OverlayEditorStatus.Ok || edited.Error!.Contains("1 MB", StringComparison.Ordinal), edited.Error);
+            (session, fits, large) = edited.Status == OverlayEditorStatus.Ok ? (edited.Value!, bytes, large) : (session, fits, bytes);
+        }
+
+        // The profile got a longer name meanwhile, under which the design does not fit: that is said, and nothing is lost.
+        var name = _profiles.All.Single().Name;
+        _profiles.Update(session.ProfileId, new UpdateOverlayProfileRequest(new string('n', 100)));
+        var refused = await Editor.SaveAsync(session.Id, new SaveOverlayEditorRequest(session.Revision));
+        Assert.Equal(OverlayEditorStatus.Refused, refused.Status);
+        Assert.Contains("1 MB", refused.Error, StringComparison.Ordinal);
+        Assert.True((await Editor.GetAsync(session.Id)).Value!.Dirty);
+
+        _profiles.Update(session.ProfileId, new UpdateOverlayProfileRequest(name));
+        Assert.Equal(OverlayEditorStatus.Ok, (await Editor.SaveAsync(session.Id, new SaveOverlayEditorRequest(session.Revision))).Status);
+
+        // With the line ends of Windows on every platform: 1.x reads it there, counts them, and writes the same file.
+        var file = Directory.EnumerateFiles(_profiles.Folder).Single();
+        var saved = File.ReadAllText(file);
+
+        Assert.DoesNotContain('\n', saved.Replace("\r\n", ""));
+        Assert.InRange(Encoding.UTF8.GetByteCount(saved), OverlayProfiles.MaximumDesignBytes - 16, OverlayProfiles.MaximumDesignBytes);
+
+        // Another name, as long in the file, is written as 1.x would write it.
+        var other = "\u00fc" + name[6..];
+        Assert.True(_profiles.Update(session.ProfileId, new UpdateOverlayProfileRequest(other)).IsSuccess);
+        Assert.Equal(EditingSession.Renamed(saved, other), File.ReadAllText(file));
+        Assert.True(_profiles.Update(session.ProfileId, new UpdateOverlayProfileRequest(name)).IsSuccess);
+        Assert.Equal(saved, File.ReadAllText(file));
+
+        // Under a longer name it would be too large, whoever gives it that name.
+        var renamed = _profiles.Update(session.ProfileId, new UpdateOverlayProfileRequest(new string('n', 100)));
+        Assert.Equal((OverlayProfileStatus.Invalid, "The design is larger than 1 MB."), (renamed.Status, renamed.Error));
+        Assert.Equal(saved, File.ReadAllText(file));
+        Assert.Single(_profiles.All);
+    }
+
+    [WithEditorFact]
+    public void A_design_is_measured_as_Windows_writes_it()
+    {
+        Assert.Equal("{\r\n  \"a\": 1\r\n}", EditingSession.AsOnWindows("{\n  \"a\": 1\n}"));
+        Assert.Equal("{\r\n  \"a\": 1\r\n}", EditingSession.AsOnWindows("{\r\n  \"a\": 1\r\n}"));
+
+        var fits = new string('x', OverlayProfiles.MaximumDesignBytes - 200) + string.Concat(Enumerable.Repeat("\n", 100));
+        Assert.Equal(OverlayProfiles.MaximumDesignBytes, EditingSession.AsOnWindows(fits).Length);
+
+        // 1,048,477 bytes as Linux writes them, and one too many for 1.x.
+        Assert.Contains("1 MB", Assert.Throws<EditRefusedException>(() => EditingSession.AsOnWindows(fits + "x")).Message, StringComparison.Ordinal);
+    }
+
+    [WithEditorFact]
     public async Task An_empty_container_can_be_filled()
     {
         var session = await EditAsync(await OpenAsync(Canvas()), AddTo("", "container"), AddTo("3", "text"), AddTo("3", "metric", "gpuLoad"));
@@ -849,6 +917,15 @@ public sealed class OverlayEditorTests : IDisposable
         Assert.Contains("Not saved yet", _renderer.Scene!.TemplateJson, StringComparison.Ordinal);
         Assert.Equal(OverlayPreviewStatus.NotFound, (await previews.RenderAsync(new OverlayPreviewRequest(EditorId: "gone"))).Status);
         Assert.Equal(OverlayPreviewStatus.Invalid, (await previews.RenderAsync(new OverlayPreviewRequest(ProfileId: "a", EditorId: session.Id))).Status);
+    }
+
+    /// <summary>A picture of one pixel and of any size: what is behind its end is nobody's.</summary>
+    private static string Picture(int bytes)
+    {
+        var picture = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkqPhfDwAEgAH/QXuIwAAAAABJRU5ErkJggg==");
+        Array.Resize(ref picture, Math.Max(picture.Length, bytes));
+
+        return "data:image/png;base64," + Convert.ToBase64String(picture);
     }
 
     private static string? Field(OverlayEditorDto session, string path, string name) => session.Tiles[int.Parse(path)].Fields.GetProperty(name).GetString();

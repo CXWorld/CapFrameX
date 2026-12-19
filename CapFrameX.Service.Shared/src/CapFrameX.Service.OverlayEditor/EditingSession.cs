@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using System.Windows;
@@ -21,6 +22,9 @@ internal sealed partial class EditingSession
 {
     /// <summary>As many steps as 1.x takes back.</summary>
     internal const int MaximumSteps = 50;
+
+    private const string TooLarge =
+        "The design would be larger than 1 MB, the most it may have. Its pictures take up nearly all of that, those in a container three times.";
 
     private static readonly JsonSerializerOptions TileFields = new()
     {
@@ -81,7 +85,7 @@ internal sealed partial class EditingSession
         try
         {
             var document = OsdDesignDocument.FromJson(json);
-            var session = new EditingSession(profileId, renderer, document.ToJson());
+            var session = new EditingSession(profileId, renderer, Write(document));
 
             session._state.ReplaceDocument(document);
             session._measured = await session.MeasureAsync(session.Design, document, cancellationToken);
@@ -95,12 +99,41 @@ internal sealed partial class EditingSession
     }
 
     /// <summary>The same design under another name, as 1.x would save it.</summary>
+    /// <exception cref="EditRefusedException">1.x would not save it under that name.</exception>
     public static string Renamed(string json, string name)
     {
         var document = OsdDesignDocument.FromJson(json);
         document.Name = name;
 
-        return document.ToJson();
+        return Write(document);
+    }
+
+    /// <summary>
+    /// A design's text as 1.x writes it, which runs on Windows only. The model takes the line ends of the platform it runs
+    /// on, so on Linux it would count a byte less per line, and save designs that 1.x finds larger than they may be.
+    /// </summary>
+    /// <param name="json">The text as the model wrote it.</param>
+    /// <exception cref="EditRefusedException">It is larger than 1 MB.</exception>
+    internal static string AsOnWindows(string json)
+    {
+        // A line break inside a string is written as \n, so each of these ends a line.
+        var text = json.Contains('\r') ? json : json.Replace("\n", "\r\n");
+
+        return Encoding.UTF8.GetByteCount(text) <= OsdDesignDocument.MaximumJsonLength ? text : throw new EditRefusedException(TooLarge);
+    }
+
+    /// <summary>The document as 1.x saves it. Whatever is kept, compared or handed on is written here.</summary>
+    /// <exception cref="EditRefusedException">1.x would not save it.</exception>
+    private static string Write(OsdDesignDocument document)
+    {
+        try
+        {
+            return AsOnWindows(document.ToJson());
+        }
+        catch (FormatException exception)
+        {
+            throw new EditRefusedException(MessageOf(exception));
+        }
     }
 
     /// <summary>A design whose tiles all have the place the renderer gives them.</summary>
@@ -108,10 +141,10 @@ internal sealed partial class EditingSession
     {
         if (!document.IsCanvas)
         {
-            document.EnableCanvas((await MeasureAsync(OverlayDesign.Parse("template", document.ToJson()), document, renderer, cancellationToken))?.Tiles);
+            document.EnableCanvas((await MeasureAsync(OverlayDesign.Parse("template", Write(document)), document, renderer, cancellationToken))?.Tiles);
         }
 
-        return document.ToJson();
+        return Write(document);
     }
 
     /// <summary>Applies operations, all or none.</summary>
@@ -133,7 +166,7 @@ internal sealed partial class EditingSession
 
             _state.ValidateGroupBarLayoutEdits();
 
-            var json = Document.ToJson();
+            var json = Write(Document);
 
             if (json == Json)
             {
@@ -180,6 +213,7 @@ internal sealed partial class EditingSession
     /// <param name="forward">Whether to bring it back.</param>
     /// <param name="cancellationToken">Cancels it; the design is then as it was.</param>
     /// <returns>Whether there was one.</returns>
+    /// <exception cref="EditRefusedException">It is larger than 1 MB under the name the profile got meanwhile.</exception>
     public async Task<bool> StepAsync(bool forward, CancellationToken cancellationToken = default)
     {
         var (from, to) = forward ? (_redo, _undo) : (_undo, _redo);
@@ -193,7 +227,7 @@ internal sealed partial class EditingSession
         var document = OsdDesignDocument.FromJson(_pictures.Unpack(from[^1]));
         document.Name = Document.Name;
 
-        var json = document.ToJson();
+        var json = Write(document);
         var design = OverlayDesign.Parse(Id, json);
         var measured = await MeasureAsync(design, document, cancellationToken);
         var level = _state.CaptureEditingPath();
@@ -217,7 +251,7 @@ internal sealed partial class EditingSession
         if (Document.Name != name)
         {
             Document.Name = name;
-            Json = Document.ToJson();
+            Json = Write(Document);
             Design = OverlayDesign.Parse(Id, Json);
         }
 
@@ -355,7 +389,7 @@ internal sealed partial class EditingSession
 
     private static string MessageOf(Exception exception) =>
         OsdLocalization.ExceptionMessage(exception) is var message && message == OsdLocalization.T("Editor_220")
-            ? "The design would be larger than 1 MB, the most it may have. Its pictures take up nearly all of that, those in a container three times."
+            ? TooLarge
             : message;
 
     private static void WithoutPicturesAndChildren(JsonTypeInfo type)
