@@ -30,11 +30,12 @@ public sealed record OverlayProfilesResponse(IReadOnlyList<OverlayProfileSummary
 /// <param name="Design">The design in the format CapFrameX 1.x's designer exports; saved to a file, 1.x imports it.</param>
 public sealed record OverlayProfileDto(string Id, string Name, DateTimeOffset ModifiedUtc, string Revision, JsonElement Design);
 
-/// <summary>A new profile: of a design, or of a copy of one.</summary>
+/// <summary>A new profile: of a design, of a copy of one, or of a template.</summary>
 /// <param name="Name">Its name. Left out, the design's own, with a number behind it where that is taken.</param>
 /// <param name="Design">The design, in the format of <see cref="OverlayProfileDto.Design"/>.</param>
 /// <param name="CopyOf">A profile or a shipped design to copy instead.</param>
-public sealed record CreateOverlayProfileRequest(string? Name = null, JsonElement? Design = null, string? CopyOf = null);
+/// <param name="Template">A template to begin with instead (<see cref="OverlayTemplateDto"/>).</param>
+public sealed record CreateOverlayProfileRequest(string? Name = null, JsonElement? Design = null, string? CopyOf = null, string? Template = null);
 
 /// <summary>What to change in a profile. A member that is left out stays as it is.</summary>
 /// <param name="Name">Its new name. Left out with a design, the profile takes the design's.</param>

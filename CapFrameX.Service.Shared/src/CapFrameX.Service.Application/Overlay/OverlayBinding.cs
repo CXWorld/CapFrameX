@@ -266,37 +266,48 @@ public sealed partial class OverlayBinding
 
     private static OverlaySource? BindCore(Match role, IReadOnlyList<SensorDescriptor> sensors)
     {
-        if (!CoreFamilies.TryGetValue(role.Groups["family"].Value, out var family)
-            || !int.TryParse(role.Groups["member"].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var member))
+        if (!int.TryParse(role.Groups["member"].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var member))
         {
             return null;
+        }
+
+        var coreType = role.Groups["type"].Value;
+        var members = CoresOf(role.Groups["family"].Value, sensors).Where(reading => coreType.Length == 0 || reading.Core.CoreType == coreType).ToArray();
+
+        return member >= 1 && member <= members.Length
+            ? new OverlaySource(OverlaySourceKind.Sensor, members[member - 1].Sensor.Id)
+            : null;
+    }
+
+    /// <summary>The readings of a group of CPU cores on this PC, in the order the group shows them.</summary>
+    /// <param name="name">The family: <c>cpu-loads</c>.</param>
+    /// <param name="sensors">The sensors of this machine.</param>
+    internal static IReadOnlyList<(SensorDescriptor Sensor, CpuTopology Core)> CoresOf(string name, IReadOnlyList<SensorDescriptor> sensors)
+    {
+        if (!CoreFamilies.TryGetValue(name, out var family))
+        {
+            return [];
         }
 
         var readings = sensors
             .Where(sensor => sensor.HardwareKind == SensorHardwareKinds.Cpu
                 && string.Equals(sensor.Type, family.Type, StringComparison.OrdinalIgnoreCase))
-            .Select(sensor => (sensor.Id, Core: CoreOf(sensor, family.Suffix)))
+            .Select(sensor => (Sensor: sensor, Core: CoreOf(sensor, family.Suffix)!))
             .Where(reading => reading.Core is not null)
             .ToArray();
 
-        // A processor that reports its threads also may report its cores; the group is of one kind.
-        if (readings.Any(reading => reading.Core!.Thread is not null))
-        {
-            readings = [.. readings.Where(reading => reading.Core!.Thread is not null)];
-        }
+        // A core that reports its threads may report itself as well: then its threads stand for it. One with a single
+        // thread, as an E-core beside P-cores with two, reports only itself.
+        var threaded = readings.Where(reading => reading.Core.Thread is not null).Select(reading => (reading.Core.CoreType, reading.Core.Core)).ToHashSet();
 
-        var coreType = role.Groups["type"].Value;
-
-        var members = readings
-            .Where(reading => coreType.Length == 0 || reading.Core!.CoreType == coreType)
-            .OrderBy(reading => Array.IndexOf(CoreTypes, reading.Core!.CoreType) is >= 0 and var order ? order : CoreTypes.Length)
-            .ThenBy(reading => reading.Core!.Core)
-            .ThenBy(reading => reading.Core!.Thread ?? 0)
-            .ToArray();
-
-        return member >= 1 && member <= members.Length
-            ? new OverlaySource(OverlaySourceKind.Sensor, members[member - 1].Id)
-            : null;
+        return
+        [
+            .. readings
+                .Where(reading => reading.Core.Thread is not null || !threaded.Contains((reading.Core.CoreType, reading.Core.Core)))
+                .OrderBy(reading => Array.IndexOf(CoreTypes, reading.Core.CoreType) is >= 0 and var order ? order : CoreTypes.Length)
+                .ThenBy(reading => reading.Core.Core)
+                .ThenBy(reading => reading.Core.Thread ?? 0),
+        ];
     }
 
     /// <summary>

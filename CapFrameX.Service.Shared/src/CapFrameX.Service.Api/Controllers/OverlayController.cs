@@ -1,3 +1,4 @@
+using System.Text.Json;
 using CapFrameX.Service.Application.Overlay;
 using CapFrameX.Service.Contracts.Overlay;
 using CapFrameX.Service.Core.Platform;
@@ -58,14 +59,26 @@ public sealed class OverlayController : ControllerBase
     public ActionResult<OverlayProfileDto> GetProfile(string id) =>
         Profiles is { } profiles ? Answer(profiles.Get(id)) : NoProfiles();
 
-    /// <summary>Saves a design, or a copy of one, as a new profile.</summary>
-    /// <param name="request">The design or what to copy, and the name.</param>
+    /// <summary>Saves a design, a copy of one or what a template begins with as a new profile.</summary>
+    /// <param name="request">The design, what to copy or the template, and the name.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
     [HttpPost("profiles")]
-    public ActionResult<OverlayProfileDto> CreateProfile([FromBody] CreateOverlayProfileRequest request)
+    public async Task<ActionResult<OverlayProfileDto>> CreateProfile([FromBody] CreateOverlayProfileRequest request, CancellationToken cancellationToken)
     {
         if (Profiles is not { } profiles)
         {
             return NoProfiles();
+        }
+
+        if (request is { Template: { } template, Design: null, CopyOf: null })
+        {
+            if (HttpContext.RequestServices.GetService<IOverlayEditor>() is not { } editor || await editor.TemplateAsync(template, cancellationToken) is not { } begun)
+            {
+                return Problem($"There is no template '{template}'.", statusCode: StatusCodes.Status404NotFound);
+            }
+
+            using var design = JsonDocument.Parse(begun.Json);
+            request = request with { Template = null, Design = design.RootElement.Clone() };
         }
 
         var outcome = profiles.Create(request);
@@ -135,9 +148,9 @@ public sealed class OverlayController : ControllerBase
     /// <param name="cancellationToken">Cancels the request.</param>
     [HttpGet("sources")]
     public async Task<ActionResult<OverlaySourcesResponse>> GetSources(CancellationToken cancellationToken) =>
-        Ok(new OverlaySourcesResponse(HttpContext.RequestServices.GetService<OverlaySources>() is { } sources
+        Ok(HttpContext.RequestServices.GetService<OverlaySources>() is { } sources
             ? await sources.GetAsync(cancellationToken)
-            : []));
+            : new OverlaySourcesResponse([], []));
 
     /// <summary>The overlay as it stands; answers on a machine without one as well.</summary>
     [HttpGet("state")]

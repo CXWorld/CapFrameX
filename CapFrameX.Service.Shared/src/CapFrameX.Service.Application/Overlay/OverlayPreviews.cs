@@ -113,14 +113,15 @@ public sealed class OverlayPreviews(
             {
                 { ProfileId.Length: > 0 } => profiles.Find(request.ProfileId) ?? presets.Find(request.ProfileId),
                 { EditorId.Length: > 0 } => editor?.Design(request.EditorId),
+                { TemplateId.Length: > 0 } => editor is null ? null : (await editor.TemplateAsync(request.TemplateId))?.Design,
                 _ => Open(request.Design!.Value.GetRawText()),
             };
 
             if (design is null)
             {
-                return new(OverlayPreviewStatus.NotFound, Error: string.IsNullOrEmpty(request.ProfileId)
-                    ? "The design is not being edited any more."
-                    : $"There is no overlay design '{request.ProfileId}'.");
+                return new(OverlayPreviewStatus.NotFound, Error: string.IsNullOrEmpty(request.EditorId)
+                    ? $"There is no overlay design '{(string.IsNullOrEmpty(request.ProfileId) ? request.TemplateId : request.ProfileId)}'."
+                    : "The design is not being edited any more.");
             }
 
             var sample = withReadings
@@ -165,6 +166,7 @@ public sealed class OverlayPreviews(
             request.Design is { ValueKind: not (JsonValueKind.Null or JsonValueKind.Undefined) },
             !string.IsNullOrEmpty(request.ProfileId),
             !string.IsNullOrEmpty(request.EditorId),
+            !string.IsNullOrEmpty(request.TemplateId),
         };
 
         if (designs.Count(named => named) != 1)

@@ -353,6 +353,196 @@ public sealed class OverlayEditorTests : IDisposable
         Assert.Equal(OverlayEditorLayouts.Grid, (await Editor.StepAsync(session.Id, placed.Revision, forward: false)).Value!.Document.Layout);
     }
 
+    private static OverlayEditOperation AddTo(string level, string kind, string? key = null, OverlayFrameDto? frame = null, string? picture = null) =>
+        new(OverlayEditOperations.AddTile, level, Frame: frame, Tile: new OverlayNewTileDto(kind, key, picture));
+
+    private static string[] EveryNewKind =>
+    [
+        "metric", "text", "chart", "bar", "gauge", "container", "icon", "image", "runHistory",
+        "stutterCharts", "cfxBanner", "cfxLogo", "ryzen5Badge", "ryzen7Badge", "ryzen9Badge",
+    ];
+
+    [WithEditorFact]
+    public async Task A_new_tile_goes_to_the_first_free_place()
+    {
+        var session = await OpenAsync(Canvas());
+        var added = await EditAsync(session, AddTo("", "metric", "gpuTemp"));
+
+        Assert.Equal(["3"], added.Selection);
+        Assert.Equal(("gpuTemp", "GPU temperature", "°C"), (Field(added, "3", "key"), Field(added, "3", "label"), Field(added, "3", "unit")));
+        Assert.DoesNotContain(added.Tiles.Take(3), tile => Overlap(tile.Frame, added.Tiles[3].Frame));
+
+        // Without a reading it takes the first one there is, and a bar one that is a number, with a range to stay within.
+        added = await EditAsync(added, AddTo("", "metric"), AddTo("", "bar"), AddTo("", "gauge", "gpuLoad"), AddTo("", "gauge", "vramUsed"));
+        Assert.Equal(["fpsCurrent", "fpsCurrent", "gpuLoad", "vramUsed"], added.Tiles.Skip(4).Select((tile, index) => Field(added, $"{index + 4}", "key")));
+        Assert.Equal(32, added.Tiles[7].Fields.GetProperty("maximum").GetDouble());
+
+        // One step takes all four back.
+        added = (await Editor.StepAsync(added.Id, added.Revision, forward: false)).Value!;
+        Assert.Equal(4, added.Tiles.Count);
+
+        static bool Overlap(OverlayFrameDto a, OverlayFrameDto b) => a.X < b.X + b.Width && b.X < a.X + a.Width && a.Y < b.Y + b.Height && b.Y < a.Y + a.Height;
+    }
+
+    [WithEditorFact]
+    public async Task Everything_the_palette_has_can_be_added_to_a_design_and_to_a_container()
+    {
+        foreach (var level in (string[])["", "2"])
+        {
+            foreach (var kind in EveryNewKind.Except(level.Length == 0 ? [] : ["runHistory"]))
+            {
+                var session = await EditAsync(await OpenAsync(Canvas()), AddTo(level, kind));
+                var tiles = level.Length == 0 ? session.Tiles : session.Tiles[2].Children;
+
+                Assert.Equal([$"{level}{(level.Length == 0 ? "" : "/")}{tiles.Count - 1}"], session.Selection);
+
+                // It is saved, and opens again as it is.
+                var saved = await Editor.SaveAsync(session.Id, new SaveOverlayEditorRequest(session.Revision));
+                Assert.True(saved.Status == OverlayEditorStatus.Ok, $"{kind} in '{level}': {saved.Error}");
+                await Editor.CloseAsync(session.Id);
+
+                var opened = await Editor.OpenAsync(session.ProfileId);
+                Assert.True(opened.Status == OverlayEditorStatus.Ok, $"{kind} in '{level}': {opened.Error}");
+                await Editor.CloseAsync(opened.Value!.Id);
+            }
+        }
+
+        var other = await OpenAsync(Canvas());
+        Assert.Contains("'classicRows'", await RefusedAsync(other, AddTo("", "classicRows")), StringComparison.Ordinal);
+        Assert.Equal("There is no room for it in this container, which is 384 × 96 inside.", await RefusedAsync(other, AddTo("2", "runHistory")));
+        Assert.Equal("Only a container holds tiles.", await RefusedAsync(other, AddTo("0", "text")));
+        Assert.Contains("'GPU fan'", await RefusedAsync(other, AddTo("", "metric", "gpuFan")), StringComparison.Ordinal);
+        Assert.NotEmpty(await RefusedAsync(other, AddTo("", "gauge", "processName")));
+
+        other = await EditAsync(other, Update("2", "locked", true));
+        Assert.Equal("The container is locked.", await RefusedAsync(other, AddTo("2", "text")));
+    }
+
+    [WithEditorFact]
+    public async Task A_new_tile_lands_where_its_outline_was()
+    {
+        var session = await OpenAsync(Canvas());
+        var tile = new OverlayNewTileDto("image");
+
+        // Near the right edge of the second tile and below the container: aligned with one, a gap from the other.
+        var landing = (await Editor.SnapAsync(session.Id, new OverlaySnapRequest("", OverlayGestures.Add, new(309, 222, 0, 0), Tile: tile))).Value!;
+        Assert.Equal(new OverlayFrameDto(312, 224, 96, 64), landing.Frame);
+        Assert.NotEmpty(landing.Guides);
+
+        // The design grows with it.
+        var added = await EditAsync(session, AddTo("", "image", frame: landing.Frame));
+        Assert.Equal(landing.Frame, added.Tiles[3].Frame);
+        Assert.Equal(288, added.Document.CanvasHeight);
+
+        // In a container there is an edge.
+        landing = (await Editor.SnapAsync(added.Id, new OverlaySnapRequest("2", OverlayGestures.Add, new(900, 900, 0, 0), Tile: tile, Free: true))).Value!;
+        Assert.Equal(new OverlayFrameDto(384 - 96, 96 - 64, 96, 64), landing.Frame);
+        added = await EditAsync(added, AddTo("2", "image", frame: landing.Frame));
+        Assert.Equal(["2/2"], added.Selection);
+
+        Assert.StartsWith("There is no room for it", await RefusedAsync(await EditAsync(added, Place("2/0", 0, 0, 100, 40), AddTo("2", "container", frame: new(0, 0, 16, 10))), AddTo("2/3", "stutterCharts")), StringComparison.Ordinal);
+
+        var refused = await Editor.SnapAsync(added.Id, new OverlaySnapRequest("", OverlayGestures.Add, new(0, 0, 0, 0), Tile: new OverlayNewTileDto("group", "role:gpu-fans")));
+        Assert.Equal((OverlayEditorStatus.Refused, "This PC has no group of readings 'role:gpu-fans'."), (refused.Status, refused.Error));
+    }
+
+    [WithEditorFact]
+    public async Task The_cores_of_the_processor_are_one_tile_on_any_PC()
+    {
+        var session = await EditAsync(await OpenAsync(Canvas()), AddTo("", "group", "role:cpu-loads"));
+        var group = session.Tiles[3].Fields;
+
+        Assert.Equal(("role:cpu-loads", "bar", "CPU core / thread loads"), (Field(session, "3", "groupKey"), Field(session, "3", "groupDisplay"), Field(session, "3", "label")));
+        Assert.Equal(
+            ["role:cpu-loads/1 P C1 T1", "role:cpu-loads/2 P C1 T2", "role:cpu-loads/3 E C2"],
+            group.GetProperty("groupMembers").EnumerateArray().Select(member => $"{member.GetProperty("key")} {member.GetProperty("label")}"));
+        Assert.Contains("role:cpu-loads/3", Editor.Design(session.Id)!.Keys);
+
+        // Dragged into the picture as well, which 1.x refuses.
+        var landing = (await Editor.SnapAsync(session.Id, new OverlaySnapRequest("", OverlayGestures.Add, new(8, 320, 0, 0), Tile: new OverlayNewTileDto("group", "role:cpu-loads|P")))).Value!;
+        session = await EditAsync(session, AddTo("", "group", "role:cpu-loads|P", landing.Frame));
+        Assert.Equal((8, 320, 424), (session.Tiles[4].Frame.X, session.Tiles[4].Frame.Y, session.Tiles[4].Frame.Width));
+        Assert.Equal(2, session.Tiles[4].Fields.GetProperty("groupMembers").GetArrayLength());
+
+        // In a frame its rows do not fit into, it is as high as they need, and the design with it.
+        session = await EditAsync(await OpenAsync(Canvas()), AddTo("", "group", "role:cpu-loads", new(0, 240, 100, 30)));
+        Assert.True(session.Tiles[3].Frame.Height > 30);
+        Assert.True(session.Document.CanvasHeight >= session.Tiles[3].Frame.Y + session.Tiles[3].Frame.Height);
+    }
+
+    [WithEditorFact]
+    public async Task A_reading_dropped_on_a_tile_brings_its_name_and_range()
+    {
+        static OverlayEditOperation Drop(string path, string key) => new(OverlayEditOperations.BindTile, path, Tile: new OverlayNewTileDto("metric", key));
+
+        var session = await EditAsync(await OpenAsync(Canvas()), Update("0", "kind", "bar"), Drop("0", "vramUsed"));
+        Assert.Equal(("vramUsed", "VRAM used", "GB"), (Field(session, "0", "key"), Field(session, "0", "label"), Field(session, "0", "unit")));
+        Assert.Equal(32, session.Tiles[0].Fields.GetProperty("maximum").GetDouble());
+
+        Assert.NotEmpty(await RefusedAsync(session, Drop("0", "processName")));
+        Assert.Equal("This tile reads nothing.", await RefusedAsync(session, Drop("2", "fps")));
+    }
+
+    [WithEditorFact]
+    public async Task A_picture_is_exchanged_and_described()
+    {
+        var session = await EditAsync(await OpenAsync(Canvas()), AddTo("", "image"));
+        Assert.Equal((16, 16), (session.Tiles[3].Picture!.Width, session.Tiles[3].Picture!.Height));
+        Assert.Null(session.Tiles[0].Picture);
+
+        // One pixel, as a JPEG and as a PNG.
+        const string Pixel = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+        session = await EditAsync(session, Update("3", "dataUri", Pixel));
+        Assert.Equal(new OverlayEditorPictureDto(1, 1, 70), session.Tiles[3].Picture);
+        Assert.False(session.Tiles[3].Fields.TryGetProperty("dataUri", out _));
+        Assert.Contains(Pixel, Editor.Design(session.Id)!.TemplateJson, StringComparison.Ordinal);
+
+        foreach (var broken in (string[])["data:image/png;base64,AAAA", "data:image/gif;base64,R0lGODlhAQABAAAAACw=", "https://example.org/picture.png", "data:image/png;base64," + new string('A', 200 * 1024)])
+        {
+            Assert.NotEmpty(await RefusedAsync(session, Update("3", "dataUri", broken)));
+        }
+    }
+
+    [WithEditorFact]
+    public async Task An_empty_container_can_be_filled()
+    {
+        var session = await EditAsync(await OpenAsync(Canvas()), AddTo("", "container"), AddTo("3", "text"), AddTo("3", "metric", "gpuLoad"));
+
+        Assert.Equal(["3/1"], session.Selection);
+        Assert.Equal(["text", "metric"], session.Tiles[3].Children.Select(tile => tile.Kind));
+        Assert.Equal((session.Tiles[3].Frame.X + 12, session.Tiles[3].Frame.Y + 12), (session.Tiles[3].Children[0].Bounds.X, session.Tiles[3].Children[0].Bounds.Y));
+    }
+
+    [WithEditorFact]
+    public async Task Every_template_begins_a_design()
+    {
+        _renderer.AsColumns = true;
+
+        Assert.Equal("empty", Editor.Templates[0].Id);
+        Assert.Equal(Editor.Templates.Count, Editor.Templates.Select(template => template.Id).Distinct().Count());
+        Assert.True(Editor.Templates.Count > 50);
+
+        foreach (var template in Editor.Templates)
+        {
+            var begun = await Editor.TemplateAsync(template.Id);
+            Assert.NotNull(begun);
+            Assert.DoesNotContain("classicRows", begun.Json, StringComparison.Ordinal);
+
+            var session = await OpenAsync(begun.Json);
+            Assert.Equal(OverlayEditorLayouts.Canvas, session.Document.Layout);
+
+            // It reads by meaning, so it is one for every PC.
+            Assert.DoesNotContain(begun.Design.Keys, key => key.StartsWith("sensor", StringComparison.Ordinal) || key.StartsWith("metric/", StringComparison.Ordinal));
+            await Editor.CloseAsync(session.Id);
+        }
+
+        Assert.Null(await Editor.TemplateAsync("hybrid-compact"));
+        Assert.Null(await Editor.TemplateAsync("nobody"));
+
+        var empty = await OpenAsync((await Editor.TemplateAsync("empty"))!.Json);
+        Assert.Equal("fpsCurrent", Assert.Single(empty.Tiles).Reading!.Key);
+    }
+
     [WithEditorFact]
     public async Task A_tile_reads_something_else()
     {
@@ -712,6 +902,9 @@ public sealed class OverlayEditorTests : IDisposable
 
         public string? Refuses { get; set; }
 
+        /// <summary>Puts the tiles below each other, as wide as they need no more than.</summary>
+        public bool AsColumns { get; set; }
+
         public OverlayPreviewScene? Scene { get; private set; }
 
         public Task<OverlayPreviewPicture> RenderAsync(OverlayPreviewScene scene, CancellationToken cancellationToken = default)
@@ -733,7 +926,12 @@ public sealed class OverlayEditorTests : IDisposable
             return Task.FromResult(Layout(count));
         }
 
-        private OverlayPreviewLayout Layout(int count) =>
-            new(1, 1, 1, new OverlayPreviewBounds(0, 0, 1, 1), Tiles ?? [.. Enumerable.Repeat(new OverlayPreviewBounds(0, 0, 100, 40), count)], null);
+        private OverlayPreviewLayout Layout(int count) => new(
+            1,
+            1,
+            1,
+            new OverlayPreviewBounds(0, 0, 1, 1),
+            Tiles ?? [.. Enumerable.Range(0, count).Select(index => new OverlayPreviewBounds(0, AsColumns ? index * 64 : 0, 100, 40))],
+            null);
     }
 }

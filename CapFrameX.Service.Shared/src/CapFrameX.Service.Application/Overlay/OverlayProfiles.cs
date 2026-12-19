@@ -163,9 +163,9 @@ public sealed class OverlayProfiles(
         {
             return Guarded(() =>
             {
-                if ((request.Design is null) == (request.CopyOf is null))
+                if ((request.Design is null) == (request.CopyOf is null) || request.Template is not null)
                 {
-                    return Invalid("A new profile needs a design or the id of one to copy, not both.");
+                    return Invalid("A new profile needs a design, the id of one to copy or a template, and only one of them.");
                 }
 
                 var profiles = Look();

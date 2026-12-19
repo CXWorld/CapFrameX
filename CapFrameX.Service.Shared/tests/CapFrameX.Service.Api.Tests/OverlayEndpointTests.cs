@@ -392,6 +392,15 @@ public sealed class OverlayEndpointTests
             Assert.True(sources.Single(source => source.Key == "fps").Available);
             Assert.False(sources.Single(source => source.Key == "gpuTemp").Available);
 
+            // A new design begins with a template.
+            var templates = (await client.GetFromJsonAsync<OverlayTemplatesResponse>($"{route}/templates", Json))!.Templates;
+            Assert.Equal("empty", templates[0].Id);
+            var begun = await client.PostAsJsonAsync("/api/overlay/profiles", new { name = "From nothing", template = "empty" }, Json);
+            Assert.Equal(HttpStatusCode.Created, begun.StatusCode);
+            Assert.Equal("From nothing", (await begun.Content.ReadFromJsonAsync<OverlayProfileDto>(Json))!.Name);
+            Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsJsonAsync("/api/overlay/profiles", new { name = "None", template = "nobody" }, Json)).StatusCode);
+            Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/api/overlay/profiles", new { name = "Two", template = "empty", copyOf = profile.Id }, Json)).StatusCode);
+
             await client.PostAsJsonAsync(route, new { profileId = profile.Id }, Json);
             Assert.Single((await client.GetFromJsonAsync<OverlayEditorsResponse>(route, Json))!.Sessions);
             await client.DeleteAsync($"/api/overlay/profiles/{profile.Id}");

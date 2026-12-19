@@ -5,6 +5,7 @@ namespace CapFrameX.Service.Contracts.Overlay;
 /// <summary>A picture of a design, with sample readings.</summary>
 /// <param name="ProfileId">The design: the id of a profile or of a shipped one. This, <paramref name="EditorId"/> or <paramref name="Design"/>.</param>
 /// <param name="EditorId">The design of an editing session, as it stands; instead of the two.</param>
+/// <param name="TemplateId">A template for a new design; instead of the others.</param>
 /// <param name="Design">The design itself, saved or not, in the format of <see cref="OverlayProfileDto.Design"/>.</param>
 /// <param name="ZoomPercent">The size the overlay is built at, 50 to 300; 100 is the design's own.</param>
 /// <param name="Width">
@@ -20,6 +21,7 @@ namespace CapFrameX.Service.Contracts.Overlay;
 public sealed record OverlayPreviewRequest(
     string? ProfileId = null,
     string? EditorId = null,
+    string? TemplateId = null,
     JsonElement? Design = null,
     int ZoomPercent = 100,
     int? Width = null,

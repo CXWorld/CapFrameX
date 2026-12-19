@@ -20,8 +20,8 @@ internal sealed partial class EditingSession
             }
 
             var cell = Document.GridSize;
-            var right = _measured?.Max(frame => frame.Right) ?? Document.Width;
-            var bottom = _measured?.Max(frame => frame.Bottom) ?? 320;
+            var right = _measured?.Tiles.Max(frame => frame.Right) ?? Document.Width;
+            var bottom = _measured?.Tiles.Max(frame => frame.Bottom) ?? 320;
 
             return new Size(
                 Math.Max(Document.Width, Math.Ceiling(right / cell) * cell),
@@ -33,6 +33,11 @@ internal sealed partial class EditingSession
     /// <exception cref="EditRefusedException">There is no such tile, or it cannot be moved.</exception>
     public OverlaySnapDto Snap(OverlaySnapRequest request)
     {
+        if (request.Gesture == OverlayGestures.Add)
+        {
+            return SnapNew(request);
+        }
+
         var tile = Free(Enter(request.Path));
         var given = request.Frame;
 
@@ -47,21 +52,22 @@ internal sealed partial class EditingSession
             ? null
             : _state.EditingTiles.Where(other => request.Copy || !ReferenceEquals(other, tile)).Select(FrameOf).ToArray();
         var original = FrameOf(tile);
-        var (frame, guides) = request.Gesture switch
+
+        return Answer(request.Gesture switch
         {
             OverlayGestures.Move => Moved(original, given, others, canvas, root, request.Tolerance),
             OverlayGestures.Width => Resized(tile, original, given, others, canvas, root, request.Tolerance, horizontal: true),
             OverlayGestures.Height => Resized(tile, original, given, others, canvas, root, request.Tolerance, horizontal: false),
             _ => throw new EditRefusedException($"The editor does not know the gesture '{request.Gesture}'."),
-        };
-
-        return new OverlaySnapDto(
-            Dto(frame),
-            [.. guides.Select(guide => new OverlayGuideDto(guide.Kind == OsdSnapGuideKind.Distance, guide.From.X, guide.From.Y, guide.To.X, guide.To.Y))]);
+        });
     }
 
+    private static OverlaySnapDto Answer((Rect Frame, IReadOnlyList<OsdSnapGuide> Guides) landing) => new(
+        Dto(landing.Frame),
+        [.. landing.Guides.Select(guide => new OverlayGuideDto(guide.Kind == OsdSnapGuideKind.Distance, guide.From.X, guide.From.Y, guide.To.X, guide.To.Y))]);
+
     private Rect FrameOf(OsdDesignTile tile) => !_state.IsInsideContainer && !Document.IsCanvas && _measured is { } measured
-        ? measured[Document.Tiles.IndexOf(tile)]
+        ? measured.Tiles[Document.Tiles.IndexOf(tile)]
         : Document.TileFrame(tile);
 
     private (Rect Frame, IReadOnlyList<OsdSnapGuide> Guides) Moved(Rect original, OverlayFrameDto given, Rect[]? others, Size canvas, bool root, double tolerance)

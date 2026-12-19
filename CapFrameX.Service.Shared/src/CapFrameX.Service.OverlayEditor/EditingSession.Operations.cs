@@ -24,6 +24,14 @@ internal sealed partial class EditingSession
                 Update(operation);
                 break;
 
+            case OverlayEditOperations.AddTile:
+                Add(operation);
+                break;
+
+            case OverlayEditOperations.BindTile:
+                BindAnew(operation);
+                break;
+
             case OverlayEditOperations.DuplicateTile:
                 Duplicate(Free(Enter(operation.Path)));
                 break;
@@ -53,7 +61,7 @@ internal sealed partial class EditingSession
                 break;
 
             case OverlayEditOperations.EnableCanvas:
-                Document.EnableCanvas(_measured);
+                Document.EnableCanvas(_measured?.Tiles);
                 break;
 
             default:
@@ -114,12 +122,10 @@ internal sealed partial class EditingSession
 
     private void Place(OverlayEditOperation operation)
     {
-        var frame = operation.Frame is { Width: > 0, Height: > 0 } given && double.IsFinite(given.X + given.Y + given.Width + given.Height)
-            ? new Rect(given.X, given.Y, given.Width, given.Height)
-            : throw new EditRefusedException("The operation needs a frame.");
+        var frame = FrameIn(operation.Frame);
         var tile = Free(Enter(operation.Path));
 
-        Document.EnableCanvas(_measured);
+        Document.EnableCanvas(_measured?.Tiles);
 
         if (!_state.IsInsideContainer)
         {
@@ -196,7 +202,7 @@ internal sealed partial class EditingSession
 
             if (name is "x" or "y" or "frameWidth" or "frameHeight")
             {
-                Document.EnableCanvas(_measured);
+                Document.EnableCanvas(_measured?.Tiles);
             }
 
             switch (name)
@@ -291,9 +297,9 @@ internal sealed partial class EditingSession
         _state.SelectedTile = copy;
     }
 
-    private void RoomFor(OsdDesignTile tile)
+    private void RoomFor(params OsdDesignTile[] tiles)
     {
-        if (Document.EnumerateTiles().Count() > OsdDesignDocument.MaximumTiles - Count(tile))
+        if (Document.EnumerateTiles().Count() > OsdDesignDocument.MaximumTiles - tiles.Sum(Count))
         {
             throw new EditRefusedException(OsdLocalization.T("Editor_228"));
         }

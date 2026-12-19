@@ -34,7 +34,10 @@ internal sealed partial class EditingSession
     private readonly PictureStore _pictures = new();
     private readonly List<string> _undo = [];
     private readonly List<string> _redo = [];
-    private Rect[]? _measured;
+    private Measurement? _measured;
+
+    /// <summary>Where the renderer has the tiles of the design, and how wide the whole is, in units of the design.</summary>
+    private sealed record Measurement(Rect[] Tiles, double Width);
 
     private EditingSession(string profileId, IOverlayPreviewRenderer? renderer, string json)
     {
@@ -96,6 +99,17 @@ internal sealed partial class EditingSession
     {
         var document = OsdDesignDocument.FromJson(json);
         document.Name = name;
+
+        return document.ToJson();
+    }
+
+    /// <summary>A design whose tiles all have the place the renderer gives them.</summary>
+    public static async Task<string> ArrangeAsync(OsdDesignDocument document, IOverlayPreviewRenderer? renderer, CancellationToken cancellationToken)
+    {
+        if (!document.IsCanvas)
+        {
+            document.EnableCanvas((await MeasureAsync(OverlayDesign.Parse("template", document.ToJson()), document, renderer, cancellationToken))?.Tiles);
+        }
 
         return document.ToJson();
     }
@@ -229,6 +243,7 @@ internal sealed partial class EditingSession
                 canvas.Width,
                 canvas.Height,
                 Document.Scale,
+                Document.Padding,
                 Document.GridSize,
                 Document.ShowGrid,
                 Document.SnapToGrid,
@@ -248,7 +263,7 @@ internal sealed partial class EditingSession
         {
             var tile = tiles[index];
             var path = string.Create(CultureInfo.InvariantCulture, $"{parent}{(parent is null ? "" : "/")}{index}");
-            var frame = parent is null && !Document.IsCanvas && _measured is { } measured ? measured[index] : Document.TileFrame(tile);
+            var frame = parent is null && !Document.IsCanvas && _measured is { } measured ? measured.Tiles[index] : Document.TileFrame(tile);
             var padding = Document.EffectivePadding(tile);
 
             described.Add(new OverlayEditorTileDto(
@@ -267,6 +282,7 @@ internal sealed partial class EditingSession
                     part.Caption,
                     OsdTileStyle.DrawnColor(tile, part.Field),
                     OsdTileStyle.Resolve(Document, tile, part.Field)))],
+                tile.Kind == "image" ? _pictures.Describe(tile.DataUri) : null,
                 Describe(tile.Children, path, new Point(origin.X + frame.X + padding, origin.Y + frame.Y + padding))));
         }
 
@@ -310,25 +326,37 @@ internal sealed partial class EditingSession
     /// Asks the renderer for the tiles' places, which those of a flow design have from nowhere else, and for any design
     /// whether it draws it at all.
     /// </summary>
-    private async Task<Rect[]?> MeasureAsync(OverlayDesign design, OsdDesignDocument document, CancellationToken cancellationToken)
+    private Task<Measurement?> MeasureAsync(OverlayDesign design, OsdDesignDocument document, CancellationToken cancellationToken) =>
+        MeasureAsync(design, document, _renderer, cancellationToken);
+
+    private static async Task<Measurement?> MeasureAsync(
+        OverlayDesign design,
+        OsdDesignDocument document,
+        IOverlayPreviewRenderer? renderer,
+        CancellationToken cancellationToken)
     {
-        if (_renderer?.Availability is not { IsAvailable: true })
+        if (renderer?.Availability is not { IsAvailable: true })
         {
             return null;
         }
 
-        var layout = await _renderer.MeasureAsync(new OverlayPreviewScene(design.TemplateJson, "{}", []), cancellationToken);
+        var layout = await renderer.MeasureAsync(new OverlayPreviewScene(design.TemplateJson, "{}", []), cancellationToken);
         var scale = layout.Scale * document.Scale;
 
         return layout.Tiles.Count == document.Tiles.Count && scale > 0
-            ? [.. layout.Tiles.Select(tile => new Rect((tile.X - layout.Panel.X) / scale, (tile.Y - layout.Panel.Y) / scale, tile.Width / scale, tile.Height / scale))]
+            ? new Measurement(
+                [.. layout.Tiles.Select(tile => new Rect((tile.X - layout.Panel.X) / scale, (tile.Y - layout.Panel.Y) / scale, tile.Width / scale, tile.Height / scale))],
+                layout.Panel.Width / scale)
             : null;
     }
 
     private static bool IsRefusal(Exception exception) => exception is EditRefusedException or OverlaySceneException or FormatException
         or InvalidOperationException or ArgumentException or JsonException;
 
-    private static string MessageOf(Exception exception) => OsdLocalization.ExceptionMessage(exception);
+    private static string MessageOf(Exception exception) =>
+        OsdLocalization.ExceptionMessage(exception) is var message && message == OsdLocalization.T("Editor_220")
+            ? "The design would be larger than 1 MB, the most it may have. Its pictures take up nearly all of that, those in a container three times."
+            : message;
 
     private static void WithoutPicturesAndChildren(JsonTypeInfo type)
     {

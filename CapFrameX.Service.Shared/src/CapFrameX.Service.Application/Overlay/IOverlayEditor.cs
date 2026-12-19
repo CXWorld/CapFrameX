@@ -27,6 +27,11 @@ public enum OverlayEditorStatus
 /// <param name="Error">Why there is none, phrased for a user.</param>
 public readonly record struct OverlayEditorOutcome<T>(OverlayEditorStatus Status, T? Value = default, string? Error = null);
 
+/// <summary>What a new design begins with.</summary>
+/// <param name="Json">The design as a profile holds it.</param>
+/// <param name="Design">The same for its preview.</param>
+public sealed record OverlayTemplate(string Json, OverlayDesign Design);
+
 /// <summary>
 /// Edits the user's overlay designs by the rules of CapFrameX 1.x's designer. A host registers one where the service
 /// was built with that designer's model.
@@ -35,6 +40,12 @@ public interface IOverlayEditor
 {
     /// <summary>The sessions there are.</summary>
     Task<IReadOnlyList<OverlayEditorSummaryDto>> ListAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>What a new design can begin with.</summary>
+    IReadOnlyList<OverlayTemplateDto> Templates { get; }
+
+    /// <summary>The design of a template; <c>null</c> for one there is not.</summary>
+    Task<OverlayTemplate?> TemplateAsync(string id, CancellationToken cancellationToken = default);
 
     /// <summary>Opens a profile, or joins the session that has it open.</summary>
     Task<OverlayEditorOutcome<OverlayEditorDto>> OpenAsync(string profileId, CancellationToken cancellationToken = default);

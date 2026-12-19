@@ -27,6 +27,8 @@ internal sealed class OverlayEditorSessions(
 
     private readonly SemaphoreSlim _gate = new(1, 1);
 
+    private readonly DesignTemplates _templates = new(renderer);
+
     // With the revision of the profile each one was opened from or saved to.
     private readonly List<(EditingSession Session, string Base)> _sessions = [];
 
@@ -44,6 +46,12 @@ internal sealed class OverlayEditorSessions(
             _gate.Release();
         }
     }
+
+    /// <inheritdoc />
+    public IReadOnlyList<OverlayTemplateDto> Templates => DesignTemplates.All;
+
+    /// <inheritdoc />
+    public Task<OverlayTemplate?> TemplateAsync(string id, CancellationToken cancellationToken = default) => _templates.FindAsync(id, cancellationToken);
 
     /// <inheritdoc />
     public async Task<OverlayEditorOutcome<OverlayEditorDto>> OpenAsync(string profileId, CancellationToken cancellationToken = default)
@@ -148,15 +156,20 @@ internal sealed class OverlayEditorSessions(
 
     /// <inheritdoc />
     public Task<OverlayEditorOutcome<OverlaySnapDto>> SnapAsync(string id, OverlaySnapRequest request, CancellationToken cancellationToken = default) =>
-        WithAsync(id, null, (session, _) =>
+        WithAsync(id, null, async (session, _) =>
         {
             try
             {
-                return Task.FromResult(new OverlayEditorOutcome<OverlaySnapDto>(OverlayEditorStatus.Ok, session.Snap(request)));
+                if (sources is not null && session.NeedsSourcesFor(request))
+                {
+                    session.SetSources(await sources.GetAsync(cancellationToken));
+                }
+
+                return new OverlayEditorOutcome<OverlaySnapDto>(OverlayEditorStatus.Ok, session.Snap(request));
             }
             catch (EditRefusedException exception)
             {
-                return Task.FromResult(new OverlayEditorOutcome<OverlaySnapDto>(OverlayEditorStatus.Refused, Error: exception.Message));
+                return new(OverlayEditorStatus.Refused, Error: exception.Message);
             }
         }, cancellationToken);
 

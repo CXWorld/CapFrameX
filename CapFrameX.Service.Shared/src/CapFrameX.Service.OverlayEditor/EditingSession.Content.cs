@@ -24,13 +24,13 @@ internal sealed partial class EditingSession
 
     /// <summary>Whether operations change what a tile reads, so that they need <see cref="SetSources"/>.</summary>
     public static bool NeedsSources(IEnumerable<OverlayEditOperation> operations) =>
-        operations.Any(operation => operation.Values?.Keys.Any(name => name is "key" or "secondaryKey" or "kind") == true);
+        operations.Any(operation => operation.Tile is not null || operation.Values?.Keys.Any(name => name is "key" or "secondaryKey" or "kind") == true);
 
     /// <summary>Says what a tile can read on this PC.</summary>
     /// <param name="sources">The readings.</param>
-    public void SetSources(IReadOnlyList<OverlaySourceDto> sources)
+    public void SetSources(OverlaySourcesResponse sources)
     {
-        var catalog = sources.Select(source => new OsdTelemetrySource
+        var catalog = sources.Sources.Select(source => new OsdTelemetrySource
         {
             Key = source.Key,
             Name = source.Name,
@@ -42,10 +42,12 @@ internal sealed partial class EditingSession
             SemanticKey = source.Device is null ? source.Key : null,
             IsText = source.IsText,
             IsAvailable = source.Available,
-        }).Append(new OsdTelemetrySource { Key = "runHistoryTable", Name = "Run history", SemanticKey = "runHistoryTable", IsText = true });
+        }).ToArray();
 
         // The tiles keep their keys: a design by meaning stays one.
-        _state.SetSources(catalog, bindPreset: false);
+        _state.SetSources(catalog.Append(new OsdTelemetrySource { Key = "runHistoryTable", Name = "Run history", SemanticKey = "runHistoryTable", IsText = true }), bindPreset: false);
+        _sources = catalog;
+        _groups = Build(sources.Groups);
     }
 
     /// <summary>The fields that mean something for a tile as it is set up: what 1.x's inspector shows of it.</summary>
@@ -144,6 +146,7 @@ internal sealed partial class EditingSession
 
         if (tile.Kind == "image")
         {
+            yield return "dataUri";
             yield return "fit";
             yield return "opacity";
         }
@@ -185,6 +188,10 @@ internal sealed partial class EditingSession
 
             case "key":
                 Bind(tile, Text(name, value));
+                break;
+
+            case "dataUri":
+                tile.DataUri = Text(name, value);
                 break;
 
             case "secondaryKey":

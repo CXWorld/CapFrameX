@@ -94,6 +94,18 @@ public sealed class OverlaySources(Func<CancellationToken, Task<IReadOnlyList<Se
         new("hookStatus", "Overlay status", "", Pc, IsText: true),
     ];
 
+    // The families of OverlayBinding, under 1.x's names for them.
+    private static readonly (string Family, string Name)[] CoreGroups =
+    [
+        ("cpu-loads", "CPU core / thread loads"),
+        ("cpu-clocks", "CPU core clocks"),
+        ("cpu-effective-clocks", "CPU effective clocks"),
+        ("cpu-temperatures", "CPU core temperatures"),
+        ("cpu-thermal-headroom", "CPU thermal headroom"),
+        ("cpu-core-power", "CPU core power"),
+        ("cpu-core-vid", "CPU core VID"),
+    ];
+
     /// <summary>What this service has no reading for, but a design of 1.x may name.</summary>
     private static readonly Dictionary<string, string> OtherNames = new(StringComparer.Ordinal)
     {
@@ -119,8 +131,12 @@ public sealed class OverlaySources(Func<CancellationToken, Task<IReadOnlyList<Se
 
     /// <summary>Everything a tile can read here, with what this PC does not have marked so.</summary>
     /// <param name="cancellationToken">Cancels the question.</param>
-    public async Task<IReadOnlyList<OverlaySourceDto>> GetAsync(CancellationToken cancellationToken = default) =>
-        List(await sensors(cancellationToken), frames());
+    public async Task<OverlaySourcesResponse> GetAsync(CancellationToken cancellationToken = default)
+    {
+        var found = await sensors(cancellationToken);
+
+        return new OverlaySourcesResponse(List(found, frames()), Groups(found));
+    }
 
     /// <summary>The meaning or the sensor a key stands for, spelled in one way.</summary>
     /// <param name="key">The key of a design.</param>
@@ -156,6 +172,42 @@ public sealed class OverlaySources(Func<CancellationToken, Task<IReadOnlyList<Se
     /// <summary>Whether a key reads a text.</summary>
     /// <param name="key">The key of a design.</param>
     public static bool IsText(string key) => Canonical(key) is var meaning && Meanings.Any(known => known.Key == meaning && known.IsText);
+
+    /// <summary>The groups of CPU readings this PC has: of every core, and of each type where it has several.</summary>
+    internal static IReadOnlyList<OverlaySourceGroupDto> Groups(IReadOnlyList<SensorDescriptor> sensors)
+    {
+        var groups = new List<OverlaySourceGroupDto>();
+
+        foreach (var (family, name) in CoreGroups)
+        {
+            var readings = OverlayBinding.CoresOf(family, sensors);
+            var types = readings.Select(reading => reading.Core.CoreType ?? string.Empty).Where(type => type.Length > 0).Distinct().ToArray();
+
+            Add($"role:{family}", name, readings);
+
+            foreach (var type in types.Length > 1 ? types : [])
+            {
+                Add($"role:{family}|{type}", $"{name}, {(type == "LPE" ? "LP-E" : type)}-cores", [.. readings.Where(reading => reading.Core.CoreType == type)]);
+            }
+        }
+
+        return groups;
+
+        void Add(string key, string name, IReadOnlyList<(SensorDescriptor Sensor, CpuTopology Core)> readings)
+        {
+            // One reading is no group, as in 1.x.
+            if (readings.Count > 1)
+            {
+                groups.Add(new OverlaySourceGroupDto(key, name, readings[0].Sensor.Unit, [.. readings.Select((reading, index) =>
+                    new OverlaySourceGroupMemberDto(
+                        $"{key}/{index + 1}",
+                        reading.Sensor.Name,
+                        string.IsNullOrEmpty(reading.Core.CoreType) ? null : reading.Core.CoreType,
+                        reading.Core.Core,
+                        reading.Core.Thread))]));
+            }
+        }
+    }
 
     internal static IReadOnlyList<OverlaySourceDto> List(IReadOnlyList<SensorDescriptor> sensors, FrameMetrics frames)
     {
