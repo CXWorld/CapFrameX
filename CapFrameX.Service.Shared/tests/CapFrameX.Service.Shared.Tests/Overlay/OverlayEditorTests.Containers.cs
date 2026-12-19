@@ -149,7 +149,7 @@ public sealed partial class OverlayEditorTests
         Assert.Equal("CPU core / thread loads, P-cores", group.Readings.Name);
         Assert.Equal(["role:cpu-loads|P/1", "role:cpu-loads|P/2"], group.Members.Select(member => member.Key));
         Assert.Equal((2, 1), (group.Bars!.Columns, group.Bars.Rows));
-        Assert.Contains("role:cpu-loads|P/2", Editor.Design(session.Id)!.Keys);
+        Assert.Contains("role:cpu-loads|P/2", (await Editor.DesignAsync(session.Id))!.Keys);
 
         session = await EditAsync(session, Update("3", "groupKey", "role:cpu-clocks"));
         Assert.Equal(("MHz", 6000d), (Field(session, "3", "unit"), session.Tiles[3].Fields.GetProperty("maximum").GetDouble()));
@@ -160,7 +160,7 @@ public sealed partial class OverlayEditorTests
         Assert.DoesNotContain("groupRows", session.Tiles[3].Editable);
         Assert.Contains("groupColumns", session.Tiles[3].Editable);
         session = await EditAsync(session, Update("3", "groupDisplay", "heatmap"), Update("3", "groupWindowSeconds", 60));
-        Assert.Contains("avg:60:role:cpu-clocks/1", Editor.Design(session.Id)!.Keys);
+        Assert.Contains("avg:60:role:cpu-clocks/1", (await Editor.DesignAsync(session.Id))!.Keys);
         Assert.Equal("A group cannot be shown as 'pie'.", await RefusedAsync(session, Update("3", "groupDisplay", "pie")));
         Assert.Equal("This PC has no group of readings 'role:gpu-fans'.", await RefusedAsync(session, Update("3", "groupKey", "role:gpu-fans")));
     }
@@ -176,7 +176,7 @@ public sealed partial class OverlayEditorTests
 
         session = await EditAsync(session, Members(new(0, Shown: false), new(2, Label: "  efficient ")));
         Assert.Equal(["-", "P C1 T2", "efficient"], Written());
-        Assert.DoesNotContain("role:cpu-loads/1", Editor.Design(session.Id)!.Keys);
+        Assert.DoesNotContain("role:cpu-loads/1", (await Editor.DesignAsync(session.Id))!.Keys);
 
         Assert.Equal("Keep at least one reading selected in this group.", await RefusedAsync(session, Members(new(1, Shown: false), new(2, Shown: false))));
         Assert.Equal("The group has no reading 4.", await RefusedAsync(session, Members(new OverlayGroupMemberChangeDto(3, Shown: true))));

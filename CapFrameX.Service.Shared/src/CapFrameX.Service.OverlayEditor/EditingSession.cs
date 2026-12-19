@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
@@ -40,12 +41,14 @@ internal sealed partial class EditingSession
     private readonly List<string> _undo = [];
     private readonly List<string> _redo = [];
     private Measurement? _measured;
+    private string? _savedFingerprint;
 
     /// <summary>Where the renderer has the tiles of the design, and how wide the whole is, in units of the design.</summary>
     private sealed record Measurement(Rect[] Tiles, double Width);
 
-    private EditingSession(string profileId, IOverlayPreviewRenderer? renderer, string json)
+    private EditingSession(string id, string profileId, IOverlayPreviewRenderer? renderer, string json)
     {
+        Id = id;
         ProfileId = profileId;
         _renderer = renderer;
         Json = SavedJson = json;
@@ -53,7 +56,7 @@ internal sealed partial class EditingSession
     }
 
     /// <summary>The session's id.</summary>
-    public string Id { get; } = Guid.NewGuid().ToString("N");
+    public string Id { get; }
 
     /// <summary>The profile it saves to.</summary>
     public string ProfileId { get; }
@@ -67,6 +70,17 @@ internal sealed partial class EditingSession
     /// <summary>The design as it was opened or last saved.</summary>
     public string SavedJson { get; private set; }
 
+    /// <summary>
+    /// Tells the design as it was last saved from another one, whatever its name: a profile that only got another name is
+    /// still the one the edits were made from.
+    /// </summary>
+    public string SavedFingerprint => _savedFingerprint ??= Fingerprint(SavedJson);
+
+    /// <summary>The fingerprint of a design, whatever its name.</summary>
+    /// <param name="json">The design.</param>
+    /// <exception cref="FormatException">It is none.</exception>
+    public static string Fingerprint(string json) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(Renamed(json, "Overlay"))));
+
     /// <summary>Whether there is something to save.</summary>
     public bool Dirty => Json != SavedJson;
 
@@ -77,16 +91,55 @@ internal sealed partial class EditingSession
 
     /// <summary>Opens a design.</summary>
     /// <exception cref="EditRefusedException">1.x's designer would not open it either.</exception>
-    public static async Task<EditingSession> OpenAsync(
+    public static Task<EditingSession> OpenAsync(
         string profileId,
         string json,
         IOverlayPreviewRenderer? renderer,
+        CancellationToken cancellationToken = default) =>
+        OpenAsync(Guid.NewGuid().ToString("N"), profileId, json, renderer, cancellationToken);
+
+    /// <summary>Goes on with a session of a service that has ended. What was done before cannot be taken back.</summary>
+    /// <param name="profileId">The profile.</param>
+    /// <param name="draft">The session as it stood.</param>
+    /// <param name="saved">The design as the profile has it; <c>null</c> where that is another one than the edits were made from.</param>
+    /// <param name="renderer">The host's renderer.</param>
+    /// <param name="cancellationToken">Cancels it.</param>
+    /// <exception cref="EditRefusedException">The model does not open one of the two any more.</exception>
+    public static async Task<EditingSession> ResumeAsync(
+        string profileId,
+        Draft draft,
+        string? saved,
+        IOverlayPreviewRenderer? renderer,
         CancellationToken cancellationToken = default)
+    {
+        var session = await OpenAsync(draft.Session, profileId, draft.Design, renderer, cancellationToken);
+
+        try
+        {
+            // With nothing to compare to it stays unsaved, and saving it asks first.
+            session.SavedJson = saved is null ? string.Empty : Write(OsdDesignDocument.FromJson(saved));
+        }
+        catch (Exception exception) when (IsRefusal(exception))
+        {
+            throw new EditRefusedException(MessageOf(exception));
+        }
+
+        session.Revision = draft.Revision;
+
+        return session;
+    }
+
+    private static async Task<EditingSession> OpenAsync(
+        string id,
+        string profileId,
+        string json,
+        IOverlayPreviewRenderer? renderer,
+        CancellationToken cancellationToken)
     {
         try
         {
             var document = OsdDesignDocument.FromJson(json);
-            var session = new EditingSession(profileId, renderer, Write(document));
+            var session = new EditingSession(id, profileId, renderer, Write(document));
 
             session._state.ReplaceDocument(document);
             session._measured = await session.MeasureAsync(session.Design, document, cancellationToken);
@@ -262,6 +315,7 @@ internal sealed partial class EditingSession
         }
 
         SavedJson = Json;
+        _savedFingerprint = null;
         Revision++;
     }
 

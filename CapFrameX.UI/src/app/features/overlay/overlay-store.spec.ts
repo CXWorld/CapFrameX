@@ -242,8 +242,13 @@ describe('OverlayStore', () => {
     // Digits a number would lose if the file were read and written again.
     const text = '{"version":1,"name":"Über","scale":1.2500000000000000001}';
     const imported = store.import(file('design.json', text));
+    const look = await vi.waitFor(() => http.expectOne('/api/overlay/import'));
+    expect(look.request.body).toBe(`{"design":${text}}`);
+    look.flush({ name: 'Über', changed: false, devices: [], groups: [], missing: [] });
+
+    // Nothing to say about it, so nobody is asked.
     const request = await vi.waitFor(() => http.expectOne('/api/overlay/profiles'));
-    expect(request.request.body).toBe(`{"design":${text}}`);
+    expect(request.request.body).toBe(`{"design":${text},"fit":true}`);
     expect(request.request.headers.get('Content-Type')).toBe('application/json');
     request.flush(profile('Uber', 'Über'));
     await imported;

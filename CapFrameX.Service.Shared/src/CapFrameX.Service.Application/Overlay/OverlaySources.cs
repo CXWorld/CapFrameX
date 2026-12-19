@@ -5,6 +5,12 @@ using CapFrameX.Service.Core.Platform;
 
 namespace CapFrameX.Service.Application.Overlay;
 
+/// <summary>The hardware of this PC, as a design can read it.</summary>
+/// <param name="Sensors">Its sensors.</param>
+/// <param name="Frames">What its frame source delivers.</param>
+/// <param name="Groups">The groups of CPU readings it has.</param>
+public sealed record OverlayHardware(IReadOnlyList<SensorDescriptor> Sensors, FrameMetrics Frames, IReadOnlyList<OverlaySourceGroupDto> Groups);
+
 /// <summary>
 /// What a tile of a design can read: the readings every PC has by their meaning ("gpuTemp"), and this PC's sensors one
 /// by one.
@@ -138,6 +144,15 @@ public sealed class OverlaySources(Func<CancellationToken, Task<IReadOnlyList<Se
         return new OverlaySourcesResponse(List(found, frames()), Groups(found));
     }
 
+    /// <summary>The sensors of this PC, for somebody who fits a design to them.</summary>
+    /// <param name="cancellationToken">Cancels the question.</param>
+    public async Task<OverlayHardware> HardwareAsync(CancellationToken cancellationToken = default)
+    {
+        var found = await sensors(cancellationToken);
+
+        return new OverlayHardware(found, frames(), Groups(found));
+    }
+
     /// <summary>The meaning or the sensor a key stands for, spelled in one way.</summary>
     /// <param name="key">The key of a design.</param>
     public static string Canonical(string key) =>
@@ -171,20 +186,27 @@ public sealed class OverlaySources(Func<CancellationToken, Task<IReadOnlyList<Se
             return group.Split('|') is [_, var type] ? $"No. {place} of the {CoresName(type)}" : $"No. {place}";
         }
 
-        // "AMD Ryzen 7 9800X3D/temperature/CPU Package": the sensor is the last part.
-        return SavedOverlayKeys.TryReadSensor(key, out var names, out var id) ? (names ?? id)!.Split('/')[^1] : key;
+        // "AMD Ryzen 7 9800X3D/temperature/CPU Package (Tctl/Tdie)": the sensor comes last, and may have a slash itself.
+        return !SavedOverlayKeys.TryReadSensor(key, out var names, out var id) ? key
+            : names is not null && DesignHardware.TryRead(names, out _, out _, out var sensor) ? sensor
+            : (names ?? id)!.Split('/')[^1];
     }
 
     /// <summary>What the readings of a group tile are called, also of one that 1.x bound to the sensors of a PC.</summary>
     /// <param name="key">What the design writes for them: <c>role:cpu-loads|P</c>, or <c>device:…/cpu-loads|%|P</c>.</param>
     public static string GroupNameOf(string key)
     {
+        // 1.x writes device, family, unit and perhaps the type of the cores: "device:…|device:…/cpu-loads|%|P".
         var parts = key.Split('|');
-        var family = parts[0][(parts[0].LastIndexOfAny(['/', ':']) + 1)..];
-        var name = CoreGroups.FirstOrDefault(group => group.Family == family).Name ?? "Readings";
+        var name = CoreGroups.FirstOrDefault(group => parts.Any(part => part[(part.LastIndexOfAny(['/', ':']) + 1)..] == group.Family)).Name ?? "Readings";
 
         return parts.Length > 1 && OverlayBinding.CoreTypes.Contains(parts[^1]) ? GroupName(name, parts[^1]) : name;
     }
+
+    /// <summary>Whether this service could read a key, given the hardware. What it does not know, 1.x may.</summary>
+    /// <param name="key">The key of a design.</param>
+    public static bool IsKnown(string key) => Canonical(key) is var meaning
+        && (!OtherNames.ContainsKey(meaning) || OverlayBinding.SessionKeys.Contains(meaning, StringComparer.Ordinal));
 
     /// <summary>Whether a key reads a text.</summary>
     /// <param name="key">The key of a design.</param>

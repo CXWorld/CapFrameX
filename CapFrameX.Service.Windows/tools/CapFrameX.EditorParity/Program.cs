@@ -11,12 +11,12 @@ namespace CapFrameX.EditorParity;
 internal static class Program
 {
     private const string Usage = """
-        EditorParity <folder> [gestures|fields|adding|containers|groups|charts|design|all] [steps]
+        EditorParity <folder> [gestures|fields|adding|containers|groups|charts|design|import|all] [steps]
 
           folder   designs (*.json), for example overlay-templates
           what     moving and resizing, the fields of the inspector, the palette, several tiles with containers and
-                   other designs, groups of readings, charts and run histories, the design as a whole, or all of them
-                   (default)
+                   other designs, groups of readings, charts and run histories, the design as a whole, handing
+                   designs to another PC, or all of them (default)
           steps    how often in each design (default 8 gestures, 25 fields, 12 additions, 12 containers, 25 groups,
                    60 charts, 20 design)
 
@@ -53,14 +53,18 @@ internal static class Program
 
         var chosen = comparisons.Where(comparison => what == "all" || comparison.Name == what).ToArray();
 
-        if (chosen.Length == 0)
+        var imports = what is "all" or "import";
+
+        if (chosen.Length == 0 && !imports)
         {
             Console.Error.WriteLine(Usage);
 
             return 2;
         }
 
-        return chosen.Count(comparison => !Compare(comparison.Name, comparison.Comparison, arguments[0], steps > 0 ? steps : comparison.Steps, sources)) > 0 ? 1 : 0;
+        var different = chosen.Count(comparison => !Compare(comparison.Name, comparison.Comparison, arguments[0], steps > 0 ? steps : comparison.Steps, sources));
+
+        return different > 0 || imports && !Imports.Compare(arguments[0]) ? 1 : 0;
     }
 
     private static bool Compare(string name, Comparison comparison, string folder, int steps, IReadOnlyList<OsdTelemetrySource> sources)

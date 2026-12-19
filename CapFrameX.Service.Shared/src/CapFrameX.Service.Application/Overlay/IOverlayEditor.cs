@@ -32,6 +32,11 @@ public readonly record struct OverlayEditorOutcome<T>(OverlayEditorStatus Status
 /// <param name="Design">The same for its preview.</param>
 public sealed record OverlayTemplate(string Json, OverlayDesign Design);
 
+/// <summary>A design fitted to this PC.</summary>
+/// <param name="Json">The design; the text it was given where nothing had to be changed.</param>
+/// <param name="Import">What was done, and what nothing here reads.</param>
+public sealed record OverlayFit(string Json, OverlayImportDto Import);
+
 /// <summary>
 /// Edits the user's overlay designs by the rules of CapFrameX 1.x's designer. A host registers one where the service
 /// was built with that designer's model.
@@ -73,9 +78,18 @@ public interface IOverlayEditor
     /// <param name="cancellationToken">Cancels asking the renderer for their places.</param>
     Task<OverlayEditorOutcome<OverlayContentsDto>> ContentsAsync(string overlayId, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Fits a design made on another PC to this one: what it reads there is read here, as far as there is something that
+    /// stands for it.
+    /// </summary>
+    /// <param name="json">The design.</param>
+    /// <param name="cancellationToken">Cancels the question for the sensors, which may take seconds the first time.</param>
+    /// <returns><c>null</c> for a design the editor does not open, or on a PC whose sensors nobody knows: it stays as it is.</returns>
+    Task<OverlayFit?> FitAsync(string json, CancellationToken cancellationToken = default);
+
     /// <summary>Ends the session of a profile that was deleted: another one may get its id.</summary>
     Task ForgetAsync(string profileId);
 
     /// <summary>The design of a session as it stands, for its preview; <c>null</c> for an unknown session.</summary>
-    OverlayDesign? Design(string id);
+    Task<OverlayDesign?> DesignAsync(string id, CancellationToken cancellationToken = default);
 }

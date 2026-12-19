@@ -73,7 +73,18 @@ public static class OverlayExtensions
             provider.GetRequiredService<AnalysisSettings>(),
             provider.GetService<IOverlayPreviewRenderer>(),
             provider.GetService<IPlatformInfo>(),
-            provider.GetService<IOverlayEditor>()));
+            provider.GetService<IOverlayEditor>(),
+            provider.GetRequiredService<OverlayLiveReadings>()));
+
+        services.TryAddSingleton(provider => new OverlayLiveReadings(
+            provider.GetRequiredService<CaptureProcessList>(),
+            provider.GetRequiredService<CaptureOrchestrator>(),
+            provider.GetRequiredService<SensorHub>,
+            provider.GetRequiredService<DemandRegistry>(),
+            provider.GetRequiredService<AnalysisSettings>(),
+            key => provider.GetRequiredService<OverlayCoordinator>().SessionValue(key),
+            provider.GetRequiredService<TimeProvider>(),
+            provider.GetRequiredService<ILogger<OverlayLiveReadings>>()));
 
         services.AddSingleton<ICapabilitySource, OverlayCapabilities>();
         services.AddSingleton<ICapabilitySource, OverlayPreviewCapability>();

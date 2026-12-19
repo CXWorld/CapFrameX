@@ -23,6 +23,15 @@
     <ProjectReference Include="..\..\..\CapFrameX.Service.Shared\src\CapFrameX.Service.OverlayEditor\CapFrameX.Service.OverlayEditor.csproj" />
   </ItemGroup>
 
+  <!-- 1.x's import, as it is in this repository: its own projects need a C++ compiler. -->
+  <ItemGroup>
+    <Compile Include="..\..\..\source\CapFrameX.View\OverlayDesignAuthoring\OverlayDesignImportMapper.cs" Link="Legacy\OverlayDesignImportMapper.cs" />
+    <Compile Include="..\..\..\source\CapFrameX.View\OverlayDesignAuthoring\OverlayDesignSources.cs" Link="Legacy\OverlayDesignSources.cs" />
+    <Compile Include="..\..\..\source\CapFrameX.OSD.Integration\OverlaySensorSources.cs" Link="Legacy\OverlaySensorSources.cs" />
+    <Compile Include="..\..\..\source\CapFrameX.OSD.Integration\OverlaySemanticKeys.cs" Link="Legacy\OverlaySemanticKeys.cs" />
+    <Compile Include="..\..\..\source\CapFrameX.OSD.Integration\OverlayTelemetrySource.cs" Link="Legacy\OverlayTelemetrySource.cs" />
+  </ItemGroup>
+
   <Target Name="RequireOsdSources" BeforeTargets="Restore;CollectPackageReferences;BeforeBuild">
     <Error Condition="!Exists('$(_CfxOsd)CapFrameX.OSD.Windows\src\CapFrameX.OSD.Controls\CapFrameX.OSD.Controls.csproj')"
            Text="CapFrameX.EditorParity needs the sources of CapFrameX.OSD on its 2.0 line. Name their folder with CfxOsdSourceDir." />

@@ -63,7 +63,7 @@ export interface OverlayStateDto {
   unboundKeys: readonly string[];
 }
 
-/** A picture of a design with sample readings. A design that does not fit is drawn smaller, never larger. */
+/** A picture of a design with sample readings or those of this PC. A design that does not fit is drawn smaller, never larger. */
 export interface OverlayPreviewRequest {
   /** A saved design or a shipped one. This or `editorId`. */
   profileId?: string;
@@ -86,6 +86,34 @@ export interface OverlayPreviewRequest {
 
   /** The moment of the sample readings in seconds; growing ones make a moving preview. */
   time?: number;
+
+  /** What this PC reads now, with the frames of the game that runs, in place of the sample. */
+  live?: boolean;
+}
+
+/** A picture of a design. */
+export interface OverlayPicture {
+  readonly png: Blob;
+
+  /** The game whose frames a live preview shows; null while none runs, and for a preview with sample readings. */
+  readonly game: string | null;
+}
+
+/** What fitting a design to this PC comes to, before it is imported. */
+export interface OverlayImportDto {
+  name: string;
+
+  /** Whether the fitted design is another one than the file's. */
+  changed: boolean;
+
+  /** The devices of another PC it reads. */
+  devices: { name: string; target: string | null; reason: string | null }[];
+
+  /** The groups of cores that show another number of readings here. */
+  groups: { tile: string; reading: string; before: number; after: number }[];
+
+  /** What nothing here reads. */
+  missing: { tile: string; reading: string; reason: string }[];
 }
 
 export interface OverlayPreviewBoundsDto {

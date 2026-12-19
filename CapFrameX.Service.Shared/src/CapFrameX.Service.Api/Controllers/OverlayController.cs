@@ -59,6 +59,37 @@ public sealed class OverlayController : ControllerBase
     public ActionResult<OverlayProfileDto> GetProfile(string id) =>
         Profiles is { } profiles ? Answer(profiles.Get(id)) : NoProfiles();
 
+    /// <summary>
+    /// Says what fitting a design file to this PC comes to, for somebody who is about to import it with <c>fit</c>.
+    /// Nothing is saved.
+    /// </summary>
+    /// <remarks>
+    /// CapFrameX 1.x saves the sensors of the PC a design was made on. A design that names none, or only this PC's, has no
+    /// devices in the answer. The first question finds the hardware, which may take seconds.
+    /// </remarks>
+    /// <param name="request">The design.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    [HttpPost("import")]
+    public async Task<ActionResult<OverlayImportDto>> LookAtImport([FromBody] OverlayImportRequest request, CancellationToken cancellationToken)
+    {
+        var json = request.Design.GetRawText();
+
+        if (HttpContext.RequestServices.GetService<IOverlayEditor>() is { } editor && await editor.FitAsync(json, cancellationToken) is { } fit)
+        {
+            return Ok(fit.Import);
+        }
+
+        // Without the editor, or for a design it does not open, the import takes the file as it is, or says why not.
+        try
+        {
+            return Ok(new OverlayImportDto(OverlayDesign.Parse("Overlay", json).Name, false, [], [], []));
+        }
+        catch (OverlaySceneException exception)
+        {
+            return Problem(title: "The request could not be read.", detail: exception.Message, statusCode: StatusCodes.Status400BadRequest);
+        }
+    }
+
     /// <summary>Saves a design, a copy of one or what a template begins with as a new profile.</summary>
     /// <param name="request">The design, what to copy or the template, and the name.</param>
     /// <param name="cancellationToken">Cancels the request.</param>
@@ -79,6 +110,14 @@ public sealed class OverlayController : ControllerBase
 
             using var design = JsonDocument.Parse(begun.Json);
             request = request with { Template = null, Design = design.RootElement.Clone() };
+        }
+
+        if (request is { Fit: true, Design: { } file }
+            && HttpContext.RequestServices.GetService<IOverlayEditor>() is { } fitter
+            && await fitter.FitAsync(file.GetRawText(), cancellationToken) is { Import.Changed: true } fit)
+        {
+            using var design = JsonDocument.Parse(fit.Json);
+            request = request with { Design = design.RootElement.Clone() };
         }
 
         var outcome = profiles.Create(request);
@@ -185,8 +224,8 @@ public sealed class OverlayController : ControllerBase
     }
 
     /// <summary>
-    /// A picture of a design as the overlay draws it, with sample readings: <c>image/png</c>. Needs neither a
-    /// game nor a machine that can show an overlay.
+    /// A picture of a design as the overlay draws it, with sample readings or with those of this PC: <c>image/png</c>. Needs
+    /// neither a game nor a machine that can show an overlay.
     /// </summary>
     /// <param name="request">The design, saved or not, and how to draw it.</param>
     /// <param name="cancellationToken">Cancels the request.</param>
@@ -199,6 +238,11 @@ public sealed class OverlayController : ControllerBase
         }
 
         var outcome = await previews.RenderAsync(request, cancellationToken);
+
+        if (request.Live && outcome.Value is not null)
+        {
+            Response.Headers[OverlayPreviewHeaders.Game] = Uri.EscapeDataString(outcome.Game ?? string.Empty);
+        }
 
         return outcome.Value is { } picture ? File(picture.Png, "image/png") : NoPreview(outcome.Status, outcome.Error);
     }

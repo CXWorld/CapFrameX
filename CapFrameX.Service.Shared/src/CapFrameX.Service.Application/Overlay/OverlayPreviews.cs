@@ -27,14 +27,18 @@ public enum OverlayPreviewStatus
 /// <param name="Status">What became of the question.</param>
 /// <param name="Value">The answer.</param>
 /// <param name="Error">Why there is none, phrased for a user.</param>
-public readonly record struct OverlayPreviewOutcome<T>(OverlayPreviewStatus Status, T? Value = default, string? Error = null);
+public readonly record struct OverlayPreviewOutcome<T>(OverlayPreviewStatus Status, T? Value = default, string? Error = null)
+{
+    /// <summary>The game whose frames a live preview shows; <c>null</c> without one, and for any other preview.</summary>
+    public string? Game { get; init; }
+}
 
 /// <summary>
 /// Pictures of overlay designs: a shipped one, a profile, or one an editor has open and nobody saved.
 /// </summary>
 /// <remarks>
-/// They show sample readings (<see cref="OverlaySampleData"/>) and whatever the caller knows better. No
-/// sensor is read for them and no game is needed.
+/// They show sample readings (<see cref="OverlaySampleData"/>), for which no sensor is read and no game is needed, or what
+/// this PC reads now (<see cref="OverlayLiveReadings"/>), and whatever the caller knows better.
 /// </remarks>
 /// <param name="presets">The shipped designs.</param>
 /// <param name="profiles">The user's.</param>
@@ -43,13 +47,15 @@ public readonly record struct OverlayPreviewOutcome<T>(OverlayPreviewStatus Stat
 /// <param name="platform">Names the system the sample PC runs: this one's, since the name of another looks like
 /// a mistake in a picture.</param>
 /// <param name="editor">The editor, whose designs are drawn as they stand; <c>null</c> where there is none.</param>
+/// <param name="live">The readings of this PC; <c>null</c> where the host has none.</param>
 public sealed class OverlayPreviews(
     OverlayPresets presets,
     OverlayProfiles profiles,
     AnalysisSettings settings,
     IOverlayPreviewRenderer? renderer = null,
     IPlatformInfo? platform = null,
-    IOverlayEditor? editor = null)
+    IOverlayEditor? editor = null,
+    OverlayLiveReadings? live = null)
 {
     private const int MaximumValues = 4096;
 
@@ -107,12 +113,17 @@ public sealed class OverlayPreviews(
             return new(OverlayPreviewStatus.Unavailable, Error: unavailable.Reason);
         }
 
+        if (request.Live && live is null)
+        {
+            return new(OverlayPreviewStatus.Unavailable, Error: "This service has no readings of this PC.");
+        }
+
         try
         {
             var design = request switch
             {
                 { ProfileId.Length: > 0 } => profiles.Find(request.ProfileId) ?? presets.Find(request.ProfileId),
-                { EditorId.Length: > 0 } => editor?.Design(request.EditorId),
+                { EditorId.Length: > 0 } => editor is null ? null : await editor.DesignAsync(request.EditorId),
                 { TemplateId.Length: > 0 } => editor is null ? null : (await editor.TemplateAsync(request.TemplateId))?.Design,
                 _ => Open(request.Design!.Value.GetRawText()),
             };
@@ -124,8 +135,9 @@ public sealed class OverlayPreviews(
                     : "The design is not being edited any more.");
             }
 
-            var sample = withReadings
-                ? OverlaySampleData.Create(design.Keys, request.Stress, request.Time, settings)
+            var now = withReadings && request.Live ? live?.Read(design.Keys) : null;
+            var sample = now is not null ? now.Sample
+                : withReadings ? OverlaySampleData.Create(design.Keys, request.Stress, request.Time, settings)
                 : new OverlaySample(new Dictionary<string, object>(), []);
 
             return new(OverlayPreviewStatus.Ok, await ask(
@@ -137,7 +149,10 @@ public sealed class OverlayPreviews(
                     Height = request.Height,
                     Margin = request.Margin,
                     Checkerboard = request.Background == OverlayPreviewBackgrounds.Checkerboard,
-                }));
+                }))
+            {
+                Game = now?.Game,
+            };
         }
         catch (OverlaySceneException exception)
         {

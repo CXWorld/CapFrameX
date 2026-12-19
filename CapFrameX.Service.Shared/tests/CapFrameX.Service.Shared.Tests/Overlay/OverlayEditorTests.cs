@@ -469,7 +469,7 @@ public sealed partial class OverlayEditorTests : IDisposable
         Assert.Equal(
             ["role:cpu-loads/1 P C1 T1", "role:cpu-loads/2 P C1 T2", "role:cpu-loads/3 E C2"],
             session.Tiles[3].Group!.Members.Select(member => $"{member.Key} {member.Label}"));
-        Assert.Contains("role:cpu-loads/3", Editor.Design(session.Id)!.Keys);
+        Assert.Contains("role:cpu-loads/3", (await Editor.DesignAsync(session.Id))!.Keys);
 
         // Dragged into the picture as well, which 1.x refuses.
         var landing = (await Editor.SnapAsync(session.Id, new OverlaySnapRequest("", OverlayGestures.Add, new(8, 320, 0, 0), Tile: new OverlayNewTileDto("group", "role:cpu-loads|P")))).Value!;
@@ -508,7 +508,7 @@ public sealed partial class OverlayEditorTests : IDisposable
         session = await EditAsync(session, Update("3", "dataUri", Pixel));
         Assert.Equal(new OverlayEditorPictureDto(1, 1, 70), session.Tiles[3].Picture);
         Assert.False(session.Tiles[3].Fields.TryGetProperty("dataUri", out _));
-        Assert.Contains(Pixel, Editor.Design(session.Id)!.TemplateJson, StringComparison.Ordinal);
+        Assert.Contains(Pixel, (await Editor.DesignAsync(session.Id))!.TemplateJson, StringComparison.Ordinal);
 
         foreach (var broken in (string[])["data:image/png;base64,AAAA", "data:image/gif;base64,R0lGODlhAQABAAAAACw=", "https://example.org/picture.png", "data:image/png;base64," + new string('A', 200 * 1024)])
         {
@@ -764,8 +764,8 @@ public sealed partial class OverlayEditorTests : IDisposable
         }));
 
         Assert.Equal(("Bahnschrift", 0.5), (edited.Document.FontFamily, edited.Document.TileOpacity));
-        Assert.Contains("Bahnschrift", Editor.Design(session.Id)!.TemplateJson, StringComparison.Ordinal);
-        Assert.Contains("#20242C76", Editor.Design(session.Id)!.TemplateJson, StringComparison.Ordinal);
+        Assert.Contains("Bahnschrift", (await Editor.DesignAsync(session.Id))!.TemplateJson, StringComparison.Ordinal);
+        Assert.Contains("#20242C76", (await Editor.DesignAsync(session.Id))!.TemplateJson, StringComparison.Ordinal);
     }
 
     [WithEditorFact]
@@ -804,7 +804,7 @@ public sealed partial class OverlayEditorTests : IDisposable
         Assert.True(await Editor.CloseAsync(first.Id));
         Assert.False(await Editor.CloseAsync(first.Id));
         Assert.Equal(OverlayEditorStatus.NotFound, (await Editor.GetAsync(first.Id)).Status);
-        Assert.Null(Editor.Design(first.Id));
+        Assert.Null(await Editor.DesignAsync(first.Id));
         Assert.Equal(0, (await Editor.OpenAsync(first.ProfileId)).Value!.Tiles[0].Frame.X);
     }
 
@@ -850,7 +850,7 @@ public sealed partial class OverlayEditorTests : IDisposable
     {
         var id = Copy("Capture-Session");
         var session = (await Editor.OpenAsync(id)).Value!;
-        var first = Editor.Design(session.Id)!.TemplateJson;
+        var first = (await Editor.DesignAsync(session.Id))!.TemplateJson;
         Assert.Contains("data:image/", first, StringComparison.Ordinal);
         Assert.DoesNotContain("data:image/", JsonSerializer.Serialize(session), StringComparison.Ordinal);
 
@@ -877,7 +877,7 @@ public sealed partial class OverlayEditorTests : IDisposable
 
         session = await EditAsync(session, Update("0", "label", JsonDocument.Parse(_profiles.Get(id).Profile!.Design.GetRawText())
             .RootElement.GetProperty("root").GetProperty("children")[0].GetProperty("children")[0].GetProperty("editor").GetProperty("label").GetString()));
-        Assert.Equal(first, Editor.Design(session.Id)!.TemplateJson);
+        Assert.Equal(first, (await Editor.DesignAsync(session.Id))!.TemplateJson);
         Assert.False(session.Dirty);
     }
 

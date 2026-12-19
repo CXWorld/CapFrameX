@@ -1,9 +1,11 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { Observable } from 'rxjs';
+import { Observable, map } from 'rxjs';
 
 import { silently } from '../core/http/silent';
 import {
+  OverlayImportDto,
+  OverlayPicture,
   OverlayPresetsResponse,
   OverlayPreviewLayoutDto,
   OverlayPreviewRequest,
@@ -51,9 +53,18 @@ export class OverlayClient {
    * The file's text goes out as it is: read and written again, a number could lose its digits.
    *
    * @param design The text of the file, which has to be JSON.
+   * @param fit Whether a design of another PC reads this one afterwards.
    */
-  create(design: string): Observable<OverlayProfileDto> {
-    return this.http.post<OverlayProfileDto>('/api/overlay/profiles', `{"design":${design}}`, {
+  create(design: string, fit = false): Observable<OverlayProfileDto> {
+    return this.http.post<OverlayProfileDto>('/api/overlay/profiles', `{"design":${design},"fit":${fit}}`, {
+      context: silently(),
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
+
+  /** Says what importing a design file here comes to. Nothing is saved. */
+  lookAt(design: string): Observable<OverlayImportDto> {
+    return this.http.post<OverlayImportDto>('/api/overlay/import', `{"design":${design}}`, {
       context: silently(),
       headers: { 'Content-Type': 'application/json' },
     });
@@ -78,6 +89,13 @@ export class OverlayClient {
 
   preview(request: OverlayPreviewRequest): Observable<Blob> {
     return this.http.post('/api/overlay/preview', request, { context: silently(), responseType: 'blob' });
+  }
+
+  /** The same picture, with the game a live one shows. */
+  picture(request: OverlayPreviewRequest): Observable<OverlayPicture> {
+    return this.http.post('/api/overlay/preview', request, { context: silently(), responseType: 'blob', observe: 'response' }).pipe(
+      map(({ body, headers }) => ({ png: body!, game: decodeURIComponent(headers.get('CapFrameX-Preview-Game') ?? '') || null })),
+    );
   }
 
   layout(request: OverlayPreviewRequest): Observable<OverlayPreviewLayoutDto> {

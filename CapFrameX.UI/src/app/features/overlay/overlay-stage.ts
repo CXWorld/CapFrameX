@@ -20,10 +20,10 @@ import { OverlayClient } from '../../data-access/overlay-client';
 import { OverlayPreviewLayoutDto, OverlayPreviewRequest } from '../../data-access/overlay-contracts';
 import { Icon } from '../../ui/icon/icon';
 import { Segmented, SegmentedOption } from '../../ui/segmented/segmented';
-import { Switch } from '../../ui/switch/switch';
 import { BACKDROP_STYLES } from './overlay-backdrop';
 import { Size, pictureFor } from './overlay-geometry';
 import { OverlayEntry, reasonOf } from './overlay-store';
+import { PreviewReadings } from './preview-readings';
 
 /** The shortest time from one picture of the moving preview to the next. */
 const PICTURE_INTERVAL_MS = 100;
@@ -38,6 +38,12 @@ const BACKDROPS: readonly SegmentedOption[] = [
   { id: 'dark', label: 'Dark' },
   { id: 'bright', label: 'Bright' },
   { id: 'checker', label: 'Checker' },
+];
+
+const READINGS: readonly SegmentedOption[] = [
+  { id: 'sample', label: 'Sample' },
+  { id: 'stress', label: 'Stress' },
+  { id: 'live', label: 'This PC' },
 ];
 
 /** Where the design lies in the stage, for what is laid over it. */
@@ -62,7 +68,8 @@ interface Scene {
 }
 
 /**
- * The design looked at, drawn by the service with the overlay's own renderer and sample readings.
+ * The design looked at, drawn by the service with the overlay's own renderer: with sample readings, with those of a PC that
+ * overheats, or with what this PC reads now.
  *
  * A pixel of the picture is a pixel of the display, so a design that fits is as large as it is in
  * a game on this display; one that does not is drawn smaller, and the line below says by how much.
@@ -78,11 +85,11 @@ interface Scene {
 @Component({
   selector: 'cx-overlay-stage',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Icon, Segmented, Switch],
+  imports: [Icon, Segmented],
   host: { class: 'cx-overlay-stage' },
   template: `
     <div #box class="box" [attr.data-backdrop]="backdrop()">
-      <canvas #canvas role="img" [class.gone]="problem() !== null" [attr.aria-label]="'Preview of ' + entry().name + ' with sample readings'"></canvas>
+      <canvas #canvas role="img" [class.gone]="problem() !== null" [attr.aria-label]="'Preview of ' + entry().name + (live() ? ' with the readings of this PC' : ' with sample readings')"></canvas>
       @if (problem(); as problem) {
         <p class="problem" role="status">{{ problem }}</p>
       }
@@ -101,11 +108,13 @@ interface Scene {
         <cx-icon [name]="playing() ? 'player-pause' : 'player-play'" [size]="15" />
       </button>
       <cx-segmented label="What the overlay lies on" [options]="backdrops" [selected]="backdrop()" (selectedChange)="backdrop.set($event)" />
-      <span class="option">
-        <cx-switch label="Stress values" [(checked)]="stress" />
-        Stress values
+      <cx-segmented label="Readings" [options]="kinds" [selected]="readings.chosen()" (selectedChange)="readings.choose($event)" />
+      <span class="said">
+        @if (live() && game() !== undefined) {
+          <span class="game">{{ game() ? 'With the frames of ' + game() : 'No game is running: its values stay empty' }}</span>
+        }
+        <span class="size">{{ size() }}</span>
       </span>
-      <span class="size">{{ size() }}</span>
     </div>
   `,
   styles: [
@@ -170,19 +179,17 @@ interface Scene {
         cursor: default;
       }
 
-      .option {
-        display: inline-flex;
-        align-items: center;
-        gap: var(--cx-space-3);
-        color: var(--cx-text-muted);
-        font-size: var(--cx-text-12);
-        white-space: nowrap;
-      }
-
-      .size {
+      .said {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        gap: 0 var(--cx-space-5);
         margin-left: auto;
         color: var(--cx-text-muted);
         font-size: var(--cx-text-11);
+      }
+
+      .size {
         font-variant-numeric: tabular-nums;
         white-space: nowrap;
       }
@@ -224,7 +231,13 @@ export class OverlayStage {
 
   protected readonly backdrops = BACKDROPS;
   protected readonly backdrop = signal('dark');
-  protected readonly stress = signal(false);
+  protected readonly kinds = READINGS;
+  protected readonly readings = inject(PreviewReadings);
+  protected readonly live = computed(() => this.readings.chosen() === 'live');
+
+  /** The game of the last live picture; null without one, undefined before the first picture. */
+  protected readonly game = signal<string | null | undefined>(undefined);
+
   protected readonly playing = signal(!prefersLessMotion());
 
   /** Why there is no picture. */
@@ -266,7 +279,7 @@ export class OverlayStage {
   private timer: ReturnType<typeof setTimeout> | null = null;
 
   /** What to ask for, but for the readings and the moment; nothing until the design was measured. */
-  private picture: Omit<OverlayPreviewRequest, 'time' | 'stress'> | null = null;
+  private picture: Omit<OverlayPreviewRequest, 'time' | 'stress' | 'live'> | null = null;
 
   /** The moment the preview shows, in seconds; it goes on from where it was paused. */
   private time = 0;
@@ -310,10 +323,13 @@ export class OverlayStage {
 
     // Other readings, or going on after a pause: the same scene.
     effect(() => {
-      this.stress();
+      this.readings.chosen();
       this.playing();
 
-      untracked(() => this.draw());
+      untracked(() => {
+        this.game.set(undefined);
+        this.draw();
+      });
     });
   }
 
@@ -368,11 +384,14 @@ export class OverlayStage {
     const generation = this.generation;
     const began = performance.now();
 
-    this.request = this.client.preview({ ...picture, stress: this.stress(), time: this.time }).subscribe({
-      next: (blob) => {
-        void createImageBitmap(blob).then(
+    const readings = this.live() ? { live: true } : { stress: this.readings.chosen() === 'stress', time: this.time };
+
+    this.request = this.client.picture({ ...picture, ...readings }).subscribe({
+      next: ({ png, game }) => {
+        void createImageBitmap(png).then(
           (bitmap) => {
             if (generation === this.generation) {
+              this.game.set(game);
               this.paint(bitmap, measured);
               this.next(began);
             }

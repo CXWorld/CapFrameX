@@ -32,6 +32,8 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="CapFrameX.Service.Shared.Tests" />
+    <InternalsVisibleTo Include="CapFrameX.EditorParity" />
+    <InternalsVisibleTo Include="CapFrameX.Service.OverlayEditor" />
   </ItemGroup>
 
   <PropertyGroup>

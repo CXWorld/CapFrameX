@@ -24,6 +24,21 @@ async function open(page: Page, options: OverlayStubOptions = {}) {
   return fixture;
 }
 
+/** What a service with a Radeon says of a design made beside a GeForce. */
+const FOREIGN = {
+  changed: true,
+  devices: [
+    { name: 'NVIDIA GeForce RTX 5090', target: 'AMD Radeon RX 9070 XT', reason: null },
+    { name: 'Samsung SSD 990 PRO', target: null, reason: 'This PC does not have it.' },
+  ],
+  groups: [{ tile: 'THREADS', reading: 'CPU core / thread loads', before: 24, after: 16 }],
+  missing: [
+    { tile: 'LIMIT', reading: 'GPU Power Limit', reason: 'This PC has no such device.' },
+    { tile: '', reading: 'Temperature', reason: 'This PC has no such device.' },
+    { tile: 'UPSCALER', reading: 'Upscaler', reason: 'This version of CapFrameX does not read it.' },
+  ],
+};
+
 const heading = (page: Page) => page.locator('cx-page-header h1');
 const status = (page: Page) => page.locator('cx-overlay-status');
 const entry = (page: Page, name: string) => page.locator('cx-overlay-list .open', { hasText: name });
@@ -133,6 +148,58 @@ test.describe('the designs', () => {
       .setInputFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('no design') });
     await expect(page.getByRole('alert')).toHaveText('notes.txt is not an overlay design.');
   });
+
+  test('a design of another PC says what it reads here before it is imported', async ({ page }, testInfo) => {
+    const overlay = await open(page, { import: FOREIGN });
+    const take = async () => {
+      const chosen = page.waitForEvent('filechooser');
+
+      await page.getByRole('button', { name: 'Import a design file' }).click();
+      await (await chosen).setFiles({ name: 'theirs.json', mimeType: 'application/json', buffer: Buffer.from('{"version":1,"name":"Theirs"}') });
+    };
+
+    await take();
+
+    const dialog = page.getByRole('dialog', { name: 'Import Theirs' });
+
+    await expect(dialog.getByRole('region', { name: 'What it reads here' }).getByRole('listitem')).toHaveText([
+      /NVIDIA GeForce RTX 5090\s*becomes\s*AMD Radeon RX 9070 XT/,
+      /Samsung SSD 990 PRO\s*This PC does not have it\./,
+    ]);
+    await expect(dialog.getByRole('region', { name: 'Groups of cores' }).getByRole('listitem')).toHaveText('THREADS: 16 readings instead of 24');
+    await expect(dialog.getByRole('region', { name: 'What stays empty' }).getByRole('listitem')).toHaveText(['LIMIT: GPU Power Limit', 'Temperature', 'Upscaler']);
+    await expectNoViolations(page, testInfo, 'overlay-import');
+
+    // Nothing has been saved by looking at it, nor by leaving it.
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Import a design file' })).toBeFocused();
+    expect(overlay.created).toEqual([]);
+
+    await take();
+    await expect(dialog.getByRole('button', { name: 'Import for this PC' })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(heading(page)).toHaveText('Theirs');
+    expect(overlay.created.at(-1)).toMatchObject({ fit: true });
+
+    // The second one has a name that is taken, which the stub refuses where the service would number it.
+    await take();
+    await dialog.getByRole('button', { name: 'Import as it is' }).click();
+    await expect(dialog.getByRole('alert')).toHaveText('There is already a profile named Theirs.');
+    expect(overlay.created.at(-1)).toMatchObject({ fit: false });
+  });
+
+  test('a design that only misses something here is imported as it is, and says what', async ({ page }) => {
+    await open(page, { import: { missing: [{ tile: 'Upscaler', reading: 'Upscaler', reason: 'This version of CapFrameX does not read it.' }] } });
+    await page
+      .locator('cx-overlay-list input[type=file]')
+      .setInputFiles({ name: 'theirs.json', mimeType: 'application/json', buffer: Buffer.from('{"version":1,"name":"Theirs"}') });
+
+    const dialog = page.getByRole('dialog', { name: 'Import Theirs' });
+
+    await expect(dialog).toContainText('This PC does not have everything this design shows.');
+    await expect(dialog.getByRole('button')).toHaveText(['Cancel', 'Import']);
+  });
 });
 
 test.describe('the preview', () => {
@@ -157,12 +224,36 @@ test.describe('the preview', () => {
     expect(moments(overlay.previews).length).toBe(stopped);
 
     // Paused, one picture shows the other readings.
-    await page.getByRole('switch', { name: 'Stress values' }).click();
+    await page.getByRole('radio', { name: 'Stress' }).click();
     await expect.poll(() => moments(overlay.previews).length).toBe(stopped + 1);
     expect(moments(overlay.previews).at(-1)!['stress']).toBe(true);
 
     await page.getByRole('button', { name: 'Play the preview' }).click();
     await expect.poll(() => moments(overlay.previews).length).toBeGreaterThan(stopped + 3);
+  });
+
+  test('shows what this PC reads, and says whose frames they are', async ({ page }) => {
+    const overlay = await open(page, { game: 'Größe.exe' });
+    const stage = page.locator('cx-overlay-stage');
+
+    await page.getByRole('radio', { name: 'This PC' }).click();
+    await expect(page.getByRole('img', { name: 'Preview of Capture Session with the readings of this PC' })).toBeVisible();
+    await expect(stage).toContainText('With the frames of Größe.exe');
+
+    const live = overlay.previews.filter((preview) => preview['live']);
+
+    expect(live.length).toBeGreaterThan(0);
+    expect(live.every((preview) => preview['time'] === undefined && preview['stress'] === undefined)).toBe(true);
+
+    await page.getByRole('radio', { name: 'Sample' }).click();
+    await expect(stage).not.toContainText('With the frames');
+  });
+
+  test('says that no game runs where what this PC reads has no frames', async ({ page }, testInfo) => {
+    await open(page);
+    await page.getByRole('radio', { name: 'This PC' }).click();
+    await expect(page.locator('cx-overlay-stage')).toContainText('No game is running: its values stay empty');
+    await expectNoViolations(page, testInfo, 'overlay-live');
   });
 
   test('does not move by itself for somebody who wants less motion', async ({ page }) => {
