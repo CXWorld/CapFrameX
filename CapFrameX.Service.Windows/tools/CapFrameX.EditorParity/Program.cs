@@ -11,11 +11,12 @@ namespace CapFrameX.EditorParity;
 internal static class Program
 {
     private const string Usage = """
-        EditorParity <folder> [gestures|fields|adding|all] [steps]
+        EditorParity <folder> [gestures|fields|adding|containers|groups|all] [steps]
 
           folder   designs (*.json), for example overlay-templates
-          what     moving and resizing, the fields of the inspector, the palette, or all of them (default)
-          steps    how often in each design (default 8 gestures, 25 fields, 12 additions)
+          what     moving and resizing, the fields of the inspector, the palette, several tiles with containers and
+                   other designs, groups of readings, or all of them (default)
+          steps    how often in each design (default 8 gestures, 25 fields, 12 additions, 12 containers, 25 groups)
 
         The steps are the same in every run. Exit code 0: no difference.
         """;
@@ -42,6 +43,8 @@ internal static class Program
             ("gestures", new Gestures(), 8),
             ("fields", new Fields(), 25),
             ("adding", new Adding(sources), 12),
+            ("containers", new Containers(arguments[0], sources), 12),
+            ("groups", new Groups(), 25),
         ];
 
         var chosen = comparisons.Where(comparison => what == "all" || comparison.Name == what).ToArray();

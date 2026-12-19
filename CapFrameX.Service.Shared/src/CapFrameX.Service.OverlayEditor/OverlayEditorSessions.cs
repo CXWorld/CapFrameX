@@ -129,6 +129,11 @@ internal sealed class OverlayEditorSessions(
                 session.SetSources(await sources.GetAsync(cancellationToken));
             }
 
+            foreach (var other in EditingSession.OthersIn(request.Operations))
+            {
+                await session.AddOtherAsync(other, TextOf(other), cancellationToken);
+            }
+
             if (await session.EditAsync(request.Operations, request.Continues, cancellationToken) is { } reason)
             {
                 return Refused(reason);
@@ -206,6 +211,23 @@ internal sealed class OverlayEditorSessions(
         }, cancellationToken);
 
     /// <inheritdoc />
+    public async Task<OverlayEditorOutcome<OverlayContentsDto>> ContentsAsync(string overlayId, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var session = await EditingSession.OpenAsync(overlayId, TextOf(overlayId), renderer, cancellationToken);
+
+            return new(OverlayEditorStatus.Ok, session.Contents());
+        }
+        catch (EditRefusedException exception)
+        {
+            return new(presets.Find(overlayId) is null && profiles.Get(overlayId).Status == OverlayProfileStatus.NotFound
+                ? OverlayEditorStatus.NotFound
+                : OverlayEditorStatus.Refused, Error: exception.Message);
+        }
+    }
+
+    /// <inheritdoc />
     public async Task<bool> CloseAsync(string id)
     {
         await _gate.WaitAsync();
@@ -262,6 +284,12 @@ internal sealed class OverlayEditorSessions(
 
     /// <inheritdoc />
     public void Dispose() => _gate.Dispose();
+
+    /// <summary>A design of the user's or a shipped one, as it was saved.</summary>
+    private string TextOf(string overlayId) =>
+        presets.Read(overlayId)
+        ?? profiles.Get(overlayId).Profile?.Design.GetRawText()
+        ?? throw new EditRefusedException($"There is no overlay '{overlayId}'.");
 
     private static bool OnlyRenamed(OverlayProfileDto profile, EditingSession session)
     {

@@ -44,12 +44,24 @@ internal sealed class ServiceSession
         _session = EditingSession.OpenAsync("parity", json, renderer: null, CancellationToken.None).GetAwaiter().GetResult();
         _session.SetSources(new OverlaySourcesResponse(
             [.. sources.Select(source => new OverlaySourceDto(source.Key, source.Name, source.Unit ?? string.Empty, source.Category ?? string.Empty, null, source.IsText, source.IsAvailable))],
-            [.. groups.Select(group => new OverlaySourceGroupDto(
-                group.Key,
+            [.. groups.SelectMany(group => TypesOf(group).Prepend(null).Select(type => new OverlaySourceGroupDto(
+                KeyOf(group, type),
                 group.Name,
                 group.Unit,
-                [.. group.Sources.Select(member => new OverlaySourceGroupMemberDto(member.Key, member.Name, member.CoreType, member.CoreIndex ?? 0, member.ThreadIndex))]))]));
+                [.. group.Sources
+                    .Where(member => type is null || member.CoreType == type)
+                    .Select(member => new OverlaySourceGroupMemberDto(member.Key, member.Name, member.CoreType, member.CoreIndex ?? 0, member.ThreadIndex))])))]));
     }
+
+    /// <summary>The types of cores a group can be narrowed to; none where they are all of one.</summary>
+    public static IReadOnlyList<string?> TypesOf(OsdSourceGroup group) =>
+        group.Sources.Select(source => source.CoreType).Distinct().ToArray() is { Length: > 1 } types ? types : [];
+
+    /// <summary>What a tile with the readings of a group, or of one type of its cores, names them.</summary>
+    public static string KeyOf(OsdSourceGroup group, string? coreType) => coreType is null ? group.Key : $"{group.Key}|{coreType}";
+
+    /// <summary>Brings a design whose tiles the next edit adds; says why not where it is none.</summary>
+    public void Bring(string id, string json) => _session.AddOtherAsync(id, json).GetAwaiter().GetResult();
 
     /// <summary>The picture of a tile nobody has chosen one for.</summary>
     public static string Grey => EditingSession.Placeholder;

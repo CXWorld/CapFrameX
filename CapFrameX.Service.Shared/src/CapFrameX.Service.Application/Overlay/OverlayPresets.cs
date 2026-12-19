@@ -56,7 +56,7 @@ public sealed class OverlayPresets(string directory, ILogger<OverlayPresets>? lo
     /// <summary>The file of a design as it is, for a copy of it.</summary>
     /// <param name="id">Its identity.</param>
     /// <returns>The text, or <c>null</c> when there is none of that id.</returns>
-    internal string? Read(string id) =>
+    public string? Read(string id) =>
         _presets.Value.TryGetValue(id, out var preset) ? File.ReadAllText(Path.Combine(directory, preset.Id + ".json")) : null;
 
     private static Dictionary<string, OverlayPresetDto> List(string directory)

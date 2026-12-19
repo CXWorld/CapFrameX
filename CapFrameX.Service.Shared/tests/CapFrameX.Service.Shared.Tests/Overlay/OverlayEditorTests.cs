@@ -24,7 +24,7 @@ public sealed class WithEditorFactAttribute : FactAttribute
 /// Editing sessions, through the port the API uses: what an edit does to a design, what it leaves alone when it is
 /// refused, and what several windows make of it. The rules themselves are 1.x's, whose own tests cover them.
 /// </summary>
-public sealed class OverlayEditorTests : IDisposable
+public sealed partial class OverlayEditorTests : IDisposable
 {
     private static readonly OverlayPresets Presets = new(Path.Combine(AppContext.BaseDirectory, OverlayPresets.FolderName));
 
@@ -451,19 +451,17 @@ public sealed class OverlayEditorTests : IDisposable
     public async Task The_cores_of_the_processor_are_one_tile_on_any_PC()
     {
         var session = await EditAsync(await OpenAsync(Canvas()), AddTo("", "group", "role:cpu-loads"));
-        var group = session.Tiles[3].Fields;
-
         Assert.Equal(("role:cpu-loads", "bar", "CPU core / thread loads"), (Field(session, "3", "groupKey"), Field(session, "3", "groupDisplay"), Field(session, "3", "label")));
         Assert.Equal(
             ["role:cpu-loads/1 P C1 T1", "role:cpu-loads/2 P C1 T2", "role:cpu-loads/3 E C2"],
-            group.GetProperty("groupMembers").EnumerateArray().Select(member => $"{member.GetProperty("key")} {member.GetProperty("label")}"));
+            session.Tiles[3].Group!.Members.Select(member => $"{member.Key} {member.Label}"));
         Assert.Contains("role:cpu-loads/3", Editor.Design(session.Id)!.Keys);
 
         // Dragged into the picture as well, which 1.x refuses.
         var landing = (await Editor.SnapAsync(session.Id, new OverlaySnapRequest("", OverlayGestures.Add, new(8, 320, 0, 0), Tile: new OverlayNewTileDto("group", "role:cpu-loads|P")))).Value!;
         session = await EditAsync(session, AddTo("", "group", "role:cpu-loads|P", landing.Frame));
         Assert.Equal((8, 320, 424), (session.Tiles[4].Frame.X, session.Tiles[4].Frame.Y, session.Tiles[4].Frame.Width));
-        Assert.Equal(2, session.Tiles[4].Fields.GetProperty("groupMembers").GetArrayLength());
+        Assert.Equal(2, session.Tiles[4].Group!.Members.Count);
 
         // In a frame its rows do not fit into, it is as high as they need, and the design with it.
         session = await EditAsync(await OpenAsync(Canvas()), AddTo("", "group", "role:cpu-loads", new(0, 240, 100, 30)));

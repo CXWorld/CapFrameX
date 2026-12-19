@@ -38,7 +38,14 @@ internal sealed partial class EditingSession
             return SnapNew(request);
         }
 
-        var tile = Free(Enter(request.Path));
+        if (request.Parent is { } parent)
+        {
+            return SnapInto(request, parent);
+        }
+
+        _state.ScaleContainerContents = !request.KeepContents;
+
+        var tiles = EnterAll(request.Paths ?? [request.Path]).Select(Free).ToArray();
         var given = request.Frame;
 
         if (given is null || !double.IsFinite(given.X + given.Y + given.Width + given.Height + request.Tolerance))
@@ -50,14 +57,15 @@ internal sealed partial class EditingSession
         var canvas = root ? CanvasSize : Document.CanvasSize(_state.EditingContainer);
         var others = request.Free || (root && !Document.IsCanvas && _measured is null)
             ? null
-            : _state.EditingTiles.Where(other => request.Copy || !ReferenceEquals(other, tile)).Select(FrameOf).ToArray();
-        var original = FrameOf(tile);
+            : _state.EditingTiles.Where(other => request.Copy || !tiles.Contains(other)).Select(FrameOf).ToArray();
+        var original = BoxAround(tiles.Select(FrameOf));
 
         return Answer(request.Gesture switch
         {
             OverlayGestures.Move => Moved(original, given, others, canvas, root, request.Tolerance),
-            OverlayGestures.Width => Resized(tile, original, given, others, canvas, root, request.Tolerance, horizontal: true),
-            OverlayGestures.Height => Resized(tile, original, given, others, canvas, root, request.Tolerance, horizontal: false),
+            _ when tiles.Length > 1 => throw new EditRefusedException("Only one tile at a time can be resized."),
+            OverlayGestures.Width => Resized(tiles[0], original, given, others, canvas, root, request.Tolerance, horizontal: true),
+            OverlayGestures.Height => Resized(tiles[0], original, given, others, canvas, root, request.Tolerance, horizontal: false),
             _ => throw new EditRefusedException($"The editor does not know the gesture '{request.Gesture}'."),
         });
     }
@@ -113,7 +121,17 @@ internal sealed partial class EditingSession
         var maximumHeight = root ? MaximumHeight(canvas.Width) : canvas.Height;
         var padding = 2 * Document.EffectivePadding(tile);
         var minimumWidth = MinimumWidth(tile);
-        var minimumHeight = _state.IsInsideContainer ? 8 + padding : 24;
+        var minimumHeight = MinimumHeight(tile);
+        var holds = tile is { Kind: "container", Children.Count: > 0 };
+
+        if (holds && !_state.ScaleContainerContents)
+        {
+            // What it holds stays where it is, so its frame reaches at least as far.
+            var contents = Document.ContainerContentBounds(tile);
+
+            minimumWidth = Math.Max(minimumWidth, contents.Right + padding);
+            minimumHeight = Math.Max(minimumHeight, contents.Bottom + padding);
+        }
 
         if (horizontal && Math.Abs(given.Width - original.Width) > .001)
         {
@@ -147,7 +165,7 @@ internal sealed partial class EditingSession
             frame.Width = original.Width * factor;
             frame.Height = original.Height * factor;
         }
-        else if (tile.Kind == "container" && tile.Children.Count > 0 && frame != original)
+        else if (holds && _state.ScaleContainerContents && frame != original)
         {
             // What it holds scales evenly, so the canvas inside its padding keeps its proportions.
             double innerWidth = original.Width - padding, innerHeight = original.Height - padding;
@@ -173,6 +191,20 @@ internal sealed partial class EditingSession
 
     private double MinimumWidth(OsdDesignTile tile) =>
         (_state.IsInsideContainer || tile.Kind is "container" or "icon" or "image" || tile.IsVerticalBar ? 8 : 64) + (2 * Document.EffectivePadding(tile));
+
+    private double MinimumHeight(OsdDesignTile tile) => _state.IsInsideContainer ? 8 + (2 * Document.EffectivePadding(tile)) : 24;
+
+    private static Rect BoxAround(IEnumerable<Rect> frames)
+    {
+        var box = Rect.Empty;
+
+        foreach (var frame in frames)
+        {
+            box.Union(frame);
+        }
+
+        return box;
+    }
 
     private void GrowCanvas(Rect frame)
     {

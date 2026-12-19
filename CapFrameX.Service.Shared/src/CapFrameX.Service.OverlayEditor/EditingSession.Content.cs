@@ -19,12 +19,14 @@ internal sealed partial class EditingSession
     {
         "label", "text", "unit", "digits", "minimum", "maximum", "labelPosition", "align", "labelSize", "unitSize", "padding", "borderWidth",
         "valueScale", "valueFormat", "separator", "secondaryScale", "secondaryDigits", "secondaryUnit",
-        "startAngle", "sweepAngle", "gaugeValueSize", "showValue", "fit", "opacity",
+        "startAngle", "sweepAngle", "gaugeValueSize", "showValue", "fit", "opacity", "groupColumns", "groupShowLabels",
     }.ToDictionary(name => name, name => typeof(OsdDesignTile).GetProperty(char.ToUpperInvariant(name[0]) + name[1..])!);
 
     /// <summary>Whether operations change what a tile reads, so that they need <see cref="SetSources"/>.</summary>
     public static bool NeedsSources(IEnumerable<OverlayEditOperation> operations) =>
-        operations.Any(operation => operation.Tile is not null || operation.Values?.Keys.Any(name => name is "key" or "secondaryKey" or "kind") == true);
+        operations.Any(operation => operation.Tile is not null
+            || operation.Op is OverlayEditOperations.RefreshGroupMembers or OverlayEditOperations.ResetGroupMemberLabels
+            || operation.Values?.Keys.Any(name => name is "key" or "secondaryKey" or "kind" or "groupKey") == true);
 
     /// <summary>Says what a tile can read on this PC.</summary>
     /// <param name="sources">The readings.</param>
@@ -70,6 +72,14 @@ internal sealed partial class EditingSession
         if (tile.Kind == "text")
         {
             yield return "text";
+        }
+
+        if (tile.Kind == "group")
+        {
+            foreach (var name in EditableOfGroup(tile))
+            {
+                yield return name;
+            }
         }
 
         if (isNumber || tile.Kind == "chart")
@@ -192,6 +202,10 @@ internal sealed partial class EditingSession
 
             case "dataUri":
                 tile.DataUri = Text(name, value);
+                break;
+
+            case var _ when GroupFields.Contains(name):
+                SetGroupField(tile, name, value);
                 break;
 
             case "secondaryKey":

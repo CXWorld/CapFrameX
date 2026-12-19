@@ -68,6 +68,11 @@ public interface IOverlayEditor
     /// <summary>Ends a session with what was not saved.</summary>
     Task<bool> CloseAsync(string id);
 
+    /// <summary>Says which tiles a design has, for somebody who adds some of them to another one.</summary>
+    /// <param name="overlayId">The profile, or the shipped design. What is edited in a session and not saved is not among them.</param>
+    /// <param name="cancellationToken">Cancels asking the renderer for their places.</param>
+    Task<OverlayEditorOutcome<OverlayContentsDto>> ContentsAsync(string overlayId, CancellationToken cancellationToken = default);
+
     /// <summary>Ends the session of a profile that was deleted: another one may get its id.</summary>
     Task ForgetAsync(string profileId);
 

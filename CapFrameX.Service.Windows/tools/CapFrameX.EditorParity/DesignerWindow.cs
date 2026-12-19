@@ -137,7 +137,86 @@ internal sealed class DesignerWindow
 
     public void EndResize(bool horizontal) => Call(_editor, "OnResizeCompleted", Handle(horizontal), new DragCompletedEventArgs(0, 0, canceled: false));
 
+    /// <summary>"Scale contents when resizing" of the inspector.</summary>
+    public void ScaleContents(bool on) => _state.GetType().GetProperty("ScaleContainerContents", Any)!.SetValue(_state, on);
+
     public void Nudge(Vector by) => Call(_editor, "Nudge", by);
+
+    /// <summary>Selects several tiles of the level; the fields are then those of the topmost one.</summary>
+    public void SelectSeveral(IReadOnlyList<OsdDesignTile> tiles) => _editor.SelectElements(tiles);
+
+    public void RemoveSelected() => Call(_editor, "RemoveTiles", _editor.SelectedElements);
+
+    public void PlaceIntoContainer() => _editor.PlaceSelectionIntoContainer();
+
+    public void Trim() => Call(_editor, "OnTrimContainer", _editor, new RoutedEventArgs());
+
+    public void MoveOut(OsdDesignTile tile, bool copy) => _editor.MoveElementToParent(tile, copy);
+
+    /// <summary>The topmost tile at a point, with the picture as large as the design; <c>null</c> where none is.</summary>
+    public OsdDesignTile? At(Point point)
+    {
+        var preview = _editor.FindName("PreviewHost")!;
+        var level = _editor.CurrentContainer;
+
+        Set(preview, "RenderScale", 1 / Document.Scale);
+        Set(preview, "TileBounds", Document.Tiles.Select((tile, index) => new OsdPreviewTileBounds(index, Document.TileFrame(tile))).ToArray());
+
+        var index = (int)Method(typeof(OsdEditorControl), "HitTile", 1).Invoke(_editor, [point])!;
+
+        return index < 0 ? null : (level?.Children ?? Document.Tiles)[index];
+
+        static void Set(object target, string property, object value) => target.GetType().GetProperty(property, Any)!.SetValue(target, value);
+    }
+
+    /// <summary>Lets go of a tile over a container, which the pointer holds at <paramref name="grasp"/>.</summary>
+    public void DropInto(OsdDesignTile tile, Point pointer, Vector grasp, bool copy)
+    {
+        Set(_editor, "_canvasGrabOffset", new Point(grasp.X, grasp.Y));
+        Call(_editor, "TryDropIntoContainer", Held(tile), pointer, copy, true);
+    }
+
+    /// <summary>Adds tiles of another design; says why not where it is refused.</summary>
+    public void Merge(string json, IReadOnlyCollection<int>? parts)
+    {
+        try
+        {
+            _editor.MergeDesign(json, parts);
+        }
+        catch (FormatException)
+        {
+            // The status says why.
+        }
+    }
+
+    /// <summary>Gives the selected group the readings of a group of this PC, or of one type of its cores.</summary>
+    public void SetReadings(OsdSourceGroup group, string? coreType) => Call(_editor, "RunGesture", (Action)(() =>
+    {
+        var choices = ((System.Collections.IEnumerable)_state.GetType().GetProperty("GroupReadingChoices", Any)!.GetValue(_state)!).Cast<object>();
+        var choice = choices.Single(choice => Of(choice, "Group") == group && (string?)Of(choice, "CoreType") == coreType);
+
+        _state.GetType().GetProperty("SelectedGroupReadings", Any)!.SetValue(_state, choice);
+
+        static object? Of(object target, string property) => target.GetType().GetProperty(property, Any)!.GetValue(target);
+    }));
+
+    /// <summary>Shows or hides a reading of the selected group, as its box does, which keeps one.</summary>
+    public void ShowMember(OsdDesignTile tile, int index, bool shown)
+    {
+        if (shown || tile.GroupMembers.Count(member => member.IsEnabled) > 1)
+        {
+            Call(_editor, "RunGesture", (Action)(() => tile.GroupMembers[index].IsEnabled = shown));
+        }
+    }
+
+    public void LabelMember(OsdDesignTile tile, int index, string label) => Call(_editor, "RunGesture", (Action)(() =>
+    {
+        _state.GetType().GetProperty("SelectedGroupMember", Any)!.SetValue(_state, tile.GroupMembers[index]);
+        _state.GetType().GetProperty("SelectedGroupMemberLabel", Any)!.SetValue(_state, label);
+    }));
+
+    /// <summary>Presses a button of the group's inspector.</summary>
+    public void Press(string handler) => Call(_editor, handler, _editor, new RoutedEventArgs());
 
     public void Duplicate() => Call(_editor, "OnDuplicate", _editor, new RoutedEventArgs());
 
@@ -186,13 +265,21 @@ internal sealed class DesignerWindow
             "thickness" when tile.Kind == "bar" => (_state, "SelectedBarThickness"),
             "valueSize" when tile.Kind == "icon" => (_state, "SelectedIconSize"),
             "valueLines" => (_state, "SelectedValueLines"),
+            "groupBarOrientation" => (_state, "SelectedGroupBarOrientation"),
+            "groupBarWidth" => (_state, "SelectedGroupBarWidth"),
+            "groupBarHeight" => (_state, "SelectedGroupBarHeight"),
+            "groupRows" => (_state, "SelectedGroupRows"),
+            "groupByCoreType" => (_state, "SelectedGroupByCoreType"),
+            "groupShowValues" => (_state, "SelectedGroupShowValues"),
+            "groupWindowSeconds" => (_state, "SelectedGroupWindowSeconds"),
             _ => (tile, char.ToUpperInvariant(field[0]) + field[1..]),
         };
 
         var property = target.GetType().GetProperty(name, Any)!;
         var type = Nullable.GetUnderlyingType(property.PropertyType) ?? property.PropertyType;
 
-        property.SetValue(target, value is null or string or bool ? value : Convert.ChangeType(value, type));
+        // What the property throws is for the window, which catches it.
+        property.SetValue(target, value is null or string or bool ? value : Convert.ChangeType(value, type), BindingFlags.DoNotWrapExceptions, null, null, null);
     }));
 
     /// <summary>"Snap to tiles" of the Layout tab, which Alt suspends.</summary>

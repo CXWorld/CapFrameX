@@ -86,7 +86,7 @@ public sealed partial class OverlayBinding
         new("batteryLevel", null, SensorHardwareKinds.Battery, "level", "Charge Level"),
     ];
 
-    private static readonly string[] CoreTypes = ["P", "E", "LPE", "D", "LP"];
+    internal static readonly string[] CoreTypes = ["P", "E", "LPE", "D", "LP"];
 
     // The groups of CPU cores 1.x's editor offers, each with the type of its sensors and what follows
     // the core in their names.

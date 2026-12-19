@@ -165,8 +165,25 @@ public sealed class OverlaySources(Func<CancellationToken, Task<IReadOnlyList<Se
             return $"Memory module {meaning["vramChipTemp".Length..]}";
         }
 
+        // "role:cpu-loads|P/3", whichever processor it is.
+        if (meaning.StartsWith("role:", StringComparison.Ordinal) && meaning.Split('/') is [var group, var place])
+        {
+            return group.Split('|') is [_, var type] ? $"No. {place} of the {CoresName(type)}" : $"No. {place}";
+        }
+
         // "AMD Ryzen 7 9800X3D/temperature/CPU Package": the sensor is the last part.
         return SavedOverlayKeys.TryReadSensor(key, out var names, out var id) ? (names ?? id)!.Split('/')[^1] : key;
+    }
+
+    /// <summary>What the readings of a group tile are called, also of one that 1.x bound to the sensors of a PC.</summary>
+    /// <param name="key">What the design writes for them: <c>role:cpu-loads|P</c>, or <c>device:…/cpu-loads|%|P</c>.</param>
+    public static string GroupNameOf(string key)
+    {
+        var parts = key.Split('|');
+        var family = parts[0][(parts[0].LastIndexOfAny(['/', ':']) + 1)..];
+        var name = CoreGroups.FirstOrDefault(group => group.Family == family).Name ?? "Readings";
+
+        return parts.Length > 1 && OverlayBinding.CoreTypes.Contains(parts[^1]) ? GroupName(name, parts[^1]) : name;
     }
 
     /// <summary>Whether a key reads a text.</summary>
@@ -187,7 +204,7 @@ public sealed class OverlaySources(Func<CancellationToken, Task<IReadOnlyList<Se
 
             foreach (var type in types.Length > 1 ? types : [])
             {
-                Add($"role:{family}|{type}", $"{name}, {(type == "LPE" ? "LP-E" : type)}-cores", [.. readings.Where(reading => reading.Core.CoreType == type)]);
+                Add($"role:{family}|{type}", GroupName(name, type), [.. readings.Where(reading => reading.Core.CoreType == type)]);
             }
         }
 
@@ -245,6 +262,10 @@ public sealed class OverlaySources(Func<CancellationToken, Task<IReadOnlyList<Se
     }
 
     private static string NamesOf(SensorDescriptor sensor) => $"{sensor.HardwareName}/{sensor.Type.ToLowerInvariant()}/{sensor.Name}";
+
+    private static string GroupName(string name, string type) => $"{name}, {CoresName(type)}";
+
+    private static string CoresName(string type) => $"{(type == "LPE" ? "LP-E" : type)}-cores";
 
     private static string TypeName(string type) => type.ToLowerInvariant() switch
     {

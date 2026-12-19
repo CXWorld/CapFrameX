@@ -30,7 +30,7 @@ internal sealed partial class EditingSession
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
         MaxDepth = 64,
-        TypeInfoResolver = new DefaultJsonTypeInfoResolver { Modifiers = { WithoutPicturesAndChildren } },
+        TypeInfoResolver = new DefaultJsonTypeInfoResolver { Modifiers = { WithoutWhatIsToldElsewhere } },
     };
 
     private readonly OsdEditorState _state = new();
@@ -156,6 +156,7 @@ internal sealed partial class EditingSession
     {
         var level = _state.CaptureEditingPath();
         var selected = _state.SelectedTiles.Select(_state.EditingTiles.IndexOf).ToArray();
+        var shown = _state.EditingTiles.IndexOf(_state.SelectedTile);
 
         try
         {
@@ -198,7 +199,7 @@ internal sealed partial class EditingSession
         {
             _state.ReplaceDocument(OsdDesignDocument.FromJson(Json));
             _state.RestoreEditingPath(level);
-            _state.SelectTiles(selected.Select(index => _state.EditingTiles.ElementAtOrDefault(index)));
+            _state.SelectTiles(selected.Select(index => _state.EditingTiles.ElementAtOrDefault(index)), _state.EditingTiles.ElementAtOrDefault(shown));
 
             if (exception is OperationCanceledException)
             {
@@ -206,6 +207,10 @@ internal sealed partial class EditingSession
             }
 
             return MessageOf(exception);
+        }
+        finally
+        {
+            _others.Clear();
         }
     }
 
@@ -286,7 +291,15 @@ internal sealed partial class EditingSession
                 Document.TileOpacity,
                 Palette()),
             Describe(Document.Tiles, null, default),
-            [.. _state.SelectedTiles.Select(tile => string.Create(CultureInfo.InvariantCulture, $"{level}{_state.EditingTiles.IndexOf(tile)}"))]);
+            [.. _state.SelectedTiles.OrderBy(tile => ReferenceEquals(tile, _state.SelectedTile)).Select(tile => string.Create(CultureInfo.InvariantCulture, $"{level}{_state.EditingTiles.IndexOf(tile)}"))]);
+    }
+
+    /// <summary>The design for somebody who wants some of its tiles.</summary>
+    public OverlayContentsDto Contents()
+    {
+        var session = Describe();
+
+        return new OverlayContentsDto(session.Document, session.Tiles);
     }
 
     private List<OverlayEditorTileDto> Describe(IList<OsdDesignTile> tiles, string? parent, Point origin)
@@ -317,6 +330,7 @@ internal sealed partial class EditingSession
                     OsdTileStyle.DrawnColor(tile, part.Field),
                     OsdTileStyle.Resolve(Document, tile, part.Field)))],
                 tile.Kind == "image" ? _pictures.Describe(tile.DataUri) : null,
+                tile.Kind == "group" ? DescribeGroup(tile) : null,
                 Describe(tile.Children, path, new Point(origin.X + frame.X + padding, origin.Y + frame.Y + padding))));
         }
 
@@ -392,11 +406,11 @@ internal sealed partial class EditingSession
             ? TooLarge
             : message;
 
-    private static void WithoutPicturesAndChildren(JsonTypeInfo type)
+    private static void WithoutWhatIsToldElsewhere(JsonTypeInfo type)
     {
         for (var index = type.Type == typeof(OsdDesignTile) ? type.Properties.Count - 1 : -1; index >= 0; index--)
         {
-            if (type.Properties[index].Name is "children" or "dataUri")
+            if (type.Properties[index].Name is "children" or "dataUri" or "groupMembers")
             {
                 type.Properties.RemoveAt(index);
             }

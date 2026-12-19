@@ -130,16 +130,21 @@ internal sealed partial class EditingSession
 
         if (!fits)
         {
-            var room = Document.CanvasSize(_state.EditingContainer);
-
-            throw new EditRefusedException(string.Create(
-                CultureInfo.InvariantCulture,
-                $"There is no room for it in this container, which is {Math.Floor(room.Width)} × {Math.Floor(room.Height)} inside."));
+            throw NoRoom("it");
         }
 
         _state.SelectedTile = tile;
 
         static bool IsTiny(OsdDesignTile tile) => tile.FrameWidth < 8 || tile.FrameHeight < 8 || tile.Children.Any(IsTiny);
+    }
+
+    private EditRefusedException NoRoom(string what)
+    {
+        var room = Document.CanvasSize(_state.EditingContainer);
+
+        return new EditRefusedException(string.Create(
+            CultureInfo.InvariantCulture,
+            $"There is no room for {what} in this container, which is {Math.Floor(room.Width)} × {Math.Floor(room.Height)} inside."));
     }
 
     /// <summary>Gives a tile a reading the way a new one gets it: with its name, its unit and a range it stays within.</summary>

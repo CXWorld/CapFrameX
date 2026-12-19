@@ -401,6 +401,16 @@ public sealed class OverlayEndpointTests
             Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsJsonAsync("/api/overlay/profiles", new { name = "None", template = "nobody" }, Json)).StatusCode);
             Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/api/overlay/profiles", new { name = "Two", template = "empty", copyOf = profile.Id }, Json)).StatusCode);
 
+            // Or takes tiles of another one, whose tiles are told first.
+            var contents = (await client.GetFromJsonAsync<OverlayContentsDto>($"{route}/contents/Scoreboard", Json))!;
+            Assert.NotEmpty(contents.Tiles);
+            Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"{route}/contents/nobody")).StatusCode);
+            var joined = (await (await client.PostAsJsonAsync(route, new { profileId = profile.Id }, Json)).Content.ReadFromJsonAsync<OverlayEditorDto>(Json))!;
+            var merge = new { revision = joined.Revision, operations = new object[] { new { op = "mergeProfile", profile = "Scoreboard", parts = new[] { 0 } }, new { op = "placeIntoContainer", paths = new[] { "1" } } } };
+            joined = (await (await client.PostAsJsonAsync($"{route}/{joined.Id}/edit", merge, Json)).Content.ReadFromJsonAsync<OverlayEditorDto>(Json))!;
+            Assert.Equal((2, "container"), (joined.Tiles.Count, joined.Tiles[1].Kind));
+            await client.DeleteAsync($"{route}/{joined.Id}");
+
             await client.PostAsJsonAsync(route, new { profileId = profile.Id }, Json);
             Assert.Single((await client.GetFromJsonAsync<OverlayEditorsResponse>(route, Json))!.Sessions);
             await client.DeleteAsync($"/api/overlay/profiles/{profile.Id}");

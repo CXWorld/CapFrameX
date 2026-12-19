@@ -66,7 +66,7 @@ public sealed record OverlayEditorSummaryDto(string Id, string ProfileId, bool D
 /// <param name="CanRedo">Whether there is one to bring back.</param>
 /// <param name="Document">What belongs to the design as a whole.</param>
 /// <param name="Tiles">Its tiles, the first one drawn first.</param>
-/// <param name="Selection">The paths of the tiles the last edit leaves selected.</param>
+/// <param name="Selection">The paths of the tiles the last edit leaves selected, the one whose fields are shown last.</param>
 public sealed record OverlayEditorDto(
     string Id,
     string ProfileId,
@@ -128,6 +128,7 @@ public static class OverlayEditorLayouts
 /// <param name="SecondReading">What it reads beside that.</param>
 /// <param name="Colors">The colours it draws.</param>
 /// <param name="Picture">What is known of the picture it shows; <c>null</c> for another tile.</param>
+/// <param name="Group">The readings of a group tile and how it arranges them; <c>null</c> for another tile.</param>
 /// <param name="Children">The tiles it holds.</param>
 public sealed record OverlayEditorTileDto(
     string Path,
@@ -142,7 +143,35 @@ public sealed record OverlayEditorTileDto(
     OverlayEditorReadingDto? SecondReading,
     IReadOnlyList<OverlayEditorColorDto> Colors,
     OverlayEditorPictureDto? Picture,
+    OverlayEditorGroupDto? Group,
     IReadOnlyList<OverlayEditorTileDto> Children);
+
+/// <summary>What a group tile shows.</summary>
+/// <param name="Readings">Where its readings come from, spelled as in <see cref="OverlaySourceGroupDto.Key"/> unless it names one PC's.</param>
+/// <param name="Members">Its readings, also those it does not show.</param>
+/// <param name="Bars">How its bars are laid out; <c>null</c> unless it shows bars.</param>
+/// <param name="CanFit">Whether its height can be fitted to what it shows. A group of bars with a size of their own always fits.</param>
+public sealed record OverlayEditorGroupDto(
+    OverlayEditorReadingDto Readings,
+    IReadOnlyList<OverlayEditorGroupMemberDto> Members,
+    OverlayEditorGroupBarsDto? Bars,
+    bool CanFit);
+
+/// <summary>One reading of a group tile.</summary>
+/// <param name="Key">The reading.</param>
+/// <param name="Name">What it is called, also where this PC does not have it.</param>
+/// <param name="Label">What the tile writes beside it.</param>
+/// <param name="Shown">Whether the tile shows it.</param>
+public sealed record OverlayEditorGroupMemberDto(string Key, string Name, string Label, bool Shown);
+
+/// <summary>The bars of a group tile, in units of the design.</summary>
+/// <param name="Width">How wide one is wanted.</param>
+/// <param name="DrawnWidth">How wide one is drawn: no wider than the tile.</param>
+/// <param name="Height">How high its track is.</param>
+/// <param name="Columns">How many stand beside each other.</param>
+/// <param name="Rows">How many rows that makes.</param>
+/// <param name="RowChoices">The numbers of rows the tile has the width for.</param>
+public sealed record OverlayEditorGroupBarsDto(double Width, double DrawnWidth, double Height, int Columns, int Rows, IReadOnlyList<int> RowChoices);
 
 /// <summary>A picture of a design, without the picture.</summary>
 /// <param name="Width">Its width in pixels.</param>
@@ -179,13 +208,21 @@ public sealed record OverlayEditRequest(int Revision, IReadOnlyList<OverlayEditO
 /// <param name="Op">One of <see cref="OverlayEditOperations"/>.</param>
 /// <param name="Path">The tile; for <c>addTile</c> the container that gets one, empty for the design itself.</param>
 /// <param name="Paths">The tiles, all of one level.</param>
-/// <param name="Frame">Where the tile lies afterwards. A new one without it goes to the first free place.</param>
+/// <param name="Frame">
+/// Where the tile lies afterwards; of several tiles the box around them. A new one without it goes to the first free place,
+/// one that changes its container keeps the place it has in the picture, as far as there is room.
+/// </param>
 /// <param name="Copy">Whether a copy is placed and the tile stays.</param>
 /// <param name="X">How far to the right.</param>
 /// <param name="Y">How far down.</param>
 /// <param name="Index">The place in the drawing order, 0 for the first one drawn.</param>
 /// <param name="Values">Fields by name. <c>null</c> takes a value away.</param>
 /// <param name="Tile">The new tile, or what a tile is to read.</param>
+/// <param name="Parent">The container the tiles go to, empty for the design itself; left out, they stay where they are.</param>
+/// <param name="KeepContents">Whether only the frame of a container changes its size, and not what it holds.</param>
+/// <param name="Members">What changes about the readings of a group.</param>
+/// <param name="Profile">The design whose tiles are added: a profile, or a shipped one.</param>
+/// <param name="Parts">Which of its tiles, by their place in it; left out, all.</param>
 public sealed record OverlayEditOperation(
     string Op,
     string? Path = null,
@@ -196,7 +233,23 @@ public sealed record OverlayEditOperation(
     double Y = 0,
     int? Index = null,
     IReadOnlyDictionary<string, JsonElement>? Values = null,
-    OverlayNewTileDto? Tile = null);
+    OverlayNewTileDto? Tile = null,
+    string? Parent = null,
+    bool KeepContents = false,
+    IReadOnlyList<OverlayGroupMemberChangeDto>? Members = null,
+    string? Profile = null,
+    IReadOnlyList<int>? Parts = null);
+
+/// <summary>Changes one reading of a group tile.</summary>
+/// <param name="Index">Its place in <see cref="OverlayEditorGroupDto.Members"/>.</param>
+/// <param name="Shown">Whether the tile shows it.</param>
+/// <param name="Label">What the tile writes beside it.</param>
+public sealed record OverlayGroupMemberChangeDto(int Index, bool? Shown = null, string? Label = null);
+
+/// <summary>The tiles of a design, for somebody who takes some of them into another one.</summary>
+/// <param name="Document">What belongs to that design as a whole.</param>
+/// <param name="Tiles">Its tiles, the first one drawn first.</param>
+public sealed record OverlayContentsDto(OverlayEditorDocumentDto Document, IReadOnlyList<OverlayEditorTileDto> Tiles);
 
 /// <summary>A tile that is not there yet.</summary>
 /// <param name="Kind">
@@ -214,7 +267,10 @@ public sealed record OverlayNewTileDto(string Kind, string? Key = null, string? 
 /// <summary>What an edit can do. The names are those of CapFrameX 1.x's MCP tools where they have the operation.</summary>
 public static class OverlayEditOperations
 {
-    /// <summary>Places a tile, or a copy of it, at <c>frame</c>: what a drag and a resize end with.</summary>
+    /// <summary>
+    /// Places a tile, or a copy of it, at <c>frame</c>: what a drag and a resize end with. Several tiles, those of <c>paths</c>,
+    /// are moved as one and keep their sizes.
+    /// </summary>
     public const string PlaceTile = "placeTile";
 
     /// <summary>Moves the tiles of <c>paths</c> by <c>x</c> and <c>y</c>, as far as the design reaches.</summary>
@@ -235,7 +291,10 @@ public static class OverlayEditOperations
     /// <summary>Removes the tiles of <c>paths</c>.</summary>
     public const string RemoveTile = "removeTile";
 
-    /// <summary>Puts a tile at <c>index</c> of the drawing order.</summary>
+    /// <summary>
+    /// Puts a tile at <c>index</c> of the drawing order, or with <c>parent</c> the tiles of <c>paths</c> into another container
+    /// or out of theirs.
+    /// </summary>
     public const string MoveTile = "moveTile";
 
     /// <summary>Changes fields of the design to <c>values</c>.</summary>
@@ -249,6 +308,33 @@ public static class OverlayEditOperations
 
     /// <summary>Gives every tile of a flow design the place it has.</summary>
     public const string EnableCanvas = "enableCanvas";
+
+    /// <summary>Puts the tiles of <c>paths</c> into a new container around them. The picture stays as it was.</summary>
+    public const string PlaceIntoContainer = "placeIntoContainer";
+
+    /// <summary>Makes a container as small as what it holds, which keeps its place.</summary>
+    public const string TrimContainer = "trimContainer";
+
+    /// <summary>Adds the tiles of another design below those of this one, with the look they have there.</summary>
+    public const string MergeProfile = "mergeProfile";
+
+    /// <summary>Changes readings of a group to <c>members</c>.</summary>
+    public const string UpdateGroupMembers = "updateGroupMembers";
+
+    /// <summary>Shows every reading of a group.</summary>
+    public const string ShowGroupMembers = "showGroupMembers";
+
+    /// <summary>Adds the readings to a group this PC has of its sort and the group not.</summary>
+    public const string RefreshGroupMembers = "refreshGroupMembers";
+
+    /// <summary>Writes 1, 2, 3 beside the readings a group shows.</summary>
+    public const string NumberGroupMembers = "numberGroupMembers";
+
+    /// <summary>Writes beside the readings of a group what a new one has there.</summary>
+    public const string ResetGroupMemberLabels = "resetGroupMemberLabels";
+
+    /// <summary>Makes a group as high as what it shows.</summary>
+    public const string FitGroupToContent = "fitGroupToContent";
 }
 
 /// <summary>Takes back, or brings back, the last edit.</summary>
@@ -268,6 +354,9 @@ public sealed record SaveOverlayEditorRequest(int Revision, bool Overwrite = fal
 /// <param name="Free">Whether other tiles do not catch it. The grid still does.</param>
 /// <param name="Copy">Whether the tile itself stays, and may catch its copy.</param>
 /// <param name="Tile">The new tile, whose size the answer has.</param>
+/// <param name="Paths">Several tiles that are moved as one, instead of <paramref name="Path"/>. The frame is the box around them.</param>
+/// <param name="Parent">The container the tile is over and would go into. The frame is then in units of that one.</param>
+/// <param name="KeepContents">Whether a container that is resized does not scale what it holds, and ends at its contents.</param>
 public sealed record OverlaySnapRequest(
     string Path,
     string Gesture,
@@ -275,7 +364,10 @@ public sealed record OverlaySnapRequest(
     double Tolerance = 6,
     bool Free = false,
     bool Copy = false,
-    OverlayNewTileDto? Tile = null);
+    OverlayNewTileDto? Tile = null,
+    IReadOnlyList<string>? Paths = null,
+    string? Parent = null,
+    bool KeepContents = false);
 
 /// <summary>What the pointer does to a tile.</summary>
 public static class OverlayGestures
