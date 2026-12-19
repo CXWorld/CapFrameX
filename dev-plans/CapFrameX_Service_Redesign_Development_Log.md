@@ -5217,6 +5217,26 @@ another one could be sent twice.
 as in 1.9. `comparison.spec.ts` "metrics are taken out and added" fails about once in twelve runs, also alone: it looks at the last request of any
 kind where it means the last analysis. It belongs to the comparison view and was left as it is.
 
+## 2026-12-19 - A dialog has the focus at once
+
+**Scope.** A browser test of the overlay view that failed six times out of twelve, found by the session that checks this work.
+
+**Modules.** `ui/dialog/dialog.ts` (`openDialog`, new) and everything that opens a dialog: `name-dialog.ts`, `new-overlay-dialog.ts`,
+`other-overlay-dialog.ts`, `record-editor.ts`.
+
+**The fault.** The CDK moves the focus into a dialog when the page is drawn the next time. A key that came before went to the button that had opened
+the dialog: Enter pressed twice opened two prompts, one over the other, and the answer to the upper one left the lower one standing. `openDialog`
+has the page drawn right behind the handler that opens the dialog, before any further event. Not within it: a menu gives the focus back to its
+button in there, and took it out of the dialog again in a first attempt. It takes the place of `dialog.open` with `DIALOG_OPTIONS`, so no dialog is
+opened without it. The same cause as the lists of the tile editor that stayed open.
+
+**Verification.** The test passed 15 of 15; it now also checks that the prompt has the focus
+right behind the click, and another one that a dialog opened from a menu has it. 358 unit tests, linter
+clean. Browser tests that answer the API themselves, in Edge: 325, all passed (51 of the
+tile editor, 26 of the overlay view, 248 others).
+
+**Known gaps.** None known.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:
