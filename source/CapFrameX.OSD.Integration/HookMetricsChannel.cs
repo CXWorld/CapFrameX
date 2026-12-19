@@ -62,6 +62,10 @@ namespace CapFrameX.OSD.Integration
         // bit6: the classic layout's font family follows the records at OffFontFamily
         // (CFX_METRICS_FLAG_FONT_FAMILY). Publish sets it with the name; old hooks ignore both.
         internal const uint FlagFontFamily = 64u;
+        // bit7: the classic layout's text style (small units, outline) follows the font at
+        // OffTextStyle (CFX_METRICS_FLAG_TEXT_STYLE). Publish sets it with every block; without it
+        // the hook applies the core's default style.
+        internal const uint FlagTextStyle = 128u;
         internal const int BackgroundAlphaShift = 8;
         internal const int ZoomShift = 16;
         internal const int ReplayBufferShift = 24;
@@ -87,6 +91,9 @@ namespace CapFrameX.OSD.Integration
         // Behind the largest record area, so neither the record layout nor the version changes:
         // UTF-8, NUL-terminated within SzFontFamily (CFX_METRICS_FONT_FAMILY_OFFSET / _BYTES).
         internal const int OffFontFamily = 0x18000, SzFontFamily = 128;
+        // u32 flags (bit0 small units, bit1 outline), u32 outlineRgba, i32 outlinePx, u32 reserved 0
+        // (CFX_METRICS_TEXT_STYLE_OFFSET / _BYTES), right behind the font field.
+        internal const int OffTextStyle = 0x18080, SzTextStyle = 16;
 
         private const string Sddl = "D:(A;;GA;;;WD)S:(ML;;NW;;;LW)";
         private const uint SDDL_REVISION_1 = 1;
@@ -107,6 +114,7 @@ namespace CapFrameX.OSD.Integration
         // Publish encodes into these (guarded by _gate); sized for MaxEntries on first use.
         private byte[] _records = Array.Empty<byte>();
         private readonly byte[] _font = new byte[SzFontFamily];
+        private readonly byte[] _style = new byte[SzTextStyle];
         private readonly byte[] _scratch = new byte[1024];
 
         [StructLayout(LayoutKind.Sequential)]
@@ -212,15 +220,17 @@ namespace CapFrameX.OSD.Integration
         /// <paramref name="flags"/> is stamped into the header (e.g. <see cref="FlagPresentMonGraph"/>)
         /// so the hook knows which graph source to use. A non-empty <paramref name="fontFamily"/>
         /// travels in the same snapshot and sets <see cref="FlagFontFamily"/>; without one the hook
-        /// keeps the classic layout on its default font.
+        /// keeps the classic layout on its default font. <paramref name="textStyle"/> always travels
+        /// with <see cref="FlagTextStyle"/>; the default style equals the hook's own default.
         /// </summary>
         public void Publish(System.Collections.Generic.IReadOnlyList<OsdEntry> entries, uint flags, int targetPid,
-            string fontFamily = null)
+            string fontFamily = null, OsdTextStyle textStyle = default)
         {
             if (entries == null) return;
             targetPid = NormalizePid(targetPid);
             flags &= ~FlagFontFamily;
             if (!string.IsNullOrWhiteSpace(fontFamily)) flags |= FlagFontFamily;
+            flags |= FlagTextStyle;
             lock (_gate)
             {
                 if (_view == IntPtr.Zero) return;
@@ -241,15 +251,19 @@ namespace CapFrameX.OSD.Integration
                     _lastTruncationWarnCount = -1;
                 }
 
-                // The records and the font are encoded before the sequence opens, into buffers the
-                // channel keeps: two arrays per string and refresh (WriteStr) became none, and the
-                // write window shrinks to two block copies.
+                // The records, the font and the style are encoded before the sequence opens, into
+                // buffers the channel keeps: two arrays per string and refresh (WriteStr) became none,
+                // and the write window shrinks to three block copies.
                 int recordBytes = count * RecordSize;
                 if (_records.Length < recordBytes) _records = new byte[MaxEntries * RecordSize];
                 for (int i = 0; i < count; i++)
                     EncodeRecord(_records.AsSpan(i * RecordSize, RecordSize), entries[i]);
                 PutString(_font, 0, SzFontFamily,
                     (flags & FlagFontFamily) != 0 ? TruncateUtf8(fontFamily.Trim(), SzFontFamily - 1) : null);
+                BinaryPrimitives.WriteUInt32LittleEndian(_style, textStyle.Flags);
+                BinaryPrimitives.WriteUInt32LittleEndian(_style.AsSpan(4), textStyle.OutlineRgba);
+                BinaryPrimitives.WriteInt32LittleEndian(_style.AsSpan(8), textStyle.OutlinePx);
+                BinaryPrimitives.WriteUInt32LittleEndian(_style.AsSpan(12), 0);
 
                 _seq++; // odd => write in progress
                 Marshal.WriteInt32(_view, OffSeq, _seq);
@@ -264,6 +278,7 @@ namespace CapFrameX.OSD.Integration
                 _flags = flags;
                 if (recordBytes > 0) Marshal.Copy(_records, 0, IntPtr.Add(_view, HeaderSize), recordBytes);
                 Marshal.Copy(_font, 0, IntPtr.Add(_view, OffFontFamily), SzFontFamily);
+                Marshal.Copy(_style, 0, IntPtr.Add(_view, OffTextStyle), SzTextStyle);
 
                 Thread.MemoryBarrier();
                 _seq++; // even => consistent snapshot ready
@@ -325,7 +340,8 @@ namespace CapFrameX.OSD.Integration
             BinaryPrimitives.WriteInt64LittleEndian(rec.Slice(RLowerLimit), BitConverter.DoubleToInt64Bits(e.LowerLimit));
             BinaryPrimitives.WriteInt32LittleEndian(rec.Slice(RIsNumeric), e.IsNumeric ? 1 : 0);
             BinaryPrimitives.WriteInt32LittleEndian(rec.Slice(RColor), unchecked((int)e.Color));
-            BinaryPrimitives.WriteInt32LittleEndian(rec.Slice(RShowGraph), e.ShowGraph ? 1 : 0);
+            BinaryPrimitives.WriteInt32LittleEndian(rec.Slice(RShowGraph),
+                e.GraphOnly ? 2 : e.ShowGraph ? 1 : 0);
             BinaryPrimitives.WriteInt32LittleEndian(rec.Slice(RDigits), e.Digits);
             BinaryPrimitives.WriteInt32LittleEndian(rec.Slice(RHasUpper), e.HasUpper ? 1 : 0);
             BinaryPrimitives.WriteInt32LittleEndian(rec.Slice(RUpperColor), unchecked((int)e.UpperColor));
