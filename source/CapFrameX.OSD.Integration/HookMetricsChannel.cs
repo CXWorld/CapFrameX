@@ -94,6 +94,10 @@ namespace CapFrameX.OSD.Integration
         // u32 flags (bit0 bold, bit1 outline), u32 outlineRgba, i32 outlinePx, u32 reserved 0
         // (CFX_METRICS_TEXT_STYLE_OFFSET / _BYTES), right behind the font field.
         internal const int OffTextStyle = 0x18080, SzTextStyle = 16;
+        // Style flag bit2: one byte per record index follows the style block (bit0 = the unit is
+        // raised). The flag is only ever written with FlagTextStyle, whose block carries it.
+        internal const uint TextStyleUnitStyles = 4u;
+        internal const int OffUnitStyles = 0x18090, SzUnitStyles = 256;
 
         private const string Sddl = "D:(A;;GA;;;WD)S:(ML;;NW;;;LW)";
         private const uint SDDL_REVISION_1 = 1;
@@ -115,6 +119,7 @@ namespace CapFrameX.OSD.Integration
         private byte[] _records = Array.Empty<byte>();
         private readonly byte[] _font = new byte[SzFontFamily];
         private readonly byte[] _style = new byte[SzTextStyle];
+        private readonly byte[] _unitStyles = new byte[SzUnitStyles];
         private readonly byte[] _scratch = new byte[1024];
 
         [StructLayout(LayoutKind.Sequential)]
@@ -256,11 +261,15 @@ namespace CapFrameX.OSD.Integration
                 // and the write window shrinks to three block copies.
                 int recordBytes = count * RecordSize;
                 if (_records.Length < recordBytes) _records = new byte[MaxEntries * RecordSize];
+                Array.Clear(_unitStyles);
                 for (int i = 0; i < count; i++)
+                {
                     EncodeRecord(_records.AsSpan(i * RecordSize, RecordSize), entries[i]);
+                    _unitStyles[i] = entries[i].UnitRaised ? (byte)1 : (byte)0;
+                }
                 PutString(_font, 0, SzFontFamily,
                     (flags & FlagFontFamily) != 0 ? TruncateUtf8(fontFamily.Trim(), SzFontFamily - 1) : null);
-                BinaryPrimitives.WriteUInt32LittleEndian(_style, textStyle.Flags);
+                BinaryPrimitives.WriteUInt32LittleEndian(_style, textStyle.Flags | TextStyleUnitStyles);
                 BinaryPrimitives.WriteUInt32LittleEndian(_style.AsSpan(4), textStyle.OutlineRgba);
                 BinaryPrimitives.WriteInt32LittleEndian(_style.AsSpan(8), textStyle.OutlinePx);
                 BinaryPrimitives.WriteUInt32LittleEndian(_style.AsSpan(12), 0);
@@ -279,6 +288,7 @@ namespace CapFrameX.OSD.Integration
                 if (recordBytes > 0) Marshal.Copy(_records, 0, IntPtr.Add(_view, HeaderSize), recordBytes);
                 Marshal.Copy(_font, 0, IntPtr.Add(_view, OffFontFamily), SzFontFamily);
                 Marshal.Copy(_style, 0, IntPtr.Add(_view, OffTextStyle), SzTextStyle);
+                Marshal.Copy(_unitStyles, 0, IntPtr.Add(_view, OffUnitStyles), SzUnitStyles);
 
                 Thread.MemoryBarrier();
                 _seq++; // even => consistent snapshot ready

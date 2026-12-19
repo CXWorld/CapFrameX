@@ -204,7 +204,8 @@ namespace CapFrameX.Test.Integration
                 {
                     Assert.AreEqual(HookMetricsChannel.FlagFontFamily | HookMetricsChannel.FlagTextStyle,
                         (uint)Marshal.ReadInt32(view, OffFlags));
-                    Assert.AreEqual(3, Marshal.ReadInt32(view, HookMetricsChannel.OffTextStyle));
+                    Assert.AreEqual(3 | (int)HookMetricsChannel.TextStyleUnitStyles,
+                        Marshal.ReadInt32(view, HookMetricsChannel.OffTextStyle));
                     Assert.AreEqual(0x112233FFu, (uint)Marshal.ReadInt32(view, HookMetricsChannel.OffTextStyle + 4));
                     Assert.AreEqual(2, Marshal.ReadInt32(view, HookMetricsChannel.OffTextStyle + 8));
                     Assert.AreEqual(0, Marshal.ReadInt32(view, HookMetricsChannel.OffTextStyle + 12));
@@ -212,9 +213,85 @@ namespace CapFrameX.Test.Integration
                     Assert.AreEqual(5, Marshal.ReadInt32(view, 4), "The style needs no new version.");
 
                     channel.Publish(entries, 0u, targetPid: 4249, textStyle: new OsdTextStyle(false, true, 0xFF0000FFu, 1));
-                    Assert.AreEqual(2, Marshal.ReadInt32(view, HookMetricsChannel.OffTextStyle),
+                    Assert.AreEqual(2 | (int)HookMetricsChannel.TextStyleUnitStyles,
+                        Marshal.ReadInt32(view, HookMetricsChannel.OffTextStyle),
                         "A later publish replaces the whole block.");
                     Assert.AreEqual(1, Marshal.ReadInt32(view, HookMetricsChannel.OffTextStyle + 8));
+                }
+                finally
+                {
+                    UnmapViewOfFile(view);
+                }
+            }
+        }
+
+        [TestMethod]
+        public void Publish_UnitStyles_TravelAsOneByteRecordBehindTheStyleBlock()
+        {
+            var entries = new List<OsdEntry>
+            {
+                new OsdEntry { Identifier = "GpuLoad", IsNumeric = true, UnitRaised = true },
+                new OsdEntry { Identifier = "Framerate", IsNumeric = true },
+                new OsdEntry { Identifier = "CpuLoad", IsNumeric = true, UnitRaised = true }
+            };
+            var style = new OsdTextStyle(Bold: true, Outline: false, OutlineRgba: 0xFF000000u, OutlinePx: 1);
+
+            using (var channel = HookMetricsChannel.Create(targetPid: 4252, mapName: TestMapName))
+            {
+                channel.Publish(entries, 0u, targetPid: 4252, fontFamily: "Consolas", textStyle: style);
+                IntPtr view = OpenReadOnlyView();
+                Assert.AreNotEqual(IntPtr.Zero, view, "The isolated metrics section must be readable.");
+                try
+                {
+                    Assert.AreEqual(HookMetricsChannel.FlagFontFamily | HookMetricsChannel.FlagTextStyle,
+                        (uint)Marshal.ReadInt32(view, OffFlags));
+                    Assert.AreEqual(1u | HookMetricsChannel.TextStyleUnitStyles,
+                        (uint)Marshal.ReadInt32(view, HookMetricsChannel.OffTextStyle),
+                        "Bold stays bit 0; the unit styles follow in bit 2.");
+                    Assert.AreEqual(1, Marshal.ReadByte(view, HookMetricsChannel.OffUnitStyles));
+                    Assert.AreEqual(0, Marshal.ReadByte(view, HookMetricsChannel.OffUnitStyles + 1));
+                    Assert.AreEqual(1, Marshal.ReadByte(view, HookMetricsChannel.OffUnitStyles + 2));
+                    for (int i = 3; i < HookMetricsChannel.SzUnitStyles; i++)
+                        Assert.AreEqual(0, Marshal.ReadByte(view, HookMetricsChannel.OffUnitStyles + i),
+                            $"Byte {i} lies behind the records.");
+                    Assert.AreEqual("Consolas", ReadFontFamily(view));
+                    Assert.AreEqual(5, Marshal.ReadInt32(view, 4), "The unit styles need no new version.");
+
+                    channel.Publish(new List<OsdEntry> { new OsdEntry { Identifier = "Framerate" } },
+                        0u, targetPid: 4252, textStyle: style);
+                    for (int i = 0; i < HookMetricsChannel.SzUnitStyles; i++)
+                        Assert.AreEqual(0, Marshal.ReadByte(view, HookMetricsChannel.OffUnitStyles + i),
+                            $"Byte {i} of the earlier publish must not linger.");
+                }
+                finally
+                {
+                    UnmapViewOfFile(view);
+                }
+            }
+        }
+
+        [TestMethod]
+        public void Publish_UnitStyles_StayInsideTheirFieldAndFollowTheTruncation()
+        {
+            var entries = new List<OsdEntry>();
+            for (int i = 0; i < HookMetricsChannel.MaxEntries + 5; i++)
+                entries.Add(new OsdEntry { Identifier = $"e{i}", IsNumeric = true, UnitRaised = true });
+
+            using (var channel = HookMetricsChannel.Create(targetPid: 4253, mapName: TestMapName))
+            {
+                channel.Publish(entries, 0u, targetPid: 4253);
+                IntPtr view = OpenReadOnlyView();
+                Assert.AreNotEqual(IntPtr.Zero, view);
+                try
+                {
+                    Assert.AreEqual(HookMetricsChannel.MaxEntries, Marshal.ReadInt32(view, OffEntryCount));
+                    Assert.AreEqual(HookMetricsChannel.MaxEntries, HookMetricsChannel.SzUnitStyles);
+                    for (int i = 0; i < HookMetricsChannel.SzUnitStyles; i++)
+                        Assert.AreEqual(1, Marshal.ReadByte(view, HookMetricsChannel.OffUnitStyles + i));
+                    int end = HookMetricsChannel.OffUnitStyles + HookMetricsChannel.SzUnitStyles;
+                    Assert.AreEqual(0, Marshal.ReadInt64(view, end), "Nothing is written behind the field.");
+                    Assert.AreEqual(HookMetricsChannel.OffTextStyle + HookMetricsChannel.SzTextStyle,
+                        HookMetricsChannel.OffUnitStyles);
                 }
                 finally
                 {
@@ -242,7 +319,8 @@ namespace CapFrameX.Test.Integration
                     Assert.AreEqual(new string('i', 63), ReadIdentifier(view, HookMetricsChannel.MaxEntries - 1));
                     Assert.AreEqual(0, Marshal.ReadByte(view, HookMetricsChannel.OffTextStyle - 1),
                         "The longest name keeps its terminator before the style block.");
-                    Assert.AreEqual(3, Marshal.ReadInt32(view, HookMetricsChannel.OffTextStyle));
+                    Assert.AreEqual(3 | (int)HookMetricsChannel.TextStyleUnitStyles,
+                        Marshal.ReadInt32(view, HookMetricsChannel.OffTextStyle));
                     Assert.AreEqual(0xAABBCCFFu, (uint)Marshal.ReadInt32(view, HookMetricsChannel.OffTextStyle + 4));
                 }
                 finally
