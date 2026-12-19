@@ -62,7 +62,7 @@ public sealed partial class OverlayEditorTests
         Assert.Equal(new OverlayFrameDto(0, 96, 244, 64), trimmed.Tiles[1].Frame);
         Assert.Equal(grouped.Tiles[1].Children.Select(tile => tile.Bounds), trimmed.Tiles[1].Children.Select(tile => tile.Bounds));
 
-        Assert.NotEmpty(await RefusedAsync(trimmed, new OverlayEditOperation(OverlayEditOperations.TrimContainer, "0/1")));
+        Assert.Equal("This tile is no container.", await RefusedAsync(trimmed, new OverlayEditOperation(OverlayEditOperations.TrimContainer, "0/1")));
 
         var locked = await EditAsync(trimmed, Update("1", "locked", true));
         Assert.Equal("Unlock the selected tiles first.", await RefusedAsync(locked, On(OverlayEditOperations.PlaceIntoContainer, "0", "1")));

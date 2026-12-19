@@ -287,8 +287,8 @@ internal sealed class OverlayEditorSessions(
 
     /// <summary>A design of the user's or a shipped one, as it was saved.</summary>
     private string TextOf(string overlayId) =>
-        presets.Read(overlayId)
-        ?? profiles.Get(overlayId).Profile?.Design.GetRawText()
+        profiles.Get(overlayId).Profile?.Design.GetRawText()
+        ?? presets.Read(overlayId)
         ?? throw new EditRefusedException($"There is no overlay '{overlayId}'.");
 
     private static bool OnlyRenamed(OverlayProfileDto profile, EditingSession session)

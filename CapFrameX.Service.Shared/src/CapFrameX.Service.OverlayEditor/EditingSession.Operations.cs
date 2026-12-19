@@ -75,7 +75,9 @@ internal sealed partial class EditingSession
                 break;
 
             case OverlayEditOperations.TrimContainer:
-                Document.TrimContainer(Free(Enter(operation.Path)));
+                Document.TrimContainer(Free(Enter(operation.Path)) is { Kind: "container" } container
+                    ? container
+                    : throw new EditRefusedException("This tile is no container."));
                 break;
 
             case OverlayEditOperations.MergeProfile:
