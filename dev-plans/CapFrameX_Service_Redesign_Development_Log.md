@@ -5050,6 +5050,54 @@ names; a list of the installed ones is in slice E5. The series of a chart, its l
 tiles and the palette with E3, group tiles and several selected tiles with E4. The comparison with 1.9's window was again a program for
 this one check.
 
+## 2026-12-19 - The tile editor, slice E3: adding
+
+**Scope.** The third slice of section 6.4 of the overlay plan: the palette with tiles, ready-made ones, readings, sensors and groups of cores, by a
+click or dragged into the picture; a reading dropped on a tile; pictures from files; a new design, empty or from a template.
+
+**Modules.** `EditingSession.Adding.cs` and `DesignTemplates.cs` in `Service.OverlayEditor`; the groups of `OverlaySources`; the operations `addTile` and
+`bindTile`, the gesture `add`, the field `dataUri`; `GET /api/overlay/editor/templates`, `template` for a new profile and `templateId` for a
+preview. In the frontend `tile-sidebar`, `tile-palette` and `picture` under `features/overlay/editor`, and `new-overlay-dialog`. The OSD repository
+did not change.
+
+**Decisions.**
+- **The left side shows the tiles there are, or those that can be added.** One click adds at the first free place of the level being edited, which
+  also serves the keyboard; 1.9 wants a double click.
+- **A group of cores is written by its role**, so a design made here fits another processor.
+- **A reading dropped on a picture or a text becomes a tile of its own.** 1.9 does nothing then, and in most of 2.0's designs a picture lies
+  behind everything.
+- **Dropped into a container, a new tile is caught by the tiles in it.** 1.9 only rounds to the grid there.
+- **An empty container can be entered.**
+- **What does not fit says so**: a container that is too small, with its size, and a design that would exceed 1 MB, with the reason.
+
+**Fixed in passing.**
+- **E-cores were missing in the groups of a processor with threads on its P-cores only.** A P-core is named with its thread and an E-core
+  without, and a processor with any named thread lost all the others. The E-core tiles of shipped designs stayed empty on such a PC, the
+  Linux PC here among them.
+
+**Found in 1.9, not changed:** a group of bars (the loads of the cores) that is dragged from its palette into the preview is always refused
+with "Every canvas tile needs a position and size."; adding it with a double click works. 2.0 takes both.
+
+**Verification.**
+
+| | Result |
+|---|---|
+| Every test project of both service solutions | 2,080 passed, 6 skipped (the capture tests that need a real PresentMon) |
+| The overlay tests with the built library instead of the OSD sources | 230 passed, none skipped |
+| Unit tests of the frontend, linter | 353 passed, clean |
+| Browser tests that answer the API themselves, in Edge | 40 of the editor (13 of them new), 26 of the overlay view, 248 others: passed |
+| Adding against 1.9's window: 408 tiles of 16 kinds at every level of 34 designs, half of them dropped | the same landing places, guides and files; 70 refused by both; 11 groups of bars that only 2.0 takes |
+| The gestures and the inspector again | 272 and 850, no difference |
+| Every template and 11 shipped designs, filled with 503 new tiles through the Linux service, saved, read by 1.9's model and by the signed Controls of 1.9.3 | all 77 read and written again the same; two badges refused for the 1 MB |
+| What adding a tile costs on the Linux PC (i5-12600HX), through a tunnel | 21 ms in the middle, 70 ms for 95 of 100; the answer while dragging 6 ms |
+| vkcube with the overlay while a design is built from nothing: banner, gauges, charts, both sorts of cores, a container | nothing changes before saving; the saved design is there at the next look, the E-cores with values |
+
+The browser tests found that a quick pointer left an item of the palette before the drag began, and nothing happened.
+
+**Known gaps.** As before: the Windows service and the desktop host were not run, and no game. Dropping a file was tested with events the browser
+made itself, not with a file manager. Existing tiles cannot be dragged into a container or out of one, and group tiles have no fields of their own
+yet: both are slice E4. The comparison with 1.9's window was again a program for this one check.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:

@@ -378,7 +378,9 @@ POST   /api/overlay/editor/{id}/save        { revision }                        
 DELETE /api/overlay/editor/{id}                                                  discards what was not saved
 POST   /api/overlay/preview[/layout]        { editorId, ... }                    the picture of the session's design
 SSE    overlay.editorChanged                { id, revision }
-GET    /api/overlay/sources                                                      -> what a tile can read, and which of it this PC has
+GET    /api/overlay/sources                                                      -> what a tile can read, which of it this PC has, and its groups of cores
+GET    /api/overlay/editor/templates                                             -> what a new design can begin with
+POST   /api/overlay/profiles                { name, template }                   a profile that begins with one; its preview: { templateId }
 ```
 
 - A tile is named by its path (`2`, `2/0`), as in 1.9's tile document, and carries the fields of 1.9's tile metadata under their names.
@@ -411,13 +413,23 @@ sensors of this PC one by one. What this PC has nothing for stays in the list, g
 one, so a design stays one for every PC; a single sensor is written the way 1.9 writes it (`sensor:` and the names, the runtime ID only for
 twins), so 1.9 finds it again.
 
+**New tiles.** `addTile` and the gesture `add` of `/snap` take a tile that is not there yet: a kind, what it reads, a picture. What a new one
+looks like is in the code of 1.9's window; it is written again in `EditingSession.Adding.cs` and compared with that window. A group of CPU
+cores is written by its role (`role:cpu-loads|E`), as the shipped designs do, where 1.9's palette writes this PC's sensors.
+
+**Pictures** are made in the browser: a PNG or JPEG of at most 128 KB and 1024 pixels, 1.9's limits, from a PNG, JPEG or SVG file. The service only
+takes the result.
+
+**Templates** are 1.9's gallery without the three that show its classic rows. 2.0 arranges one as 1.9 does and leaves its readings to their
+meaning.
+
 #### Slices
 
 | | Slice | The owner can |
 |---|---|---|
 | **E1**, done 2026-12-19 | **Arrange.** Sessions, undo, save; the list of tiles; select, move, resize, with grid, magnet and guides; arrow keys; typed position and size; order, duplicate, remove, lock, label; entering a container | rearrange any design: move, enlarge, remove tiles, and see it in the game after saving |
 | **E2**, done 2026-12-19 | **Content and look.** The inspector of every single tile: reading, text, unit, decimals, range, number format, second reading, typography, colours with their defaults, copying a style; font and opacity of the design | show other readings, in other colours |
-| **E3** | **Add.** The palette: widgets, the readings of this PC with search and filters, ready-made tiles, pictures and icons, dragged onto the design or appended; a new design, empty or from a template | build a design from nothing |
+| **E3**, done 2026-12-19 | **Add.** The palette: widgets, the readings of this PC with search and filters, ready-made tiles, pictures and icons, dragged onto the design or appended; a new design, empty or from a template | build a design from nothing |
 | **E4** | **Containers and groups.** Several selected tiles, making containers, trimming and scaling them; group tiles with their readings, members, labels, bars and heatmap; merging designs | change every design there is, down to the last tile |
 | **E5** | **Charts, run history, the design itself.** Chart lines, thresholds, widths and grid lines; run history; size, scale, spacing, full width and edge, fit to content, flow designs, pixel orbit | everything 1.9's designer does |
 | **E6** | **Fit to this PC, and what 1.9 has around it.** Mapping an imported design to this PC's hardware, the preview with the readings of this PC, an unsaved session that outlives the service, the editor's language | hand designs over between PCs |
