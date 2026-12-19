@@ -373,13 +373,14 @@ POST   /api/overlay/editor                  { profileId }                       
 GET    /api/overlay/editor/{id}                                                  -> the same
 POST   /api/overlay/editor/{id}/edit        { revision, operations[], continues? } -> the session after it, or why not (nothing changed)
 POST   /api/overlay/editor/{id}/undo, /redo { revision }
-POST   /api/overlay/editor/{id}/snap        { path, gesture, frame, tolerance, free, copy } -> { frame, guides[] }
+POST   /api/overlay/editor/{id}/snap        { path or paths, gesture, frame, tolerance, free, copy, parent? } -> { frame, guides[] }
 POST   /api/overlay/editor/{id}/save        { revision }                         -> the session, with nothing left to save
 DELETE /api/overlay/editor/{id}                                                  discards what was not saved
 POST   /api/overlay/preview[/layout]        { editorId, ... }                    the picture of the session's design
 SSE    overlay.editorChanged                { id, revision }
 GET    /api/overlay/sources                                                      -> what a tile can read, which of it this PC has, and its groups of cores
 GET    /api/overlay/editor/templates                                             -> what a new design can begin with
+GET    /api/overlay/editor/contents/{overlayId}                                  -> the tiles of a saved design, which an edit can add to another one
 POST   /api/overlay/profiles                { name, template }                   a profile that begins with one; its preview: { templateId }
 ```
 
@@ -422,6 +423,20 @@ twins), so 1.9 finds it again.
 looks like is in the code of 1.9's window; it is written again in `EditingSession.Adding.cs` and compared with that window. A group of CPU
 cores is written by its role (`role:cpu-loads|E`), as the shipped designs do, where 1.9's palette writes this PC's sensors.
 
+**Several tiles** are edited as one step: an operation takes their paths, the one whose fields are shown last, and the session says in the same
+order what is selected afterwards. 1.9 drags only the one under the pointer; here the pointer takes all that are selected, and the box around them
+is what other tiles catch.
+
+**Containers.** `moveTile` with a `parent` puts tiles into a container or out of theirs. While one is dragged over a container, `/snap` answers in
+that container's units, so a tile is caught by the tiles in there, which 1.9 does not do. Whether a container scales what it holds is a choice of
+the editor, as in 1.9, and goes with the edit (`keepContents`).
+
+**Groups of readings.** How the bars of a group lie follows from several fields and the width of the tile, so the service says it as it is drawn
+(`group.bars`). A group written by 1.9 names the sensors of one PC; it is shown as such, and gets the readings every PC has by choosing them.
+
+**Tiles of another design** are copies of what was saved there last. `OsdDesignDocument.Merge` gives them the colours and the spacing they had there.
+2.0 leaves their readings to their meaning, where 1.9 binds them to the PC.
+
 **Pictures** are made in the browser: a PNG or JPEG of at most 128 KB and 1024 pixels, 1.9's limits, from a PNG, JPEG or SVG file. The service only
 takes the result.
 
@@ -435,7 +450,7 @@ meaning.
 | **E1**, done 2026-12-19 | **Arrange.** Sessions, undo, save; the list of tiles; select, move, resize, with grid, magnet and guides; arrow keys; typed position and size; order, duplicate, remove, lock, label; entering a container | rearrange any design: move, enlarge, remove tiles, and see it in the game after saving |
 | **E2**, done 2026-12-19 | **Content and look.** The inspector of every single tile: reading, text, unit, decimals, range, number format, second reading, typography, colours with their defaults, copying a style; font and opacity of the design | show other readings, in other colours |
 | **E3**, done 2026-12-19 | **Add.** The palette: widgets, the readings of this PC with search and filters, ready-made tiles, pictures and icons, dragged onto the design or appended; a new design, empty or from a template | build a design from nothing |
-| **E4** | **Containers and groups.** Several selected tiles, making containers, trimming and scaling them; group tiles with their readings, members, labels, bars and heatmap; merging designs | change every design there is, down to the last tile |
+| **E4**, done 2026-12-19 | **Containers and groups.** Several selected tiles, making containers, trimming and scaling them; group tiles with their readings, members, labels, bars and heatmap; merging designs | change every design there is, down to the last tile |
 | **E5** | **Charts, run history, the design itself.** Chart lines, thresholds, widths and grid lines; run history; size, scale, spacing, full width and edge, fit to content, flow designs, pixel orbit | everything 1.9's designer does |
 | **E6** | **Fit to this PC, and what 1.9 has around it.** Mapping an imported design to this PC's hardware, the preview with the readings of this PC, an unsaved session that outlives the service, the editor's language | hand designs over between PCs |
 
@@ -474,7 +489,7 @@ Linux service with the edited design in vkcube.
 | Ready-made tiles: stutter charts, CapFrameX banner and logo, Ryzen badges | E3 |
 | Import of a picture (PNG, JPEG, SVG), also by dropping a file | E3 |
 | Template gallery; a new design | E3 |
-| Several selected tiles: Ctrl and click; moving, removing, placing into a container | E4 |
+| Several selected tiles: Ctrl and click; moving, removing, placing into a container. Beyond 1.9 they are also dragged together | E4 |
 | Containers: make one of a selection, drop into and out of one, trim, resize without scaling the contents | E4 |
 | Group tiles: display, columns, bar size, rows, core types, heatmap window, fit to content | E4 |
 | Readings of a group: those of this PC, members on and off, refresh, labels, numbering, defaults | E4 |

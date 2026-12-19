@@ -5169,6 +5169,54 @@ colours, which had the same gap, are now on the page before the click that opens
 **Known gaps.** The service tests run on Linux only when somebody copies them there. As before: the Windows service and the desktop host were not
 run, and no game.
 
+## 2026-12-19 - The tile editor, slice E4: containers, groups, several tiles
+
+**Scope.** The fourth slice of section 6.4 of the overlay plan: several selected tiles, making, trimming and filling containers, the inspector of a
+group of readings with its members, and tiles taken out of another overlay.
+
+**Modules.** `Service.OverlayEditor`: `EditingSession.Containers.cs` and `.Groups.cs` (new), `.Gestures.cs`, `.Operations.cs`, `.Content.cs`,
+`OverlayEditorSessions`; `Service.Application`: `OverlaySources.GroupNameOf`; `Service.Api`: `GET /api/overlay/editor/contents/{overlayId}`.
+CapFrameX.UI: `group-members.ts`, `other-overlay-dialog.ts` (new), `editor-store.ts`, `tile-layer.ts`, `tile-list.ts`, `tile-inspector.ts`,
+`tile-fields.ts`. `CapFrameX.EditorParity`: the parts `containers` and `groups`. The editing model itself did not change, so the built library in
+`external/CapFrameX.OSD-prebuilt` stays.
+
+**Decisions.**
+- **The pointer moves all that is selected.** 1.9 moves the tile under it and leaves the others; the arrow keys move all in both. Whether a press
+  becomes a drag shows only when the pointer moves, so a click with Ctrl, or on one of several, counts when the button is let go.
+- **Into a container by dragging a tile over it, out of it over the way back above the list**, as in 1.9. What is dragged lands where its outline is
+  in there too. The same without a pointer: "Lies in" in the inspector, and two buttons below the list.
+- **A tile that goes into a container loses the design's background and spacing** unless somebody chose them, as in 1.9; one that comes out of a
+  container in another container keeps what it has.
+- **A choice of the editor goes with the edit.** Whether a container scales what it holds is in no design and in no session.
+- **How the bars of a group lie is said by the service**, with the numbers of rows that fit. The page has no arithmetic of its own for it.
+- **"Add missing ones" instead of 1.9's "Refresh"**: a shipped design has as many cores as the processor it was drawn for. A group 1.9 saved names
+  the sensors of one PC; it says so and can be given the readings every PC has.
+- **The tiles of another overlay are those saved there last**, also where it is being edited.
+
+**Found on the way.** A refused edit left another of the selected tiles as the one whose fields are shown. A colour that was typed quickly after
+another one could be sent twice.
+
+**Verification.**
+
+| | Result |
+|---|---|
+| Every test project of both service solutions, on Windows | 2,091 passed, 6 skipped (the capture tests that need a real PresentMon) |
+| The overlay tests with the built library instead of the OSD sources | 241 passed, none skipped |
+| The shared tests on the Linux PC itself | 585: 578 passed, 6 skipped, 1 failed, which reads `overlay-templates` from a checkout that is not there |
+| `EditorParity`: several tiles, containers and other designs | 312 steps, no difference |
+| `EditorParity`: groups | 721 steps, no difference |
+| `EditorParity`: gestures, fields, adding | 261, 636 and 408 steps, no difference |
+| Three faults put into the service (the background inside a container, the thread of a core, the height after a refresh) | all found |
+| 58 designs (every shipped one, 17 templates) changed with 867 edits of this slice through the Linux service | all saved; opened by the signed Controls of 1.9.3 and written again the same byte for byte |
+| What an edit costs there, through a tunnel, with designs of up to 64 tiles | 20 to 50 ms in the middle, up to 110 ms for 95 of 100 |
+| vkcube with the overlay while a design is edited | nothing changes before saving; then the cores of this PC, a heatmap and clocks in a container and the tiles of another overlay are there |
+| Unit tests of the frontend, linter | 358 passed, clean |
+| Browser tests that answer the API themselves, in Edge | 51 of the editor (10 of them new) and 26 of the overlay view passed; of 248 others 247, and one that is unstable, see below |
+
+**Known gaps.** As before: the Windows service and the desktop host were not run, and no game. The order of drawing and "Duplicate" take one tile,
+as in 1.9. `comparison.spec.ts` "metrics are taken out and added" fails about once in twelve runs, also alone: it looks at the last request of any
+kind where it means the last analysis. It belongs to the comparison view and was left as it is.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:
