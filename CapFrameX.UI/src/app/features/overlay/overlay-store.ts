@@ -1,13 +1,16 @@
 import { Dialog } from '@angular/cdk/dialog';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Router } from '@angular/router';
 import { Observable, Subscription, firstValueFrom } from 'rxjs';
 
 import { BridgeConnection, BridgeEvents } from '../../core/bridge/bridge-events';
 import { saveFile } from '../../core/host/save-file';
 import { describeError } from '../../core/http/problem-details';
+import { Capabilities } from '../../core/service/capabilities';
 import { AppSettings } from '../../core/settings/app-settings';
 import { OverlayClient } from '../../data-access/overlay-client';
+import { OverlayEditorClient } from '../../data-access/overlay-editor-client';
 import {
   OVERLAY_NAME_LENGTH,
   OverlayPresetDto,
@@ -69,6 +72,9 @@ export class OverlayStore {
   private readonly bridge = inject(BridgeEvents);
   private readonly settings = inject(AppSettings);
   private readonly dialog = inject(Dialog);
+  private readonly editors = inject(OverlayEditorClient);
+  private readonly capabilities = inject(Capabilities);
+  private readonly router = inject(Router);
 
   private holders = 0;
   private events: Subscription | null = null;
@@ -92,6 +98,16 @@ export class OverlayStore {
 
   /** Why the last command was refused, until the next one. */
   readonly problem = signal<string | null>(null);
+
+  /** Whether that was a service that did not answer, which is over once it does. */
+  private unanswered = false;
+
+  /** The profiles with edits nobody saved yet, in this window or another. */
+  readonly unsaved = signal<ReadonlySet<string>>(new Set());
+
+  /** Whether this service edits designs. */
+  readonly canEdit = computed(() => this.capabilities.available('overlay.editor'));
+  readonly whyNoEditor = computed(() => (this.canEdit() ? null : this.capabilities.reason('overlay.editor')));
 
   /** The user's designs, A to Z. */
   readonly own = computed<readonly OverlayEntry[]>(() =>
@@ -153,6 +169,11 @@ export class OverlayStore {
         this.connection = connection;
 
         if (returned && held) {
+          if (this.unanswered) {
+            this.unanswered = false;
+            this.problem.set(null);
+          }
+
           this.load();
         }
       });
@@ -190,6 +211,12 @@ export class OverlayStore {
   choose(id: string): void {
     this.chosenId.set(id);
     this.problem.set(null);
+  }
+
+  /** Opens the editor of a design of the user's. */
+  async edit(id: string): Promise<void> {
+    this.choose(id);
+    await this.router.navigate(['/overlay/edit', id]);
   }
 
   /** Makes a design the active one and shows it. */
@@ -302,6 +329,8 @@ export class OverlayStore {
         this.state.set(event.payload as OverlayStateDto);
       } else if (event.type === 'overlay.profilesChanged') {
         this.loadProfiles();
+      } else if (event.type === 'overlay.editorChanged') {
+        this.loadEditors();
       }
     });
     this.load();
@@ -317,6 +346,14 @@ export class OverlayStore {
       error: (failure) => this.without(failure, () => this.state.set(NO_OVERLAY)),
     });
     this.loadProfiles();
+    this.loadEditors();
+  }
+
+  private loadEditors(): void {
+    this.editors.sessions().subscribe({
+      next: ({ sessions }) => this.unsaved.set(new Set(sessions.filter(({ dirty }) => dirty).map(({ profileId }) => profileId))),
+      error: (failure) => this.without(failure, () => this.unsaved.set(new Set())),
+    });
   }
 
   private loadProfiles(): void {
@@ -363,6 +400,8 @@ export class OverlayStore {
       return null;
     } catch (failure) {
       if (failure instanceof HttpErrorResponse) {
+        this.unanswered = failure.status === 0;
+
         return reasonOf(failure);
       }
 

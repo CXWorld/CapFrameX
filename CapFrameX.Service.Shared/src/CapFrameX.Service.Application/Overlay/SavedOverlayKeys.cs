@@ -82,6 +82,12 @@ internal static class SavedOverlayKeys
         : key.StartsWith(RamTotalPrefix, StringComparison.Ordinal) ? "ramTotal"
         : null;
 
+    /// <summary>The key 1.x writes for one sensor.</summary>
+    /// <param name="names">Device, type and sensor: "RTX 5090/load/GPU Core".</param>
+    /// <param name="id">The sensor's id, where the machine has several of these names.</param>
+    public static string SensorKey(string names, string? id = null) =>
+        SensorPrefix + Uri.EscapeDataString(names) + (id is null ? string.Empty : IdSeparator + Uri.EscapeDataString(id));
+
     /// <summary>
     /// Reads a key that names one sensor: its names ("RTX 5090/load/GPU Core"), its id, or both.
     /// </summary>

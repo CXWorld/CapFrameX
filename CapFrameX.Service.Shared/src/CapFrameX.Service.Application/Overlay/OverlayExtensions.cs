@@ -60,16 +60,22 @@ public static class OverlayExtensions
             provider.GetService<IPlatformInfo>(),
             provider.GetRequiredService<IOverlaySettings>()));
 
+        services.TryAddSingleton(provider => new OverlaySources(
+            cancellationToken => provider.GetService<SensorHub>()?.GetSensorsAsync(cancellationToken) ?? Task.FromResult<IReadOnlyList<SensorDescriptor>>([]),
+            () => provider.GetRequiredService<CaptureOrchestrator>().Source.AvailableMetrics));
+
         // Pictures of designs, which need no overlay: a host that can draw them registers the renderer.
         services.TryAddSingleton(provider => new OverlayPreviews(
             provider.GetRequiredService<OverlayPresets>(),
             provider.GetRequiredService<OverlayProfiles>(),
             provider.GetRequiredService<AnalysisSettings>(),
             provider.GetService<IOverlayPreviewRenderer>(),
-            provider.GetService<IPlatformInfo>()));
+            provider.GetService<IPlatformInfo>(),
+            provider.GetService<IOverlayEditor>()));
 
         services.AddSingleton<ICapabilitySource, OverlayCapabilities>();
         services.AddSingleton<ICapabilitySource, OverlayPreviewCapability>();
+        services.AddSingleton<ICapabilitySource>(provider => new OverlayEditorCapability(provider.GetService<IOverlayEditor>()));
         services.AddHostedService<OverlayRestore>();
 
         return services;

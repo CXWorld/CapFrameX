@@ -28,4 +28,7 @@ public static class BridgeEventTypes
 
     /// <summary>One of the user's overlay profiles was created, changed or deleted; the payload names it.</summary>
     public const string OverlayProfilesChanged = "overlay.profilesChanged";
+
+    /// <summary>An editing session of an overlay design changed or ended. Carries an <c>OverlayEditorChangedDto</c>.</summary>
+    public const string OverlayEditorChanged = "overlay.editorChanged";
 }

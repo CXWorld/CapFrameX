@@ -4961,6 +4961,95 @@ for Linux.
 at 360p and 0.5 Mbit/s. Windows drew the designs as previews only; its service was not started. The readings of the development
 PC lack the core types, the GPU's memory modules and the CPU's power, so those tiles were seen with sample values alone.
 
+## 2026-12-19 - The tile editor, slice E1: arranging
+
+**Scope.** The owner decided that the overlay view becomes a full tile editor like 1.9's. Section 6.4 of the overlay plan has the
+architecture, six slices and the list of 1.9's functions; this is the first slice. A design of the user's can be opened, its tiles
+moved, resized, ordered, copied, removed, locked and labelled, with the grid, the magnet and the guides of 1.9, undo, and saving.
+
+**Modules.** OSD repository: `CapFrameX.OSD.Design` (1.9's editing model for `net11.0`) and `DesignParity`. Here: `CapFrameX.Service.OverlayEditor`,
+the port `IOverlayEditor`, `OverlayEditorController`, the capability `overlay.editor`, previews of an editing session; in the frontend
+`features/overlay/editor` and `data-access/overlay-editor-client.ts`.
+
+**Decisions.**
+- **One model for both programs.** 1.9's files are compiled a second time, without WPF, instead of being written again. They
+  took a handful of value types and no change to a rule. One file was divided: what `OsdLocalization.cs` had for XAML is now in
+  `OsdLocalizationMarkup.cs`, in the same assembly.
+- **The service edits, the browser points.** The browser asks where a tile in the hand lands and draws the answer. One request at a time,
+  the newest position next.
+- **Sessions in the service** with a revision per change. They survive a reload and a look at another view, and two windows share one.
+- **Entering a container moved from E4 to E1**: 16 of the 41 shipped designs are one container, and 22 more are one with a picture or two.
+  Such a design opens inside it.
+- **A build without the OSD sources takes the built library** from `external/CapFrameX.OSD-prebuilt`, which the owner let in on the same day.
+  Without either it has no editor and says so; the tests of the editor are skipped there.
+
+**Fixed in passing**, found by the session that checks this work: "Hide in game" is also offered while another design is looked at; the notice
+that the service does not answer goes away when it answers again; ADWAITA keeps a gap between "Average" and four digits; the frontend
+hears `capture.historyChanged`.
+
+**Verification.**
+
+| | Result |
+|---|---|
+| Service solutions | Linux 1,808 passed; Windows 1,510 passed, 6 skipped |
+| Unit tests of the frontend, linter | 340 passed, clean |
+| Browser tests of the editor against a service of their own, in Edge | 17, three times side by side: passed |
+| The other browser tests that answer the API themselves | 274 passed |
+| The model against 1.9's assembly (`DesignParity`): 69 design files, 2,760 made-up edits of 22 sorts | no difference in a byte; 515 edits refused by both in the same words |
+| The gestures against 1.9's window: 2,010 moves, copies, resizes, nudges, duplicates and removals in all 69 files | the same landing places, guides and files; a minimum width wrong by one unit on purpose is found |
+| All 41 shipped designs copied, edited eight times each, saved by the Linux service, read by 1.9's model | all read, and written again the same |
+| What an edit costs on the Linux PC (i5-12600HX) | 23 ms in the middle, 49 ms for 95 of 100; the answer while dragging 7.5 ms through a tunnel |
+| vkcube with the overlay while its design is edited | nothing changes before saving; the saved design is there at the next look, two seconds later; saving took 46 ms |
+| A build without the OSD sources, with the library | all tests as above, none of the editor's skipped; the library against the signed Controls of 1.9.3: the same 2,760 edits, no difference |
+| A build with neither | builds; 17 tests skipped, the API says why there is no editor |
+
+A race the browser tests found: Escape pressed while a dropped tile was on its way to the service was swallowed. It now leaves the container.
+
+**Known gaps.** The Windows service was not started, so the editor ran in a browser on Windows against the Linux service only, and not in
+the desktop host. No game. Flow designs, which none of the shipped ones is, were only edited in tests. An unsaved session ends with the service (E6). The
+comparison with 1.9's window was a program for this one check and is not in the repositories.
+
+## 2026-12-19 - The tile editor, slice E2: content and look
+
+**Scope.** The second slice of section 6.4 of the overlay plan: the inspector of a single tile. Its kind, its reading, texts, unit, decimals and
+range, number format and second reading, sizes and alignment, spacing, the shape of bars and gauges, icons, the fit of a picture, its
+colours; font and tile opacity of the design.
+
+**Modules.** `OverlaySources` (`Service.Application`) with `GET /api/overlay/sources`; `EditingSession.Content.cs`; in the tile's data `editable`,
+`reading`, `secondReading` and `colors`, in the document's `fontFamily`, `tileOpacity` and `palette`; the operations `resetColors` and
+`copyStyle`. In the frontend `color-field`, `reading-picker` and `tile-fields` under `features/overlay/editor`, and a new `tile-inspector`. The OSD
+repository did not change, so the built library is still the one of the first slice.
+
+**Decisions.**
+- **The service says which fields a tile has.** The page knows what they are called and which control they get.
+- **A reading is bound by its meaning where it has one**, so a design made here fits another PC. Sensors are offered with a search or on
+  demand: the Linux PC has 96 of them, and 58 readings by meaning, 12 of which nothing there delivers.
+- **The sensors are only asked for when an edit changes a reading or a kind.** Everything else works while the service still looks for the hardware.
+- **A label nobody wrote.** A design holds the key of the reading there ("gpuLoad") as long as the label is not drawn. The page shows the name of the
+  reading instead, and writes it when the label begins to be drawn. 1.9 shows the key.
+- **A gauge in a tile too small for it** is refused with the size it needs. The renderer draws none below 16 pixels and only says that it does
+  not accept the design; 1.9 does not take such a step either.
+- **Deleting a profile ends its editing session.** The next profile of the same name got the same ID, and with it the old session.
+
+**Verification.**
+
+| | Result |
+|---|---|
+| Every test project of both service solutions | 2,071 passed, 6 skipped (the capture tests that need a real PresentMon) |
+| The overlay tests with the built library instead of the OSD sources | 221 passed, none skipped |
+| Unit tests of the frontend, linter | 348 passed, clean |
+| Browser tests that answer the API themselves, in Edge | 27 of the editor (10 of them new), 26 of the overlay view, 248 others: passed |
+| The inspector against 1.9's window: 2,040 changes of fields in 34 designs | the same files. In 280 of them with a gauge the renderer was asked too: it refuses exactly the 10 the service refuses |
+| The gestures of the first slice again | 272, no difference |
+| All 41 shipped designs: 697 edits of content through the Linux service, saved, read by 1.9's model and by the signed Controls of 1.9.3 | all read and written again the same; 46 edits refused, with a reason: 41 named a reading that does not exist, 2 a field the tile does not have, 3 the small gauge |
+| What such an edit costs on the Linux PC (i5-12600HX), through a tunnel | 36 ms in the middle, 63 ms for 95 of 100 |
+| vkcube with the overlay while its design is edited: another reading, a text, a gauge, a second reading, colours, the font | nothing changes before saving; the saved design is there at the next look, two seconds later, and gone again after undo and save; saving took 182 ms |
+
+**Known gaps.** As for the first slice: the Windows service and the desktop host were not run, and no game. The font is typed or taken from four
+names; a list of the installed ones is in slice E5. The series of a chart, its lines and the fields of a run history come with E5, pictures, new
+tiles and the palette with E3, group tiles and several selected tiles with E4. The comparison with 1.9's window was again a program for
+this one check.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:

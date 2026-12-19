@@ -34,6 +34,9 @@ export interface OverlayStubOptions {
 
   /** Why this service draws no previews. */
   noPreview?: string;
+
+  /** Why this service edits no designs. */
+  noEditor?: string;
   profiles?: string[];
   state?: Record<string, unknown>;
   theme?: 'dark' | 'light';
@@ -68,7 +71,8 @@ function ownSize(id: unknown): { width: number; height: number } {
 
 /** How the service lays a preview out. */
 function layoutOf(body: Record<string, unknown>) {
-  const own = ownSize(body['profileId']);
+  // The design of the editor's stub is 400 x 300.
+  const own = body['editorId'] ? { width: 400, height: 300 } : ownSize(body['profileId']);
   const zoom = Number(body['zoomPercent'] ?? 100) / 100;
   const width = body['width'] as number | undefined;
   const height = body['height'] as number | undefined;
@@ -117,6 +121,7 @@ export async function stubOverlay(page: Page, options: OverlayStubOptions = {}):
         capabilities: [
           { id: 'overlay', name: 'Overlay', scope: 'overlay', ...capability(options.unavailable) },
           { id: 'overlay.preview', name: 'Overlay preview', scope: 'overlay', ...capability(options.noPreview) },
+          { id: 'overlay.editor', name: 'Overlay editor', scope: 'overlay', ...capability(options.noEditor) },
         ],
       }),
     ),
@@ -160,6 +165,8 @@ export async function stubOverlay(page: Page, options: OverlayStubOptions = {}):
         return route.fulfill(answer({ presets: PRESETS }));
       case 'GET /api/overlay/profiles':
         return route.fulfill(answer({ profiles: fixture.profiles }));
+      case 'GET /api/overlay/editor':
+        return route.fulfill(answer({ sessions: [] }));
       case 'GET /api/overlay/state':
         return route.fulfill(answer(fixture.state));
       case 'POST /api/overlay/active':

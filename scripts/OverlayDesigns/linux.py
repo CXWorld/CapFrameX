@@ -103,7 +103,7 @@ def adwaita():
     W = 430; BG, CARD, TEXT, MUTED, HAIR = '#F2F2F5F8', '#FFFFFFFF', '#1D1D20FF', '#5E5C64FF', '#00000022'; c = []
     c += [IMG(gradient(W, 486, BG, BG, 18), 0, 0, W, 486), IMG(penguin(1, coat='#241F31'), 16, 11, 25, 30, fit='contain'), T('CapFrameX', 0, 13, W, 18, TEXT, 'center'), M('systemTime', W - 90, 14, 74, 17, MUTED, align='right')]
     c += [IMG(gradient(W - 24, 134, '#3584E4', '#9141AC', 14), 12, 50, W - 24, 134), M('fpsCurrent', 28, 50, 192, 92, '#FFFFFFFF', h=124), T('FPS', 30, 154, 60, 18, '#FFFFFFE6'),
-          T('1% Low', 232, 72, 90, 18, '#FFFFFFF0'), M('fps1pctLow', 300, 56, 92, 42, align='right'), T('Average', 232, 130, 90, 18, '#FFFFFFF0'), M('fps', 300, 114, 92, 42, align='right')]
+          T('1% Low', 232, 72, 90, 18, '#FFFFFFF0'), M('fps1pctLow', 306, 58, 86, 38, align='right'), T('Average', 232, 130, 90, 18, '#FFFFFFF0'), M('fps', 306, 116, 86, 38, align='right')]
     y = 194
     for p, name, tint, dark in (('gpu', 'gpuNameShort', '#2EC27E', '#1B8553'), ('cpu', 'cpuNameShort', '#FF7800', '#C64600')):
         c += [IMG(gradient(W - 24, 106, CARD, CARD, 14), 12, y, W - 24, 106), IMG(circle(40, tint), 24, y + 12, 40, 40), T(p.upper(), 22, y + 21, 44, 16, '#FFFFFFFF', 'center'), M(name, 76, y + 19, 220, 22, TEXT),

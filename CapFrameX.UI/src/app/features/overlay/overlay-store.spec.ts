@@ -5,6 +5,7 @@ import { TestBed } from '@angular/core/testing';
 import { Subject } from 'rxjs';
 
 import { BridgeConnection, BridgeEvent, BridgeEvents } from '../../core/bridge/bridge-events';
+import { Capabilities } from '../../core/service/capabilities';
 import { AppSettings } from '../../core/settings/app-settings';
 import { OverlayStateDto } from '../../data-access/overlay-contracts';
 import { OverlayStore, fileName } from './overlay-store';
@@ -57,6 +58,7 @@ describe('OverlayStore', () => {
         provideHttpClientTesting(),
         { provide: BridgeEvents, useValue: { connect: () => undefined, events, connection } },
         { provide: AppSettings, useValue: settings },
+        { provide: Capabilities, useValue: { available: () => false, reason: () => 'No editor here.' } },
       ],
     });
 
@@ -70,10 +72,11 @@ describe('OverlayStore', () => {
     events.next({ type, version: 1, sequence: 1, timestamp: '', payload });
   }
 
-  function answer(profiles: unknown[] = [], state: Partial<OverlayStateDto> = {}): void {
+  function answer(profiles: unknown[] = [], state: Partial<OverlayStateDto> = {}, sessions: unknown[] = []): void {
     http.expectOne('/api/overlay/presets').flush({ presets: PRESETS });
     http.expectOne('/api/overlay/state').flush({ ...OFF, ...state });
     http.expectOne('/api/overlay/profiles').flush({ profiles });
+    http.expectOne('/api/overlay/editor').flush({ sessions });
   }
 
   it('asks nothing until a view holds it, and hears nothing after the last one let go', () => {
@@ -110,6 +113,48 @@ describe('OverlayStore', () => {
     store.choose('gone');
     say('overlay.stateChanged', OFF);
     expect(store.selected()).toMatchObject({ id: 'mine', shipped: false });
+  });
+
+  it('knows which designs have edits nobody saved, and why none can be edited', () => {
+    store.acquire();
+    answer([profile('mine', 'Mine')], {}, [{ id: 'e1', profileId: 'mine', dirty: true }, { id: 'e2', profileId: 'other', dirty: false }]);
+    expect([...store.unsaved()]).toEqual(['mine']);
+
+    say('overlay.editorChanged', { id: 'e1', revision: 4 });
+    http.expectOne('/api/overlay/editor').flush({ sessions: [] });
+    expect(store.unsaved().size).toBe(0);
+    expect([store.canEdit(), store.whyNoEditor()]).toEqual([false, 'No editor here.']);
+  });
+
+  it('stops saying that the service does not answer once it does', async () => {
+    store.acquire();
+    answer();
+    TestBed.tick();
+
+    const shown = store.show('Aqua');
+
+    http.expectOne('/api/overlay/active').error(new ProgressEvent('error'));
+    await shown;
+    expect(store.problem()).not.toBeNull();
+
+    connection.set('reconnecting');
+    TestBed.tick();
+    connection.set('open');
+    TestBed.tick();
+    answer();
+    expect(store.problem()).toBeNull();
+
+    // What the service refused stays said: it is no less true afterwards.
+    const refused = store.show('Aqua');
+
+    http.expectOne('/api/overlay/active').flush({ detail: 'No.' }, { status: 409, statusText: 'Conflict' });
+    await refused;
+    connection.set('reconnecting');
+    TestBed.tick();
+    connection.set('open');
+    TestBed.tick();
+    answer();
+    expect(store.problem()).toBe('No.');
   });
 
   it('leaves out a shipped design whose id the user has: the service shows the user\'s', () => {

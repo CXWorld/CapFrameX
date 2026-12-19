@@ -7,6 +7,7 @@ using CapFrameX.Service.Contracts.Frames;
 using CapFrameX.Service.Core.Platform;
 using CapFrameX.Service.Core.Security;
 using CapFrameX.Service.Data;
+using CapFrameX.Service.OverlayEditor;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
@@ -115,6 +116,7 @@ public sealed class CaptureApiFactory : IAsyncLifetime
         if (Overlay)
         {
             builder.Services.AddCapFrameXOverlay();
+            builder.Services.AddCapFrameXOverlayEditor();
         }
 
         builder.Services.AddTestPlatform();

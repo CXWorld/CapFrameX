@@ -17,8 +17,7 @@ import { OverlayEntry, OverlayStore } from './overlay-store';
  * The overlay view: the designs, a live preview of the one looked at, what became of the active one
  * in the game, and the options every overlay has.
  *
- * It manages designs and does not edit them: a design is made in the designer of CapFrameX 1.x and
- * imported, or copied from a shipped one. In the compact window of the Overlay mode the preview and
+ * A design of the user's is edited on a page of its own (`editor/`); a shipped one is copied first. In the compact window of the Overlay mode the preview and
  * the options are left out, and the list lies in the workspace.
  */
 @Component({
@@ -51,6 +50,13 @@ import { OverlayEntry, OverlayStore } from './overlay-store';
                   Copy to my overlays
                 </button>
               } @else {
+                @if (store.unsaved().has(entry.id)) {
+                  <span class="unsaved">Unsaved edits</span>
+                }
+                <button type="button" class="cx-button" [disabled]="!store.canEdit()" [attr.title]="store.whyNoEditor()" (click)="store.edit(entry.id)">
+                  <cx-icon name="pencil" [size]="15" />
+                  Edit
+                </button>
                 <button type="button" class="cx-button" (click)="store.export(entry)">
                   <cx-icon name="download" [size]="15" />
                   Export
@@ -80,6 +86,12 @@ import { OverlayEntry, OverlayStore } from './overlay-store';
               <button type="button" class="cx-button ghost" [disabled]="store.busy()" (click)="store.end()">
                 <cx-icon name="power" [size]="15" />
                 Switch off
+              </button>
+            }
+            @if (!store.selectedIsActive() && store.state()?.profileId && store.state()?.visible) {
+              <button type="button" class="cx-button" [disabled]="store.busy() || !store.state()?.available" (click)="store.setVisible(false)">
+                <cx-icon name="eye-off" [size]="15" />
+                Hide in game
               </button>
             }
             @if (store.selectedIsActive()) {
@@ -161,6 +173,11 @@ import { OverlayEntry, OverlayStore } from './overlay-store';
 
     .sub {
       margin-top: 1px;
+      color: var(--cx-text-muted);
+      font-size: var(--cx-text-12);
+    }
+
+    .unsaved {
       color: var(--cx-text-muted);
       font-size: var(--cx-text-12);
     }

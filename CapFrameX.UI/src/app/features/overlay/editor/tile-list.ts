@@ -1,0 +1,292 @@
+import { CdkDrag, CdkDragDrop, CdkDropList } from '@angular/cdk/drag-drop';
+import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, effect, inject } from '@angular/core';
+
+import { OverlayEditorTileDto } from '../../../data-access/overlay-editor-client';
+import { Icon } from '../../../ui/icon/icon';
+import { OverlayEditorStore } from './editor-store';
+import { kindIcon, kindName, tileName } from './tiles';
+
+/**
+ * The tiles of the level being edited, in the order they are drawn: a later one lies over an earlier one.
+ *
+ * Dragging a row changes that order, as the two buttons below do for the keyboard. A container is entered with its
+ * arrow or a double click, and left with the way above the list.
+ */
+@Component({
+  selector: 'cx-tile-list',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [CdkDrag, CdkDropList, Icon],
+  host: { class: 'cx-tile-list' },
+  template: `
+    <header>
+      <h2>Tiles</h2>
+    </header>
+
+    <nav class="way" aria-label="Level">
+      @if (store.way().length > 0) {
+        <button type="button" class="step" (click)="store.enter('')">Design</button>
+        @for (container of store.way(); track container.path; let last = $last) {
+          <cx-icon name="chevron-right" [size]="12" />
+          <button type="button" class="step" [attr.aria-current]="last ? 'true' : null" [disabled]="last" (click)="store.enter(container.path)">{{ name(container) }}</button>
+        }
+      } @else {
+        <span class="about">Later ones lie over earlier ones.</span>
+      }
+    </nav>
+
+    <ul cdkDropList [cdkDropListDisabled]="store.levelLocked()" (cdkDropListDropped)="reorder($event)">
+      @for (tile of store.tiles(); track tile.path) {
+        <li class="entry" cdkDrag cdkDragLockAxis="y" [cdkDragDisabled]="tile.locked" [class.on]="tile === store.selected()">
+          <button type="button" class="open" [attr.aria-current]="tile === store.selected() ? 'true' : null" (click)="store.select(tile.path)" (dblclick)="open(tile)">
+            <cx-icon [name]="icon(tile.kind)" [size]="15" />
+            <span class="text">
+              <span class="name">{{ name(tile) }}</span>
+              <span class="kind">{{ kind(tile.kind) }}</span>
+            </span>
+          </button>
+          @if (tile.locked) {
+            <cx-icon class="lock" name="lock" [size]="13" />
+          }
+          @if (tile.children.length > 0) {
+            <button type="button" class="cx-icon-button inside" [attr.aria-label]="'Edit the tiles in ' + name(tile)" title="Edit the tiles in it" (click)="store.enter(tile.path)">
+              <cx-icon name="chevron-right" [size]="14" />
+            </button>
+          }
+        </li>
+      }
+    </ul>
+
+    <footer>
+      <button type="button" class="cx-icon-button" aria-label="Send backward" title="Send backward" [disabled]="!canMove(-1)" (click)="move(-1)"><cx-icon name="arrow-up" [size]="15" /></button>
+      <button type="button" class="cx-icon-button" aria-label="Bring forward" title="Bring forward" [disabled]="!canMove(1)" (click)="move(1)"><cx-icon name="arrow-down" [size]="15" /></button>
+      <span class="space"></span>
+      <button type="button" class="cx-icon-button" aria-label="Duplicate" title="Duplicate" [disabled]="!store.canEdit()" (click)="duplicate()"><cx-icon name="copy" [size]="15" /></button>
+      <button type="button" class="cx-icon-button" aria-label="Remove" title="Remove (Delete)" [disabled]="!store.canEdit()" (click)="remove()"><cx-icon name="trash" [size]="15" /></button>
+    </footer>
+  `,
+  styles: `
+    :host {
+      display: flex;
+      flex: none;
+      flex-direction: column;
+      gap: var(--cx-space-3);
+      width: var(--cx-list-width);
+      min-height: 0;
+      padding: var(--cx-list-top) var(--cx-space-4) 0;
+      border-right: 1px solid var(--cx-line);
+      background: var(--cx-bg-panel);
+    }
+
+    header {
+      display: flex;
+      flex: none;
+      align-items: center;
+      gap: var(--cx-space-1);
+      height: var(--cx-list-header);
+      padding-left: var(--cx-space-2);
+    }
+
+    h2 {
+      font-size: var(--cx-text-13);
+      font-weight: var(--cx-heading-weight);
+    }
+
+    .way {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 2px;
+      min-height: 22px;
+      padding: 0 var(--cx-space-2);
+      color: var(--cx-text-muted);
+      font-size: var(--cx-text-11);
+    }
+
+    .step {
+      max-width: 150px;
+      padding: 2px 4px;
+      border: 0;
+      border-radius: 4px;
+      background: transparent;
+      color: var(--cx-text-accent);
+      font: inherit;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+
+    .step:disabled {
+      color: var(--cx-text-muted);
+      cursor: default;
+    }
+
+    ul {
+      display: flex;
+      flex: 1;
+      flex-direction: column;
+      gap: 2px;
+      min-height: 0;
+      margin: 0;
+      padding: 0;
+      overflow-y: auto;
+      list-style: none;
+    }
+
+    .entry {
+      display: flex;
+      flex: none;
+      align-items: center;
+      border: 1px solid transparent;
+      border-radius: var(--cx-item-radius);
+      background: transparent;
+    }
+
+    .entry:hover {
+      background: var(--cx-hover);
+    }
+
+    .entry.on {
+      border-color: var(--cx-select-border);
+      background: var(--cx-select-bg);
+    }
+
+    .entry.cdk-drag-preview {
+      background: var(--cx-bg-raised);
+      box-shadow: 0 6px 18px rgb(0 0 0 / 0.3);
+      color: var(--cx-text);
+      list-style: none;
+    }
+
+    .entry.cdk-drag-placeholder {
+      opacity: 0.35;
+    }
+
+    .open {
+      display: flex;
+      flex: 1;
+      align-items: center;
+      gap: var(--cx-space-4);
+      min-width: 0;
+      padding: 5px 8px;
+      border: 0;
+      border-radius: inherit;
+      background: transparent;
+      color: var(--cx-text);
+      font: inherit;
+      text-align: left;
+      cursor: pointer;
+    }
+
+    .open cx-icon {
+      flex: none;
+      color: var(--cx-text-muted);
+    }
+
+    .text {
+      display: flex;
+      flex: 1;
+      flex-direction: column;
+      min-width: 0;
+      line-height: 1.3;
+    }
+
+    .name {
+      font-size: 12.5px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .kind {
+      color: var(--cx-text-muted);
+      font-size: var(--cx-text-11);
+    }
+
+    .lock {
+      flex: none;
+      margin-right: 6px;
+      color: var(--cx-text-muted);
+    }
+
+    .inside {
+      flex: none;
+      width: 26px;
+      height: 26px;
+      margin-right: 3px;
+    }
+
+    footer {
+      display: flex;
+      flex: none;
+      align-items: center;
+      gap: 2px;
+      margin: 0 calc(-1 * var(--cx-space-4));
+      padding: var(--cx-space-2) var(--cx-space-4);
+      border-top: 1px solid var(--cx-line);
+    }
+
+    .space {
+      flex: 1;
+    }
+
+    .cx-icon-button:disabled {
+      opacity: 0.4;
+      cursor: default;
+    }
+  `,
+})
+export class TileList {
+  protected readonly store = inject(OverlayEditorStore);
+  protected readonly name = tileName;
+  protected readonly kind = kindName;
+  protected readonly icon = kindIcon;
+
+  constructor() {
+    const list = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+    const injector = inject(Injector);
+
+    // A tile that was clicked in the picture is in sight here.
+    effect(() => {
+      if (this.store.selected()) {
+        afterNextRender(() => list.querySelector<HTMLElement>('.entry.on')?.scrollIntoView?.({ block: 'nearest' }), { injector });
+      }
+    });
+  }
+
+  protected open(tile: OverlayEditorTileDto): void {
+    if (tile.kind === 'container') {
+      this.store.enter(tile.path);
+    }
+  }
+
+  protected reorder(event: CdkDragDrop<unknown>): void {
+    const tile = this.store.tiles()[event.previousIndex];
+
+    if (tile && event.previousIndex !== event.currentIndex) {
+      void this.store.edit([{ op: 'moveTile', path: tile.path, index: event.currentIndex }]);
+    }
+  }
+
+  protected canMove(by: number): boolean {
+    const index = this.index() + by;
+
+    return this.store.canEdit() && index >= 0 && index < this.store.tiles().length;
+  }
+
+  protected move(by: number): void {
+    void this.store.edit([{ op: 'moveTile', path: this.store.selected()!.path, index: this.index() + by }]);
+  }
+
+  protected duplicate(): void {
+    void this.store.edit([{ op: 'duplicateTile', path: this.store.selected()!.path }]);
+  }
+
+  protected remove(): void {
+    void this.store.edit([{ op: 'removeTile', paths: [this.store.selected()!.path] }]);
+  }
+
+  private index(): number {
+    return this.store.tiles().findIndex((tile) => tile === this.store.selected());
+  }
+}

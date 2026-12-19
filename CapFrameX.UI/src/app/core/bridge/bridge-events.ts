@@ -25,6 +25,7 @@ export type BridgeConnection = 'idle' | 'connecting' | 'open' | 'reconnecting';
 export const BRIDGE_EVENT_TYPES: readonly string[] = [
   'app.heartbeat',
   'capture.statusChanged',
+  'capture.historyChanged',
   'sensors.snapshot',
   'sensors.deviceChanged',
   'records.changed',
@@ -32,6 +33,7 @@ export const BRIDGE_EVENT_TYPES: readonly string[] = [
   'comparisons.changed',
   'overlay.stateChanged',
   'overlay.profilesChanged',
+  'overlay.editorChanged',
 ];
 
 /**

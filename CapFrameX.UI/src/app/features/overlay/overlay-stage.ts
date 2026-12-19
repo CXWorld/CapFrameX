@@ -40,9 +40,21 @@ const BACKDROPS: readonly SegmentedOption[] = [
   { id: 'checker', label: 'Checker' },
 ];
 
+/** Where the design lies in the stage, for what is laid over it. */
+export interface StageGeometry extends Size {
+  /** CSS pixels per pixel the overlay has in a game as high as 1080 lines, at 100 %. */
+  readonly unit: number;
+}
+
+/** A design that is being edited, in place of a saved one. */
+export interface EditedDesign {
+  readonly id: string;
+  readonly revision: number;
+}
+
 /** What a preview shows, apart from the moment it shows. */
 interface Scene {
-  readonly id: string;
+  readonly design: { readonly profileId: string } | { readonly editorId: string };
   readonly revision: string;
   readonly zoomPercent: number;
   readonly box: Size;
@@ -59,6 +71,9 @@ interface Scene {
  * often than ten times a second, so a slow service gets fewer questions rather than a queue. The
  * pictures stop while the window is hidden, and for somebody who asked their system for less
  * motion they do not start by themselves.
+ *
+ * The editor of a design lays its handles over the picture: what is put into the stage with
+ * `cxStageLayer` lies exactly on the design, and {@link geometry} says how large that is.
  */
 @Component({
   selector: 'cx-overlay-stage',
@@ -71,6 +86,7 @@ interface Scene {
       @if (problem(); as problem) {
         <p class="problem" role="status">{{ problem }}</p>
       }
+      <ng-content select="[cxStageLayer]" />
     </div>
 
     <div class="tools">
@@ -115,7 +131,8 @@ interface Scene {
       }
 
       canvas,
-      .problem {
+      .problem,
+      ::ng-deep [cxStageLayer] {
         grid-area: 1 / 1;
       }
 
@@ -184,6 +201,27 @@ export class OverlayStage {
   /** The overlay's size in percent. */
   readonly zoomPercent = input.required<number>();
 
+  /** The design as it is being edited; without one the saved design is shown. */
+  readonly edited = input<EditedDesign | null>(null);
+
+  /** How large the design is drawn; null while it is not. */
+  readonly geometry = computed<StageGeometry | null>(() => {
+    const layout = this.layout();
+    const measured = this.measured();
+
+    if (!layout || !measured) {
+      return null;
+    }
+
+    const pixel = measured.width / pictureFor(measured, measured.density).width;
+
+    return {
+      width: whole(layout.panel.width) * pixel,
+      height: whole(layout.panel.height) * pixel,
+      unit: layout.scale * (zoomOf(this.zoomPercent()) / 100) * pixel,
+    };
+  });
+
   protected readonly backdrops = BACKDROPS;
   protected readonly backdrop = signal('dark');
   protected readonly stress = signal(false);
@@ -199,9 +237,11 @@ export class OverlayStage {
     () => {
       const measured = this.measured();
       const entry = this.entry();
+      const edited = this.edited();
+      const design = edited ? { editorId: edited.id } : { profileId: entry.id };
 
       return measured && this.capabilities.available('overlay.preview')
-        ? { id: entry.id, revision: entry.revision, zoomPercent: this.zoomPercent(), box: measured, density: measured.density }
+        ? { design, revision: edited ? String(edited.revision) : entry.revision, zoomPercent: this.zoomPercent(), box: measured, density: measured.density }
         : null;
     },
     { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) },
@@ -299,15 +339,15 @@ export class OverlayStage {
   /** Asks how the design lies in the box, which is also where a design that cannot be drawn is found out. */
   private open(scene: Scene): void {
     const room = pictureFor(scene.box, scene.density);
-    const zoomPercent = Math.min(300, Math.max(50, Math.round(scene.zoomPercent)));
+    const zoomPercent = zoomOf(scene.zoomPercent);
 
     this.picture = null;
-    this.request = this.client.layout({ profileId: scene.id, zoomPercent, ...room }).subscribe({
+    this.request = this.client.layout({ ...scene.design, zoomPercent, ...room }).subscribe({
       next: (layout) => {
         this.request = null;
         this.layout.set(layout);
         this.problem.set(null);
-        this.picture = { profileId: scene.id, zoomPercent, ...sidesFor(layout, room) };
+        this.picture = { ...scene.design, zoomPercent, ...sidesFor(layout, room) };
         this.draw();
       },
       error: (failure: unknown) => this.fail(failure),
@@ -409,6 +449,11 @@ function sidesFor(layout: OverlayPreviewLayoutDto, room: Size): { width?: number
 /** A length as the pixels it covers; the layout is rounded to hundredths. */
 function whole(length: number): number {
   return Math.ceil(length - 0.05);
+}
+
+/** A size the service draws previews at. */
+function zoomOf(percent: number): number {
+  return Math.min(300, Math.max(50, Math.round(percent)));
 }
 
 function prefersLessMotion(): boolean {

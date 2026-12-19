@@ -1,0 +1,324 @@
+using System.Text.Json;
+using CapFrameX.Service.Application.Overlay;
+using CapFrameX.Service.Contracts.Bridge;
+using CapFrameX.Service.Contracts.Overlay;
+using CapFrameX.Service.Core.Bridge;
+using CapFrameX.Service.Core.Platform;
+
+namespace CapFrameX.Service.OverlayEditor;
+
+/// <summary>The editing sessions of the service: one per profile that is open, whoever has it open.</summary>
+/// <param name="profiles">The user's designs.</param>
+/// <param name="presets">The shipped ones, to tell them from designs there are not.</param>
+/// <param name="events">Where a change is announced.</param>
+/// <param name="renderer">The host's renderer; <c>null</c> where it registered none.</param>
+/// <param name="sources">What a tile can read; <c>null</c> where the host does not say.</param>
+/// <param name="overlay">The overlay, which shows a saved design at once; <c>null</c> without one.</param>
+internal sealed class OverlayEditorSessions(
+    OverlayProfiles profiles,
+    OverlayPresets presets,
+    IBridgeEventPublisher events,
+    IOverlayPreviewRenderer? renderer = null,
+    OverlaySources? sources = null,
+    OverlayCoordinator? overlay = null) : IOverlayEditor, IDisposable
+{
+    /// <summary>How many designs may be open. The one untouched for the longest makes room, unless it has unsaved edits.</summary>
+    internal const int MaximumSessions = 8;
+
+    private readonly SemaphoreSlim _gate = new(1, 1);
+
+    // With the revision of the profile each one was opened from or saved to.
+    private readonly List<(EditingSession Session, string Base)> _sessions = [];
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<OverlayEditorSummaryDto>> ListAsync(CancellationToken cancellationToken = default)
+    {
+        await _gate.WaitAsync(cancellationToken);
+
+        try
+        {
+            return [.. _sessions.Select(open => new OverlayEditorSummaryDto(open.Session.Id, open.Session.ProfileId, open.Session.Dirty))];
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <inheritdoc />
+    public async Task<OverlayEditorOutcome<OverlayEditorDto>> OpenAsync(string profileId, CancellationToken cancellationToken = default)
+    {
+        await _gate.WaitAsync(cancellationToken);
+
+        try
+        {
+            var stored = profiles.Get(profileId);
+
+            if (stored.Profile is not { } profile)
+            {
+                return stored.Status != OverlayProfileStatus.NotFound ? new(OverlayEditorStatus.Failed, Error: stored.Error)
+                    : presets.Find(profileId) is null ? new(OverlayEditorStatus.NotFound, Error: $"There is no overlay '{profileId}'.")
+                    : Refused("A shipped design stays as it is. Copy it to your overlays first.");
+            }
+
+            if (_sessions.FindIndex(open => open.Session.ProfileId == profileId) is var at and >= 0)
+            {
+                if (_sessions[at].Session.Dirty || _sessions[at].Base == profile.Revision)
+                {
+                    return Done(_sessions[at].Session);
+                }
+
+                // One without edits makes way for what the profile is now.
+                End(at);
+            }
+
+            if (_sessions.Count >= MaximumSessions)
+            {
+                var idle = _sessions.FindIndex(open => !open.Session.Dirty);
+
+                if (idle < 0)
+                {
+                    return Refused($"{MaximumSessions} designs with unsaved edits are open. Save or discard one of them first.");
+                }
+
+                End(idle);
+            }
+
+            var session = await EditingSession.OpenAsync(profileId, profile.Design.GetRawText(), renderer, cancellationToken);
+
+            _sessions.Add((session, profile.Revision));
+
+            return Done(session);
+        }
+        catch (EditRefusedException exception)
+        {
+            return Refused(exception.Message);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <inheritdoc />
+    public Task<OverlayEditorOutcome<OverlayEditorDto>> GetAsync(string id, CancellationToken cancellationToken = default) =>
+        WithAsync(id, null, (session, _) => Task.FromResult(Done(session)), cancellationToken);
+
+    /// <inheritdoc />
+    public Task<OverlayEditorOutcome<OverlayEditorDto>> EditAsync(string id, OverlayEditRequest request, CancellationToken cancellationToken = default) =>
+        WithAsync(id, request.Revision, async (session, _) =>
+        {
+            if (request.Operations is not { Count: > 0 })
+            {
+                return Refused("The edit has no operation.");
+            }
+
+            var revision = session.Revision;
+
+            // Only what changes a reading needs to know this PC, whose sensors may take seconds the first time.
+            if (sources is not null && EditingSession.NeedsSources(request.Operations))
+            {
+                session.SetSources(await sources.GetAsync(cancellationToken));
+            }
+
+            if (await session.EditAsync(request.Operations, request.Continues, cancellationToken) is { } reason)
+            {
+                return Refused(reason);
+            }
+
+            if (session.Revision != revision)
+            {
+                Announce(session);
+            }
+
+            return Done(session);
+        }, cancellationToken);
+
+    /// <inheritdoc />
+    public Task<OverlayEditorOutcome<OverlayEditorDto>> StepAsync(string id, int revision, bool forward, CancellationToken cancellationToken = default) =>
+        WithAsync(id, revision, async (session, _) =>
+        {
+            if (await session.StepAsync(forward, cancellationToken))
+            {
+                Announce(session);
+            }
+
+            return Done(session);
+        }, cancellationToken);
+
+    /// <inheritdoc />
+    public Task<OverlayEditorOutcome<OverlaySnapDto>> SnapAsync(string id, OverlaySnapRequest request, CancellationToken cancellationToken = default) =>
+        WithAsync(id, null, (session, _) =>
+        {
+            try
+            {
+                return Task.FromResult(new OverlayEditorOutcome<OverlaySnapDto>(OverlayEditorStatus.Ok, session.Snap(request)));
+            }
+            catch (EditRefusedException exception)
+            {
+                return Task.FromResult(new OverlayEditorOutcome<OverlaySnapDto>(OverlayEditorStatus.Refused, Error: exception.Message));
+            }
+        }, cancellationToken);
+
+    /// <inheritdoc />
+    public Task<OverlayEditorOutcome<OverlayEditorDto>> SaveAsync(string id, SaveOverlayEditorRequest request, CancellationToken cancellationToken = default) =>
+        WithAsync(id, request.Revision, async (session, at) =>
+        {
+            var stored = profiles.Get(session.ProfileId);
+
+            if (stored.Profile is not { } profile)
+            {
+                return stored.Status == OverlayProfileStatus.NotFound
+                    ? new(OverlayEditorStatus.NotFound, Error: "The overlay was deleted meanwhile.")
+                    : new(OverlayEditorStatus.Failed, Error: stored.Error);
+            }
+
+            // A profile that only got another name keeps that name.
+            if (profile.Revision != _sessions[at].Base && !request.Overwrite && !OnlyRenamed(profile, session))
+            {
+                return new(OverlayEditorStatus.Conflict, Error: $"{profile.Name} was changed elsewhere meanwhile. Saving writes over that change.");
+            }
+
+            using var design = JsonDocument.Parse(EditingSession.Renamed(session.Json, profile.Name));
+            var saved = profiles.Update(session.ProfileId, new UpdateOverlayProfileRequest(Design: design.RootElement, ExpectedRevision: profile.Revision));
+
+            if (saved.Profile is not { } written)
+            {
+                return new(saved.Status == OverlayProfileStatus.Conflict ? OverlayEditorStatus.Conflict : OverlayEditorStatus.Failed, Error: saved.Error);
+            }
+
+            session.MarkSaved(profile.Name);
+            _sessions[at] = (session, written.Revision);
+            Announce(session);
+
+            if (overlay is not null)
+            {
+                await overlay.FollowProfileAsync(session.ProfileId);
+            }
+
+            return Done(session);
+        }, cancellationToken);
+
+    /// <inheritdoc />
+    public async Task<bool> CloseAsync(string id)
+    {
+        await _gate.WaitAsync();
+
+        try
+        {
+            var at = Find(id);
+
+            if (at >= 0)
+            {
+                End(at);
+            }
+
+            return at >= 0;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <inheritdoc />
+    public async Task ForgetAsync(string profileId)
+    {
+        await _gate.WaitAsync();
+
+        try
+        {
+            if (_sessions.FindIndex(open => open.Session.ProfileId == profileId) is var at and >= 0)
+            {
+                End(at);
+            }
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <inheritdoc />
+    public OverlayDesign? Design(string id)
+    {
+        _gate.Wait();
+
+        try
+        {
+            return Find(id) is var at and >= 0 ? _sessions[at].Session.Design : null;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <inheritdoc />
+    public void Dispose() => _gate.Dispose();
+
+    private static bool OnlyRenamed(OverlayProfileDto profile, EditingSession session)
+    {
+        try
+        {
+            return EditingSession.Renamed(session.SavedJson, profile.Name) == EditingSession.Renamed(profile.Design.GetRawText(), profile.Name);
+        }
+        catch (FormatException)
+        {
+            return false;
+        }
+    }
+
+    private async Task<OverlayEditorOutcome<T>> WithAsync<T>(
+        string id,
+        int? revision,
+        Func<EditingSession, int, Task<OverlayEditorOutcome<T>>> work,
+        CancellationToken cancellationToken)
+    {
+        await _gate.WaitAsync(cancellationToken);
+
+        try
+        {
+            var at = Find(id);
+
+            if (at < 0)
+            {
+                return new(OverlayEditorStatus.NotFound, Error: "The design is not being edited any more.");
+            }
+
+            var open = _sessions[at];
+
+            if (revision is { } expected && expected != open.Session.Revision)
+            {
+                return new(OverlayEditorStatus.Conflict, Error: "The design was edited in another window meanwhile.");
+            }
+
+            // The session used last is the last one to make room.
+            _sessions.RemoveAt(at);
+            _sessions.Add(open);
+
+            return await work(open.Session, _sessions.Count - 1);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    private int Find(string id) => _sessions.FindIndex(open => open.Session.Id == id);
+
+    private void End(int at)
+    {
+        var id = _sessions[at].Session.Id;
+
+        _sessions.RemoveAt(at);
+        events.Publish(BridgeEventTypes.OverlayEditorChanged, new OverlayEditorChangedDto(id, null));
+    }
+
+    private void Announce(EditingSession session) =>
+        events.Publish(BridgeEventTypes.OverlayEditorChanged, new OverlayEditorChangedDto(session.Id, session.Revision));
+
+    private static OverlayEditorOutcome<OverlayEditorDto> Done(EditingSession session) => new(OverlayEditorStatus.Ok, session.Describe());
+
+    private static OverlayEditorOutcome<OverlayEditorDto> Refused(string reason) => new(OverlayEditorStatus.Refused, Error: reason);
+}

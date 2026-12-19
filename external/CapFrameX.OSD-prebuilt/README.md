@@ -12,6 +12,30 @@ only prebuilts even when OSD sources are available.
 
 ## Build provenance
 
+### The designer's editing model for the 2.0 service (2026-12-19, new, unsigned)
+
+`net11.0\CapFrameX.OSD.Design.dll` is new; nothing else here changed, and nothing of 1.9 uses it. It was built from a clean clone of OSD
+commit `a390df63855745e98e76e99dd065bfeaabc1beee` (`claude/osd-canvas`, on the 2.0 line) with .NET SDK 11.0.101 and is **not signed**; a release
+has to sign it.
+
+```powershell
+dotnet build CapFrameX.OSD.Shared\src\CapFrameX.OSD.Design -c Release -p:DebugType=none -p:ContinuousIntegrationBuild=true
+```
+
+- It is the model of the designer in `CapFrameX.OSD.Controls` without its window, compiled from the same files for any platform:
+  the document with its validation, layout and exact export, the snapping rules and the editor's state. The 2.0 service edits overlay designs
+  with it on Windows and Linux (`CapFrameX.Service.OverlayEditor`).
+- The service takes it when there is no OSD checkout with that project beside this one, or with `CfxOsdFromSource=false`.
+- After a change of the model, of the designer's texts or of its logos (`CapFrameX.OSD.Controls`) it has to be rebuilt with Controls.
+
+Verification: two builds gave the same file. `DesignParity` of the OSD repository edited the 69 design files with this DLL and with the signed
+Controls of 1.9.3 from this folder: 2,760 edits, no file differs in a byte. With the library in place of the sources all tests
+of both service solutions passed (Linux 1,808, Windows 1,510 and 6 skipped), and the Linux service opened, edited and saved a design with it.
+
+| New component | SHA-256 |
+| --- | --- |
+| net11.0\CapFrameX.OSD.Design.dll | `B440938FE2D747F37AC9DB67EE66326331CFE3D44F394E37C7636B7F6B1AE405` |
+
 ### The core for the 2.0 service's previews (2026-12-18, unsigned)
 
 The core alone was rebuilt, from a clean clone of OSD commit `17c71e9b7eeca5c4ae3ef201880b3c22edcd5464`
@@ -3153,6 +3177,7 @@ As of the frame-generation telemetry rebuild (2026-10-14):
 
 ## Contents
 
+- `net11.0/` — `CapFrameX.OSD.Design.dll` (the design editor's model without its window, for the 2.0 service)
 - `net11.0-windows/` — `CapFrameX.OSD.Interop.dll` (managed P/Invoke bridge, x64) and
   `CapFrameX.OSD.Controls.dll` (reusable WPF design editor and native preview)
 - `Localization/` — copies of the English, Korean and Simplified Chinese editor and template

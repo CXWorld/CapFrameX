@@ -117,6 +117,11 @@ public sealed class OverlayController : ControllerBase
             return Answer(outcome).Result!;
         }
 
+        if (HttpContext.RequestServices.GetService<IOverlayEditor>() is { } editor)
+        {
+            await editor.ForgetAsync(id);
+        }
+
         if (Overlay is { } overlay)
         {
             await overlay.FollowProfileAsync(id);
@@ -124,6 +129,15 @@ public sealed class OverlayController : ControllerBase
 
         return NoContent();
     }
+
+    /// <summary>What a tile of a design can read: the readings every PC has, and this PC's sensors.</summary>
+    /// <remarks>The first question finds the hardware, which may take seconds.</remarks>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    [HttpGet("sources")]
+    public async Task<ActionResult<OverlaySourcesResponse>> GetSources(CancellationToken cancellationToken) =>
+        Ok(new OverlaySourcesResponse(HttpContext.RequestServices.GetService<OverlaySources>() is { } sources
+            ? await sources.GetAsync(cancellationToken)
+            : []));
 
     /// <summary>The overlay as it stands; answers on a machine without one as well.</summary>
     [HttpGet("state")]
