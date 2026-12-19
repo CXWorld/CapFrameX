@@ -234,6 +234,93 @@ namespace CapFrameX.Test.Mcp
         }
 
         [TestMethod]
+        public void SetOsdOptions_SmallUnitsAndTextOutlineAreAppliedAndReadBack()
+        {
+            var config = CreateConfiguration();
+            config.Object.OsdSmallUnits = true;
+            config.Object.OsdTextOutline = false;
+            config.Object.OsdTextOutlineColor = "FF000000";
+            config.Object.OsdTextOutlineWidth = 1;
+            var tool = CreateOsdOptionsTool(config);
+
+            var snapshot = tool.GetOsdOptions();
+            Assert.IsTrue(snapshot.SmallUnits);
+            Assert.IsFalse(snapshot.TextOutline);
+            Assert.AreEqual("FF000000", snapshot.TextOutlineColor);
+            Assert.AreEqual(1, snapshot.TextOutlineWidth);
+
+            var set = tool.SetOsdOptions(smallUnits: false, textOutline: true, textOutlineColor: "3366cc", textOutlineWidth: 2);
+
+            Assert.IsFalse(config.Object.OsdSmallUnits);
+            Assert.IsTrue(config.Object.OsdTextOutline);
+            Assert.AreEqual("FF3366CC", config.Object.OsdTextOutlineColor, "Six digits are stored as opaque AARRGGBB.");
+            Assert.AreEqual(2, config.Object.OsdTextOutlineWidth);
+            Assert.IsFalse(set.Options.SmallUnits);
+            Assert.IsTrue(set.Options.TextOutline);
+            Assert.AreEqual("FF3366CC", set.Options.TextOutlineColor);
+            Assert.AreEqual(2, set.Options.TextOutlineWidth);
+            Assert.AreEqual(4, set.ChangedCount);
+            CollectionAssert.IsSubsetOf(new[]
+            {
+                nameof(IAppConfiguration.OsdSmallUnits),
+                nameof(IAppConfiguration.OsdTextOutline),
+                nameof(IAppConfiguration.OsdTextOutlineColor),
+                nameof(IAppConfiguration.OsdTextOutlineWidth),
+            }, set.ChangedProperties);
+
+            Assert.AreEqual(0, tool.SetOsdOptions(smallUnits: false, textOutline: true,
+                textOutlineColor: "ff3366cc", textOutlineWidth: 2).ChangedCount);
+
+            var argb = tool.SetOsdOptions(textOutlineColor: "80ffeedd");
+            Assert.AreEqual("80FFEEDD", config.Object.OsdTextOutlineColor);
+            Assert.AreEqual(1, argb.ChangedCount);
+        }
+
+        [TestMethod]
+        public void SetOsdOptions_TextStyleArgumentsLeftOutChangeNothing()
+        {
+            var config = CreateConfiguration();
+            config.Object.OsdSmallUnits = true;
+            config.Object.OsdTextOutline = true;
+            config.Object.OsdTextOutlineColor = "FF112233";
+            config.Object.OsdTextOutlineWidth = 2;
+            var tool = CreateOsdOptionsTool(config);
+
+            var set = tool.SetOsdOptions(zoom: 150);
+
+            Assert.IsTrue(config.Object.OsdSmallUnits);
+            Assert.IsTrue(config.Object.OsdTextOutline);
+            Assert.AreEqual("FF112233", config.Object.OsdTextOutlineColor);
+            Assert.AreEqual(2, config.Object.OsdTextOutlineWidth);
+            CollectionAssert.DoesNotContain(set.ChangedProperties, nameof(IAppConfiguration.OsdSmallUnits));
+            CollectionAssert.DoesNotContain(set.ChangedProperties, nameof(IAppConfiguration.OsdTextOutlineColor));
+        }
+
+        [TestMethod]
+        public void SetOsdOptions_InvalidTextOutlineInputIsRejectedBeforeAnythingIsWritten()
+        {
+            var config = CreateConfiguration();
+            config.Object.OsdSmallUnits = true;
+            config.Object.OsdTextOutlineColor = "FF000000";
+            config.Object.OsdTextOutlineWidth = 1;
+            var tool = CreateOsdOptionsTool(config);
+
+            foreach (var color in new[] { string.Empty, "#FF0000", "12345", "1234567", "GG0000", "FF00000000" })
+            {
+                Assert.ThrowsExactly<ArgumentException>(
+                    () => tool.SetOsdOptions(smallUnits: false, textOutlineColor: color), color);
+            }
+            Assert.ThrowsExactly<ArgumentOutOfRangeException>(
+                () => tool.SetOsdOptions(smallUnits: false, textOutlineWidth: 0));
+            Assert.ThrowsExactly<ArgumentOutOfRangeException>(
+                () => tool.SetOsdOptions(smallUnits: false, textOutlineWidth: 3));
+
+            Assert.IsTrue(config.Object.OsdSmallUnits);
+            Assert.AreEqual("FF000000", config.Object.OsdTextOutlineColor);
+            Assert.AreEqual(1, config.Object.OsdTextOutlineWidth);
+        }
+
+        [TestMethod]
         public void SetOsdOptions_InvalidInputDoesNotPartiallyApply()
         {
             var config = CreateConfiguration();

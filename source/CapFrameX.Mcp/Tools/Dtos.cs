@@ -343,6 +343,10 @@ namespace CapFrameX.Mcp.Tools
         [JsonProperty("zoom")] public int Zoom { get; set; }
         [JsonProperty("scaleWithResolution")] public bool ScaleWithResolution { get; set; }
         [JsonProperty("fontFamily")] public string FontFamily { get; set; }
+        [JsonProperty("smallUnits")] public bool SmallUnits { get; set; }
+        [JsonProperty("textOutline")] public bool TextOutline { get; set; }
+        [JsonProperty("textOutlineColor")] public string TextOutlineColor { get; set; }
+        [JsonProperty("textOutlineWidth")] public int TextOutlineWidth { get; set; }
         [JsonProperty("pixelOrbitEnabled")] public bool PixelOrbitEnabled { get; set; }
         [JsonProperty("pixelOrbitIntervalSeconds")] public int PixelOrbitIntervalSeconds { get; set; }
         [JsonProperty("pixelOrbitRadius")] public int PixelOrbitRadius { get; set; }

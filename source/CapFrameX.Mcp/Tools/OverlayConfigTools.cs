@@ -121,10 +121,10 @@ namespace CapFrameX.Mcp.Tools
                 }
             }
 
-            ValidateColor(color, nameof(color));
-            ValidateColor(groupColor, nameof(groupColor));
-            ValidateColor(upperLimitColor, nameof(upperLimitColor));
-            ValidateColor(lowerLimitColor, nameof(lowerLimitColor));
+            HexColorArgument.Validate(color, nameof(color));
+            HexColorArgument.Validate(groupColor, nameof(groupColor));
+            HexColorArgument.Validate(upperLimitColor, nameof(upperLimitColor));
+            HexColorArgument.Validate(lowerLimitColor, nameof(lowerLimitColor));
             ValidateLimit(upperLimitValue, entry.IsNumeric, nameof(upperLimitValue));
             ValidateLimit(lowerLimitValue, entry.IsNumeric, nameof(lowerLimitValue));
 
@@ -275,18 +275,6 @@ namespace CapFrameX.Mcp.Tools
             setter(requestedValue);
             changed.Add(propertyName);
             return true;
-        }
-
-        private static void ValidateColor(string color, string parameterName)
-        {
-            if (color == null || color.Length == 0)
-                return;
-            if ((color.Length != 6 && color.Length != 8) || !color.All(Uri.IsHexDigit))
-            {
-                throw new ArgumentException(
-                    "Color must be empty or contain exactly 6 or 8 hexadecimal RGB/ARGB digits without '#'.",
-                    parameterName);
-            }
         }
 
         private static void ValidateLimit(string limit, bool isNumeric, string parameterName)

@@ -71,6 +71,11 @@ namespace CapFrameX.Mcp.Tools
             [Description("Scale the CapFrameX renderer and its margins with the game's height relative to 1080 px, on top of zoom (the hook-free renderer follows its monitor).")] bool? scaleWithResolution = null,
             [Description("Font family of the classic rows and graphs in the CapFrameX renderers, for example Consolas; an empty string restores Segoe UI. " +
                 "Tile designs keep their own fonts and RTSS is unaffected. A font that is not installed falls back to a system font.")] string fontFamily = null,
+            [Description("Draw the units of the classic rows small and raised beside their value in the CapFrameX renderers. Tile designs and RTSS are unaffected.")] bool? smallUnits = null,
+            [Description("Draw an outline around the text of the classic rows in the CapFrameX renderers. Tile designs and RTSS are unaffected.")] bool? textOutline = null,
+            [Description("Text outline color as RRGGBB or AARRGGBB hexadecimal digits without '#'; RRGGBB is stored as opaque. " +
+                "The renderer draws the outline opaque whatever the alpha value. Cannot be empty.")] string textOutlineColor = null,
+            [Description("Text outline width in physical pixels, 1..2.")] int? textOutlineWidth = null,
             [Description("OLED pixel orbit: move the CapFrameX renderer by one pixel per interval for every design. A design can request its own orbit regardless.")] bool? pixelOrbitEnabled = null,
             [Description("Seconds between two pixel orbit steps, 10..3600.")] int? pixelOrbitIntervalSeconds = null,
             [Description("Largest pixel orbit offset from the configured margins in pixels, 1..32.")] int? pixelOrbitRadius = null,
@@ -86,6 +91,7 @@ namespace CapFrameX.Mcp.Tools
                 hideOverlay, hookOverlayUsePresentMonFrametimes, replayBufferSizeMs, hookFreeRefreshRate,
                 osdCustomPosition, osdPositionX,
                 osdPositionY, backgroundOpacity, anchor, marginX, marginY, zoom, scaleWithResolution, fontFamily,
+                smallUnits, textOutline, textOutlineColor, textOutlineWidth,
                 pixelOrbitEnabled, pixelOrbitIntervalSeconds, pixelOrbitRadius,
                 useValueSmoothing, overlayHotkey, overlayConfigHotkey, overlayPositionHotkey, resetMetricsHotkey,
                 refreshPeriodMs, metricIntervalSeconds))
@@ -102,6 +108,8 @@ namespace CapFrameX.Mcp.Tools
             ValidateRange(marginY, 0, 2000, nameof(marginY));
             ValidateRange(zoom, 50, 200, nameof(zoom));
             ValidateFontFamily(fontFamily, nameof(fontFamily));
+            ValidateTextOutlineColor(textOutlineColor, nameof(textOutlineColor));
+            ValidateRange(textOutlineWidth, 1, 2, nameof(textOutlineWidth));
             ValidateRange(pixelOrbitIntervalSeconds, OsdPixelOrbit.MinimumIntervalSeconds,
                 OsdPixelOrbit.MaximumIntervalSeconds, nameof(pixelOrbitIntervalSeconds));
             ValidateRange(pixelOrbitRadius, OsdPixelOrbit.MinimumRadius, OsdPixelOrbit.MaximumRadius,
@@ -182,6 +190,15 @@ namespace CapFrameX.Mcp.Tools
             ApplyIfChanged(nameof(IAppConfiguration.OsdFontFamily),
                 fontFamily == null ? null : string.IsNullOrWhiteSpace(fontFamily) ? CapFrameXConfiguration.DefaultOsdFontFamily : fontFamily.Trim(),
                 () => _config.OsdFontFamily, value => _config.OsdFontFamily = value, changed);
+            ApplyIfChanged(nameof(IAppConfiguration.OsdSmallUnits), smallUnits,
+                () => _config.OsdSmallUnits, value => _config.OsdSmallUnits = value, changed);
+            ApplyIfChanged(nameof(IAppConfiguration.OsdTextOutline), textOutline,
+                () => _config.OsdTextOutline, value => _config.OsdTextOutline = value, changed);
+            ApplyIfChanged(nameof(IAppConfiguration.OsdTextOutlineColor),
+                textOutlineColor == null ? null : HexColorArgument.ToOpaqueArgb(textOutlineColor),
+                () => _config.OsdTextOutlineColor, value => _config.OsdTextOutlineColor = value, changed);
+            ApplyIfChanged(nameof(IAppConfiguration.OsdTextOutlineWidth), textOutlineWidth,
+                () => _config.OsdTextOutlineWidth, value => _config.OsdTextOutlineWidth = value, changed);
             ApplyIfChanged(nameof(IAppConfiguration.OsdPixelOrbitEnabled), pixelOrbitEnabled,
                 () => _config.OsdPixelOrbitEnabled, value => _config.OsdPixelOrbitEnabled = value, changed);
             ApplyIfChanged(nameof(IAppConfiguration.OsdPixelOrbitInterval), pixelOrbitIntervalSeconds,
@@ -263,6 +280,10 @@ namespace CapFrameX.Mcp.Tools
                 Zoom = _config.OsdZoom,
                 ScaleWithResolution = _config.OsdScaleWithResolution,
                 FontFamily = _config.OsdFontFamily,
+                SmallUnits = _config.OsdSmallUnits,
+                TextOutline = _config.OsdTextOutline,
+                TextOutlineColor = _config.OsdTextOutlineColor,
+                TextOutlineWidth = _config.OsdTextOutlineWidth,
                 PixelOrbitEnabled = _config.OsdPixelOrbitEnabled,
                 PixelOrbitIntervalSeconds = _config.OsdPixelOrbitInterval,
                 PixelOrbitRadius = _config.OsdPixelOrbitRadius,
@@ -389,6 +410,13 @@ namespace CapFrameX.Mcp.Tools
                 throw new ArgumentException(
                     "Font family must be at most 100 characters (127 UTF-8 bytes) without control characters.",
                     parameterName);
+        }
+
+        private static void ValidateTextOutlineColor(string value, string parameterName)
+        {
+            if (value != null && value.Length == 0)
+                throw new ArgumentException("Color cannot be empty; use RRGGBB or AARRGGBB.", parameterName);
+            HexColorArgument.Validate(value, parameterName);
         }
 
         private static void ValidateHotkey(string value, string parameterName)
