@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using CapFrameX.Service.Contracts.Capabilities;
 using CapFrameX.Service.Contracts.Overlay;
+using CapFrameX.Service.Contracts.Settings;
 using CapFrameX.Service.Core.Platform;
 
 namespace CapFrameX.Service.Api.Tests;
@@ -400,6 +401,40 @@ public sealed class OverlayEndpointTests
         }
     }
 
+    [Fact]
+    public async Task Size_and_place_are_settings_the_overlay_takes_over_at_once()
+    {
+        var backend = new SilentOverlayBackend();
+        var factory = await HostAsync(backend);
+
+        try
+        {
+            using var client = factory.CreateCaller();
+
+            var settings = await client.GetFromJsonAsync<AppSettingsDto>("/api/settings", Json);
+            Assert.Equal(new OverlaySettingsDto(100, false, OverlaySettingValues.TopLeft, 30, 30), settings!.Overlay);
+
+            await Post(client, new { profileId = "Capture-Session" });
+            Assert.Equal(new OverlayOptions(), backend.Options);
+
+            var changed = await client.PatchAsJsonAsync("/api/settings", new { overlay = new { zoomPercent = 130, anchor = "topRight" } }, Json);
+            Assert.Equal(HttpStatusCode.OK, changed.StatusCode);
+            settings = await changed.Content.ReadFromJsonAsync<AppSettingsDto>(Json);
+            Assert.Equal(new OverlaySettingsDto(130, false, OverlaySettingValues.TopRight, 30, 30), settings!.Overlay);
+            Assert.True(
+                SpinWait.SpinUntil(() => backend.Options == new OverlayOptions(130, OverlayAnchor.TopRight), TimeSpan.FromSeconds(5)),
+                $"The overlay has {backend.Options}.");
+
+            var refused = await client.PatchAsJsonAsync("/api/settings", new { overlay = new { zoomPercent = 10, marginX = 5 } }, Json);
+            Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+            Assert.Equal(settings.Overlay, (await client.GetFromJsonAsync<AppSettingsDto>("/api/settings", Json))!.Overlay);
+        }
+        finally
+        {
+            await factory.DisposeAsync();
+        }
+    }
+
     private static async Task<string?> PreviewCapability(HttpClient client)
     {
         using var answer = JsonDocument.Parse(await client.GetStringAsync("/api/capabilities"));
@@ -446,6 +481,8 @@ public sealed class OverlayEndpointTests
 
         public string? Template { get; private set; }
 
+        public OverlayOptions? Options { get; private set; }
+
         public PlatformAvailability Availability => PlatformAvailability.Available;
 
         public OverlayBackendState State => new(Template is null ? OverlayDelivery.Off : OverlayDelivery.Waiting);
@@ -461,7 +498,12 @@ public sealed class OverlayEndpointTests
 
         public ValueTask SetVisibleAsync(bool visible, CancellationToken cancellationToken = default) => ValueTask.CompletedTask;
 
-        public ValueTask SetOptionsAsync(OverlayOptions options, CancellationToken cancellationToken = default) => ValueTask.CompletedTask;
+        public ValueTask SetOptionsAsync(OverlayOptions options, CancellationToken cancellationToken = default)
+        {
+            Options = options;
+
+            return ValueTask.CompletedTask;
+        }
 
         public ValueTask PublishValuesAsync(string valuesJson, CancellationToken cancellationToken = default) => ValueTask.CompletedTask;
 

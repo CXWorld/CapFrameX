@@ -40,6 +40,7 @@ public static class OverlayExtensions
 
         services.TryAddSingleton<OverlayProfiles>();
         services.TryAddSingleton<OverlaySelection>();
+        services.TryAddSingleton<IOverlaySettings, StoredOverlaySettings>();
 
         services.TryAddSingleton(provider => new OverlayCoordinator(
             provider.GetRequiredService<IOverlayBackend>(),
@@ -56,7 +57,8 @@ public static class OverlayExtensions
             provider.GetRequiredService<OverlayProfiles>(),
             provider.GetRequiredService<OverlaySelection>(),
             provider.GetRequiredService<RunHistory>(),
-            provider.GetService<IPlatformInfo>()));
+            provider.GetService<IPlatformInfo>(),
+            provider.GetRequiredService<IOverlaySettings>()));
 
         // Pictures of designs, which need no overlay: a host that can draw them registers the renderer.
         services.TryAddSingleton(provider => new OverlayPreviews(

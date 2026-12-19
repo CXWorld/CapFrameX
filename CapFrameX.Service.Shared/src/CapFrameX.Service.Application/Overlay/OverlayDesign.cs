@@ -10,7 +10,8 @@ namespace CapFrameX.Service.Application.Overlay;
 /// <remarks>
 /// The file is what CapFrameX's designer saves: the renderer's template with the designer's own data
 /// beside it. The renderer gets the template alone. What CapFrameX 1.x reads in
-/// <c>OverlayRuntimeDesign</c> is read here from the same members.
+/// <c>OverlayRuntimeDesign</c> is read here from the same members. Its corner and margins are not read, as
+/// in 1.x: size and place are settings of the user's (<see cref="IOverlaySettings"/>).
 /// </remarks>
 public sealed class OverlayDesign
 {
@@ -20,13 +21,14 @@ public sealed class OverlayDesign
     private const int MaximumDepth = 32;
     private const int MaximumKeyBytes = 2048;
 
-    private OverlayDesign(string id, string name, string templateJson, IReadOnlyList<string> keys, OverlayOptions options)
+    private OverlayDesign(string id, string name, string templateJson, IReadOnlyList<string> keys, bool fullWidth, string? edge)
     {
         Id = id;
         Name = name;
         TemplateJson = templateJson;
         Keys = keys;
-        Options = options;
+        FullWidth = fullWidth;
+        Edge = edge;
     }
 
     /// <summary>The design's identity.</summary>
@@ -41,8 +43,14 @@ public sealed class OverlayDesign
     /// <summary>The keys its widgets read, each once, sorted.</summary>
     public IReadOnlyList<string> Keys { get; }
 
-    /// <summary>Size and place the design was saved with.</summary>
-    public OverlayOptions Options { get; }
+    /// <summary>Whether it spans the picture between the left and the right margin.</summary>
+    public bool FullWidth { get; }
+
+    /// <summary>
+    /// The edge a full-width design sits at whatever the user's corner, <c>top</c> or <c>bottom</c>;
+    /// <c>null</c> where it follows the corner.
+    /// </summary>
+    public string? Edge { get; }
 
     /// <summary>Reads a design.</summary>
     /// <param name="id">Its identity.</param>
@@ -72,25 +80,16 @@ public sealed class OverlayDesign
 
         Inspect(root, 0, ref widgets, keys);
 
-        var options = new OverlayOptions(
-            Anchor: Text(document["anchor"]) switch
-            {
-                "top_right" => OverlayAnchor.TopRight,
-                "bottom_left" => OverlayAnchor.BottomLeft,
-                "bottom_right" => OverlayAnchor.BottomRight,
-                "top_center" => OverlayAnchor.TopCenter,
-                _ => OverlayAnchor.TopLeft,
-            },
-            MarginX: Margin(document["marginX"]),
-            MarginY: Margin(document["marginY"]));
-
         var name = Text(document["name"]) is { Length: > 0 } named ? named : id;
 
         // The designer's data, and the pixel orbit, which is the host's to apply.
         RemoveDesignerData(document);
         document.Remove("pixelShift");
 
-        return new OverlayDesign(id, name, document.ToJsonString(Compact), [.. keys], options);
+        var fullWidth = document["fullWidth"] is JsonValue spans && spans.TryGetValue<bool>(out var full) && full;
+        var edge = fullWidth && Text(document["edge"]) is "top" or "bottom" ? Text(document["edge"]) : null;
+
+        return new OverlayDesign(id, name, document.ToJsonString(Compact), [.. keys], fullWidth, edge);
     }
 
     private static void Inspect(JsonObject widget, int depth, ref int widgets, SortedSet<string> keys)
@@ -169,8 +168,6 @@ public sealed class OverlayDesign
 
     private static double? Number(JsonNode? node) =>
         node is JsonValue value && value.TryGetValue<double>(out var number) ? number : null;
-
-    private static int Margin(JsonNode? node) => (int)Math.Clamp(Number(node) ?? 30, 0, 8192);
 
     private static readonly JsonSerializerOptions Compact = new()
     {
