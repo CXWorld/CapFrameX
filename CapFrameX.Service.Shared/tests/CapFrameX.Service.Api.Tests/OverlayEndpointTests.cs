@@ -399,6 +399,12 @@ public sealed class OverlayEndpointTests
             Assert.Empty(renderer.Scene.Frames);
             Assert.Equal([""], picture!.Headers.GetValues(OverlayPreviewHeaders.Game));
 
+            // The page is of another origin, whose script a browser shows such a header only if it is named.
+            using var asked = new HttpRequestMessage(HttpMethod.Post, "/api/overlay/preview") { Content = JsonContent.Create(request, options: Json) };
+            asked.Headers.Add("Origin", "http://localhost:4200");
+            picture = await client.SendAsync(asked);
+            Assert.Equal([OverlayPreviewHeaders.Game], picture.Headers.GetValues("Access-Control-Expose-Headers"));
+
             picture = await client.PostAsJsonAsync("/api/overlay/preview", new { design = design.RootElement }, Json);
             Assert.False(picture.Headers.Contains(OverlayPreviewHeaders.Game));
             Assert.NotEmpty(renderer.Scene.Frames);
