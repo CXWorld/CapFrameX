@@ -314,6 +314,11 @@ public sealed class OverlayEndpointTests
             Assert.Equal((1.5, 320, 200, 8, true), (scene.Zoom, scene.Width, scene.Height, scene.Margin, scene.Checkerboard));
             Assert.Equal("""{"cpuTemp":"hot","fps":12.5}""", scene.ValuesJson);
 
+            // The system is the one the service runs on.
+            design = JsonDocument.Parse("""{"version":1,"root":{"type":"panel","children":[{"type":"metric","key":"osVersion"}]}}""").RootElement;
+            await client.PostAsJsonAsync(route, new { design }, Json);
+            Assert.Equal("""{"osVersion":"Test OS 1.0"}""", renderer.Scene!.ValuesJson);
+
             // Where the tiles lie, for the same request.
             var layout = await (await client.PostAsJsonAsync(route + "/layout", new { design }, Json)).Content.ReadFromJsonAsync<OverlayPreviewLayoutDto>(Json);
             Assert.Equal((40, 30, 1d), (layout!.Width, layout.Height, layout.Scale));

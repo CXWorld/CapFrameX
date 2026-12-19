@@ -65,7 +65,8 @@ public static class OverlayExtensions
             provider.GetRequiredService<OverlayPresets>(),
             provider.GetRequiredService<OverlayProfiles>(),
             provider.GetRequiredService<AnalysisSettings>(),
-            provider.GetService<IOverlayPreviewRenderer>()));
+            provider.GetService<IOverlayPreviewRenderer>(),
+            provider.GetService<IPlatformInfo>()));
 
         services.AddSingleton<ICapabilitySource, OverlayCapabilities>();
         services.AddSingleton<ICapabilitySource, OverlayPreviewCapability>();

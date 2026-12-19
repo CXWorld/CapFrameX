@@ -40,11 +40,14 @@ public readonly record struct OverlayPreviewOutcome<T>(OverlayPreviewStatus Stat
 /// <param name="profiles">The user's.</param>
 /// <param name="settings">The analysis options, which set the rounding.</param>
 /// <param name="renderer">The host's renderer; <c>null</c> where it registered none.</param>
+/// <param name="platform">Names the system the sample PC runs: this one's, since the name of another looks like
+/// a mistake in a picture.</param>
 public sealed class OverlayPreviews(
     OverlayPresets presets,
     OverlayProfiles profiles,
     AnalysisSettings settings,
-    IOverlayPreviewRenderer? renderer = null)
+    IOverlayPreviewRenderer? renderer = null,
+    IPlatformInfo? platform = null)
 {
     private const int MaximumValues = 4096;
 
@@ -195,9 +198,14 @@ public sealed class OverlayPreviews(
     }
 
     /// <summary>The sample's values with the caller's in their place; a null takes the reading away.</summary>
-    private static string Compose(IReadOnlyDictionary<string, object> sample, IReadOnlyDictionary<string, JsonElement>? given)
+    private string Compose(IReadOnlyDictionary<string, object> sample, IReadOnlyDictionary<string, JsonElement>? given)
     {
         var values = new Dictionary<string, object>(sample, StringComparer.Ordinal);
+
+        if (platform is not null && values.ContainsKey("osVersion"))
+        {
+            values["osVersion"] = platform.Description;
+        }
 
         foreach (var (key, value) in given ?? new Dictionary<string, JsonElement>())
         {
