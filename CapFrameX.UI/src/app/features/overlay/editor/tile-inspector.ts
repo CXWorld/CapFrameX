@@ -1,7 +1,12 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 
+import { OverlaySourceDto } from '../../../data-access/overlay-editor-client';
 import { Switch } from '../../../ui/switch/switch';
+import { ColorField } from './color-field';
 import { OverlayEditorStore } from './editor-store';
+import { ReadingPicker } from './reading-picker';
+import { TileField, sectionsOf } from './tile-fields';
 import { kindName, shown, tileName } from './tiles';
 
 /** The numbers of a tile's place, by the names the service has for them. */
@@ -12,26 +17,52 @@ const PLACE = [
   { id: 'frameHeight', label: 'Height', of: 'height' },
 ] as const;
 
+/** The fonts both platforms draw alike. Any other one of the system can be typed. */
+const FONTS = ['Bahnschrift', 'Segoe UI', 'Cascadia Mono', 'Consolas'];
+
 /**
- * What can be changed about the selected tile, and how the editor arranges.
+ * What can be changed about the selected tile and about the design.
  *
- * A field is sent when it is left or with Enter. What the design does not take goes back to what it was, and the
- * reason stands above the preview.
+ * Which fields a tile has, its colours and their defaults come from the service, which knows them from 1.x's designer.
+ * A field is sent when it is left or with Enter, as one step to take back. What the design does not take goes back to
+ * what it was, and the reason stands above the preview.
  */
 @Component({
   selector: 'cx-tile-inspector',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Switch],
+  imports: [ColorField, NgTemplateOutlet, ReadingPicker, Switch],
   host: { class: 'cx-tile-inspector' },
   template: `
     @if (store.selected(); as tile) {
-      <section class="card" aria-labelledby="cx-tile-heading">
-        <h4 id="cx-tile-heading">{{ kind(tile.kind) }}</h4>
-        <label class="cx-field">
-          <span>Label</span>
-          <input type="text" maxlength="120" [value]="label()" [disabled]="!store.canEdit()" (change)="text('label', $any($event.target))" (keydown.enter)="$any($event.target).blur()" />
-        </label>
+      @for (section of first(); track section.id) {
+        <section class="card" [attr.aria-label]="section.title || kind(tile.kind)">
+          <h4>{{ section.title || kind(tile.kind) }}</h4>
+          <ng-container [ngTemplateOutlet]="fields" [ngTemplateOutletContext]="{ $implicit: section.fields }" />
+        </section>
+      }
 
+      @if (tile.colors.length > 0) {
+        <section class="card" aria-labelledby="cx-colors-heading">
+          <h4 id="cx-colors-heading">Colours</h4>
+          @for (color of tile.colors; track color.field) {
+            <cx-color-field
+              [caption]="color.caption"
+              [value]="color.value"
+              [effective]="color.effective"
+              [palette]="store.document()?.palette ?? []"
+              [disabled]="!store.canEdit()"
+              [save]="savers()[color.field]"
+            />
+          }
+          <div class="buttons">
+            <button type="button" class="cx-button" [disabled]="!store.canEdit()" title="Gives every tile of this kind on this level the colours and the border of this one" (click)="style('copyStyle')">Copy to same kind</button>
+            <button type="button" class="cx-button" [disabled]="!store.canEdit() || !colored()" (click)="style('resetColors')">Reset</button>
+          </div>
+        </section>
+      }
+
+      <section class="card" aria-labelledby="cx-place-heading">
+        <h4 id="cx-place-heading">Place</h4>
         <div class="place">
           @for (number of place; track number.id) {
             <label class="cx-field">
@@ -42,7 +73,7 @@ const PLACE = [
                 [value]="shown(tile.frame[number.of])"
                 [disabled]="!store.canEdit() || (number.id === 'frameHeight' && tile.fixedHeight)"
                 [attr.aria-label]="number.label + ' of ' + name(tile)"
-                (change)="number_(number.id, tile.frame[number.of], $any($event.target))"
+                (change)="move(number.id, tile.frame[number.of], $any($event.target))"
                 (keydown.enter)="$any($event.target).blur()"
               />
             </label>
@@ -53,18 +84,41 @@ const PLACE = [
         } @else if (tile.kind === 'container') {
           <p class="about">What is in it grows and shrinks with it.</p>
         }
-
         <span class="option">
-          <cx-switch label="Locked" [checked]="tile.locked" [disabled]="store.levelLocked()" (checkedChange)="lock($event)" />
+          <cx-switch label="Locked" [checked]="tile.locked" [disabled]="store.levelLocked()" (checkedChange)="change({ locked: $event })" />
           <span>
             Locked
             <span class="hint">{{ store.levelLocked() ? 'The container around it is locked.' : 'It cannot be moved or changed.' }}</span>
           </span>
         </span>
       </section>
+
+      @for (section of more(); track section.id) {
+        <details class="card">
+          <summary>{{ section.title }}</summary>
+          <ng-container [ngTemplateOutlet]="fields" [ngTemplateOutletContext]="{ $implicit: section.fields }" />
+        </details>
+      }
     }
 
     @if (store.document(); as document) {
+      <section class="card" aria-labelledby="cx-design-heading">
+        <h4 id="cx-design-heading">Whole design</h4>
+        <label class="cx-field">
+          <span>Font</span>
+          <input type="text" list="cx-design-fonts" maxlength="128" [value]="document.fontFamily" (change)="font(document.fontFamily, $any($event.target))" (keydown.enter)="$any($event.target).blur()" />
+          <datalist id="cx-design-fonts">
+            @for (font of fonts; track font) {
+              <option [value]="font"></option>
+            }
+          </datalist>
+        </label>
+        <label class="cx-field">
+          <span>Opacity of the tiles: {{ percent(document.tileOpacity) }} %</span>
+          <input type="range" min="0" max="100" step="5" [value]="percent(document.tileOpacity)" (change)="design({ tileOpacity: $any($event.target).valueAsNumber / 100 })" />
+        </label>
+      </section>
+
       <section class="card" aria-labelledby="cx-grid-heading">
         <h4 id="cx-grid-heading">Arranging</h4>
         @if (document.layout === 'grid') {
@@ -78,11 +132,11 @@ const PLACE = [
           </span>
         </span>
         <span class="option">
-          <cx-switch label="Snap to grid" [checked]="document.snapToGrid" (checkedChange)="design('snapToGrid', $event)" />
+          <cx-switch label="Snap to grid" [checked]="document.snapToGrid" (checkedChange)="design({ snapToGrid: $event })" />
           Snap to grid
         </span>
         <span class="option">
-          <cx-switch label="Show grid" [checked]="document.showGrid" (checkedChange)="design('showGrid', $event)" />
+          <cx-switch label="Show grid" [checked]="document.showGrid" (checkedChange)="design({ showGrid: $event })" />
           Show grid
         </span>
         <label class="cx-field cell">
@@ -98,6 +152,67 @@ const PLACE = [
         </label>
       </section>
     }
+
+    <ng-template #fields let-list>
+      <div class="fields">
+        @for (field of asFields(list); track field.id) {
+          @switch (field.input) {
+            @case ('switch') {
+              <span class="option wide">
+                <cx-switch [label]="field.label" [checked]="value(field) !== false" [disabled]="!store.canEdit()" (checkedChange)="turn(field, $event)" />
+                {{ field.label }}
+              </span>
+            }
+            @case ('reading') {
+              <div class="cx-field wide">
+                <span>{{ field.label }}</span>
+                <cx-reading-picker
+                  [label]="field.label"
+                  [reading]="field.id === 'key' ? store.selected()!.reading : store.selected()!.secondReading"
+                  [sources]="store.sources()"
+                  [texts]="store.selected()!.kind === 'metric' && field.id === 'key'"
+                  [clearable]="field.id !== 'key'"
+                  [disabled]="!store.canEdit()"
+                  (picked)="read(field.id, $event)"
+                />
+              </div>
+            }
+            @case ('choice') {
+              <label class="cx-field" [class.wide]="!field.half">
+                <span>{{ field.label }}</span>
+                <select [disabled]="!store.canEdit()" (change)="choose(field, $any($event.target))">
+                  @for (option of field.choices; track option.value) {
+                    <option [value]="option.value" [selected]="option.value === (value(field) ?? field.empty ?? '')">{{ option.label }}</option>
+                  }
+                </select>
+              </label>
+            }
+            @case ('lines') {
+              <label class="cx-field wide">
+                <span>{{ field.label }}</span>
+                <textarea rows="2" maxlength="500" [value]="value(field) ?? ''" [disabled]="!store.canEdit()" (change)="write(field, $any($event.target))" (keydown.enter)="apply($event)"></textarea>
+              </label>
+            }
+            @default {
+              <label class="cx-field" [class.wide]="!field.half">
+                <span>{{ field.label }}</span>
+                <input
+                  step="any"
+                  [type]="field.input"
+                  [attr.min]="field.minimum"
+                  [attr.max]="field.maximum"
+                  [placeholder]="field.empty ?? ''"
+                  [value]="field.input === 'number' ? number(field) : (value(field) ?? '')"
+                  [disabled]="!store.canEdit()"
+                  (change)="write(field, $any($event.target))"
+                  (keydown.enter)="$any($event.target).blur()"
+                />
+              </label>
+            }
+          }
+        }
+      </div>
+    </ng-template>
   `,
   styles: `
     :host {
@@ -121,7 +236,16 @@ const PLACE = [
       box-shadow: var(--cx-card-shadow);
     }
 
-    h4 {
+    details.card {
+      display: block;
+    }
+
+    details[open] summary {
+      margin-bottom: var(--cx-space-4);
+    }
+
+    h4,
+    summary {
       color: var(--cx-heading-color);
       font-size: var(--cx-heading-size);
       font-weight: var(--cx-heading-weight);
@@ -129,24 +253,67 @@ const PLACE = [
       text-transform: var(--cx-heading-transform);
     }
 
-    .place {
+    summary {
+      cursor: pointer;
+    }
+
+    .place,
+    .fields {
       display: grid;
-      grid-template-columns: 1fr 1fr;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
       gap: var(--cx-space-3) var(--cx-space-4);
     }
 
-    input {
+    .wide {
+      grid-column: 1 / -1;
+    }
+
+    input,
+    select,
+    textarea {
       width: 100%;
       min-width: 0;
       box-sizing: border-box;
     }
 
-    input:disabled {
+    input[type='range'] {
+      padding: 0;
+      accent-color: var(--cx-text-accent);
+    }
+
+    textarea {
+      min-height: 46px;
+      padding: 5px var(--cx-space-4);
+      border: 1px solid var(--cx-field-border);
+      border-bottom-color: var(--cx-field-edge);
+      border-radius: var(--cx-field-radius);
+      background: var(--cx-field-bg);
+      color: var(--cx-text);
+      font: inherit;
+      font-size: var(--cx-text-12);
+      resize: vertical;
+    }
+
+    input:disabled,
+    select:disabled,
+    textarea:disabled {
       opacity: 0.55;
     }
 
     .cell {
       width: 50%;
+    }
+
+    .buttons {
+      display: flex;
+      gap: var(--cx-space-3);
+    }
+
+    .buttons .cx-button {
+      flex: 1;
+      justify-content: center;
+      padding: 0 var(--cx-space-3);
+      white-space: nowrap;
     }
 
     .option {
@@ -168,31 +335,98 @@ const PLACE = [
 export class TileInspector {
   protected readonly store = inject(OverlayEditorStore);
   protected readonly place = PLACE;
+  protected readonly fonts = FONTS;
   protected readonly kind = kindName;
   protected readonly name = tileName;
   protected readonly shown = shown;
+  protected readonly percent = (part: number) => Math.round(part * 100);
 
-  protected readonly label = computed(() => {
-    const label = this.store.selected()?.fields['label'];
+  /** A template has no types of its own. */
+  protected readonly asFields = (list: unknown) => list as readonly TileField[];
 
-    return typeof label === 'string' ? label : '';
+  private readonly kindOfTile = computed(() => this.store.selected()?.kind ?? '');
+  private readonly editable = computed(() => this.store.selected()?.editable ?? [], { equal: (a, b) => a.join() === b.join() });
+  protected readonly first = computed(() => sectionsOf(this.kindOfTile(), this.editable(), 'first'));
+  protected readonly more = computed(() => sectionsOf(this.kindOfTile(), this.editable(), 'more'));
+
+  /** Whether the tile has a colour of its own. */
+  protected readonly colored = computed(() => this.store.selected()?.colors.some(({ value }) => value !== null) === true);
+
+  /** One function per colour, the same one as long as the colours are the same, so their fields are left alone. */
+  protected readonly savers = computed(() =>
+    Object.fromEntries((this.store.selected()?.colors ?? []).map(({ field }) => [field, (color: string | null) => this.change({ [field]: color })])),
+  );
+
+  /**
+   * What a label says that nobody wrote: a design holds the key of the reading there as long as the label is not
+   * drawn, and a key is nothing to read. Null for a label of its own.
+   */
+  private readonly unwritten = computed(() => {
+    const tile = this.store.selected();
+
+    return tile?.reading && tile.fields['label'] === tile.fields['key'] ? tile.reading.name : null;
   });
 
-  protected async text(field: string, input: HTMLInputElement): Promise<void> {
-    if (input.value !== this.label() && !(await this.change(field, input.value))) {
-      input.value = this.label();
-    }
+  protected value(field: TileField): unknown {
+    const fields = this.store.selected()?.fields;
+
+    return field.id === 'label' && fields?.['labelPosition'] === 'none' ? (this.unwritten() ?? fields['label']) : fields?.[field.id];
   }
 
-  protected async number_(field: string, before: number, input: HTMLInputElement): Promise<void> {
-    const value = input.valueAsNumber;
+  protected number(field: TileField): string {
+    const value = this.value(field);
 
-    // A field shows two decimals: one that was only looked at does not round its tile.
-    if (value === shown(before)) {
+    return typeof value === 'number' ? String(shown(value)) : '';
+  }
+
+  /** Sends a field that was left. An empty one takes the value away, where the tile can do without it. */
+  protected async write(field: TileField, input: HTMLInputElement | HTMLTextAreaElement): Promise<void> {
+    const before = field.input === 'number' ? this.number(field) : String(this.value(field) ?? '');
+
+    if (input.value === before && !(input as HTMLInputElement).validity.badInput) {
       return;
     }
 
-    if (!Number.isFinite(value) || !(await this.change(field, value))) {
+    const value = field.input !== 'number' ? input.value || (field.empty === undefined ? '' : null) : input.value === '' ? null : Number(input.value);
+    const possible = !(input as HTMLInputElement).validity.badInput && (value !== null || field.empty !== undefined);
+
+    if (!possible || !(await this.change({ [field.id]: value }))) {
+      input.value = before;
+    }
+  }
+
+  protected async choose(field: TileField, select: HTMLSelectElement): Promise<void> {
+    const before = String(this.value(field) ?? field.empty ?? '');
+    const chosen = field.choices!.find(({ value }) => String(value) === select.value)!.value;
+
+    if (!(await this.change({ [field.id]: chosen === '' ? null : chosen }))) {
+      select.value = before;
+    }
+  }
+
+  /** What is on unless somebody says otherwise is taken away and not written. */
+  protected turn(field: TileField, on: boolean): void {
+    void this.change({ [field.id]: on ? null : false });
+  }
+
+  /** Enter applies a text of several lines, with Shift it begins another one, as in 1.x. */
+  protected apply(event: Event): void {
+    if (!(event as KeyboardEvent).shiftKey) {
+      event.preventDefault();
+      (event.target as HTMLTextAreaElement).blur();
+    }
+  }
+
+  protected read(field: string, source: OverlaySourceDto | null): void {
+    // A second reading comes with its unit; the first one's the service knows.
+    void this.change(field === 'secondaryKey' && source ? { secondaryKey: source.key, secondaryUnit: source.unit || null } : { [field]: source?.key ?? null });
+  }
+
+  protected async move(field: string, before: number, input: HTMLInputElement): Promise<void> {
+    const value = input.valueAsNumber;
+
+    // A field shows two decimals: one that was only looked at does not round its tile.
+    if (value !== shown(before) && (!Number.isFinite(value) || !(await this.change({ [field]: value })))) {
       input.value = String(shown(before));
     }
   }
@@ -200,20 +434,29 @@ export class TileInspector {
   protected async cell(before: number, input: HTMLInputElement): Promise<void> {
     const value = input.valueAsNumber;
 
-    if (value !== before && (!Number.isFinite(value) || !(await this.design('gridSize', value)))) {
+    if (value !== before && (!Number.isFinite(value) || !(await this.design({ gridSize: value })))) {
       input.value = String(before);
     }
   }
 
-  protected lock(locked: boolean): void {
-    void this.change('locked', locked);
+  protected async font(before: string, input: HTMLInputElement): Promise<void> {
+    if (input.value.trim() !== before && !(await this.design({ fontFamily: input.value.trim() }))) {
+      input.value = before;
+    }
   }
 
-  protected design(field: string, value: unknown): Promise<boolean> {
-    return this.store.edit([{ op: 'setDocument', values: { [field]: value } }]);
+  protected style(op: 'copyStyle' | 'resetColors'): void {
+    void this.store.edit([{ op, path: this.store.selected()!.path }]);
   }
 
-  private change(field: string, value: unknown): Promise<boolean> {
-    return this.store.edit([{ op: 'updateTile', path: this.store.selected()!.path, values: { [field]: value } }]);
+  protected design(values: Readonly<Record<string, unknown>>): Promise<boolean> {
+    return this.store.edit([{ op: 'setDocument', values }]);
+  }
+
+  protected change(values: Readonly<Record<string, unknown>>): Promise<boolean> {
+    const label = 'kind' in values || 'labelPosition' in values ? this.unwritten() : null;
+
+    // Either may begin to draw it.
+    return this.store.edit([{ op: 'updateTile', path: this.store.selected()!.path, values: label === null ? values : { label, ...values } }]);
   }
 }

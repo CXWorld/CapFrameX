@@ -4,7 +4,7 @@ import { firstLevel, hit, originOf, parentOf, shown, tileAt, tileName, tilesOf, 
 const frame = (x: number, y: number, width: number, height: number): Frame => ({ x, y, width, height });
 
 function tile(path: string, kind: string, at: Frame, more: Partial<OverlayEditorTileDto> = {}): OverlayEditorTileDto {
-  return { path, kind, frame: at, bounds: at, locked: false, fixedHeight: false, fields: {}, children: [], ...more };
+  return { path, kind, frame: at, bounds: at, locked: false, fixedHeight: false, fields: {}, editable: [], reading: null, secondReading: null, colors: [], children: [], ...more };
 }
 
 /** A container at 10, 20 with a padding of 5, and in it a container with one tile. */
@@ -57,13 +57,14 @@ describe('tiles of a design', () => {
   });
 
   it('are called by what they say, read or are', () => {
-    const named = (kind: string, fields: Record<string, unknown>) => tileName(tile('0', kind, frame(0, 0, 1, 1), { fields }));
+    const named = (kind: string, fields: Record<string, unknown>, reading = '') =>
+      tileName(tile('0', kind, frame(0, 0, 1, 1), { fields, reading: reading ? { key: String(fields['key']), name: reading } : null }));
 
     expect(named('text', { text: ' 1% LOW ', label: 'Metric' })).toBe('1% LOW');
-    expect(named('metric', { label: 'GPU', key: 'gpuLoad' })).toBe('GPU');
-    expect(named('metric', { label: 'gpuLoad', key: 'gpuLoad' })).toBe('GPU load');
-    expect(named('metric', { label: '', key: 'vramChipTemp12' })).toBe('Memory module 12');
-    expect(named('metric', { label: null, key: 'sensor:abc' })).toBe('sensor:abc');
+    expect(named('metric', { label: 'GPU', key: 'gpuLoad' }, 'GPU load')).toBe('GPU');
+    expect(named('metric', { label: 'gpuLoad', key: 'gpuLoad' }, 'GPU load')).toBe('GPU load');
+    expect(named('gauge', { label: '', key: 'sensor:abc' }, 'GPU Core')).toBe('GPU Core');
+    expect(named('bar', { label: null, key: '' })).toBe('Bar');
     expect(named('container', { label: '' })).toBe('Container');
     expect(named('unheardOf', {})).toBe('unheardOf');
     expect(shown(397.62162162162167)).toBe(397.62);

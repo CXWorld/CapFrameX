@@ -2,7 +2,7 @@ import { Page, expect, test } from '@playwright/test';
 
 import { expectNoViolations } from './axe';
 import { LOOKS, NARROW, expectNoSidewaysScroll, nameOf, stubOptionsOf } from './narrow';
-import { stubEditor } from './overlay-editor-stub';
+import { OverlayEditorFixture, stubEditor } from './overlay-editor-stub';
 import { OverlayStubOptions, stubOverlay } from './overlay-stub';
 import { stubService } from './stub-service';
 
@@ -228,13 +228,15 @@ test.describe('the list and the fields', () => {
     await expect(page.getByRole('alert')).toHaveText('Tile X must be between 0 and 200.');
     await expect(x).toHaveValue('16');
 
-    await page.getByRole('textbox', { name: 'Label' }).fill('FPS now');
-    await page.getByRole('textbox', { name: 'Label' }).press('Enter');
+    const label = page.getByRole('textbox', { name: 'Label', exact: true });
+
+    await label.fill('FPS now');
+    await label.press('Enter');
     await expect(selected(page)).toHaveText('FPS now');
     await expect(page.getByRole('alert')).toHaveCount(0);
 
     // Ctrl+Z in a field is the field's, and nothing is taken back.
-    await page.getByRole('textbox', { name: 'Label' }).press('Control+z');
+    await label.press('Control+z');
     await expect(selected(page)).toHaveText('FPS now');
 
     await page.getByRole('switch', { name: 'Show grid' }).click();
@@ -251,6 +253,240 @@ test.describe('the list and the fields', () => {
     await expect(button(page, 'Remove')).toBeDisabled();
     expect(editor.snaps).toEqual([]);
     expect(editor.edits).toHaveLength(1);
+  });
+});
+
+const last = (editor: OverlayEditorFixture) => editor.edits.at(-1)?.operations;
+const update = (values: Record<string, unknown>, path = '0') => [{ op: 'updateTile', path, values }];
+
+test.describe('what a tile shows', () => {
+  const reads = (page: Page) => page.getByRole('button', { name: /^Reads:/ });
+  const search = (page: Page) => page.getByRole('combobox', { name: 'Search: Reads', exact: true });
+
+  test('a reading is found by its name and chosen with the keyboard', async ({ page }) => {
+    const { editor } = await open(page);
+
+    await expect(reads(page)).toHaveText('Frame rate');
+    await reads(page).press('Enter');
+    await expect(search(page)).toBeFocused();
+
+    // The readings any PC has come first, the sensors of this one on demand.
+    const list = page.getByRole('listbox', { name: 'Reads' });
+
+    await expect(list.getByRole('option')).toHaveCount(5);
+    await expect(list.getByRole('option', { selected: true })).toContainText('Frame rate');
+    await button(page, 'All 2 sensors of this PC').click();
+    await expect(list.getByRole('option')).toHaveCount(7);
+    await expect(page.getByRole('group', { name: 'RTX 5080' }).getByRole('option')).toHaveCount(2);
+
+    await search(page).fill('gpu °c');
+    await expect(list.getByRole('option')).toHaveCount(3);
+    await search(page).press('ArrowDown');
+    await search(page).press('Enter');
+    await expect(list).toHaveCount(0);
+    await expect.poll(() => last(editor)).toEqual(update({ key: 'gpuHotSpot' }));
+    await expect(reads(page)).toHaveText('GPU hot spot');
+    await expect(page.getByRole('textbox', { name: 'Unit', exact: true })).toHaveValue('°C');
+  });
+
+  test('what this PC does not have is listed but not chosen, and Escape only closes the list', async ({ page }) => {
+    const { editor } = await open(page);
+
+    await page.mouse.dblclick(...(await at(page, 350, 200)));
+    await reads(page).click();
+    await expect(page.getByRole('option', { name: 'Display time' })).toHaveAttribute('aria-disabled', 'true');
+    await page.getByRole('option', { name: 'Display time' }).click({ force: true });
+    await expect(search(page)).toBeVisible();
+    expect(editor.edits).toEqual([]);
+
+    await search(page).press('Escape');
+    await expect(search(page)).toHaveCount(0);
+    await expect(selected(page)).toHaveText('GPU');
+
+    await reads(page).click();
+    await page.mouse.click(700, 700);
+    await expect(search(page)).toHaveCount(0);
+  });
+
+  test('a second reading brings its unit and its fields, and goes with them', async ({ page }) => {
+    const { editor } = await open(page);
+
+    await page.getByText('Number and second reading').click();
+
+    const second = page.getByRole('button', { name: /^Reads as well:/ });
+    const separator = page.getByRole('textbox', { name: 'Between both' });
+
+    await expect(second).toHaveText('None');
+    await expect(separator).toHaveCount(0);
+    await second.click();
+
+    // Numbers only: a text has nothing to stand beside.
+    await expect(page.getByRole('option', { name: 'GPU name, short' })).toHaveAttribute('aria-disabled', 'true');
+    await page.getByRole('option', { name: 'GPU temperature' }).click();
+    await expect.poll(() => last(editor)).toEqual(update({ secondaryKey: 'gpuTemp', secondaryUnit: '°C' }));
+
+    // The section stays open, and an empty field shows what is drawn without it.
+    await expect(separator).toHaveAttribute('placeholder', ' / ');
+    await second.press('Enter');
+    await expect(page.getByRole('listbox').getByRole('option', { selected: true })).toContainText('GPU temperature');
+
+    // Over the text, the reading this PC does not have, and the first one.
+    await page.keyboard.press('ArrowUp');
+    await page.keyboard.press('ArrowUp');
+    await page.keyboard.press('Enter');
+    await expect.poll(() => last(editor)).toEqual(update({ secondaryKey: null }));
+    await expect(separator).toHaveCount(0);
+  });
+
+  test('another kind has other fields, and a label that was a key becomes a name', async ({ page }) => {
+    const { editor } = await open(page);
+    const kind = page.getByRole('combobox', { name: 'Shown as' });
+
+    // The answer to any edit brings what was put there behind the page's back.
+    Object.assign(editor.design.tiles[0].fields, { label: 'fps', labelPosition: 'none', minimum: 0, maximum: 100 });
+    await page.getByRole('combobox', { name: 'Decimals' }).selectOption('1');
+    await expect.poll(() => last(editor)).toEqual(update({ digits: 1 }));
+    await expect(page.getByRole('textbox', { name: 'Label', exact: true })).toHaveValue('Frame rate');
+    await kind.selectOption('gauge');
+    await expect.poll(() => last(editor)).toEqual(update({ label: 'Frame rate', kind: 'gauge' }));
+
+    const thickness = page.getByRole('spinbutton', { name: 'Thickness' });
+
+    await expect(thickness).toHaveAttribute('placeholder', '7');
+    await thickness.fill('12');
+    await thickness.press('Enter');
+    await expect.poll(() => last(editor)).toEqual(update({ thickness: 12 }));
+    await thickness.fill('');
+    await thickness.press('Enter');
+    await expect.poll(() => last(editor)).toEqual(update({ thickness: null }));
+
+    // A range has no default to go back to: an emptied field takes its number again.
+    const to = page.getByRole('spinbutton', { name: 'To', exact: true });
+
+    await to.fill('');
+    await to.press('Enter');
+    await expect(to).toHaveValue('100');
+    expect(last(editor)).toEqual(update({ thickness: null }));
+
+    await page.getByRole('switch', { name: 'Show the number' }).click();
+    await expect.poll(() => last(editor)).toEqual(update({ showValue: false }));
+    await page.getByRole('switch', { name: 'Show the number' }).click();
+    await expect.poll(() => last(editor)).toEqual(update({ showValue: null }));
+
+    editor.refuse = { detail: 'A chart needs frame times.', status: 422 };
+    await kind.selectOption('chart');
+    await expect(page.getByRole('alert')).toHaveText('A chart needs frame times.');
+    await expect(kind).toHaveValue('gauge');
+  });
+
+  test('Enter applies a text, and with Shift it begins a line', async ({ page }) => {
+    const { editor } = await open(page);
+
+    await page.getByRole('combobox', { name: 'Shown as' }).selectOption('text');
+
+    const text = page.getByRole('textbox', { name: 'Text', exact: true });
+
+    await text.fill('MY');
+    await text.press('Shift+Enter');
+    await text.pressSequentially('RIG');
+    await text.press('Enter');
+    await expect.poll(() => last(editor)).toEqual(update({ text: 'MY\nRIG' }));
+  });
+
+  test('while the service looks for the sensors everything else can be edited', async ({ page }) => {
+    await stubService(page, stubOptionsOf(LOOKS[0]));
+    await stubOverlay(page, { profiles: ['My thermals'] });
+
+    const editor = await stubEditor(page);
+
+    editor.sources = null;
+    await page.goto('/overlay/edit/profile-1');
+    await reads(page).click();
+    await expect(page.locator('cx-reading-picker, .panel').locator('.note')).toHaveText('Looking for the sensors…');
+    await page.keyboard.press('Escape');
+    await page.getByRole('combobox', { name: 'Decimals' }).selectOption('2');
+    await expect.poll(() => last(editor)).toEqual(update({ digits: 2 }));
+  });
+});
+
+test.describe('how it looks', () => {
+  const hex = (page: Page, caption: string) => page.getByRole('textbox', { name: `${caption}, as a hexadecimal number` });
+
+  test('a colour is typed, taken from the design, made clearer and given back', async ({ page }) => {
+    const { editor } = await open(page);
+    const value = hex(page, 'Value');
+
+    await expect(value).toHaveValue('');
+    await expect(value).toHaveAttribute('placeholder', '#FFFFFFFF');
+    await value.fill('ff8800');
+    await value.press('Enter');
+    await expect.poll(() => last(editor)).toEqual(update({ valueColor: '#FF8800' }));
+
+    await value.fill('orange');
+    await value.press('Enter');
+    await expect(value).toHaveValue('#FF8800');
+    expect(editor.edits).toHaveLength(1);
+
+    await button(page, 'Choose: Value').click();
+
+    const panel = page.getByRole('dialog', { name: 'Value' });
+
+    await panel.getByRole('button', { name: '#D9FF8A80' }).click();
+    await expect(value).toHaveValue('#D9FF8A80');
+    await expect(panel.locator('.percent')).toHaveText('50 %');
+    await panel.getByRole('slider', { name: 'Opacity' }).press('ArrowRight');
+    await expect(value).toHaveValue('#D9FF8A8C');
+    await panel.getByRole('button', { name: 'Use the default' }).click();
+    await expect(panel).toHaveCount(0);
+    await expect.poll(() => last(editor)).toEqual(update({ valueColor: null }));
+    await expect(value).toHaveValue('');
+  });
+
+  test('Escape closes the colours and not the container', async ({ page }) => {
+    await open(page);
+    await page.mouse.dblclick(...(await at(page, 350, 200)));
+    await button(page, 'Choose: Label').click();
+
+    const panel = page.getByRole('dialog', { name: 'Label' });
+
+    await expect(panel).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(panel).toHaveCount(0);
+    await expect(selected(page)).toHaveText('GPU');
+  });
+
+  test('the colours of a tile are given to the others of its kind, or to none', async ({ page }) => {
+    const { editor } = await open(page);
+
+    await page.mouse.dblclick(...(await at(page, 350, 200)));
+    await expect(button(page, 'Reset')).toBeDisabled();
+    await hex(page, 'Value').fill('#00FF00');
+    await hex(page, 'Value').press('Enter');
+    await button(page, 'Copy to same kind').click();
+    await expect.poll(() => last(editor)).toEqual([{ op: 'copyStyle', path: '1/0' }]);
+    await tile(page, 'CPU').click();
+    await expect(hex(page, 'Value')).toHaveValue('#00FF00');
+    await button(page, 'Reset').click();
+    await expect.poll(() => last(editor)).toEqual([{ op: 'resetColors', path: '1/1' }]);
+    await expect(hex(page, 'Value')).toHaveValue('');
+  });
+
+  test('the design has one font and one opacity', async ({ page }) => {
+    const { editor } = await open(page);
+    const font = page.getByRole('combobox', { name: 'Font' });
+
+    await font.fill('Consolas');
+    await font.press('Enter');
+    await expect.poll(() => last(editor)).toEqual([{ op: 'setDocument', values: { fontFamily: 'Consolas' } }]);
+
+    editor.refuse = { detail: 'A design needs a font.', status: 422 };
+    await font.fill('');
+    await font.press('Enter');
+    await expect(font).toHaveValue('Consolas');
+
+    await page.getByRole('slider', { name: /^Opacity of the tiles/ }).press('ArrowLeft');
+    await expect.poll(() => last(editor)).toEqual([{ op: 'setDocument', values: { tileOpacity: 0.95 } }]);
+    await expect(page.getByText('Opacity of the tiles: 95 %')).toBeVisible();
   });
 });
 
@@ -328,6 +564,16 @@ test.describe('the layout', () => {
       await expect(button(page, 'Save')).toBeInViewport();
       await expect(button(page, 'Remove')).toBeInViewport();
       await expectNoViolations(page, testInfo, `overlay-editor-${look.desktop}-${look.theme}`);
+
+      // What opens over the page as well.
+      await page.getByRole('button', { name: /^Reads:/ }).click();
+      await expect(page.getByRole('listbox')).toBeInViewport();
+      await expectNoViolations(page, testInfo, `overlay-editor-readings-${look.desktop}-${look.theme}`);
+      await page.keyboard.press('Escape');
+      await button(page, 'Choose: Value').click();
+      await expect(page.getByRole('dialog', { name: 'Value' })).toBeInViewport();
+      await expectNoViolations(page, testInfo, `overlay-editor-colours-${look.desktop}-${look.theme}`);
+      await page.keyboard.press('Escape');
 
       await page.setViewportSize(NARROW);
       await expectNoSidewaysScroll(page);

@@ -15,65 +15,6 @@ const KINDS: Readonly<Record<string, readonly [name: string, icon: string]>> = {
   classicRows: ['Classic rows', 'list-details'],
 };
 
-/** What the readings every PC has are called. The others have a name with the source they come from. */
-const READINGS: Readonly<Record<string, string>> = {
-  fpsCurrent: 'Frame rate',
-  fps: 'Average frame rate',
-  fps1pctLow: '1 % low',
-  fps0dot1pctLow: '0.1 % low',
-  fps0dot2pctLow: '0.2 % low',
-  fpsP1: 'P1',
-  fpsP0dot1: 'P0.1',
-  fpsP0dot2: 'P0.2',
-  frametime: 'Frame time',
-  frametimeCurrent: 'Frame time',
-  frametimes: 'Frame times',
-  displayTime: 'Display time',
-  displaytimes: 'Display times',
-  framerates: 'Frame rates',
-  framespersecond: 'Counted frame rate',
-  stuttering: 'Stutter',
-  pcLatency: 'PC latency',
-  animationError: 'Animation error',
-  gpuActiveTime: 'GPU busy',
-  gpuActiveDeviation: 'GPU busy deviation',
-  cpuActiveTime: 'CPU busy',
-  gpuName: 'GPU name',
-  gpuNameShort: 'GPU name',
-  cpuName: 'CPU name',
-  cpuNameShort: 'CPU name',
-  gpuLoad: 'GPU load',
-  gpuTemp: 'GPU temperature',
-  gpuHotSpot: 'GPU hot spot',
-  gpuPower: 'GPU power',
-  gpuClock: 'GPU clock',
-  gpuMemoryClock: 'GPU memory clock',
-  gpuFan: 'GPU fan',
-  gpuFanPercent: 'GPU fan',
-  gpuDriver: 'GPU driver',
-  vramUsed: 'VRAM used',
-  vramTotal: 'VRAM',
-  vramTemp: 'VRAM temperature',
-  vramTempSpread: 'VRAM spread',
-  cpuLoad: 'CPU load',
-  cpuTemp: 'CPU temperature',
-  cpuPower: 'CPU power',
-  cpuClock: 'CPU clock',
-  cpuPCoreClock: 'P-core clock',
-  cpuECoreClock: 'E-core clock',
-  ramUsed: 'RAM used',
-  processName: 'Game',
-  graphicsApi: 'Graphics API',
-  presentMode: 'Present mode',
-  resolution: 'Resolution',
-  upscalerVersion: 'Upscaler',
-  frameGenerationFactor: 'Frame generation factor',
-  captureStatus: 'Capture status',
-  captureTimer: 'Capture timer',
-  systemTime: 'Time',
-  osVersion: 'Operating system',
-};
-
 export function kindName(kind: string): string {
   return KINDS[kind]?.[0] ?? kind;
 }
@@ -93,11 +34,10 @@ export function tileName(tile: OverlayEditorTileDto): string {
     case 'bar':
     case 'gauge':
     case 'chart': {
-      const key = text('key');
       const label = text('label');
 
       // Some shipped designs put the key where a label would stand.
-      return label && label !== key ? label : (READINGS[key] ?? /^vramChipTemp(\d+)$/.exec(key)?.[0].replace('vramChipTemp', 'Memory module ')) || key || kindName(tile.kind);
+      return label && label !== text('key') ? label : (tile.reading?.name ?? kindName(tile.kind));
     }
     default:
       return text('label') || kindName(tile.kind);

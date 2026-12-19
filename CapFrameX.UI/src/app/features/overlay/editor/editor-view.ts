@@ -126,7 +126,7 @@ import { TileList } from './tile-list';
     .grid {
       display: grid;
       flex: 1 0 380px;
-      grid-template-columns: minmax(0, 1fr) 248px;
+      grid-template-columns: minmax(0, 1fr) 276px;
       grid-template-rows: minmax(0, 1fr);
       gap: var(--cx-space-5);
       height: 0;
@@ -239,7 +239,7 @@ export class OverlayEditorView {
       return;
     }
 
-    const typing = (event.target as HTMLElement | null)?.matches?.('input[type=text], input[type=number], input[type=search], textarea') === true;
+    const typing = (event.target as HTMLElement | null)?.matches?.('input[type=text], input[type=number], input[type=search], textarea, select') === true;
 
     if (event.key === 'Escape') {
       if (!this.layer()?.cancel() && !typing) {

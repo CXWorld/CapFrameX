@@ -43,6 +43,13 @@ export interface OverlayEditorDocumentDto {
   readonly showGrid: boolean;
   readonly snapToGrid: boolean;
   readonly fullWidth: boolean;
+  readonly fontFamily: string;
+
+  /** How opaque the backgrounds of the tiles are, 0 to 1, on top of their own. */
+  readonly tileOpacity: number;
+
+  /** The colours the design has, the most frequent one first. */
+  readonly palette: readonly string[];
 }
 
 export interface OverlayEditorTileDto {
@@ -62,7 +69,47 @@ export interface OverlayEditorTileDto {
 
   /** Its fields under the names of CapFrameX 1.x. */
   readonly fields: Readonly<Record<string, unknown>>;
+
+  /** The names of those that mean something for it as it is set up, and can be changed. */
+  readonly editable: readonly string[];
+  readonly reading: OverlayReadingDto | null;
+  readonly secondReading: OverlayReadingDto | null;
+
+  /** The colours it draws. */
+  readonly colors: readonly OverlayColorDto[];
   readonly children: readonly OverlayEditorTileDto[];
+}
+
+/** What a tile reads, and what that is called on any PC. */
+export interface OverlayReadingDto {
+  readonly key: string;
+  readonly name: string;
+}
+
+export interface OverlayColorDto {
+  readonly field: string;
+
+  /** What it colours. */
+  readonly caption: string;
+
+  /** The tile's own colour; null for the default. */
+  readonly value: string | null;
+  readonly effective: string;
+}
+
+/** Something a tile can read (`OverlaySourceDto`). */
+export interface OverlaySourceDto {
+  readonly key: string;
+  readonly name: string;
+  readonly unit: string;
+  readonly category: string;
+
+  /** The hardware of a single sensor; null for a reading every PC has by its meaning. */
+  readonly device: string | null;
+  readonly isText: boolean;
+
+  /** Whether this PC has it. */
+  readonly available: boolean;
 }
 
 export interface OverlayEditorSummaryDto {
@@ -79,6 +126,7 @@ export type OverlayEditOperation =
   | { readonly op: 'duplicateTile'; readonly path: string }
   | { readonly op: 'removeTile'; readonly paths: readonly string[] }
   | { readonly op: 'moveTile'; readonly path: string; readonly index: number }
+  | { readonly op: 'resetColors' | 'copyStyle'; readonly path: string }
   | { readonly op: 'setDocument'; readonly values: Readonly<Record<string, unknown>> };
 
 /** What the pointer does to a tile. */
@@ -133,6 +181,11 @@ export class OverlayEditorClient {
   /** The designs being edited, in whichever window. */
   sessions(): Observable<{ readonly sessions: readonly OverlayEditorSummaryDto[] }> {
     return this.http.get<{ readonly sessions: readonly OverlayEditorSummaryDto[] }>(ROUTE, { context: silently() });
+  }
+
+  /** What a tile can read. The first answer may take seconds: the service looks for the hardware. */
+  sources(): Observable<{ readonly sources: readonly OverlaySourceDto[] }> {
+    return this.http.get<{ readonly sources: readonly OverlaySourceDto[] }>('/api/overlay/sources', { context: silently() });
   }
 
   /** Opens a profile, or joins the session that has it open. */

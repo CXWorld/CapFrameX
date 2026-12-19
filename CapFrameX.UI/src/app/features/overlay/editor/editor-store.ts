@@ -11,6 +11,7 @@ import {
   OverlayEditorDto,
   OverlaySnapDto,
   OverlaySnapRequest,
+  OverlaySourceDto,
 } from '../../../data-access/overlay-editor-client';
 import { reasonOf } from '../overlay-store';
 import { firstLevel, parentOf, tileAt, tilesOf, wayTo } from './tiles';
@@ -44,6 +45,9 @@ export class OverlayEditorStore {
 
   /** Whether the profile was changed elsewhere, so that saving has to be told to write over it. */
   readonly conflict = signal(false);
+
+  /** What a tile can read; null until the service has found this PC's sensors. */
+  readonly sources = signal<readonly OverlaySourceDto[] | null>(null);
 
   /** The container whose tiles are edited; empty for the design's own. */
   readonly level = signal('');
@@ -114,6 +118,7 @@ export class OverlayEditorStore {
       if (this.profileId === profileId) {
         this.take(session);
         this.enter(firstLevel(session.tiles));
+        this.look();
       }
     } catch (failure) {
       this.session.set(null);
@@ -224,6 +229,13 @@ export class OverlayEditorStore {
           throw failure;
         }
       }
+    }
+  }
+
+  private look(): void {
+    if (this.sources() === null) {
+      // Without an answer the design can be edited all the same; only its readings cannot be exchanged.
+      this.client.sources().subscribe({ next: ({ sources }) => this.sources.set(sources), error: () => undefined });
     }
   }
 

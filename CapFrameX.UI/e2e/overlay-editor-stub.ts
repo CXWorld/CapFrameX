@@ -1,5 +1,7 @@
 import { Page } from '@playwright/test';
 
+import { OverlaySourceDto } from '../src/app/data-access/overlay-editor-client';
+
 /**
  * The editing sessions of the service, answered here. It does what it is told with the tiles of one made-up design,
  * without the rules: those are 1.x's and have their tests in the service. A tile lands on a grid of 8 here, and at the
@@ -43,19 +45,77 @@ export interface OverlayEditorFixture {
   readonly saves: Record<string, unknown>[];
   closed: number;
 
+  /** What a tile can read; null lets the answer wait, as a service does that still looks for the hardware. */
+  sources: OverlaySourceDto[] | null;
+
   /** The sentence and the status the next change is refused with, instead of being made. */
   refuse: { detail: string; status: number } | null;
 }
+
+const reading = (key: string, name: string, unit: string, category: string, more: Partial<OverlaySourceDto> = {}): OverlaySourceDto => ({
+  key,
+  name,
+  unit,
+  category,
+  device: null,
+  isText: false,
+  available: true,
+  ...more,
+});
+
+const SOURCES: OverlaySourceDto[] = [
+  reading('fps', 'Frame rate', 'FPS', 'Frames'),
+  reading('displayTime', 'Display time', 'ms', 'Frames', { available: false }),
+  reading('gpuNameShort', 'GPU name, short', '', 'GPU', { isText: true }),
+  reading('gpuTemp', 'GPU temperature', '°C', 'GPU'),
+  reading('gpuHotSpot', 'GPU hot spot', '°C', 'GPU'),
+  reading('sensor:RTX%205080/Temperature/GPU%20Core', 'GPU Core', '°C', 'Temperatures', { device: 'RTX 5080' }),
+  reading('sensor:RTX%205080/Clock/GPU%20Core', 'GPU Core', 'MHz', 'Clocks', { device: 'RTX 5080' }),
+];
+
+/** The fields of the kinds the tests use, as the service names them. */
+const FIELDS: Record<string, string[]> = {
+  metric: ['kind', 'label', 'key', 'unit', 'digits', 'valueSize', 'align', 'labelPosition', 'labelSize', 'unitSize', 'valueScale', 'valueFormat', 'secondaryKey', 'padding', 'borderWidth'],
+  gauge: ['kind', 'label', 'key', 'unit', 'digits', 'minimum', 'maximum', 'startAngle', 'sweepAngle', 'thickness', 'gaugeValueSize', 'showValue', 'padding', 'borderWidth'],
+  text: ['kind', 'label', 'text', 'valueSize', 'align', 'padding', 'borderWidth'],
+  container: ['label', 'padding', 'borderWidth'],
+  runHistory: ['kind', 'label', 'valueSize', 'padding', 'borderWidth'],
+};
+
+/** Their colours: the field, what it colours, the default. */
+const COLORS: Record<string, [string, string, string][]> = {
+  metric: [
+    ['labelColor', 'Label', '#A0A8B4FF'],
+    ['valueColor', 'Value', '#FFFFFFFF'],
+    ['backgroundColor', 'Background', '#10141CFF'],
+  ],
+  gauge: [
+    ['accentColor', 'Arc', '#0271F9FF'],
+    ['trackColor', 'Track', '#3A3A4A80'],
+  ],
+};
 
 /** The padding of the one container. */
 const PADDING = 10;
 
 function tile(kind: string, label: string, x: number, y: number, width: number, height: number, more: Partial<Tile> = {}): Tile {
-  return { kind, fields: { label, key: 'fps' }, frame: { x, y, width, height }, children: [], ...more };
+  return { kind, fields: { label, key: 'fps', unit: 'FPS', digits: 0, valueSize: 30, labelPosition: 'top' }, frame: { x, y, width, height }, children: [], ...more };
 }
 
 const START: Design = {
-  document: { layout: 'canvas', width: 400, canvasHeight: 300, scale: 1, gridSize: 8, showGrid: true, snapToGrid: true, fullWidth: false },
+  document: {
+    layout: 'canvas',
+    width: 400,
+    canvasHeight: 300,
+    scale: 1,
+    gridSize: 8,
+    showGrid: true,
+    snapToGrid: true,
+    fullWidth: false,
+    fontFamily: 'Segoe UI',
+    tileOpacity: 1,
+    palette: ['#FFFFFFFF', '#0271F9FF', '#D9FF8A80'],
+  },
   tiles: [
     tile('metric', 'Frame rate', 0, 0, 200, 80),
     tile('container', 'Hardware', 0, 100, 400, 120, { children: [tile('metric', 'GPU', 0, 0, 100, 40), tile('metric', 'CPU', 120, 0, 100, 40)] }),
@@ -64,7 +124,7 @@ const START: Design = {
 };
 
 export async function stubEditor(page: Page, design: Design = START): Promise<OverlayEditorFixture> {
-  const fixture: OverlayEditorFixture = { design: structuredClone(design), revision: 1, edits: [], snaps: [], saves: [], closed: 0, refuse: null };
+  const fixture: OverlayEditorFixture = { design: structuredClone(design), revision: 1, edits: [], snaps: [], saves: [], closed: 0, sources: SOURCES, refuse: null };
   const undo: string[] = [];
   const redo: string[] = [];
   let saved = JSON.stringify(fixture.design);
@@ -87,6 +147,9 @@ export async function stubEditor(page: Page, design: Design = START): Promise<Ov
     fixture.revision++;
   };
 
+  await page.route('**/api/overlay/sources', (route) =>
+    fixture.sources ? route.fulfill({ contentType: 'application/json', body: JSON.stringify({ sources: fixture.sources }) }) : undefined,
+  );
   await page.route(/\/api\/overlay\/editor(\/|$)/, (route) => {
     const request = route.request();
     const [, , , , id, command] = new URL(request.url()).pathname.split('/');
@@ -181,6 +244,8 @@ export async function stubEditor(page: Page, design: Design = START): Promise<Ov
   return fixture;
 }
 
+const named = (key: unknown) => (key ? { key, name: SOURCES.find((source) => source.key === key)?.name ?? key } : null);
+
 function described(tiles: Tile[], parent: string, x: number, y: number): unknown[] {
   return tiles.map((tile, index) => ({
     path: parent + index,
@@ -189,7 +254,16 @@ function described(tiles: Tile[], parent: string, x: number, y: number): unknown
     bounds: { ...tile.frame, x: tile.frame.x + x, y: tile.frame.y + y },
     locked: tile.locked === true,
     fixedHeight: tile.fixedHeight === true,
-    fields: tile.fields,
+    fields: { ...tile.fields, kind: tile.kind },
+    editable: [...(FIELDS[tile.kind] ?? []), ...(tile.fields['secondaryKey'] ? ['separator', 'secondaryScale', 'secondaryDigits', 'secondaryUnit'] : [])],
+    reading: named(tile.fields['key']),
+    secondReading: named(tile.fields['secondaryKey']),
+    colors: (COLORS[tile.kind] ?? []).map(([field, caption, normal]) => ({
+      field,
+      caption,
+      value: tile.fields[field] ?? null,
+      effective: tile.fields[field] ?? normal,
+    })),
     children: described(tile.children, `${parent}${index}/`, x + tile.frame.x + PADDING, y + tile.frame.y + PADDING),
   }));
 }
@@ -238,8 +312,12 @@ function apply(design: Design, operation: Operation): string[] {
           siblings[index].frame = { ...siblings[index].frame, [names[name]]: value };
         } else if (name === 'locked') {
           siblings[index].locked = value as boolean;
+        } else if (name === 'kind') {
+          siblings[index].kind = value as string;
         } else {
-          siblings[index].fields = { ...siblings[index].fields, [name]: value };
+          const unit = name === 'key' ? { unit: SOURCES.find(({ key }) => key === value)?.unit } : {};
+
+          siblings[index].fields = { ...siblings[index].fields, [name]: value, ...unit };
         }
       }
       break;
@@ -265,6 +343,19 @@ function apply(design: Design, operation: Operation): string[] {
       siblings.splice(Number(operation['index']), 0, moved);
 
       return [`${level}${operation['index']}`];
+    }
+    case 'resetColors':
+    case 'copyStyle': {
+      const { siblings, index } = find(paths[0]);
+      const from = siblings[index];
+      const copies = operation.op === 'copyStyle';
+
+      for (const tile of copies ? siblings.filter(({ kind }) => kind === from.kind) : [from]) {
+        for (const [field] of COLORS[from.kind] ?? []) {
+          tile.fields = { ...tile.fields, [field]: copies ? from.fields[field] : null };
+        }
+      }
+      break;
     }
     case 'setDocument':
       Object.assign(design.document, operation.values);
