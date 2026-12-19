@@ -71,6 +71,9 @@ export interface OverlayPreviewRequest {
   /** The design of an editing session, as it stands. */
   editorId?: string;
 
+  /** What a new design begins with. */
+  templateId?: string;
+
   /** 50 to 300. */
   zoomPercent?: number;
 

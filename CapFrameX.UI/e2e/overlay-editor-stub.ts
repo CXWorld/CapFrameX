@@ -1,6 +1,6 @@
 import { Page } from '@playwright/test';
 
-import { OverlaySourceDto } from '../src/app/data-access/overlay-editor-client';
+import { OverlayNewTileDto, OverlaySourceDto, OverlaySourceGroupDto, OverlayTemplateDto } from '../src/app/data-access/overlay-editor-client';
 
 /**
  * The editing sessions of the service, answered here. It does what it is told with the tiles of one made-up design,
@@ -31,7 +31,7 @@ interface Design {
   tiles: Tile[];
 }
 
-type Operation = Record<string, unknown> & { op: string; path?: string; paths?: string[]; values?: Record<string, unknown>; frame?: Frame };
+type Operation = Record<string, unknown> & { op: string; path?: string; paths?: string[]; values?: Record<string, unknown>; frame?: Frame; tile?: OverlayNewTileDto };
 
 export interface OverlayEditorFixture {
   design: Design;
@@ -73,12 +73,22 @@ const SOURCES: OverlaySourceDto[] = [
   reading('sensor:RTX%205080/Clock/GPU%20Core', 'GPU Core', 'MHz', 'Clocks', { device: 'RTX 5080' }),
 ];
 
+const GROUPS: OverlaySourceGroupDto[] = [{ key: 'role:cpu-loads', name: 'CPU core / threads', unit: '%', members: [1, 2, 3].map((core) => ({ key: `role:cpu-loads/${core}`, name: `Core #${core}` })) }];
+
+const TEMPLATES: OverlayTemplateDto[] = [
+  { id: 'empty', name: 'Empty', category: 'Empty', description: 'The frame rate.' },
+  { id: 'benchmark', name: 'Benchmark', category: 'Essentials', description: 'Two columns.' },
+  { id: 'compact', name: 'Compact', category: 'Essentials', description: 'Four compact tiles.' },
+  { id: 'thermals', name: 'Thermals', category: 'Hardware', description: 'Temperatures.' },
+];
+
 /** The fields of the kinds the tests use, as the service names them. */
 const FIELDS: Record<string, string[]> = {
   metric: ['kind', 'label', 'key', 'unit', 'digits', 'valueSize', 'align', 'labelPosition', 'labelSize', 'unitSize', 'valueScale', 'valueFormat', 'secondaryKey', 'padding', 'borderWidth'],
   gauge: ['kind', 'label', 'key', 'unit', 'digits', 'minimum', 'maximum', 'startAngle', 'sweepAngle', 'thickness', 'gaugeValueSize', 'showValue', 'padding', 'borderWidth'],
   text: ['kind', 'label', 'text', 'valueSize', 'align', 'padding', 'borderWidth'],
   container: ['label', 'padding', 'borderWidth'],
+  image: ['label', 'dataUri', 'fit', 'opacity', 'padding', 'borderWidth'],
   runHistory: ['kind', 'label', 'valueSize', 'padding', 'borderWidth'],
 };
 
@@ -108,6 +118,7 @@ const START: Design = {
     width: 400,
     canvasHeight: 300,
     scale: 1,
+    padding: PADDING,
     gridSize: 8,
     showGrid: true,
     snapToGrid: true,
@@ -148,7 +159,7 @@ export async function stubEditor(page: Page, design: Design = START): Promise<Ov
   };
 
   await page.route('**/api/overlay/sources', (route) =>
-    fixture.sources ? route.fulfill({ contentType: 'application/json', body: JSON.stringify({ sources: fixture.sources }) }) : undefined,
+    fixture.sources ? route.fulfill({ contentType: 'application/json', body: JSON.stringify({ sources: fixture.sources, groups: GROUPS }) }) : undefined,
   );
   await page.route(/\/api\/overlay\/editor(\/|$)/, (route) => {
     const request = route.request();
@@ -186,7 +197,7 @@ export async function stubEditor(page: Page, design: Design = START): Promise<Ov
     if (command === 'snap') {
       const { frame, gesture, free } = body as unknown as { frame: Frame; gesture: string; free: boolean };
       const round = (value: number) => Math.round(value / 8) * 8;
-      const landed = gesture === 'move' ? { ...frame, x: round(frame.x), y: round(frame.y) } : { ...frame, width: round(frame.width), height: round(frame.height) };
+      const landed = gesture === 'add' ? { x: round(frame.x), y: round(frame.y), width: 96, height: 64 } : gesture === 'move' ? { ...frame, x: round(frame.x), y: round(frame.y) } : { ...frame, width: round(frame.width), height: round(frame.height) };
 
       fixture.snaps.push(body);
 
@@ -240,6 +251,7 @@ export async function stubEditor(page: Page, design: Design = START): Promise<Ov
 
     return answer(session());
   });
+  await page.route('**/api/overlay/editor/templates', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ templates: TEMPLATES }) }));
 
   return fixture;
 }
@@ -264,6 +276,7 @@ function described(tiles: Tile[], parent: string, x: number, y: number): unknown
       value: tile.fields[field] ?? null,
       effective: tile.fields[field] ?? normal,
     })),
+    picture: tile.kind === 'image' ? { width: 64, height: 32, bytes: 2048 } : null,
     children: described(tile.children, `${parent}${index}/`, x + tile.frame.x + PADDING, y + tile.frame.y + PADDING),
   }));
 }
@@ -283,6 +296,24 @@ function apply(design: Design, operation: Operation): string[] {
   };
 
   switch (operation.op) {
+    case 'addTile': {
+      const { kind, key } = operation.tile!;
+      const level = operation.path!;
+      const tiles = level === '' ? design.tiles : (({ siblings, index }) => siblings[index].children)(find(level));
+
+      // The kind with a capital: nobody gave it another name.
+      tiles.push(tile(kind, kind.charAt(0).toUpperCase() + kind.slice(1), 0, 0, 96, 64, { frame: operation.frame ?? { x: 0, y: 0, width: 96, height: 64 } }));
+      Object.assign(tiles.at(-1)!.fields, key ? { key } : {}, kind === 'text' ? { text: 'Text' } : {});
+
+      return [`${level === '' ? '' : `${level}/`}${tiles.length - 1}`];
+    }
+    case 'bindTile': {
+      const { siblings, index } = find(paths[0]);
+      const source = SOURCES.find(({ key }) => key === operation.tile!.key)!;
+
+      Object.assign(siblings[index].fields, { key: source.key, label: source.name, unit: source.unit });
+      break;
+    }
     case 'placeTile': {
       const { siblings, index, level } = find(paths[0]);
 

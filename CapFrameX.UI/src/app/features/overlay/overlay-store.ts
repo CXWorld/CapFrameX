@@ -19,6 +19,7 @@ import {
   OverlayStateDto,
 } from '../../data-access/overlay-contracts';
 import { confirm } from '../../ui/dialog/dialog';
+import { askTemplate } from './new-overlay-dialog';
 import { askName } from '../../ui/dialog/name-dialog';
 import { PLACEMENT_DEFAULTS } from './overlay-geometry';
 
@@ -35,6 +36,9 @@ export interface OverlayEntry {
 
   /** When the user saved it. */
   readonly modifiedUtc: string | null;
+
+  /** Whether it is none yet: what a new one can begin with. */
+  readonly template?: boolean;
 }
 
 /** The overlay of a service that knows none. */
@@ -232,6 +236,24 @@ export class OverlayStore {
   /** Ends the overlay: no design is active any more. */
   end(): Promise<void> {
     return this.activate({ profileId: '' });
+  }
+
+  /** Asks what a new design begins with and what it is called, makes it, and opens it in the editor. */
+  async begin(button?: HTMLElement): Promise<void> {
+    const made: { id?: string } = {};
+
+    await askTemplate(this.dialog, {
+      returnFocusTo: button,
+      submit: (template, name) =>
+        this.attempt(this.client.begin(template, name), ({ id }) => {
+          made.id = id;
+          this.adopt(id);
+        }),
+    });
+
+    if (made.id) {
+      await this.edit(made.id);
+    }
   }
 
   /** Copies a design into the user's, under a name the user gives, and looks at the copy. */

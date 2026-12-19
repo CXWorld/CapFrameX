@@ -11,8 +11,13 @@ import { OverlayStage } from '../overlay-stage';
 import { OverlayEntry, OverlayStore } from '../overlay-store';
 import { OverlayEditorStore } from './editor-store';
 import { TileInspector } from './tile-inspector';
-import { TileLayer } from './tile-layer';
-import { TileList } from './tile-list';
+import { PictureError, readPicture } from './picture';
+import { Guest, TileLayer } from './tile-layer';
+import { Carried } from './tile-palette';
+import { TileSidebar } from './tile-sidebar';
+
+/** A file that is brought, before anybody knows what is in it. */
+const PICTURE: Guest = { tile: { kind: 'image' }, replaces: 'picture' };
 
 /**
  * Edits one design of the user's: its tiles on the left, the design in the middle, the selected tile on the right.
@@ -24,15 +29,18 @@ import { TileList } from './tile-list';
 @Component({
   selector: 'cx-overlay-editor-view',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Icon, OverlayStage, PageHeader, RouterLink, TileInspector, TileLayer, TileList, Workspace],
+  imports: [Icon, OverlayStage, PageHeader, RouterLink, TileInspector, TileLayer, TileSidebar, Workspace],
   providers: [OverlayEditorStore],
   host: {
     class: 'cx-overlay-editor-view',
     '(document:keydown)': 'key($event)',
+    '(dragover)': 'over($event)',
+    '(dragleave)': 'left($event)',
+    '(drop)': 'dropped($event)',
   },
   template: `
     @if (editor.session() && !mode.compact()) {
-      <cx-tile-list />
+      <cx-tile-sidebar (carried)="layer()?.carry(guest($event), $event.at)" (released)="layer()?.release(guest($event))" (abandoned)="layer()?.cancel()" />
     }
 
     <cx-workspace>
@@ -166,7 +174,7 @@ export class OverlayEditorView {
   private readonly dialog = inject(Dialog);
   private readonly router = inject(Router);
 
-  private readonly layer = viewChild(TileLayer);
+  protected readonly layer = viewChild(TileLayer);
 
   /** The profile, from the address. */
   readonly profileId = input.required<string>();
@@ -211,6 +219,54 @@ export class OverlayEditorView {
       }))
     ) {
       await this.editor.save(true);
+    }
+  }
+
+  protected guest({ item }: Carried): Guest {
+    return { tile: item.tile, replaces: item.reading };
+  }
+
+  /** A file from another window is over the page. The browser would leave the page for it. */
+  protected over(event: DragEvent): void {
+    if (event.dataTransfer?.types.includes('Files')) {
+      event.preventDefault();
+      event.dataTransfer.dropEffect = this.layer()?.carry(PICTURE, event) ? 'copy' : 'none';
+    }
+  }
+
+  protected left(event: DragEvent): void {
+    if (event.relatedTarget === null) {
+      this.layer()?.cancel();
+    }
+  }
+
+  protected async dropped(event: DragEvent): Promise<void> {
+    const files = event.dataTransfer?.files;
+
+    if (!files?.length) {
+      return;
+    }
+
+    event.preventDefault();
+
+    if (files.length > 1) {
+      this.layer()?.cancel();
+      this.editor.problem.set('One picture at a time.');
+
+      return;
+    }
+
+    try {
+      await this.layer()?.release(
+        PICTURE,
+        readPicture(files[0]).then((dataUri) => ({ ...PICTURE.tile, dataUri })),
+      );
+    } catch (failure) {
+      if (!(failure instanceof PictureError)) {
+        throw failure;
+      }
+
+      this.editor.problem.set(failure.message);
     }
   }
 

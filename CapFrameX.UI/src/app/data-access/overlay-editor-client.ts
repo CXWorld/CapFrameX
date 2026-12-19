@@ -39,6 +39,9 @@ export interface OverlayEditorDocumentDto {
 
   /** How large a unit is drawn at 100 %. */
   readonly scale: number;
+
+  /** How far from its edge a tile's content begins, where the tile has no padding of its own. */
+  readonly padding: number;
   readonly gridSize: number;
   readonly showGrid: boolean;
   readonly snapToGrid: boolean;
@@ -77,7 +80,51 @@ export interface OverlayEditorTileDto {
 
   /** The colours it draws. */
   readonly colors: readonly OverlayColorDto[];
+
+  /** What is known of the picture it shows. */
+  readonly picture: OverlayPictureDto | null;
   readonly children: readonly OverlayEditorTileDto[];
+}
+
+export interface OverlayPictureDto {
+  /** In pixels. */
+  readonly width: number;
+  readonly height: number;
+  readonly bytes: number;
+}
+
+/** A tile that is not there yet (`OverlayNewTileDto`). */
+export interface OverlayNewTileDto {
+  /** What it is, or a ready-made one: `stutterCharts`, `cfxLogo`. */
+  readonly kind: string;
+
+  /** What it reads; of a group the group. */
+  readonly key?: string;
+
+  /** A PNG or JPEG. */
+  readonly dataUri?: string;
+}
+
+/** Readings of one sort for every core of the processor (`OverlaySourceGroupDto`). */
+export interface OverlaySourceGroupDto {
+  readonly key: string;
+  readonly name: string;
+  readonly unit: string;
+  readonly members: readonly { readonly key: string; readonly name: string }[];
+}
+
+/** What a tile can read (`OverlaySourcesResponse`). */
+export interface OverlaySources {
+  readonly sources: readonly OverlaySourceDto[];
+  readonly groups: readonly OverlaySourceGroupDto[];
+}
+
+/** What a new design can begin with (`OverlayTemplateDto`). */
+export interface OverlayTemplateDto {
+  readonly id: string;
+  readonly name: string;
+  readonly category: string;
+  readonly description: string;
 }
 
 /** What a tile reads, and what that is called on any PC. */
@@ -125,12 +172,14 @@ export type OverlayEditOperation =
   | { readonly op: 'updateTile'; readonly path: string; readonly values: Readonly<Record<string, unknown>> }
   | { readonly op: 'duplicateTile'; readonly path: string }
   | { readonly op: 'removeTile'; readonly paths: readonly string[] }
+  | { readonly op: 'addTile'; readonly path: string; readonly tile: OverlayNewTileDto; readonly frame?: Frame }
+  | { readonly op: 'bindTile'; readonly path: string; readonly tile: OverlayNewTileDto }
   | { readonly op: 'moveTile'; readonly path: string; readonly index: number }
   | { readonly op: 'resetColors' | 'copyStyle'; readonly path: string }
   | { readonly op: 'setDocument'; readonly values: Readonly<Record<string, unknown>> };
 
 /** What the pointer does to a tile. */
-export type OverlayGesture = 'move' | 'width' | 'height';
+export type OverlayGesture = 'move' | 'width' | 'height' | 'add';
 
 export interface OverlaySnapRequest {
   readonly path: string;
@@ -145,6 +194,9 @@ export interface OverlaySnapRequest {
   /** Whether other tiles do not catch it. */
   readonly free: boolean;
   readonly copy: boolean;
+
+  /** The new tile; `path` is then the container that gets it. */
+  readonly tile?: OverlayNewTileDto;
 }
 
 /** A line that shows what a tile aligns with, in units of its level. */
@@ -184,8 +236,13 @@ export class OverlayEditorClient {
   }
 
   /** What a tile can read. The first answer may take seconds: the service looks for the hardware. */
-  sources(): Observable<{ readonly sources: readonly OverlaySourceDto[] }> {
-    return this.http.get<{ readonly sources: readonly OverlaySourceDto[] }>('/api/overlay/sources', { context: silently() });
+  sources(): Observable<OverlaySources> {
+    return this.http.get<OverlaySources>('/api/overlay/sources', { context: silently() });
+  }
+
+  /** What a new design can begin with, the empty one first. */
+  templates(): Observable<{ readonly templates: readonly OverlayTemplateDto[] }> {
+    return this.http.get<{ readonly templates: readonly OverlayTemplateDto[] }>(`${ROUTE}/templates`, { context: silently() });
   }
 
   /** Opens a profile, or joins the session that has it open. */

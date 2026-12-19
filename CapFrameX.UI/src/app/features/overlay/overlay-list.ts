@@ -24,6 +24,11 @@ import { OverlayThumb } from './overlay-thumb';
   template: `
     <header>
       <h2>Overlays</h2>
+      @if (store.canEdit() && !inline()) {
+        <button #begin type="button" class="cx-icon-button" aria-label="New overlay" title="New overlay" (click)="store.begin(begin)">
+          <cx-icon name="plus" [size]="16" />
+        </button>
+      }
       <button type="button" class="cx-icon-button" aria-label="Import a design file" title="Import a design file" (click)="file.click()">
         <cx-icon name="file-import" [size]="16" />
       </button>
@@ -40,7 +45,7 @@ import { OverlayThumb } from './overlay-thumb';
         @if (store.matchingOwn().length > 0) {
           <ng-container [ngTemplateOutlet]="entries" [ngTemplateOutletContext]="{ $implicit: store.matchingOwn(), label: 'cx-overlay-own' }" />
         } @else {
-          <p class="note">{{ store.own().length > 0 ? 'None matches.' : 'None yet. Copy a shipped design, or import a design file of CapFrameX 1.x.' }}</p>
+          <p class="note">{{ store.own().length > 0 ? 'None matches.' : 'None yet. Copy a shipped design, begin a new one, or import a design file of CapFrameX 1.x.' }}</p>
         }
 
         <h3 class="section" id="cx-overlay-shipped">

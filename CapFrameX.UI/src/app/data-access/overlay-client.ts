@@ -40,6 +40,11 @@ export class OverlayClient {
     return this.http.post<OverlayProfileDto>('/api/overlay/profiles', { copyOf: id, name }, { context: silently() });
   }
 
+  /** Makes a profile that begins with a template. */
+  begin(template: string, name: string): Observable<OverlayProfileDto> {
+    return this.http.post<OverlayProfileDto>('/api/overlay/profiles', { template, name }, { context: silently() });
+  }
+
   /**
    * Makes a profile of a design file, under the design's own name.
    *

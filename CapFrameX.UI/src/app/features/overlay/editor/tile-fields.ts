@@ -6,7 +6,7 @@ export interface TileField {
   /** Its name in the design. */
   readonly id: string;
   readonly label: string;
-  readonly input: 'text' | 'lines' | 'number' | 'choice' | 'switch' | 'reading';
+  readonly input: 'text' | 'lines' | 'number' | 'choice' | 'switch' | 'reading' | 'picture';
 
   /** What is drawn without a value of its own, shown in an empty field. Only such a field can be emptied. */
   readonly empty?: string;
@@ -63,6 +63,7 @@ const CONTENT: FieldSection = {
     { id: 'key', label: 'Reads', input: 'reading' },
     { id: 'text', label: 'Text', input: 'lines' },
     { id: 'glyph', label: 'Icon', input: 'choice', choices: ICONS },
+    { id: 'dataUri', label: 'Picture', input: 'picture' },
     { id: 'label', label: 'Label', input: 'text' },
     {
       id: 'labelPosition',

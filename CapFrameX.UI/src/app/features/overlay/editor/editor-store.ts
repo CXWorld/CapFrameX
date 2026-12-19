@@ -10,8 +10,10 @@ import {
   OverlayEditorClient,
   OverlayEditorDto,
   OverlaySnapDto,
+  OverlayNewTileDto,
   OverlaySnapRequest,
   OverlaySourceDto,
+  OverlaySourceGroupDto,
 } from '../../../data-access/overlay-editor-client';
 import { reasonOf } from '../overlay-store';
 import { firstLevel, parentOf, tileAt, tilesOf, wayTo } from './tiles';
@@ -48,6 +50,9 @@ export class OverlayEditorStore {
 
   /** What a tile can read; null until the service has found this PC's sensors. */
   readonly sources = signal<readonly OverlaySourceDto[] | null>(null);
+
+  /** The groups of readings this PC has. */
+  readonly groups = signal<readonly OverlaySourceGroupDto[]>([]);
 
   /** The container whose tiles are edited; empty for the design's own. */
   readonly level = signal('');
@@ -135,11 +140,11 @@ export class OverlayEditorStore {
 
   /** Edits the tiles of a container; of the design with an empty path. */
   enter(path: string): void {
-    const tiles = tilesOf(this.session()?.tiles ?? [], path);
+    const tiles = this.session()?.tiles ?? [];
 
-    if (path === '' || tiles.length > 0) {
+    if (path === '' || tileAt(tiles, path)?.kind === 'container') {
       this.level.set(path);
-      this.chosen.set(tiles[0]?.path ?? null);
+      this.chosen.set(tilesOf(tiles, path)[0]?.path ?? null);
     }
   }
 
@@ -167,6 +172,11 @@ export class OverlayEditorStore {
       (id, revision) => this.client.edit(id, revision, operations, continues),
       (session) => (this.level() === level ? this.adopt(session) : this.take(session)),
     );
+  }
+
+  /** Adds a tile to the level being edited, at the first free place. */
+  add(tile: OverlayNewTileDto): Promise<boolean> {
+    return this.edit([{ op: 'addTile', path: this.level(), tile }]);
   }
 
   undo(): Promise<boolean> {
@@ -235,7 +245,13 @@ export class OverlayEditorStore {
   private look(): void {
     if (this.sources() === null) {
       // Without an answer the design can be edited all the same; only its readings cannot be exchanged.
-      this.client.sources().subscribe({ next: ({ sources }) => this.sources.set(sources), error: () => undefined });
+      this.client.sources().subscribe({
+        next: ({ sources, groups }) => {
+          this.groups.set(groups);
+          this.sources.set(sources);
+        },
+        error: () => undefined,
+      });
     }
   }
 
@@ -368,7 +384,7 @@ export class OverlayEditorStore {
   private take(session: OverlayEditorDto): void {
     this.session.set(session);
 
-    while (this.level() !== '' && tilesOf(session.tiles, this.level()).length === 0) {
+    while (this.level() !== '' && tileAt(session.tiles, this.level())?.kind !== 'container') {
       this.level.set(parentOf(this.level()));
     }
 

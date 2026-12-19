@@ -11,7 +11,7 @@ import { OverlayEditorStore } from './editor-store';
 const FRAME = { x: 0, y: 0, width: 100, height: 40 };
 
 function tile(path: string, kind = 'metric', children: OverlayEditorTileDto[] = []): OverlayEditorTileDto {
-  return { path, kind, frame: FRAME, bounds: FRAME, locked: false, fixedHeight: false, fields: {}, editable: [], reading: null, secondReading: null, colors: [], children };
+  return { path, kind, frame: FRAME, bounds: FRAME, locked: false, fixedHeight: false, fields: {}, editable: [], reading: null, secondReading: null, colors: [], picture: null, children };
 }
 
 const TILES = [tile('0'), tile('1', 'container', [tile('1/0'), tile('1/1')]), tile('2')];
@@ -24,7 +24,7 @@ function session(revision: number, more: Partial<OverlayEditorDto> = {}): Overla
     dirty: revision > 1,
     canUndo: revision > 1,
     canRedo: false,
-    document: { layout: 'canvas', width: 400, canvasHeight: 300, scale: 1, gridSize: 8, showGrid: true, snapToGrid: true, fullWidth: false, fontFamily: 'Segoe UI', tileOpacity: 1, palette: [] },
+    document: { layout: 'canvas', width: 400, canvasHeight: 300, scale: 1, padding: 12, gridSize: 8, showGrid: true, snapToGrid: true, fullWidth: false, fontFamily: 'Segoe UI', tileOpacity: 1, palette: [] },
     tiles: TILES,
     selection: [],
     ...more,
@@ -33,6 +33,7 @@ function session(revision: number, more: Partial<OverlayEditorDto> = {}): Overla
 
 const ROUTE = '/api/overlay/editor';
 const SOURCE = { key: 'fps', name: 'Frame rate', unit: 'FPS', category: 'Frames', device: null, isText: false, available: true };
+const GROUP = { key: 'role:cpu-loads', name: 'CPU core / thread loads', unit: '%', members: [] };
 const NUDGE = { op: 'nudge', paths: ['0'], x: 1, y: 0 } as const;
 
 /** Lets the edits that wait for each other go on. */
@@ -64,7 +65,7 @@ describe('OverlayEditorStore', () => {
     http.expectOne({ method: 'POST', url: ROUTE }).flush(session(1));
     await opened;
     TestBed.tick();
-    http.expectOne('/api/overlay/sources').flush({ sources: [SOURCE] });
+    http.expectOne('/api/overlay/sources').flush({ sources: [SOURCE], groups: [GROUP] });
   });
 
   afterEach(() => http.verify());
@@ -73,6 +74,7 @@ describe('OverlayEditorStore', () => {
 
   it('knows what a tile can read once the service has found it', () => {
     expect(store.sources()).toEqual([SOURCE]);
+    expect(store.groups()).toEqual([GROUP]);
   });
 
   it('sends edits one after the other, each on the revision the last one left', async () => {

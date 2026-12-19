@@ -1,5 +1,5 @@
 import { CdkDrag, CdkDragDrop, CdkDropList } from '@angular/cdk/drag-drop';
-import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, effect, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, effect, inject, output } from '@angular/core';
 
 import { OverlayEditorTileDto } from '../../../data-access/overlay-editor-client';
 import { Icon } from '../../../ui/icon/icon';
@@ -18,10 +18,6 @@ import { kindIcon, kindName, tileName } from './tiles';
   imports: [CdkDrag, CdkDropList, Icon],
   host: { class: 'cx-tile-list' },
   template: `
-    <header>
-      <h2>Tiles</h2>
-    </header>
-
     <nav class="way" aria-label="Level">
       @if (store.way().length > 0) {
         <button type="button" class="step" (click)="store.enter('')">Design</button>
@@ -47,11 +43,16 @@ import { kindIcon, kindName, tileName } from './tiles';
           @if (tile.locked) {
             <cx-icon class="lock" name="lock" [size]="13" />
           }
-          @if (tile.children.length > 0) {
+          @if (tile.kind === 'container') {
             <button type="button" class="cx-icon-button inside" [attr.aria-label]="'Edit the tiles in ' + name(tile)" title="Edit the tiles in it" (click)="store.enter(tile.path)">
               <cx-icon name="chevron-right" [size]="14" />
             </button>
           }
+        </li>
+      } @empty {
+        <li class="nothing">
+          Nothing is in it yet.
+          <button type="button" class="cx-button" (click)="wantsTiles.emit()">Add tiles</button>
         </li>
       }
     </ul>
@@ -67,28 +68,20 @@ import { kindIcon, kindName, tileName } from './tiles';
   styles: `
     :host {
       display: flex;
-      flex: none;
+      flex: 1;
       flex-direction: column;
       gap: var(--cx-space-3);
-      width: var(--cx-list-width);
       min-height: 0;
-      padding: var(--cx-list-top) var(--cx-space-4) 0;
-      border-right: 1px solid var(--cx-line);
-      background: var(--cx-bg-panel);
     }
 
-    header {
+    .nothing {
       display: flex;
-      flex: none;
+      flex-direction: column;
       align-items: center;
-      gap: var(--cx-space-1);
-      height: var(--cx-list-header);
-      padding-left: var(--cx-space-2);
-    }
-
-    h2 {
-      font-size: var(--cx-text-13);
-      font-weight: var(--cx-heading-weight);
+      gap: var(--cx-space-4);
+      padding: var(--cx-space-6);
+      color: var(--cx-text-muted);
+      font-size: var(--cx-text-12);
     }
 
     .way {
@@ -241,6 +234,9 @@ export class TileList {
   protected readonly name = tileName;
   protected readonly kind = kindName;
   protected readonly icon = kindIcon;
+
+  /** Somebody wants to fill a container. */
+  readonly wantsTiles = output<void>();
 
   constructor() {
     const list = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;

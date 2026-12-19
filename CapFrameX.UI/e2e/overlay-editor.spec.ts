@@ -490,6 +490,347 @@ test.describe('how it looks', () => {
   });
 });
 
+test.describe('adding', () => {
+  const palette = (page: Page) => page.locator('cx-tile-palette');
+  const item = (page: Page, name: string | RegExp) => palette(page).getByRole('button', { name, exact: typeof name === 'string' });
+  const landing = (page: Page) => page.locator('cx-tile-layer .landing');
+  const add = (page: Page) => page.getByRole('radio', { name: 'Add' }).click();
+
+  /** Takes an item of the palette to a point of the design. */
+  async function carry(page: Page, name: string | RegExp, x: number, y: number) {
+    const from = (await item(page, name).boundingBox())!;
+
+    await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(...(await at(page, x, y)), { steps: 6 });
+  }
+
+  test('a click puts a tile to the level being edited, by the mouse and by the keyboard', async ({ page }) => {
+    const { editor } = await open(page);
+
+    await add(page);
+    await item(page, 'Text').click();
+    await expect.poll(() => last(editor)).toEqual([{ op: 'addTile', path: '', tile: { kind: 'text' } }]);
+    await expect(page.getByRole('combobox', { name: 'Shown as' })).toHaveValue('text');
+
+    await page.getByRole('radio', { name: 'Tiles' }).click();
+    await expect(selected(page)).toHaveText('Text');
+    await button(page, 'Edit the tiles in Hardware').click();
+    await add(page);
+    await palette(page).getByRole('searchbox').fill('gpu temp');
+
+    // By its meaning, and the sensor behind it.
+    await expect(palette(page).locator('.item')).toHaveCount(2);
+    await item(page, /^GPU temperature/).press('Enter');
+    await expect.poll(() => last(editor)).toEqual([{ op: 'addTile', path: '1', tile: { kind: 'metric', key: 'gpuTemp' } }]);
+
+    // What this PC does not have is there, and nothing happens.
+    await palette(page).getByRole('searchbox').fill('display time');
+    await expect(item(page, /^Display time/)).toHaveAttribute('aria-disabled', 'true');
+    await item(page, /^Display time/).click({ force: true });
+    expect(editor.edits).toHaveLength(2);
+
+    await palette(page).getByRole('searchbox').fill('threads');
+    await item(page, /^Core \/ threads/).click();
+    await expect.poll(() => last(editor)).toEqual([{ op: 'addTile', path: '1', tile: { kind: 'group', key: 'role:cpu-loads' } }]);
+  });
+
+  test('a tile that is dragged lands where its outline is, and only once', async ({ page }) => {
+    const { editor } = await open(page);
+
+    await add(page);
+    await carry(page, 'Text', 101, 250);
+    await expect(landing(page).locator('.hint')).toHaveText('104, 248');
+    expect(editor.snaps.at(-1)).toMatchObject({ path: '', gesture: 'add', tile: { kind: 'text' }, free: false });
+    await page.mouse.up();
+    await expect.poll(() => editor.edits.map((edit) => edit.operations)).toEqual([[{ op: 'addTile', path: '', tile: { kind: 'text' }, frame: { x: 104, y: 248, width: 96, height: 64 } }]]);
+    await expect(landing(page)).toHaveCount(0);
+
+    // Into the container below the pointer, whose inner edge is 10 further in. The editor goes there with it.
+    await carry(page, 'Icon', 300, 170);
+    await expect(landing(page).locator('.hint')).toHaveText('288, 64');
+    await page.mouse.up();
+    await expect.poll(() => last(editor)).toMatchObject([{ op: 'addTile', path: '1', frame: { x: 288, y: 64 } }]);
+    await page.getByRole('radio', { name: 'Tiles' }).click();
+    await expect(page.locator('cx-tile-list .name')).toHaveText(['GPU', 'CPU', 'Icon']);
+  });
+
+  test('Escape and a drop beside the picture bring nothing', async ({ page }) => {
+    const { editor } = await open(page);
+
+    await page.mouse.dblclick(...(await at(page, 350, 200)));
+    await add(page);
+    await carry(page, 'Text', 100, 60);
+    await expect(landing(page)).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(landing(page)).toHaveCount(0);
+    await page.mouse.move(...(await at(page, 120, 80)));
+    await expect(landing(page)).toHaveCount(0);
+    await page.mouse.up();
+
+    await carry(page, 'Text', 100, 60);
+    await expect(landing(page)).toBeVisible();
+    await page.mouse.move(1200, 60);
+    await expect(landing(page)).toHaveCount(0);
+    await page.mouse.up();
+
+    // Still in the container: Escape was the drag's.
+    await page.getByRole('radio', { name: 'Tiles' }).click();
+    await expect(page.locator('cx-tile-list .name')).toHaveText(['GPU', 'CPU']);
+    expect(editor.edits).toEqual([]);
+  });
+
+  test('a reading dropped on a tile takes the place of what it read', async ({ page }) => {
+    const { editor } = await open(page);
+
+    await add(page);
+    await palette(page).getByRole('searchbox').fill('gpu');
+    await carry(page, /^GPU hot spot/, 60, 40);
+    await expect(landing(page).locator('.hint')).toHaveText('Frame rate reads it');
+    await page.mouse.up();
+    await expect.poll(() => last(editor)).toEqual([{ op: 'bindTile', path: '0', tile: { kind: 'metric', key: 'gpuHotSpot' } }]);
+
+    // A tile that reads nothing has no use for it: there it becomes a tile of its own.
+    await carry(page, /^GPU hot spot/, 300, 40);
+    await expect(landing(page).locator('.hint')).toHaveText('304, 40');
+    await page.mouse.up();
+    await expect.poll(() => last(editor)).toMatchObject([{ op: 'addTile', path: '' }]);
+  });
+
+  test('a new container is empty, and can be entered and filled', async ({ page }) => {
+    const { editor } = await open(page);
+
+    await add(page);
+    await item(page, 'Container').click();
+    await page.getByRole('radio', { name: 'Tiles' }).click();
+    await button(page, 'Edit the tiles in Container').click();
+    await expect(page.locator('cx-tile-list .nothing')).toContainText('Nothing is in it yet.');
+    await button(page, 'Add tiles').click();
+    await item(page, 'Gauge').click();
+    await expect.poll(() => last(editor)).toEqual([{ op: 'addTile', path: '3', tile: { kind: 'gauge' } }]);
+    await page.keyboard.press('Control+z');
+    await page.getByRole('radio', { name: 'Tiles' }).click();
+    await expect(page.locator('cx-tile-list .nothing')).toBeVisible();
+    await page.keyboard.press('Control+z');
+    await expect(page.locator('cx-tile-list .entry')).toHaveCount(3);
+  });
+});
+
+test.describe('pictures', () => {
+  const uri = (editor: OverlayEditorFixture) => {
+    const operation = last(editor)?.[0] as { tile?: { dataUri: string }; values?: { dataUri: string } } | undefined;
+
+    return operation?.tile?.dataUri ?? operation?.values?.dataUri ?? '';
+  };
+
+  /** A picture nobody can make small: every pixel is another colour. */
+  const noise = (page: Page, width: number, height: number, type: string) =>
+    page.evaluate(
+      ([w, h, mime]) => {
+        const canvas = document.createElement('canvas');
+        const context = canvas.getContext('2d')!;
+
+        canvas.width = Number(w);
+        canvas.height = Number(h);
+
+        const image = context.createImageData(canvas.width, canvas.height);
+
+        for (let at = 0; at < image.data.length; at++) {
+          image.data[at] = at % 4 === 3 ? 255 : Math.random() * 256;
+        }
+
+        context.putImageData(image, 0, 0);
+
+        return canvas.toDataURL(String(mime), 1).split(',')[1];
+      },
+      [width, height, type],
+    );
+
+  const sizeOf = (page: Page, dataUri: string) =>
+    page.evaluate(async (source) => {
+      const image = new Image();
+
+      image.src = source;
+      await image.decode();
+
+      return [image.naturalWidth, image.naturalHeight];
+    }, dataUri);
+
+  const choose = (page: Page, name: string, mimeType: string, buffer: Buffer) => page.locator('cx-tile-palette input[type=file]').setInputFiles({ name, mimeType, buffer });
+
+  test('a small one is taken as it is, a large one made smaller, and a drawing becomes a picture', async ({ page }) => {
+    const { editor } = await open(page);
+
+    await page.getByRole('radio', { name: 'Add' }).click();
+
+    const small = await noise(page, 40, 20, 'image/png');
+
+    await choose(page, 'small.png', 'image/png', Buffer.from(small, 'base64'));
+    await expect.poll(() => uri(editor)).toBe(`data:image/png;base64,${small}`);
+
+    for (const [name, type] of [
+      ['photo.jpg', 'image/jpeg'],
+      ['shot.png', 'image/png'],
+    ]) {
+      const before = editor.edits.length;
+
+      await choose(page, name, type, Buffer.from(await noise(page, 1600, 800, type), 'base64'));
+      await expect.poll(() => editor.edits.length).toBe(before + 1);
+      expect(uri(editor).startsWith(`data:${type};base64,`)).toBe(true);
+      expect(Buffer.from(uri(editor).split(',')[1], 'base64').length).toBeLessThanOrEqual(128 * 1024);
+
+      const [width, height] = await sizeOf(page, uri(editor));
+
+      expect(width).toBeLessThanOrEqual(1024);
+      expect(Math.abs(width / height - 2)).toBeLessThan(0.03);
+    }
+
+    // However it says its size: drawn as large as a design takes it.
+    for (const size of ['width="30" height="10"', 'viewBox="5 5 60 20"', 'width="100%" viewBox="0 0 6 2"']) {
+      const before = editor.edits.length;
+
+      await choose(page, 'mark.svg', 'image/svg+xml', Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" ${size}><rect x="1" y="1" width="20" height="8" fill="#8ee53f"/></svg>`));
+      await expect.poll(() => editor.edits.length).toBe(before + 1);
+      expect(uri(editor).startsWith('data:image/png;base64,')).toBe(true);
+      expect(await sizeOf(page, uri(editor))).toEqual([1024, 341]);
+    }
+  });
+
+  test('a file that is no picture says so', async ({ page }) => {
+    const { editor } = await open(page);
+
+    await page.getByRole('radio', { name: 'Add' }).click();
+
+    for (const [name, content, reason] of [
+      ['notes.txt', 'Hello', 'notes.txt is no PNG, JPEG or SVG file.'],
+      ['broken.png', 'Hello', 'broken.png cannot be read as a picture.'],
+      ['empty.svg', '<svg xmlns="http://www.w3.org/2000/svg"/>', 'empty.svg is no drawing with a size.'],
+    ]) {
+      await choose(page, name, 'application/octet-stream', Buffer.from(content));
+      await expect(page.getByRole('alert')).toHaveText(reason);
+    }
+
+    expect(editor.edits).toEqual([]);
+  });
+
+  /** A file of another window over a point of the page. */
+  async function bring(page: Page, type: 'dragover' | 'drop', point: [number, number], names: string[]) {
+    const picture = await noise(page, 8, 8, 'image/png');
+    const transfer = await page.evaluateHandle(
+      ([content, ...files]) => {
+        const data = new DataTransfer();
+        const bytes = Uint8Array.from(atob(content), (char) => char.charCodeAt(0));
+
+        files.forEach((name) => data.items.add(new File([bytes], name, { type: 'image/png' })));
+
+        return data;
+      },
+      [picture, ...names],
+    );
+
+    await page.locator('cx-overlay-stage .box').dispatchEvent(type, { dataTransfer: transfer, clientX: point[0], clientY: point[1], bubbles: true, cancelable: true });
+  }
+
+  test('a file is dropped into the design, or on a picture in its place', async ({ page }) => {
+    const { editor } = await open(page);
+    const free = await at(page, 101, 250);
+
+    await bring(page, 'dragover', free, ['mark.png']);
+    await expect(page.locator('cx-tile-layer .landing .hint')).toHaveText('104, 248');
+    await bring(page, 'drop', free, ['mark.png']);
+    await expect.poll(() => last(editor)).toMatchObject([{ op: 'addTile', path: '', frame: { x: 104, y: 248 }, tile: { kind: 'image' } }]);
+    expect(uri(editor)).toContain('data:image/png;base64,');
+
+    await bring(page, 'dragover', [free[0] + 10, free[1] + 10], ['other.png']);
+    await expect(page.locator('cx-tile-layer .landing .hint')).toHaveText('In place of this picture');
+    await bring(page, 'drop', [free[0] + 10, free[1] + 10], ['other.png']);
+    await expect.poll(() => last(editor)).toMatchObject([{ op: 'updateTile', path: '3' }]);
+    await expect(page.locator('cx-tile-layer .landing')).toHaveCount(0);
+
+    await bring(page, 'dragover', free, ['one.png', 'two.png']);
+    await bring(page, 'drop', free, ['one.png', 'two.png']);
+    await expect(page.getByRole('alert')).toHaveText('One picture at a time.');
+    expect(editor.edits).toHaveLength(2);
+
+    // The fields have the picture's size, and another way to exchange it.
+    await expect(page.locator('cx-tile-inspector .picture')).toContainText('64 × 32, 2 KB');
+    await page.locator('cx-tile-inspector input[type=file]').setInputFiles({ name: 'third.png', mimeType: 'image/png', buffer: Buffer.from(await noise(page, 9, 9, 'image/png'), 'base64') });
+    await expect.poll(() => editor.edits.length).toBe(3);
+    expect(last(editor)).toMatchObject([{ op: 'updateTile', path: '3' }]);
+  });
+});
+
+test.describe('a new overlay', () => {
+  const begin = async (page: Page, look = stubOptionsOf(LOOKS[0])) => {
+    await stubService(page, look);
+
+    const overlay = await stubOverlay(page, { profiles: ['My thermals'], theme: look.theme });
+
+    await stubEditor(page);
+    await page.goto('/overlay');
+    await button(page, 'New overlay').click();
+    await expect(page.getByRole('dialog', { name: 'New overlay' })).toBeVisible();
+
+    return overlay;
+  };
+  const name = (page: Page) => page.getByRole('textbox', { name: 'Name of the overlay' });
+
+  test('begins with a template, under its name or another one', async ({ page }) => {
+    const overlay = await begin(page);
+    const cards = page.getByRole('radiogroup', { name: 'Template' }).getByRole('radio');
+
+    await expect(cards).toHaveCount(4);
+    await expect(page.getByRole('radio', { name: 'Empty' })).toBeChecked();
+    await expect(name(page)).toHaveValue('New overlay');
+    await expect.poll(() => new Set(overlay.previews.map((preview) => preview['templateId']))).toContain('compact');
+
+    // The arrow keys choose, and the name follows until somebody writes one.
+    await page.getByRole('radio', { name: 'Empty' }).press('ArrowRight');
+    await expect(page.getByRole('radio', { name: 'Benchmark' })).toBeFocused();
+    await expect(name(page)).toHaveValue('Benchmark');
+
+    await page.getByRole('combobox', { name: 'Sort of templates' }).selectOption('Hardware');
+    await expect(cards).toHaveText(['Thermals']);
+    await expect(button(page, 'Create and edit')).toBeDisabled();
+    await page.getByRole('combobox', { name: 'Sort of templates' }).selectOption('All');
+    await page.getByRole('searchbox', { name: 'Search templates' }).fill('four tiles');
+    await expect(cards).toHaveText(['Compact']);
+    await cards.first().click();
+
+    // A name that is taken keeps the dialog.
+    await name(page).fill('My thermals');
+    await button(page, 'Create and edit').click();
+    await expect(page.getByRole('alert')).toContainText('There is already a profile');
+    await name(page).fill('My own');
+    await name(page).press('Enter');
+    await expect(page).toHaveURL(/\/overlay\/edit\/profile-2$/);
+    await expect(page.locator('cx-page-header')).toContainText('My own');
+    expect(overlay.created).toEqual([
+      { template: 'compact', name: 'My thermals' },
+      { template: 'compact', name: 'My own' },
+    ]);
+  });
+
+  test('is not made when the dialog is left', async ({ page }) => {
+    const overlay = await begin(page);
+
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(button(page, 'New overlay')).toBeFocused();
+    expect(overlay.created).toEqual([]);
+  });
+
+  for (const look of LOOKS) {
+    test(`can be read and reached, ${nameOf(look)}`, async ({ page }, testInfo) => {
+      await begin(page, stubOptionsOf(look));
+      await expect(page.locator('cx-new-overlay-dialog img').first()).toBeVisible();
+      await expectNoViolations(page, testInfo, `new-overlay-${look.desktop}-${look.theme}`);
+      await page.setViewportSize({ width: 1000, height: 600 });
+      await expect(button(page, 'Create and edit')).toBeInViewport();
+    });
+  }
+});
+
 test.describe('saving', () => {
   test('nothing is saved before Save, and leaving keeps the edits', async ({ page }) => {
     const { editor } = await open(page);
@@ -574,6 +915,9 @@ test.describe('the layout', () => {
       await expect(page.getByRole('dialog', { name: 'Value' })).toBeInViewport();
       await expectNoViolations(page, testInfo, `overlay-editor-colours-${look.desktop}-${look.theme}`);
       await page.keyboard.press('Escape');
+      await page.getByRole('radio', { name: 'Add' }).click();
+      await expectNoViolations(page, testInfo, `overlay-editor-add-${look.desktop}-${look.theme}`);
+      await page.getByRole('radio', { name: 'Tiles' }).click();
 
       await page.setViewportSize(NARROW);
       await expectNoSidewaysScroll(page);

@@ -1,9 +1,9 @@
 import { ChangeDetectionStrategy, Component, ElementRef, computed, inject, input, signal } from '@angular/core';
 
-import { Frame, OverlayGesture, OverlayGuideDto, OverlaySnapDto } from '../../../data-access/overlay-editor-client';
+import { Frame, OverlayGesture, OverlayGuideDto, OverlayNewTileDto, OverlaySnapDto } from '../../../data-access/overlay-editor-client';
 import { StageGeometry } from '../overlay-stage';
 import { OverlayEditorStore } from './editor-store';
-import { hit, originOf, sameFrame, shown, tileName } from './tiles';
+import { hit, originOf, sameFrame, shown, tileAt, tileName } from './tiles';
 
 /** From how far away another tile catches a moved one, in pixels of the screen: as far as in CapFrameX 1.x. */
 const CATCH_PIXELS = 6;
@@ -14,10 +14,26 @@ const DRAG_PIXELS = 4;
 /** The grid is drawn no finer than this. */
 const FINEST_GRID_PIXELS = 8;
 
-/** A tile that is being moved or resized. */
+/** Something that is brought into the design: from the palette, or a file from another window. */
+export interface Guest {
+  readonly tile: OverlayNewTileDto;
+
+  /** What it can take the place of, instead of becoming a tile: a reading, a text or a picture. */
+  readonly replaces?: 'number' | 'text' | 'picture';
+}
+
+/** Where the pointer is, and whether it places freely. */
+export type Pointer = Pick<MouseEvent, 'clientX' | 'clientY' | 'altKey'>;
+
+/** A tile that is being moved or resized, or brought. */
 interface Gesture {
   readonly kind: OverlayGesture;
-  readonly path: string;
+
+  /** The tile; of a new one the container it goes to. */
+  path: string;
+
+  /** The new tile. */
+  readonly tile?: OverlayNewTileDto;
 
   /** Where the tile was, in units of its level. */
   readonly from: Frame;
@@ -89,6 +105,11 @@ interface Gesture {
             <span class="handle height" data-handle="height"></span>
           }
         }
+      </div>
+    }
+    @if (replacedBox(); as replaced) {
+      <div class="landing" [style.left.px]="replaced.box.x" [style.top.px]="replaced.box.y" [style.width.px]="replaced.box.width" [style.height.px]="replaced.box.height">
+        <span class="hint">{{ replaced.hint }}</span>
       </div>
     }
     @if (landingBox(); as box) {
@@ -250,7 +271,7 @@ export class TileLayer {
 
   /** CSS pixels per unit of the design. */
   private readonly unit = computed(() => this.geometry().unit * (this.store.document()?.scale ?? 1));
-  private readonly origin = computed(() => originOf(this.store.session()?.tiles ?? [], this.store.level()));
+  private readonly origin = computed(() => this.originOf(this.store.level()));
 
   /** What the level being edited covers: the design, or the inside of a container. */
   protected readonly field = computed(() => {
@@ -292,18 +313,30 @@ export class TileLayer {
 
   /** Where the tile in the hand lands; null while none is. */
   protected readonly landing = signal<OverlaySnapDto | null>(null);
+
+  /** The level it lands in: the one being edited, or a container of it. */
+  private readonly landingLevel = signal('');
   private gesture: Gesture | null = null;
+
+  /** The tile that takes what is brought, in place of what it has. */
+  private readonly replaced = signal<{ readonly path: string; readonly hint: string } | null>(null);
+  protected readonly replacedBox = computed(() => {
+    const replaced = this.replaced();
+    const tile = replaced && tileAt(this.store.session()?.tiles ?? [], replaced.path);
+
+    return tile && { box: this.box(tile.bounds), hint: replaced.hint };
+  });
 
   protected readonly landingBox = computed(() => {
     const landing = this.landing();
-    const { x, y } = this.origin();
+    const { x, y } = this.originOf(this.landingLevel());
 
     return landing && this.box({ ...landing.frame, x: landing.frame.x + x, y: landing.frame.y + y });
   });
 
   protected readonly guides = computed<readonly OverlayGuideDto[]>(() => {
     const unit = this.unit();
-    const { x, y } = this.origin();
+    const { x, y } = this.originOf(this.landingLevel());
 
     // On the middle of a pixel, where a line of one pixel stays one pixel wide.
     const at = (length: number, from: number) => Math.floor((length + from) * unit) + 0.5;
@@ -314,7 +347,7 @@ export class TileLayer {
   protected readonly hint = computed(() => {
     const frame = this.landing()?.frame;
 
-    return !frame ? '' : this.gesture?.kind === 'move' ? `${shown(frame.x)}, ${shown(frame.y)}` : `${shown(frame.width)} × ${shown(frame.height)}`;
+    return !frame ? '' : this.gesture?.kind === 'move' || this.gesture?.kind === 'add' ? `${shown(frame.x)}, ${shown(frame.y)}` : `${shown(frame.width)} × ${shown(frame.height)}`;
   });
 
   /** For a screen reader: the tile and where it lies. */
@@ -335,11 +368,107 @@ export class TileLayer {
     return this.gesture?.dropped ? false : this.finish();
   }
 
+  /**
+   * Shows where something new lands. Outside the picture's box it lands nowhere.
+   *
+   * @returns Whether it is over the box.
+   */
+  carry(guest: Guest, at: Pointer): boolean {
+    const box = (this.host.parentElement ?? this.host).getBoundingClientRect();
+
+    if (this.gesture?.dropped || (this.gesture && this.gesture.kind !== 'add')) {
+      return false;
+    }
+
+    if (at.clientX < box.left || at.clientX > box.right || at.clientY < box.top || at.clientY > box.bottom || this.store.levelLocked()) {
+      this.cancel();
+
+      return false;
+    }
+
+    const { left, top } = this.host.getBoundingClientRect();
+    const x = (at.clientX - left) / this.unit();
+    const y = (at.clientY - top) / this.unit();
+    const below = hit(this.store.tiles(), x, y);
+    const gesture = (this.gesture ??= {
+      kind: 'add',
+      path: this.store.level(),
+      tile: guest.tile,
+      from: { x: 0, y: 0, width: 0, height: 0 },
+      startX: 0,
+      startY: 0,
+      pointerId: -1,
+      dragging: true,
+      dropped: false,
+      wanted: { frame: { x: 0, y: 0, width: 0, height: 0 }, copy: false, free: false },
+      asking: null,
+      stale: false,
+    });
+
+    if (below && !below.locked && guest.replaces && takes(below.kind, guest.replaces)) {
+      this.replaced.set({ path: below.path, hint: guest.replaces === 'picture' ? 'In place of this picture' : `${tileName(below)} reads it` });
+      this.landing.set(null);
+
+      return true;
+    }
+
+    const level = below?.kind === 'container' && !below.locked ? below.path : this.store.level();
+    const origin = this.originOf(level);
+
+    this.replaced.set(null);
+    gesture.path = level;
+    this.want(gesture, { frame: { x: x - origin.x, y: y - origin.y, width: 0, height: 0 }, copy: false, free: at.altKey });
+
+    return true;
+  }
+
+  /**
+   * What was carried is let go where it was last.
+   *
+   * @param made The tile, where it takes a moment to make: a picture is read once it is dropped.
+   * @returns Whether it became part of the design.
+   */
+  async release(guest: Guest, made?: Promise<OverlayNewTileDto>): Promise<boolean> {
+    const gesture = this.gesture;
+
+    if (gesture?.kind !== 'add' || gesture.dropped) {
+      return false;
+    }
+
+    gesture.dropped = true;
+
+    try {
+      const tile = (await made) ?? guest.tile;
+      const replaced = this.replaced();
+
+      if (replaced) {
+        return await this.store.edit([
+          guest.replaces === 'picture'
+            ? { op: 'updateTile', path: replaced.path, values: { dataUri: tile.dataUri } }
+            : { op: 'bindTile', path: replaced.path, tile },
+        ]);
+      }
+
+      while (gesture.asking) {
+        await gesture.asking;
+      }
+
+      const landing = this.landing();
+
+      return landing !== null && (await this.store.edit([{ op: 'addTile', path: this.landingLevel(), tile, frame: landing.frame }]));
+    } finally {
+      if (this.gesture === gesture) {
+        this.finish();
+      }
+    }
+  }
+
   private finish(): boolean {
     const gesture = this.gesture;
 
     this.gesture = null;
     this.landing.set(null);
+    this.replaced.set(null);
 
     if (gesture && this.host.hasPointerCapture?.(gesture.pointerId)) {
       this.host.releasePointerCapture(gesture.pointerId);
@@ -524,20 +653,23 @@ export class TileLayer {
   }
 
   private async ask(gesture: Gesture): Promise<void> {
+    const { path } = gesture;
     const landing = await this.store.snap({
-      path: gesture.path,
+      path,
       gesture: gesture.kind,
       frame: gesture.wanted.frame,
       tolerance: CATCH_PIXELS / this.unit(),
       free: gesture.wanted.free || !this.store.snapToTiles(),
       copy: gesture.wanted.copy,
+      ...(gesture.tile ? { tile: gesture.tile } : {}),
     });
 
-    if (this.gesture !== gesture) {
+    if (this.gesture !== gesture || this.replaced()) {
       return;
     }
 
     if (landing) {
+      this.landingLevel.set(gesture.kind === 'add' ? path : this.store.level());
       this.landing.set(landing);
     } else {
       this.finish();
@@ -579,9 +711,18 @@ export class TileLayer {
     return hit(this.store.tiles(), (event.clientX - left) / this.unit(), (event.clientY - top) / this.unit());
   }
 
+  private originOf(level: string): { readonly x: number; readonly y: number } {
+    return originOf(this.store.session()?.tiles ?? [], level, this.store.document()?.padding ?? 0);
+  }
+
   private box({ x, y, width, height }: Frame): Frame {
     const unit = this.unit();
 
     return { x: x * unit, y: y * unit, width: width * unit, height: height * unit };
   }
+}
+
+/** Whether a tile of that kind takes what is brought in place of what it has. */
+function takes(kind: string, brought: 'number' | 'text' | 'picture'): boolean {
+  return brought === 'picture' ? kind === 'image' : kind === 'metric' || (brought === 'number' && (kind === 'bar' || kind === 'gauge'));
 }

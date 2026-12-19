@@ -98,12 +98,17 @@ export function firstLevel(tiles: readonly OverlayEditorTileDto[]): string {
   return level;
 }
 
-/** Where a level begins in the design: the inner edge of its container. */
-export function originOf(tiles: readonly OverlayEditorTileDto[], level: string): { readonly x: number; readonly y: number } {
-  const child = tilesOf(tiles, level)[0];
+/**
+ * Where a level begins in the design: the inner edge of its container.
+ *
+ * @param padding That of a container without one of its own.
+ */
+export function originOf(tiles: readonly OverlayEditorTileDto[], level: string, padding: number): { readonly x: number; readonly y: number } {
+  const container = tileAt(tiles, level);
+  const own = container?.fields['padding'];
+  const inset = typeof own === 'number' ? own : padding;
 
-  // A child says where it lies in both; a container without any has no level anybody enters.
-  return child ? { x: child.bounds.x - child.frame.x, y: child.bounds.y - child.frame.y } : { x: 0, y: 0 };
+  return container ? { x: container.bounds.x + inset, y: container.bounds.y + inset } : { x: 0, y: 0 };
 }
 
 /** The topmost tile of a level at a point of the design. */

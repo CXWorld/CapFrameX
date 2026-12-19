@@ -5,6 +5,7 @@ import { OverlaySourceDto } from '../../../data-access/overlay-editor-client';
 import { Switch } from '../../../ui/switch/switch';
 import { ColorField } from './color-field';
 import { OverlayEditorStore } from './editor-store';
+import { PICTURE_TYPES, PictureError, readPicture } from './picture';
 import { ReadingPicker } from './reading-picker';
 import { TileField, sectionsOf } from './tile-fields';
 import { kindName, shown, tileName } from './tiles';
@@ -177,6 +178,18 @@ const FONTS = ['Bahnschrift', 'Segoe UI', 'Cascadia Mono', 'Consolas'];
                 />
               </div>
             }
+            @case ('picture') {
+              <div class="cx-field wide">
+                <span>{{ field.label }}</span>
+                <span class="picture">
+                  <button type="button" class="cx-button" [disabled]="!store.canEdit()" (click)="file.click()">Choose…</button>
+                  @if (store.selected()!.picture; as picture) {
+                    {{ picture.width }} × {{ picture.height }}, {{ kilobytes(picture.bytes) }} KB
+                  }
+                </span>
+                <input #file class="file" type="file" [accept]="pictures" tabindex="-1" aria-hidden="true" (change)="exchange(file)" />
+              </div>
+            }
             @case ('choice') {
               <label class="cx-field" [class.wide]="!field.half">
                 <span>{{ field.label }}</span>
@@ -304,6 +317,17 @@ const FONTS = ['Bahnschrift', 'Segoe UI', 'Cascadia Mono', 'Consolas'];
       width: 50%;
     }
 
+    .picture {
+      display: flex;
+      align-items: center;
+      gap: var(--cx-space-4);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .file {
+      display: none;
+    }
+
     .buttons {
       display: flex;
       gap: var(--cx-space-3);
@@ -339,6 +363,8 @@ export class TileInspector {
   protected readonly kind = kindName;
   protected readonly name = tileName;
   protected readonly shown = shown;
+  protected readonly pictures = PICTURE_TYPES;
+  protected readonly kilobytes = (bytes: number) => Math.max(1, Math.round(bytes / 1024));
   protected readonly percent = (part: number) => Math.round(part * 100);
 
   /** A template has no types of its own. */
@@ -420,6 +446,24 @@ export class TileInspector {
   protected read(field: string, source: OverlaySourceDto | null): void {
     // A second reading comes with its unit; the first one's the service knows.
     void this.change(field === 'secondaryKey' && source ? { secondaryKey: source.key, secondaryUnit: source.unit || null } : { [field]: source?.key ?? null });
+  }
+
+  protected async exchange(field: HTMLInputElement): Promise<void> {
+    const file = field.files?.[0];
+
+    field.value = '';
+
+    if (file) {
+      try {
+        await this.change({ dataUri: await readPicture(file) });
+      } catch (failure) {
+        if (!(failure instanceof PictureError)) {
+          throw failure;
+        }
+
+        this.store.problem.set(failure.message);
+      }
+    }
   }
 
   protected async move(field: string, before: number, input: HTMLInputElement): Promise<void> {

@@ -33,8 +33,8 @@ import { OverlayEntry } from './overlay-store';
       align-items: center;
       /* A design taller than the box starts at its top; a flatter one lies in the middle. */
       justify-content: safe center;
-      width: 68px;
-      height: 46px;
+      width: var(--cx-thumb-width, 68px);
+      height: var(--cx-thumb-height, 46px);
       border: 1px solid var(--cx-line);
       border-radius: var(--cx-radius-sm);
       /* What the overlay lies on in a game, in either theme: designs are drawn for that. */

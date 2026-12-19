@@ -24,6 +24,9 @@ export interface OverlayFixture {
   /** What was asked of the previews, the list's pictures included. */
   readonly previews: Record<string, unknown>[];
 
+  /** What profiles were made of. */
+  readonly created: Record<string, unknown>[];
+
   /** The sentence the next change is refused with, instead of being made. */
   refuse: string | null;
 }
@@ -100,6 +103,7 @@ export async function stubOverlay(page: Page, options: OverlayStubOptions = {}):
     commands: [],
     patches: [],
     previews: [],
+    created: [],
     refuse: null,
   };
   const answer = (body: unknown, status = 200) => ({ status, contentType: 'application/json', body: JSON.stringify(body) });
@@ -247,6 +251,8 @@ export async function stubOverlay(page: Page, options: OverlayStubOptions = {}):
   function create(request: Request) {
     const body = request.postDataJSON() as { name?: string; copyOf?: string; design?: { name: string } };
     const name = body.name ?? body.design?.name ?? 'Overlay';
+
+    fixture.created.push(body);
 
     if (fixture.profiles.some((known) => known.name === name)) {
       return refusal(`There is already a profile named ${name}.`, 409);
