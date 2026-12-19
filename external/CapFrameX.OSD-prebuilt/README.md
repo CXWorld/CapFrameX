@@ -14,13 +14,14 @@ only prebuilts even when OSD sources are available.
 
 ### Classic rows with RTSS parity (2026-12-19)
 
-All five native DLLs, Interop and Controls were rebuilt from OSD commit
+All five native DLLs and Interop were rebuilt from OSD commit
 `4d1516cac86bbadae3e7a529c898890d27aa3536` (branch `feature/501-rtss-parity`: `main` at `2616472` plus 15
 commits, working tree clean): the core (`build`), both hooks (`hook_poc\build`, `hook_poc\build-x86`) and
 both layers (`vk_layer\build`, `vk_layer\build-x86`), `RelWithDebInfo`, `--clean-first`, VS 2026/v145
-with MSVC 14.52 and Vulkan SDK 1.4.370.0; Interop and Controls with .NET SDK 11.0.101 (`dotnet build
-CapFrameX.OSD.sln -c Release --no-incremental`), which names `4d1516c` as their product version. The
-Controls sources are those of `b3587b1`; the DLL was rebuilt with the rest. Both Vulkan manifests stay at
+with MSVC 14.52 and Vulkan SDK 1.4.370.0; Interop with .NET SDK 11.0.101 (`dotnet build
+CapFrameX.OSD.sln -c Release --no-incremental`), which names `4d1516c` as its product version.
+Controls is unchanged, the signed 1.9.3 build: no source it compiles changed since `b3587b1`. A later OSD commit
+changed only documentation and test names. Both Vulkan manifests stay at
 `implementation_version` 3, byte for byte: the layer changed in the release that raised it (1.9.4). The
 catalogs and the MinHook license are unchanged.
 
@@ -50,7 +51,6 @@ installed layers and the registry were not touched.
 | native\vk\cfx_osd_vklayer.dll | `8C28BB2360DC69AF3129F525792D256303F2E46899F990757F44B330CFB6449A` |
 | native\vk\x86\cfx_osd_vklayer.dll | `A77715F831B76F986FFBFB84298EF1CFA75D66807A755B6A1463204E1277130B` |
 | net11.0-windows\CapFrameX.OSD.Interop.dll | `147E68DC115936E381A7D2C3B7F8DAEF767EBD6CA1CF4943D7F0E9DD5BBF17EE` |
-| net11.0-windows\CapFrameX.OSD.Controls.dll | `AD50C1CD7D5AC585EBC0B5FD6397C78C09D07EB0EA8598FBB3D5EF843B3E78C7` |
 
 Learned compatibility profiles are bound to the hook build hash, so CapFrameX re-verifies learned routes
 once with these hooks. These are unsigned development binaries; Dev signs them at the release.
