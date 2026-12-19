@@ -104,9 +104,10 @@ namespace CapFrameX.Test.Overlay
         }
 
         [TestMethod]
-        [DataRow(true)]
-        [DataRow(false)]
-        public async Task ApplyingFormatToSeveralEntriesCopiesTheUnitStyle(bool sameGroupOnly)
+        [DataRow(ApplyScope.GroupName)]
+        [DataRow(ApplyScope.SensorType)]
+        [DataRow(ApplyScope.AllValues)]
+        public async Task ApplyingFormatToSeveralEntriesCopiesTheUnitStyle(ApplyScope scope)
         {
             var provider = CreateProvider();
             var entries = await provider.GetOverlayEntries(false);
@@ -116,11 +117,11 @@ namespace CapFrameX.Test.Overlay
             selected.UnitSuperscript = false;
 
             var checkboxes = new OverlayEntryFormatChange { Colors = true, Limits = true, Format = false };
-            Apply(provider, sameGroupOnly, selected, checkboxes);
+            Apply(provider, scope, selected, checkboxes);
             Assert.IsTrue(target.UnitSuperscript, "Without Format the unit style stays.");
 
             checkboxes.Format = true;
-            Apply(provider, sameGroupOnly, selected, checkboxes);
+            Apply(provider, scope, selected, checkboxes);
             Assert.IsFalse(target.UnitSuperscript);
         }
 
@@ -143,13 +144,25 @@ namespace CapFrameX.Test.Overlay
             CollectionAssert.AreEqual(new[] { 120, unitSize }, tags, entry.ValueFormat);
         }
 
-        private static void Apply(OverlayEntryProvider provider, bool sameGroupOnly, IOverlayEntry selected,
+        public enum ApplyScope { GroupName, SensorType, AllValues }
+
+        private void Apply(OverlayEntryProvider provider, ApplyScope scope, IOverlayEntry selected,
             IOverlayEntryFormatChange checkboxes)
         {
-            if (sameGroupOnly)
-                provider.SetFormatForGroupName(selected.GroupName, selected, checkboxes);
-            else
-                provider.SetFormatForAllValues(selected, checkboxes);
+            switch (scope)
+            {
+                case ApplyScope.GroupName:
+                    provider.SetFormatForGroupName(selected.GroupName, selected, checkboxes);
+                    break;
+                case ApplyScope.SensorType:
+                    provider.SetFormatForSensorType(
+                        _sensorService.GetSensorTypeString(selected.OverlayEntryType, selected.StableIdentifier),
+                        selected, checkboxes);
+                    break;
+                default:
+                    provider.SetFormatForAllValues(selected, checkboxes);
+                    break;
+            }
         }
 
         private OverlayEntryProvider CreateProvider()

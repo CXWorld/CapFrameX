@@ -258,7 +258,7 @@ namespace CapFrameX.OSD.Integration
 
                 // The records, the font and the style are encoded before the sequence opens, into
                 // buffers the channel keeps: two arrays per string and refresh (WriteStr) became none,
-                // and the write window shrinks to three block copies.
+                // and the write window shrinks to a few block copies.
                 int recordBytes = count * RecordSize;
                 if (_records.Length < recordBytes) _records = new byte[MaxEntries * RecordSize];
                 Array.Clear(_unitStyles);
