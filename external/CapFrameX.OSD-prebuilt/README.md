@@ -12,6 +12,60 @@ only prebuilts even when OSD sources are available.
 
 ## Build provenance
 
+### Classic rows with RTSS parity (2026-12-19)
+
+All five native DLLs, Interop and Controls were rebuilt from OSD commit
+`4d1516cac86bbadae3e7a529c898890d27aa3536` (branch `feature/501-rtss-parity`: `main` at `2616472` plus 15
+commits, working tree clean): the core (`build`), both hooks (`hook_poc\build`, `hook_poc\build-x86`) and
+both layers (`vk_layer\build`, `vk_layer\build-x86`), `RelWithDebInfo`, `--clean-first`, VS 2026/v145
+with MSVC 14.52 and Vulkan SDK 1.4.370.0; Interop and Controls with .NET SDK 11.0.101 (`dotnet build
+CapFrameX.OSD.sln -c Release --no-incremental`), which names `4d1516c` as their product version. The
+Controls sources are those of `b3587b1`; the DLL was rebuilt with the rest. Both Vulkan manifests stay at
+`implementation_version` 3, byte for byte: the layer changed in the release that raised it (1.9.4). The
+catalogs and the MinHook license are unchanged.
+
+What changed, for the classic rows of the CapFrameX renderers (CapFrameX issues 501 and 478; OSD repo
+CLAUDE.md, "Classic rows: RTSS parity (2026-12)"):
+
+- **An empty group name shows no label**, as in RTSS; a panel whose rows all lack one starts the values at
+  its inner edge. This holds for the row blocks of designs too.
+- **A graph without its row**: `show_graph` 2 (Interop `OsdEntry.GraphOnly`) draws the chart and no value
+  cell.
+- **Raised units per entry**: `cfx_osd_entry_v3.unit_style` (`cfx_osd_update_entries_v3`,
+  `cfx_osd_preview_update_entries_v3`; Interop `OsdEntry.UnitRaised`, falling back to v2 on an older
+  core). A raised unit is drawn at half the value size with the top of its capitals at the top of the
+  digits; every unit of a column, raised or not, starts after the same gap, a space at half the value
+  size.
+- **Bold text and a text outline**: `cfx_osd_set_text_style` (Interop `OsdHost.SetTextStyle`), flags bit0
+  bold, bit1 outline, 1 or 2 physical pixels; a raised unit keeps a 1 px outline at 2 px.
+- **Metrics channel**: header bit7 with the 16-byte style block at 0x18080 and, with its flag bit2, a
+  256-byte unit-style array at 0x18090 (one byte per record), which the hooks and the layers read inside
+  the sequence window and pass on as v3 entries. The channel version stays 5.
+
+Verification: 16 of the 17 core CTests pass, `design` and `row_alignment` among them; `chart_gpu_raster`
+fails ("retracing a line must not accumulate opacity"), identically on an untouched checkout of `b3587b1`
+on this PC, while `chart_gpu_raster_warp` passes. The 38 hook CTests pass on x64 and x86 and the 12 Vulkan
+CTests on x64 and x86, all without compiler warnings; the link step of both layers reports LNK4199 for
+the same three delay-load options as before. A CapFrameX Release build of `feature/501-rtss-parity`
+with `/restore /p:CfxOsdFromSource=false` staged exactly these binaries into the app and test output and
+passed 4182 of 4182 tests without the `Integration` category. The restore matters: assets restored with
+the source checkout still list its projects as transitive references, which a build without `/restore`
+compiles from source. No game ran with these binaries; the installed layers and the registry were not
+touched.
+
+| Updated component | SHA-256 |
+| --- | --- |
+| native\cfx_osd_core.dll | `1AF7A6B849A40EAC3A2575623A783E5796FE3462DB7F113766DDD449F94092A0` |
+| native\cfx_osd_hook.dll | `2B32C9F5963BDEF917D035D43C1C0BB0F470B930611747952B261B3C9DDB1A7F` |
+| native\x86\cfx_osd_hook.dll | `35B61BCC164BE04F568B936197FD0A2371E62CC01AFF137ABC870A89F940752E` |
+| native\vk\cfx_osd_vklayer.dll | `8C28BB2360DC69AF3129F525792D256303F2E46899F990757F44B330CFB6449A` |
+| native\vk\x86\cfx_osd_vklayer.dll | `A77715F831B76F986FFBFB84298EF1CFA75D66807A755B6A1463204E1277130B` |
+| net11.0-windows\CapFrameX.OSD.Interop.dll | `147E68DC115936E381A7D2C3B7F8DAEF767EBD6CA1CF4943D7F0E9DD5BBF17EE` |
+| net11.0-windows\CapFrameX.OSD.Controls.dll | `AD50C1CD7D5AC585EBC0B5FD6397C78C09D07EB0EA8598FBB3D5EF843B3E78C7` |
+
+Learned compatibility profiles are bound to the hook build hash, so CapFrameX re-verifies learned routes
+once with these hooks. These are unsigned development binaries; Dev signs them at the release.
+
 ### Vulkan layer version 3: _SRGB swapchains, several swapchains (2026-12-18)
 
 Both Vulkan layers were rebuilt from OSD commit `c8d13ab0c4e51987cebb1d8dbc0656f6e52413b2` (`main`, four
