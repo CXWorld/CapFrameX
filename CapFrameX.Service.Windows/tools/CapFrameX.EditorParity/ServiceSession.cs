@@ -91,5 +91,8 @@ internal sealed class ServiceSession
 
     /// <summary>A change of one field.</summary>
     public static OverlayEditOperation Update(string path, string field, object? value) =>
-        new(OverlayEditOperations.UpdateTile, path, Values: new Dictionary<string, JsonElement> { [field] = JsonSerializer.SerializeToElement(value) });
+        new(OverlayEditOperations.UpdateTile, path, Values: Values(field, value));
+
+    /// <summary>The values of an operation that changes one.</summary>
+    public static Dictionary<string, JsonElement> Values(string field, object? value) => new() { [field] = JsonSerializer.SerializeToElement(value) };
 }

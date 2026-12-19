@@ -215,7 +215,22 @@ internal sealed class DesignerWindow
         _state.GetType().GetProperty("SelectedGroupMemberLabel", Any)!.SetValue(_state, label);
     }));
 
-    /// <summary>Presses a button of the group's inspector.</summary>
+    /// <summary>Changes the design as a field of the tabs "Layout" and "Style" does.</summary>
+    public void SetDesign(string field, object value) => Call(_editor, "RunGesture", (Action)(() =>
+    {
+        var property = typeof(OsdDesignDocument).GetProperty(char.ToUpperInvariant(field[0]) + field[1..])!;
+
+        property.SetValue(Document, value is string or bool ? value : Convert.ChangeType(value, property.PropertyType), BindingFlags.DoNotWrapExceptions, null, null, null);
+    }));
+
+    /// <summary>Changes a line of the selected chart, whose fields are bound to it.</summary>
+    public void SetLine(OsdChartLine line, string field, object? value) => Call(_editor, "RunGesture", (Action)(() =>
+        typeof(OsdChartLine).GetProperty(char.ToUpperInvariant(field[0]) + field[1..])!.SetValue(line, value)));
+
+    /// <summary>Takes a line out with the button beside it.</summary>
+    public void RemoveLine(OsdChartLine line) => Call(_editor, "OnRemoveChartLine", new FrameworkElement { DataContext = line }, new RoutedEventArgs());
+
+    /// <summary>Presses a button of the inspector.</summary>
     public void Press(string handler) => Call(_editor, handler, _editor, new RoutedEventArgs());
 
     public void Duplicate() => Call(_editor, "OnDuplicate", _editor, new RoutedEventArgs());
@@ -272,6 +287,9 @@ internal sealed class DesignerWindow
             "groupByCoreType" => (_state, "SelectedGroupByCoreType"),
             "groupShowValues" => (_state, "SelectedGroupShowValues"),
             "groupWindowSeconds" => (_state, "SelectedGroupWindowSeconds"),
+            "runs" => (_state, "SelectedRunHistoryRuns"),
+            "showResult" => (_state, "SelectedRunHistoryResult"),
+            "showDeviation" => (_state, "SelectedRunHistoryDeviation"),
             _ => (tile, char.ToUpperInvariant(field[0]) + field[1..]),
         };
 

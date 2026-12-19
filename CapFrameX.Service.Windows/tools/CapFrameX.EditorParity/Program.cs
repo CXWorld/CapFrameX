@@ -11,12 +11,14 @@ namespace CapFrameX.EditorParity;
 internal static class Program
 {
     private const string Usage = """
-        EditorParity <folder> [gestures|fields|adding|containers|groups|all] [steps]
+        EditorParity <folder> [gestures|fields|adding|containers|groups|charts|design|all] [steps]
 
           folder   designs (*.json), for example overlay-templates
           what     moving and resizing, the fields of the inspector, the palette, several tiles with containers and
-                   other designs, groups of readings, or all of them (default)
-          steps    how often in each design (default 8 gestures, 25 fields, 12 additions, 12 containers, 25 groups)
+                   other designs, groups of readings, charts and run histories, the design as a whole, or all of them
+                   (default)
+          steps    how often in each design (default 8 gestures, 25 fields, 12 additions, 12 containers, 25 groups,
+                   60 charts, 20 design)
 
         The steps are the same in every run. Exit code 0: no difference.
         """;
@@ -45,6 +47,8 @@ internal static class Program
             ("adding", new Adding(sources), 12),
             ("containers", new Containers(arguments[0], sources), 12),
             ("groups", new Groups(), 25),
+            ("charts", new Charts(), 60),
+            ("design", new Design(), 20),
         ];
 
         var chosen = comparisons.Where(comparison => what == "all" || comparison.Name == what).ToArray();
@@ -65,10 +69,8 @@ internal static class Program
         var refused = new SortedDictionary<string, int>(StringComparer.Ordinal);
         var designs = 0;
 
-        foreach (var file in Directory.GetFiles(folder, "*.json").Order(StringComparer.Ordinal))
+        foreach (var (design, json) in Designs())
         {
-            var design = Path.GetFileNameWithoutExtension(file);
-            var json = File.ReadAllText(file);
             DesignerWindow window;
 
             try
@@ -81,7 +83,7 @@ internal static class Program
                 continue;
             }
 
-            if (!window.Document.IsCanvas)
+            if (!window.Document.IsCanvas && !comparison.TakesFlowDesigns)
             {
                 Console.WriteLine($"{name}: {design} arranges its tiles itself and is left out.");
                 continue;
@@ -139,6 +141,14 @@ internal static class Program
         }
 
         return designs > 0;
+
+        // No shipped design arranges its tiles itself any more, but those of the gallery begin that way.
+        IEnumerable<(string Name, string Json)> Designs() => Directory.GetFiles(folder, "*.json")
+            .Order(StringComparer.Ordinal)
+            .Select(file => (Path.GetFileNameWithoutExtension(file), File.ReadAllText(file)))
+            .Concat(comparison.TakesFlowDesigns
+                ? OsdDesignPresets.All.Select(preset => (preset.Id, Document: preset.CreateDocument())).Where(preset => !preset.Document.IsCanvas).Select(preset => (preset.Id, preset.Document.ToJson()))
+                : []);
 
         static void Count(SortedDictionary<string, int> counts, string key) => counts[key] = counts.GetValueOrDefault(key) + 1;
     }

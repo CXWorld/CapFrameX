@@ -14,6 +14,9 @@ internal readonly record struct Step(string? What, string? Refusal = null, strin
 /// <summary>One sort of thing that is done in both editors.</summary>
 internal abstract class Comparison
 {
+    /// <summary>Whether it can be done in a design that arranges its tiles itself, where the window has no places for them.</summary>
+    public virtual bool TakesFlowDesigns => false;
+
     /// <summary>Does something at random on the level that was entered, in both.</summary>
     /// <param name="random">Says what.</param>
     /// <param name="window">The window, on that level.</param>
@@ -413,6 +416,9 @@ internal sealed class Groups : Comparison
 /// <summary>Changes the fields of the inspector.</summary>
 internal sealed class Fields : Comparison
 {
+    /// <inheritdoc />
+    public override bool TakesFlowDesigns => true;
+
     private static readonly string[] Kinds = ["metric", "text", "chart", "bar", "gauge", "runHistory"];
 
     /// <inheritdoc />
@@ -556,5 +562,200 @@ internal sealed class Adding(IReadOnlyList<OsdTelemetrySource> sources) : Compar
         window.Drop(held, point, copy: false);
 
         return new Step(what, service.Edit(new(OverlayEditOperations.AddTile, level, Frame: Dto(ours.Frame), Tile: tile)));
+    }
+}
+
+/// <summary>Charts with their lines, and run histories with the tiles below them.</summary>
+internal sealed class Charts : Comparison
+{
+    /// <inheritdoc />
+    public override bool TakesFlowDesigns => true;
+
+    /// <inheritdoc />
+    public override Step Next(Random random, DesignerWindow window, ServiceSession service, string level)
+    {
+        var several = window.Tiles.Select((tile, place) => (tile, place)).Where(entry => entry.tile is { Kind: "chart" or "runHistory", Locked: not true }).ToArray();
+
+        if (several.Length < 2 && level.Length > 0)
+        {
+            // Most containers have no room for another one.
+            return default;
+        }
+
+        if (several.Length < 2)
+        {
+            // Both are added where there are none.
+            var kind = several.Any(entry => entry.tile.Kind == "chart") ? "runHistory" : "chart";
+
+            window.Add(kind, null, null);
+
+            return new Step($"add {kind}", service.Edit(new(OverlayEditOperations.AddTile, level, Tile: new OverlayNewTileDto(kind))));
+        }
+
+        var (chosen, index) = several[random.Next(several.Length)];
+        var path = PathOf(level, index);
+
+        window.Select(chosen);
+
+        return chosen.IsRunHistory ? History(random, window, service, chosen, path) : Chart(random, window, service, chosen, path);
+    }
+
+    private static Step History(Random random, DesignerWindow window, ServiceSession service, OsdDesignTile tile, string path) => Field(window, service, tile, path, random.Next(5) switch
+    {
+        0 or 1 => ("runs", random.Next(0, 23)),
+        2 => ("showResult", random.Next(2) == 0),
+        3 => ("showDeviation", random.Next(2) == 0),
+        _ => ("valueSize", (object?)Math.Round(8 + (random.NextDouble() * 30), 1)),
+    });
+
+    private static Step Chart(Random random, DesignerWindow window, ServiceSession service, OsdDesignTile chart, string path)
+    {
+        switch (random.Next(10))
+        {
+            case 0 or 1:
+                window.Press("OnAddChartLine");
+
+                return new Step("add line", service.Edit(new(OverlayEditOperations.AddChartLine, path)));
+
+            case 2:
+                window.Press("OnAddStutterLine");
+
+                return new Step("add threshold", service.Edit(new(OverlayEditOperations.AddChartLine, path, Values: ServiceSession.Values("kind", "stutter"))));
+
+            case 3 when chart.ChartLines is { } lines:
+                var gone = random.Next(lines.Count);
+
+                window.RemoveLine(lines[gone]);
+
+                return new Step("remove line", service.Edit(new(OverlayEditOperations.RemoveChartLine, path, Index: gone)));
+
+            case 4 or 5 or 6 when chart.ChartLines is { } lines:
+                var at = random.Next(lines.Count);
+                var line = lines[at];
+                var (field, value) = random.Next(4) switch
+                {
+                    0 => ("series", OsdDesignDocument.ChartSeries[random.Next(4)]),
+                    1 => ("kind", OsdChartLine.Kinds[random.Next(2)]),
+                    2 => ("factor", Math.Round(random.NextDouble() * 11, 1)),
+                    _ => ("color", (object?)$"#{random.Next(0x1000000):X6}"),
+                };
+
+                // The one thing the service does on purpose: the name of a counted frame rate follows its line, too.
+                if (field is "series" or "kind" && line.Series == "framespersecond")
+                {
+                    return default;
+                }
+
+                window.SetLine(line, field, value);
+
+                return new Step($"{field} of a line", service.Edit(new(OverlayEditOperations.UpdateChartLine, path, Index: at, Values: ServiceSession.Values(field, value))));
+
+            case 4 or 5 or 6:
+                return Field(window, service, chart, path, ("key", OsdDesignDocument.ChartSeries[random.Next(4)]));
+
+            case 7:
+                return Field(window, service, chart, path, (random.Next(2) == 0 ? "chartLineWidth" : "chartBorderWidth", random.Next(4) == 0 ? null : Math.Round(random.NextDouble() * 9, 1)));
+
+            case var other:
+                var switches = (string[])["showBackground", "showBorder", "showLabels", "currentValue", "showGridLines"];
+
+                return other > 7 ? Field(window, service, chart, path, (switches[random.Next(switches.Length)], random.Next(2) == 0)) : default;
+        }
+    }
+
+    private static Step Field(DesignerWindow window, ServiceSession service, OsdDesignTile tile, string path, (string Name, object? Value) field)
+    {
+        window.SetField(tile, field.Name, field.Value);
+
+        return new Step($"{field.Name} of {tile.Kind}", service.Edit(ServiceSession.Update(path, field.Name, field.Value)));
+    }
+}
+
+/// <summary>The design as a whole: its size, its spacings, how it arranges its tiles.</summary>
+internal sealed class Design : Comparison
+{
+    /// <inheritdoc />
+    public override bool TakesFlowDesigns => true;
+
+    /// <inheritdoc />
+    public override Step Next(Random random, DesignerWindow window, ServiceSession service, string level)
+    {
+        var flows = !window.Document.IsCanvas;
+
+        switch (random.Next(flows ? 19 : 14))
+        {
+            case 0:
+                return Set("width", Number(200, 1000));
+
+            case 1 when !flows:
+                return Set("canvasHeight", Number(200, 1800));
+
+            case 2:
+                return Set("scale", Math.Round(random.Next(9, 42) * .05, 2));
+
+            case 3:
+                return Set("gap", (double)random.Next(0, 42));
+
+            case 4 or 5:
+                return Set("padding", (double)random.Next(0, 42));
+
+            case 6:
+                return Set("radius", (double)random.Next(0, 34));
+
+            case 7:
+                return Set("fullWidth", random.Next(2) == 0);
+
+            case 8 when window.Document.FullWidth:
+                return Set("edge", OsdDesignDocument.Edges[random.Next(3)]);
+
+            case 9 or 10 when !flows:
+                window.Press("OnFitCanvas");
+
+                return new Step("fit", service.Edit(new(OverlayEditOperations.FitCanvas)));
+
+            case 11:
+                return Set("pixelShiftEnabled", random.Next(2) == 0);
+
+            case 12 when window.Document.PixelShiftEnabled:
+                return random.Next(2) == 0 ? Set("pixelShiftInterval", random.Next(5, 3700)) : Set("pixelShiftRadius", random.Next(0, 34));
+
+            case 13 when random.Next(2) == 0:
+                return Set("gridSize", (double)random.Next(1, 33));
+
+            case 14 or 15:
+                return Set("columns", random.Next(1, 5));
+
+            case 16 or 17:
+                var index = random.Next(window.Tiles.Count);
+                var tile = window.Tiles[index];
+                var (field, value) = tile.Kind is "chart" or "gauge" && random.Next(2) == 0 ? ("height", (object)(double)random.Next(20, 260)) : ("columnSpan", random.Next(1, 5));
+
+                if (tile.Locked == true)
+                {
+                    return default;
+                }
+
+                window.Select(tile);
+                window.SetField(tile, field, value);
+
+                return new Step($"{field} of {tile.Kind}", service.Edit(ServiceSession.Update(PathOf(level, index), field, value)));
+
+            case 18 when random.Next(6) == 0:
+                window.Press("OnEnableCanvas");
+
+                return new Step("enable canvas", service.Edit(new(OverlayEditOperations.EnableCanvas)));
+
+            default:
+                return default;
+        }
+
+        double Number(double from, double to) => Math.Round(from + (random.NextDouble() * (to - from)), random.Next(2));
+
+        Step Set(string field, object value)
+        {
+            window.SetDesign(field, value);
+
+            return new Step(field, service.Edit(new(OverlayEditOperations.SetDocument, Values: ServiceSession.Values(field, value))));
+        }
     }
 }

@@ -5,7 +5,7 @@ Compares the overlay editor of the 2.0 service with the window of CapFrameX 1.x'
 Both have the same model (`CapFrameX.OSD.Design`, whose own comparison with 1.x is `CapFrameX.OSD.DesignParity` in the OSD
 repository). But 1.x decides a good deal in the code of its window: where a dragged tile lands, how a design grows, what a
 new tile looks like. The service has that a second time (`EditingSession.Gestures.cs`, `.Content.cs`, `.Adding.cs`,
-`.Containers.cs`, `.Groups.cs`), and this program is what keeps the two alike.
+`.Containers.cs`, `.Groups.cs`, `.Charts.cs`, `.Design.cs`), and this program is what keeps the two alike.
 
 It opens every design of a folder in the real window (`OsdEditorControl`, never shown) and in an editing session, does the
 same in both, at random but alike in every run, and compares after each step:
@@ -17,14 +17,20 @@ same in both, at random but alike in every run, and compares after each step:
 | `adding` | adds everything the palette has, by a double click or dragged into the picture |
 | `containers` | nudges, removes and contains several tiles, trims containers, moves tiles into them and out, adds tiles of another design |
 | `groups` | gives groups other readings, shows, labels and numbers them, changes how they are arranged |
+| `charts` | adds lines and thresholds to charts, changes and removes them, changes the rows of run histories with the tiles below them |
+| `design` | changes the size, the spacings and the columns of the design, fits it to its tiles, gives the tiles of a flow design places |
+
+`fields`, `charts` and `design` also take the designs of the gallery, which arrange their tiles themselves. The others need places, which the
+window has from its picture.
 
 The saved designs have to be the same byte for byte, and what one refuses the other has to refuse. One exception: the
 renderer draws no gauge below 16 pixels; the window shows its refusal and leaves the gauge in its document, the service
 takes the step back. The program asks the renderer whether it was right to.
 
-Three things the service does differently on purpose, so they are not compared: several selected tiles are dragged
-together, a tile that is dragged over a container is caught by the tiles in it, and tiles of another design keep reading
-by meaning. The program drops with Alt held and binds the other design before.
+Four things the service does differently on purpose, so they are not compared: several selected tiles are dragged
+together, a tile that is dragged over a container is caught by the tiles in it, tiles of another design keep reading
+by meaning, and the name of a counted frame rate follows its line when that becomes another one. The program drops with Alt
+held, binds the other design before, and leaves such a line what it is.
 
 What depends on the system it cannot see, because it runs on Windows only. The line ends of a saved design are such a thing:
 `OverlayEditorTests` covers them, and means something about them only when it runs on Linux.
