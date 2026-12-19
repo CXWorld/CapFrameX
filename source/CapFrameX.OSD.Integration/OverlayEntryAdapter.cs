@@ -50,6 +50,7 @@ namespace CapFrameX.OSD.Integration
                         ? CxLang.Instance.TranslateOverlay(e.Identifier)
                         : CxLang.Instance.TranslateOverlayDescription(e),
                     Unit = ExtractUnit(e.ValueUnitFormat),
+                    UnitRaised = e.UnitSuperscript,
                     Color = OsdColor.FromCapFrameXHex(e.Color),
                     GroupColor = OsdColor.FromCapFrameXHex(e.GroupColor),
                     ShowGraph = e.ShowGraph,

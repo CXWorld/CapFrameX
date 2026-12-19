@@ -66,6 +66,19 @@ namespace CapFrameX.Test.Integration
             Assert.AreEqual(OsdValueDisplayMode.Text, result.ValueDisplayMode);
         }
 
+        [TestMethod]
+        [DataRow(true)]
+        [DataRow(false)]
+        public void ToOsdEntries_PassesTheUnitStyleOfTheEntry(bool superscript)
+        {
+            var entry = CreatePercentageEntry();
+            entry.UnitSuperscript = superscript;
+
+            var result = OverlayEntryAdapter.ToOsdEntries(new[] { entry }).Single();
+
+            Assert.AreEqual(superscript, result.UnitRaised);
+        }
+
         private static OverlayEntryWrapper CreatePercentageEntry()
         {
             return new OverlayEntryWrapper("GpuLoad")
