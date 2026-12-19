@@ -20,6 +20,9 @@ The saved designs have to be the same byte for byte, and what one refuses the ot
 renderer draws no gauge below 16 pixels; the window shows its refusal and leaves the gauge in its document, the service
 takes the step back. The program asks the renderer whether it was right to.
 
+What depends on the system it cannot see, because it runs on Windows only. The line ends of a saved design are such a thing:
+`OverlayEditorTests` covers them, and means something about them only when it runs on Linux.
+
 ## Running it
 
 It needs Windows and the private sources of CapFrameX.OSD on their 2.0 line, so it is in no solution. In this folder:

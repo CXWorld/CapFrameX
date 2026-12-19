@@ -394,6 +394,10 @@ POST   /api/overlay/profiles                { name, template }                  
 repository (`CapFrameX.OSD.Windows/tests`) makes the same edits with both assemblies, the new one and 1.9's own, and compares the files byte
 for byte after each. `FromJson` is its own check: it refuses a file that it would not write the same way.
 
+The model writes the line ends of the platform and counts them towards its limit of 1 MB. 1.9 knows only those of Windows, so the service writes
+them everywhere (`EditingSession.AsOnWindows`) and counts again: a design is the same file on both systems, and none is saved on Linux that 1.9
+or a service on Windows finds too large.
+
 **The library in the public repository** (the owner, 2026-12-19). The OSD sources are private, so the built `CapFrameX.OSD.Design.dll` lies in
 `external/CapFrameX.OSD-prebuilt` and is taken where there is no checkout of them; nothing of 1.9 uses it. It has to be rebuilt after a
 change of the model. With neither, the service has no editor and says so (`overlay.editor` in its capabilities).

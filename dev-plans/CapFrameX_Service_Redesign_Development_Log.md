@@ -5128,6 +5128,47 @@ place. A new one gets its place and its natural size first now. All other tiles 
 
 **Known gaps.** The mouse itself was not used in 1.9's window: the checks call what its drop handler calls. 1.9 was not started.
 
+## 2026-12-19 - The tile editor: designs saved on Linux, and a list that stayed open
+
+**Scope.** Two findings of the session that checks this work, from its check of slice E3.
+
+**Modules.** `EditingSession`, `OverlayEditorSessions` (Service.OverlayEditor), `OverlayProfiles` (Service.Application), `reading-picker.ts` and
+`color-field.ts` (CapFrameX.UI).
+
+**The limit of 1 MB.** The model counts the line ends of the platform it runs on. On Linux a design was a byte per line smaller, so the service
+there saved designs just below the limit that 1.9 and a service on Windows refuse to open.
+
+- **The service writes the line ends of Windows on every platform**, as 1.9 does, and counts them. It does so in one place, through which every
+  design goes that a session keeps, compares, saves or hands on. A design saved on Linux before opens as it did, counts as unchanged, and gets the
+  new line ends with the next save; one that is larger than 1 MB with them cannot be edited on Linux any more either. The model itself stays as it
+  is, so the built library needs no update.
+- **A profile that is only renamed is written as 1.9 writes it**: the same line ends, and the same form for letters like ü, which was another
+  one before.
+- **The size is asked again for the text that is written.** It was asked for the text that came. A design in one line fitted, was written with line
+  breaks under its new name, was then larger than 1 MB, and was gone from the list.
+- **A name that makes the design too large is said** when the editor saves or takes a step back, and is no error of the service any more.
+
+**The list of readings** stayed open when a click outside came before the page had drawn it: Angular puts it on the page with the next refresh, and
+only then something listens for such a click. It took a busy page, so one browser test failed now and then. The list and the window of the
+colours, which had the same gap, are now on the page before the click that opens them has ended.
+
+**Verification.**
+
+| | Result |
+|---|---|
+| Every test project of both service solutions, on Windows | 2,083 passed, 6 skipped (the capture tests that need a real PresentMon) |
+| The overlay tests with the built library instead of the OSD sources | 233 passed, none skipped |
+| The shared tests on the Linux PC itself | 577: 570 passed, 6 skipped, 1 failed, which reads `overlay-templates` from a checkout that is not there |
+| The two new tests of the line ends on Linux, without the fix | both fail |
+| 9 designs filled with pictures of random bytes up to the last one that fits, by the Linux service | saved 0 to 5 bytes below the limit; all opened by the signed Controls of 1.9.3 and written again the same byte for byte. The file of the finding is refused by it |
+| `EditorParity` | 261 gestures, 636 changes of fields, 408 additions: no difference |
+| Unit tests of the frontend, linter | 353 passed, clean |
+| Browser tests that answer the API themselves, in Edge | 41 of the editor, 26 of the overlay view, 248 others: passed |
+| The unstable test, the new one and the one of the colours, 12 times each | 36 passed. The new one fails without the fix |
+
+**Known gaps.** The service tests run on Linux only when somebody copies them there. As before: the Windows service and the desktop host were not
+run, and no game.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:
