@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Compares the editor of the service with the window of CapFrameX 1.x's designer (README.md). It needs the private
+       sources of CapFrameX.OSD and WPF, so it is in no solution:
+
+       dotnet run -c Release -p:Platform=x64 -p:CfxOsdSourceDir=<checkout>\ (then the folder of designs) -->
+  <PropertyGroup>
+    <TargetFramework>net11.0-windows</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <UseWPF>true</UseWPF>
+    <Platforms>x64</Platforms>
+    <PlatformTarget>x64</PlatformTarget>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <CfxOsdSourceDir Condition="'$(CfxOsdSourceDir)' == ''">$(MSBuildThisFileDirectory)..\..\..\..\CapFrameX.OSD\</CfxOsdSourceDir>
+    <_CfxOsd>$([MSBuild]::EnsureTrailingSlash('$(CfxOsdSourceDir)'))</_CfxOsd>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="$(_CfxOsd)CapFrameX.OSD.Windows\src\CapFrameX.OSD.Controls\CapFrameX.OSD.Controls.csproj" />
+    <!-- The same classes a second time, for the service. Only the window's are named here. -->
+    <ProjectReference Include="$(_CfxOsd)CapFrameX.OSD.Shared\src\CapFrameX.OSD.Design\CapFrameX.OSD.Design.csproj" Aliases="design" />
+    <ProjectReference Include="..\..\..\CapFrameX.Service.Shared\src\CapFrameX.Service.OverlayEditor\CapFrameX.Service.OverlayEditor.csproj" />
+  </ItemGroup>
+
+  <Target Name="RequireOsdSources" BeforeTargets="Restore;CollectPackageReferences;BeforeBuild">
+    <Error Condition="!Exists('$(_CfxOsd)CapFrameX.OSD.Windows\src\CapFrameX.OSD.Controls\CapFrameX.OSD.Controls.csproj')"
+           Text="CapFrameX.EditorParity needs the sources of CapFrameX.OSD on its 2.0 line. Name their folder with CfxOsdSourceDir." />
+  </Target>
+
+</Project>
