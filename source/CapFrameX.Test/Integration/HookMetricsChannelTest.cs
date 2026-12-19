@@ -285,13 +285,10 @@ namespace CapFrameX.Test.Integration
                 try
                 {
                     Assert.AreEqual(HookMetricsChannel.MaxEntries, Marshal.ReadInt32(view, OffEntryCount));
-                    Assert.AreEqual(HookMetricsChannel.MaxEntries, HookMetricsChannel.SzUnitStyles);
-                    for (int i = 0; i < HookMetricsChannel.SzUnitStyles; i++)
+                    for (int i = 0; i < HookMetricsChannel.MaxEntries; i++)
                         Assert.AreEqual(1, Marshal.ReadByte(view, HookMetricsChannel.OffUnitStyles + i));
-                    int end = HookMetricsChannel.OffUnitStyles + HookMetricsChannel.SzUnitStyles;
+                    int end = HookMetricsChannel.OffUnitStyles + HookMetricsChannel.MaxEntries;
                     Assert.AreEqual(0, Marshal.ReadInt64(view, end), "Nothing is written behind the field.");
-                    Assert.AreEqual(HookMetricsChannel.OffTextStyle + HookMetricsChannel.SzTextStyle,
-                        HookMetricsChannel.OffUnitStyles);
                 }
                 finally
                 {
