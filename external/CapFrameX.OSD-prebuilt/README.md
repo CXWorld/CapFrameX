@@ -20,7 +20,7 @@ commits, working tree clean): the core (`build`), both hooks (`hook_poc\build`, 
 both layers (`vk_layer\build`, `vk_layer\build-x86`), `RelWithDebInfo`, `--clean-first`, VS 2026/v145
 with MSVC 14.52 and Vulkan SDK 1.4.370.0; Interop with .NET SDK 11.0.101 (`dotnet build
 CapFrameX.OSD.sln -c Release --no-incremental`), which names `4d1516c` as its product version.
-Controls is unchanged, the signed 1.9.3 build: no source it compiles changed since `b3587b1`. A later OSD commit
+Controls is unchanged, the signed 1.9.3 build: no source it compiles changed since `b3587b1`. The later OSD commit `1c47c3a`
 changed only documentation and test names. Both Vulkan manifests stay at
 `implementation_version` 3, byte for byte: the layer changed in the release that raised it (1.9.4). The
 catalogs and the MinHook license are unchanged.
