@@ -378,6 +378,7 @@ POST   /api/overlay/editor/{id}/save        { revision }                        
 DELETE /api/overlay/editor/{id}                                                  discards what was not saved
 POST   /api/overlay/preview[/layout]        { editorId, ... }                    the picture of the session's design
 SSE    overlay.editorChanged                { id, revision }
+GET    /api/overlay/sources                                                      -> what a tile can read, and which of it this PC has
 ```
 
 - A tile is named by its path (`2`, `2/0`), as in 1.9's tile document, and carries the fields of 1.9's tile metadata under their names.
@@ -401,12 +402,21 @@ change of the model. With neither, the service has no editor and says so (`overl
 grows with a tile that is moved past its edge, how small a tile gets, where a copy goes, what a nudge does at the edge. They are written again in
 `EditingSession.Gestures.cs`, and were compared with 1.9's own window, gesture by gesture.
 
+**What a tile shows.** The service says for every tile which fields it has as it is set up (`editable`), which colours it draws and what they
+are without one of their own (`colors`), and what its reading is called. The page has a table of captions and controls, and no
+rule of its own. A field that can be empty shows the renderer's default in grey.
+
+**Readings.** `/api/overlay/sources` lists first the readings by their meaning ("GPU temperature", key `gpuTemp`), which fit any PC, then the
+sensors of this PC one by one. What this PC has nothing for stays in the list, greyed. A tile is bound by the meaning where there is
+one, so a design stays one for every PC; a single sensor is written the way 1.9 writes it (`sensor:` and the names, the runtime ID only for
+twins), so 1.9 finds it again.
+
 #### Slices
 
 | | Slice | The owner can |
 |---|---|---|
 | **E1**, done 2026-12-19 | **Arrange.** Sessions, undo, save; the list of tiles; select, move, resize, with grid, magnet and guides; arrow keys; typed position and size; order, duplicate, remove, lock, label; entering a container | rearrange any design: move, enlarge, remove tiles, and see it in the game after saving |
-| **E2** | **Content and look.** The inspector of every single tile: reading, text, unit, decimals, range, number format, second reading, typography, colours with their defaults, copying a style; font and opacity of the design | show other readings, in other colours |
+| **E2**, done 2026-12-19 | **Content and look.** The inspector of every single tile: reading, text, unit, decimals, range, number format, second reading, typography, colours with their defaults, copying a style; font and opacity of the design | show other readings, in other colours |
 | **E3** | **Add.** The palette: widgets, the readings of this PC with search and filters, ready-made tiles, pictures and icons, dragged onto the design or appended; a new design, empty or from a template | build a design from nothing |
 | **E4** | **Containers and groups.** Several selected tiles, making containers, trimming and scaling them; group tiles with their readings, members, labels, bars and heatmap; merging designs | change every design there is, down to the last tile |
 | **E5** | **Charts, run history, the design itself.** Chart lines, thresholds, widths and grid lines; run history; size, scale, spacing, full width and edge, fit to content, flow designs, pixel orbit | everything 1.9's designer does |
@@ -441,6 +451,7 @@ Linux service with the edited design in vkcube.
 | Icon and its size; fit and opacity of a picture | E2 |
 | Tile style: the colours a kind draws, with the default as a hint; picker, reset, copy to tiles of the same kind | E2 |
 | Font and tile opacity of the design | E2 |
+| The fonts of this PC as a list. Until then the field takes any name and offers four | E5 |
 | Palette of widgets; readings by category and device; groups of readings; drag or double click | E3 |
 | A reading dropped on a tile binds it | E3 |
 | Ready-made tiles: stutter charts, CapFrameX banner and logo, Ryzen badges | E3 |

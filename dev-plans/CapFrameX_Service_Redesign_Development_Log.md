@@ -5009,6 +5009,47 @@ A race the browser tests found: Escape pressed while a dropped tile was on its w
 the desktop host. No game. Flow designs, which none of the shipped ones is, were only edited in tests. An unsaved session ends with the service (E6). The
 comparison with 1.9's window was a program for this one check and is not in the repositories.
 
+## 2026-12-19 - The tile editor, slice E2: content and look
+
+**Scope.** The second slice of section 6.4 of the overlay plan: the inspector of a single tile. Its kind, its reading, texts, unit, decimals and
+range, number format and second reading, sizes and alignment, spacing, the shape of bars and gauges, icons, the fit of a picture, its
+colours; font and tile opacity of the design.
+
+**Modules.** `OverlaySources` (`Service.Application`) with `GET /api/overlay/sources`; `EditingSession.Content.cs`; in the tile's data `editable`,
+`reading`, `secondReading` and `colors`, in the document's `fontFamily`, `tileOpacity` and `palette`; the operations `resetColors` and
+`copyStyle`. In the frontend `color-field`, `reading-picker` and `tile-fields` under `features/overlay/editor`, and a new `tile-inspector`. The OSD
+repository did not change, so the built library is still the one of the first slice.
+
+**Decisions.**
+- **The service says which fields a tile has.** The page knows what they are called and which control they get.
+- **A reading is bound by its meaning where it has one**, so a design made here fits another PC. Sensors are offered with a search or on
+  demand: the Linux PC has 96 of them, and 58 readings by meaning, 12 of which nothing there delivers.
+- **The sensors are only asked for when an edit changes a reading or a kind.** Everything else works while the service still looks for the hardware.
+- **A label nobody wrote.** A design holds the key of the reading there ("gpuLoad") as long as the label is not drawn. The page shows the name of the
+  reading instead, and writes it when the label begins to be drawn. 1.9 shows the key.
+- **A gauge in a tile too small for it** is refused with the size it needs. The renderer draws none below 16 pixels and only says that it does
+  not accept the design; 1.9 does not take such a step either.
+- **Deleting a profile ends its editing session.** The next profile of the same name got the same ID, and with it the old session.
+
+**Verification.**
+
+| | Result |
+|---|---|
+| Every test project of both service solutions | 2,071 passed, 6 skipped (the capture tests that need a real PresentMon) |
+| The overlay tests with the built library instead of the OSD sources | 221 passed, none skipped |
+| Unit tests of the frontend, linter | 348 passed, clean |
+| Browser tests that answer the API themselves, in Edge | 27 of the editor (10 of them new), 26 of the overlay view, 248 others: passed |
+| The inspector against 1.9's window: 2,040 changes of fields in 34 designs | the same files. In 280 of them with a gauge the renderer was asked too: it refuses exactly the 10 the service refuses |
+| The gestures of the first slice again | 272, no difference |
+| All 41 shipped designs: 697 edits of content through the Linux service, saved, read by 1.9's model and by the signed Controls of 1.9.3 | all read and written again the same; 46 edits refused, with a reason: 41 named a reading that does not exist, 2 a field the tile does not have, 3 the small gauge |
+| What such an edit costs on the Linux PC (i5-12600HX), through a tunnel | 36 ms in the middle, 63 ms for 95 of 100 |
+| vkcube with the overlay while its design is edited: another reading, a text, a gauge, a second reading, colours, the font | nothing changes before saving; the saved design is there at the next look, two seconds later, and gone again after undo and save; saving took 182 ms |
+
+**Known gaps.** As for the first slice: the Windows service and the desktop host were not run, and no game. The font is typed or taken from four
+names; a list of the installed ones is in slice E5. The series of a chart, its lines and the fields of a run history come with E5, pictures, new
+tiles and the palette with E3, group tiles and several selected tiles with E4. The comparison with 1.9's window was again a program for
+this one check.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:
