@@ -246,8 +246,8 @@ export class ColorField {
   protected async type(field: HTMLInputElement): Promise<void> {
     const color = field.value.trim() === '' ? null : typed(field.value);
 
-    // What is no colour goes back; so does what the design refuses.
-    if ((color === null && field.value.trim() !== '') || !(await this.save()(color))) {
+    // What is no colour goes back; so does what the design refuses. What it has already nobody needs to send.
+    if ((color === null && field.value.trim() !== '') || color === (this.value()?.toUpperCase() ?? null) || !(await this.save()(color))) {
       field.value = this.value() ?? '';
     }
   }

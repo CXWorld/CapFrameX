@@ -1,3 +1,5 @@
+import { OverlayEditorTileDto } from '../../../data-access/overlay-editor-client';
+
 /**
  * The fields of a tile as the inspector shows them. Which of them a tile has the service says (`editable`); this is
  * what they are called, what they look like, and what an empty one means.
@@ -6,11 +8,14 @@ export interface TileField {
   /** Its name in the design. */
   readonly id: string;
   readonly label: string;
-  readonly input: 'text' | 'lines' | 'number' | 'choice' | 'switch' | 'reading' | 'picture';
+  readonly input: 'text' | 'lines' | 'number' | 'choice' | 'rows' | 'switch' | 'reading' | 'readings' | 'picture';
 
   /** What is drawn without a value of its own, shown in an empty field. Only such a field can be emptied. */
   readonly empty?: string;
   readonly choices?: readonly { readonly value: string | number; readonly label: string }[];
+
+  /** Whether a switch is off unless somebody turned it on. Others are on. */
+  readonly off?: boolean;
   readonly minimum?: number;
   readonly maximum?: number;
 
@@ -60,6 +65,8 @@ const CONTENT: FieldSection = {
         choice('runHistory', 'Run history'),
       ],
     },
+    { id: 'groupKey', label: 'Reads', input: 'readings' },
+    { id: 'groupDisplay', label: 'Shown as', input: 'choice', choices: [choice('metric', 'Numbers'), choice('bar', 'Bars'), choice('heatmap', 'Heatmap')] },
     { id: 'key', label: 'Reads', input: 'reading' },
     { id: 'text', label: 'Text', input: 'lines' },
     { id: 'glyph', label: 'Icon', input: 'choice', choices: ICONS },
@@ -89,7 +96,7 @@ const CONTENT: FieldSection = {
   ],
 };
 
-/** What a bar and a gauge look like; the two have fields of one name. */
+/** What a bar, a gauge and a group look like; the first two have fields of one name. */
 const SHAPE: Readonly<Record<string, FieldSection>> = {
   bar: {
     id: 'shape',
@@ -109,6 +116,21 @@ const SHAPE: Readonly<Record<string, FieldSection>> = {
       { id: 'thickness', label: 'Thickness', input: 'number', half: true, empty: '7', minimum: 1, maximum: 128 },
       { id: 'gaugeValueSize', label: 'Size of the number', input: 'number', half: true, empty: '14', minimum: 10, maximum: 128 },
       { id: 'showValue', label: 'Show the number', input: 'switch' },
+    ],
+  },
+  group: {
+    id: 'shape',
+    title: 'Arrangement',
+    fields: [
+      { id: 'groupBarOrientation', label: 'Direction', input: 'choice', half: true, choices: [choice('', 'Horizontal'), choice('vertical', 'Vertical')] },
+      { id: 'groupRows', label: 'Rows', input: 'rows', half: true },
+      { id: 'groupBarWidth', label: 'Width of a bar', input: 'number', half: true, minimum: 1, maximum: 1600 },
+      { id: 'groupBarHeight', label: 'Height of a bar', input: 'number', half: true, minimum: 1, maximum: 4096 },
+      { id: 'groupColumns', label: 'Columns', input: 'choice', half: true, choices: Array.from({ length: 32 }, (_, index) => choice(index + 1, String(index + 1))) },
+      { id: 'groupWindowSeconds', label: 'Mean of the last, s', input: 'number', half: true, minimum: 1, maximum: 600 },
+      { id: 'groupByCoreType', label: 'A row for each sort of core', input: 'switch', off: true },
+      { id: 'groupShowValues', label: 'Show the numbers', input: 'switch' },
+      { id: 'groupShowLabels', label: 'Show the labels', input: 'switch' },
     ],
   },
 };
@@ -148,6 +170,29 @@ const MORE: readonly FieldSection[] = [
 
 /** The kinds that do not draw their label: it only names them in the list. */
 const NAMED = ['container', 'icon', 'image'];
+
+/**
+ * What a field of a tile holds. How the bars of a group lie follows from several fields and the width of the tile, so the
+ * service says it as it is drawn.
+ */
+export function valueOf({ fields, group }: Pick<OverlayEditorTileDto, 'fields' | 'group'>, id: string): unknown {
+  switch (id) {
+    case 'groupKey':
+      return group?.readings.key;
+    case 'groupRows':
+      return group?.bars?.rows;
+    case 'groupBarWidth':
+      return group?.bars?.width;
+    case 'groupBarHeight':
+      return group?.bars?.height;
+    case 'groupWindowSeconds':
+      return fields[id] ?? 10;
+    case 'groupColumns':
+      return fields[id] ?? 2;
+    default:
+      return fields[id];
+  }
+}
 
 /** The sections a tile has something in, each with the fields it has. */
 export function sectionsOf(kind: string, editable: readonly string[], which: 'first' | 'more'): readonly FieldSection[] {

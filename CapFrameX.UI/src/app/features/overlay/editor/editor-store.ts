@@ -57,9 +57,16 @@ export class OverlayEditorStore {
   /** The container whose tiles are edited; empty for the design's own. */
   readonly level = signal('');
 
+  /** The tile whose fields are shown. */
   private readonly chosen = signal<string | null>(null);
 
-  /** Whether other tiles catch one that is moved. A choice of the editor and not of the design, as in 1.x. */
+  /** What was selected beside it, as it was then. */
+  private readonly chosenToo = signal<readonly string[]>([]);
+
+  /** Whether a container scales what it holds. Like the next one a choice of the editor and not of the design, as in 1.x. */
+  readonly scaleContents = signal(true);
+
+  /** Whether other tiles catch one that is moved. */
   readonly snapToTiles = signal(true);
 
   readonly document = computed(() => this.session()?.document ?? null);
@@ -68,6 +75,23 @@ export class OverlayEditorStore {
   readonly tiles = computed(() => tilesOf(this.session()?.tiles ?? [], this.level()));
 
   readonly selected = computed(() => tileAt(this.session()?.tiles ?? [], this.chosen()));
+
+  /** All selected tiles, in the order they are drawn. */
+  readonly selection = computed(() => this.tiles().filter(({ path }) => path === this.chosen() || this.chosenToo().includes(path)));
+  readonly several = computed(() => this.selection().length > 1);
+
+  /** Their paths for an edit: the tile whose fields are shown comes last, and stays it. */
+  readonly paths = computed(() => {
+    const chosen = this.chosen();
+    const others = this.selection()
+      .map(({ path }) => path)
+      .filter((path) => path !== chosen);
+
+    return chosen === null ? others : [...others, chosen];
+  });
+
+  /** The level around this one a tile in the hand is over, and would go to; null while it is over none. */
+  readonly levelBelow = signal<string | null>(null);
 
   /** The containers that were entered, the outermost first. */
   readonly way = computed(() => wayTo(this.session()?.tiles ?? [], this.level()));
@@ -81,6 +105,9 @@ export class OverlayEditorStore {
 
     return tile !== null && !tile.locked && !this.levelLocked();
   });
+
+  /** Whether that is so for all that are selected. */
+  readonly canEditAll = computed(() => this.canEdit() && this.selection().every(({ locked }) => !locked));
 
   private profileId: string | null = null;
   private connection: BridgeConnection | null = null;
@@ -134,8 +161,28 @@ export class OverlayEditorStore {
   select(path: string): void {
     if (tileAt(this.session()?.tiles ?? [], path)) {
       this.level.set(parentOf(path));
-      this.chosen.set(path);
+      this.choose(path);
     }
+  }
+
+  /** Adds a tile of the level to the selection, or takes it out; one stays. */
+  toggle(path: string): void {
+    const selected = this.paths();
+
+    if (!selected.includes(path)) {
+      if (this.tiles().some((tile) => tile.path === path)) {
+        this.choose(path, [...selected, path]);
+      }
+    } else if (selected.length > 1) {
+      const left = selected.filter((other) => other !== path);
+
+      this.choose(left.at(-1)!, left);
+    }
+  }
+
+  private choose(path: string | null, all: readonly string[] = []): void {
+    this.chosen.set(path);
+    this.chosenToo.set(all);
   }
 
   /** Edits the tiles of a container; of the design with an empty path. */
@@ -144,7 +191,7 @@ export class OverlayEditorStore {
 
     if (path === '' || tileAt(tiles, path)?.kind === 'container') {
       this.level.set(path);
-      this.chosen.set(tilesOf(tiles, path)[0]?.path ?? null);
+      this.choose(tilesOf(tiles, path)[0]?.path ?? null);
     }
   }
 
@@ -172,6 +219,11 @@ export class OverlayEditorStore {
       (id, revision) => this.client.edit(id, revision, operations, continues),
       (session) => (this.level() === level ? this.adopt(session) : this.take(session)),
     );
+  }
+
+  /** What an edit of a tile's size says where a container is not to scale what it holds. */
+  keeping(path: string): { readonly keepContents?: true } {
+    return !this.scaleContents() && tileAt(this.session()?.tiles ?? [], path)?.kind === 'container' ? { keepContents: true } : {};
   }
 
   /** Adds a tile to the level being edited, at the first free place. */
@@ -374,9 +426,9 @@ export class OverlayEditorStore {
 
     if (path !== undefined) {
       this.level.set(parentOf(path));
-      this.chosen.set(path);
+      this.choose(path, session.selection);
     } else {
-      this.chosen.set(null);
+      this.choose(null);
     }
   }
 
@@ -392,7 +444,7 @@ export class OverlayEditorStore {
     const chosen = this.chosen();
 
     if (chosen === null || parentOf(chosen) !== this.level() || !tileAt(session.tiles, chosen)) {
-      this.chosen.set(tiles.at(-1)?.path ?? null);
+      this.choose(tiles.at(-1)?.path ?? null);
     }
   }
 }

@@ -40,7 +40,7 @@ export function tileName(tile: OverlayEditorTileDto): string {
       return label && label !== text('key') ? label : (tile.reading?.name ?? kindName(tile.kind));
     }
     default:
-      return text('label') || kindName(tile.kind);
+      return text('label') || (tile.group?.readings.name ?? kindName(tile.kind));
   }
 }
 
@@ -116,6 +116,24 @@ export function hit(tiles: readonly OverlayEditorTileDto[], x: number, y: number
   return (
     [...tiles].reverse().find(({ bounds }) => x >= bounds.x && x <= bounds.x + bounds.width && y >= bounds.y && y <= bounds.y + bounds.height) ?? null
   );
+}
+
+/** The box around frames. */
+export function around(frames: readonly Frame[]): Frame {
+  const x = Math.min(...frames.map((frame) => frame.x));
+  const y = Math.min(...frames.map((frame) => frame.y));
+
+  return {
+    x,
+    y,
+    width: Math.max(...frames.map((frame) => frame.x + frame.width)) - x,
+    height: Math.max(...frames.map((frame) => frame.y + frame.height)) - y,
+  };
+}
+
+/** The containers of a design, each with how deep it lies; the order is that of the list. */
+export function containersOf(tiles: readonly OverlayEditorTileDto[], depth = 1): readonly { readonly tile: OverlayEditorTileDto; readonly depth: number }[] {
+  return tiles.filter(({ kind }) => kind === 'container').flatMap((tile) => [{ tile, depth }, ...containersOf(tile.children, depth + 1)]);
 }
 
 /** Whether two frames are the same place. */

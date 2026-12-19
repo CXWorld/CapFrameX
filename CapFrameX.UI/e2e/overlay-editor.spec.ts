@@ -2,7 +2,7 @@ import { Page, expect, test } from '@playwright/test';
 
 import { expectNoViolations } from './axe';
 import { LOOKS, NARROW, expectNoSidewaysScroll, nameOf, stubOptionsOf } from './narrow';
-import { OverlayEditorFixture, stubEditor } from './overlay-editor-stub';
+import { Design, OverlayEditorFixture, WITH_GROUP, stubEditor } from './overlay-editor-stub';
 import { OverlayStubOptions, stubOverlay } from './overlay-stub';
 import { stubService } from './stub-service';
 
@@ -13,11 +13,11 @@ import { stubService } from './stub-service';
 
 test.use({ viewport: { width: 1280, height: 800 } });
 
-async function open(page: Page, options: OverlayStubOptions = {}, look = stubOptionsOf(LOOKS[0])) {
+async function open(page: Page, options: OverlayStubOptions = {}, look = stubOptionsOf(LOOKS[0]), design?: Design) {
   await stubService(page, look);
 
   const overlay = await stubOverlay(page, { profiles: ['My thermals'], theme: look.theme, ...options });
-  const editor = await stubEditor(page);
+  const editor = await stubEditor(page, design);
 
   await page.goto('/overlay/edit/profile-1');
   await expect(page.locator('cx-tile-layer')).toBeVisible();
@@ -53,16 +53,16 @@ test.describe('arranging', () => {
     await expect(selected(page)).toHaveText('Runs');
     expect(await place(page)).toEqual(['208', '0', '192', '80']);
 
-    await drag(page, [100, 40], [123, 205]);
+    await drag(page, [100, 40], [123, 273]);
     await expect(page.locator('.landing')).toBeVisible();
-    await expect(page.locator('.landing .hint')).toHaveText('24, 168');
+    await expect(page.locator('.landing .hint')).toHaveText('24, 232');
     expect(editor.edits).toEqual([]);
     expect(editor.snaps.at(-1)).toMatchObject({ path: '0', gesture: 'move', free: false, copy: false });
 
     await page.mouse.up();
     await expect(page.locator('.landing')).toHaveCount(0);
-    expect(editor.edits).toEqual([{ revision: 1, operations: [{ op: 'placeTile', path: '0', frame: { x: 24, y: 168, width: 200, height: 80 }, copy: false }], continues: false }]);
-    expect(await place(page)).toEqual(['24', '168', '200', '80']);
+    expect(editor.edits).toEqual([{ revision: 1, operations: [{ op: 'placeTile', path: '0', frame: { x: 24, y: 232, width: 200, height: 80 }, copy: false }], continues: false }]);
+    expect(await place(page)).toEqual(['24', '232', '200', '80']);
     await expect(page.locator('.sub')).toContainText('Edits not saved yet');
 
     // The picture is the edited design's.
@@ -443,6 +443,7 @@ test.describe('how it looks', () => {
     await value.press('Enter');
     await expect.poll(() => last(editor)).toEqual(update({ valueColor: '#FF8800' }));
 
+    await expect(value).toHaveValue('#FF8800');
     await value.fill('orange');
     await value.press('Enter');
     await expect(value).toHaveValue('#FF8800');
@@ -781,6 +782,250 @@ test.describe('pictures', () => {
   });
 });
 
+test.describe('several tiles', () => {
+  const chosen = (page: Page) => page.locator('cx-tile-list .entry.too .name, cx-tile-list .entry.on .name');
+
+  test('Ctrl and a click select one more or one less, and what is done is done to all', async ({ page }) => {
+    const { editor } = await open(page);
+
+    await page.mouse.click(...(await at(page, 300, 40)));
+    await page.keyboard.down('Control');
+    await page.mouse.click(...(await at(page, 100, 40)));
+    await page.keyboard.up('Control');
+    await expect(page.getByRole('heading', { name: '2 tiles selected' })).toBeVisible();
+    await expect(chosen(page)).toHaveText(['Frame rate', 'Runs']);
+
+    // The fields are those of the one that came last, and nobody resizes two.
+    await expect(selected(page)).toHaveText('Frame rate');
+    await expect(page.locator('.selected.too')).toHaveCount(1);
+    await expect(page.locator('.handle')).toHaveCount(0);
+
+    await page.keyboard.press('ArrowDown');
+    await expect.poll(() => last(editor)).toEqual([{ op: 'nudge', paths: ['2', '0'], x: 0, y: 1 }]);
+    await expect(chosen(page)).toHaveText(['Frame rate', 'Runs']);
+
+    // In the list, also with the keyboard alone; one stays selected.
+    await tile(page, 'Runs').click({ modifiers: ['Control'] });
+    await expect(chosen(page)).toHaveText(['Frame rate']);
+    await tile(page, 'Frame rate').press('Control+Enter');
+    await expect(chosen(page)).toHaveText(['Frame rate']);
+    await tile(page, 'Runs').press('Control+Space');
+    await expect(chosen(page)).toHaveText(['Frame rate', 'Runs']);
+    await expect(tile(page, 'Runs')).toHaveAttribute('aria-pressed', 'true');
+
+    await button(page, 'Remove').click();
+    await expect.poll(() => last(editor)).toEqual([{ op: 'removeTile', paths: ['0', '2'] }]);
+    await expect(page.locator('cx-tile-list .entry')).toHaveText([/Hardware/]);
+  });
+
+  test('the pointer moves all of them, and a click on one leaves that one selected', async ({ page }) => {
+    const { editor } = await open(page);
+
+    await tile(page, 'Frame rate').click();
+    await tile(page, 'Runs').click({ modifiers: ['Control'] });
+    await drag(page, [100, 40], [107, 57]);
+    await expect(page.locator('.landing .hint')).toHaveText('8, 16');
+
+    // The box around both, and neither of them catches it.
+    expect(editor.snaps.at(-1)).toMatchObject({ path: '0', paths: ['0', '2'], gesture: 'move', frame: { width: 400, height: 80 } });
+    await page.mouse.up();
+    await expect.poll(() => last(editor)).toEqual([{ op: 'placeTile', paths: ['0', '2'], frame: { x: 8, y: 16, width: 400, height: 80 }, copy: false }]);
+    await expect(chosen(page)).toHaveText(['Frame rate', 'Runs']);
+
+    await page.mouse.click(...(await at(page, 100, 50)));
+    await expect(chosen(page)).toHaveText(['Frame rate']);
+    expect(editor.edits).toHaveLength(1);
+
+    // One that is not selected goes alone, with Ctrl as a copy.
+    await page.keyboard.down('Control');
+    await drag(page, [300, 50], [300, 270]);
+    await page.mouse.up();
+    await page.keyboard.up('Control');
+    await expect.poll(() => last(editor)).toMatchObject([{ op: 'placeTile', path: '2', copy: true }]);
+  });
+});
+
+test.describe('containers', () => {
+  test('tiles go into one of their own, into one they are dragged on, and out again', async ({ page }) => {
+    const { editor } = await open(page);
+
+    await drag(page, [50, 40], [150, 160]);
+    await expect(page.locator('.landing .hint')).toHaveText('Into "Hardware"');
+    expect(editor.snaps.at(-1)).toMatchObject({ path: '0', parent: '1', frame: { x: expect.closeTo(90, 0), y: expect.closeTo(10, 0) } });
+    await page.mouse.up();
+    await expect.poll(() => last(editor)).toMatchObject([{ op: 'moveTile', paths: ['0'], parent: '1', copy: false }]);
+
+    // The container it went into is the level now.
+    await expect(page.locator('.way')).toHaveText(/Design.*Hardware/);
+    await expect(selected(page)).toHaveText('Frame rate');
+
+    // On the way back above the list it leaves it.
+    const back = (await button(page, 'Design').boundingBox())!;
+    const from = (await page.locator('.selected').boundingBox())!;
+
+    await page.mouse.move(from.x + 20, from.y + from.height - 10);
+    await page.mouse.down();
+    await page.mouse.move(back.x + 10, back.y + 8, { steps: 6 });
+    await expect(page.locator('.step.below')).toHaveText('Design');
+    await expect(page.locator('.landing')).toHaveCount(0);
+    await page.mouse.up();
+    await expect.poll(() => last(editor)).toEqual([{ op: 'moveTile', paths: ['0/2'], parent: '', copy: false }]);
+    await expect(page.locator('.step.below')).toHaveCount(0);
+
+    await button(page, 'Put into a container').click();
+    await expect.poll(() => last(editor)).toEqual([{ op: 'placeIntoContainer', paths: ['2'] }]);
+    await expect(selected(page)).toHaveText('Container');
+
+    // The same without a pointer.
+    await page.getByRole('combobox', { name: 'Lies in' }).selectOption({ label: '\u00a0\u00a0Hardware' });
+    await expect.poll(() => last(editor)).toEqual([{ op: 'moveTile', paths: ['2'], parent: '0' }]);
+    await button(page, 'Take out of the container').click();
+    await expect.poll(() => last(editor)).toEqual([{ op: 'moveTile', paths: ['0/2'], parent: '' }]);
+  });
+
+  test('one is resized with or without what it holds, and trimmed to it', async ({ page }) => {
+    const { editor } = await open(page);
+
+    await tile(page, 'Hardware').click();
+
+    const width = page.getByRole('spinbutton', { name: /^Width of/ });
+
+    await width.fill('320');
+    await width.press('Enter');
+    await expect.poll(() => last(editor)).toEqual(update({ frameWidth: 320 }, '1'));
+
+    await page.getByRole('switch', { name: 'Scale with the container' }).click();
+    await width.fill('300');
+    await width.press('Enter');
+    await expect.poll(() => last(editor)).toEqual([{ ...update({ frameWidth: 300 }, '1')[0], keepContents: true }]);
+
+    const handle = (await page.locator('.handle.height').boundingBox())!;
+
+    await page.mouse.move(handle.x + 8, handle.y + 5);
+    await page.mouse.down();
+    await page.mouse.move(handle.x + 8, handle.y + 45, { steps: 4 });
+    await expect(page.locator('.landing')).toBeVisible();
+    expect(editor.snaps.at(-1)).toMatchObject({ gesture: 'height', keepContents: true });
+    await page.mouse.up();
+    await expect.poll(() => last(editor)).toMatchObject([{ op: 'placeTile', path: '1', keepContents: true }]);
+
+    await button(page, 'Trim to its tiles').click();
+    await expect.poll(() => last(editor)).toEqual([{ op: 'trimContainer', path: '1' }]);
+  });
+});
+
+test.describe('groups', () => {
+  test('a group has its arrangement, its readings and their labels', async ({ page }) => {
+    const { editor } = await open(page, {}, undefined, WITH_GROUP);
+
+    await tile(page, 'Cores').click();
+    await expect(page.getByRole('combobox', { name: 'Shown as' })).toHaveValue('bar');
+    await expect(page.getByRole('spinbutton', { name: 'Width of a bar' })).toHaveValue('40');
+    await page.getByRole('combobox', { name: 'Rows' }).selectOption('2');
+    await expect.poll(() => last(editor)).toEqual(update({ groupRows: 2 }, '3'));
+    await page.getByRole('switch', { name: 'A row for each sort of core' }).click();
+    await expect.poll(() => last(editor)).toEqual(update({ groupByCoreType: true }, '3'));
+    await page.getByRole('switch', { name: 'Show the labels' }).click();
+    await expect.poll(() => last(editor)).toEqual(update({ groupShowLabels: false }, '3'));
+    await button(page, 'Fit the height to its readings').click();
+    await expect.poll(() => last(editor)).toEqual([{ op: 'fitGroupToContent', path: '3' }]);
+
+    const rows = page.getByRole('list', { name: 'Readings of the tile' }).getByRole('listitem');
+    const members = (members: unknown[]) => [{ op: 'updateGroupMembers', path: '3', members }];
+
+    // The name is the one of this PC; what it does not have is greyed.
+    await expect(rows).toHaveCount(3);
+    await expect(rows.nth(2)).toHaveClass(/missing/);
+    await page.getByRole('checkbox', { name: 'Show Core #2' }).check();
+    await expect.poll(() => last(editor)).toEqual(members([{ index: 1, shown: true }]));
+    await page.getByRole('textbox', { name: 'Label of Core #1' }).fill('first');
+    await page.getByRole('textbox', { name: 'Label of Core #1' }).press('Enter');
+    await expect.poll(() => last(editor)).toEqual(members([{ index: 0, label: 'first' }]));
+    await expect(button(page, 'Show all')).toBeDisabled();
+
+    editor.refuse = { detail: 'Keep at least one reading selected in this group.', status: 422 };
+    await page.getByRole('checkbox', { name: 'Show Core #2' }).click();
+    await expect(page.getByRole('alert')).toContainText('Keep at least one');
+    await expect(page.getByRole('checkbox', { name: 'Show Core #2' })).toBeChecked();
+
+    await button(page, 'Add missing ones').click();
+    await expect(page.getByRole('status')).toHaveText('One reading was added.');
+    await expect(rows).toHaveCount(4);
+    await button(page, 'Add missing ones').click();
+    await expect(page.getByRole('status')).toHaveText('It has all that this PC has of them.');
+    await button(page, 'Number them').click();
+    await expect(page.getByRole('textbox', { name: 'Label of Core #1' })).toHaveValue('1');
+    await expect(page.getByRole('status')).toHaveCount(0);
+
+    await page.getByRole('combobox', { name: 'Reads', exact: true }).selectOption({ label: 'CPU core clocks (2 × MHz)' });
+    await expect.poll(() => last(editor)).toEqual(update({ groupKey: 'role:cpu-clocks' }, '3'));
+  });
+
+  test('one that 1.x bound to the sensors of a PC says so, and can be given those of this one', async ({ page }) => {
+    const design = structuredClone(WITH_GROUP);
+    const group = design.tiles[3].group!;
+
+    design.tiles[3].group = { ...group, readings: { key: 'device:Cpu%2FRyzen/cpu-loads|%|P', name: 'CPU core / thread loads, P-cores' } };
+    await open(page, {}, undefined, design);
+    await tile(page, 'Cores').click();
+
+    const readings = page.getByRole('combobox', { name: 'Reads', exact: true });
+
+    await expect(readings.locator('option:checked')).toHaveText('CPU core / thread loads, P-cores, of one PC');
+    await readings.selectOption('role:cpu-loads');
+    await expect(readings.locator('option:checked')).toHaveText('CPU core / threads (3 × %)');
+  });
+});
+
+test.describe('another overlay', () => {
+  const dialog = (page: Page) => page.getByRole('dialog', { name: 'Tiles of another overlay' });
+
+  test('gives some of its tiles, or all', async ({ page }) => {
+    const { editor } = await open(page, { profiles: ['My thermals', 'Second'] });
+
+    await page.getByRole('radio', { name: 'Add' }).click();
+    await button(page, 'From another overlay…').click();
+
+    // Not from itself: the first one is the user's other overlay.
+    await expect(dialog(page).getByRole('radio', { checked: true })).toContainText('Second');
+    await expect(dialog(page).getByRole('radio', { name: /My thermals/ })).toHaveCount(0);
+    await expect(button(page, 'Add 2 tiles')).toBeEnabled();
+    expect(editor.looked).toEqual(['profile-2']);
+
+    await dialog(page).getByRole('checkbox', { name: 'Theirs' }).uncheck();
+    await expect(dialog(page).getByRole('checkbox', { name: 'Everything' })).toHaveJSProperty('indeterminate', true);
+
+    editor.refuse = { detail: 'A design supports at most 64 tiles.', status: 422 };
+    await button(page, 'Add one tile').click();
+    await expect(dialog(page).getByRole('alert')).toHaveText('A design supports at most 64 tiles.');
+    await button(page, 'Add one tile').click();
+    await expect(dialog(page)).toHaveCount(0);
+    expect(last(editor)).toEqual([{ op: 'mergeProfile', profile: 'profile-2', parts: [1] }]);
+    await expect(page.getByRole('alert')).toHaveCount(0);
+
+    // A shipped one, found by its name, as a whole.
+    await button(page, 'From another overlay…').click();
+    await dialog(page).getByRole('radio', { checked: true }).press('ArrowDown');
+    await expect(dialog(page).getByRole('radio', { checked: true })).toContainText('Comes with CapFrameX');
+    await button(page, 'Add 2 tiles').click();
+    await expect.poll(() => last(editor)).toMatchObject([{ op: 'mergeProfile' }]);
+    expect(last(editor)![0]).not.toHaveProperty('parts');
+    await page.getByRole('radio', { name: 'Tiles' }).click();
+    await expect(page.locator('cx-tile-list .entry')).toHaveCount(6);
+    await expect(page.getByRole('heading', { name: '2 tiles selected' })).toBeVisible();
+  });
+
+  for (const look of LOOKS) {
+    test(`can be read and reached, ${nameOf(look)}`, async ({ page }, testInfo) => {
+      await open(page, {}, stubOptionsOf(look));
+      await page.getByRole('radio', { name: 'Add' }).click();
+      await button(page, 'From another overlay…').click();
+      await expect(dialog(page).getByRole('checkbox', { name: 'Theirs' })).toBeVisible();
+      await expectNoViolations(page, testInfo, `overlay-editor-other-${look.desktop}-${look.theme}`);
+    });
+  }
+});
+
 test.describe('a new overlay', () => {
   const begin = async (page: Page, look = stubOptionsOf(LOOKS[0])) => {
     await stubService(page, look);
@@ -921,7 +1166,7 @@ test.describe('saving', () => {
 test.describe('the layout', () => {
   for (const look of LOOKS) {
     test(`everything is in reach, ${nameOf(look)}`, async ({ page }, testInfo) => {
-      await open(page, {}, stubOptionsOf(look));
+      await open(page, {}, stubOptionsOf(look), WITH_GROUP);
       await expectNoSidewaysScroll(page);
       await expect(button(page, 'Save')).toBeInViewport();
       await expect(button(page, 'Remove')).toBeInViewport();
@@ -939,6 +1184,14 @@ test.describe('the layout', () => {
       await page.getByRole('radio', { name: 'Add' }).click();
       await expectNoViolations(page, testInfo, `overlay-editor-add-${look.desktop}-${look.theme}`);
       await page.getByRole('radio', { name: 'Tiles' }).click();
+
+      await tile(page, 'Cores').click();
+      await tile(page, 'Runs').click({ modifiers: ['Control'] });
+      await tile(page, 'Cores').click({ modifiers: ['Control'] });
+      await tile(page, 'Cores').click({ modifiers: ['Control'] });
+      await expect(page.getByRole('heading', { name: '2 tiles selected' })).toBeInViewport();
+      await expect(page.getByRole('heading', { name: 'Its readings' })).toBeVisible();
+      await expectNoViolations(page, testInfo, `overlay-editor-group-${look.desktop}-${look.theme}`);
 
       await page.setViewportSize(NARROW);
       await expectNoSidewaysScroll(page);

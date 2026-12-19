@@ -1,6 +1,6 @@
 import { Page } from '@playwright/test';
 
-import { OverlayNewTileDto, OverlaySourceDto, OverlaySourceGroupDto, OverlayTemplateDto } from '../src/app/data-access/overlay-editor-client';
+import { OverlayGroupDto, OverlayNewTileDto, OverlaySourceDto, OverlaySourceGroupDto, OverlayTemplateDto } from '../src/app/data-access/overlay-editor-client';
 
 /**
  * The editing sessions of the service, answered here. It does what it is told with the tiles of one made-up design,
@@ -23,15 +23,26 @@ interface Tile {
   frame: Frame;
   locked?: boolean;
   fixedHeight?: boolean;
+  group?: OverlayGroupDto;
   children: Tile[];
 }
 
-interface Design {
+export interface Design {
   document: Record<string, unknown>;
   tiles: Tile[];
 }
 
-type Operation = Record<string, unknown> & { op: string; path?: string; paths?: string[]; values?: Record<string, unknown>; frame?: Frame; tile?: OverlayNewTileDto };
+type Operation = Record<string, unknown> & {
+  op: string;
+  path?: string;
+  paths?: string[];
+  parent?: string;
+  values?: Record<string, unknown>;
+  frame?: Frame;
+  tile?: OverlayNewTileDto;
+  parts?: number[];
+  members?: { index: number; shown?: boolean; label?: string }[];
+};
 
 export interface OverlayEditorFixture {
   design: Design;
@@ -44,6 +55,9 @@ export interface OverlayEditorFixture {
   readonly snaps: Record<string, unknown>[];
   readonly saves: Record<string, unknown>[];
   closed: number;
+
+  /** The overlays whose tiles were asked for. */
+  readonly looked: string[];
 
   /** What a tile can read; null lets the answer wait, as a service does that still looks for the hardware. */
   sources: OverlaySourceDto[] | null;
@@ -73,7 +87,14 @@ const SOURCES: OverlaySourceDto[] = [
   reading('sensor:RTX%205080/Clock/GPU%20Core', 'GPU Core', 'MHz', 'Clocks', { device: 'RTX 5080' }),
 ];
 
-const GROUPS: OverlaySourceGroupDto[] = [{ key: 'role:cpu-loads', name: 'CPU core / threads', unit: '%', members: [1, 2, 3].map((core) => ({ key: `role:cpu-loads/${core}`, name: `Core #${core}` })) }];
+const cores = (key: string, name: string, unit: string, count: number): OverlaySourceGroupDto => ({
+  key,
+  name,
+  unit,
+  members: Array.from({ length: count }, (_, core) => ({ key: `${key}/${core + 1}`, name: `Core #${core + 1}` })),
+});
+
+const GROUPS: OverlaySourceGroupDto[] = [cores('role:cpu-loads', 'CPU core / threads', '%', 3), cores('role:cpu-clocks', 'CPU core clocks', 'MHz', 2)];
 
 const TEMPLATES: OverlayTemplateDto[] = [
   { id: 'empty', name: 'Empty', category: 'Empty', description: 'The frame rate.' },
@@ -90,6 +111,7 @@ const FIELDS: Record<string, string[]> = {
   container: ['label', 'padding', 'borderWidth'],
   image: ['label', 'dataUri', 'fit', 'opacity', 'padding', 'borderWidth'],
   runHistory: ['kind', 'label', 'valueSize', 'padding', 'borderWidth'],
+  group: ['label', 'groupKey', 'groupDisplay', 'groupBarOrientation', 'groupBarWidth', 'groupBarHeight', 'groupRows', 'groupShowValues', 'groupByCoreType', 'groupShowLabels', 'unit', 'digits', 'padding'],
 };
 
 /** Their colours: the field, what it colours, the default. */
@@ -134,8 +156,28 @@ const START: Design = {
   ],
 };
 
+/** A design with a group of four bars, of which this PC has three. */
+export const WITH_GROUP: Design = {
+  ...START,
+  tiles: [
+    ...START.tiles,
+    tile('group', 'Cores', 0, 230, 200, 60, {
+      fields: { label: 'Cores', groupKey: 'role:cpu-loads', groupDisplay: 'bar', unit: '%', digits: 0 },
+      group: {
+        readings: { key: 'role:cpu-loads', name: 'CPU core / threads' },
+        members: [1, 2, 4].map((core) => ({ key: `role:cpu-loads/${core}`, name: `No. ${core}`, label: `C${core}`, shown: core !== 2 })),
+        bars: { width: 40, drawnWidth: 40, height: 8, columns: 2, rows: 1, rowChoices: [1, 2] },
+        canFit: true,
+      },
+    }),
+  ],
+};
+
+/** What another overlay has to give. */
+const OTHER: Design = { ...START, tiles: [tile('metric', 'Theirs', 0, 0, 200, 80), tile('text', 'Note', 0, 100, 200, 40, { fields: { label: 'Heading', text: 'Their heading' } })] };
+
 export async function stubEditor(page: Page, design: Design = START): Promise<OverlayEditorFixture> {
-  const fixture: OverlayEditorFixture = { design: structuredClone(design), revision: 1, edits: [], snaps: [], saves: [], closed: 0, sources: SOURCES, refuse: null };
+  const fixture: OverlayEditorFixture = { design: structuredClone(design), revision: 1, edits: [], snaps: [], saves: [], closed: 0, looked: [], sources: SOURCES, refuse: null };
   const undo: string[] = [];
   const redo: string[] = [];
   let saved = JSON.stringify(fixture.design);
@@ -251,6 +293,13 @@ export async function stubEditor(page: Page, design: Design = START): Promise<Ov
 
     return answer(session());
   });
+  await page.route('**/api/overlay/editor/contents/*', (route) => {
+    const { tiles, document } = OTHER;
+
+    fixture.looked.push(decodeURIComponent(new URL(route.request().url()).pathname.split('/').at(-1)!));
+
+    return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ document, tiles: described(tiles, '', 0, 0) }) });
+  });
   await page.route('**/api/overlay/editor/templates', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ templates: TEMPLATES }) }));
 
   return fixture;
@@ -277,6 +326,7 @@ function described(tiles: Tile[], parent: string, x: number, y: number): unknown
       effective: tile.fields[field] ?? normal,
     })),
     picture: tile.kind === 'image' ? { width: 64, height: 32, bytes: 2048 } : null,
+    group: tile.group ?? null,
     children: described(tile.children, `${parent}${index}/`, x + tile.frame.x + PADDING, y + tile.frame.y + PADDING),
   }));
 }
@@ -293,6 +343,15 @@ function apply(design: Design, operation: Operation): string[] {
     }
 
     return { siblings, index: parts.at(-1)!, level: path.slice(0, path.lastIndexOf('/') + 1) };
+  };
+  const taken = () => {
+    const tiles = paths.map((path) => (({ siblings, index }) => ({ siblings, tile: siblings[index] }))(find(path)));
+
+    for (const { siblings, tile } of tiles) {
+      siblings.splice(siblings.indexOf(tile), 1);
+    }
+
+    return tiles.map(({ tile }) => tile);
   };
 
   switch (operation.op) {
@@ -316,6 +375,18 @@ function apply(design: Design, operation: Operation): string[] {
     }
     case 'placeTile': {
       const { siblings, index, level } = find(paths[0]);
+
+      if (paths.length > 1) {
+        const moved = paths.map((path) => siblings[find(path).index]);
+        const x = operation.frame!.x - Math.min(...moved.map(({ frame }) => frame.x));
+        const y = operation.frame!.y - Math.min(...moved.map(({ frame }) => frame.y));
+
+        for (const { frame } of moved) {
+          frame.x += x;
+          frame.y += y;
+        }
+        break;
+      }
 
       if (operation['copy']) {
         siblings.push({ ...structuredClone(siblings[index]), frame: operation.frame! });
@@ -343,6 +414,10 @@ function apply(design: Design, operation: Operation): string[] {
           siblings[index].frame = { ...siblings[index].frame, [names[name]]: value };
         } else if (name === 'locked') {
           siblings[index].locked = value as boolean;
+        } else if (name === 'groupKey') {
+          const { key, name: called } = GROUPS.find((group) => group.key === value)!;
+
+          siblings[index].group = { ...siblings[index].group!, readings: { key, name: called } };
         } else if (name === 'kind') {
           siblings[index].kind = value as string;
         } else {
@@ -363,11 +438,29 @@ function apply(design: Design, operation: Operation): string[] {
     case 'removeTile': {
       const { siblings, index, level } = find(paths[0]);
 
-      siblings.splice(index, 1);
+      taken();
 
       return siblings.length > 0 ? [`${level}${Math.min(index, siblings.length - 1)}`] : [];
     }
+    case 'placeIntoContainer': {
+      const { siblings, level } = find(paths[0]);
+      const { frame } = siblings[find(paths[0]).index];
+
+      siblings.push(tile('container', 'Container', frame.x, frame.y, 200, 100, { children: taken() }));
+
+      return [`${level}${siblings.length - 1}`];
+    }
     case 'moveTile': {
+      if (operation.parent !== undefined) {
+        const target = operation.parent === '' ? design.tiles : (({ siblings, index }) => siblings[index].children)(find(operation.parent));
+        const tiles = operation['copy'] ? paths.map((path) => structuredClone((({ siblings, index }) => siblings[index])(find(path)))) : taken();
+        const container = design.tiles.findIndex(({ children }) => children === target);
+
+        target.push(...tiles.map((moved) => ({ ...moved, frame: { ...moved.frame, ...(operation.frame ? { x: operation.frame.x, y: operation.frame.y } : {}) } })));
+
+        return tiles.map((_, place) => `${container < 0 ? '' : `${container}/`}${target.length - tiles.length + place}`);
+      }
+
       const { siblings, index, level } = find(paths[0]);
       const [moved] = siblings.splice(index, 1);
 
@@ -386,6 +479,33 @@ function apply(design: Design, operation: Operation): string[] {
           tile.fields = { ...tile.fields, [field]: copies ? from.fields[field] : null };
         }
       }
+      break;
+    }
+    case 'mergeProfile': {
+      const brought = structuredClone(operation.parts?.map((part) => OTHER.tiles[part]) ?? OTHER.tiles);
+
+      design.tiles.push(...brought);
+
+      return brought.map((_, index) => String(design.tiles.length - brought.length + index));
+    }
+    case 'updateGroupMembers':
+    case 'showGroupMembers':
+    case 'refreshGroupMembers':
+    case 'numberGroupMembers': {
+      const { siblings, index } = find(paths[0]);
+      const group = siblings[index].group!;
+      const members = group.members.map((member, place) => ({
+        ...member,
+        ...(operation.op === 'showGroupMembers' ? { shown: true } : {}),
+        ...(operation.op === 'numberGroupMembers' ? { label: String(place + 1) } : {}),
+        ...operation.members?.find((change) => change.index === place),
+      }));
+
+      if (operation.op === 'refreshGroupMembers' && members.length === 3) {
+        members.push({ key: 'role:cpu-loads/3', name: 'No. 3', label: 'C3', shown: true });
+      }
+
+      siblings[index].group = { ...group, members };
       break;
     }
     case 'setDocument':

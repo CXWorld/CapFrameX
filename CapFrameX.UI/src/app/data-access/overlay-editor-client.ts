@@ -27,7 +27,7 @@ export interface OverlayEditorDto {
   /** The first one is drawn first. */
   readonly tiles: readonly OverlayEditorTileDto[];
 
-  /** The paths of the tiles the last edit leaves selected. */
+  /** The paths of the tiles the last edit leaves selected, the one whose fields are shown last. */
   readonly selection: readonly string[];
 }
 
@@ -83,7 +83,54 @@ export interface OverlayEditorTileDto {
 
   /** What is known of the picture it shows. */
   readonly picture: OverlayPictureDto | null;
+
+  /** The readings of a group tile and how it arranges them. */
+  readonly group: OverlayGroupDto | null;
   readonly children: readonly OverlayEditorTileDto[];
+}
+
+/** What a group tile shows (`OverlayEditorGroupDto`). */
+export interface OverlayGroupDto {
+  /** Where its readings come from; the key of one of this PC's groups, or of another PC's. */
+  readonly readings: OverlayReadingDto;
+
+  /** Its readings, also those it does not show. */
+  readonly members: readonly OverlayGroupMemberDto[];
+
+  /** How its bars are laid out; null unless it shows bars. */
+  readonly bars: OverlayGroupBarsDto | null;
+
+  /** Whether its height can be fitted to what it shows. */
+  readonly canFit: boolean;
+}
+
+export interface OverlayGroupMemberDto {
+  readonly key: string;
+  readonly name: string;
+
+  /** What the tile writes beside it. */
+  readonly label: string;
+  readonly shown: boolean;
+}
+
+/** The bars of a group tile, in units of the design. */
+export interface OverlayGroupBarsDto {
+  readonly width: number;
+
+  /** No wider than the tile. */
+  readonly drawnWidth: number;
+  readonly height: number;
+  readonly columns: number;
+  readonly rows: number;
+
+  /** The numbers of rows the tile has the width for. */
+  readonly rowChoices: readonly number[];
+}
+
+/** The tiles of a saved design (`OverlayContentsDto`). */
+export interface OverlayContentsDto {
+  readonly document: OverlayEditorDocumentDto;
+  readonly tiles: readonly OverlayEditorTileDto[];
 }
 
 export interface OverlayPictureDto {
@@ -167,16 +214,25 @@ export interface OverlayEditorSummaryDto {
 
 /** One operation of an edit (`OverlayEditOperations`). */
 export type OverlayEditOperation =
-  | { readonly op: 'placeTile'; readonly path: string; readonly frame: Frame; readonly copy?: boolean }
+  | { readonly op: 'placeTile'; readonly path?: string; readonly paths?: readonly string[]; readonly frame: Frame; readonly copy?: boolean; readonly keepContents?: boolean }
   | { readonly op: 'nudge'; readonly paths: readonly string[]; readonly x: number; readonly y: number }
-  | { readonly op: 'updateTile'; readonly path: string; readonly values: Readonly<Record<string, unknown>> }
+  | { readonly op: 'updateTile'; readonly path: string; readonly values: Readonly<Record<string, unknown>>; readonly keepContents?: boolean }
   | { readonly op: 'duplicateTile'; readonly path: string }
   | { readonly op: 'removeTile'; readonly paths: readonly string[] }
   | { readonly op: 'addTile'; readonly path: string; readonly tile: OverlayNewTileDto; readonly frame?: Frame }
   | { readonly op: 'bindTile'; readonly path: string; readonly tile: OverlayNewTileDto }
   | { readonly op: 'moveTile'; readonly path: string; readonly index: number }
-  | { readonly op: 'resetColors' | 'copyStyle'; readonly path: string }
+  /** Into another container, or out of theirs with an empty `parent`. */
+  | { readonly op: 'moveTile'; readonly paths: readonly string[]; readonly parent: string; readonly frame?: Frame; readonly copy?: boolean }
+  | { readonly op: 'placeIntoContainer'; readonly paths: readonly string[] }
+  | { readonly op: 'resetColors' | 'copyStyle' | 'trimContainer' | GroupCommand; readonly path: string }
+  | { readonly op: 'updateGroupMembers'; readonly path: string; readonly members: readonly { readonly index: number; readonly shown?: boolean; readonly label?: string }[] }
+  /** Adds tiles of another design; without `parts` all. */
+  | { readonly op: 'mergeProfile'; readonly profile: string; readonly parts?: readonly number[] }
   | { readonly op: 'setDocument'; readonly values: Readonly<Record<string, unknown>> };
+
+/** What is done to all readings of a group at once. */
+export type GroupCommand = 'showGroupMembers' | 'refreshGroupMembers' | 'numberGroupMembers' | 'resetGroupMemberLabels' | 'fitGroupToContent';
 
 /** What the pointer does to a tile. */
 export type OverlayGesture = 'move' | 'width' | 'height' | 'add';
@@ -197,6 +253,15 @@ export interface OverlaySnapRequest {
 
   /** The new tile; `path` is then the container that gets it. */
   readonly tile?: OverlayNewTileDto;
+
+  /** Several tiles that are moved as one; the frame is the box around them. */
+  readonly paths?: readonly string[];
+
+  /** The container they are over and would go into; the frame is then in its units. */
+  readonly parent?: string;
+
+  /** Whether a container that is resized does not scale what it holds. */
+  readonly keepContents?: boolean;
 }
 
 /** A line that shows what a tile aligns with, in units of its level. */
@@ -243,6 +308,11 @@ export class OverlayEditorClient {
   /** What a new design can begin with, the empty one first. */
   templates(): Observable<{ readonly templates: readonly OverlayTemplateDto[] }> {
     return this.http.get<{ readonly templates: readonly OverlayTemplateDto[] }>(`${ROUTE}/templates`, { context: silently() });
+  }
+
+  /** The tiles of a saved design, of the user's or a shipped one. */
+  contents(overlayId: string): Observable<OverlayContentsDto> {
+    return this.http.get<OverlayContentsDto>(`${ROUTE}/contents/${encodeURIComponent(overlayId)}`, { context: silently() });
   }
 
   /** Opens a profile, or joins the session that has it open. */

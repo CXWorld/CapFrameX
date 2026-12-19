@@ -5,10 +5,11 @@ import { OverlaySourceDto } from '../../../data-access/overlay-editor-client';
 import { Switch } from '../../../ui/switch/switch';
 import { ColorField } from './color-field';
 import { OverlayEditorStore } from './editor-store';
+import { GroupMembers } from './group-members';
 import { PICTURE_TYPES, PictureError, readPicture } from './picture';
 import { ReadingPicker } from './reading-picker';
-import { TileField, sectionsOf } from './tile-fields';
-import { kindName, shown, tileName } from './tiles';
+import { TileField, sectionsOf, valueOf } from './tile-fields';
+import { containersOf, kindName, shown, tileName } from './tiles';
 
 /** The numbers of a tile's place, by the names the service has for them. */
 const PLACE = [
@@ -31,14 +32,43 @@ const FONTS = ['Bahnschrift', 'Segoe UI', 'Cascadia Mono', 'Consolas'];
 @Component({
   selector: 'cx-tile-inspector',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ColorField, NgTemplateOutlet, ReadingPicker, Switch],
+  imports: [ColorField, GroupMembers, NgTemplateOutlet, ReadingPicker, Switch],
   host: { class: 'cx-tile-inspector' },
   template: `
     @if (store.selected(); as tile) {
+      @if (store.several()) {
+        <section class="card chosen" aria-labelledby="cx-chosen-heading">
+          <h4 id="cx-chosen-heading">{{ store.selection().length }} tiles selected</h4>
+          <p class="about">They are moved and removed together. The fields below are those of "{{ name(tile) }}" alone.</p>
+          <button type="button" class="cx-button" [disabled]="!store.canEditAll()" (click)="contain()">Put into a container</button>
+        </section>
+      }
+
       @for (section of first(); track section.id) {
         <section class="card" [attr.aria-label]="section.title || kind(tile.kind)">
           <h4>{{ section.title || kind(tile.kind) }}</h4>
           <ng-container [ngTemplateOutlet]="fields" [ngTemplateOutletContext]="{ $implicit: section.fields }" />
+        </section>
+      }
+
+      @if (tile.group) {
+        <section class="card" aria-labelledby="cx-members-heading">
+          <h4 id="cx-members-heading">Its readings</h4>
+          <cx-group-members />
+        </section>
+      }
+
+      @if (tile.kind === 'container') {
+        <section class="card" aria-labelledby="cx-contents-heading">
+          <h4 id="cx-contents-heading">What it holds</h4>
+          <span class="option">
+            <cx-switch label="Scale with the container" [(checked)]="store.scaleContents" />
+            <span>
+              Scale with the container
+              <span class="hint">Switched off, only its frame changes, as far as its tiles let it.</span>
+            </span>
+          </span>
+          <button type="button" class="cx-button" [disabled]="!store.canEdit() || tile.children.length === 0" title="Makes it as small as its tiles let it; they stay where they are" (click)="run('trimContainer')">Trim to its tiles</button>
         </section>
       }
 
@@ -56,8 +86,8 @@ const FONTS = ['Bahnschrift', 'Segoe UI', 'Cascadia Mono', 'Consolas'];
             />
           }
           <div class="buttons">
-            <button type="button" class="cx-button" [disabled]="!store.canEdit()" title="Gives every tile of this kind on this level the colours and the border of this one" (click)="style('copyStyle')">Copy to same kind</button>
-            <button type="button" class="cx-button" [disabled]="!store.canEdit() || !colored()" (click)="style('resetColors')">Reset</button>
+            <button type="button" class="cx-button" [disabled]="!store.canEdit()" title="Gives every tile of this kind on this level the colours and the border of this one" (click)="run('copyStyle')">Copy to same kind</button>
+            <button type="button" class="cx-button" [disabled]="!store.canEdit() || !colored()" (click)="run('resetColors')">Reset</button>
           </div>
         </section>
       }
@@ -82,8 +112,18 @@ const FONTS = ['Bahnschrift', 'Segoe UI', 'Cascadia Mono', 'Consolas'];
         </div>
         @if (tile.fixedHeight) {
           <p class="about">Its height follows from what it shows.</p>
-        } @else if (tile.kind === 'container') {
-          <p class="about">What is in it grows and shrinks with it.</p>
+        } @else if (tile.group?.canFit) {
+          <button type="button" class="cx-button" [disabled]="!store.canEdit()" (click)="run('fitGroupToContent')">Fit the height to its readings</button>
+        }
+        @if (places().length > 1) {
+          <label class="cx-field">
+            <span>Lies in</span>
+            <select [disabled]="!store.canEditAll()" (change)="moveTo($any($event.target))">
+              @for (place of places(); track place.path) {
+                <option [value]="place.path" [disabled]="place.locked" [selected]="place.path === store.level()">{{ place.name }}</option>
+              }
+            </select>
+          </label>
         }
         <span class="option">
           <cx-switch label="Locked" [checked]="tile.locked" [disabled]="store.levelLocked()" (checkedChange)="change({ locked: $event })" />
@@ -160,7 +200,7 @@ const FONTS = ['Bahnschrift', 'Segoe UI', 'Cascadia Mono', 'Consolas'];
           @switch (field.input) {
             @case ('switch') {
               <span class="option wide">
-                <cx-switch [label]="field.label" [checked]="value(field) !== false" [disabled]="!store.canEdit()" (checkedChange)="turn(field, $event)" />
+                <cx-switch [label]="field.label" [checked]="field.off ? value(field) === true : value(field) !== false" [disabled]="!store.canEdit()" (checkedChange)="turn(field, $event)" />
                 {{ field.label }}
               </span>
             }
@@ -177,6 +217,29 @@ const FONTS = ['Bahnschrift', 'Segoe UI', 'Cascadia Mono', 'Consolas'];
                   (picked)="read(field.id, $event)"
                 />
               </div>
+            }
+            @case ('readings') {
+              <label class="cx-field wide">
+                <span>{{ field.label }}</span>
+                <select [disabled]="!store.canEdit()" (change)="exchangeReadings($any($event.target))">
+                  @if (foreign(); as name) {
+                    <option value="" selected disabled>{{ name }}</option>
+                  }
+                  @for (group of store.groups(); track group.key) {
+                    <option [value]="group.key" [selected]="group.key === value(field)">{{ group.name }} ({{ group.members.length }} × {{ group.unit }})</option>
+                  }
+                </select>
+              </label>
+            }
+            @case ('rows') {
+              <label class="cx-field" [class.wide]="!field.half">
+                <span>{{ field.label }}</span>
+                <select [disabled]="!store.canEdit()" (change)="arrange($any($event.target))">
+                  @for (rows of store.selected()!.group?.bars?.rowChoices; track rows) {
+                    <option [value]="rows" [selected]="rows === value(field)">{{ rows }}</option>
+                  }
+                </select>
+              </label>
             }
             @case ('picture') {
               <div class="cx-field wide">
@@ -340,6 +403,14 @@ const FONTS = ['Bahnschrift', 'Segoe UI', 'Cascadia Mono', 'Consolas'];
       white-space: nowrap;
     }
 
+    .card > .cx-button {
+      justify-content: center;
+    }
+
+    .chosen {
+      border-color: var(--cx-select-border);
+    }
+
     .option {
       display: flex;
       align-items: flex-start;
@@ -375,6 +446,29 @@ export class TileInspector {
   protected readonly first = computed(() => sectionsOf(this.kindOfTile(), this.editable(), 'first'));
   protected readonly more = computed(() => sectionsOf(this.kindOfTile(), this.editable(), 'more'));
 
+  /**
+   * Where the selected tiles can lie: in the design, or in a container that is none of them and in none of them.
+   * A blank that does not break sets in what lies deeper.
+   */
+  protected readonly places = computed(() => {
+    const moved = this.store.paths();
+    const containers = containersOf(this.store.session()?.tiles ?? []);
+
+    return [
+      { path: '', name: 'The design itself', locked: false },
+      ...containers
+        .filter(({ tile: { path } }) => !moved.some((other) => path === other || path.startsWith(`${other}/`)))
+        .map(({ tile, depth }) => ({ path: tile.path, name: '\u00a0\u00a0'.repeat(depth) + tileName(tile), locked: tile.locked })),
+    ];
+  });
+
+  /** What a group reads that is none of this PC's: 1.x writes the sensors of one PC. */
+  protected readonly foreign = computed(() => {
+    const readings = this.store.selected()?.group?.readings;
+
+    return readings && this.store.sources() !== null && !this.store.groups().some(({ key }) => key === readings.key) ? `${readings.name}, of one PC` : null;
+  });
+
   /** Whether the tile has a colour of its own. */
   protected readonly colored = computed(() => this.store.selected()?.colors.some(({ value }) => value !== null) === true);
 
@@ -394,9 +488,9 @@ export class TileInspector {
   });
 
   protected value(field: TileField): unknown {
-    const fields = this.store.selected()?.fields;
+    const tile = this.store.selected();
 
-    return field.id === 'label' && fields?.['labelPosition'] === 'none' ? (this.unwritten() ?? fields['label']) : fields?.[field.id];
+    return field.id === 'label' && tile?.fields['labelPosition'] === 'none' ? (this.unwritten() ?? tile.fields['label']) : tile && valueOf(tile, field.id);
   }
 
   protected number(field: TileField): string {
@@ -430,9 +524,31 @@ export class TileInspector {
     }
   }
 
-  /** What is on unless somebody says otherwise is taken away and not written. */
+  /** What is so unless somebody says otherwise is taken away and not written. */
   protected turn(field: TileField, on: boolean): void {
-    void this.change({ [field.id]: on ? null : false });
+    void this.change({ [field.id]: on === !field.off ? null : on });
+  }
+
+  protected async exchangeReadings(select: HTMLSelectElement): Promise<void> {
+    if (!(await this.change({ groupKey: select.value }))) {
+      select.value = this.foreign() ? '' : (this.store.selected()?.group?.readings.key ?? '');
+    }
+  }
+
+  protected async arrange(select: HTMLSelectElement): Promise<void> {
+    if (!(await this.change({ groupRows: Number(select.value) }))) {
+      select.value = String(this.store.selected()?.group?.bars?.rows);
+    }
+  }
+
+  protected contain(): void {
+    void this.store.edit([{ op: 'placeIntoContainer', paths: this.store.paths() }]);
+  }
+
+  protected async moveTo(select: HTMLSelectElement): Promise<void> {
+    if (!(await this.store.edit([{ op: 'moveTile', paths: this.store.paths(), parent: select.value }]))) {
+      select.value = this.store.level();
+    }
   }
 
   /** Enter applies a text of several lines, with Shift it begins another one, as in 1.x. */
@@ -470,9 +586,15 @@ export class TileInspector {
     const value = input.valueAsNumber;
 
     // A field shows two decimals: one that was only looked at does not round its tile.
-    if (value !== shown(before) && (!Number.isFinite(value) || !(await this.change({ [field]: value })))) {
+    if (value !== shown(before) && (!Number.isFinite(value) || !(await this.resize({ [field]: value })))) {
       input.value = String(shown(before));
     }
+  }
+
+  private resize(values: Readonly<Record<string, number>>): Promise<boolean> {
+    const { path } = this.store.selected()!;
+
+    return this.store.edit([{ op: 'updateTile', path, values, ...this.store.keeping(path) }]);
   }
 
   protected async cell(before: number, input: HTMLInputElement): Promise<void> {
@@ -489,7 +611,7 @@ export class TileInspector {
     }
   }
 
-  protected style(op: 'copyStyle' | 'resetColors'): void {
+  protected run(op: 'copyStyle' | 'resetColors' | 'trimContainer' | 'fitGroupToContent'): void {
     void this.store.edit([{ op, path: this.store.selected()!.path }]);
   }
 

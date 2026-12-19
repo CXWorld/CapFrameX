@@ -1,9 +1,11 @@
+import { Dialog } from '@angular/cdk/dialog';
 import { ChangeDetectionStrategy, Component, ElementRef, computed, inject, output, signal, viewChild } from '@angular/core';
 
 import { OverlayNewTileDto, OverlaySourceDto, OverlaySourceGroupDto } from '../../../data-access/overlay-editor-client';
 import { Icon } from '../../../ui/icon/icon';
 import { SearchField } from '../../../ui/search-field/search-field';
 import { OverlayEditorStore } from './editor-store';
+import { askOther } from './other-overlay-dialog';
 import { PICTURE_TYPES, PictureError, readPicture } from './picture';
 import { kindIcon, kindName } from './tiles';
 
@@ -177,6 +179,8 @@ export function matching(sections: readonly PaletteSection[], search: string): r
       }
     </div>
 
+    <button #others type="button" class="cx-button others" (click)="takeFromOther(others)">From another overlay…</button>
+
     <input #file class="file" type="file" [accept]="types" tabindex="-1" aria-hidden="true" (change)="choose(file)" />
 
     @if (ghost(); as ghost) {
@@ -306,6 +310,12 @@ export function matching(sections: readonly PaletteSection[], search: string): r
       font-size: var(--cx-text-12);
     }
 
+    .others {
+      flex: none;
+      justify-content: center;
+      margin-bottom: var(--cx-space-4);
+    }
+
     .file {
       display: none;
     }
@@ -330,6 +340,7 @@ export function matching(sections: readonly PaletteSection[], search: string): r
 export class TilePalette {
   protected readonly store = inject(OverlayEditorStore);
   protected readonly types = PICTURE_TYPES;
+  private readonly dialog = inject(Dialog);
 
   /** An item moves with the pointer. */
   readonly carried = output<Carried>();
@@ -420,6 +431,27 @@ export class TilePalette {
     } else {
       void this.store.add(item.tile);
     }
+  }
+
+  protected async takeFromOther(button: HTMLElement): Promise<void> {
+    const { profileId } = this.store.session()!;
+
+    await askOther(this.dialog, {
+      profileId,
+      returnFocusTo: button,
+      submit: async (profile, parts) => {
+        if (await this.store.edit([{ op: 'mergeProfile', profile, ...(parts ? { parts } : {}) }])) {
+          return null;
+        }
+
+        // The dialog says it, and nobody has to read it again behind it.
+        const reason = this.store.problem();
+
+        this.store.problem.set(null);
+
+        return reason ?? 'The service did not add them.';
+      },
+    });
   }
 
   /** A picture is chosen before there is a tile for it. */
