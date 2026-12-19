@@ -1,6 +1,6 @@
 import { A11yModule } from '@angular/cdk/a11y';
 import { CdkConnectedOverlay, CdkOverlayOrigin, ConnectedPosition } from '@angular/cdk/overlay';
-import { ChangeDetectionStrategy, Component, computed, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, ChangeDetectorRef, Component, computed, inject, input, signal } from '@angular/core';
 
 /** A colour as a design writes it: `#RRGGBB`, or `#RRGGBBAA` with how opaque it is. */
 const COLOR = /^#([0-9a-f]{6})([0-9a-f]{2})?$/i;
@@ -58,7 +58,7 @@ const POSITIONS: ConnectedPosition[] = [
       [attr.aria-expanded]="open()"
       [attr.aria-label]="'Choose: ' + caption()"
       [disabled]="disabled()"
-      (click)="open.set(!open())"
+      (click)="toggle()"
     >
       <span [style.background]="effective()"></span>
     </button>
@@ -225,6 +225,15 @@ export class ColorField {
   protected readonly rgb = computed(() => solid(this.effective()));
   protected readonly opacity = computed(() => opacityOf(this.effective()));
   protected readonly color = colorOf;
+
+  private readonly changes = inject(ChangeDetectorRef);
+
+  protected toggle(): void {
+    this.open.set(!this.open());
+
+    // On the page at once: a click that comes before the page is drawn again would not find it, and leave it open.
+    this.changes.detectChanges();
+  }
 
   protected pick(color: string | null): void {
     void this.save()(color);

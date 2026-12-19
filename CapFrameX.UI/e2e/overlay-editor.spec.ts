@@ -308,6 +308,27 @@ test.describe('what a tile shows', () => {
     await expect(search(page)).toHaveCount(0);
   });
 
+  test('a click outside closes a list the page had no time to draw yet', async ({ page }) => {
+    await open(page);
+
+    for (const opener of [reads(page), button(page, 'Choose: Value')]) {
+      // Both clicks in one task, as they arrive when the page was busy.
+      await opener.evaluate((field: HTMLElement) => {
+        field.click();
+        document.querySelector<HTMLElement>('cx-tile-inspector')!.click();
+      });
+      await expect(opener).toHaveAttribute('aria-expanded', 'false');
+      await page.evaluate(() => new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn))));
+      await expect(opener).toHaveAttribute('aria-expanded', 'false');
+      await expect(page.locator('.cdk-overlay-container .panel')).toHaveCount(0);
+
+      await opener.click();
+      await expect(page.locator('.cdk-overlay-container .panel')).toHaveCount(1);
+      await page.mouse.click(700, 700);
+      await expect(page.locator('.cdk-overlay-container .panel')).toHaveCount(0);
+    }
+  });
+
   test('a second reading brings its unit and its fields, and goes with them', async ({ page }) => {
     const { editor } = await open(page);
 

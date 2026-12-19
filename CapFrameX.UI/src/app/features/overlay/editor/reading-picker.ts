@@ -1,5 +1,5 @@
 import { CdkConnectedOverlay, CdkOverlayOrigin, ConnectedPosition } from '@angular/cdk/overlay';
-import { ChangeDetectionStrategy, Component, ElementRef, computed, input, output, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, ChangeDetectorRef, Component, ElementRef, computed, inject, input, output, signal, viewChild } from '@angular/core';
 
 import { OverlayReadingDto, OverlaySourceDto } from '../../../data-access/overlay-editor-client';
 import { Icon } from '../../../ui/icon/icon';
@@ -285,6 +285,7 @@ export class ReadingPicker {
   protected readonly at = signal(0);
   protected readonly first = computed(() => (this.clearable() && !this.text() ? -1 : 0));
 
+  private readonly changes = inject(ChangeDetectorRef);
   private readonly search = viewChild<ElementRef<HTMLInputElement>>('search');
   private readonly list = viewChild<ElementRef<HTMLElement>>('list');
 
@@ -315,6 +316,9 @@ export class ReadingPicker {
     this.everything.set(false);
     this.at.set(Math.max(this.first(), this.flat().findIndex((source) => source.key === this.reading()?.key)));
     this.open.set(!this.open());
+
+    // On the page at once: a click that comes before the page is drawn again would not find it, and leave it open.
+    this.changes.detectChanges();
   }
 
   protected opened(): void {
