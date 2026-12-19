@@ -389,7 +389,8 @@ POST   /api/overlay/profiles                { name, template }                  
 - Every edit names the revision it was made on. An edit on an older one is refused with the session as it is now: two windows may have
   the same design open.
 - An edit is one undo step, whatever it consists of. `continues` adds to the last one (an arrow key held down). 50 steps, as in 1.9.
-- A refused edit changes nothing, and says why in 1.9's words.
+- A refused edit changes nothing, and says why in 1.9's words. Only the limits in them are rounded: 1.9 names them with what its check
+  allows for the noise of sums ("between 0 and 290.0000001"). Where nothing is between them it says that there is no room.
 
 **Compatibility.** What is saved is `OsdDesignDocument.ToJson()`, the same method 1.9's designer saves with. `DesignParity` in the OSD
 repository (`CapFrameX.OSD.Windows/tests`) makes the same edits with both assemblies, the new one and 1.9's own, and compares the files byte

@@ -5237,6 +5237,39 @@ tile editor, 26 of the overlay view, 248 others).
 
 **Known gaps.** None known.
 
+## 2026-12-19 - The fields of the overlay editor keep what is typed
+
+**Scope.** Findings of the session that checks this work, from its check of slice E4: a browser test that failed about every third time, and two
+things to look at.
+
+**Modules.** CapFrameX.UI: `typed-value.ts` (new) and the fields of `tile-inspector.ts`, `color-field.ts`, `group-members.ts` and
+`overlay-placement.ts`. `Service.OverlayEditor`: `EditingSession.Readable`.
+
+**The faults.**
+- **What somebody typed was written over.** The answer to the last edit of a field put the value of the design into it, also while the next one was
+  being typed. The field then held nothing new and sent nothing. `cxTypedValue` binds a field to a value and leaves it alone from the first key until it
+  is sent or left.
+- **A refused value made way for an old one.** The page put back what it had known when the field was left. Where the answer to the edit before it
+  came later, the field showed the value before that, and the design had another one. It shows now what the design has by then.
+
+The margins of the overlay's place had both as well.
+
+**And two texts.** A refusal names the limit without the tolerance of the check, and says in words where nothing is between
+the limits (section 6.4 of the plan). A long caption of a colour, such as
+"Legend and core types" of a heatmap, goes into a second line.
+
+**Verification.**
+
+| | Result |
+|---|---|
+| The test that failed, and a new one that holds the answer back while a number, a label and a colour are typed, 15 times each | 30 passed. The new one fails without the change |
+| Every test project of both service solutions, on Windows | 2,092 passed, 6 skipped; the 242 of the overlay once more after the last wording |
+| `EditorParity`, all five parts | 261, 636, 408, 312 and 721 steps, no difference |
+| Unit tests of the frontend, linter | 362 passed, clean |
+| Browser tests that answer the API themselves, in Edge | 326: 52 of the tile editor, 26 of the overlay view, 248 others, all passed |
+
+**Known gaps.** The fields of other views were not changed.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:
