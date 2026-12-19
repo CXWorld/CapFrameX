@@ -4874,6 +4874,51 @@ frame time beside it. None of the three is delivered on Linux unless the present
 **Known gaps.** Not run in a game. The deviation of the GPU busy time has no source on Linux, so it was only compared with 1.9's
 code. The battery's charge was not looked at on a machine.
 
+## 2026-12-19 - The overlay view, first slice
+
+**Scope.** The rail item "Overlay" was a placeholder. It now has the designs, a live preview, what became of the overlay in the game and
+the options every overlay has (overlay plan 6.1). It does not edit a design; how far it should go towards that is the owner's question.
+
+**Modules.** `CapFrameX.UI`: `features/overlay`, `data-access/overlay-client.ts` and `overlay-contracts.ts`; the name dialog moved from the
+comparison to `ui/dialog`, because features do not import each other; two event types in `bridge-events.ts`; the rail entry without a
+capability. Service: the section `overlay` of the settings (`PersistedOverlaySettings`, `IOverlaySettings`), `OverlayCoordinator`,
+`OverlayDesign`, the layout of a preview with `fullWidth` and `edge`.
+
+**Decisions.**
+- **Size and place became settings first**, since the view depends on it: the service took corner and margins from the design and
+  had no way to set the size. 1.9 keeps them in its settings, and its import refuses a design with another corner than its editor writes. A
+  copy made in 2.0 therefore stays a design 1.9 takes.
+- **Choosing a design is not showing it.** The list is for looking; the game changes with "Show in game" alone.
+- **The rail entry no longer waits for the capability `overlay`.** The Windows service has no overlay yet, but it has the
+  designs and their previews. The view says why there is none.
+- **The small screen places the design with the renderer's own rules** (`overlay-geometry.ts`: the resolution's scale in whole percent, its
+  limits, a full-width design between the margins at its own edge). A full-width design is stretched there as a picture, since
+  a preview is drawn at the design's own width.
+- **The preview asks for the next picture once the last one is shown**, at most ten a second, and not while the window is hidden. A slow
+  service gets fewer questions and no queue. It does not start by itself where the system asks for less motion.
+- **A design file goes to the service as the text it is.** Read and written again by the page, a number could lose digits.
+- `color-scheme` follows the chosen theme (`tokens.css`): the scroll bars and other parts the browser draws followed the system before,
+  also with the other theme chosen in the application.
+
+**Verification.**
+
+| | Result |
+|---|---|
+| Service solutions | Linux 1,782 passed; Windows 1,484 passed, 6 skipped |
+| Unit tests of the frontend, linter | 324 passed, clean |
+| Browser tests of the view against answers of their own, in Edge | 26 passed: the designs, the preview, the overlay in the game, size and position, three looks at 1280 x 800 and 1024 x 640, the compact window, axe |
+| Five faults put in on purpose | each found by the test about it |
+| The other browser tests that answer the API themselves, four at a time | 247 of 248; "metrics are taken out and added" of the comparison failed once and passed six times out of six alone |
+| The view with the published Linux service, through a tunnel, and vkcube on Intel | show, copy, show the copy, hide, delete: state, program, path and picture size as the service has them |
+| The overlay's place in vkcube against the view's geometry, seven cases | within one pixel in six; the seventh is the Performance Strip, whose outlines begin 3 pixels inside its tiles |
+| 34 shipped designs copied, exported through the view, read by 1.9's `OsdDesignDocument.FromJson` | all accepted, each equal to the original |
+| The service ended and started again with the view open | the view says so and goes on by itself; the options are kept |
+| What the moving preview costs the service (i5-12600HX, Capture Session, 1600 x 1000) | 16 % of a core at 8.7 pictures a second, 78 KB each; nothing with the view closed |
+
+**Known gaps.** The Windows service was not started, so the view ran on Windows against the Linux service only. Nothing of this ran in a
+game. The frontend does not listen for `capture.historyChanged`, which the capture store expects: a run that is added does not appear in the
+open capture view by itself, going by the code. Found in passing, not tried and not changed.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:

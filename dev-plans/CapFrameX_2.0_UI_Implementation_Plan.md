@@ -1,6 +1,6 @@
 # CapFrameX 2.0 UI - Implementation Plan
 
-Last updated: 2026-12-16
+Last updated: 2026-12-19
 
 > **Scope:** the concrete, startable work plan for the CapFrameX 2.0 frontend and the backend slices
 > it needs. It refines `CEF_Angular_CapFrameX_Next_DevPlan.md` (architecture, still authoritative
@@ -318,7 +318,7 @@ view; the workspace always starts with `cx-page-header` + chips + tabs.
 | **Analysis** | record library: search, Recent / Game / Date grouping, virtual scroll | **exactly the mockup**: Frame times, FPS, L-shape, Distribution; 4 stat tiles; Frame pacing + PC latency cards; Export | `DataView`, `DataViewModel` | **M1** |
 | **Capture** | running processes (filtered, ignore list), selected target on top | capture settings (duration, delay, hotkey, run history/aggregation), live frametime graph, live stat tiles, logger | `CaptureView` | M2 |
 | **Sensor** | hardware with sensor and logged counts and a log switch, All / Logged filter, external sources (PMD, HWiNFO) with the service's reason; the record library while Capture statistics is open | Live (tiles, temperature and power charts over 30 s / 2 min / 10 min, thread loads by core type, table per device with now, min, avg, max and the log switch), Capture statistics of a record, Selection, Power (PMD) - built 2026-12-08 | `SensorView` | M2 |
-| **Overlay** | preset / profile list | editor + live preview - see overlay plan | `OverlayView` | M3 |
+| **Overlay** | "My overlays" and the shipped designs with a picture of each, search, import | state of the overlay in the game with show, hide and switch off, live preview, size and position with a small screen, copy / rename / delete / export - built 2026-12-19; no editing of a design yet - see overlay plan 6.1 | `OverlayView` | M3 |
 | **Comparison** | record library with multi-select + "Saved sets" section | bars against a baseline, frame times / FPS with the range of every capture, L-shape, distribution, table; Save / Save As (persistent comparison sets, `/api/comparisons`) - built 2026-12-08; Export (the chart on screen as PNG with its legend, the table as CSV or on the clipboard) and the last open set opened again after a restart (`comparison.lastSetId` of the settings) - built 2026-12-16; Variances not yet | `ComparisonView` | M4 |
 | **Aggregation** | record library, multi-select | run table with outlier flags, aggregate result, save as new record | `AggregationView` | M4 |
 | **Report** | record library, multi-select | metric table, column picker, copy / CSV / clipboard export | `ReportView` | M4 |
