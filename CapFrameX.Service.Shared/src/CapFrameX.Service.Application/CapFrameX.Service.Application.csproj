@@ -23,8 +23,9 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- The overlay designs CapFrameX ships, the files of 1.x, with the licence of those that have one. -->
-    <Content Include="..\..\..\overlay-templates\*.json;..\..\..\overlay-templates\*LICENSE*"
+    <!-- The overlay designs of 2.0 (built by scripts/OverlayDesigns). Six of 1.x's are shipped as they are: five
+         follow the work of others, with the licence of those that have one, and the OLED design is dim on purpose. -->
+    <Content Include="..\..\overlay-designs\*.json;..\..\..\overlay-templates\NVIDIA-GeForce-RTX-GREENLINE.json;..\..\..\overlay-templates\OLED-Minimal.json;..\..\..\overlay-templates\Slick-Overlay-*"
              Link="overlay-templates\%(Filename)%(Extension)"
              CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

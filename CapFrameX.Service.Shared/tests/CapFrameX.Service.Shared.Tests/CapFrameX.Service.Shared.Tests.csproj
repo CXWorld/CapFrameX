@@ -27,4 +27,9 @@
     <ProjectReference Include="..\..\src\CapFrameX.Service.Rendering\CapFrameX.Service.Rendering.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- The designs the Linux service alone ships, which answer to the same tests. -->
+    <Content Include="..\..\..\CapFrameX.Service.Linux\overlay-designs\*.json" Link="overlay-templates-linux\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

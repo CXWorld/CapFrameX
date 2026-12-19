@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Not part of any solution: a tool for whoever changes the designs (../README.md). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <PlatformTarget>x64</PlatformTarget>
+    <Platforms>x64</Platforms>
+    <Platform>x64</Platform>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <SignAssembly>false</SignAssembly>
+    <NoWarn>$(NoWarn);MSB3277;MSB3243;CA1416</NoWarn>
+    <Repository>$(MSBuildThisFileDirectory)..\..\..\</Repository>
+    <!-- 1.9's classes, from a build of the application. -->
+    <Application Condition="'$(Application)' == ''">$(Repository)source\CapFrameX.Test\bin\x64\Release\net11.0-windows\</Application>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="$(Repository)CapFrameX.Service.Shared\src\CapFrameX.Service.Application\CapFrameX.Service.Application.csproj" />
+    <ProjectReference Include="$(Repository)CapFrameX.Service.Shared\src\CapFrameX.Service.Rendering\CapFrameX.Service.Rendering.csproj" />
+    <Reference Include="$(Application)CapFrameX.View.dll;$(Application)CapFrameX.OSD.Controls.dll;$(Application)CapFrameX.OSD.Interop.dll;$(Application)CapFrameX.OSD.Integration.dll;$(Application)CapFrameX.Contracts.dll;$(Application)Newtonsoft.Json.dll" />
+    <None Include="$(Repository)external\CapFrameX.OSD-prebuilt\native\cfx_osd_core.dll" Link="cfx_osd_core.dll" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

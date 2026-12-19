@@ -2,6 +2,7 @@ using CapFrameX.Service.Analysis;
 using CapFrameX.Service.Application.Overlay;
 using CapFrameX.Service.Core.Platform;
 using CapFrameX.Service.Rendering;
+using CapFrameX.Service.Shared.Tests.Overlay;
 
 namespace CapFrameX.Service.Shared.Tests.Rendering;
 
@@ -35,20 +36,7 @@ public sealed class OverlayPreviewRendererTests
 
     private static OverlayPicture Read(OverlayPreviewPicture picture) => PngDecoder.Decode(picture.Png);
 
-    private static string Templates
-    {
-        get
-        {
-            var folder = new DirectoryInfo(AppContext.BaseDirectory);
-
-            while (folder is not null && !File.Exists(Path.Combine(folder.FullName, "CapFrameX.sln")))
-            {
-                folder = folder.Parent;
-            }
-
-            return Path.Combine(folder!.FullName, "overlay-templates");
-        }
-    }
+    private static string Templates => Path.Combine(AppContext.BaseDirectory, OverlayPresets.FolderName);
 
     [Fact]
     public async Task Without_the_library_the_renderer_says_so()
@@ -204,6 +192,94 @@ public sealed class OverlayPreviewRendererTests
             }
 
             Assert.NotEqual(pictures[0], pictures[1]);
+        }
+    }
+
+    /// <summary>
+    /// A tile clips what it draws, so a frame a little too low takes the feet off its figures, and a long name
+    /// loses its end. Drawn without that clipping, a design is the same picture to the pixel.
+    /// </summary>
+    [WithRendererFact]
+    public async Task No_shipped_design_cuts_off_its_texts()
+    {
+        // What a PC may have that the sample has not: long names, a menu's frame rate, three digits everywhere.
+        var readings = new Dictionary<string, object>
+        {
+            ["gpuNameShort"] = "Radeon RX 7900 XTX", ["cpuNameShort"] = "Threadripper PRO 9995WX", ["gpuName"] = "NVIDIA GeForce RTX 5070 Ti Laptop GPU",
+            ["cpuName"] = "AMD Ryzen Threadripper PRO 9995WX", ["fpsCurrent"] = 2348.6, ["fps"] = 1999.4, ["fps1pctLow"] = 1204.2, ["frametime"] = 112.4,
+            ["gpuLoad"] = 100, ["cpuLoad"] = 100, ["gpuTemp"] = 104, ["cpuTemp"] = 103, ["gpuPower"] = 1104, ["cpuPower"] = 1086, ["vramUsed"] = 127.9, ["ramUsed"] = 255.8,
+            ["processName"] = "S.T.A.L.K.E.R. 2 Heart of Chornobyl", ["osVersion"] = "openSUSE Tumbleweed 20261219", ["gpuDriver"] = "NVIDIA 595.104.02",
+        };
+
+        using var renderer = new OverlayPreviewRenderer(Library!);
+        var presets = new OverlayPresets(Templates);
+        var linux = new OverlayPresets(Templates + "-linux");
+        var cut = new List<string>();
+
+        // 1.x's own files are 1.x's to judge.
+        var designs = presets.All.Where(preset => !IsOfVersion1(preset.Id)).Select(preset => presets.Find(preset.Id)!)
+            .Concat(linux.All.Select(preset => linux.Find(preset.Id)!))
+            .ToList();
+        Assert.Equal(35, designs.Count);
+
+        foreach (var design in designs)
+        {
+            foreach (var (zoom, given) in new[] { (1.0, false), (1.1, true), (1.5, true) })
+            {
+                var sample = OverlaySampleData.Create(design.Keys, stress: false, 3, new AnalysisSettings());
+                var values = new Dictionary<string, object>(sample.Values);
+
+                foreach (var (key, value) in given ? readings : [])
+                {
+                    values[key] = value;
+                }
+
+                var scene = new OverlayPreviewScene(design.TemplateJson, System.Text.Json.JsonSerializer.Serialize(values), sample.Frames) { Zoom = zoom };
+                var clipped = await renderer.RenderAsync(scene);
+                var whole = await renderer.RenderAsync(scene with { TemplateJson = WithoutClipping(design.TemplateJson) });
+
+                if (!clipped.Png.AsSpan().SequenceEqual(whole.Png))
+                {
+                    cut.Add($"{design.Id} at {zoom:0.0}");
+                }
+            }
+        }
+
+        Assert.Equal([], cut);
+    }
+
+    private static bool IsOfVersion1(string id)
+    {
+        var file = Path.Combine(OverlayPresetsTests.RepositoryFolder("overlay-templates"), id + ".json");
+
+        return File.Exists(file) && File.ReadAllBytes(file).AsSpan().SequenceEqual(File.ReadAllBytes(Path.Combine(Templates, id + ".json")));
+    }
+
+    /// <summary>The design with the tiles that hold one text or reading drawing past their frames.</summary>
+    private static string WithoutClipping(string template)
+    {
+        var document = System.Text.Json.Nodes.JsonNode.Parse(template)!;
+
+        Visit(document["root"]!.AsObject());
+
+        return document.ToJsonString();
+
+        static void Visit(System.Text.Json.Nodes.JsonObject widget)
+        {
+            if (widget["children"] is not System.Text.Json.Nodes.JsonArray children)
+            {
+                return;
+            }
+
+            foreach (var child in children)
+            {
+                if ((string?)child!["type"] is "text" or "metric")
+                {
+                    widget["clip"] = false;
+                }
+
+                Visit(child.AsObject());
+            }
         }
     }
 }

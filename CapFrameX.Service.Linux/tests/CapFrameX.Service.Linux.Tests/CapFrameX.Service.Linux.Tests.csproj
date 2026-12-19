@@ -39,6 +39,8 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The overlay designs only this service ships, into the folder of those of every platform. -->
+    <Content Include="..\..\overlay-designs\*.json" Link="overlay-templates\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <!-- The capture protocol as the C compiler lays it out, which the native build checks against
          capframex_protocol.h. The protocol tests compare the service's sizes and offsets with the
          same file, so neither side can change the protocol without the other noticing. -->

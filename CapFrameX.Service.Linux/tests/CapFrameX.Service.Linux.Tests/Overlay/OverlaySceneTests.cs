@@ -120,7 +120,7 @@ public sealed class OverlaySceneTests
     {
         var presets = new OverlayPresets(Path.Combine(AppContext.BaseDirectory, OverlayPresets.FolderName));
 
-        Assert.NotEmpty(presets.All);
+        Assert.Equal(41, presets.All.Count);
         Assert.All(presets.All, preset =>
         {
             var scene = OverlayScene.Build(presets.Find(preset.Id)!.TemplateJson, 1);
