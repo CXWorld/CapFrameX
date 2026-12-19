@@ -630,4 +630,27 @@ public sealed class OverlayCoordinatorTests : IAsyncLifetime
         Assert.Empty(LeasedSensors());
         Assert.True(_demand.IsActive(DemandKeys.Overlay));
     }
+
+    [Fact]
+    public async Task Another_design_goes_on_with_the_frames_of_the_same_game()
+    {
+        await Show();
+        await PlayAsync();
+        await Eventually.True(() => _source.SubscriptionsOf(GamePid).Count == 1, "nobody counts the game's frames");
+        _source.Present(GamePid, 10, TimeSpan.FromSeconds(3));
+        await Eventually.True(() => _capture.FramesReceived >= 300, "frames went missing");
+        _time.Advance(OverlayCoordinator.RefreshInterval);
+        await Eventually.True(() => _backend.Values.ContainsKey("fps"), "the frame rate never arrived");
+
+        // Its first values have the frame rate, and nobody stopped listening to the game in between.
+        await Show("Performance-Strip");
+
+        Assert.Equal(100, (double)_backend.Values["fps"]!, 1);
+        Assert.Single(_source.SubscriptionsOf(GamePid));
+
+        // An overlay that was switched off begins anew.
+        await Show(null, false);
+        await Show(null, true);
+        Assert.False(_backend.Values.ContainsKey("fps"));
+    }
 }

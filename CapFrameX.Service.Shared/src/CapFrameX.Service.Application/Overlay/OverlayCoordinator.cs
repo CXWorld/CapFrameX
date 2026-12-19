@@ -463,12 +463,15 @@ public sealed class OverlayCoordinator : IAsyncDisposable
             }
         }
 
+        // The next one begins before the last one ends, so that the frames go on being counted.
+        var session = design is not null && _visible && _session is null
+            ? new OverlaySession(this, design, _backend, _processes, _capture, _hub, _demand, _analysis, _time, _logger, ended)
+            : null;
+
         ended?.Dispose();
 
-        if (design is not null && _visible && _session is null)
+        if (session is not null)
         {
-            var session = new OverlaySession(this, design, _backend, _processes, _capture, _hub, _demand, _analysis, _time, _logger);
-
             lock (_gate)
             {
                 _session = session;
