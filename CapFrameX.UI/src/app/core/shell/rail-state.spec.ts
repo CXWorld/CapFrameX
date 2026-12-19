@@ -45,7 +45,7 @@ describe('RailState', () => {
     capabilities.answer([
       { id: 'capture', name: 'Capture', state: 'available', scope: 'service' },
       { id: 'telemetry', name: 'Telemetry', state: 'unavailable', scope: 'service', reason: 'PawnIO is not installed.' },
-      { id: 'overlay', name: 'Overlay', state: 'planned', scope: 'service' },
+      { id: 'overlay', name: 'Overlay', state: 'unavailable', scope: 'service', reason: 'No overlay here.' },
     ]);
 
     expect(entry('/capture').available).toBe(true);
@@ -54,8 +54,12 @@ describe('RailState', () => {
     expect(entry('/sensor').available).toBe(false);
     expect(entry('/sensor').reason).toBe('PawnIO is not installed.');
 
-    expect(entry('/overlay').available).toBe(false);
-    expect(entry('/overlay').reason).toBe('Not available yet.');
+    // The designs, their previews and the options are there without an overlay; the view says why there is none.
+    expect(entry('/overlay').available).toBe(true);
+
+    capabilities.answer([{ id: 'telemetry', name: 'Telemetry', state: 'planned', scope: 'service' }]);
+    expect(entry('/sensor').available).toBe(false);
+    expect(entry('/sensor').reason).toBe('Not available yet.');
   });
 
   it('does not assume a capability the service never named', () => {

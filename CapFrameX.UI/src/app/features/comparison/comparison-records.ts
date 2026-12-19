@@ -7,7 +7,7 @@ import { niceCeiling } from '../../visualization/bar-list';
 import { ComparisonData } from './comparison-data';
 import { difference, formatValue } from './comparison-format';
 import { ComparisonState } from './comparison-state';
-import { askName } from './name-dialog';
+import { askName } from '../../ui/dialog/name-dialog';
 
 /** How strongly the second and third metric's bar carries the capture's colour, as the mockup tints them. */
 const METRIC_OPACITY = [1, 0.62, 0.36];

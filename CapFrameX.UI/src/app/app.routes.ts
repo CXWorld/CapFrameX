@@ -36,6 +36,7 @@ export const routes: Routes = [
   {
     path: 'overlay',
     title: 'Overlay',
+    data: { [CONTEXT_LIST]: true },
     loadComponent: () => import('./features/overlay/overlay-view').then((m) => m.OverlayView),
   },
   {
