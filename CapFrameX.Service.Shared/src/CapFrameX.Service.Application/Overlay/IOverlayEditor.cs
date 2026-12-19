@@ -1,0 +1,62 @@
+using CapFrameX.Service.Contracts.Overlay;
+
+namespace CapFrameX.Service.Application.Overlay;
+
+/// <summary>What became of a request to the editor.</summary>
+public enum OverlayEditorStatus
+{
+    /// <summary>It was done.</summary>
+    Ok,
+
+    /// <summary>There is no such session or profile.</summary>
+    NotFound,
+
+    /// <summary>The design does not take it, or the request makes no sense. Nothing changed.</summary>
+    Refused,
+
+    /// <summary>It was made on an older revision, or the profile was changed elsewhere. Nothing changed.</summary>
+    Conflict,
+
+    /// <summary>The profile's file could not be written.</summary>
+    Failed,
+}
+
+/// <summary>An answer of the editor.</summary>
+/// <param name="Status">What became of the request.</param>
+/// <param name="Value">The answer.</param>
+/// <param name="Error">Why there is none, phrased for a user.</param>
+public readonly record struct OverlayEditorOutcome<T>(OverlayEditorStatus Status, T? Value = default, string? Error = null);
+
+/// <summary>
+/// Edits the user's overlay designs by the rules of CapFrameX 1.x's designer. A host registers one where the service
+/// was built with that designer's model.
+/// </summary>
+public interface IOverlayEditor
+{
+    /// <summary>The sessions there are.</summary>
+    Task<IReadOnlyList<OverlayEditorSummaryDto>> ListAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>Opens a profile, or joins the session that has it open.</summary>
+    Task<OverlayEditorOutcome<OverlayEditorDto>> OpenAsync(string profileId, CancellationToken cancellationToken = default);
+
+    /// <summary>A session as it stands.</summary>
+    Task<OverlayEditorOutcome<OverlayEditorDto>> GetAsync(string id, CancellationToken cancellationToken = default);
+
+    /// <summary>Edits the design.</summary>
+    Task<OverlayEditorOutcome<OverlayEditorDto>> EditAsync(string id, OverlayEditRequest request, CancellationToken cancellationToken = default);
+
+    /// <summary>Takes the last edit back, or brings it back.</summary>
+    Task<OverlayEditorOutcome<OverlayEditorDto>> StepAsync(string id, int revision, bool forward, CancellationToken cancellationToken = default);
+
+    /// <summary>Says where a tile lands that is being moved or resized.</summary>
+    Task<OverlayEditorOutcome<OverlaySnapDto>> SnapAsync(string id, OverlaySnapRequest request, CancellationToken cancellationToken = default);
+
+    /// <summary>Saves the design to its profile.</summary>
+    Task<OverlayEditorOutcome<OverlayEditorDto>> SaveAsync(string id, SaveOverlayEditorRequest request, CancellationToken cancellationToken = default);
+
+    /// <summary>Ends a session with what was not saved.</summary>
+    Task<bool> CloseAsync(string id);
+
+    /// <summary>The design of a session as it stands, for its preview; <c>null</c> for an unknown session.</summary>
+    OverlayDesign? Design(string id);
+}

@@ -18,6 +18,7 @@
     <ProjectReference Include="..\..\..\CapFrameX.Service.Shared\src\CapFrameX.Service.Api\CapFrameX.Service.Api.csproj" />
     <ProjectReference Include="..\..\..\CapFrameX.Service.Shared\src\CapFrameX.Service.Application\CapFrameX.Service.Application.csproj" />
     <ProjectReference Include="..\..\..\CapFrameX.Service.Shared\src\CapFrameX.Service.Data\CapFrameX.Service.Data.csproj" />
+    <ProjectReference Include="..\..\..\CapFrameX.Service.Shared\src\CapFrameX.Service.OverlayEditor\CapFrameX.Service.OverlayEditor.csproj" />
     <ProjectReference Include="..\..\..\CapFrameX.Service.Shared\src\CapFrameX.Service.Rendering\CapFrameX.Service.Rendering.csproj" />
     <ProjectReference Include="..\CapFrameX.Service.Linux.Capture\CapFrameX.Service.Linux.Capture.csproj" />
     <ProjectReference Include="..\CapFrameX.Service.Linux.Overlay\CapFrameX.Service.Linux.Overlay.csproj" />

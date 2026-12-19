@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The editor of overlay designs: editing sessions around the model of CapFrameX 1.x's designer, which CapFrameX.OSD
+       holds for both programs (CapFrameX.OSD.Design). A checkout without it builds a service without an editor, which
+       says so in its capabilities. CfxOsdSourceDir names another place of the checkout. -->
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <CfxOsdSourceDir Condition="'$(CfxOsdSourceDir)' == ''">$(MSBuildThisFileDirectory)..\..\..\..\CapFrameX.OSD\</CfxOsdSourceDir>
+    <_CfxOsdDesign>$([MSBuild]::EnsureTrailingSlash('$(CfxOsdSourceDir)'))CapFrameX.OSD.Shared\src\CapFrameX.OSD.Design\CapFrameX.OSD.Design.csproj</_CfxOsdDesign>
+    <HasOverlayDesignModel Condition="Exists('$(_CfxOsdDesign)')">true</HasOverlayDesignModel>
+    <DefineConstants Condition="'$(HasOverlayDesignModel)' == 'true'">$(DefineConstants);OVERLAY_DESIGN_MODEL</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\CapFrameX.Service.Application\CapFrameX.Service.Application.csproj" />
+    <ProjectReference Include="$(_CfxOsdDesign)" Condition="'$(HasOverlayDesignModel)' == 'true'" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="CapFrameX.Service.Shared.Tests" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(HasOverlayDesignModel)' != 'true'">
+    <Compile Remove="EditingSession*.cs;OverlayEditorSessions.cs;PictureStore.cs" />
+  </ItemGroup>
+
+</Project>

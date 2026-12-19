@@ -42,12 +42,14 @@ public readonly record struct OverlayPreviewOutcome<T>(OverlayPreviewStatus Stat
 /// <param name="renderer">The host's renderer; <c>null</c> where it registered none.</param>
 /// <param name="platform">Names the system the sample PC runs: this one's, since the name of another looks like
 /// a mistake in a picture.</param>
+/// <param name="editor">The editor, whose designs are drawn as they stand; <c>null</c> where there is none.</param>
 public sealed class OverlayPreviews(
     OverlayPresets presets,
     OverlayProfiles profiles,
     AnalysisSettings settings,
     IOverlayPreviewRenderer? renderer = null,
-    IPlatformInfo? platform = null)
+    IPlatformInfo? platform = null,
+    IOverlayEditor? editor = null)
 {
     private const int MaximumValues = 4096;
 
@@ -107,13 +109,18 @@ public sealed class OverlayPreviews(
 
         try
         {
-            var design = string.IsNullOrEmpty(request.ProfileId)
-                ? Open(request.Design!.Value.GetRawText())
-                : profiles.Find(request.ProfileId) ?? presets.Find(request.ProfileId);
+            var design = request switch
+            {
+                { ProfileId.Length: > 0 } => profiles.Find(request.ProfileId) ?? presets.Find(request.ProfileId),
+                { EditorId.Length: > 0 } => editor?.Design(request.EditorId),
+                _ => Open(request.Design!.Value.GetRawText()),
+            };
 
             if (design is null)
             {
-                return new(OverlayPreviewStatus.NotFound, Error: $"There is no overlay design '{request.ProfileId}'.");
+                return new(OverlayPreviewStatus.NotFound, Error: string.IsNullOrEmpty(request.ProfileId)
+                    ? "The design is not being edited any more."
+                    : $"There is no overlay design '{request.ProfileId}'.");
             }
 
             var sample = withReadings
@@ -153,7 +160,14 @@ public sealed class OverlayPreviews(
 
     private static string? Complaint(OverlayPreviewRequest request)
     {
-        if (request.Design is { ValueKind: not (JsonValueKind.Null or JsonValueKind.Undefined) } != string.IsNullOrEmpty(request.ProfileId))
+        var designs = new[]
+        {
+            request.Design is { ValueKind: not (JsonValueKind.Null or JsonValueKind.Undefined) },
+            !string.IsNullOrEmpty(request.ProfileId),
+            !string.IsNullOrEmpty(request.EditorId),
+        };
+
+        if (designs.Count(named => named) != 1)
         {
             return "A preview needs a design or the id of one, and not both.";
         }
@@ -238,5 +252,21 @@ public sealed class OverlayPreviewCapability(OverlayPreviews previews) : ICapabi
             availability.IsAvailable ? CapabilityStates.Available : CapabilityStates.Unavailable,
             "overlay",
             availability.IsAvailable ? null : availability.Reason);
+    }
+}
+
+/// <summary>Reports <c>overlay.editor</c>.</summary>
+/// <param name="editor">The editor; <c>null</c> where the service was built without one.</param>
+public sealed class OverlayEditorCapability(IOverlayEditor? editor) : ICapabilitySource
+{
+    /// <inheritdoc />
+    public IEnumerable<CapabilityDto> GetCapabilities()
+    {
+        yield return new CapabilityDto(
+            CapabilityIds.OverlayEditor,
+            "Overlay editor",
+            editor is null ? CapabilityStates.Unavailable : CapabilityStates.Available,
+            "overlay",
+            editor is null ? "This build of the service has no overlay editor." : null);
     }
 }

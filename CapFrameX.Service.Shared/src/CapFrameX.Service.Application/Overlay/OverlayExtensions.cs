@@ -66,10 +66,12 @@ public static class OverlayExtensions
             provider.GetRequiredService<OverlayProfiles>(),
             provider.GetRequiredService<AnalysisSettings>(),
             provider.GetService<IOverlayPreviewRenderer>(),
-            provider.GetService<IPlatformInfo>()));
+            provider.GetService<IPlatformInfo>(),
+            provider.GetService<IOverlayEditor>()));
 
         services.AddSingleton<ICapabilitySource, OverlayCapabilities>();
         services.AddSingleton<ICapabilitySource, OverlayPreviewCapability>();
+        services.AddSingleton<ICapabilitySource>(provider => new OverlayEditorCapability(provider.GetService<IOverlayEditor>()));
         services.AddHostedService<OverlayRestore>();
 
         return services;

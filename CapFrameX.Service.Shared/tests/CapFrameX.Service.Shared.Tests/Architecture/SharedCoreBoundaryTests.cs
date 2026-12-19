@@ -8,6 +8,7 @@ using CapFrameX.Service.Contracts.Frames;
 using CapFrameX.Service.Core.Platform;
 using CapFrameX.Service.Data;
 using CapFrameX.Service.Records;
+using CapFrameX.Service.OverlayEditor;
 using CapFrameX.Service.Rendering;
 
 namespace CapFrameX.Service.Shared.Tests.Architecture;
@@ -31,6 +32,7 @@ public sealed class SharedCoreBoundaryTests
         typeof(CapFrameXDbContext).Assembly,
         typeof(CapFrameXApiExtensions).Assembly,
         typeof(OverlayPreviewRenderer).Assembly,
+        typeof(OverlayEditorExtensions).Assembly,
     ];
 
     public static TheoryData<string> Shared =>

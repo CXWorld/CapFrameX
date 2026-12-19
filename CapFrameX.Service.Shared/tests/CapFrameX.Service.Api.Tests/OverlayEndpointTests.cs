@@ -5,6 +5,8 @@ using CapFrameX.Service.Contracts.Capabilities;
 using CapFrameX.Service.Contracts.Overlay;
 using CapFrameX.Service.Contracts.Settings;
 using CapFrameX.Service.Core.Platform;
+using CapFrameX.Service.OverlayEditor;
+using Microsoft.AspNetCore.Mvc;
 
 namespace CapFrameX.Service.Api.Tests;
 
@@ -330,6 +332,67 @@ public sealed class OverlayEndpointTests
         }
     }
 
+    /// <summary>The way of a design through the editor; the rules are tested where they are.</summary>
+    [Fact]
+    public async Task A_design_is_edited_previewed_and_saved()
+    {
+        const string route = "/api/overlay/editor";
+        var renderer = new ScriptedPreviewRenderer();
+        var factory = new CaptureApiFactory { Overlay = true, PreviewRenderer = renderer };
+        await factory.InitializeAsync();
+
+        try
+        {
+            using var client = factory.CreateCaller();
+            var editor = await Capability(client, CapabilityIds.OverlayEditor);
+            var profile = (await (await client.PostAsJsonAsync("/api/overlay/profiles", new { copyOf = "Capture-Session", name = "Mine" }, Json)).Content.ReadFromJsonAsync<OverlayProfileDto>(Json))!;
+            var opened = await client.PostAsJsonAsync(route, new { profileId = profile.Id }, Json);
+
+            if (!OverlayEditorExtensions.IsBuiltIn)
+            {
+                Assert.Equal(CapabilityStates.Unavailable, editor);
+                Assert.Equal(HttpStatusCode.Conflict, opened.StatusCode);
+
+                return;
+            }
+
+            Assert.Equal(CapabilityStates.Available, editor);
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, (await client.PostAsJsonAsync(route, new { profileId = "Capture-Session" }, Json)).StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsJsonAsync(route, new { profileId = "nobody" }, Json)).StatusCode);
+
+            var session = (await opened.Content.ReadFromJsonAsync<OverlayEditorDto>(Json))!;
+            var frame = session.Tiles[0].Frame;
+            var landing = (await (await client.PostAsJsonAsync($"{route}/{session.Id}/snap", new { path = "0", gesture = "move", frame = frame with { Y = frame.Y + 3 } }, Json)).Content.ReadFromJsonAsync<OverlaySnapDto>(Json))!;
+            var edit = new { revision = session.Revision, operations = new object[] { new { op = "placeTile", path = "0", frame = landing.Frame with { X = 24 } }, new { op = "updateTile", path = "0/1", values = new { label = "Moved" } } } };
+            var edited = (await (await client.PostAsJsonAsync($"{route}/{session.Id}/edit", edit, Json)).Content.ReadFromJsonAsync<OverlayEditorDto>(Json))!;
+            Assert.Equal((24d, "Moved", true), (edited.Tiles[0].Frame.X, edited.Tiles[0].Children[1].Fields.GetProperty("label").GetString(), edited.Dirty));
+
+            Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync($"{route}/{session.Id}/edit", edit, Json)).StatusCode);
+            var refused = await client.PostAsJsonAsync($"{route}/{session.Id}/edit", new { revision = edited.Revision, operations = new[] { new { op = "removeTile", path = "99" } } }, Json);
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, refused.StatusCode);
+            Assert.Contains("no tile", (await refused.Content.ReadFromJsonAsync<ProblemDetails>(Json))!.Detail, StringComparison.Ordinal);
+
+            Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync("/api/overlay/preview", new { editorId = session.Id }, Json)).StatusCode);
+            Assert.DoesNotContain("\"editor\"", renderer.Scene!.TemplateJson, StringComparison.Ordinal);
+
+            var undone = (await (await client.PostAsJsonAsync($"{route}/{session.Id}/undo", new { revision = edited.Revision }, Json)).Content.ReadFromJsonAsync<OverlayEditorDto>(Json))!;
+            Assert.Equal((frame.X, false, true), (undone.Tiles[0].Frame.X, undone.Dirty, undone.CanRedo));
+            var again = (await (await client.PostAsJsonAsync($"{route}/{session.Id}/redo", new { revision = undone.Revision }, Json)).Content.ReadFromJsonAsync<OverlayEditorDto>(Json))!;
+            var saved = await client.PostAsJsonAsync($"{route}/{session.Id}/save", new { revision = again.Revision }, Json);
+            Assert.False((await saved.Content.ReadFromJsonAsync<OverlayEditorDto>(Json))!.Dirty);
+            Assert.NotEqual(profile.Revision, (await client.GetFromJsonAsync<OverlayProfileDto>($"/api/overlay/profiles/{profile.Id}", Json))!.Revision);
+
+            Assert.Equal(new OverlayEditorSummaryDto(session.Id, profile.Id, false), Assert.Single((await client.GetFromJsonAsync<OverlayEditorsResponse>(route, Json))!.Sessions));
+            Assert.Equal(HttpStatusCode.OK, (await client.GetAsync($"{route}/{session.Id}")).StatusCode);
+            Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync($"{route}/{session.Id}")).StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, (await client.DeleteAsync($"{route}/{session.Id}")).StatusCode);
+        }
+        finally
+        {
+            await factory.DisposeAsync();
+        }
+    }
+
     [Fact]
     public async Task A_preview_that_cannot_be_drawn_says_why()
     {
@@ -440,12 +503,14 @@ public sealed class OverlayEndpointTests
         }
     }
 
-    private static async Task<string?> PreviewCapability(HttpClient client)
+    private static Task<string?> PreviewCapability(HttpClient client) => Capability(client, CapabilityIds.OverlayPreview);
+
+    private static async Task<string?> Capability(HttpClient client, string id)
     {
         using var answer = JsonDocument.Parse(await client.GetStringAsync("/api/capabilities"));
 
         return answer.RootElement.GetProperty("capabilities").EnumerateArray()
-            .Where(capability => capability.GetProperty("id").GetString() == CapabilityIds.OverlayPreview)
+            .Where(capability => capability.GetProperty("id").GetString() == id)
             .Select(capability => capability.GetProperty("state").GetString())
             .SingleOrDefault();
     }

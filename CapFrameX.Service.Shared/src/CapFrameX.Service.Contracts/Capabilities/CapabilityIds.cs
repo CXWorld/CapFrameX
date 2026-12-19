@@ -25,6 +25,9 @@ public static class CapabilityIds
     /// <summary>The service can render an overlay preview without a running game.</summary>
     public const string OverlayPreview = "overlay.preview";
 
+    /// <summary>The service can edit the user's overlay designs.</summary>
+    public const string OverlayEditor = "overlay.editor";
+
     /// <summary>RTSS integration; Windows only.</summary>
     public const string Rtss = "overlay.rtss";
 

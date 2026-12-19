@@ -24,6 +24,7 @@
     <ProjectReference Include="..\..\src\CapFrameX.Service.Application\CapFrameX.Service.Application.csproj" />
     <ProjectReference Include="..\..\src\CapFrameX.Service.Contracts\CapFrameX.Service.Contracts.csproj" />
     <ProjectReference Include="..\..\src\CapFrameX.Service.Core\CapFrameX.Service.Core.csproj" />
+    <ProjectReference Include="..\..\src\CapFrameX.Service.OverlayEditor\CapFrameX.Service.OverlayEditor.csproj" />
     <ProjectReference Include="..\..\src\CapFrameX.Service.Rendering\CapFrameX.Service.Rendering.csproj" />
   </ItemGroup>
 
