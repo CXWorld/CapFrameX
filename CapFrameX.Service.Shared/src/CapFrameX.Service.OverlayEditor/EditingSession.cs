@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
+using System.Text.RegularExpressions;
 using System.Windows;
 using CapFrameX.OSD.Controls;
 using CapFrameX.Service.Application.Overlay;
@@ -404,7 +405,30 @@ internal sealed partial class EditingSession
     private static string MessageOf(Exception exception) =>
         OsdLocalization.ExceptionMessage(exception) is var message && message == OsdLocalization.T("Editor_220")
             ? TooLarge
-            : message;
+            : Readable(message);
+
+    /// <summary>
+    /// The limits 1.x names carry what its check allows for the noise of sums: "between 0 and 290.0000001", or 1E-07 where
+    /// there is no room at all. Nobody typed that, so a number is written with two decimals at most, and limits that leave
+    /// nothing between them are said in words.
+    /// </summary>
+    internal static string Readable(string message)
+    {
+        var rounded = LongNumber().Replace(message, number => double.Parse(number.Value, CultureInfo.InvariantCulture).ToString("0.##", CultureInfo.InvariantCulture));
+
+        return Limits().Match(rounded) is { Success: true } limits
+            && double.Parse(limits.Groups["from"].Value, CultureInfo.InvariantCulture) is var from
+            && double.Parse(limits.Groups["to"].Value, CultureInfo.InvariantCulture) is var to
+            && to <= from
+                ? to < from ? $"There is no room for that: {limits.Groups["what"]} has to be {limits.Groups["from"]} at least." : $"{limits.Groups["what"]} can only be {limits.Groups["from"]} here."
+                : rounded;
+    }
+
+    [GeneratedRegex(@"(?<![\w.])\d+(?:\.\d{3,}(?:E[+-]?\d+)?|(?:\.\d+)?E[+-]?\d+)(?![\w])", RegexOptions.CultureInvariant)]
+    private static partial Regex LongNumber();
+
+    [GeneratedRegex(@"^(?<what>.+) must be between (?<from>-?\d+(?:\.\d+)?) and (?<to>-?\d+(?:\.\d+)?)\.$", RegexOptions.CultureInvariant)]
+    private static partial Regex Limits();
 
     private static void WithoutWhatIsToldElsewhere(JsonTypeInfo type)
     {

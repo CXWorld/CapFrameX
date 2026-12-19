@@ -189,6 +189,20 @@ public sealed partial class OverlayEditorTests : IDisposable
     }
 
     [WithEditorFact]
+    public async Task A_refusal_names_the_limit_and_not_the_tolerance_of_the_check()
+    {
+        var session = await OpenAsync(Canvas());
+
+        Assert.Equal("Tile X must be between 0 and 224.", await RefusedAsync(session, Update("0", "x", 900)));
+        Assert.Equal("Tile Y can only be 0 here.", EditingSession.Readable("Tile Y must be between 0 and 1E-07."));
+        Assert.Equal("There is no room for that: Tile height has to be 8 at least.", EditingSession.Readable("Tile height must be between 8 and 1E-07."));
+        Assert.Equal("Border width must be between 0 and 21.33.", EditingSession.Readable("Border width must be between 0 and 21.333333333333332."));
+
+        // What somebody wrote or a sensor is called stays.
+        Assert.Equal("Nothing on this PC reads 'P0.1 of A1E-07'.", EditingSession.Readable("Nothing on this PC reads 'P0.1 of A1E-07'."));
+    }
+
+    [WithEditorFact]
     public async Task An_arrow_key_held_down_is_one_step_and_several_tiles_move_as_one()
     {
         var session = await OpenAsync(Canvas());
