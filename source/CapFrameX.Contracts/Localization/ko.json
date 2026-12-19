@@ -1287,6 +1287,8 @@
     "OverlayView_Preview": "미리 보기",
     "OverlayView_RAMItems": "RAM 항목",
     "OverlayView_RTSS": "RTSS",
+    "OverlayView_RaisedUnit": "단위 올리기",
+    "OverlayView_RaisedUnitDescription": "단위를 값 크기의 절반으로 RTSS처럼 위로 올려 표시합니다. 선택하지 않으면 값과 같은 크기로 줄 위에 표시합니다. RTSS와 CapFrameX 렌더러에 적용됩니다.",
     "OverlayView_RealTimeMetrics": "실시간 지표",
     "OverlayView_RealTimeMetrics2": "실시간 지표",
     "OverlayView_RefreshPeriodMs": "갱신 주기 (ms)",

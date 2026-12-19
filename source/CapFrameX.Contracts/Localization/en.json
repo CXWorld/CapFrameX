@@ -1288,6 +1288,8 @@
     "OverlayView_Preview": "Preview",
     "OverlayView_RAMItems": "RAM Items",
     "OverlayView_RTSS": "RTSS",
+    "OverlayView_RaisedUnit": "Raised unit",
+    "OverlayView_RaisedUnitDescription": "Shows the unit at half the value size, raised like RTSS. Unchecked, it keeps the value size on the line. Applies to RTSS and the CapFrameX renderers.",
     "OverlayView_RealTimeMetrics": "Real-time Metrics",
     "OverlayView_RealTimeMetrics2": "Real-time metrics",
     "OverlayView_RefreshPeriodMs": "Refresh period (ms)",

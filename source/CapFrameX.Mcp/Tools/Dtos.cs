@@ -275,6 +275,7 @@ namespace CapFrameX.Mcp.Tools
         [JsonProperty("valueUnitFormat", NullValueHandling = NullValueHandling.Ignore)] public string ValueUnitFormat { get; set; }
         [JsonProperty("valueAlignmentAndDigits", NullValueHandling = NullValueHandling.Ignore)] public string ValueAlignmentAndDigits { get; set; }
         [JsonProperty("valueFontSize")] public int ValueFontSize { get; set; }
+        [JsonProperty("unitSuperscript")] public bool UnitSuperscript { get; set; }
         [JsonProperty("color", NullValueHandling = NullValueHandling.Ignore)] public string Color { get; set; }
         [JsonProperty("formattedGroupName", NullValueHandling = NullValueHandling.Ignore)] public string FormattedGroupName { get; set; }
         [JsonProperty("groupNameFormat", NullValueHandling = NullValueHandling.Ignore)] public string GroupNameFormat { get; set; }

@@ -71,14 +71,15 @@ namespace CapFrameX.Mcp.Tools
             [Description("Number of blank separator rows above this group; must be zero or greater.")] int? groupSeparators = null,
             [Description("Zero-based position in the active overlay entry order.")] int? orderIndex = null,
             [Description("Save the changed live collection to the active overlay configuration slot.")] bool persist = true,
-            [Description("Percentage display: Text, Bar, or TextAndBar (number before bar). Bar modes require SupportsPercentageBar.")] EOverlayValueDisplayMode? valueDisplayMode = null)
+            [Description("Percentage display: Text, Bar, or TextAndBar (number before bar). Bar modes require SupportsPercentageBar.")] EOverlayValueDisplayMode? valueDisplayMode = null,
+            [Description("Raised unit: true draws the unit at half the value size, raised like RTSS; false keeps it at the value size on the line. RTSS and the CapFrameX renderers.")] bool? unitSuperscript = null)
         {
             if (string.IsNullOrWhiteSpace(identifier))
                 throw new ArgumentException("identifier is required", nameof(identifier));
 
             if (!HasAnyEntryUpdate(isEntryEnabled, showOnOverlay, groupName, showGraph, color,
                 groupColor, upperLimitValue, lowerLimitValue, upperLimitColor, lowerLimitColor,
-                valueFontSize, groupFontSize, groupSeparators, orderIndex, valueDisplayMode))
+                valueFontSize, groupFontSize, groupSeparators, orderIndex, valueDisplayMode, unitSuperscript))
             {
                 throw new ArgumentException("Provide at least one overlay entry option to update.");
             }
@@ -155,6 +156,8 @@ namespace CapFrameX.Mcp.Tools
                 () => entry.LowerLimitColor, value => entry.LowerLimitColor = value, changed);
             formatChanged |= ApplyEntryValue(nameof(IOverlayEntry.ValueFontSize), valueFontSize,
                 () => entry.ValueFontSize, value => entry.ValueFontSize = value, changed);
+            formatChanged |= ApplyEntryValue(nameof(IOverlayEntry.UnitSuperscript), unitSuperscript,
+                () => entry.UnitSuperscript, value => entry.UnitSuperscript = value, changed);
             formatChanged |= ApplyEntryValue(nameof(IOverlayEntry.GroupFontSize), groupFontSize,
                 () => entry.GroupFontSize, value => entry.GroupFontSize = value, changed);
             formatChanged |= ApplyEntryValue(nameof(IOverlayEntry.GroupSeparators), groupSeparators,
@@ -217,6 +220,7 @@ namespace CapFrameX.Mcp.Tools
                 ValueUnitFormat = entry.ValueUnitFormat,
                 ValueAlignmentAndDigits = entry.ValueAlignmentAndDigits,
                 ValueFontSize = entry.ValueFontSize,
+                UnitSuperscript = entry.UnitSuperscript,
                 Color = entry.Color,
                 FormattedGroupName = SafeGet(() => FormatEnglishGroupName(entry)),
                 GroupNameFormat = entry.GroupNameFormat,

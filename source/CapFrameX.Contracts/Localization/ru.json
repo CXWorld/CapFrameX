@@ -1158,6 +1158,8 @@
     "OverlayView_Preview": "Просмотр",
     "OverlayView_RAMItems": "Элементы памяти",
     "OverlayView_RTSS": "RTSS",
+    "OverlayView_RaisedUnit": "Приподнятая единица",
+    "OverlayView_RaisedUnitDescription": "Показывает единицу измерения вполовину меньшего размера, приподнятой, как в RTSS. Без галочки она остаётся того же размера, что и значение, на строке. Действует в RTSS и рендерерах CapFrameX.",
     "OverlayView_RealTimeMetrics": "Метрики реального времени",
     "OverlayView_RealTimeMetrics2": "Метрики реального времени",
     "OverlayView_RefreshPeriodMs": "Период обновления (мс)",
