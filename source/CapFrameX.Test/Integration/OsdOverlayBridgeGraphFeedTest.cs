@@ -193,7 +193,7 @@ namespace CapFrameX.Test.Integration
             double[] values = { fps, ft, displayTime };
             for (int i = 0; i < values.Length; i++)
             {
-                var entry = ReadField<object>(entries[i], "Entry");
+                var entry = ReadField<object>(ReadField<object>(entries[i], "Base"), "Entry");
                 Assert.AreEqual(values[i], ReadField<double>(entry, "ValueNum"), 1e-9,
                     "Shared scalar values must reach the renderer without another aggregation.");
                 Assert.AreEqual(group, ReadField<string>(entry, "Group"));
