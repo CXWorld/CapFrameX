@@ -3,12 +3,14 @@ import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/c
 
 import { OverlaySourceDto } from '../../../data-access/overlay-editor-client';
 import { Switch } from '../../../ui/switch/switch';
+import { ChartLines } from './chart-lines';
 import { ColorField } from './color-field';
 import { OverlayEditorStore } from './editor-store';
 import { GroupMembers } from './group-members';
+import { INSPECTOR_STYLES } from './inspector-styles';
 import { PICTURE_TYPES, PictureError, readPicture } from './picture';
 import { ReadingPicker } from './reading-picker';
-import { TileField, sectionsOf, valueOf } from './tile-fields';
+import { PIXEL, TileField, sectionsOf, valueOf } from './tile-fields';
 import { containersOf, kindName, shown, tileName } from './tiles';
 import { TypedValue } from '../typed-value';
 
@@ -20,11 +22,8 @@ const PLACE = [
   { id: 'frameHeight', label: 'Height', of: 'height' },
 ] as const;
 
-/** The fonts both platforms draw alike. Any other one of the system can be typed. */
-const FONTS = ['Bahnschrift', 'Segoe UI', 'Cascadia Mono', 'Consolas'];
-
 /**
- * What can be changed about the selected tile and about the design.
+ * What can be changed about the selected tile.
  *
  * Which fields a tile has, its colours and their defaults come from the service, which knows them from 1.x's designer.
  * A field is sent when it is left or with Enter, as one step to take back. What the design does not take goes back to
@@ -33,7 +32,7 @@ const FONTS = ['Bahnschrift', 'Segoe UI', 'Cascadia Mono', 'Consolas'];
 @Component({
   selector: 'cx-tile-inspector',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ColorField, GroupMembers, NgTemplateOutlet, ReadingPicker, Switch, TypedValue],
+  imports: [ChartLines, ColorField, GroupMembers, NgTemplateOutlet, ReadingPicker, Switch, TypedValue],
   host: { class: 'cx-tile-inspector' },
   template: `
     @if (store.selected(); as tile) {
@@ -56,6 +55,14 @@ const FONTS = ['Bahnschrift', 'Segoe UI', 'Cascadia Mono', 'Consolas'];
         <section class="card" aria-labelledby="cx-members-heading">
           <h4 id="cx-members-heading">Its readings</h4>
           <cx-group-members />
+        </section>
+      }
+
+      @if (tile.chart) {
+        <section class="card" aria-labelledby="cx-lines-heading">
+          <h4 id="cx-lines-heading">Its lines</h4>
+          <cx-chart-lines />
+          <p class="about">Up to four on one axis, all in milliseconds or all in FPS.</p>
         </section>
       }
 
@@ -142,67 +149,8 @@ const FONTS = ['Bahnschrift', 'Segoe UI', 'Cascadia Mono', 'Consolas'];
           <ng-container [ngTemplateOutlet]="fields" [ngTemplateOutletContext]="{ $implicit: section.fields }" />
         </details>
       }
-    }
-
-    @if (store.document(); as document) {
-      <section class="card" aria-labelledby="cx-design-heading">
-        <h4 id="cx-design-heading">Whole design</h4>
-        <label class="cx-field">
-          <span>Font</span>
-          <input
-            #family="cxTypedValue"
-            type="text"
-            list="cx-design-fonts"
-            maxlength="128"
-            [cxTypedValue]="document.fontFamily"
-            (change)="font($any($event.target), family)"
-            (keydown.enter)="$any($event.target).blur()"
-          />
-          <datalist id="cx-design-fonts">
-            @for (font of fonts; track font) {
-              <option [value]="font"></option>
-            }
-          </datalist>
-        </label>
-        <label class="cx-field">
-          <span>Opacity of the tiles: {{ percent(document.tileOpacity) }} %</span>
-          <input type="range" min="0" max="100" step="5" [value]="percent(document.tileOpacity)" (change)="design({ tileOpacity: $any($event.target).valueAsNumber / 100 })" />
-        </label>
-      </section>
-
-      <section class="card" aria-labelledby="cx-grid-heading">
-        <h4 id="cx-grid-heading">Arranging</h4>
-        @if (document.layout === 'grid') {
-          <p class="about">This design arranges its tiles itself. Moving one gives every tile the place it has now.</p>
-        }
-        <span class="option">
-          <cx-switch label="Snap to tiles" [(checked)]="store.snapToTiles" />
-          <span>
-            Snap to tiles
-            <span class="hint">Edges, centres and equal distances. Hold Alt to place freely.</span>
-          </span>
-        </span>
-        <span class="option">
-          <cx-switch label="Snap to grid" [checked]="document.snapToGrid" (checkedChange)="design({ snapToGrid: $event })" />
-          Snap to grid
-        </span>
-        <span class="option">
-          <cx-switch label="Show grid" [checked]="document.showGrid" (checkedChange)="design({ showGrid: $event })" />
-          Show grid
-        </span>
-        <label class="cx-field cell">
-          <span>Cell of the grid</span>
-          <input
-            #size="cxTypedValue"
-            type="number"
-            min="1"
-            max="128"
-            [cxTypedValue]="document.gridSize"
-            (change)="cell($any($event.target), size)"
-            (keydown.enter)="$any($event.target).blur()"
-          />
-        </label>
-      </section>
+    } @else {
+      <p class="about none">No tile is selected. Click one in the preview or in the list.</p>
     }
 
     <ng-template #fields let-list>
@@ -268,10 +216,13 @@ const FONTS = ['Bahnschrift', 'Segoe UI', 'Cascadia Mono', 'Consolas'];
               <label class="cx-field" [class.wide]="!field.half">
                 <span>{{ field.label }}</span>
                 <select [disabled]="!store.canEdit()" (change)="choose(field, $any($event.target))">
-                  @for (option of field.choices; track option.value) {
+                  @for (option of choicesOf(field); track option.value) {
                     <option [value]="option.value" [selected]="option.value === (value(field) ?? field.empty ?? '')">{{ option.label }}</option>
                   }
                 </select>
+                @if (field.hint) {
+                  <span class="hint">{{ field.hint }}</span>
+                }
               </label>
             }
             @case ('lines') {
@@ -289,7 +240,7 @@ const FONTS = ['Bahnschrift', 'Segoe UI', 'Cascadia Mono', 'Consolas'];
                   [type]="field.input"
                   [attr.min]="field.minimum"
                   [attr.max]="field.maximum"
-                  [placeholder]="field.empty ?? ''"
+                  [placeholder]="field.empty === pixel ? pixelLength() : (field.empty ?? '')"
                   [cxTypedValue]="field.input === 'number' ? number(field) : value(field)"
                   [disabled]="!store.canEdit()"
                   (change)="write(field, $any($event.target), typed)"
@@ -302,153 +253,74 @@ const FONTS = ['Bahnschrift', 'Segoe UI', 'Cascadia Mono', 'Consolas'];
       </div>
     </ng-template>
   `,
-  styles: `
-    :host {
-      display: flex;
-      flex-direction: column;
-      gap: var(--cx-space-5);
-      min-width: 0;
-      overflow-y: auto;
-      scrollbar-width: thin;
-    }
+  styles: [
+    INSPECTOR_STYLES,
+    `
+      :host {
+        display: contents;
+      }
 
-    .card {
-      display: flex;
-      flex: none;
-      flex-direction: column;
-      gap: var(--cx-space-4);
-      padding: var(--cx-space-5) var(--cx-space-6);
-      border: 1px solid var(--cx-card-border);
-      border-radius: var(--cx-card-radius);
-      background: var(--cx-card-bg);
-      box-shadow: var(--cx-card-shadow);
-    }
+      details.card {
+        display: block;
+      }
 
-    details.card {
-      display: block;
-    }
+      details[open] summary {
+        margin-bottom: var(--cx-space-4);
+      }
 
-    details[open] summary {
-      margin-bottom: var(--cx-space-4);
-    }
+      summary {
+        cursor: pointer;
+      }
 
-    h4,
-    summary {
-      color: var(--cx-heading-color);
-      font-size: var(--cx-heading-size);
-      font-weight: var(--cx-heading-weight);
-      letter-spacing: var(--cx-heading-spacing);
-      text-transform: var(--cx-heading-transform);
-    }
+      .none {
+        padding: var(--cx-space-6);
+        text-align: center;
+      }
 
-    summary {
-      cursor: pointer;
-    }
+      .place {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        gap: var(--cx-space-3) var(--cx-space-4);
+      }
 
-    .place,
-    .fields {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-      gap: var(--cx-space-3) var(--cx-space-4);
-    }
+      textarea {
+        min-height: 46px;
+        padding: 5px var(--cx-space-4);
+        border: 1px solid var(--cx-field-border);
+        border-bottom-color: var(--cx-field-edge);
+        border-radius: var(--cx-field-radius);
+        background: var(--cx-field-bg);
+        color: var(--cx-text);
+        font: inherit;
+        font-size: var(--cx-text-12);
+        resize: vertical;
+      }
 
-    .wide {
-      grid-column: 1 / -1;
-    }
+      .picture {
+        display: flex;
+        align-items: center;
+        gap: var(--cx-space-4);
+        font-variant-numeric: tabular-nums;
+      }
 
-    input,
-    select,
-    textarea {
-      width: 100%;
-      min-width: 0;
-      box-sizing: border-box;
-    }
+      .file {
+        display: none;
+      }
 
-    input[type='range'] {
-      padding: 0;
-      accent-color: var(--cx-text-accent);
-    }
-
-    textarea {
-      min-height: 46px;
-      padding: 5px var(--cx-space-4);
-      border: 1px solid var(--cx-field-border);
-      border-bottom-color: var(--cx-field-edge);
-      border-radius: var(--cx-field-radius);
-      background: var(--cx-field-bg);
-      color: var(--cx-text);
-      font: inherit;
-      font-size: var(--cx-text-12);
-      resize: vertical;
-    }
-
-    input:disabled,
-    select:disabled,
-    textarea:disabled {
-      opacity: 0.55;
-    }
-
-    .cell {
-      width: 50%;
-    }
-
-    .picture {
-      display: flex;
-      align-items: center;
-      gap: var(--cx-space-4);
-      font-variant-numeric: tabular-nums;
-    }
-
-    .file {
-      display: none;
-    }
-
-    .buttons {
-      display: flex;
-      gap: var(--cx-space-3);
-    }
-
-    .buttons .cx-button {
-      flex: 1;
-      justify-content: center;
-      padding: 0 var(--cx-space-3);
-      white-space: nowrap;
-    }
-
-    .card > .cx-button {
-      justify-content: center;
-    }
-
-    .chosen {
-      border-color: var(--cx-select-border);
-    }
-
-    .option {
-      display: flex;
-      align-items: flex-start;
-      gap: var(--cx-space-4);
-      font-size: var(--cx-text-12);
-    }
-
-    .hint,
-    .about {
-      display: block;
-      color: var(--cx-text-muted);
-      font-size: 11.5px;
-      line-height: 1.45;
-    }
-  `,
+      .chosen {
+        border-color: var(--cx-select-border);
+      }
+    `,
+  ],
 })
 export class TileInspector {
   protected readonly store = inject(OverlayEditorStore);
   protected readonly place = PLACE;
-  protected readonly fonts = FONTS;
   protected readonly kind = kindName;
   protected readonly name = tileName;
   protected readonly shown = shown;
   protected readonly pictures = PICTURE_TYPES;
   protected readonly kilobytes = (bytes: number) => Math.max(1, Math.round(bytes / 1024));
-  protected readonly percent = (part: number) => Math.round(part * 100);
 
   /** A template has no types of its own. */
   protected readonly asFields = (list: unknown) => list as readonly TileField[];
@@ -504,6 +376,15 @@ export class TileInspector {
 
     return field.id === 'label' && tile?.fields['labelPosition'] === 'none' ? (this.unwritten() ?? tile.fields['label']) : tile && valueOf(tile, field.id);
   }
+
+  /** What a field offers. A tile cannot take more columns than there are. */
+  protected choicesOf(field: TileField): TileField['choices'] {
+    return field.id === 'columnSpan' ? field.choices!.filter(({ value }) => Number(value) <= (this.store.document()?.columns ?? 1)) : field.choices;
+  }
+
+  /** How long a pixel is in units of the design: what a line is wide that nobody gave a width. */
+  protected readonly pixel = PIXEL;
+  protected readonly pixelLength = computed(() => `${shown(1 / (this.store.document()?.scale ?? 1))} (${PIXEL})`);
 
   protected number(field: TileField): string {
     const value = this.value(field);
@@ -601,26 +482,8 @@ export class TileInspector {
     return this.store.edit([{ op: 'updateTile', path, values, ...this.store.keeping(path) }]);
   }
 
-  protected async cell(input: HTMLInputElement, typed: TypedValue): Promise<void> {
-    const value = input.valueAsNumber;
-
-    if (!Number.isFinite(value) || !(await this.design({ gridSize: value }))) {
-      typed.again();
-    }
-  }
-
-  protected async font(input: HTMLInputElement, typed: TypedValue): Promise<void> {
-    if (!(await this.design({ fontFamily: input.value.trim() }))) {
-      typed.again();
-    }
-  }
-
   protected run(op: 'copyStyle' | 'resetColors' | 'trimContainer' | 'fitGroupToContent'): void {
     void this.store.edit([{ op, path: this.store.selected()!.path }]);
-  }
-
-  protected design(values: Readonly<Record<string, unknown>>): Promise<boolean> {
-    return this.store.edit([{ op: 'setDocument', values }]);
   }
 
   protected change(values: Readonly<Record<string, unknown>>): Promise<boolean> {

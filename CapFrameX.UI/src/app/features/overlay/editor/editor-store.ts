@@ -10,6 +10,7 @@ import {
   OverlayEditorClient,
   OverlayEditorDto,
   OverlaySnapDto,
+  OverlayFontDto,
   OverlayNewTileDto,
   OverlaySnapRequest,
   OverlaySourceDto,
@@ -53,6 +54,12 @@ export class OverlayEditorStore {
 
   /** The groups of readings this PC has. */
   readonly groups = signal<readonly OverlaySourceGroupDto[]>([]);
+
+  /** The fonts a design can name; null until the service has said so. */
+  readonly fonts = signal<readonly OverlayFontDto[] | null>(null);
+
+  /** What the inspector shows: the fields of the selected tile, or those of the design. */
+  readonly inspected = signal<'tile' | 'design'>('tile');
 
   /** The container whose tiles are edited; empty for the design's own. */
   readonly level = signal('');
@@ -162,12 +169,15 @@ export class OverlayEditorStore {
     if (tileAt(this.session()?.tiles ?? [], path)) {
       this.level.set(parentOf(path));
       this.choose(path);
+      this.inspected.set('tile');
     }
   }
 
   /** Adds a tile of the level to the selection, or takes it out; one stays. */
   toggle(path: string): void {
     const selected = this.paths();
+
+    this.inspected.set('tile');
 
     if (!selected.includes(path)) {
       if (this.tiles().some((tile) => tile.path === path)) {
@@ -228,6 +238,8 @@ export class OverlayEditorStore {
 
   /** Adds a tile to the level being edited, at the first free place. */
   add(tile: OverlayNewTileDto): Promise<boolean> {
+    this.inspected.set('tile');
+
     return this.edit([{ op: 'addTile', path: this.level(), tile }]);
   }
 
@@ -291,6 +303,14 @@ export class OverlayEditorStore {
           throw failure;
         }
       }
+    }
+  }
+
+  /** Asks once which fonts there are. */
+  lookForFonts(): void {
+    if (this.fonts() === null) {
+      // Without an answer the font stays what it is.
+      this.client.fonts().subscribe({ next: ({ fonts }) => this.fonts.set(fonts), error: () => undefined });
     }
   }
 

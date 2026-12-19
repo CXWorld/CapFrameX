@@ -11,7 +11,7 @@ import { OverlayEditorStore } from './editor-store';
 const FRAME = { x: 0, y: 0, width: 100, height: 40 };
 
 function tile(path: string, kind = 'metric', children: OverlayEditorTileDto[] = []): OverlayEditorTileDto {
-  return { path, kind, frame: FRAME, bounds: FRAME, locked: false, fixedHeight: false, fields: {}, editable: [], reading: null, secondReading: null, colors: [], picture: null, group: null, children };
+  return { path, kind, frame: FRAME, bounds: FRAME, locked: false, fixedHeight: false, fields: {}, editable: [], reading: null, secondReading: null, colors: [], picture: null, group: null, chart: null, children };
 }
 
 const TILES = [tile('0'), tile('1', 'container', [tile('1/0'), tile('1/1')]), tile('2')];
@@ -24,7 +24,7 @@ function session(revision: number, more: Partial<OverlayEditorDto> = {}): Overla
     dirty: revision > 1,
     canUndo: revision > 1,
     canRedo: false,
-    document: { layout: 'canvas', width: 400, canvasHeight: 300, scale: 1, padding: 12, gridSize: 8, showGrid: true, snapToGrid: true, fullWidth: false, fontFamily: 'Segoe UI', tileOpacity: 1, palette: [] },
+    document: { layout: 'canvas', width: 400, canvasHeight: 300, ownWidth: 400, columns: 2, scale: 1, gap: 8, padding: 12, radius: 6, gridSize: 8, showGrid: true, snapToGrid: true, fullWidth: false, edge: 'anchor', pixelShiftEnabled: false, pixelShiftInterval: 180, pixelShiftRadius: 6, fontFamily: 'Segoe UI', tileOpacity: 1, palette: [] },
     tiles: TILES,
     selection: [],
     ...more,
@@ -75,6 +75,21 @@ describe('OverlayEditorStore', () => {
   it('knows what a tile can read once the service has found it', () => {
     expect(store.sources()).toEqual([SOURCE]);
     expect(store.groups()).toEqual([GROUP]);
+  });
+
+  it('asks once for the fonts', () => {
+    store.lookForFonts();
+    http.expectOne('/api/overlay/fonts').flush({ fonts: [{ name: 'Consolas', everywhere: true }] });
+    store.lookForFonts();
+    expect(store.fonts()).toEqual([{ name: 'Consolas', everywhere: true }]);
+  });
+
+  it('shows the fields of a tile to who chooses one', () => {
+    for (const choose of [() => store.select('1/1'), () => store.toggle('1/0'), () => store.leave()]) {
+      store.inspected.set('design');
+      choose();
+      expect(store.inspected()).toBe('tile');
+    }
   });
 
   it('sends edits one after the other, each on the revision the last one left', async () => {

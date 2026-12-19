@@ -1,6 +1,6 @@
 import { Page } from '@playwright/test';
 
-import { OverlayGroupDto, OverlayNewTileDto, OverlaySourceDto, OverlaySourceGroupDto, OverlayTemplateDto } from '../src/app/data-access/overlay-editor-client';
+import { OverlayChartLineDto, OverlayFontDto, OverlayGroupDto, OverlayNewTileDto, OverlaySourceDto, OverlaySourceGroupDto, OverlayTemplateDto } from '../src/app/data-access/overlay-editor-client';
 
 /**
  * The editing sessions of the service, answered here. It does what it is told with the tiles of one made-up design,
@@ -24,6 +24,9 @@ interface Tile {
   locked?: boolean;
   fixedHeight?: boolean;
   group?: OverlayGroupDto;
+
+  /** The lines of a chart that has several. */
+  lines?: OverlayChartLineDto[];
   children: Tile[];
 }
 
@@ -106,6 +109,12 @@ const TEMPLATES: OverlayTemplateDto[] = [
   { id: 'thermals', name: 'Thermals', category: 'Hardware', description: 'Temperatures.' },
 ];
 
+const FONTS: OverlayFontDto[] = [
+  { name: 'Arial', everywhere: false },
+  { name: 'Consolas', everywhere: true },
+  { name: 'Segoe UI', everywhere: true },
+];
+
 /** The fields of the kinds the tests use, as the service names them. */
 const FIELDS: Record<string, string[]> = {
   metric: ['kind', 'label', 'key', 'unit', 'digits', 'valueSize', 'align', 'labelPosition', 'labelSize', 'unitSize', 'valueScale', 'valueFormat', 'secondaryKey', 'padding', 'borderWidth'],
@@ -113,7 +122,8 @@ const FIELDS: Record<string, string[]> = {
   text: ['kind', 'label', 'text', 'valueSize', 'align', 'padding', 'borderWidth'],
   container: ['label', 'padding', 'borderWidth'],
   image: ['label', 'dataUri', 'fit', 'opacity', 'padding', 'borderWidth'],
-  runHistory: ['kind', 'label', 'valueSize', 'padding', 'borderWidth'],
+  runHistory: ['kind', 'label', 'valueSize', 'runs', 'showResult', 'showDeviation', 'padding', 'borderWidth'],
+  chart: ['kind', 'label', 'unit', 'showBackground', 'showBorder', 'showLabels', 'currentValue', 'showGridLines', 'chartLineWidth', 'chartBorderWidth', 'padding', 'borderWidth'],
   group: ['label', 'groupKey', 'groupDisplay', 'groupBarOrientation', 'groupBarWidth', 'groupBarHeight', 'groupRows', 'groupShowValues', 'groupByCoreType', 'groupShowLabels', 'unit', 'digits', 'padding'],
 };
 
@@ -142,12 +152,20 @@ const START: Design = {
     layout: 'canvas',
     width: 400,
     canvasHeight: 300,
+    ownWidth: 400,
+    columns: 2,
     scale: 1,
+    gap: 8,
     padding: PADDING,
+    radius: 6,
     gridSize: 8,
     showGrid: true,
     snapToGrid: true,
     fullWidth: false,
+    edge: 'anchor',
+    pixelShiftEnabled: false,
+    pixelShiftInterval: 180,
+    pixelShiftRadius: 6,
     fontFamily: 'Segoe UI',
     tileOpacity: 1,
     palette: ['#FFFFFFFF', '#0271F9FF', '#D9FF8A80'],
@@ -176,6 +194,38 @@ export const WITH_GROUP: Design = {
   ],
 };
 
+/** A design with a chart of a single line. */
+export const WITH_CHART: Design = {
+  ...START,
+  document: { ...START.document, scale: 1.5 },
+  tiles: [...START.tiles, tile('chart', 'Frame times', 0, 230, 200, 60, { fields: { label: 'Frame times', key: 'frametimes', unit: 'ms' } })],
+};
+
+/** A design that arranges its tiles itself, in two columns. */
+export const IN_COLUMNS: Design = {
+  ...START,
+  document: { ...START.document, layout: 'grid', width: 420 },
+  tiles: [
+    tile('metric', 'Frame rate', 0, 0, 200, 80, { fields: { label: 'Frame rate', key: 'fps', unit: 'FPS', digits: 0, labelPosition: 'top', columnSpan: 1 } }),
+    tile('chart', 'Frame times', 0, 100, 400, 120, { fields: { label: 'Frame times', key: 'frametimes', unit: 'ms', columnSpan: 2, height: 80 } }),
+  ],
+};
+
+const SERIES: Record<string, string> = { frametimes: 'Frametime', displaytimes: 'Display time', framerates: 'FPS', framespersecond: 'FPS (counted)' };
+
+function line(series: string, kind = 'value', color: string | null = null): OverlayChartLineDto {
+  return {
+    series,
+    kind,
+    factor: kind === 'stutter' ? 2.5 : null,
+    label: kind === 'stutter' ? 'Stutter ×2.5' : SERIES[series],
+    color,
+    effective: color ?? (kind === 'stutter' ? '#E5534BFF' : '#0271F9FF'),
+    seriesChoices: ['frametimes', 'displaytimes'],
+    kindChoices: kind === 'stutter' ? ['value', 'stutter'] : ['value'],
+  };
+}
+
 /** What another overlay has to give. */
 const OTHER: Design = { ...START, tiles: [tile('metric', 'Theirs', 0, 0, 200, 80), tile('text', 'Note', 0, 100, 200, 40, { fields: { label: 'Heading', text: 'Their heading' } })] };
 
@@ -195,7 +245,7 @@ export async function stubEditor(page: Page, design: Design = START): Promise<Ov
     canUndo: undo.length > 0,
     canRedo: redo.length > 0,
     document: fixture.design.document,
-    tiles: described(fixture.design.tiles, '', 0, 0),
+    tiles: described(fixture.design.tiles, '', 0, 0, fixture.design.document['layout'] === 'grid'),
     selection,
   });
   const change = (next: Design) => {
@@ -206,6 +256,7 @@ export async function stubEditor(page: Page, design: Design = START): Promise<Ov
   await page.route('**/api/overlay/sources', (route) =>
     fixture.sources ? route.fulfill({ contentType: 'application/json', body: JSON.stringify({ sources: fixture.sources, groups: GROUPS }) }) : undefined,
   );
+  await page.route('**/api/overlay/fonts', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ fonts: FONTS }) }));
   await page.route(/\/api\/overlay\/editor(\/|$)/, (route) => {
     const request = route.request();
     const [, , , , id, command] = new URL(request.url()).pathname.split('/');
@@ -310,7 +361,7 @@ export async function stubEditor(page: Page, design: Design = START): Promise<Ov
 
 const named = (key: unknown) => (key ? { key, name: SOURCES.find((source) => source.key === key)?.name ?? key } : null);
 
-function described(tiles: Tile[], parent: string, x: number, y: number): unknown[] {
+function described(tiles: Tile[], parent: string, x: number, y: number, inColumns = false): unknown[] {
   return tiles.map((tile, index) => ({
     path: parent + index,
     kind: tile.kind,
@@ -319,7 +370,12 @@ function described(tiles: Tile[], parent: string, x: number, y: number): unknown
     locked: tile.locked === true,
     fixedHeight: tile.fixedHeight === true,
     fields: { ...tile.fields, kind: tile.kind },
-    editable: [...(FIELDS[tile.kind] ?? []), ...(tile.fields['secondaryKey'] ? ['separator', 'secondaryScale', 'secondaryDigits', 'secondaryUnit'] : [])],
+    editable: [
+      ...(FIELDS[tile.kind] ?? []),
+      ...(tile.fields['secondaryKey'] ? ['separator', 'secondaryScale', 'secondaryDigits', 'secondaryUnit'] : []),
+      ...(tile.kind === 'chart' && !tile.lines ? ['key'] : []),
+      ...(inColumns ? ['columnSpan', ...(tile.kind === 'chart' ? ['height'] : [])] : []),
+    ],
     reading: named(tile.fields['key']),
     secondReading: named(tile.fields['secondaryKey']),
     colors: (COLORS[tile.kind] ?? []).map(([field, caption, normal]) => ({
@@ -330,6 +386,7 @@ function described(tiles: Tile[], parent: string, x: number, y: number): unknown
     })),
     picture: tile.kind === 'image' ? { width: 64, height: 32, bytes: 2048 } : null,
     group: tile.group ?? null,
+    chart: tile.kind === 'chart' ? { lines: tile.lines ?? [], canAddLine: (tile.lines?.length ?? 1) < 4, canAddThreshold: (tile.lines?.length ?? 1) < 4 } : null,
     children: described(tile.children, `${parent}${index}/`, x + tile.frame.x + PADDING, y + tile.frame.y + PADDING),
   }));
 }
@@ -511,8 +568,35 @@ function apply(design: Design, operation: Operation): string[] {
       siblings[index].group = { ...group, members };
       break;
     }
+    case 'addChartLine': {
+      const { siblings, index } = find(paths[0]);
+      const chart = siblings[index];
+
+      chart.lines = [...(chart.lines ?? [line(chart.fields['key'] as string)]), operation.values?.['kind'] ? line('frametimes', 'stutter', '#E5534BFF') : line('displaytimes')];
+      break;
+    }
+    case 'updateChartLine':
+    case 'removeChartLine': {
+      const { siblings, index } = find(paths[0]);
+      const at = operation['index'] as number;
+      const lines = siblings[index].lines!;
+
+      siblings[index].lines =
+        operation.op === 'updateChartLine'
+          ? lines.map((one, place) => (place === at ? { ...one, ...operation.values, ...(operation.values?.['color'] ? { effective: operation.values['color'] as string } : {}) } : one))
+          : lines.length > 2
+            ? lines.filter((_, place) => place !== at)
+            : undefined;
+      break;
+    }
+    case 'fitCanvas':
+      Object.assign(design.document, { width: 400, ownWidth: 400, canvasHeight: 236 });
+      break;
+    case 'enableCanvas':
+      design.document['layout'] = 'canvas';
+      break;
     case 'setDocument':
-      Object.assign(design.document, operation.values);
+      Object.assign(design.document, operation.values, operation.values?.['width'] ? { ownWidth: operation.values['width'] } : {});
       break;
   }
 

@@ -9,8 +9,8 @@ import { PageHeader } from '../../../ui/page-header/page-header';
 import { Workspace } from '../../../ui/workspace/workspace';
 import { OverlayStage } from '../overlay-stage';
 import { OverlayEntry, OverlayStore } from '../overlay-store';
+import { EditorInspector } from './editor-inspector';
 import { OverlayEditorStore } from './editor-store';
-import { TileInspector } from './tile-inspector';
 import { PictureError, readPicture } from './picture';
 import { Guest, TileLayer } from './tile-layer';
 import { Carried } from './tile-palette';
@@ -29,7 +29,7 @@ const PICTURE: Guest = { tile: { kind: 'image' }, replaces: 'picture' };
 @Component({
   selector: 'cx-overlay-editor-view',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Icon, OverlayStage, PageHeader, RouterLink, TileInspector, TileLayer, TileSidebar, Workspace],
+  imports: [EditorInspector, Icon, OverlayStage, PageHeader, RouterLink, TileLayer, TileSidebar, Workspace],
   providers: [OverlayEditorStore],
   host: {
     class: 'cx-overlay-editor-view',
@@ -80,7 +80,7 @@ const PICTURE: Guest = { tile: { kind: 'image' }, replaces: 'picture' };
               <cx-tile-layer cxStageLayer [geometry]="geometry" />
             }
           </cx-overlay-stage>
-          <cx-tile-inspector />
+          <cx-editor-inspector />
         </div>
       } @else if (editor.failure(); as failure) {
         <div class="note" role="alert">

@@ -2,7 +2,7 @@ import { Page, expect, test } from '@playwright/test';
 
 import { expectNoViolations } from './axe';
 import { LOOKS, NARROW, expectNoSidewaysScroll, nameOf, stubOptionsOf } from './narrow';
-import { Design, OverlayEditorFixture, WITH_GROUP, stubEditor } from './overlay-editor-stub';
+import { Design, IN_COLUMNS, OverlayEditorFixture, WITH_CHART, WITH_GROUP, stubEditor } from './overlay-editor-stub';
 import { OverlayStubOptions, stubOverlay } from './overlay-stub';
 import { stubService } from './stub-service';
 
@@ -29,6 +29,7 @@ const layer = (page: Page) => page.locator('cx-tile-layer');
 const tile = (page: Page, name: string) => page.locator('cx-tile-list .open', { hasText: name });
 const selected = (page: Page) => page.locator('cx-tile-list .entry.on .name');
 const place = (page: Page) => page.locator('cx-tile-inspector .place input').evaluateAll((inputs) => inputs.map((input) => (input as HTMLInputElement).value));
+const inspect = (page: Page, what: 'Tile' | 'Design') => page.getByRole('radio', { name: what, exact: true }).click();
 const button = (page: Page, name: string | RegExp) => page.getByRole('button', { name, exact: true });
 
 /** A point of the design, which is 400 x 300, on the screen. */
@@ -105,6 +106,7 @@ test.describe('arranging', () => {
     expect(editor.edits[0].operations[0]).toMatchObject({ op: 'placeTile', path: '0', copy: true });
 
     // "Snap to tiles" is the same as Alt, for good.
+    await inspect(page, 'Design');
     await page.getByRole('switch', { name: 'Snap to tiles' }).click();
     await drag(page, [100, 40], [100, 200]);
     await expect.poll(() => editor.snaps.at(-1)?.['free']).toBe(true);
@@ -229,8 +231,9 @@ test.describe('the list and the fields', () => {
     await expect(x).toHaveValue('16');
 
     // The same for the fields of the design, each with its own value.
+    await inspect(page, 'Design');
     for (const [field, wrong, right] of [
-      [page.getByRole('combobox', { name: 'Font' }), 'No such font', 'Segoe UI'],
+      [page.getByRole('spinbutton', { name: 'Width', exact: true }), '100', '400'],
       [page.getByRole('spinbutton', { name: 'Cell of the grid' }), '500', '8'],
     ] as const) {
       editor.refuse = { detail: 'It is refused.', status: 422 };
@@ -240,6 +243,7 @@ test.describe('the list and the fields', () => {
       await expect(field).toHaveValue(right);
     }
 
+    await inspect(page, 'Tile');
     const label = page.getByRole('textbox', { name: 'Label', exact: true });
 
     await label.fill('FPS now');
@@ -251,6 +255,7 @@ test.describe('the list and the fields', () => {
     await label.press('Control+z');
     await expect(selected(page)).toHaveText('FPS now');
 
+    await inspect(page, 'Design');
     await page.getByRole('switch', { name: 'Show grid' }).click();
     await expect(page.locator('cx-tile-layer .grid')).toHaveCount(0);
   });
@@ -535,23 +540,226 @@ test.describe('how it looks', () => {
     await expect.poll(() => last(editor)).toEqual([{ op: 'resetColors', path: '1/1' }]);
     await expect(hex(page, 'Value')).toHaveValue('');
   });
+});
 
-  test('the design has one font and one opacity', async ({ page }) => {
+test.describe('charts and runs', () => {
+  const line = (page: Page, number: number) => page.getByRole('group', { name: `Line ${number}` });
+
+  test('a chart has a look, and lines that are widths of the screen unless somebody says otherwise', async ({ page }) => {
+    const { editor } = await open(page, {}, undefined, WITH_CHART);
+
+    await tile(page, 'Frame times').click();
+    await page.getByRole('combobox', { name: 'Shows' }).selectOption({ label: 'Display times' });
+    await expect.poll(() => last(editor)).toEqual([{ op: 'updateTile', path: '3', values: { key: 'displaytimes' } }]);
+
+    // What is so by itself is taken away and not written.
+    await page.getByRole('switch', { name: 'Grid lines' }).click();
+    await expect.poll(() => last(editor)).toEqual([{ op: 'updateTile', path: '3', values: { showGridLines: true } }]);
+    await page.getByRole('switch', { name: 'Outline' }).click();
+    await expect.poll(() => last(editor)).toEqual([{ op: 'updateTile', path: '3', values: { showBorder: false } }]);
+    await page.getByRole('switch', { name: 'Outline' }).click();
+    await expect.poll(() => last(editor)).toEqual([{ op: 'updateTile', path: '3', values: { showBorder: null } }]);
+
+    // A pixel in units of a design that is drawn half as large again.
+    const width = page.getByRole('spinbutton', { name: 'Width of the lines' });
+    await expect(width).toHaveAttribute('placeholder', '0.67 (1 px)');
+    await width.fill('2');
+    await width.press('Enter');
+    await expect.poll(() => last(editor)).toEqual([{ op: 'updateTile', path: '3', values: { chartLineWidth: 2 } }]);
+    await width.fill('');
+    await width.press('Enter');
+    await expect.poll(() => last(editor)).toEqual([{ op: 'updateTile', path: '3', values: { chartLineWidth: null } }]);
+  });
+
+  test('a chart gets further lines and a threshold, and loses them again', async ({ page }) => {
+    const { editor } = await open(page, {}, undefined, WITH_CHART);
+
+    await tile(page, 'Frame times').click();
+    await expect(line(page, 1)).toHaveCount(0);
+    await button(page, 'Add a threshold').click();
+    await expect.poll(() => last(editor)).toEqual([{ op: 'addChartLine', path: '3', values: { kind: 'stutter' } }]);
+
+    // Its series is now one of its lines.
+    await expect(page.getByRole('combobox', { name: 'Shows' })).toHaveCount(0);
+    await expect(line(page, 1).getByRole('combobox', { name: 'Draws' })).toHaveCount(0);
+
+    const factor = line(page, 2).getByRole('spinbutton', { name: '× average' });
+    await expect(factor).toHaveValue('2.5');
+    await factor.fill('4');
+    await factor.press('Enter');
+    await expect.poll(() => last(editor)).toEqual([{ op: 'updateChartLine', path: '3', index: 1, values: { factor: 4 } }]);
+    editor.refuse = { detail: 'Stutter factor must be between 1 and 10.', status: 422 };
+    await factor.fill('40');
+    await factor.press('Enter');
+    await expect(page.getByRole('alert')).toHaveText('Stutter factor must be between 1 and 10.');
+    await expect(factor).toHaveValue('4');
+
+    const series = page.getByRole('combobox', { name: 'Series of line 1' });
+    editor.refuse = { detail: 'It is refused.', status: 422 };
+    await series.selectOption('displaytimes');
+    await expect(page.getByRole('alert')).toHaveText('It is refused.');
+    await expect(series).toHaveValue('frametimes');
+    await series.selectOption('displaytimes');
+    await expect.poll(() => last(editor)).toEqual([{ op: 'updateChartLine', path: '3', index: 0, values: { series: 'displaytimes' } }]);
+
+    await line(page, 1).getByRole('textbox', { name: /^Colour/ }).fill('22cc88');
+    await line(page, 1).getByRole('textbox', { name: /^Colour/ }).press('Enter');
+    await expect.poll(() => last(editor)).toEqual([{ op: 'updateChartLine', path: '3', index: 0, values: { color: '#22CC88' } }]);
+    await line(page, 1).getByRole('textbox', { name: 'Name in the legend' }).fill('Screen');
+    await line(page, 1).getByRole('textbox', { name: 'Name in the legend' }).press('Enter');
+    await expect.poll(() => last(editor)).toEqual([{ op: 'updateChartLine', path: '3', index: 0, values: { label: 'Screen' } }]);
+
+    await button(page, 'Add a line').click();
+    await button(page, 'Add a line').click();
+    await expect(line(page, 4)).toBeVisible();
+    await expect(button(page, 'Add a line')).toBeDisabled();
+    await button(page, 'Remove line 2').click();
+    await expect.poll(() => last(editor)).toEqual([{ op: 'removeChartLine', path: '3', index: 1 }]);
+    await button(page, 'Remove line 2').click();
+    await button(page, 'Remove line 2').click();
+    await expect(line(page, 1)).toHaveCount(0);
+    await expect(page.getByRole('combobox', { name: 'Shows' })).toBeVisible();
+  });
+
+  test('a run history has room for so many runs', async ({ page }) => {
     const { editor } = await open(page);
-    const font = page.getByRole('combobox', { name: 'Font' });
 
-    await font.fill('Consolas');
-    await font.press('Enter');
-    await expect.poll(() => last(editor)).toEqual([{ op: 'setDocument', values: { fontFamily: 'Consolas' } }]);
+    await tile(page, 'Runs').click();
+    const runs = page.getByRole('combobox', { name: /^Room for runs/ });
+    await expect(runs).toHaveValue('3');
+    await runs.selectOption('8');
+    await expect.poll(() => last(editor)).toEqual([{ op: 'updateTile', path: '2', values: { runs: 8 } }]);
+    await page.getByRole('switch', { name: 'The result below them' }).click();
+    await expect.poll(() => last(editor)).toEqual([{ op: 'updateTile', path: '2', values: { showResult: false } }]);
+  });
+});
 
-    editor.refuse = { detail: 'A design needs a font.', status: 422 };
-    await font.fill('');
-    await font.press('Enter');
-    await expect(font).toHaveValue('Consolas');
+test.describe('the design itself', () => {
+  const number = (page: Page, name: string) => page.getByRole('spinbutton', { name, exact: true });
+
+  async function write(page: Page, name: string, value: string) {
+    await number(page, name).fill(value);
+    await number(page, name).press('Enter');
+  }
+
+  test('it has a size, which its tiles can give it', async ({ page }) => {
+    const { editor } = await open(page);
+
+    await inspect(page, 'Design');
+    await write(page, 'Width', '600');
+    await expect.poll(() => last(editor)).toEqual([{ op: 'setDocument', values: { width: 600 } }]);
+    await write(page, 'Height', '500');
+    await expect.poll(() => last(editor)).toEqual([{ op: 'setDocument', values: { canvasHeight: 500 } }]);
+
+    editor.refuse = { detail: 'The tiles reach 400 to the right. The design cannot end before them.', status: 422 };
+    await write(page, 'Width', '300');
+    await expect(page.getByRole('alert')).toContainText('The tiles reach 400');
+    await expect(number(page, 'Width')).toHaveValue('600');
+
+    await button(page, 'Fit to its tiles').click();
+    await expect.poll(() => last(editor)).toEqual([{ op: 'fitCanvas' }]);
+    await expect(number(page, 'Width')).toHaveValue('400');
+    await expect(number(page, 'Height')).toHaveValue('236');
+  });
+
+  test('a slider says its number while it is dragged and sends it once', async ({ page }) => {
+    const { editor } = await open(page);
+
+    await inspect(page, 'Design');
+    const scale = page.getByRole('slider', { name: /^Scale/ });
+    const box = (await scale.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 3, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width - 2, box.y + box.height / 2, { steps: 5 });
+    await expect(page.getByText('Scale: 200 %')).toBeVisible();
+    expect(editor.edits).toEqual([]);
+    await page.mouse.up();
+    await expect.poll(() => last(editor)).toEqual([{ op: 'setDocument', values: { scale: 2 } }]);
+    expect(editor.edits).toHaveLength(1);
+
+    editor.refuse = { detail: 'Tile width can only be 88 here.', status: 422 };
+    const padding = page.getByRole('slider', { name: /^Padding in the tiles/ });
+    await padding.press('End');
+    await expect(page.getByRole('alert')).toHaveText('Tile width can only be 88 here.');
+    await expect(page.getByText('Padding in the tiles: 10')).toBeVisible();
+    await expect(padding).toHaveValue('10');
 
     await page.getByRole('slider', { name: /^Opacity of the tiles/ }).press('ArrowLeft');
     await expect.poll(() => last(editor)).toEqual([{ op: 'setDocument', values: { tileOpacity: 0.95 } }]);
     await expect(page.getByText('Opacity of the tiles: 95 %')).toBeVisible();
+
+    for (const [name, field] of [
+      ['Roundness of the corners', 'radius'],
+      ['Space between tiles', 'gap'],
+    ]) {
+      await page.getByRole('slider', { name: new RegExp(`^${name}`) }).press('Home');
+      await expect.poll(() => last(editor)).toEqual([{ op: 'setDocument', values: { [field]: 0 } }]);
+    }
+  });
+
+  test('its font is one the overlay draws here, or one that is typed', async ({ page }) => {
+    const { editor } = await open(page);
+
+    await inspect(page, 'Design');
+    await button(page, 'Font: Segoe UI').click();
+    await expect(page.getByRole('listbox', { name: 'Font' }).getByRole('group')).toHaveCount(2);
+    await expect(page.getByRole('option')).toHaveText(['Consolas', 'Segoe UI', 'Arial']);
+    await page.getByRole('combobox', { name: 'Search: Font' }).fill('ari');
+    await page.keyboard.press('Enter');
+    await expect.poll(() => last(editor)).toEqual([{ op: 'setDocument', values: { fontFamily: 'Arial' } }]);
+    await expect(page.getByText('Where a PC does not have it, another font takes its place.')).toBeVisible();
+
+    await button(page, 'Font: Arial').click();
+    await page.getByRole('combobox', { name: 'Search: Font' }).fill('Comic Neue');
+    await expect(page.getByRole('option')).toHaveText(['Comic Neue']);
+    await page.getByRole('option').click();
+    await expect.poll(() => last(editor)).toEqual([{ op: 'setDocument', values: { fontFamily: 'Comic Neue' } }]);
+    await expect(page.getByText('This PC does not have it: another font takes its place.')).toBeVisible();
+  });
+
+  test('it spans the screen at an edge, and asks to be moved', async ({ page }) => {
+    const { editor } = await open(page);
+
+    await inspect(page, 'Design');
+    await expect(page.getByRole('combobox', { name: 'Lies' })).toHaveCount(0);
+    await page.getByRole('switch', { name: 'As wide as the screen' }).click();
+    await page.getByRole('combobox', { name: 'Lies' }).selectOption({ label: 'At the bottom' });
+    await expect.poll(() => last(editor)).toEqual([{ op: 'setDocument', values: { edge: 'bottom' } }]);
+
+    await expect(number(page, 'Every, seconds')).toHaveCount(0);
+    await page.getByRole('switch', { name: 'Spare an OLED screen' }).click();
+    await write(page, 'Every, seconds', '60');
+    await expect.poll(() => last(editor)).toEqual([{ op: 'setDocument', values: { pixelShiftInterval: 60 } }]);
+    await write(page, 'At most, pixels', '4');
+    await expect.poll(() => last(editor)).toEqual([{ op: 'setDocument', values: { pixelShiftRadius: 4 } }]);
+  });
+
+  test('one that arranges its tiles itself has columns, until they get places', async ({ page }) => {
+    const { editor } = await open(page, {}, undefined, IN_COLUMNS);
+
+    await tile(page, 'Frame times').click();
+    const span = page.getByRole('combobox', { name: 'Columns' });
+    await expect(span.locator('option')).toHaveText(['1', '2']);
+    await span.selectOption('1');
+    await expect.poll(() => last(editor)).toEqual([{ op: 'updateTile', path: '1', values: { columnSpan: 1 } }]);
+    await page.getByRole('region', { name: 'Room in the columns' }).getByRole('spinbutton', { name: 'Height' }).fill('120');
+    await page.keyboard.press('Enter');
+    await expect.poll(() => last(editor)).toEqual([{ op: 'updateTile', path: '1', values: { height: 120 } }]);
+
+    await inspect(page, 'Design');
+    await expect(number(page, 'Width')).toHaveValue('400');
+    await expect(number(page, 'Height')).toHaveCount(0);
+    await expect(button(page, 'Fit to its tiles')).toHaveCount(0);
+    await page.getByRole('combobox', { name: 'Columns' }).selectOption('3');
+    await expect.poll(() => last(editor)).toEqual([{ op: 'setDocument', values: { columns: 3 } }]);
+    await button(page, 'Give the tiles places').click();
+    await expect.poll(() => last(editor)).toEqual([{ op: 'enableCanvas' }]);
+    await expect(number(page, 'Height')).toBeVisible();
+
+    // Who chooses a tile wants to see its fields.
+    await tile(page, 'Frame rate').click();
+    await expect(page.getByRole('radio', { name: 'Tile', exact: true })).toBeChecked();
+    await expect(page.getByRole('combobox', { name: 'Columns' })).toHaveCount(0);
   });
 });
 
@@ -1227,6 +1435,11 @@ test.describe('the layout', () => {
       await page.getByRole('radio', { name: 'Add' }).click();
       await expectNoViolations(page, testInfo, `overlay-editor-add-${look.desktop}-${look.theme}`);
       await page.getByRole('radio', { name: 'Tiles' }).click();
+      await inspect(page, 'Design');
+      await page.getByRole('switch', { name: 'As wide as the screen' }).click();
+      await page.getByRole('switch', { name: 'Spare an OLED screen' }).click();
+      await expect(page.getByRole('spinbutton', { name: 'At most, pixels' })).toBeVisible();
+      await expectNoViolations(page, testInfo, `overlay-editor-design-${look.desktop}-${look.theme}`);
 
       await tile(page, 'Cores').click();
       await tile(page, 'Runs').click({ modifiers: ['Control'] });

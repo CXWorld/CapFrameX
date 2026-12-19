@@ -31,4 +31,18 @@ describe('the fields of a tile', () => {
       ['shape', 'Rows', 'Show the labels'],
     ]);
   });
+
+  it('has what a chart follows among its own fields, not among the readings', () => {
+    const sections = sectionsOf('chart', ['kind', 'label', 'key', 'showBorder'], 'first');
+
+    expect(sections.map(({ title, fields }) => [title, ...fields.map(({ id, input }) => `${id}:${input}`)])).toEqual([
+      ['', 'kind:choice', 'label:text'],
+      ['Look of the chart', 'key:choice', 'showBorder:switch'],
+    ]);
+  });
+
+  it('has the room a tile takes where the design arranges its tiles itself', () => {
+    expect(sectionsOf('metric', ['label', 'columnSpan'], 'first').at(-1)?.fields.map(({ id }) => id)).toEqual(['columnSpan']);
+    expect(sectionsOf('metric', ['label'], 'first')).toHaveLength(1);
+  });
 });

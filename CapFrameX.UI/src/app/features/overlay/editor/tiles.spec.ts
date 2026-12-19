@@ -4,7 +4,7 @@ import { around, containersOf, firstLevel, hit, originOf, parentOf, shown, tileA
 const frame = (x: number, y: number, width: number, height: number): Frame => ({ x, y, width, height });
 
 function tile(path: string, kind: string, at: Frame, more: Partial<OverlayEditorTileDto> = {}): OverlayEditorTileDto {
-  return { path, kind, frame: at, bounds: at, locked: false, fixedHeight: false, fields: {}, editable: [], reading: null, secondReading: null, colors: [], picture: null, group: null, children: [], ...more };
+  return { path, kind, frame: at, bounds: at, locked: false, fixedHeight: false, fields: {}, editable: [], reading: null, secondReading: null, colors: [], picture: null, group: null, chart: null, children: [], ...more };
 }
 
 /** A container at 10, 20 with a padding of 5, and in it a container with one tile. */

@@ -37,15 +37,35 @@ export interface OverlayEditorDocumentDto {
   readonly width: number;
   readonly canvasHeight: number;
 
+  /** The width it was given; one that arranges its tiles itself is wider where they need more. */
+  readonly ownWidth: number;
+
+  /** In how many columns such a design arranges them. */
+  readonly columns: number;
+
   /** How large a unit is drawn at 100 %. */
   readonly scale: number;
 
+  /** How far apart tiles are put. */
+  readonly gap: number;
+
   /** How far from its edge a tile's content begins, where the tile has no padding of its own. */
   readonly padding: number;
+
+  /** How round the corners of the tiles are. */
+  readonly radius: number;
   readonly gridSize: number;
   readonly showGrid: boolean;
   readonly snapToGrid: boolean;
+
+  /** Whether it spans the game's picture, and where it lies then. */
   readonly fullWidth: boolean;
+  readonly edge: 'anchor' | 'top' | 'bottom';
+
+  /** Whether it asks to be moved by a pixel every so many seconds, and how many pixels away at most. */
+  readonly pixelShiftEnabled: boolean;
+  readonly pixelShiftInterval: number;
+  readonly pixelShiftRadius: number;
   readonly fontFamily: string;
 
   /** How opaque the backgrounds of the tiles are, 0 to 1, on top of their own. */
@@ -86,7 +106,39 @@ export interface OverlayEditorTileDto {
 
   /** The readings of a group tile and how it arranges them. */
   readonly group: OverlayGroupDto | null;
+
+  /** The lines of a chart. */
+  readonly chart: OverlayChartDto | null;
   readonly children: readonly OverlayEditorTileDto[];
+}
+
+/** The lines of a chart (`OverlayEditorChartDto`). */
+export interface OverlayChartDto {
+  /** None for a chart of a single line, which has it in its own fields. */
+  readonly lines: readonly OverlayChartLineDto[];
+  readonly canAddLine: boolean;
+  readonly canAddThreshold: boolean;
+}
+
+export interface OverlayChartLineDto {
+  readonly series: string;
+
+  /** `value`, or `stutter` for the limit above which a frame counts as a stutter. */
+  readonly kind: string;
+
+  /** How many times the moving average that limit is. */
+  readonly factor: number | null;
+
+  /** Its name in the legend. */
+  readonly label: string;
+
+  /** Its own colour; null for the default. */
+  readonly color: string | null;
+  readonly effective: string;
+
+  /** What it can be beside the other lines. */
+  readonly seriesChoices: readonly string[];
+  readonly kindChoices: readonly string[];
 }
 
 /** What a group tile shows (`OverlayEditorGroupDto`). */
@@ -166,6 +218,14 @@ export interface OverlaySources {
   readonly groups: readonly OverlaySourceGroupDto[];
 }
 
+/** A font the overlay draws on this PC (`OverlayFontDto`). */
+export interface OverlayFontDto {
+  readonly name: string;
+
+  /** Whether the overlay looks the same with it on Windows and on Linux. */
+  readonly everywhere: boolean;
+}
+
 /** What a new design can begin with (`OverlayTemplateDto`). */
 export interface OverlayTemplateDto {
   readonly id: string;
@@ -229,7 +289,11 @@ export type OverlayEditOperation =
   | { readonly op: 'updateGroupMembers'; readonly path: string; readonly members: readonly { readonly index: number; readonly shown?: boolean; readonly label?: string }[] }
   /** Adds tiles of another design; without `parts` all. */
   | { readonly op: 'mergeProfile'; readonly profile: string; readonly parts?: readonly number[] }
-  | { readonly op: 'setDocument'; readonly values: Readonly<Record<string, unknown>> };
+  | { readonly op: 'addChartLine'; readonly path: string; readonly values?: { readonly kind: 'stutter' } }
+  | { readonly op: 'updateChartLine'; readonly path: string; readonly index: number; readonly values: Readonly<Record<string, unknown>> }
+  | { readonly op: 'removeChartLine'; readonly path: string; readonly index: number }
+  | { readonly op: 'setDocument'; readonly values: Readonly<Record<string, unknown>> }
+  | { readonly op: 'enableCanvas' | 'fitCanvas' };
 
 /** What is done to all readings of a group at once. */
 export type GroupCommand = 'showGroupMembers' | 'refreshGroupMembers' | 'numberGroupMembers' | 'resetGroupMemberLabels' | 'fitGroupToContent';
@@ -303,6 +367,11 @@ export class OverlayEditorClient {
   /** What a tile can read. The first answer may take seconds: the service looks for the hardware. */
   sources(): Observable<OverlaySources> {
     return this.http.get<OverlaySources>('/api/overlay/sources', { context: silently() });
+  }
+
+  /** The fonts a design can name. */
+  fonts(): Observable<{ readonly fonts: readonly OverlayFontDto[] }> {
+    return this.http.get<{ readonly fonts: readonly OverlayFontDto[] }>('/api/overlay/fonts', { context: silently() });
   }
 
   /** What a new design can begin with, the empty one first. */
