@@ -195,7 +195,7 @@ namespace CapFrameX.Mcp.Tools
             ApplyIfChanged(nameof(IAppConfiguration.OsdTextOutline), textOutline,
                 () => _config.OsdTextOutline, value => _config.OsdTextOutline = value, changed);
             ApplyIfChanged(nameof(IAppConfiguration.OsdTextOutlineColor),
-                textOutlineColor == null ? null : HexColorArgument.ToOpaqueArgb(textOutlineColor),
+                textOutlineColor == null ? null : HexColorArgument.NormalizeArgb(textOutlineColor),
                 () => _config.OsdTextOutlineColor, value => _config.OsdTextOutlineColor = value, changed);
             ApplyIfChanged(nameof(IAppConfiguration.OsdTextOutlineWidth), textOutlineWidth,
                 () => _config.OsdTextOutlineWidth, value => _config.OsdTextOutlineWidth = value, changed);

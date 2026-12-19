@@ -975,9 +975,9 @@ Compatibility: a hook, layer or core from before this change ignores bit7 and re
 1, so a graph-only entry shows its row again, there are no small units or outline, and an empty group
 still shows the description. A CapFrameX from before with a new core never sends 2 or bit7, but an
 empty group has no label. In an installation both ship together; the mix occurs with hooks still
-resident in a running game. The Vulkan layer changed, so the release raises its manifest's
-`implementation_version` (Dev's step, see "Vulkan titles") and the installed layers must be replaced
-before a Vulkan game shows the style.
+resident in a running game. The Vulkan layer changed in the release whose layer is version 3 (see
+"Vulkan titles"), so shipped in 1.9.4 it needs no further raise of `implementation_version`; a later
+release raises it. The installed layers must be replaced before a Vulkan game shows the style.
 
 Two pull requests in order: the OSD one first. Without the private repo CapFrameX builds against
 `external/CapFrameX.OSD-prebuilt`, whose Interop has neither `OsdHost.SetTextStyle` nor

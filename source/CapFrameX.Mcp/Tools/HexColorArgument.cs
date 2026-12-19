@@ -18,7 +18,7 @@ namespace CapFrameX.Mcp.Tools
             }
         }
 
-        public static string ToOpaqueArgb(string color)
+        public static string NormalizeArgb(string color)
         {
             string upper = color.ToUpperInvariant();
             return upper.Length == 6 ? "FF" + upper : upper;
