@@ -29,6 +29,9 @@ public sealed record CaptureProcessDto(
 {
     /// <summary>The GPU it presents on, as the driver names it, when the frame source knows it.</summary>
     public string? GpuName { get; init; }
+
+    /// <summary>The version of that GPU's driver, when the frame source knows it: <c>595.71.05</c>, <c>Mesa 25.1.5</c>.</summary>
+    public string? GpuDriver { get; init; }
 }
 
 /// <summary>The process list: every presenting process, the target, and the ignore list.</summary>

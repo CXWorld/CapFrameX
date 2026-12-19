@@ -88,9 +88,11 @@ public sealed class OverlayPresetsTests
 
     private static readonly OverlayPresets Presets = new(Folder);
 
-    /// <summary>Keys of shipped designs no CapFrameX service reads yet; each needs something that has not been moved here.</summary>
-    private static readonly string[] NotYet =
-        ["frameGenerationFactor", "gpuActiveDeviation", "gpuDriver", "runHistoryTable", "stuttering", "upscalerVersion"];
+    /// <summary>
+    /// Keys of shipped designs no CapFrameX service reads yet: both need the renderer in the game to watch
+    /// its upscaling and frame generation libraries.
+    /// </summary>
+    private static readonly string[] NotYet = ["frameGenerationFactor", "upscalerVersion"];
 
     [Fact]
     public void Every_design_file_of_the_folder_is_offered_and_the_row_list_of_1x_is_not()

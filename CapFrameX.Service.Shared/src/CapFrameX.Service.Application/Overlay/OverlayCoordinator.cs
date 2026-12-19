@@ -1,3 +1,4 @@
+using System.Globalization;
 using CapFrameX.Service.Analysis;
 using CapFrameX.Service.Application.Capture;
 using CapFrameX.Service.Application.Demand;
@@ -48,6 +49,12 @@ public sealed class OverlayCoordinator : IAsyncDisposable
     private readonly OverlayPresets _presets;
     private readonly OverlayProfiles? _profiles;
     private readonly OverlaySelection? _selection;
+    private readonly RunHistory? _history;
+
+    // Describing the history measures every frame of every run, so it is done once after a change.
+    private Lazy<CaptureHistoryDto>? _runs;
+
+    private readonly IPlatformInfo? _platform;
     private readonly CaptureProcessList _processes;
     private readonly CaptureOrchestrator _capture;
     private readonly Func<SensorHub> _hub;
@@ -83,7 +90,9 @@ public sealed class OverlayCoordinator : IAsyncDisposable
         TimeProvider? time = null,
         ILogger<OverlayCoordinator>? logger = null,
         OverlayProfiles? profiles = null,
-        OverlaySelection? selection = null)
+        OverlaySelection? selection = null,
+        RunHistory? history = null,
+        IPlatformInfo? platform = null)
     {
         _backend = backend ?? throw new ArgumentNullException(nameof(backend));
         _presets = presets ?? throw new ArgumentNullException(nameof(presets));
@@ -98,6 +107,15 @@ public sealed class OverlayCoordinator : IAsyncDisposable
         _logger = logger ?? NullLogger<OverlayCoordinator>.Instance;
         _profiles = profiles;
         _selection = selection;
+        _history = history;
+        _platform = platform;
+
+        if (_history is not null)
+        {
+            ForgetRuns();
+            _history.Changed += OnHistoryChanged;
+            _settings.Changed += OnCaptureSettingsChanged;
+        }
 
         _backend.StateChanged += Announce;
         _processes.TargetChanged += OnTargetChanged;
@@ -272,6 +290,12 @@ public sealed class OverlayCoordinator : IAsyncDisposable
             _commands.Release();
         }
 
+        if (_history is not null)
+        {
+            _history.Changed -= OnHistoryChanged;
+            _settings.Changed -= OnCaptureSettingsChanged;
+        }
+
         _backend.StateChanged -= Announce;
         _processes.TargetChanged -= OnTargetChanged;
         _capture.StatusChanged -= OnCaptureStatusChanged;
@@ -291,6 +315,45 @@ public sealed class OverlayCoordinator : IAsyncDisposable
 
             case "presentMode":
                 return TargetProcess?.PresentMode;
+
+            case "gpuDriver":
+                return TargetProcess?.GpuDriver;
+
+            case "resolution":
+                return _backend.State is { Width: > 0, Height: > 0 } picture ? $"{picture.Width}x{picture.Height}" : null;
+
+            case "hookStatus":
+                // 1.x's words for the state of its renderer in the game.
+                return _backend.State.Delivery switch
+                {
+                    OverlayDelivery.Drawing => "Active",
+                    OverlayDelivery.Hidden => "Hidden",
+                    OverlayDelivery.Waiting => "Waiting",
+                    OverlayDelivery.Unreachable => "Unavailable",
+                    OverlayDelivery.Off => "Off",
+                    _ => "Error",
+                };
+
+            case "systemTime":
+                return _time.GetLocalNow().ToString("HH:mm", CultureInfo.InvariantCulture);
+
+            case "osVersion":
+                return _platform?.Description;
+
+            case "runHistoryTable":
+                return Runs is { } table ? OverlayRunHistory.Table(table, _analysis.FpsValuesRoundingDigits) : null;
+
+            case "runHistory":
+                return Runs is { } list ? OverlayRunHistory.Runs(list, _analysis.FpsValuesRoundingDigits) : null;
+
+            case "runAggregation":
+                return Runs is { } done ? OverlayRunHistory.Result(done, _analysis.FpsValuesRoundingDigits) : null;
+
+            case "runCount":
+                return (double?)Runs?.Runs.Count;
+
+            case "runOutlierCount":
+                return (double?)Runs?.Runs.Count(run => run.Outlier);
 
             case "captureStatus":
                 return _capture.Status.State switch
@@ -313,6 +376,16 @@ public sealed class OverlayCoordinator : IAsyncDisposable
                 return null;
         }
     }
+
+    /// <summary>The run history as it stands; <c>null</c> where the host has none.</summary>
+    private CaptureHistoryDto? Runs => Volatile.Read(ref _runs)?.Value;
+
+    private void ForgetRuns() => Volatile.Write(ref _runs, new Lazy<CaptureHistoryDto>(_history!.Snapshot));
+
+    private void OnHistoryChanged(CaptureHistoryDto history) => ForgetRuns();
+
+    // Which metric the deviations are of, for example: the runs stay, their description does not.
+    private void OnCaptureSettingsChanged(CaptureSettingsDto settings) => ForgetRuns();
 
     /// <summary>The target as the process list describes it.</summary>
     internal CaptureProcessDto? TargetProcess => _processes.Current.Processes.FirstOrDefault(process => process.IsTarget);

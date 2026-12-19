@@ -294,7 +294,7 @@ public sealed class DaemonLayerLinkTests : IAsyncLifetime
         _daemon.Announce(DaemonWire.ProcessInfo(Game, "vkcube", executablePath: "/usr/bin/vkcube"));
         _daemon.Announce(DaemonWire.ProcessInfo(
             Game, "vkcube", executablePath: "/usr/bin/vkcube", gpuName: "AMD Radeon RX 9070 XT (RADV GFX1201)",
-            swapchainCount: 1, width: 3840, height: 2160, presentMode: DaemonWire.Mailbox));
+            swapchainCount: 1, width: 3840, height: 2160, presentMode: DaemonWire.Mailbox, vendorId: 0x1002, driverVersion: (25u << 22) | (1 << 12) | 5));
         _daemon.Announce(DaemonWire.ProcessInfo(
             Game, "vkcube", executablePath: "/usr/bin/vkcube", gpuName: "AMD Radeon RX 9070 XT (RADV GFX1201)"));
 
@@ -303,6 +303,8 @@ public sealed class DaemonLayerLinkTests : IAsyncLifetime
         var created = _listener.Appeared[1];
         Assert.Equal(Game, created.ProcessId);
         Assert.Equal("AMD Radeon RX 9070 XT (RADV GFX1201)", created.GpuName);
+        Assert.Equal("Mesa 25.1.5", created.GpuDriver);
+        Assert.Null(_listener.Appeared[2].GpuDriver);
         Assert.Equal((3840, 2160), (created.Width, created.Height));
         Assert.Equal("MAILBOX", created.PresentMode);
 

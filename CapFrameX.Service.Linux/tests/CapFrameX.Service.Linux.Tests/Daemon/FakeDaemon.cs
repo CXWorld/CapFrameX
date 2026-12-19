@@ -590,7 +590,9 @@ internal static class DaemonWire
         uint swapchainCount = 0,
         uint width = 0,
         uint height = 0,
-        uint presentMode = 0)
+        uint presentMode = 0,
+        uint vendorId = 0,
+        uint driverVersion = 0)
     {
         var buffer = new byte[ProcessInfoSize];
 
@@ -603,6 +605,8 @@ internal static class DaemonWire
         Put(buffer, 24, width);
         Put(buffer, 28, height);
         Put(buffer, 40, presentMode);
+        Put(buffer, 48, vendorId);
+        Put(buffer, 56, driverVersion);
         Text(buffer, 72, 256, name);
         Text(buffer, 328, 4096, executablePath);
         Text(buffer, 4424, 4096, programPath);

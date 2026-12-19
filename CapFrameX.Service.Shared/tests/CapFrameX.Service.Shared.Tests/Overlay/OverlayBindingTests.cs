@@ -55,6 +55,7 @@ public sealed class OverlayBindingTests
             (gpu, "data", "GPU Memory Used"), (gpu, "data", "GPU Memory Total"),
             (cpu, "load", "CPU Total"), (cpu, "temperature", "CPU Package"), (cpu, "power", "CPU Package"),
             (cpu, "clock", "CPU Max"), (cpu, "clock", "CPU P Max"), (cpu, "clock", "CPU E Max"),
+            (SensorHardwareKinds.Battery, "level", "Charge Level"),
             (memory, "data", "Memory Used"), (memory, "data", "Memory Total"), (memory, "load", "Memory"),
         ];
 
@@ -205,6 +206,19 @@ public sealed class OverlayBindingTests
     [InlineData("metric/CaptureTimer", "captureTimer")]
     [InlineData("metric/CustomCPUShort", "cpuNameShort")]
     [InlineData("metric/CustomGPU", "gpuName")]
+    [InlineData("metric/OnlineStutteringPercentage", "stuttering")]
+    [InlineData("metric/OnlineGpuActiveTimePercentageDeviation", "gpuActiveDeviation")]
+    [InlineData("metric/RunHistoryTable", "runHistoryTable")]
+    [InlineData("metric/RunHistory", "runHistory")]
+    [InlineData("metric/RunHistoryCount", "runCount")]
+    [InlineData("metric/RunHistoryAggregation", "runAggregation")]
+    [InlineData("metric/RunHistoryOutlierCount", "runOutlierCount")]
+    [InlineData("metric/GPUDriver", "gpuDriver")]
+    [InlineData("metric/Resolution", "resolution")]
+    [InlineData("metric/HookOverlayStatus", "hookStatus")]
+    [InlineData("metric/SystemTime", "systemTime")]
+    [InlineData("metric/OS", "osVersion")]
+    [InlineData("metric/BatteryLifePercent", "batteryLevel")]
     [InlineData("derived/ram-total/sensor:RAM%2Fdata%2FMemory%20Used", "ramTotal")]
     public void A_key_1x_saved_reads_what_its_meaning_reads(string saved, string meaning)
     {
@@ -217,6 +231,12 @@ public sealed class OverlayBindingTests
     [Theory]
     [InlineData("metric/UpscalerVersion")]
     [InlineData("metric/PmdGpuPowerCurrent")]
+    [InlineData("metric/FrameGenerationFactor")]
+    [InlineData("metric/Mainboard")]
+    [InlineData("metric/CustomRAM")]
+    [InlineData("metric/CxAppCpuUsage")]
+    [InlineData("metric/BatteryLifeRemaining")]
+    [InlineData("metric/Ping")]
     [InlineData("metric/Nothing")]
     [InlineData("metric/")]
     [InlineData("metric/DisplayResolution:DP-1")]

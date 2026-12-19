@@ -340,9 +340,20 @@ daemon, the published service, the installed capture layer beside the overlay la
   belongs to an import, as in 1.9.
 - **Profiles** are built since 2026-12-18 (overlay plan 6.3): whole designs as files, and the active one is
   shown again when the service starts. The preview an editor needs is there as well (section 6); the editor is not.
-- **Not bound yet**: run history table, stutter share, GPU busy deviation, upscaler version, frame
-  generation factor, GPU driver; on Linux also what the capture layer does not deliver (GPU busy, PC
-  latency, animation error). Such a value shows a dash.
+- **Values without a source.** Since the evening of 2026-12-18 the service also has the run history (the table
+  and 1.9's single texts), the stutter share, the GPU busy deviation, the GPU driver, the resolution, the state of the
+  overlay, the battery's charge, the time of day and the operating system. What still shows a dash, and why:
+
+  | Key | Where | Why |
+  |---|---|---|
+  | `gpuActiveTime`, `gpuActiveDeviation` | Linux | the capture layer does not measure the GPU: it would have to put timestamps of its own around the game's work |
+  | `displayTime`, `animationError` | Linux | need the moment a frame reached the screen, which the layer has with `VK_EXT_present_timing` alone, an experiment that is off |
+  | `pcLatency` | Linux | needs the input a frame answers; nothing here connects the two |
+  | `upscalerVersion`, the five of the frame generation | both | need the renderer in the game to watch its upscaling libraries. The Windows layer does (`fg_telemetry_host`), the Linux one does not: they are Windows libraries inside Wine. On Windows the overlay is not part of the 2.0 service yet |
+  | `gpuDriver` | Windows | PresentMon does not name it; 1.9 asks the vendors' libraries |
+  | `mainboardName`, `ramDescription` | both | wait for `ISystemInfoProvider` (architecture plan, section 3) |
+  | `batteryRemaining` | both | Linux has no such reading; Windows has one in seconds, the designs expect minutes |
+  | `appCpuLoad`, `ping`, the PMD values | both | 2.0 is several processes and it is open which count; 1.9 asks a server on the internet; no PMD in 2.0 yet |
 - **Core groups** are bound member by member: a design for 8 P-cores shows the first 8 of a larger
   processor, and empty bars on a smaller one. 1.9 lays the group out again
   (`OverlayRuntimeSourceBinder`).
@@ -505,10 +516,10 @@ counts a game's. A caller can replace any of them by key. They do not say what t
 
 | Checked on 2026-12-18 | Result |
 |---|---|
-| The transparent picture against the panel of the CPU producer: the 34 shipped designs at 100, 150 and 200 %, with charts, byte for byte; the full-width one on a target that gives it its own width | Linux 102 of 102, Windows 102 of 102. Without the overlay's chart scales 42, without whole pixels either 15 |
+| The transparent picture against the panel of the CPU producer: the 34 shipped designs at 100, 150 and 200 %, with charts, byte for byte; the full-width one with `--target <its width + 48>`, which gives it its own width between the margins | Linux 102 of 102, Windows 102 of 102. Without the overlay's chart scales 42, without whole pixels either 15 |
 | 1.9's preview and producer before and after the move: 4,300 pictures | 0 differ |
 | Published service on the Linux machine, private directories: shipped and unsaved designs, stress, sizes, refusals | as specified |
-| Cost there, ten pictures a second of Capture Session | 12 to 15 % of one core once .NET has compiled the code, 30 to 50 % in the first seconds; nothing when nobody asks |
+| Cost there, ten pictures a second of Capture Session | 12 to 15 % of one core once .NET has compiled the code, 30 to 50 % in the first seconds, 23 % over the first 20 s; nothing when nobody asks |
 | Memory of the service there | 119 MB before, 181 MB while it draws, 163 MB after. In a small program of the same classes 21 MB more stayed until the library gave them back (`malloc_trim`) |
 
 **The Windows core that is shipped** (`external/CapFrameX.OSD-prebuilt`) is from this state since the same day, at

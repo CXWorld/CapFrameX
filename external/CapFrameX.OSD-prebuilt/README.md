@@ -28,7 +28,7 @@ The core alone was rebuilt, from a clean clone of OSD commit `17c71e9b7eeca5c4ae
 The hooks, the layers, Interop and Controls were left as they are. They carry the core sources of `b3587b1`,
 which draw the same.
 
-Verification: all 24 core CTests pass, with 707 `design` checks. The same program beside the signed core and
+Verification: all 25 core CTests pass, `design` among them with 707 checks (run on its own, see the OSD repo's CLAUDE.md). The same program beside the signed core and
 beside this one drew the 34 shipped designs and the 68 gallery templates through the CPU producer and both previews, at
 several zooms and with several readings: 4,300 pictures, none differs in a byte. With this folder staged, the
 CapFrameX suite passed 4128 of 4128 tests without the `Integration` category, and the Windows service solution 1,439 (6 skipped),

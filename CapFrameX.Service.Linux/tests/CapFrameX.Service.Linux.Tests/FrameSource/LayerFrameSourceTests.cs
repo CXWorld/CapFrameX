@@ -75,9 +75,13 @@ public sealed class LayerFrameSourceTests
             string? path = null,
             FrameMetrics metrics = FrameMetrics.None,
             string engine = "",
-            bool isWine = false) =>
+            bool isWine = false,
+            string gpu = "",
+            string? driver = null) =>
             Listener!.OnProcessAppeared(new LayerProcess(processId, name)
             {
+                GpuName = gpu,
+                GpuDriver = driver,
                 ExecutablePath = path,
                 Metrics = metrics,
                 Engine = engine,
@@ -267,7 +271,9 @@ public sealed class LayerFrameSourceTests
 
         link.Announce(Game, "supertuxkart-1.");
         link.Deliver(Frame(Game, 10));
-        link.Announce(Game, "supertuxkart-1.4-linux", path: "/opt/stk/bin/supertuxkart-1.4-linux", engine: "DXVK");
+        link.Announce(
+            Game, "supertuxkart-1.4-linux", path: "/opt/stk/bin/supertuxkart-1.4-linux", engine: "DXVK",
+            gpu: "Intel(R) UHD Graphics 770 (ADL-S GT1)", driver: "Mesa 25.1.5");
 
         var listed = Assert.Single(await source.GetPresentingProcessesAsync());
         Assert.Equal("supertuxkart-1.4-linux", listed.ProcessName);
@@ -275,10 +281,13 @@ public sealed class LayerFrameSourceTests
         Assert.Equal("DXVK", listed.GraphicsApi);
         Assert.Equal(["request 15240"], link.Calls);
 
-        // A later one that names no path takes none away.
+        Assert.Equal(("Intel(R) UHD Graphics 770 (ADL-S GT1)", "Mesa 25.1.5"), (listed.GpuName, listed.GpuDriver));
+
+        // A later one that names no path takes none away, nor the GPU and its driver.
         link.Announce(Game, "supertuxkart-1.4-linux");
 
         listed = Assert.Single(await source.GetPresentingProcessesAsync());
+        Assert.Equal(("Intel(R) UHD Graphics 770 (ADL-S GT1)", "Mesa 25.1.5"), (listed.GpuName, listed.GpuDriver));
         Assert.Equal("/opt/stk/bin/supertuxkart-1.4-linux", listed.ExecutablePath);
         Assert.Equal("Vulkan", listed.GraphicsApi);
     }

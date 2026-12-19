@@ -12,7 +12,7 @@ public enum OverlaySourceKind
     /// <summary>A number about the target's frames (<see cref="OverlayFrameMetrics"/>).</summary>
     Frames,
 
-    /// <summary>Something about the target or the capture, asked at every refresh.</summary>
+    /// <summary>Something about the target, the capture or the system, asked at every refresh.</summary>
     Session,
 
     /// <summary>A text that does not change while the binding lasts.</summary>
@@ -83,6 +83,7 @@ public sealed partial class OverlayBinding
         new("ramUsed", WellKnownMetrics.RamUsed, SensorHardwareKinds.Memory, "data", "RAM Used", "Memory Used"),
         new("ramTotal", WellKnownMetrics.RamTotal, SensorHardwareKinds.Memory, "data", "RAM Total", "Memory Total"),
         new("ramLoad", null, SensorHardwareKinds.Memory, "load", "RAM Usage", "RAM", "Memory"),
+        new("batteryLevel", null, SensorHardwareKinds.Battery, "level", "Charge Level"),
     ];
 
     private static readonly string[] CoreTypes = ["P", "E", "LPE", "D", "LP"];
@@ -100,8 +101,14 @@ public sealed partial class OverlayBinding
         ["cpu-core-vid"] = ("voltage", "VID"),
     };
 
-    /// <summary>Keys asked of the target and the capture at every refresh.</summary>
-    internal static readonly string[] SessionKeys = ["processName", "graphicsApi", "presentMode", "captureStatus", "captureTimer"];
+    /// <summary>Keys asked of the target, the capture and the system at every refresh.</summary>
+    internal static readonly string[] SessionKeys =
+    [
+        "processName", "graphicsApi", "presentMode", "gpuDriver", "resolution", "hookStatus",
+        "captureStatus", "captureTimer",
+        "runHistory", "runCount", "runAggregation", "runOutlierCount", "runHistoryTable",
+        "systemTime", "osVersion",
+    ];
 
     private OverlayBinding(IReadOnlyDictionary<string, OverlaySource> sources, IReadOnlyList<string> unbound, string? gpuId)
     {

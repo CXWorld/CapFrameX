@@ -345,6 +345,7 @@ public sealed class CaptureProcessList : IAsyncDisposable
             isTarget)
         {
             GpuName = process.GpuName,
+            GpuDriver = process.GpuDriver,
         };
     }
 
