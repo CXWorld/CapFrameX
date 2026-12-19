@@ -392,6 +392,10 @@ public sealed class OverlayEndpointTests
             Assert.True(sources.Single(source => source.Key == "fps").Available);
             Assert.False(sources.Single(source => source.Key == "gpuTemp").Available);
 
+            // So are the fonts the overlay draws; a host that does not say has those of both systems.
+            var fonts = (await client.GetFromJsonAsync<OverlayFontsResponse>("/api/overlay/fonts", Json))!.Fonts;
+            Assert.Contains(new OverlayFontDto("Segoe UI", true), fonts);
+
             // A new design begins with a template.
             var templates = (await client.GetFromJsonAsync<OverlayTemplatesResponse>($"{route}/templates", Json))!.Templates;
             Assert.Equal("empty", templates[0].Id);

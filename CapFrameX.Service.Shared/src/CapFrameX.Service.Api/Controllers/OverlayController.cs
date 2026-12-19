@@ -152,6 +152,11 @@ public sealed class OverlayController : ControllerBase
             ? await sources.GetAsync(cancellationToken)
             : new OverlaySourcesResponse([], []));
 
+    /// <summary>The fonts a design can name, as the overlay draws them on this PC.</summary>
+    [HttpGet("fonts")]
+    public ActionResult<OverlayFontsResponse> GetFonts() =>
+        Ok(HttpContext.RequestServices.GetService<OverlayFonts>()?.Get() ?? new OverlayFontsResponse([]));
+
     /// <summary>The overlay as it stands; answers on a machine without one as well.</summary>
     [HttpGet("state")]
     public ActionResult<OverlayStateDto> GetState() => Ok(Overlay?.State ?? NoOverlay);

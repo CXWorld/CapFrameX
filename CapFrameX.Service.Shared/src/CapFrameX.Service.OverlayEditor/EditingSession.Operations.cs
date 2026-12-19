@@ -70,6 +70,24 @@ internal sealed partial class EditingSession
                 Document.EnableCanvas(_measured?.Tiles);
                 break;
 
+            case OverlayEditOperations.FitCanvas:
+                FitCanvas();
+                break;
+
+            case OverlayEditOperations.AddChartLine:
+                AddLine(EnterChart(operation), operation);
+                break;
+
+            case OverlayEditOperations.UpdateChartLine:
+                UpdateLine(LineOf(EnterChart(operation), operation), operation.Values);
+                break;
+
+            case OverlayEditOperations.RemoveChartLine:
+                var chart = EnterChart(operation);
+
+                RemoveLine(chart, LineOf(chart, operation));
+                break;
+
             case OverlayEditOperations.PlaceIntoContainer:
                 PlaceIntoContainer(operation);
                 break;
@@ -277,38 +295,6 @@ internal sealed partial class EditingSession
                 default:
                     SetField(tile, name, value);
                     break;
-            }
-        }
-    }
-
-    private void SetDocument(OverlayEditOperation operation)
-    {
-        foreach (var (name, value) in operation.Values ?? throw new EditRefusedException("The operation needs values."))
-        {
-            switch (name)
-            {
-                case "gridSize":
-                    Document.GridSize = Number(name, value);
-                    break;
-
-                case "showGrid":
-                    Document.ShowGrid = Flag(name, value);
-                    break;
-
-                case "snapToGrid":
-                    Document.SnapToGrid = Flag(name, value);
-                    break;
-
-                case "fontFamily":
-                    Document.FontFamily = Text(name, value);
-                    break;
-
-                case "tileOpacity":
-                    Document.TileOpacity = Number(name, value);
-                    break;
-
-                default:
-                    throw new EditRefusedException($"The field '{name}' of a design cannot be changed here.");
             }
         }
     }

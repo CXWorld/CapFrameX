@@ -20,7 +20,8 @@ internal sealed partial class EditingSession
         "label", "text", "unit", "digits", "minimum", "maximum", "labelPosition", "align", "labelSize", "unitSize", "padding", "borderWidth",
         "valueScale", "valueFormat", "separator", "secondaryScale", "secondaryDigits", "secondaryUnit",
         "startAngle", "sweepAngle", "gaugeValueSize", "showValue", "fit", "opacity", "groupColumns", "groupShowLabels",
-    }.ToDictionary(name => name, name => typeof(OsdDesignTile).GetProperty(char.ToUpperInvariant(name[0]) + name[1..])!);
+        "showResult", "showDeviation", "columnSpan", "height",
+    }.Concat(ChartFields).ToDictionary(name => name, name => typeof(OsdDesignTile).GetProperty(char.ToUpperInvariant(name[0]) + name[1..])!);
 
     /// <summary>Whether operations change what a tile reads, so that they need <see cref="SetSources"/>.</summary>
     public static bool NeedsSources(IEnumerable<OverlayEditOperation> operations) =>
@@ -53,7 +54,7 @@ internal sealed partial class EditingSession
     }
 
     /// <summary>The fields that mean something for a tile as it is set up: what 1.x's inspector shows of it.</summary>
-    private static IEnumerable<string> Editable(OsdDesignTile tile)
+    private IEnumerable<string> Editable(OsdDesignTile tile)
     {
         var isNumber = tile.Kind is "metric" or "bar" or "gauge" or "group";
 
@@ -64,7 +65,8 @@ internal sealed partial class EditingSession
 
         yield return "label";
 
-        if (tile.Kind is "metric" or "bar" or "gauge")
+        // A chart with several lines has its series there.
+        if (tile.Kind is "metric" or "bar" or "gauge" || tile is { Kind: "chart", ChartLines: null })
         {
             yield return "key";
         }
@@ -149,6 +151,21 @@ internal sealed partial class EditingSession
             }
         }
 
+        if (tile.Kind == "chart")
+        {
+            foreach (var name in ChartFields)
+            {
+                yield return name;
+            }
+        }
+
+        if (tile.IsRunHistory)
+        {
+            yield return "runs";
+            yield return "showResult";
+            yield return "showDeviation";
+        }
+
         if (tile.Kind == "icon")
         {
             yield return "glyph";
@@ -163,6 +180,17 @@ internal sealed partial class EditingSession
 
         yield return "padding";
         yield return "borderWidth";
+
+        if (!Document.IsCanvas)
+        {
+            // Where the design arranges its tiles, they have no place of their own but the columns they take.
+            yield return "columnSpan";
+
+            if (tile.Kind is "chart" or "gauge" || tile.IsVerticalBar)
+            {
+                yield return "height";
+            }
+        }
     }
 
     private static OverlayEditorReadingDto? ReadingOf(string? key) =>
@@ -196,8 +224,16 @@ internal sealed partial class EditingSession
                 SetKind(tile, Text(name, value));
                 break;
 
+            case "key" when tile.Kind == "chart":
+                tile.Key = Text(name, value);
+                break;
+
             case "key":
                 Bind(tile, Text(name, value));
+                break;
+
+            case "runs":
+                _state.SelectedRunHistoryRuns = value.ValueKind == JsonValueKind.Null ? OsdDesignDocument.DefaultRunHistoryRuns : Whole(name, value);
                 break;
 
             case "dataUri":

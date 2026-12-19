@@ -64,6 +64,8 @@ public static class OverlayExtensions
             cancellationToken => provider.GetService<SensorHub>()?.GetSensorsAsync(cancellationToken) ?? Task.FromResult<IReadOnlyList<SensorDescriptor>>([]),
             () => provider.GetRequiredService<CaptureOrchestrator>().Source.AvailableMetrics));
 
+        services.TryAddSingleton(provider => new OverlayFonts(provider.GetService<IOverlayFonts>()));
+
         // Pictures of designs, which need no overlay: a host that can draw them registers the renderer.
         services.TryAddSingleton(provider => new OverlayPreviews(
             provider.GetRequiredService<OverlayPresets>(),

@@ -32,6 +32,15 @@ public sealed record OverlaySourceGroupDto(string Key, string Name, string Unit,
 /// <param name="Thread">The number of its thread; <c>null</c> for a reading of the whole core.</param>
 public sealed record OverlaySourceGroupMemberDto(string Key, string Name, string? CoreType, int Core, int? Thread);
 
+/// <summary>The fonts a design can name.</summary>
+/// <param name="Fonts">By name.</param>
+public sealed record OverlayFontsResponse(IReadOnlyList<OverlayFontDto> Fonts);
+
+/// <summary>A font the overlay draws on this PC.</summary>
+/// <param name="Name">What a design writes for it.</param>
+/// <param name="Everywhere">Whether the overlay looks the same with it on Windows and on Linux. Elsewhere another font may take its place.</param>
+public sealed record OverlayFontDto(string Name, bool Everywhere);
+
 /// <summary>The templates a new design can begin with.</summary>
 /// <param name="Templates">The empty one first.</param>
 public sealed record OverlayTemplatesResponse(IReadOnlyList<OverlayTemplateDto> Templates);
@@ -82,12 +91,20 @@ public sealed record OverlayEditorDto(
 /// <param name="Layout">One of <see cref="OverlayEditorLayouts"/>.</param>
 /// <param name="Width">How wide it is.</param>
 /// <param name="CanvasHeight">How high it is.</param>
+/// <param name="OwnWidth">The width it was given. One that arranges its tiles itself is wider where they need more.</param>
+/// <param name="Columns">In how many columns a design arranges its tiles that does so itself.</param>
 /// <param name="Scale">How large a unit is drawn at 100 %.</param>
+/// <param name="Gap">How far apart tiles are put.</param>
 /// <param name="Padding">How far from its edge a tile's content begins, where the tile has no padding of its own.</param>
+/// <param name="Radius">How round the corners of the tiles are.</param>
 /// <param name="GridSize">The cell of the grid tiles snap to.</param>
 /// <param name="ShowGrid">Whether the editor shows the grid.</param>
 /// <param name="SnapToGrid">Whether a moved tile lands on the grid.</param>
 /// <param name="FullWidth">Whether it spans the game's picture between the margins.</param>
+/// <param name="Edge">Where such a design lies: <c>top</c>, <c>bottom</c>, or with <c>anchor</c> where the overlay is put.</param>
+/// <param name="PixelShiftEnabled">Whether it asks to be moved by a pixel now and then, which spares an OLED screen.</param>
+/// <param name="PixelShiftInterval">How many seconds lie between two moves.</param>
+/// <param name="PixelShiftRadius">How many pixels it moves away at most.</param>
 /// <param name="FontFamily">The font of every text.</param>
 /// <param name="TileOpacity">How opaque the backgrounds of the tiles are, 0 to 1, on top of their own.</param>
 /// <param name="Palette">The colours the design has, the most frequent one first.</param>
@@ -95,12 +112,20 @@ public sealed record OverlayEditorDocumentDto(
     string Layout,
     double Width,
     double CanvasHeight,
+    double OwnWidth,
+    int Columns,
     double Scale,
+    double Gap,
     double Padding,
+    double Radius,
     double GridSize,
     bool ShowGrid,
     bool SnapToGrid,
     bool FullWidth,
+    string Edge,
+    bool PixelShiftEnabled,
+    int PixelShiftInterval,
+    int PixelShiftRadius,
     string FontFamily,
     double TileOpacity,
     IReadOnlyList<string> Palette);
@@ -129,6 +154,7 @@ public static class OverlayEditorLayouts
 /// <param name="Colors">The colours it draws.</param>
 /// <param name="Picture">What is known of the picture it shows; <c>null</c> for another tile.</param>
 /// <param name="Group">The readings of a group tile and how it arranges them; <c>null</c> for another tile.</param>
+/// <param name="Chart">The lines of a chart; <c>null</c> for another tile.</param>
 /// <param name="Children">The tiles it holds.</param>
 public sealed record OverlayEditorTileDto(
     string Path,
@@ -144,7 +170,33 @@ public sealed record OverlayEditorTileDto(
     IReadOnlyList<OverlayEditorColorDto> Colors,
     OverlayEditorPictureDto? Picture,
     OverlayEditorGroupDto? Group,
+    OverlayEditorChartDto? Chart,
     IReadOnlyList<OverlayEditorTileDto> Children);
+
+/// <summary>The lines of a chart.</summary>
+/// <param name="Lines">They share one axis. None for a chart with the single line of its field <c>key</c>.</param>
+/// <param name="CanAddLine">Whether there is room for another one.</param>
+/// <param name="CanAddThreshold">Whether there is for a stutter threshold, which frame rates have none of.</param>
+public sealed record OverlayEditorChartDto(IReadOnlyList<OverlayEditorChartLineDto> Lines, bool CanAddLine, bool CanAddThreshold);
+
+/// <summary>A line of a chart.</summary>
+/// <param name="Series">What it follows: <c>frametimes</c>, <c>displaytimes</c>, <c>framerates</c> or <c>framespersecond</c>.</param>
+/// <param name="Kind"><c>value</c> for the series itself, <c>stutter</c> for the threshold above which a frame counts as a stutter.</param>
+/// <param name="Factor">How many times the moving average the threshold lies at; <c>null</c> for another line.</param>
+/// <param name="Label">What the legend calls it.</param>
+/// <param name="Color">Its own colour; <c>null</c> for the default.</param>
+/// <param name="Effective">The colour it is drawn in.</param>
+/// <param name="SeriesChoices">What it could follow beside the other lines.</param>
+/// <param name="KindChoices">What it could be beside them.</param>
+public sealed record OverlayEditorChartLineDto(
+    string Series,
+    string Kind,
+    double? Factor,
+    string Label,
+    string? Color,
+    string Effective,
+    IReadOnlyList<string> SeriesChoices,
+    IReadOnlyList<string> KindChoices);
 
 /// <summary>What a group tile shows.</summary>
 /// <param name="Readings">Where its readings come from, spelled as in <see cref="OverlaySourceGroupDto.Key"/> unless it names one PC's.</param>
@@ -215,7 +267,7 @@ public sealed record OverlayEditRequest(int Revision, IReadOnlyList<OverlayEditO
 /// <param name="Copy">Whether a copy is placed and the tile stays.</param>
 /// <param name="X">How far to the right.</param>
 /// <param name="Y">How far down.</param>
-/// <param name="Index">The place in the drawing order, 0 for the first one drawn.</param>
+/// <param name="Index">The place in the drawing order, 0 for the first one drawn; or which line of a chart.</param>
 /// <param name="Values">Fields by name. <c>null</c> takes a value away.</param>
 /// <param name="Tile">The new tile, or what a tile is to read.</param>
 /// <param name="Parent">The container the tiles go to, empty for the design itself; left out, they stay where they are.</param>
@@ -308,6 +360,21 @@ public static class OverlayEditOperations
 
     /// <summary>Gives every tile of a flow design the place it has.</summary>
     public const string EnableCanvas = "enableCanvas";
+
+    /// <summary>Makes a design as large as its tiles need it: never wider, and with two cells of the grid left below them.</summary>
+    public const string FitCanvas = "fitCanvas";
+
+    /// <summary>
+    /// Adds a line to a chart: a series of the same unit it does not show yet, or with <c>kind</c> <c>stutter</c> in
+    /// <c>values</c> the threshold of the one it shows.
+    /// </summary>
+    public const string AddChartLine = "addChartLine";
+
+    /// <summary>Changes the line at <c>index</c> to <c>values</c>: <c>series</c>, <c>kind</c>, <c>factor</c>, <c>color</c>, <c>label</c>.</summary>
+    public const string UpdateChartLine = "updateChartLine";
+
+    /// <summary>Takes the line at <c>index</c> out of a chart. With one line left it is a chart of a single line again.</summary>
+    public const string RemoveChartLine = "removeChartLine";
 
     /// <summary>Puts the tiles of <c>paths</c> into a new container around them. The picture stays as it was.</summary>
     public const string PlaceIntoContainer = "placeIntoContainer";

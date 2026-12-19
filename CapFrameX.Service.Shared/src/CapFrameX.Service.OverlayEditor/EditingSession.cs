@@ -268,7 +268,6 @@ internal sealed partial class EditingSession
     /// <summary>The session for the page.</summary>
     public OverlayEditorDto Describe()
     {
-        var canvas = CanvasSize;
         var level = string.Concat(_state.CaptureEditingPath().Select(index => string.Create(CultureInfo.InvariantCulture, $"{index}/")));
 
         return new OverlayEditorDto(
@@ -278,19 +277,7 @@ internal sealed partial class EditingSession
             Dirty,
             _undo.Count > 0,
             _redo.Count > 0,
-            new OverlayEditorDocumentDto(
-                Document.IsCanvas ? OverlayEditorLayouts.Canvas : OverlayEditorLayouts.Grid,
-                canvas.Width,
-                canvas.Height,
-                Document.Scale,
-                Document.Padding,
-                Document.GridSize,
-                Document.ShowGrid,
-                Document.SnapToGrid,
-                Document.FullWidth,
-                Document.FontFamily,
-                Document.TileOpacity,
-                Palette()),
+            DescribeDocument(),
             Describe(Document.Tiles, null, default),
             [.. _state.SelectedTiles.OrderBy(tile => ReferenceEquals(tile, _state.SelectedTile)).Select(tile => string.Create(CultureInfo.InvariantCulture, $"{level}{_state.EditingTiles.IndexOf(tile)}"))]);
     }
@@ -332,6 +319,7 @@ internal sealed partial class EditingSession
                     OsdTileStyle.Resolve(Document, tile, part.Field)))],
                 tile.Kind == "image" ? _pictures.Describe(tile.DataUri) : null,
                 tile.Kind == "group" ? DescribeGroup(tile) : null,
+                tile.Kind == "chart" ? DescribeChart(tile) : null,
                 Describe(tile.Children, path, new Point(origin.X + frame.X + padding, origin.Y + frame.Y + padding))));
         }
 
@@ -434,7 +422,7 @@ internal sealed partial class EditingSession
     {
         for (var index = type.Type == typeof(OsdDesignTile) ? type.Properties.Count - 1 : -1; index >= 0; index--)
         {
-            if (type.Properties[index].Name is "children" or "dataUri" or "groupMembers")
+            if (type.Properties[index].Name is "children" or "dataUri" or "groupMembers" or "chartLines")
             {
                 type.Properties.RemoveAt(index);
             }
