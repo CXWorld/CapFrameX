@@ -5474,6 +5474,39 @@ that. `reading-picker.ts` and `tile-palette.ts` say it beside the sensor: "CPU T
 | In Edge against the Linux service (Core i5-12600HX, UHD 770 and RTX A2000) | 7 of 96 sensors have a meaning, none of them of the two cards. "CPU Total" from the list and from the palette is `cpuLoad`, and the tile says "CPU load"; "GPU Core" of the RTX A2000 stays its sensor |
 | Unit tests, linter; browser tests of the editor and the overlay view | 374 passed, clean; 91 passed |
 
+## 2026-12-20 - Hotkeys on Linux, read inside the game
+
+**Scope.** Step 1 of section 6 of the Linux plan (phase L4): the service's hotkeys work on Linux while the game has the focus, in X11 windows - Proton games among them - and in Wayland
+windows, with nothing from the compositor. Before, the Linux service had no hotkey at all.
+
+**Modules.** Native: `capframex_protocol.h` (hotkeys, presses, state, the features in the welcome), `daemon/server.c`, and in the capture layer `keys.c`, `keys_x11.c`,
+`keys_wayland.c`, `hotkeys.c`, with the surfaces of the program in `layer.c`; `tools/cfx-hotkeys.py` shows it without the service. Service: `Hotkeys/LayerHotkeyBackend.cs`,
+`LinuxKeys.cs` and `ILayerHotkeys.cs`, `DaemonLayerLink`, `Program.cs`. Shared: `IHotkeyBackend` got `AcceptsRegistrations` and `Name`, which `CaptureHotkeys` and
+`CaptureCapabilities` use; nothing changes for Windows. CapFrameX.OSD has the new copy of the header.
+
+**Decisions** (reasons in the plan, 6.1).
+- The capture layer reads the keys, not the overlay's.
+- Protocol version 2 stays. The additions are announced, so every older part beside a newer one still captures, and the service says which of them is too old for hotkeys.
+- Only processes a client subscribed to are told hotkeys; the others do nothing for them.
+- On X11 the layer asks the server for keys only while its program has the focus. The plan had said that under XWayland keys only arrive then; they arrive while any X11 window has it.
+- Events and not a polled key state, so that no press is lost between two frames.
+- Nothing is grabbed. The game gets the key too, unlike with `RegisterHotKey` on Windows.
+
+**Verification.**
+
+| | Result |
+|---|---|
+| Native tests on the Linux PC (13), the same with sanitizers (12), as a 32-bit build (8) | passed |
+| Changing one rule at a time: 47 in the layer and the daemon, 10 on the service's side | a test failed each time; one change was missed at first and has its check now |
+| Every test project of both service solutions on Windows | 2,211 passed, 6 skipped |
+| Live on the Linux PC: both GPUs, X11 and Wayland, The Last Caretaker through Proton, the focus cases, a German layout, old parts beside new ones, the cost | the table in 6.1 of the plan. The game ran before the last change, which reports a window of an unknown kind; the cubes and the focus cases were run again after it |
+
+A test that looked like a fault was none: after a restart of the daemon F11 did nothing, because the private service still had Ctrl+F9 from the run before.
+
+**Known gaps.** Not checked: gamescope, a real X11 desktop session, AMD - the Linux PC has none of them - and games with anti-cheat. With two games running the press does not choose its
+game (the target rules do, as on Windows). The settings page does not show the capability's reason. The daemon and the layer installed on the Linux PC are from before this; hotkeys work
+there once both are installed again.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:
