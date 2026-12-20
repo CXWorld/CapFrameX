@@ -875,10 +875,11 @@ CaptureHotkeys -- LayerHotkeyBackend -- DaemonLayerLink --> daemon --> capture l
    and COSMIC has a setting that passes keys on to X11 programs in the background
    (`xwayland_eavesdropping`; KDE documents one as well). On a
    Wayland connection the compositor sends keys to the client with the focus and to no other.
-5. **gamescope** is still open: not installed on the test machine, not run. It gives a game an
-   XWayland server of its own, which is the case tested. What that does not cover: its own Vulkan
-   layer is known to replace the game's X11 surface by one on another connection, which would get no
-   keys. If the loader puts the capture layer below that one, the hotkeys would not work.
+5. **gamescope** was run on the second test PC (2026-12-20, below). It gives a game an XWayland
+   server of its own, and its Vulkan layer (`VK_LAYER_FROG_gamescope_wsi`) turns the game's X11
+   surface into a Wayland surface on a connection of its own, which gets no keys. Where the loader
+   puts the capture layer below that one, the layer sees only that surface; it then looks for the
+   X11 window of its own process on `$DISPLAY` and reads the keys there (6.2).
 
 **How the keys are read** (`native/layer`: `keys.c` when and for which window, `keys_x11.c`,
 `keys_wayland.c`, `hotkeys.c` which press completes which combination):
@@ -929,6 +930,7 @@ a virtual keyboard):
 | Two programs with the layer: X11 and X11, X11 and Wayland | one press, from the one in front; the other layer read nothing |
 | A plain X server without a window manager (Xwayland with a window of its own), two programs on it | one press from the program with the focus; none while a third window has it; with the focus following the pointer, the program under it |
 | German layout | Alt+Z is the key at the place of Y, as X11 and as Wayland window |
+| The same on the second PC (RX 9070 XT, KWin), and in gamescope in every order of the layers | 6.2 |
 | A process nobody subscribed to, against the layer before | the same sockets (2), threads and system calls per frame, with hotkeys named by a client as well |
 | A process with hotkeys | X11: one socket more and one read per frame; Wayland: no system call. No thread |
 | One look for keys | X11 2.6 us (worst 11), Wayland 0.2 us (worst 25), at most 250 per second |
@@ -938,13 +940,69 @@ a virtual keyboard):
 | Daemon stopped and started again while the game runs | the hotkeys are back with it |
 
 Open:
-- gamescope; a session on a real X11 desktop with its window manager; AMD. The laptop has none of them.
+- A session on a real X11 desktop with its window manager. AMD and gamescope ran on the second PC (6.2).
 - Which game a capture records: with two games running the target rules of the capture decide, as for
   a press on Windows today, and not the game the key was pressed in. The message names the process,
   and `CaptureTargetResolver` has the rule of 1.x for it ("in the foreground at the capture
   request"), but nothing feeds it on either platform.
 - The settings page shows the hotkeys as before and not the reason of the capability.
 - X11 programs with more than two keyboard layouts: the third and fourth count by the key's place.
+
+### 6.2 The second test PC (2026-12-20)
+
+A third session built `23c649d2` and the overlay of `b7e8dee` unchanged on `linuxpc-2` and ran them:
+CachyOS, KDE Plasma 6.8.4 with KWin on Wayland (144 Hz), gcc 16.2.1, Ryzen 7 9800X3D, RX 9070 XT
+with RADV (Mesa 26.3.2), gamescope 3.17.1, The Last Caretaker through Proton. What passed there:
+both trees build with gcc 16, the native tests, both layers as 32-bit libraries in a 32-bit
+program, capture and every hotkey case on X11 and Wayland under KWin, the overlay on both and beside
+MangoHud, and the Proton game with capture, hotkeys and overlay. KWin passes F11 on to X11 programs
+in the background by default; the layer reported nothing. Four findings, and what became of them:
+
+1. **No overlay when a compute-only queue presents into `A2R10G10B10` (58)**, the first format RADV
+   offers on a Wayland surface - the overlay's finding, in the OSD plan. Fixed.
+2. **In gamescope the hotkeys depended on the order of the layers.** With the capture layer below
+   gamescope's (a later data folder, where a distribution's package may end up) no press arrived,
+   and the capability still said available. **Fixed:** the layer recognises a Wayland surface on
+   gamescope's connection (its peer is `$GAMESCOPE_WAYLAND_DISPLAY`), looks for the windows of its
+   own process on `$DISPLAY` - by the X server's X-Resource extension, which names the process that
+   made a window, or by `_NET_WM_PID`, which Wine sets with the PID it has inside Steam's container -
+   and reads the keys there as for any X11 window. A Wayland program inside gamescope has no such
+   window and keeps the Wayland way. What stays: an X11 program whose window the X server names with
+   another process and that has no `_NET_WM_PID` would get the Wayland way too, which gets no keys,
+   and the capability would say available. It cannot be told from a Wayland program by whether the
+   process talks to an X server: in gamescope a Wayland vkcube does as well (tried and taken back).
+
+   | gamescope, vkcube, after the fix | Order of the layers | F11 twice |
+   |---|---|---|
+   | capture layer above gamescope's (user data folder, as `install-user.sh`) | capture first | two presses, a capture of 4.8 s |
+   | below it (`/usr/share` first) | device_select, gamescope's, capture | the same, through the X11 window found by X-Resource (before: none) |
+   | gamescope's layer off; vkcube as Wayland client (`--expose-wayland`); our layers in gamescope's own process too | | the same each |
+
+   **Packaging (section 8):** below gamescope's layer the capture layer measures what that layer asks
+   of the driver, not what the game asked: MAILBOX where the game asked for FIFO. The loader takes
+   implicit layers in the order of its search, and its configuration folders come before its data
+   folders: a manifest in `$XDG_CONFIG_HOME/vulkan/implicit_layer.d` put the capture layer before all
+   the others (measured), and `/etc/vulkan/implicit_layer.d` is the system's one. So a package installs
+   the two CapFrameX manifests there and not beside gamescope's in `/usr/share`; the user install keeps
+   `~/.local/share`, which comes before `/usr/share` anyway.
+3. **F11 reaches the game too, and changed a measurement.** The Last Caretaker switches between
+   fullscreen and a 2560x1440 window on F11 (Unreal's default) and saves it; the first capture by
+   hotkey ran in the window, at 603 instead of 480 FPS. On Windows `RegisterHotKey` keeps the key
+   from the game. This is the owner's decision; open until he made it.
+4. **The process list named FIFO for vkd3d-proton at 480 FPS.** vkd3d creates its swap chains with
+   FIFO and chooses the mode with every present (`VkSwapchainPresentModeInfoKHR`, swapchain
+   maintenance), which the layer did not read. **Fixed:** the layer takes the mode of each present
+   and tells the daemon of a change at most four times a second. `modes-live` (FIFO, MAILBOX,
+   IMMEDIATE in turn on one swap chain) on the RX 9070 XT: before, the daemon announced FIFO
+   throughout; after, every change within 0.4 s. Not run in the game yet (it needs the owner's yes).
+
+Smaller things: the gcc 16 warning in `daemon/process_info.c` is gone; the overlay's link test
+expects the pointer size of its build, so it passes in 32 bit. Left as they are: three gcc 16
+warnings in the shared `hook_free_pacing_test`, `core_text`'s exact comparison under x87, the
+helper's system call filter, which has no i386 table, and CTest's 60 layer tests, which need a
+software driver (lavapipe) the PC does not have. One overlay picture after a scene change showed
+117 FPS beside a frame time of 1.6 ms (the menu's); the next ones agreed. And for the plan: an X11
+window inside gamescope gets a display time for every frame (3.3).
 
 ## 7. On-demand operation
 
@@ -1018,6 +1076,9 @@ while the service runs, as on Windows, so every game with the layer sends its fr
   there and the socket path is not shared. Needs a Vulkan-layer Flatpak extension
   (`org.freedesktop.Platform.VulkanLayer.*`, as MangoHud ships) plus a filesystem override for the
   socket directory. Planned after the first release; documented as a known limitation until then.
+- **Where the manifests go** (2026-12-20, 6.2): a package installs them to `/etc/vulkan/implicit_layer.d`, which
+  the loader searches before `/usr/share/vulkan/implicit_layer.d`, so the capture layer comes before gamescope's,
+  MangoHud's and the others and measures what the game presents. The hotkeys work in either order since 6.2.
 - Steam Deck / SteamOS (read-only root, gamescope session): user-level install only; gamescope
   affects hotkeys and overlay composition - part of the test matrix, not a separate code path. The
   CachyOS Handheld Edition starts into a gamescope session of the same kind (forked from Valve's)

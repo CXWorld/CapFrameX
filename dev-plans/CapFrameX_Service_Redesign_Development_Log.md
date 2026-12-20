@@ -5507,6 +5507,36 @@ A test that looked like a fault was none: after a restart of the daemon F11 did 
 game (the target rules do, as on Windows). The settings page does not show the capability's reason. The daemon and the layer installed on the Linux PC are from before this; hotkeys work
 there once both are installed again.
 
+## 2026-12-20 - Four findings of the second Linux PC
+
+**Scope.** A third session ran the Linux parts unchanged on `linuxpc-2` (CachyOS, KDE Plasma 6.8 on Wayland, RX 9070 XT with RADV, gamescope 3.17). Its four findings,
+on the owner's word, here; details in 6.2 of the Linux plan and 5.1 of the OSD plan.
+
+**Changes.**
+- **Overlay, format 58** (`A2R10G10B10`) on the compute route: CapFrameX.OSD `vk_compositor.cpp`, `composite_rgb10a2.comp`. The route knew the packed 10-bit format with red
+  first only. Windows compiles the same code; the 1.9 line has it too, and nothing was ported.
+- **gamescope:** below gamescope's layer the capture layer looks for the X11 window of its process (X-Resource, else `_NET_WM_PID`) and reads the keys there
+  (`keys.c`, `keys_x11.c`, `keys_wayland.c`); a Wayland program in gamescope keeps the Wayland way. The plan
+  puts a package's manifests in `/etc/vulkan/implicit_layer.d`, before gamescope's.
+- **Present mode per present** (vkd3d-proton): `layer.c` reads `VkSwapchainPresentModeInfoKHR` and tells the daemon of a change at most four times a second.
+- **F11 in the game:** a decision of the owner's; the options are put to him.
+- Smaller: a gcc 16 warning of the daemon, a cast in `vk_compositor.cpp`, the overlay's link test in 32 bit.
+
+**Verification.**
+
+| | Result |
+|---|---|
+| Native tests of the capture tree, on both PCs | 14 passed on each (13 before, and `layer_present_mode`, which drives the built layer as the Vulkan loader does) |
+| `layer_present_mode` against the layer of the last commit | fails twice: the mode stayed FIFO |
+| Overlay on RADV and on the first PC | see the OSD plan, 5.1 |
+| gamescope on the RX 9070 XT, five orders and kinds of program | F11 twice, two presses and a capture each; below gamescope's layer none before |
+| `modes-live` with the capture layer | the daemon announced FIFO throughout before, every change after |
+| First PC: hotkeys with X11 and Wayland windows on both GPUs, OSD tests (85), window cases | 4 of 4 presses; passed; see the OSD plan |
+| CapFrameX.OSD's Windows layer | compiles, not run |
+
+**Known gaps.** The game was not run again: vkd3d's present mode in the process list and the F11 decision wait for the owner. HDR10 in format 58, a Windows game with format 58
+from a compute-only queue, and an X11 program in gamescope without X-Resource and without `_NET_WM_PID` were not run; such a program would get no keys while the capability says available.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:
