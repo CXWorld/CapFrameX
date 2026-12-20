@@ -14,8 +14,8 @@ only prebuilts even when OSD sources are available.
 
 ### Classic rows with RTSS parity (2026-12-20)
 
-All five native DLLs were rebuilt from OSD commit `926c2673a5d3f7f4bdb8fa80eebe83895c86275e` (branch
-`feature/501-rtss-parity`: `main` at `2616472` plus 17 commits, no tracked file changed): the core
+All five native DLLs were rebuilt from OSD commit `fd766152bc9580c85fe2abddacafa74c58114b33` (branch
+`feature/501-rtss-parity`: `main` at `2616472` plus 18 commits, no tracked file changed): the core
 (`build`), both hooks (`hook_poc\build`, `hook_poc\build-x86`) and both layers (`vk_layer\build`,
 `vk_layer\build-x86`), `RelWithDebInfo`, `--clean-first`, VS 2026/v145 with MSVC 14.52 and Vulkan SDK
 1.4.370.0. Interop is the build of `4d1516c` on the same branch, with .NET SDK 11.0.101 (`dotnet build
@@ -29,8 +29,8 @@ API names and the channel layout: OSD repo CLAUDE.md, "Classic rows: RTSS parity
 
 - **An empty group name shows no label**, as in RTSS, also in the row blocks of designs.
 - **A graph without its row**: `show_graph` 2 draws the chart and no value cell.
-- **Raised units per entry** (v3 entries), their capitals on the digits' first inked row as rasterized,
-  one unit gap per column.
+- **Raised units per entry** (v3 entries), their capitals on the digits' first inked row as rasterized;
+  the ink of every unit of a column starts after one gap.
 - **Bold text and a text outline** of 1 or 2 px; a raised unit keeps a 1 px outline at 2 px.
 - **Metrics channel**: the hooks and the layers read the style block (bit7) and the unit-style array.
 
@@ -45,11 +45,11 @@ installed layers and the registry were not touched.
 
 | Updated component | SHA-256 |
 | --- | --- |
-| native\cfx_osd_core.dll | `138FA3F52803C73A2153959DD4C8A3152800327C71FC1F1A3D1634F0152D8365` |
-| native\cfx_osd_hook.dll | `EC726FA57DC722AD53B2DBB462D55AB91D30439935A6858A9FD7732F52B9AE2B` |
-| native\x86\cfx_osd_hook.dll | `097CD7C4B8131F444C044499BF3525FB042A3EE5E5CD1301C96FD6532CB6DB1F` |
-| native\vk\cfx_osd_vklayer.dll | `858333553D38F6369DD7804698396ACAF94E2065897FADF80131F4C2596C4B46` |
-| native\vk\x86\cfx_osd_vklayer.dll | `BAF8FBF39918B84D5B08A173584B83DCC60737B211C7645E7B93ADC725CBF29C` |
+| native\cfx_osd_core.dll | `BCC55BF183594660BBB4DEBD4261B2A79E54EDD3C63CE3AA09E2BD3FE819E89D` |
+| native\cfx_osd_hook.dll | `B9D7C6B7D667F6E0B72D80AFD0C6C8EF1AE18AF354BB286D16EFFBC1F1C22CED` |
+| native\x86\cfx_osd_hook.dll | `454171249D21D85C9C947E9430035785F02B547DC77AC18C7976886F011532C5` |
+| native\vk\cfx_osd_vklayer.dll | `FC9C21FC2C7F6AE48D032C5469DC1F2A3B91BF4DB5945ED192F1483FD9E2C47C` |
+| native\vk\x86\cfx_osd_vklayer.dll | `DBEC698AAED21B4ED8E029BB95F3194198858FFC33204D2ED16EC91793C974E0` |
 | net11.0-windows\CapFrameX.OSD.Interop.dll | `147E68DC115936E381A7D2C3B7F8DAEF767EBD6CA1CF4943D7F0E9DD5BBF17EE` |
 
 Learned compatibility profiles are bound to the hook build hash, so CapFrameX re-verifies learned routes
