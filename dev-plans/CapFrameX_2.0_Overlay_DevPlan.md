@@ -282,15 +282,16 @@ on) so every state of 1.3 can be seen without provoking it in a game.
 
 ```
 POST /api/overlay/preview          { profileId | design, zoomPercent?, width?, height?, margin?,
-                                     background?, stress?, time?, values? }      -> image/png
+                                     background?, stress?, time?, live?, values? } -> image/png
 POST /api/overlay/preview/layout   the same body   -> { width, height, scale, panel, tiles[], problem? }
 ```
 
 - The picture is transparent, so the page puts it on whatever it likes, dark, light or a screenshot;
   `background: "checkerboard"` is 1.9's.
 - Without a size it is as large as the design; a width alone makes a thumbnail of the context list.
-- `time` in seconds moves the sample readings: an editor that passes growing ones has a live preview. `values` replaces
+- `time` in seconds moves the sample readings: an editor that passes growing ones has a preview that moves. `values` replaces
   readings by key.
+- `live` shows what this PC reads now in their place (section 6.4).
 - `fullWidth` and `edge` of the layout say whether the design spans the game's picture and at which edge. The picture itself is drawn at
   the width the design was made at.
 - `tiles` are the entries of `root.children`, so the page finds the tile under the pointer. The layout
@@ -301,7 +302,8 @@ POST /api/overlay/preview/layout   the same body   -> { width, height, scale, pa
 ```
 GET            /api/overlay/profiles            the user's profiles, without their designs
 GET            /api/overlay/profiles/{id}       one with its design
-POST           /api/overlay/profiles            { name?, design } or { name?, copyOf }
+POST           /api/overlay/profiles            { name?, design, fit? } or { name?, copyOf }
+POST           /api/overlay/import              { design }: what fitting it to this PC comes to; saves nothing
 PATCH/DELETE   /api/overlay/profiles/{id}       { name?, design?, expectedRevision? }
 GET            /api/overlay/presets             shipped templates (read-only)
 POST           /api/overlay/preview[/layout]    see 6.2
@@ -457,6 +459,35 @@ its stand-in for Segoe UI for every other name. Four look alike on both and come
 **Pictures** are made in the browser: a PNG or JPEG of at most 128 KB and 1024 pixels, 1.9's limits, from a PNG, JPEG or SVG file. The service only
 takes the result.
 
+**A design of another PC.** 1.9 saves the sensors of the PC a design was made on, by their names. `OverlayTransfer` finds what stands for them here, by
+the rules of 1.9's import: a device for one of the same model, else a graphics card for one of the same maker and a processor for one of the same
+maker, of several the one that reports most of what the design reads; a sensor for the one of the same name or, failing that, of the same meaning;
+cores for cores of the same type. What is written then is 2.0's way: a reading that has a meaning by it, the others as a sensor of this PC, a
+group of cores by its role and as long as this processor needs it. Three things follow that 1.9 does not have:
+
+- A reading with a meaning is found on a card of another maker too: a design made beside a GeForce shows the load of a Radeon. 1.9 leaves it empty,
+  since it would have to name a sensor there. What has no meaning stays empty, as in 1.9.
+- With two graphics cards here such a reading is of the one the game runs on. Only a design that reads two cards of its PC keeps them apart, by name.
+- A group of every core shows every core, also where the types of the two processors differ.
+
+`POST /api/overlay/import` says before anything is saved what stands for what, which groups get another length, and what stays empty and why; `fit` with the
+new profile does it. The page asks only where there is something to say. "Import as it is" keeps the file, which then works again on the
+PC it came from. A design without sensors of a PC is imported as the same text, unless a group of cores has another length here.
+
+**Unsaved edits outlive the service.** Every edit is written to `OverlayDrafts/<profile>.json` beside the profiles' folder, and the file goes
+once they are saved or given up. The next service opens them under the session's id and revision before it answers the first question about the editor, so
+a page that was open goes on where it was. The steps back are not kept. A profile that was changed while the service was away is not written over: saving
+asks, as it does for a change in another window.
+
+**The readings of this PC in the preview.** The preview has three kinds of readings: a sample, one of a PC under stress, and this PC. For the third
+`OverlayLiveReadings` does what an overlay that is shown does - it leases the sensors of the design and no others, watches the processes and takes the frames
+of the capture target - while pictures are asked for, and lets go a few seconds after the last one. The values change once per second, as in the
+game; the charts take every frame. Nothing is made up: without a game everything that comes from frames is empty, and the page says so. It names the
+game whose frames it shows, which comes in a header of the picture (`CapFrameX-Preview-Game`).
+
+**Languages.** 2.0's interface is in English alone; its languages are planned for milestone M5 (UI plan). The editor's texts are in the same place
+as the others, so it gets them there and not before. 1.9's catalogues have the designer's texts in six languages to begin with.
+
 **Templates** are 1.9's gallery without the three that show its classic rows. 2.0 arranges one as 1.9 does and leaves its readings to their
 meaning.
 
@@ -469,7 +500,7 @@ meaning.
 | **E3**, done 2026-12-19 | **Add.** The palette: widgets, the readings of this PC with search and filters, ready-made tiles, pictures and icons, dragged onto the design or appended; a new design, empty or from a template | build a design from nothing |
 | **E4**, done 2026-12-19 | **Containers and groups.** Several selected tiles, making containers, trimming and scaling them; group tiles with their readings, members, labels, bars and heatmap; merging designs | change every design there is, down to the last tile |
 | **E5**, done 2026-12-19 | **Charts, run history, the design itself.** Chart lines, thresholds, widths and grid lines; run history; size, scale, spacing, full width and edge, fit to content, flow designs, pixel orbit | everything 1.9's designer does |
-| **E6** | **Fit to this PC, and what 1.9 has around it.** Mapping an imported design to this PC's hardware, the preview with the readings of this PC, an unsaved session that outlives the service, the editor's language | hand designs over between PCs |
+| **E6**, done 2026-12-20 | **Fit to this PC, and what 1.9 has around it.** Mapping an imported design to this PC's hardware, the preview with the readings of this PC, unsaved edits that outlive the service. The editor's languages come with those of the interface | hand designs over between PCs |
 
 Each slice ends with: its functions in the table below marked, the byte comparison with 1.9 extended to its operations, and a run against the
 Linux service with the edited design in vkcube.
@@ -518,7 +549,7 @@ Linux service with the edited design in vkcube.
 | Pixel orbit: the design's wish for it. Moving the overlay in the game is the service's work and not built yet | E5, the wish |
 | Import that maps the design to this PC's hardware, with what could not be mapped | E6 |
 | Live telemetry in the preview | E6 |
-| The designer's languages | E6, with the language of 2.0's interface |
+| The designer's languages | M5, with the languages of 2.0's interface |
 | The block of classic rows: 2.0 has no row profiles | kept as it is in a design that has one; editing it comes with the rows, not planned here |
 | Help, the split panels' widths, window placement | the interface has its own |
 

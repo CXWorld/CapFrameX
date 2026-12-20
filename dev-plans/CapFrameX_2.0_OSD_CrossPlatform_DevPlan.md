@@ -345,8 +345,8 @@ daemon, the published service, the installed capture layer beside the overlay la
   when a design is saved: sources (`metric/OnlineAverage`), sensors by name, with the id where a PC has two of
   them (`sensor:`, `sensor-id:`), the derived RAM total, and all seven groups of CPU cores
   (`SavedOverlayKeys`, `OverlayBinding`). The file is not rewritten. Nothing reads 1.9's
-  `OverlayDesigns/profiles.json`, and a design that names hardware this PC does not have shows dashes there: mapping it
-  belongs to an import, as in 1.9.
+  `OverlayDesigns/profiles.json`, and a design that names hardware this PC does not have shows dashes there. Its import
+  maps it to this PC since 2026-12-20 (overlay plan 6.4).
 - **Profiles** are built since 2026-12-18 (overlay plan 6.3): whole designs as files, and the active one is
   shown again when the service starts. The preview an editor needs is there as well (section 6), and the view that
   manages them (overlay plan 6.1); the editor is not.
@@ -366,7 +366,7 @@ daemon, the published service, the installed capture layer beside the overlay la
   | `appCpuLoad`, `ping`, the PMD values | both | 2.0 is several processes and it is open which count; 1.9 asks a server on the internet; no PMD in 2.0 yet |
 - **Core groups** are bound member by member: a design for 8 P-cores shows the first 8 of a larger
   processor, and empty bars on a smaller one. 1.9 lays the group out again
-  (`OverlayRuntimeSourceBinder`).
+  (`OverlayRuntimeSourceBinder`). Since 2026-12-20 an import does; a shipped design that is shown, or copied, still does not.
 - **Classic rows** have no message in the protocol; the pixel orbit is not applied; a JPEG in a design
   is left out, with a note in the state.
 - **A service that starts again while the overlay is hidden** names no target: to know one it would have to

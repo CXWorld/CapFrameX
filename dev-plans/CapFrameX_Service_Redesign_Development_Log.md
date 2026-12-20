@@ -5313,6 +5313,53 @@ pixel orbit, and the fonts of this PC as a list.
 - A run history that gets more rows moves the tiles below it, as in 1.9. A picture that lies behind it, as in the new "Capture Session", keeps its height.
 - Not run: the Windows service, the desktop host, a real game. The list of fonts on Windows was only asked by a test.
 
+## 2026-12-20 - The sixth slice of the tile editor: designs of other PCs, live readings, unsaved edits
+
+**Scope.** Slice E6 of the overlay plan (section 6.4), on the owner's word, and with it the last one: an import that fits a design to this PC, the preview
+with what this PC reads, and unsaved edits that outlive the service. The editor's languages were in this slice too and are moved to milestone M5, where the
+interface gets its own: it has none so far.
+
+**Modules.**
+- `Service.Application`: `OverlayTransfer.cs` (what here stands for the readings of another PC), `DesignHardware.cs` (what a design says about that PC),
+  `OverlayLiveReadings.cs`; `OverlayReadings` hands what it knows on when the keys change; `OverlayBinding` and `OverlaySources` say more about a sensor's name.
+- `Service.OverlayEditor`: `EditingSession.Transfer.cs` (what that does to the tiles), `DraftStore.cs`, `OverlayEditorSessions`.
+- `Service.Api`: `POST /api/overlay/import`, `fit` of a new profile, `live` of a preview with the header `CapFrameX-Preview-Game`.
+- CapFrameX.UI: `import-dialog.ts`, `preview-readings.ts`, `overlay-stage.ts` (Sample, Stress, This PC in place of the switch "Stress values").
+- `EditorParity`: the part `import` (`Imports.cs`, `Machines.cs`), with 1.9's import linked from `source`.
+
+**Decisions.**
+- **1.9's rules say which sensor stands for which; how it is written is 2.0's way**: by its meaning where it has one. So a design fits the next PC too, and a
+  reading with a meaning is found on a card of another maker, where 1.9 leaves it empty. The plan names what else follows.
+- **The page asks before it imports only where there is something to say**, and offers the file as it is beside the fitted one.
+- **An edit is written to the disk at once**, not after a pause: a service that crashes asks nobody. It takes no time worth measuring.
+- **Nothing is made up in the live preview.** Without a game the charts are empty. Sample frames beside real temperatures would look like a measurement.
+
+**Two faults found on the way.** The name of a sensor with a slash in it was cut ("Tdie)" for "CPU Package (Tctl/Tdie)"), and a group that 1.9 wrote was called
+"Readings": 1.9 writes the device twice into its key. And one only the real service showed: a browser hides a header of its own making from a page of another
+origin unless the service names it, so the page never heard of the game. The stubbed tests could not see that; a test of the endpoint does now.
+
+**Verification.**
+
+| | Result |
+|---|---|
+| `EditorParity`, part `import`: 2,730 designs between 13 made-up PCs - every sensor and every group of cores of each, and the shipped designs bound to each | every reading is the sensor 1.9 chooses, or one of the four cases the plan and the README name. Two deliberate faults were found |
+| `EditorParity`, the other seven parts | 261, 1,929, 408, 312, 721, 4,305 and 1,412 steps, no difference |
+| Every test project of both service solutions, on Windows | 2,135 passed, 6 skipped. The 282 of the overlay pass with the built library as well, in a copy without the private sources |
+| The shared tests of the service on the Linux PC | 626, of which one needs the repository and fails there, 6 skipped |
+| By hand in Edge against the Linux service: "Panther Lake - Arc Aurora", which names the sensors of a Core Ultra X7 with Arc graphics, on a Core i5-12600HX with an RTX A2000 | imported for this PC: the processor, the memory and the card of the game are read, the P-cores are 8 in place of 4, and what stays empty is named |
+| The preview with the readings of that PC, without a game, with `vkcube`, and after it | its temperatures, loads and clocks; its frame rate and frame times with the game; empty and said so without. 28 pictures in 3 s, 25 ms each (middle), as with sample readings |
+| The service killed (`kill -9`) while the editor was open, and started again | the page goes on with the edit that was not saved, takes the next one and saves it |
+| An edit with the file it writes, on the Linux PC | 33 ms (middle) for the largest shipped design (780 KB), 8 ms for the smallest |
+| Unit tests of the frontend, linter | 372 passed, clean |
+| Browser tests that answer the API themselves, in Edge | 337: 59 of the tile editor, 30 of the overlay view, 248 others, all passed; one of the others, the accessibility of the light Windows look, only when it was repeated |
+
+**Known gaps.**
+- A shipped design that is shown, or copied, keeps its number of cores: "FUSION" shows the first cores of a larger processor. 1.9 lays such a group out again whenever it
+  shows one. The import does it now, showing and copying do not (OSD plan 4.3).
+- The steps back are gone after a restart of the service.
+- A reading that no meaning stands for stays empty on a card of another maker, as in 1.9.
+- Not run: the Windows service, the desktop host, a real game.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:

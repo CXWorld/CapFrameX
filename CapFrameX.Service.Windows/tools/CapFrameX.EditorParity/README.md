@@ -19,6 +19,7 @@ same in both, at random but alike in every run, and compares after each step:
 | `groups` | gives groups other readings, shows, labels and numbers them, changes how they are arranged |
 | `charts` | adds lines and thresholds to charts, changes and removes them, changes the rows of run histories with the tiles below them |
 | `design` | changes the size, the spacings and the columns of the design, fits it to its tiles, gives the tiles of a flow design places |
+| `import` | hands designs between 13 made-up PCs, through 1.x's import and the service's, and compares what each tile reads there |
 
 `fields`, `charts` and `design` also take the designs of the gallery, which arrange their tiles themselves. The others need places, which the
 window has from its picture.
@@ -31,6 +32,11 @@ Four things the service does differently on purpose, so they are not compared: s
 together, a tile that is dragged over a container is caught by the tiles in it, tiles of another design keep reading
 by meaning, and the name of a counted frame rate follows its line when that becomes another one. The program drops with Alt
 held, binds the other design before, and leaves such a line what it is.
+
+`import` compares sensors and not files: 1.x writes the sensors of the new PC into a design, the service the meaning of a reading where it has one. The PCs
+are those of 1.x's own test (`OverlayDesignTransferHardware`), the designs read every sensor and every group of cores of each. 1.x's side is its own code,
+linked from `source`. Where 1.x finds nothing, the service may find a reading by its meaning on a card of another maker, the same types of
+cores on another maker's processor, every core for every core, and either of two cards alike; nothing else.
 
 What depends on the system it cannot see, because it runs on Windows only. The line ends of a saved design are such a thing:
 `OverlayEditorTests` covers them, and means something about them only when it runs on Linux.
