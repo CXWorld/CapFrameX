@@ -334,7 +334,8 @@ Not met and not built:
   PMU through perf, Intel's registers - are built: 5.1; without the helper CPU package power is
   not offered and `telemetry.lowlevel` says why), per-process GPU time (T6),
   amdgpu's `gpu_metrics`, the Super-I/O label mapping.
-- Not run on hardware: AMD processors and graphics cards, Intel Arc and the `xe` form of the
+- Not run on hardware: AMD processors (but for their package power, measured on a Ryzen 7 9800X3D
+  on 2026-12-20: 5.1) and graphics cards, Intel Arc and the `xe` form of the
   engine times, a desktop NVIDIA card with fans, a Super-I/O chip, a battery that discharges.
   The tests hand the source file systems in memory modelled on such machines, and an NVML that
   answers from memory.
@@ -598,9 +599,9 @@ LACT's daemon was bypassed in 2026.
 
 | Stage | Unit | Capabilities | Values | State |
 |---|---|---|---|---|
-| 1 | `capframex-telemetry-helper@<uid>` | `CAP_PERFMON` | CPU Package, CPU Cores, CPU Graphics, CPU Platform power (perf `power`: `energy-pkg`, `-cores`, `-gpu`, `-psys`); the integrated Intel GPU's power (`energy-gpu`), engine busy time, actual frequency and RC6 residency (perf `i915`; `xe` where its PMU exists) | built and run on the test laptop, 2026-12-17 (below) |
+| 1 | `capframex-telemetry-helper@<uid>` | `CAP_PERFMON` | CPU Package, CPU Cores, CPU Graphics, CPU Platform power (perf `power`: `energy-pkg`, `-cores`, `-gpu`, `-psys`; on AMD `energy-pkg` alone); the integrated Intel GPU's power (`energy-gpu`), engine busy time, actual frequency and RC6 residency (perf `i915`; `xe` where its PMU exists) | built and run on the test laptop, 2026-12-17; the package power of a Ryzen 7 9800X3D, 2026-12-20 (below) |
 | 2 | `capframex-telemetry-helper-lowlevel@<uid>` | `CAP_SYS_RAWIO`, `CAP_DAC_READ_SEARCH` | Intel: CPU Core voltage and each core's VID (0x198), Bus Speed (0xCE), the eleven performance limit reasons (0x64F, on the models the Windows reader lists), Uncore Ring Clock (the kernel's `intel_uncore_frequency/*/current_freq_khz`, root's file) | built and run on the test laptop, 2026-12-17 (below) |
-| 3 | the same unit | the same | AMD: each core's VID and P-state (0xC0010293), core energy (0xC001029A), the SMU table through `ryzen_smu` (section 8), SVI2 rails through zenpower where it is loaded | planned; no AMD machine with Linux |
+| 3 | the same unit | the same | AMD: each core's VID and P-state (0xC0010293), core energy (0xC001029A; kernel 6.14 and later also have it as perf's `power_core` PMU, which `CAP_PERFMON` opens, so it can move to stage 1), the SMU table through `ryzen_smu` (section 8), SVI2 rails through zenpower where it is loaded | planned; the first AMD machine, a Ryzen 7 9800X3D (2026-12-20, below), has none of it built |
 | 4 | the same unit, off under lockdown | the same | Intel's memory controller clocks (IMC Clock, Memory Data Rate, DRAM Frequency, Memory Gear) through `/dev/mem`; the NGU and D2D clocks from `/sys/class/intel_pmt` | planned |
 
 **The process.** One program in C11, `CapFrameX.Service.Linux/native/helper` (CMake option
@@ -791,6 +792,45 @@ helper's samples and again right after its message (`cfx-helper-regs-bracket.py`
 | the NVIDIA card | suspended in all 140 samples while the registers were read |
 
 Each rule of the table and of the reader (7 and 9) was changed once and a test failed each time.
+
+**Stage 1 on the first AMD machine (2026-12-20).** The second test PC, `linuxpc-2`: Ryzen 7
+9800X3D (family 26, model 68, 8 cores with 2 threads), RX 9070 XT, CachyOS, kernel
+7.3.9-2-cachyos, systemd 262, `perf_event_paranoid` 2, no lockdown. What the kernel offers for
+the processor's power: the powercap zones `intel-rapl:0` (`package-0`) and `intel-rapl:0:0`
+(`core`), `energy_uj` `0400 root`, range 65,532,610,987 uJ; perf's `power` PMU (cpumask 0) with
+`energy-pkg` alone; beside it a `power_core` PMU (cpumask 0-7, the first thread of each core) with
+`energy-core`, AMD's per-core register (kernel 6.14). No power in hwmon (`k10temp` has Tctl and
+Tccd1, the board's `asusec` none), no `zenpower`, no `ryzen_smu`, the `msr` module not loaded.
+The helper ran as its units run it, from a test folder: `systemd-run` with exactly the `[Socket]`
+and `[Service]` lines of the packaging's `.in` files as transient units, the program copied to
+`/run` because `ProtectHome=yes` hides `/home`; nothing was installed, and everything was removed
+afterwards. Its process: a dynamic user (uid 63769), `CapEff` 0x4000000000, `NoNewPrivs` 1,
+seccomp 2, a catalogue of one value, `energy-pkg` of package 0.
+
+| Done when | Result |
+|---|---|
+| without the helper as today | no CPU power listed; `telemetry.lowlevel` and the reader say "CPU package power needs the telemetry helper (capframex-telemetry-helper), which is not installed: the kernel lets only root read the RAPL energy counters (/sys/class/powercap/intel-rapl:0/energy_uj), and the service runs as an ordinary user. Every other sensor works without it." - right for this processor; REDLINE's Ryzen tile shows a dash for its power, the overlay state lists `cpuPower` as unbound, a capture's record has no CPU power |
+| with the helper the package power is listed | `/amdcpu/0/power/0` "CPU Package", `cpu.power`, logged by default - Windows' id and name for the same register; nothing else from the helper |
+| within 1 % of root's counters | root read powercap (and the same register through perf) 2 ms before and after each of the helper's grid points, a client of its own subscribed at 1 s: idle desktop (30 s) 20.012 / 20.011 W, 16 threads busy (20 s) 99.347 / 99.342 W, one thread on core 3 39.415 / 39.415 W, one on core 1 29.747 / 29.746 W, both threads of core 3 31.982 / 31.981 W: **+0.001 to +0.005 %**; per second at most 0.01 % under load and 1.4 % idle (0.26 W, power moving within root's 4 ms). perf read 0.005 % above powercap in every run: powercap keeps the register's unit as 15.258 uJ instead of 2^-16 J = 15.2588 uJ, so the helper's value is the closer one |
+| the service's reads | the probe (the telemetry source) reading every second beside it: means -0.77 to +0.17 %. Single reads differ by up to 16 %: a read just before a message repeats the last value and the next one gets two, and the first change of the read spacing after a start (250 ms default, then 1 s) starts a new grid in the helper, whose first interval is lost (by design, "another interval is another grid"). The sensor hub reads at 250 ms, so there it does not happen |
+| the overlay | vkcube (Wayland, 1280x720, FIFO at 144 Hz) with REDLINE through the service, the capture layer and the overlay layer built there from OSD `b7e8dee`: the state `drawing` with no unbound key, the Ryzen tile's power 35 W idle (the service's reads of the 2.5 s before: 32.6 to 35.1 W; the kernel over the second before 33.4 W) and 111 W with 16 threads busy (111.0 W) |
+| the API | `/api/sensors/history` of the sensor: 134 reads in 33 s, the first 2 empty (the helper's first average), mean +0.06 % against the kernel over the 250 ms before each; idle +0.16 % and +0.24 %, 16 threads +0.03 % and -0.03 % |
+| a capture's record | 12 s capture with 4 s of 16 busy threads in it: "CPU Package" in 48 of 48 reads, mean 57.71 W against the kernel's 57.68 W over the capture (+0.05 %), the load in the reads from 4.50 to 8.25 s (it ran from 4.02 to 8.02 s); `/api/records/{id}/sensors` 30.9 / 57.7 / 112.5 W. The overlay is hidden while a capture runs (the service's setting), so the tile was not looked at then |
+| no helper without a lease, gone after the last | started 0.03 s after the design's first read of the sensor, 13.3 ms of processor time in 51 s of life, left 10 s after its last client |
+| the `core` zone | **not the cores' power.** The driver reads AMD's per-core register (0xC001029A) on the package's first CPU: the zone equalled `power_core` of core 1 (cpu0) to the milliwatt in every run - 0.08 W while core 3 drew 6.39 W, 4.50 W with core 1 busy, 8.28 W of the 65.9 W of all eight cores with 16 threads. It was offered as "CPU Cores" where the service may read powercap (root, a relaxed permission); since 2026-12-20 an AMD processor's core zone is not offered (`RaplReader`, the probe as root: before CPU Package and CPU Cores, after CPU Package alone) |
+
+A first run of the overlay fell into a shader compilation of Steam (another session was starting a
+game): the package drew 132 W on average without our load, and the service read it +0.02 % from the
+kernel; the clean run is the one in the table.
+
+Open on AMD: the cores' own power (Windows' "Core #1 (SMU)" and on, from the same register) through
+`power_core` - with `CAP_PERFMON` alone and no register access, so it belongs to stage 1 - is not
+built, and a "CPU Cores" sum of it, which the Windows source does not have for AMD, is not decided.
+No instrument beside the RAPL register was at hand: no SMU table, no zenpower, no meter, and the
+board's controller reports no processor power; the Windows reader reads the same register. The
+register wraps at 65.5 kJ, 11 minutes at 100 W; perf extends it in the kernel and the powercap path
+carries it over its range (tested in memory), but no run was long enough to see a wrap. The helper
+is not installed on that PC for good, which is the owner's decision.
 
 ### 5.2 Handed over on 2026-12-17: two tracks
 
