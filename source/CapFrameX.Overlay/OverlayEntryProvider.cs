@@ -2175,7 +2175,8 @@ namespace CapFrameX.Overlay
                         valueFormatStringBuilder.Append(entry.ValueAlignmentAndDigits);
                         valueFormatStringBuilder.Append("<C><S>");
                         // valueFormatStringBuilder.Append("<S=");
-                        AppendSizeFormat(valueFormatStringBuilder, UnitFontSize(entry));
+                        AppendSizeFormat(valueFormatStringBuilder, entry.ValueFontSize / 2);
+                        // valueFormatStringBuilder.Append((entry.ValueFontSize / 2).ToString());
                         AppendColorFormat(valueFormatStringBuilder, entry.Color);
                         valueFormatStringBuilder.Append(entry.ValueUnitFormat);
                         valueFormatStringBuilder.Append("<C><S>");
@@ -2265,7 +2266,8 @@ namespace CapFrameX.Overlay
                                 valueFormatStringBuilder.Append(entry.ValueAlignmentAndDigits);
                                 valueFormatStringBuilder.Append("<C><S>");
                                 //valueFormatStringBuilder.Append("<S=");
-                                AppendSizeFormat(valueFormatStringBuilder, UnitFontSize(entry));
+                                AppendSizeFormat(valueFormatStringBuilder, entry.ValueFontSize / 2);
+                                // valueFormatStringBuilder.Append((entry.ValueFontSize / 2).ToString());
                                 AppendColorFormat(valueFormatStringBuilder, currentColor);
                                 valueFormatStringBuilder.Append(entry.ValueUnitFormat);
                                 valueFormatStringBuilder.Append("<C><S>");
@@ -2313,9 +2315,6 @@ namespace CapFrameX.Overlay
                 formatStringBuilder.Append($"><C{index}>");
             }
         }
-
-        private static int UnitFontSize(IOverlayEntry entry)
-            => entry.UnitSuperscript ? entry.ValueFontSize / 2 : entry.ValueFontSize;
 
         private void AppendSizeFormat(StringBuilder formatStringBuilder, int size)
         {

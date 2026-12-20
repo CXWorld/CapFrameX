@@ -953,11 +953,12 @@ settings and passes them on.
   `RShowGraph` 2. `OsdOverlayBridge.GetFrameFeedRequirements` subscribes to frames for it. Like the
   empty group, it reaches design blocks and the designer preview (`OverlayClassicPreviewFeed`).
 - **Raised unit, per entry** (`IOverlayEntry.UnitSuperscript`, "Raised unit" in the Format options card
-  of Overlay items; MCP `cfx_set_overlay_entry` `unitSuperscript`): checked, the unit is drawn at half
-  the value size and raised; unchecked, at the value size on the baseline. New entries and profiles
-  saved without the field read checked. Every renderer follows it: RTSS through the unit's size tag
-  (`OverlayEntryProvider.UnitFontSize`, `ValueFontSize / 2` or `ValueFontSize`), the hook-free window
-  through `OsdEntry.UnitRaised`, the hook and the layer through the unit-style array below. It belongs
+  of Overlay items; MCP `cfx_set_overlay_entry` `unitSuperscript`): checked, the CapFrameX renderers
+  draw the unit at half the value size and raised; unchecked, at the value size on the baseline. New
+  entries and profiles saved without the field read unchecked, so each renderer keeps the look it had:
+  RTSS always draws the unit at half the value size (its size tag, as before), the CapFrameX renderers
+  drew it at the value size until 2026-12. The hook-free window takes it through `OsdEntry.UnitRaised`,
+  the hook and the layer through the unit-style array below. It belongs
   to the value's format, so "Apply to multiple entries" → Format copies it (`CopyValueFormat`,
   `CopyFormatting`); the group-only `SetFormatForAllGroups` does not. In the CapFrameX renderers the
   top of a raised unit's capitals meets the top of the digits, and every unit of a column, raised or

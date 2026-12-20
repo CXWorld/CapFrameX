@@ -1289,7 +1289,7 @@
     "OverlayView_RAMItems": "RAM-Einträge",
     "OverlayView_RTSS": "RTSS",
     "OverlayView_RaisedUnit": "Hochgestellte Einheit",
-    "OverlayView_RaisedUnitDescription": "Zeigt die Einheit in halber Größe des Werts, hochgestellt wie in RTSS. Ohne Haken behält sie die Größe des Werts.",
+    "OverlayView_RaisedUnitDescription": "Zeigt die Einheit in den CapFrameX-Renderern in halber Größe des Werts, hochgestellt, wie RTSS sie immer zeigt.",
     "OverlayView_RealTimeMetrics": "Echtzeitmetriken",
     "OverlayView_RealTimeMetrics2": "Echtzeitmetriken",
     "OverlayView_RefreshPeriodMs": "Intervall (ms)",

@@ -573,13 +573,13 @@ namespace CapFrameX.Test.Mcp
             provider.Setup(service => service.SaveOverlayEntriesToJson(0)).Returns(Task.CompletedTask);
             var tool = new OverlayConfigTools(overlayService.Object, provider.Object, CreateConfiguration().Object);
 
-            Assert.IsTrue(tool.GetOverlayEntries().Entries.Single().UnitSuperscript);
+            Assert.IsFalse(tool.GetOverlayEntries().Entries.Single().UnitSuperscript);
 
-            var result = await tool.SetOverlayEntry("Framerate", unitSuperscript: false);
+            var result = await tool.SetOverlayEntry("Framerate", unitSuperscript: true);
 
-            Assert.IsFalse(entry.UnitSuperscript);
+            Assert.IsTrue(entry.UnitSuperscript);
             Assert.IsTrue(entry.FormatChanged);
-            Assert.IsFalse(result.Entry.UnitSuperscript);
+            Assert.IsTrue(result.Entry.UnitSuperscript);
             CollectionAssert.AreEqual(new[] { nameof(IOverlayEntry.UnitSuperscript) }, result.ChangedProperties);
             Assert.IsTrue(result.Persisted);
             provider.Verify(service => service.SaveOverlayEntriesToJson(0), Times.Once);
@@ -596,11 +596,11 @@ namespace CapFrameX.Test.Mcp
             provider.Setup(service => service.GetOverlayEntry("Framerate")).Returns(entry);
             var tool = new OverlayConfigTools(overlayService.Object, provider.Object, CreateConfiguration().Object);
 
-            var same = await tool.SetOverlayEntry("Framerate", unitSuperscript: true);
+            var same = await tool.SetOverlayEntry("Framerate", unitSuperscript: false);
             var other = await tool.SetOverlayEntry("Framerate", groupName: "Rate", persist: false);
 
             Assert.AreEqual(0, same.ChangedCount);
-            Assert.IsTrue(entry.UnitSuperscript);
+            Assert.IsFalse(entry.UnitSuperscript);
             Assert.IsFalse(entry.FormatChanged);
             CollectionAssert.AreEqual(new[] { nameof(IOverlayEntry.GroupName) }, other.ChangedProperties);
         }

@@ -951,7 +951,7 @@
 							<Label Grid.Row="2" Grid.Column="2" VerticalAlignment="Center" Content="%"/>
 							<CheckBox Grid.Row="3" Grid.ColumnSpan="3" VerticalAlignment="Center" Content="{loc:Tr OverlayView_RaisedUnit}"
 								ToolTip="{loc:Tr OverlayView_RaisedUnitDescription}"
-								IsChecked="{Binding SelectedOverlayEntry.UnitSuperscript, Mode=TwoWay, FallbackValue=True}"/>
+								IsChecked="{Binding SelectedOverlayEntry.UnitSuperscript, Mode=TwoWay, FallbackValue=False}"/>
 							<StackPanel Grid.Row="4" Grid.RowSpan="3" Grid.ColumnSpan="3" Margin="0 8 0 0"
                                         IsEnabled="{Binding SelectedOverlayEntry.SupportsPercentageBar, FallbackValue=False}"
                                         ToolTip="{loc:Tr OverlayView_PercentageDisplayHint}" ToolTipService.ShowOnDisabled="True">

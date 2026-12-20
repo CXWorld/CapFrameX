@@ -72,7 +72,7 @@ namespace CapFrameX.Mcp.Tools
             [Description("Zero-based position in the active overlay entry order.")] int? orderIndex = null,
             [Description("Save the changed live collection to the active overlay configuration slot.")] bool persist = true,
             [Description("Percentage display: Text, Bar, or TextAndBar (number before bar). Bar modes require SupportsPercentageBar.")] EOverlayValueDisplayMode? valueDisplayMode = null,
-            [Description("Raised unit: true draws the unit at half the value size, raised like RTSS; false keeps it at the value size on the baseline. RTSS and the CapFrameX renderers.")] bool? unitSuperscript = null)
+            [Description("Raised unit in the CapFrameX renderers: true draws the unit at half the value size, raised like RTSS; false (default) keeps it at the value size on the baseline. RTSS always draws it at half size.")] bool? unitSuperscript = null)
         {
             if (string.IsNullOrWhiteSpace(identifier))
                 throw new ArgumentException("identifier is required", nameof(identifier));

@@ -21,7 +21,7 @@ namespace CapFrameX.Overlay
         private volatile EOverlayValueDisplayMode _valueDisplayMode;
         private volatile string _color;
         private volatile int _valueFontSize;
-        private volatile bool _unitSuperscript = true;
+        private volatile bool _unitSuperscript;
         private volatile string _upperLimitValue = string.Empty;
         private volatile string _lowerLimitValue = string.Empty;
         private volatile string _groupColor;

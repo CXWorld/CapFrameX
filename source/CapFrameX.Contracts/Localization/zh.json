@@ -1287,7 +1287,7 @@
     "OverlayView_RAMItems": "RAM 项目",
     "OverlayView_RTSS": "RTSS",
     "OverlayView_RaisedUnit": "上移单位",
-    "OverlayView_RaisedUnitDescription": "以数值一半的大小显示单位，并像 RTSS 一样上移。取消勾选时，单位与数值大小相同。",
+    "OverlayView_RaisedUnitDescription": "在 CapFrameX 渲染器中，以数值一半的大小显示单位，并像 RTSS 始终显示的那样上移。",
     "OverlayView_RealTimeMetrics": "实时指标",
     "OverlayView_RealTimeMetrics2": "实时指标",
     "OverlayView_RefreshPeriodMs": "刷新周期 (ms)",

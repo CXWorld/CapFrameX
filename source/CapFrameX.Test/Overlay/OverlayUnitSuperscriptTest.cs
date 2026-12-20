@@ -26,8 +26,8 @@ using Prism.Events;
 namespace CapFrameX.Test.Overlay
 {
     /// <summary>
-    /// The per-entry unit style (raised like RTSS's superscript, or at the value's size on its
-    /// baseline): its default, persistence, copies and the RTSS format it produces.
+    /// The per-entry unit style of the CapFrameX renderers (raised like RTSS's superscript, or at the
+    /// value's size on its baseline): its default, persistence, copies, and the RTSS format it leaves alone.
     /// </summary>
     [TestClass]
     public class OverlayUnitSuperscriptTest
@@ -52,31 +52,31 @@ namespace CapFrameX.Test.Overlay
         }
 
         [TestMethod]
-        public void ANewEntryRaisesItsUnit()
+        public void ANewEntryKeepsItsUnitOnTheBaseline()
         {
-            Assert.IsTrue(new OverlayEntryWrapper("OnlineAverage").UnitSuperscript);
+            Assert.IsFalse(new OverlayEntryWrapper("OnlineAverage").UnitSuperscript);
         }
 
         [TestMethod]
-        public void AProfileSavedWithoutTheFieldRaisesTheUnit()
+        public void AProfileSavedWithoutTheFieldKeepsTheUnitOnTheBaseline()
         {
             var persistence = JsonConvert.DeserializeObject<OverlayEntryPersistence>(
                 "{\"OverlayEntries\":[{\"Identifier\":\"OnlineAverage\",\"ValueFontSize\":120}]}");
 
-            Assert.IsTrue(persistence.OverlayEntries.Single().UnitSuperscript);
+            Assert.IsFalse(persistence.OverlayEntries.Single().UnitSuperscript);
         }
 
         [TestMethod]
-        public void AnUnraisedUnitSurvivesSavingAndLoading()
+        public void ARaisedUnitSurvivesSavingAndLoading()
         {
             var json = JsonConvert.SerializeObject(new OverlayEntryPersistence
             {
-                OverlayEntries = new() { new OverlayEntryWrapper("OnlineAverage") { UnitSuperscript = false } }
+                OverlayEntries = new() { new OverlayEntryWrapper("OnlineAverage") { UnitSuperscript = true } }
             });
 
             var loaded = JsonConvert.DeserializeObject<OverlayEntryPersistence>(json);
 
-            Assert.IsFalse(loaded.OverlayEntries.Single().UnitSuperscript);
+            Assert.IsTrue(loaded.OverlayEntries.Single().UnitSuperscript);
         }
 
         [TestMethod]
@@ -84,23 +84,23 @@ namespace CapFrameX.Test.Overlay
         {
             var entry = new OverlayEntryWrapper("OnlineAverage") { FormatChanged = false };
 
-            entry.UnitSuperscript = true;
+            entry.UnitSuperscript = false;
             Assert.IsFalse(entry.FormatChanged, "The same value changes nothing.");
 
-            entry.UnitSuperscript = false;
+            entry.UnitSuperscript = true;
             Assert.IsTrue(entry.FormatChanged);
         }
 
         [TestMethod]
         public void CloneAndCopyFormattingCopyTheUnitStyle()
         {
-            var source = new OverlayEntryWrapper("OnlineAverage") { UnitSuperscript = false };
+            var source = new OverlayEntryWrapper("OnlineAverage") { UnitSuperscript = true };
 
-            Assert.IsFalse(source.Clone().UnitSuperscript);
+            Assert.IsTrue(source.Clone().UnitSuperscript);
 
             var target = new OverlayEntryWrapper("OnlineP1");
             OverlayEntryProvider.CopyFormatting(source, target);
-            Assert.IsFalse(target.UnitSuperscript);
+            Assert.IsTrue(target.UnitSuperscript);
         }
 
         [TestMethod]
@@ -114,21 +114,21 @@ namespace CapFrameX.Test.Overlay
             var selected = entries.Single(e => e.Identifier == "OnlineAverage");
             var target = entries.Single(e => e.Identifier == "OnlineP1");
             target.GroupName = selected.GroupName;
-            selected.UnitSuperscript = false;
+            selected.UnitSuperscript = true;
 
             var checkboxes = new OverlayEntryFormatChange { Colors = true, Limits = true, Format = false };
             Apply(provider, scope, selected, checkboxes);
-            Assert.IsTrue(target.UnitSuperscript, "Without Format the unit style stays.");
+            Assert.IsFalse(target.UnitSuperscript, "Without Format the unit style stays.");
 
             checkboxes.Format = true;
             Apply(provider, scope, selected, checkboxes);
-            Assert.IsFalse(target.UnitSuperscript);
+            Assert.IsTrue(target.UnitSuperscript);
         }
 
         [TestMethod]
-        [DataRow(true, 60)]
-        [DataRow(false, 120)]
-        public async Task RtssDrawsARaisedUnitAtHalfTheValueSizeAndAnotherAtTheValueSize(bool superscript, int unitSize)
+        [DataRow(true)]
+        [DataRow(false)]
+        public async Task RtssAlwaysDrawsTheUnitAtHalfTheValueSize(bool superscript)
         {
             var provider = CreateProvider();
             var entry = (await provider.GetOverlayEntries(false)).Single(e => e.Identifier == "OnlineAverage");
@@ -141,7 +141,7 @@ namespace CapFrameX.Test.Overlay
             var sizes = Regex.Matches(_rtssVariables, @"<S(\d+)=(-?\d+)>")
                 .ToDictionary(m => m.Groups[1].Value, m => int.Parse(m.Groups[2].Value));
             var tags = Regex.Matches(entry.ValueFormat, @"<S(\d+)").Select(m => sizes[m.Groups[1].Value]).ToArray();
-            CollectionAssert.AreEqual(new[] { 120, unitSize }, tags, entry.ValueFormat);
+            CollectionAssert.AreEqual(new[] { 120, 60 }, tags, entry.ValueFormat);
         }
 
         public enum ApplyScope { GroupName, SensorType, AllValues }
