@@ -5,7 +5,10 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
+#include <stdlib.h>
 #include <sys/mman.h>
+#include <sys/socket.h>
+#include <sys/un.h>
 #include <unistd.h>
 
 #include "link.h"
@@ -44,6 +47,7 @@ static struct {
     void (*queue_destroy)(struct wl_event_queue* queue);
     int (*dispatch_queue_pending)(void* display, struct wl_event_queue* queue);
     int (*flush)(void* display);
+    int (*get_fd)(void* display);
     void (*marshal)(struct wl_proxy* proxy, uint32_t opcode, ...);
     struct wl_proxy* (*marshal_constructor)(struct wl_proxy* proxy, uint32_t opcode,
                                             const struct wl_interface* interface, ...);
@@ -101,6 +105,7 @@ static bool load(void) {
     *(void**)&wl.queue_destroy = dlsym(library, "wl_event_queue_destroy");
     *(void**)&wl.dispatch_queue_pending = dlsym(library, "wl_display_dispatch_queue_pending");
     *(void**)&wl.flush = dlsym(library, "wl_display_flush");
+    *(void**)&wl.get_fd = dlsym(library, "wl_display_get_fd");
     *(void**)&wl.marshal = dlsym(library, "wl_proxy_marshal");
     *(void**)&wl.marshal_constructor = dlsym(library, "wl_proxy_marshal_constructor");
     *(void**)&wl.marshal_constructor_versioned = dlsym(library, "wl_proxy_marshal_constructor_versioned");
@@ -111,7 +116,8 @@ static bool load(void) {
     wl.keyboard = dlsym(library, "wl_keyboard_interface");
 
     if (create_wrapper == NULL || wl.wrapper_destroy == NULL || wl.set_queue == NULL || wl.create_queue == NULL
-        || wl.queue_destroy == NULL || wl.dispatch_queue_pending == NULL || wl.flush == NULL || wl.marshal == NULL
+        || wl.queue_destroy == NULL || wl.dispatch_queue_pending == NULL || wl.flush == NULL || wl.get_fd == NULL
+        || wl.marshal == NULL
         || wl.marshal_constructor == NULL || wl.marshal_constructor_versioned == NULL || wl.add_listener == NULL
         || wl.destroy == NULL || wl.registry == NULL || wl.seat == NULL || wl.keyboard == NULL) {
         dlclose(library);
@@ -359,6 +365,28 @@ static const struct {
 static void fail(const char* reason) {
     cfx_log("hotkeys: the keys of this Wayland window cannot be read: %s", reason);
     wayland.status = CFX_KEYS_FAILED;
+}
+
+bool cfx_wayland_is_gamescope(void* display) {
+    const char* name = getenv("GAMESCOPE_WAYLAND_DISPLAY");
+    struct sockaddr_un peer;
+    socklen_t length = sizeof(peer);
+
+    if (name == NULL || name[0] == '\0' || display == NULL || !load()) {
+        return false;
+    }
+
+    memset(&peer, 0, sizeof(peer));
+
+    if (getpeername(wl.get_fd(display), (struct sockaddr*)&peer, &length) != 0 || peer.sun_family != AF_UNIX) {
+        return false;
+    }
+
+    /* A path, or a name in $XDG_RUNTIME_DIR. */
+    const char* last = strrchr(peer.sun_path, '/');
+    const char* base = last != NULL ? last + 1 : peer.sun_path;
+
+    return strcmp(peer.sun_path, name) == 0 || strcmp(base, strrchr(name, '/') != NULL ? strrchr(name, '/') + 1 : name) == 0;
 }
 
 bool cfx_wayland_start(void* display) {

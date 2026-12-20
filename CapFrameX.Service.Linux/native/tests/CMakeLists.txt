@@ -34,6 +34,12 @@ if(CFX_BUILD_LAYER)
         target_link_libraries(cfx-${test}-test PRIVATE capframex_protocol ${CMAKE_DL_LIBS})
         add_test(NAME ${test} COMMAND cfx-${test}-test)
     endforeach()
+
+    # The layer as the loader drives it, with a driver and a daemon the test plays.
+    add_executable(cfx-layer-present-mode-test layer_present_mode_test.c)
+    target_include_directories(cfx-layer-present-mode-test PRIVATE ${CFX_VULKAN_INCLUDE_DIR})
+    target_link_libraries(cfx-layer-present-mode-test PRIVATE capframex_protocol ${CMAKE_DL_LIBS})
+    add_test(NAME layer_present_mode COMMAND cfx-layer-present-mode-test $<TARGET_FILE:capframex_layer>)
 endif()
 
 if(CFX_BUILD_HELPER)

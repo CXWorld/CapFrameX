@@ -109,7 +109,8 @@ typedef struct {
     uint32_t height;
     uint32_t format;           /* VkFormat */
     uint32_t color_space;      /* VkColorSpaceKHR */
-    uint32_t present_mode;     /* VkPresentModeKHR the application asked for */
+    uint32_t present_mode;     /* VkPresentModeKHR the application asked for, at the creation or, since
+                                  layer version 3, with its latest presents (swapchain maintenance) */
     uint32_t min_image_count;
     uint32_t vendor_id;        /* of the device it belongs to */
     uint32_t device_id;

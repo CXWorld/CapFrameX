@@ -29,6 +29,11 @@ bool cfx_x11_start(const char* display);
 /* Ends it. A forked child must not say goodbye on its parent's connection: own is false there. */
 void cfx_x11_stop(bool own);
 
+/* The windows of a process, whichever they are: for a program whose X11 surface another layer above
+ * this one replaced (gamescope's). They are the children of the root whose _NET_WM_PID is pid; the
+ * reader fails when it finds none. */
+void cfx_x11_find_windows_of(int32_t pid);
+
 /* A window the program presents to, and one it has no more. */
 void cfx_x11_add_window(uint32_t window);
 void cfx_x11_remove_window(uint32_t window);

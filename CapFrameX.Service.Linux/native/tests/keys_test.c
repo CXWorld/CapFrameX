@@ -5,6 +5,8 @@
 #include "../layer/keys.c"
 
 #include <stdarg.h>
+#include <stdlib.h>
+#include <sys/stat.h>
 
 #include "check.h"
 
@@ -15,6 +17,8 @@ static struct {
     cfx_keys_status status;
     uint32_t press; /* the hotkey the next step reports, by its place, plus one */
     void* wayland_display;
+    bool gamescope;
+    int32_t looked_for; /* the process whose windows the X11 reader was to find */
 } reader;
 
 static struct {
@@ -52,6 +56,15 @@ bool cfx_x11_start(const char* display) {
 void cfx_x11_stop(bool own) {
     reader.x11_stops++;
     reader.forgotten += !own;
+}
+
+void cfx_x11_find_windows_of(int32_t pid) {
+    reader.looked_for = pid;
+}
+
+bool cfx_wayland_is_gamescope(void* display) {
+    (void)display;
+    return reader.gamescope;
 }
 
 void cfx_x11_add_window(uint32_t window) {
@@ -262,6 +275,37 @@ static void test_a_surface_that_is_no_window(void) {
     CHECK(daemon_side.states == 3 && daemon_side.state.window_system == CFX_WINDOW_SYSTEM_WAYLAND);
 }
 
+/* gamescope's layer above this one turned the game's X11 surface into a Wayland one. */
+static void test_below_gamescope(void) {
+    reset();
+    reader.gamescope = true;
+    setenv("DISPLAY", ":1", 1);
+    cfx_keys_wayland_surface(instance, surface(1), &wayland_display);
+    cfx_keys_surface_used(surface(1));
+    cfx_keys_set_hotkeys(&two);
+    ticks(3);
+    CHECK(reader.x11_starts == 1 && reader.wayland_starts == 0 && reader.looked_for == getpid());
+    CHECK(daemon_side.state.state == CFX_HOTKEYS_READ && daemon_side.state.window_system == CFX_WINDOW_SYSTEM_X11);
+
+    /* No X11 window of the process: a Wayland program in gamescope, which gets its keys there. */
+    reader.status = CFX_KEYS_FAILED;
+    ticks(1);
+    reader.status = CFX_KEYS_READING;
+    ticks(3);
+    CHECK(reader.x11_starts == 1 && reader.wayland_starts == 1);
+    CHECK(daemon_side.state.window_system == CFX_WINDOW_SYSTEM_WAYLAND);
+
+    /* Without an X server, or outside gamescope, the Wayland window it is. */
+    reset();
+    unsetenv("DISPLAY");
+    reader.gamescope = true;
+    cfx_keys_wayland_surface(instance, surface(1), &wayland_display);
+    cfx_keys_surface_used(surface(1));
+    cfx_keys_set_hotkeys(&two);
+    ticks(3);
+    CHECK(reader.x11_starts == 0 && reader.wayland_starts == 1);
+}
+
 static void test_what_belongs_to_the_program_is_left_alone_when_it_may_be_gone(void) {
     /* The surface is destroyed: its display is still there. */
     reset();
@@ -322,6 +366,7 @@ int main(void) {
     test_the_daemon_may_go_while_a_press_is_sent();
     test_a_window_whose_keys_cannot_be_read();
     test_a_surface_that_is_no_window();
+    test_below_gamescope();
     test_what_belongs_to_the_program_is_left_alone_when_it_may_be_gone();
     test_more_surfaces_than_it_remembers();
     return failures == 0 ? 0 : 1;

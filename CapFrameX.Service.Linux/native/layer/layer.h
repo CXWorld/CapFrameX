@@ -72,6 +72,8 @@ typedef struct layer_swapchain {
     uint64_t previous_start_ns; /* 0 until it presented once */
     uint64_t previous_end_ns;
     struct cfx_timing* timing;  /* NULL unless the layer asks the driver for its display times */
+    uint64_t mode_told_ns;      /* when the daemon was last told of a changed present mode */
+    bool mode_untold;           /* the mode changed since, and the daemon does not know yet */
 } layer_swapchain;
 
 #endif /* CAPFRAMEX_LAYER_H */

@@ -21,6 +21,13 @@
 /* display is the program's struct wl_display. False when its keys cannot be read. */
 bool cfx_wayland_start(void* display);
 
+/*
+ * Whether a display is the connection gamescope's Vulkan layer made to gamescope for the X11
+ * window of a game: the one of $GAMESCOPE_WAYLAND_DISPLAY. A Wayland program inside gamescope is
+ * connected to it too; that one has no X11 window.
+ */
+bool cfx_wayland_is_gamescope(void* display);
+
 /* Ends it. Without the display - the program may have closed it - everything is only forgotten. */
 void cfx_wayland_stop(bool display_lives);
 

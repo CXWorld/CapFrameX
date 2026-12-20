@@ -8,7 +8,7 @@
 
 #include "check.h"
 
-enum { ROOT = 1000, FRAME = 10, GAME = 11, CANVAS = 12, HELPER = 13, OTHER = 20, XI = 131, F11_KEY = 87, ALT_KEY = 56 };
+enum { ROOT = 1000, FRAME = 10, GAME = 11, CANVAS = 12, HELPER = 13, OTHER = 20, XI = 131, XRES = 140, F11_KEY = 87, ALT_KEY = 56 };
 
 static struct {
     uint32_t focus;
@@ -18,6 +18,9 @@ static struct {
     bool listening;
     uint32_t frame_of_game;   /* ROOT before the window manager took the window */
     bool canvas_gone, broken, no_xinput, silent;
+    int32_t pid_of_game;   /* _NET_WM_PID of the game's frame, 0: none */
+    int32_t maker_of_game; /* the process that made it, as X-Resource says; 0: the server has no X-Resource */
+    uint32_t property_asks;
     uint32_t observed[64], observed_count;
     uint32_t sent;            /* requests so far */
     uint8_t* events[64];
@@ -88,10 +91,14 @@ static int fake_error(void* connection) {
 }
 
 static const void* fake_setup(void* connection) {
-    static uint8_t setup[40];
+    static uint8_t setup[64];
     (void)connection;
+    setup[24] = 3; /* a vendor's name of three bytes, padded to four */
+    setup[29] = 1; /* one pixmap format */
     setup[34] = 8;
     setup[35] = 255;
+    put32(setup, 40 + 3 + 8, 0xdead); /* where a reader that forgets the padding would look */
+    put32(setup, 40 + 4 + 8, ROOT);
     return setup;
 }
 
@@ -126,9 +133,25 @@ static unsigned int fake_request(void* connection, int flags, struct iovec* part
 
     switch (bytes[0]) {
         case X_QUERY_EXTENSION:
+            if (memcmp(bytes + 8, "X-Resource", u16(bytes, 4)) == 0) {
+                reply[8] = server.maker_of_game != 0;
+                reply[9] = XRES;
+                break;
+            }
             CHECK(memcmp(bytes + 8, "XInputExtension", u16(bytes, 4)) == 0);
             reply[8] = !server.no_xinput;
             reply[9] = XI;
+            break;
+        case XRES:
+            CHECK(bytes[1] == XRES_QUERY_CLIENT_IDS && u32(bytes, 4) == 1 && u32(bytes, 12) == XRES_LOCAL_CLIENT_PID);
+            put32(reply, 8, 2); /* two answers: one of another kind first, then the process */
+            put32(reply, 32 + 4, 1);
+            put32(reply, 32 + 8, 4);
+            put32(reply, 32 + 12, 77);
+            put32(reply, 48 + 4, XRES_LOCAL_CLIENT_PID);
+            put32(reply, 48 + 8, 4);
+            put32(reply, 48 + 12, (uint32_t)(u32(bytes, 8) == FRAME ? server.maker_of_game : 1));
+            put32(reply, 4, 8);
             break;
         case XI:
             CHECK(bytes[1] == XI_QUERY_VERSION);
@@ -145,10 +168,32 @@ static unsigned int fake_request(void* connection, int flags, struct iovec* part
             put32(reply, 32 + 21 * 16, 'y');
             put32(reply, 32 + 21 * 16 + 8, 'z');
             break;
+        case X_INTERN_ATOM:
+            CHECK(memcmp(bytes + 8, "_NET_WM_PID", u16(bytes, 4)) == 0);
+            put32(reply, 8, 333);
+            break;
+        case X_GET_PROPERTY:
+            server.property_asks++;
+            CHECK(u32(bytes, 8) == 333 && u32(bytes, 12) == ATOM_CARDINAL);
+            if (u32(bytes, 4) == FRAME && server.pid_of_game != 0) {
+                reply[1] = 32;
+                put32(reply, 16, 1);
+                put32(reply, 32, (uint32_t)server.pid_of_game);
+            } else if (u32(bytes, 4) == OTHER) {
+                reply[1] = 32;
+                put32(reply, 16, 1);
+                put32(reply, 32, 1);
+            }
+            break;
         case X_QUERY_TREE:
             if (exists(window)) {
                 put32(reply, 8, ROOT);
                 put32(reply, 12, window == ROOT ? 0 : parent_of(window));
+                if (window == ROOT) {
+                    put16(reply, 16, 2);
+                    put32(reply, 32, OTHER);
+                    put32(reply, 36, FRAME);
+                }
             } else {
                 reply[0] = 0; /* an error */
             }
@@ -436,6 +481,46 @@ static void test_servers_that_do_not_help(void) {
     CHECK(x11.connection == NULL);
 }
 
+/* Below gamescope's layer the reader is told no window and looks for those of the process. */
+static void test_the_windows_of_a_process(void) {
+    start();
+    cfx_x11_remove_window(CANVAS);
+    server.pid_of_game = 4242;
+    cfx_x11_find_windows_of(4242);
+    steps(24);
+    CHECK(x11.window_count == 1 && x11.windows[0].chain[0] == FRAME);
+    CHECK(cfx_x11_status() == CFX_KEYS_READING && x11.focused); /* GAME has the focus, in FRAME */
+    key(F11_KEY, true);
+    steps(1);
+    CHECK(pressed_count == 1);
+
+    /* vkcube sets no _NET_WM_PID; the server knows who made the window. */
+    start();
+    cfx_x11_remove_window(CANVAS);
+    server.maker_of_game = 4242;
+    cfx_x11_find_windows_of(4242);
+    steps(24);
+    CHECK(x11.window_count == 1 && x11.windows[0].chain[0] == FRAME && cfx_x11_status() == CFX_KEYS_READING);
+    CHECK(server.property_asks == 1); /* only for the window the server named another process for */
+
+    /* In Steam's container the server's number is another one; Wine's _NET_WM_PID is the program's. */
+    start();
+    cfx_x11_remove_window(CANVAS);
+    server.maker_of_game = 99;
+    server.pid_of_game = 4242;
+    cfx_x11_find_windows_of(4242);
+    steps(24);
+    CHECK(x11.window_count == 1 && x11.windows[0].chain[0] == FRAME);
+    CHECK(server.property_asks == 2);
+
+    /* A Wayland program in gamescope has no X11 window. */
+    start();
+    cfx_x11_remove_window(CANVAS);
+    cfx_x11_find_windows_of(4242);
+    steps(24);
+    CHECK(cfx_x11_status() == CFX_KEYS_FAILED && !server.listening);
+}
+
 int main(void) {
     xcb.connect = fake_connect;
     xcb.disconnect = fake_disconnect;
@@ -454,5 +539,6 @@ int main(void) {
     test_the_active_layout_decides();
     test_events_that_are_none_of_its_business();
     test_servers_that_do_not_help();
+    test_the_windows_of_a_process();
     return failures == 0 ? 0 : 1;
 }

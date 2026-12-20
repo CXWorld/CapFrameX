@@ -643,6 +643,47 @@ static VKAPI_ATTR void VKAPI_CALL layer_DestroySwapchainKHR(
     }
 }
 
+/* VK_EXT/KHR_swapchain_maintenance1: a present mode per swap chain for this one present. */
+#define PRESENT_MODE_INFO 1000275003 /* VK_STRUCTURE_TYPE_SWAPCHAIN_PRESENT_MODE_INFO_KHR, and _EXT */
+#define MODE_REPORT_INTERVAL_NS 250000000ull
+
+typedef struct {
+    VkStructureType sType;
+    const void* pNext;
+    uint32_t swapchainCount;
+    const VkPresentModeKHR* pPresentModes;
+} present_mode_info;
+
+static const present_mode_info* present_modes(const VkPresentInfoKHR* present_info) {
+    for (const VkBaseInStructure* next = present_info->pNext; next != NULL; next = next->pNext) {
+        if ((int)next->sType == PRESENT_MODE_INFO) {
+            const present_mode_info* modes = (const present_mode_info*)next;
+            return modes->swapchainCount == present_info->swapchainCount && modes->pPresentModes != NULL ? modes : NULL;
+        }
+    }
+
+    return NULL;
+}
+
+/*
+ * The mode a swap chain presents in now. A program may choose it with every present instead of when it
+ * creates the swap chain - vkd3d-proton does - and the daemon is told of a change at most four times a
+ * second, so that a program that changes it all the time does not flood it. Called with state_lock held.
+ */
+static void note_present_mode(layer_swapchain* swapchain, uint32_t mode, uint64_t now) {
+    if (mode != swapchain->info.present_mode) {
+        swapchain->info.present_mode = mode;
+        swapchain->mode_untold = true;
+    }
+
+    if (swapchain->mode_untold && now - swapchain->mode_told_ns >= MODE_REPORT_INTERVAL_NS) {
+        swapchain->mode_untold = false;
+        swapchain->mode_told_ns = now;
+        cfx_log("swap chain %u presents in mode %u now", swapchain->info.swapchain_id, mode);
+        cfx_link_send_swapchain(&swapchain->info);
+    }
+}
+
 static VKAPI_ATTR VkResult VKAPI_CALL layer_QueuePresentKHR(VkQueue queue, const VkPresentInfoKHR* present_info) {
     layer_device* data = find_device(DISPATCH_KEY(queue));
 
@@ -688,6 +729,7 @@ static VKAPI_ATTR VkResult VKAPI_CALL layer_QueuePresentKHR(VkQueue queue, const
     pthread_mutex_lock(&state_lock);
 
     bool streaming = cfx_link_streaming();
+    const present_mode_info* modes = present_modes(present_info);
 
     for (uint32_t index = 0; index < present_info->swapchainCount; index++) {
         layer_swapchain* swapchain = find_swapchain(data->handle, present_info->pSwapchains[index]);
@@ -697,6 +739,10 @@ static VKAPI_ATTR VkResult VKAPI_CALL layer_QueuePresentKHR(VkQueue queue, const
         }
 
         swapchain->frame_number++;
+
+        if (modes != NULL || swapchain->mode_untold) {
+            note_present_mode(swapchain, modes != NULL ? (uint32_t)modes->pPresentModes[index] : swapchain->info.present_mode, end);
+        }
 
         if (refused) {
             cfx_timing_refused(swapchain);

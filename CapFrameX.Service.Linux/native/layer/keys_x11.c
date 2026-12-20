@@ -21,6 +21,11 @@
 enum {
     X_CHANGE_WINDOW_ATTRIBUTES = 2,
     X_QUERY_TREE = 15,
+    X_INTERN_ATOM = 16,
+    X_GET_PROPERTY = 20,
+    XRES_QUERY_CLIENT_IDS = 4,
+    XRES_LOCAL_CLIENT_PID = 2,
+    ATOM_CARDINAL = 6,
     X_QUERY_POINTER = 38,
     X_GET_INPUT_FOCUS = 43,
     X_QUERY_KEYMAP = 44,
@@ -81,6 +86,11 @@ typedef enum {
     ASKED_FOCUS_POINTER,  /* the focus follows the pointer */
     ASKED_GROUP,
     ASKED_HELD,
+    ASKED_PID_ATOM,  /* _NET_WM_PID */
+    ASKED_XRES,      /* the X-Resource extension */
+    ASKED_TOPS,      /* the children of the root */
+    ASKED_OWNER,     /* which process made tops[subject], by X-Resource */
+    ASKED_PID,       /* _NET_WM_PID of tops[subject] */
 } question;
 
 typedef struct {
@@ -111,6 +121,17 @@ static struct {
     bool listening; /* the server was asked for the keys */
     bool held_stale;
     uint8_t moved[CFX_KEY_COUNT]; /* went up or down since the question what is held */
+
+    /* Looking for the windows of a process, instead of being told them. */
+    int32_t pid;
+    uint32_t pid_atom;
+    uint8_t xres; /* the extension's major opcode; 0 when the server has none */
+    bool xres_known;
+    bool owner_asked; /* tops[next_top] was asked by X-Resource and did not answer with this process */
+    bool tops_known;
+    uint32_t tops[256];
+    uint32_t top_count;
+    uint32_t next_top;
 
     bool waiting; /* a press whose meaning depends on the active layout */
     uint32_t waiting_key;
@@ -491,9 +512,144 @@ static void take_answer(cfx_keyboard* keyboard, const uint8_t* reply, void (*pre
 
             break;
 
+        case ASKED_PID_ATOM:
+            if (reply == NULL || u32(reply, 8) == 0) {
+                fail("the X server has no _NET_WM_PID");
+            } else {
+                x11.pid_atom = u32(reply, 8);
+            }
+
+            break;
+
+        case ASKED_XRES:
+            x11.xres_known = true;
+            x11.xres = reply != NULL && reply[8] != 0 ? reply[9] : 0;
+            break;
+
+        case ASKED_OWNER: {
+            /* The process that made the window, as the server knows it. In a PID namespace of its own
+             * (Steam's container) that is another number than the program's; then _NET_WM_PID decides. */
+            bool found = false;
+
+            for (size_t at = 32, end = reply != NULL ? 32 + (size_t)u32(reply, 4) * 4 : 0, ids = 0;
+                 reply != NULL && at + 12 <= end && ids < u32(reply, 8); ids++) {
+                uint32_t length = u32(reply, at + 8);
+
+                if (u32(reply, at + 4) == XRES_LOCAL_CLIENT_PID && length == 4 && at + 16 <= end
+                    && (int32_t)u32(reply, at + 12) == x11.pid) {
+                    found = true;
+                }
+
+                at += 12 + (size_t)length;
+            }
+
+            if (found) {
+                cfx_log("hotkeys: X11 window 0x%x is of this process", x11.tops[x11.subject]);
+                cfx_x11_add_window(x11.tops[x11.subject]);
+            } else {
+                x11.next_top = x11.subject; /* the same window again, by its property */
+                x11.owner_asked = true;
+            }
+
+            break;
+        }
+
+        case ASKED_TOPS:
+            x11.tops_known = true;
+            x11.top_count = 0;
+
+            for (uint32_t index = 0; reply != NULL && index < u16(reply, 16) && index < 256; index++) {
+                x11.tops[x11.top_count++] = u32(reply, 32 + (size_t)index * 4);
+            }
+
+            break;
+
+        case ASKED_PID:
+            /* A window that went away meanwhile, or has no such property, is somebody else's. */
+            if (reply != NULL && reply[1] == 32 && u32(reply, 16) >= 1 && (int32_t)u32(reply, 32) == x11.pid) {
+                cfx_log("hotkeys: X11 window 0x%x is of this process", x11.tops[x11.subject]);
+                cfx_x11_add_window(x11.tops[x11.subject]);
+            }
+
+            break;
+
         case ASKED_NOTHING:
             break;
     }
+}
+
+/* The next question of the search for the windows of a process; false when it is done. */
+static bool ask_for_windows(void) {
+    if (x11.pid == 0) {
+        return false;
+    }
+
+    if (x11.pid_atom == 0) {
+        struct {
+            uint8_t opcode, only_if_exists;
+            uint16_t length, name_length, pad;
+            char name[12];
+        } request = {.opcode = X_INTERN_ATOM, .name_length = 11, .name = "_NET_WM_PID"};
+
+        ask(ASKED_PID_ATOM, &request, sizeof(request));
+        return true;
+    }
+
+    if (!x11.xres_known) {
+        struct {
+            uint8_t opcode, pad;
+            uint16_t length, name_length, pad2;
+            char name[12];
+        } request = {.opcode = X_QUERY_EXTENSION, .name_length = 10, .name = "X-Resource"};
+
+        ask(ASKED_XRES, &request, sizeof(request));
+        return true;
+    }
+
+    if (!x11.tops_known) {
+        ask_window(ASKED_TOPS, X_QUERY_TREE, x11.root, true);
+        return true;
+    }
+
+    if (x11.next_top < x11.top_count && x11.xres != 0 && !x11.owner_asked) {
+        struct {
+            uint8_t opcode, minor;
+            uint16_t length;
+            uint32_t specs, client, mask;
+        } request = {.opcode = x11.xres,
+                     .minor = XRES_QUERY_CLIENT_IDS,
+                     .specs = 1,
+                     .client = x11.tops[x11.next_top],
+                     .mask = XRES_LOCAL_CLIENT_PID};
+
+        x11.subject = x11.next_top++;
+        ask(ASKED_OWNER, &request, sizeof(request));
+        return true;
+    }
+
+    if (x11.next_top < x11.top_count) {
+        struct {
+            uint8_t opcode, delete;
+            uint16_t length;
+            uint32_t window, property, type, offset, longs;
+        } request = {.opcode = X_GET_PROPERTY,
+                     .window = x11.tops[x11.next_top],
+                     .property = x11.pid_atom,
+                     .type = ATOM_CARDINAL,
+                     .longs = 1};
+
+        x11.subject = x11.next_top++;
+        x11.owner_asked = false;
+        ask(ASKED_PID, &request, sizeof(request));
+        return true;
+    }
+
+    if (x11.window_count == 0) {
+        fail("no X11 window of this process");
+    }
+
+    x11.pid = 0; /* done */
+    return false;
 }
 
 /* ---- questions ----------------------------------------------------------------------------- */
@@ -530,6 +686,10 @@ static void ask_next(cfx_keyboard* keyboard) {
 
         x11.mapping_stale = false;
         ask(ASKED_MAPPING, &request, sizeof(request));
+        return;
+    }
+
+    if (ask_for_windows()) {
         return;
     }
 
@@ -601,7 +761,11 @@ bool cfx_x11_start(const char* display) {
 
     const uint8_t* setup = xcb.get_setup(connection);
 
+    /* The root of the first screen, behind the vendor's name and the pixmap formats. */
+    size_t screens = 40 + ((size_t)u16(setup, 24) + 3) / 4 * 4 + (size_t)setup[29] * 8;
+
     x11.connection = connection;
+    x11.root = u32(setup, screens);
     x11.first_keycode = setup[34];
     x11.keycodes = (uint8_t)(setup[35] - setup[34] + 1);
     x11.mapping_stale = true;
@@ -619,6 +783,12 @@ void cfx_x11_stop(bool own) {
     }
 
     memset(&x11, 0, sizeof(x11));
+}
+
+void cfx_x11_find_windows_of(int32_t pid) {
+    if (x11.connection != NULL) {
+        x11.pid = pid;
+    }
 }
 
 void cfx_x11_add_window(uint32_t window) {

@@ -2,6 +2,7 @@
 #include "keys.h"
 
 #include <dlfcn.h>
+#include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 
@@ -31,6 +32,7 @@ static struct {
     uint32_t reading; /* CFX_WINDOW_SYSTEM_* of the running reader; OTHER: none runs */
     bool gave_up;     /* the reader for what the program shows cannot run */
     bool elsewhere;   /* it presents to a surface that is no window of a system known here */
+    bool x11_tried;   /* for a Wayland surface of gamescope's layer: the X11 window was looked for */
     pid_t owner;
     uint64_t now_ns;
     uint64_t next_step_ns;
@@ -111,7 +113,23 @@ static void start_reading(void) {
                 cfx_x11_add_window(keys.surfaces[index].window);
             }
         }
-    } else if (surface->window_system == CFX_WINDOW_SYSTEM_WAYLAND) {
+    } else if (surface->window_system == CFX_WINDOW_SYSTEM_WAYLAND && !keys.x11_tried
+               && getenv("DISPLAY") != NULL && cfx_wayland_is_gamescope(surface->wayland_display)) {
+        /* Below gamescope's layer: the program made an X11 surface, which that layer turned into one
+         * on a connection of its own, and that one gets no keys. Its X11 window does. */
+        keys.x11_tried = true;
+        started = cfx_x11_start(NULL);
+
+        if (started) {
+            cfx_log("hotkeys: a surface of gamescope's layer; the keys are looked for at the X11 window of this process");
+            cfx_x11_find_windows_of((int32_t)getpid());
+            keys.reading = CFX_WINDOW_SYSTEM_X11;
+            keys.next_step_ns = 0;
+            return;
+        }
+    }
+
+    if (!started && surface->window_system == CFX_WINDOW_SYSTEM_WAYLAND) {
         started = cfx_wayland_start(surface->wayland_display);
     }
 
@@ -235,6 +253,7 @@ void cfx_keys_surface_used(VkSurfaceKHR surface) {
             cfx_x11_add_window(found->window);
         } else {
             stop_reading(true); /* the next tick starts with what is shown then */
+            keys.x11_tried = false;
         }
 
         found->used = true;
@@ -251,6 +270,7 @@ void cfx_keys_set_hotkeys(const cfx_hotkeys* hotkeys) {
 
     if (hotkeys->count == 0) {
         stop_reading(true);
+        keys.x11_tried = false;
         memset(&keys.reported, 0, sizeof(keys.reported)); /* whoever asks next is told again */
         return;
     }
@@ -309,7 +329,13 @@ void cfx_keys_tick(uint64_t now_ns) {
         return;
     }
 
-    if (status == CFX_KEYS_FAILED) {
+    if (status == CFX_KEYS_FAILED && keys.x11_tried && keys.reading == CFX_WINDOW_SYSTEM_X11
+        && shown() != NULL && shown()->window_system == CFX_WINDOW_SYSTEM_WAYLAND) {
+        /* No X11 window of its own: a Wayland program in gamescope, which gets its keys on its Wayland
+         * surface. Whether the process talks to an X server tells nothing: in gamescope a Wayland
+         * vkcube has a connection to one as well. */
+        stop_reading(true);
+    } else if (status == CFX_KEYS_FAILED) {
         uint32_t window_system = keys.reading;
 
         stop_reading(true);
