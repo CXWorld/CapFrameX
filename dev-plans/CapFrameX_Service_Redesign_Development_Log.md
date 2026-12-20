@@ -5519,7 +5519,9 @@ on the owner's word, here; details in 6.2 of the Linux plan and 5.1 of the OSD p
   (`keys.c`, `keys_x11.c`, `keys_wayland.c`); a Wayland program in gamescope keeps the Wayland way. The plan
   puts a package's manifests in `/etc/vulkan/implicit_layer.d`, before gamescope's.
 - **Present mode per present** (vkd3d-proton): `layer.c` reads `VkSwapchainPresentModeInfoKHR` and tells the daemon of a change at most four times a second.
-- **F11 in the game:** a decision of the owner's; the options are put to him.
+- **F11 in the game:** the owner chose another default on Linux and a note. In the game F11 with any modifier switched it to a window, F10, Scroll Lock and
+  Pause did nothing; F10 is the Linux default (`IHotkeyBackend.DefaultCaptureGesture`, taken by `SettingsStore`), and the capability `hotkeys.reachTheGame` gives
+  the settings page and the capture view their note. Windows stays as it was.
 - Smaller: a gcc 16 warning of the daemon, a cast in `vk_compositor.cpp`, the overlay's link test in 32 bit.
 
 **Verification.**
@@ -5533,8 +5535,11 @@ on the owner's word, here; details in 6.2 of the Linux plan and 5.1 of the OSD p
 | `modes-live` with the capture layer | the daemon announced FIFO throughout before, every change after |
 | First PC: hotkeys with X11 and Wayland windows on both GPUs, OSD tests (85), window cases | 4 of 4 presses; passed; see the OSD plan |
 | CapFrameX.OSD's Windows layer | compiles, not run |
+| Every test project of both service solutions on Windows; the UI's unit tests, linter and the browser tests of the settings and the capture view | 2,216 passed, 6 skipped; 374 passed, clean; 70 passed |
+| The service on the RX 9070 XT, fresh settings | capture hotkey F10, `hotkeys.reachTheGame` listed; F10 starts a capture in an X11 and a Wayland window, F11 does nothing |
+| The game on the RX 9070 XT (the owner's yes) | the process list reads IMMEDIATE at 484 FPS; the candidates for the default as in 6.2; settings, launch options and save games as before |
 
-**Known gaps.** The game was not run again: vkd3d's present mode in the process list and the F11 decision wait for the owner. HDR10 in format 58, a Windows game with format 58
+**Known gaps.** Which other games use F10. HDR10 in format 58, a Windows game with format 58
 from a compute-only queue, and an X11 program in gamescope without X-Resource and without `_NET_WM_PID` were not run; such a program would get no keys while the capability says available.
 
 ## Documentation Rules For Future Steps

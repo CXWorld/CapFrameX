@@ -885,7 +885,7 @@ CaptureHotkeys -- LayerHotkeyBackend -- DaemonLayerLink --> daemon --> capture l
 `keys_wayland.c`, `hotkeys.c` which press completes which combination):
 - **Nothing is taken from the game and nothing is grabbed.** The game gets every key as before. On
   Windows `RegisterHotKey` keeps the combination from the game; here both get it, so F11 in a game
-  that uses F11 itself does both.
+  that uses F11 itself does both - which is why the default on Linux is F10 (6.2).
 - **X11:** a connection of the layer's own (`libxcb`, loaded with the first hotkey), because the
   game's is not to be used from another thread. Events and not a key state that is polled, as
   MangoHud polls it: a press between two frames, or while the game loads, is not missed but read with
@@ -911,7 +911,7 @@ in 1.x only.
 
 | Hotkey of 1.x | In the layer |
 |---|---|
-| capture (F11) | yes, built: the press needs the game anyway |
+| capture (F11; F10 on Linux, 6.2) | yes, built: the press needs the game anyway |
 | reset the run history (Alt+R) | yes, built: pressed between two runs, in the game |
 | overlay on and off (Alt+O) | yes: what it changes is seen in the game |
 | next overlay design, overlay position | yes, for the same reason |
@@ -988,13 +988,27 @@ in the background by default; the layer reported nothing. Four findings, and wha
 3. **F11 reaches the game too, and changed a measurement.** The Last Caretaker switches between
    fullscreen and a 2560x1440 window on F11 (Unreal's default) and saves it; the first capture by
    hotkey ran in the window, at 603 instead of 480 FPS. On Windows `RegisterHotKey` keeps the key
-   from the game. This is the owner's decision; open until he made it.
+   from the game; under Wayland it cannot be kept from it at all, under X11 only by grabbing it,
+   which takes the focus events away from the game. **The owner's decision (2026-12-20): another
+   default on Linux, and a note.** In the game on the RX 9070 XT each candidate was set as the
+   capture hotkey and pressed: F11, Ctrl+F11, Alt+F11 and Ctrl+Shift+F11 each started the capture
+   and switched the game to a window (Unreal ignores the modifiers); F10, Scroll Lock and Pause
+   started it and the game did nothing (no new swap chain). Two captures with F10 pressed in their
+   middle had no frame longer than 7 ms (median 1.6 ms, the game in a window then). Scroll Lock and
+   Pause are missing on many notebooks, so the default on Linux is **F10**
+   (`IHotkeyBackend.DefaultCaptureGesture`, which `SettingsStore` takes for a fresh installation and
+   for a settings file without the hotkey; a chosen hotkey stays). The capability
+   `hotkeys.reachTheGame` says that the game gets the key too, and the settings page shows its text
+   at the hotkey (the capture view as the field's tool tip). Windows keeps F11 and lists no such
+   capability. Not known: which other games use F10; a game that does would do so on every press.
 4. **The process list named FIFO for vkd3d-proton at 480 FPS.** vkd3d creates its swap chains with
    FIFO and chooses the mode with every present (`VkSwapchainPresentModeInfoKHR`, swapchain
    maintenance), which the layer did not read. **Fixed:** the layer takes the mode of each present
    and tells the daemon of a change at most four times a second. `modes-live` (FIFO, MAILBOX,
    IMMEDIATE in turn on one swap chain) on the RX 9070 XT: before, the daemon announced FIFO
-   throughout; after, every change within 0.4 s. Not run in the game yet (it needs the owner's yes).
+   throughout; after, every change within 0.4 s. In the game (the owner's yes, 2026-12-20): the
+   process list reads IMMEDIATE at 484 FPS (FIFO before); the layer logged `swap chain 1 presents in
+   mode 0 now` right after the creation with mode 2.
 
 Smaller things: the gcc 16 warning in `daemon/process_info.c` is gone; the overlay's link test
 expects the pointer size of its build, so it passes in 32 bit. Left as they are: three gcc 16
