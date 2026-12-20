@@ -5520,8 +5520,9 @@ laptop; `helper_test.py` has the Ryzen's PMUs: a catalogue of the package alone,
 **Known gaps.** The cores' own powers (Windows' "Core #1 (SMU)" and on) through `power_core`, which
 needs nothing but `CAP_PERFMON`, are not built. No reference beside the RAPL register was at hand.
 The register's wrap at 65.5 kJ was not seen in a run. A change of the read spacing loses one
-interval of the helper (its grid starts over); the sensor hub keeps its spacing. Installing the
-helper on that PC for good, and how a package installs it, is the owner's decision. Details: Linux
+interval of the helper (its grid starts over); the sensor hub keeps its spacing. The helper is not
+installed on that PC for good, by the owner's decision of the same day ("Nein, nur Test"); how a
+package installs it is open. Details: Linux
 service plan 5.1 ("Stage 1 on the first AMD machine") and validation plan 6b.
 
 ## Documentation Rules For Future Steps

@@ -830,7 +830,9 @@ No instrument beside the RAPL register was at hand: no SMU table, no zenpower, n
 board's controller reports no processor power; the Windows reader reads the same register. The
 register wraps at 65.5 kJ, 11 minutes at 100 W; perf extends it in the kernel and the powercap path
 carries it over its range (tested in memory), but no run was long enough to see a wrap. The helper
-is not installed on that PC for good, which is the owner's decision.
+stays a test on that PC: the owner decided on 2026-12-20 not to install it there for good
+("Nein, nur Test"); `helper-up.sh` in the test folder starts it for a run. How a package installs it
+is open (section 8).
 
 ### 5.2 Handed over on 2026-12-17: two tracks
 
