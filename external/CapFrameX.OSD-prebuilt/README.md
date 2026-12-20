@@ -12,25 +12,25 @@ only prebuilts even when OSD sources are available.
 
 ## Build provenance
 
-### Classic rows with RTSS parity (2026-12-19)
+### Classic rows with RTSS parity (2026-12-20)
 
-All five native DLLs and Interop were rebuilt from OSD commit
-`4d1516cac86bbadae3e7a529c898890d27aa3536` (branch `feature/501-rtss-parity`: `main` at `2616472` plus 15
-commits, working tree clean): the core (`build`), both hooks (`hook_poc\build`, `hook_poc\build-x86`) and
-both layers (`vk_layer\build`, `vk_layer\build-x86`), `RelWithDebInfo`, `--clean-first`, VS 2026/v145
-with MSVC 14.52 and Vulkan SDK 1.4.370.0; Interop with .NET SDK 11.0.101 (`dotnet build
-CapFrameX.OSD.sln -c Release --no-incremental`), which names `4d1516c` as its product version.
-Controls is unchanged, the signed 1.9.3 build: no source it compiles changed since `b3587b1`. The later OSD commit `1c47c3a`
-changed only documentation and test names. Both Vulkan manifests stay at
-`implementation_version` 3, byte for byte: the layer changed in the release that raised it (1.9.4). The
-catalogs and the MinHook license are unchanged.
+All five native DLLs were rebuilt from OSD commit `926c2673a5d3f7f4bdb8fa80eebe83895c86275e` (branch
+`feature/501-rtss-parity`: `main` at `2616472` plus 17 commits, no tracked file changed): the core
+(`build`), both hooks (`hook_poc\build`, `hook_poc\build-x86`) and both layers (`vk_layer\build`,
+`vk_layer\build-x86`), `RelWithDebInfo`, `--clean-first`, VS 2026/v145 with MSVC 14.52 and Vulkan SDK
+1.4.370.0. Interop is the build of `4d1516c` on the same branch, with .NET SDK 11.0.101 (`dotnet build
+CapFrameX.OSD.sln -c Release --no-incremental`), which names `4d1516c` as its product version; no Interop
+source changed after it. Controls is unchanged, the signed 1.9.3 build: no source it compiles changed
+since `b3587b1`. Both Vulkan manifests stay at `implementation_version` 3, byte for byte: the layer
+changed in the release that raised it (1.9.4). The catalogs and the MinHook license are unchanged.
 
 What changed, for the classic rows of the CapFrameX renderers (CapFrameX issues 501 and 478; details,
 API names and the channel layout: OSD repo CLAUDE.md, "Classic rows: RTSS parity (2026-12)"):
 
 - **An empty group name shows no label**, as in RTSS, also in the row blocks of designs.
 - **A graph without its row**: `show_graph` 2 draws the chart and no value cell.
-- **Raised units per entry** (v3 entries), aligned with the top of the digits, one unit gap per column.
+- **Raised units per entry** (v3 entries), their capitals on the digits' first inked row as rasterized,
+  one unit gap per column.
 - **Bold text and a text outline** of 1 or 2 px; a raised unit keeps a 1 px outline at 2 px.
 - **Metrics channel**: the hooks and the layers read the style block (bit7) and the unit-style array.
 
@@ -45,11 +45,11 @@ installed layers and the registry were not touched.
 
 | Updated component | SHA-256 |
 | --- | --- |
-| native\cfx_osd_core.dll | `1AF7A6B849A40EAC3A2575623A783E5796FE3462DB7F113766DDD449F94092A0` |
-| native\cfx_osd_hook.dll | `2B32C9F5963BDEF917D035D43C1C0BB0F470B930611747952B261B3C9DDB1A7F` |
-| native\x86\cfx_osd_hook.dll | `35B61BCC164BE04F568B936197FD0A2371E62CC01AFF137ABC870A89F940752E` |
-| native\vk\cfx_osd_vklayer.dll | `8C28BB2360DC69AF3129F525792D256303F2E46899F990757F44B330CFB6449A` |
-| native\vk\x86\cfx_osd_vklayer.dll | `A77715F831B76F986FFBFB84298EF1CFA75D66807A755B6A1463204E1277130B` |
+| native\cfx_osd_core.dll | `138FA3F52803C73A2153959DD4C8A3152800327C71FC1F1A3D1634F0152D8365` |
+| native\cfx_osd_hook.dll | `EC726FA57DC722AD53B2DBB462D55AB91D30439935A6858A9FD7732F52B9AE2B` |
+| native\x86\cfx_osd_hook.dll | `097CD7C4B8131F444C044499BF3525FB042A3EE5E5CD1301C96FD6532CB6DB1F` |
+| native\vk\cfx_osd_vklayer.dll | `858333553D38F6369DD7804698396ACAF94E2065897FADF80131F4C2596C4B46` |
+| native\vk\x86\cfx_osd_vklayer.dll | `BAF8FBF39918B84D5B08A173584B83DCC60737B211C7645E7B93ADC725CBF29C` |
 | net11.0-windows\CapFrameX.OSD.Interop.dll | `147E68DC115936E381A7D2C3B7F8DAEF767EBD6CA1CF4943D7F0E9DD5BBF17EE` |
 
 Learned compatibility profiles are bound to the hook build hash, so CapFrameX re-verifies learned routes
