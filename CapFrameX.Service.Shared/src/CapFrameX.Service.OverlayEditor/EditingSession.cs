@@ -43,15 +43,19 @@ internal sealed partial class EditingSession
     private Measurement? _measured;
     private string? _savedFingerprint;
 
+    // What the saved design looks like on this PC, before any edit.
+    private string _untouched;
+
     /// <summary>Where the renderer has the tiles of the design, and how wide the whole is, in units of the design.</summary>
     private sealed record Measurement(Rect[] Tiles, double Width);
 
-    private EditingSession(string id, string profileId, IOverlayPreviewRenderer? renderer, string json)
+    private EditingSession(string id, string profileId, IOverlayPreviewRenderer? renderer, string json, string saved)
     {
         Id = id;
         ProfileId = profileId;
         _renderer = renderer;
-        Json = SavedJson = json;
+        Json = _untouched = json;
+        SavedJson = saved;
         Design = OverlayDesign.Parse(Id, json);
     }
 
@@ -64,10 +68,10 @@ internal sealed partial class EditingSession
     /// <summary>Grows with every change.</summary>
     public int Revision { get; private set; } = 1;
 
-    /// <summary>The design as 1.x's designer would save it.</summary>
+    /// <summary>The design as 1.x's designer would save it, with the cores of this processor in its groups.</summary>
     public string Json { get; private set; }
 
-    /// <summary>The design as it was opened or last saved.</summary>
+    /// <summary>The design as its profile has it. Opening it changes nothing there, however many cores this processor has.</summary>
     public string SavedJson { get; private set; }
 
     /// <summary>
@@ -82,27 +86,37 @@ internal sealed partial class EditingSession
     public static string Fingerprint(string json) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(Renamed(json, "Overlay"))));
 
     /// <summary>Whether there is something to save.</summary>
-    public bool Dirty => Json != SavedJson;
+    public bool Dirty => Json != _untouched;
+
+    /// <summary>What saving writes: without an edit the profile keeps what it has.</summary>
+    public string JsonToSave => Dirty ? Json : SavedJson;
 
     /// <summary>The design as the renderer takes it.</summary>
     public OverlayDesign Design { get; private set; }
 
     private OsdDesignDocument Document => _state.Document;
 
-    /// <summary>Opens a design.</summary>
+    /// <summary>Opens a design. Its groups of cores get the cores of this processor, as wherever it is shown.</summary>
+    /// <param name="profileId">The profile.</param>
+    /// <param name="json">The design as the profile has it.</param>
+    /// <param name="renderer">The host's renderer.</param>
+    /// <param name="sensors">The sensors of this PC, which only a design with such groups needs (<see cref="NeedsCores"/>).</param>
+    /// <param name="cancellationToken">Cancels it.</param>
     /// <exception cref="EditRefusedException">1.x's designer would not open it either.</exception>
     public static Task<EditingSession> OpenAsync(
         string profileId,
         string json,
         IOverlayPreviewRenderer? renderer,
+        IReadOnlyList<SensorDescriptor>? sensors = null,
         CancellationToken cancellationToken = default) =>
-        OpenAsync(Guid.NewGuid().ToString("N"), profileId, json, renderer, cancellationToken);
+        OpenAsync(Guid.NewGuid().ToString("N"), profileId, json, renderer, sensors ?? [], cancellationToken);
 
     /// <summary>Goes on with a session of a service that has ended. What was done before cannot be taken back.</summary>
     /// <param name="profileId">The profile.</param>
     /// <param name="draft">The session as it stood.</param>
     /// <param name="saved">The design as the profile has it; <c>null</c> where that is another one than the edits were made from.</param>
     /// <param name="renderer">The host's renderer.</param>
+    /// <param name="sensors">The sensors of this PC.</param>
     /// <param name="cancellationToken">Cancels it.</param>
     /// <exception cref="EditRefusedException">The model does not open one of the two any more.</exception>
     public static async Task<EditingSession> ResumeAsync(
@@ -110,14 +124,16 @@ internal sealed partial class EditingSession
         Draft draft,
         string? saved,
         IOverlayPreviewRenderer? renderer,
+        IReadOnlyList<SensorDescriptor> sensors,
         CancellationToken cancellationToken = default)
     {
-        var session = await OpenAsync(draft.Session, profileId, draft.Design, renderer, cancellationToken);
+        var session = await OpenAsync(draft.Session, profileId, draft.Design, renderer, sensors, cancellationToken);
 
         try
         {
             // With nothing to compare to it stays unsaved, and saving it asks first.
             session.SavedJson = saved is null ? string.Empty : Write(OsdDesignDocument.FromJson(saved));
+            session._untouched = LayOut(session.SavedJson, sensors);
         }
         catch (Exception exception) when (IsRefusal(exception))
         {
@@ -134,12 +150,21 @@ internal sealed partial class EditingSession
         string profileId,
         string json,
         IOverlayPreviewRenderer? renderer,
+        IReadOnlyList<SensorDescriptor> sensors,
         CancellationToken cancellationToken)
     {
         try
         {
             var document = OsdDesignDocument.FromJson(json);
-            var session = new EditingSession(id, profileId, renderer, Write(document));
+            var saved = Write(document);
+            var shown = LayOut(saved, sensors);
+
+            if (shown != saved)
+            {
+                document = OsdDesignDocument.FromJson(shown);
+            }
+
+            var session = new EditingSession(id, profileId, renderer, shown, saved);
 
             session._state.ReplaceDocument(document);
             session._measured = await session.MeasureAsync(session.Design, document, cancellationToken);
@@ -307,6 +332,8 @@ internal sealed partial class EditingSession
     /// <param name="name">The profile's name.</param>
     public void MarkSaved(string name)
     {
+        var edited = Dirty;
+
         if (Document.Name != name)
         {
             Document.Name = name;
@@ -314,7 +341,8 @@ internal sealed partial class EditingSession
             Design = OverlayDesign.Parse(Id, Json);
         }
 
-        SavedJson = Json;
+        SavedJson = edited ? Json : Renamed(SavedJson, name);
+        _untouched = Json;
         _savedFingerprint = null;
         Revision++;
     }

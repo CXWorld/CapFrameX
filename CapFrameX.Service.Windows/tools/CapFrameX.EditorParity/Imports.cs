@@ -14,8 +14,9 @@ namespace CapFrameX.EditorParity;
 /// </summary>
 /// <remarks>
 /// 1.x writes the sensors of the new PC into the design, the service the meaning of a reading where it has one, so the files
-/// differ and the sensors behind them do not. Where 1.x finds nothing, the service may still find something: a reading by its
-/// meaning on a device of another maker, and every core of a processor whose cores are of other types.
+/// differ and the sensors behind them do not. A group of cores it writes by its role, which is compared as it is shown there.
+/// Where 1.x finds nothing, the service may still find something: a reading by its meaning on a device of another maker, and
+/// every core of a processor whose cores are of other types.
 /// </remarks>
 internal static class Imports
 {
@@ -75,7 +76,8 @@ internal static class Imports
             return "1.x would write the design another way";
         }
 
-        var ours = document.EnumerateTiles().ToArray();
+        var ours = OsdDesignDocument.FromJson(EditingSession.LayOut(fit.Json, target.Sensors)).EnumerateTiles().ToArray();
+        var written = document.EnumerateTiles().ToArray();
 
         for (var index = 0; index < before.Length; index++)
         {
@@ -94,7 +96,7 @@ internal static class Imports
                     return $"{what}, second reading: {second}";
                 }
             }
-            else if (was.Kind == "group" && Group(was, their, our) is { } wrong)
+            else if (was.Kind == "group" && (Kept(was, written[index]) ?? Group(was, their, our)) is { } wrong)
             {
                 return $"{what}: {wrong}";
             }
@@ -156,6 +158,17 @@ internal static class Imports
                     : $"{was} is {here.HardwareName}/{here.SensorType}/{here.Name} in 1.x and {our} ({read.Value ?? "nothing"}) here";
         }
 
+        // The number of cores, their names and which are hidden stay in the file; only whose they are is written in another way.
+        // A type of core that is hidden beside the one that is shown goes: the group is one of that type then.
+        static string? Kept(OsdDesignTile was, OsdDesignTile now) =>
+            was.GroupMembers.Where(member => now.GroupKey.Split('|') is not ["role:cpu-loads" or "role:cpu-clocks" or "role:cpu-effective-clocks" or "role:cpu-temperatures" or "role:cpu-core-power", var type] || member.CoreType == type)
+                .Select(Told).SequenceEqual(now.GroupMembers.Select(Told)) && (was.X, was.Y, was.FrameWidth, was.FrameHeight) == (now.X, now.Y, now.FrameWidth, now.FrameHeight)
+                ? null
+                : "the import changes more of the group than its readings";
+
+        static (string, string, string, int?, int?, bool) Told(OsdGroupMember member) =>
+            (member.Label, member.SourceName, member.CoreType, member.CoreIndex, member.ThreadIndex, member.IsEnabled);
+
         string? Group(OsdDesignTile was, OsdDesignTile their, OsdDesignTile our)
         {
             var names = their.GroupMembers.Where(member => member.IsEnabled).Select(member => target.Catalog.FirstOrDefault(source => source.Id == member.Key)?.Name).ToArray();
@@ -163,11 +176,17 @@ internal static class Imports
             var shown = our.GroupMembers.Where(member => member.IsEnabled)
                 .Select(member => target.Sensors.FirstOrDefault(sensor => sensor.Id == bound.GetValueOrDefault(member.Key).Value)?.Name).ToArray();
 
+            var types = was.GroupMembers.Where(member => member.IsEnabled).Select(member => member.CoreType).ToHashSet();
+            var every = was.GroupMembers.All(member => types.Contains(member.CoreType)) && (types.Count > 1 || types.Contains(null)) && our.GroupKey.Split('|').Length == 1;
+
             if (names.All(name => name is not null))
             {
-                Count(counts, "groups");
+                // 1.x keeps to the types of core there were. Every core of that processor is every core of this one.
+                var more = every && our.GroupMembers.Any(member => !types.Contains(member.CoreType));
 
-                return shown.ToHashSet().SetEquals(names) ? null : $"1.x shows {string.Join(", ", names)} and the service {string.Join(", ", shown)} of {our.GroupKey}";
+                Count(counts, more ? "groups of every core, also of a type there was none of" : "groups");
+
+                return shown.ToHashSet().SetEquals(names) || more && shown.ToHashSet().IsProperSupersetOf(names) ? null : $"1.x shows {string.Join(", ", names)} and the service {string.Join(", ", shown)} of {our.GroupKey}";
             }
 
             if (shown.Contains(null))
@@ -177,8 +196,6 @@ internal static class Imports
                 return fit.Import.Missing.Any(missing => missing.Tile == our.Label) ? null : "has no readings, and the service does not say so";
             }
 
-            var types = was.GroupMembers.Where(member => member.IsEnabled).Select(member => member.CoreType).ToHashSet();
-
             // The same types of core of a processor of another maker.
             if (types.SetEquals(our.GroupMembers.Where(member => member.IsEnabled).Select(member => member.CoreType)))
             {
@@ -187,10 +204,21 @@ internal static class Imports
                 return null;
             }
 
+            var hidden = was.GroupMembers.Select(member => member.CoreType).ToHashSet();
+            hidden.ExceptWith(types);
+
+            // 1.x takes no group of which it misses a type. Here it shows the cores there are, but for the types it hides.
+            if (types.Count > 1 && hidden.Count > 0 && our.GroupMembers.All(member => member.IsEnabled != hidden.Contains(member.CoreType)))
+            {
+                Count(counts, "groups of every core but the types they hide");
+
+                return null;
+            }
+
             Count(counts, "groups of every core");
 
             // Only a group that showed every type of core there is one of every core here.
-            return was.GroupMembers.All(member => types.Contains(member.CoreType)) && (types.Count > 1 || types.Contains(null)) && our.GroupKey.Split('|').Length == 1
+            return every
                 ? null
                 : $"1.x finds nothing for {was.GroupKey}, and the service {our.GroupKey}";
         }

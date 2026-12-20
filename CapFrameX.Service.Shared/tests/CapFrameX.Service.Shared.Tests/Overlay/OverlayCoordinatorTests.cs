@@ -33,6 +33,8 @@ public sealed class OverlayCoordinatorTests : IAsyncLifetime
         Sensor("/nvidia/load", "NVIDIA RTX A2000 8GB Laptop GPU", SensorHardwareKinds.Gpu, "load", "GPU Core", WellKnownMetrics.GpuLoad),
         Sensor("/cpu/load", "Core i5", SensorHardwareKinds.Cpu, "load", "CPU Total", WellKnownMetrics.CpuLoad),
         Sensor("/cpu/fan", "Core i5", SensorHardwareKinds.Cpu, "fan", "CPU Fan", null),
+        Sensor("/cpu/core/1", "Core i5", SensorHardwareKinds.Cpu, "load", "Core #1", null),
+        Sensor("/cpu/core/2", "Core i5", SensorHardwareKinds.Cpu, "load", "Core #2", null),
     ];
 
     private readonly FakeTimeProvider _time = new(new DateTimeOffset(2026, 12, 18, 12, 0, 0, TimeSpan.Zero));
@@ -92,7 +94,20 @@ public sealed class OverlayCoordinatorTests : IAsyncLifetime
         new OverlaySelection(_folder),
         _history,
         new Platform(),
-        _placement);
+        _placement,
+        new OverlayShownDesigns(cancellationToken => _hub.GetSensorsAsync(cancellationToken), new TwoCores()));
+
+    /// <summary>Lays a design out for this processor of two cores. The real one is 1.x's model, which has tests of its own.</summary>
+    private sealed class TwoCores : IOverlayCoreLayout
+    {
+        public string LayOut(string json, IReadOnlyList<SensorDescriptor> sensors) => json.Replace("role:cpu-loads/9", "role:cpu-loads/2", StringComparison.Ordinal);
+    }
+
+    /// <summary>A design that was saved on a PC with more cores.</summary>
+    private string NineCores() => _profiles.Create(new CreateOverlayProfileRequest($"Cores {_profiles.All.Count}", JsonDocument.Parse("""
+        { "version": 1, "name": "Cores", "root": { "type": "panel", "children": [
+            { "type": "panel", "editor": { "kind": "group", "groupKey": "role:cpu-loads" }, "children": [ { "type": "bar", "key": "role:cpu-loads/9" } ] } ] } }
+        """).RootElement)).Profile!.Id;
 
     private sealed class Placement : IOverlaySettings
     {
@@ -419,6 +434,77 @@ public sealed class OverlayCoordinatorTests : IAsyncLifetime
         _placement.Set(new OverlayOptions(80, OverlayAnchor.TopCenter, 0, 10, true));
         await Eventually.True(() => _backend.Options == new OverlayOptions(80, OverlayAnchor.TopCenter, 0, 10, true), "the change was not handed on");
         Assert.Equal(1, _backend.Calls.Count(call => call == "scene"));
+    }
+
+    /// <summary>How many cores a group has is up to the processor, and no file is changed for it.</summary>
+    [Fact]
+    public async Task A_group_of_cores_is_shown_with_those_of_this_processor()
+    {
+        var id = NineCores();
+        var file = _profiles.Get(id).Profile!.Revision;
+
+        // Found already, as with any design but the first: it is drawn once.
+        await _hub.GetSensorsAsync();
+        await Show(id);
+        await SensorsFound();
+        Assert.Contains("role:cpu-loads/2", _backend.Template);
+        Assert.Equal(1, _backend.Calls.Count(call => call == "scene"));
+        Assert.Equal(["sensor[/cpu/core/2]"], LeasedSensors());
+        Assert.Empty(_overlay.State.UnboundKeys);
+        Assert.Equal(file, _profiles.Get(id).Profile!.Revision);
+
+        // Switched off and on again it is the same one.
+        await Show(design: null, visible: false);
+        await Show(design: null, visible: true);
+        Assert.Equal(1, _backend.Calls.Count(call => call == "scene"));
+    }
+
+    [Fact]
+    public async Task While_the_hardware_is_looked_for_the_design_is_shown_as_it_was_saved()
+    {
+        var found = new TaskCompletionSource();
+        _telemetry.Found = found.Task;
+
+        await Show(NineCores());
+        Assert.Contains("role:cpu-loads/9", _backend.Template);
+        Assert.True(_backend.Visible);
+        Assert.True(_backend.ValuesPublished > 0);
+
+        found.SetResult();
+        await SensorsFound();
+        Assert.Contains("role:cpu-loads/2", _backend.Template);
+        Assert.Equal(2, _backend.Calls.Count(call => call == "scene"));
+        Assert.Equal(["sensor[/cpu/core/2]"], LeasedSensors());
+    }
+
+    [Fact]
+    public async Task A_design_chosen_before_the_hardware_was_found_stays_the_one_that_is_shown()
+    {
+        var found = new TaskCompletionSource();
+        _telemetry.Found = found.Task;
+
+        await Show(NineCores());
+        await Show(Aqualine);
+        found.SetResult();
+        await SensorsFound();
+
+        Assert.DoesNotContain("role:", _backend.Template);
+        Assert.Equal(2, _backend.Calls.Count(call => call == "scene"));
+    }
+
+    [Fact]
+    public async Task A_design_that_is_switched_off_looks_for_no_hardware()
+    {
+        var id = NineCores();
+
+        await Show(id, visible: false);
+        Assert.Equal(0, _telemetry.Enumerations);
+        Assert.Contains("role:cpu-loads/9", _backend.Template);
+
+        await Show(design: null, visible: true);
+        await SensorsFound();
+        Assert.Contains("role:cpu-loads/2", _backend.Template);
+        Assert.Equal(["sensor[/cpu/core/2]"], LeasedSensors());
     }
 
     [Fact]

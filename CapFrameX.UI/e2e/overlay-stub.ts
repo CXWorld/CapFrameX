@@ -43,7 +43,7 @@ export interface OverlayStubOptions {
   profiles?: string[];
 
   /** What the service says of a design file that is imported; without it, that there is nothing to say. */
-  import?: { changed?: boolean; devices?: unknown[]; groups?: unknown[]; missing?: unknown[] };
+  import?: { changed?: boolean; devices?: unknown[]; missing?: unknown[] };
 
   /** The game a live preview shows. */
   game?: string;
@@ -197,7 +197,7 @@ export async function stubOverlay(page: Page, options: OverlayStubOptions = {}):
       case 'POST /api/overlay/import': {
         const { design } = request.postDataJSON() as { design: { name: string } };
 
-        return route.fulfill(answer({ name: design.name, changed: false, devices: [], groups: [], missing: [], ...options.import }));
+        return route.fulfill(answer({ name: design.name, changed: false, devices: [], missing: [], ...options.import }));
       }
       case 'POST /api/overlay/preview/layout':
         return route.fulfill(answer(layoutOf(request.postDataJSON() as Record<string, unknown>)));

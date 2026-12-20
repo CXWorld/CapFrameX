@@ -41,7 +41,7 @@ internal sealed class ServiceSession
     public ServiceSession(string json, IReadOnlyList<OsdTelemetrySource> sources, IReadOnlyList<OsdSourceGroup> groups)
     {
         // Without a renderer: what it refuses is asked for where it matters (DesignerWindow.Draws).
-        _session = EditingSession.OpenAsync("parity", json, renderer: null, CancellationToken.None).GetAwaiter().GetResult();
+        _session = EditingSession.OpenAsync("parity", json, renderer: null).GetAwaiter().GetResult();
         _session.SetSources(new OverlaySourcesResponse(
             [.. sources.Select(source => new OverlaySourceDto(source.Key, source.Name, source.Unit ?? string.Empty, source.Category ?? string.Empty, null, source.IsText, source.IsAvailable))],
             [.. groups.SelectMany(group => TypesOf(group).Prepend(null).Select(type => new OverlaySourceGroupDto(

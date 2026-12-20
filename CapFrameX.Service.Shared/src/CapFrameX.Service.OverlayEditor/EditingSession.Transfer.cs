@@ -1,7 +1,9 @@
+using System.Globalization;
 using CapFrameX.OSD.Controls;
 using CapFrameX.Service.Application.Overlay;
 using CapFrameX.Service.Contracts.Overlay;
 using CapFrameX.Service.Contracts.Telemetry;
+using CapFrameX.Service.Core.Platform;
 
 namespace CapFrameX.Service.OverlayEditor;
 
@@ -9,7 +11,7 @@ namespace CapFrameX.Service.OverlayEditor;
 // OverlayTransfer, and here is what that does to the tiles.
 internal sealed partial class EditingSession
 {
-    /// <summary>Fits a design to the hardware of this PC.</summary>
+    /// <summary>Has a design read this PC instead of the one it was made on. One that names no PC stays as it is.</summary>
     /// <param name="json">The design.</param>
     /// <param name="hardware">The hardware.</param>
     /// <exception cref="EditRefusedException">1.x's designer would not open the design.</exception>
@@ -33,8 +35,6 @@ internal sealed partial class EditingSession
             hardware.Sensors,
             tiles.SelectMany(tile => ReadingsOf(tile).Select(reading => reading.Key).Concat(MembersOf(tile).Select(member => member.Key))),
             tiles.Select(tile => tile.Kind == "group" ? tile.GroupKey : null));
-        var groups = Build(hardware.Groups);
-        var resized = new List<OverlayImportGroupDto>();
         var problems = new Dictionary<(OsdDesignTile Tile, string Key), OverlayTransferProblem>();
 
         foreach (var tile in tiles)
@@ -55,7 +55,7 @@ internal sealed partial class EditingSession
                 }
             }
 
-            if (tile.Kind == "group" && Refit(document, tile, transfer, groups, resized) is { } reason)
+            if (tile.Kind == "group" && Generalize(tile, transfer) is { } reason)
             {
                 problems[(tile, tile.GroupKey ?? string.Empty)] = reason;
             }
@@ -68,91 +68,35 @@ internal sealed partial class EditingSession
             document.Name,
             changed,
             [.. transfer.Devices.Select(device => Describe(device, hardware))],
-            resized,
             Missing(tiles, problems, hardware)));
     }
 
-    /// <summary>Gives a group the cores of this processor.</summary>
-    /// <returns>Why it cannot have them.</returns>
-    private static OverlayTransferProblem? Refit(
-        OsdDesignDocument document,
-        OsdDesignTile tile,
-        OverlayTransfer transfer,
-        IReadOnlyList<OsdSourceGroup> groups,
-        List<OverlayImportGroupDto> resized)
+    /// <summary>
+    /// Has a group read the cores of any processor instead of those of the one it was made on. Which of them it shows and what
+    /// they are called stays, and so does their number, except for a type of core it hides beside the one it shows. How many it
+    /// has here is settled where the design is shown (<see cref="LayOut(string, IReadOnlyList{SensorDescriptor})"/>).
+    /// </summary>
+    /// <returns>Why it cannot.</returns>
+    private static OverlayTransferProblem? Generalize(OsdDesignTile tile, OverlayTransfer transfer)
     {
         var members = MembersOf(tile).ToArray();
-        var before = members.Length;
-        var byRole = tile.GroupKey?.StartsWith("role:", StringComparison.Ordinal) == true;
-        var target = byRole
-            ? new OverlayTransferGroup(tile.GroupKey, [], null)
-            : members.All(member => !member.IsEnabled || transfer.IsHere(member.Key))
-                ? null
-                : transfer.Group(tile.GroupKey, [.. members.Select(member => new OverlayTransferMember(member.Key, OsdSourceGroup.NormalizeCoreType(member.CoreType), member.IsEnabled))]);
 
-        if (target is null)
+        if (IsRole(tile.GroupKey) || members.All(member => !member.IsEnabled || transfer.IsHere(member.Key)))
         {
             return null;
         }
 
-        if (target.Key is null)
+        if (transfer.Group([.. members.Select(member => new OverlayTransferMember(member.Key, OsdSourceGroup.NormalizeCoreType(member.CoreType), member.IsEnabled))]) is not { } role)
         {
-            return target.Problem;
-        }
-
-        if (groups.FirstOrDefault(group => group.Key == target.Key) is not { } group)
-        {
-            // What is missing is said with the readings; a group of one reading is none.
-            return byRole ? null : OverlayTransferProblem.NoReading;
-        }
-
-        // A group that every PC knows is only too long or too short.
-        if (byRole && members.Select(member => member.Key).ToHashSet(StringComparer.Ordinal).SetEquals(group.Sources.Select(source => source.Key)))
-        {
-            return null;
-        }
-
-        try
-        {
-            document.ReplaceGroupReadings(tile, group);
-        }
-        catch (FormatException)
-        {
-            // More readings than the design has room for. It stays as it came.
             return OverlayTransferProblem.NoReading;
         }
 
-        // What the user did to a reading stays with the reading of that name, or of that place in the group.
-        var known = members.GroupBy(member => byRole ? member.Key : SensorOf(member.Key), StringComparer.Ordinal).ToDictionary(named => named.Key, named => named.First(), StringComparer.Ordinal);
-        var numbered = members.Where(member => member.IsEnabled).All(member => int.TryParse(member.Label, out _));
+        tile.Key = tile.GroupKey = role.Key;
+        tile.GroupMembers = [.. role.Members.Select(index => members[index])];
 
-        foreach (var member in tile.GroupMembers)
+        for (var index = 0; index < tile.GroupMembers.Count; index++)
         {
-            if (target.HiddenTypes.Contains(OsdSourceGroup.NormalizeCoreType(member.CoreType) ?? string.Empty))
-            {
-                member.IsEnabled = false;
-            }
-            else if (known.TryGetValue(byRole ? member.Key : member.SourceName ?? string.Empty, out var old))
-            {
-                member.IsEnabled = old.IsEnabled;
-
-                if (!byRole && !numbered)
-                {
-                    member.Label = old.Label;
-                }
-            }
-        }
-
-        if (!tile.GroupMembers.Any(member => member.IsEnabled))
-        {
-            tile.GroupMembers[0].IsEnabled = true;
-        }
-
-        document.EnsureGroupFits(tile);
-
-        if (tile.GroupMembers.Count != before)
-        {
-            resized.Add(new OverlayImportGroupDto(LabelOf(tile), OverlaySources.GroupNameOf(tile.GroupKey), before, tile.GroupMembers.Count));
+            tile.GroupMembers[index].Key = string.Create(CultureInfo.InvariantCulture, $"{role.Key}/{index + 1}");
         }
 
         return null;
@@ -182,9 +126,6 @@ internal sealed partial class EditingSession
     /// <summary>What the tile is called; nothing where it only keeps the room of a label.</summary>
     private static string LabelOf(OsdDesignTile tile) => tile.Label?.Trim() ?? string.Empty;
 
-    /// <summary>The name of the sensor in a key, without its device.</summary>
-    private static string SensorOf(string key) => OverlaySources.NameOf(key);
-
     /// <summary>What nothing here reads, a group as one.</summary>
     private static List<OverlayImportMissingDto> Missing(
         IEnumerable<OsdDesignTile> tiles,
@@ -206,17 +147,29 @@ internal sealed partial class EditingSession
                 missing.Add(new OverlayImportMissingDto(LabelOf(tile), OverlaySources.NameOf(key), ReasonOf(key, problems.TryGetValue((tile, key), out var problem) ? problem : null)));
             }
 
-            if (MembersOf(tile).Any(member => member.IsEnabled && unbound.Contains(member.Key)))
+            if (tile.Kind == "group" && EmptyGroup(tile) is { } why)
             {
-                var key = tile.GroupKey ?? string.Empty;
-
-                missing.Add(new OverlayImportMissingDto(LabelOf(tile), OverlaySources.GroupNameOf(key), problems.TryGetValue((tile, key), out var problem)
-                    ? ReasonOf(key, problem)
-                    : ReasonOf(key, hardware.Groups.Any(group => group.Key == key.Split('|')[0]) ? OverlayTransferProblem.NoCoreType : null)));
+                missing.Add(new OverlayImportMissingDto(LabelOf(tile), OverlaySources.GroupNameOf(tile.GroupKey ?? string.Empty), why));
             }
         }
 
         return missing;
+
+        // One that names no processor has the cores of this one when it is shown.
+        string? EmptyGroup(OsdDesignTile tile)
+        {
+            var key = tile.GroupKey ?? string.Empty;
+
+            if (IsRole(key))
+            {
+                return CoresOf(key, hardware.Sensors).Count > 0 ? null
+                    : ReasonOf(key, CoresOf(key.Split('|')[0], hardware.Sensors).Count > 0 ? OverlayTransferProblem.NoCoreType : null);
+            }
+
+            return MembersOf(tile).Any(member => member.IsEnabled && unbound.Contains(member.Key))
+                ? ReasonOf(key, problems.TryGetValue((tile, key), out var problem) ? problem : null)
+                : null;
+        }
     }
 
     private static string ReasonOf(string key, OverlayTransferProblem? problem) => problem switch

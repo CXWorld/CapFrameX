@@ -21,6 +21,7 @@ public static class OverlayEditorExtensions
 
 #if OVERLAY_DESIGN_MODEL
         services.AddSingleton<IOverlayEditor, OverlayEditorSessions>();
+        services.AddSingleton<IOverlayCoreLayout, CoreLayout>();
 #endif
 
         return services;

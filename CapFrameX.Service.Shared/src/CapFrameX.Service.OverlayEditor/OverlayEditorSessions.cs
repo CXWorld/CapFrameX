@@ -108,7 +108,8 @@ internal sealed class OverlayEditorSessions(
                 End(idle);
             }
 
-            var session = await EditingSession.OpenAsync(profileId, profile.Design.GetRawText(), renderer, cancellationToken);
+            var design = profile.Design.GetRawText();
+            var session = await EditingSession.OpenAsync(profileId, design, renderer, await SensorsForAsync(design, cancellationToken), cancellationToken);
 
             _sessions.Add((session, profile.Revision));
 
@@ -147,7 +148,9 @@ internal sealed class OverlayEditorSessions(
 
             foreach (var other in EditingSession.OthersIn(request.Operations))
             {
-                await session.AddOtherAsync(other, TextOf(other), cancellationToken);
+                var text = TextOf(other);
+
+                await session.AddOtherAsync(other, EditingSession.LayOut(text, await SensorsForAsync(text, cancellationToken)), cancellationToken);
             }
 
             if (await session.EditAsync(request.Operations, request.Continues, cancellationToken) is { } reason)
@@ -208,7 +211,7 @@ internal sealed class OverlayEditorSessions(
                 return new(OverlayEditorStatus.Conflict, Error: $"{profile.Name} was changed elsewhere meanwhile. Saving writes over that change.");
             }
 
-            using var design = JsonDocument.Parse(EditingSession.Renamed(session.Json, profile.Name));
+            using var design = JsonDocument.Parse(EditingSession.Renamed(session.JsonToSave, profile.Name));
             var saved = profiles.Update(session.ProfileId, new UpdateOverlayProfileRequest(Design: design.RootElement, ExpectedRevision: profile.Revision));
 
             if (saved.Profile is not { } written)
@@ -234,7 +237,8 @@ internal sealed class OverlayEditorSessions(
     {
         try
         {
-            var session = await EditingSession.OpenAsync(overlayId, TextOf(overlayId), renderer, cancellationToken);
+            var text = TextOf(overlayId);
+            var session = await EditingSession.OpenAsync(overlayId, text, renderer, await SensorsForAsync(text, cancellationToken), cancellationToken);
 
             return new(OverlayEditorStatus.Ok, session.Contents());
         }
@@ -336,6 +340,10 @@ internal sealed class OverlayEditorSessions(
         profiles.Get(overlayId).Profile?.Design.GetRawText()
         ?? presets.Read(overlayId)
         ?? throw new EditRefusedException($"There is no overlay '{overlayId}'.");
+
+    /// <summary>The sensors for a design with groups of cores. Any other one waits for nothing: the first answer may take seconds.</summary>
+    private async Task<IReadOnlyList<SensorDescriptor>> SensorsForAsync(string json, CancellationToken cancellationToken = default) =>
+        sources is not null && EditingSession.NeedsCores(json) ? (await sources.HardwareAsync(cancellationToken)).Sensors : [];
 
     private static bool OnlyRenamed(OverlayProfileDto profile, EditingSession session)
     {
@@ -444,7 +452,7 @@ internal sealed class OverlayEditorSessions(
             {
                 var saved = profile.Design.GetRawText();
                 var same = profile.Revision == draft.Base || EditingSession.Fingerprint(saved) == draft.Saved;
-                var session = await EditingSession.ResumeAsync(profileId, draft, same ? saved : null, renderer);
+                var session = await EditingSession.ResumeAsync(profileId, draft, same ? saved : null, renderer, await SensorsForAsync(draft.Design));
 
                 // An end between saving and forgetting leaves edits that are saved.
                 if (session.Dirty)

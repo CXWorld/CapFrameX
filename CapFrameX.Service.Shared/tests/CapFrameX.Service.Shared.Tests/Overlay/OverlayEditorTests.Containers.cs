@@ -187,13 +187,16 @@ public sealed partial class OverlayEditorTests
         session = await EditAsync(session, Whole(OverlayEditOperations.ShowGroupMembers), Whole(OverlayEditOperations.ResetGroupMemberLabels));
         Assert.Equal(["P C1 T1", "P C1 T2", "E C2"], Written());
 
-        // A shipped design has as many readings as the processor it was drawn for: those of this one come in, the label stays.
+        // A file with other cores has those of this processor once it is opened, under the labels they were given.
         session = await EditAsync(session, Update("3", "groupKey", "role:cpu-clocks"), Members(new OverlayGroupMemberChangeDto(0, Label: "first")));
-        var fewer = JsonNode.Parse(_profiles.Get((await Saved(session)).ProfileId).Profile!.Design.GetRawText().Replace("role:cpu-clocks/2", "role:cpu-clocks/7", StringComparison.Ordinal))!;
-        session = await OpenAsync(fewer.ToJsonString());
-        Assert.Equal("No. 7", session.Tiles[3].Group!.Members[1].Name);
+        var other = _profiles.Get((await Saved(session)).ProfileId).Profile!.Design.GetRawText().Replace("role:cpu-clocks/2", "role:cpu-clocks/7", StringComparison.Ordinal);
+        Assert.Contains("role:cpu-clocks/7", other, StringComparison.Ordinal);
+        session = await OpenAsync(other);
+        Assert.Equal(["role:cpu-clocks/1 first", "role:cpu-clocks/2 C2"], session.Tiles[3].Group!.Members.Select(member => $"{member.Key} {member.Label}"));
+
+        // So there is nothing left for this to bring.
         session = await EditAsync(session, Whole(OverlayEditOperations.RefreshGroupMembers));
-        Assert.Equal(["role:cpu-clocks/1 first", "role:cpu-clocks/2 C2", "role:cpu-clocks/7 C2"], session.Tiles[3].Group!.Members.Select(member => $"{member.Key} {member.Label}"));
+        Assert.Equal(["role:cpu-clocks/1 first", "role:cpu-clocks/2 C2"], session.Tiles[3].Group!.Members.Select(member => $"{member.Key} {member.Label}"));
     }
 
     private async Task<OverlayEditorDto> Saved(OverlayEditorDto session) => (await Editor.SaveAsync(session.Id, new SaveOverlayEditorRequest(session.Revision))).Value!;

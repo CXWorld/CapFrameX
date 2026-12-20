@@ -94,67 +94,67 @@ public sealed partial class OverlayEditorTests
         Assert.Empty(fit.Import.Missing);
     }
 
+    /// <summary>They name no PC, so there is nothing to fit, whatever processor this one has. What it has not is said.</summary>
     [WithEditorFact]
-    public void Every_shipped_design_can_be_fitted_and_stays_a_design()
+    public void A_shipped_design_is_the_same_text_on_every_PC()
     {
         foreach (var preset in Presets.All)
         {
             var text = Presets.Read(preset.Id)!;
-            var fit = EditingSession.Fit(text, Pc(eCores: 8));
 
-            Assert.Equal(fit.Json != text, fit.Import.Changed);
-            Assert.NotEmpty(Tiles(fit.Json));
+            foreach (var eCores in (int[])[2, 8, 40])
+            {
+                var fit = EditingSession.Fit(text, Pc(eCores));
+
+                Assert.Same(text, fit.Json);
+                Assert.Empty(fit.Import.Devices);
+            }
         }
+
+        var missing = EditingSession.Fit(Presets.Read("BLUELINE-Core-9")!, Pc(eCores: 16)).Import.Missing;
+        Assert.Contains(missing, missing => missing is { Reading: "CPU core / thread loads, LP-E-cores", Reason: "This processor has no cores of that type." });
+        Assert.DoesNotContain(missing, missing => missing.Reading is "CPU core / thread loads, P-cores" or "CPU core / thread loads, E-cores");
     }
 
-    /// <summary>The design has room for eight E-cores and was made of another number of them.</summary>
     [WithEditorFact]
-    public async Task A_group_takes_the_cores_of_this_processor_and_keeps_what_was_done_to_them()
+    public async Task A_group_of_another_PC_keeps_what_was_done_to_it()
     {
         var session = await OpenAsync(Canvas());
         session = await EditAsync(session, new OverlayEditOperation(OverlayEditOperations.AddTile, string.Empty, Tile: new OverlayNewTileDto("group", "role:cpu-loads")));
         var path = session.Selection.Single();
         session = await EditAsync(session, new OverlayEditOperation(OverlayEditOperations.UpdateGroupMembers, path, Members: [new(1, Shown: false), new(2, Label: "Effi")]));
-        var json = _profiles.Get(session.ProfileId).Profile is not null ? (await SavedAsync(session)) : throw new InvalidOperationException();
 
         // As 1.x saves it: with the sensors of the PC it was made on.
-        var there = json
+        var there = InOneOf1x(await SavedAsync(session));
+        var fit = EditingSession.Fit(there, Pc());
+        var group = Assert.Single(Tiles(fit.Json), tile => tile.Kind == "group").Group!;
+
+        Assert.Equal("role:cpu-loads", group.Readings.Key);
+        Assert.Equal([("role:cpu-loads/1", "P C1 T1", true), ("role:cpu-loads/2", "P C1 T2", false), ("role:cpu-loads/3", "Effi", true)], group.Members.Select(member => (member.Key, member.Label, member.Shown)));
+        Assert.Equal([new("Intel Core i9", "Intel Core i5-13600K", null)], fit.Import.Devices);
+        Assert.Empty(fit.Import.Missing);
+
+        // The file is the same on every PC, with every tile where it was.
+        Assert.Equal(fit.Json, EditingSession.Fit(there, Pc(eCores: 16)).Json);
+        Assert.Same(fit.Json, EditingSession.Fit(fit.Json, Pc()).Json);
+        Assert.Equal(Tiles(there).Select(tile => tile.Frame), Tiles(fit.Json).Select(tile => tile.Frame));
+
+        // Where it is shown, a core has the name it was given if there is one of that number and type. The second is a P-core here.
+        Assert.Equal(
+            [("P C1 T1", true), ("P C1 T2", false), ("P C2 T1", true), ("P C2 T2", true), ("E C3", true), ("E C4", true)],
+            Group(Tiles(EditingSession.LayOut(fit.Json, Pc().Sensors)), "role:cpu-loads").Tile.Group!.Members.Select(member => (member.Label, member.Shown)));
+
+        // One that hides a type of core beside the one it shows is a group of that one.
+        session = (await Editor.GetAsync(session.Id)).Value!;
+        session = await EditAsync(session, new OverlayEditOperation(OverlayEditOperations.UpdateGroupMembers, path, Members: [new(2, Shown: false)]));
+        group = Assert.Single(Tiles(EditingSession.Fit(InOneOf1x(await SavedAsync(session)), Pc()).Json), tile => tile.Kind == "group").Group!;
+        Assert.Equal([("role:cpu-loads|P/1", true), ("role:cpu-loads|P/2", false)], group.Members.Select(member => (member.Key, member.Shown)));
+
+        static string InOneOf1x(string json) => json
             .Replace("role:cpu-loads/1", "sensor:Intel%20Core%20i9%2Fload%2FCore%20%231%20P%20Thread%20%231", StringComparison.Ordinal)
             .Replace("role:cpu-loads/2", "sensor:Intel%20Core%20i9%2Fload%2FCore%20%231%20P%20Thread%20%232", StringComparison.Ordinal)
             .Replace("role:cpu-loads/3", "sensor:Intel%20Core%20i9%2Fload%2FCore%20%232%20E", StringComparison.Ordinal)
             .Replace("role:cpu-loads", "device:Cpu%2FIntel%20Core%20i9|device:Cpu%2FIntel%20Core%20i9/cpu-loads|%", StringComparison.Ordinal);
-
-        var fit = EditingSession.Fit(there, Pc());
-        var group = Assert.Single(Tiles(fit.Json), tile => tile.Kind == "group");
-
-        Assert.Equal("role:cpu-loads", group.Group!.Readings.Key);
-        Assert.Equal(
-            [("role:cpu-loads/1", true), ("role:cpu-loads/2", false), ("role:cpu-loads/3", true), ("role:cpu-loads/4", true), ("role:cpu-loads/5", true), ("role:cpu-loads/6", true)],
-            group.Group.Members.Select(member => (member.Key, member.Shown)));
-        Assert.Equal([new(group.Fields.GetProperty("label").GetString()!, "CPU core / thread loads", 3, 6)], fit.Import.Groups);
-        Assert.Equal([new("Intel Core i9", "Intel Core i5-13600K", null)], fit.Import.Devices);
-        Assert.Empty(fit.Import.Missing);
-
-        // A core has the name it was given where there is one of that number and type. Here the second is a P-core.
-        Assert.DoesNotContain(group.Group.Members, member => member.Label == "Effi");
-
-        // And the same once more: what every PC knows is only made longer or shorter.
-        var larger = EditingSession.Fit(fit.Json, Pc(eCores: 4));
-        Assert.Equal([6, 8], larger.Import.Groups.SelectMany(grown => new[] { grown.Before, grown.After }));
-        Assert.False(Assert.Single(Tiles(larger.Json), tile => tile.Kind == "group").Group!.Members[1].Shown);
-        Assert.False(EditingSession.Fit(larger.Json, Pc(eCores: 4)).Import.Changed);
-    }
-
-    [WithEditorFact]
-    public void A_group_of_cores_this_processor_has_not_stays_and_says_so()
-    {
-        var blueline = Presets.Read("BLUELINE-Core-9")!;
-        var fit = EditingSession.Fit(blueline, Pc(eCores: 16));
-
-        Assert.Empty(fit.Import.Devices);
-        Assert.Contains(new OverlayImportGroupDto("", "CPU core / thread loads, P-cores", 8, 4), fit.Import.Groups);
-        Assert.Contains(fit.Import.Missing, missing => missing is { Reading: "CPU core / thread loads, LP-E-cores", Reason: "This processor has no cores of that type." });
-        Assert.Contains("role:cpu-loads|LPE/4", fit.Json, StringComparison.Ordinal);
     }
 
     [WithEditorFact]

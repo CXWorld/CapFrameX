@@ -52,19 +52,6 @@ export interface ImportOptions {
           </section>
         }
 
-        @if (found.groups.length > 0) {
-          <section aria-labelledby="cx-import-groups">
-            <h3 id="cx-import-groups">Groups of cores</h3>
-            <ul>
-              @for (group of found.groups; track $index) {
-                <li>
-                  {{ group.tile || group.reading }}: <strong>{{ group.after }}</strong> readings instead of {{ group.before }}
-                </li>
-              }
-            </ul>
-          </section>
-        }
-
         @if (missing.length > 0) {
           <section aria-labelledby="cx-import-missing">
             <h3 id="cx-import-missing">What stays empty</h3>

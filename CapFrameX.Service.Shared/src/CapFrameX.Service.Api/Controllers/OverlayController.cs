@@ -82,7 +82,7 @@ public sealed class OverlayController : ControllerBase
         // Without the editor, or for a design it does not open, the import takes the file as it is, or says why not.
         try
         {
-            return Ok(new OverlayImportDto(OverlayDesign.Parse("Overlay", json).Name, false, [], [], []));
+            return Ok(new OverlayImportDto(OverlayDesign.Parse("Overlay", json).Name, false, [], []));
         }
         catch (OverlaySceneException exception)
         {

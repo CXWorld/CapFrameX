@@ -51,13 +51,11 @@ public sealed record OverlayImportRequest(JsonElement Design);
 /// <param name="Name">The design's name.</param>
 /// <param name="Changed">Whether the fitted design is another one than the file's.</param>
 /// <param name="Devices">The devices of another PC it reads, and what stands for them here.</param>
-/// <param name="Groups">The groups of cores that show another number of readings here.</param>
 /// <param name="Missing">What nothing here reads, also where the design names no PC.</param>
 public sealed record OverlayImportDto(
     string Name,
     bool Changed,
     IReadOnlyList<OverlayImportDeviceDto> Devices,
-    IReadOnlyList<OverlayImportGroupDto> Groups,
     IReadOnlyList<OverlayImportMissingDto> Missing);
 
 /// <summary>A device of another PC.</summary>
@@ -65,13 +63,6 @@ public sealed record OverlayImportDto(
 /// <param name="Target">What stands for it here; <c>null</c> where nothing does.</param>
 /// <param name="Reason">Why nothing does, in a sentence.</param>
 public sealed record OverlayImportDeviceDto(string Name, string? Target, string? Reason);
-
-/// <summary>A group of CPU cores.</summary>
-/// <param name="Tile">The tile's label; empty for a tile without one.</param>
-/// <param name="Reading">What its readings are called.</param>
-/// <param name="Before">How many readings the file has in it.</param>
-/// <param name="After">How many it has here.</param>
-public sealed record OverlayImportGroupDto(string Tile, string Reading, int Before, int After);
 
 /// <summary>A reading that stays empty here.</summary>
 /// <param name="Tile">The tile's label; empty for a tile without one.</param>

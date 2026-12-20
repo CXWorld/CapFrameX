@@ -61,6 +61,7 @@ public sealed class OverlayCoordinator : IAsyncDisposable
     private readonly DemandRegistry _demand;
     private readonly ICaptureSettings _settings;
     private readonly IOverlaySettings? _placement;
+    private readonly OverlayShownDesigns? _designs;
     private readonly IBridgeEventPublisher _events;
     private readonly AnalysisSettings _analysis;
     private readonly TimeProvider _time;
@@ -70,6 +71,9 @@ public sealed class OverlayCoordinator : IAsyncDisposable
     private readonly SemaphoreSlim _following = new(1, 1);
     private readonly Lock _gate = new();
     private OverlayDesign? _design;
+
+    // The design as the backend has it: as this PC shows it, once its sensors are known.
+    private OverlayDesign? _drawn;
     private bool _visible = true;
     private OverlaySession? _session;
     private int? _target;
@@ -94,7 +98,8 @@ public sealed class OverlayCoordinator : IAsyncDisposable
         OverlaySelection? selection = null,
         RunHistory? history = null,
         IPlatformInfo? platform = null,
-        IOverlaySettings? placement = null)
+        IOverlaySettings? placement = null,
+        OverlayShownDesigns? designs = null)
     {
         _backend = backend ?? throw new ArgumentNullException(nameof(backend));
         _presets = presets ?? throw new ArgumentNullException(nameof(presets));
@@ -112,6 +117,7 @@ public sealed class OverlayCoordinator : IAsyncDisposable
         _history = history;
         _platform = platform;
         _placement = placement;
+        _designs = designs;
 
         if (_history is not null)
         {
@@ -291,6 +297,7 @@ public sealed class OverlayCoordinator : IAsyncDisposable
                 session = _session;
                 _session = null;
                 _design = null;
+                _drawn = null;
             }
         }
         finally
@@ -437,8 +444,17 @@ public sealed class OverlayCoordinator : IAsyncDisposable
     private async Task ApplyAsync(OverlayDesign? design, bool? visible)
     {
         var changed = !ReferenceEquals(design, _design);
+        var shown = visible ?? ((changed && design is not null) || _visible);
+        var drawn = changed ? design : _drawn;
 
-        if (changed)
+        // Nobody has to wait for the sensors: where they are not known yet, the session finds them and has the design
+        // drawn again. One that is switched off looks for none.
+        if (design is not null && shown && (changed || _session is null) && _designs?.ForThisPcAsync(design) is { IsCompletedSuccessfully: true } known)
+        {
+            drawn = known.Result;
+        }
+
+        if (changed || drawn?.TemplateJson != _drawn?.TemplateJson)
         {
             if (design is not null)
             {
@@ -446,7 +462,7 @@ public sealed class OverlayCoordinator : IAsyncDisposable
             }
 
             // The one step that can fail; the overlay shown so far is still whole then.
-            await _backend.ApplyAsync(design?.TemplateJson, CancellationToken.None);
+            await _backend.ApplyAsync(drawn?.TemplateJson, CancellationToken.None);
         }
 
         OverlaySession? ended = null;
@@ -454,7 +470,8 @@ public sealed class OverlayCoordinator : IAsyncDisposable
         lock (_gate)
         {
             _design = design;
-            _visible = visible ?? ((changed && design is not null) || _visible);
+            _drawn = drawn;
+            _visible = shown;
 
             if (changed || !_visible)
             {
@@ -464,8 +481,8 @@ public sealed class OverlayCoordinator : IAsyncDisposable
         }
 
         // The next one begins before the last one ends, so that the frames go on being counted.
-        var session = design is not null && _visible && _session is null
-            ? new OverlaySession(this, design, _backend, _processes, _capture, _hub, _demand, _analysis, _time, _logger, ended)
+        var session = drawn is not null && _visible && _session is null
+            ? new OverlaySession(this, drawn, _backend, _processes, _capture, _hub, _demand, _analysis, _time, _logger, ended)
             : null;
 
         ended?.Dispose();
@@ -486,6 +503,54 @@ public sealed class OverlayCoordinator : IAsyncDisposable
         await FollowTargetAsync(settled: false);
         await UpdateVisibilityAsync();
         Announce();
+    }
+
+    /// <summary>Has the design drawn as this PC shows it, now that a session knows the sensors.</summary>
+    /// <param name="session">The session.</param>
+    /// <returns>The design as it is drawn from now on; <c>null</c> where it was drawn so already.</returns>
+    internal async Task<OverlayDesign?> LayOutAsync(OverlaySession session)
+    {
+        if (_designs is null || _design is not { } asked || !_designs.DependsOnThisPc(asked))
+        {
+            return null;
+        }
+
+        await _commands.WaitAsync();
+
+        try
+        {
+            // Another design, or none, since.
+            if (_disposed || !ReferenceEquals(_session, session) || _design is not { } design)
+            {
+                return null;
+            }
+
+            var drawn = await _designs.ForThisPcAsync(design);
+
+            if (drawn.TemplateJson == _drawn?.TemplateJson)
+            {
+                return null;
+            }
+
+            await _backend.ApplyAsync(drawn.TemplateJson, CancellationToken.None);
+
+            lock (_gate)
+            {
+                _drawn = drawn;
+            }
+
+            return drawn;
+        }
+        catch (OverlaySceneException exception)
+        {
+            _logger.LogWarning("Overlay: {Design} cannot be laid out for this processor and is shown as it was saved: {Reason}", asked.Name, exception.Message);
+
+            return null;
+        }
+        finally
+        {
+            _commands.Release();
+        }
     }
 
     private void OnTargetChanged(CaptureTargetDto? target) => _ = FollowTargetAsync(settled: true);

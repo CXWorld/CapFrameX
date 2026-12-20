@@ -21,7 +21,7 @@ public sealed class OverlayDesign
     private const int MaximumDepth = 32;
     private const int MaximumKeyBytes = 2048;
 
-    private OverlayDesign(string id, string name, string templateJson, IReadOnlyList<string> keys, bool fullWidth, string? edge)
+    private OverlayDesign(string id, string name, string templateJson, IReadOnlyList<string> keys, bool fullWidth, string? edge, string? sourceJson)
     {
         Id = id;
         Name = name;
@@ -29,6 +29,7 @@ public sealed class OverlayDesign
         Keys = keys;
         FullWidth = fullWidth;
         Edge = edge;
+        SourceJson = sourceJson;
     }
 
     /// <summary>The design's identity.</summary>
@@ -51,6 +52,12 @@ public sealed class OverlayDesign
     /// <c>null</c> where it follows the corner.
     /// </summary>
     public string? Edge { get; }
+
+    /// <summary>
+    /// The file, where the design has groups of CPU cores: how many there are is up to the processor it is shown for
+    /// (<see cref="OverlayShownDesigns"/>). <c>null</c> for any other design, which is the same everywhere.
+    /// </summary>
+    internal string? SourceJson { get; }
 
     /// <summary>Reads a design.</summary>
     /// <param name="id">Its identity.</param>
@@ -77,8 +84,9 @@ public sealed class OverlayDesign
 
         var keys = new SortedSet<string>(StringComparer.Ordinal);
         var widgets = 0;
+        var hasCores = false;
 
-        Inspect(root, 0, ref widgets, keys);
+        Inspect(root, 0, ref widgets, ref hasCores, keys);
 
         var name = Text(document["name"]) is { Length: > 0 } named ? named : id;
 
@@ -89,10 +97,10 @@ public sealed class OverlayDesign
         var fullWidth = document["fullWidth"] is JsonValue spans && spans.TryGetValue<bool>(out var full) && full;
         var edge = fullWidth && Text(document["edge"]) is "top" or "bottom" ? Text(document["edge"]) : null;
 
-        return new OverlayDesign(id, name, document.ToJsonString(Compact), [.. keys], fullWidth, edge);
+        return new OverlayDesign(id, name, document.ToJsonString(Compact), [.. keys], fullWidth, edge, hasCores ? json : null);
     }
 
-    private static void Inspect(JsonObject widget, int depth, ref int widgets, SortedSet<string> keys)
+    private static void Inspect(JsonObject widget, int depth, ref int widgets, ref bool hasCores, SortedSet<string> keys)
     {
         if (depth > MaximumDepth || ++widgets > MaximumWidgets)
         {
@@ -101,6 +109,8 @@ public sealed class OverlayDesign
 
         AddKey(widget["key"], keys);
         AddKey(widget["secondaryKey"], keys);
+
+        hasCores |= widget["editor"] is JsonObject tile && Text(tile["groupKey"])?.StartsWith("role:", StringComparison.Ordinal) == true;
 
         // A heatmap reads one key per cell.
         if (widget["keys"] is JsonArray cells)
@@ -119,6 +129,7 @@ public sealed class OverlayDesign
                     child as JsonObject ?? throw new OverlaySceneException("A widget of the design is not one."),
                     depth + 1,
                     ref widgets,
+                    ref hasCores,
                     keys);
             }
         }

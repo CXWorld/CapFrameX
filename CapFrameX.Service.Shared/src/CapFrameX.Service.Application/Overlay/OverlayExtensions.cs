@@ -58,10 +58,15 @@ public static class OverlayExtensions
             provider.GetRequiredService<OverlaySelection>(),
             provider.GetRequiredService<RunHistory>(),
             provider.GetService<IPlatformInfo>(),
-            provider.GetRequiredService<IOverlaySettings>()));
+            provider.GetRequiredService<IOverlaySettings>(),
+            provider.GetRequiredService<OverlayShownDesigns>()));
+
+        services.TryAddSingleton(provider => new OverlayShownDesigns(
+            cancellationToken => SensorsOf(provider, cancellationToken),
+            provider.GetService<IOverlayCoreLayout>()));
 
         services.TryAddSingleton(provider => new OverlaySources(
-            cancellationToken => provider.GetService<SensorHub>()?.GetSensorsAsync(cancellationToken) ?? Task.FromResult<IReadOnlyList<SensorDescriptor>>([]),
+            cancellationToken => SensorsOf(provider, cancellationToken),
             () => provider.GetRequiredService<CaptureOrchestrator>().Source.AvailableMetrics));
 
         services.TryAddSingleton(provider => new OverlayFonts(provider.GetService<IOverlayFonts>()));
@@ -74,7 +79,8 @@ public static class OverlayExtensions
             provider.GetService<IOverlayPreviewRenderer>(),
             provider.GetService<IPlatformInfo>(),
             provider.GetService<IOverlayEditor>(),
-            provider.GetRequiredService<OverlayLiveReadings>()));
+            provider.GetRequiredService<OverlayLiveReadings>(),
+            provider.GetRequiredService<OverlayShownDesigns>()));
 
         services.TryAddSingleton(provider => new OverlayLiveReadings(
             provider.GetRequiredService<CaptureProcessList>(),
@@ -93,4 +99,7 @@ public static class OverlayExtensions
 
         return services;
     }
+
+    private static Task<IReadOnlyList<SensorDescriptor>> SensorsOf(IServiceProvider provider, CancellationToken cancellationToken) =>
+        provider.GetService<SensorHub>()?.GetSensorsAsync(cancellationToken) ?? Task.FromResult<IReadOnlyList<SensorDescriptor>>([]);
 }

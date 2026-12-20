@@ -10,7 +10,7 @@ describe('what stays empty after an import', () => {
       { tile: 'DRIVE', reading: 'Temperature', reason: 'This PC has no such device.' },
     ];
 
-    expect(byReason({ name: '', changed: true, devices: [], groups: [], missing })).toEqual([
+    expect(byReason({ name: '', changed: true, devices: [], missing })).toEqual([
       { reason: 'This PC has no such device.', readings: ['LIMIT: GPU Power Limit', 'DRIVE: Temperature'] },
       { reason: REASON, readings: ['FAN: GPU fan'] },
     ]);
@@ -24,6 +24,6 @@ describe('what stays empty after an import', () => {
       { tile: 'Fan', reading: 'GPU fan', reason: REASON },
     ];
 
-    expect(byReason({ name: '', changed: false, devices: [], groups: [], missing })[0].readings).toEqual(['GPU fan', 'Frame generation', 'Fan: GPU fan']);
+    expect(byReason({ name: '', changed: false, devices: [], missing })[0].readings).toEqual(['GPU fan', 'Frame generation', 'Fan: GPU fan']);
   });
 });

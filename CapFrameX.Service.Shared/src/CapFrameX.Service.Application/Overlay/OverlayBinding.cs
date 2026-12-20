@@ -50,9 +50,7 @@ public readonly record struct OverlaySource(OverlaySourceKind Kind, string Value
 /// </para>
 /// <para>
 /// A group of CPU cores (<c>role:cpu-loads|P/3</c>: the third P-core thread) is bound member by
-/// member: a design that shows more cores than the processor has leaves the others empty, and one
-/// that shows fewer shows the first ones. 1.x lays the group out again for the processor it finds;
-/// that is not done here yet.
+/// member. How many members it has is settled before (<see cref="OverlayShownDesigns"/>).
 /// </para>
 /// </remarks>
 public sealed partial class OverlayBinding

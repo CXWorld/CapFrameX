@@ -154,31 +154,42 @@ public sealed class OverlayTransferTests
         Assert.Equal("CPU core / thread loads, LP-E-cores", OverlaySources.GroupNameOf("role:cpu-loads|LPE"));
     }
 
-    public static TheoryData<string, string[], string[], string?, string[]> Groups => new()
+    public static TheoryData<string, string[], string, int[]> Groups => new()
     {
-        // what it shows there, the cores there and here, the group here, the types it hides
-        { "P", ["#1 P", "#2 P", "#3 E"], ["#1 P", "#2 E", "#3 E"], "role:cpu-loads|P", [] },
-        { "P,E", ["#1 P", "#2 E"], ["#1 P", "#2 E", "#3 LPE"], "role:cpu-loads", ["LPE"] },
-        { "P,E,LPE", ["#1 P", "#2 E", "#3 LPE"], ["#1 P", "#2 E"], "role:cpu-loads", [] },
-        { "", ["#1 Thread #1", "#1 Thread #2"], ["#1 P", "#2 E"], "role:cpu-loads", [] },
-        { "P,E", ["#1 P", "#2 E"], ["#1 Thread #1", "#1 Thread #2"], "role:cpu-loads", [] },
-        { "P", ["#1 P", "#2 P"], ["#1 Thread #1", "#1 Thread #2"], null, [] },
-        { "P,LPE", ["#1 P", "#2 E", "#3 LPE"], ["#1 P", "#2 E"], null, [] },
+        // the types it shows there, the cores there, the role, the places of those that belong to it
+        { "P", ["#1 P", "#2 P", "#3 E"], "role:cpu-loads|P", [0, 1] },
+        { "P,E", ["#1 P", "#2 E"], "role:cpu-loads", [0, 1] },
+        { "P,LPE", ["#1 P", "#2 E", "#3 LPE"], "role:cpu-loads", [0, 1, 2] },
+        { "E", ["#1 E", "#2 E"], "role:cpu-loads|E", [0, 1] },
+        { "", ["#1 Thread #1", "#1 Thread #2"], "role:cpu-loads", [0, 1] },
     };
 
+    /// <summary>Whatever cores this processor has: which of them there are is asked where the design is shown.</summary>
     [Theory]
     [MemberData(nameof(Groups))]
-    public void A_group_shows_the_same_types_of_core(string shown, string[] there, string[] here, string? group, string[] hidden)
+    public void A_group_becomes_its_role(string shown, string[] there, string role, int[] places)
     {
         var types = shown.Split(',');
         var members = there.Select(core => new OverlayTransferMember(Key("Intel Core i9-14900K/load/Core " + core), null, types.Contains(TypeOf(core)))).ToArray();
-        var transfer = new OverlayTransfer([.. Cpu("AMD Ryzen AI 9 HX 370", here)], members.Select(member => member.Key), []);
 
-        var found = transfer.Group("device:Cpu%2FIntel|device:Cpu%2FIntel/cpu-loads|%", members);
+        foreach (var here in (string[][])[["#1 P", "#2 E"], ["#1 Thread #1", "#1 Thread #2"], []])
+        {
+            var transfer = new OverlayTransfer([.. Cpu("AMD Ryzen AI 9 HX 370", here)], members.Select(member => member.Key), []);
+            var found = transfer.Group(members)!;
 
-        Assert.Equal((group, group is null ? OverlayTransferProblem.NoCoreType : null), (found.Key, found.Problem));
-        Assert.Equal(hidden, found.HiddenTypes);
+            Assert.Equal(role, found.Key);
+            Assert.Equal(places, found.Members);
+            Assert.Equal(here.Length > 0, Assert.Single(transfer.Devices).ByMeaning);
+        }
 
         static string TypeOf(string core) => core.Split(' ') is [_, var type, ..] && type is "P" or "E" or "LPE" ? type : "";
+    }
+
+    [Fact]
+    public void A_group_of_anything_but_cores_has_no_role()
+    {
+        var fans = new[] { Key("Nuvoton NCT6798D/fan/Fan #1"), Key("Nuvoton NCT6798D/fan/Fan #2") };
+
+        Assert.Null(new OverlayTransfer([.. Cpu("AMD Ryzen AI 9 HX 370", ["#1 P"])], fans, []).Group([.. fans.Select(fan => new OverlayTransferMember(fan, null, true))]));
     }
 }

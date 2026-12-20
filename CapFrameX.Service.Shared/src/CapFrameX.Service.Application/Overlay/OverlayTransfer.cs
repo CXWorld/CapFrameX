@@ -41,11 +41,10 @@ public sealed record OverlayTransferDevice(string Name, string Kind, string? Ven
 /// <param name="Shown">Whether the group shows it.</param>
 public readonly record struct OverlayTransferMember(string Key, string? CoreType, bool Shown);
 
-/// <summary>What a group of another PC's cores becomes.</summary>
-/// <param name="Key">The group that stands for it on every PC: <c>role:cpu-loads|P</c>; <c>null</c> where there is none here.</param>
-/// <param name="HiddenTypes">The types of core of it that the design does not show.</param>
-/// <param name="Problem">Why there is none.</param>
-public sealed record OverlayTransferGroup(string? Key, IReadOnlyList<string> HiddenTypes, OverlayTransferProblem? Problem);
+/// <summary>The role of a group of another PC's cores.</summary>
+/// <param name="Key"><c>role:cpu-loads|P</c> for one that shows cores of one type alone, else <c>role:cpu-loads</c>.</param>
+/// <param name="Members">The places of its readings that belong to that role.</param>
+public sealed record OverlayTransferGroup(string Key, IReadOnlyList<int> Members);
 
 /// <summary>
 /// Finds out what here stands for the readings of the PC a design was made on. CapFrameX 1.x saves the sensors of that PC
@@ -56,13 +55,14 @@ public sealed record OverlayTransferGroup(string? Key, IReadOnlyList<string> Hid
 /// The rules are those of 1.x's import (<c>OverlayDesignImportMapper</c>): a device stands for one of the same model, else a
 /// graphics card for one of the same maker and a processor for one of the same maker, and of several the one that reports
 /// most of what the design reads, if one does. A sensor is the one of the same name there, else the one of the same meaning.
-/// A group of CPU cores shows cores of the same type, however many this processor has.
+/// A group of CPU cores shows cores of the same type.
 /// </para>
 /// <para>
 /// 1.x then writes the sensors of this PC into the design. Here a reading that has a meaning is written by it ("gpuLoad"),
 /// as everywhere in 2.0: the design then fits this PC, the next one, and this one with another graphics card. Which is also
 /// why such a reading needs no device of the same maker. Both hold only where the design reads one device of the kind: the two
-/// graphics cards of a PC stay two.
+/// graphics cards of a PC stay two. A group of cores becomes its role for the same reason (<c>role:cpu-loads|P</c>), whatever
+/// cores this processor has; how many there are is settled where the design is shown (<see cref="OverlayShownDesigns"/>).
 /// </para>
 /// </remarks>
 public sealed class OverlayTransfer
@@ -218,46 +218,40 @@ public sealed class OverlayTransfer
         return null;
     }
 
-    /// <summary>What a group of another PC's cores becomes here.</summary>
-    /// <param name="groupKey">Its key in the design.</param>
+    /// <summary>The role of a group of another PC's cores: the same cores on any processor.</summary>
     /// <param name="members">Its readings there.</param>
-    public OverlayTransferGroup Group(string? groupKey, IReadOnlyList<OverlayTransferMember> members)
+    /// <returns>Its role; <c>null</c> for readings of something else.</returns>
+    public OverlayTransferGroup? Group(IReadOnlyList<OverlayTransferMember> members)
     {
         ArgumentNullException.ThrowIfNull(members);
 
         var readings = members
             .Select(member => SavedOverlayKeys.TryReadSensor(member.Key, out var names, out _) && names is not null
-                && DesignHardware.TryRead(names, out _, out var type, out var sensor) && OverlayBinding.CoreFamilyOf(type, sensor) is { } core
-                    ? (core.Family, Type: member.CoreType ?? core.Core.CoreType, member.Shown)
-                    : (Family: null, Type: string.Empty, member.Shown))
+                && DesignHardware.TryRead(names, out var device, out var type, out var sensor) && OverlayBinding.CoreFamilyOf(type, sensor) is { } core
+                    ? (core.Family, Type: member.CoreType ?? core.Core.CoreType ?? string.Empty, Device: device, member.Shown)
+                    : (Family: null, Type: string.Empty, Device: string.Empty, member.Shown))
             .ToArray();
 
         // 1.x makes a group of other readings too, of which 2.0 has none.
         if (readings.Select(reading => reading.Family).Distinct().ToArray() is not [{ } family])
         {
-            return new OverlayTransferGroup(null, [], OverlayTransferProblem.NoReading);
+            return null;
         }
 
-        var here = TypesOf(family);
-        var shown = readings.Where(reading => reading.Shown).Select(reading => reading.Type).Distinct().ToArray();
-
-        if (here.Count == 0)
+        foreach (var device in OverlayBinding.CoresOf(family, _sensors).Count > 0 ? readings.Select(reading => reading.Device).Distinct() : [])
         {
-            return new OverlayTransferGroup(null, [], _devices.Any(device => device.Kind == SensorHardwareKinds.Cpu) ? OverlayTransferProblem.NoReading : OverlayTransferProblem.NoDevice);
+            if (_origins.TryGetValue(device, out var origin))
+            {
+                origin.ByMeaning = true;
+            }
         }
 
-        if (shown.All(here.Contains))
-        {
-            return shown is [{ Length: > 0 } single]
-                ? new OverlayTransferGroup($"role:{family}|{single}", [], null)
-                : new OverlayTransferGroup($"role:{family}", [.. here.Where(type => !shown.Contains(type))], null);
-        }
+        // A processor whose cores are all alike does not name their type.
+        var type = readings.Where(reading => reading.Shown).Select(reading => reading.Type).Distinct().ToArray() is [{ Length: > 0 } single] ? single : null;
 
-        // A group of every core of that processor is one of every core of this one, whatever types there are. One of a single
-        // type is not: it may show the P-cores of a processor that has others.
-        return shown is [""] or [_, _, ..] && !OverlayBinding.CoreTypes.Contains(groupKey?.Split('|')[^1]) && readings.All(reading => shown.Contains(reading.Type))
-            ? new OverlayTransferGroup($"role:{family}", [], null)
-            : new OverlayTransferGroup(null, [], OverlayTransferProblem.NoCoreType);
+        return new OverlayTransferGroup(
+            type is null ? $"role:{family}" : $"role:{family}|{type}",
+            [.. readings.Index().Where(reading => type is null || reading.Item.Type == type).Select(reading => reading.Index)]);
     }
 
     private HashSet<string> TypesOf(string family) =>

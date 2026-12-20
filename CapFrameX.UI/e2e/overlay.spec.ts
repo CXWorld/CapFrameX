@@ -31,7 +31,6 @@ const FOREIGN = {
     { name: 'NVIDIA GeForce RTX 5090', target: 'AMD Radeon RX 9070 XT', reason: null },
     { name: 'Samsung SSD 990 PRO', target: null, reason: 'This PC does not have it.' },
   ],
-  groups: [{ tile: 'THREADS', reading: 'CPU core / thread loads', before: 24, after: 16 }],
   missing: [
     { tile: 'LIMIT', reading: 'GPU Power Limit', reason: 'This PC has no such device.' },
     { tile: '', reading: 'Temperature', reason: 'This PC has no such device.' },
@@ -166,7 +165,6 @@ test.describe('the designs', () => {
       /NVIDIA GeForce RTX 5090\s*becomes\s*AMD Radeon RX 9070 XT/,
       /Samsung SSD 990 PRO\s*This PC does not have it\./,
     ]);
-    await expect(dialog.getByRole('region', { name: 'Groups of cores' }).getByRole('listitem')).toHaveText('THREADS: 16 readings instead of 24');
     await expect(dialog.getByRole('region', { name: 'What stays empty' }).getByRole('listitem')).toHaveText(['LIMIT: GPU Power Limit', 'Temperature', 'Upscaler']);
     await expectNoViolations(page, testInfo, 'overlay-import');
 

@@ -48,6 +48,7 @@ public readonly record struct OverlayPreviewOutcome<T>(OverlayPreviewStatus Stat
 /// a mistake in a picture.</param>
 /// <param name="editor">The editor, whose designs are drawn as they stand; <c>null</c> where there is none.</param>
 /// <param name="live">The readings of this PC; <c>null</c> where the host has none.</param>
+/// <param name="designs">Shows a design as it is on this PC; <c>null</c> shows it as its file has it.</param>
 public sealed class OverlayPreviews(
     OverlayPresets presets,
     OverlayProfiles profiles,
@@ -55,7 +56,8 @@ public sealed class OverlayPreviews(
     IOverlayPreviewRenderer? renderer = null,
     IPlatformInfo? platform = null,
     IOverlayEditor? editor = null,
-    OverlayLiveReadings? live = null)
+    OverlayLiveReadings? live = null,
+    OverlayShownDesigns? designs = null)
 {
     private const int MaximumValues = 4096;
 
@@ -76,7 +78,7 @@ public sealed class OverlayPreviews(
     /// <param name="request">What to draw.</param>
     /// <param name="cancellationToken">Cancels it before it begins.</param>
     public Task<OverlayPreviewOutcome<OverlayPreviewPicture>> RenderAsync(OverlayPreviewRequest request, CancellationToken cancellationToken = default) =>
-        DoAsync(request, withReadings: true, (_, scene) => renderer!.RenderAsync(scene, cancellationToken));
+        DoAsync(request, withReadings: true, (_, scene) => renderer!.RenderAsync(scene, cancellationToken), cancellationToken);
 
     /// <summary>Says where the tiles of a preview lie.</summary>
     /// <param name="request">What would be drawn; its readings do not matter.</param>
@@ -95,11 +97,15 @@ public sealed class OverlayPreviews(
                 layout.Problem,
                 design.FullWidth,
                 design.Edge);
-        });
+        }, cancellationToken);
 
     private static OverlayPreviewBoundsDto Bounds(OverlayPreviewBounds bounds) => new(bounds.X, bounds.Y, bounds.Width, bounds.Height);
 
-    private async Task<OverlayPreviewOutcome<T>> DoAsync<T>(OverlayPreviewRequest request, bool withReadings, Func<OverlayDesign, OverlayPreviewScene, Task<T>> ask)
+    private async Task<OverlayPreviewOutcome<T>> DoAsync<T>(
+        OverlayPreviewRequest request,
+        bool withReadings,
+        Func<OverlayDesign, OverlayPreviewScene, Task<T>> ask,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -133,6 +139,12 @@ public sealed class OverlayPreviews(
                 return new(OverlayPreviewStatus.NotFound, Error: string.IsNullOrEmpty(request.EditorId)
                     ? $"There is no overlay design '{(string.IsNullOrEmpty(request.ProfileId) ? request.TemplateId : request.ProfileId)}'."
                     : "The design is not being edited any more.");
+            }
+
+            // The editor has its design as this PC shows it already.
+            if (designs is not null && string.IsNullOrEmpty(request.EditorId))
+            {
+                design = await designs.ForThisPcAsync(design, cancellationToken);
             }
 
             var now = withReadings && request.Live ? live?.Read(design.Keys) : null;

@@ -109,9 +109,6 @@ export interface OverlayImportDto {
   /** The devices of another PC it reads. */
   devices: { name: string; target: string | null; reason: string | null }[];
 
-  /** The groups of cores that show another number of readings here. */
-  groups: { tile: string; reading: string; before: number; after: number }[];
-
   /** What nothing here reads. */
   missing: { tile: string; reading: string; reason: string }[];
 }

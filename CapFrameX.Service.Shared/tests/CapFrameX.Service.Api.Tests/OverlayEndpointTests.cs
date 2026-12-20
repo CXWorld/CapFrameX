@@ -372,6 +372,40 @@ public sealed class OverlayEndpointTests
         }
     }
 
+    /// <summary>A design says "the E-cores". How many there are is up to the PC that shows it, and no file is changed for that.</summary>
+    [Fact]
+    public async Task A_shipped_design_is_shown_with_the_cores_of_this_PC_and_handed_on_as_it_is()
+    {
+        var renderer = new ScriptedPreviewRenderer();
+        var factory = new CaptureApiFactory { Overlay = true, PreviewRenderer = renderer, Telemetry = new OneCard() };
+        await factory.InitializeAsync();
+
+        try
+        {
+            using var client = factory.CreateCaller();
+            var last = OverlayEditorExtensions.IsBuiltIn ? 3 : 16;
+            var copy = await (await client.PostAsJsonAsync("/api/overlay/profiles", new { name = "Cores", copyOf = "RTX-50-Core-Ultra-FUSION-ARL" }, Json)).Content.ReadFromJsonAsync<OverlayProfileDto>(Json);
+
+            foreach (var profileId in (string[])["RTX-50-Core-Ultra-FUSION-ARL", copy!.Id])
+            {
+                Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync("/api/overlay/preview", new { profileId }, Json)).StatusCode);
+                Assert.Contains($"\"role:cpu-loads|E/{last}\"", renderer.Scene!.TemplateJson, StringComparison.Ordinal);
+                Assert.DoesNotContain($"\"role:cpu-loads|E/{last + 1}\"", renderer.Scene!.TemplateJson, StringComparison.Ordinal);
+            }
+
+            var design = (await client.GetFromJsonAsync<OverlayProfileDto>($"/api/overlay/profiles/{copy!.Id}", Json))!.Design;
+            Assert.Contains("\"role:cpu-loads|E/16\"", design.GetRawText(), StringComparison.Ordinal);
+
+            var looked = await (await client.PostAsJsonAsync("/api/overlay/import", new { design }, Json)).Content.ReadFromJsonAsync<OverlayImportDto>(Json);
+            Assert.False(looked!.Changed);
+            Assert.Empty(looked.Devices);
+        }
+        finally
+        {
+            await factory.DisposeAsync();
+        }
+    }
+
     [Fact]
     public async Task A_live_preview_shows_what_this_PC_reads_and_names_the_game()
     {
@@ -425,7 +459,12 @@ public sealed class OverlayEndpointTests
         public string? Description => "One card";
 
         public ValueTask<IReadOnlyList<SensorDescriptor>> GetSensorsAsync(CancellationToken cancellationToken = default) =>
-            ValueTask.FromResult<IReadOnlyList<SensorDescriptor>>([new SensorDescriptor("/gpu/load", "GPU Core", "Arc B580", "%") { HardwareKind = "gpu", Type = "load" }]);
+            ValueTask.FromResult<IReadOnlyList<SensorDescriptor>>(
+            [
+                new SensorDescriptor("/gpu/load", "GPU Core", "Arc B580", "%") { HardwareKind = "gpu", Type = "load" },
+                .. ((string[])["Core #1 P", "Core #2 P", "Core #3 E", "Core #4 E", "Core #5 E"]).Select((core, index) =>
+                    new SensorDescriptor($"/cpu/{index}", core, "Core i3", "%") { HardwareKind = "cpu", Type = "load" }),
+            ]);
 
         public ValueTask<IReadOnlyList<SensorSample>> ReadAsync(IReadOnlyCollection<string> sensorIds, CancellationToken cancellationToken = default) =>
             ValueTask.FromResult<IReadOnlyList<SensorSample>>([.. sensorIds.Select(id => new SensorSample(id, 57, DateTimeOffset.UtcNow))]);

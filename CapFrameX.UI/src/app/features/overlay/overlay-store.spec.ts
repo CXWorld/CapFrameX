@@ -244,7 +244,7 @@ describe('OverlayStore', () => {
     const imported = store.import(file('design.json', text));
     const look = await vi.waitFor(() => http.expectOne('/api/overlay/import'));
     expect(look.request.body).toBe(`{"design":${text}}`);
-    look.flush({ name: 'Über', changed: false, devices: [], groups: [], missing: [] });
+    look.flush({ name: 'Über', changed: false, devices: [], missing: [] });
 
     // Nothing to say about it, so nobody is asked.
     const request = await vi.waitFor(() => http.expectOne('/api/overlay/profiles'));
