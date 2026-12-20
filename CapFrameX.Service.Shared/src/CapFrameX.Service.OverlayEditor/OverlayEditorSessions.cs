@@ -451,7 +451,7 @@ internal sealed class OverlayEditorSessions(
             try
             {
                 var saved = profile.Design.GetRawText();
-                var same = profile.Revision == draft.Base || EditingSession.Fingerprint(saved) == draft.Saved;
+                var same = profile.Revision == draft.Base || IsTheSame(saved, draft);
                 var session = await EditingSession.ResumeAsync(profileId, draft, same ? saved : null, renderer, await SensorsForAsync(draft.Design));
 
                 // An end between saving and forgetting leaves edits that are saved.
@@ -466,11 +466,24 @@ internal sealed class OverlayEditorSessions(
             }
             catch (Exception exception) when (exception is EditRefusedException or FormatException)
             {
-                _logger.LogWarning("Overlay editor: the unsaved edits of '{Profile}' cannot be opened any more: {Reason}", profileId, exception.Message);
+                _logger.LogWarning("Overlay editor: the unsaved edits of '{Profile}' cannot be opened any more and are now '{File}': {Reason}", profileId, _drafts.PutAside(profileId), exception.Message);
             }
         }
 
         _resumed = true;
+    }
+
+    /// <summary>Whether a profile has the design the edits were made from, under whatever name. One the editor does not open is another one.</summary>
+    private static bool IsTheSame(string saved, Draft draft)
+    {
+        try
+        {
+            return EditingSession.Fingerprint(saved) == draft.Saved;
+        }
+        catch (Exception exception) when (exception is EditRefusedException or FormatException)
+        {
+            return false;
+        }
     }
 
     private void Announce(EditingSession session) =>

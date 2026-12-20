@@ -19,6 +19,7 @@ internal sealed record Draft(string Session, int Revision, string Base, string S
 /// </summary>
 /// <remarks>
 /// The folder is beside the one with the user's designs and not in it: a file there is a design of his own.
+/// A file that holds no edits is put aside under another name: it is said once, and nothing of it is lost.
 /// The steps back are not kept. A failure to write costs the edits only when the service ends before they are saved, so it
 /// is logged and refuses nothing.
 /// </remarks>
@@ -28,6 +29,8 @@ internal sealed class DraftStore(IAppPaths paths, ILogger logger)
 {
     /// <summary>The folder's name inside the configuration directory.</summary>
     internal const string FolderName = "OverlayDrafts";
+
+    private const string AsideExtension = ".damaged";
 
     private static readonly JsonSerializerOptions Format = new(JsonSerializerDefaults.Web);
 
@@ -96,6 +99,25 @@ internal sealed class DraftStore(IAppPaths paths, ILogger logger)
         }
     }
 
+    /// <summary>Puts the edits of a profile aside that cannot be opened, so that they are not tried again with every start.</summary>
+    /// <param name="profileId">The profile.</param>
+    /// <returns>Where they are now.</returns>
+    public string PutAside(string profileId) => PutFileAside(FileOf(profileId));
+
+    private string PutFileAside(string file)
+    {
+        try
+        {
+            File.Move(file, file + AsideExtension, overwrite: true);
+
+            return file + AsideExtension;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return file;
+        }
+    }
+
     private string FileOf(string profileId) => Path.Combine(Folder, profileId + ".json");
 
     private Draft? Read(string file)
@@ -107,9 +129,13 @@ internal sealed class DraftStore(IAppPaths paths, ILogger logger)
                 return draft;
             }
 
-            logger.LogWarning("Overlay editor: '{File}' holds no unsaved edits.", file);
+            logger.LogWarning("Overlay editor: a file among the unsaved edits holds none and is now '{File}'.", PutFileAside(file));
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
+        catch (JsonException exception)
+        {
+            logger.LogWarning("Overlay editor: a file among the unsaved edits is damaged and is now '{File}': {Reason}", PutFileAside(file), exception.Message);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             logger.LogWarning(exception, "Overlay editor: the unsaved edits in '{File}' could not be read.", file);
         }

@@ -149,12 +149,58 @@ public sealed partial class OverlayEditorTests
 
         using var second = Service();
         Assert.Equal([kept], (await second.GetRequiredService<IOverlayEditor>().ListAsync()).Select(open => open.ProfileId));
-        Assert.Equal(new[] { damaged + ".json", kept + ".json" }.Order(StringComparer.Ordinal), Directory.GetFiles(Drafts).Select(Path.GetFileName).Order(StringComparer.Ordinal));
+
+        // It is said once and not with every start, and whoever wants to can still look into it.
+        var aside = damaged + ".json.damaged";
+        Assert.Equal(new[] { aside, kept + ".json" }.Order(StringComparer.Ordinal), Directory.GetFiles(Drafts).Select(Path.GetFileName).Order(StringComparer.Ordinal));
 
         // A profile that is deleted takes its edits along, also before anybody asked for them.
         using var third = Service();
         await third.GetRequiredService<IOverlayEditor>().ForgetAsync(kept);
-        Assert.Equal([damaged + ".json"], Directory.GetFiles(Drafts).Select(Path.GetFileName));
+        Assert.Equal([aside], Directory.GetFiles(Drafts).Select(Path.GetFileName));
+    }
+
+    /// <summary>The edits are a good design by themselves, whatever became of the file they were made from.</summary>
+    [WithEditorFact]
+    public async Task Edits_come_back_when_the_design_became_one_the_editor_does_not_open()
+    {
+        var id = Save(Canvas());
+        using var first = Service();
+        var editor = first.GetRequiredService<IOverlayEditor>();
+        var session = await EditAsync(editor, (await editor.OpenAsync(id)).Value!, "edited");
+
+        var file = Path.Combine(_profiles.Folder, id + ".json");
+        var other = File.ReadAllText(file).Replace("\"marginX\": 24", "\"marginX\": 31", StringComparison.Ordinal);
+        File.WriteAllText(file, other);
+
+        using var second = Service();
+        editor = second.GetRequiredService<IOverlayEditor>();
+        Assert.Equal("edited", LabelOf((await editor.OpenAsync(id)).Value!));
+
+        Assert.Equal(OverlayEditorStatus.Conflict, (await editor.SaveAsync(session.Id, new SaveOverlayEditorRequest(session.Revision))).Status);
+        Assert.Equal(other, File.ReadAllText(file));
+        Assert.Equal(OverlayEditorStatus.Ok, (await editor.SaveAsync(session.Id, new SaveOverlayEditorRequest(session.Revision, Overwrite: true))).Status);
+        Assert.Contains("edited", File.ReadAllText(file), StringComparison.Ordinal);
+        Assert.Empty(Directory.GetFiles(Drafts));
+    }
+
+    [WithEditorFact]
+    public async Task Edits_the_editor_does_not_open_are_put_aside()
+    {
+        var id = Save(Canvas());
+        using var first = Service();
+        var editor = first.GetRequiredService<IOverlayEditor>();
+        await EditAsync(editor, (await editor.OpenAsync(id)).Value!, "edited");
+
+        var draft = Path.Combine(Drafts, id + ".json");
+        File.WriteAllText(draft, File.ReadAllText(draft).Replace("cfx-grid", "cfx-other", StringComparison.Ordinal));
+
+        using var second = Service();
+        Assert.Empty(await second.GetRequiredService<IOverlayEditor>().ListAsync());
+        Assert.Equal([id + ".json.damaged"], Directory.GetFiles(Drafts).Select(Path.GetFileName));
+
+        // The design itself opens as ever.
+        Assert.Equal(OverlayEditorStatus.Ok, (await second.GetRequiredService<IOverlayEditor>().OpenAsync(id)).Status);
     }
 
     [WithEditorFact]
