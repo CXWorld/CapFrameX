@@ -463,16 +463,29 @@ takes the result.
 the rules of 1.9's import: a device for one of the same model, else a graphics card for one of the same maker and a processor for one of the same
 maker, of several the one that reports most of what the design reads; a sensor for the one of the same name or, failing that, of the same meaning;
 cores for cores of the same type. What is written then is 2.0's way: a reading that has a meaning by it, the others as a sensor of this PC, a
-group of cores by its role and as long as this processor needs it. Three things follow that 1.9 does not have:
+group of cores by its role, with the cores, names and hidden ones it came with. Three things follow that 1.9 does not have:
 
 - A reading with a meaning is found on a card of another maker too: a design made beside a GeForce shows the load of a Radeon. 1.9 leaves it empty,
   since it would have to name a sensor there. What has no meaning stays empty, as in 1.9.
 - With two graphics cards here such a reading is of the one the game runs on. Only a design that reads two cards of its PC keeps them apart, by name.
 - A group of every core shows every core, also where the types of the two processors differ.
 
-`POST /api/overlay/import` says before anything is saved what stands for what, which groups get another length, and what stays empty and why; `fit` with the
+`POST /api/overlay/import` says before anything is saved what stands for what, and what stays empty and why; `fit` with the
 new profile does it. The page asks only where there is something to say. "Import as it is" keeps the file, which then works again on the
-PC it came from. A design without sensors of a PC is imported as the same text, unless a group of cores has another length here.
+PC it came from. A design without sensors of a PC is imported as the same text, whatever this PC is.
+
+**Groups of cores are laid out where a design is shown (the owner, 2026-12-20).** "Es muss generisch bleiben, wenn das Profile allgemein funktioniert oder
+zumindest Gruppen abbildet": a design says "the E-cores" (`role:cpu-loads|E`), and no file says how many this processor has. `OverlayShownDesigns` lays such
+groups out with the model of 1.9's designer whenever a design is shown: in the game, in every preview and in the editor. So a shipped design fits any processor,
+and one saved here shows right on the next PC without an import. Showing writes nothing; a profile that was opened and not edited keeps its text, also when it is saved.
+
+- The cores a group has are those of 1.9 (`OverlayRuntimeSourceBinder`), and so is the picture: the group grows, and what lies below it moves down.
+- **A group on a card stays in it.** 2.0's own designs draw their cards as pictures, which do not grow, and 1.9's rule has the bars hang out of them and the
+  tiles below fall out of theirs. So where another tile lies behind a group of bars it keeps its frame: the bars get narrower, down to 3 units, then stand in more
+  rows. No design 1.9 ships has such a group. A group of numbers and a heatmap on a card still grow as in 1.9.
+- A core keeps its label and whether it is shown where there is one of the same name, as after an import in 1.9; numbered ones stay numbered; a type of core that is
+  hidden as a whole stays hidden.
+- Only a design with such groups waits for the sensors, and only the first time. In the game it is shown as it was saved until they are found.
 
 **Unsaved edits outlive the service.** Every edit is written to `OverlayDrafts/<profile>.json` beside the profiles' folder, and the file goes
 once they are saved or given up. The next service opens them under the session's id and revision before it answers the first question about the editor, so
@@ -489,7 +502,7 @@ game whose frames it shows, which comes in a header of the picture (`CapFrameX-P
 as the others, so it gets them there and not before. 1.9's catalogues have the designer's texts in six languages to begin with.
 
 **Templates** are 1.9's gallery without the three that show its classic rows. 2.0 arranges one as 1.9 does and leaves its readings to their
-meaning.
+meaning. Their groups of cores are laid out when the template is shown and when its design is opened, not in the new file.
 
 #### Slices
 

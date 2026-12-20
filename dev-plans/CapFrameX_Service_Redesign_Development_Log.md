@@ -5355,10 +5355,59 @@ origin unless the service names it, so the page never heard of the game. The stu
 
 **Known gaps.**
 - A shipped design that is shown, or copied, keeps its number of cores: "FUSION" shows the first cores of a larger processor. 1.9 lays such a group out again whenever it
-  shows one. The import does it now, showing and copying do not (OSD plan 4.3).
+  shows one. The import does it now, showing and copying do not (OSD plan 4.3). Closed the same day, by the next entry.
 - The steps back are gone after a restart of the service.
 - A reading that no meaning stands for stays empty on a card of another maker, as in 1.9.
 - Not run: the Windows service, the desktop host, a real game.
+
+## 2026-12-20 - Groups of CPU cores are laid out where a design is shown
+
+**Scope.** The owner's decision on slice E6: "Es muss generisch bleiben, wenn das Profile allgemein funktioniert oder zumindest Gruppen abbildet." A design says
+"the E-cores", and how many this processor has is settled when it is shown, no longer written into the file by the import. It closes the gap the slice had named:
+a shipped design showed the number of cores its file holds.
+
+**Modules.**
+- `Service.Application`: `OverlayShownDesigns.cs` (a design as this PC shows it, and the port `IOverlayCoreLayout`); `OverlayCoordinator` and `OverlaySession` (the
+  game), `OverlayPreviews`; `OverlayDesign` keeps its file where it has such groups; `OverlayTransfer` makes a group of another PC its role and nothing more.
+- `Service.OverlayEditor`: `EditingSession.Cores.cs` (the layout, with the model of 1.9's designer); a session tells the design as its profile has it from what
+  it looks like here.
+- `OverlayImportDto` has no `groups` any more, and the page's dialog no section for them.
+- `EditorParity`: the part `cores` (`Cores.cs`), with 1.9's `OverlayRuntimeSourceBinder` linked from `source`.
+- `overlay-designs/RTX-50-Core-FUSION-RPL.json`.
+
+**Decisions.**
+- **One layout for the game, the preview and the editor**, by 1.9's model and not by a third copy of its rules.
+- **Opening a design writes nothing.** A session is unsaved only once something was edited, and saving one without an edit keeps the profile's text. After an edit
+  the file has the cores of this PC in its groups, as a start; the next PC lays them out again.
+- **In the game nobody waits.** A design is shown as it was saved until the sensors are known, then once more. A preview and the editor wait, and only for a design with
+  such groups; that is the first question for the hardware, which may take seconds.
+- **A group on a card stays in its frame**, which 1.9 does not have. With 1.9's rule the comparison of the numbers was clean and the pictures were not: on a
+  Core i9-14900K the second row of bars hung below the card, and the tiles below left theirs. 2.0's designs draw a card as a picture, and no picture grows. The bars
+  now share the width and the height they had, down to 3 units wide. 1.9's own designs have no tile behind a group, so nothing changes for them.
+- **The import takes a group whose cores this processor has not**, too. It is written by its role and said to be empty here; on the next PC it may not be.
+
+**Two faults found on the way.** "FUSION RPL" had room for 14 of its 16 P-threads in a row and cut off the other two, on every PC; its bars are 7 wide now and stand in
+one. And the device of a group was said to be missing on a PC with a processor of another maker, though its cores are shown.
+
+**Verification.**
+
+| | Result |
+|---|---|
+| `EditorParity`, new part `cores`: 1.9's `OverlayRuntimeSourceBinder` beside the new layout, on 13 made-up PCs | the designs of 1.9 and its gallery: 468 pictures, the same to a millionth of a unit. 2.0's own designs: 481 pictures, of which 143 have groups on cards; there every tile keeps its frame, the bars fit and the cores are 1.9's |
+| The same, part `import` | 2,730 designs, no difference but for the cases the README names; the file keeps the cores, names and places of a group |
+| `EditorParity`, the other seven parts | 261, 1,929, 408, 312, 721, 4,305 and 1,412 steps, no difference |
+| Three deliberate faults | cores of a wrong type and groups that outgrow their card were found by `cores`, bars in more rows than needed by a test of the service |
+| The 41 shipped designs through the import, on three processors | the same text each time |
+| Pictures of the six kinds of shipped designs with cores for a Core i5-12600HX, a Core i9-14900K, 52 cores, 32 and 128 threads | looked at; every card whole |
+| Every test project of both service solutions, on Windows | 2,146 passed, 6 skipped. The 292 of the overlay pass with the built library as well, in a copy without the private sources |
+| Unit tests of the frontend, linter | 372 passed, clean |
+| Browser tests that answer the API themselves, in Edge | 336 of 337 passed: 59 of the tile editor, 30 of the overlay view, 247 others. The frame rate of the record list is 55 where 58 is asked for (`library.spec.ts:19`), and so it is with the commit before this one, three times each |
+
+**Known gaps.**
+- A group of numbers or a heatmap on a card still grows out of it on a larger processor. No shipped design has one.
+- The reading list of the editor offers the sensor of this PC also where a meaning exists, and writes it. Whether it should write the meaning is with the owner.
+- Not run with this change: the Linux service and its overlay in a program, the Windows service, the desktop host, a real game. That the overlay is drawn once more when the sensors
+  are found was only seen in tests, on an overlay that records what it is told.
 
 ## Documentation Rules For Future Steps
 

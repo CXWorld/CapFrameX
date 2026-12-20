@@ -364,9 +364,6 @@ daemon, the published service, the installed capture layer beside the overlay la
   | `mainboardName`, `ramDescription` | both | wait for `ISystemInfoProvider` (architecture plan, section 3) |
   | `batteryRemaining` | both | Linux has no such reading; Windows has one in seconds, the designs expect minutes |
   | `appCpuLoad`, `ping`, the PMD values | both | 2.0 is several processes and it is open which count; 1.9 asks a server on the internet; no PMD in 2.0 yet |
-- **Core groups** are bound member by member: a design for 8 P-cores shows the first 8 of a larger
-  processor, and empty bars on a smaller one. 1.9 lays the group out again
-  (`OverlayRuntimeSourceBinder`). Since 2026-12-20 an import does; a shipped design that is shown, or copied, still does not.
 - **Classic rows** have no message in the protocol; the pixel orbit is not applied; a JPEG in a design
   is left out, with a note in the state.
 - **A service that starts again while the overlay is hidden** names no target: to know one it would have to
