@@ -3,6 +3,7 @@ using CapFrameX.Service.Contracts.Frames;
 using CapFrameX.Service.Core.Platform;
 using CapFrameX.Service.Linux.Capture.Daemon;
 using CapFrameX.Service.Linux.Capture.FrameSource;
+using CapFrameX.Service.Linux.Capture.Hotkeys;
 using CapFrameX.Service.Linux.Capture.Protocol;
 using Microsoft.Extensions.Time.Testing;
 
@@ -778,6 +779,130 @@ public sealed class DaemonLayerLinkTests : IAsyncLifetime
         Assert.Contains("not what protocol 2 defines", Assert.Single(_logger.Warnings));
     }
 
+    private static readonly LayerHotkey F11 = new(1, 0, 0xffc8, 87);
+    private static readonly LayerHotkey AltR = new(2, LayerProtocol.ModifierAlt, 'r', 19);
+
+    private static Task Told(FakeDaemonClient connection, int messages, string what) => Eventually.Until(
+        () => connection.Received.Count(message => message.Type == DaemonWire.HotkeysType) == messages,
+        what);
+
+    private static IReadOnlyList<(uint Id, uint Modifiers, uint Keysym, uint KeyCode)> LastHotkeys(FakeDaemonClient connection) =>
+        DaemonWire.Hotkeys(connection.Received.Last(message => message.Type == DaemonWire.HotkeysType).Payload);
+
+    [Fact]
+    public async Task Hotkeys_named_before_the_link_runs_are_sent_with_the_welcome_and_again_after_a_restart()
+    {
+        var link = Link();
+
+        link.SetHotkeys([F11, AltR]);
+        Assert.Empty(_daemon.Clients);
+        Assert.Null(link.DaemonKnowsHotkeys);
+
+        link.Start(_listener);
+
+        var connection = await _daemon.ClientAsync();
+
+        await Told(connection, 1, "the hotkeys");
+        Assert.Equal([(1u, 0u, 0xffc8u, 87u), (2u, 2u, 0x72u, 19u)], LastHotkeys(connection));
+        Assert.True(link.DaemonKnowsHotkeys);
+
+        _daemon.Stop();
+        await Eventually.Until(() => _listener.Lost.Count == 1, "the loss");
+        Assert.Null(link.DaemonKnowsHotkeys);
+        _daemon.Restart();
+        link.Start(_listener);
+        await Told(await _daemon.ClientAsync(1), 1, "the hotkeys on the new connection");
+    }
+
+    [Fact]
+    public async Task Changed_hotkeys_replace_the_ones_before_and_none_are_sent_too()
+    {
+        var (link, connection) = await Started();
+
+        Assert.DoesNotContain(connection.Received, message => message.Type == DaemonWire.HotkeysType);
+
+        link.SetHotkeys([F11]);
+        await Told(connection, 1, "the first hotkey");
+        link.SetHotkeys([]);
+        await Told(connection, 2, "that there is none any more");
+        Assert.Empty(LastHotkeys(connection));
+        Assert.Throws<ArgumentOutOfRangeException>(() => link.SetHotkeys([.. Enumerable.Repeat(F11, 9)]));
+    }
+
+    /// <summary>An older daemon beside a newer service: captures go on, and nothing it does not know is sent.</summary>
+    [Fact]
+    public async Task A_daemon_from_before_the_hotkeys_is_told_none_and_works_as_before()
+    {
+        _daemon.Features = 0;
+
+        var link = Link();
+
+        link.SetHotkeys([F11]);
+        link.Start(_listener);
+
+        var connection = await _daemon.ClientAsync();
+
+        await Eventually.Until(() => link.Version.Length > 0, "the welcome");
+        Assert.False(link.DaemonKnowsHotkeys);
+        link.SetHotkeys([AltR]);
+        link.RequestFrames(Game);
+        await connection.Subscribed(Game);
+        Assert.DoesNotContain(connection.Received, message => message.Type == DaemonWire.HotkeysType);
+
+        _daemon.Frames(Game, 0, DaemonWire.Frame(1, 1_000_000_000));
+        await Frames(1, "a frame");
+    }
+
+    [Fact]
+    public async Task A_press_is_passed_on_with_its_process_and_its_number()
+    {
+        var (link, connection) = await Started();
+        var presses = new List<LayerHotkeyPress>();
+
+        link.HotkeyPressed += press =>
+        {
+            lock (presses)
+            {
+                presses.Add(press);
+            }
+        };
+
+        connection.Send(DaemonWire.Message(DaemonWire.HotkeyPressedType, new byte[8])); // not what the protocol says
+        connection.Send(DaemonWire.HotkeyPressed(Game, 2, 123_456_789_012));
+
+        await Eventually.Until(
+            () =>
+            {
+                lock (presses)
+                {
+                    return presses.Count == 1;
+                }
+            },
+            "the press");
+        Assert.Equal(new LayerHotkeyPress(Game, 2, 123_456_789_012), presses[0]);
+    }
+
+    [Theory]
+    [InlineData(2u, 0u, LayerHotkeyState.Outdated, false)]
+    [InlineData(3u, 0u, LayerHotkeyState.Unknown, false)]
+    [InlineData(3u, 2u | 8u, LayerHotkeyState.Read, true)]
+    [InlineData(3u, 1u | 2u | 16u, LayerHotkeyState.Read, true)]
+    [InlineData(4u, 4u | 8u, LayerHotkeyState.Failed, true)]
+    [InlineData(3u, 4u, LayerHotkeyState.Failed, false)]
+    public async Task A_process_says_whether_its_keys_are_read(uint layerVersion, uint flags, LayerHotkeyState state, bool knownWindow)
+    {
+        var (link, _) = await Started();
+
+        // Without a swap chain there is no window anybody could press a key in.
+        _daemon.Announce(DaemonWire.ProcessInfo(Other, "helper", flags: flags, layerVersion: layerVersion));
+        _daemon.Announce(DaemonWire.ProcessInfo(Game, "Game.exe", flags: flags, layerVersion: layerVersion, swapchainCount: 1));
+        await Eventually.Until(() => link.HotkeyProcesses.Count == 1, "the process with a window");
+        Assert.Equal(new LayerHotkeyProcess("Game.exe", state, knownWindow), link.HotkeyProcesses[0]);
+
+        _daemon.Gone(Game);
+        await Eventually.Until(() => link.HotkeyProcesses.Count == 0, "the exit");
+    }
+
     [Fact]
     public async Task Messages_of_a_later_protocol_are_skipped_without_a_word()
     {
@@ -785,7 +910,7 @@ public sealed class DaemonLayerLinkTests : IAsyncLifetime
 
         connection.Send(
             DaemonWire.Message(0x2ff, new byte[100]),
-            DaemonWire.Message(0x285, []),
+            DaemonWire.Message(0x286, []),
             DaemonWire.Message(0x101, new byte[224]),
             DaemonWire.Message(0, [1]),
             // As long as the protocol lets a payload be.

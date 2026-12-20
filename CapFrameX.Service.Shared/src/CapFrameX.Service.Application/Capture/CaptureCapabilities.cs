@@ -67,12 +67,15 @@ public sealed class CaptureCapabilities(IFrameSource source, IHotkeyBackend? hot
 
         if (hotkeys is not null)
         {
+            // Asked once: on Linux the answer changes with the games that run.
+            var pressable = hotkeys.Availability;
+
             yield return new CapabilityDto(
                 CapabilityIds.Hotkeys,
-                "Global hotkeys",
-                hotkeys.Availability.IsAvailable ? CapabilityStates.Available : CapabilityStates.Unavailable,
+                hotkeys.Name,
+                pressable.IsAvailable ? CapabilityStates.Available : CapabilityStates.Unavailable,
                 "input",
-                hotkeys.Availability.Reason);
+                pressable.Reason);
         }
     }
 }

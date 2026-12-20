@@ -57,6 +57,31 @@ public static class LayerMessageWriter
         Process(LayerMessageType.ClientUnsubscribe, processId, timestampNs);
 
     /// <summary>A message whose payload names a process (<c>cfx_process_ref</c>).</summary>
+    /// <summary>Names the hotkeys to report; none to have no more reported.</summary>
+    /// <param name="hotkeys">The hotkeys, at most <see cref="LayerProtocol.MaxHotkeys"/>.</param>
+    /// <param name="timestampNs">The time for the header, in nanoseconds on the monotonic clock.</param>
+    public static byte[] Hotkeys(IReadOnlyList<LayerHotkey> hotkeys, ulong timestampNs)
+    {
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(hotkeys.Count, LayerProtocol.MaxHotkeys);
+
+        Span<byte> payload = stackalloc byte[LayerProtocol.HotkeyList.Size];
+
+        payload.Clear();
+        LayerProtocol.HotkeyList.Count.Write(payload, (uint)hotkeys.Count);
+
+        for (var index = 0; index < hotkeys.Count; index++)
+        {
+            var entry = payload.Slice(LayerProtocol.HotkeyList.Hotkeys.Offset + index * LayerProtocol.Hotkey.Size, LayerProtocol.Hotkey.Size);
+
+            LayerProtocol.Hotkey.Id.Write(entry, hotkeys[index].Id);
+            LayerProtocol.Hotkey.Modifiers.Write(entry, hotkeys[index].Modifiers);
+            LayerProtocol.Hotkey.Keysym.Write(entry, hotkeys[index].Keysym);
+            LayerProtocol.Hotkey.KeyCode.Write(entry, hotkeys[index].KeyCode);
+        }
+
+        return Message(LayerMessageType.ClientHotkeys, payload, timestampNs);
+    }
+
     private static byte[] Process(LayerMessageType type, int processId, ulong timestampNs)
     {
         Span<byte> payload = stackalloc byte[LayerProcessRef.Size];

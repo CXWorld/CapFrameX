@@ -24,6 +24,18 @@ target_link_libraries(cfx-overlay-protocol-layout PRIVATE capframex_protocol)
 add_test(NAME overlay_protocol_layout
     COMMAND sh -c "$<TARGET_FILE:cfx-overlay-protocol-layout> | diff -u ${CMAKE_CURRENT_SOURCE_DIR}/overlay-protocol-layout.txt -")
 
+# How the layer reads the hotkeys, without a window system: which key press completes which
+# combination, and the readers against an X server and a compositor the tests play. They include the
+# sources they test, to put their own functions in the place of the libraries'.
+if(CFX_BUILD_LAYER)
+    foreach(test hotkeys keys keys_x11 keys_wayland)
+        add_executable(cfx-${test}-test ${test}_test.c ../layer/hotkeys.c)
+        target_include_directories(cfx-${test}-test PRIVATE ../layer ${CFX_VULKAN_INCLUDE_DIR})
+        target_link_libraries(cfx-${test}-test PRIVATE capframex_protocol ${CMAKE_DL_LIBS})
+        add_test(NAME ${test} COMMAND cfx-${test}-test)
+    endforeach()
+endif()
+
 if(CFX_BUILD_HELPER)
     add_executable(cfx-helper-values-test helper_values_test.c)
     target_link_libraries(cfx-helper-values-test PRIVATE capframex_helper_values)

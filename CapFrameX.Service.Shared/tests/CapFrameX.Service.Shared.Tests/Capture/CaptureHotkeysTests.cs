@@ -1,6 +1,7 @@
 using CapFrameX.Service.Analysis;
 using CapFrameX.Service.Application.Capture;
 using CapFrameX.Service.Application.Demand;
+using CapFrameX.Service.Contracts.Capabilities;
 using CapFrameX.Service.Contracts.Capture;
 using CapFrameX.Service.Contracts.Frames;
 using CapFrameX.Service.Core.Platform;
@@ -46,6 +47,11 @@ public sealed class CaptureHotkeysTests : IAsyncLifetime
         public HashSet<string> Taken { get; } = [];
 
         public PlatformAvailability Availability { get; set; } = PlatformAvailability.Available;
+
+        /// <summary>Set, it takes registrations whatever its availability is, as the Linux backend does.</summary>
+        public bool? Accepts { get; set; }
+
+        public bool AcceptsRegistrations => Accepts ?? Availability.IsAvailable;
 
         public ValueTask<IAsyncDisposable> RegisterAsync(string gesture, Action onPressed, CancellationToken cancellationToken = default)
         {
@@ -158,6 +164,35 @@ public sealed class CaptureHotkeysTests : IAsyncLifetime
 
         Assert.Empty(_backend.Registered);
         Assert.Equal(0, _source.WatchesStarted);
+    }
+
+    /// <summary>On Linux the daemon and the game may come after the service.</summary>
+    [Fact]
+    public async Task A_backend_that_works_only_later_is_registered_with_at_start()
+    {
+        _backend.Availability = PlatformAvailability.Unavailable("The daemon is not running.");
+        _backend.Accepts = true;
+        await using var hotkeys = Create(_backend);
+
+        await hotkeys.StartAsync(CancellationToken.None);
+
+        Assert.Equal(["Alt+R", "F11"], _backend.Registered.Keys.Order());
+        Assert.True(hotkeys.CaptureHotkeyRegistered);
+    }
+
+    [Fact]
+    public void The_capability_is_what_the_backend_says_at_that_moment()
+    {
+        IHotkeyBackend backend = _backend;
+        var capabilities = new CaptureCapabilities(_source, backend);
+
+        CapabilityDto Hotkeys() => Assert.Single(capabilities.GetCapabilities(), capability => capability.Id == CapabilityIds.Hotkeys);
+
+        Assert.Equal(("Global hotkeys", CapabilityStates.Available, null), (Hotkeys().Name, Hotkeys().State, Hotkeys().Reason));
+
+        _backend.Availability = PlatformAvailability.Unavailable("The game has to be restarted.");
+
+        Assert.Equal((CapabilityStates.Unavailable, "The game has to be restarted."), (Hotkeys().State, Hotkeys().Reason));
     }
 
     [Fact]

@@ -9,6 +9,9 @@
  *   - it tells a layer to send frames only while a client wants them, so a game nobody looks at
  *     pays nothing.
  *
+ * A client may also name hotkeys. The layers of the processes it subscribed to are told them and say
+ * when one is pressed while their program has the focus; that goes back to the clients that named it.
+ *
  * The same sockets serve the overlay (capframex_overlay_protocol.h). The first message of a
  * connection says which of the two it is about; an overlay layer is a second connection of a
  * process, beside the one of the capture layer. One client publishes the overlay, the newest one.
@@ -51,6 +54,9 @@
 #define CLIENT_OUTPUT_LIMIT (8u * 1024u * 1024u)
 #define LAYER_READS_PER_EVENT 64
 #define LOCK_FILE_NAME "capframex-daemon.lock"
+#define FIRST_LAYER_WITH_HOTKEYS 3u /* CFX_LAYER_VERSION; an older one would skip the message */
+#define HOTKEY_FLAGS \
+    (CFX_PROCESS_HOTKEYS_READ | CFX_PROCESS_HOTKEYS_FAILED | CFX_PROCESS_X11 | CFX_PROCESS_WAYLAND)
 
 typedef enum {
     SOURCE_LAYER_LISTENER,
@@ -72,6 +78,7 @@ typedef struct layer_peer {
     struct layer_peer* next;
     bool greeted;
     bool streaming; /* what the layer was told last */
+    cfx_hotkeys hotkeys; /* the same of the hotkeys */
     bool replaced;  /* its process connected again; nobody is told that it is gone */
     cfx_process_info info;
     cfx_layer_swapchain* swapchains;
@@ -99,6 +106,7 @@ typedef struct client_peer {
     int32_t* subscriptions;
     size_t subscription_count;
     size_t subscription_capacity;
+    cfx_hotkeys hotkeys;
 } client_peer;
 
 static struct {
@@ -343,7 +351,7 @@ static void layer_close(layer_peer* layer, const char* reason) {
 static bool layer_send_descriptor(layer_peer* layer, uint32_t type, const void* payload, uint32_t size, int descriptor) {
     struct {
         cfx_message_header header;
-        uint8_t payload[64];
+        uint8_t payload[sizeof(cfx_hotkeys)];
     } message = {.header = {.type = type, .payload_size = size, .timestamp_ns = now_ns()}};
 
     if (layer->source.closed || size > sizeof(message.payload)) {
@@ -410,10 +418,111 @@ static void layer_update_stream(layer_peer* layer) {
     }
 }
 
-static void update_all_streams(void) {
-    for (layer_peer* layer = server.layers; layer != NULL; layer = layer->next) {
-        layer_update_stream(layer);
+static bool same_hotkey(const cfx_hotkey* one, const cfx_hotkey* other) {
+    return one->modifiers == other->modifiers && one->keysym == other->keysym && one->key_code == other->key_code;
+}
+
+/* Tells a layer which hotkeys to report, when that changed: those of every client that subscribed to
+ * its process. Two clients may want the same one; the layer is told it once. */
+static void layer_update_hotkeys(layer_peer* layer) {
+    if (layer->source.closed || !layer->greeted || layer->info.layer_version < FIRST_LAYER_WITH_HOTKEYS) {
+        return;
     }
+
+    cfx_hotkeys wanted = {0};
+
+    for (client_peer* client = server.clients; client != NULL; client = client->next) {
+        if (!client_subscribed(client, layer->info.pid)) {
+            continue;
+        }
+
+        for (uint32_t index = 0; index < client->hotkeys.count && wanted.count < CFX_MAX_HOTKEYS; index++) {
+            cfx_hotkey hotkey = client->hotkeys.hotkeys[index];
+            uint32_t known = 0;
+
+            while (known < wanted.count && !same_hotkey(&wanted.hotkeys[known], &hotkey)) {
+                known++;
+            }
+
+            if (known == wanted.count) {
+                hotkey.id = 0;
+                wanted.hotkeys[wanted.count++] = hotkey;
+            }
+        }
+    }
+
+    if (memcmp(&wanted, &layer->hotkeys, sizeof(wanted)) != 0
+        && layer_send(layer, CFX_MSG_LAYER_HOTKEYS, &wanted, sizeof(wanted))) {
+        layer->hotkeys = wanted;
+        LOG_DEBUG("pid %d: %u hotkey(s) wanted", layer->info.pid, wanted.count);
+
+        if (wanted.count == 0) {
+            layer->info.flags &= ~HOTKEY_FLAGS; /* it says nothing more about them */
+        }
+    }
+}
+
+/* What the clients want of a layer, after that may have changed. */
+static void layer_update(layer_peer* layer) {
+    layer_update_stream(layer);
+    layer_update_hotkeys(layer);
+}
+
+static void update_all_layers(void) {
+    for (layer_peer* layer = server.layers; layer != NULL; layer = layer->next) {
+        layer_update(layer);
+    }
+}
+
+static void layer_hotkey_pressed(layer_peer* layer, const uint8_t* payload, uint32_t size) {
+    cfx_hotkey_press press;
+
+    if (size != sizeof(press)) {
+        layer_close(layer, "malformed hotkey message");
+        return;
+    }
+
+    memcpy(&press, payload, sizeof(press));
+
+    for (client_peer* client = server.clients; client != NULL; client = client->next) {
+        for (uint32_t index = 0; index < client->hotkeys.count && client_subscribed(client, layer->info.pid); index++) {
+            if (same_hotkey(&client->hotkeys.hotkeys[index], &press.hotkey)) {
+                cfx_client_hotkey_press pressed = {
+                    .pid = layer->info.pid, .id = client->hotkeys.hotkeys[index].id, .pressed_ns = press.pressed_ns};
+
+                client_send(client, CFX_MSG_HOTKEY_PRESSED, &pressed, sizeof(pressed), NULL, 0);
+            }
+        }
+    }
+}
+
+static void layer_hotkey_state(layer_peer* layer, const uint8_t* payload, uint32_t size) {
+    cfx_hotkey_state state;
+
+    if (size != sizeof(state)) {
+        layer_close(layer, "malformed hotkey message");
+        return;
+    }
+
+    memcpy(&state, payload, sizeof(state));
+
+    uint32_t flags = state.state == CFX_HOTKEYS_READ ? CFX_PROCESS_HOTKEYS_READ
+        : state.state == CFX_HOTKEYS_FAILED ? CFX_PROCESS_HOTKEYS_FAILED : 0;
+
+    if (flags != 0) {
+        flags |= state.window_system == CFX_WINDOW_SYSTEM_X11 ? CFX_PROCESS_X11
+            : state.window_system == CFX_WINDOW_SYSTEM_WAYLAND ? CFX_PROCESS_WAYLAND : 0;
+    }
+
+    /* An answer that crossed the message that nobody wants hotkeys any more. */
+    if (layer->hotkeys.count == 0 || (layer->info.flags & HOTKEY_FLAGS) == flags) {
+        return;
+    }
+
+    layer->info.flags = (layer->info.flags & ~HOTKEY_FLAGS) | flags;
+    LOG_DEBUG("pid %d: hotkeys %s", layer->info.pid,
+              state.state == CFX_HOTKEYS_READ ? "are read" : state.state == CFX_HOTKEYS_FAILED ? "cannot be read" : "wait");
+    broadcast(CFX_MSG_PROCESS, &layer->info, sizeof(layer->info));
 }
 
 /* Puts the newest live swap chain into the process description. */
@@ -448,7 +557,9 @@ static void layer_describe_swapchains(layer_peer* layer) {
 }
 
 static void layer_hello(layer_peer* layer, const uint8_t* payload, uint32_t size) {
-    cfx_welcome welcome = {.protocol_version = CFX_PROTOCOL_VERSION, .daemon_version = CFX_DAEMON_VERSION};
+    cfx_welcome welcome = {.protocol_version = CFX_PROTOCOL_VERSION,
+                           .daemon_version = CFX_DAEMON_VERSION,
+                           .features = CFX_FEATURE_HOTKEYS};
     cfx_layer_hello hello;
     uint32_t version = 0;
 
@@ -506,7 +617,7 @@ static void layer_hello(layer_peer* layer, const uint8_t* payload, uint32_t size
     layer->greeted = true;
     LOG_INFO("layer connected: pid %d, %s (%s)%s%s", info->pid, info->name, info->executable_path,
              info->launcher[0] != '\0' ? ", started by " : "", info->launcher);
-    layer_update_stream(layer);
+    layer_update(layer);
     broadcast(CFX_MSG_PROCESS, info, sizeof(*info));
 }
 
@@ -736,6 +847,10 @@ static void layer_readable(layer_peer* layer) {
             layer_frames(layer, payload, header.payload_size);
         } else if (header.type == CFX_MSG_LAYER_SWAPCHAIN) {
             layer_swapchain(layer, payload, header.payload_size);
+        } else if (header.type == CFX_MSG_LAYER_HOTKEY_PRESSED) {
+            layer_hotkey_pressed(layer, payload, header.payload_size);
+        } else if (header.type == CFX_MSG_LAYER_HOTKEY_STATE) {
+            layer_hotkey_state(layer, payload, header.payload_size);
         }
     }
 }
@@ -777,9 +892,28 @@ static void client_subscribe(client_peer* client, int32_t pid, bool subscribe) {
 
     for (layer_peer* layer = server.layers; layer != NULL; layer = layer->next) {
         if (layer->info.pid == pid) {
-            layer_update_stream(layer);
+            layer_update(layer);
         }
     }
+}
+
+static void client_set_hotkeys(client_peer* client, const uint8_t* payload, uint32_t size) {
+    cfx_hotkeys hotkeys;
+
+    if (size != sizeof(hotkeys)) {
+        client_close(client, "malformed hotkey message");
+        return;
+    }
+
+    memcpy(&hotkeys, payload, sizeof(hotkeys));
+
+    if (hotkeys.count > CFX_MAX_HOTKEYS) {
+        client_close(client, "too many hotkeys");
+        return;
+    }
+
+    client->hotkeys = hotkeys;
+    update_all_layers();
 }
 
 static void overlay_client_hello(client_peer* client, const cfx_message_header* header, const uint8_t* payload) {
@@ -871,7 +1005,9 @@ static void client_message(client_peer* client, const cfx_message_header* header
     }
 
     if (header->type == CFX_MSG_CLIENT_HELLO) {
-        cfx_welcome welcome = {.protocol_version = CFX_PROTOCOL_VERSION, .daemon_version = CFX_DAEMON_VERSION};
+        cfx_welcome welcome = {.protocol_version = CFX_PROTOCOL_VERSION,
+                               .daemon_version = CFX_DAEMON_VERSION,
+                               .features = CFX_FEATURE_HOTKEYS};
         cfx_client_hello hello = {0};
 
         if (header->payload_size >= sizeof(hello)) {
@@ -913,6 +1049,8 @@ static void client_message(client_peer* client, const cfx_message_header* header
         cfx_process_ref process;
         memcpy(&process, payload, sizeof(process));
         client_subscribe(client, process.pid, header->type == CFX_MSG_CLIENT_SUBSCRIBE);
+    } else if (header->type == CFX_MSG_CLIENT_HOTKEYS) {
+        client_set_hotkeys(client, payload, header->payload_size);
     }
 }
 
@@ -1080,7 +1218,7 @@ static void reap(void) {
     server.reap = false;
 
     if (client_left) {
-        update_all_streams();
+        update_all_layers();
     }
 }
 

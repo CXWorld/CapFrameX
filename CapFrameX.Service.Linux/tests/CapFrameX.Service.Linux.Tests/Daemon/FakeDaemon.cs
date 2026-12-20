@@ -47,6 +47,9 @@ internal sealed class FakeDaemon : IDaemonEndpoint
     /// <summary>Whether the daemon answers a hello at all; a daemon that hangs does not.</summary>
     public bool AnswersHello { get; set; } = true;
 
+    /// <summary>What its welcome names as <c>CFX_FEATURE_*</c>: hotkeys, as the real one does.</summary>
+    public uint Features { get; set; } = 1;
+
     /// <summary>
     /// Makes the client's end of the next connections, for a test that needs one that misbehaves;
     /// <c>null</c> for the ordinary one.
@@ -191,7 +194,7 @@ internal sealed class FakeDaemon : IDaemonEndpoint
 
                 var accepted = payload.Length >= 8 && BitConverter.ToUInt32(payload) == ProtocolVersion;
 
-                client.Send(DaemonWire.Welcome(ProtocolVersion, accepted, BuildVersion));
+                client.Send(DaemonWire.Welcome(ProtocolVersion, accepted, BuildVersion, Features));
 
                 if (!accepted)
                 {
@@ -514,6 +517,8 @@ internal static class DaemonWire
     public const uint ProcessType = 0x282;
     public const uint GoneType = 0x283;
     public const uint FramesType = 0x284;
+    public const uint HotkeysType = 0x204;
+    public const uint HotkeyPressedType = 0x285;
 
     public const int HeaderSize = 16;
     public const int ProcessInfoSize = 9224;
@@ -549,13 +554,14 @@ internal static class DaemonWire
     }
 
     /// <summary><c>cfx_welcome</c> in its message.</summary>
-    public static byte[] Welcome(uint protocolVersion, bool accepted, uint daemonVersion)
+    public static byte[] Welcome(uint protocolVersion, bool accepted, uint daemonVersion, uint features = 0)
     {
         var payload = new byte[16];
 
         Put(payload, 0, protocolVersion);
         Put(payload, 4, accepted ? 1u : 0u);
         Put(payload, 8, daemonVersion);
+        Put(payload, 12, features);
 
         return Message(WelcomeType, payload);
     }
@@ -568,6 +574,31 @@ internal static class DaemonWire
         Put(payload, 0, (uint)processId);
 
         return Message(GoneType, payload);
+    }
+
+    /// <summary><c>cfx_client_hotkey_press</c> in its message.</summary>
+    public static byte[] HotkeyPressed(int processId, uint id, ulong pressedNs)
+    {
+        var payload = new byte[16];
+
+        Put(payload, 0, (uint)processId);
+        Put(payload, 4, id);
+        BitConverter.TryWriteBytes(payload.AsSpan(8), pressedNs);
+
+        return Message(HotkeyPressedType, payload);
+    }
+
+    /// <summary>The entries of a <c>cfx_hotkeys</c>: id, modifiers, keysym, key code.</summary>
+    public static IReadOnlyList<(uint Id, uint Modifiers, uint Keysym, uint KeyCode)> Hotkeys(byte[] payload)
+    {
+        Assert.Equal(136, payload.Length);
+
+        return [.. Enumerable.Range(0, (int)BitConverter.ToUInt32(payload)).Select(index =>
+        {
+            var at = 8 + (16 * index);
+
+            return (BitConverter.ToUInt32(payload, at), BitConverter.ToUInt32(payload, at + 4), BitConverter.ToUInt32(payload, at + 8), BitConverter.ToUInt32(payload, at + 12));
+        })];
     }
 
     /// <summary>A process message.</summary>
@@ -592,14 +623,15 @@ internal static class DaemonWire
         uint height = 0,
         uint presentMode = 0,
         uint vendorId = 0,
-        uint driverVersion = 0)
+        uint driverVersion = 0,
+        uint layerVersion = 2)
     {
         var buffer = new byte[ProcessInfoSize];
 
         Put(buffer, 0, (uint)processId);
         Put(buffer, 4, (uint)processId);
         Put(buffer, 8, flags);
-        Put(buffer, 12, 2u);
+        Put(buffer, 12, layerVersion);
         Put(buffer, 16, 64u);
         Put(buffer, 20, swapchainCount);
         Put(buffer, 24, width);

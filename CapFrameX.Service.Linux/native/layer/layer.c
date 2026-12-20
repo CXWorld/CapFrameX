@@ -4,6 +4,8 @@
  * It is loaded into every Vulkan process of the user, so the rules are those of a guest:
  *   - it changes nothing the application asked for and adds no extension - with one exception
  *     that has to be switched on per program, the display times of present_timing.h;
+ *   - it reads the keyboard only for hotkeys the service wants, while the program has the focus
+ *     (keys.c), and takes no key away from it;
  *   - it starts no thread, writes nothing to stdout or stderr and allocates nothing per frame;
  *   - a present costs two clock readings and a few stores until the daemon asks for frames;
  *   - it never waits for the daemon (link.c).
@@ -19,6 +21,7 @@
 #include <string.h>
 #include <time.h>
 
+#include "keys.h"
 #include "layer.h"
 #include "present_timing.h"
 
@@ -216,6 +219,11 @@ static VKAPI_ATTR VkResult VKAPI_CALL layer_CreateInstance(
             *instance, "vkGetPhysicalDeviceSurfaceCapabilities2KHR");
     }
 
+    data->CreateXlibSurfaceKHR = next_gipa(*instance, "vkCreateXlibSurfaceKHR");
+    data->CreateXcbSurfaceKHR = next_gipa(*instance, "vkCreateXcbSurfaceKHR");
+    data->CreateWaylandSurfaceKHR = next_gipa(*instance, "vkCreateWaylandSurfaceKHR");
+    data->DestroySurfaceKHR = (PFN_vkDestroySurfaceKHR)next_gipa(*instance, "vkDestroySurfaceKHR");
+
     pthread_rwlock_wrlock(&objects_lock);
     data->next = instances;
     instances = data;
@@ -260,11 +268,134 @@ static VKAPI_ATTR void VKAPI_CALL layer_DestroyInstance(VkInstance instance, con
         return;
     }
 
+    pthread_mutex_lock(&state_lock);
+    cfx_keys_instance_destroyed(instance);
+    pthread_mutex_unlock(&state_lock);
+
     if (data->DestroyInstance != NULL) {
         data->DestroyInstance(instance, allocator);
     }
 
     free(data);
+}
+
+/*
+ * Surfaces: which window the program shows, for its keys. vulkan_xlib.h, vulkan_xcb.h and
+ * vulkan_wayland.h say what these look like; their layout is part of Vulkan's ABI.
+ */
+typedef struct {
+    VkStructureType sType;
+    const void* pNext;
+    VkFlags flags;
+    void* dpy;
+    unsigned long window;
+} xlib_surface_info;
+
+typedef struct {
+    VkStructureType sType;
+    const void* pNext;
+    VkFlags flags;
+    void* connection;
+    uint32_t window;
+} xcb_surface_info;
+
+typedef struct {
+    VkStructureType sType;
+    const void* pNext;
+    VkFlags flags;
+    void* display;
+    void* surface;
+} wayland_surface_info;
+
+typedef VkResult(VKAPI_PTR* create_surface)(VkInstance, const void*, const VkAllocationCallbacks*, VkSurfaceKHR*);
+
+static VKAPI_ATTR VkResult VKAPI_CALL layer_CreateXlibSurfaceKHR(
+    VkInstance instance, const xlib_surface_info* info, const VkAllocationCallbacks* allocator, VkSurfaceKHR* surface) {
+    layer_instance* data = find_instance(DISPATCH_KEY(instance));
+    VkResult result = data != NULL && data->CreateXlibSurfaceKHR != NULL
+        ? ((create_surface)data->CreateXlibSurfaceKHR)(instance, info, allocator, surface)
+        : VK_ERROR_EXTENSION_NOT_PRESENT;
+
+    if (result == VK_SUCCESS) {
+        pthread_mutex_lock(&state_lock);
+        cfx_keys_x11_surface(instance, *surface, info->dpy, (uint32_t)info->window);
+        pthread_mutex_unlock(&state_lock);
+    }
+
+    return result;
+}
+
+static VKAPI_ATTR VkResult VKAPI_CALL layer_CreateXcbSurfaceKHR(
+    VkInstance instance, const xcb_surface_info* info, const VkAllocationCallbacks* allocator, VkSurfaceKHR* surface) {
+    layer_instance* data = find_instance(DISPATCH_KEY(instance));
+    VkResult result = data != NULL && data->CreateXcbSurfaceKHR != NULL
+        ? ((create_surface)data->CreateXcbSurfaceKHR)(instance, info, allocator, surface)
+        : VK_ERROR_EXTENSION_NOT_PRESENT;
+
+    if (result == VK_SUCCESS) {
+        pthread_mutex_lock(&state_lock);
+        cfx_keys_x11_surface(instance, *surface, NULL, info->window);
+        pthread_mutex_unlock(&state_lock);
+    }
+
+    return result;
+}
+
+static VKAPI_ATTR VkResult VKAPI_CALL layer_CreateWaylandSurfaceKHR(
+    VkInstance instance, const wayland_surface_info* info, const VkAllocationCallbacks* allocator,
+    VkSurfaceKHR* surface) {
+    layer_instance* data = find_instance(DISPATCH_KEY(instance));
+    VkResult result = data != NULL && data->CreateWaylandSurfaceKHR != NULL
+        ? ((create_surface)data->CreateWaylandSurfaceKHR)(instance, info, allocator, surface)
+        : VK_ERROR_EXTENSION_NOT_PRESENT;
+
+    if (result == VK_SUCCESS) {
+        pthread_mutex_lock(&state_lock);
+        cfx_keys_wayland_surface(instance, *surface, info->display);
+        pthread_mutex_unlock(&state_lock);
+    }
+
+    return result;
+}
+
+static VKAPI_ATTR void VKAPI_CALL layer_DestroySurfaceKHR(
+    VkInstance instance, VkSurfaceKHR surface, const VkAllocationCallbacks* allocator) {
+    layer_instance* data = find_instance(DISPATCH_KEY(instance));
+
+    if (surface != VK_NULL_HANDLE) {
+        pthread_mutex_lock(&state_lock);
+        cfx_keys_surface_destroyed(surface);
+        pthread_mutex_unlock(&state_lock);
+    }
+
+    if (data != NULL && data->DestroySurfaceKHR != NULL) {
+        data->DestroySurfaceKHR(instance, surface, allocator);
+    }
+}
+
+/* The functions above, where the next layer has them: an application asks for one to learn whether
+ * the window system is there. */
+static PFN_vkVoidFunction surface_function(const layer_instance* instance, const char* name) {
+    const struct {
+        const char* name;
+        PFN_vkVoidFunction next;
+        PFN_vkVoidFunction own;
+    } functions[] = {
+        {"vkCreateXlibSurfaceKHR", instance->CreateXlibSurfaceKHR, (PFN_vkVoidFunction)layer_CreateXlibSurfaceKHR},
+        {"vkCreateXcbSurfaceKHR", instance->CreateXcbSurfaceKHR, (PFN_vkVoidFunction)layer_CreateXcbSurfaceKHR},
+        {"vkCreateWaylandSurfaceKHR", instance->CreateWaylandSurfaceKHR,
+         (PFN_vkVoidFunction)layer_CreateWaylandSurfaceKHR},
+        {"vkDestroySurfaceKHR", (PFN_vkVoidFunction)instance->DestroySurfaceKHR,
+         (PFN_vkVoidFunction)layer_DestroySurfaceKHR},
+    };
+
+    for (size_t index = 0; index < sizeof(functions) / sizeof(functions[0]); index++) {
+        if (functions[index].next != NULL && strcmp(name, functions[index].name) == 0) {
+            return functions[index].own;
+        }
+    }
+
+    return NULL;
 }
 
 static VKAPI_ATTR VkResult VKAPI_CALL layer_CreateDevice(
@@ -477,6 +608,7 @@ static VKAPI_ATTR VkResult VKAPI_CALL layer_CreateSwapchainKHR(
 
     created->next = swapchains;
     swapchains = created;
+    cfx_keys_surface_used(create_info->surface);
     cfx_link_send_swapchain(&created->info);
     cfx_link_tick(now);
 
@@ -592,6 +724,10 @@ static VKAPI_ATTR VkResult VKAPI_CALL layer_QueuePresentKHR(VkQueue queue, const
 
     cfx_link_tick(end);
 
+    if (cfx_keys_wanted()) {
+        cfx_keys_tick(end);
+    }
+
     pthread_mutex_unlock(&state_lock);
     return result;
 }
@@ -647,13 +783,20 @@ static VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL layer_GetInstanceProcAddr(VkInst
     }
 
     layer_instance* data = instance != VK_NULL_HANDLE ? find_instance(DISPATCH_KEY(instance)) : NULL;
-    return data != NULL ? data->GetInstanceProcAddr(instance, name) : NULL;
+
+    if (data == NULL) {
+        return NULL;
+    }
+
+    own = surface_function(data, name);
+    return own != NULL ? own : data->GetInstanceProcAddr(instance, name);
 }
 
 /* The Vulkan loader unloads a layer with the last instance that used it, and loads it again with
  * the next one. A socket left open would stay with the process, and with the daemon, for good. */
 __attribute__((destructor)) static void layer_unload(void) {
     pthread_mutex_lock(&state_lock);
+    cfx_keys_close();
     cfx_link_close();
     pthread_mutex_unlock(&state_lock);
 }

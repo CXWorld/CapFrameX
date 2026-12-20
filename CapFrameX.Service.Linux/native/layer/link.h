@@ -13,7 +13,7 @@
 
 #include "capframex_protocol.h"
 
-#define CFX_LAYER_VERSION 2u
+#define CFX_LAYER_VERSION 3u /* 3: hotkeys */
 
 /* What the application said about itself when it created its instance; goes into the hello. */
 void cfx_link_set_application(const char* application_name, uint32_t application_version,
@@ -28,6 +28,10 @@ void cfx_link_add_frame(const cfx_frame* frame, uint64_t now_ns);
 
 /* Tells the daemon about a swap chain that was created or destroyed, if it is connected. */
 void cfx_link_send_swapchain(const cfx_layer_swapchain* swapchain);
+
+/* A hotkey was pressed, and whether the keys can be read (keys.c). */
+void cfx_link_send_hotkey_press(const cfx_hotkey_press* press);
+void cfx_link_send_hotkey_state(const cfx_hotkey_state* state);
 
 /* Sends the buffered frames now; before a swap chain goes away. */
 void cfx_link_flush(uint64_t now_ns);

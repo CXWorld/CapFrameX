@@ -7,21 +7,42 @@ const CFX_MAX_LAYER_MESSAGE 8192
 const CFX_MAX_CLIENT_REQUEST 4096
 const CFX_MAX_CLIENT_PAYLOAD 65536
 const CFX_MAX_FRAMES_PER_MESSAGE 63
+const CFX_MAX_HOTKEYS 8
 const CFX_MSG_LAYER_HELLO 257
 const CFX_MSG_LAYER_SWAPCHAIN 258
 const CFX_MSG_LAYER_FRAMES 259
+const CFX_MSG_LAYER_HOTKEY_PRESSED 260
+const CFX_MSG_LAYER_HOTKEY_STATE 261
 const CFX_MSG_LAYER_WELCOME 385
 const CFX_MSG_LAYER_STREAM 386
+const CFX_MSG_LAYER_HOTKEYS 387
 const CFX_MSG_CLIENT_HELLO 513
 const CFX_MSG_CLIENT_SUBSCRIBE 514
 const CFX_MSG_CLIENT_UNSUBSCRIBE 515
+const CFX_MSG_CLIENT_HOTKEYS 516
 const CFX_MSG_CLIENT_WELCOME 641
 const CFX_MSG_PROCESS 642
 const CFX_MSG_PROCESS_GONE 643
 const CFX_MSG_FRAMES 644
+const CFX_MSG_HOTKEY_PRESSED 645
 const CFX_SWAPCHAIN_DESTROYED 0
 const CFX_SWAPCHAIN_CREATED 1
 const CFX_PROCESS_WINE 1
+const CFX_PROCESS_HOTKEYS_READ 2
+const CFX_PROCESS_HOTKEYS_FAILED 4
+const CFX_PROCESS_X11 8
+const CFX_PROCESS_WAYLAND 16
+const CFX_FEATURE_HOTKEYS 1
+const CFX_MODIFIER_CTRL 1
+const CFX_MODIFIER_ALT 2
+const CFX_MODIFIER_SHIFT 4
+const CFX_MODIFIER_SUPER 8
+const CFX_HOTKEYS_UNREAD 0
+const CFX_HOTKEYS_READ 1
+const CFX_HOTKEYS_FAILED 2
+const CFX_WINDOW_SYSTEM_OTHER 0
+const CFX_WINDOW_SYSTEM_X11 1
+const CFX_WINDOW_SYSTEM_WAYLAND 2
 struct cfx_message_header 16
 field cfx_message_header.type 0 4
 field cfx_message_header.payload_size 4 4
@@ -66,8 +87,27 @@ struct cfx_welcome 16
 field cfx_welcome.protocol_version 0 4
 field cfx_welcome.accepted 4 4
 field cfx_welcome.daemon_version 8 4
+field cfx_welcome.features 12 4
 struct cfx_layer_stream 8
 field cfx_layer_stream.enabled 0 4
+struct cfx_hotkey 16
+field cfx_hotkey.id 0 4
+field cfx_hotkey.modifiers 4 4
+field cfx_hotkey.keysym 8 4
+field cfx_hotkey.key_code 12 4
+struct cfx_hotkeys 136
+field cfx_hotkeys.count 0 4
+field cfx_hotkeys.hotkeys 8 128
+struct cfx_hotkey_press 24
+field cfx_hotkey_press.hotkey 0 16
+field cfx_hotkey_press.pressed_ns 16 8
+struct cfx_client_hotkey_press 16
+field cfx_client_hotkey_press.pid 0 4
+field cfx_client_hotkey_press.id 4 4
+field cfx_client_hotkey_press.pressed_ns 8 8
+struct cfx_hotkey_state 8
+field cfx_hotkey_state.state 0 4
+field cfx_hotkey_state.window_system 4 4
 struct cfx_client_hello 8
 field cfx_client_hello.protocol_version 0 4
 struct cfx_process_ref 8
