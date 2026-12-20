@@ -79,11 +79,12 @@ namespace CapFrameX.ViewModel.SubModels
 
 		public void UpdateGroupName(string groupName)
 		{
-			// MCP renames groups from its own thread; the separator list is bound to the view.
+			// MCP renames groups from its own thread; the separator list is bound to the view. Synchronous,
+			// so separators the same call sets afterwards are not overwritten.
 			var dispatcher = Application.Current?.Dispatcher;
 			if (dispatcher != null && !dispatcher.CheckAccess())
 			{
-				dispatcher.BeginInvoke(new Action(() => UpdateGroupName(groupName)));
+				dispatcher.Invoke(() => UpdateGroupName(groupName));
 				return;
 			}
 
