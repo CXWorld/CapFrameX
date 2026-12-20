@@ -1,10 +1,10 @@
 import { Frame, OverlayEditorTileDto } from '../../../data-access/overlay-editor-client';
-import { firstLevel, hit, originOf, parentOf, shown, tileAt, tileName, tilesOf, wayTo } from './tiles';
+import { around, containersOf, firstLevel, hit, originOf, parentOf, shown, tileAt, tileName, tilesOf, wayTo } from './tiles';
 
 const frame = (x: number, y: number, width: number, height: number): Frame => ({ x, y, width, height });
 
 function tile(path: string, kind: string, at: Frame, more: Partial<OverlayEditorTileDto> = {}): OverlayEditorTileDto {
-  return { path, kind, frame: at, bounds: at, locked: false, fixedHeight: false, fields: {}, editable: [], reading: null, secondReading: null, colors: [], children: [], ...more };
+  return { path, kind, frame: at, bounds: at, locked: false, fixedHeight: false, fields: {}, editable: [], reading: null, secondReading: null, colors: [], picture: null, group: null, chart: null, children: [], ...more };
 }
 
 /** A container at 10, 20 with a padding of 5, and in it a container with one tile. */
@@ -43,9 +43,11 @@ describe('tiles of a design', () => {
   });
 
   it('lie where their container has its inner edge', () => {
-    expect(originOf(NESTED, '')).toEqual({ x: 10 - 10, y: 0 });
-    expect(originOf(NESTED, '0')).toEqual({ x: 15, y: 25 });
-    expect(originOf(NESTED, '0/0')).toEqual({ x: 15, y: 25 });
+    expect(originOf(NESTED, '', 5)).toEqual({ x: 0, y: 0 });
+    expect(originOf(NESTED, '0', 5)).toEqual({ x: 15, y: 25 });
+
+    // A padding of its own counts, and an empty container has an inside too.
+    expect(originOf([tile('0', 'container', frame(10, 20, 50, 50), { fields: { padding: 0 } })], '0', 5)).toEqual({ x: 10, y: 20 });
   });
 
   it('are hit from the top', () => {
@@ -54,6 +56,14 @@ describe('tiles of a design', () => {
     expect(hit(tiles, 40, 40)?.path).toBe('0/1');
     expect(hit(tiles, 16, 26)?.path).toBe('0/0');
     expect(hit(tiles, 300, 40)).toBeNull();
+  });
+
+  it('are moved together in the box around them, and go into any container', () => {
+    expect(around([frame(20, 10, 100, 50), frame(4, 30, 50, 60)])).toEqual(frame(4, 10, 116, 80));
+    expect(containersOf(NESTED).map(({ tile: { path }, depth }) => [path, depth])).toEqual([
+      ['0', 1],
+      ['0/0', 2],
+    ]);
   });
 
   it('are called by what they say, read or are', () => {

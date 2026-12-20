@@ -11,7 +11,7 @@ import { OverlayEditorStore } from './editor-store';
 const FRAME = { x: 0, y: 0, width: 100, height: 40 };
 
 function tile(path: string, kind = 'metric', children: OverlayEditorTileDto[] = []): OverlayEditorTileDto {
-  return { path, kind, frame: FRAME, bounds: FRAME, locked: false, fixedHeight: false, fields: {}, editable: [], reading: null, secondReading: null, colors: [], children };
+  return { path, kind, frame: FRAME, bounds: FRAME, locked: false, fixedHeight: false, fields: {}, editable: [], reading: null, secondReading: null, colors: [], picture: null, group: null, chart: null, children };
 }
 
 const TILES = [tile('0'), tile('1', 'container', [tile('1/0'), tile('1/1')]), tile('2')];
@@ -24,7 +24,7 @@ function session(revision: number, more: Partial<OverlayEditorDto> = {}): Overla
     dirty: revision > 1,
     canUndo: revision > 1,
     canRedo: false,
-    document: { layout: 'canvas', width: 400, canvasHeight: 300, scale: 1, gridSize: 8, showGrid: true, snapToGrid: true, fullWidth: false, fontFamily: 'Segoe UI', tileOpacity: 1, palette: [] },
+    document: { layout: 'canvas', width: 400, canvasHeight: 300, ownWidth: 400, columns: 2, scale: 1, gap: 8, padding: 12, radius: 6, gridSize: 8, showGrid: true, snapToGrid: true, fullWidth: false, edge: 'anchor', pixelShiftEnabled: false, pixelShiftInterval: 180, pixelShiftRadius: 6, fontFamily: 'Segoe UI', tileOpacity: 1, palette: [] },
     tiles: TILES,
     selection: [],
     ...more,
@@ -33,6 +33,7 @@ function session(revision: number, more: Partial<OverlayEditorDto> = {}): Overla
 
 const ROUTE = '/api/overlay/editor';
 const SOURCE = { key: 'fps', name: 'Frame rate', unit: 'FPS', category: 'Frames', device: null, isText: false, available: true };
+const GROUP = { key: 'role:cpu-loads', name: 'CPU core / thread loads', unit: '%', members: [] };
 const NUDGE = { op: 'nudge', paths: ['0'], x: 1, y: 0 } as const;
 
 /** Lets the edits that wait for each other go on. */
@@ -64,7 +65,7 @@ describe('OverlayEditorStore', () => {
     http.expectOne({ method: 'POST', url: ROUTE }).flush(session(1));
     await opened;
     TestBed.tick();
-    http.expectOne('/api/overlay/sources').flush({ sources: [SOURCE] });
+    http.expectOne('/api/overlay/sources').flush({ sources: [SOURCE], groups: [GROUP] });
   });
 
   afterEach(() => http.verify());
@@ -73,6 +74,22 @@ describe('OverlayEditorStore', () => {
 
   it('knows what a tile can read once the service has found it', () => {
     expect(store.sources()).toEqual([SOURCE]);
+    expect(store.groups()).toEqual([GROUP]);
+  });
+
+  it('asks once for the fonts', () => {
+    store.lookForFonts();
+    http.expectOne('/api/overlay/fonts').flush({ fonts: [{ name: 'Consolas', everywhere: true }] });
+    store.lookForFonts();
+    expect(store.fonts()).toEqual([{ name: 'Consolas', everywhere: true }]);
+  });
+
+  it('shows the fields of a tile to who chooses one', () => {
+    for (const choose of [() => store.select('1/1'), () => store.toggle('1/0'), () => store.leave()]) {
+      store.inspected.set('design');
+      choose();
+      expect(store.inspected()).toBe('tile');
+    }
   });
 
   it('sends edits one after the other, each on the revision the last one left', async () => {
@@ -195,6 +212,39 @@ describe('OverlayEditorStore', () => {
     await settle();
     expect(store.session()?.id).toBe('e2');
     expect(store.problem()).toContain('are lost');
+  });
+
+  it('selects several tiles of one level, and one always', async () => {
+    const chosen = () => store.selection().map(({ path }) => path);
+
+    store.select('0');
+    store.toggle('0');
+    expect(chosen()).toEqual(['0']);
+    store.toggle('2');
+    store.toggle('1');
+    store.toggle('1/0');
+    expect([store.several(), chosen(), store.selected()?.path]).toEqual([true, ['0', '1', '2'], '1']);
+
+    // For an edit the one whose fields are shown comes last. Taken out, it is the one before it.
+    expect(store.paths()).toEqual(['0', '2', '1']);
+    store.toggle('1');
+    expect([chosen(), store.selected()?.path]).toEqual([['0', '2'], '2']);
+
+    // What an edit leaves selected, its last one shown; and another level has another selection.
+    const edit = store.edit([NUDGE]);
+
+    await settle();
+    http.expectOne(`${ROUTE}/e1/edit`).flush(session(2, { selection: ['2', '0'] }));
+    await edit;
+    expect([chosen(), store.selected()?.path]).toEqual([['0', '2'], '0']);
+    store.enter('1');
+    expect(chosen()).toEqual(['1/0']);
+    store.leave();
+    expect(chosen()).toEqual(['1']);
+
+    // Only of a container an edit says that what it holds keeps its size.
+    store.scaleContents.set(false);
+    expect([store.keeping('0'), store.keeping('1')]).toEqual([{}, { keepContents: true }]);
   });
 
   it('says why a design does not open, and when another window closed it', async () => {

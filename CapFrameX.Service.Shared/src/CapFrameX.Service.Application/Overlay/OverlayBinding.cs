@@ -50,9 +50,7 @@ public readonly record struct OverlaySource(OverlaySourceKind Kind, string Value
 /// </para>
 /// <para>
 /// A group of CPU cores (<c>role:cpu-loads|P/3</c>: the third P-core thread) is bound member by
-/// member: a design that shows more cores than the processor has leaves the others empty, and one
-/// that shows fewer shows the first ones. 1.x lays the group out again for the processor it finds;
-/// that is not done here yet.
+/// member. How many members it has is settled before (<see cref="OverlayShownDesigns"/>).
 /// </para>
 /// </remarks>
 public sealed partial class OverlayBinding
@@ -86,7 +84,7 @@ public sealed partial class OverlayBinding
         new("batteryLevel", null, SensorHardwareKinds.Battery, "level", "Charge Level"),
     ];
 
-    private static readonly string[] CoreTypes = ["P", "E", "LPE", "D", "LP"];
+    internal static readonly string[] CoreTypes = ["P", "E", "LPE", "D", "LP"];
 
     // The groups of CPU cores 1.x's editor offers, each with the type of its sensors and what follows
     // the core in their names.
@@ -217,15 +215,13 @@ public sealed partial class OverlayBinding
         // NVIDIA's memory modules one by one.
         if (MemoryModuleKey().Match(key) is { Success: true } module)
         {
-            var rule = new SensorRule(key, null, SensorHardwareKinds.Gpu, "temperature", "GPU Memory Temperature #" + module.Groups["module"].Value);
-
-            return Find(rule, gpu?.Sensors ?? []);
+            return Find(ModuleRule(module), gpu?.Sensors ?? []);
         }
 
         // One sensor of one model by its names, which is how 1.x's designer saves a reading, or by
         // the id it has here.
         var sensor = SavedOverlayKeys.TryReadSensor(key, out var names, out var id)
-            ? FindSaved(names, id, sensors, gpu)
+            ? FindSaved(names, id, sensors, gpu?.Id)
             : sensors.FirstOrDefault(sensor => sensor.Id == key);
 
         return sensor is null ? null : new OverlaySource(OverlaySourceKind.Sensor, sensor.Id);
@@ -235,7 +231,7 @@ public sealed partial class OverlayBinding
     /// The sensor a saved design names. Of two cards of one model it is the one with the saved id,
     /// else the one the target presents on.
     /// </summary>
-    private static SensorDescriptor? FindSaved(string? names, string? id, IReadOnlyList<SensorDescriptor> sensors, Device? gpu)
+    internal static SensorDescriptor? FindSaved(string? names, string? id, IReadOnlyList<SensorDescriptor> sensors, string? gpuId)
     {
         if (names is null)
         {
@@ -247,9 +243,33 @@ public sealed partial class OverlayBinding
             .ToArray();
 
         return named.FirstOrDefault(sensor => sensor.Id == id)
-            ?? named.FirstOrDefault(sensor => sensor.HardwareId == gpu?.Id)
+            ?? named.FirstOrDefault(sensor => sensor.HardwareId == gpuId)
             ?? named.FirstOrDefault();
     }
+
+    /// <summary>The meaning of a sensor that another PC reports, by the names it has there; <c>null</c> where it has none.</summary>
+    /// <param name="kind">What kind of hardware it is of.</param>
+    /// <param name="type">What it measures, in lower case.</param>
+    /// <param name="sensor">Its name.</param>
+    internal static string? MeaningOf(string kind, string type, string sensor) =>
+        Rules.FirstOrDefault(rule => rule.Kind == kind && rule.Type == type && rule.Names.Contains(sensor, StringComparer.Ordinal)) is { } found ? found.Key
+        : kind == SensorHardwareKinds.Gpu && type == "temperature" && ModuleName().Match(sensor) is { Success: true } module ? $"vramChipTemp{module.Groups["module"].Value}"
+        : null;
+
+    /// <summary>The sensor of one device that a meaning reads.</summary>
+    /// <param name="meaning">The meaning.</param>
+    /// <param name="device">The device's sensors.</param>
+    internal static SensorDescriptor? Read(string meaning, IReadOnlyList<SensorDescriptor> device)
+    {
+        var source = Rules.FirstOrDefault(rule => rule.Key == meaning) is { } rule ? Find(rule, device)
+            : MemoryModuleKey().Match(meaning) is { Success: true } module ? Find(ModuleRule(module), device)
+            : null;
+
+        return source is { Value: var id } ? device.First(sensor => sensor.Id == id) : null;
+    }
+
+    private static SensorRule ModuleRule(Match module) =>
+        new(module.Value, null, SensorHardwareKinds.Gpu, "temperature", "GPU Memory Temperature #" + module.Groups["module"].Value);
 
     private static OverlaySource? Find(SensorRule rule, IReadOnlyList<SensorDescriptor> sensors)
     {
@@ -266,37 +286,48 @@ public sealed partial class OverlayBinding
 
     private static OverlaySource? BindCore(Match role, IReadOnlyList<SensorDescriptor> sensors)
     {
-        if (!CoreFamilies.TryGetValue(role.Groups["family"].Value, out var family)
-            || !int.TryParse(role.Groups["member"].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var member))
+        if (!int.TryParse(role.Groups["member"].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var member))
         {
             return null;
+        }
+
+        var coreType = role.Groups["type"].Value;
+        var members = CoresOf(role.Groups["family"].Value, sensors).Where(reading => coreType.Length == 0 || reading.Core.CoreType == coreType).ToArray();
+
+        return member >= 1 && member <= members.Length
+            ? new OverlaySource(OverlaySourceKind.Sensor, members[member - 1].Sensor.Id)
+            : null;
+    }
+
+    /// <summary>The readings of a group of CPU cores on this PC, in the order the group shows them.</summary>
+    /// <param name="name">The family: <c>cpu-loads</c>.</param>
+    /// <param name="sensors">The sensors of this machine.</param>
+    internal static IReadOnlyList<(SensorDescriptor Sensor, CpuTopology Core)> CoresOf(string name, IReadOnlyList<SensorDescriptor> sensors)
+    {
+        if (!CoreFamilies.TryGetValue(name, out var family))
+        {
+            return [];
         }
 
         var readings = sensors
             .Where(sensor => sensor.HardwareKind == SensorHardwareKinds.Cpu
                 && string.Equals(sensor.Type, family.Type, StringComparison.OrdinalIgnoreCase))
-            .Select(sensor => (sensor.Id, Core: CoreOf(sensor, family.Suffix)))
+            .Select(sensor => (Sensor: sensor, Core: CoreOf(sensor, family.Suffix)!))
             .Where(reading => reading.Core is not null)
             .ToArray();
 
-        // A processor that reports its threads also may report its cores; the group is of one kind.
-        if (readings.Any(reading => reading.Core!.Thread is not null))
-        {
-            readings = [.. readings.Where(reading => reading.Core!.Thread is not null)];
-        }
+        // A core that reports its threads may report itself as well: then its threads stand for it. One with a single
+        // thread, as an E-core beside P-cores with two, reports only itself.
+        var threaded = readings.Where(reading => reading.Core.Thread is not null).Select(reading => (reading.Core.CoreType, reading.Core.Core)).ToHashSet();
 
-        var coreType = role.Groups["type"].Value;
-
-        var members = readings
-            .Where(reading => coreType.Length == 0 || reading.Core!.CoreType == coreType)
-            .OrderBy(reading => Array.IndexOf(CoreTypes, reading.Core!.CoreType) is >= 0 and var order ? order : CoreTypes.Length)
-            .ThenBy(reading => reading.Core!.Core)
-            .ThenBy(reading => reading.Core!.Thread ?? 0)
-            .ToArray();
-
-        return member >= 1 && member <= members.Length
-            ? new OverlaySource(OverlaySourceKind.Sensor, members[member - 1].Id)
-            : null;
+        return
+        [
+            .. readings
+                .Where(reading => reading.Core.Thread is not null || !threaded.Contains((reading.Core.CoreType, reading.Core.Core)))
+                .OrderBy(reading => Array.IndexOf(CoreTypes, reading.Core.CoreType) is >= 0 and var order ? order : CoreTypes.Length)
+                .ThenBy(reading => reading.Core.Core)
+                .ThenBy(reading => reading.Core.Thread ?? 0),
+        ];
     }
 
     /// <summary>
@@ -310,15 +341,28 @@ public sealed partial class OverlayBinding
             return topology;
         }
 
-        var name = CoreName().Match(sensor.Name.Trim());
+        return CoreNamed(sensor.Name) is { } named && named.Suffix == suffix ? named.Core : null;
+    }
 
-        return name.Success && name.Groups["suffix"].Value == suffix
-            ? new CpuTopology(
+    /// <summary>The core in the name of a sensor, and what the name says behind it; <c>null</c> for a sensor of no core.</summary>
+    /// <param name="sensor">The sensor's name.</param>
+    internal static (CpuTopology Core, string Suffix)? CoreNamed(string sensor)
+    {
+        var name = CoreName().Match(sensor.Trim());
+
+        return name.Success
+            ? (new CpuTopology(
                 name.Groups["type"].Value,
                 int.Parse(name.Groups["core"].Value, CultureInfo.InvariantCulture),
-                name.Groups["thread"].Success ? int.Parse(name.Groups["thread"].Value, CultureInfo.InvariantCulture) : null)
+                name.Groups["thread"].Success ? int.Parse(name.Groups["thread"].Value, CultureInfo.InvariantCulture) : null), name.Groups["suffix"].Value)
             : null;
     }
+
+    /// <summary>The group of CPU cores a sensor belongs to on the PC that names it so; <c>null</c> for one of no group.</summary>
+    /// <param name="type">What it measures, in lower case.</param>
+    /// <param name="sensor">Its name.</param>
+    internal static (string Family, CpuTopology Core)? CoreFamilyOf(string type, string sensor) =>
+        CoreNamed(sensor) is { } named && CoreFamilies.FirstOrDefault(family => family.Value == (type, named.Suffix)).Key is { } name ? (name, named.Core) : null;
 
     private static OverlaySource? Named(string? name, Func<string, string> shorten) =>
         string.IsNullOrWhiteSpace(name) ? null : new OverlaySource(OverlaySourceKind.Text, shorten(name));
@@ -373,4 +417,7 @@ public sealed partial class OverlayBinding
 
     [GeneratedRegex(@"^vramChipTemp(?<module>\d{1,2})$", RegexOptions.CultureInvariant)]
     private static partial Regex MemoryModuleKey();
+
+    [GeneratedRegex(@"^GPU Memory Temperature #(?<module>\d{1,2})$", RegexOptions.CultureInvariant)]
+    private static partial Regex ModuleName();
 }

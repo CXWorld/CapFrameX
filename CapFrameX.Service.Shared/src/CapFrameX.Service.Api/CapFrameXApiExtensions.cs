@@ -1,5 +1,6 @@
 using CapFrameX.Service.Api.Security;
 using CapFrameX.Service.Api.Services;
+using CapFrameX.Service.Contracts.Overlay;
 using CapFrameX.Service.Core.Bridge;
 using CapFrameX.Service.Core.Platform;
 using CapFrameX.Service.Core.Security;
@@ -44,7 +45,9 @@ public static class CapFrameXApiExtensions
                     "app://capframex",
                     "capframex://app")
                 .AllowAnyHeader()
-                .AllowAnyMethod()));
+                .AllowAnyMethod()
+                // The page has another origin than the service, and reads no other header of its own.
+                .WithExposedHeaders(OverlayPreviewHeaders.Game)));
 
         services.AddSingleton<BridgeEventStream>();
         // One stream, two ways in: controllers take it directly, background work through the

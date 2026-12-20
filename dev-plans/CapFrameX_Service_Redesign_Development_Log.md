@@ -5050,6 +5050,430 @@ names; a list of the installed ones is in slice E5. The series of a chart, its l
 tiles and the palette with E3, group tiles and several selected tiles with E4. The comparison with 1.9's window was again a program for
 this one check.
 
+## 2026-12-19 - The tile editor, slice E3: adding
+
+**Scope.** The third slice of section 6.4 of the overlay plan: the palette with tiles, ready-made ones, readings, sensors and groups of cores, by a
+click or dragged into the picture; a reading dropped on a tile; pictures from files; a new design, empty or from a template.
+
+**Modules.** `EditingSession.Adding.cs` and `DesignTemplates.cs` in `Service.OverlayEditor`; the groups of `OverlaySources`; the operations `addTile` and
+`bindTile`, the gesture `add`, the field `dataUri`; `GET /api/overlay/editor/templates`, `template` for a new profile and `templateId` for a
+preview. In the frontend `tile-sidebar`, `tile-palette` and `picture` under `features/overlay/editor`, and `new-overlay-dialog`. The OSD repository
+did not change.
+
+**Decisions.**
+- **The left side shows the tiles there are, or those that can be added.** One click adds at the first free place of the level being edited, which
+  also serves the keyboard; 1.9 wants a double click.
+- **A group of cores is written by its role**, so a design made here fits another processor.
+- **A reading dropped on a picture or a text becomes a tile of its own.** 1.9 does nothing then, and in most of 2.0's designs a picture lies
+  behind everything.
+- **Dropped into a container, a new tile is caught by the tiles in it.** 1.9 only rounds to the grid there.
+- **An empty container can be entered.**
+- **What does not fit says so**: a container that is too small, with its size, and a design that would exceed 1 MB, with the reason.
+
+**Fixed in passing.**
+- **E-cores were missing in the groups of a processor with threads on its P-cores only.** A P-core is named with its thread and an E-core
+  without, and a processor with any named thread lost all the others. The E-core tiles of shipped designs stayed empty on such a PC, the
+  Linux PC here among them.
+
+**Found in 1.9, not changed:** a group of bars (the loads of the cores) that is dragged from its palette into the preview is always refused
+with "Every canvas tile needs a position and size."; adding it with a double click works. 2.0 takes both.
+
+**Verification.**
+
+| | Result |
+|---|---|
+| Every test project of both service solutions | 2,080 passed, 6 skipped (the capture tests that need a real PresentMon) |
+| The overlay tests with the built library instead of the OSD sources | 230 passed, none skipped |
+| Unit tests of the frontend, linter | 353 passed, clean |
+| Browser tests that answer the API themselves, in Edge | 40 of the editor (13 of them new), 26 of the overlay view, 248 others: passed |
+| Adding against 1.9's window: 408 tiles of 16 kinds at every level of 34 designs, half of them dropped | the same landing places, guides and files; 70 refused by both; 11 groups of bars that only 2.0 takes |
+| The gestures and the inspector again | 272 and 850, no difference |
+| Every template and 11 shipped designs, filled with 503 new tiles through the Linux service, saved, read by 1.9's model and by the signed Controls of 1.9.3 | all 77 read and written again the same; two badges refused for the 1 MB |
+| What adding a tile costs on the Linux PC (i5-12600HX), through a tunnel | 21 ms in the middle, 70 ms for 95 of 100; the answer while dragging 6 ms |
+| vkcube with the overlay while a design is built from nothing: banner, gauges, charts, both sorts of cores, a container | nothing changes before saving; the saved design is there at the next look, the E-cores with values |
+
+The browser tests found that a quick pointer left an item of the palette before the drag began, and nothing happened.
+
+**Known gaps.** As before: the Windows service and the desktop host were not run, and no game. Dropping a file was tested with events the browser
+made itself, not with a file manager. Existing tiles cannot be dragged into a container or out of one, and group tiles have no fields of their own
+yet: both are slice E4. The comparison with 1.9's window was again a program for this one check.
+
+## 2026-12-19 - The comparison with 1.9's designer is a program of its own
+
+**Scope.** The slices E1 to E3 of the tile editor were compared with 1.9's window by programs that lay in no repository. The session that checks
+this work could not repeat that. And the bug found in 1.9 with slice E3 is fixed.
+
+**Modules.** `CapFrameX.EditorParity` in `CapFrameX.Service.Windows/tools`, with a README. It sees the internals of `Service.OverlayEditor`. In
+the OSD repository `PlaceCanvasItem` of `OsdEditorControl.Canvas.cs`: `5d80907` on `claude/osd-bar-group-drop`, cut from `main` for 1.9, and the
+same as `260d9a8` on `claude/osd-canvas` for 2.0.
+
+**Decisions.**
+- **The program lives here and not beside `DesignParity`**, because it needs the service, which the OSD repository does not know. It is in no
+  solution: it needs WPF and the private sources.
+- **It works at every level of a design.** The gestures of the first slice were compared at the outer level only.
+- **Small gauges are the one exception it makes**, and it asks the renderer about each.
+
+**The bug in 1.9.** A group of bars dragged from the palette into the preview was refused, because its bars were laid out before the tile had a
+place. A new one gets its place and its natural size first now. All other tiles are placed as before. A build of 1.9 gets the fix with a new
+`CapFrameX.OSD.Controls.dll`; the one in `external/CapFrameX.OSD-prebuilt` is still that of 1.9.3.
+
+**Verification.**
+
+| | Result |
+|---|---|
+| `EditorParity` over the 34 designs of 1.9 | 261 gestures, 636 changes of fields, 408 additions: no difference. Groups of bars are taken by both |
+| Three faults put into the service (a minimum width, a label, the range of gigabytes) | all found, the third one after the program had learned to add a gauge with a chosen reading |
+| The editor demo's `--verify`, on the 1.9 line and on the 2.0 line | passed, 1,835 checks on the 1.9 line; the new one fails without the fix |
+| The 1.9 suite with Controls built from the fix, without the `Integration` category | 4,128 of 4,128 passed |
+
+**Known gaps.** The mouse itself was not used in 1.9's window: the checks call what its drop handler calls. 1.9 was not started.
+
+## 2026-12-19 - The tile editor: designs saved on Linux, and a list that stayed open
+
+**Scope.** Two findings of the session that checks this work, from its check of slice E3.
+
+**Modules.** `EditingSession`, `OverlayEditorSessions` (Service.OverlayEditor), `OverlayProfiles` (Service.Application), `reading-picker.ts` and
+`color-field.ts` (CapFrameX.UI).
+
+**The limit of 1 MB.** The model counts the line ends of the platform it runs on. On Linux a design was a byte per line smaller, so the service
+there saved designs just below the limit that 1.9 and a service on Windows refuse to open.
+
+- **The service writes the line ends of Windows on every platform**, as 1.9 does, and counts them. It does so in one place, through which every
+  design goes that a session keeps, compares, saves or hands on. A design saved on Linux before opens as it did, counts as unchanged, and gets the
+  new line ends with the next save; one that is larger than 1 MB with them cannot be edited on Linux any more either. The model itself stays as it
+  is, so the built library needs no update.
+- **A profile that is only renamed is written as 1.9 writes it**: the same line ends, and the same form for letters like ü, which was another
+  one before.
+- **The size is asked again for the text that is written.** It was asked for the text that came. A design in one line fitted, was written with line
+  breaks under its new name, was then larger than 1 MB, and was gone from the list.
+- **A name that makes the design too large is said** when the editor saves or takes a step back, and is no error of the service any more.
+
+**The list of readings** stayed open when a click outside came before the page had drawn it: Angular puts it on the page with the next refresh, and
+only then something listens for such a click. It took a busy page, so one browser test failed now and then. The list and the window of the
+colours, which had the same gap, are now on the page before the click that opens them has ended.
+
+**Verification.**
+
+| | Result |
+|---|---|
+| Every test project of both service solutions, on Windows | 2,083 passed, 6 skipped (the capture tests that need a real PresentMon) |
+| The overlay tests with the built library instead of the OSD sources | 233 passed, none skipped |
+| The shared tests on the Linux PC itself | 577: 570 passed, 6 skipped, 1 failed, which reads `overlay-templates` from a checkout that is not there |
+| The two new tests of the line ends on Linux, without the fix | both fail |
+| 9 designs filled with pictures of random bytes up to the last one that fits, by the Linux service | saved 0 to 5 bytes below the limit; all opened by the signed Controls of 1.9.3 and written again the same byte for byte. The file of the finding is refused by it |
+| `EditorParity` | 261 gestures, 636 changes of fields, 408 additions: no difference |
+| Unit tests of the frontend, linter | 353 passed, clean |
+| Browser tests that answer the API themselves, in Edge | 41 of the editor, 26 of the overlay view, 248 others: passed |
+| The unstable test, the new one and the one of the colours, 12 times each | 36 passed. The new one fails without the fix |
+
+**Known gaps.** The service tests run on Linux only when somebody copies them there. As before: the Windows service and the desktop host were not
+run, and no game.
+
+## 2026-12-19 - The tile editor, slice E4: containers, groups, several tiles
+
+**Scope.** The fourth slice of section 6.4 of the overlay plan: several selected tiles, making, trimming and filling containers, the inspector of a
+group of readings with its members, and tiles taken out of another overlay.
+
+**Modules.** `Service.OverlayEditor`: `EditingSession.Containers.cs` and `.Groups.cs` (new), `.Gestures.cs`, `.Operations.cs`, `.Content.cs`,
+`OverlayEditorSessions`; `Service.Application`: `OverlaySources.GroupNameOf`; `Service.Api`: `GET /api/overlay/editor/contents/{overlayId}`.
+CapFrameX.UI: `group-members.ts`, `other-overlay-dialog.ts` (new), `editor-store.ts`, `tile-layer.ts`, `tile-list.ts`, `tile-inspector.ts`,
+`tile-fields.ts`. `CapFrameX.EditorParity`: the parts `containers` and `groups`. The editing model itself did not change, so the built library in
+`external/CapFrameX.OSD-prebuilt` stays.
+
+**Decisions.**
+- **The pointer moves all that is selected.** 1.9 moves the tile under it and leaves the others; the arrow keys move all in both. Whether a press
+  becomes a drag shows only when the pointer moves, so a click with Ctrl, or on one of several, counts when the button is let go.
+- **Into a container by dragging a tile over it, out of it over the way back above the list**, as in 1.9. What is dragged lands where its outline is
+  in there too. The same without a pointer: "Lies in" in the inspector, and two buttons below the list.
+- **A tile that goes into a container loses the design's background and spacing** unless somebody chose them, as in 1.9; one that comes out of a
+  container in another container keeps what it has.
+- **A choice of the editor goes with the edit.** Whether a container scales what it holds is in no design and in no session.
+- **How the bars of a group lie is said by the service**, with the numbers of rows that fit. The page has no arithmetic of its own for it.
+- **"Add missing ones" instead of 1.9's "Refresh"**: a shipped design has as many cores as the processor it was drawn for. A group 1.9 saved names
+  the sensors of one PC; it says so and can be given the readings every PC has.
+- **The tiles of another overlay are those saved there last**, also where it is being edited.
+
+**Found on the way.** A refused edit left another of the selected tiles as the one whose fields are shown. A colour that was typed quickly after
+another one could be sent twice.
+
+**Verification.**
+
+| | Result |
+|---|---|
+| Every test project of both service solutions, on Windows | 2,091 passed, 6 skipped (the capture tests that need a real PresentMon) |
+| The overlay tests with the built library instead of the OSD sources | 241 passed, none skipped |
+| The shared tests on the Linux PC itself | 585: 578 passed, 6 skipped, 1 failed, which reads `overlay-templates` from a checkout that is not there |
+| `EditorParity`: several tiles, containers and other designs | 312 steps, no difference |
+| `EditorParity`: groups | 721 steps, no difference |
+| `EditorParity`: gestures, fields, adding | 261, 636 and 408 steps, no difference |
+| Three faults put into the service (the background inside a container, the thread of a core, the height after a refresh) | all found |
+| 58 designs (every shipped one, 17 templates) changed with 867 edits of this slice through the Linux service | all saved; opened by the signed Controls of 1.9.3 and written again the same byte for byte |
+| What an edit costs there, through a tunnel, with designs of up to 64 tiles | 20 to 50 ms in the middle, up to 110 ms for 95 of 100 |
+| vkcube with the overlay while a design is edited | nothing changes before saving; then the cores of this PC, a heatmap and clocks in a container and the tiles of another overlay are there |
+| Unit tests of the frontend, linter | 358 passed, clean |
+| Browser tests that answer the API themselves, in Edge | 51 of the editor (10 of them new) and 26 of the overlay view passed; of 248 others 247, and one that is unstable, see below |
+
+**Known gaps.** As before: the Windows service and the desktop host were not run, and no game. The order of drawing and "Duplicate" take one tile,
+as in 1.9. `comparison.spec.ts` "metrics are taken out and added" fails about once in twelve runs, also alone: it looks at the last request of any
+kind where it means the last analysis. It belongs to the comparison view and was left as it is.
+
+## 2026-12-19 - A dialog has the focus at once
+
+**Scope.** A browser test of the overlay view that failed six times out of twelve, found by the session that checks this work.
+
+**Modules.** `ui/dialog/dialog.ts` (`openDialog`, new) and everything that opens a dialog: `name-dialog.ts`, `new-overlay-dialog.ts`,
+`other-overlay-dialog.ts`, `record-editor.ts`.
+
+**The fault.** The CDK moves the focus into a dialog when the page is drawn the next time. A key that came before went to the button that had opened
+the dialog: Enter pressed twice opened two prompts, one over the other, and the answer to the upper one left the lower one standing. `openDialog`
+has the page drawn right behind the handler that opens the dialog, before any further event. Not within it: a menu gives the focus back to its
+button in there, and took it out of the dialog again in a first attempt. It takes the place of `dialog.open` with `DIALOG_OPTIONS`, so no dialog is
+opened without it. The same cause as the lists of the tile editor that stayed open.
+
+**Verification.** The test passed 15 of 15; it now also checks that the prompt has the focus
+right behind the click, and another one that a dialog opened from a menu has it. 358 unit tests, linter
+clean. Browser tests that answer the API themselves, in Edge: 325, all passed (51 of the
+tile editor, 26 of the overlay view, 248 others).
+
+**Known gaps.** None known.
+
+## 2026-12-19 - The fields of the overlay editor keep what is typed
+
+**Scope.** Findings of the session that checks this work, from its check of slice E4: a browser test that failed about every third time, and two
+things to look at.
+
+**Modules.** CapFrameX.UI: `typed-value.ts` (new) and the fields of `tile-inspector.ts`, `color-field.ts`, `group-members.ts` and
+`overlay-placement.ts`. `Service.OverlayEditor`: `EditingSession.Readable`.
+
+**The faults.**
+- **What somebody typed was written over.** The answer to the last edit of a field put the value of the design into it, also while the next one was
+  being typed. The field then held nothing new and sent nothing. `cxTypedValue` binds a field to a value and leaves it alone from the first key until it
+  is sent or left.
+- **A refused value made way for an old one.** The page put back what it had known when the field was left. Where the answer to the edit before it
+  came later, the field showed the value before that, and the design had another one. It shows now what the design has by then.
+
+The margins of the overlay's place had both as well.
+
+**And two texts.** A refusal names the limit without the tolerance of the check, and says in words where nothing is between
+the limits (section 6.4 of the plan). A long caption of a colour, such as
+"Legend and core types" of a heatmap, goes into a second line.
+
+**Verification.**
+
+| | Result |
+|---|---|
+| The test that failed, and a new one that holds the answer back while a number, a label and a colour are typed, 15 times each | 30 passed. The new one fails without the change |
+| Every test project of both service solutions, on Windows | 2,092 passed, 6 skipped; the 242 of the overlay once more after the last wording |
+| `EditorParity`, all five parts | 261, 636, 408, 312 and 721 steps, no difference |
+| Unit tests of the frontend, linter | 362 passed, clean |
+| Browser tests that answer the API themselves, in Edge | 326: 52 of the tile editor, 26 of the overlay view, 248 others, all passed |
+
+**Known gaps.** The fields of other views were not changed.
+
+## 2026-12-19 - The fifth slice of the tile editor: charts, run histories, the design itself
+
+**Scope.** Slice E5 of the overlay plan (section 6.4), on the owner's word: charts with their lines and thresholds, run histories, and what belongs to
+a design as a whole - size, scale, spacings, full width and edge, fitting it to its tiles, designs that arrange their tiles themselves, the wish for a
+pixel orbit, and the fonts of this PC as a list.
+
+**Modules.**
+- `Service.OverlayEditor`: `EditingSession.Charts.cs` and `.Design.cs` (new), `.Content.cs`. Operations `addChartLine`, `updateChartLine`,
+  `removeChartLine`, `fitCanvas`; further fields of `setDocument` and `updateTile`.
+- `Service.Core`: the port `IOverlayFonts`. `Service.Windows.Platform`: `DirectWriteFonts`. `Service.Linux.Overlay`: `EmbeddedOverlayFonts`.
+  `Service.Application`: `OverlayFonts`, behind `GET /api/overlay/fonts`.
+- CapFrameX.UI: the inspector has two sides, "Tile" and "Design" (`editor-inspector.ts`, `design-inspector.ts`); `chart-lines.ts`, `font-picker.ts`,
+  `slider-field.ts`. The list of the reading picker is a part of its own (`list-picker.ts`), which the fonts use too.
+- `EditorParity`: the parts `charts` and `design`, and the gallery's designs, which arrange their tiles themselves.
+
+**Decisions.**
+- **The list of fonts is the renderer's, not the system's.** On Linux the overlay draws five fonts it brings along and its stand-in for Segoe UI for every
+  other name, so a list of what is installed there would promise what nobody sees. On Windows it is DirectWrite's, whose families differ from those of
+  GDI and the registry ("Segoe UI Semibold" is none).
+- **What is refused is not offered.** The service says what a line of a chart can be beside the others, and the page shows only that.
+- **A design smaller than its tiles** is refused with how far they reach. 1.9 names the limits of a tile nobody touched.
+- **The name of a line** can be written, for which 1.9's window has no field. One nobody wrote follows its line, also where a counted frame rate
+  becomes another series: 1.9 (`OsdChartLine.IsDefaultLabel`) takes "FPS (counted)" for a name somebody wrote and leaves it. Its code was not changed.
+
+**Verification.**
+
+| | Result |
+|---|---|
+| `EditorParity`, all seven parts; `fields`, `charts` and `design` also with 59 designs of the gallery | 261, 1,929, 408, 312, 721, 4,305 and 1,412 steps, no difference. Two deliberate faults were found |
+| Every test project of both service solutions, on Windows | 2,100 passed, 6 skipped. The 249 of the overlay pass with the built library as well, in a copy without the private sources |
+| 63 designs (41 shipped, 22 templates) on the Linux PC, 1,439 edits | all saved; the signed library of 1.9.3 opens all 63 and writes each the same byte for byte. An edit takes 24 to 37 ms (middle), 63 ms (95 %) |
+| The shared tests of the service on the Linux PC | 593, of which one needs the repository and fails there, 6 skipped |
+| By hand in Edge against the Linux service: a new chart with a threshold and another line, a design of a given size, scale, font and edge, one in columns | taken, saved, and what is refused goes back with the reason |
+| The fonts of the list on Linux | five different pictures; "Ubuntu" and "DejaVu Sans" look like Segoe UI |
+| `vkcube` on Linux: a strip at the bottom edge gets a threshold, grid lines, a run history, another font and the top edge, then its own width | the game shows each after saving, and nothing before |
+| Unit tests of the frontend, linter | 370 passed, clean |
+| Browser tests that answer the API themselves, in Edge | 333: 59 of the tile editor, 26 of the overlay view, 248 others, all passed |
+
+**Known gaps.**
+- 2.0 does not move the overlay by the pixel orbit. The page says so.
+- A run history that gets more rows moves the tiles below it, as in 1.9. A picture that lies behind it, as in the new "Capture Session", keeps its height.
+- Not run: the Windows service, the desktop host, a real game. The list of fonts on Windows was only asked by a test.
+
+## 2026-12-20 - The sixth slice of the tile editor: designs of other PCs, live readings, unsaved edits
+
+**Scope.** Slice E6 of the overlay plan (section 6.4), on the owner's word, and with it the last one: an import that fits a design to this PC, the preview
+with what this PC reads, and unsaved edits that outlive the service. The editor's languages were in this slice too and are moved to milestone M5, where the
+interface gets its own: it has none so far.
+
+**Modules.**
+- `Service.Application`: `OverlayTransfer.cs` (what here stands for the readings of another PC), `DesignHardware.cs` (what a design says about that PC),
+  `OverlayLiveReadings.cs`; `OverlayReadings` hands what it knows on when the keys change; `OverlayBinding` and `OverlaySources` say more about a sensor's name.
+- `Service.OverlayEditor`: `EditingSession.Transfer.cs` (what that does to the tiles), `DraftStore.cs`, `OverlayEditorSessions`.
+- `Service.Api`: `POST /api/overlay/import`, `fit` of a new profile, `live` of a preview with the header `CapFrameX-Preview-Game`.
+- CapFrameX.UI: `import-dialog.ts`, `preview-readings.ts`, `overlay-stage.ts` (Sample, Stress, This PC in place of the switch "Stress values").
+- `EditorParity`: the part `import` (`Imports.cs`, `Machines.cs`), with 1.9's import linked from `source`.
+
+**Decisions.**
+- **1.9's rules say which sensor stands for which; how it is written is 2.0's way**: by its meaning where it has one. So a design fits the next PC too, and a
+  reading with a meaning is found on a card of another maker, where 1.9 leaves it empty. The plan names what else follows.
+- **The page asks before it imports only where there is something to say**, and offers the file as it is beside the fitted one.
+- **An edit is written to the disk at once**, not after a pause: a service that crashes asks nobody. It takes no time worth measuring.
+- **Nothing is made up in the live preview.** Without a game the charts are empty. Sample frames beside real temperatures would look like a measurement.
+
+**Two faults found on the way.** The name of a sensor with a slash in it was cut ("Tdie)" for "CPU Package (Tctl/Tdie)"), and a group that 1.9 wrote was called
+"Readings": 1.9 writes the device twice into its key. And one only the real service showed: a browser hides a header of its own making from a page of another
+origin unless the service names it, so the page never heard of the game. The stubbed tests could not see that; a test of the endpoint does now.
+
+**Verification.**
+
+| | Result |
+|---|---|
+| `EditorParity`, part `import`: 2,730 designs between 13 made-up PCs - every sensor and every group of cores of each, and the shipped designs bound to each | every reading is the sensor 1.9 chooses, or one of the four cases the plan and the README name. Two deliberate faults were found |
+| `EditorParity`, the other seven parts | 261, 1,929, 408, 312, 721, 4,305 and 1,412 steps, no difference |
+| Every test project of both service solutions, on Windows | 2,135 passed, 6 skipped. The 282 of the overlay pass with the built library as well, in a copy without the private sources |
+| The shared tests of the service on the Linux PC | 626, of which one needs the repository and fails there, 6 skipped |
+| By hand in Edge against the Linux service: "Panther Lake - Arc Aurora", which names the sensors of a Core Ultra X7 with Arc graphics, on a Core i5-12600HX with an RTX A2000 | imported for this PC: the processor, the memory and the card of the game are read, the P-cores are 8 in place of 4, and what stays empty is named |
+| The preview with the readings of that PC, without a game, with `vkcube`, and after it | its temperatures, loads and clocks; its frame rate and frame times with the game; empty and said so without. 28 pictures in 3 s, 25 ms each (middle), as with sample readings |
+| The service killed (`kill -9`) while the editor was open, and started again | the page goes on with the edit that was not saved, takes the next one and saves it |
+| An edit with the file it writes, on the Linux PC | 33 ms (middle) for the largest shipped design (780 KB), 8 ms for the smallest |
+| Unit tests of the frontend, linter | 372 passed, clean |
+| Browser tests that answer the API themselves, in Edge | 337: 59 of the tile editor, 30 of the overlay view, 248 others, all passed; one of the others, the accessibility of the light Windows look, only when it was repeated |
+
+**Known gaps.**
+- A shipped design that is shown, or copied, keeps its number of cores: "FUSION" shows the first cores of a larger processor. 1.9 lays such a group out again whenever it
+  shows one. The import does it now, showing and copying do not (OSD plan 4.3). Closed the same day, by the next entry.
+- The steps back are gone after a restart of the service.
+- A reading that no meaning stands for stays empty on a card of another maker, as in 1.9.
+- Not run: the Windows service, the desktop host, a real game.
+
+## 2026-12-20 - Groups of CPU cores are laid out where a design is shown
+
+**Scope.** The owner's decision on slice E6: "Es muss generisch bleiben, wenn das Profile allgemein funktioniert oder zumindest Gruppen abbildet." A design says
+"the E-cores", and how many this processor has is settled when it is shown, no longer written into the file by the import. It closes the gap the slice had named:
+a shipped design showed the number of cores its file holds.
+
+**Modules.**
+- `Service.Application`: `OverlayShownDesigns.cs` (a design as this PC shows it, and the port `IOverlayCoreLayout`); `OverlayCoordinator` and `OverlaySession` (the
+  game), `OverlayPreviews`; `OverlayDesign` keeps its file where it has such groups; `OverlayTransfer` makes a group of another PC its role and nothing more.
+- `Service.OverlayEditor`: `EditingSession.Cores.cs` (the layout, with the model of 1.9's designer); a session tells the design as its profile has it from what
+  it looks like here.
+- `OverlayImportDto` has no `groups` any more, and the page's dialog no section for them.
+- `EditorParity`: the part `cores` (`Cores.cs`), with 1.9's `OverlayRuntimeSourceBinder` linked from `source`.
+- `overlay-designs/RTX-50-Core-FUSION-RPL.json`.
+
+**Decisions.**
+- **One layout for the game, the preview and the editor**, by 1.9's model and not by a third copy of its rules.
+- **Opening a design writes nothing.** A session is unsaved only once something was edited, and saving one without an edit keeps the profile's text. After an edit
+  the file has the cores of this PC in its groups, as a start; the next PC lays them out again.
+- **In the game nobody waits.** A design is shown as it was saved until the sensors are known, then once more. A preview and the editor wait, and only for a design with
+  such groups; that is the first question for the hardware, which may take seconds.
+- **A group on a card stays in its frame**, which 1.9 does not have. With 1.9's rule the comparison of the numbers was clean and the pictures were not: on a
+  Core i9-14900K the second row of bars hung below the card, and the tiles below left theirs. 2.0's designs draw a card as a picture, and no picture grows. The bars
+  now share the width and the height they had, down to 3 units wide. 1.9's own designs have no tile behind a group, so nothing changes for them.
+- **The import takes a group whose cores this processor has not**, too. It is written by its role and said to be empty here; on the next PC it may not be.
+
+**Unsaved edits, two faults of the slice before.** A profile that became a file the editor does not open, while the service was away, kept its edits from coming back; they do
+now, and saving asks before it writes over that file. A file among the unsaved edits that holds none was warned about with every start; it is put aside as `.damaged` and said once.
+
+**Two faults found on the way.** "FUSION RPL" had room for 14 of its 16 P-threads in a row and cut off the other two, on every PC; its bars are 7 wide now and stand in
+one. And the device of a group was said to be missing on a PC with a processor of another maker, though its cores are shown.
+
+**Verification.**
+
+| | Result |
+|---|---|
+| `EditorParity`, new part `cores`: 1.9's `OverlayRuntimeSourceBinder` beside the new layout, on 13 made-up PCs | the designs of 1.9 and its gallery: 468 pictures, the same to a millionth of a unit. 2.0's own designs: 481 pictures, of which 143 have groups on cards; there every tile keeps its frame, the bars fit and the cores are 1.9's |
+| The same, part `import` | 2,730 designs, no difference but for the cases the README names; the file keeps the cores, names and places of a group. In 1,899 every group has the cores it has in 1.9, and there the picture is the same to the last digit: every frame, every bar |
+| `EditorParity`, the other seven parts | 261, 1,929, 408, 312, 721, 4,305 and 1,412 steps, no difference |
+| Four deliberate faults | cores of a wrong type and groups that outgrow their card were found by `cores`, room made for hidden cores by `import`, bars in more rows than needed by a test of the service |
+| The 41 shipped designs through the import, on three processors | the same text each time |
+| Pictures of the six kinds of shipped designs with cores for a Core i5-12600HX, a Core i9-14900K, 52 cores, 32 and 128 threads | looked at; every card whole |
+| Every test project of both service solutions, on Windows | 2,148 passed, 6 skipped. The 294 of the overlay pass with the built library as well, in a copy without the private sources |
+| The shared tests of the service on the Linux PC, with its renderer | 636 of 638; the other two need the repository |
+| The published service there (Core i5-12600HX: 8 P-threads, 8 E-cores) | all 41 designs through the import unchanged; "FUSION ARL" with 8 and 8 bars in the preview, in the editor and, with live values, in `vkcube`; the profile's file as before. The first preview that asks for the hardware takes 0.4 s, the next ones 60 to 80 ms, and the sleeping RTX A2000 stays asleep |
+| "FUSION ARL", "Panther Lake", "FUSION Ryzen" in `vkcube`, one after the other, read back from its frames | 8 + 8, 8 + 8 and four empty LP-E-cores, 16; every card whole. After `kill -9` of the service the new one had the same picture 3 s after the old one went, drawn once: the sensors are known before it finds the program |
+| In Edge against that service: 1.9's "Panther Lake", which names its PC's sensors | imported without changing the number of cores; shown and edited with 8 P-threads in two rows as after 1.9's import, the outline of the selection on the picture; nothing unsaved before the first edit |
+| Unit tests of the frontend, linter | 372 passed, clean |
+| Browser tests that answer the API themselves, in Edge | 336 of 337 passed: 59 of the tile editor, 30 of the overlay view, 247 others. The frame rate of the record list is 55 where 58 is asked for (`library.spec.ts:19`), and so it is with the commit before this one, three times each |
+
+**Known gaps.**
+- A group of numbers or a heatmap on a card still grows out of it on a larger processor. No shipped design has one.
+- The reading list of the editor offers the sensor of this PC also where a meaning exists, and writes it. Decided and closed the same day, by the last entry of it.
+- Not run: the Windows service, the desktop host, a real game. That the overlay is drawn once more when the sensors are found was only seen in tests, on an
+  overlay that records what it is told: on the Linux PC they are found first.
+
+## 2026-12-20 - What marks a tile in the editor lies around it
+
+**Scope.** In the check of slice E5 the last column of a run history looked cut off at the edge of its tile, seen with Fira Mono in "Capture Session".
+
+**Cause.** Nothing is cut by the renderer. The table ends at the edge of its tile, and the glyphs of every font that comes with it end before their advance does. The same design with and
+without the clip of its tile, in four fonts and 13 zoom levels, differs in no pixel of the text. But the editor drew the outline of the selected tile 2 px inside it, and the handle for its
+width reached 6 px in. 2.0's own designs give their tiles no padding, so the first and the last letters lay under that, in any font; the wide letters of Fira Mono showed it most.
+
+**Change.** `tile-layer.ts`: the outlines of the selected and of the pointed-at tile lie around it, and the two handles reach in by 1 px. The renderer and its libraries are as before.
+
+**Verification.** By hand in Edge against the Linux service, before and after: the whole table can be read while it is selected. A browser test holds the outline outside. Browser tests
+in Edge: 60 of the tile editor, 30 of the overlay view, 80 of the pages that name the overlay. All passed; 372 unit tests, linter clean. The frame rate of the
+comparison chart (`comparison-gate.spec.ts`) could not be judged: the browser of the development PC drew 30 frames per second on an empty page then. It had passed an hour before, without this change.
+
+## 2026-12-20 - The tile editor loses no click and no key on a busy PC
+
+**Scope.** Two browser tests of the editor failed while the PC was busy. Both had found the page losing something, and a user with a slow service would lose it too.
+
+**Causes and changes.**
+- **A click while a moved tile is being saved did nothing.** The layer keeps the tile in its hand until the service has answered, and turned down whatever was pressed
+  meanwhile; the arrow keys, Delete and a double click as well. `tile-layer.ts` now keeps all of it, in its order, and does it once the answer is there: the answer brings the new
+  places and says what is selected, so doing it earlier would be undone by it.
+- **The first key after a list was opened went to the button.** The lists of readings and fonts moved the focus into their search a moment later (`setTimeout`), as the dialogs had done
+  until 2026-12-19. `list-picker.ts` moves it with the click.
+- A third test failed the same way and was wrong itself: it filled in "Width of ..." of whatever tile was shown, and met the field of the tile before. It names its tile now.
+
+**Verification.** The two tests twelve times each on six workers: 6 of 24 failed before and none of 24 after, nor any of twelve of a new one that holds an answer back and clicks, drags and
+presses a key meanwhile. The 61 tests of the editor three times on six workers: 183 passed. 30 of the overlay view, 372 unit tests and the linter passed. Of the 247
+other browser tests, the gate of the comparison chart left out, 244 passed. Two that failed measure the frame rate, and the browser of the development PC drew 30 frames per second on an
+empty page at that time. The third, `report.spec.ts:150`, reads the table right behind a click, before the page is drawn again: at 30 frames per second it fails each time, and waiting for the
+order makes it pass. It is left as it is here and reported to the track of the report.
+
+## 2026-12-20 - A chosen sensor is written by its meaning
+
+**Scope.** The owner's decision on the reading list ("Ja, schließen"): a sensor of this PC that a reading by its meaning stands for is written as that reading when somebody chooses
+it, as the import does. Before, "CPU Total" - the name 1.9 taught everybody - put `sensor:12th Gen Intel Core i5-12600HX/load/CPU Total` into the file, and the design was one for that PC.
+
+**Modules.** `OverlaySources` says for each sensor which meaning reads it here (`OverlaySourceDto.Meaning`); `EditingSession.SourceOf`, the one place every choice goes through, writes
+that. `reading-picker.ts` and `tile-palette.ts` say it beside the sensor: "CPU Total - as CPU load, %".
+
+**Decisions.**
+- **In the service and not in the page**, so it holds for a tile, its second reading, the palette, a reading dropped on a tile and whoever uses the API.
+- **The sensor stays in the list.** Whoever looks for it finds it under its device, reads what the design gets, and sees that name in the tile afterwards.
+- **A meaning is of the card the game runs on.** With two graphics cards in the PC a sensor of one is therefore something else and stays what it is. The import asks whether the *design* reads two
+  cards; here it is the PC, since somebody picks one card out of those it has.
+- **Only in the same unit**, so that no tile shows megabytes as gigabytes.
+- `EditorParity` names it as the fifth thing the service does differently on purpose.
+
+**Verification.**
+
+| | Result |
+|---|---|
+| Every sensor of a made-up PC, chosen there and read by a design of another PC that is imported there | the same key both times, 11 sensors |
+| Every test project of both service solutions, on Windows | 2,152 passed, 6 skipped. The 298 of the overlay pass with the built library as well |
+| `EditorParity`, all parts but `import` | no difference |
+| In Edge against the Linux service (Core i5-12600HX, UHD 770 and RTX A2000) | 7 of 96 sensors have a meaning, none of them of the two cards. "CPU Total" from the list and from the palette is `cpuLoad`, and the tile says "CPU load"; "GPU Core" of the RTX A2000 stays its sensor |
+| Unit tests, linter; browser tests of the editor and the overlay view | 374 passed, clean; 91 passed |
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:

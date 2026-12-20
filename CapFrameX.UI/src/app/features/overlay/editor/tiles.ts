@@ -40,7 +40,7 @@ export function tileName(tile: OverlayEditorTileDto): string {
       return label && label !== text('key') ? label : (tile.reading?.name ?? kindName(tile.kind));
     }
     default:
-      return text('label') || kindName(tile.kind);
+      return text('label') || (tile.group?.readings.name ?? kindName(tile.kind));
   }
 }
 
@@ -98,12 +98,17 @@ export function firstLevel(tiles: readonly OverlayEditorTileDto[]): string {
   return level;
 }
 
-/** Where a level begins in the design: the inner edge of its container. */
-export function originOf(tiles: readonly OverlayEditorTileDto[], level: string): { readonly x: number; readonly y: number } {
-  const child = tilesOf(tiles, level)[0];
+/**
+ * Where a level begins in the design: the inner edge of its container.
+ *
+ * @param padding That of a container without one of its own.
+ */
+export function originOf(tiles: readonly OverlayEditorTileDto[], level: string, padding: number): { readonly x: number; readonly y: number } {
+  const container = tileAt(tiles, level);
+  const own = container?.fields['padding'];
+  const inset = typeof own === 'number' ? own : padding;
 
-  // A child says where it lies in both; a container without any has no level anybody enters.
-  return child ? { x: child.bounds.x - child.frame.x, y: child.bounds.y - child.frame.y } : { x: 0, y: 0 };
+  return container ? { x: container.bounds.x + inset, y: container.bounds.y + inset } : { x: 0, y: 0 };
 }
 
 /** The topmost tile of a level at a point of the design. */
@@ -111,6 +116,24 @@ export function hit(tiles: readonly OverlayEditorTileDto[], x: number, y: number
   return (
     [...tiles].reverse().find(({ bounds }) => x >= bounds.x && x <= bounds.x + bounds.width && y >= bounds.y && y <= bounds.y + bounds.height) ?? null
   );
+}
+
+/** The box around frames. */
+export function around(frames: readonly Frame[]): Frame {
+  const x = Math.min(...frames.map((frame) => frame.x));
+  const y = Math.min(...frames.map((frame) => frame.y));
+
+  return {
+    x,
+    y,
+    width: Math.max(...frames.map((frame) => frame.x + frame.width)) - x,
+    height: Math.max(...frames.map((frame) => frame.y + frame.height)) - y,
+  };
+}
+
+/** The containers of a design, each with how deep it lies; the order is that of the list. */
+export function containersOf(tiles: readonly OverlayEditorTileDto[], depth = 1): readonly { readonly tile: OverlayEditorTileDto; readonly depth: number }[] {
+  return tiles.filter(({ kind }) => kind === 'container').flatMap((tile) => [{ tile, depth }, ...containersOf(tile.children, depth + 1)]);
 }
 
 /** Whether two frames are the same place. */

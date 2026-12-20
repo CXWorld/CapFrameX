@@ -110,6 +110,7 @@ builder.Services.AddSingleton<ISoundPlayer, WindowsSoundPlayer>();
 builder.Services.AddCapFrameXCapture();
 builder.Services.AddCapFrameXOverlay("The overlay of CapFrameX 1.x has not been moved to this service yet.");
 builder.Services.AddCapFrameXOverlayPreview("cfx_osd_core.dll");
+builder.Services.AddSingleton<IOverlayFonts, DirectWriteFonts>();
 builder.Services.AddCapFrameXOverlayEditor();
 builder.Services.AddCapFrameXReport();
 builder.Services.AddCapFrameXApi(new CapFrameXApiOptions { Token = token, Port = port });

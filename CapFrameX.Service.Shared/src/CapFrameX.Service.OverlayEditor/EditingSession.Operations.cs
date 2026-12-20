@@ -10,6 +10,8 @@ internal sealed partial class EditingSession
 {
     private void Apply(OverlayEditOperation operation)
     {
+        _state.ScaleContainerContents = !operation.KeepContents;
+
         switch (operation.Op)
         {
             case OverlayEditOperations.PlaceTile:
@@ -24,12 +26,24 @@ internal sealed partial class EditingSession
                 Update(operation);
                 break;
 
+            case OverlayEditOperations.AddTile:
+                Add(operation);
+                break;
+
+            case OverlayEditOperations.BindTile:
+                BindAnew(operation);
+                break;
+
             case OverlayEditOperations.DuplicateTile:
                 Duplicate(Free(Enter(operation.Path)));
                 break;
 
             case OverlayEditOperations.RemoveTile:
                 Remove(operation);
+                break;
+
+            case OverlayEditOperations.MoveTile when operation.Parent is not null:
+                PutInto(operation, operation.Parent);
                 break;
 
             case OverlayEditOperations.MoveTile:
@@ -53,7 +67,63 @@ internal sealed partial class EditingSession
                 break;
 
             case OverlayEditOperations.EnableCanvas:
-                Document.EnableCanvas(_measured);
+                Document.EnableCanvas(_measured?.Tiles);
+                break;
+
+            case OverlayEditOperations.FitCanvas:
+                FitCanvas();
+                break;
+
+            case OverlayEditOperations.AddChartLine:
+                AddLine(EnterChart(operation), operation);
+                break;
+
+            case OverlayEditOperations.UpdateChartLine:
+                UpdateLine(LineOf(EnterChart(operation), operation), operation.Values);
+                break;
+
+            case OverlayEditOperations.RemoveChartLine:
+                var chart = EnterChart(operation);
+
+                RemoveLine(chart, LineOf(chart, operation));
+                break;
+
+            case OverlayEditOperations.PlaceIntoContainer:
+                PlaceIntoContainer(operation);
+                break;
+
+            case OverlayEditOperations.TrimContainer:
+                Document.TrimContainer(Free(Enter(operation.Path)) is { Kind: "container" } container
+                    ? container
+                    : throw new EditRefusedException("This tile is no container."));
+                break;
+
+            case OverlayEditOperations.MergeProfile:
+                Merge(operation);
+                break;
+
+            case OverlayEditOperations.UpdateGroupMembers:
+                UpdateMembers(operation);
+                break;
+
+            case OverlayEditOperations.ShowGroupMembers:
+                ShowMembers(EnterGroup(operation));
+                break;
+
+            case OverlayEditOperations.RefreshGroupMembers:
+                RefreshMembers(EnterGroup(operation));
+                break;
+
+            case OverlayEditOperations.NumberGroupMembers:
+                Document.NumberGroupMembers(EnterGroup(operation));
+                break;
+
+            case OverlayEditOperations.ResetGroupMemberLabels:
+                ResetMemberLabels(EnterGroup(operation));
+                break;
+
+            case OverlayEditOperations.FitGroupToContent:
+                FitGroup(EnterGroup(operation));
                 break;
 
             default:
@@ -92,10 +162,10 @@ internal sealed partial class EditingSession
         return tile;
     }
 
-    private OsdDesignTile[] EnterAll(OverlayEditOperation operation)
-    {
-        var paths = operation.Paths ?? (operation.Path is { } path ? [path] : []);
+    private static IReadOnlyList<string> PathsOf(OverlayEditOperation operation) => operation.Paths ?? (operation.Path is { } path ? [path] : []);
 
+    private OsdDesignTile[] EnterAll(IReadOnlyList<string> paths)
+    {
         if (paths.Count == 0)
         {
             throw new EditRefusedException("The operation names no tile.");
@@ -114,12 +184,17 @@ internal sealed partial class EditingSession
 
     private void Place(OverlayEditOperation operation)
     {
-        var frame = operation.Frame is { Width: > 0, Height: > 0 } given && double.IsFinite(given.X + given.Y + given.Width + given.Height)
-            ? new Rect(given.X, given.Y, given.Width, given.Height)
-            : throw new EditRefusedException("The operation needs a frame.");
-        var tile = Free(Enter(operation.Path));
+        if (operation.Paths is { Count: > 1 })
+        {
+            PlaceAll(operation);
 
-        Document.EnableCanvas(_measured);
+            return;
+        }
+
+        var frame = FrameIn(operation.Frame);
+        var tile = Free(EnterAll(PathsOf(operation))[0]);
+
+        Document.EnableCanvas(_measured?.Tiles);
 
         if (!_state.IsInsideContainer)
         {
@@ -143,7 +218,7 @@ internal sealed partial class EditingSession
 
     private void Nudge(OverlayEditOperation operation)
     {
-        var tiles = EnterAll(operation).Where(tile => tile.Locked != true && _state.CanEditScope).ToArray();
+        var tiles = EnterAll(PathsOf(operation)).Where(tile => tile.Locked != true && _state.CanEditScope).ToArray();
 
         if (tiles.Length == 0)
         {
@@ -196,7 +271,7 @@ internal sealed partial class EditingSession
 
             if (name is "x" or "y" or "frameWidth" or "frameHeight")
             {
-                Document.EnableCanvas(_measured);
+                Document.EnableCanvas(_measured?.Tiles);
             }
 
             switch (name)
@@ -224,41 +299,9 @@ internal sealed partial class EditingSession
         }
     }
 
-    private void SetDocument(OverlayEditOperation operation)
-    {
-        foreach (var (name, value) in operation.Values ?? throw new EditRefusedException("The operation needs values."))
-        {
-            switch (name)
-            {
-                case "gridSize":
-                    Document.GridSize = Number(name, value);
-                    break;
-
-                case "showGrid":
-                    Document.ShowGrid = Flag(name, value);
-                    break;
-
-                case "snapToGrid":
-                    Document.SnapToGrid = Flag(name, value);
-                    break;
-
-                case "fontFamily":
-                    Document.FontFamily = Text(name, value);
-                    break;
-
-                case "tileOpacity":
-                    Document.TileOpacity = Number(name, value);
-                    break;
-
-                default:
-                    throw new EditRefusedException($"The field '{name}' of a design cannot be changed here.");
-            }
-        }
-    }
-
     private void Remove(OverlayEditOperation operation)
     {
-        var tiles = EnterAll(operation);
+        var tiles = EnterAll(PathsOf(operation));
 
         if (tiles.Any(tile => tile.Locked == true) || !_state.CanEditScope)
         {
@@ -291,9 +334,9 @@ internal sealed partial class EditingSession
         _state.SelectedTile = copy;
     }
 
-    private void RoomFor(OsdDesignTile tile)
+    private void RoomFor(params OsdDesignTile[] tiles)
     {
-        if (Document.EnumerateTiles().Count() > OsdDesignDocument.MaximumTiles - Count(tile))
+        if (Document.EnumerateTiles().Count() > OsdDesignDocument.MaximumTiles - tiles.Sum(Count))
         {
             throw new EditRefusedException(OsdLocalization.T("Editor_228"));
         }

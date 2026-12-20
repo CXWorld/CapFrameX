@@ -24,6 +24,9 @@ export interface OverlayFixture {
   /** What was asked of the previews, the list's pictures included. */
   readonly previews: Record<string, unknown>[];
 
+  /** What profiles were made of. */
+  readonly created: Record<string, unknown>[];
+
   /** The sentence the next change is refused with, instead of being made. */
   refuse: string | null;
 }
@@ -38,6 +41,12 @@ export interface OverlayStubOptions {
   /** Why this service edits no designs. */
   noEditor?: string;
   profiles?: string[];
+
+  /** What the service says of a design file that is imported; without it, that there is nothing to say. */
+  import?: { changed?: boolean; devices?: unknown[]; missing?: unknown[] };
+
+  /** The game a live preview shows. */
+  game?: string;
   state?: Record<string, unknown>;
   theme?: 'dark' | 'light';
 }
@@ -100,6 +109,7 @@ export async function stubOverlay(page: Page, options: OverlayStubOptions = {}):
     commands: [],
     patches: [],
     previews: [],
+    created: [],
     refuse: null,
   };
   const answer = (body: unknown, status = 200) => ({ status, contentType: 'application/json', body: JSON.stringify(body) });
@@ -177,7 +187,17 @@ export async function stubOverlay(page: Page, options: OverlayStubOptions = {}):
 
         fixture.previews.push(body);
 
-        return route.fulfill({ status: 200, contentType: 'image/png', body: picture(layout.width, layout.height) });
+        return route.fulfill({
+          status: 200,
+          contentType: 'image/png',
+          headers: body['live'] ? { 'CapFrameX-Preview-Game': encodeURIComponent(options.game ?? '') } : {},
+          body: picture(layout.width, layout.height),
+        });
+      }
+      case 'POST /api/overlay/import': {
+        const { design } = request.postDataJSON() as { design: { name: string } };
+
+        return route.fulfill(answer({ name: design.name, changed: false, devices: [], missing: [], ...options.import }));
       }
       case 'POST /api/overlay/preview/layout':
         return route.fulfill(answer(layoutOf(request.postDataJSON() as Record<string, unknown>)));
@@ -247,6 +267,8 @@ export async function stubOverlay(page: Page, options: OverlayStubOptions = {}):
   function create(request: Request) {
     const body = request.postDataJSON() as { name?: string; copyOf?: string; design?: { name: string } };
     const name = body.name ?? body.design?.name ?? 'Overlay';
+
+    fixture.created.push(body);
 
     if (fixture.profiles.some((known) => known.name === name)) {
       return refusal(`There is already a profile named ${name}.`, 409);

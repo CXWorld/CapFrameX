@@ -1,5 +1,6 @@
 using CapFrameX.Service.Application.Overlay;
 using CapFrameX.Service.Contracts.Frames;
+using CapFrameX.Service.Contracts.Overlay;
 using CapFrameX.Service.Contracts.Telemetry;
 using CapFrameX.Service.Core.Platform;
 
@@ -16,6 +17,11 @@ public sealed class OverlaySourcesTests
         Sensor("/gpu/0/data/0", "Arc B580", "gpu-0", SensorHardwareKinds.Gpu, "data", "GPU Memory Used", "GB"),
         Sensor("/gpu/0/data/1", "Arc B580", "gpu-0", SensorHardwareKinds.Gpu, "data", "GPU Memory Total", "GB"),
         Sensor("/cpu/0/load/0", "Core i5: 12600HX", "cpu-0", SensorHardwareKinds.Cpu, "load", "CPU Total", "%"),
+        Sensor("/cpu/0/load/3", "Core i5: 12600HX", "cpu-0", SensorHardwareKinds.Cpu, "load", "Core #2 E", "%"),
+        Sensor("/cpu/0/load/2", "Core i5: 12600HX", "cpu-0", SensorHardwareKinds.Cpu, "load", "Core #1 P Thread #2", "%"),
+        Sensor("/cpu/0/load/1", "Core i5: 12600HX", "cpu-0", SensorHardwareKinds.Cpu, "load", "Core #1 P Thread #1", "%"),
+        Sensor("/cpu/0/clock/1", "Core i5: 12600HX", "cpu-0", SensorHardwareKinds.Cpu, "clock", "Core #1", "MHz"),
+        Sensor("/cpu/0/clock/2", "Core i5: 12600HX", "cpu-0", SensorHardwareKinds.Cpu, "clock", "Core #2", "MHz"),
         Sensor("/ssd/0/temperature/0", "SSD 990", "ssd-0", "storage", "temperature", "Temperature", "°C"),
         Sensor("/ssd/1/temperature/0", "SSD 990", "ssd-1", "storage", "temperature", "Temperature", "°C"),
     ];
@@ -41,6 +47,72 @@ public sealed class OverlaySourcesTests
         Assert.DoesNotContain(sources, source => source.Key.StartsWith("vramChipTemp", StringComparison.Ordinal));
 
         (bool, string) Of(string key) => byMeaning.Single(source => source.Key == key) is var source ? (source.Available, source.Unit) : default;
+    }
+
+    [Fact]
+    public void A_sensor_that_a_meaning_reads_here_says_which()
+    {
+        Assert.Equal(
+            [("GPU Core", "gpuLoad"), ("GPU Core", "gpuTemp"), ("GPU Memory", "vramTemp"), ("GPU Memory Used", "vramUsed"), ("GPU Memory Total", "vramTotal"), ("CPU Total", "cpuLoad")],
+            Meanings(Sensors));
+
+        // The meaning is of the card the game runs on, so with two of them it is not the same as one of the two.
+        SensorDescriptor[] second = [Sensor("/gpu/1/load/0", "UHD 770", "gpu-1", SensorHardwareKinds.Gpu, "load", "GPU Core", "%")];
+        Assert.Equal([("CPU Total", "cpuLoad")], Meanings([.. Sensors, .. second]));
+
+        // "VRAM used" is said in GB: a sensor in another unit is not written as it.
+        Assert.DoesNotContain(("GPU Memory Used", "vramUsed"), Meanings([.. Sensors.Select(sensor => sensor.Type == "data" ? sensor with { Unit = "MB" } : sensor)]));
+
+        // A reading by its meaning is itself.
+        Assert.All(OverlaySources.List(Sensors, FrameMetrics.None).Where(source => source.Device is null), source => Assert.Null(source.Meaning));
+
+        static IEnumerable<(string, string)> Meanings(IReadOnlyList<SensorDescriptor> sensors) =>
+            OverlaySources.List(sensors, FrameMetrics.None).Where(source => source.Meaning is not null).Select(source => (source.Name, source.Meaning!));
+    }
+
+    /// <summary>Somebody who chooses a sensor gets what a design of another PC gets that reads the same one there.</summary>
+    [Fact]
+    public void A_chosen_sensor_is_written_as_the_import_writes_it()
+    {
+        // The names say who made them, which the import goes by.
+        SensorDescriptor[] sensors = [.. Sensors.Select(sensor => sensor with { HardwareName = sensor.HardwareName.Replace("Core i5: ", "Intel Core i5-", StringComparison.Ordinal).Replace("Arc", "Intel Arc", StringComparison.Ordinal) })];
+        var compared = 0;
+
+        foreach (var sensor in OverlaySources.List(sensors, FrameMetrics.None).Where(source => source.Device is "Intel Arc B580" or "Intel Core i5-12600HX"))
+        {
+            var there = sensor.Key.Replace("B580", "A770", StringComparison.Ordinal).Replace("i5-12600HX", "i9-14900K", StringComparison.Ordinal);
+            Assert.NotEqual(sensor.Key, there);
+
+            Assert.Equal(sensor.Meaning ?? sensor.Key, new OverlayTransfer(sensors, [there], []).Reading(there, out _));
+            compared++;
+        }
+
+        Assert.Equal(11, compared);
+    }
+
+    /// <summary>An E-core has one thread and is named without it, beside P-cores that name theirs.</summary>
+    [Fact]
+    public void The_cores_of_the_processor_are_groups()
+    {
+        var groups = OverlaySources.Groups(Sensors);
+
+        // One E-core is no group of its own.
+        Assert.Equal(["role:cpu-loads", "role:cpu-loads|P", "role:cpu-clocks"], groups.Select(group => group.Key));
+        Assert.Equal(("CPU core / thread loads, P-cores", "%", 2), (groups[1].Name, groups[1].Unit, groups[1].Members.Count));
+        Assert.Equal(
+            [
+                new("role:cpu-loads/1", "Core #1 P Thread #1", "P", 1, 1),
+                new("role:cpu-loads/2", "Core #1 P Thread #2", "P", 1, 2),
+                new OverlaySourceGroupMemberDto("role:cpu-loads/3", "Core #2 E", "E", 2, null),
+            ],
+            groups[0].Members);
+
+        // The overlay finds the same sensors behind them.
+        var binding = OverlayBinding.Create([.. groups.SelectMany(group => group.Members).Select(member => member.Key), "role:cpu-loads|E/1"], Sensors, FrameMetrics.None, null);
+        Assert.Empty(binding.UnboundKeys);
+        Assert.Equal("/cpu/0/load/3", binding.Sources["role:cpu-loads/3"].Value);
+        Assert.Equal("/cpu/0/load/3", binding.Sources["role:cpu-loads|E/1"].Value);
+        Assert.Equal("/cpu/0/load/2", binding.Sources["role:cpu-loads|P/2"].Value);
     }
 
     /// <summary>What is offered as available, the overlay reads; what is not, it does not.</summary>

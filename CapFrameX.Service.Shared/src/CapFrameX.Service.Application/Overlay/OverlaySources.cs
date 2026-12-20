@@ -5,6 +5,12 @@ using CapFrameX.Service.Core.Platform;
 
 namespace CapFrameX.Service.Application.Overlay;
 
+/// <summary>The hardware of this PC, as a design can read it.</summary>
+/// <param name="Sensors">Its sensors.</param>
+/// <param name="Frames">What its frame source delivers.</param>
+/// <param name="Groups">The groups of CPU readings it has.</param>
+public sealed record OverlayHardware(IReadOnlyList<SensorDescriptor> Sensors, FrameMetrics Frames, IReadOnlyList<OverlaySourceGroupDto> Groups);
+
 /// <summary>
 /// What a tile of a design can read: the readings every PC has by their meaning ("gpuTemp"), and this PC's sensors one
 /// by one.
@@ -17,6 +23,11 @@ namespace CapFrameX.Service.Application.Overlay;
 /// <para>
 /// A single sensor is named as 1.x names it, by device, type and sensor, so a design goes back and forth between the
 /// two. Only where a machine has such a sensor twice its id here is added.
+/// </para>
+/// <para>
+/// Whoever looks for a sensor by the name it has here chooses a reading for this PC alone, mostly without wanting to. So a sensor
+/// that a meaning reads here says which, and an editor writes that (<see cref="OverlaySourceDto.Meaning"/>), as the import of a
+/// design does. A meaning is of the graphics card the game runs on: with two of them here a sensor of one is that of the one.
 /// </para>
 /// </remarks>
 /// <param name="sensors">Asks for the sensors of this machine. The first answer may take seconds.</param>
@@ -94,6 +105,18 @@ public sealed class OverlaySources(Func<CancellationToken, Task<IReadOnlyList<Se
         new("hookStatus", "Overlay status", "", Pc, IsText: true),
     ];
 
+    // The families of OverlayBinding, under 1.x's names for them.
+    private static readonly (string Family, string Name)[] CoreGroups =
+    [
+        ("cpu-loads", "CPU core / thread loads"),
+        ("cpu-clocks", "CPU core clocks"),
+        ("cpu-effective-clocks", "CPU effective clocks"),
+        ("cpu-temperatures", "CPU core temperatures"),
+        ("cpu-thermal-headroom", "CPU thermal headroom"),
+        ("cpu-core-power", "CPU core power"),
+        ("cpu-core-vid", "CPU core VID"),
+    ];
+
     /// <summary>What this service has no reading for, but a design of 1.x may name.</summary>
     private static readonly Dictionary<string, string> OtherNames = new(StringComparer.Ordinal)
     {
@@ -119,8 +142,21 @@ public sealed class OverlaySources(Func<CancellationToken, Task<IReadOnlyList<Se
 
     /// <summary>Everything a tile can read here, with what this PC does not have marked so.</summary>
     /// <param name="cancellationToken">Cancels the question.</param>
-    public async Task<IReadOnlyList<OverlaySourceDto>> GetAsync(CancellationToken cancellationToken = default) =>
-        List(await sensors(cancellationToken), frames());
+    public async Task<OverlaySourcesResponse> GetAsync(CancellationToken cancellationToken = default)
+    {
+        var found = await sensors(cancellationToken);
+
+        return new OverlaySourcesResponse(List(found, frames()), Groups(found));
+    }
+
+    /// <summary>The sensors of this PC, for somebody who fits a design to them.</summary>
+    /// <param name="cancellationToken">Cancels the question.</param>
+    public async Task<OverlayHardware> HardwareAsync(CancellationToken cancellationToken = default)
+    {
+        var found = await sensors(cancellationToken);
+
+        return new OverlayHardware(found, frames(), Groups(found));
+    }
 
     /// <summary>The meaning or the sensor a key stands for, spelled in one way.</summary>
     /// <param name="key">The key of a design.</param>
@@ -149,13 +185,73 @@ public sealed class OverlaySources(Func<CancellationToken, Task<IReadOnlyList<Se
             return $"Memory module {meaning["vramChipTemp".Length..]}";
         }
 
-        // "AMD Ryzen 7 9800X3D/temperature/CPU Package": the sensor is the last part.
-        return SavedOverlayKeys.TryReadSensor(key, out var names, out var id) ? (names ?? id)!.Split('/')[^1] : key;
+        // "role:cpu-loads|P/3", whichever processor it is.
+        if (meaning.StartsWith("role:", StringComparison.Ordinal) && meaning.Split('/') is [var group, var place])
+        {
+            return group.Split('|') is [_, var type] ? $"No. {place} of the {CoresName(type)}" : $"No. {place}";
+        }
+
+        // "AMD Ryzen 7 9800X3D/temperature/CPU Package (Tctl/Tdie)": the sensor comes last, and may have a slash itself.
+        return !SavedOverlayKeys.TryReadSensor(key, out var names, out var id) ? key
+            : names is not null && DesignHardware.TryRead(names, out _, out _, out var sensor) ? sensor
+            : (names ?? id)!.Split('/')[^1];
     }
+
+    /// <summary>What the readings of a group tile are called, also of one that 1.x bound to the sensors of a PC.</summary>
+    /// <param name="key">What the design writes for them: <c>role:cpu-loads|P</c>, or <c>device:…/cpu-loads|%|P</c>.</param>
+    public static string GroupNameOf(string key)
+    {
+        // 1.x writes device, family, unit and perhaps the type of the cores: "device:…|device:…/cpu-loads|%|P".
+        var parts = key.Split('|');
+        var name = CoreGroups.FirstOrDefault(group => parts.Any(part => part[(part.LastIndexOfAny(['/', ':']) + 1)..] == group.Family)).Name ?? "Readings";
+
+        return parts.Length > 1 && OverlayBinding.CoreTypes.Contains(parts[^1]) ? GroupName(name, parts[^1]) : name;
+    }
+
+    /// <summary>Whether this service could read a key, given the hardware. What it does not know, 1.x may.</summary>
+    /// <param name="key">The key of a design.</param>
+    public static bool IsKnown(string key) => Canonical(key) is var meaning
+        && (!OtherNames.ContainsKey(meaning) || OverlayBinding.SessionKeys.Contains(meaning, StringComparer.Ordinal));
 
     /// <summary>Whether a key reads a text.</summary>
     /// <param name="key">The key of a design.</param>
     public static bool IsText(string key) => Canonical(key) is var meaning && Meanings.Any(known => known.Key == meaning && known.IsText);
+
+    /// <summary>The groups of CPU readings this PC has: of every core, and of each type where it has several.</summary>
+    internal static IReadOnlyList<OverlaySourceGroupDto> Groups(IReadOnlyList<SensorDescriptor> sensors)
+    {
+        var groups = new List<OverlaySourceGroupDto>();
+
+        foreach (var (family, name) in CoreGroups)
+        {
+            var readings = OverlayBinding.CoresOf(family, sensors);
+            var types = readings.Select(reading => reading.Core.CoreType ?? string.Empty).Where(type => type.Length > 0).Distinct().ToArray();
+
+            Add($"role:{family}", name, readings);
+
+            foreach (var type in types.Length > 1 ? types : [])
+            {
+                Add($"role:{family}|{type}", GroupName(name, type), [.. readings.Where(reading => reading.Core.CoreType == type)]);
+            }
+        }
+
+        return groups;
+
+        void Add(string key, string name, IReadOnlyList<(SensorDescriptor Sensor, CpuTopology Core)> readings)
+        {
+            // One reading is no group, as in 1.x.
+            if (readings.Count > 1)
+            {
+                groups.Add(new OverlaySourceGroupDto(key, name, readings[0].Sensor.Unit, [.. readings.Select((reading, index) =>
+                    new OverlaySourceGroupMemberDto(
+                        $"{key}/{index + 1}",
+                        reading.Sensor.Name,
+                        string.IsNullOrEmpty(reading.Core.CoreType) ? null : reading.Core.CoreType,
+                        reading.Core.Core,
+                        reading.Core.Thread))]));
+            }
+        }
+    }
 
     internal static IReadOnlyList<OverlaySourceDto> List(IReadOnlyList<SensorDescriptor> sensors, FrameMetrics frames)
     {
@@ -166,8 +262,19 @@ public sealed class OverlaySources(Func<CancellationToken, Task<IReadOnlyList<Se
             .Select(meaning => new OverlaySourceDto(meaning.Key, meaning.Name, meaning.Unit, meaning.Category, null, meaning.IsText, bound.ContainsKey(meaning.Key)))
             .ToList();
 
+        var meanings = new Dictionary<string, OverlaySourceDto>(StringComparer.Ordinal);
+
         sources.AddRange(modules.Where(bound.ContainsKey).Select(key => new OverlaySourceDto(key, NameOf(key), "°C", Gpu, null, false, true)));
 
+        foreach (var source in sources)
+        {
+            if (bound.TryGetValue(source.Key, out var reads) && reads.Kind == OverlaySourceKind.Sensor)
+            {
+                meanings.TryAdd(reads.Value, source);
+            }
+        }
+
+        var cards = sensors.Where(sensor => sensor.HardwareKind == SensorHardwareKinds.Gpu).Select(sensor => sensor.HardwareId).Distinct(StringComparer.Ordinal).Count();
         var devices = sensors
             .GroupBy(sensor => sensor.HardwareName, StringComparer.Ordinal)
             .ToDictionary(device => device.Key, device => device.Select(sensor => sensor.HardwareId).Distinct(StringComparer.Ordinal).ToList(), StringComparer.Ordinal);
@@ -185,14 +292,23 @@ public sealed class OverlaySources(Func<CancellationToken, Task<IReadOnlyList<Se
                     TypeName(sensor.Type),
                     twins.Count > 1 ? $"{sensor.HardwareName} #{twins.IndexOf(sensor.HardwareId) + 1}" : sensor.HardwareName,
                     false,
-                    true));
+                    true,
+                    MeaningOf(sensor)));
             }
         }
 
         return sources;
+
+        // In another unit it would stand beside a wrong one.
+        string? MeaningOf(SensorDescriptor sensor) =>
+            (sensor.HardwareKind != SensorHardwareKinds.Gpu || cards == 1) && meanings.TryGetValue(sensor.Id, out var meaning) && meaning.Unit == sensor.Unit ? meaning.Key : null;
     }
 
     private static string NamesOf(SensorDescriptor sensor) => $"{sensor.HardwareName}/{sensor.Type.ToLowerInvariant()}/{sensor.Name}";
+
+    private static string GroupName(string name, string type) => $"{name}, {CoresName(type)}";
+
+    private static string CoresName(string type) => $"{(type == "LPE" ? "LP-E" : type)}-cores";
 
     private static string TypeName(string type) => type.ToLowerInvariant() switch
     {

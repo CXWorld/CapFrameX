@@ -14,7 +14,7 @@ namespace CapFrameX.Service.Application.Overlay;
 internal sealed class OverlaySession : IDisposable
 {
     private readonly OverlayCoordinator _owner;
-    private readonly OverlayDesign _design;
+    private OverlayDesign _design;
     private readonly IOverlayBackend _backend;
     private readonly CaptureOrchestrator _capture;
     private readonly Func<SensorHub> _hub;
@@ -66,7 +66,7 @@ internal sealed class OverlaySession : IDisposable
         _demand = demand;
         _time = time;
         _logger = logger;
-        _readings = Bind();
+        _readings = Bind(before: null);
 
         _leases.Add(demand.Acquire(DemandKeys.Overlay));
         _leases.Add(processes.Acquire());
@@ -221,6 +221,12 @@ internal sealed class OverlaySession : IDisposable
                 _leases.Add(hub.AddReadListener(readings => Volatile.Read(ref _readings).Take(readings)));
             }
 
+            // Groups of cores have the cores of this processor from now on, and so other keys.
+            if (await _owner.LayOutAsync(this) is { } laidOut)
+            {
+                Volatile.Write(ref _design, laidOut);
+            }
+
             _sensors = sensors;
             Rebind();
             await hub.ReadNowAsync();
@@ -237,14 +243,15 @@ internal sealed class OverlaySession : IDisposable
         }
     }
 
-    private OverlayReadings Bind() => new(
-        OverlayBinding.Create(_design.Keys, _sensors, _capture.Source.AvailableMetrics, _gpu),
-        _time.TimestampFrequency);
+    private OverlayReadings Bind(OverlayReadings? before) => new(
+        OverlayBinding.Create(Volatile.Read(ref _design).Keys, _sensors, _capture.Source.AvailableMetrics, _gpu),
+        _time.TimestampFrequency,
+        before);
 
     /// <summary>Binds again and leases what the new binding reads.</summary>
     private void Rebind()
     {
-        var readings = Bind();
+        var readings = Bind(Volatile.Read(ref _readings));
         IDisposable[] previous;
 
         // The new leases first, so a sensor both bindings read is not let go in between.

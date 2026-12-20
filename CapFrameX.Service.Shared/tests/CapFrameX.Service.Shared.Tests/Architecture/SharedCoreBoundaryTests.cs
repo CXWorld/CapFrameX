@@ -189,6 +189,7 @@ public sealed class SharedCoreBoundaryTests
             "IInstallation",
             "ILegacyCaptureLocator",
             "IOverlayBackend",
+            "IOverlayFonts",
             "IOverlayPreviewRenderer",
             "IPlatformInfo",
             "IPrivilegeInfo",

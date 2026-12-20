@@ -1,6 +1,5 @@
 using System.Security.Cryptography;
 using System.Text;
-using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using CapFrameX.Service.Contracts.Bridge;
@@ -79,10 +78,11 @@ public sealed class OverlayProfiles(
 
     private const int IdLength = 60;
 
+    // As 1.x writes a design, with the line ends of Windows on every platform: it is then as large here as there.
     private static readonly JsonSerializerOptions Indented = new()
     {
         WriteIndented = true,
-        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+        NewLine = "\r\n",
     };
 
     // Windows gives these names to devices, with any extension.
@@ -163,9 +163,9 @@ public sealed class OverlayProfiles(
         {
             return Guarded(() =>
             {
-                if ((request.Design is null) == (request.CopyOf is null))
+                if ((request.Design is null) == (request.CopyOf is null) || request.Template is not null)
                 {
-                    return Invalid("A new profile needs a design or the id of one to copy, not both.");
+                    return Invalid("A new profile needs a design, the id of one to copy or a template, and only one of them.");
                 }
 
                 var profiles = Look();
@@ -198,10 +198,16 @@ public sealed class OverlayProfiles(
                 }
 
                 name = name.Trim();
+                text = Named(text, name);
+
+                if (TooLarge(text) is { } tooLarge)
+                {
+                    return tooLarge;
+                }
 
                 var id = NewId(name, profiles);
 
-                Write(id, Named(text, name));
+                Write(id, text);
 
                 return Announced(Describe(id), id, "created");
             });
@@ -246,7 +252,14 @@ public sealed class OverlayProfiles(
                     return refused;
                 }
 
-                Write(id, Named(text, name.Trim()));
+                text = Named(text, name.Trim());
+
+                if (TooLarge(text) is { } tooLarge)
+                {
+                    return tooLarge;
+                }
+
+                Write(id, text);
 
                 return Announced(Describe(id), id, "updated");
             });
@@ -296,9 +309,9 @@ public sealed class OverlayProfiles(
             return Invalid($"A profile's name has at most {NameLength} characters and no slash or line break.");
         }
 
-        if (Encoding.UTF8.GetByteCount(text) > MaximumDesignBytes)
+        if (TooLarge(text) is { } tooLarge)
         {
-            return Invalid("The design is larger than 1 MB.");
+            return tooLarge;
         }
 
         try
@@ -314,6 +327,10 @@ public sealed class OverlayProfiles(
             ? new OverlayProfileOutcome(OverlayProfileStatus.Conflict, Error: $"There is already a profile named {trimmed}.")
             : null;
     }
+
+    /// <summary>Asked once more for the text under its name, which may have been written anew, with line breaks.</summary>
+    private static OverlayProfileOutcome? TooLarge(string text) =>
+        Encoding.UTF8.GetByteCount(text) > MaximumDesignBytes ? Invalid("The design is larger than 1 MB.") : null;
 
     private static string NameIn(string text)
     {

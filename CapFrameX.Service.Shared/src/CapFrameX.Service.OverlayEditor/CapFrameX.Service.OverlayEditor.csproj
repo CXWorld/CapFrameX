@@ -25,10 +25,11 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="CapFrameX.Service.Shared.Tests" />
+    <InternalsVisibleTo Include="CapFrameX.EditorParity" />
   </ItemGroup>
 
   <ItemGroup Condition="'$(HasOverlayDesignModel)' != 'true'">
-    <Compile Remove="EditingSession*.cs;OverlayEditorSessions.cs;PictureStore.cs" />
+    <Compile Remove="EditingSession*.cs;OverlayEditorSessions.cs;PictureStore.cs;DraftStore.cs" />
   </ItemGroup>
 
 </Project>

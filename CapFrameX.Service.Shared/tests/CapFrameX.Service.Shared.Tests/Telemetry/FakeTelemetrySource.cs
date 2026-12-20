@@ -29,17 +29,21 @@ internal sealed class FakeTelemetrySource : ITelemetrySource
 
     public int Enumerations { get; private set; }
 
+    /// <summary>Ends when the hardware has been found; a real source takes seconds for it the first time.</summary>
+    public Task Found { get; set; } = Task.CompletedTask;
+
     /// <summary>What a sensor reads; by default its read number, so every tick differs.</summary>
     public Func<string, int, double?> Value { get; set; } = (_, read) => read;
 
     /// <summary>Makes every read throw, for the tests of a failing driver.</summary>
     public Exception? Failure { get; set; }
 
-    public ValueTask<IReadOnlyList<SensorDescriptor>> GetSensorsAsync(CancellationToken cancellationToken = default)
+    public async ValueTask<IReadOnlyList<SensorDescriptor>> GetSensorsAsync(CancellationToken cancellationToken = default)
     {
         Enumerations++;
+        await Found.WaitAsync(cancellationToken);
 
-        return ValueTask.FromResult(Sensors);
+        return Sensors;
     }
 
     public ValueTask<IReadOnlyList<SensorSample>> ReadAsync(

@@ -4,6 +4,8 @@ using CapFrameX.Service.Contracts.Bridge;
 using CapFrameX.Service.Contracts.Overlay;
 using CapFrameX.Service.Core.Bridge;
 using CapFrameX.Service.Core.Platform;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace CapFrameX.Service.OverlayEditor;
 
@@ -14,21 +16,33 @@ namespace CapFrameX.Service.OverlayEditor;
 /// <param name="renderer">The host's renderer; <c>null</c> where it registered none.</param>
 /// <param name="sources">What a tile can read; <c>null</c> where the host does not say.</param>
 /// <param name="overlay">The overlay, which shows a saved design at once; <c>null</c> without one.</param>
+/// <param name="paths">Where unsaved edits are kept over an end of the service; <c>null</c> where nothing keeps them.</param>
+/// <param name="logger">Records unsaved edits that cannot be kept or read.</param>
 internal sealed class OverlayEditorSessions(
     OverlayProfiles profiles,
     OverlayPresets presets,
     IBridgeEventPublisher events,
     IOverlayPreviewRenderer? renderer = null,
     OverlaySources? sources = null,
-    OverlayCoordinator? overlay = null) : IOverlayEditor, IDisposable
+    OverlayCoordinator? overlay = null,
+    IAppPaths? paths = null,
+    ILogger<OverlayEditorSessions>? logger = null) : IOverlayEditor, IDisposable
 {
     /// <summary>How many designs may be open. The one untouched for the longest makes room, unless it has unsaved edits.</summary>
     internal const int MaximumSessions = 8;
 
     private readonly SemaphoreSlim _gate = new(1, 1);
 
+    private readonly DesignTemplates _templates = new(renderer);
+
     // With the revision of the profile each one was opened from or saved to.
     private readonly List<(EditingSession Session, string Base)> _sessions = [];
+
+    private readonly ILogger _logger = logger ?? NullLogger<OverlayEditorSessions>.Instance;
+
+    private readonly DraftStore? _drafts = paths is null ? null : new DraftStore(paths, logger ?? NullLogger<OverlayEditorSessions>.Instance);
+
+    private bool _resumed;
 
     /// <inheritdoc />
     public async Task<IReadOnlyList<OverlayEditorSummaryDto>> ListAsync(CancellationToken cancellationToken = default)
@@ -37,6 +51,8 @@ internal sealed class OverlayEditorSessions(
 
         try
         {
+            await ResumeAsync();
+
             return [.. _sessions.Select(open => new OverlayEditorSummaryDto(open.Session.Id, open.Session.ProfileId, open.Session.Dirty))];
         }
         finally
@@ -46,12 +62,20 @@ internal sealed class OverlayEditorSessions(
     }
 
     /// <inheritdoc />
+    public IReadOnlyList<OverlayTemplateDto> Templates => DesignTemplates.All;
+
+    /// <inheritdoc />
+    public Task<OverlayTemplate?> TemplateAsync(string id, CancellationToken cancellationToken = default) => _templates.FindAsync(id, cancellationToken);
+
+    /// <inheritdoc />
     public async Task<OverlayEditorOutcome<OverlayEditorDto>> OpenAsync(string profileId, CancellationToken cancellationToken = default)
     {
         await _gate.WaitAsync(cancellationToken);
 
         try
         {
+            await ResumeAsync();
+
             var stored = profiles.Get(profileId);
 
             if (stored.Profile is not { } profile)
@@ -84,7 +108,8 @@ internal sealed class OverlayEditorSessions(
                 End(idle);
             }
 
-            var session = await EditingSession.OpenAsync(profileId, profile.Design.GetRawText(), renderer, cancellationToken);
+            var design = profile.Design.GetRawText();
+            var session = await EditingSession.OpenAsync(profileId, design, renderer, await SensorsForAsync(design, cancellationToken), cancellationToken);
 
             _sessions.Add((session, profile.Revision));
 
@@ -121,6 +146,13 @@ internal sealed class OverlayEditorSessions(
                 session.SetSources(await sources.GetAsync(cancellationToken));
             }
 
+            foreach (var other in EditingSession.OthersIn(request.Operations))
+            {
+                var text = TextOf(other);
+
+                await session.AddOtherAsync(other, EditingSession.LayOut(text, await SensorsForAsync(text, cancellationToken)), cancellationToken);
+            }
+
             if (await session.EditAsync(request.Operations, request.Continues, cancellationToken) is { } reason)
             {
                 return Refused(reason);
@@ -128,6 +160,7 @@ internal sealed class OverlayEditorSessions(
 
             if (session.Revision != revision)
             {
+                Keep(session);
                 Announce(session);
             }
 
@@ -140,6 +173,7 @@ internal sealed class OverlayEditorSessions(
         {
             if (await session.StepAsync(forward, cancellationToken))
             {
+                Keep(session);
                 Announce(session);
             }
 
@@ -148,16 +182,14 @@ internal sealed class OverlayEditorSessions(
 
     /// <inheritdoc />
     public Task<OverlayEditorOutcome<OverlaySnapDto>> SnapAsync(string id, OverlaySnapRequest request, CancellationToken cancellationToken = default) =>
-        WithAsync(id, null, (session, _) =>
+        WithAsync(id, null, async (session, _) =>
         {
-            try
+            if (sources is not null && session.NeedsSourcesFor(request))
             {
-                return Task.FromResult(new OverlayEditorOutcome<OverlaySnapDto>(OverlayEditorStatus.Ok, session.Snap(request)));
+                session.SetSources(await sources.GetAsync(cancellationToken));
             }
-            catch (EditRefusedException exception)
-            {
-                return Task.FromResult(new OverlayEditorOutcome<OverlaySnapDto>(OverlayEditorStatus.Refused, Error: exception.Message));
-            }
+
+            return new OverlayEditorOutcome<OverlaySnapDto>(OverlayEditorStatus.Ok, session.Snap(request));
         }, cancellationToken);
 
     /// <inheritdoc />
@@ -179,7 +211,7 @@ internal sealed class OverlayEditorSessions(
                 return new(OverlayEditorStatus.Conflict, Error: $"{profile.Name} was changed elsewhere meanwhile. Saving writes over that change.");
             }
 
-            using var design = JsonDocument.Parse(EditingSession.Renamed(session.Json, profile.Name));
+            using var design = JsonDocument.Parse(EditingSession.Renamed(session.JsonToSave, profile.Name));
             var saved = profiles.Update(session.ProfileId, new UpdateOverlayProfileRequest(Design: design.RootElement, ExpectedRevision: profile.Revision));
 
             if (saved.Profile is not { } written)
@@ -189,6 +221,7 @@ internal sealed class OverlayEditorSessions(
 
             session.MarkSaved(profile.Name);
             _sessions[at] = (session, written.Revision);
+            Keep(session);
             Announce(session);
 
             if (overlay is not null)
@@ -200,12 +233,51 @@ internal sealed class OverlayEditorSessions(
         }, cancellationToken);
 
     /// <inheritdoc />
+    public async Task<OverlayEditorOutcome<OverlayContentsDto>> ContentsAsync(string overlayId, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var text = TextOf(overlayId);
+            var session = await EditingSession.OpenAsync(overlayId, text, renderer, await SensorsForAsync(text, cancellationToken), cancellationToken);
+
+            return new(OverlayEditorStatus.Ok, session.Contents());
+        }
+        catch (EditRefusedException exception)
+        {
+            return new(presets.Find(overlayId) is null && profiles.Get(overlayId).Status == OverlayProfileStatus.NotFound
+                ? OverlayEditorStatus.NotFound
+                : OverlayEditorStatus.Refused, Error: exception.Message);
+        }
+    }
+
+    /// <inheritdoc />
+    public async Task<OverlayFit?> FitAsync(string json, CancellationToken cancellationToken = default)
+    {
+        // No session is asked or changed, so nobody has to wait for the sensors.
+        if (sources is null || await sources.HardwareAsync(cancellationToken) is not { Sensors.Count: > 0 } hardware)
+        {
+            return null;
+        }
+
+        try
+        {
+            return EditingSession.Fit(json, hardware);
+        }
+        catch (EditRefusedException)
+        {
+            return null;
+        }
+    }
+
+    /// <inheritdoc />
     public async Task<bool> CloseAsync(string id)
     {
         await _gate.WaitAsync();
 
         try
         {
+            await ResumeAsync();
+
             var at = Find(id);
 
             if (at >= 0)
@@ -232,6 +304,10 @@ internal sealed class OverlayEditorSessions(
             {
                 End(at);
             }
+            else
+            {
+                _drafts?.Delete(profileId);
+            }
         }
         finally
         {
@@ -240,12 +316,14 @@ internal sealed class OverlayEditorSessions(
     }
 
     /// <inheritdoc />
-    public OverlayDesign? Design(string id)
+    public async Task<OverlayDesign?> DesignAsync(string id, CancellationToken cancellationToken = default)
     {
-        _gate.Wait();
+        await _gate.WaitAsync(cancellationToken);
 
         try
         {
+            await ResumeAsync();
+
             return Find(id) is var at and >= 0 ? _sessions[at].Session.Design : null;
         }
         finally
@@ -257,13 +335,23 @@ internal sealed class OverlayEditorSessions(
     /// <inheritdoc />
     public void Dispose() => _gate.Dispose();
 
+    /// <summary>A design of the user's or a shipped one, as it was saved.</summary>
+    private string TextOf(string overlayId) =>
+        profiles.Get(overlayId).Profile?.Design.GetRawText()
+        ?? presets.Read(overlayId)
+        ?? throw new EditRefusedException($"There is no overlay '{overlayId}'.");
+
+    /// <summary>The sensors for a design with groups of cores. Any other one waits for nothing: the first answer may take seconds.</summary>
+    private async Task<IReadOnlyList<SensorDescriptor>> SensorsForAsync(string json, CancellationToken cancellationToken = default) =>
+        sources is not null && EditingSession.NeedsCores(json) ? (await sources.HardwareAsync(cancellationToken)).Sensors : [];
+
     private static bool OnlyRenamed(OverlayProfileDto profile, EditingSession session)
     {
         try
         {
             return EditingSession.Renamed(session.SavedJson, profile.Name) == EditingSession.Renamed(profile.Design.GetRawText(), profile.Name);
         }
-        catch (FormatException)
+        catch (Exception exception) when (exception is FormatException or EditRefusedException)
         {
             return false;
         }
@@ -279,6 +367,8 @@ internal sealed class OverlayEditorSessions(
 
         try
         {
+            await ResumeAsync();
+
             var at = Find(id);
 
             if (at < 0)
@@ -299,6 +389,10 @@ internal sealed class OverlayEditorSessions(
 
             return await work(open.Session, _sessions.Count - 1);
         }
+        catch (EditRefusedException exception)
+        {
+            return new(OverlayEditorStatus.Refused, Error: exception.Message);
+        }
         finally
         {
             _gate.Release();
@@ -309,10 +403,87 @@ internal sealed class OverlayEditorSessions(
 
     private void End(int at)
     {
-        var id = _sessions[at].Session.Id;
+        var session = _sessions[at].Session;
 
         _sessions.RemoveAt(at);
-        events.Publish(BridgeEventTypes.OverlayEditorChanged, new OverlayEditorChangedDto(id, null));
+        _drafts?.Delete(session.ProfileId);
+        events.Publish(BridgeEventTypes.OverlayEditorChanged, new OverlayEditorChangedDto(session.Id, null));
+    }
+
+    /// <summary>Keeps what is not saved of a session, or forgets it once all of it is. Under the gate.</summary>
+    private void Keep(EditingSession session)
+    {
+        if (session.Dirty)
+        {
+            _drafts?.Write(session.ProfileId, new Draft(session.Id, session.Revision, _sessions[Find(session.Id)].Base, session.SavedFingerprint, session.Json));
+        }
+        else
+        {
+            _drafts?.Delete(session.ProfileId);
+        }
+    }
+
+    /// <summary>
+    /// Opens what the service had open with unsaved edits when it ended, before anybody asks for a session. Under the gate.
+    /// </summary>
+    private async Task ResumeAsync()
+    {
+        if (_resumed || _drafts is null)
+        {
+            return;
+        }
+
+        foreach (var (profileId, draft) in _drafts.Read().Take(MaximumSessions))
+        {
+            var stored = profiles.Get(profileId);
+
+            if (stored.Profile is not { } profile)
+            {
+                if (stored.Status == OverlayProfileStatus.NotFound)
+                {
+                    _logger.LogInformation("Overlay editor: the design '{Profile}' is gone, and its unsaved edits with it.", profileId);
+                    _drafts.Delete(profileId);
+                }
+
+                continue;
+            }
+
+            try
+            {
+                var saved = profile.Design.GetRawText();
+                var same = profile.Revision == draft.Base || IsTheSame(saved, draft);
+                var session = await EditingSession.ResumeAsync(profileId, draft, same ? saved : null, renderer, await SensorsForAsync(draft.Design));
+
+                // An end between saving and forgetting leaves edits that are saved.
+                if (session.Dirty)
+                {
+                    _sessions.Add((session, same ? profile.Revision : draft.Base));
+                }
+                else
+                {
+                    _drafts.Delete(profileId);
+                }
+            }
+            catch (Exception exception) when (exception is EditRefusedException or FormatException)
+            {
+                _logger.LogWarning("Overlay editor: the unsaved edits of '{Profile}' cannot be opened any more and are now '{File}': {Reason}", profileId, _drafts.PutAside(profileId), exception.Message);
+            }
+        }
+
+        _resumed = true;
+    }
+
+    /// <summary>Whether a profile has the design the edits were made from, under whatever name. One the editor does not open is another one.</summary>
+    private static bool IsTheSame(string saved, Draft draft)
+    {
+        try
+        {
+            return EditingSession.Fingerprint(saved) == draft.Saved;
+        }
+        catch (Exception exception) when (exception is EditRefusedException or FormatException)
+        {
+            return false;
+        }
     }
 
     private void Announce(EditingSession session) =>

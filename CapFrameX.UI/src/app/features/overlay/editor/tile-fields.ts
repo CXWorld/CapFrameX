@@ -1,3 +1,5 @@
+import { OverlayEditorTileDto } from '../../../data-access/overlay-editor-client';
+
 /**
  * The fields of a tile as the inspector shows them. Which of them a tile has the service says (`editable`); this is
  * what they are called, what they look like, and what an empty one means.
@@ -6,16 +8,22 @@ export interface TileField {
   /** Its name in the design. */
   readonly id: string;
   readonly label: string;
-  readonly input: 'text' | 'lines' | 'number' | 'choice' | 'switch' | 'reading';
+  readonly input: 'text' | 'lines' | 'number' | 'choice' | 'rows' | 'switch' | 'reading' | 'readings' | 'picture';
 
   /** What is drawn without a value of its own, shown in an empty field. Only such a field can be emptied. */
   readonly empty?: string;
   readonly choices?: readonly { readonly value: string | number; readonly label: string }[];
+
+  /** Whether a switch is off unless somebody turned it on. Others are on. */
+  readonly off?: boolean;
   readonly minimum?: number;
   readonly maximum?: number;
 
   /** Whether two of them share a line. */
   readonly half?: boolean;
+
+  /** What there is to know about it. */
+  readonly hint?: string;
 }
 
 export interface FieldSection {
@@ -25,6 +33,9 @@ export interface FieldSection {
 }
 
 const choice = (value: string | number, label: string) => ({ value, label });
+
+/** Stands for one pixel of the screen, whose length depends on the scale of the design. */
+export const PIXEL = '1 px';
 
 /** The icons of 1.x's designer, by the character of the icon font a design stores. */
 const ICONS = [
@@ -60,9 +71,12 @@ const CONTENT: FieldSection = {
         choice('runHistory', 'Run history'),
       ],
     },
+    { id: 'groupKey', label: 'Reads', input: 'readings' },
+    { id: 'groupDisplay', label: 'Shown as', input: 'choice', choices: [choice('metric', 'Numbers'), choice('bar', 'Bars'), choice('heatmap', 'Heatmap')] },
     { id: 'key', label: 'Reads', input: 'reading' },
     { id: 'text', label: 'Text', input: 'lines' },
     { id: 'glyph', label: 'Icon', input: 'choice', choices: ICONS },
+    { id: 'dataUri', label: 'Picture', input: 'picture' },
     { id: 'label', label: 'Label', input: 'text' },
     {
       id: 'labelPosition',
@@ -88,7 +102,15 @@ const CONTENT: FieldSection = {
   ],
 };
 
-/** What a bar and a gauge look like; the two have fields of one name. */
+/** What a line of a chart follows. */
+export const CHART_SERIES: Readonly<Record<string, string>> = {
+  frametimes: 'Frame times',
+  displaytimes: 'Display times',
+  framerates: 'Frame rate',
+  framespersecond: 'Frame rate, counted',
+};
+
+/** What a tile looks like that is more than a reading; some have fields of one name. */
 const SHAPE: Readonly<Record<string, FieldSection>> = {
   bar: {
     id: 'shape',
@@ -110,6 +132,54 @@ const SHAPE: Readonly<Record<string, FieldSection>> = {
       { id: 'showValue', label: 'Show the number', input: 'switch' },
     ],
   },
+  group: {
+    id: 'shape',
+    title: 'Arrangement',
+    fields: [
+      { id: 'groupBarOrientation', label: 'Direction', input: 'choice', half: true, choices: [choice('', 'Horizontal'), choice('vertical', 'Vertical')] },
+      { id: 'groupRows', label: 'Rows', input: 'rows', half: true },
+      { id: 'groupBarWidth', label: 'Width of a bar', input: 'number', half: true, minimum: 1, maximum: 1600 },
+      { id: 'groupBarHeight', label: 'Height of a bar', input: 'number', half: true, minimum: 1, maximum: 4096 },
+      { id: 'groupColumns', label: 'Columns', input: 'choice', half: true, choices: Array.from({ length: 32 }, (_, index) => choice(index + 1, String(index + 1))) },
+      { id: 'groupWindowSeconds', label: 'Mean of the last, s', input: 'number', half: true, minimum: 1, maximum: 600 },
+      { id: 'groupByCoreType', label: 'A row for each sort of core', input: 'switch', off: true },
+      { id: 'groupShowValues', label: 'Show the numbers', input: 'switch' },
+      { id: 'groupShowLabels', label: 'Show the labels', input: 'switch' },
+    ],
+  },
+  chart: {
+    id: 'shape',
+    title: 'Look of the chart',
+    fields: [
+      { id: 'key', label: 'Shows', input: 'choice', choices: Object.entries(CHART_SERIES).map(([series, label]) => choice(series, label)) },
+      { id: 'showBackground', label: 'Ground behind the lines', input: 'switch' },
+      { id: 'showBorder', label: 'Outline', input: 'switch' },
+      { id: 'showGridLines', label: 'Grid lines', input: 'switch', off: true },
+      { id: 'showLabels', label: 'Scale and legend', input: 'switch' },
+      { id: 'currentValue', label: 'Current value', input: 'switch', off: true },
+      { id: 'chartLineWidth', label: 'Width of the lines', input: 'number', half: true, empty: PIXEL, minimum: 0.5, maximum: 8 },
+      { id: 'chartBorderWidth', label: 'Width of the outline', input: 'number', half: true, empty: PIXEL, minimum: 0.5, maximum: 8 },
+    ],
+  },
+  runHistory: {
+    id: 'shape',
+    title: 'Its rows',
+    fields: [
+      { id: 'runs', label: 'Room for runs', input: 'choice', choices: Array.from({ length: 20 }, (_, index) => choice(index + 1, String(index + 1))), hint: 'The tile keeps this height for the whole session, and the tiles below move along. Of more runs it shows the last ones.' },
+      { id: 'showResult', label: 'The result below them', input: 'switch' },
+      { id: 'showDeviation', label: 'How far each is from the median', input: 'switch' },
+    ],
+  },
+};
+
+/** The room a tile takes in a design that arranges its tiles itself. */
+const FLOW: FieldSection = {
+  id: 'flow',
+  title: 'Room in the columns',
+  fields: [
+    { id: 'columnSpan', label: 'Columns', input: 'choice', half: true, choices: [1, 2, 3, 4].map((span) => choice(span, String(span))) },
+    { id: 'height', label: 'Height', input: 'number', half: true, minimum: 24 },
+  ],
 };
 
 const MORE: readonly FieldSection[] = [
@@ -148,16 +218,41 @@ const MORE: readonly FieldSection[] = [
 /** The kinds that do not draw their label: it only names them in the list. */
 const NAMED = ['container', 'icon', 'image'];
 
+/**
+ * What a field of a tile holds. How the bars of a group lie follows from several fields and the width of the tile, so the
+ * service says it as it is drawn.
+ */
+export function valueOf({ fields, group }: Pick<OverlayEditorTileDto, 'fields' | 'group'>, id: string): unknown {
+  switch (id) {
+    case 'groupKey':
+      return group?.readings.key;
+    case 'groupRows':
+      return group?.bars?.rows;
+    case 'groupBarWidth':
+      return group?.bars?.width;
+    case 'groupBarHeight':
+      return group?.bars?.height;
+    case 'groupWindowSeconds':
+      return fields[id] ?? 10;
+    case 'groupColumns':
+      return fields[id] ?? 2;
+    case 'runs':
+      return fields[id] ?? 3;
+    default:
+      return fields[id];
+  }
+}
+
 /** The sections a tile has something in, each with the fields it has. */
 export function sectionsOf(kind: string, editable: readonly string[], which: 'first' | 'more'): readonly FieldSection[] {
-  const sections = which === 'first' ? [CONTENT, ...(SHAPE[kind] ? [SHAPE[kind]] : [])] : MORE;
+  const sections = which === 'first' ? [CONTENT, ...(SHAPE[kind] ? [SHAPE[kind]] : []), FLOW] : MORE;
 
   return sections
     .map((section) => ({
       ...section,
       fields: section.fields
-        // The list calls a text by what it says.
-        .filter(({ id }) => editable.includes(id) && !(id === 'label' && kind === 'text'))
+        // The list calls a text by what it says, and what a chart shows is none of the readings.
+        .filter(({ id, input }) => editable.includes(id) && !(id === 'label' && kind === 'text') && !(input === 'reading' && kind === 'chart'))
         .map((field) => (field.id === 'label' && NAMED.includes(kind) ? { ...field, label: 'Name' } : field)),
     }))
     .filter(({ fields }) => fields.length > 0);

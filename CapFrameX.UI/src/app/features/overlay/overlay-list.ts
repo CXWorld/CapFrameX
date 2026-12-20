@@ -24,10 +24,15 @@ import { OverlayThumb } from './overlay-thumb';
   template: `
     <header>
       <h2>Overlays</h2>
-      <button type="button" class="cx-icon-button" aria-label="Import a design file" title="Import a design file" (click)="file.click()">
+      @if (store.canEdit() && !inline()) {
+        <button #begin type="button" class="cx-icon-button" aria-label="New overlay" title="New overlay" (click)="store.begin(begin)">
+          <cx-icon name="plus" [size]="16" />
+        </button>
+      }
+      <button #take type="button" class="cx-icon-button" aria-label="Import a design file" title="Import a design file" (click)="file.click()">
         <cx-icon name="file-import" [size]="16" />
       </button>
-      <input #file class="file" type="file" accept=".json,application/json" tabindex="-1" aria-hidden="true" (change)="import(file)" />
+      <input #file class="file" type="file" accept=".json,application/json" tabindex="-1" aria-hidden="true" (change)="import(file, take)" />
     </header>
 
     <cx-search-field [(value)]="store.filter" placeholder="Search overlays" />
@@ -40,7 +45,7 @@ import { OverlayThumb } from './overlay-thumb';
         @if (store.matchingOwn().length > 0) {
           <ng-container [ngTemplateOutlet]="entries" [ngTemplateOutletContext]="{ $implicit: store.matchingOwn(), label: 'cx-overlay-own' }" />
         } @else {
-          <p class="note">{{ store.own().length > 0 ? 'None matches.' : 'None yet. Copy a shipped design, or import a design file of CapFrameX 1.x.' }}</p>
+          <p class="note">{{ store.own().length > 0 ? 'None matches.' : 'None yet. Copy a shipped design, begin a new one, or import a design file of CapFrameX 1.x.' }}</p>
         }
 
         <h3 class="section" id="cx-overlay-shipped">
@@ -312,14 +317,14 @@ export class OverlayList {
     void this.store.show(id);
   }
 
-  protected import(input: HTMLInputElement): void {
+  protected import(input: HTMLInputElement, button: HTMLElement): void {
     const file = input.files?.[0];
 
     // So the same file can be chosen again.
     input.value = '';
 
     if (file) {
-      void this.store.import(file);
+      void this.store.import(file, button);
     }
   }
 }

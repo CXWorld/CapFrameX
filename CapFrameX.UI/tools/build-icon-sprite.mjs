@@ -24,6 +24,7 @@ const icons = [
   'arrow-down',
   'arrow-forward-up',
   'arrow-left',
+  'arrow-right',
   'arrow-up',
   'arrow-up-right',
   'arrows-left-right',

@@ -332,6 +332,146 @@ public sealed class OverlayEndpointTests
         }
     }
 
+    /// <summary>A design of another PC: what fitting it comes to, and the fitted one or the file as it is.</summary>
+    [Fact]
+    public async Task A_design_of_another_PC_is_looked_at_and_imported_fitted_or_as_it_is()
+    {
+        var factory = new CaptureApiFactory { Overlay = true, Telemetry = new OneCard() };
+        await factory.InitializeAsync();
+
+        try
+        {
+            using var client = factory.CreateCaller();
+            const string foreign = "sensor:NVIDIA%20GeForce%20RTX%205090%2Fload%2FGPU%20Core";
+
+            // As 1.x's designer saves it; without its editor this service cannot fit anything and imports the file.
+            var fits = OverlayEditorExtensions.IsBuiltIn;
+            var begun = await (await client.PostAsJsonAsync("/api/overlay/profiles", new { name = "Template", copyOf = "Performance-Strip" }, Json)).Content.ReadFromJsonAsync<OverlayProfileDto>(Json);
+            var design = JsonDocument.Parse(begun!.Design.GetRawText().Replace("\"fps1pctLow\"", $"\"{foreign}\"", StringComparison.Ordinal)).RootElement;
+
+            var looked = await (await client.PostAsJsonAsync("/api/overlay/import", new { design }, Json)).Content.ReadFromJsonAsync<OverlayImportDto>(Json);
+            Assert.Equal(("Template", fits), (looked!.Name, looked.Changed));
+            Assert.Equal(fits ? [new("NVIDIA GeForce RTX 5090", "Arc B580", null)] : Array.Empty<OverlayImportDeviceDto>(), looked.Devices);
+
+            var fitted = await (await client.PostAsJsonAsync("/api/overlay/profiles", new { design, fit = true }, Json)).Content.ReadFromJsonAsync<OverlayProfileDto>(Json);
+            Assert.Equal(fits, !fitted!.Design.GetRawText().Contains(foreign, StringComparison.Ordinal));
+
+            var kept = await (await client.PostAsJsonAsync("/api/overlay/profiles", new { design }, Json)).Content.ReadFromJsonAsync<OverlayProfileDto>(Json);
+            Assert.Contains(foreign, kept!.Design.GetRawText(), StringComparison.Ordinal);
+
+            // A design the editor does not open is imported as before, and what is none says so.
+            looked = await (await client.PostAsJsonAsync("/api/overlay/import", new { design = Design("fps") }, Json)).Content.ReadFromJsonAsync<OverlayImportDto>(Json);
+            Assert.False(looked!.Changed);
+            var refused = await client.PostAsJsonAsync("/api/overlay/import", new { design = new { } }, Json);
+            Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+            Assert.NotEmpty((await refused.Content.ReadFromJsonAsync<ProblemDetails>(Json))!.Detail!);
+        }
+        finally
+        {
+            await factory.DisposeAsync();
+        }
+    }
+
+    /// <summary>A design says "the E-cores". How many there are is up to the PC that shows it, and no file is changed for that.</summary>
+    [Fact]
+    public async Task A_shipped_design_is_shown_with_the_cores_of_this_PC_and_handed_on_as_it_is()
+    {
+        var renderer = new ScriptedPreviewRenderer();
+        var factory = new CaptureApiFactory { Overlay = true, PreviewRenderer = renderer, Telemetry = new OneCard() };
+        await factory.InitializeAsync();
+
+        try
+        {
+            using var client = factory.CreateCaller();
+            var last = OverlayEditorExtensions.IsBuiltIn ? 3 : 16;
+            var copy = await (await client.PostAsJsonAsync("/api/overlay/profiles", new { name = "Cores", copyOf = "RTX-50-Core-Ultra-FUSION-ARL" }, Json)).Content.ReadFromJsonAsync<OverlayProfileDto>(Json);
+
+            foreach (var profileId in (string[])["RTX-50-Core-Ultra-FUSION-ARL", copy!.Id])
+            {
+                Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync("/api/overlay/preview", new { profileId }, Json)).StatusCode);
+                Assert.Contains($"\"role:cpu-loads|E/{last}\"", renderer.Scene!.TemplateJson, StringComparison.Ordinal);
+                Assert.DoesNotContain($"\"role:cpu-loads|E/{last + 1}\"", renderer.Scene!.TemplateJson, StringComparison.Ordinal);
+            }
+
+            var design = (await client.GetFromJsonAsync<OverlayProfileDto>($"/api/overlay/profiles/{copy!.Id}", Json))!.Design;
+            Assert.Contains("\"role:cpu-loads|E/16\"", design.GetRawText(), StringComparison.Ordinal);
+
+            var looked = await (await client.PostAsJsonAsync("/api/overlay/import", new { design }, Json)).Content.ReadFromJsonAsync<OverlayImportDto>(Json);
+            Assert.False(looked!.Changed);
+            Assert.Empty(looked.Devices);
+        }
+        finally
+        {
+            await factory.DisposeAsync();
+        }
+    }
+
+    [Fact]
+    public async Task A_live_preview_shows_what_this_PC_reads_and_names_the_game()
+    {
+        var renderer = new ScriptedPreviewRenderer();
+        var factory = new CaptureApiFactory { Overlay = true, PreviewRenderer = renderer, Telemetry = new OneCard() };
+        await factory.InitializeAsync();
+
+        try
+        {
+            using var client = factory.CreateCaller();
+            using var design = JsonDocument.Parse("""{"version":1,"root":{"type":"panel","children":[{"type":"metric","key":"gpuLoad"},{"type":"metric","key":"fps"}]}}""");
+            var request = new { design = design.RootElement, live = true };
+            HttpResponseMessage? picture = null;
+
+            // The hardware is looked for with the first question, which does not wait for it.
+            for (var attempt = 0; attempt < 200 && renderer.Scene?.ValuesJson != """{"gpuLoad":57}"""; attempt++)
+            {
+                picture = await client.PostAsJsonAsync("/api/overlay/preview", request, Json);
+                Assert.Equal(HttpStatusCode.OK, picture.StatusCode);
+                await Task.Delay(10);
+            }
+
+            // Without a game there is no frame rate, and nobody invents one.
+            Assert.Equal("""{"gpuLoad":57}""", renderer.Scene!.ValuesJson);
+            Assert.Empty(renderer.Scene.Frames);
+            Assert.Equal([""], picture!.Headers.GetValues(OverlayPreviewHeaders.Game));
+
+            // The page is of another origin, whose script a browser shows such a header only if it is named.
+            using var asked = new HttpRequestMessage(HttpMethod.Post, "/api/overlay/preview") { Content = JsonContent.Create(request, options: Json) };
+            asked.Headers.Add("Origin", "http://localhost:4200");
+            picture = await client.SendAsync(asked);
+            Assert.Equal([OverlayPreviewHeaders.Game], picture.Headers.GetValues("Access-Control-Expose-Headers"));
+
+            picture = await client.PostAsJsonAsync("/api/overlay/preview", new { design = design.RootElement }, Json);
+            Assert.False(picture.Headers.Contains(OverlayPreviewHeaders.Game));
+            Assert.NotEmpty(renderer.Scene.Frames);
+        }
+        finally
+        {
+            await factory.DisposeAsync();
+        }
+    }
+
+    /// <summary>A PC whose graphics card has one sensor.</summary>
+    private sealed class OneCard : ITelemetrySource
+    {
+        public PlatformAvailability Availability => PlatformAvailability.Available;
+
+        public PlatformAvailability LowLevelAvailability => PlatformAvailability.Available;
+
+        public string? Description => "One card";
+
+        public ValueTask<IReadOnlyList<SensorDescriptor>> GetSensorsAsync(CancellationToken cancellationToken = default) =>
+            ValueTask.FromResult<IReadOnlyList<SensorDescriptor>>(
+            [
+                new SensorDescriptor("/gpu/load", "GPU Core", "Arc B580", "%") { HardwareKind = "gpu", Type = "load" },
+                .. ((string[])["Core #1 P", "Core #2 P", "Core #3 E", "Core #4 E", "Core #5 E"]).Select((core, index) =>
+                    new SensorDescriptor($"/cpu/{index}", core, "Core i3", "%") { HardwareKind = "cpu", Type = "load" }),
+            ]);
+
+        public ValueTask<IReadOnlyList<SensorSample>> ReadAsync(IReadOnlyCollection<string> sensorIds, CancellationToken cancellationToken = default) =>
+            ValueTask.FromResult<IReadOnlyList<SensorSample>>([.. sensorIds.Select(id => new SensorSample(id, 57, DateTimeOffset.UtcNow))]);
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
     /// <summary>The way of a design through the editor; the rules are tested where they are.</summary>
     [Fact]
     public async Task A_design_is_edited_previewed_and_saved()
@@ -391,6 +531,29 @@ public sealed class OverlayEndpointTests
             var sources = (await client.GetFromJsonAsync<OverlaySourcesResponse>("/api/overlay/sources", Json))!.Sources;
             Assert.True(sources.Single(source => source.Key == "fps").Available);
             Assert.False(sources.Single(source => source.Key == "gpuTemp").Available);
+
+            // So are the fonts the overlay draws; a host that does not say has those of both systems.
+            var fonts = (await client.GetFromJsonAsync<OverlayFontsResponse>("/api/overlay/fonts", Json))!.Fonts;
+            Assert.Contains(new OverlayFontDto("Segoe UI", true), fonts);
+
+            // A new design begins with a template.
+            var templates = (await client.GetFromJsonAsync<OverlayTemplatesResponse>($"{route}/templates", Json))!.Templates;
+            Assert.Equal("empty", templates[0].Id);
+            var begun = await client.PostAsJsonAsync("/api/overlay/profiles", new { name = "From nothing", template = "empty" }, Json);
+            Assert.Equal(HttpStatusCode.Created, begun.StatusCode);
+            Assert.Equal("From nothing", (await begun.Content.ReadFromJsonAsync<OverlayProfileDto>(Json))!.Name);
+            Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsJsonAsync("/api/overlay/profiles", new { name = "None", template = "nobody" }, Json)).StatusCode);
+            Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/api/overlay/profiles", new { name = "Two", template = "empty", copyOf = profile.Id }, Json)).StatusCode);
+
+            // Or takes tiles of another one, whose tiles are told first.
+            var contents = (await client.GetFromJsonAsync<OverlayContentsDto>($"{route}/contents/Scoreboard", Json))!;
+            Assert.NotEmpty(contents.Tiles);
+            Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"{route}/contents/nobody")).StatusCode);
+            var joined = (await (await client.PostAsJsonAsync(route, new { profileId = profile.Id }, Json)).Content.ReadFromJsonAsync<OverlayEditorDto>(Json))!;
+            var merge = new { revision = joined.Revision, operations = new object[] { new { op = "mergeProfile", profile = "Scoreboard", parts = new[] { 0 } }, new { op = "placeIntoContainer", paths = new[] { "1" } } } };
+            joined = (await (await client.PostAsJsonAsync($"{route}/{joined.Id}/edit", merge, Json)).Content.ReadFromJsonAsync<OverlayEditorDto>(Json))!;
+            Assert.Equal((2, "container"), (joined.Tiles.Count, joined.Tiles[1].Kind));
+            await client.DeleteAsync($"{route}/{joined.Id}");
 
             await client.PostAsJsonAsync(route, new { profileId = profile.Id }, Json);
             Assert.Single((await client.GetFromJsonAsync<OverlayEditorsResponse>(route, Json))!.Sessions);

@@ -13,12 +13,15 @@ import { OverlayClient } from '../../data-access/overlay-client';
 import { OverlayEditorClient } from '../../data-access/overlay-editor-client';
 import {
   OVERLAY_NAME_LENGTH,
+  OverlayImportDto,
   OverlayPresetDto,
   OverlayProfileSummaryDto,
   OverlaySettingsPatch,
   OverlayStateDto,
 } from '../../data-access/overlay-contracts';
 import { confirm } from '../../ui/dialog/dialog';
+import { askImport } from './import-dialog';
+import { askTemplate } from './new-overlay-dialog';
 import { askName } from '../../ui/dialog/name-dialog';
 import { PLACEMENT_DEFAULTS } from './overlay-geometry';
 
@@ -35,6 +38,9 @@ export interface OverlayEntry {
 
   /** When the user saved it. */
   readonly modifiedUtc: string | null;
+
+  /** Whether it is none yet: what a new one can begin with. */
+  readonly template?: boolean;
 }
 
 /** The overlay of a service that knows none. */
@@ -234,6 +240,24 @@ export class OverlayStore {
     return this.activate({ profileId: '' });
   }
 
+  /** Asks what a new design begins with and what it is called, makes it, and opens it in the editor. */
+  async begin(button?: HTMLElement): Promise<void> {
+    const made: { id?: string } = {};
+
+    await askTemplate(this.dialog, {
+      returnFocusTo: button,
+      submit: (template, name) =>
+        this.attempt(this.client.begin(template, name), ({ id }) => {
+          made.id = id;
+          this.adopt(id);
+        }),
+    });
+
+    if (made.id) {
+      await this.edit(made.id);
+    }
+  }
+
   /** Copies a design into the user's, under a name the user gives, and looks at the copy. */
   async copy(entry: OverlayEntry, button?: HTMLElement): Promise<void> {
     await askName(this.dialog, {
@@ -291,8 +315,11 @@ export class OverlayStore {
     );
   }
 
-  /** Takes a design file into the user's designs and looks at it. */
-  async import(file: File): Promise<void> {
+  /**
+   * Takes a design file into the user's designs and looks at it. One made on another PC is shown first with what it reads
+   * here, and what stays empty.
+   */
+  async import(file: File, button?: HTMLElement): Promise<void> {
     const text = await file.text();
 
     try {
@@ -303,7 +330,26 @@ export class OverlayStore {
       return;
     }
 
-    await this.command(this.client.create(text), (profile) => this.adopt(profile.id));
+    let found: OverlayImportDto | null = null;
+
+    await this.command(this.client.lookAt(text), (answer) => (found = answer));
+
+    // The service has said why it is no design.
+    if (this.problem() !== null || found === null) {
+      return;
+    }
+
+    const { devices, missing } = found as OverlayImportDto;
+
+    if (devices.length === 0 && missing.length === 0) {
+      await this.command(this.client.create(text, true), (profile) => this.adopt(profile.id));
+    } else {
+      await askImport(this.dialog, {
+        found,
+        returnFocusTo: button,
+        submit: (fit) => this.attempt(this.client.create(text, fit), (profile) => this.adopt(profile.id)),
+      });
+    }
   }
 
   /** Changes size and place of the overlay. Rejects where the service refuses, which the error surface has said. */

@@ -1,6 +1,9 @@
 using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
+using System.Text.RegularExpressions;
 using System.Windows;
 using CapFrameX.OSD.Controls;
 using CapFrameX.Service.Application.Overlay;
@@ -22,11 +25,14 @@ internal sealed partial class EditingSession
     /// <summary>As many steps as 1.x takes back.</summary>
     internal const int MaximumSteps = 50;
 
+    private const string TooLarge =
+        "The design would be larger than 1 MB, the most it may have. Its pictures take up nearly all of that, those in a container three times.";
+
     private static readonly JsonSerializerOptions TileFields = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
         MaxDepth = 64,
-        TypeInfoResolver = new DefaultJsonTypeInfoResolver { Modifiers = { WithoutPicturesAndChildren } },
+        TypeInfoResolver = new DefaultJsonTypeInfoResolver { Modifiers = { WithoutWhatIsToldElsewhere } },
     };
 
     private readonly OsdEditorState _state = new();
@@ -34,18 +40,27 @@ internal sealed partial class EditingSession
     private readonly PictureStore _pictures = new();
     private readonly List<string> _undo = [];
     private readonly List<string> _redo = [];
-    private Rect[]? _measured;
+    private Measurement? _measured;
+    private string? _savedFingerprint;
 
-    private EditingSession(string profileId, IOverlayPreviewRenderer? renderer, string json)
+    // What the saved design looks like on this PC, before any edit.
+    private string _untouched;
+
+    /// <summary>Where the renderer has the tiles of the design, and how wide the whole is, in units of the design.</summary>
+    private sealed record Measurement(Rect[] Tiles, double Width);
+
+    private EditingSession(string id, string profileId, IOverlayPreviewRenderer? renderer, string json, string saved)
     {
+        Id = id;
         ProfileId = profileId;
         _renderer = renderer;
-        Json = SavedJson = json;
+        Json = _untouched = json;
+        SavedJson = saved;
         Design = OverlayDesign.Parse(Id, json);
     }
 
     /// <summary>The session's id.</summary>
-    public string Id { get; } = Guid.NewGuid().ToString("N");
+    public string Id { get; }
 
     /// <summary>The profile it saves to.</summary>
     public string ProfileId { get; }
@@ -53,32 +68,103 @@ internal sealed partial class EditingSession
     /// <summary>Grows with every change.</summary>
     public int Revision { get; private set; } = 1;
 
-    /// <summary>The design as 1.x's designer would save it.</summary>
+    /// <summary>The design as 1.x's designer would save it, with the cores of this processor in its groups.</summary>
     public string Json { get; private set; }
 
-    /// <summary>The design as it was opened or last saved.</summary>
+    /// <summary>The design as its profile has it. Opening it changes nothing there, however many cores this processor has.</summary>
     public string SavedJson { get; private set; }
 
+    /// <summary>
+    /// Tells the design as it was last saved from another one, whatever its name: a profile that only got another name is
+    /// still the one the edits were made from.
+    /// </summary>
+    public string SavedFingerprint => _savedFingerprint ??= Fingerprint(SavedJson);
+
+    /// <summary>The fingerprint of a design, whatever its name.</summary>
+    /// <param name="json">The design.</param>
+    /// <exception cref="FormatException">It is none.</exception>
+    public static string Fingerprint(string json) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(Renamed(json, "Overlay"))));
+
     /// <summary>Whether there is something to save.</summary>
-    public bool Dirty => Json != SavedJson;
+    public bool Dirty => Json != _untouched;
+
+    /// <summary>What saving writes: without an edit the profile keeps what it has.</summary>
+    public string JsonToSave => Dirty ? Json : SavedJson;
 
     /// <summary>The design as the renderer takes it.</summary>
     public OverlayDesign Design { get; private set; }
 
     private OsdDesignDocument Document => _state.Document;
 
-    /// <summary>Opens a design.</summary>
+    /// <summary>Opens a design. Its groups of cores get the cores of this processor, as wherever it is shown.</summary>
+    /// <param name="profileId">The profile.</param>
+    /// <param name="json">The design as the profile has it.</param>
+    /// <param name="renderer">The host's renderer.</param>
+    /// <param name="sensors">The sensors of this PC, which only a design with such groups needs (<see cref="NeedsCores"/>).</param>
+    /// <param name="cancellationToken">Cancels it.</param>
     /// <exception cref="EditRefusedException">1.x's designer would not open it either.</exception>
-    public static async Task<EditingSession> OpenAsync(
+    public static Task<EditingSession> OpenAsync(
         string profileId,
         string json,
         IOverlayPreviewRenderer? renderer,
+        IReadOnlyList<SensorDescriptor>? sensors = null,
+        CancellationToken cancellationToken = default) =>
+        OpenAsync(Guid.NewGuid().ToString("N"), profileId, json, renderer, sensors ?? [], cancellationToken);
+
+    /// <summary>Goes on with a session of a service that has ended. What was done before cannot be taken back.</summary>
+    /// <param name="profileId">The profile.</param>
+    /// <param name="draft">The session as it stood.</param>
+    /// <param name="saved">The design as the profile has it; <c>null</c> where that is another one than the edits were made from.</param>
+    /// <param name="renderer">The host's renderer.</param>
+    /// <param name="sensors">The sensors of this PC.</param>
+    /// <param name="cancellationToken">Cancels it.</param>
+    /// <exception cref="EditRefusedException">The model does not open one of the two any more.</exception>
+    public static async Task<EditingSession> ResumeAsync(
+        string profileId,
+        Draft draft,
+        string? saved,
+        IOverlayPreviewRenderer? renderer,
+        IReadOnlyList<SensorDescriptor> sensors,
         CancellationToken cancellationToken = default)
+    {
+        var session = await OpenAsync(draft.Session, profileId, draft.Design, renderer, sensors, cancellationToken);
+
+        try
+        {
+            // With nothing to compare to it stays unsaved, and saving it asks first.
+            session.SavedJson = saved is null ? string.Empty : Write(OsdDesignDocument.FromJson(saved));
+            session._untouched = LayOut(session.SavedJson, sensors);
+        }
+        catch (Exception exception) when (IsRefusal(exception))
+        {
+            throw new EditRefusedException(MessageOf(exception));
+        }
+
+        session.Revision = draft.Revision;
+
+        return session;
+    }
+
+    private static async Task<EditingSession> OpenAsync(
+        string id,
+        string profileId,
+        string json,
+        IOverlayPreviewRenderer? renderer,
+        IReadOnlyList<SensorDescriptor> sensors,
+        CancellationToken cancellationToken)
     {
         try
         {
             var document = OsdDesignDocument.FromJson(json);
-            var session = new EditingSession(profileId, renderer, document.ToJson());
+            var saved = Write(document);
+            var shown = LayOut(saved, sensors);
+
+            if (shown != saved)
+            {
+                document = OsdDesignDocument.FromJson(shown);
+            }
+
+            var session = new EditingSession(id, profileId, renderer, shown, saved);
 
             session._state.ReplaceDocument(document);
             session._measured = await session.MeasureAsync(session.Design, document, cancellationToken);
@@ -92,12 +178,52 @@ internal sealed partial class EditingSession
     }
 
     /// <summary>The same design under another name, as 1.x would save it.</summary>
+    /// <exception cref="EditRefusedException">1.x would not save it under that name.</exception>
     public static string Renamed(string json, string name)
     {
         var document = OsdDesignDocument.FromJson(json);
         document.Name = name;
 
-        return document.ToJson();
+        return Write(document);
+    }
+
+    /// <summary>
+    /// A design's text as 1.x writes it, which runs on Windows only. The model takes the line ends of the platform it runs
+    /// on, so on Linux it would count a byte less per line, and save designs that 1.x finds larger than they may be.
+    /// </summary>
+    /// <param name="json">The text as the model wrote it.</param>
+    /// <exception cref="EditRefusedException">It is larger than 1 MB.</exception>
+    internal static string AsOnWindows(string json)
+    {
+        // A line break inside a string is written as \n, so each of these ends a line.
+        var text = json.Contains('\r') ? json : json.Replace("\n", "\r\n");
+
+        return Encoding.UTF8.GetByteCount(text) <= OsdDesignDocument.MaximumJsonLength ? text : throw new EditRefusedException(TooLarge);
+    }
+
+    /// <summary>The document as 1.x saves it. Whatever is kept, compared or handed on is written here.</summary>
+    /// <exception cref="EditRefusedException">1.x would not save it.</exception>
+    private static string Write(OsdDesignDocument document)
+    {
+        try
+        {
+            return AsOnWindows(document.ToJson());
+        }
+        catch (FormatException exception)
+        {
+            throw new EditRefusedException(MessageOf(exception));
+        }
+    }
+
+    /// <summary>A design whose tiles all have the place the renderer gives them.</summary>
+    public static async Task<string> ArrangeAsync(OsdDesignDocument document, IOverlayPreviewRenderer? renderer, CancellationToken cancellationToken)
+    {
+        if (!document.IsCanvas)
+        {
+            document.EnableCanvas((await MeasureAsync(OverlayDesign.Parse("template", Write(document)), document, renderer, cancellationToken))?.Tiles);
+        }
+
+        return Write(document);
     }
 
     /// <summary>Applies operations, all or none.</summary>
@@ -109,6 +235,7 @@ internal sealed partial class EditingSession
     {
         var level = _state.CaptureEditingPath();
         var selected = _state.SelectedTiles.Select(_state.EditingTiles.IndexOf).ToArray();
+        var shown = _state.EditingTiles.IndexOf(_state.SelectedTile);
 
         try
         {
@@ -119,7 +246,7 @@ internal sealed partial class EditingSession
 
             _state.ValidateGroupBarLayoutEdits();
 
-            var json = Document.ToJson();
+            var json = Write(Document);
 
             if (json == Json)
             {
@@ -151,7 +278,7 @@ internal sealed partial class EditingSession
         {
             _state.ReplaceDocument(OsdDesignDocument.FromJson(Json));
             _state.RestoreEditingPath(level);
-            _state.SelectTiles(selected.Select(index => _state.EditingTiles.ElementAtOrDefault(index)));
+            _state.SelectTiles(selected.Select(index => _state.EditingTiles.ElementAtOrDefault(index)), _state.EditingTiles.ElementAtOrDefault(shown));
 
             if (exception is OperationCanceledException)
             {
@@ -160,12 +287,17 @@ internal sealed partial class EditingSession
 
             return MessageOf(exception);
         }
+        finally
+        {
+            _others.Clear();
+        }
     }
 
     /// <summary>Takes the last edit back, or brings it back.</summary>
     /// <param name="forward">Whether to bring it back.</param>
     /// <param name="cancellationToken">Cancels it; the design is then as it was.</param>
     /// <returns>Whether there was one.</returns>
+    /// <exception cref="EditRefusedException">It is larger than 1 MB under the name the profile got meanwhile.</exception>
     public async Task<bool> StepAsync(bool forward, CancellationToken cancellationToken = default)
     {
         var (from, to) = forward ? (_redo, _undo) : (_undo, _redo);
@@ -179,7 +311,7 @@ internal sealed partial class EditingSession
         var document = OsdDesignDocument.FromJson(_pictures.Unpack(from[^1]));
         document.Name = Document.Name;
 
-        var json = document.ToJson();
+        var json = Write(document);
         var design = OverlayDesign.Parse(Id, json);
         var measured = await MeasureAsync(design, document, cancellationToken);
         var level = _state.CaptureEditingPath();
@@ -200,21 +332,24 @@ internal sealed partial class EditingSession
     /// <param name="name">The profile's name.</param>
     public void MarkSaved(string name)
     {
+        var edited = Dirty;
+
         if (Document.Name != name)
         {
             Document.Name = name;
-            Json = Document.ToJson();
+            Json = Write(Document);
             Design = OverlayDesign.Parse(Id, Json);
         }
 
-        SavedJson = Json;
+        SavedJson = edited ? Json : Renamed(SavedJson, name);
+        _untouched = Json;
+        _savedFingerprint = null;
         Revision++;
     }
 
     /// <summary>The session for the page.</summary>
     public OverlayEditorDto Describe()
     {
-        var canvas = CanvasSize;
         var level = string.Concat(_state.CaptureEditingPath().Select(index => string.Create(CultureInfo.InvariantCulture, $"{index}/")));
 
         return new OverlayEditorDto(
@@ -224,20 +359,17 @@ internal sealed partial class EditingSession
             Dirty,
             _undo.Count > 0,
             _redo.Count > 0,
-            new OverlayEditorDocumentDto(
-                Document.IsCanvas ? OverlayEditorLayouts.Canvas : OverlayEditorLayouts.Grid,
-                canvas.Width,
-                canvas.Height,
-                Document.Scale,
-                Document.GridSize,
-                Document.ShowGrid,
-                Document.SnapToGrid,
-                Document.FullWidth,
-                Document.FontFamily,
-                Document.TileOpacity,
-                Palette()),
+            DescribeDocument(),
             Describe(Document.Tiles, null, default),
-            [.. _state.SelectedTiles.Select(tile => string.Create(CultureInfo.InvariantCulture, $"{level}{_state.EditingTiles.IndexOf(tile)}"))]);
+            [.. _state.SelectedTiles.OrderBy(tile => ReferenceEquals(tile, _state.SelectedTile)).Select(tile => string.Create(CultureInfo.InvariantCulture, $"{level}{_state.EditingTiles.IndexOf(tile)}"))]);
+    }
+
+    /// <summary>The design for somebody who wants some of its tiles.</summary>
+    public OverlayContentsDto Contents()
+    {
+        var session = Describe();
+
+        return new OverlayContentsDto(session.Document, session.Tiles);
     }
 
     private List<OverlayEditorTileDto> Describe(IList<OsdDesignTile> tiles, string? parent, Point origin)
@@ -248,7 +380,7 @@ internal sealed partial class EditingSession
         {
             var tile = tiles[index];
             var path = string.Create(CultureInfo.InvariantCulture, $"{parent}{(parent is null ? "" : "/")}{index}");
-            var frame = parent is null && !Document.IsCanvas && _measured is { } measured ? measured[index] : Document.TileFrame(tile);
+            var frame = parent is null && !Document.IsCanvas && _measured is { } measured ? measured.Tiles[index] : Document.TileFrame(tile);
             var padding = Document.EffectivePadding(tile);
 
             described.Add(new OverlayEditorTileDto(
@@ -267,6 +399,9 @@ internal sealed partial class EditingSession
                     part.Caption,
                     OsdTileStyle.DrawnColor(tile, part.Field),
                     OsdTileStyle.Resolve(Document, tile, part.Field)))],
+                tile.Kind == "image" ? _pictures.Describe(tile.DataUri) : null,
+                tile.Kind == "group" ? DescribeGroup(tile) : null,
+                tile.Kind == "chart" ? DescribeChart(tile) : null,
                 Describe(tile.Children, path, new Point(origin.X + frame.X + padding, origin.Y + frame.Y + padding))));
         }
 
@@ -310,31 +445,66 @@ internal sealed partial class EditingSession
     /// Asks the renderer for the tiles' places, which those of a flow design have from nowhere else, and for any design
     /// whether it draws it at all.
     /// </summary>
-    private async Task<Rect[]?> MeasureAsync(OverlayDesign design, OsdDesignDocument document, CancellationToken cancellationToken)
+    private Task<Measurement?> MeasureAsync(OverlayDesign design, OsdDesignDocument document, CancellationToken cancellationToken) =>
+        MeasureAsync(design, document, _renderer, cancellationToken);
+
+    private static async Task<Measurement?> MeasureAsync(
+        OverlayDesign design,
+        OsdDesignDocument document,
+        IOverlayPreviewRenderer? renderer,
+        CancellationToken cancellationToken)
     {
-        if (_renderer?.Availability is not { IsAvailable: true })
+        if (renderer?.Availability is not { IsAvailable: true })
         {
             return null;
         }
 
-        var layout = await _renderer.MeasureAsync(new OverlayPreviewScene(design.TemplateJson, "{}", []), cancellationToken);
+        var layout = await renderer.MeasureAsync(new OverlayPreviewScene(design.TemplateJson, "{}", []), cancellationToken);
         var scale = layout.Scale * document.Scale;
 
         return layout.Tiles.Count == document.Tiles.Count && scale > 0
-            ? [.. layout.Tiles.Select(tile => new Rect((tile.X - layout.Panel.X) / scale, (tile.Y - layout.Panel.Y) / scale, tile.Width / scale, tile.Height / scale))]
+            ? new Measurement(
+                [.. layout.Tiles.Select(tile => new Rect((tile.X - layout.Panel.X) / scale, (tile.Y - layout.Panel.Y) / scale, tile.Width / scale, tile.Height / scale))],
+                layout.Panel.Width / scale)
             : null;
     }
 
     private static bool IsRefusal(Exception exception) => exception is EditRefusedException or OverlaySceneException or FormatException
         or InvalidOperationException or ArgumentException or JsonException;
 
-    private static string MessageOf(Exception exception) => OsdLocalization.ExceptionMessage(exception);
+    private static string MessageOf(Exception exception) =>
+        OsdLocalization.ExceptionMessage(exception) is var message && message == OsdLocalization.T("Editor_220")
+            ? TooLarge
+            : Readable(message);
 
-    private static void WithoutPicturesAndChildren(JsonTypeInfo type)
+    /// <summary>
+    /// The limits 1.x names carry what its check allows for the noise of sums: "between 0 and 290.0000001", or 1E-07 where
+    /// there is no room at all. Nobody typed that, so a number is written with two decimals at most, and limits that leave
+    /// nothing between them are said in words.
+    /// </summary>
+    internal static string Readable(string message)
+    {
+        var rounded = LongNumber().Replace(message, number => double.Parse(number.Value, CultureInfo.InvariantCulture).ToString("0.##", CultureInfo.InvariantCulture));
+
+        return Limits().Match(rounded) is { Success: true } limits
+            && double.Parse(limits.Groups["from"].Value, CultureInfo.InvariantCulture) is var from
+            && double.Parse(limits.Groups["to"].Value, CultureInfo.InvariantCulture) is var to
+            && to <= from
+                ? to < from ? $"There is no room for that: {limits.Groups["what"]} has to be {limits.Groups["from"]} at least." : $"{limits.Groups["what"]} can only be {limits.Groups["from"]} here."
+                : rounded;
+    }
+
+    [GeneratedRegex(@"(?<![\w.])\d+(?:\.\d{3,}(?:E[+-]?\d+)?|(?:\.\d+)?E[+-]?\d+)(?![\w])", RegexOptions.CultureInvariant)]
+    private static partial Regex LongNumber();
+
+    [GeneratedRegex(@"^(?<what>.+) must be between (?<from>-?\d+(?:\.\d+)?) and (?<to>-?\d+(?:\.\d+)?)\.$", RegexOptions.CultureInvariant)]
+    private static partial Regex Limits();
+
+    private static void WithoutWhatIsToldElsewhere(JsonTypeInfo type)
     {
         for (var index = type.Type == typeof(OsdDesignTile) ? type.Properties.Count - 1 : -1; index >= 0; index--)
         {
-            if (type.Properties[index].Name is "children" or "dataUri")
+            if (type.Properties[index].Name is "children" or "dataUri" or "groupMembers" or "chartLines")
             {
                 type.Properties.RemoveAt(index);
             }

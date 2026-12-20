@@ -1,5 +1,7 @@
 using System.Globalization;
 using System.Text;
+using System.Windows.Media.Imaging;
+using CapFrameX.Service.Contracts.Overlay;
 
 namespace CapFrameX.Service.OverlayEditor;
 
@@ -16,6 +18,22 @@ internal sealed class PictureStore
 
     private readonly List<string> _pictures = [];
     private readonly Dictionary<string, int> _places = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, OverlayEditorPictureDto> _described = new(StringComparer.Ordinal);
+
+    /// <summary>The size of a picture.</summary>
+    public OverlayEditorPictureDto? Describe(string? picture)
+    {
+        if (picture is null || _described.TryGetValue(picture, out var known))
+        {
+            return picture is null ? null : _described[picture];
+        }
+
+        var bytes = Convert.FromBase64String(picture[(picture.IndexOf(',') + 1)..]);
+        using var stream = new MemoryStream(bytes);
+        var frame = BitmapDecoder.Create(stream, BitmapCreateOptions.DelayCreation, BitmapCacheOption.None).Frames[0];
+
+        return _described[picture] = new OverlayEditorPictureDto(frame.PixelWidth, frame.PixelHeight, bytes.Length);
+    }
 
     /// <summary>The design with a mark for every picture.</summary>
     public string Pack(string json)

@@ -27,6 +27,17 @@ public sealed class OverlayEditorController : ControllerBase
     public async Task<ActionResult<OverlayEditorsResponse>> GetAll(CancellationToken cancellationToken) =>
         Ok(new OverlayEditorsResponse(Editor is { } editor ? await editor.ListAsync(cancellationToken) : []));
 
+    /// <summary>What a new design can begin with; a profile is created from one by its id.</summary>
+    [HttpGet("templates")]
+    public ActionResult<OverlayTemplatesResponse> GetTemplates() => Ok(new OverlayTemplatesResponse(Editor?.Templates ?? []));
+
+    /// <summary>The tiles of a saved design, which an edit can add to another one.</summary>
+    /// <param name="overlayId">The profile, or the shipped design.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    [HttpGet("contents/{overlayId}")]
+    public Task<ActionResult<OverlayContentsDto>> GetContents(string overlayId, CancellationToken cancellationToken) =>
+        AnswerAsync(editor => editor.ContentsAsync(overlayId, cancellationToken));
+
     /// <summary>Opens a profile, or joins the session that has it open.</summary>
     /// <param name="request">The profile.</param>
     /// <param name="cancellationToken">Cancels the request.</param>

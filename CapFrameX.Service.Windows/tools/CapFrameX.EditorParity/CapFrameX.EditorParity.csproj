@@ -1,0 +1,49 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Compares the editor of the service with the window of CapFrameX 1.x's designer (README.md). It needs the private
+       sources of CapFrameX.OSD and WPF, so it is in no solution:
+
+       dotnet run -c Release -p:Platform=x64 -p:CfxOsdSourceDir=<checkout>\ (then the folder of designs) -->
+  <PropertyGroup>
+    <TargetFramework>net11.0-windows</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <UseWPF>true</UseWPF>
+    <Platforms>x64</Platforms>
+    <PlatformTarget>x64</PlatformTarget>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <CfxOsdSourceDir Condition="'$(CfxOsdSourceDir)' == ''">$(MSBuildThisFileDirectory)..\..\..\..\CapFrameX.OSD\</CfxOsdSourceDir>
+    <_CfxOsd>$([MSBuild]::EnsureTrailingSlash('$(CfxOsdSourceDir)'))</_CfxOsd>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="$(_CfxOsd)CapFrameX.OSD.Windows\src\CapFrameX.OSD.Controls\CapFrameX.OSD.Controls.csproj" />
+    <!-- The same classes a second time, for the service. Only the window's are named here. -->
+    <ProjectReference Include="$(_CfxOsd)CapFrameX.OSD.Shared\src\CapFrameX.OSD.Design\CapFrameX.OSD.Design.csproj" Aliases="design" />
+    <ProjectReference Include="..\..\..\CapFrameX.Service.Shared\src\CapFrameX.Service.OverlayEditor\CapFrameX.Service.OverlayEditor.csproj" />
+  </ItemGroup>
+
+  <!-- 1.x's import, and how it shows a design, as they are in this repository: its own projects need a C++ compiler. -->
+  <ItemGroup>
+    <Compile Include="..\..\..\source\CapFrameX.View\OverlayDesignAuthoring\OverlayDesignImportMapper.cs" Link="Legacy\OverlayDesignImportMapper.cs" />
+    <Compile Include="..\..\..\source\CapFrameX.View\OverlayDesignAuthoring\OverlayDesignSources.cs" Link="Legacy\OverlayDesignSources.cs" />
+    <Compile Include="..\..\..\source\CapFrameX.OSD.Integration\OverlaySensorSources.cs" Link="Legacy\OverlaySensorSources.cs" />
+    <Compile Include="..\..\..\source\CapFrameX.OSD.Integration\OverlaySemanticKeys.cs" Link="Legacy\OverlaySemanticKeys.cs" />
+    <Compile Include="..\..\..\source\CapFrameX.OSD.Integration\OverlayTelemetrySource.cs" Link="Legacy\OverlayTelemetrySource.cs" />
+    <Compile Include="..\..\..\source\CapFrameX.OSD.Integration\OverlayRuntimeSourceBinder.cs" Link="Legacy\OverlayRuntimeSourceBinder.cs" />
+    <Compile Include="..\..\..\source\CapFrameX.OSD.Integration\OverlayRuntimeDesign.cs" Link="Legacy\OverlayRuntimeDesign.cs" />
+    <Compile Include="..\..\..\source\CapFrameX.OSD.Integration\OverlayMovingAverages.cs" Link="Legacy\OverlayMovingAverages.cs" />
+    <Compile Include="..\..\..\source\CapFrameX.OSD.Integration\OverlayTelemetrySnapshot.cs" Link="Legacy\OverlayTelemetrySnapshot.cs" />
+    <Compile Include="..\..\..\source\CapFrameX.Statistics.NetStandard\SlidingWindowAverage.cs" Link="Legacy\SlidingWindowAverage.cs" />
+    <Compile Include="..\..\..\source\CapFrameX.Contracts\Localization\LocalizedText.cs" Link="Legacy\LocalizedText.cs" />
+    <Compile Include="..\..\..\source\CapFrameX.Contracts\Localization\OverlayDesignText.cs" Link="Legacy\OverlayDesignText.cs" />
+    <Compile Include="..\..\..\source\CapFrameX.Contracts\Configuration\OsdPixelOrbit.cs" Link="Legacy\OsdPixelOrbit.cs" />
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
+  </ItemGroup>
+
+  <Target Name="RequireOsdSources" BeforeTargets="Restore;CollectPackageReferences;BeforeBuild">
+    <Error Condition="!Exists('$(_CfxOsd)CapFrameX.OSD.Windows\src\CapFrameX.OSD.Controls\CapFrameX.OSD.Controls.csproj')"
+           Text="CapFrameX.EditorParity needs the sources of CapFrameX.OSD on its 2.0 line. Name their folder with CfxOsdSourceDir." />
+  </Target>
+
+</Project>

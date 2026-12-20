@@ -30,11 +30,45 @@ public sealed record OverlayProfilesResponse(IReadOnlyList<OverlayProfileSummary
 /// <param name="Design">The design in the format CapFrameX 1.x's designer exports; saved to a file, 1.x imports it.</param>
 public sealed record OverlayProfileDto(string Id, string Name, DateTimeOffset ModifiedUtc, string Revision, JsonElement Design);
 
-/// <summary>A new profile: of a design, or of a copy of one.</summary>
+/// <summary>A new profile: of a design, of a copy of one, or of a template.</summary>
 /// <param name="Name">Its name. Left out, the design's own, with a number behind it where that is taken.</param>
 /// <param name="Design">The design, in the format of <see cref="OverlayProfileDto.Design"/>.</param>
 /// <param name="CopyOf">A profile or a shipped design to copy instead.</param>
-public sealed record CreateOverlayProfileRequest(string? Name = null, JsonElement? Design = null, string? CopyOf = null);
+/// <param name="Template">A template to begin with instead (<see cref="OverlayTemplateDto"/>).</param>
+/// <param name="Fit">Whether a design made on another PC is fitted to this one (<see cref="OverlayImportDto"/>); without it, it is kept as it came.</param>
+public sealed record CreateOverlayProfileRequest(
+    string? Name = null,
+    JsonElement? Design = null,
+    string? CopyOf = null,
+    string? Template = null,
+    bool Fit = false);
+
+/// <summary>A design file to look at before it becomes a profile.</summary>
+/// <param name="Design">The design, in the format of <see cref="OverlayProfileDto.Design"/>.</param>
+public sealed record OverlayImportRequest(JsonElement Design);
+
+/// <summary>What fitting a design to this PC comes to. Nothing is saved yet.</summary>
+/// <param name="Name">The design's name.</param>
+/// <param name="Changed">Whether the fitted design is another one than the file's.</param>
+/// <param name="Devices">The devices of another PC it reads, and what stands for them here.</param>
+/// <param name="Missing">What nothing here reads, also where the design names no PC.</param>
+public sealed record OverlayImportDto(
+    string Name,
+    bool Changed,
+    IReadOnlyList<OverlayImportDeviceDto> Devices,
+    IReadOnlyList<OverlayImportMissingDto> Missing);
+
+/// <summary>A device of another PC.</summary>
+/// <param name="Name">Its name.</param>
+/// <param name="Target">What stands for it here; <c>null</c> where nothing does.</param>
+/// <param name="Reason">Why nothing does, in a sentence.</param>
+public sealed record OverlayImportDeviceDto(string Name, string? Target, string? Reason);
+
+/// <summary>A reading that stays empty here.</summary>
+/// <param name="Tile">The tile's label; empty for a tile without one.</param>
+/// <param name="Reading">What the reading is called.</param>
+/// <param name="Reason">Why it is empty, in a sentence.</param>
+public sealed record OverlayImportMissingDto(string Tile, string Reading, string Reason);
 
 /// <summary>What to change in a profile. A member that is left out stays as it is.</summary>
 /// <param name="Name">Its new name. Left out with a design, the profile takes the design's.</param>

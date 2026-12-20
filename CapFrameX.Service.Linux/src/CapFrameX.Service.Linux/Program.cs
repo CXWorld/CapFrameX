@@ -117,6 +117,7 @@ builder.Services.AddSingleton<IOverlayBackend>(provider => new DaemonOverlayBack
     provider.GetRequiredService<ILogger<DaemonOverlayBackend>>()));
 builder.Services.AddCapFrameXOverlay();
 builder.Services.AddCapFrameXOverlayPreview("libcfx_osd_core.so");
+builder.Services.AddSingleton<IOverlayFonts, EmbeddedOverlayFonts>();
 builder.Services.AddCapFrameXOverlayEditor();
 builder.Services.AddCapFrameXReport();
 builder.Services.AddCapFrameXApi(new CapFrameXApiOptions { Token = token, Port = port });

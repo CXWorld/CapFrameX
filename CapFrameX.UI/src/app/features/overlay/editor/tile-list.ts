@@ -1,16 +1,17 @@
 import { CdkDrag, CdkDragDrop, CdkDropList } from '@angular/cdk/drag-drop';
-import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, effect, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, effect, inject, output } from '@angular/core';
 
 import { OverlayEditorTileDto } from '../../../data-access/overlay-editor-client';
 import { Icon } from '../../../ui/icon/icon';
 import { OverlayEditorStore } from './editor-store';
-import { kindIcon, kindName, tileName } from './tiles';
+import { kindIcon, kindName, parentOf, tileName } from './tiles';
 
 /**
  * The tiles of the level being edited, in the order they are drawn: a later one lies over an earlier one.
  *
  * Dragging a row changes that order, as the two buttons below do for the keyboard. A container is entered with its
- * arrow or a double click, and left with the way above the list.
+ * arrow or a double click, and left with the way above the list. That takes a tile too, which is dragged there from the
+ * picture and leaves its container. A click with Ctrl selects one more.
  */
 @Component({
   selector: 'cx-tile-list',
@@ -18,16 +19,22 @@ import { kindIcon, kindName, tileName } from './tiles';
   imports: [CdkDrag, CdkDropList, Icon],
   host: { class: 'cx-tile-list' },
   template: `
-    <header>
-      <h2>Tiles</h2>
-    </header>
-
     <nav class="way" aria-label="Level">
       @if (store.way().length > 0) {
-        <button type="button" class="step" (click)="store.enter('')">Design</button>
+        <button type="button" class="step" data-level="" [class.below]="store.levelBelow() === ''" (click)="store.enter('')">Design</button>
         @for (container of store.way(); track container.path; let last = $last) {
           <cx-icon name="chevron-right" [size]="12" />
-          <button type="button" class="step" [attr.aria-current]="last ? 'true' : null" [disabled]="last" (click)="store.enter(container.path)">{{ name(container) }}</button>
+          <button
+            type="button"
+            class="step"
+            [attr.data-level]="last ? null : container.path"
+            [class.below]="store.levelBelow() === container.path"
+            [attr.aria-current]="last ? 'true' : null"
+            [disabled]="last"
+            (click)="store.enter(container.path)"
+          >
+            {{ name(container) }}
+          </button>
         }
       } @else {
         <span class="about">Later ones lie over earlier ones.</span>
@@ -36,8 +43,16 @@ import { kindIcon, kindName, tileName } from './tiles';
 
     <ul cdkDropList [cdkDropListDisabled]="store.levelLocked()" (cdkDropListDropped)="reorder($event)">
       @for (tile of store.tiles(); track tile.path) {
-        <li class="entry" cdkDrag cdkDragLockAxis="y" [cdkDragDisabled]="tile.locked" [class.on]="tile === store.selected()">
-          <button type="button" class="open" [attr.aria-current]="tile === store.selected() ? 'true' : null" (click)="store.select(tile.path)" (dblclick)="open(tile)">
+        <li class="entry" cdkDrag cdkDragLockAxis="y" [cdkDragDisabled]="tile.locked" [class.on]="tile === store.selected()" [class.too]="store.several() && store.selection().includes(tile)">
+          <button
+            type="button"
+            class="open"
+            [attr.aria-current]="tile === store.selected() ? 'true' : null"
+            [attr.aria-pressed]="store.several() ? store.selection().includes(tile) : null"
+            (click)="choose(tile, $event)"
+            (keydown)="key(tile, $event)"
+            (dblclick)="open(tile)"
+          >
             <cx-icon [name]="icon(tile.kind)" [size]="15" />
             <span class="text">
               <span class="name">{{ name(tile) }}</span>
@@ -47,11 +62,16 @@ import { kindIcon, kindName, tileName } from './tiles';
           @if (tile.locked) {
             <cx-icon class="lock" name="lock" [size]="13" />
           }
-          @if (tile.children.length > 0) {
+          @if (tile.kind === 'container') {
             <button type="button" class="cx-icon-button inside" [attr.aria-label]="'Edit the tiles in ' + name(tile)" title="Edit the tiles in it" (click)="store.enter(tile.path)">
               <cx-icon name="chevron-right" [size]="14" />
             </button>
           }
+        </li>
+      } @empty {
+        <li class="nothing">
+          Nothing is in it yet.
+          <button type="button" class="cx-button" (click)="wantsTiles.emit()">Add tiles</button>
         </li>
       }
     </ul>
@@ -60,35 +80,35 @@ import { kindIcon, kindName, tileName } from './tiles';
       <button type="button" class="cx-icon-button" aria-label="Send backward" title="Send backward" [disabled]="!canMove(-1)" (click)="move(-1)"><cx-icon name="arrow-up" [size]="15" /></button>
       <button type="button" class="cx-icon-button" aria-label="Bring forward" title="Bring forward" [disabled]="!canMove(1)" (click)="move(1)"><cx-icon name="arrow-down" [size]="15" /></button>
       <span class="space"></span>
+      @if (store.level() !== '') {
+        <button type="button" class="cx-icon-button" aria-label="Take out of the container" title="Take out of the container" [disabled]="!store.canEditAll()" (click)="takeOut()">
+          <cx-icon name="arrow-up-right" [size]="15" />
+        </button>
+      }
+      <button type="button" class="cx-icon-button" aria-label="Put into a container" title="Put what is selected into a new container" [disabled]="!store.canEditAll()" (click)="contain()">
+        <cx-icon name="box" [size]="15" />
+      </button>
       <button type="button" class="cx-icon-button" aria-label="Duplicate" title="Duplicate" [disabled]="!store.canEdit()" (click)="duplicate()"><cx-icon name="copy" [size]="15" /></button>
-      <button type="button" class="cx-icon-button" aria-label="Remove" title="Remove (Delete)" [disabled]="!store.canEdit()" (click)="remove()"><cx-icon name="trash" [size]="15" /></button>
+      <button type="button" class="cx-icon-button" aria-label="Remove" title="Remove (Delete)" [disabled]="!store.canEditAll()" (click)="remove()"><cx-icon name="trash" [size]="15" /></button>
     </footer>
   `,
   styles: `
     :host {
       display: flex;
-      flex: none;
+      flex: 1;
       flex-direction: column;
       gap: var(--cx-space-3);
-      width: var(--cx-list-width);
       min-height: 0;
-      padding: var(--cx-list-top) var(--cx-space-4) 0;
-      border-right: 1px solid var(--cx-line);
-      background: var(--cx-bg-panel);
     }
 
-    header {
+    .nothing {
       display: flex;
-      flex: none;
+      flex-direction: column;
       align-items: center;
-      gap: var(--cx-space-1);
-      height: var(--cx-list-header);
-      padding-left: var(--cx-space-2);
-    }
-
-    h2 {
-      font-size: var(--cx-text-13);
-      font-weight: var(--cx-heading-weight);
+      gap: var(--cx-space-4);
+      padding: var(--cx-space-6);
+      color: var(--cx-text-muted);
+      font-size: var(--cx-text-12);
     }
 
     .way {
@@ -114,6 +134,12 @@ import { kindIcon, kindName, tileName } from './tiles';
       text-overflow: ellipsis;
       white-space: nowrap;
       cursor: pointer;
+    }
+
+    /* A tile in the hand goes to this level. */
+    .step.below {
+      background: #8ee53f;
+      color: #10141c;
     }
 
     .step:disabled {
@@ -148,6 +174,11 @@ import { kindIcon, kindName, tileName } from './tiles';
 
     .entry.on {
       border-color: var(--cx-select-border);
+      background: var(--cx-select-bg);
+    }
+
+    .entry.too:not(.on) {
+      border: 1px dashed var(--cx-select-border);
       background: var(--cx-select-bg);
     }
 
@@ -242,6 +273,9 @@ export class TileList {
   protected readonly kind = kindName;
   protected readonly icon = kindIcon;
 
+  /** Somebody wants to fill a container. */
+  readonly wantsTiles = output<void>();
+
   constructor() {
     const list = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
     const injector = inject(Injector);
@@ -252,6 +286,22 @@ export class TileList {
         afterNextRender(() => list.querySelector<HTMLElement>('.entry.on')?.scrollIntoView?.({ block: 'nearest' }), { injector });
       }
     });
+  }
+
+  protected choose(tile: OverlayEditorTileDto, event: MouseEvent): void {
+    if (event.ctrlKey) {
+      this.store.toggle(tile.path);
+    } else {
+      this.store.select(tile.path);
+    }
+  }
+
+  /** Enter and Space press a button; with Ctrl they do here what a click does with it. */
+  protected key(tile: OverlayEditorTileDto, event: KeyboardEvent): void {
+    if (event.ctrlKey && (event.key === 'Enter' || event.key === ' ')) {
+      event.preventDefault();
+      this.store.toggle(tile.path);
+    }
   }
 
   protected open(tile: OverlayEditorTileDto): void {
@@ -283,7 +333,15 @@ export class TileList {
   }
 
   protected remove(): void {
-    void this.store.edit([{ op: 'removeTile', paths: [this.store.selected()!.path] }]);
+    void this.store.edit([{ op: 'removeTile', paths: this.store.paths() }]);
+  }
+
+  protected contain(): void {
+    void this.store.edit([{ op: 'placeIntoContainer', paths: this.store.paths() }]);
+  }
+
+  protected takeOut(): void {
+    void this.store.edit([{ op: 'moveTile', paths: this.store.paths(), parent: parentOf(this.store.level()) }]);
   }
 
   private index(): number {

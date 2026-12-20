@@ -224,6 +224,25 @@ public sealed class OverlayProfilesTests : IDisposable
     }
 
     [Fact]
+    public void A_design_written_anew_for_its_name_has_the_line_ends_of_1x_and_may_not_grow_past_its_limit()
+    {
+        Created();
+        _profiles.Update("Mine", new UpdateOverlayProfileRequest("Yours"));
+
+        var written = File.ReadAllText(FileOf("Mine"));
+        Assert.Contains("\r\n", written, StringComparison.Ordinal);
+        Assert.DoesNotContain('\n', written.Replace("\r\n", "", StringComparison.Ordinal));
+
+        // In one line it fits. With a line for each number it would be a file nobody reads any more.
+        var large = Json("{\"version\":1,\"name\":\"Long\",\"root\":{\"type\":\"panel\"},\"x\":[0" + string.Concat(Enumerable.Repeat(",0", 300_000)) + "]}");
+        Created(design: large);
+
+        Assert.Contains("1 MB", _profiles.Update("Long", new UpdateOverlayProfileRequest("Longer")).Error, StringComparison.Ordinal);
+        Assert.Contains("1 MB", _profiles.Create(new CreateOverlayProfileRequest("Longer", large)).Error, StringComparison.Ordinal);
+        Assert.Equal(["Long", "Yours"], _profiles.All.Select(profile => profile.Name));
+    }
+
+    [Fact]
     public void A_folder_that_cannot_be_written_is_said_and_not_thrown()
     {
         Directory.CreateDirectory(_folder.ConfigurationDirectory);

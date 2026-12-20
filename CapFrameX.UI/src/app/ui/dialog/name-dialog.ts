@@ -2,7 +2,7 @@ import { DIALOG_DATA, Dialog, DialogRef } from '@angular/cdk/dialog';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 
-import { DIALOG_OPTIONS } from './dialog';
+import { openDialog } from './dialog';
 
 /** What the dialog asks for. */
 export interface NameDialogOptions {
@@ -136,8 +136,7 @@ export class NameDialog {
 
 /** Asks for a name; answers it, or nothing where the dialog was cancelled. */
 export async function askName(dialog: Dialog, options: NameDialogOptions): Promise<string | null> {
-  const ref = dialog.open<string | null, NameDialogOptions>(NameDialog, {
-    ...DIALOG_OPTIONS,
+  const ref = openDialog<string | null, NameDialogOptions>(dialog, NameDialog, {
     width: '400px',
     ariaLabelledBy: 'cx-name-dialog-title',
     restoreFocus: options.returnFocusTo ?? true,

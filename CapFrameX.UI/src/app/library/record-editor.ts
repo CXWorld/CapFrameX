@@ -7,7 +7,7 @@ import { ErrorSurface } from '../core/http/error-surface';
 import { describeError } from '../core/http/problem-details';
 import { RecordDetailDto } from '../data-access/contracts';
 import { RecordChangesClient } from '../data-access/record-changes-client';
-import { DIALOG_OPTIONS, confirm } from '../ui/dialog/dialog';
+import { confirm, openDialog } from '../ui/dialog/dialog';
 import { RecordEditData, RecordEditDialog, RecordEditOutcome } from './record-edit-dialog';
 import { RecordLibraryStore } from './record-library-store';
 import { deletePrompt } from './record-wording';
@@ -51,8 +51,7 @@ export class RecordEditor {
 
   /** Opens "Edit info" for a record, and answers how it closed. */
   async edit(id: string, options: RecordEditorOptions = {}): Promise<'saved' | 'deleted' | null> {
-    const ref = this.dialog.open<RecordEditOutcome, RecordEditData>(RecordEditDialog, {
-      ...DIALOG_OPTIONS,
+    const ref = openDialog<RecordEditOutcome, RecordEditData>(this.dialog, RecordEditDialog, {
       width: '440px',
       ariaLabelledBy: 'cx-record-edit-title',
       restoreFocus: options.returnFocusTo ?? true,

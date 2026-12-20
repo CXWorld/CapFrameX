@@ -282,15 +282,16 @@ on) so every state of 1.3 can be seen without provoking it in a game.
 
 ```
 POST /api/overlay/preview          { profileId | design, zoomPercent?, width?, height?, margin?,
-                                     background?, stress?, time?, values? }      -> image/png
+                                     background?, stress?, time?, live?, values? } -> image/png
 POST /api/overlay/preview/layout   the same body   -> { width, height, scale, panel, tiles[], problem? }
 ```
 
 - The picture is transparent, so the page puts it on whatever it likes, dark, light or a screenshot;
   `background: "checkerboard"` is 1.9's.
 - Without a size it is as large as the design; a width alone makes a thumbnail of the context list.
-- `time` in seconds moves the sample readings: an editor that passes growing ones has a live preview. `values` replaces
+- `time` in seconds moves the sample readings: an editor that passes growing ones has a preview that moves. `values` replaces
   readings by key.
+- `live` shows what this PC reads now in their place (section 6.4).
 - `fullWidth` and `edge` of the layout say whether the design spans the game's picture and at which edge. The picture itself is drawn at
   the width the design was made at.
 - `tiles` are the entries of `root.children`, so the page finds the tile under the pointer. The layout
@@ -301,7 +302,8 @@ POST /api/overlay/preview/layout   the same body   -> { width, height, scale, pa
 ```
 GET            /api/overlay/profiles            the user's profiles, without their designs
 GET            /api/overlay/profiles/{id}       one with its design
-POST           /api/overlay/profiles            { name?, design } or { name?, copyOf }
+POST           /api/overlay/profiles            { name?, design, fit? } or { name?, copyOf }
+POST           /api/overlay/import              { design }: what fitting it to this PC comes to; saves nothing
 PATCH/DELETE   /api/overlay/profiles/{id}       { name?, design?, expectedRevision? }
 GET            /api/overlay/presets             shipped templates (read-only)
 POST           /api/overlay/preview[/layout]    see 6.2
@@ -373,12 +375,16 @@ POST   /api/overlay/editor                  { profileId }                       
 GET    /api/overlay/editor/{id}                                                  -> the same
 POST   /api/overlay/editor/{id}/edit        { revision, operations[], continues? } -> the session after it, or why not (nothing changed)
 POST   /api/overlay/editor/{id}/undo, /redo { revision }
-POST   /api/overlay/editor/{id}/snap        { path, gesture, frame, tolerance, free, copy } -> { frame, guides[] }
+POST   /api/overlay/editor/{id}/snap        { path or paths, gesture, frame, tolerance, free, copy, parent? } -> { frame, guides[] }
 POST   /api/overlay/editor/{id}/save        { revision }                         -> the session, with nothing left to save
 DELETE /api/overlay/editor/{id}                                                  discards what was not saved
 POST   /api/overlay/preview[/layout]        { editorId, ... }                    the picture of the session's design
 SSE    overlay.editorChanged                { id, revision }
-GET    /api/overlay/sources                                                      -> what a tile can read, and which of it this PC has
+GET    /api/overlay/sources                                                      -> what a tile can read, which of it this PC has, and its groups of cores
+GET    /api/overlay/fonts                                                        -> the fonts a design can name on this PC
+GET    /api/overlay/editor/templates                                             -> what a new design can begin with
+GET    /api/overlay/editor/contents/{overlayId}                                  -> the tiles of a saved design, which an edit can add to another one
+POST   /api/overlay/profiles                { name, template }                   a profile that begins with one; its preview: { templateId }
 ```
 
 - A tile is named by its path (`2`, `2/0`), as in 1.9's tile document, and carries the fields of 1.9's tile metadata under their names.
@@ -386,11 +392,16 @@ GET    /api/overlay/sources                                                     
 - Every edit names the revision it was made on. An edit on an older one is refused with the session as it is now: two windows may have
   the same design open.
 - An edit is one undo step, whatever it consists of. `continues` adds to the last one (an arrow key held down). 50 steps, as in 1.9.
-- A refused edit changes nothing, and says why in 1.9's words.
+- A refused edit changes nothing, and says why in 1.9's words. Only the limits in them are rounded: 1.9 names them with what its check
+  allows for the noise of sums ("between 0 and 290.0000001"). Where nothing is between them it says that there is no room.
 
 **Compatibility.** What is saved is `OsdDesignDocument.ToJson()`, the same method 1.9's designer saves with. `DesignParity` in the OSD
 repository (`CapFrameX.OSD.Windows/tests`) makes the same edits with both assemblies, the new one and 1.9's own, and compares the files byte
 for byte after each. `FromJson` is its own check: it refuses a file that it would not write the same way.
+
+The model writes the line ends of the platform and counts them towards its limit of 1 MB. 1.9 knows only those of Windows, so the service writes
+them everywhere (`EditingSession.AsOnWindows`) and counts again: a design is the same file on both systems, and none is saved on Linux that 1.9
+or a service on Windows finds too large.
 
 **The library in the public repository** (the owner, 2026-12-19). The OSD sources are private, so the built `CapFrameX.OSD.Design.dll` lies in
 `external/CapFrameX.OSD-prebuilt` and is taken where there is no checkout of them; nothing of 1.9 uses it. It has to be rebuilt after a
@@ -400,7 +411,9 @@ change of the model. With neither, the service has no editor and says so (`overl
 
 **The rules of the window.** About 300 lines of 1.9's rules are in the code of its window and not in its model: how far a design
 grows with a tile that is moved past its edge, how small a tile gets, where a copy goes, what a nudge does at the edge. They are written again in
-`EditingSession.Gestures.cs`, and were compared with 1.9's own window, gesture by gesture.
+`EditingSession.Gestures.cs`, and what adding a line to a chart or fitting a design to its tiles does in `.Charts.cs` and `.Design.cs`.
+`CapFrameX.EditorParity` (`CapFrameX.Service.Windows/tools`) does the same in 1.9's own window and in an editing
+session and compares the designs after every step. Every slice extends it.
 
 **What a tile shows.** The service says for every tile which fields it has as it is set up (`editable`), which colours it draws and what they
 are without one of their own (`colors`), and what its reading is called. The page has a table of captions and controls, and no
@@ -409,7 +422,90 @@ rule of its own. A field that can be empty shows the renderer's default in grey.
 **Readings.** `/api/overlay/sources` lists first the readings by their meaning ("GPU temperature", key `gpuTemp`), which fit any PC, then the
 sensors of this PC one by one. What this PC has nothing for stays in the list, greyed. A tile is bound by the meaning where there is
 one, so a design stays one for every PC; a single sensor is written the way 1.9 writes it (`sensor:` and the names, the runtime ID only for
-twins), so 1.9 finds it again.
+twins), so 1.9 finds it again. **A sensor of this PC that such a meaning reads is written by the meaning when it is chosen (the owner, 2026-12-20)**: whoever
+looks for "CPU Total", the name it has in 1.9, gets the CPU load that every PC has and not a design for this one. It is the import's rule, in the service, so it holds
+for the list of a tile, its second reading, the palette, a reading dropped on a tile and the API alike; the list and the palette say it ("CPU Total - as CPU load, %").
+With two graphics cards here a sensor of one stays that one's, since the meaning is of the card the game runs on.
+
+**New tiles.** `addTile` and the gesture `add` of `/snap` take a tile that is not there yet: a kind, what it reads, a picture. What a new one
+looks like is in the code of 1.9's window; it is written again in `EditingSession.Adding.cs` and compared with that window. A group of CPU
+cores is written by its role (`role:cpu-loads|E`), as the shipped designs do, where 1.9's palette writes this PC's sensors.
+
+**Several tiles** are edited as one step: an operation takes their paths, the one whose fields are shown last, and the session says in the same
+order what is selected afterwards. 1.9 drags only the one under the pointer; here the pointer takes all that are selected, and the box around them
+is what other tiles catch.
+
+**Containers.** `moveTile` with a `parent` puts tiles into a container or out of theirs. While one is dragged over a container, `/snap` answers in
+that container's units, so a tile is caught by the tiles in there, which 1.9 does not do. Whether a container scales what it holds is a choice of
+the editor, as in 1.9, and goes with the edit (`keepContents`).
+
+**Groups of readings.** How the bars of a group lie follows from several fields and the width of the tile, so the service says it as it is drawn
+(`group.bars`). A group written by 1.9 names the sensors of one PC; it is shown as such, and gets the readings every PC has by choosing them.
+
+**Tiles of another design** are copies of what was saved there last. `OsdDesignDocument.Merge` gives them the colours and the spacing they had there.
+2.0 leaves their readings to their meaning, where 1.9 binds them to the PC.
+
+**Charts.** A chart with several lines has its series and colours in them. The service says for every line what it can be beside the others (one
+axis: all in milliseconds or all in FPS, and a threshold only beside a line of values), so the page offers nothing that is refused. The name of a line
+nobody wrote follows the line. 1.9 does that too, but not for a counted frame rate, whose name it takes for a written one; its window also has no field for
+the name, and this one has.
+
+**The design itself** has a side of its own in the inspector: "Tile" and "Design". Choosing a tile brings its fields back. A design that is made smaller
+than its tiles is refused with how far they reach, where 1.9 names the limits of a tile nobody touched.
+
+**Fonts.** `/api/overlay/fonts` names what the overlay draws on this PC, which is a question to the renderer (`IOverlayFonts`): on Windows the families
+DirectWrite finds, on Linux the five CapFrameX.OSD brings along. A list of the fonts installed on Linux would be wrong, since the renderer draws
+its stand-in for Segoe UI for every other name. Four look alike on both and come first. Any other name can be typed.
+
+**The pixel orbit** is a wish of the design that 1.9 follows and 2.0 keeps. The page says so.
+
+**Pictures** are made in the browser: a PNG or JPEG of at most 128 KB and 1024 pixels, 1.9's limits, from a PNG, JPEG or SVG file. The service only
+takes the result.
+
+**A design of another PC.** 1.9 saves the sensors of the PC a design was made on, by their names. `OverlayTransfer` finds what stands for them here, by
+the rules of 1.9's import: a device for one of the same model, else a graphics card for one of the same maker and a processor for one of the same
+maker, of several the one that reports most of what the design reads; a sensor for the one of the same name or, failing that, of the same meaning;
+cores for cores of the same type. What is written then is 2.0's way: a reading that has a meaning by it, the others as a sensor of this PC, a
+group of cores by its role, with the cores, names and hidden ones it came with. Three things follow that 1.9 does not have:
+
+- A reading with a meaning is found on a card of another maker too: a design made beside a GeForce shows the load of a Radeon. 1.9 leaves it empty,
+  since it would have to name a sensor there. What has no meaning stays empty, as in 1.9.
+- With two graphics cards here such a reading is of the one the game runs on. Only a design that reads two cards of its PC keeps them apart, by name.
+- A group of every core shows every core, also where the types of the two processors differ.
+
+`POST /api/overlay/import` says before anything is saved what stands for what, and what stays empty and why; `fit` with the
+new profile does it. The page asks only where there is something to say. "Import as it is" keeps the file, which then works again on the
+PC it came from. A design without sensors of a PC is imported as the same text, whatever this PC is.
+
+**Groups of cores are laid out where a design is shown (the owner, 2026-12-20).** "Es muss generisch bleiben, wenn das Profile allgemein funktioniert oder
+zumindest Gruppen abbildet": a design says "the E-cores" (`role:cpu-loads|E`), and no file says how many this processor has. `OverlayShownDesigns` lays such
+groups out with the model of 1.9's designer whenever a design is shown: in the game, in every preview and in the editor. So a shipped design fits any processor,
+and one saved here shows right on the next PC without an import. Showing writes nothing; a profile that was opened and not edited keeps its text, also when it is saved.
+
+- The cores a group has are those of 1.9 (`OverlayRuntimeSourceBinder`), and so is the picture: the group grows, and what lies below it moves down.
+- **A group on a card stays in it.** 2.0's own designs draw their cards as pictures, which do not grow, and 1.9's rule has the bars hang out of them and the
+  tiles below fall out of theirs. So where another tile lies behind a group of bars it keeps its frame: the bars get narrower, down to 3 units, then stand in more
+  rows. No design 1.9 ships has such a group. A group of numbers and a heatmap on a card still grow as in 1.9.
+- A core keeps its label and whether it is shown where there is one of the same name, as after an import in 1.9; numbered ones stay numbered; a type of core that is
+  hidden as a whole stays hidden.
+- Only a design with such groups waits for the sensors, and only the first time. In the game it is shown as it was saved until they are found.
+
+**Unsaved edits outlive the service.** Every edit is written to `OverlayDrafts/<profile>.json` beside the profiles' folder, and the file goes
+once they are saved or given up. The next service opens them under the session's id and revision before it answers the first question about the editor, so
+a page that was open goes on where it was. The steps back are not kept. A profile that was changed while the service was away is not written over: saving
+asks, as it does for a change in another window. A file in that folder that holds no edits, or none the editor opens, is renamed to `.damaged` and said once.
+
+**The readings of this PC in the preview.** The preview has three kinds of readings: a sample, one of a PC under stress, and this PC. For the third
+`OverlayLiveReadings` does what an overlay that is shown does - it leases the sensors of the design and no others, watches the processes and takes the frames
+of the capture target - while pictures are asked for, and lets go a few seconds after the last one. The values change once per second, as in the
+game; the charts take every frame. Nothing is made up: without a game everything that comes from frames is empty, and the page says so. It names the
+game whose frames it shows, which comes in a header of the picture (`CapFrameX-Preview-Game`).
+
+**Languages.** 2.0's interface is in English alone; its languages are planned for milestone M5 (UI plan). The editor's texts are in the same place
+as the others, so it gets them there and not before. 1.9's catalogues have the designer's texts in six languages to begin with.
+
+**Templates** are 1.9's gallery without the three that show its classic rows. 2.0 arranges one as 1.9 does and leaves its readings to their
+meaning. Their groups of cores are laid out when the template is shown and when its design is opened, not in the new file.
 
 #### Slices
 
@@ -417,10 +513,10 @@ twins), so 1.9 finds it again.
 |---|---|---|
 | **E1**, done 2026-12-19 | **Arrange.** Sessions, undo, save; the list of tiles; select, move, resize, with grid, magnet and guides; arrow keys; typed position and size; order, duplicate, remove, lock, label; entering a container | rearrange any design: move, enlarge, remove tiles, and see it in the game after saving |
 | **E2**, done 2026-12-19 | **Content and look.** The inspector of every single tile: reading, text, unit, decimals, range, number format, second reading, typography, colours with their defaults, copying a style; font and opacity of the design | show other readings, in other colours |
-| **E3** | **Add.** The palette: widgets, the readings of this PC with search and filters, ready-made tiles, pictures and icons, dragged onto the design or appended; a new design, empty or from a template | build a design from nothing |
-| **E4** | **Containers and groups.** Several selected tiles, making containers, trimming and scaling them; group tiles with their readings, members, labels, bars and heatmap; merging designs | change every design there is, down to the last tile |
-| **E5** | **Charts, run history, the design itself.** Chart lines, thresholds, widths and grid lines; run history; size, scale, spacing, full width and edge, fit to content, flow designs, pixel orbit | everything 1.9's designer does |
-| **E6** | **Fit to this PC, and what 1.9 has around it.** Mapping an imported design to this PC's hardware, the preview with the readings of this PC, an unsaved session that outlives the service, the editor's language | hand designs over between PCs |
+| **E3**, done 2026-12-19 | **Add.** The palette: widgets, the readings of this PC with search and filters, ready-made tiles, pictures and icons, dragged onto the design or appended; a new design, empty or from a template | build a design from nothing |
+| **E4**, done 2026-12-19 | **Containers and groups.** Several selected tiles, making containers, trimming and scaling them; group tiles with their readings, members, labels, bars and heatmap; merging designs | change every design there is, down to the last tile |
+| **E5**, done 2026-12-19 | **Charts, run history, the design itself.** Chart lines, thresholds, widths and grid lines; run history; size, scale, spacing, full width and edge, fit to content, flow designs, pixel orbit | everything 1.9's designer does |
+| **E6**, done 2026-12-20 | **Fit to this PC, and what 1.9 has around it.** Mapping an imported design to this PC's hardware, the preview with the readings of this PC, unsaved edits that outlive the service. The editor's languages come with those of the interface | hand designs over between PCs |
 
 Each slice ends with: its functions in the table below marked, the byte comparison with 1.9 extended to its operations, and a run against the
 Linux service with the edited design in vkcube.
@@ -451,13 +547,13 @@ Linux service with the edited design in vkcube.
 | Icon and its size; fit and opacity of a picture | E2 |
 | Tile style: the colours a kind draws, with the default as a hint; picker, reset, copy to tiles of the same kind | E2 |
 | Font and tile opacity of the design | E2 |
-| The fonts of this PC as a list. Until then the field takes any name and offers four | E5 |
+| The fonts of this PC as a list; any other name can be typed | E5 |
 | Palette of widgets; readings by category and device; groups of readings; drag or double click | E3 |
 | A reading dropped on a tile binds it | E3 |
 | Ready-made tiles: stutter charts, CapFrameX banner and logo, Ryzen badges | E3 |
 | Import of a picture (PNG, JPEG, SVG), also by dropping a file | E3 |
 | Template gallery; a new design | E3 |
-| Several selected tiles: Ctrl and click; moving, removing, placing into a container | E4 |
+| Several selected tiles: Ctrl and click; moving, removing, placing into a container. Beyond 1.9 they are also dragged together | E4 |
 | Containers: make one of a selection, drop into and out of one, trim, resize without scaling the contents | E4 |
 | Group tiles: display, columns, bar size, rows, core types, heatmap window, fit to content | E4 |
 | Readings of a group: those of this PC, members on and off, refresh, labels, numbering, defaults | E4 |
@@ -466,10 +562,10 @@ Linux service with the edited design in vkcube.
 | Run history: runs, result, deviation; the tiles below follow | E5 |
 | Design: width and height, fit to content, scale, gap, padding, corner radius, columns of a flow design | E5 |
 | Full width and its edge | E5 |
-| Pixel orbit: the design's wish for it. Moving the overlay in the game is the service's work and not built yet | E5 |
+| Pixel orbit: the design's wish for it. Moving the overlay in the game is the service's work and not built yet | E5, the wish |
 | Import that maps the design to this PC's hardware, with what could not be mapped | E6 |
 | Live telemetry in the preview | E6 |
-| The designer's languages | E6, with the language of 2.0's interface |
+| The designer's languages | M5, with the languages of 2.0's interface |
 | The block of classic rows: 2.0 has no row profiles | kept as it is in a design that has one; editing it comes with the rows, not planned here |
 | Help, the split panels' widths, window placement | the interface has its own |
 
