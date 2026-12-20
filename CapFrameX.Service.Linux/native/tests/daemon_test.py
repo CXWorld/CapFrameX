@@ -23,15 +23,18 @@ import time
 PROTOCOL = 2
 
 LAYER_HELLO, LAYER_SWAPCHAIN, LAYER_FRAMES = 0x101, 0x102, 0x103
-LAYER_WELCOME, LAYER_STREAM = 0x181, 0x182
+LAYER_HOTKEY_PRESSED, LAYER_HOTKEY_STATE = 0x104, 0x105
+LAYER_WELCOME, LAYER_STREAM, LAYER_HOTKEYS = 0x181, 0x182, 0x183
 CLIENT_HELLO, CLIENT_SUBSCRIBE, CLIENT_UNSUBSCRIBE = 0x201, 0x202, 0x203
-CLIENT_WELCOME, PROCESS, PROCESS_GONE, FRAMES = 0x281, 0x282, 0x283, 0x284
+CLIENT_HOTKEYS = 0x204
+CLIENT_WELCOME, PROCESS, PROCESS_GONE, FRAMES, HOTKEY_PRESSED = 0x281, 0x282, 0x283, 0x284, 0x285
 
 HEADER = struct.Struct("=IIQ")
 FRAME = struct.Struct("=QQQQQQQII")
 HELLO = struct.Struct("=IIiIIIII128s64s")
 SWAPCHAIN = struct.Struct("=IIIIIIIIIIII256s")
 WELCOME = struct.Struct("=IIII")
+HOTKEY = struct.Struct("=IIII")
 PROCESS_INFO = struct.Struct("=ii16I256s4096s4096s128s64s256s256s")
 PROCESS_FIELDS = (
     "pid layer_pid flags layer_version pointer_bits swapchain_count width height format color_space "
@@ -96,11 +99,11 @@ class Daemon:
 class Layer:
     """One connection of a Vulkan layer."""
 
-    def __init__(self, daemon, hello=True, version=PROTOCOL):
+    def __init__(self, daemon, hello=True, version=PROTOCOL, build=2):
         self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET)
         self.sock.connect(daemon.layer_path)
         if hello:
-            self.send(LAYER_HELLO, HELLO.pack(version, 2, ME, 64, 0x403000, 7, 9, 0, b"TestApp.exe", b"TestEngine"))
+            self.send(LAYER_HELLO, HELLO.pack(version, build, ME, 64, 0x403000, 7, 9, 0, b"TestApp.exe", b"TestEngine"))
             if version == PROTOCOL:
                 welcome = self.expect(LAYER_WELCOME)
                 assert WELCOME.unpack(welcome)[1] == 1, "the daemon did not accept the layer"
@@ -141,6 +144,16 @@ class Layer:
             return
         raise AssertionError("the daemon kept the layer's connection")
 
+    def expect_hotkeys(self, *hotkeys):
+        """The hotkeys as (modifiers, keysym, key code); the daemon leaves the clients' numbers out."""
+        payload = self.expect(LAYER_HOTKEYS)
+        count = struct.unpack_from("=II", payload)[0]
+        assert len(payload) == 136
+        assert [HOTKEY.unpack_from(payload, 8 + 16 * n) for n in range(count)] == [(0, *hotkey) for hotkey in hotkeys]
+
+    def press(self, hotkey, at=4711):
+        self.send(LAYER_HOTKEY_PRESSED, HOTKEY.pack(0, *hotkey) + struct.pack("=Q", at))
+
     def swapchain(self, number, state, width=0, height=0, gpu=b"", present_mode=2):
         self.send(LAYER_SWAPCHAIN, SWAPCHAIN.pack(number, state, width, height, 44, 0, present_mode, 3, 0x10de, 0x25b8, 1, 0, gpu))
 
@@ -176,6 +189,11 @@ class Client:
 
     def subscribe(self, pid=ME):
         self.send(CLIENT_SUBSCRIBE, struct.pack("=iI", pid, 0))
+
+    def hotkeys(self, *hotkeys):
+        """Each as (number, modifiers, keysym, key code)."""
+        entries = b"".join(HOTKEY.pack(*hotkey) for hotkey in hotkeys)
+        self.send(CLIENT_HOTKEYS, struct.pack("=II", len(hotkeys), 0) + entries.ljust(128, b"\0"))
 
     def unsubscribe(self, pid=ME):
         self.send(CLIENT_UNSUBSCRIBE, struct.pack("=iI", pid, 0))
@@ -563,6 +581,107 @@ def test_it_starts_over_what_a_killed_daemon_left(daemon):
 def test_it_refuses_a_relative_directory(daemon):
     result = subprocess.run([DAEMON, "--socket-dir", "relative/path"], stderr=subprocess.PIPE, timeout=5)
     assert result.returncode == 2, result
+
+
+F11, ALT_R, F9 = (0, 0xffc8, 87), (2, 0x72, 19), (0, 0xffc6, 67)
+
+
+def test_a_layer_is_told_the_hotkeys_of_those_who_subscribed_to_it(daemon):
+    layer = Layer(daemon, build=3)
+    first, second = Client(daemon), Client(daemon)
+    first.hotkeys((1, *F11), (2, *ALT_R))
+    assert layer.receive(0.3) is None, "a process nobody subscribed to was told hotkeys"
+    first.subscribe()
+    layer.expect_stream(True)
+    layer.expect_hotkeys(F11, ALT_R)
+    second.hotkeys((1, *F9), (9, *F11))  # F11 is wanted twice and named once
+    assert layer.receive(0.3) is None
+    second.subscribe()
+    layer.expect_hotkeys(*((F9, F11, ALT_R)))  # the client that connected last comes first
+    first.hotkeys((2, *ALT_R))
+    assert layer.receive(0.3) is None, "the layer was told what it knows"
+    first.unsubscribe()
+    layer.expect_hotkeys(F9, F11)
+    second.hotkeys()
+    layer.expect_hotkeys()
+    second.hotkeys((1, *F9))
+    layer.expect_hotkeys(F9)
+    second.close()
+    layer.expect_stream(False)
+    layer.expect_hotkeys()
+
+
+def test_a_press_goes_to_the_clients_that_named_it(daemon):
+    layer = Layer(daemon, build=3)
+    first, second, third = Client(daemon), Client(daemon), Client(daemon)
+    for client in (first, second, third):
+        client.expect_process()
+    first.hotkeys((1, *F11), (2, *ALT_R))
+    second.hotkeys((77, *F11))
+    third.hotkeys((5, *F11))
+    first.subscribe()
+    second.subscribe()
+    assert layer.receive() is not None and layer.receive() is not None
+    time.sleep(0.2)
+    layer.press(F11, at=123456789)
+    assert struct.unpack("=iIQ", first.expect(HOTKEY_PRESSED)) == (ME, 1, 123456789)
+    assert struct.unpack("=iIQ", second.expect(HOTKEY_PRESSED)) == (ME, 77, 123456789)
+    layer.press(ALT_R)
+    assert struct.unpack("=iIQ", first.expect(HOTKEY_PRESSED)) == (ME, 2, 4711)
+    layer.press(F9)  # nobody's
+    for client in (first, second, third):
+        client.expect_nothing()
+
+
+def test_a_layer_from_before_the_hotkeys_is_not_told_any(daemon):
+    layer = Layer(daemon, build=2)
+    client = Client(daemon)
+    assert client.expect_process()["layer_version"] == 2
+    client.hotkeys((1, *F11))
+    client.subscribe()
+    layer.expect_stream(True)
+    assert layer.receive(0.3) is None
+    layer.frames(1, 3)
+    client.expect(FRAMES)
+
+
+def test_the_process_says_whether_its_keys_are_read(daemon):
+    layer = Layer(daemon, build=3)
+    client = Client(daemon)
+    assert client.expect_process()["flags"] & 30 == 0
+    layer.send(LAYER_HOTKEY_STATE, struct.pack("=II", 1, 1))  # nobody asked
+    client.expect_nothing()
+    client.hotkeys((1, *F11))
+    client.subscribe()
+    layer.expect_stream(True)
+    layer.expect_hotkeys(F11)
+    layer.send(LAYER_HOTKEY_STATE, struct.pack("=II", 1, 1))
+    assert client.expect_process()["flags"] & 30 == 2 | 8
+    layer.send(LAYER_HOTKEY_STATE, struct.pack("=II", 1, 1))  # the same again
+    client.expect_nothing()
+    layer.send(LAYER_HOTKEY_STATE, struct.pack("=II", 2, 2))
+    assert client.expect_process()["flags"] & 30 == 4 | 16
+    layer.send(LAYER_HOTKEY_STATE, struct.pack("=II", 0, 0))
+    assert client.expect_process()["flags"] & 30 == 0
+
+
+def test_hotkey_messages_that_break_the_protocol(daemon):
+    for kind in (LAYER_HOTKEY_PRESSED, LAYER_HOTKEY_STATE):
+        layer = Layer(daemon, build=3)
+        layer.send(kind, b"\0" * 12)
+        layer.expect_closed()
+    client = Client(daemon)
+    client.send(CLIENT_HOTKEYS, struct.pack("=II", 9, 0) + bytes(128))
+    client.expect_closed()
+    client = Client(daemon)
+    client.send(CLIENT_HOTKEYS, struct.pack("=II", 1, 0) + bytes(16))
+    client.expect_closed()
+
+
+def test_the_daemon_says_that_it_knows_hotkeys(daemon):
+    client = Client(daemon, hello=False)
+    client.send(CLIENT_HELLO, struct.pack("=II", PROTOCOL, 0))
+    assert WELCOME.unpack(client.expect(CLIENT_WELCOME))[3] & 1 == 1
 
 
 def main():

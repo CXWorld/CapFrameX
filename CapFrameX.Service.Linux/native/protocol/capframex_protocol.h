@@ -20,6 +20,11 @@
  * All integers are in the byte order of the machine: both ends always run on the same one.
  * Text is UTF-8, zero-terminated, zero-padded.
  *
+ * What was added without a new version - the hotkeys - is announced: the daemon's welcome names what
+ * it understands (CFX_FEATURE_*), a layer says so with its version, and either side skips a message
+ * type it does not know. So an older layer, daemon or service beside a newer one measures as before
+ * and only has no hotkeys.
+ *
  * The service's C# definitions are checked against this file: `cfx-protocol-layout` prints every
  * size and offset, tests/protocol-layout.txt holds that output, and both a build test here and a
  * unit test of the service compare with it.
@@ -41,27 +46,34 @@
 #define CFX_MAX_CLIENT_REQUEST 4096u   /* payload of a message a client sends */
 #define CFX_MAX_CLIENT_PAYLOAD 65536u  /* payload of a message a client is sent */
 #define CFX_MAX_FRAMES_PER_MESSAGE 63u
+#define CFX_MAX_HOTKEYS 8u /* of one client, and of all clients together in one layer */
 
 typedef enum {
     /* layer -> daemon */
     CFX_MSG_LAYER_HELLO = 0x101,      /* cfx_layer_hello; first message of a layer */
     CFX_MSG_LAYER_SWAPCHAIN = 0x102,  /* cfx_layer_swapchain; created, or destroyed */
     CFX_MSG_LAYER_FRAMES = 0x103,     /* cfx_frames_header, then count x cfx_frame */
+    CFX_MSG_LAYER_HOTKEY_PRESSED = 0x104, /* cfx_hotkey_press */
+    CFX_MSG_LAYER_HOTKEY_STATE = 0x105,   /* cfx_hotkey_state; whether it can read the keys */
 
     /* daemon -> layer */
     CFX_MSG_LAYER_WELCOME = 0x181,    /* cfx_welcome; answer to the hello */
     CFX_MSG_LAYER_STREAM = 0x182,     /* cfx_layer_stream; whether anybody wants this process' frames */
+    CFX_MSG_LAYER_HOTKEYS = 0x183,    /* cfx_hotkeys; what to report presses of, none to stop */
 
     /* client -> daemon */
     CFX_MSG_CLIENT_HELLO = 0x201,       /* cfx_client_hello; first message of a client */
     CFX_MSG_CLIENT_SUBSCRIBE = 0x202,   /* cfx_process_ref; frames of this process, please */
     CFX_MSG_CLIENT_UNSUBSCRIBE = 0x203, /* cfx_process_ref */
+    CFX_MSG_CLIENT_HOTKEYS = 0x204,     /* cfx_hotkeys; replaces the client's hotkeys. Read in the
+                                           processes it subscribed to, while they have the focus */
 
     /* daemon -> client */
     CFX_MSG_CLIENT_WELCOME = 0x281,   /* cfx_welcome; answer to the hello */
     CFX_MSG_PROCESS = 0x282,          /* cfx_process_info; a process with the layer, new or changed */
     CFX_MSG_PROCESS_GONE = 0x283,     /* cfx_process_ref; its layer disconnected */
     CFX_MSG_FRAMES = 0x284,           /* cfx_client_frames_header, then count x cfx_frame */
+    CFX_MSG_HOTKEY_PRESSED = 0x285,   /* cfx_client_hotkey_press */
 } cfx_message_type;
 
 /* Precedes every message. */
@@ -97,7 +109,8 @@ typedef struct {
     uint32_t height;
     uint32_t format;           /* VkFormat */
     uint32_t color_space;      /* VkColorSpaceKHR */
-    uint32_t present_mode;     /* VkPresentModeKHR the application asked for */
+    uint32_t present_mode;     /* VkPresentModeKHR the application asked for, at the creation or, since
+                                  layer version 3, with its latest presents (swapchain maintenance) */
     uint32_t min_image_count;
     uint32_t vendor_id;        /* of the device it belongs to */
     uint32_t device_id;
@@ -136,12 +149,15 @@ typedef struct {
     uint32_t flags;               /* reserved, 0 */
 } cfx_frame;
 
+/* What a daemon understands beyond the first build of its protocol version. */
+#define CFX_FEATURE_HOTKEYS 1u
+
 /* The daemon's answer to either hello. */
 typedef struct {
     uint32_t protocol_version;  /* the daemon's */
     uint32_t accepted;          /* 0: the versions do not fit, the daemon closes the connection */
     uint32_t daemon_version;    /* CFX_DAEMON_VERSION of the build */
-    uint32_t reserved;
+    uint32_t features;          /* CFX_FEATURE_*; 0 from a daemon that has none of them */
 } cfx_welcome;
 
 /* Whether the layer is to send frames. A layer starts silent and stays so until told otherwise. */
@@ -149,6 +165,54 @@ typedef struct {
     uint32_t enabled;
     uint32_t reserved;
 } cfx_layer_stream;
+
+#define CFX_MODIFIER_CTRL 1u
+#define CFX_MODIFIER_ALT 2u
+#define CFX_MODIFIER_SHIFT 4u
+#define CFX_MODIFIER_SUPER 8u
+
+/*
+ * A combination: the key, and exactly these modifiers with it. The key is the one that the active
+ * keyboard layout gives this symbol, as a letter names the key with that letter on Windows too;
+ * where the layout has no such symbol (a letter on a Cyrillic one), the key at this position.
+ */
+typedef struct {
+    uint32_t id;         /* the client's own number; 0 between daemon and layer */
+    uint32_t modifiers;  /* CFX_MODIFIER_* */
+    uint32_t keysym;     /* X11 keysym without shift: 'r', 0xffc8 for F11 */
+    uint32_t key_code;   /* Linux input code of the key on a US keyboard: 19, 87 */
+} cfx_hotkey;
+
+typedef struct {
+    uint32_t count;
+    uint32_t reserved;
+    cfx_hotkey hotkeys[CFX_MAX_HOTKEYS];
+} cfx_hotkeys;
+
+/* A hotkey was pressed while a window of the layer's process had the focus. */
+typedef struct {
+    cfx_hotkey hotkey;    /* as the daemon named it */
+    uint64_t pressed_ns;  /* when the layer read it, CLOCK_MONOTONIC */
+} cfx_hotkey_press;
+
+typedef struct {
+    int32_t pid;          /* the process that had the focus */
+    uint32_t id;          /* the client's number of the hotkey */
+    uint64_t pressed_ns;
+} cfx_client_hotkey_press;
+
+#define CFX_HOTKEYS_UNREAD 0u   /* nothing to read, or not yet */
+#define CFX_HOTKEYS_READ 1u
+#define CFX_HOTKEYS_FAILED 2u   /* the keys of this program's window cannot be read */
+
+#define CFX_WINDOW_SYSTEM_OTHER 0u
+#define CFX_WINDOW_SYSTEM_X11 1u
+#define CFX_WINDOW_SYSTEM_WAYLAND 2u
+
+typedef struct {
+    uint32_t state;          /* CFX_HOTKEYS_* */
+    uint32_t window_system;  /* CFX_WINDOW_SYSTEM_* of the program's window */
+} cfx_hotkey_state;
 
 typedef struct {
     uint32_t protocol_version;  /* CFX_PROTOCOL_VERSION */
@@ -170,6 +234,10 @@ typedef struct {
 } cfx_client_frames_header;
 
 #define CFX_PROCESS_WINE 1u  /* the executable is Wine's loader; name is the Windows program */
+#define CFX_PROCESS_HOTKEYS_READ 2u    /* its layer reads the hotkeys it was given */
+#define CFX_PROCESS_HOTKEYS_FAILED 4u  /* its layer cannot read the keys of its window */
+#define CFX_PROCESS_X11 8u             /* with either of the two: the window is an X11 window */
+#define CFX_PROCESS_WAYLAND 16u        /* or a Wayland window; neither: something else */
 
 /* A process that has the layer loaded and connected, as the daemon knows it. */
 typedef struct {
@@ -209,6 +277,11 @@ _Static_assert(sizeof(cfx_frames_header) == 8, "cfx_frames_header");
 _Static_assert(sizeof(cfx_frame) == 64, "cfx_frame");
 _Static_assert(sizeof(cfx_welcome) == 16, "cfx_welcome");
 _Static_assert(sizeof(cfx_layer_stream) == 8, "cfx_layer_stream");
+_Static_assert(sizeof(cfx_hotkey) == 16, "cfx_hotkey");
+_Static_assert(sizeof(cfx_hotkeys) == 136, "cfx_hotkeys");
+_Static_assert(sizeof(cfx_hotkey_press) == 24, "cfx_hotkey_press");
+_Static_assert(sizeof(cfx_client_hotkey_press) == 16, "cfx_client_hotkey_press");
+_Static_assert(sizeof(cfx_hotkey_state) == 8, "cfx_hotkey_state");
 _Static_assert(sizeof(cfx_client_hello) == 8, "cfx_client_hello");
 _Static_assert(sizeof(cfx_process_ref) == 8, "cfx_process_ref");
 _Static_assert(sizeof(cfx_client_frames_header) == 16, "cfx_client_frames_header");

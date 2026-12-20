@@ -5474,6 +5474,74 @@ that. `reading-picker.ts` and `tile-palette.ts` say it beside the sensor: "CPU T
 | In Edge against the Linux service (Core i5-12600HX, UHD 770 and RTX A2000) | 7 of 96 sensors have a meaning, none of them of the two cards. "CPU Total" from the list and from the palette is `cpuLoad`, and the tile says "CPU load"; "GPU Core" of the RTX A2000 stays its sensor |
 | Unit tests, linter; browser tests of the editor and the overlay view | 374 passed, clean; 91 passed |
 
+## 2026-12-20 - Hotkeys on Linux, read inside the game
+
+**Scope.** Step 1 of section 6 of the Linux plan (phase L4): the service's hotkeys work on Linux while the game has the focus, in X11 windows - Proton games among them - and in Wayland
+windows, with nothing from the compositor. Before, the Linux service had no hotkey at all.
+
+**Modules.** Native: `capframex_protocol.h` (hotkeys, presses, state, the features in the welcome), `daemon/server.c`, and in the capture layer `keys.c`, `keys_x11.c`,
+`keys_wayland.c`, `hotkeys.c`, with the surfaces of the program in `layer.c`; `tools/cfx-hotkeys.py` shows it without the service. Service: `Hotkeys/LayerHotkeyBackend.cs`,
+`LinuxKeys.cs` and `ILayerHotkeys.cs`, `DaemonLayerLink`, `Program.cs`. Shared: `IHotkeyBackend` got `AcceptsRegistrations` and `Name`, which `CaptureHotkeys` and
+`CaptureCapabilities` use; nothing changes for Windows. CapFrameX.OSD has the new copy of the header.
+
+**Decisions** (reasons in the plan, 6.1).
+- The capture layer reads the keys, not the overlay's.
+- Protocol version 2 stays. The additions are announced, so every older part beside a newer one still captures, and the service says which of them is too old for hotkeys.
+- Only processes a client subscribed to are told hotkeys; the others do nothing for them.
+- On X11 the layer asks the server for keys only while its program has the focus. The plan had said that under XWayland keys only arrive then; they arrive while any X11 window has it.
+- Events and not a polled key state, so that no press is lost between two frames.
+- Nothing is grabbed. The game gets the key too, unlike with `RegisterHotKey` on Windows.
+
+**Verification.**
+
+| | Result |
+|---|---|
+| Native tests on the Linux PC (13), the same with sanitizers (12), as a 32-bit build (8) | passed |
+| Changing one rule at a time: 47 in the layer and the daemon, 10 on the service's side | a test failed each time; one change was missed at first and has its check now |
+| Every test project of both service solutions on Windows | 2,211 passed, 6 skipped |
+| Live on the Linux PC: both GPUs, X11 and Wayland, The Last Caretaker through Proton, the focus cases, a German layout, old parts beside new ones, the cost | the table in 6.1 of the plan. The game ran before the last change, which reports a window of an unknown kind; the cubes and the focus cases were run again after it |
+
+A test that looked like a fault was none: after a restart of the daemon F11 did nothing, because the private service still had Ctrl+F9 from the run before.
+
+**Known gaps.** Not checked: gamescope, a real X11 desktop session, AMD - the Linux PC has none of them - and games with anti-cheat. With two games running the press does not choose its
+game (the target rules do, as on Windows). The settings page does not show the capability's reason. The daemon and the layer installed on the Linux PC are from before this; hotkeys work
+there once both are installed again.
+
+## 2026-12-20 - Four findings of the second Linux PC
+
+**Scope.** A third session ran the Linux parts unchanged on `linuxpc-2` (CachyOS, KDE Plasma 6.8 on Wayland, RX 9070 XT with RADV, gamescope 3.17). Its four findings,
+on the owner's word, here; details in 6.2 of the Linux plan and 5.1 of the OSD plan.
+
+**Changes.**
+- **Overlay, format 58** (`A2R10G10B10`) on the compute route: CapFrameX.OSD `vk_compositor.cpp`, `composite_rgb10a2.comp`. The route knew the packed 10-bit format with red
+  first only. Windows compiles the same code; the 1.9 line has it too, and nothing was ported.
+- **gamescope:** below gamescope's layer the capture layer looks for the X11 window of its process (X-Resource, else `_NET_WM_PID`) and reads the keys there
+  (`keys.c`, `keys_x11.c`, `keys_wayland.c`); a Wayland program in gamescope keeps the Wayland way. The plan
+  puts a package's manifests in `/etc/vulkan/implicit_layer.d`, before gamescope's.
+- **Present mode per present** (vkd3d-proton): `layer.c` reads `VkSwapchainPresentModeInfoKHR` and tells the daemon of a change at most four times a second.
+- **F11 in the game:** the owner chose another default on Linux and a note. In the game F11 with any modifier switched it to a window, F10, Scroll Lock and
+  Pause did nothing; F10 is the Linux default (`IHotkeyBackend.DefaultCaptureGesture`, taken by `SettingsStore`), and the capability `hotkeys.reachTheGame` gives
+  the settings page and the capture view their note. Windows stays as it was.
+- Smaller: a gcc 16 warning of the daemon, a cast in `vk_compositor.cpp`, the overlay's link test in 32 bit.
+
+**Verification.**
+
+| | Result |
+|---|---|
+| Native tests of the capture tree, on both PCs | 14 passed on each (13 before, and `layer_present_mode`, which drives the built layer as the Vulkan loader does) |
+| `layer_present_mode` against the layer of the last commit | fails twice: the mode stayed FIFO |
+| Overlay on RADV and on the first PC | see the OSD plan, 5.1 |
+| gamescope on the RX 9070 XT, five orders and kinds of program | F11 twice, two presses and a capture each; below gamescope's layer none before |
+| `modes-live` with the capture layer | the daemon announced FIFO throughout before, every change after |
+| First PC: hotkeys with X11 and Wayland windows on both GPUs, OSD tests (85), window cases | 4 of 4 presses; passed; see the OSD plan |
+| CapFrameX.OSD's Windows layer | compiles, not run |
+| Every test project of both service solutions on Windows; the UI's unit tests, linter and the browser tests of the settings and the capture view | 2,216 passed, 6 skipped; 374 passed, clean; 70 passed |
+| The service on the RX 9070 XT, fresh settings | capture hotkey F10, `hotkeys.reachTheGame` listed; F10 starts a capture in an X11 and a Wayland window, F11 does nothing |
+| The game on the RX 9070 XT (the owner's yes) | the process list reads IMMEDIATE at 484 FPS; the candidates for the default as in 6.2; settings, launch options and save games as before |
+
+**Known gaps.** Which other games use F10. HDR10 in format 58, a Windows game with format 58
+from a compute-only queue, and an X11 program in gamescope without X-Resource and without `_NET_WM_PID` were not run; such a program would get no keys while the capability says available.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:

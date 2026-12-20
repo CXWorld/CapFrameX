@@ -22,6 +22,12 @@ public enum LayerMessageType : uint
     /// <summary><c>CFX_MSG_CLIENT_UNSUBSCRIBE</c>, client to daemon: no more frames of this process.</summary>
     ClientUnsubscribe = 0x203,
 
+    /// <summary>
+    /// <c>CFX_MSG_CLIENT_HOTKEYS</c>, client to daemon: the hotkeys to report presses of, in the
+    /// processes the client subscribed to. Replaces the ones before.
+    /// </summary>
+    ClientHotkeys = 0x204,
+
     /// <summary><c>CFX_MSG_CLIENT_WELCOME</c>, daemon to client: the answer to the hello.</summary>
     ClientWelcome = 0x281,
 
@@ -37,4 +43,7 @@ public enum LayerMessageType : uint
     /// <c>CFX_MSG_FRAMES</c>, daemon to client: frames of a process the client subscribed to.
     /// </summary>
     Frames = 0x284,
+
+    /// <summary><c>CFX_MSG_HOTKEY_PRESSED</c>, daemon to client: one of its hotkeys was pressed.</summary>
+    HotkeyPressed = 0x285,
 }

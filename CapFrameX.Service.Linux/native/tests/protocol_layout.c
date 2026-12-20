@@ -23,21 +23,42 @@ int main(void) {
     CONSTANT(CFX_MAX_CLIENT_REQUEST);
     CONSTANT(CFX_MAX_CLIENT_PAYLOAD);
     CONSTANT(CFX_MAX_FRAMES_PER_MESSAGE);
+    CONSTANT(CFX_MAX_HOTKEYS);
     CONSTANT(CFX_MSG_LAYER_HELLO);
     CONSTANT(CFX_MSG_LAYER_SWAPCHAIN);
     CONSTANT(CFX_MSG_LAYER_FRAMES);
+    CONSTANT(CFX_MSG_LAYER_HOTKEY_PRESSED);
+    CONSTANT(CFX_MSG_LAYER_HOTKEY_STATE);
     CONSTANT(CFX_MSG_LAYER_WELCOME);
     CONSTANT(CFX_MSG_LAYER_STREAM);
+    CONSTANT(CFX_MSG_LAYER_HOTKEYS);
     CONSTANT(CFX_MSG_CLIENT_HELLO);
     CONSTANT(CFX_MSG_CLIENT_SUBSCRIBE);
     CONSTANT(CFX_MSG_CLIENT_UNSUBSCRIBE);
+    CONSTANT(CFX_MSG_CLIENT_HOTKEYS);
     CONSTANT(CFX_MSG_CLIENT_WELCOME);
     CONSTANT(CFX_MSG_PROCESS);
     CONSTANT(CFX_MSG_PROCESS_GONE);
     CONSTANT(CFX_MSG_FRAMES);
+    CONSTANT(CFX_MSG_HOTKEY_PRESSED);
     CONSTANT(CFX_SWAPCHAIN_DESTROYED);
     CONSTANT(CFX_SWAPCHAIN_CREATED);
     CONSTANT(CFX_PROCESS_WINE);
+    CONSTANT(CFX_PROCESS_HOTKEYS_READ);
+    CONSTANT(CFX_PROCESS_HOTKEYS_FAILED);
+    CONSTANT(CFX_PROCESS_X11);
+    CONSTANT(CFX_PROCESS_WAYLAND);
+    CONSTANT(CFX_FEATURE_HOTKEYS);
+    CONSTANT(CFX_MODIFIER_CTRL);
+    CONSTANT(CFX_MODIFIER_ALT);
+    CONSTANT(CFX_MODIFIER_SHIFT);
+    CONSTANT(CFX_MODIFIER_SUPER);
+    CONSTANT(CFX_HOTKEYS_UNREAD);
+    CONSTANT(CFX_HOTKEYS_READ);
+    CONSTANT(CFX_HOTKEYS_FAILED);
+    CONSTANT(CFX_WINDOW_SYSTEM_OTHER);
+    CONSTANT(CFX_WINDOW_SYSTEM_X11);
+    CONSTANT(CFX_WINDOW_SYSTEM_WAYLAND);
 
     STRUCT(cfx_message_header);
     FIELD(cfx_message_header, type);
@@ -88,9 +109,33 @@ int main(void) {
     FIELD(cfx_welcome, protocol_version);
     FIELD(cfx_welcome, accepted);
     FIELD(cfx_welcome, daemon_version);
+    FIELD(cfx_welcome, features);
 
     STRUCT(cfx_layer_stream);
     FIELD(cfx_layer_stream, enabled);
+
+    STRUCT(cfx_hotkey);
+    FIELD(cfx_hotkey, id);
+    FIELD(cfx_hotkey, modifiers);
+    FIELD(cfx_hotkey, keysym);
+    FIELD(cfx_hotkey, key_code);
+
+    STRUCT(cfx_hotkeys);
+    FIELD(cfx_hotkeys, count);
+    FIELD(cfx_hotkeys, hotkeys);
+
+    STRUCT(cfx_hotkey_press);
+    FIELD(cfx_hotkey_press, hotkey);
+    FIELD(cfx_hotkey_press, pressed_ns);
+
+    STRUCT(cfx_client_hotkey_press);
+    FIELD(cfx_client_hotkey_press, pid);
+    FIELD(cfx_client_hotkey_press, id);
+    FIELD(cfx_client_hotkey_press, pressed_ns);
+
+    STRUCT(cfx_hotkey_state);
+    FIELD(cfx_hotkey_state, state);
+    FIELD(cfx_hotkey_state, window_system);
 
     STRUCT(cfx_client_hello);
     FIELD(cfx_client_hello, protocol_version);

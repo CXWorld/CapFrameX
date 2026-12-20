@@ -36,6 +36,9 @@ public sealed class LayerProtocolLayoutTests
         "cfx_client_frames_header",
         "cfx_frame",
         "cfx_process_info",
+        "cfx_hotkey",
+        "cfx_hotkeys",
+        "cfx_client_hotkey_press",
     ];
 
     /// <summary>What only a layer and the daemon say to each other.</summary>
@@ -45,6 +48,8 @@ public sealed class LayerProtocolLayoutTests
         "cfx_layer_swapchain",
         "cfx_frames_header",
         "cfx_layer_stream",
+        "cfx_hotkey_press",
+        "cfx_hotkey_state",
     ];
 
     /// <summary>The numbers of the file the service has a copy of.</summary>
@@ -54,6 +59,16 @@ public sealed class LayerProtocolLayoutTests
         ["CFX_MAX_CLIENT_PAYLOAD"] = LayerProtocol.MaxClientPayload,
         ["CFX_MAX_FRAMES_PER_MESSAGE"] = LayerProtocol.MaxFramesPerMessage,
         ["CFX_PROCESS_WINE"] = LayerProtocol.ProcessWine,
+        ["CFX_PROCESS_HOTKEYS_READ"] = LayerProtocol.ProcessHotkeysRead,
+        ["CFX_PROCESS_HOTKEYS_FAILED"] = LayerProtocol.ProcessHotkeysFailed,
+        ["CFX_PROCESS_X11"] = LayerProtocol.ProcessX11,
+        ["CFX_PROCESS_WAYLAND"] = LayerProtocol.ProcessWayland,
+        ["CFX_FEATURE_HOTKEYS"] = LayerProtocol.FeatureHotkeys,
+        ["CFX_MAX_HOTKEYS"] = LayerProtocol.MaxHotkeys,
+        ["CFX_MODIFIER_CTRL"] = LayerProtocol.ModifierCtrl,
+        ["CFX_MODIFIER_ALT"] = LayerProtocol.ModifierAlt,
+        ["CFX_MODIFIER_SHIFT"] = LayerProtocol.ModifierShift,
+        ["CFX_MODIFIER_SUPER"] = LayerProtocol.ModifierSuper,
     };
 
     /// <summary>The texts of the file the service has a copy of.</summary>
@@ -66,8 +81,8 @@ public sealed class LayerProtocolLayoutTests
 
     /// <summary>
     /// What the file lists and a client has no use for: the layers' socket and the limits of what
-    /// a layer sends, the limit of what a client sends (its messages are 24 bytes), and the states
-    /// of a swap chain message.
+    /// a layer sends, the limit of what a client sends (its largest message is 152 bytes), the
+    /// states of a swap chain message, and those of a layer's message about its keys.
     /// </summary>
     private static readonly string[] NotForClients =
     [
@@ -76,6 +91,12 @@ public sealed class LayerProtocolLayoutTests
         "CFX_MAX_CLIENT_REQUEST",
         "CFX_SWAPCHAIN_DESTROYED",
         "CFX_SWAPCHAIN_CREATED",
+        "CFX_HOTKEYS_UNREAD",
+        "CFX_HOTKEYS_READ",
+        "CFX_HOTKEYS_FAILED",
+        "CFX_WINDOW_SYSTEM_OTHER",
+        "CFX_WINDOW_SYSTEM_X11",
+        "CFX_WINDOW_SYSTEM_WAYLAND",
     ];
 
     private const string MessagePrefix = "CFX_MSG_";
@@ -218,6 +239,7 @@ public sealed class LayerProtocolLayoutTests
             ("cfx_client_frames_header", LayerFramesHeader.Size),
             ("cfx_frame", LayerFrame.Size),
             ("cfx_process_info", LayerProcessInfo.Size),
+            ("cfx_client_hotkey_press", LayerHotkeyPress.Size),
         ];
 
         Assert.All(readers, reader => Assert.Equal(Native.Structures[reader.Structure].Size, reader.Size));

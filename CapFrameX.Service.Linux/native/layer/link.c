@@ -1,5 +1,6 @@
 #define _GNU_SOURCE
 #include "link.h"
+#include "keys.h"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -110,6 +111,7 @@ static void disconnect(const char* reason) {
     link_state.streaming = false;
     link_state.buffered = 0;
     link_state.dropped = 0;
+    cfx_keys_set_hotkeys(&(cfx_hotkeys){.count = 0}); /* nobody left to tell of a press */
 }
 
 typedef enum { SENT, WOULD_BLOCK, BROKEN } send_result;
@@ -162,6 +164,14 @@ static bool send_control(uint32_t type, const void* payload, uint32_t size) {
 
 void cfx_link_send_swapchain(const cfx_layer_swapchain* swapchain) {
     send_control(CFX_MSG_LAYER_SWAPCHAIN, swapchain, sizeof(*swapchain));
+}
+
+void cfx_link_send_hotkey_press(const cfx_hotkey_press* press) {
+    send_control(CFX_MSG_LAYER_HOTKEY_PRESSED, press, sizeof(*press));
+}
+
+void cfx_link_send_hotkey_state(const cfx_hotkey_state* state) {
+    send_control(CFX_MSG_LAYER_HOTKEY_STATE, state, sizeof(*state));
 }
 
 void cfx_link_flush(uint64_t now) {
@@ -347,6 +357,15 @@ static void read_daemon(void) {
             if (!link_state.streaming) {
                 link_state.buffered = 0;
             }
+        } else if (message.header.type == CFX_MSG_LAYER_HOTKEYS
+                   && message.header.payload_size >= sizeof(cfx_hotkeys)) {
+            cfx_hotkeys hotkeys;
+            memcpy(&hotkeys, payload, sizeof(hotkeys));
+
+            if (hotkeys.count <= CFX_MAX_HOTKEYS) {
+                cfx_log("hotkeys: %u wanted", hotkeys.count);
+                cfx_keys_set_hotkeys(&hotkeys);
+            }
         }
     }
 }
@@ -382,6 +401,7 @@ void cfx_link_tick(uint64_t now) {
             link_state.streaming = false;
             link_state.buffered = 0;
             link_state.next_connect_ns = 0;
+            cfx_keys_forked();
             return;
         }
 

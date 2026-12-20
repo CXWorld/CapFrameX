@@ -28,6 +28,12 @@ typedef struct layer_instance {
     PFN_vkEnumerateDeviceExtensionProperties EnumerateDeviceExtensionProperties;
     /* Only on an instance that has VK_KHR_get_surface_capabilities2; NULL otherwise. */
     PFN_vkGetPhysicalDeviceSurfaceCapabilities2KHR GetPhysicalDeviceSurfaceCapabilities2KHR;
+    /* Of the window systems the application enabled; NULL for the others. Their own types need the
+     * headers of each window system, and all this does with them is to pass them on. */
+    PFN_vkVoidFunction CreateXlibSurfaceKHR;
+    PFN_vkVoidFunction CreateXcbSurfaceKHR;
+    PFN_vkVoidFunction CreateWaylandSurfaceKHR;
+    PFN_vkDestroySurfaceKHR DestroySurfaceKHR;
 } layer_instance;
 
 typedef struct layer_device {
@@ -66,6 +72,8 @@ typedef struct layer_swapchain {
     uint64_t previous_start_ns; /* 0 until it presented once */
     uint64_t previous_end_ns;
     struct cfx_timing* timing;  /* NULL unless the layer asks the driver for its display times */
+    uint64_t mode_told_ns;      /* when the daemon was last told of a changed present mode */
+    bool mode_untold;           /* the mode changed since, and the daemon does not know yet */
 } layer_swapchain;
 
 #endif /* CAPFRAMEX_LAYER_H */

@@ -30,7 +30,7 @@ import { CaptureStore } from './capture-store';
     @if (store.settings(); as settings) {
       <div class="fields">
         <label class="field" [class.order-last]="variant() === 'compact'">
-          <span>Hotkey</span>
+          <span [attr.title]="hotkeyNote()">Hotkey</span>
           <span class="input">
             <cx-icon name="keyboard" [size]="14" />
             <input
@@ -281,6 +281,9 @@ export class CaptureSettings {
   protected readonly store = inject(CaptureStore);
 
   private readonly capabilities = inject(Capabilities);
+
+  /** Where the game gets a pressed hotkey too (Linux), the service's word on it; nothing elsewhere. */
+  protected readonly hotkeyNote = computed(() => this.capabilities.find('hotkeys.reachTheGame')?.reason ?? null);
 
   /**
    * Why the service plays no sound, in its words; nothing where it does, or while it has not said.

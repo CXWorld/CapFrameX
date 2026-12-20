@@ -14,6 +14,7 @@ using CapFrameX.Service.Data;
 using CapFrameX.Service.Core.Security;
 using CapFrameX.Service.Linux.Capture.Daemon;
 using CapFrameX.Service.Linux.Capture.FrameSource;
+using CapFrameX.Service.Linux.Capture.Hotkeys;
 using CapFrameX.Service.Linux.Overlay;
 using CapFrameX.Service.Linux.Platform;
 using CapFrameX.Service.Linux.Telemetry;
@@ -95,18 +96,25 @@ builder.Services.AddSingleton<ICapabilitySource, LinuxPlatformCapabilities>();
 // socket is where the daemon and the layers put it, CAPFRAMEX_SOCKET_DIR included. Factories, so
 // the capture assembly is loaded - and nothing connects - before something watches the processes
 // (architecture plan 8.2).
-builder.Services.AddSingleton<ILayerLink>(provider => new DaemonLayerLink(
+builder.Services.AddSingleton(provider => new DaemonLayerLink(
     DaemonSocket(),
     provider.GetService<TimeProvider>(),
     provider.GetRequiredService<ILogger<DaemonLayerLink>>()));
+builder.Services.AddSingleton<ILayerLink>(provider => provider.GetRequiredService<DaemonLayerLink>());
 builder.Services.AddSingleton<IProcessInspector>(_ => new ProcFsProcessInspector());
 builder.Services.AddSingleton<IFrameSource>(provider => new LayerFrameSource(
     provider.GetRequiredService<ILayerLink>(),
     provider.GetRequiredService<IProcessInspector>(),
     provider.GetService<TimeProvider>(),
     provider.GetRequiredService<ILogger<LayerFrameSource>>()));
-builder.Services.AddSingleton<IHotkeyBackend>(new UnavailableHotkeyBackend(
-    "Global hotkeys on Linux go through the desktop's global shortcuts portal, which this service does not use yet."));
+
+// The hotkeys come over the same link: the layer reads them inside the game, while the game has the
+// focus (Linux plan, section 6). What also works with another window in front, the desktop's
+// portal, is not built yet.
+builder.Services.AddSingleton<IHotkeyBackend>(provider => new LayerHotkeyBackend(
+    provider.GetRequiredService<DaemonLayerLink>(),
+    provider.GetService<TimeProvider>(),
+    provider.GetRequiredService<ILogger<LayerHotkeyBackend>>()));
 builder.Services.AddCapFrameXCapture();
 
 // The overlay is drawn by CapFrameX's Vulkan overlay layer inside the game. It hangs on the same

@@ -15,7 +15,8 @@ game process                       user session
 - **`layer/`** - `libcapframex_layer.so`, an implicit Vulkan layer: every Vulkan program of the user
   loads it. It takes two clock readings around `vkQueuePresentKHR` and, while somebody asks for
   them, sends its frames to the daemon in batches. It starts no thread, prints nothing, adds no
-  extension and never waits for the daemon.
+  extension and never waits for the daemon. For the service's hotkeys it also reads the keyboard
+  ("Hotkeys" below).
 - **`daemon/`** - `capframex-daemon`, a small single-threaded server that runs in the user's
   session. It tells its clients which processes have the layer (name, executable, GPU, swap chain,
   what launched them) and passes on the frames of the processes a client subscribed to. It tells a
@@ -129,6 +130,33 @@ One present of one swap chain, with the times the layer took inside the game on
 The first present of a swap chain has no predecessor and is not sent. Frames carry a running
 number per swap chain, so a reader sees a gap; and when the layer had to throw frames away because
 the daemon did not read, its next message says how many.
+
+## Hotkeys
+
+The capture layer reads the service's hotkeys inside the game, so they need nothing of the desktop;
+in return they work while the game has the focus and not otherwise. A client of the daemon names up to eight
+combinations; the daemon tells them to the layers of the processes the client subscribed to, and a
+layer reports a press. A process nobody subscribed to is told none and does nothing for them.
+
+- **X11 window** (Proton games, under XWayland too), `layer/keys_x11.c`: over a connection of the
+  layer's own. The server is asked for keys (XInput 2 raw events) only while a window of the program
+  has the focus.
+- **Wayland window**, `layer/keys_wayland.c`: the compositor sends keys only to the connection whose
+  surface has the focus, so the layer creates a keyboard of its own on the game's, with its own event queue.
+- **`layer/hotkeys.c`** knows the keyboard: which key a combination means on the active layout, and which
+  modifiers are held. `layer/keys.c` decides when to read and for which window.
+
+Nothing is grabbed: the game gets every key as before. `libxcb`, `libwayland-client` and
+`libxkbcommon` are loaded when they are needed, not linked; building needs none of their headers.
+
+To see it without the service:
+
+```sh
+CAPFRAMEX_SOCKET_DIR=$dir tools/cfx-hotkeys.py f11 alt+r
+```
+
+prints what each layer says about its keys (`reads keys, X11`) and every press. The tests `hotkeys`,
+`keys`, `keys_x11` and `keys_wayland` play the X server and the compositor themselves.
 
 ## Display times (an experiment behind a switch)
 

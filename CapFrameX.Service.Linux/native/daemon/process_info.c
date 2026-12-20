@@ -39,7 +39,12 @@ static const char* file_name(const char* path) {
 
 /* Copies as much of a text as fits, zero-terminated and zero-padded. */
 static void copy_text(char* target, size_t size, const char* source) {
-    size_t length = strnlen(source, size - 1);
+    size_t length = 0;
+
+    /* By hand: strnlen's bound may exceed the source, which gcc 16 warns of though it stops at the zero. */
+    while (length < size - 1 && source[length] != '\0') {
+        length++;
+    }
 
     memset(target, 0, size);
     memcpy(target, source, length);

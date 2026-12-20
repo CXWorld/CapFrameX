@@ -5,10 +5,11 @@
 find_path(CFX_VULKAN_INCLUDE_DIR NAMES vulkan/vk_layer.h REQUIRED
     DOC "Directory of the Vulkan headers (libvulkan-dev, vulkan-headers)")
 
-add_library(capframex_layer MODULE layer.c link.c present_timing.c)
+add_library(capframex_layer MODULE
+    hotkeys.c keys.c keys_wayland.c keys_x11.c layer.c link.c present_timing.c)
 
 target_include_directories(capframex_layer PRIVATE ${CFX_VULKAN_INCLUDE_DIR})
-target_link_libraries(capframex_layer PRIVATE capframex_protocol Threads::Threads)
+target_link_libraries(capframex_layer PRIVATE capframex_protocol Threads::Threads ${CMAKE_DL_LIBS})
 
 # The library is loaded into other people's programs: it exports the one function the loader
 # looks for and nothing else, and it must not be left with an unresolved symbol.

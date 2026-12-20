@@ -12,8 +12,15 @@ namespace CapFrameX.Service.Linux.Capture.Protocol;
 /// <param name="ProtocolVersion">The protocol version the daemon speaks.</param>
 /// <param name="Accepted">Whether the daemon takes this client.</param>
 /// <param name="DaemonVersion">The version number of the daemon's build.</param>
-public readonly record struct LayerWelcome(uint ProtocolVersion, bool Accepted, uint DaemonVersion)
+/// <param name="Features">
+/// What the daemon understands beyond the first build of its protocol version, as
+/// <c>CFX_FEATURE_*</c> bits; a daemon from before them sends zero.
+/// </param>
+public readonly record struct LayerWelcome(uint ProtocolVersion, bool Accepted, uint DaemonVersion, uint Features = 0)
 {
+    /// <summary>Whether the daemon passes hotkeys to the layers and their presses back.</summary>
+    public bool KnowsHotkeys => (Features & LayerProtocol.FeatureHotkeys) != 0;
+
     /// <summary>Size of the payload on the wire, in bytes.</summary>
     public const int Size = LayerProtocol.Welcome.Size;
 
@@ -34,7 +41,8 @@ public readonly record struct LayerWelcome(uint ProtocolVersion, bool Accepted, 
         welcome = new LayerWelcome(
             LayerProtocol.Welcome.ProtocolVersion.ReadUInt32(payload),
             LayerProtocol.Welcome.Accepted.ReadUInt32(payload) != 0,
-            LayerProtocol.Welcome.DaemonVersion.ReadUInt32(payload));
+            LayerProtocol.Welcome.DaemonVersion.ReadUInt32(payload),
+            LayerProtocol.Welcome.Features.ReadUInt32(payload));
 
         return true;
     }

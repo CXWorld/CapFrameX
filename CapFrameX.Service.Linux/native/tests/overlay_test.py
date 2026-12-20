@@ -154,7 +154,7 @@ class Publisher(Client):
 
 def test_the_welcome_brings_a_block_that_can_only_be_read(daemon):
     layer = OverlayLayer(daemon)
-    assert (layer.version, layer.accepted, layer.daemon_version) == (VERSION, 1, 3)
+    assert (layer.version, layer.accepted, layer.daemon_version) == (VERSION, 1, 4)
     state = layer.state()
     assert (state["magic"], state["version"]) == (0x31425843, VERSION)
     assert (state["scene_revision"], state["values_revision"], state["zoom"], state["margin_x"]) == (0, 0, 100, 30)

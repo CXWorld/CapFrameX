@@ -13,8 +13,8 @@ namespace CapFrameX.Service.Application.Capture;
 /// <remarks>
 /// <para>
 /// Registered at service start through the host's <see cref="IHotkeyBackend"/>, and again whenever
-/// the gestures change in the settings. A host without a backend, or with one that is not available
-/// in this session (Wayland without the portal), registers nothing; the capability says why.
+/// the gestures change in the settings. A host without a backend, or with one that takes no
+/// registration, registers nothing; the capability says why.
 /// </para>
 /// <para>
 /// While the capture hotkey is registered, it keeps the process list watched: a press has to capture
@@ -71,7 +71,7 @@ public sealed class CaptureHotkeys : IHostedService, IAsyncDisposable
             return;
         }
 
-        if (!_backend.Availability.IsAvailable)
+        if (!_backend.AcceptsRegistrations)
         {
             _logger.LogInformation("Capture hotkeys: not registered - {Reason}", _backend.Availability.Reason);
 

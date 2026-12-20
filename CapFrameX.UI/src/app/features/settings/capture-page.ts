@@ -59,7 +59,7 @@ const HANDLINGS: readonly SegmentedOption[] = [
 
       <div class="cards">
         <cx-card heading="Hotkeys">
-          <cx-setting-row name="Start and stop" hint="A key, with Ctrl, Alt or Shift in front if wanted: F11, Ctrl+F11.">
+          <cx-setting-row name="Start and stop" [hint]="hotkeyHint()">
             <input
               class="key"
               type="text"
@@ -243,6 +243,15 @@ export class CapturePage {
 
   /** Why this service cannot capture, in its words; nothing where it can or has not said. */
   protected readonly unavailable = computed(() => this.capabilities.reason('capture'));
+
+  /**
+   * What the hotkey field says. Where the game gets a pressed hotkey too (Linux), the service says so,
+   * and that is what counts: a game may do something with the key itself.
+   */
+  protected readonly hotkeyHint = computed(
+    () =>
+      this.capabilities.find('hotkeys.reachTheGame')?.reason ?? 'A key, with Ctrl, Alt or Shift in front if wanted: F11, Ctrl+F11.',
+  );
 
   /** Why it plays no sound, in its words; nothing where it does or has not said. */
   protected readonly soundReason = computed(() => {

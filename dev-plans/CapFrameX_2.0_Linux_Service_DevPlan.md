@@ -208,6 +208,7 @@ protocol, and where version 2 stands:
 | location under `$HOME` for Proton, decided once | `~/.config/capframex`, `CAPFRAMEX_SOCKET_DIR` for tests |
 | frames in batches | done: up to 63 frames or 10 ms per datagram |
 | the C structs are the single definition, the C# side tested against them | done: `cfx-protocol-layout` prints every size and offset, `tests/protocol-layout.txt` keeps the output, a build test here and a unit test of the service compare with it |
+| additions without a new version | done for the hotkeys (6.1): the daemon names them in its welcome, the layer by its version, and unknown message types are skipped |
 | frame ring over memfd (OSD plan 4.2) | not needed for frame times: the daemon passed 189,000 frames in 0.12 s in its test; it stays a topic of the overlay's metrics feed |
 
 ### 3.3 Frame metrics - closing the gap to PresentMon
@@ -811,33 +812,22 @@ the PMU's engine time with the helper and the DRM clients' run time without it, 
 
 ## 6. Hotkeys
 
-Global hotkeys are the weak spot of Linux desktops and need an honest capability model. As of
-2026-12-20 none of it is built: the service registers `UnavailableHotkeyBackend`, so every hotkey
-reads as unavailable, and neither layer reads a key.
+Global hotkeys are the weak spot of Linux desktops and need an honest capability model. The first
+step, the in-layer hotkey, is built (2026-12-20, below); the portal and `XGrabKey` are not.
 
 **Order, the owner's decision on 2026-12-20:** the in-layer hotkey first, the portal second,
 `XGrabKey` last. Before, the two global ways came first and the in-layer hotkey "later", with the
-overlay work, which is there now (L5). The session's window system decides what each global way can
+overlay work. The session's window system decides what each global way can
 do, and the in-layer hotkey does not depend on it: a game on a Wayland desktop is an X11 window in
 most cases (the Proton game of our runs stayed one even with `PROTON_ENABLE_WAYLAND=1`, 3.3), GNOME
 50 removed its X11 session, Plasma 6.7 is the last Plasma with one, and the portal is missing on
 some desktops. So the one way that works in all of them comes before the two that each cover a
 part.
 
-1. **In-layer hotkey.** The layer observes the key state in the game's own window system
-   connection; MangoHud does this. Works on every session type while the game has focus, which is
-   exactly when it is needed. It cannot serve a hotkey while no program with the layer has the
-   focus; a capture and the overlay need such a program anyway. Open before it is built:
-   - which of the two layers reads the keys: the capture layer has the link to the daemon and is
-     loaded whether or not an overlay is shown; this plan had put the hotkey with the overlay work;
-   - how the combinations the service registers reach the layer and how a press comes back: the
-     daemon protocol (version 2) has no message for either;
-   - the idle rules of section 7: a process nobody subscribed to opens no connection and polls
-     nothing for it;
-   - the focus: an X11 server reports the key state of the whole keyboard whoever has the focus, so
-     on an X11 session the layer has to check it, or two programs report one press. Under XWayland
-     and on a Wayland connection the keys only arrive while the program has the focus;
-   - gamescope (section 8), where no run exists.
+1. **In-layer hotkey** (built). The layer reads the keys in the game's own window system. Works on
+   every session type while the game has focus, which is exactly when it is needed. It cannot serve a
+   hotkey while no program with the layer has the focus; a capture and the overlay need such a program
+   anyway.
 2. **Wayland session:** the `org.freedesktop.portal.GlobalShortcuts` portal (KDE, GNOME 48+, others
    as they adopt it); the user confirms the binding in a system dialog. It adds what the layer
    cannot: a hotkey while another window has the focus. Where the portal is missing the capability
@@ -848,6 +838,185 @@ part.
    works too.
 
 No evdev/`/dev/input` reading - it needs the `input` group or root and is a keylogger by design.
+
+### 6.1 The in-layer hotkey as built (2026-12-20)
+
+```
+CaptureHotkeys -- LayerHotkeyBackend -- DaemonLayerLink --> daemon --> capture layer, in the game
+ (shared code)     gesture -> keysym,     the one connection   to the layers of    X11: XInput 2 raw events
+                   place on the keyboard  that has the frames  subscribed          Wayland: a keyboard object
+               <------------------ a press, with its process ------ processes      on a queue of its own
+```
+
+**The five questions that were open, and the answers.**
+
+1. **The capture layer reads the keys**, not the overlay's. It has the link to the daemon and is
+   loaded whether or not an overlay is shown, the capture hotkey is its business, and it is the layer
+   the public repository builds. The overlay layer connects only for what it draws.
+2. **Protocol version 2 stays; the hotkeys are additions that are announced.** The client names up to
+   eight hotkeys (`CFX_MSG_CLIENT_HOTKEYS`), the daemon gives them to the layers of the processes
+   this client subscribed to (`CFX_MSG_LAYER_HOTKEYS`), the layer says whether it can read the keys
+   and which window system that is (`CFX_MSG_LAYER_HOTKEY_STATE`, passed on as bits of
+   `cfx_process_info.flags`) and reports a press (`CFX_MSG_LAYER_HOTKEY_PRESSED` ->
+   `CFX_MSG_HOTKEY_PRESSED`, with the process and the time). Two clients that want the same
+   combination each get it under their own number. The daemon's welcome names the feature
+   (`CFX_FEATURE_HOTKEYS` in a field that was reserved), a layer has version 3 or later. Every side
+   skipped unknown message types already, so a new version would have turned away pairs that can
+   still measure: an older daemon, layer or service beside newer ones captures as before and has no
+   hotkeys, and the service says which of them is the old one.
+3. **Idle rules.** The hotkeys are given only to processes that somebody subscribed to. Before that a
+   layer remembers the window of each surface and does nothing else: no connection, no thread, no
+   question to anybody. Measured below.
+4. **Focus.** The layer asks the X server for keys only while a window of its program has the focus,
+   and takes the request back when it goes; so it never even receives what is typed elsewhere. "Its
+   window" is the one it draws to, every window around it up to the window manager's frame, and any
+   window in the same frame. The statement this plan made about XWayland was too short: under
+   XWayland the keys arrive while *any* X11 window has the focus, so the check is needed there too,
+   and COSMIC has a setting that passes keys on to X11 programs in the background
+   (`xwayland_eavesdropping`; KDE documents one as well). On a
+   Wayland connection the compositor sends keys to the client with the focus and to no other.
+5. **gamescope** was run on the second test PC (2026-12-20, below). It gives a game an XWayland
+   server of its own, and its Vulkan layer (`VK_LAYER_FROG_gamescope_wsi`) turns the game's X11
+   surface into a Wayland surface on a connection of its own, which gets no keys. Where the loader
+   puts the capture layer below that one, the layer sees only that surface; it then looks for the
+   X11 window of its own process on `$DISPLAY` and reads the keys there (6.2).
+
+**How the keys are read** (`native/layer`: `keys.c` when and for which window, `keys_x11.c`,
+`keys_wayland.c`, `hotkeys.c` which press completes which combination):
+- **Nothing is taken from the game and nothing is grabbed.** The game gets every key as before. On
+  Windows `RegisterHotKey` keeps the combination from the game; here both get it, so F11 in a game
+  that uses F11 itself does both - which is why the default on Linux is F10 (6.2).
+- **X11:** a connection of the layer's own (`libxcb`, loaded with the first hotkey), because the
+  game's is not to be used from another thread. Events and not a key state that is polled, as
+  MangoHud polls it: a press between two frames, or while the game loads, is not missed but read with
+  the next present. Every question is sent in one step and its answer taken in a later one, so no
+  present waits for the server; the connect alone does.
+- **Wayland:** keys reach only the connection whose surface has the focus, so it has to be the
+  game's. The layer creates a seat and a keyboard there on an event queue of its own and reads only
+  what the game's and the driver's reading left in that queue. It ends with the surface, before the
+  program can close the connection.
+- **The layout decides, as on Windows:** Alt+Z is the key that says Z. Digits that need shift
+  (French) and the keypad are found as well; a layout without Latin letters falls back to the place
+  of the key on a US keyboard. Exactly the modifiers named: Shift+F11 is not F11. AltGr is no Alt
+  where the layout makes it one of its own.
+- **Holding a key is one press**; presses closer than 250 ms count once, as on Windows, which also
+  covers a helper process that draws into the game's window and reports the same press.
+- **The service registers whether or not anything serves it** (`IHotkeyBackend.AcceptsRegistrations`),
+  because the daemon and the games come and go. The capability (`hotkeys`, named "Hotkeys while the
+  game has the focus") says how it stands: available, or the daemon is not running, is too old, the
+  layer in the game is too old, or its window is neither X11 nor Wayland.
+
+**Which hotkeys make sense in a game.** The service registers the first two today; the others exist
+in 1.x only.
+
+| Hotkey of 1.x | In the layer |
+|---|---|
+| capture (F11; F10 on Linux, 6.2) | yes, built: the press needs the game anyway |
+| reset the run history (Alt+R) | yes, built: pressed between two runs, in the game |
+| overlay on and off (Alt+O) | yes: what it changes is seen in the game |
+| next overlay design, overlay position | yes, for the same reason |
+| reset the online metrics (Alt+M) | yes: pressed at the start of a scene |
+| thread affinity | no: 2.0 does not have it |
+
+**Measured on the test laptop** (COSMIC on Wayland; UHD 770 and RTX A2000; real key presses through
+a virtual keyboard):
+
+| | Result |
+|---|---|
+| vkcube as X11 and as Wayland window, on both GPUs, with the service | F11 starts a capture and F11 stops it, in all four; one press each |
+| The Last Caretaker through Proton (vkd3d-proton, X11, in Steam's container, at 3840x2400) | the same; Alt+R too; a hotkey changed in the settings works in the running game at once and the old one no more |
+| Another window in front: X11 or Wayland without the layer | no press |
+| The same with COSMIC's `xwayland_eavesdropping` on | a listener without a focus check heard the key, the layer reported nothing |
+| Two programs with the layer: X11 and X11, X11 and Wayland | one press, from the one in front; the other layer read nothing |
+| A plain X server without a window manager (Xwayland with a window of its own), two programs on it | one press from the program with the focus; none while a third window has it; with the focus following the pointer, the program under it |
+| German layout | Alt+Z is the key at the place of Y, as X11 and as Wayland window |
+| The same on the second PC (RX 9070 XT, KWin), and in gamescope in every order of the layers | 6.2 |
+| A process nobody subscribed to, against the layer before | the same sockets (2), threads and system calls per frame, with hotkeys named by a client as well |
+| A process with hotkeys | X11: one socket more and one read per frame; Wayland: no system call. No thread |
+| One look for keys | X11 2.6 us (worst 11), Wayland 0.2 us (worst 25), at most 250 per second |
+| Once, when the hotkeys arrive | X11: 0.55 ms for the connect. Wayland: 4.0 ms for the keymap, in one frame of the game |
+| From the key read in the game to the daemon's client | 0.3 to 0.5 ms |
+| The service | it keeps watching the processes while the capture hotkey is registered, as on Windows: 0.8 % of one processor without a game (0.4 % before), 1.8 % beside a game at 60 FPS (0.2 %) |
+| Daemon stopped and started again while the game runs | the hotkeys are back with it |
+
+Open:
+- A session on a real X11 desktop with its window manager. AMD and gamescope ran on the second PC (6.2).
+- Which game a capture records: with two games running the target rules of the capture decide, as for
+  a press on Windows today, and not the game the key was pressed in. The message names the process,
+  and `CaptureTargetResolver` has the rule of 1.x for it ("in the foreground at the capture
+  request"), but nothing feeds it on either platform.
+- The settings page shows the hotkeys as before and not the reason of the capability.
+- X11 programs with more than two keyboard layouts: the third and fourth count by the key's place.
+
+### 6.2 The second test PC (2026-12-20)
+
+A third session built `23c649d2` and the overlay of `b7e8dee` unchanged on `linuxpc-2` and ran them:
+CachyOS, KDE Plasma 6.8.4 with KWin on Wayland (144 Hz), gcc 16.2.1, Ryzen 7 9800X3D, RX 9070 XT
+with RADV (Mesa 26.3.2), gamescope 3.17.1, The Last Caretaker through Proton. What passed there:
+both trees build with gcc 16, the native tests, both layers as 32-bit libraries in a 32-bit
+program, capture and every hotkey case on X11 and Wayland under KWin, the overlay on both and beside
+MangoHud, and the Proton game with capture, hotkeys and overlay. KWin passes F11 on to X11 programs
+in the background by default; the layer reported nothing. Four findings, and what became of them:
+
+1. **No overlay when a compute-only queue presents into `A2R10G10B10` (58)**, the first format RADV
+   offers on a Wayland surface - the overlay's finding, in the OSD plan. Fixed.
+2. **In gamescope the hotkeys depended on the order of the layers.** With the capture layer below
+   gamescope's (a later data folder, where a distribution's package may end up) no press arrived,
+   and the capability still said available. **Fixed:** the layer recognises a Wayland surface on
+   gamescope's connection (its peer is `$GAMESCOPE_WAYLAND_DISPLAY`), looks for the windows of its
+   own process on `$DISPLAY` - by the X server's X-Resource extension, which names the process that
+   made a window, or by `_NET_WM_PID`, which Wine sets with the PID it has inside Steam's container -
+   and reads the keys there as for any X11 window. A Wayland program inside gamescope has no such
+   window and keeps the Wayland way. What stays: an X11 program whose window the X server names with
+   another process and that has no `_NET_WM_PID` would get the Wayland way too, which gets no keys,
+   and the capability would say available. It cannot be told from a Wayland program by whether the
+   process talks to an X server: in gamescope a Wayland vkcube does as well (tried and taken back).
+
+   | gamescope, vkcube, after the fix | Order of the layers | F11 twice |
+   |---|---|---|
+   | capture layer above gamescope's (user data folder, as `install-user.sh`) | capture first | two presses, a capture of 4.8 s |
+   | below it (`/usr/share` first) | device_select, gamescope's, capture | the same, through the X11 window found by X-Resource (before: none) |
+   | gamescope's layer off; vkcube as Wayland client (`--expose-wayland`); our layers in gamescope's own process too | | the same each |
+
+   **Packaging (section 8):** below gamescope's layer the capture layer measures what that layer asks
+   of the driver, not what the game asked: MAILBOX where the game asked for FIFO. The loader takes
+   implicit layers in the order of its search, and its configuration folders come before its data
+   folders: a manifest in `$XDG_CONFIG_HOME/vulkan/implicit_layer.d` put the capture layer before all
+   the others (measured), and `/etc/vulkan/implicit_layer.d` is the system's one. So a package installs
+   the two CapFrameX manifests there and not beside gamescope's in `/usr/share`; the user install keeps
+   `~/.local/share`, which comes before `/usr/share` anyway.
+3. **F11 reaches the game too, and changed a measurement.** The Last Caretaker switches between
+   fullscreen and a 2560x1440 window on F11 (Unreal's default) and saves it; the first capture by
+   hotkey ran in the window, at 603 instead of 480 FPS. On Windows `RegisterHotKey` keeps the key
+   from the game; under Wayland it cannot be kept from it at all, under X11 only by grabbing it,
+   which takes the focus events away from the game. **The owner's decision (2026-12-20): another
+   default on Linux, and a note.** In the game on the RX 9070 XT each candidate was set as the
+   capture hotkey and pressed: F11, Ctrl+F11, Alt+F11 and Ctrl+Shift+F11 each started the capture
+   and switched the game to a window (Unreal ignores the modifiers); F10, Scroll Lock and Pause
+   started it and the game did nothing (no new swap chain). Two captures with F10 pressed in their
+   middle had no frame longer than 7 ms (median 1.6 ms, the game in a window then). Scroll Lock and
+   Pause are missing on many notebooks, so the default on Linux is **F10**
+   (`IHotkeyBackend.DefaultCaptureGesture`, which `SettingsStore` takes for a fresh installation and
+   for a settings file without the hotkey; a chosen hotkey stays). The capability
+   `hotkeys.reachTheGame` says that the game gets the key too, and the settings page shows its text
+   at the hotkey (the capture view as the field's tool tip). Windows keeps F11 and lists no such
+   capability. Not known: which other games use F10; a game that does would do so on every press.
+4. **The process list named FIFO for vkd3d-proton at 480 FPS.** vkd3d creates its swap chains with
+   FIFO and chooses the mode with every present (`VkSwapchainPresentModeInfoKHR`, swapchain
+   maintenance), which the layer did not read. **Fixed:** the layer takes the mode of each present
+   and tells the daemon of a change at most four times a second. `modes-live` (FIFO, MAILBOX,
+   IMMEDIATE in turn on one swap chain) on the RX 9070 XT: before, the daemon announced FIFO
+   throughout; after, every change within 0.4 s. In the game (the owner's yes, 2026-12-20): the
+   process list reads IMMEDIATE at 484 FPS (FIFO before); the layer logged `swap chain 1 presents in
+   mode 0 now` right after the creation with mode 2.
+
+Smaller things: the gcc 16 warning in `daemon/process_info.c` is gone; the overlay's link test
+expects the pointer size of its build, so it passes in 32 bit. Left as they are: three gcc 16
+warnings in the shared `hook_free_pacing_test`, `core_text`'s exact comparison under x87, the
+helper's system call filter, which has no i386 table, and CTest's 60 layer tests, which need a
+software driver (lavapipe) the PC does not have. One overlay picture after a scene change showed
+117 FPS beside a frame time of 1.6 ms (the menu's); the next ones agreed. And for the plan: an X11
+window inside gamescope gets a display time for every frame (3.3).
 
 ## 7. On-demand operation
 
@@ -865,6 +1034,11 @@ library is loaded, so a Vulkan process that never presents never connects; it as
 daemon once per second and reads the daemon's word every 50 ms, both only while it presents. It
 does not apply an ignore list: the shared capture owns that, and a process nobody subscribes to
 sends nothing. During the start of Steam and a game only the game connected.
+
+State 2026-12-20: the hotkeys keep to it (6.1). Only a process somebody subscribed to opens a
+connection to the X server or creates a keyboard object, and both go with the subscription. What
+changed is the service: a registered capture hotkey is a consumer and keeps the process list watched
+while the service runs, as on Windows, so every game with the layer sends its frames then.
 
 ## 8. Packaging
 
@@ -916,6 +1090,9 @@ sends nothing. During the start of Steam and a game only the game connected.
   there and the socket path is not shared. Needs a Vulkan-layer Flatpak extension
   (`org.freedesktop.Platform.VulkanLayer.*`, as MangoHud ships) plus a filesystem override for the
   socket directory. Planned after the first release; documented as a known limitation until then.
+- **Where the manifests go** (2026-12-20, 6.2): a package installs them to `/etc/vulkan/implicit_layer.d`, which
+  the loader searches before `/usr/share/vulkan/implicit_layer.d`, so the capture layer comes before gamescope's,
+  MangoHud's and the others and measures what the game presents. The hotkeys work in either order since 6.2.
 - Steam Deck / SteamOS (read-only root, gamescope session): user-level install only; gamescope
   affects hotkeys and overlay composition - part of the test matrix, not a separate code path. The
   CachyOS Handheld Edition starts into a gamescope session of the same kind (forked from Valve's)
@@ -934,8 +1111,8 @@ sends nothing. During the start of Steam and a game only the game connected.
 | **L1** | `Linux.Capture` as daemon client; `IFrameSource`; capture through the shared orchestrator; records in the shared JSON format | capture of a native Vulkan title and a Proton title from the Angular UI; record opens on Windows |
 | **L2** | Telemetry per accepted validation report; optional helper; NVAPI beside NVML (4.1) | sensors + well-known metrics live in UI and in records; unavailable metrics carry reasons; an NVIDIA card shows its hot spot and voltage and still goes to sleep when idle |
 | **L3** | Protocol hardening and idle-cost rules for the layer (done 2026-12-16 with protocol 2, section 3); whether the service takes the daemon's place is open (3.1) | layer idle cost verified (section 7); reconnect after a daemon and a service restart |
-| **L4** | Frame-metric gap work (3.3 #1-#4), hotkeys in the order of section 6 (the in-layer hotkey first, moved here from L5 on 2026-12-20; then the portal; `XGrabKey` last), `capframex-ctl` | capability matrix documented per GPU vendor/driver |
-| **L5** | `Linux.Overlay`: profile + metrics feed to the OSD layer (OSD plan X3-X6). **Begun 2026-12-18**: the shipped designs of 1.9 with live values, in vkcube and a Proton title (OSD plan 4.3); profiles and the five presets are open. The in-layer hotkey is the first step of section 6 now (L4) | the five presets of the overlay plan render in a native and a Proton title |
+| **L4** | Frame-metric gap work (3.3 #1-#4), hotkeys in the order of section 6 (the in-layer hotkey first, **built 2026-12-20**, 6.1; then the portal; `XGrabKey` last), `capframex-ctl` | capability matrix documented per GPU vendor/driver |
+| **L5** | `Linux.Overlay`: profile + metrics feed to the OSD layer (OSD plan X3-X6). **Begun 2026-12-18**: the shipped designs of 1.9 with live values, in vkcube and a Proton title (OSD plan 4.3); profiles and the five presets are open. The in-layer hotkey is in L4 | the five presets of the overlay plan render in a native and a Proton title |
 | **L6** | Packaging (section 8), Flatpak extension | install/upgrade/remove on the distro matrix of the UI plan |
 
 L0 and L1 do not depend on the telemetry validation; the validation runs in parallel from day one.
@@ -947,6 +1124,7 @@ L0 and L1 do not depend on the telemetry validation; the validation runs in para
 | `VK_EXT_present_timing` coverage too thin -> no display-side metrics on most systems | measure coverage in L1 on the test matrix; UI shows CPU-side frametime with a clear label; do not block the release on it |
 | Implicit layer in every Vulkan process causes crashes/anti-cheat issues attributed to CapFrameX | idle-cost and passivity rules (section 7); disable env var documented; layer version handshake. An ignore list inside the layer was planned and not built: an unsubscribed process costs two clock readings per present |
 | Proton container / Flatpak cannot reach the socket | socket under `$HOME` (already), Flatpak extension in L6, clear diagnostics in the UI ("layer loaded but cannot reach service") via a layer-written breadcrumb file |
-| Hotkeys unusable on some Wayland compositors | the in-layer hotkey first, which needs nothing from the compositor (section 6); then portal + CLI; capability reasons |
+| Hotkeys unusable on some Wayland compositors | the in-layer hotkey, built, which needs nothing from the compositor (6.1); then portal + CLI; capability reasons |
+| A game or its anti-cheat objects to the layer reading keys | nothing is hooked or grabbed: an X11 connection of its own, or a second keyboard object on Wayland, only while hotkeys are registered; `DISABLE_CAPFRAMEX_LAYER=1` keeps the layer out. No game with anti-cheat was run |
 | NVIDIA users get less telemetry than on Windows | NVML covers load/clock/power/temp/VRAM/throttle reasons; NVAPI adds hot spot, voltage, the voltage limit, the bus load and fan speeds (4.1); board sensors via hwmon as for everyone. The per-module memory temperatures stay Windows-only |
 | NVAPI's undocumented interfaces change with a driver, or its polling keeps a notebook's card awake | each interface is probed at discovery and only costs its own sensor; NVAPI is asked only while the card works (4.1); NVML alone remains a complete reader |

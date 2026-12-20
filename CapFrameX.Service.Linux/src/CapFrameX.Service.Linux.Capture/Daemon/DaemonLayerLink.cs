@@ -4,6 +4,7 @@ using System.Threading.Channels;
 using CapFrameX.Service.Contracts.Frames;
 using CapFrameX.Service.Core.Platform;
 using CapFrameX.Service.Linux.Capture.FrameSource;
+using CapFrameX.Service.Linux.Capture.Hotkeys;
 using CapFrameX.Service.Linux.Capture.Protocol;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -32,6 +33,9 @@ namespace CapFrameX.Service.Linux.Capture.Daemon;
 /// connection. A subscription may precede its process and outlives it, so every request of the
 /// frame source becomes a subscription and every release ends it. The daemon tells a layer to send
 /// frames only while somebody subscribed, which is why a game nobody asks about pays nothing.</item>
+/// <item>The hotkeys go over the same connection, because the daemon passes them to the layers of
+/// the processes this client subscribed to. A daemon from before them says so by not naming the
+/// feature in its welcome; it is not sent any, and everything else goes on.</item>
 /// <item>Whatever the client sends is queued to the one writer of the connection: no member of the
 /// link waits for the socket, and two messages cannot interleave. Requests made before the welcome
 /// are remembered and sent with it.</item>
@@ -48,8 +52,11 @@ namespace CapFrameX.Service.Linux.Capture.Daemon;
 /// on after it.
 /// </para>
 /// </remarks>
-public sealed class DaemonLayerLink : ILayerLink
+public sealed class DaemonLayerLink : ILayerLink, ILayerHotkeys
 {
+    /// <summary>The first <c>CFX_LAYER_VERSION</c> that reads hotkeys; an older layer skips them.</summary>
+    public const uint FirstLayerWithHotkeys = 3;
+
     /// <summary>How long a connect may take before the daemon counts as not answering.</summary>
     public static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(3);
 
@@ -78,6 +85,7 @@ public sealed class DaemonLayerLink : ILayerLink
 
     private Session? _session;
     private Failure? _failure;
+    private IReadOnlyList<LayerHotkey> _hotkeys = [];
     private long _droppedFrames;
     private long _missedFrames;
     private long _implausibleFrames;
@@ -154,6 +162,35 @@ public sealed class DaemonLayerLink : ILayerLink
             lock (_gate)
             {
                 return _session?.Version ?? string.Empty;
+            }
+        }
+    }
+
+    /// <inheritdoc />
+    public event Action<LayerHotkeyPress>? HotkeyPressed;
+
+    /// <inheritdoc />
+    public bool? DaemonKnowsHotkeys
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _session is { Welcomed: true } session ? session.KnowsHotkeys : null;
+            }
+        }
+    }
+
+    /// <inheritdoc />
+    public IReadOnlyList<LayerHotkeyProcess> HotkeyProcesses
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _session is { } session
+                    ? [.. session.Processes.Values.Select(known => known.Hotkeys).OfType<LayerHotkeyProcess>()]
+                    : [];
             }
         }
     }
@@ -238,6 +275,24 @@ public sealed class DaemonLayerLink : ILayerLink
             if (session.Requested.Remove(processId) && session.Welcomed)
             {
                 session.Send(LayerMessageWriter.Unsubscribe(processId, Now()));
+            }
+        }
+    }
+
+    /// <inheritdoc />
+    public void SetHotkeys(IReadOnlyList<LayerHotkey> hotkeys)
+    {
+        ArgumentNullException.ThrowIfNull(hotkeys);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(hotkeys.Count, LayerProtocol.MaxHotkeys);
+
+        lock (_gate)
+        {
+            _hotkeys = [.. hotkeys];
+
+            // Otherwise the welcome of the next connection sends them.
+            if (_session is { Welcomed: true, KnowsHotkeys: true } session)
+            {
+                session.Send(LayerMessageWriter.Hotkeys(_hotkeys, Now()));
             }
         }
     }
@@ -511,6 +566,10 @@ public sealed class DaemonLayerLink : ILayerLink
                     Deliver(session, header, payload.Span, batch);
                     break;
 
+                case LayerMessageType.HotkeyPressed:
+                    Press(session, header, payload.Span);
+                    break;
+
                 default:
                     // A message of a later protocol. Its header said how long it is, which is all
                     // that skipping it takes.
@@ -556,10 +615,16 @@ public sealed class DaemonLayerLink : ILayerLink
             }
 
             session.Welcomed = true;
+            session.KnowsHotkeys = welcome.KnowsHotkeys;
             session.Version = version;
             _failure = null;
 
             var now = Now();
+
+            if (session.KnowsHotkeys && _hotkeys.Count > 0)
+            {
+                session.Send(LayerMessageWriter.Hotkeys(_hotkeys, now));
+            }
 
             foreach (var processId in session.Requested)
             {
@@ -599,9 +664,45 @@ public sealed class DaemonLayerLink : ILayerLink
             }
 
             known.PresentMode = presentMode;
+            known.Hotkeys = HotkeysOf(info);
         }
 
         session.Listener.OnProcessAppeared(Describe(info, presentMode));
+    }
+
+    /// <summary>
+    /// What a process' layer says about its keys; <c>null</c> for one without a swap chain, which
+    /// shows no window anybody could press a key in.
+    /// </summary>
+    private static LayerHotkeyProcess? HotkeysOf(LayerProcessInfo info) => info.SwapchainCount == 0
+        ? null
+        : new LayerHotkeyProcess(
+            info.Name.Length > 0 ? info.Name : UnknownName,
+            info.LayerVersion < FirstLayerWithHotkeys ? LayerHotkeyState.Outdated
+                : (info.Flags & LayerProtocol.ProcessHotkeysRead) != 0 ? LayerHotkeyState.Read
+                : (info.Flags & LayerProtocol.ProcessHotkeysFailed) != 0 ? LayerHotkeyState.Failed
+                : LayerHotkeyState.Unknown,
+            (info.Flags & (LayerProtocol.ProcessX11 | LayerProtocol.ProcessWayland)) != 0);
+
+    /// <summary>Passes a press on.</summary>
+    private void Press(Session session, LayerMessageHeader header, ReadOnlySpan<byte> payload)
+    {
+        if (!LayerHotkeyPress.TryRead(payload, out var press))
+        {
+            ReportMalformed(session, header);
+
+            return;
+        }
+
+        lock (_gate)
+        {
+            if (!ReferenceEquals(_session, session))
+            {
+                return;
+            }
+        }
+
+        HotkeyPressed?.Invoke(press);
     }
 
     /// <summary>Passes on that the layer of a process disconnected.</summary>
@@ -898,6 +999,9 @@ public sealed class DaemonLayerLink : ILayerLink
         /// <summary>The present mode of its newest swap chain; <c>null</c> without one.</summary>
         public LayerPresentMode? PresentMode { get; set; }
 
+        /// <summary>What its layer says about its keys. Unlike the rest, read and written under the link's lock.</summary>
+        public LayerHotkeyProcess? Hotkeys { get; set; }
+
         /// <summary>The number of the latest frame of each of its swap chains.</summary>
         public Dictionary<uint, ulong> FrameNumbers { get; } = [];
 
@@ -936,6 +1040,9 @@ public sealed class DaemonLayerLink : ILayerLink
 
         /// <summary>Whether the daemon took this client. Set once, by the reader.</summary>
         public bool Welcomed { get; set; }
+
+        /// <summary>Whether that daemon passes hotkeys on. Set with the welcome.</summary>
+        public bool KnowsHotkeys { get; set; }
 
         public string Version { get; set; } = string.Empty;
 

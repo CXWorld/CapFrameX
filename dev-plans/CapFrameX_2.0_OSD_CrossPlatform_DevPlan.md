@@ -455,6 +455,25 @@ wrong color, no case that fails with the layer and passes without it.
 
 None of them is indispensable for the next step.
 
+**AMD, 32 bit and gamescope on the second test PC (2026-12-20,** Linux plan 6.2: RX 9070 XT with RADV, KWin): the
+overlay drew on X11 and Wayland, beside MangoHud and in the Proton game; both layers ran as 32-bit libraries.
+One fault: a compute-only queue that presents into `A2R10G10B10_UNORM_PACK32` (58), the first format RADV
+offers on a Wayland surface, got no overlay (`present family 1 unsupported ... fmt=58; passthrough`). The compute
+route knew the packed 10-bit format only with red in the low bits (`A2B10G10R10`). **Fixed** in the shared
+`vk_compositor.cpp`: format 58 takes the same work image (`R32_UINT`) and shader, which swaps red and blue
+(`pc.bgra`, which that shader had and did not use), and HDR10 is taken in either order. `wsi_cases.sh` on Wayland,
+with `CFX_VK_ROUTE=compute` for `formats`: before, `formats` (format 58: nothing drawn), `queue-compute`,
+`queue-compute-exclusive` and `queue-switch` failed on the RX 9070 XT; after, all passed, 0 wrong colours on
+format 58. The first PC had the same fault on the compute route, on the UHD 770 and the RTX A2000 alike: `formats`
+failed before and passed after. The whole set afterwards on the RX 9070 XT: Wayland 37 passed, 1 failed (`fork`,
+which fails there without our layer too), 4 skipped; X11 36, 2 (`fork`, `exit-instance-only`, the same), 4.
+HDR10 in format 58 was not run: the test reads SDR pictures only.
+
+The Windows layer compiles the same file, so a Windows game that presents format 58 from a compute-only queue had
+no overlay either; whether a Windows driver offers that format was not looked at, and the change was compiled for
+Windows (`cfx_osd_vklayer`, Release) and not run there. The 1.9 line (`main`, `CapFrameX.OSD/vk_layer/src/vk_compositor.cpp`)
+has the same code; nothing was ported, which is the owner's decision.
+
 **With Vulkan's validation layer** (installed the same day with the owner's consent, 1.3.275, synchronization
 checks on), between our layer and the driver: the standard route had no message of its own in any case;
 the compute route had one real fault, its first barrier (in the table of corrections). One message comes with

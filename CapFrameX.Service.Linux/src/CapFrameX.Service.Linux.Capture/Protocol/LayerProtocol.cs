@@ -40,6 +40,36 @@ public static class LayerProtocol
     /// </summary>
     public const uint ProcessWine = 1;
 
+    /// <summary><c>CFX_PROCESS_HOTKEYS_READ</c>, another bit of it: the layer reads the hotkeys it was given.</summary>
+    public const uint ProcessHotkeysRead = 2;
+
+    /// <summary><c>CFX_PROCESS_HOTKEYS_FAILED</c>: the layer cannot read the keys of the process' window.</summary>
+    public const uint ProcessHotkeysFailed = 4;
+
+    /// <summary><c>CFX_PROCESS_X11</c>, with either of the two: the window is an X11 window.</summary>
+    public const uint ProcessX11 = 8;
+
+    /// <summary><c>CFX_PROCESS_WAYLAND</c>, with either of the two: the window is a Wayland window.</summary>
+    public const uint ProcessWayland = 16;
+
+    /// <summary><c>CFX_FEATURE_HOTKEYS</c>, a bit of <c>cfx_welcome.features</c>: the daemon passes hotkeys on.</summary>
+    public const uint FeatureHotkeys = 1;
+
+    /// <summary><c>CFX_MAX_HOTKEYS</c>: the most hotkeys a client may name.</summary>
+    public const int MaxHotkeys = 8;
+
+    /// <summary><c>CFX_MODIFIER_CTRL</c>, a bit of <c>cfx_hotkey.modifiers</c>.</summary>
+    public const uint ModifierCtrl = 1;
+
+    /// <summary><c>CFX_MODIFIER_ALT</c>, a bit of <c>cfx_hotkey.modifiers</c>.</summary>
+    public const uint ModifierAlt = 2;
+
+    /// <summary><c>CFX_MODIFIER_SHIFT</c>, a bit of <c>cfx_hotkey.modifiers</c>.</summary>
+    public const uint ModifierShift = 4;
+
+    /// <summary><c>CFX_MODIFIER_SUPER</c>, a bit of <c>cfx_hotkey.modifiers</c>.</summary>
+    public const uint ModifierSuper = 8;
+
     /// <summary>
     /// <c>CFX_SOCKET_DIRECTORY_ENV</c>: the environment variable that names another directory for
     /// the sockets, when it holds an absolute path.
@@ -88,6 +118,66 @@ public static class LayerProtocol
 
         /// <summary>The version number of the daemon's build.</summary>
         public static readonly LayerField DaemonVersion = new(8, 4);
+
+        /// <summary>What the daemon understands beyond the first build of its protocol version.</summary>
+        public static readonly LayerField Features = new(12, 4);
+    }
+
+    /// <summary><c>cfx_hotkey</c>, one combination.</summary>
+    public static class Hotkey
+    {
+        /// <summary>The structure's name in the protocol header.</summary>
+        public const string Struct = "cfx_hotkey";
+
+        /// <summary>Size of the structure in bytes.</summary>
+        public const int Size = 16;
+
+        /// <summary>The client's own number of it.</summary>
+        public static readonly LayerField Id = new(0, 4);
+
+        /// <summary>The modifiers, <c>CFX_MODIFIER_*</c>.</summary>
+        public static readonly LayerField Modifiers = new(4, 4);
+
+        /// <summary>The key as the X11 keysym it has without shift.</summary>
+        public static readonly LayerField Keysym = new(8, 4);
+
+        /// <summary>The key's Linux input code on a US keyboard.</summary>
+        public static readonly LayerField KeyCode = new(12, 4);
+    }
+
+    /// <summary><c>cfx_hotkeys</c>, all hotkeys of a client.</summary>
+    public static class HotkeyList
+    {
+        /// <summary>The structure's name in the protocol header.</summary>
+        public const string Struct = "cfx_hotkeys";
+
+        /// <summary>Size of the structure in bytes.</summary>
+        public const int Size = 136;
+
+        /// <summary>How many of the entries count.</summary>
+        public static readonly LayerField Count = new(0, 4);
+
+        /// <summary>The entries, <see cref="MaxHotkeys"/> of <see cref="Hotkey"/>.</summary>
+        public static readonly LayerField Hotkeys = new(8, 128);
+    }
+
+    /// <summary><c>cfx_client_hotkey_press</c>, a hotkey that was pressed.</summary>
+    public static class ClientHotkeyPress
+    {
+        /// <summary>The structure's name in the protocol header.</summary>
+        public const string Struct = "cfx_client_hotkey_press";
+
+        /// <summary>Size of the structure in bytes.</summary>
+        public const int Size = 16;
+
+        /// <summary>The process whose window had the focus.</summary>
+        public static readonly LayerField Pid = new(0, 4);
+
+        /// <summary>The client's number of the hotkey.</summary>
+        public static readonly LayerField Id = new(4, 4);
+
+        /// <summary>When the layer read it, in nanoseconds on the monotonic clock.</summary>
+        public static readonly LayerField PressedNs = new(8, 8);
     }
 
     /// <summary><c>cfx_client_hello</c>, the first message of a client.</summary>
