@@ -1,6 +1,6 @@
 # CapFrameX 2.0 Linux Service - Development Plan
 
-Last updated: 2026-12-17
+Last updated: 2026-12-20
 
 > **Requirements:** a Linux service implemented separately from the Windows service, exposing the
 > same API contract to the one Angular frontend. **Presents come from the Vulkan layer.** The
@@ -811,17 +811,43 @@ the PMU's engine time with the helper and the DRM clients' run time without it, 
 
 ## 6. Hotkeys
 
-Global hotkeys are the weak spot of Linux desktops and need an honest capability model:
-- **X11 session:** `XGrabKey` through a small native shim or a managed X11 binding - reliable.
-- **Wayland session:** the `org.freedesktop.portal.GlobalShortcuts` portal (KDE, GNOME 48+, others
-  as they adopt it); the user confirms the binding in a system dialog. Where the portal is missing:
-  no global hotkeys - the capability says so, and the UI offers the alternatives: bind a compositor
-  shortcut to the CLI (`capframex-ctl capture toggle`, a thin client of the API), or use the
-  in-layer hotkey below.
-- **In-layer hotkey (later):** the layer can observe key state in the game's own window system
-  connection; MangoHud does this. Works on every session type while the game has focus, which is
-  exactly when it is needed. Planned with the overlay work, since it shares the input path.
-- No evdev/`/dev/input` reading - it needs the `input` group or root and is a keylogger by design.
+Global hotkeys are the weak spot of Linux desktops and need an honest capability model. As of
+2026-12-20 none of it is built: the service registers `UnavailableHotkeyBackend`, so every hotkey
+reads as unavailable, and neither layer reads a key.
+
+**Order, the owner's decision on 2026-12-20:** the in-layer hotkey first, the portal second,
+`XGrabKey` last. Before, the two global ways came first and the in-layer hotkey "later", with the
+overlay work, which is there now (L5). The session's window system decides what each global way can
+do, and the in-layer hotkey does not depend on it: a game on a Wayland desktop is an X11 window in
+most cases (the Proton game of our runs stayed one even with `PROTON_ENABLE_WAYLAND=1`, 3.3), GNOME
+50 removed its X11 session, Plasma 6.7 is the last Plasma with one, and the portal is missing on
+some desktops. So the one way that works in all of them comes before the two that each cover a
+part.
+
+1. **In-layer hotkey.** The layer observes the key state in the game's own window system
+   connection; MangoHud does this. Works on every session type while the game has focus, which is
+   exactly when it is needed. It cannot serve a hotkey while no program with the layer has the
+   focus; a capture and the overlay need such a program anyway. Open before it is built:
+   - which of the two layers reads the keys: the capture layer has the link to the daemon and is
+     loaded whether or not an overlay is shown; this plan had put the hotkey with the overlay work;
+   - how the combinations the service registers reach the layer and how a press comes back: the
+     daemon protocol (version 2) has no message for either;
+   - the idle rules of section 7: a process nobody subscribed to opens no connection and polls
+     nothing for it;
+   - the focus: an X11 server reports the key state of the whole keyboard whoever has the focus, so
+     on an X11 session the layer has to check it, or two programs report one press. Under XWayland
+     and on a Wayland connection the keys only arrive while the program has the focus;
+   - gamescope (section 8), where no run exists.
+2. **Wayland session:** the `org.freedesktop.portal.GlobalShortcuts` portal (KDE, GNOME 48+, others
+   as they adopt it); the user confirms the binding in a system dialog. It adds what the layer
+   cannot: a hotkey while another window has the focus. Where the portal is missing the capability
+   says so, and the UI offers the alternatives: the in-layer hotkey, or a compositor shortcut bound
+   to the CLI (`capframex-ctl capture toggle`, a thin client of the API).
+3. **X11 session:** `XGrabKey` through a small native shim or a managed X11 binding - reliable. Last,
+   because it serves only the desktops that still start an X11 session, where the in-layer hotkey
+   works too.
+
+No evdev/`/dev/input` reading - it needs the `input` group or root and is a keylogger by design.
 
 ## 7. On-demand operation
 
@@ -908,8 +934,8 @@ sends nothing. During the start of Steam and a game only the game connected.
 | **L1** | `Linux.Capture` as daemon client; `IFrameSource`; capture through the shared orchestrator; records in the shared JSON format | capture of a native Vulkan title and a Proton title from the Angular UI; record opens on Windows |
 | **L2** | Telemetry per accepted validation report; optional helper; NVAPI beside NVML (4.1) | sensors + well-known metrics live in UI and in records; unavailable metrics carry reasons; an NVIDIA card shows its hot spot and voltage and still goes to sleep when idle |
 | **L3** | Protocol hardening and idle-cost rules for the layer (done 2026-12-16 with protocol 2, section 3); whether the service takes the daemon's place is open (3.1) | layer idle cost verified (section 7); reconnect after a daemon and a service restart |
-| **L4** | Frame-metric gap work (3.3 #1-#4), hotkeys (section 6), `capframex-ctl` | capability matrix documented per GPU vendor/driver |
-| **L5** | `Linux.Overlay`: profile + metrics feed to the OSD layer (OSD plan X3-X6); in-layer hotkey. **Begun 2026-12-18**: the shipped designs of 1.9 with live values, in vkcube and a Proton title (OSD plan 4.3); profiles, hotkey and the five presets are open | the five presets of the overlay plan render in a native and a Proton title |
+| **L4** | Frame-metric gap work (3.3 #1-#4), hotkeys in the order of section 6 (the in-layer hotkey first, moved here from L5 on 2026-12-20; then the portal; `XGrabKey` last), `capframex-ctl` | capability matrix documented per GPU vendor/driver |
+| **L5** | `Linux.Overlay`: profile + metrics feed to the OSD layer (OSD plan X3-X6). **Begun 2026-12-18**: the shipped designs of 1.9 with live values, in vkcube and a Proton title (OSD plan 4.3); profiles and the five presets are open. The in-layer hotkey is the first step of section 6 now (L4) | the five presets of the overlay plan render in a native and a Proton title |
 | **L6** | Packaging (section 8), Flatpak extension | install/upgrade/remove on the distro matrix of the UI plan |
 
 L0 and L1 do not depend on the telemetry validation; the validation runs in parallel from day one.
@@ -921,6 +947,6 @@ L0 and L1 do not depend on the telemetry validation; the validation runs in para
 | `VK_EXT_present_timing` coverage too thin -> no display-side metrics on most systems | measure coverage in L1 on the test matrix; UI shows CPU-side frametime with a clear label; do not block the release on it |
 | Implicit layer in every Vulkan process causes crashes/anti-cheat issues attributed to CapFrameX | idle-cost and passivity rules (section 7); disable env var documented; layer version handshake. An ignore list inside the layer was planned and not built: an unsubscribed process costs two clock readings per present |
 | Proton container / Flatpak cannot reach the socket | socket under `$HOME` (already), Flatpak extension in L6, clear diagnostics in the UI ("layer loaded but cannot reach service") via a layer-written breadcrumb file |
-| Hotkeys unusable on some Wayland compositors | portal + CLI + in-layer hotkey; capability reasons |
+| Hotkeys unusable on some Wayland compositors | the in-layer hotkey first, which needs nothing from the compositor (section 6); then portal + CLI; capability reasons |
 | NVIDIA users get less telemetry than on Windows | NVML covers load/clock/power/temp/VRAM/throttle reasons; NVAPI adds hot spot, voltage, the voltage limit, the bus load and fan speeds (4.1); board sensors via hwmon as for everyone. The per-module memory temperatures stay Windows-only |
 | NVAPI's undocumented interfaces change with a driver, or its polling keeps a notebook's card awake | each interface is probed at discovery and only costs its own sensor; NVAPI is asked only while the card works (4.1); NVML alone remains a complete reader |
