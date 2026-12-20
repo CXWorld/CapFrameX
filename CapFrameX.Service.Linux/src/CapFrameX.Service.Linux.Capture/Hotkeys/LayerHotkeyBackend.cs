@@ -54,6 +54,16 @@ public sealed class LayerHotkeyBackend : IHotkeyBackend
     /// <inheritdoc />
     public bool AcceptsRegistrations => true;
 
+    /// <summary>
+    /// F10 and not F11: the game gets the key too, and Unreal games switch between fullscreen and a
+    /// window on F11 with any modifier. F10 changed nothing in The Last Caretaker and has no frame
+    /// longer than 7 ms around it; Scroll Lock and Pause did neither, and many notebooks have neither.
+    /// </summary>
+    public string DefaultCaptureGesture => "F10";
+
+    /// <inheritdoc />
+    public bool KeysReachTheGame => true;
+
     /// <inheritdoc />
     public PlatformAvailability Availability
     {

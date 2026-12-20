@@ -38,13 +38,18 @@ public readonly record struct SettingsChange(IReadOnlyList<string> Errors, AppSe
 /// <param name="scopes">Provides a scope for re-projecting records after a change.</param>
 /// <param name="events">Tells the frontend that the settings changed.</param>
 /// <param name="logger">Records what was changed and what could not be read.</param>
+/// <param name="hotkeys">
+/// The host's hotkeys, whose default capture hotkey is the one of this platform: on Linux the game
+/// gets the key too, and many games take F11 for their fullscreen.
+/// </param>
 public sealed class SettingsStore(
     IAppPaths paths,
     AnalysisSettings analysis,
     RecordIndexOptions index,
     IServiceScopeFactory scopes,
     IBridgeEventPublisher events,
-    ILogger<SettingsStore> logger)
+    ILogger<SettingsStore> logger,
+    IHotkeyBackend? hotkeys = null)
 {
     /// <summary>Name of the settings file inside the configuration directory.</summary>
     /// <remarks>
@@ -54,14 +59,11 @@ public sealed class SettingsStore(
     /// </remarks>
     public const string FileName = "ServiceSettings.json";
 
-    private static readonly JsonSerializerOptions Format = new(JsonSerializerDefaults.Web)
-    {
-        WriteIndented = true,
-    };
+    private readonly JsonSerializerOptions _format = Formatted(hotkeys?.DefaultCaptureGesture);
 
     private readonly Lock _gate = new();
 
-    private PersistedSettings _settings = new();
+    private PersistedSettings _settings = Fresh(hotkeys?.DefaultCaptureGesture);
     private bool _loaded;
 
     /// <summary>
@@ -88,7 +90,7 @@ public sealed class SettingsStore(
     }
 
     /// <summary>The settings a fresh installation starts with, on this platform.</summary>
-    public AppSettingsDto Defaults => Describe(new PersistedSettings());
+    public AppSettingsDto Defaults => Describe(Fresh(hotkeys?.DefaultCaptureGesture));
 
     /// <summary>
     /// Reads the settings file and puts what it says into effect.
@@ -151,6 +153,42 @@ public sealed class SettingsStore(
         return new SettingsChange([], described);
     }
 
+    /// <summary>The settings of a fresh installation on this platform.</summary>
+    private static PersistedSettings Fresh(string? captureHotkey)
+    {
+        var settings = new PersistedSettings();
+
+        settings.Capture.Hotkey = captureHotkey ?? settings.Capture.Hotkey;
+
+        return settings;
+    }
+
+    /// <summary>
+    /// How the file is written and read. A file without the capture section, or without its hotkey,
+    /// gets the platform's default hotkey like a fresh installation.
+    /// </summary>
+    private static JsonSerializerOptions Formatted(string? captureHotkey)
+    {
+        var resolver = new System.Text.Json.Serialization.Metadata.DefaultJsonTypeInfoResolver();
+
+        if (captureHotkey is not null)
+        {
+            resolver.Modifiers.Add(type =>
+            {
+                if (type.Type == typeof(PersistedSettings))
+                {
+                    type.CreateObject = () => Fresh(captureHotkey);
+                }
+                else if (type.Type == typeof(Capture.PersistedCaptureSettings))
+                {
+                    type.CreateObject = () => new Capture.PersistedCaptureSettings { Hotkey = captureHotkey };
+                }
+            });
+        }
+
+        return new JsonSerializerOptions(JsonSerializerDefaults.Web) { WriteIndented = true, TypeInfoResolver = resolver };
+    }
+
     private void EnsureLoaded()
     {
         if (_loaded)
@@ -164,7 +202,7 @@ public sealed class SettingsStore(
         {
             if (File.Exists(Path))
             {
-                _settings = JsonSerializer.Deserialize<PersistedSettings>(File.ReadAllText(Path), Format) ?? new();
+                _settings = JsonSerializer.Deserialize<PersistedSettings>(File.ReadAllText(Path), _format) ?? Fresh(hotkeys?.DefaultCaptureGesture);
             }
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
@@ -172,7 +210,7 @@ public sealed class SettingsStore(
             // Starting with the defaults beats refusing to start. The file is left alone until the
             // user changes something, so whatever is in it can still be recovered by hand.
             logger.LogWarning(exception, "'{Path}' could not be read; the defaults are in use.", Path);
-            _settings = new PersistedSettings();
+            _settings = Fresh(hotkeys?.DefaultCaptureGesture);
         }
     }
 
@@ -206,7 +244,7 @@ public sealed class SettingsStore(
             // the user without their settings.
             await File.WriteAllTextAsync(
                 temporary,
-                JsonSerializer.Serialize(settings, Format),
+                JsonSerializer.Serialize(settings, _format),
                 new UTF8Encoding(false),
                 cancellationToken);
 

@@ -5,6 +5,7 @@ import { LOOKS, Look, expectNoSidewaysScroll, nameOf, stubOptionsOf } from './na
 import {
   ABOUT,
   CAPTURE_DEFAULTS,
+  EVERYTHING,
   SECTION_DEFAULTS,
   SettingsSections,
   answerCapabilities,
@@ -229,6 +230,21 @@ test.describe('settings', () => {
     await page.getByRole('switch', { name: 'Aggregate the runs' }).click();
     await expect.poll(() => service.patches.at(-1)).toEqual({ capture: { aggregate: true } });
     await expect(only).toBeEnabled();
+  });
+
+  test('where the game gets a hotkey too, the hotkey field says so in the service\'s words', async ({ page }) => {
+    const note = 'The game gets the key as well. Pick one it does nothing with: many games switch to a window or back with F11.';
+
+    await openSections(page, '/settings/capture');
+    await expect(page.getByText('A key, with Ctrl, Alt or Shift in front if wanted: F11, Ctrl+F11.')).toBeVisible();
+
+    await stubService(page, stubOptionsOf(LOOKS[0]));
+    await answerCapabilities(page, [...EVERYTHING, { id: 'hotkeys.reachTheGame', state: 'available', reason: note }]);
+    await answerSettingsPages(page);
+    await answerSettingsSections(page, { theme: LOOKS[0].theme });
+    await page.goto('/settings/capture');
+    await expect(page.getByText(note)).toBeVisible();
+    await expect(page.getByText('A key, with Ctrl, Alt or Shift in front if wanted: F11, Ctrl+F11.')).toHaveCount(0);
   });
 
   test('a hotkey the service refuses goes back to what it was, with the reason', async ({ page }) => {

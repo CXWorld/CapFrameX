@@ -190,4 +190,15 @@ public sealed class LayerHotkeyBackendTests
     [Fact]
     public void Its_name_says_where_the_hotkeys_work() =>
         Assert.Equal("Hotkeys while the game has the focus", _backend.Name);
+
+    /// <summary>The game gets the key too, and Unreal games switch to a window on F11 with any modifier.</summary>
+    [Fact]
+    public void The_game_gets_the_key_too_so_the_default_is_not_F11()
+    {
+        IHotkeyBackend backend = _backend;
+
+        Assert.True(backend.KeysReachTheGame);
+        Assert.Equal("F10", backend.DefaultCaptureGesture);
+        Assert.True(HotkeyGesture.TryParse(backend.DefaultCaptureGesture, out var gesture) && LinuxKeys.TryTranslate(gesture, 1, out _));
+    }
 }

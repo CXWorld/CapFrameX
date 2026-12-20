@@ -53,6 +53,8 @@ public sealed class CaptureHotkeysTests : IAsyncLifetime
 
         public bool AcceptsRegistrations => Accepts ?? Availability.IsAvailable;
 
+        public bool KeysReachTheGame { get; set; }
+
         public ValueTask<IAsyncDisposable> RegisterAsync(string gesture, Action onPressed, CancellationToken cancellationToken = default)
         {
             if (Taken.Contains(gesture))
@@ -193,6 +195,21 @@ public sealed class CaptureHotkeysTests : IAsyncLifetime
         _backend.Availability = PlatformAvailability.Unavailable("The game has to be restarted.");
 
         Assert.Equal((CapabilityStates.Unavailable, "The game has to be restarted."), (Hotkeys().State, Hotkeys().Reason));
+    }
+
+    /// <summary>On Linux the game gets the key as well; the settings say so through this capability.</summary>
+    [Fact]
+    public void Where_the_game_gets_the_key_too_a_capability_says_so()
+    {
+        var capabilities = new CaptureCapabilities(_source, _backend);
+
+        Assert.DoesNotContain(capabilities.GetCapabilities(), capability => capability.Id == CaptureCapabilities.HotkeysReachTheGameCapability);
+
+        _backend.KeysReachTheGame = true;
+        var note = Assert.Single(capabilities.GetCapabilities(), capability => capability.Id == CaptureCapabilities.HotkeysReachTheGameCapability);
+
+        Assert.Equal(CapabilityStates.Available, note.State);
+        Assert.Contains("F11", note.Reason, StringComparison.Ordinal);
     }
 
     [Fact]

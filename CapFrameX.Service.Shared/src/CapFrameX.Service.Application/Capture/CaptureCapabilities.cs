@@ -29,6 +29,12 @@ public sealed class CaptureCapabilities(IFrameSource source, IHotkeyBackend? hot
     /// <summary>The capability of the hotkey sound.</summary>
     public const string CaptureSoundCapability = "capture.sound";
 
+    /// <summary>
+    /// Listed where a pressed hotkey reaches the game as well, so that the settings can say so: a game
+    /// may do something with the key itself.
+    /// </summary>
+    public const string HotkeysReachTheGameCapability = "hotkeys.reachTheGame";
+
     /// <inheritdoc />
     public IEnumerable<CapabilityDto> GetCapabilities()
     {
@@ -76,6 +82,16 @@ public sealed class CaptureCapabilities(IFrameSource source, IHotkeyBackend? hot
                 pressable.IsAvailable ? CapabilityStates.Available : CapabilityStates.Unavailable,
                 "input",
                 pressable.Reason);
+
+            if (hotkeys.KeysReachTheGame)
+            {
+                yield return new CapabilityDto(
+                    HotkeysReachTheGameCapability,
+                    "The game gets a hotkey too",
+                    CapabilityStates.Available,
+                    "input",
+                    "The game gets the key as well. Pick one it does nothing with: many games switch to a window or back with F11.");
+            }
         }
     }
 }

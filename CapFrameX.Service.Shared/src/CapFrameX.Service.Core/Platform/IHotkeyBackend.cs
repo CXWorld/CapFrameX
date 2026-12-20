@@ -19,6 +19,15 @@ public interface IHotkeyBackend : IAsyncDisposable
     /// </summary>
     bool AcceptsRegistrations => Availability.IsAvailable;
 
+    /// <summary>The capture hotkey of a fresh installation on this platform.</summary>
+    string DefaultCaptureGesture => "F11";
+
+    /// <summary>
+    /// Whether the program in front gets a pressed hotkey too. On Windows <c>RegisterHotKey</c> keeps
+    /// it; read inside the game, it is the game's key as well.
+    /// </summary>
+    bool KeysReachTheGame => false;
+
     /// <summary>
     /// Registers a hotkey. The returned registration unregisters it when disposed.
     /// </summary>
