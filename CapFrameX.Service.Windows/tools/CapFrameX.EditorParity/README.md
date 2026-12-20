@@ -37,6 +37,7 @@ held, binds the other design before, and leaves such a line what it is.
 `import` compares sensors and not files: 1.x writes the sensors of the new PC into a design, the service the meaning of a reading where it has one. The PCs
 are those of 1.x's own test (`OverlayDesignTransferHardware`), the designs read every sensor and every group of cores of each. 1.x's side is its own code,
 linked from `source`. A group of cores is compared as it is shown on the new PC; in the file its cores, names and places have to be those it came with.
+Where every group has the cores it has in 1.x, every tile has to have its frame and every bar its size as well.
 Where 1.x finds nothing, the service may find a reading by its meaning on a card of another maker, the same types of
 cores on another maker's processor, every core for every core, also but for the types that are hidden, and either of two cards alike; nothing else.
 

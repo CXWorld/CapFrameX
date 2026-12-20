@@ -53,9 +53,10 @@ internal sealed partial class EditingSession
 
     private static bool LayOut(OsdDesignDocument document, IReadOnlyList<SensorDescriptor> sensors)
     {
-        var groups = document.EnumerateTiles()
+        var tiles = document.EnumerateTiles().ToArray();
+        var groups = tiles
             .Where(tile => tile.Kind == "group" && IsRole(tile.GroupKey))
-            .Select(tile => (Tile: tile, Key: tile.GroupKey, Cores: CoresOf(tile.GroupKey, sensors), Before: tile.GroupMembers.ToArray(), NeverLaidOut: tile.GroupMembers.All(IsStandIn),
+            .Select(tile => (Tile: tile, Key: tile.GroupKey, Cores: CoresOf(tile.GroupKey, sensors), Before: tile.GroupMembers.ToArray(),
                 Bars: tile.GroupDisplay == "bar" && LiesOnAnother(document, tile) ? document.GetGroupBarLayout(tile) : null))
             // One the editor has laid out on this PC stays as the user left it.
             .Where(group => group.Cores.Count > 0 && !Shows(group.Before, group.Cores))
@@ -66,31 +67,36 @@ internal sealed partial class EditingSession
             return false;
         }
 
-        // The first time the model also finds out how many of them stand in a row. The others are out of its sight meanwhile.
-        var others = document.EnumerateTiles().Where(tile => IsRole(tile.GroupKey) && !groups.Any(group => group is { NeverLaidOut: true, Bars: null } && group.Tile == tile)).Select(tile => (Tile: tile, Key: tile.GroupKey)).ToArray();
+        // The model also finds out how many bars without a size of their own stand in a row. What it is not to touch is out of its sight.
+        var others = tiles.Where(tile => IsRole(tile.GroupKey) && !groups.Any(group => group.Bars is null && group.Tile == tile)).Select(tile => (Tile: tile, Key: tile.GroupKey)).ToArray();
+        var frames = tiles.Select(tile => (Tile: tile, tile.X, tile.Y, tile.FrameWidth, tile.FrameHeight)).ToArray();
+        var canvasHeight = document.CanvasHeight;
 
         foreach (var (tile, key) in others)
         {
-            tile.GroupKey = $"laid out:{key}";
+            tile.GroupKey = $"not now:{key}";
         }
 
-        document.BindPresetSources(groups.Where(group => group is { NeverLaidOut: true, Bars: null }).SelectMany(group => FamilyOf(group.Key, sensors)).DistinctBy(source => source.Key));
+        document.BindPresetSources(groups.Where(group => group.Bars is null).SelectMany(group => FamilyOf(group.Key, sensors)).DistinctBy(source => source.Key));
 
         foreach (var (tile, key) in others)
         {
             tile.GroupKey = key;
         }
 
-        foreach (var (tile, key, cores, before, neverLaidOut, bars) in groups)
+        // It makes room for every core, and some may be hidden: that comes after.
+        foreach (var (tile, x, y, width, height) in frames)
+        {
+            (tile.X, tile.Y, tile.FrameWidth, tile.FrameHeight) = (x, y, width, height);
+        }
+
+        document.CanvasHeight = canvasHeight;
+
+        foreach (var (tile, key, cores, before, bars) in groups)
         {
             tile.Key = tile.GroupKey = key;
+            tile.Unit = cores[0].Unit ?? string.Empty;
             tile.GroupMembers = [.. cores.Select(OsdSourceGroup.CreateMember)];
-
-            if (neverLaidOut)
-            {
-                tile.Unit = cores[0].Unit ?? string.Empty;
-            }
-
             TakeOver(tile, before);
 
             if (bars is null || !StayInFrame(document, tile, bars))

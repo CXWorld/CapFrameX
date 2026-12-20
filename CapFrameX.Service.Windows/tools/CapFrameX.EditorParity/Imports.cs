@@ -76,7 +76,9 @@ internal static class Imports
             return "1.x would write the design another way";
         }
 
-        var ours = OsdDesignDocument.FromJson(EditingSession.LayOut(fit.Json, target.Sensors)).EnumerateTiles().ToArray();
+        var shownHere = OsdDesignDocument.FromJson(EditingSession.LayOut(fit.Json, target.Sensors));
+        var ours = shownHere.EnumerateTiles().ToArray();
+        var alike = true;
         var written = document.EnumerateTiles().ToArray();
 
         for (var index = 0; index < before.Length; index++)
@@ -102,7 +104,32 @@ internal static class Imports
             }
         }
 
+        // With the same cores in every group the picture is the same as well.
+        if (alike && Differences().FirstOrDefault(difference => difference is not null) is { } moved)
+        {
+            return moved;
+        }
+
+        Count(counts, alike ? "designs with the picture of 1.x" : "designs with other groups than in 1.x");
+
         return null;
+
+        IEnumerable<string?> Differences()
+        {
+            var theirDocument = OsdDesignDocument.FromJson(old.DesignJson);
+
+            foreach (var (their, our) in theirDocument.EnumerateTiles().Zip(ours))
+            {
+                yield return shownHere.IsCanvas && theirDocument.TileFrame(their) != shownHere.TileFrame(our)
+                    ? $"'{our.Label}' ({our.Kind}) is at {theirDocument.TileFrame(their)} in 1.x and at {shownHere.TileFrame(our)} here" : null;
+
+                if (our is { Kind: "group", GroupDisplay: "bar" } && (theirDocument.GetGroupBarLayout(their), shownHere.GetGroupBarLayout(our)) is var (one, other)
+                    && (one.Columns, one.Rows, one.EffectiveWidth, one.TrackHeight) != (other.Columns, other.Rows, other.EffectiveWidth, other.TrackHeight))
+                {
+                    yield return $"the bars of '{our.Label}' stand in {one.Rows} x {one.Columns} of {one.EffectiveWidth} in 1.x and in {other.Rows} x {other.Columns} of {other.EffectiveWidth} here";
+                }
+            }
+        }
 
         string? Reading(string was, string their, string our)
         {
@@ -185,9 +212,13 @@ internal static class Imports
                 var more = every && our.GroupMembers.Any(member => !types.Contains(member.CoreType));
 
                 Count(counts, more ? "groups of every core, also of a type there was none of" : "groups");
+                alike &= !more;
 
                 return shown.ToHashSet().SetEquals(names) || more && shown.ToHashSet().IsProperSupersetOf(names) ? null : $"1.x shows {string.Join(", ", names)} and the service {string.Join(", ", shown)} of {our.GroupKey}";
             }
+
+            // 1.x leaves the group as it came where it finds nothing.
+            alike = false;
 
             if (shown.Contains(null))
             {
