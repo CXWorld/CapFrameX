@@ -15,7 +15,11 @@ public sealed record OverlaySourcesResponse(IReadOnlyList<OverlaySourceDto> Sour
 /// <param name="Device">The hardware of a single sensor; <c>null</c> for a reading every PC has by its meaning.</param>
 /// <param name="IsText">Whether it is a text and no number.</param>
 /// <param name="Available">Whether this PC has it.</param>
-public sealed record OverlaySourceDto(string Key, string Name, string Unit, string Category, string? Device, bool IsText, bool Available);
+/// <param name="Meaning">
+/// The key of the reading by its meaning that a tile gets when this sensor is chosen for it: every PC has that, and here it is this sensor.
+/// <c>null</c> for a sensor that is written by its name.
+/// </param>
+public sealed record OverlaySourceDto(string Key, string Name, string Unit, string Category, string? Device, bool IsText, bool Available, string? Meaning = null);
 
 /// <summary>Readings of one sort, one for each core or thread of the processor, for a group tile.</summary>
 /// <param name="Key">What a design writes for it, on any PC: <c>role:cpu-loads</c>, or <c>role:cpu-loads|P</c> for the P-cores.</param>

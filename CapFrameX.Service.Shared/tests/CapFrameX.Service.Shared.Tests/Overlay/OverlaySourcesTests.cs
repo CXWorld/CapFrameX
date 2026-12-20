@@ -49,6 +49,47 @@ public sealed class OverlaySourcesTests
         (bool, string) Of(string key) => byMeaning.Single(source => source.Key == key) is var source ? (source.Available, source.Unit) : default;
     }
 
+    [Fact]
+    public void A_sensor_that_a_meaning_reads_here_says_which()
+    {
+        Assert.Equal(
+            [("GPU Core", "gpuLoad"), ("GPU Core", "gpuTemp"), ("GPU Memory", "vramTemp"), ("GPU Memory Used", "vramUsed"), ("GPU Memory Total", "vramTotal"), ("CPU Total", "cpuLoad")],
+            Meanings(Sensors));
+
+        // The meaning is of the card the game runs on, so with two of them it is not the same as one of the two.
+        SensorDescriptor[] second = [Sensor("/gpu/1/load/0", "UHD 770", "gpu-1", SensorHardwareKinds.Gpu, "load", "GPU Core", "%")];
+        Assert.Equal([("CPU Total", "cpuLoad")], Meanings([.. Sensors, .. second]));
+
+        // "VRAM used" is said in GB: a sensor in another unit is not written as it.
+        Assert.DoesNotContain(("GPU Memory Used", "vramUsed"), Meanings([.. Sensors.Select(sensor => sensor.Type == "data" ? sensor with { Unit = "MB" } : sensor)]));
+
+        // A reading by its meaning is itself.
+        Assert.All(OverlaySources.List(Sensors, FrameMetrics.None).Where(source => source.Device is null), source => Assert.Null(source.Meaning));
+
+        static IEnumerable<(string, string)> Meanings(IReadOnlyList<SensorDescriptor> sensors) =>
+            OverlaySources.List(sensors, FrameMetrics.None).Where(source => source.Meaning is not null).Select(source => (source.Name, source.Meaning!));
+    }
+
+    /// <summary>Somebody who chooses a sensor gets what a design of another PC gets that reads the same one there.</summary>
+    [Fact]
+    public void A_chosen_sensor_is_written_as_the_import_writes_it()
+    {
+        // The names say who made them, which the import goes by.
+        SensorDescriptor[] sensors = [.. Sensors.Select(sensor => sensor with { HardwareName = sensor.HardwareName.Replace("Core i5: ", "Intel Core i5-", StringComparison.Ordinal).Replace("Arc", "Intel Arc", StringComparison.Ordinal) })];
+        var compared = 0;
+
+        foreach (var sensor in OverlaySources.List(sensors, FrameMetrics.None).Where(source => source.Device is "Intel Arc B580" or "Intel Core i5-12600HX"))
+        {
+            var there = sensor.Key.Replace("B580", "A770", StringComparison.Ordinal).Replace("i5-12600HX", "i9-14900K", StringComparison.Ordinal);
+            Assert.NotEqual(sensor.Key, there);
+
+            Assert.Equal(sensor.Meaning ?? sensor.Key, new OverlayTransfer(sensors, [there], []).Reading(there, out _));
+            compared++;
+        }
+
+        Assert.Equal(11, compared);
+    }
+
     /// <summary>An E-core has one thread and is named without it, beside P-cores that name theirs.</summary>
     [Fact]
     public void The_cores_of_the_processor_are_groups()

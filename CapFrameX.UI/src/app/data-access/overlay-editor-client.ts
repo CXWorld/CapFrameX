@@ -264,6 +264,9 @@ export interface OverlaySourceDto {
 
   /** Whether this PC has it. */
   readonly available: boolean;
+
+  /** The reading by its meaning that a tile gets when this sensor is chosen; nothing for one that is written by its name. */
+  readonly meaning?: string | null;
 }
 
 export interface OverlayEditorSummaryDto {

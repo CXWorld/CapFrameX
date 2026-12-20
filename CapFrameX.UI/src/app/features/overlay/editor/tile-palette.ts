@@ -7,6 +7,7 @@ import { SearchField } from '../../../ui/search-field/search-field';
 import { OverlayEditorStore } from './editor-store';
 import { askOther } from './other-overlay-dialog';
 import { PICTURE_TYPES, PictureError, readPicture } from './picture';
+import { noteOf } from './reading-picker';
 import { kindIcon, kindName } from './tiles';
 
 /** Something to add. */
@@ -18,6 +19,9 @@ export interface PaletteItem {
 
   /** What stands at the end of its row. */
   readonly note?: string;
+
+  /** What a search finds it by beside its name and its section, where that is not the note. */
+  readonly words?: string;
 
   /** Whether it is a reading, and may be dropped on a tile that shows one. */
   readonly reading?: 'number' | 'text';
@@ -69,7 +73,8 @@ export function paletteOf(sources: readonly OverlaySourceDto[], groups: readonly
         id: source.key,
         name: source.name,
         tile: { kind: 'metric', key: source.key },
-        note: source.device ? `${source.category} ${source.unit}` : source.unit,
+        note: noteOf(source, sources),
+        words: `${source.category} ${source.unit}`,
         reading: source.isText ? 'text' : 'number',
         available: source.available,
       },
@@ -117,7 +122,7 @@ export function matching(sections: readonly PaletteSection[], search: string): r
     .map((section) => ({
       ...section,
       items: section.items.filter((item) => {
-        const text = `${item.name} ${section.title} ${item.note ?? ''}`.toLowerCase();
+        const text = `${item.name} ${section.title} ${item.words ?? item.note ?? ''}`.toLowerCase();
 
         return words.every((word) => text.includes(word));
       }),

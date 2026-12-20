@@ -22,6 +22,9 @@ internal sealed partial class EditingSession
     ];
 
     private IReadOnlyList<OsdTelemetrySource> _sources = [];
+
+    // What is written for a sensor of this PC, where it is something else.
+    private IReadOnlyDictionary<string, string> _meanings = new Dictionary<string, string>();
     private IReadOnlyList<OsdSourceGroup> _groups = [];
 
     /// <summary>Whether the session has to be told what this PC can read before it answers.</summary>

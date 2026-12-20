@@ -1,5 +1,5 @@
 import { OverlaySourceDto } from '../../../data-access/overlay-editor-client';
-import { offered } from './reading-picker';
+import { noteOf, offered } from './reading-picker';
 
 const source = (name: string, category: string, unit: string, device: string | null = null): OverlaySourceDto => ({
   key: device ? `sensor:${device}/${category}/${name}` : name,
@@ -29,6 +29,18 @@ describe('what a tile can read', () => {
       ['GPU', 'GPU temperature', 'GPU load'],
     ]);
     expect(found('', true).map(([title]) => title)).toEqual(['Frames', 'GPU', 'RTX 5080', 'Ryzen 7']);
+  });
+
+  it('says what a sensor measures, or the reading every PC has that the design gets for it', () => {
+    const notes = (...sources: OverlaySourceDto[]) => sources.map((source) => noteOf(source, SOURCES));
+
+    expect(notes(SOURCES[0], SOURCES[3], { ...SOURCES[3], meaning: 'GPU temperature' }, { ...SOURCES[3], meaning: null }, { ...SOURCES[0], unit: '' })).toEqual([
+      'FPS',
+      'Temperatures °C',
+      'as GPU temperature, °C',
+      'Temperatures °C',
+      '',
+    ]);
   });
 
   it('is found by every word, in the sensors of this PC as well', () => {

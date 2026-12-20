@@ -50,6 +50,7 @@ internal sealed partial class EditingSession
         // The tiles keep their keys: a design by meaning stays one.
         _state.SetSources(catalog.Append(new OsdTelemetrySource { Key = "runHistoryTable", Name = "Run history", SemanticKey = "runHistoryTable", IsText = true }), bindPreset: false);
         _sources = catalog;
+        _meanings = sources.Sources.Where(source => source.Meaning is not null).ToDictionary(source => source.Key, source => source.Meaning!, StringComparer.Ordinal);
         _groups = Build(sources.Groups);
     }
 
@@ -363,8 +364,13 @@ internal sealed partial class EditingSession
         }
     }
 
-    private OsdTelemetrySource SourceOf(string key)
+    /// <summary>
+    /// What somebody chose for a tile. A sensor of this PC that a reading by its meaning stands for is that reading: 1.x writes
+    /// the sensor, and the design would be one for this PC.
+    /// </summary>
+    private OsdTelemetrySource SourceOf(string chosen)
     {
+        var key = _meanings.GetValueOrDefault(chosen, chosen);
         var source = _state.SourceView.Cast<OsdTelemetrySource>().Concat(_state.PaletteSourceView.Cast<OsdTelemetrySource>())
             .FirstOrDefault(source => source.Key == key) ?? throw new EditRefusedException($"This PC knows no reading '{OverlaySources.NameOf(key)}'.");
 

@@ -10,6 +10,16 @@ export interface SourceGroup {
 }
 
 /**
+ * What stands behind a reading in a list: its unit, and for a sensor what it measures - or, where the design gets the
+ * reading every PC has in place of the sensor, what that is called.
+ */
+export function noteOf(source: OverlaySourceDto, sources: readonly OverlaySourceDto[]): string {
+  const meaning = source.meaning ? sources.find(({ key }) => key === source.meaning) : undefined;
+
+  return (meaning ? `as ${meaning.name}, ${source.unit}` : `${source.device ? source.category : ''} ${source.unit}`).trim();
+}
+
+/**
  * What is offered for a search: the readings every PC has by what they belong to, then this PC's sensors by device.
  * Every word has to be found, in whatever order.
  *
@@ -36,7 +46,7 @@ export function offered(sources: readonly OverlaySourceDto[], search: string, ev
  * Chooses what a tile reads.
  *
  * A reading by its meaning ("GPU temperature") fits any PC, so those are offered first; the sensors of this PC one by
- * one come with a search or on demand.
+ * one come with a search or on demand. One that such a reading stands for says so, and the design gets the reading.
  */
 @Component({
   selector: 'cx-reading-picker',
@@ -99,11 +109,11 @@ export class ReadingPicker {
     return (search: string, everything: boolean): readonly ChoiceGroup[] =>
       offered(sources, search, everything).map(({ title, sources: found }) => ({
         title,
-        choices: found.map(({ key, name, unit, category, device, available, isText }) => ({
-          key,
-          name,
-          detail: `${device ? category : ''} ${unit}`,
-          reason: !available ? 'Nothing on this PC reads it' : isText && !texts ? 'This tile shows numbers only' : undefined,
+        choices: found.map((source) => ({
+          key: source.key,
+          name: source.name,
+          detail: noteOf(source, sources),
+          reason: !source.available ? 'Nothing on this PC reads it' : source.isText && !texts ? 'This tile shows numbers only' : undefined,
         })),
       }));
   });

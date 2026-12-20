@@ -29,10 +29,12 @@ The saved designs have to be the same byte for byte, and what one refuses the ot
 renderer draws no gauge below 16 pixels; the window shows its refusal and leaves the gauge in its document, the service
 takes the step back. The program asks the renderer whether it was right to.
 
-Four things the service does differently on purpose, so they are not compared: several selected tiles are dragged
+Five things the service does differently on purpose, so they are not compared: several selected tiles are dragged
 together, a tile that is dragged over a container is caught by the tiles in it, tiles of another design keep reading
 by meaning, and the name of a counted frame rate follows its line when that becomes another one. The program drops with Alt
-held, binds the other design before, and leaves such a line what it is.
+held, binds the other design before, and leaves such a line what it is. The fifth: a chosen sensor of this PC that a reading by its meaning stands
+for is written as that reading ("CPU Total" as `cpuLoad`), where 1.x writes the sensor. The program gives the service its sources without
+saying which those are; that they are the ones of the import is a test of the service (`OverlaySourcesTests`).
 
 `import` compares sensors and not files: 1.x writes the sensors of the new PC into a design, the service the meaning of a reading where it has one. The PCs
 are those of 1.x's own test (`OverlayDesignTransferHardware`), the designs read every sensor and every group of cores of each. 1.x's side is its own code,

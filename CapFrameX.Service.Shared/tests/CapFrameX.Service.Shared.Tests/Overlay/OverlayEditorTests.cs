@@ -636,8 +636,8 @@ public sealed partial class OverlayEditorTests : IDisposable
         Assert.Equal("GPU temperature", edited.Tiles[0].Reading!.Name);
 
         // One sensor of this PC, as 1.x writes it.
-        edited = await EditAsync(edited, Update("0", "label", ""), Update("0", "key", "sensor:Arc%20B580%2Ftemperature%2FGPU%20Memory"));
-        Assert.Equal(("sensor:Arc%20B580%2Ftemperature%2FGPU%20Memory", "GPU Memory"), (Field(edited, "0", "key"), Field(edited, "0", "label")));
+        edited = await EditAsync(edited, Update("0", "label", ""), Update("0", "key", "sensor:Core%20i5%3A%2012600HX%2Fclock%2FCore%20%232"));
+        Assert.Equal(("sensor:Core%20i5%3A%2012600HX%2Fclock%2FCore%20%232", "Core #2"), (Field(edited, "0", "key"), Field(edited, "0", "label")));
 
         // A label that only repeats the key follows.
         edited = await EditAsync(edited, Update("0", "key", "fps"));
@@ -917,6 +917,50 @@ public sealed partial class OverlayEditorTests : IDisposable
         var foreign = await Editor.OpenAsync(Save("""{"version":1,"name":"Bare","root":{"type":"panel","children":[{"type":"metric","key":"fps"}]}}"""));
         Assert.Equal(OverlayEditorStatus.Refused, foreign.Status);
         Assert.NotEmpty(foreign.Error!);
+    }
+
+    /// <summary>1.x names the sensor of the PC then, and the design is one for that PC.</summary>
+    [WithEditorFact]
+    public async Task A_sensor_of_this_PC_is_written_as_the_reading_every_PC_has()
+    {
+        const string cpu = "sensor:Core%20i5%3A%2012600HX%2Fload%2FCPU%20Total", gpu = "sensor:Arc%20B580%2Ftemperature%2FGPU%20Core", drive = "SSD%20990";
+        var session = await OpenAsync(Canvas());
+
+        // In the list of a tile, of its second reading, from the palette, and dropped on a tile.
+        session = await EditAsync(session, Update("0", "key", cpu), Update("0", "secondaryKey", gpu));
+        Assert.Equal(("cpuLoad", "%", "gpuTemp"), (Field(session, "0", "key"), Field(session, "0", "unit"), Field(session, "0", "secondaryKey")));
+        Assert.Equal(("CPU load", "GPU temperature"), (session.Tiles[0].Reading!.Name, session.Tiles[0].SecondReading!.Name));
+
+        session = await EditAsync(session, AddTo("", "metric", cpu), new OverlayEditOperation(OverlayEditOperations.BindTile, "1", Tile: new OverlayNewTileDto("metric", gpu)));
+        Assert.Equal(("cpuLoad", "CPU load"), (Field(session, "3", "key"), Field(session, "3", "label")));
+        Assert.Equal(("gpuTemp", "GPU temperature", "°C"), (Field(session, "1", "key"), Field(session, "1", "label"), Field(session, "1", "unit")));
+
+        // What it reads already is no edit.
+        Assert.Equal(session.Revision, (await EditAsync(session, Update("0", "key", cpu))).Revision);
+
+        // One no meaning stands for, and one of two alike, keep their names.
+        var sensors = OverlaySources.List(OverlaySourcesTests.Sensors, FrameMetrics.None).Where(source => source.Key.Contains(drive, StringComparison.Ordinal)).ToArray();
+        Assert.Equal(2, sensors.Length);
+        session = await EditAsync(session, Update("1", "key", sensors[1].Key));
+        Assert.Equal(sensors[1].Key, Field(session, "1", "key"));
+
+        // The design has nothing of this PC then but that drive, so an import leaves it as it is.
+        session = await EditAsync(session, Update("1", "key", "fps"));
+        var file = await SavedAsync(session);
+        Assert.DoesNotContain("sensor:", file, StringComparison.Ordinal);
+        Assert.Same(file, EditingSession.Fit(file, Pc()).Json);
+    }
+
+    [WithEditorFact]
+    public async Task One_of_two_graphics_cards_stays_that_card()
+    {
+        const string gpu = "sensor:Arc%20B580%2Ftemperature%2FGPU%20Core", cpu = "sensor:Core%20i5%3A%2012600HX%2Fload%2FCPU%20Total";
+        SensorDescriptor[] sensors = [.. OverlaySourcesTests.Sensors, new SensorDescriptor("/igpu/0", "GPU Core", "UHD 770", "%") { HardwareId = "igpu", HardwareKind = "gpu", Type = "load" }];
+        var session = await EditingSession.OpenAsync("two", Canvas(), renderer: null);
+        session.SetSources(new OverlaySourcesResponse(OverlaySources.List(sensors, FrameMetrics.None), []));
+
+        Assert.Null(await session.EditAsync([Update("0", "key", gpu), Update("1", "key", cpu)]));
+        Assert.Equal([gpu, "cpuLoad"], session.Describe().Tiles.Take(2).Select(tile => tile.Fields.GetProperty("key").GetString()));
     }
 
     [WithEditorFact]

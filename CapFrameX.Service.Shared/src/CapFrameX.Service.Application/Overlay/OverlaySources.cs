@@ -24,6 +24,11 @@ public sealed record OverlayHardware(IReadOnlyList<SensorDescriptor> Sensors, Fr
 /// A single sensor is named as 1.x names it, by device, type and sensor, so a design goes back and forth between the
 /// two. Only where a machine has such a sensor twice its id here is added.
 /// </para>
+/// <para>
+/// Whoever looks for a sensor by the name it has here chooses a reading for this PC alone, mostly without wanting to. So a sensor
+/// that a meaning reads here says which, and an editor writes that (<see cref="OverlaySourceDto.Meaning"/>), as the import of a
+/// design does. A meaning is of the graphics card the game runs on: with two of them here a sensor of one is that of the one.
+/// </para>
 /// </remarks>
 /// <param name="sensors">Asks for the sensors of this machine. The first answer may take seconds.</param>
 /// <param name="frames">What the frame source delivers.</param>
@@ -257,8 +262,19 @@ public sealed class OverlaySources(Func<CancellationToken, Task<IReadOnlyList<Se
             .Select(meaning => new OverlaySourceDto(meaning.Key, meaning.Name, meaning.Unit, meaning.Category, null, meaning.IsText, bound.ContainsKey(meaning.Key)))
             .ToList();
 
+        var meanings = new Dictionary<string, OverlaySourceDto>(StringComparer.Ordinal);
+
         sources.AddRange(modules.Where(bound.ContainsKey).Select(key => new OverlaySourceDto(key, NameOf(key), "°C", Gpu, null, false, true)));
 
+        foreach (var source in sources)
+        {
+            if (bound.TryGetValue(source.Key, out var reads) && reads.Kind == OverlaySourceKind.Sensor)
+            {
+                meanings.TryAdd(reads.Value, source);
+            }
+        }
+
+        var cards = sensors.Where(sensor => sensor.HardwareKind == SensorHardwareKinds.Gpu).Select(sensor => sensor.HardwareId).Distinct(StringComparer.Ordinal).Count();
         var devices = sensors
             .GroupBy(sensor => sensor.HardwareName, StringComparer.Ordinal)
             .ToDictionary(device => device.Key, device => device.Select(sensor => sensor.HardwareId).Distinct(StringComparer.Ordinal).ToList(), StringComparer.Ordinal);
@@ -276,11 +292,16 @@ public sealed class OverlaySources(Func<CancellationToken, Task<IReadOnlyList<Se
                     TypeName(sensor.Type),
                     twins.Count > 1 ? $"{sensor.HardwareName} #{twins.IndexOf(sensor.HardwareId) + 1}" : sensor.HardwareName,
                     false,
-                    true));
+                    true,
+                    MeaningOf(sensor)));
             }
         }
 
         return sources;
+
+        // In another unit it would stand beside a wrong one.
+        string? MeaningOf(SensorDescriptor sensor) =>
+            (sensor.HardwareKind != SensorHardwareKinds.Gpu || cards == 1) && meanings.TryGetValue(sensor.Id, out var meaning) && meaning.Unit == sensor.Unit ? meaning.Key : null;
     }
 
     private static string NamesOf(SensorDescriptor sensor) => $"{sensor.HardwareName}/{sensor.Type.ToLowerInvariant()}/{sensor.Name}";

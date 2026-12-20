@@ -371,7 +371,9 @@ test.describe('what a tile shows', () => {
     await expect(list.getByRole('option', { selected: true })).toContainText('Frame rate');
     await button(page, 'All 2 sensors of this PC').click();
     await expect(list.getByRole('option')).toHaveCount(7);
-    await expect(page.getByRole('group', { name: 'RTX 5080' }).getByRole('option')).toHaveCount(2);
+
+    // One of them is a reading every PC has, and says that the design gets it.
+    await expect(page.getByRole('group', { name: 'RTX 5080' }).getByRole('option')).toHaveText([/GPU Core\s*as GPU temperature, °C/, /GPU Core\s*Clocks MHz/]);
 
     await search(page).fill('gpu °c');
     await expect(list.getByRole('option')).toHaveCount(3);

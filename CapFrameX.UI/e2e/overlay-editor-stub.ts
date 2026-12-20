@@ -89,7 +89,7 @@ const SOURCES: OverlaySourceDto[] = [
   reading('gpuNameShort', 'GPU name, short', '', 'GPU', { isText: true }),
   reading('gpuTemp', 'GPU temperature', '°C', 'GPU'),
   reading('gpuHotSpot', 'GPU hot spot', '°C', 'GPU'),
-  reading('sensor:RTX%205080/Temperature/GPU%20Core', 'GPU Core', '°C', 'Temperatures', { device: 'RTX 5080' }),
+  reading('sensor:RTX%205080/Temperature/GPU%20Core', 'GPU Core', '°C', 'Temperatures', { device: 'RTX 5080', meaning: 'gpuTemp' }),
   reading('sensor:RTX%205080/Clock/GPU%20Core', 'GPU Core', 'MHz', 'Clocks', { device: 'RTX 5080' }),
 ];
 
