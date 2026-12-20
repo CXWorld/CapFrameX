@@ -43,6 +43,18 @@ internal sealed record RaplProbe(IReadOnlyList<RaplZone> Zones, IReadOnlyList<Ra
 /// twice.
 /// </para>
 /// <para>
+/// <b>AMD.</b> The package zone is AMD's package energy register (0xC001029B), the one the Windows
+/// source reads for "CPU Package". The <c>core</c> zone is not the cores' power: the driver reads
+/// AMD's core energy register (0xC001029A), which every core has for itself, on one CPU of the
+/// package (drivers/powercap/intel_rapl_msr.c), so the zone counts that CPU's core alone. Measured
+/// on a Ryzen 7 9800X3D (2026-12-20): the zone read 0.08 W while another core drew 6.4 W and
+/// 4.50 W with the first core busy, to the milliwatt what perf's <c>power_core</c> counter of
+/// that core read. So an AMD processor's core zone is not offered; the cores' own counters (the
+/// Windows source's "Core #1 (SMU)" and on) are perf's <c>power_core</c> PMU, kernel 6.14 and
+/// later, and are not read yet. perf's <c>power</c> PMU has <c>energy-pkg</c> alone on AMD, so
+/// the helper offers the package and nothing else.
+/// </para>
+/// <para>
 /// The domains carry the names IntelCpu gives the same registers on Windows: "CPU Package", "CPU
 /// Cores", "CPU Graphics" (the uncore domain, which on client processors is the integrated GPU),
 /// "CPU Memory" and "CPU Platform".
@@ -66,6 +78,9 @@ internal sealed partial class RaplReader : ITelemetryReader
     public const string Root = "/sys/class/powercap";
 
     private const string Subject = "CPU package power";
+
+    /// <summary>The index of "CPU Cores", the <c>core</c> zone.</summary>
+    private const int CoresIndex = 1;
 
     /// <inheritdoc />
     public string Name => TelemetryReaders.CpuPower;
@@ -159,6 +174,13 @@ internal sealed partial class RaplReader : ITelemetryReader
         foreach (var zone in zones.Where(zone => zone.Access == FileReadStatus.Ok))
         {
             var hardware = HardwareOf(context, zone.Package);
+
+            // An AMD processor's core zone is the energy of one core (see the remarks).
+            if (zone.Index == CoresIndex && IsAmd(hardware))
+            {
+                continue;
+            }
+
             var id = $"{hardware.Id}/power/{zone.Index.ToString(CultureInfo.InvariantCulture)}";
 
             // A package of several dies has a zone per die and one id for them: the first stays,
@@ -185,6 +207,9 @@ internal sealed partial class RaplReader : ITelemetryReader
             context.Add(LinuxSensor.Create(HardwareOf(context, domain.Package), SensorKind.Power, domain.Index, domain.SensorName, pass => helper.Read(pass, key)));
         }
     }
+
+    /// <summary>Whether the processor is AMD's (or Hygon's, which the same driver serves alike): <see cref="CpuIdentity"/> names both <c>amdcpu</c>.</summary>
+    private static bool IsAmd(HardwareInfo hardware) => hardware.Id.StartsWith("/amdcpu/", StringComparison.Ordinal);
 
     private static HardwareInfo HardwareOf(DiscoveryContext context, int package) =>
         context.CpuPackages.FirstOrDefault(found => found.Number == package)?.Hardware
@@ -236,7 +261,7 @@ internal sealed partial class RaplReader : ITelemetryReader
                 switch (name)
                 {
                     case "core":
-                        (sensorName, index) = ("CPU Cores", 1);
+                        (sensorName, index) = ("CPU Cores", CoresIndex);
                         break;
                     case "uncore":
                         (sensorName, index) = ("CPU Graphics", 2);

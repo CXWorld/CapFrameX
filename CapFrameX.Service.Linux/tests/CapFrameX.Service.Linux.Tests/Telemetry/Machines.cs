@@ -8,7 +8,9 @@ namespace CapFrameX.Service.Linux.Tests.Telemetry;
 /// Written from the kernel's documentation of each driver and from what such machines are known to
 /// list, not copied from machines at hand - there was no Linux machine to copy from. They pin down
 /// what the source does with these files; whether real hardware shows exactly these files is what
-/// the telemetry validation plan's probe is for, whose reports are meant to replace them.
+/// the telemetry validation plan's probe is for, whose reports are meant to replace them. The AMD
+/// desktop's processor and its power counters are the exception: they are what a Ryzen 7 9800X3D
+/// showed on 2026-12-20 (the second test PC, kernel 7.3.9).
 /// </remarks>
 internal static class Machines
 {
@@ -28,10 +30,18 @@ internal static class Machines
     public const string GeForceCard = "/sys/devices/pci0000:00/0000:00:01.1/0000:01:00.0";
 
     /// <summary>
-    /// An AMD desktop: Ryzen 7 7800X3D (8 cores, 16 threads, k10temp), a Radeon RX 7900 XT beside
+    /// An AMD desktop: Ryzen 7 9800X3D (8 cores, 16 threads, k10temp), a Radeon RX 7900 XT beside
     /// the processor's integrated graphics (both amdgpu), an NVMe drive, a Nuvoton Super-I/O chip,
     /// two DDR5 modules with temperature sensors, and RAPL counters only root may read.
     /// </summary>
+    /// <remarks>
+    /// The processor, its temperatures and its power counters are copied from a Ryzen 7 9800X3D
+    /// (2026-12-20, CachyOS, kernel 7.3.9-2-cachyos): the powercap zones <c>package-0</c> and
+    /// <c>core</c>, <c>0400 root</c>, and perf's <c>power</c> PMU with <c>energy-pkg</c> alone,
+    /// beside a <c>power_core</c> PMU with one <c>energy-core</c> counter per core (cpumask 0-7, the
+    /// first thread of each core; kernel 6.14 and later). The graphics, the drives and the board are
+    /// still made up: that PC has no integrated graphics enabled and an ASUS board.
+    /// </remarks>
     /// <param name="rebooted">
     /// The same machine as another boot numbers it: other hwmon numbers, the two cards the other
     /// way round, another NVMe and I2C bus number.
@@ -43,12 +53,12 @@ internal static class Machines
             hwmonNumbers: rebooted ? [5, 2, 6, 0, 4, 1, 3] : null,
             cardNumbers: rebooted ? [1, 0] : [0, 1]);
 
-        machine.Kernel("6.12.9-200.fc41.x86_64");
+        machine.Kernel("7.3.9-2-cachyos");
 
         // The second threads follow the first of all cores, as Linux numbers an AMD processor.
         machine.Processor(
             "AuthenticAMD",
-            "AMD Ryzen 7 7800X3D 8-Core Processor",
+            "AMD Ryzen 7 9800X3D 8-Core Processor",
             [.. Enumerable.Range(0, 8).Select(core => new SimulatedCore(core, [core, core + 8]))]);
 
         machine.CpuTimes([.. Enumerable.Range(0, 16).Select(cpu => (cpu, 10_000L, 90_000L))]);
@@ -167,8 +177,23 @@ internal static class Machines
         machine.Hwmon($"/sys/devices/pci0000:00/0000:00:14.0/i2c-{bus}/{bus}-0051", "spd5118", ("temp1_input", "36250"));
         machine.Hwmon($"/sys/devices/pci0000:00/0000:00:14.0/i2c-{bus}/{bus}-0053", "spd5118", ("temp1_input", "37000"));
 
+        // The core zone is AMD's per-core energy register read on cpu0: the first core's energy alone.
         machine.Rapl("intel-rapl:0", "package-0", 51_234_567_890, 65_532_610_987, raplReadable);
         machine.Rapl("intel-rapl:0:0", "core", 31_234_567_890, 65_532_610_987, raplReadable);
+
+        // perf's RAPL PMUs of the 9800X3D: the package on cpu0, and each core on its first thread.
+        machine.Attribute("/sys/bus/event_source/devices/power/type", "14");
+        machine.Attribute("/sys/bus/event_source/devices/power/cpumask", "0");
+        machine.Attribute("/sys/bus/event_source/devices/power/format/event", "config:0-7");
+        machine.Attribute("/sys/bus/event_source/devices/power/events/energy-pkg", "event=0x02");
+        machine.Attribute("/sys/bus/event_source/devices/power/events/energy-pkg.scale", "2.3283064365386962890625e-10");
+        machine.Attribute("/sys/bus/event_source/devices/power/events/energy-pkg.unit", "Joules");
+        machine.Attribute("/sys/bus/event_source/devices/power_core/type", "15");
+        machine.Attribute("/sys/bus/event_source/devices/power_core/cpumask", "0-7");
+        machine.Attribute("/sys/bus/event_source/devices/power_core/format/event", "config:0-7");
+        machine.Attribute("/sys/bus/event_source/devices/power_core/events/energy-core", "event=0x01");
+        machine.Attribute("/sys/bus/event_source/devices/power_core/events/energy-core.scale", "2.3283064365386962890625e-10");
+        machine.Attribute("/sys/bus/event_source/devices/power_core/events/energy-core.unit", "Joules");
 
         machine.Files.ForgetAccess();
 

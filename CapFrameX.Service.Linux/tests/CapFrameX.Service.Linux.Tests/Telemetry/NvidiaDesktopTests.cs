@@ -11,7 +11,6 @@ public sealed class NvidiaDesktopTests
 {
     private const string PackageEnergy = "/sys/class/powercap/intel-rapl:0/energy_uj";
     private const string PackagePower = "/amdcpu/0/power/0";
-    private const string CoresPower = "/amdcpu/0/power/1";
 
     [Fact]
     public async Task The_catalogue_lists_everything_but_the_graphics_card()
@@ -26,7 +25,6 @@ public sealed class NvidiaDesktopTests
                 "/amdcpu/0/load/1 | CPU Max | load | % | - | logged",
                 "/amdcpu/0/clock/0 | CPU Max | clock | MHz | cpu.clock | logged",
                 "/amdcpu/0/power/0 | CPU Package | power | W | cpu.power | logged",
-                "/amdcpu/0/power/1 | CPU Cores | power | W | - | -",
                 "/amdcpu/0/temperature/1 | CPU Package (Tctl/Tdie) | temperature | °C | cpu.temp | logged",
                 "/amdcpu/0/temperature/2 | CPU (Tctl) | temperature | °C | - | -",
                 "/amdcpu/0/temperature/3 | CCD1 (Tdie) | temperature | °C | - | -",
@@ -159,30 +157,6 @@ public sealed class NvidiaDesktopTests
         machine.Attribute(PackageEnergy, "12125500000");
 
         Assert.Equal(122, await source.ReadOneAsync(PackagePower));
-    }
-
-    [Fact]
-    public async Task Each_domain_is_measured_on_its_own_from_the_read_that_first_asked_for_it()
-    {
-        var machine = Machines.NvidiaDesktop();
-        await using var source = machine.CreateSource();
-        await source.GetSensorsAsync();
-        await source.ReadAsync([PackagePower]);
-
-        machine.Time.Advance(TimeSpan.FromSeconds(1));
-        machine.Attribute(PackageEnergy, "12100000000");
-        machine.Attribute("/sys/class/powercap/intel-rapl:0:0/energy_uj", "8060000000");
-
-        var values = await source.ReadByIdAsync([PackagePower, CoresPower]);
-
-        // The cores were not asked for before, so this is their first read.
-        Assert.Equal(100, values[PackagePower]);
-        Assert.Null(values[CoresPower]);
-
-        machine.Time.Advance(TimeSpan.FromSeconds(2));
-        machine.Attribute("/sys/class/powercap/intel-rapl:0:0/energy_uj", "8200000000");
-
-        Assert.Equal(70, await source.ReadOneAsync(CoresPower));
     }
 
     [Fact]

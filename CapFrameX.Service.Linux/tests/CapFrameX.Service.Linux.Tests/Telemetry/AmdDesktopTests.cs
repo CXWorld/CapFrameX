@@ -1,5 +1,6 @@
 using CapFrameX.Service.Contracts.Telemetry;
 using CapFrameX.Service.Core.Platform;
+using CapFrameX.Service.Linux.Telemetry.Helper;
 using CapFrameX.Service.Linux.Tests.Telemetry.Helper;
 
 namespace CapFrameX.Service.Linux.Tests.Telemetry;
@@ -115,7 +116,7 @@ public sealed class AmdDesktopTests
         // The card before the processor's own graphics: a capture's report reads the first GPU.
         (string, string, string)[] expected =
             [
-                ("/amdcpu/0", "AMD Ryzen 7 7800X3D", "cpu"),
+                ("/amdcpu/0", "AMD Ryzen 7 9800X3D", "cpu"),
                 (Card, "AMD Radeon RX 7900 XT", "gpu"),
                 (Integrated, "AMD Radeon Graphics", "gpu"),
                 ("/memory/0", "Memory", "memory"),
@@ -203,7 +204,7 @@ public sealed class AmdDesktopTests
     [Fact]
     public async Task Without_the_right_to_read_the_energy_counters_no_cpu_power_is_offered_and_the_reason_is_given()
     {
-        var machine = Machines.AmdDesktop().PerfPower("0", "energy-pkg", "energy-cores");
+        var machine = Machines.AmdDesktop();
         await using var source = machine.CreateSource();
 
         var before = source.LowLevelAvailability;
@@ -237,9 +238,14 @@ public sealed class AmdDesktopTests
 
         Assert.False(source.LowLevelAvailability.IsAvailable);
 
-        // Only the power capping zones - their names and their counters - and the list of perf's PMUs,
-        // which says whether the telemetry helper could read them.
-        Assert.All(machine.Files.Reads, path => Assert.StartsWith("/sys/devices/virtual/powercap/", path));
+        // Only the power capping zones - their names and their counters - and perf's power PMU, which
+        // says whether the telemetry helper could read them: its events and the package of its CPU.
+        Assert.All(machine.Files.Reads, path => Assert.True(
+            path.StartsWith("/sys/devices/virtual/powercap/", StringComparison.Ordinal)
+                || path.StartsWith("/sys/bus/event_source/devices/power/", StringComparison.Ordinal)
+                || path == "/sys/devices/system/cpu/cpu0/topology/physical_package_id",
+            path));
+        Assert.DoesNotContain(machine.Files.Reads, path => path.Contains("power_core", StringComparison.Ordinal));
         Assert.Equal(new[] { "/sys/bus/event_source/devices", "/sys/class/powercap" }, machine.Files.Listings);
 
         var reads = machine.Files.Reads.Count;
@@ -261,12 +267,55 @@ public sealed class AmdDesktopTests
         var sensors = await source.GetSensorsAsync();
 
         Assert.True(source.LowLevelAvailability.IsAvailable);
-        string[] expected =
-            [
-                "/amdcpu/0/power/0 | CPU Package | power | W | cpu.power | logged",
-                "/amdcpu/0/power/1 | CPU Cores | power | W | - | -",
-            ];
 
-        Assert.Equal(expected, sensors.Where(sensor => sensor is { HardwareKind: "cpu", Type: "power" }).Select(Catalogue.Line));
+        // The package alone: the core zone is the first core's energy (below).
+        Assert.Equal(
+            ["/amdcpu/0/power/0 | CPU Package | power | W | cpu.power | logged"],
+            sensors.Where(sensor => sensor is { HardwareKind: "cpu", Type: "power" }).Select(Catalogue.Line));
+
+        await source.ReadOneAsync("/amdcpu/0/power/0");
+        machine.Time.Advance(TimeSpan.FromSeconds(1));
+        machine.Attribute("/sys/class/powercap/intel-rapl:0/energy_uj", "51254567890");
+
+        Assert.Equal(20, await source.ReadOneAsync("/amdcpu/0/power/0"));
+    }
+
+    [Fact]
+    public async Task The_core_zone_of_a_ryzen_is_its_first_core_alone_and_no_cpu_cores_power()
+    {
+        // The kernel reads AMD's per-core energy register for the zone on one CPU of the package. On
+        // the 9800X3D the zone read 0.08 W while another core drew 6.4 W, and 4.50 W with the first
+        // core busy, exactly what that core's own counter read: "CPU Cores" would be the first core.
+        var machine = Machines.AmdDesktop(raplReadable: true);
+        await using var source = machine.CreateSource();
+
+        var sensors = await source.GetSensorsAsync();
+
+        Assert.DoesNotContain(sensors, sensor => sensor.Name == "CPU Cores");
+        Assert.DoesNotContain(sensors, sensor => sensor.Id == "/amdcpu/0/power/1");
+
+        // On Windows that id is the first core's own power, "Core #1 (SMU)", which this source does
+        // not have yet: perf's power_core PMU is not read.
+        Assert.DoesNotContain(sensors, sensor => sensor is { HardwareKind: "cpu", Type: "power" } && sensor.Name.StartsWith("Core #", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task With_the_helper_the_package_is_the_one_power_it_reads_and_the_cores_counters_are_not_asked_for()
+    {
+        var helper = new FakeTelemetryHelper();
+        helper.Values[HelperValueKey.Rapl(0, "energy-pkg")] = 31.98;
+        await using var source = Machines.AmdDesktop().CreateSource(helper);
+
+        var sensors = await source.GetSensorsAsync();
+
+        Assert.True(source.LowLevelAvailability.IsAvailable);
+        Assert.Equal(
+            ["/amdcpu/0/power/0 | CPU Package | power | W | cpu.power | logged"],
+            sensors.Where(sensor => sensor is { HardwareKind: "cpu", Type: "power" }).Select(Catalogue.Line));
+
+        var values = await source.ReadByIdAsync(sensors.Select(sensor => sensor.Id));
+
+        Assert.Equal(31.98, values["/amdcpu/0/power/0"]);
+        Assert.Equal([HelperValueKey.Rapl(0, "energy-pkg")], helper.Reads.Distinct());
     }
 }
