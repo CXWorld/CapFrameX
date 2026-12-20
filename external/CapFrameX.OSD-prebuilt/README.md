@@ -14,8 +14,8 @@ only prebuilts even when OSD sources are available.
 
 ### Classic rows with RTSS parity (2026-12-20)
 
-All five native DLLs were rebuilt from OSD commit `4af9dd2d3de7f9579708ae10730a187656165309` (branch
-`feature/501-rtss-parity`: `main` at `2616472` plus 19 commits, working tree clean): the core
+All five native DLLs were rebuilt from OSD commit `495a142080007e9efd2d1dd3482607cc290286e2` (branch
+`feature/501-rtss-parity`: `main` at `2616472` plus 20 commits, working tree clean): the core
 (`build`), both hooks (`hook_poc\build`, `hook_poc\build-x86`) and both layers (`vk_layer\build`,
 `vk_layer\build-x86`), `RelWithDebInfo`, `--clean-first`, VS 2026/v145 with MSVC 14.52 and Vulkan SDK
 1.4.370.0. Interop is the build of `4d1516c` on the same branch, with .NET SDK 11.0.101 (`dotnet build
@@ -45,11 +45,11 @@ installed layers and the registry were not touched.
 
 | Updated component | SHA-256 |
 | --- | --- |
-| native\cfx_osd_core.dll | `9D9119BFACE0DF23535B055CDB90113E58C5E36562EA8A2207E6133589CDFA7F` |
-| native\cfx_osd_hook.dll | `F7D5E7997B75713838CC1288024BC2B2CE8856132DB8D65E239E2CF93B5EA18D` |
-| native\x86\cfx_osd_hook.dll | `F459877BBB82EDB3397081351E23AA4A72A3FFBACCA55C5B68A5BA79DF5A08E2` |
-| native\vk\cfx_osd_vklayer.dll | `E6AE49FC0C3F2CBE20D905D5F565ABC0F8519FFB8A074D8502BC6722546AFC8F` |
-| native\vk\x86\cfx_osd_vklayer.dll | `49A89476FE221CA3D23B025B1A407A00FD64EF280E52767C5179EB6FF6958791` |
+| native\cfx_osd_core.dll | `A904C88E058F20DDB77E40C93F25456D5061308F5EB888A8BEA87B570593EFF6` |
+| native\cfx_osd_hook.dll | `C6623444D985380DFB127D7E4D25EAE6A8937AF1F4A4DD5A0B9C513CCE2ACA5D` |
+| native\x86\cfx_osd_hook.dll | `70A4A965AB65DF0338C2050BB340C2B7E66883F73F9DEF2594093A2105FC2C20` |
+| native\vk\cfx_osd_vklayer.dll | `27885C3F8CA89A4091A2A2B94A037F77632D7B9E11FFF54C8E1C643DBC6E1B32` |
+| native\vk\x86\cfx_osd_vklayer.dll | `0D4D5D63CFCCDD556F978A277AE5F83C9046195489D5DA8D6F5E2F2D52E5630D` |
 | net11.0-windows\CapFrameX.OSD.Interop.dll | `147E68DC115936E381A7D2C3B7F8DAEF767EBD6CA1CF4943D7F0E9DD5BBF17EE` |
 
 Learned compatibility profiles are bound to the hook build hash, so CapFrameX re-verifies learned routes

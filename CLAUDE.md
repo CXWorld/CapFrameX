@@ -961,8 +961,9 @@ settings and passes them on.
   the hook and the layer through the unit-style array below. It belongs
   to the value's format, so "Apply to multiple entries" → Format copies it (`CopyValueFormat`,
   `CopyFormatting`); the group-only `SetFormatForAllGroups` does not. In the CapFrameX renderers the
-  top of a raised unit's capitals meets the top of the digits, and every unit of a column, raised or
-  not, starts after the same gap, a space at half the value size (OSD repo CLAUDE.md).
+  top of a raised unit's capitals meets the top of the digits, and every unit of a column starts after
+  the same gap: a whole space while the column has a baseline unit, as in 1.9.3, half of one when all
+  its units are raised (OSD repo CLAUDE.md).
 - **Bold text and the text outline** (Overlay tab, OSD options, below "Overlay font"; MCP
   `cfx_set_osd_options` `boldText`, `textOutline`, `textOutlineColor`, `textOutlineWidth`):
   `OsdBoldText` (default off; every text bold, the columns measured with it), `OsdTextOutline` (default
