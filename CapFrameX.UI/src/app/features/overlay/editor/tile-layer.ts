@@ -176,25 +176,26 @@ interface Gesture {
       opacity: 1;
     }
 
+    /* What marks a tile lies around it: one without padding has its texts up to its edge, and they would look cut off. */
     .hovered {
-      border: 1px solid rgb(255 255 255 / 0.75);
-      box-shadow: 0 0 0 1px rgb(0 0 0 / 0.35);
+      outline: 1px solid rgb(255 255 255 / 0.75);
+      box-shadow: 0 0 0 2px rgb(0 0 0 / 0.35);
     }
 
     .selected {
-      border: 2px solid #0271f9;
-      box-shadow: 0 0 0 1px rgb(255 255 255 / 0.85);
+      outline: 2px solid #0271f9;
+      box-shadow: 0 0 0 3px rgb(255 255 255 / 0.85);
     }
 
     .selected.locked,
     .selected.too {
-      border-style: dashed;
+      outline-style: dashed;
     }
 
     :host(:focus-visible) .selected {
       box-shadow:
-        0 0 0 1px #fff,
-        0 0 0 4px rgb(2 113 249 / 0.45);
+        0 0 0 3px #fff,
+        0 0 0 6px rgb(2 113 249 / 0.45);
     }
 
     .handle {
@@ -215,14 +216,14 @@ interface Gesture {
 
     .handle.width {
       top: calc(50% - 8px);
-      right: -6px;
+      right: -9px;
       width: 10px;
       height: 16px;
       cursor: ew-resize;
     }
 
     .handle.height {
-      bottom: -6px;
+      bottom: -9px;
       left: calc(50% - 8px);
       width: 16px;
       height: 10px;

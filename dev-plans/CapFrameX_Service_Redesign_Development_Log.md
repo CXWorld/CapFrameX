@@ -5416,6 +5416,20 @@ one. And the device of a group was said to be missing on a PC with a processor o
 - Not run: the Windows service, the desktop host, a real game. That the overlay is drawn once more when the sensors are found was only seen in tests, on an
   overlay that records what it is told: on the Linux PC they are found first.
 
+## 2026-12-20 - What marks a tile in the editor lies around it
+
+**Scope.** In the check of slice E5 the last column of a run history looked cut off at the edge of its tile, seen with Fira Mono in "Capture Session".
+
+**Cause.** Nothing is cut by the renderer. The table ends at the edge of its tile, and the glyphs of every font that comes with it end before their advance does. The same design with and
+without the clip of its tile, in four fonts and 13 zoom levels, differs in no pixel of the text. But the editor drew the outline of the selected tile 2 px inside it, and the handle for its
+width reached 6 px in. 2.0's own designs give their tiles no padding, so the first and the last letters lay under that, in any font; the wide letters of Fira Mono showed it most.
+
+**Change.** `tile-layer.ts`: the outlines of the selected and of the pointed-at tile lie around it, and the two handles reach in by 1 px. The renderer and its libraries are as before.
+
+**Verification.** By hand in Edge against the Linux service, before and after: the whole table can be read while it is selected. A browser test holds the outline outside. Browser tests
+in Edge: 60 of the tile editor, 30 of the overlay view, 80 of the pages that name the overlay. All passed; 372 unit tests, linter clean. The frame rate of the
+comparison chart (`comparison-gate.spec.ts`) could not be judged: the browser of the development PC drew 30 frames per second on an empty page then. It had passed an hour before, without this change.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:

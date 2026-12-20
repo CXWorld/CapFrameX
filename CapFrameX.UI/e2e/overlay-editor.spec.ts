@@ -113,6 +113,20 @@ test.describe('arranging', () => {
     await page.mouse.up();
   });
 
+  test('what marks a tile lies around it, so that no text at its edge looks cut off', async ({ page }) => {
+    await open(page);
+
+    const marks = await page.locator('.selected').evaluate((selected) => {
+      const tile = selected.getBoundingClientRect();
+      const style = getComputedStyle(selected);
+      const [width, height] = ['.handle.width', '.handle.height'].map((name) => selected.querySelector(name)!.getBoundingClientRect());
+
+      return { border: style.borderWidth, outline: style.outlineWidth, offset: style.outlineOffset, right: width.left - tile.right, below: height.top - tile.bottom };
+    });
+
+    expect(marks).toEqual({ border: '0px', outline: '2px', offset: '0px', right: -1, below: -1 });
+  });
+
   test('the handles change width and height, but not the height that follows from the content', async ({ page }) => {
     const { editor } = await open(page);
 
