@@ -422,7 +422,10 @@ rule of its own. A field that can be empty shows the renderer's default in grey.
 **Readings.** `/api/overlay/sources` lists first the readings by their meaning ("GPU temperature", key `gpuTemp`), which fit any PC, then the
 sensors of this PC one by one. What this PC has nothing for stays in the list, greyed. A tile is bound by the meaning where there is
 one, so a design stays one for every PC; a single sensor is written the way 1.9 writes it (`sensor:` and the names, the runtime ID only for
-twins), so 1.9 finds it again.
+twins), so 1.9 finds it again. **A sensor of this PC that such a meaning reads is written by the meaning when it is chosen (the owner, 2026-12-20)**: whoever
+looks for "CPU Total", the name it has in 1.9, gets the CPU load that every PC has and not a design for this one. It is the import's rule, in the service, so it holds
+for the list of a tile, its second reading, the palette, a reading dropped on a tile and the API alike; the list and the palette say it ("CPU Total - as CPU load, %").
+With two graphics cards here a sensor of one stays that one's, since the meaning is of the card the game runs on.
 
 **New tiles.** `addTile` and the gesture `add` of `/snap` take a tile that is not there yet: a kind, what it reads, a picture. What a new one
 looks like is in the code of 1.9's window; it is written again in `EditingSession.Adding.cs` and compared with that window. A group of CPU

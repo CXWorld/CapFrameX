@@ -5412,7 +5412,7 @@ one. And the device of a group was said to be missing on a PC with a processor o
 
 **Known gaps.**
 - A group of numbers or a heatmap on a card still grows out of it on a larger processor. No shipped design has one.
-- The reading list of the editor offers the sensor of this PC also where a meaning exists, and writes it. Whether it should write the meaning is with the owner.
+- The reading list of the editor offers the sensor of this PC also where a meaning exists, and writes it. Decided and closed the same day, by the last entry of it.
 - Not run: the Windows service, the desktop host, a real game. That the overlay is drawn once more when the sensors are found was only seen in tests, on an
   overlay that records what it is told: on the Linux PC they are found first.
 
@@ -5447,6 +5447,32 @@ presses a key meanwhile. The 61 tests of the editor three times on six workers: 
 other browser tests, the gate of the comparison chart left out, 244 passed. Two that failed measure the frame rate, and the browser of the development PC drew 30 frames per second on an
 empty page at that time. The third, `report.spec.ts:150`, reads the table right behind a click, before the page is drawn again: at 30 frames per second it fails each time, and waiting for the
 order makes it pass. It is left as it is here and reported to the track of the report.
+
+## 2026-12-20 - A chosen sensor is written by its meaning
+
+**Scope.** The owner's decision on the reading list ("Ja, schließen"): a sensor of this PC that a reading by its meaning stands for is written as that reading when somebody chooses
+it, as the import does. Before, "CPU Total" - the name 1.9 taught everybody - put `sensor:12th Gen Intel Core i5-12600HX/load/CPU Total` into the file, and the design was one for that PC.
+
+**Modules.** `OverlaySources` says for each sensor which meaning reads it here (`OverlaySourceDto.Meaning`); `EditingSession.SourceOf`, the one place every choice goes through, writes
+that. `reading-picker.ts` and `tile-palette.ts` say it beside the sensor: "CPU Total - as CPU load, %".
+
+**Decisions.**
+- **In the service and not in the page**, so it holds for a tile, its second reading, the palette, a reading dropped on a tile and whoever uses the API.
+- **The sensor stays in the list.** Whoever looks for it finds it under its device, reads what the design gets, and sees that name in the tile afterwards.
+- **A meaning is of the card the game runs on.** With two graphics cards in the PC a sensor of one is therefore something else and stays what it is. The import asks whether the *design* reads two
+  cards; here it is the PC, since somebody picks one card out of those it has.
+- **Only in the same unit**, so that no tile shows megabytes as gigabytes.
+- `EditorParity` names it as the fifth thing the service does differently on purpose.
+
+**Verification.**
+
+| | Result |
+|---|---|
+| Every sensor of a made-up PC, chosen there and read by a design of another PC that is imported there | the same key both times, 11 sensors |
+| Every test project of both service solutions, on Windows | 2,152 passed, 6 skipped. The 298 of the overlay pass with the built library as well |
+| `EditorParity`, all parts but `import` | no difference |
+| In Edge against the Linux service (Core i5-12600HX, UHD 770 and RTX A2000) | 7 of 96 sensors have a meaning, none of them of the two cards. "CPU Total" from the list and from the palette is `cpuLoad`, and the tile says "CPU load"; "GPU Core" of the RTX A2000 stays its sensor |
+| Unit tests, linter; browser tests of the editor and the overlay view | 374 passed, clean; 91 passed |
 
 ## Documentation Rules For Future Steps
 
