@@ -5386,6 +5386,9 @@ a shipped design showed the number of cores its file holds.
   now share the width and the height they had, down to 3 units wide. 1.9's own designs have no tile behind a group, so nothing changes for them.
 - **The import takes a group whose cores this processor has not**, too. It is written by its role and said to be empty here; on the next PC it may not be.
 
+**Unsaved edits, two faults of the slice before.** A profile that became a file the editor does not open, while the service was away, kept its edits from coming back; they do
+now, and saving asks before it writes over that file. A file among the unsaved edits that holds none was warned about with every start; it is put aside as `.damaged` and said once.
+
 **Two faults found on the way.** "FUSION RPL" had room for 14 of its 16 P-threads in a row and cut off the other two, on every PC; its bars are 7 wide now and stand in
 one. And the device of a group was said to be missing on a PC with a processor of another maker, though its cores are shown.
 
@@ -5394,20 +5397,24 @@ one. And the device of a group was said to be missing on a PC with a processor o
 | | Result |
 |---|---|
 | `EditorParity`, new part `cores`: 1.9's `OverlayRuntimeSourceBinder` beside the new layout, on 13 made-up PCs | the designs of 1.9 and its gallery: 468 pictures, the same to a millionth of a unit. 2.0's own designs: 481 pictures, of which 143 have groups on cards; there every tile keeps its frame, the bars fit and the cores are 1.9's |
-| The same, part `import` | 2,730 designs, no difference but for the cases the README names; the file keeps the cores, names and places of a group |
+| The same, part `import` | 2,730 designs, no difference but for the cases the README names; the file keeps the cores, names and places of a group. In 1,899 every group has the cores it has in 1.9, and there the picture is the same to the last digit: every frame, every bar |
 | `EditorParity`, the other seven parts | 261, 1,929, 408, 312, 721, 4,305 and 1,412 steps, no difference |
-| Three deliberate faults | cores of a wrong type and groups that outgrow their card were found by `cores`, bars in more rows than needed by a test of the service |
+| Four deliberate faults | cores of a wrong type and groups that outgrow their card were found by `cores`, room made for hidden cores by `import`, bars in more rows than needed by a test of the service |
 | The 41 shipped designs through the import, on three processors | the same text each time |
 | Pictures of the six kinds of shipped designs with cores for a Core i5-12600HX, a Core i9-14900K, 52 cores, 32 and 128 threads | looked at; every card whole |
-| Every test project of both service solutions, on Windows | 2,146 passed, 6 skipped. The 292 of the overlay pass with the built library as well, in a copy without the private sources |
+| Every test project of both service solutions, on Windows | 2,148 passed, 6 skipped. The 294 of the overlay pass with the built library as well, in a copy without the private sources |
+| The shared tests of the service on the Linux PC, with its renderer | 636 of 638; the other two need the repository |
+| The published service there (Core i5-12600HX: 8 P-threads, 8 E-cores) | all 41 designs through the import unchanged; "FUSION ARL" with 8 and 8 bars in the preview, in the editor and, with live values, in `vkcube`; the profile's file as before. The first preview that asks for the hardware takes 0.4 s, the next ones 60 to 80 ms, and the sleeping RTX A2000 stays asleep |
+| "FUSION ARL", "Panther Lake", "FUSION Ryzen" in `vkcube`, one after the other, read back from its frames | 8 + 8, 8 + 8 and four empty LP-E-cores, 16; every card whole. After `kill -9` of the service the new one had the same picture 3 s after the old one went, drawn once: the sensors are known before it finds the program |
+| In Edge against that service: 1.9's "Panther Lake", which names its PC's sensors | imported without changing the number of cores; shown and edited with 8 P-threads in two rows as after 1.9's import, the outline of the selection on the picture; nothing unsaved before the first edit |
 | Unit tests of the frontend, linter | 372 passed, clean |
 | Browser tests that answer the API themselves, in Edge | 336 of 337 passed: 59 of the tile editor, 30 of the overlay view, 247 others. The frame rate of the record list is 55 where 58 is asked for (`library.spec.ts:19`), and so it is with the commit before this one, three times each |
 
 **Known gaps.**
 - A group of numbers or a heatmap on a card still grows out of it on a larger processor. No shipped design has one.
 - The reading list of the editor offers the sensor of this PC also where a meaning exists, and writes it. Whether it should write the meaning is with the owner.
-- Not run with this change: the Linux service and its overlay in a program, the Windows service, the desktop host, a real game. That the overlay is drawn once more when the sensors
-  are found was only seen in tests, on an overlay that records what it is told.
+- Not run: the Windows service, the desktop host, a real game. That the overlay is drawn once more when the sensors are found was only seen in tests, on an
+  overlay that records what it is told: on the Linux PC they are found first.
 
 ## Documentation Rules For Future Steps
 

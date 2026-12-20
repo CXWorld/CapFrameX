@@ -490,7 +490,7 @@ and one saved here shows right on the next PC without an import. Showing writes 
 **Unsaved edits outlive the service.** Every edit is written to `OverlayDrafts/<profile>.json` beside the profiles' folder, and the file goes
 once they are saved or given up. The next service opens them under the session's id and revision before it answers the first question about the editor, so
 a page that was open goes on where it was. The steps back are not kept. A profile that was changed while the service was away is not written over: saving
-asks, as it does for a change in another window.
+asks, as it does for a change in another window. A file in that folder that holds no edits, or none the editor opens, is renamed to `.damaged` and said once.
 
 **The readings of this PC in the preview.** The preview has three kinds of readings: a sample, one of a PC under stress, and this PC. For the third
 `OverlayLiveReadings` does what an overlay that is shown does - it leases the sensors of the design and no others, watches the processes and takes the frames
