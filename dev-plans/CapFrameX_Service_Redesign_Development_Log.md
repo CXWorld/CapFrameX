@@ -5430,6 +5430,24 @@ width reached 6 px in. 2.0's own designs give their tiles no padding, so the fir
 in Edge: 60 of the tile editor, 30 of the overlay view, 80 of the pages that name the overlay. All passed; 372 unit tests, linter clean. The frame rate of the
 comparison chart (`comparison-gate.spec.ts`) could not be judged: the browser of the development PC drew 30 frames per second on an empty page then. It had passed an hour before, without this change.
 
+## 2026-12-20 - The tile editor loses no click and no key on a busy PC
+
+**Scope.** Two browser tests of the editor failed while the PC was busy. Both had found the page losing something, and a user with a slow service would lose it too.
+
+**Causes and changes.**
+- **A click while a moved tile is being saved did nothing.** The layer keeps the tile in its hand until the service has answered, and turned down whatever was pressed
+  meanwhile; the arrow keys, Delete and a double click as well. `tile-layer.ts` now keeps all of it, in its order, and does it once the answer is there: the answer brings the new
+  places and says what is selected, so doing it earlier would be undone by it.
+- **The first key after a list was opened went to the button.** The lists of readings and fonts moved the focus into their search a moment later (`setTimeout`), as the dialogs had done
+  until 2026-12-19. `list-picker.ts` moves it with the click.
+- A third test failed the same way and was wrong itself: it filled in "Width of ..." of whatever tile was shown, and met the field of the tile before. It names its tile now.
+
+**Verification.** The two tests twelve times each on six workers: 6 of 24 failed before and none of 24 after, nor any of twelve of a new one that holds an answer back and clicks, drags and
+presses a key meanwhile. The 61 tests of the editor three times on six workers: 183 passed. 30 of the overlay view, 372 unit tests and the linter passed. Of the 247
+other browser tests, the gate of the comparison chart left out, 244 passed. Two that failed measure the frame rate, and the browser of the development PC drew 30 frames per second on an
+empty page at that time. The third, `report.spec.ts:150`, reads the table right behind a click, before the page is drawn again: at 30 frames per second it fails each time, and waiting for the
+order makes it pass. It is left as it is here and reported to the track of the report.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:

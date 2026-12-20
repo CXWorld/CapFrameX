@@ -70,6 +70,38 @@ test.describe('arranging', () => {
     await expect.poll(() => overlay.previews.some((preview) => preview['editorId'] === 'e1' && preview['profileId'] === undefined)).toBe(true);
   });
 
+  test('what is done while a moved tile is being saved is done after it, and nothing is lost', async ({ page }) => {
+    const { editor } = await open(page);
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => (answer = resolve));
+
+    // The service takes the edit and is slow to say so.
+    await page.route('**/api/overlay/editor/*/edit', async (route) => {
+      await held;
+      await route.fallback();
+    }, { times: 1 });
+
+    await drag(page, [100, 40], [123, 273]);
+    await expect(page.locator('.landing .hint')).toHaveText('24, 232');
+    await page.mouse.up();
+
+    // A click on another tile, that one dragged on, and a key.
+    await page.mouse.click(...(await at(page, 300, 40)));
+    await drag(page, [300, 40], [300, 60]);
+    await page.mouse.up();
+    await page.keyboard.press('ArrowRight');
+    expect(editor.edits).toEqual([]);
+    await expect(selected(page)).toHaveText('Frame rate');
+
+    answer();
+    await expect.poll(() => editor.edits.flatMap(({ operations }) => operations.map(({ op, path, paths, x }) => [op, path ?? paths, x]))).toEqual([
+      ['placeTile', '0', undefined],
+      ['placeTile', '2', undefined],
+      ['nudge', ['2'], 1],
+    ]);
+    await expect(selected(page)).toHaveText('Runs');
+  });
+
   test('a press without moving, and a tile put back, change nothing', async ({ page }) => {
     const { editor } = await open(page);
 
@@ -401,7 +433,9 @@ test.describe('what a tile shows', () => {
 
     await expect(second).toHaveText('None');
     await expect(separator).toHaveCount(0);
-    await second.click();
+
+    // The next key is the list's, however soon it comes.
+    expect(await second.evaluate((button: HTMLElement) => (button.click(), document.activeElement?.getAttribute('aria-label')))).toBe('Search: Reads as well');
 
     // Numbers only: a text has nothing to stand beside.
     await expect(page.getByRole('option', { name: 'GPU name, short' })).toHaveAttribute('aria-disabled', 'true');
@@ -1153,7 +1187,8 @@ test.describe('containers', () => {
 
     await tile(page, 'Hardware').click();
 
-    const width = page.getByRole('spinbutton', { name: /^Width of/ });
+    // By its name: until the page is drawn again the field is the one of the tile before.
+    const width = page.getByRole('spinbutton', { name: 'Width of Hardware' });
 
     await width.fill('320');
     await width.press('Enter');

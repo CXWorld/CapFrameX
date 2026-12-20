@@ -86,7 +86,7 @@ interface Gesture {
     '(pointerdown)': 'press($event)',
     '(pointermove)': 'move($event)',
     '(pointerup)': 'drop($event)',
-    '(pointercancel)': 'cancel()',
+    '(pointercancel)': 'lose()',
     '(pointerleave)': 'hovered.set(null)',
     '(dblclick)': 'enter($event)',
     '(keydown)': 'key($event)',
@@ -338,6 +338,12 @@ export class TileLayer {
   private readonly landingLevel = signal('');
   private gesture: Gesture | null = null;
 
+  /**
+   * What was done after a tile was let go and before the design has it, in that order. The answer brings the new places and
+   * says what is selected, so all of it waits for that.
+   */
+  private later: (() => void)[] = [];
+
   /** The tile that takes what is brought, in place of what it has. */
   private readonly replaced = signal<{ readonly path: string; readonly hint: string } | null>(null);
   protected readonly replacedBox = computed(() => {
@@ -508,11 +514,25 @@ export class TileLayer {
       this.host.releasePointerCapture(gesture.pointerId);
     }
 
+    const later = this.later;
+
+    this.later = [];
+    later.forEach((act) => act());
+
     return gesture?.dragging === true;
   }
 
   protected press(event: PointerEvent): void {
-    if (event.button !== 0 || this.gesture) {
+    if (event.button !== 0) {
+      return;
+    }
+
+    if (this.gesture) {
+      if (this.gesture.dropped) {
+        this.later.push(() => this.press(event));
+        this.capture(event.pointerId);
+      }
+
       return;
     }
 
@@ -564,7 +584,15 @@ export class TileLayer {
       asking: null,
       stale: false,
     };
-    this.host.setPointerCapture?.(event.pointerId);
+    this.capture(event.pointerId);
+  }
+
+  private capture(pointer: number): void {
+    try {
+      this.host.setPointerCapture?.(pointer);
+    } catch {
+      // A finger that is gone again by the time its press has its turn.
+    }
   }
 
   protected move(event: PointerEvent): void {
@@ -577,6 +605,10 @@ export class TileLayer {
     }
 
     if (gesture.dropped) {
+      if (this.later.length > 0) {
+        this.later.push(() => this.move(event));
+      }
+
       return;
     }
 
@@ -630,6 +662,12 @@ export class TileLayer {
   protected async drop(event: PointerEvent): Promise<void> {
     const gesture = this.gesture;
 
+    if (this.later.length > 0) {
+      this.later.push(() => void this.drop(event));
+
+      return;
+    }
+
     if (!gesture || event.pointerId !== gesture.pointerId) {
       return;
     }
@@ -678,7 +716,22 @@ export class TileLayer {
     }
   }
 
+  /** The pointer is gone, as when a finger becomes a gesture of the window. */
+  protected lose(): void {
+    if (this.later.length > 0) {
+      this.later.push(() => this.cancel());
+    } else {
+      this.cancel();
+    }
+  }
+
   protected enter(event: MouseEvent): void {
+    if (this.gesture?.dropped) {
+      this.later.push(() => this.enter(event));
+
+      return;
+    }
+
     const tile = this.tileUnder(event);
 
     if (tile?.kind === 'container') {
@@ -691,7 +744,16 @@ export class TileLayer {
     const arrows: Readonly<Record<string, readonly [number, number]>> = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] };
     const selected = this.store.selected();
 
-    if (event.ctrlKey || event.altKey || event.metaKey || this.gesture) {
+    if (event.ctrlKey || event.altKey || event.metaKey) {
+      return;
+    }
+
+    if (this.gesture) {
+      if (this.gesture.dropped && (event.key in arrows || event.key === 'Delete' || event.key === 'Enter')) {
+        event.preventDefault();
+        this.later.push(() => this.key(event));
+      }
+
       return;
     }
 

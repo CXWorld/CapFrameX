@@ -287,16 +287,15 @@ export class ListPicker {
     this.open.set(!this.open());
     this.at.set(Math.max(this.first(), this.flat().findIndex((choice) => choice.key === this.current()?.key)));
 
-    // On the page at once: a click that comes before the page is drawn again would not find it, and leave it open.
+    // On the page at once: a click that comes before the page is drawn again would not find it, and leave it open. And a
+    // key would go to the button.
     this.changes.detectChanges();
+    this.search()?.nativeElement.focus({ preventScroll: true });
   }
 
   protected opened(): void {
-    // The panel has its place now: what is chosen is in sight, and the search has the keys.
-    setTimeout(() => {
-      this.search()?.nativeElement.focus();
-      this.reveal();
-    });
+    // The panel has its place then: what is chosen is in sight.
+    setTimeout(() => this.reveal());
   }
 
   protected look(text: string): void {
