@@ -957,7 +957,7 @@ settings and passes them on.
   draw the unit at half the value size and raised; unchecked, at the value size on the baseline. New
   entries and profiles saved without the field read unchecked, so each renderer keeps the look it had:
   RTSS always draws the unit at half the value size (its size tag, as before), the CapFrameX renderers
-  drew it at the value size until 2026-12. The hook-free window takes it through `OsdEntry.UnitRaised`,
+  at the value size unless it is checked. The hook-free window takes it through `OsdEntry.UnitRaised`,
   the hook and the layer through the unit-style array below. It belongs
   to the value's format, so "Apply to multiple entries" → Format copies it (`CopyValueFormat`,
   `CopyFormatting`); the group-only `SetFormatForAllGroups` does not. In the CapFrameX renderers the
