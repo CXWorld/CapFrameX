@@ -5542,6 +5542,57 @@ on the owner's word, here; details in 6.2 of the Linux plan and 5.1 of the OSD p
 **Known gaps.** Which other games use F10. HDR10 in format 58, a Windows game with format 58
 from a compute-only queue, and an X11 program in gamescope without X-Resource and without `_NET_WM_PID` were not run; such a program would get no keys while the capability says available.
 
+## 2026-12-20 - The package power of a Ryzen on Linux
+
+**Scope.** The first AMD processor under the Linux telemetry: a Ryzen 7 9800X3D on the second test
+PC (`linuxpc-2`, CachyOS, kernel 7.3.9). Without the telemetry helper REDLINE's Ryzen tile showed a
+dash for the power, which is what the source does when it may not read the RAPL counters. The
+question was whether the helper's way works on AMD and gives the kernel's number, and what else of
+the RAPL code is wrong on AMD.
+
+**Found on the machine.** The powercap zones `package-0` and `core`, both `0400 root`; perf's
+`power` PMU with `energy-pkg` alone; beside it `power_core` with `energy-core` per core (kernel
+6.14); no processor power in hwmon. The helper of `release/2.0.0`, run as its units run it (transient
+`systemd-run` units with the lines of the packaging's `.in` files, nothing installed), listed the
+package and nothing else, as a dynamic user with `CAP_PERFMON` alone, and the service then lists
+"CPU Package" (`/amdcpu/0/power/0`, logged by default) with no change to the code.
+
+**What was wrong.** The `core` zone is not the cores' power on AMD: the kernel's RAPL driver reads
+AMD's per-core energy register (0xC001029A) on the package's first CPU, so the zone counts that core
+alone. It equalled perf's `power_core` counter of core 1 to the milliwatt in every run, 0.08 W while
+core 3 drew 6.4 W. Where the service may read powercap (as root, or with a relaxed permission) it
+offered that as "CPU Cores".
+
+**Modules.** `RaplReader` leaves an AMD (or Hygon) processor's core zone out and says why in its
+remarks. Tests: the AMD desktop of `Machines` has the 9800X3D's processor and power counters now
+(the zones, `power` with `energy-pkg` alone, `power_core`; graphics, drives and board stay made up);
+`AmdDesktopTests` pin the package as the one power with readable counters, with the helper and
+without it, and the files the low-level probe reads; the NVIDIA desktop (a Ryzen 9 5900X) lists no
+"CPU Cores" any more, and its test that a domain is measured from its first read moved to the Intel
+laptop; `helper_test.py` has the Ryzen's PMUs: a catalogue of the package alone, nothing of
+`power_core` opened.
+
+**Verification.**
+
+| | Result |
+|---|---|
+| Before the fix | three tests failed: the AMD catalogue with readable counters, the new core-zone test, the NVIDIA desktop's catalogue (each listed "CPU Cores"); the helper and reason tests passed as they were |
+| Both service solutions on Windows | Linux: 1,901 passed, 6 skipped (546 of them the Linux tests); Windows: 1,602 passed, 12 skipped |
+| The helper's tests on `linuxpc-2` | `helper_test.py` all passed; with an `energy-cores` event added to the Ryzen machine the new test failed |
+| Without the helper | no CPU power, the reason "CPU package power needs the telemetry helper (capframex-telemetry-helper), which is not installed: the kernel lets only root read the RAPL energy counters ...", the tile a dash, `cpuPower` unbound, no CPU power in a record |
+| The helper against the kernel | root's powercap read at the helper's grid points, 1 s: idle 20.01 W, 16 threads 99.34 W, one thread 39.42 and 29.75 W, both threads of one core 31.98 W, the helper +0.001 to +0.005 % in every case |
+| The service against the kernel | API history +0.06 % (134 reads, the first 2 empty); a 12 s capture +0.05 % (48 of 48 reads); REDLINE's tile 35 W idle and 111 W under load against 33.4 and 111.0 W |
+| The probe as root | before the fix "CPU Package" and "CPU Cores", after "CPU Package" alone |
+| The machine afterwards | units, socket and the `/run` copy removed; no module loaded, no permission or sysctl changed |
+
+**Known gaps.** The cores' own powers (Windows' "Core #1 (SMU)" and on) through `power_core`, which
+needs nothing but `CAP_PERFMON`, are not built. No reference beside the RAPL register was at hand.
+The register's wrap at 65.5 kJ was not seen in a run. A change of the read spacing loses one
+interval of the helper (its grid starts over); the sensor hub keeps its spacing. The helper is not
+installed on that PC for good, by the owner's decision of the same day ("Nein, nur Test"); how a
+package installs it is open. Details: Linux
+service plan 5.1 ("Stage 1 on the first AMD machine") and validation plan 6b.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:

@@ -192,6 +192,34 @@ public sealed class IntelHybridLaptopTests
     }
 
     [Fact]
+    public async Task Each_rapl_domain_is_measured_on_its_own_from_the_read_that_first_asked_for_it()
+    {
+        const string Package = "/sys/class/powercap/intel-rapl:0/energy_uj";
+        const string Cores = "/sys/class/powercap/intel-rapl:0:0/energy_uj";
+        var machine = Machines.IntelHybridLaptop();
+        machine.Attribute(Package, "12000000000");
+        machine.Attribute(Cores, "8000000000");
+        await using var source = machine.CreateSource();
+        await source.GetSensorsAsync();
+        await source.ReadAsync(["/intelcpu/0/power/0"]);
+
+        machine.Time.Advance(TimeSpan.FromSeconds(1));
+        machine.Attribute(Package, "12100000000");
+        machine.Attribute(Cores, "8060000000");
+
+        var values = await source.ReadByIdAsync(["/intelcpu/0/power/0", "/intelcpu/0/power/1"]);
+
+        // The cores were not asked for before, so this is their first read.
+        Assert.Equal(100, values["/intelcpu/0/power/0"]);
+        Assert.Null(values["/intelcpu/0/power/1"]);
+
+        machine.Time.Advance(TimeSpan.FromSeconds(2));
+        machine.Attribute(Cores, "8200000000");
+
+        Assert.Equal(70, await source.ReadOneAsync("/intelcpu/0/power/1"));
+    }
+
+    [Fact]
     public async Task The_laptops_own_chips_read_in_their_units()
     {
         await using var source = Machines.IntelHybridLaptop().CreateSource();

@@ -109,6 +109,31 @@ class Machine:
         self.counter(40, 0x1, 900)                      # 900 ms of C6 per second
         return self
 
+    def ryzen(self):
+        """The second test PC's processor as kernel 7.3.9 shows it, a Ryzen 7 9800X3D (8 cores, 16
+        threads): perf's power PMU with energy-pkg alone on cpu0, and beside it the power_core PMU
+        with one energy-core counter per core on its first thread, which the helper has no use for."""
+        power = "/sys/bus/event_source/devices/power"
+        self.write(f"{power}/type", "14")
+        self.write(f"{power}/cpumask", "0")
+        self.write(f"{power}/format/event", "config:0-7")
+        self.write(f"{power}/events/energy-pkg", "event=0x02")
+        self.write(f"{power}/events/energy-pkg.scale", "2.3283064365386962890625e-10")
+        self.write(f"{power}/events/energy-pkg.unit", "Joules")
+        core = "/sys/bus/event_source/devices/power_core"
+        self.write(f"{core}/type", "15")
+        self.write(f"{core}/cpumask", "0-7")
+        self.write(f"{core}/format/event", "config:0-7")
+        self.write(f"{core}/events/energy-core", "event=0x01")
+        self.write(f"{core}/events/energy-core.scale", "2.3283064365386962890625e-10")
+        self.write(f"{core}/events/energy-core.unit", "Joules")
+        for cpu in range(16):
+            self.write(f"/sys/devices/system/cpu/cpu{cpu}/topology/physical_package_id", "0")
+        self.counter(14, 0x02, 31.982 / RAPL_JOULES)   # 31.98 W
+        for cpu in range(8):
+            self.counter(15, 0x01, 0.8 / RAPL_JOULES, cpu=cpu)
+        return self
+
     def alder_lake(self):
         """The test laptop's processor for the low-level helper: two P-cores with two threads, one
         E-core whose VID reads 0, a package on cpu0; its registers and the ring clock's file."""
@@ -292,6 +317,19 @@ def test_catalog_lists_rapl_and_the_gpus_engines_and_nothing_else(helper):
     assert all(v["package"] == 0 for v in catalog["values"] if v["source"] == RAPL)
     assert all(v["package"] == -1 and v["cpu"] == -1 for v in catalog["values"] if v["source"] != RAPL)
     assert all(v["interval"] == 100 for v in catalog["values"])
+
+
+@run(machine_factory=Machine.ryzen)
+def test_on_a_ryzen_the_package_is_the_one_value_and_the_cores_counters_are_not_opened(helper):
+    client = Client(helper)
+    catalog = client.hello()
+    assert [(v["source"], v["package"], v["name"]) for v in catalog["values"]] == [(RAPL, 0, "energy-pkg")], catalog
+    client.subscribe(250, [0])
+    assert client.values()["readings"][0][0] == PENDING
+    status, value = client.values()["readings"][0]
+    assert status == OK and abs(value - 3198) <= 1, (status, value)
+    log = helper.read_log()
+    assert log.count("counter open") == 1, log
 
 
 @run(machine_factory=lambda machine: machine)

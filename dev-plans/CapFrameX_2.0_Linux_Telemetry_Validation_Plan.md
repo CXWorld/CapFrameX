@@ -241,6 +241,20 @@ sleep, and those kept beside the new ones - 71 in all, the oldest from the first
 can be read without waking it - which a reader needs that does not read the card continuously
 (Linux service plan 4.1).
 
+## 6b. The first AMD processor (2026-12-20)
+
+The second test PC: a Ryzen 7 9800X3D (Zen 5, one CCD with 3D V-Cache, 8 cores) on an ASUS ROG
+STRIX X670E-E, an RX 9070 XT on amdgpu, CachyOS, kernel 7.3.9-2-cachyos, KDE Plasma on Wayland,
+no lockdown, `perf_event_paranoid` 2. Only the processor's power was looked at here; the rest of its
+telemetry and the card were shown in the overlay but not compared with other instruments. The
+numbers are in the Linux service plan, 5.1 ("Stage 1 on the first AMD machine").
+
+| # | On this machine |
+|---|---|
+| T1 coverage | package power: powercap `package-0` (root only) and perf's `power/energy-pkg`, which is all perf's `power` PMU has on AMD. The powercap `core` zone and perf's `power_core` PMU (`energy-core` per core, kernel 6.14) are AMD's per-core register; the zone reads it on one CPU only. No processor power in hwmon (`k10temp`: Tctl and Tccd1; the board's EC: none); no zenpower, no `ryzen_smu` |
+| T2 correctness | the helper's package power against powercap read by root at the same grid points: +0.001 to +0.005 % idle, with one thread, with one core's two threads and with all 16; the service's sensor history in the API +0.06 % (within 0.25 % over each stretch of load), a capture's record +0.05 %, the probe reading once a second -0.77 to +0.17 %. The `core` zone is the first core alone (0.08 W while another core drew 6.4 W), so the service does not offer it on AMD. **Not done:** a reference independent of the RAPL register (the SMU's PPT, a meter); the Windows source reads the same register |
+| T5 privileged | as on the first machine: `energy_uj` is `0400 root`; `power/energy-pkg` and `power_core/energy-core` are refused for the user (`EACCES`) and open for the user's process with `CAP_PERFMON` alone (capsh); the helper as its units run it reads the package so. The cores' powers would need no register access on this kernel |
+
 ## 7. Risks
 
 | Risk | Mitigation |
