@@ -21,6 +21,7 @@ namespace CapFrameX.Overlay
         private volatile EOverlayValueDisplayMode _valueDisplayMode;
         private volatile string _color;
         private volatile int _valueFontSize;
+        private volatile bool _unitSuperscript;
         private volatile string _upperLimitValue = string.Empty;
         private volatile string _lowerLimitValue = string.Empty;
         private volatile string _groupColor;
@@ -232,6 +233,17 @@ namespace CapFrameX.Overlay
             }
         }
 
+        public bool UnitSuperscript
+        {
+            get => _unitSuperscript;
+            set
+            {
+                FormatChanged = _unitSuperscript != value;
+                _unitSuperscript = value;
+                RaisePropertyChanged();
+            }
+        }
+
         public string GroupNameFormat
         {
             get => _groupNameFormat;
@@ -379,6 +391,7 @@ namespace CapFrameX.Overlay
                 ValueDisplayMode = ValueDisplayMode,
                 Color = Color,
                 ValueFontSize = ValueFontSize,
+                UnitSuperscript = UnitSuperscript,
                 GroupNameFormat = GroupNameFormat,
                 UpperLimitValue = UpperLimitValue,
                 LowerLimitValue = LowerLimitValue,

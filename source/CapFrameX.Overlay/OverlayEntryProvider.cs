@@ -430,8 +430,7 @@ namespace CapFrameX.Overlay
                 if (checkboxes.Format)
                 {
                     entry.GroupFontSize = selectedEntry.GroupFontSize;
-                    entry.ValueFontSize = selectedEntry.ValueFontSize;
-                    CopyValueDisplayMode(selectedEntry, entry);
+                    CopyValueFormat(selectedEntry, entry);
                 }
                 entry.FormatChanged = true;
             }
@@ -457,8 +456,7 @@ namespace CapFrameX.Overlay
                 if (checkboxes.Format)
                 {
                     entry.GroupFontSize = selectedEntry.GroupFontSize;
-                    entry.ValueFontSize = selectedEntry.ValueFontSize;
-                    CopyValueDisplayMode(selectedEntry, entry);
+                    CopyValueFormat(selectedEntry, entry);
                 }
                 entry.FormatChanged = true;
             }
@@ -497,8 +495,7 @@ namespace CapFrameX.Overlay
                 }
                 if (checkboxes.Format)
                 {
-                    entry.ValueFontSize = selectedEntry.ValueFontSize;
-                    CopyValueDisplayMode(selectedEntry, entry);
+                    CopyValueFormat(selectedEntry, entry);
                 }
                 entry.FormatChanged = true;
             }
@@ -513,6 +510,13 @@ namespace CapFrameX.Overlay
             selectedEntry.UpperLimitColor = string.Empty;
             selectedEntry.LowerLimitColor = string.Empty;
             selectedEntry.FormatChanged = true;
+        }
+
+        private static void CopyValueFormat(IOverlayEntry source, IOverlayEntry target)
+        {
+            target.ValueFontSize = source.ValueFontSize;
+            target.UnitSuperscript = source.UnitSuperscript;
+            CopyValueDisplayMode(source, target);
         }
 
         private static void CopyValueDisplayMode(IOverlayEntry source, IOverlayEntry target)
@@ -958,12 +962,13 @@ namespace CapFrameX.Overlay
         /// Copies the presentation of one entry onto another: colors, font sizes, limits, graph and
         /// separators. Visibility and group name are left alone.
         /// </summary>
-        private static void CopyFormatting(IOverlayEntry source, IOverlayEntry target)
+        internal static void CopyFormatting(IOverlayEntry source, IOverlayEntry target)
         {
             target.ShowGraph = source.ShowGraph;
             target.ValueDisplayMode = source.ValueDisplayMode;
             target.Color = source.Color;
             target.ValueFontSize = source.ValueFontSize;
+            target.UnitSuperscript = source.UnitSuperscript;
             target.UpperLimitValue = source.UpperLimitValue;
             target.LowerLimitValue = source.LowerLimitValue;
             target.GroupColor = source.GroupColor;

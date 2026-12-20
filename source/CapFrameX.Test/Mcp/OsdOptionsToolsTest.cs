@@ -234,6 +234,93 @@ namespace CapFrameX.Test.Mcp
         }
 
         [TestMethod]
+        public void SetOsdOptions_BoldTextAndTextOutlineAreAppliedAndReadBack()
+        {
+            var config = CreateConfiguration();
+            config.Object.OsdBoldText = true;
+            config.Object.OsdTextOutline = false;
+            config.Object.OsdTextOutlineColor = "FF000000";
+            config.Object.OsdTextOutlineWidth = 1;
+            var tool = CreateOsdOptionsTool(config);
+
+            var snapshot = tool.GetOsdOptions();
+            Assert.IsTrue(snapshot.BoldText);
+            Assert.IsFalse(snapshot.TextOutline);
+            Assert.AreEqual("FF000000", snapshot.TextOutlineColor);
+            Assert.AreEqual(1, snapshot.TextOutlineWidth);
+
+            var set = tool.SetOsdOptions(boldText: false, textOutline: true, textOutlineColor: "3366cc", textOutlineWidth: 2);
+
+            Assert.IsFalse(config.Object.OsdBoldText);
+            Assert.IsTrue(config.Object.OsdTextOutline);
+            Assert.AreEqual("FF3366CC", config.Object.OsdTextOutlineColor, "Six digits are stored as opaque AARRGGBB.");
+            Assert.AreEqual(2, config.Object.OsdTextOutlineWidth);
+            Assert.IsFalse(set.Options.BoldText);
+            Assert.IsTrue(set.Options.TextOutline);
+            Assert.AreEqual("FF3366CC", set.Options.TextOutlineColor);
+            Assert.AreEqual(2, set.Options.TextOutlineWidth);
+            Assert.AreEqual(4, set.ChangedCount);
+            CollectionAssert.IsSubsetOf(new[]
+            {
+                nameof(IAppConfiguration.OsdBoldText),
+                nameof(IAppConfiguration.OsdTextOutline),
+                nameof(IAppConfiguration.OsdTextOutlineColor),
+                nameof(IAppConfiguration.OsdTextOutlineWidth),
+            }, set.ChangedProperties);
+
+            Assert.AreEqual(0, tool.SetOsdOptions(boldText: false, textOutline: true,
+                textOutlineColor: "ff3366cc", textOutlineWidth: 2).ChangedCount);
+
+            var argb = tool.SetOsdOptions(textOutlineColor: "80ffeedd");
+            Assert.AreEqual("80FFEEDD", config.Object.OsdTextOutlineColor);
+            Assert.AreEqual(1, argb.ChangedCount);
+        }
+
+        [TestMethod]
+        public void SetOsdOptions_TextStyleArgumentsLeftOutChangeNothing()
+        {
+            var config = CreateConfiguration();
+            config.Object.OsdBoldText = true;
+            config.Object.OsdTextOutline = true;
+            config.Object.OsdTextOutlineColor = "FF112233";
+            config.Object.OsdTextOutlineWidth = 2;
+            var tool = CreateOsdOptionsTool(config);
+
+            var set = tool.SetOsdOptions(zoom: 150);
+
+            Assert.IsTrue(config.Object.OsdBoldText);
+            Assert.IsTrue(config.Object.OsdTextOutline);
+            Assert.AreEqual("FF112233", config.Object.OsdTextOutlineColor);
+            Assert.AreEqual(2, config.Object.OsdTextOutlineWidth);
+            CollectionAssert.DoesNotContain(set.ChangedProperties, nameof(IAppConfiguration.OsdBoldText));
+            CollectionAssert.DoesNotContain(set.ChangedProperties, nameof(IAppConfiguration.OsdTextOutlineColor));
+        }
+
+        [TestMethod]
+        public void SetOsdOptions_InvalidTextOutlineInputIsRejectedBeforeAnythingIsWritten()
+        {
+            var config = CreateConfiguration();
+            config.Object.OsdBoldText = true;
+            config.Object.OsdTextOutlineColor = "FF000000";
+            config.Object.OsdTextOutlineWidth = 1;
+            var tool = CreateOsdOptionsTool(config);
+
+            foreach (var color in new[] { string.Empty, "#FF0000", "12345", "1234567", "GG0000", "FF00000000" })
+            {
+                Assert.ThrowsExactly<ArgumentException>(
+                    () => tool.SetOsdOptions(boldText: false, textOutlineColor: color), color);
+            }
+            Assert.ThrowsExactly<ArgumentOutOfRangeException>(
+                () => tool.SetOsdOptions(boldText: false, textOutlineWidth: 0));
+            Assert.ThrowsExactly<ArgumentOutOfRangeException>(
+                () => tool.SetOsdOptions(boldText: false, textOutlineWidth: 3));
+
+            Assert.IsTrue(config.Object.OsdBoldText);
+            Assert.AreEqual("FF000000", config.Object.OsdTextOutlineColor);
+            Assert.AreEqual(1, config.Object.OsdTextOutlineWidth);
+        }
+
+        [TestMethod]
         public void SetOsdOptions_InvalidInputDoesNotPartiallyApply()
         {
             var config = CreateConfiguration();
@@ -472,6 +559,50 @@ namespace CapFrameX.Test.Mcp
             Assert.IsTrue(result.Persisted);
             provider.Verify(service => service.MarkPendingChanges(), Times.Once);
             provider.Verify(service => service.SaveOverlayEntriesToJson(0), Times.Once);
+        }
+
+        [TestMethod]
+        public async Task SetOverlayEntry_UnitSuperscript_PersistsMarksFormatChangedAndIsReported()
+        {
+            var entry = CreateEntry("Framerate", "0", "FPS");
+            entry.FormatChanged = false;
+            var overlayService = new Mock<IOverlayService>();
+            overlayService.SetupGet(service => service.CurrentOverlayEntries).Returns(new IOverlayEntry[] { entry });
+            var provider = new Mock<IOverlayEntryProvider>();
+            provider.Setup(service => service.GetOverlayEntry("Framerate")).Returns(entry);
+            provider.Setup(service => service.SaveOverlayEntriesToJson(0)).Returns(Task.CompletedTask);
+            var tool = new OverlayConfigTools(overlayService.Object, provider.Object, CreateConfiguration().Object);
+
+            Assert.IsFalse(tool.GetOverlayEntries().Entries.Single().UnitSuperscript);
+
+            var result = await tool.SetOverlayEntry("Framerate", unitSuperscript: true);
+
+            Assert.IsTrue(entry.UnitSuperscript);
+            Assert.IsTrue(entry.FormatChanged);
+            Assert.IsTrue(result.Entry.UnitSuperscript);
+            CollectionAssert.AreEqual(new[] { nameof(IOverlayEntry.UnitSuperscript) }, result.ChangedProperties);
+            Assert.IsTrue(result.Persisted);
+            provider.Verify(service => service.SaveOverlayEntriesToJson(0), Times.Once);
+        }
+
+        [TestMethod]
+        public async Task SetOverlayEntry_UnitSuperscriptUnchangedOrOmitted_ChangesNothing()
+        {
+            var entry = CreateEntry("Framerate", "0", "FPS");
+            entry.FormatChanged = false;
+            var overlayService = new Mock<IOverlayService>();
+            overlayService.SetupGet(service => service.CurrentOverlayEntries).Returns(new IOverlayEntry[] { entry });
+            var provider = new Mock<IOverlayEntryProvider>();
+            provider.Setup(service => service.GetOverlayEntry("Framerate")).Returns(entry);
+            var tool = new OverlayConfigTools(overlayService.Object, provider.Object, CreateConfiguration().Object);
+
+            var same = await tool.SetOverlayEntry("Framerate", unitSuperscript: false);
+            var other = await tool.SetOverlayEntry("Framerate", groupName: "Rate", persist: false);
+
+            Assert.AreEqual(0, same.ChangedCount);
+            Assert.IsFalse(entry.UnitSuperscript);
+            Assert.IsFalse(entry.FormatChanged);
+            CollectionAssert.AreEqual(new[] { nameof(IOverlayEntry.GroupName) }, other.ChangedProperties);
         }
 
         [TestMethod]

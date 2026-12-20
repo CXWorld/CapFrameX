@@ -71,14 +71,15 @@ namespace CapFrameX.Mcp.Tools
             [Description("Number of blank separator rows above this group; must be zero or greater.")] int? groupSeparators = null,
             [Description("Zero-based position in the active overlay entry order.")] int? orderIndex = null,
             [Description("Save the changed live collection to the active overlay configuration slot.")] bool persist = true,
-            [Description("Percentage display: Text, Bar, or TextAndBar (number before bar). Bar modes require SupportsPercentageBar.")] EOverlayValueDisplayMode? valueDisplayMode = null)
+            [Description("Percentage display: Text, Bar, or TextAndBar (number before bar). Bar modes require SupportsPercentageBar.")] EOverlayValueDisplayMode? valueDisplayMode = null,
+            [Description("Raised unit in the CapFrameX renderers: true draws the unit at half the value size, raised like RTSS; false (default) keeps it at the value size on the baseline. RTSS always draws it at half size.")] bool? unitSuperscript = null)
         {
             if (string.IsNullOrWhiteSpace(identifier))
                 throw new ArgumentException("identifier is required", nameof(identifier));
 
             if (!HasAnyEntryUpdate(isEntryEnabled, showOnOverlay, groupName, showGraph, color,
                 groupColor, upperLimitValue, lowerLimitValue, upperLimitColor, lowerLimitColor,
-                valueFontSize, groupFontSize, groupSeparators, orderIndex, valueDisplayMode))
+                valueFontSize, groupFontSize, groupSeparators, orderIndex, valueDisplayMode, unitSuperscript))
             {
                 throw new ArgumentException("Provide at least one overlay entry option to update.");
             }
@@ -121,10 +122,10 @@ namespace CapFrameX.Mcp.Tools
                 }
             }
 
-            ValidateColor(color, nameof(color));
-            ValidateColor(groupColor, nameof(groupColor));
-            ValidateColor(upperLimitColor, nameof(upperLimitColor));
-            ValidateColor(lowerLimitColor, nameof(lowerLimitColor));
+            HexColorArgument.Validate(color, nameof(color));
+            HexColorArgument.Validate(groupColor, nameof(groupColor));
+            HexColorArgument.Validate(upperLimitColor, nameof(upperLimitColor));
+            HexColorArgument.Validate(lowerLimitColor, nameof(lowerLimitColor));
             ValidateLimit(upperLimitValue, entry.IsNumeric, nameof(upperLimitValue));
             ValidateLimit(lowerLimitValue, entry.IsNumeric, nameof(lowerLimitValue));
 
@@ -155,6 +156,8 @@ namespace CapFrameX.Mcp.Tools
                 () => entry.LowerLimitColor, value => entry.LowerLimitColor = value, changed);
             formatChanged |= ApplyEntryValue(nameof(IOverlayEntry.ValueFontSize), valueFontSize,
                 () => entry.ValueFontSize, value => entry.ValueFontSize = value, changed);
+            formatChanged |= ApplyEntryValue(nameof(IOverlayEntry.UnitSuperscript), unitSuperscript,
+                () => entry.UnitSuperscript, value => entry.UnitSuperscript = value, changed);
             formatChanged |= ApplyEntryValue(nameof(IOverlayEntry.GroupFontSize), groupFontSize,
                 () => entry.GroupFontSize, value => entry.GroupFontSize = value, changed);
             formatChanged |= ApplyEntryValue(nameof(IOverlayEntry.GroupSeparators), groupSeparators,
@@ -217,6 +220,7 @@ namespace CapFrameX.Mcp.Tools
                 ValueUnitFormat = entry.ValueUnitFormat,
                 ValueAlignmentAndDigits = entry.ValueAlignmentAndDigits,
                 ValueFontSize = entry.ValueFontSize,
+                UnitSuperscript = entry.UnitSuperscript,
                 Color = entry.Color,
                 FormattedGroupName = SafeGet(() => FormatEnglishGroupName(entry)),
                 GroupNameFormat = entry.GroupNameFormat,
@@ -275,18 +279,6 @@ namespace CapFrameX.Mcp.Tools
             setter(requestedValue);
             changed.Add(propertyName);
             return true;
-        }
-
-        private static void ValidateColor(string color, string parameterName)
-        {
-            if (color == null || color.Length == 0)
-                return;
-            if ((color.Length != 6 && color.Length != 8) || !color.All(Uri.IsHexDigit))
-            {
-                throw new ArgumentException(
-                    "Color must be empty or contain exactly 6 or 8 hexadecimal RGB/ARGB digits without '#'.",
-                    parameterName);
-            }
         }
 
         private static void ValidateLimit(string limit, bool isNumeric, string parameterName)

@@ -12,6 +12,49 @@ only prebuilts even when OSD sources are available.
 
 ## Build provenance
 
+### Classic rows with RTSS parity (2026-12-20)
+
+All five native DLLs were rebuilt from OSD commit `495a142080007e9efd2d1dd3482607cc290286e2` (branch
+`feature/501-rtss-parity`: `main` at `2616472` plus 20 commits, working tree clean): the core
+(`build`), both hooks (`hook_poc\build`, `hook_poc\build-x86`) and both layers (`vk_layer\build`,
+`vk_layer\build-x86`), `RelWithDebInfo`, `--clean-first`, VS 2026/v145 with MSVC 14.52 and Vulkan SDK
+1.4.370.0. Interop is the build of `4d1516c` on the same branch, with .NET SDK 11.0.101 (`dotnet build
+CapFrameX.OSD.sln -c Release --no-incremental`), which names `4d1516c` as its product version; no Interop
+source changed after it. Controls is unchanged, the signed 1.9.3 build: no source it compiles changed
+since `b3587b1`. Both Vulkan manifests stay at `implementation_version` 3, byte for byte: the layer
+changed in the release that raised it (1.9.4). The catalogs and the MinHook license are unchanged.
+
+What changed, for the classic rows of the CapFrameX renderers (CapFrameX issues 501 and 478; details,
+API names and the channel layout: OSD repo CLAUDE.md, "Classic rows: RTSS parity (2026-12)"):
+
+- **An empty group name shows no label**, as in RTSS, also in the row blocks of designs.
+- **A graph without its row**: `show_graph` 2 draws the chart and no value cell.
+- **Raised units per entry** (v3 entries), their capitals on the digits' first inked row as rasterized;
+  the ink of every unit of a column starts after one gap.
+- **Bold text and a text outline** of 1 or 2 px; a raised unit keeps a 1 px outline at 2 px.
+- **Metrics channel**: the hooks and the layers read the style block (bit7) and the unit-style array.
+
+Verification: 16 of the 17 core CTests pass, `design` and `row_alignment` among them; `chart_gpu_raster`
+fails ("retracing a line must not accumulate opacity"), identically on an untouched checkout of `b3587b1`
+on this PC, while `chart_gpu_raster_warp` passes. The 38 hook CTests pass on x64 and x86 and the 12 Vulkan
+CTests on x64 and x86, all without compiler warnings; the link step of both layers reports LNK4199 for
+the same three delay-load options as before. CapFrameX `feature/501-rtss-parity`, Release,
+built with `/restore /p:CfxOsdFromSource=false` staged exactly these binaries into the app and test output
+and passed 4182 of 4182 tests without the `Integration` category. No game ran with these binaries; the
+installed layers and the registry were not touched.
+
+| Updated component | SHA-256 |
+| --- | --- |
+| native\cfx_osd_core.dll | `A904C88E058F20DDB77E40C93F25456D5061308F5EB888A8BEA87B570593EFF6` |
+| native\cfx_osd_hook.dll | `C6623444D985380DFB127D7E4D25EAE6A8937AF1F4A4DD5A0B9C513CCE2ACA5D` |
+| native\x86\cfx_osd_hook.dll | `70A4A965AB65DF0338C2050BB340C2B7E66883F73F9DEF2594093A2105FC2C20` |
+| native\vk\cfx_osd_vklayer.dll | `27885C3F8CA89A4091A2A2B94A037F77632D7B9E11FFF54C8E1C643DBC6E1B32` |
+| native\vk\x86\cfx_osd_vklayer.dll | `0D4D5D63CFCCDD556F978A277AE5F83C9046195489D5DA8D6F5E2F2D52E5630D` |
+| net11.0-windows\CapFrameX.OSD.Interop.dll | `147E68DC115936E381A7D2C3B7F8DAEF767EBD6CA1CF4943D7F0E9DD5BBF17EE` |
+
+Learned compatibility profiles are bound to the hook build hash, so CapFrameX re-verifies learned routes
+once with these hooks. These are unsigned development binaries; Dev signs them at the release.
+
 ### Vulkan layer version 3: _SRGB swapchains, several swapchains (2026-12-18)
 
 Both Vulkan layers were rebuilt from OSD commit `c8d13ab0c4e51987cebb1d8dbc0656f6e52413b2` (`main`, four

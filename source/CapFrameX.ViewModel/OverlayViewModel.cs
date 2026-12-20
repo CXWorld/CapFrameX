@@ -634,6 +634,58 @@ namespace CapFrameX.ViewModel
             return families;
         }
 
+        // Text style of the classic rows in the CapFrameX renderers; designs and RTSS are unaffected.
+        public bool OsdBoldText
+        {
+            get { return _appConfiguration.OsdBoldText; }
+            set
+            {
+                _appConfiguration.OsdBoldText = value;
+                RaisePropertyChanged();
+            }
+        }
+
+        public bool OsdTextOutline
+        {
+            get { return _appConfiguration.OsdTextOutline; }
+            set
+            {
+                _appConfiguration.OsdTextOutline = value;
+                RaisePropertyChanged();
+            }
+        }
+
+        // AARRGGBB without '#', the format the color picker's converter writes. A hand-edited value
+        // that is no color would make that converter throw, so the picker sees the default instead.
+        public string OsdTextOutlineColor
+        {
+            get
+            {
+                var color = _appConfiguration.OsdTextOutlineColor;
+                return color != null && color.Length == 8 && color.All(Uri.IsHexDigit)
+                    ? color
+                    : CapFrameX.Configuration.CapFrameXConfiguration.DefaultOsdTextOutlineColor;
+            }
+            set
+            {
+                _appConfiguration.OsdTextOutlineColor = value;
+                RaisePropertyChanged();
+            }
+        }
+
+        public IReadOnlyList<int> OsdTextOutlineWidths { get; } = new[] { 1, 2 };
+
+        // Clamped to the list: a hand-edited width would leave the combo box without a selection.
+        public int OsdTextOutlineWidth
+        {
+            get { return Math.Clamp(_appConfiguration.OsdTextOutlineWidth, 1, 2); }
+            set
+            {
+                _appConfiguration.OsdTextOutlineWidth = Math.Clamp(value, 1, 2);
+                RaisePropertyChanged();
+            }
+        }
+
         // Placement of the CapFrameX overlay: anchored corner + distance from it. Reaches all
         // three CapFrameX renderers; RTSS is positioned by its own settings.
         public int OsdAnchor

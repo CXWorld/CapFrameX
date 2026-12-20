@@ -280,7 +280,7 @@ namespace CapFrameX.OSD.Integration
                 _overlayService.RunHistoryOutlierFlags,
                 _overlayService.RunHistoryAggregation);
             _channel.Publish(list, BuildHeaderFlags(_appConfiguration, _activeDesign()), targetPid,
-                _appConfiguration.OsdFontFamily);
+                _appConfiguration.OsdFontFamily, ClassicTextStyle.From(_appConfiguration));
             return true;
         }
 

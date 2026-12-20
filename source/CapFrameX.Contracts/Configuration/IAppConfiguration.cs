@@ -256,6 +256,21 @@ namespace CapFrameX.Contracts.Configuration
 		/// </summary>
 		string OsdFontFamily { get; set; }
 
+		/// <summary>
+		/// Draws every text of the classic layout bold in the CapFrameX renderers (default off). A design
+		/// keeps its own style; RTSS keeps its own font settings.
+		/// </summary>
+		bool OsdBoldText { get; set; }
+
+		/// <summary>Outlines the text of the classic layout in the CapFrameX renderers (default off). Does not affect RTSS.</summary>
+		bool OsdTextOutline { get; set; }
+
+		/// <summary>Outline color of the classic layout as <c>AARRGGBB</c> or <c>RRGGBB</c>, without '#' (default "FF000000"). The renderers draw it opaque.</summary>
+		string OsdTextOutlineColor { get; set; }
+
+		/// <summary>Outline width of the classic layout in physical pixels, 1 to 2 (default 1). A stored value outside that range is limited when it is used.</summary>
+		int OsdTextOutlineWidth { get; set; }
+
 		/// <summary>Saved designer profile used by the CapFrameX renderers; empty retains the classic overlay.</summary>
 		string ActiveOverlayDesignProfileId { get; set; }
 
