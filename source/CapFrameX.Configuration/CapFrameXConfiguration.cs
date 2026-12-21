@@ -254,6 +254,18 @@ namespace CapFrameX.Configuration
             set => Set(value);
         }
 
+        public string McpAccessToken
+        {
+            get => Get<string>(string.Empty);
+            set => Set(value);
+        }
+
+        public bool WebserviceAllowRemoteAccess
+        {
+            get => Get<bool>(false);
+            set => Set(value);
+        }
+
         // Record List Settings
 
         public bool FixedExpanderPosition

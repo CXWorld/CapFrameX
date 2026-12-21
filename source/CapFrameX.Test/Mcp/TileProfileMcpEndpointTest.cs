@@ -41,6 +41,7 @@ namespace CapFrameX.Test.Mcp
         private CancellationTokenSource _stop;
         private HttpClient _http;
         private string _endpoint;
+        private const string AccessToken = "test-token";
         private int _requestId;
 
         [TestInitialize]
@@ -72,12 +73,13 @@ namespace CapFrameX.Test.Mcp
             int port = FreePort();
             _endpoint = $"http://127.0.0.1:{port}/mcp";
             _server = new WebServer(options => options.WithUrlPrefix($"http://127.0.0.1:{port}/").WithMode(HttpListenerMode.EmbedIO))
-                .WithModule(new McpModule("/mcp", container, typeof(McpModule).Assembly));
+                .WithModule(new McpModule("/mcp", AccessToken, container, typeof(McpModule).Assembly));
             _stop = new CancellationTokenSource();
             _ = _server.RunAsync(_stop.Token);
             Assert.IsTrue(SpinWait.SpinUntil(() => _server.State == WebServerState.Listening, TimeSpan.FromSeconds(10)),
                 "The MCP test server did not start.");
             _http = new HttpClient { Timeout = TimeSpan.FromSeconds(60) };
+            _http.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", AccessToken);
         }
 
         [TestCleanup]
@@ -184,6 +186,24 @@ namespace CapFrameX.Test.Mcp
 
         private Task<JObject> Call(string tool, JObject arguments) =>
             Request("tools/call", new JObject { ["name"] = tool, ["arguments"] = arguments });
+
+        [TestMethod]
+        public async Task RequestsWithoutTheTokenOrWithoutAJsonBodyAreRefused()
+        {
+            const string ping = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}";
+            using var anonymous = new HttpClient();
+            using var withoutToken = await anonymous.PostAsync(_endpoint, new StringContent(ping, Encoding.UTF8, "application/json"));
+            Assert.AreEqual(HttpStatusCode.Unauthorized, withoutToken.StatusCode);
+
+            anonymous.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", AccessToken + "x");
+            using var wrongToken = await anonymous.PostAsync(_endpoint, new StringContent(ping, Encoding.UTF8, "application/json"));
+            Assert.AreEqual(HttpStatusCode.Unauthorized, wrongToken.StatusCode);
+
+            using var plainText = await _http.PostAsync(_endpoint, new StringContent(ping, Encoding.UTF8, "text/plain"));
+            Assert.AreEqual(HttpStatusCode.UnsupportedMediaType, plainText.StatusCode, "A browser sends text/plain without a preflight.");
+
+            Assert.IsNotNull((await Request("ping", null))["result"]);
+        }
 
         private async Task<JObject> Request(string method, JObject parameters)
         {

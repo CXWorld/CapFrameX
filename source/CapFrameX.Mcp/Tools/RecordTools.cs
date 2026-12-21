@@ -72,7 +72,7 @@ namespace CapFrameX.Mcp.Tools
         {
             if (string.IsNullOrWhiteSpace(id))
                 throw new ArgumentException("id must be provided", nameof(id));
-            if (!File.Exists(id))
+            if (!McpRecordPath.Exists(id))
                 throw new FileNotFoundException("Record not found", id);
 
             var session = SafeLoad(id);
@@ -111,6 +111,9 @@ namespace CapFrameX.Mcp.Tools
 
         internal ISession SafeLoad(string path)
         {
+            if (!McpRecordPath.IsLocal(path))
+                return null;
+
             try { return _records.LoadData(path); }
             catch (Exception ex)
             {
