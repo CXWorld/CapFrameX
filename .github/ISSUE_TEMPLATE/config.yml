@@ -1,0 +1,11 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Collecting the logs
+    url: https://github.com/CXWorld/CapFrameX#collecting-the-logs
+    about: Which files we need and where to find them.
+  - name: In-game overlay doesn't show or a game crashes with it
+    url: https://github.com/CXWorld/CapFrameX#in-game-compatibility-profiles
+    about: Try the hook-free or RTSS renderer for that game, and see how compatibility profiles work.
+  - name: Adding a language
+    url: https://github.com/CXWorld/CapFrameX#adding-a-new-language
+    about: How to translate CapFrameX into another language.

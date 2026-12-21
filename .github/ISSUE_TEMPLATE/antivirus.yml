@@ -1,0 +1,60 @@
+name: Antivirus warning
+description: Your antivirus or Windows blocks or flags a CapFrameX file.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Most of these are false positives of machine-learning detections. Please also send the file to your antivirus vendor as a false positive: they are the only ones who can remove the detection.
+        Download CapFrameX only from the [GitHub releases](https://github.com/CXWorld/CapFrameX/releases) or the [build archive](https://archive.capframex.com/).
+
+  - type: input
+    id: version
+    attributes:
+      label: CapFrameX version and package
+      placeholder: 1.9.3.2, installer (or portable zip, or a build from the archive)
+    validations:
+      required: true
+
+  - type: input
+    id: source
+    attributes:
+      label: Where you downloaded it
+      placeholder: https://github.com/CXWorld/CapFrameX/releases/...
+    validations:
+      required: true
+
+  - type: input
+    id: product
+    attributes:
+      label: Antivirus
+      placeholder: Microsoft Defender, Norton, Windows Smart App Control...
+    validations:
+      required: true
+
+  - type: input
+    id: detection
+    attributes:
+      label: Detection name
+      placeholder: Trojan:Win32/Bearfoos.B!ml
+    validations:
+      required: true
+
+  - type: input
+    id: file
+    attributes:
+      label: Flagged file
+      description: Full path of the file the antivirus names.
+    validations:
+      required: true
+
+  - type: input
+    id: hash
+    attributes:
+      label: SHA-256 of the download
+      description: "PowerShell: `Get-FileHash <file>`. Compare it with the SHA256SUMS.txt of the release."
+
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else
+      description: Screenshot of the warning, a VirusTotal link, whether the file was deleted or only blocked.
