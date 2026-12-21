@@ -54,6 +54,7 @@ namespace CapFrameX.Test.Integration
                 HookTargetPolicy.GetAntiCheatReason("EasyAntiCheat_EOS.dll", "easyanticheat"),
                 HookTargetPolicy.GetRicochetReason(@"C:\Games\COD\Randgrid.sys", 0, null),
                 HookTargetPolicy.GetRicochetReason(null, 5, "atvi-randgrid_msstore"),
+                HookTargetPolicy.GetKernelAntiCheatReason(5, "Denuvo Anti-Cheat"),
             };
             Assert.IsTrue(HookTargetPolicy.IsInjectionBlacklisted("cs2", out string blacklisted));
             foreach (string reason in new List<string>(final) { blacklisted })

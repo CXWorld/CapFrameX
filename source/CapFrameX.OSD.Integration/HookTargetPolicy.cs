@@ -15,8 +15,9 @@ namespace CapFrameX.OSD.Integration
     /// A failed or suspicious module scan disables the in-game renderer while leaving the
     /// hook-free overlay available. Clean results are cached briefly so startup races can recover.
     /// Ricochet hides the module list even from an elevated CapFrameX, so it is recognized from
-    /// outside (<see cref="GetRicochetReason"/>). A denial that is final for the process (an
-    /// anti-cheat module, Ricochet, the injection blacklist) lets the hook-free renderer stand in
+    /// outside (<see cref="GetRicochetReason"/>), as are the other kernel anti-cheats that deny it
+    /// (<see cref="GetKernelAntiCheatReason"/>). A denial that is final for the process (an
+    /// anti-cheat module, Ricochet, a kernel anti-cheat, the injection blacklist) lets the hook-free renderer stand in
     /// for the in-game one (<see cref="RequestsHookFreeFallback"/>).
     /// </summary>
     internal static class HookTargetPolicy
@@ -37,6 +38,20 @@ namespace CapFrameX.OSD.Integration
         internal const string RicochetDriverServicePrefix = "atvi-randgrid";
         internal const int RicochetDriverFolderLevels = 2;
         internal const string AntiCheatReasonPrefix = "anti-cheat module ";
+        internal const string KernelAntiCheatReasonPrefix = "kernel anti-cheat ";
+        // Kernel anti-cheats that deny the module scan, so their user-mode markers are never seen.
+        // A denied scan while one of their driver services runs is final for the process. Denuvo
+        // Anti-Cheat denied the scan of The Finals (Discovery-d.exe) to an elevated CapFrameX on
+        // 2026-12-21; its driver service runs only while a protected game runs (start type
+        // manual). The other service names are known, but no game here denied the scan with them.
+        private static readonly (string Service, string Name)[] KernelAntiCheatDriverServices =
+        {
+            ("Denuvo Anti-Cheat", "Denuvo Anti-Cheat"),
+            ("BEDaisy", "BattlEye"),
+            ("EasyAntiCheat_EOSSys", "Easy Anti-Cheat"),
+            ("EasyAntiCheatSys", "Easy Anti-Cheat"),
+            ("FACEIT", "FACEIT"),
+        };
         internal const string BlacklistReasonSuffix = " is on the in-game injection blacklist";
         private static readonly string[] AntiCheatMarkers =
         {
@@ -194,7 +209,8 @@ namespace CapFrameX.OSD.Integration
         /// <summary>
         /// True for block reasons that let the hook-free renderer stand in for the selected in-game
         /// renderer: a denial that is final for the process while a desktop window is fine, that is
-        /// an anti-cheat module, Ricochet or the injection blacklist. A transient startup failure
+        /// an anti-cheat module, Ricochet, another kernel anti-cheat that denied the scan or the
+        /// injection blacklist. A transient startup failure
         /// (<see cref="IsTransientStartupFailure"/>) does not qualify: it often passes within seconds
         /// of a start, and every switch would create or remove the hook-free window.
         /// </summary>
@@ -202,6 +218,7 @@ namespace CapFrameX.OSD.Integration
             => !string.IsNullOrEmpty(reason) &&
                (reason.StartsWith(RicochetReasonPrefix, StringComparison.Ordinal) ||
                 reason.StartsWith(AntiCheatReasonPrefix, StringComparison.Ordinal) ||
+                reason.StartsWith(KernelAntiCheatReasonPrefix, StringComparison.Ordinal) ||
                 reason.EndsWith(BlacklistReasonSuffix, StringComparison.Ordinal));
 
         internal static string GetAntiCheatReason(string moduleName, string marker)
@@ -244,6 +261,54 @@ namespace CapFrameX.OSD.Integration
         internal static bool IsRicochetDriverService(string serviceName)
             => !string.IsNullOrEmpty(serviceName) &&
                serviceName.StartsWith(RicochetDriverServicePrefix, StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>
+        /// The name of the kernel anti-cheat whose driver service <paramref name="serviceName"/>
+        /// is, or null.
+        /// </summary>
+        internal static string GetKernelAntiCheatName(string serviceName)
+        {
+            if (string.IsNullOrEmpty(serviceName)) return null;
+            foreach ((string service, string name) in KernelAntiCheatDriverServices)
+            {
+                if (string.Equals(serviceName, service, StringComparison.OrdinalIgnoreCase))
+                    return name;
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// The block reason of a game behind a kernel anti-cheat other than Ricochet, or null: the
+        /// game denied the module scan while the anti-cheat's driver service runs. A denied scan
+        /// alone stays a plain failure, as for Ricochet.
+        /// </summary>
+        internal static string GetKernelAntiCheatReason(int moduleScanError, string runningDriverService)
+        {
+            if (moduleScanError != ErrorAccessDenied) return null;
+            string name = GetKernelAntiCheatName(runningDriverService);
+            if (name == null) return null;
+            return $"{KernelAntiCheatReasonPrefix}{name} (driver service '{runningDriverService}' " +
+                "runs and the game denied the module scan)";
+        }
+
+        /// <summary>
+        /// The reason for a denied module scan from the running driver services: Ricochet first,
+        /// then the other kernel anti-cheats; null when none of them runs.
+        /// </summary>
+        internal static string GetDeniedScanReason(int moduleScanError,
+            IEnumerable<string> runningDriverServices)
+        {
+            if (moduleScanError != ErrorAccessDenied || runningDriverServices == null) return null;
+            string[] services = runningDriverServices.Where(s => !string.IsNullOrEmpty(s)).ToArray();
+            string ricochet = services.FirstOrDefault(IsRicochetDriverService);
+            if (ricochet != null) return GetRicochetReason(null, moduleScanError, ricochet);
+            foreach (string service in services)
+            {
+                string reason = GetKernelAntiCheatReason(moduleScanError, service);
+                if (reason != null) return reason;
+            }
+            return null;
+        }
 
         internal static bool HasAntiCheatMarker(string moduleName, string path, out string marker)
         {
@@ -478,7 +543,7 @@ namespace CapFrameX.OSD.Integration
 
             if (ScanModules(pid, out reason, out int scanError)) return true;
             if (scanError == ErrorAccessDenied)
-                reason = GetRicochetReason(null, scanError, FindRunningRicochetDriverService()) ?? reason;
+                reason = GetDeniedScanReason(scanError, FindRunningAntiCheatDriverServices()) ?? reason;
             return false;
         }
 
@@ -504,9 +569,11 @@ namespace CapFrameX.OSD.Integration
         }
 
         // Only asked after a game denied the module scan. The driver list is one SCM call that
-        // needs no administrator rights.
-        private static string FindRunningRicochetDriverService()
+        // needs no administrator rights. Returns the running driver services of Ricochet and of
+        // the other kernel anti-cheats.
+        private static List<string> FindRunningAntiCheatDriverServices()
         {
+            var running = new List<string>();
             ServiceController[] drivers;
             try
             {
@@ -515,23 +582,24 @@ namespace CapFrameX.OSD.Integration
             catch (Exception ex) when (ex is InvalidOperationException ||
                                        ex is System.ComponentModel.Win32Exception)
             {
-                return null;
+                return running;
             }
 
             try
             {
                 foreach (ServiceController driver in drivers)
                 {
-                    if (!IsRicochetDriverService(driver.ServiceName)) continue;
+                    if (!IsRicochetDriverService(driver.ServiceName) &&
+                        GetKernelAntiCheatName(driver.ServiceName) == null) continue;
                     try
                     {
-                        if (driver.Status == ServiceControllerStatus.Running) return driver.ServiceName;
+                        if (driver.Status == ServiceControllerStatus.Running) running.Add(driver.ServiceName);
                     }
                     catch (InvalidOperationException)
                     {
                     }
                 }
-                return null;
+                return running;
             }
             finally
             {
