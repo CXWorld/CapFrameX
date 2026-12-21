@@ -418,7 +418,7 @@ namespace CapFrameX.Data
             }
 
             if (!IsCapturing)
-                throw new Exception("No capture running.");
+                throw new InvalidOperationException("No capture running.");
 
             _logEntryManager.AddLogEntry("Capture finished", ELogMessageType.BasicInfo, false);
 

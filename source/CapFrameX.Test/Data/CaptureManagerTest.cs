@@ -461,7 +461,7 @@ namespace CapFrameX.Test.Data
         [TestMethod]
         public async Task StopCapture_WhenNotCapturing_ThrowsException()
         {
-            await Assert.ThrowsExactlyAsync<Exception>(() => _captureManager.StopCapture());
+            await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => _captureManager.StopCapture());
         }
 
         [TestMethod]

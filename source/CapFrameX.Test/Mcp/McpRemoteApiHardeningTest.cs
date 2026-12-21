@@ -70,5 +70,24 @@ namespace CapFrameX.Test.Mcp
             Assert.AreEqual("{}", await McpModule.ReadLimitedAsync(new MemoryStream(withBom), Encoding.UTF8, withBom.Length));
         }
 
+
+        [TestMethod]
+        public void TheRestApiAnswersARequestItCannotServeWithAClientError()
+        {
+            Assert.AreEqual(HttpStatusCode.BadRequest, CaptureController.StatusFor(HttpException.BadRequest("Incorrect request data format.")));
+            Assert.AreEqual(HttpStatusCode.BadRequest, CaptureController.StatusFor(new ArgumentException("Process 'x' is not running.")));
+            Assert.AreEqual(HttpStatusCode.Conflict, CaptureController.StatusFor(new InvalidOperationException("No capture running.")));
+            Assert.AreEqual(HttpStatusCode.InternalServerError, CaptureController.StatusFor(new IOException("disk")));
+        }
+
+
+        [TestMethod]
+        public void TheRestApiNamesAProcessThatIsNotRunning()
+        {
+            var error = Assert.ThrowsExactly<ArgumentException>(() => CaptureController.FindProcessId("NoSuchGame_" + Guid.NewGuid().ToString("N")));
+            StringAssert.Contains(error.Message, "is not running");
+            Assert.ThrowsExactly<ArgumentException>(() => CaptureController.FindProcessId(null));
+            Assert.AreEqual(Environment.ProcessId, CaptureController.FindProcessId(System.Diagnostics.Process.GetCurrentProcess().ProcessName));
+        }
     }
 }
