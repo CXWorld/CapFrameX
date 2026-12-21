@@ -200,6 +200,16 @@ internal sealed class PawnIoMemorySMBusTransport : IMemorySMBusTransport, IMemor
         return true;
     }
 
+    /// <summary>
+    /// Selects page 0 of the DDR4 SPD EEPROMs (EE1004) on the bus: a write to SPA0 (0x36) switches every
+    /// module, whatever the data.
+    /// </summary>
+    public bool SelectFirstSpdPage(uint controllerIndex, out MemoryAccessError error)
+    {
+        using (AcquireExclusiveAccess())
+            return TryWrite(controllerIndex, 0x36, 0, [0], MemorySMBusTransferAccessKind.Default, MemorySMBusTransferFlags.None, out error);
+    }
+
     public bool TryWrite(
         uint controllerIndex,
         ushort address,
