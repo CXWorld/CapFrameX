@@ -12,6 +12,35 @@ only prebuilts even when OSD sources are available.
 
 ## Build provenance
 
+### Dropping a group of bars into the designer preview (2026-12-21)
+
+Controls was rebuilt from OSD commit `917f744925d834d34d4a70e229bc773813e8be5b` (`main`, the merge of
+`feature/501-rtss-parity` plus one commit, working tree clean) with .NET SDK 11.0.101 (`dotnet build
+CapFrameX.OSD.sln -c Release --no-incremental`, the `x64` output), which names `917f744` as its product
+version. Until now the prebuilt Controls was the signed 1.9.3 build of `b3587b1`.
+
+- **A group of bars dragged from the palette into the preview** (the core loads) was refused with "Every
+  canvas tile needs a position and size."; a double click worked. `PlaceCanvasItem` now gives a new group
+  of bars its place and natural size before its bars are laid out (OSD repo CLAUDE.md).
+
+No native source and no Interop source changed since `495a142`, so the five native DLLs and Interop of the
+entry below stay current. The Vulkan manifests, the catalogs and the MinHook license are unchanged.
+
+Verification: the editor demo's `--verify` passed 1835 checks with this build, among them the dropped group
+(`PointerPlacementVerification`). CapFrameX `release/1.9.4`, Release, built with `/restore
+/p:CfxOsdFromSource=false`, staged exactly this Controls into the test output and passed 2143 of 2143 tests
+whose name contains `Overlay` (without the `Integration` category); the rest of the suite was not run.
+
+The installed Vulkan layers (`C:\Program Files\CapFrameX\vulkan` and `vulkan\x86`) were replaced on the same
+day with the layers of the entry below (`495a142`) and their manifests (`implementation_version` 3); before,
+they were the signed 1.9.3 layers with version 2.
+
+| Updated component | SHA-256 |
+| --- | --- |
+| net11.0-windows\CapFrameX.OSD.Controls.dll | `7AD422A0FF9BE04E7F52367EB403083BDA0D1479D294858DCF3B472CB64AB428` |
+
+This is an unsigned development binary; Dev signs it at the release.
+
 ### Classic rows with RTSS parity (2026-12-20)
 
 All five native DLLs were rebuilt from OSD commit `495a142080007e9efd2d1dd3482607cc290286e2` (branch
