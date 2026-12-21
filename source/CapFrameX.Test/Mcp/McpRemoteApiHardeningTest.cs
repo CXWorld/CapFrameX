@@ -56,5 +56,19 @@ namespace CapFrameX.Test.Mcp
             Assert.IsFalse(tool.GetConfig("token").Properties.Any(p => p.Value != null && p.Value.Contains(token)));
         }
 
+
+        [TestMethod]
+        public async Task TheMcpBodyLimitCountsBytes()
+        {
+            var body = new string('\u00e9', 4);
+            byte[] utf8 = Encoding.UTF8.GetBytes(body);
+
+            Assert.IsNull(await McpModule.ReadLimitedAsync(new MemoryStream(utf8), Encoding.UTF8, body.Length));
+            Assert.AreEqual(body, await McpModule.ReadLimitedAsync(new MemoryStream(utf8), Encoding.UTF8, utf8.Length));
+
+            byte[] withBom = Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes("{}")).ToArray();
+            Assert.AreEqual("{}", await McpModule.ReadLimitedAsync(new MemoryStream(withBom), Encoding.UTF8, withBom.Length));
+        }
+
     }
 }
