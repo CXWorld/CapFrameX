@@ -200,12 +200,12 @@ namespace CapFrameX.Data
                 options.ProcessInfo.Item1, options.ProcessInfo.Item2);
 
             if (IsCapturing)
-                throw new Exception("Capture already running.");
+                throw new InvalidOperationException("Capture already running.");
 
             if (!GetAllFilteredProcesses(new HashSet<string>()).Contains(options.ProcessInfo))
-                throw new Exception($"Process {options.ProcessInfo} not found");
+                throw new ArgumentException($"Process {options.ProcessInfo} not found");
             if (options.RecordDirectory != null && !Directory.Exists(options.RecordDirectory))
-                throw new Exception($"RecordDirectory {options.RecordDirectory} does not exist");
+                throw new ArgumentException($"RecordDirectory {options.RecordDirectory} does not exist");
 
             // Before the start time is taken, so the PMD samples cover the first frame.
             StartPmdLogging();
