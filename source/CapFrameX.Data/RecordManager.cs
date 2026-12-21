@@ -1472,6 +1472,9 @@ namespace CapFrameX.Data
         }
 
         public ISessionRun ConvertPresentDataLinesToSessionRun(IEnumerable<string> presentLines)
+            => ConvertPresentDataLinesToSessionRun(presentLines, out _);
+
+        public ISessionRun ConvertPresentDataLinesToSessionRun(IEnumerable<string> presentLines, out double firstFrameSeconds)
         {
             try
             {
@@ -1876,10 +1879,11 @@ namespace CapFrameX.Data
                     captureData.LayerIndex = new int[0];
                 }
 
-                //Normalize times
+                // The dominant swap chain can start later than the input timeline.
+                firstFrameSeconds = captureData.TimeInSeconds.FirstOrDefault();
                 if (indexFrameStart > -1)
                 {
-                    var startTime = captureData.TimeInSeconds[0];
+                    var startTime = firstFrameSeconds;
                     captureData.TimeInSeconds = captureData.TimeInSeconds.Select(time => time - startTime).ToArray();
                 }
                 // Get render times from frame time data

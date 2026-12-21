@@ -181,8 +181,9 @@ namespace CapFrameX.Test.Data
             });
             lines.AddRange(selectedRows);
 
-            var run = recordManager.ConvertPresentDataLinesToSessionRun(lines);
+            var run = recordManager.ConvertPresentDataLinesToSessionRun(lines, out double firstFrameSeconds);
 
+            Assert.AreEqual(10d, firstFrameSeconds);
             Assert.AreEqual(string.Join(",", selectedRows).GetSha1(), run.Hash);
             CollectionAssert.AreEqual(new[] { 20d, 22d, 24d, 26d }, run.CaptureData.MsBetweenPresents);
             CollectionAssert.AreEqual(new[] { 21d, 23d, 25d, 27d }, run.CaptureData.MsBetweenDisplayChange);
