@@ -1,0 +1,43 @@
+using CapFrameX.Capture.Contracts;
+using CapFrameX.Contracts.Configuration;
+using CapFrameX.Mcp;
+using CapFrameX.Mcp.Tools;
+using CapFrameX.Remote;
+using EmbedIO;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Moq;
+using System;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Reactive.Linq;
+using System.Text;
+using System.Threading.Tasks;
+
+namespace CapFrameX.Test.Mcp
+{
+    [TestClass]
+    public class McpRemoteApiHardeningTest
+    {
+        [TestMethod]
+        public async Task GetEtwStatus_ReportsMissingEtwColumnsInsteadOfFailing()
+        {
+            var row = new[] { "vkcube.exe", "1234", "0x1" };
+            var capture = new Mock<ICaptureService>();
+            capture.SetupGet(c => c.FrameDataStream).Returns(Observable.Return(row));
+            capture.SetupGet(c => c.ValidLineLength).Returns(row.Length);
+            capture.SetupGet(c => c.EtwBufferFillPct_Index).Returns(-1);
+            capture.SetupGet(c => c.EtwBuffersInUse_Index).Returns(-1);
+            capture.SetupGet(c => c.EtwTotalBuffers_Index).Returns(-1);
+            capture.SetupGet(c => c.EtwEventsLost_Index).Returns(-1);
+            capture.SetupGet(c => c.EtwBuffersLost_Index).Returns(-1);
+
+            var result = await new EtwStatusTools(capture.Object).GetEtwStatus(sampleSec: 0.2);
+
+            Assert.AreEqual(1, result.FrameCount);
+            Assert.AreEqual("tracking-off", result.Verdict);
+            Assert.IsNull(result.EventsLostTotal);
+        }
+
+    }
+}
