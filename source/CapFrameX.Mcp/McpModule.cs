@@ -76,11 +76,8 @@ namespace CapFrameX.Mcp
                 return;
             }
 
-            string body;
-            using (var reader = new StreamReader(context.Request.InputStream, context.Request.ContentEncoding ?? Encoding.UTF8))
-            {
-                body = await ReadLimitedAsync(reader).ConfigureAwait(false);
-            }
+            string body = await ReadLimitedAsync(context.Request.InputStream,
+                context.Request.ContentEncoding ?? Encoding.UTF8, MaxRequestBytes).ConfigureAwait(false);
 
             if (body == null)
             {
@@ -144,19 +141,25 @@ namespace CapFrameX.Mcp
             return string.Equals(mediaType, "application/json", StringComparison.OrdinalIgnoreCase);
         }
 
-        private static async Task<string> ReadLimitedAsync(StreamReader reader)
+        /// <summary>
+        /// Reads the body up to <paramref name="maxBytes"/> bytes as sent, before it is decoded: counted in
+        /// characters, a chunked body of three-byte characters could be three times larger.
+        /// </summary>
+        internal static async Task<string> ReadLimitedAsync(Stream stream, Encoding encoding, long maxBytes)
         {
-            var body = new StringBuilder();
-            var buffer = new char[81920];
+            using var body = new MemoryStream();
+            var buffer = new byte[81920];
             int read;
-            while ((read = await reader.ReadAsync(buffer, 0, buffer.Length).ConfigureAwait(false)) > 0)
+            while ((read = await stream.ReadAsync(buffer, 0, buffer.Length).ConfigureAwait(false)) > 0)
             {
-                body.Append(buffer, 0, read);
-                if (body.Length > MaxRequestBytes)
+                if (body.Length + read > maxBytes)
                     return null;
+                body.Write(buffer, 0, read);
             }
 
-            return body.ToString();
+            body.Position = 0;
+            using var reader = new StreamReader(body, encoding);
+            return await reader.ReadToEndAsync().ConfigureAwait(false);
         }
 
         private async Task<JsonRpcResponse> DispatchAsync(JsonRpcRequest request)

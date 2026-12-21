@@ -28,7 +28,7 @@ namespace CapFrameX.PMD.Benchlab
             var connectedDevices = devices
                 .Where(device => device != null
                     && device.IsConnected
-                    && !string.IsNullOrWhiteSpace(device.PipeName))
+                    && IsPlainPipeName(device.PipeName))
                 .ToList();
 
             if (!string.IsNullOrWhiteSpace(preferredDeviceId))
@@ -38,6 +38,15 @@ namespace CapFrameX.PMD.Benchlab
             }
 
             return connectedDevices.FirstOrDefault();
+        }
+
+        // The discovery reply names the pipe the elevated client opens next. Anyone can answer on the
+        // discovery pipe while the service is not running, so a name that could leave \\.\pipe\ is refused.
+        internal static bool IsPlainPipeName(string pipeName)
+        {
+            return !string.IsNullOrEmpty(pipeName)
+                && !pipeName.Contains("..")
+                && pipeName.All(c => char.IsAsciiLetterOrDigit(c) || c == '_' || c == '-' || c == '.');
         }
 
         public static IList<Sensor> DeserializeSensors(string json)

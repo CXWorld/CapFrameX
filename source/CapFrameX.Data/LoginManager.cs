@@ -106,7 +106,7 @@ namespace CapFrameX.Data
                     string code = context.Request.QueryString["code"];
                     _logger.LogInformation("Login successfull");
                     ApplyToken(await Request.ExchangeCodeForAccessToken(code));
-                    _logger.LogDebug("Token information: {@token}", State.Token);
+                    _logger.LogDebug("Token expires at {expiration}", State.Token?.ExpirationDate);
                 }
             }
             catch (Exception ex) 

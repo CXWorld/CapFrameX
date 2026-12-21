@@ -86,11 +86,13 @@ namespace CapFrameX.Mcp.Tools
                 try { value = prop.GetValue(_config); }
                 catch { continue; }
 
+                // A client that read the token here would also carry it into its own logs.
+                bool secret = prop.Name == nameof(IAppConfiguration.McpAccessToken);
                 result.Properties.Add(new ConfigPropertyInfo
                 {
                     Name = prop.Name,
                     Type = prop.PropertyType.Name,
-                    Value = SerializeForOutput(value),
+                    Value = secret ? SerializeForOutput("<hidden>") : SerializeForOutput(value),
                     Settable = prop.CanWrite && !ConfigSetDenylist.Contains(prop.Name),
                 });
             }

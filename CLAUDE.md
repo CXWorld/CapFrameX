@@ -2028,6 +2028,12 @@ header and wrote the OSD text and the owner wherever it pointed, inside the elev
 `RtssSharedMemoryTest`, which creates its own `RTSSSharedMemoryV2` (reserved only; committed with an OSD
 slot inside the view; committed with offsets outside it) and is inconclusive while RTSS runs.
 
+The hook's and the Vulkan layer's mappings have session-local names too (`Local\Cfx…_<pid>`), and a section
+created with `SEC_RESERVE` maps without an error while a read of its pages faults. The probes that map them
+through P/Invoke (`HookStatusProbe`, `VulkanActivityProbe`, `HookSideChannel`) read only after
+`CommittedMemory.Holds` found the bytes they read committed; `MemoryMappedFile` commits a reserved view
+itself. Test: `HookSharedMemoryBoundsTest`.
+
 ## FrameView sensor import
 
 FrameView logs carry hardware sensor columns and repeat the latest reading in every frame row (on an
@@ -2345,7 +2351,10 @@ reads the page from the Read Page Address 0x36, which does not acknowledge on pa
 through `IMemorySMBusReceiveByteTransport`, which the PawnIO transport lacked until 2026-12-17: only the first
 start after a power cycle found DDR4 modules, every later one logged "no DIMM found on the SMBus
 controllers". `TryReceiveByte` is an `ioctl_smbus_xfer` with protocol 1 (`I2C_SMBUS_BYTE`, read, no command
-byte), which the i801 and PIIX4 modules support and NCT6793 refuses. DDR5 selects its page through the hub
+byte), which the i801 and PIIX4 modules support and NCT6793 refuses. The page stays selected until the next
+power cycle, and another program that reads the SPD without selecting a page would read the upper half, so
+`MemoryGroup.Discover` selects page 0 again after the discovery on every controller with DDR4 modules
+(`PawnIoMemorySMBusTransport.SelectFirstSpdPage`, a write to SPA0). DDR5 selects its page through the hub
 register MR11 and was never affected. Tests: `PawnIoMemorySMBusTransportTest`
 (simulated i801 and AMD PIIX4 buses with two DDR4 modules, the NCT6798 beside the i801; PIIX4 reads the SPD
 without block reads; `IPawnIoModuleDevice` is the seam, and

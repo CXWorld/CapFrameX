@@ -43,6 +43,28 @@ namespace CapFrameX.Remote
                 && RecordFolderPath.IsInFolder(recordDirectory, captureRoot);
         }
 
+        /// <summary>
+        /// A request the API cannot serve is the caller's error, not the server's: malformed data and an
+        /// unknown process are 400, a stop without a running capture is 409.
+        /// </summary>
+        public static HttpStatusCode StatusFor(Exception ex) => ex switch
+        {
+            HttpException http => (HttpStatusCode)http.StatusCode,
+            ArgumentException => HttpStatusCode.BadRequest,
+            InvalidOperationException => HttpStatusCode.Conflict,
+            _ => HttpStatusCode.InternalServerError,
+        };
+
+        public static int FindProcessId(string processName)
+        {
+            if (string.IsNullOrWhiteSpace(processName))
+                throw new ArgumentException("ProcessName is required.");
+
+            var process = Process.GetProcessesByName(processName).FirstOrDefault()
+                ?? throw new ArgumentException($"Process '{processName}' is not running.");
+            return process.Id;
+        }
+
         [Route(HttpVerbs.Post, "/capture")]
         public async Task<object> StartCapture()
         {
@@ -59,13 +81,13 @@ namespace CapFrameX.Remote
                     };
                 }
 
-                var processes = Process.GetProcessesByName(parameters.ProcessName);
+                int processId = FindProcessId(parameters.ProcessName);
 
                 await _captureManager.StartCapture(new CaptureOptions()
                 {
                     CaptureTime = parameters.CaptureTime,
                     CaptureFileMode = parameters.CaptureFileMode,
-                    ProcessInfo = (parameters.ProcessName, processes.FirstOrDefault().Id),
+                    ProcessInfo = (parameters.ProcessName, processId),
                     RecordDirectory = parameters.RecordDirectory,
                     Remote = true,
                     Comment = parameters.Comment,
@@ -78,7 +100,7 @@ namespace CapFrameX.Remote
             }
             catch (Exception ecx)
             {
-                Response.StatusCode = (int)HttpStatusCode.InternalServerError;
+                Response.StatusCode = (int)StatusFor(ecx);
                 return new
                 {
                     Message = ecx.Message
@@ -100,7 +122,7 @@ namespace CapFrameX.Remote
             }
             catch (Exception ecx)
             {
-                Response.StatusCode = (int)HttpStatusCode.InternalServerError;
+                Response.StatusCode = (int)StatusFor(ecx);
                 return new
                 {
                     Message = ecx.Message

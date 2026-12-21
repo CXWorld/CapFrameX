@@ -139,6 +139,12 @@ namespace CapFrameX.OSD.Integration
                     return false;
                 }
 
+                if (!CommittedMemory.Holds(view, StateSize))
+                {
+                    error = "the renderer state has no committed memory";
+                    return false;
+                }
+
                 int version = Marshal.ReadInt32(view, VersionOffset);
                 if (version != StateVersion)
                 {
