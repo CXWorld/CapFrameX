@@ -290,8 +290,10 @@ jobs:
 
       - name: Create archives
         shell: pwsh
+        env:
+          ARCHIVE_NAME: ${{ steps.vars.outputs.filename }}
         run: |
-          $filename = "${{ steps.vars.outputs.filename }}"
+          $filename = $env:ARCHIVE_NAME
 
           Compress-Archive `
             -Path "source\CapFrameXBootstrapper\bin\x64\Release\CapFrameXBootstrapper.exe" `
