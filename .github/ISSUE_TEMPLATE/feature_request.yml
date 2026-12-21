@@ -1,0 +1,33 @@
+name: Feature request
+description: An idea for something new, or a change to something that exists.
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like
+      description: Describe the feature. Screenshots or a mockup help.
+    validations:
+      required: true
+
+  - type: textarea
+    id: why
+    attributes:
+      label: What for
+      description: What you're trying to do, and what you do now instead.
+    validations:
+      required: true
+
+  - type: textarea
+    id: other
+    attributes:
+      label: Anything else
+      description: How another tool does it, which part of CapFrameX it touches (overlay, capture, analysis...), and so on.
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you send
+      options:
+        - label: I searched the existing issues and didn't find this request.
+          required: true
