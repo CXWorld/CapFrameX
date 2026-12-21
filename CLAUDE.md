@@ -2028,6 +2028,12 @@ header and wrote the OSD text and the owner wherever it pointed, inside the elev
 `RtssSharedMemoryTest`, which creates its own `RTSSSharedMemoryV2` (reserved only; committed with an OSD
 slot inside the view; committed with offsets outside it) and is inconclusive while RTSS runs.
 
+The hook's and the Vulkan layer's mappings have session-local names too (`Local\Cfx…_<pid>`), and a section
+created with `SEC_RESERVE` maps without an error while a read of its pages faults. The probes that map them
+through P/Invoke (`HookStatusProbe`, `VulkanActivityProbe`, `HookSideChannel`) read only after
+`CommittedMemory.Holds` found the bytes they read committed; `MemoryMappedFile` commits a reserved view
+itself. Test: `HookSharedMemoryBoundsTest`.
+
 ## FrameView sensor import
 
 FrameView logs carry hardware sensor columns and repeat the latest reading in every frame row (on an

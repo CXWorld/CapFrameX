@@ -40,7 +40,7 @@ namespace CapFrameX.OSD.Integration
             try
             {
                 view = MapViewOfFile(mapping, FileMapRead, 0, 0, (UIntPtr)size);
-                if (view == IntPtr.Zero) return false;
+                if (view == IntPtr.Zero || !CommittedMemory.Holds(view, size)) return false;
 
                 var copy = new byte[size];
                 for (int attempt = 0; attempt < 3; attempt++)
