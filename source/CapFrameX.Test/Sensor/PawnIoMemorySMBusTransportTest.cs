@@ -98,6 +98,23 @@ namespace CapFrameX.Test.Sensor
             Assert.AreEqual(0, piix4.SpdWrites, "the discovery must never write an SPD EEPROM");
         }
 
+        [TestMethod]
+        public void PageZeroCountsAsSelectedWhenTheEepromSwitchesButRefusesTheDataByte()
+        {
+            var i801 = SimulatedModule.I801(0x51, 0x53);
+            i801.Page = 1;
+            i801.NacksSelectorData = true;
+            var nct = SimulatedModule.Nct6798();
+            PawnIoMemorySMBusTransport transport = Transport(i801, nct);
+
+            Assert.IsTrue(transport.SelectFirstSpdPage(0, out MemoryAccessError error), error.ToString());
+            Assert.AreEqual(0, i801.Page);
+            Assert.AreEqual(0, i801.SpdWrites);
+
+            // No EEPROM answers on the NCT6798, and it has no receive byte to check a page with.
+            Assert.IsFalse(transport.SelectFirstSpdPage(1, out _));
+        }
+
         private static void AssertFindsBothModules(IReadOnlyList<MemoryHardware> modules)
         {
             Assert.AreEqual(2, modules.Count, "DDR4 modules found");
@@ -156,6 +173,9 @@ namespace CapFrameX.Test.Sensor
             public PawnIoMemoryModuleKind Kind { get; }
 
             public int Page { get; set; }
+
+            /// <summary>An EE1004 may switch pages and NACK the trailing byte of the selector command.</summary>
+            public bool NacksSelectorData { get; set; }
 
             public int SpdWrites { get; private set; }
 
@@ -221,7 +241,7 @@ namespace CapFrameX.Test.Sensor
                         if (_spd.Count == 0)
                             return NoSuchDevice;
                         Page = (int)(address - 0x36);
-                        return 0;
+                        return NacksSelectorData ? NoSuchDevice : 0;
                     case 2 or 3 when !read:
                         if (!_spd.ContainsKey(address))
                             return NoSuchDevice;
