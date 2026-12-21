@@ -39,5 +39,22 @@ namespace CapFrameX.Test.Mcp
             Assert.IsNull(result.EventsLostTotal);
         }
 
+
+        [TestMethod]
+        public void GetConfig_ListsTheMcpAccessTokenWithoutItsValue()
+        {
+            const string token = "secret-token-0123456789";
+            var config = new Mock<IAppConfiguration>();
+            config.SetupGet(c => c.McpAccessToken).Returns(token);
+            var tool = new ConfigWriteTools(config.Object, null, null, null, null, null);
+
+            var all = tool.GetConfig();
+            var entry = all.Properties.Single(p => p.Name == nameof(IAppConfiguration.McpAccessToken));
+
+            Assert.IsFalse(all.Properties.Any(p => p.Value != null && p.Value.Contains(token)));
+            Assert.IsFalse(entry.Settable);
+            Assert.IsFalse(tool.GetConfig("token").Properties.Any(p => p.Value != null && p.Value.Contains(token)));
+        }
+
     }
 }
