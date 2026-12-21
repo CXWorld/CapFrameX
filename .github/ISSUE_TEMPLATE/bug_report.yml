@@ -1,0 +1,117 @@
+name: Bug report
+description: Something doesn't work, shows wrong values or crashes.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please check that the problem still happens on the latest release before you report it.
+        The logs answer most of our first questions, so attach them if you can ([how to collect them](https://github.com/CXWorld/CapFrameX#collecting-the-logs)).
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Capture or metrics (frame times, FPS, captures)
+        - Analysis, comparison or aggregation
+        - Overlay
+        - Sensors or hardware info
+        - Process list or ignore list
+        - Hotkeys or keyboard input
+        - Power measurement (PMD, BENCHLAB, Powenetics)
+        - Cloud or synchronization
+        - Web API or MCP
+        - Crash or doesn't start
+        - High CPU, memory or disk use
+        - Settings lost or not saved
+        - Installer, update or portable version
+        - User interface
+        - Other
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: CapFrameX version
+      description: Shown in the Info tab, e.g. 1.9.3.2, or the build number of a development build. If it worked in an earlier version, name it too.
+    validations:
+      required: true
+
+  - type: dropdown
+    id: install
+    attributes:
+      label: Installed or portable
+      options:
+        - Installed
+        - Portable
+    validations:
+      required: true
+
+  - type: dropdown
+    id: renderer
+    attributes:
+      label: Overlay renderer
+      description: Overlay tab. Pick "Off" if the overlay isn't involved.
+      options:
+        - RTSS
+        - CapFrameX in-game
+        - CapFrameX hook-free
+        - Off
+        - Don't know
+
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens
+      description: What you see, and what you expected instead.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Start the game, select it in CapFrameX
+        2. Press F11, wait 15 s, press F11 again
+        3. ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: system
+    attributes:
+      label: System
+      placeholder: |
+        Windows: 11 25H2
+        CPU: Ryzen 7 9800X3D
+        GPU and driver: RX 9070 XT, AMD Software 26.12.1
+    validations:
+      required: true
+
+  - type: textarea
+    id: game
+    attributes:
+      label: Game (if one is involved)
+      description: Name and version, DirectX/Vulkan, fullscreen/borderless/windowed, upscaler and frame generation, other overlays or monitoring tools running (Steam, Discord, RTSS, OBS, AMD/NVIDIA overlay).
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs and files
+      description: |
+        Zip and drag in the whole `Logs` folder: `%APPDATA%\CapFrameX\Logs` (portable: the `Logs` folder next to CapFrameX.exe).
+        Capture problems: the capture file (.json or .csv) of a bad run.
+        CapFrameX overlay in a game: also the `%TEMP%\cfx-osd-logs` folder ("Open OSD log folder" in the Overlay tab).
+        Crash without an error dialog: the Application Error entry (ID 1000) from Event Viewer → Windows Logs → Application.
+        Screenshots help too.
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you send
+      options:
+        - label: I searched the existing issues and didn't find this one.
+          required: true
