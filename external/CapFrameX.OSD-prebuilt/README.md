@@ -12,6 +12,57 @@ only prebuilts even when OSD sources are available.
 
 ## Build provenance
 
+### Cheaper D3D11 Present path (2026-12-21)
+
+The five native DLLs are unsigned `RelWithDebInfo` builds of the sources of OSD commit
+`5b32a68e6f43997a1ab809106f6a1923df06ae4d` (`main`, built right before it was committed), which follows
+the feed optimizations below. The D3D11 hook uploads its constants only when
+they change, saves no scissor, vertex or index state it never touches, asks for the back buffer four times
+per second instead of in every Present and reads the overlay's visibility from shared memory
+(`Global\CfxOsdOverlayVisible_State`, written by this CapFrameX; with an older one it polls the event as
+before). Status and arbiter reads are plain reads; the Vulkan layers share those. The panel's pixels equal
+those of the former core in SDR, scRGB and HDR10. Measured with the capture trace in a test application
+whose frames empty the CPU caches, on a Ryzen 7 9800X3D and an RX 9070 XT, five alternating runs each: the
+hook took 11.1 instead of 13.3 us per Present, and 2.1 instead of 2.9 us (median) while hidden.
+
+| Updated component | SHA-256 |
+| --- | --- |
+| native\cfx_osd_core.dll | `CC98DE6A01B764240DA804439211AF2D4C9520F1C9BB8AFB6DDA58402403E58D` |
+| native\cfx_osd_hook.dll | `E40F6C122096D3677EDA21463FA4BE9139D9FB7D9B9F13E0D547577B0AC5A9B9` |
+| native\x86\cfx_osd_hook.dll | `5170D6EEA93AAD159D9E3A2587661555F491169CD6B01318AC9EB9B475CE19FB` |
+| native\vk\cfx_osd_vklayer.dll | `C57F3D4528B91CCFD2A53C2BE0E03D52237EBE68B41E3F10AFA43C0C09EFA094` |
+| native\vk\x86\cfx_osd_vklayer.dll | `D84FD552FD12D073889B0CE30BDD33087A68C580E7AA9728A6FA5DB2361DC7BC` |
+
+### Shared DX11, DX12 and Vulkan feed optimizations (2026-12-21)
+
+The five native DLLs are unsigned `RelWithDebInfo` builds of the sources later committed as
+OSD `752003ebb370a9c841ad5554cfe9ce77b51f0957`. They include direct row layout comparisons,
+reuse of value maps, batched ring reads and background retries for a missing design
+channel. Both DXGI hooks also reuse the D3D11 device probe within a Present and
+poll the host process at most once per 250 ms. The existing diagnostic switches
+remain available. The managed prebuilts are unchanged.
+
+| Updated component | SHA-256 |
+| --- | --- |
+| native\cfx_osd_core.dll | `81D5FD8B8B8031172925BC82B1E83256043D6B8B766B7D72C8E98F8656CCE320` |
+| native\cfx_osd_hook.dll | `3235406795A0E820F9B092BC51FF4B311F7826E96D2EC6193A7EE5B2E00C2A9A` |
+| native\x86\cfx_osd_hook.dll | `114F7AF59048012F8B388F0AB350F6EBD7C6BA397F6BFB0BF2868EA3AC1F0623` |
+| native\vk\cfx_osd_vklayer.dll | `F830709F5F6058F55CF61D4828AE21FF7030FA0DDC3B5273B7729CA0EAF7CC4C` |
+| native\vk\x86\cfx_osd_vklayer.dll | `A54A2DA600E6C0143968A969EA0FC9CD33C5653C6A079F4ED41BCDFA6F410871` |
+
+### Opt-in DXGI capture trace, panel freeze and producer tests (2026-12-21)
+
+Both hooks are unsigned development builds from the local OSD checkout at `917f744` with
+the uncommitted render trace, seven pre-backup timings, separate D3D11 state timings, panel freeze
+and noProducer changes, built with VS 2026 in `RelWithDebInfo`. The core DLL,
+Vulkan layers and managed prebuilts are unchanged. See [OSD capture trace](../../OSD_CAPTURE_TRACE.md)
+for activation, event definitions and limitations.
+
+| Updated component | SHA-256 |
+| --- | --- |
+| native\cfx_osd_hook.dll | `7173D51424AAA155F9C4E5B142ED87A995B2AF748264649303B8E8851E4786FB` |
+| native\x86\cfx_osd_hook.dll | `AAE35DE223B04E7732AC721D0FB4491779447263917EA42419C9AE9F15FFCD9B` |
+
 ### Dropping a group of bars into the designer preview (2026-12-21)
 
 Controls was rebuilt from OSD commit `917f744925d834d34d4a70e229bc773813e8be5b` (`main`, the merge of

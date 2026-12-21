@@ -60,6 +60,45 @@ namespace CapFrameX.Test.Integration
         }
 
         [TestMethod]
+        public void TheVisibilityIsAlsoInSharedMemoryForTheHook()
+        {
+            // VisibleState in the hook's overlay.cpp: { magic, version, visible, reserved }.
+            string name = NewVisibilityEventName();
+            using (var channel = HookVisibilityChannel.Create(initiallyVisible: true, name))
+            {
+                using var map = System.IO.MemoryMappedFiles.MemoryMappedFile.OpenExisting(
+                    name + "_State", System.IO.MemoryMappedFiles.MemoryMappedFileRights.Read);
+                using var view = map.CreateViewAccessor(0, 16, System.IO.MemoryMappedFiles.MemoryMappedFileAccess.Read);
+                Assert.AreEqual(0x31565343, view.ReadInt32(0));
+                Assert.AreEqual(1, view.ReadInt32(4));
+                Assert.AreEqual(1, view.ReadInt32(8), "The initial state.");
+                channel.SetVisible(false);
+                Assert.AreEqual(0, view.ReadInt32(8));
+                channel.SetVisible(true);
+                Assert.AreEqual(1, view.ReadInt32(8));
+            }
+            Assert.ThrowsExactly<System.IO.FileNotFoundException>(
+                () => System.IO.MemoryMappedFiles.MemoryMappedFile.OpenExisting(name + "_State"),
+                "The mapping ends with the channel.");
+        }
+
+        [TestMethod]
+        public void AReservedNameLeavesTheHookWithTheEvent()
+        {
+            // Another process may hold the name without memory behind it: a write there would fault.
+            string name = NewVisibilityEventName();
+            using var reserved = System.IO.MemoryMappedFiles.MemoryMappedFile.CreateNew(name + "_State", 16,
+                System.IO.MemoryMappedFiles.MemoryMappedFileAccess.ReadWrite,
+                System.IO.MemoryMappedFiles.MemoryMappedFileOptions.DelayAllocatePages,
+                System.IO.HandleInheritability.None);
+            using var shared = new System.Threading.EventWaitHandle(false,
+                System.Threading.EventResetMode.ManualReset, name);
+            using var channel = HookVisibilityChannel.Create(initiallyVisible: false, name);
+            channel.SetVisible(true);
+            Assert.IsTrue(shared.WaitOne(0));
+        }
+
+        [TestMethod]
         public void ForeignPresenterActivity_FollowsCurrentNativeState()
         {
             Assert.IsTrue(HookOverlayManager.ResolveForeignPresenterActivity(
