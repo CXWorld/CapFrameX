@@ -224,9 +224,9 @@ namespace CapFrameX.Data
             delayStopwatch.Start();
 
             // On its first use AtomicTime asks five NIST time servers and, when none answers, waits
-            // until all of them gave up (21 s when they are unreachable). It used to run right here,
-            // holding back the timers, the frame subscription and the sensor logging of the first
-            // capture of a session.
+            // until all of them gave up (AtomicTime.ServerTimeoutMs to connect and as much for the
+            // answer). It used to run right here, holding back the timers, the frame subscription and
+            // the sensor logging of the first capture of a session.
             var requestStopwatch = Stopwatch.StartNew();
             var atomicTimeOnRequest = Task.Run(() =>
             {
