@@ -57,7 +57,7 @@ namespace CapFrameX.PresentMonInterface
                 if (TrackPcLatency)
                 {
                     arguments += PARAMETER_SEPARATOR;
-                    arguments += "--track_pc_latency";
+                    arguments += "--track_pc_latency --write_frame_warp";
                 }
                 //arguments += PARAMETER_SEPARATOR;
                 //arguments += "--track_etw_status";
@@ -109,7 +109,7 @@ namespace CapFrameX.PresentMonInterface
                 if (TrackPcLatency)
                 {
                     arguments += PARAMETER_SEPARATOR;
-                    arguments += "--track_pc_latency";
+                    arguments += "--track_pc_latency --write_frame_warp";
                 }
                 //arguments += PARAMETER_SEPARATOR;
                 //arguments += "--track_etw_status";

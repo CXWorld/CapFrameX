@@ -9,11 +9,20 @@ Intel's own changes since v2.6.0 (parts 6 and 9).
 version taken from that name.
 
 - Source: branch `cfx/bugfixes` of [CXPresentMon](https://github.com/DevTechProfile/CXPresentMon),
-  revision `02c46e05`. `--help` prints "PresentMon 2.6.1 (CapFrameX build, based on Intel
+  based on `a23fce56` with the local SMA10 and Frame Warp changes.
+  `--help` prints "PresentMon 2.6.1 (CapFrameX build, based on Intel
   PresentMon main 2026-12-04, includes 2.6.1)".
-- SHA-256: `bd067335bec8457f65d9ccdef89b57979b5fd2154524d57c9be29ffca2082acc` (build of
+- SHA-256: `77eff1b081df8b6452cf6f34075157c12e7b4feba73b6ace66a87c5554ca860d`
+  (unsigned local build).
+- With PC latency tracking enabled, CapFrameX requests `--write_frame_warp`.
+  `MsPCLatency` combines the mean of the last ten distinct PCL input samples
+  with the current frame's simulation-to-display time. The appended
+  `PCLFrameWarpDetected` is 1 for observed warp markers, 0 for a matched
+  frame without warp markers and NA for an unmatched frame. Missing markers
+  cannot establish whether the game setting was disabled.
+- Previous revision `02c46e05`, SHA-256 `bd067335bec8457f65d9ccdef89b57979b5fd2154524d57c9be29ffca2082acc` (build of
   December 7, 2026, signed on December 12; unsigned it was `090d7461…`).
-- Replaces the build of November 14, 2026 (SHA-256 `8b3de613…`, signed), which had part 7
+- The December 7 build replaced the build of November 14, 2026 (SHA-256 `8b3de613…`, signed), which had part 7
   without the time bound. It was documented as revision `4300683b` of `cfx/main`, a commit
   that is no longer on GitHub: `cfx/main` was rebuilt on December 1, then merged into
   `cfx/bugfixes` and deleted.
@@ -24,7 +33,8 @@ version taken from that name.
   and diagnostic log of `cfx/bugfixes`: it was built from `cfx/bugfixes` merged with Intel's
   `main`. With Intel's change of part 6 it wrote no animation error at all when PC latency
   tracking was on and the game used frame generation that PresentMon does not type (part 7).
-- Signed by "Open Source Developer Mark Daniel Fangmeyer" (Certum, RFC 3161 timestamp). The
+- The December 7 build was signed by "Open Source Developer Mark Daniel Fangmeyer"
+  (Certum, RFC 3161 timestamp). The
   unsigned build of October 31 (SHA-256 `ce7da452…`) was quarantined by Microsoft Defender as
   `Trojan:Win32/Bearfoos.B!ml`, a machine-learning detection; the signed builds were not.
 - Upstream asset it replaces: [PresentMon-2.6.0-x64.exe](https://github.com/GameTechDev/PresentMon/releases/download/v2.6.0/PresentMon-2.6.0-x64.exe),
