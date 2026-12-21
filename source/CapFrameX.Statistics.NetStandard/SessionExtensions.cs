@@ -648,6 +648,29 @@ namespace CapFrameX.Statistics.NetStandard
             }
         }
 
+        // A matched PCL frame without warp markers cannot prove the game setting was off.
+        public static string GetFrameWarpStatus(this IEnumerable<ISessionRun> runs)
+        {
+            bool? detected = null;
+            foreach (var run in runs)
+            {
+                var samples = run.CaptureData?.FrameWarpDetected;
+                if (samples == null)
+                    continue;
+
+                foreach (var sample in samples)
+                {
+                    if (!sample.HasValue)
+                        continue;
+                    if (detected.HasValue && detected != sample)
+                        return "Mixed";
+                    detected = sample;
+                }
+            }
+
+            return detected.HasValue ? (detected.Value ? "Detected" : "Not detected") : null;
+        }
+
         /// <summary>
         /// Display layer (PresentMon's LayerIndex) the frames were shown on, or null when the capture
         /// carries no layer data. Several layers are listed with their share, the most frequent first.

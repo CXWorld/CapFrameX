@@ -150,6 +150,25 @@ namespace CapFrameX.Test.Statistics
         }
 
         [TestMethod]
+        public void GetFrameWarpStatus_UsesOnlyMatchedFramesAcrossRuns()
+        {
+            var session = CreateSession(new[] { 0d, 1d }, new[] { 10d, 10d });
+            var data = session.Runs[0].CaptureData;
+            Assert.IsNull(session.Runs.GetFrameWarpStatus());
+            data.FrameWarpDetected = new bool?[] { null, null };
+            Assert.IsNull(session.Runs.GetFrameWarpStatus());
+            data.FrameWarpDetected[0] = false;
+            Assert.AreEqual("Not detected", session.Runs.GetFrameWarpStatus());
+            data.FrameWarpDetected[0] = true;
+            Assert.AreEqual("Detected", session.Runs.GetFrameWarpStatus());
+
+            var second = CreateSession(new[] { 0d, 1d }, new[] { 10d, 10d });
+            second.Runs[0].CaptureData.FrameWarpDetected = new bool?[] { null, false };
+            session.Runs.Add(second.Runs[0]);
+            Assert.AreEqual("Mixed", session.Runs.GetFrameWarpStatus());
+        }
+
+        [TestMethod]
         public void GetDisplayLayer_NamesTheOnlyLayer()
         {
             var session = CreateSession(new[] { 0d, 1d, 2d }, new[] { 10d, 10d, 10d });

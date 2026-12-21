@@ -1,4 +1,5 @@
 using CapFrameX.Data;
+using CapFrameX.Data.Session.Classes;
 using CapFrameX.Data.Session.Contracts;
 using CapFrameX.Configuration;
 using CapFrameX.Contracts.Configuration;
@@ -8,6 +9,7 @@ using CapFrameX.Test.Mocks;
 using Microsoft.Extensions.Logging;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Moq;
+using Newtonsoft.Json;
 using Prism.Events;
 using System;
 using System.Collections.Generic;
@@ -201,7 +203,7 @@ namespace CapFrameX.Test.Data
                 "\"Id\":\"8f9f8c95-f1c1-4a38-90b4-61c74a40df35\"," +
                 "\"CreationDate\":\"2026-07-18T12:00:00Z\",\"ProcessName\":\"Game.exe\"," +
                 "\"GameName\":\"Game Display\",\"Processor\":\"CPU\",\"GPU\":\"GPU\"," +
-                "\"SystemRam\":\"32 GB\",\"Comment\":\"metadata\"}," +
+                "\"SystemRam\":\"32 GB\",\"Comment\":\"metadata\",\"FrameWarpStatus\":\"Mixed\"}," +
                 "\"Runs\":[" +
                 "{\"CaptureData\":{\"TimeInSeconds\":[0.0,1.25],\"MsBetweenPresents\":[16.0,17.0]}}," +
                 "{\"CaptureData\":{\"TimeInSeconds\":[1.25,2.75],\"MsBetweenPresents\":[18.0,19.0]}}]}");
@@ -222,6 +224,8 @@ namespace CapFrameX.Test.Data
             Assert.AreEqual(full.GraphicCardName, lightweight.GraphicCardName);
             Assert.AreEqual(full.SystemRamInfo, lightweight.SystemRamInfo);
             Assert.AreEqual(full.Comment, lightweight.Comment);
+            Assert.AreEqual("Mixed", lightweight.FrameWarpStatus);
+            Assert.AreEqual(full.FrameWarpStatus, lightweight.FrameWarpStatus);
             Assert.AreEqual(full.IsAggregated, lightweight.IsAggregated);
             Assert.AreEqual(2.75, lightweight.RecordTime, 1E-12);
         }
@@ -297,6 +301,58 @@ namespace CapFrameX.Test.Data
         }
 
         [TestMethod]
+        public void ConvertPresentData_FrameWarpPreservesEvidenceAndPcLatencyAcrossSerialization()
+        {
+            var lines = new List<string>
+            {
+                "Application,ProcessID,SwapChainAddress,TimeInSeconds,MsBetweenPresents,MsBetweenDisplayChange,MsPCLatency,PCLFrameWarpDetected",
+                "Game,1,A,1.00,10,10,7.5,1",
+                "Game,1,A,1.01,10,10,8.5,0",
+                "Game,1,A,1.02,10,10,NA,NA"
+            };
+
+            var run = _recordManager.ConvertPresentDataLinesToSessionRun(lines);
+            var json = JsonConvert.SerializeObject(run);
+            var saved = JsonConvert.DeserializeObject<SessionRun>(json);
+            var data = (SessionCaptureData)saved.CaptureData;
+            var expected = new bool?[] { true, false, null };
+            CollectionAssert.AreEqual(expected, data.FrameWarpDetected);
+            CollectionAssert.AreEqual(expected, data.LineWise().Select(row => row.FrameWarpDetected).ToArray());
+            CollectionAssert.AreEqual(new[] { 7.5, 8.5, double.NaN }, data.PcLatency);
+        }
+
+        [TestMethod]
+        public async Task GetFileRecordInfo_FrameWarpStatusIsVisibleInCsvSystemInfo()
+        {
+            string path = Path.Combine(_testDirectory, "warp.csv");
+            const string header = "Application,ProcessID,SwapChainAddress,TimeInMs,MsBetweenPresents,MsBetweenDisplayChange,MsPCLatency,PCLFrameWarpDetected";
+            File.WriteAllLines(path, Enumerable.Range(1, 25).Select(i => $"Game.exe,1,A,{i * 10},10,10,7.5,1").Prepend(header));
+
+            var info = await _recordManager.GetFileRecordInfo(new FileInfo(path));
+            Assert.IsTrue(info.IsValid);
+            Assert.AreEqual("Game.exe", info.ProcessName);
+            Assert.AreEqual(0.24, info.RecordTime, 1E-8);
+            Assert.AreEqual("Detected", info.FrameWarpStatus);
+            Assert.AreEqual(info.FrameWarpStatus, _recordManager.LoadData(path).Info.FrameWarpStatus);
+            var warp = _recordManager.GetSystemInfos(info).Single(entry => entry.Key == "NVIDIA Reflex Frame Warp");
+            Assert.AreEqual("Detected", warp.Value);
+        }
+
+        [TestMethod]
+        public void ConvertPresentData_UnmatchedPclFramesStoreNoWarpArray()
+        {
+            var lines = new List<string>
+            {
+                "Application,ProcessID,SwapChainAddress,TimeInSeconds,MsBetweenPresents,MsBetweenDisplayChange,PCLFrameWarpDetected",
+                "Game,1,A,1.00,10,10,NA",
+                "Game,1,A,1.01,10,10,NA"
+            };
+
+            var run = _recordManager.ConvertPresentDataLinesToSessionRun(lines);
+            Assert.AreEqual(0, run.CaptureData.FrameWarpDetected.Length);
+        }
+
+        [TestMethod]
         public void ConvertPresentData_DisplayMetadata_KeepsLayersOfIdentifiedPresents()
         {
             var recordManager = new RecordManager(
@@ -353,6 +409,7 @@ namespace CapFrameX.Test.Data
             var run = recordManager.ConvertPresentDataLinesToSessionRun(lines);
 
             Assert.AreEqual(0, run.CaptureData.LayerIndex.Length);
+            Assert.AreEqual(0, run.CaptureData.FrameWarpDetected.Length);
         }
 
         // --- FrameView sensor import ---

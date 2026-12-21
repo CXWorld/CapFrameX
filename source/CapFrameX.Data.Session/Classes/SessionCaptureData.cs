@@ -19,6 +19,8 @@ namespace CapFrameX.Data.Session.Classes
         public bool[] Dropped { get; set; }
         public string[] FrameType { get; set; }
         public double[] PcLatency { get; set; }
+        // Null means no PCL match. An empty array means no evidence in this run.
+        public bool?[] FrameWarpDetected { get; set; } = new bool?[0];
         public double[] AnimationError { get; set; }
         public double[] GpuActive { get; set; }
         public double[] CpuActive { get; set; }
@@ -66,6 +68,7 @@ namespace CapFrameX.Data.Session.Classes
                     Dropped = Dropped[i],
                     FrameType = FrameType != null && i < FrameType.Length ? FrameType[i] : string.Empty,
                     PcLatency = PcLatency != null ? PcLatency[i] : double.NaN,
+                    FrameWarpDetected = FrameWarpDetected != null && i < FrameWarpDetected.Length ? FrameWarpDetected[i] : null,
                     AnimationError = AnimationError[i],
                     GpuActive = GpuActive[i],
                     CpuActive = CpuActive[i],
@@ -90,6 +93,7 @@ namespace CapFrameX.Data.Session.Classes
         public bool Dropped { get; set; }
         public string FrameType { get; set; }
         public double PcLatency { get; set; }
+        public bool? FrameWarpDetected { get; set; }
         public double AnimationError { get; set; }
         public double GpuActive { get; set; }
         public double CpuActive { get; set; }

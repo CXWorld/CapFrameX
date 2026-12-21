@@ -517,6 +517,7 @@ namespace CapFrameX.Test.Mocks
         public string HAGS { get; private set; }
         public string PresentationMode { get; private set; }
         public string DisplayLayer { get; private set; }
+        public string FrameWarpStatus { get; private set; }
         public string Resolution { get; private set; }
 
         public MockFileRecordInfo(FileInfo fileInfo, ISession session = null)
@@ -561,6 +562,7 @@ namespace CapFrameX.Test.Mocks
             HAGS = info.HAGS;
             PresentationMode = info.PresentationMode;
             DisplayLayer = info.DisplayLayer;
+            FrameWarpStatus = info.FrameWarpStatus;
             Resolution = info.ResolutionInfo;
 
             Id = info.Id.ToString();

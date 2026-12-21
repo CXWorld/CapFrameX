@@ -51,6 +51,7 @@ namespace CapFrameX.Data
         [JsonProperty("hags")] public string HAGS { get; set; }
         [JsonProperty("presentationMode")] public string PresentationMode { get; set; }
         [JsonProperty("displayLayer")] public string DisplayLayer { get; set; }
+        [JsonProperty("frameWarpStatus")] public string FrameWarpStatus { get; set; }
         [JsonProperty("resolution")] public string Resolution { get; set; }
 
         internal RecordInfoIndexEntry Clone() => (RecordInfoIndexEntry)MemberwiseClone();
