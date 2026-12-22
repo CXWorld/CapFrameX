@@ -265,6 +265,9 @@ namespace CapFrameX.Test.Integration
             Assert.AreEqual("presentMode", presentMode.SemanticKey);
             Assert.AreEqual("Performance", presentMode.Category);
             Assert.AreEqual("Application", presentMode.Subcategory);
+            var frameWarp = sources.Single(s => s.Identifier == "OnlineFrameWarp");
+            Assert.IsTrue(frameWarp.IsText);
+            Assert.AreEqual("frameWarp", frameWarp.SemanticKey);
             classic.Verify(p => p.GetOverlayEntries(It.IsAny<bool>()), Times.Never);
             classic.Verify(p => p.GetDefaultOverlayEntries(), Times.Never);
         }
@@ -294,7 +297,7 @@ namespace CapFrameX.Test.Integration
                 "Framerate", "Frametime", "DisplayTime", "OnlineAverage", "OnlineP1", "OnlineP0dot1", "OnlineP0dot2",
                 "Online1PercentLow", "Online0dot1PercentLow", "Online0dot2PercentLow", "OnlineFrameTimeAverage",
                 "OnlineGpuActiveTimeAverage", "OnlineCpuActiveTimeAverage", "OnlineGpuActiveTimePercentageDeviation",
-                "OnlineStutteringPercentage", "OnlinePcLatency", "OnlinePresentMode", "OnlineAnimationError", "HookOverlayStatus",
+                "OnlineStutteringPercentage", "OnlinePcLatency", "OnlinePresentMode", "OnlineFrameWarp", "OnlineAnimationError", "HookOverlayStatus",
                 "FrameGenerationTechnology", "FrameGenerationStatus", "FrameGenerationVersion",
                 "FrameGenerationFactor", "UpscalerVersion",
                 "Resolution"

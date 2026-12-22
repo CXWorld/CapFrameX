@@ -1885,6 +1885,7 @@
     "Frame generation status": "帧生成状态",
     "Frame generation technology": "帧生成技术",
     "Frame generation version": "帧生成版本",
+    "Frame Warp": "Frame Warp",
     "Framerate": "帧率",
     "Frametime": "帧时间",
     "Frametime Avg": "帧时间平均",
@@ -1928,6 +1929,7 @@
     "Real-time P1 FPS": "实时 P1 FPS",
     "Real-time average FPS": "实时平均 FPS",
     "Recording frametimes": "正在记录帧时间",
+    "Reflex Frame Warp": "Reflex Frame Warp",
     "Resolution": "分辨率",
     "Result:": "结果：",
     "Run history": "运行历史",
@@ -1939,6 +1941,9 @@
     "Time": "时间",
     "Upscaler": "Upscaler",
     "Upscaler version": "Upscaler 版本",
+    // Values of the "Reflex Frame Warp" entry (FrameWarpLabel).
+    "Detected": "已检测到",
+    "Not detected": "未检测到",
     // Values of the "Overlay hook status" entry (HookOverlayStatusLabel).
     "Active": "活动",
     "Blocked": "已阻止",

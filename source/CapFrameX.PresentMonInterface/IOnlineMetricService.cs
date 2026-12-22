@@ -38,6 +38,14 @@ namespace CapFrameX.PresentMonInterface
         /// </summary>
         string GetOnlinePresentMode();
 
+        /// <summary>
+        /// Whether PresentMon saw warp markers of NVIDIA Reflex Frame Warp in the target's presents
+        /// within the last second. False says that matched frames had none, which does not prove that
+        /// the game's setting is off. Null without a matched frame, without PC latency tracking and
+        /// while the target presented nothing for 2 s.
+        /// </summary>
+        bool? GetOnlineFrameWarpDetected();
+
         OnlinePmdMetrics GetPmdMetricsPowerCurrent();
 
         void ResetRealtimeMetrics();

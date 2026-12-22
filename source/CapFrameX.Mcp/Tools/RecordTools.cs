@@ -97,6 +97,7 @@ namespace CapFrameX.Mcp.Tools
                 ResizableBar = session.Info.ResizableBar,
                 Hags = session.Info.HAGS,
                 WinGameMode = session.Info.WinGameMode,
+                FrameWarpStatus = session.Info.FrameWarpStatus,
                 System = new RecordSystemInfo
                 {
                     Cpu = session.Info.Processor,

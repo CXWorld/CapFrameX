@@ -71,6 +71,7 @@ namespace CapFrameX.PresentMonInterface
         public int AnimationError_Index => Array.IndexOf(CurrentColumnLayout.Columns, "MsAnimationError");
         // -1 when the running session was started without PC latency tracking
         public int MsPcLatency_Index => Array.IndexOf(CurrentColumnLayout.Columns, "MsPCLatency");
+        public int FrameWarpDetected_Index => Array.IndexOf(CurrentColumnLayout.Columns, "PCLFrameWarpDetected");
 
         // Custom PresentMon build - ETW tracking columns
         public int EtwBufferFillPct_Index => Array.IndexOf(CurrentColumnLayout.Columns, "EtwBufferFillPct");

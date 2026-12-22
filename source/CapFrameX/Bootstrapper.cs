@@ -465,6 +465,7 @@ namespace CapFrameX
                     Container.Register<CaptureTimelineTools>(Reuse.Singleton);
                     Container.Register<SystemInfoTools>(Reuse.Singleton);
                     Container.Register<CaptureStatusTools>(Reuse.Singleton);
+                    Container.Register<FrameWarpTools>(Reuse.Singleton);
                     Container.Register<SensorConfigTools>(Reuse.Singleton);
                     Container.Register<OverlayConfigTools>(Reuse.Singleton);
                     Container.Register<OsdOptionsTools>(Reuse.Singleton);

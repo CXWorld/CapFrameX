@@ -359,6 +359,17 @@ namespace CapFrameX.Mcp.Tools
         [JsonProperty("buffersLostDelta", NullValueHandling = NullValueHandling.Ignore)] public int? BuffersLostDelta { get; set; }
     }
 
+    // ─── NVIDIA Reflex Frame Warp ───────────────────────────────────────────
+
+    public class FrameWarpStatusResult
+    {
+        [JsonProperty("verdict")] public string Verdict { get; set; }
+        [JsonProperty("reasoning")] public string Reasoning { get; set; }
+        [JsonProperty("detected")] public bool? Detected { get; set; }
+        [JsonProperty("processName", NullValueHandling = NullValueHandling.Ignore)] public string ProcessName { get; set; }
+        [JsonProperty("pcLatencyTracking")] public bool PcLatencyTracking { get; set; }
+    }
+
     // ─── Cross-record analysis ──────────────────────────────────────────────
 
     public class RegressionsResult

@@ -363,6 +363,7 @@ namespace CapFrameX.OSD.Integration
                 "GPUDriver" => ("Graphics", "Information", "", "gpuDriver", true),
                 "Resolution" => ("Graphics", "Displays", "", "resolution", true),
                 "OnlinePresentMode" => ("Performance", "Application", "", "presentMode", true),
+                "OnlineFrameWarp" => ("Performance", "Latency & pacing", "", "frameWarp", true),
                 "BatteryLifePercent" => ("Power", "Battery", "%", "batteryLevel", false),
                 "BatteryLifeRemaining" => ("Power", "Battery", "min", "batteryRemaining", false),
                 "Ping" => ("Network", "Connectivity", "ms", "ping", false),

@@ -1695,6 +1695,7 @@
     "Frame generation status": "Состояние генерации кадров",
     "Frame generation technology": "Технология генерации кадров",
     "Frame generation version": "Версия генерации кадров",
+    "Frame Warp": "Frame Warp",
     "Frame Time Average (ms)": "Среднее время кадра (мс)",
     "Framerate": "Частота кадров",
     "Frametime": "Время кадра",
@@ -1739,6 +1740,7 @@
     "Real-time P0.2 FPS": "P0.2 FPS в реальном времени",
     "Real-time P1 FPS": "P1 FPS в реальном времени",
     "Recording frametimes": "Запись времени кадров",
+    "Reflex Frame Warp": "Reflex Frame Warp",
     "Resolution": "Разрешение",
     "Result:": "Итог:",
     "Run history": "История прогонов",
@@ -1750,6 +1752,9 @@
     "Time": "Время",
     "Upscaler": "Апскейлер",
     "Upscaler version": "Версия апскейлера",
+    // Values of the "Reflex Frame Warp" entry (FrameWarpLabel).
+    "Detected": "Обнаружено",
+    "Not detected": "Не обнаружено",
     // Values of the "Overlay hook status" entry (HookOverlayStatusLabel).
     "Active": "Активен",
     "Blocked": "Заблокирован",

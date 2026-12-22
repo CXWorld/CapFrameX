@@ -56,6 +56,10 @@ namespace CapFrameX.Mcp.Tools
 
         [JsonProperty("winGameMode", NullValueHandling = NullValueHandling.Ignore)]
         public string WinGameMode { get; set; }
+
+        // "Detected", "Not detected" or "Mixed"; missing without PC latency tracking.
+        [JsonProperty("frameWarpStatus", NullValueHandling = NullValueHandling.Ignore)]
+        public string FrameWarpStatus { get; set; }
     }
 
     public class RecordSystemInfo

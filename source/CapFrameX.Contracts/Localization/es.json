@@ -1884,6 +1884,7 @@
     "Frame generation status": "Estado de Frame Generation",
     "Frame generation technology": "Tecnología de Frame Generation",
     "Frame generation version": "Versión de Frame Generation",
+    "Frame Warp": "Frame Warp",
     "Framerate": "Tasa de fotogramas",
     "Frametime": "Frametime",
     "Frametime Avg": "Frametime prom.",
@@ -1927,6 +1928,7 @@
     "Real-time P1 FPS": "FPS P1 en tiempo real",
     "Real-time average FPS": "FPS promedio en tiempo real",
     "Recording frametimes": "Grabando frametimes",
+    "Reflex Frame Warp": "Reflex Frame Warp",
     "Resolution": "Resolución",
     "Result:": "Resultado:",
     "Run history": "Historial de pasadas",
@@ -1938,6 +1940,9 @@
     "Time": "Hora",
     "Upscaler": "Upscaler",
     "Upscaler version": "Versión del upscaler",
+    // Values of the "Reflex Frame Warp" entry (FrameWarpLabel).
+    "Detected": "Detectado",
+    "Not detected": "No detectado",
     // Values of the "Overlay hook status" entry (HookOverlayStatusLabel).
     "Active": "Activo",
     "Blocked": "Bloqueado",

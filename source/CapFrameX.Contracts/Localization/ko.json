@@ -1886,6 +1886,7 @@
     "Frame generation status": "프레임 생성 상태",
     "Frame generation technology": "프레임 생성 기술",
     "Frame generation version": "프레임 생성 버전",
+    "Frame Warp": "Frame Warp",
     "Framerate": "프레임 레이트",
     "Frametime": "프레임 시간",
     "Frametime Avg": "프레임 시간 평균",
@@ -1929,6 +1930,7 @@
     "Real-time P1 FPS": "실시간 P1 FPS",
     "Real-time average FPS": "실시간 평균 FPS",
     "Recording frametimes": "프레임 시간 기록 중",
+    "Reflex Frame Warp": "Reflex Frame Warp",
     "Resolution": "해상도",
     "Result:": "결과:",
     "Run history": "실행 이력",
@@ -1940,6 +1942,9 @@
     "Time": "시간",
     "Upscaler": "업스케일러",
     "Upscaler version": "업스케일러 버전",
+    // Values of the "Reflex Frame Warp" entry (FrameWarpLabel).
+    "Detected": "감지됨",
+    "Not detected": "감지되지 않음",
     // Values of the "Overlay hook status" entry (HookOverlayStatusLabel).
     "Active": "활성",
     "Blocked": "차단됨",

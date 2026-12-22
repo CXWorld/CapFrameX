@@ -26,6 +26,8 @@ namespace CapFrameX.Capture.Contracts
         int AnimationError_Index { get; }
         // -1 when the running session was started without PC latency tracking
         int MsPcLatency_Index { get; }
+        // PCLFrameWarpDetected: 1, 0 or NA per present. -1 without PC latency tracking, like MsPcLatency_Index
+        int FrameWarpDetected_Index { get; }
         int EtwBufferFillPct_Index { get; }
         int EtwBuffersInUse_Index { get; }
         int EtwTotalBuffers_Index { get; }
