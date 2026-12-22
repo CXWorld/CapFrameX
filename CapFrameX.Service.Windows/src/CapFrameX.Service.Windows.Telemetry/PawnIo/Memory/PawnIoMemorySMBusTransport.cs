@@ -200,6 +200,27 @@ internal sealed class PawnIoMemorySMBusTransport : IMemorySMBusTransport, IMemor
         return true;
     }
 
+    /// <summary>
+    /// Selects page 0 of the DDR4 SPD EEPROMs (EE1004) on the bus: a write to SPA0 (0x36) switches every
+    /// module, as BlackSharp's own page selection does. An EE1004 may switch and still NACK the trailing data
+    /// byte, so a refused write counts when the Read Page Address (0x36) acknowledges, which it does on
+    /// page 0 only.
+    /// </summary>
+    public bool SelectFirstSpdPage(uint controllerIndex, out MemoryAccessError error)
+    {
+        using (AcquireExclusiveAccess())
+        {
+            if (TryWrite(controllerIndex, 0x36, 0, [0xFF], MemorySMBusTransferAccessKind.Default, MemorySMBusTransferFlags.None, out error))
+                return true;
+
+            if (error.Kind != MemoryAccessErrorKind.DeviceMissing || !TryReceiveByte(controllerIndex, 0x36, out _, out _))
+                return false;
+
+            error = MemoryAccessError.None;
+            return true;
+        }
+    }
+
     public bool TryWrite(
         uint controllerIndex,
         ushort address,

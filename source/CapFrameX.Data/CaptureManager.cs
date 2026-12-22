@@ -83,6 +83,7 @@ namespace CapFrameX.Data
         private DisposeSafeEventLoopScheduler _poweneticsScheduler;
         private DisposeSafeEventLoopScheduler _benchlabScheduler;
         private List<string[]> _captureData = new List<string[]>();
+        private OsdCaptureTrace _osdTrace;
         private bool _fillArchive;
         private double _qpcTimeStart;
         private string _captureTimeString = "0";
@@ -200,12 +201,15 @@ namespace CapFrameX.Data
                 options.ProcessInfo.Item1, options.ProcessInfo.Item2);
 
             if (IsCapturing)
-                throw new Exception("Capture already running.");
+                throw new InvalidOperationException("Capture already running.");
 
             if (!GetAllFilteredProcesses(new HashSet<string>()).Contains(options.ProcessInfo))
-                throw new Exception($"Process {options.ProcessInfo} not found");
+                throw new ArgumentException($"Process {options.ProcessInfo} not found");
             if (options.RecordDirectory != null && !Directory.Exists(options.RecordDirectory))
-                throw new Exception($"RecordDirectory {options.RecordDirectory} does not exist");
+                throw new ArgumentException($"RecordDirectory {options.RecordDirectory} does not exist");
+
+            if (options.CaptureDelay <= 0)
+                AttachOsdTrace(options.ProcessInfo.Item2);
 
             // Before the start time is taken, so the PMD samples cover the first frame.
             StartPmdLogging();
@@ -220,9 +224,9 @@ namespace CapFrameX.Data
             delayStopwatch.Start();
 
             // On its first use AtomicTime asks five NIST time servers and, when none answers, waits
-            // until all of them gave up (21 s when they are unreachable). It used to run right here,
-            // holding back the timers, the frame subscription and the sensor logging of the first
-            // capture of a session.
+            // until all of them gave up (AtomicTime.ServerTimeoutMs to connect and as much for the
+            // answer). It used to run right here, holding back the timers, the frame subscription and
+            // the sensor logging of the first capture of a session.
             var requestStopwatch = Stopwatch.StartNew();
             var atomicTimeOnRequest = Task.Run(() =>
             {
@@ -260,6 +264,7 @@ namespace CapFrameX.Data
                 // The delay holds the capture back, so the frames shown meanwhile do not belong to
                 // it. With the request time as start, GetAdjustedCaptureData took them from the
                 // archive (as far as its 500 frames reach) and the capture ended that much early.
+                AttachOsdTrace(options.ProcessInfo.Item2);
                 QueryPerformanceCounter(out long delayEndCounter);
                 _qpcTimeStart = (double)delayEndCounter / lpFrequency;
             }
@@ -418,12 +423,14 @@ namespace CapFrameX.Data
             }
 
             if (!IsCapturing)
-                throw new Exception("No capture running.");
+                throw new InvalidOperationException("No capture running.");
 
             _logEntryManager.AddLogEntry("Capture finished", ELogMessageType.BasicInfo, false);
 
             LockCaptureService = true;
 
+            long stopQpc = Stopwatch.GetTimestamp();
+            using var trace = Interlocked.Exchange(ref _osdTrace, null);
             _timestampStopCapture = new DateTimeOffset(DateTime.UtcNow).ToUnixTimeMilliseconds();
             await _sensorService.StopSensorLogging();
             _soundManager.PlaySound(Sound.CaptureStopped);
@@ -476,8 +483,14 @@ namespace CapFrameX.Data
             if (_appConfiguration.FeedsRtss())
                 _rtssService.Refresh();
 
-            await WriteExtractedCaptureDataToFileAsync(captureData);
+            await WriteExtractedCaptureDataToFileAsync(captureData, trace, stopQpc);
             LockCaptureService = false;
+        }
+
+        private void AttachOsdTrace(int pid)
+        {
+            var trace = OsdCaptureTrace.TryAttach(pid, _logger);
+            Interlocked.Exchange(ref _osdTrace, trace)?.Dispose();
         }
 
         public void StartFillArchive()
@@ -692,8 +705,10 @@ namespace CapFrameX.Data
             }
         }
 
-        private async Task WriteExtractedCaptureDataToFileAsync(List<string[]> captureData)
+        private async Task WriteExtractedCaptureDataToFileAsync(List<string[]> captureData,
+            OsdCaptureTrace trace, long stopQpc)
         {
+            Task traceExport = Task.CompletedTask;
             try
             {
                 if (string.IsNullOrWhiteSpace(_currentCaptureOptions.ProcessInfo.Item1))
@@ -713,7 +728,10 @@ namespace CapFrameX.Data
                 // Skip the first frame to compensate the first frametime being one frame before original capture start point.
                 var capturedFrames = DropFramesOfFirstStartTime(adjustedCaptureData);
                 var normalizedAdjustedCaptureData = NormalizeTimes(capturedFrames);
-                var sessionRun = _recordManager.ConvertPresentDataLinesToSessionRun(normalizedAdjustedCaptureData);
+                double firstFrameOffset = 0;
+                var sessionRun = trace == null
+                    ? _recordManager.ConvertPresentDataLinesToSessionRun(normalizedAdjustedCaptureData)
+                    : _recordManager.ConvertPresentDataLinesToSessionRun(normalizedAdjustedCaptureData, out firstFrameOffset);
                 var finalCaptureTime = GetTimeFromDataLine(normalizedAdjustedCaptureData?.Last());
 
                 //ToDo: data could be adjusted (cutting at end)
@@ -735,6 +753,15 @@ namespace CapFrameX.Data
                 if (_appConfiguration.UseRunHistory)
                 {
                     await Task.Factory.StartNew(() => _overlayService.AddRunToHistory(sessionRun, _currentCaptureOptions.ProcessInfo.Item1, _currentCaptureOptions.RecordDirectory));
+                }
+
+                // The PresentMon drain has finished. Copy committed events while saving
+                // the capture, with time zero on the first frame of its selected swap chain.
+                if (trace != null)
+                {
+                    var firstQpcSeconds = GetCpuStartQpcFromDataLine(capturedFrames[0]) + firstFrameOffset;
+                    string runHash = sessionRun.Hash;
+                    traceExport = Task.Run(() => trace.Export(firstQpcSeconds, stopQpc, null, _logger, runHash));
                 }
 
                 // if aggregation mode is active and "Save aggregated result only" is checked, don't save single history items
@@ -769,6 +796,7 @@ namespace CapFrameX.Data
                 // captures without waiting for LockCaptureService, so a new capture may already
                 // have put its own list in place; that one is kept.
                 Interlocked.CompareExchange(ref _captureData, new List<string[]>(), captureData);
+                await traceExport;
             }
         }
 

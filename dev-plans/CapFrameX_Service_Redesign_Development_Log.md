@@ -5593,6 +5593,90 @@ installed on that PC for good, by the owner's decision of the same day ("Nein, n
 package installs it is open. Details: Linux
 service plan 5.1 ("Stage 1 on the first AMD machine") and validation plan 6b.
 
+## 2026-12-22 - An edit changes a capture file's field and nothing else
+
+**Scope.** `RecordFileWriter`, `RecordStore` and their tests.
+
+**Problem.** An edit (comment, game name, hardware) read the capture into the session model and wrote
+the model back. The model reads only what it knows, so every field a later CapFrameX had added was
+deleted: a new comment on a capture of 1.9.4 cost it `FrameWarpDetected` and `FrameWarpStatus`.
+
+**Decision.** `RecordFileWriter.EditAsync` sets the edited fields in the file's JSON; `Apply` on the
+model is gone. Writing a new capture (`SaveAsync`) is unchanged.
+
+**Verification.**
+
+| | Result |
+|---|---|
+| A file with unknown fields, `"NaN"`, a date and numbers at full precision | the text differs in the comment alone (new test) |
+| Copies of 12 real captures, 1.7.7 to 1.9.0 | 12 of 12 with the same values everywhere but the comment; the former way changed 10 of them (it added empty fields, such as `DeviceName` and `LayerIndex`) |
+| Tests of the four projects that use it | 72, 151, 236 and 645 passed |
+
+**Known gaps.** Captures written by the .NET Framework builds (up to 1.8.x) spell some numbers with
+more digits than needed (`0.051348600000000008`); an edit writes the shorter spelling of the same value.
+
+## 2026-12-22 - release/1.9.4 up to 4eb591c9 in the 2.0 line, PresentMon 2.6.1 and Reflex Frame Warp in the service
+
+**Scope.** The merge of `release/1.9.4` (68 commits since `94b7213b`), the Windows service's hardware
+copy, and what of 1.9.4 a merge does not bring to the services.
+
+**What the services needed.**
+- Hardware copy: `MemoryGroup.cs` and `PawnIoMemorySMBusTransport.cs` (page 0 of the DDR4 SPD), through
+  `sync-hardware-copy.py apply`.
+- PresentMon: the service ran upstream 2.5.1. It now ships 1.9.4's `CX-PresentMon-2.6.1-x64.exe`, linked
+  from `source/CapFrameX.PresentMonInterface`, so there is one copy to update and sign; the service's own
+  folder is gone. The command line gained `--write_frame_warp`.
+- Frame Warp: `PCLFrameWarpDetected` becomes `FrameSample.FrameWarpDetected` and the source flag
+  `FrameMetrics.FrameWarp`. A record carries `FrameWarpDetected` and `FrameWarpStatus` as 1.9.4 writes
+  them, an aggregate too. Designs read it as `frameWarp` ("Reflex Frame Warp"), also under 1.9.4's name
+  `metric/OnlineFrameWarp`, with 1.9.4's rule: one warped frame decides the last second. The Linux layer
+  has no such markers, so the reading is not available there.
+
+**What they did not need.** The web server's access rules, MCP, the login, BENCHLAB, the links and the time
+server: the service has its own guard (loopback, host, origin and token on every request) or no such part.
+The hook changes wait in `source/` for the Windows overlay (W9).
+
+**Prebuilt OSD.** All DLLs are builds of OSD `86f092c` (`claude/osd-canvas`), which merges OSD `main`
+(`46405cf`) into its 2.0 line. Before, the core of 1.9.4 lacked the functions of the 2.0 previews and the core
+of 2.0 those of the classic rows; this one has both.
+
+**Verification.**
+
+| | Result |
+|---|---|
+| Both service solutions | build; 2,226 tests passed, 6 skipped, every test project once |
+| `sync-hardware-copy.py check` | 0 files in which the copy is not the library |
+| The desktop application from the merged tree with the new prebuilt OSD | builds; `CapFrameX.Test` without `Integration`: 4,273 of 4,276 passed |
+| The three that failed, all in `PackageSignatureTest` | they take the bundled PresentMon as a signed sample, and 1.9.4's build is unsigned |
+| OSD `86f092c` from a clean copy, repeated here | core, hook and layer build for x64 and x86; 129 of 129 native tests passed |
+
+**Known gaps.**
+- PresentMon 2.6.1 ran in the service later that day (the entry on Intel and Radeon cards below), with vkcube
+  only: no capture was made and no game with Frame Warp was at hand.
+- The executable is 1.9.4's unsigned local build, and the OSD DLLs are unsigned; a release has to sign them.
+- The merged OSD was not built or run on Linux yet: no Linux PC was in reach.
+- The record's Frame Warp status is not shown in the user interface yet.
+
+## 2026-12-22 - The Windows service reads Intel and Radeon cards
+
+**Scope.** `CapFrameX.Service.Windows.Telemetry.csproj`.
+
+**Problem.** The first run of the elevated service with an overlay (`Test-OverlayInVkcube.ps1`, W9.2) showed
+dashes for the graphics card of the development laptop (Arc B390). `CapFrameX.IGCL.dll`, `CapFrameX.ADLX.dll` and
+`CapFrameX.Hwinfo.dll` were not beside the service: the copies of these projects under `CapFrameX.Service.Windows/native`
+are copied into a folder of the former project layout, and nothing said that they were missing.
+
+**Decision.** The service takes the DLLs of `source/CapFrameX.IGCL`, `.ADLX` and `.Hwinfo`, whose managed side it has
+since 2026-12-18. The copies under `native/` are behind them (IGCL by about 1,400 changed lines) and are used by nobody but the
+old installer draft. A build without the DLLs names them in a message.
+
+**Verification.** On the laptop without administrator rights: 85 sensors and 1 of the graphics card before, 90 and 6 after, clock and
+load with values. The Windows service's tests passed (252 and 6 skipped). The elevated run also was the first of PresentMon 2.6.1 in
+the service: it found vkcube, and its frame rate was in the overlay.
+
+**Known gaps.** "GPU Power" read 0 W on that laptop, also with administrator rights, but then without these DLLs;
+not compared with 1.9. No Radeon was at hand. `native/` and the installer's references to it go with W2.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:

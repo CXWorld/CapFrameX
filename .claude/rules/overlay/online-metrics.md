@@ -8,6 +8,8 @@ paths:
   - "source/**/OnlineFpsWindow*.cs"
   - "source/**/HookMetricsChannel*.cs"
   - "source/**/RTSSCoreControl.cpp"
+  - "source/**/FrameWarp*.cs"
+  - "source/**/OverlayEntryProvider.cs"
 ---
 
 # Live metrics of the target
@@ -72,3 +74,29 @@ the metric thread (`IsRowOfCurrentProcess`, before `ObserveOn`), and none while 
 demanded. `HookMetricsChannel.Publish` encodes header, records and font name into reused buffers and
 copies them into the view inside the sequence window (byte for byte as before,
 `HookMetricsChannelTest`).
+
+## Frame Warp entry
+
+`OnlineFrameWarp` ("Reflex Frame Warp", group "Frame Warp", an `OnlineMetric` text entry behind "Present
+Mode", hidden by default) shows whether PresentMon sees the warp markers of NVIDIA Reflex Frame Warp in the
+target's frames, in every renderer, the remote API and tile designs (text source `metric/OnlineFrameWarp`,
+semantic key `frameWarp`). The source is CX-PresentMon's column `PCLFrameWarpDetected`: 1 for a frame with
+warp markers, 0 for a frame matched to PCL markers without them, NA for an unmatched one. It exists only in
+a session with PC latency tracking (`--track_pc_latency --write_frame_warp`), so the entry follows
+`UsePcLatency` like "PC Latency" (`CONFIG_GATED_ENTRIES`), and `ICaptureService.FrameWarpDetected_Index` is
+-1 without it. `OnlineMetricService.GetOnlineFrameWarpDetected` looks at the target's presents within the
+last second: one marker makes it "Detected", matched frames without one "Not detected" (`FrameWarpLabel`;
+never "Off", because missing markers do not prove that the game's setting is off), unmatched frames alone,
+or no present for 2 s, "N/A". A capture whose frames differ reads "Mixed" instead
+(`SessionExtensions.GetFrameWarpStatus`), since it judges every frame.
+
+A text entry needs a line in two lists to be evaluated while it is shown alone:
+`OnlineMetricService.EvaluateRealtimeMetrics` and the registration in `RealtimeMetricEntryDict`
+(`OverlayEntryProvider`).
+
+MCP: `cfx_get_frame_warp_status` (`FrameWarpTools`) reads the live flag also while the overlay is off or the
+entry hidden, where `cfx_get_overlay_entries` holds no current value. It requests the target's rows itself
+(`IOnlineMetricService.AcquireTelemetry`) for up to 1.5 s, longer than the metric's window, and returns
+`detected`, `not-detected`, `no-markers`, `no-target` or `tracking-off`. `cfx_get_record` returns a
+capture's status as `frameWarpStatus`. Tests: `FrameWarpEntryTest`, `FrameWarpToolsTest`,
+`OnlineMetricTelemetryTest` (`FrameWarpIsDetectedByOneMarker…`).

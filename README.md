@@ -122,7 +122,7 @@ With **Off**, the overlay switches and the overlay hotkey have no effect. Two th
 - A game that already received the in-game overlay keeps it, hidden, until the game is restarted. Restart the game for a clean comparison.
 - The installer registers the Vulkan layer for all Vulkan games, so the Vulkan loader still loads it, but it stays passive while CapFrameX publishes no overlay data. To keep it out of Vulkan games entirely, set the environment variable `DISABLE_CAPFRAMEX_VULKAN_LAYER=1` before starting the game.
 
-Configure individual entries, colors, groups, and three profiles in **Overlay items**. OSD options include opacity, zoom, placement, a position hotkey, and PresentMon replay buffering. Existing renderer selections are preserved. If v1.9.0 migrated your in-game selection to hook-free, you can select in-game again since 1.9.1.
+Configure individual entries, colors, groups, and three profiles in **Overlay items**. OSD options include opacity, zoom, placement, a position hotkey, PresentMon replay buffering, and, for the classic rows, **Small units**, bold text, graphs without a frame and a text outline in a color of your choice, 1 or 2 px wide. **Small units** (off by default) shows the unit of every entry at half the value size, raised to the top of the digits, in the CapFrameX renderers; **Small unit** in an entry's format options sets a single one. Like RTSS, an entry with an empty group name shows no label, and an entry with **OSD** off and **Graph** on shows its graph without its row. Existing renderer selections are preserved. If v1.9.0 migrated your in-game selection to hook-free, you can select in-game again since 1.9.1.
 
 The group name `<APP>` (used by the FPS and frame time entries) shows the game's graphics API, as it does with RTSS. The in-game renderer shows the API it draws with, spelled as RTSS spells it: `D3D11`, `D3D12` or `Vulkan`. The hook-free renderer stays outside the game and shows the runtime that PresentMon reports: `DXGI`, `D3D9`, or `Other` when the game presents through neither, as many Vulkan and OpenGL games do. The in-game renderer also shows the PresentMon runtime until it has determined the API. The API entry of a capture uses the same spelling; captures recorded before this change keep `DX11` or `DX12`.
 
@@ -257,14 +257,16 @@ CapFrameX ships an in-process MCP server that lets compatible AI clients read re
 
 No additional install. The MCP server is part of `CapFrameX.exe`.
 
+The server only answers clients that send its access token, so that no website or other program can drive CapFrameX through it. Switch it on under **Settings → Remote → Enable MCP server** and restart CapFrameX; the **MCP access token** appears below the switch. Clients send it in the header `Authorization: Bearer <token>`. It stays the same until you clear `McpAccessToken` in `AppSettings.json`.
+
 ## Setup with Claude Code
 
-1. Make sure CapFrameX is running.
-2. Look up the active port in `%appdata%/CapFrameX/Logs/CapFrameX.log` (search for the line `MCP endpoint available at http://localhost:<port>/mcp`) or open `%appdata%/CapFrameX/Configuration/AppSettings.json` and read `WebservicePort`.
+1. Make sure CapFrameX is running and the MCP server is enabled.
+2. Look up the active port in `%appdata%/CapFrameX/Logs/CapFrameX.log` (search for the line `MCP endpoint available at http://localhost:<port>/mcp`) or open `%appdata%/CapFrameX/Configuration/AppSettings.json` and read `WebservicePort`. Copy the token from the settings.
 3. Register the server with Claude Code (one-time):
 
    ```bash
-   claude mcp add -s user capframex --transport http http://localhost:<port>/mcp
+   claude mcp add -s user capframex --transport http http://localhost:<port>/mcp --header "Authorization: Bearer <token>"
    ```
 
 4. Verify:
@@ -291,7 +293,8 @@ Add this to your `claude_desktop_config.json` (Settings → Developer → Edit C
 {
   "mcpServers": {
     "capframex": {
-      "url": "http://localhost:<port>/mcp"
+      "url": "http://localhost:<port>/mcp",
+      "headers": { "Authorization": "Bearer <token>" }
     }
   }
 }
@@ -316,6 +319,7 @@ Restart Claude Desktop. The CapFrameX tools appear in the MCP picker.
 | `cfx_get_capture_timeline` | Chronological capture-related events from the log (hotkey, PresentMon start/stop, session save, errors). |
 | `cfx_get_current_system` | Live system info: CPU, GPU, RAM, OS, motherboard, Resizable BAR (HW + D3D + Vulkan), HAGS, GameMode, PCI BAR sizes. |
 | `cfx_get_capture_status` | Read-only capture state: isCapturing, isLocked, current state (Started, Processing, Stopped, …). |
+| `cfx_get_frame_warp_status` | Whether the running game uses NVIDIA Reflex Frame Warp, live from PresentMon; needs **PC Latency**, not the overlay. For a saved capture, `cfx_get_record` returns `frameWarpStatus`. |
 
 The table above covers analysis and diagnostics. Additional tools include `cfx_list_processes`, `cfx_start_capture`, `cfx_stop_capture`, `cfx_get_config`, `cfx_set_config`, `cfx_get_overlay_entries`, `cfx_set_overlay_entry`, and `cfx_set_logged_sensors`. Capture-control and configuration tools change application state; the MCP interface is not read-only.
 
@@ -366,8 +370,12 @@ In `%appdata%/CapFrameX/Configuration/AppSettings.json`:
 
 | Key | Default | Effect |
 | --- | --- | --- |
-| `McpEnabled` | `true` | Toggle the MCP module on/off. When `false`, the rest of the local API still runs. |
+| `McpEnabled` | `false` | Toggle the MCP module on/off. When `false`, the rest of the local API still runs. |
+| `McpAccessToken` | generated | The token clients send as `Authorization: Bearer <token>`. Generated when MCP is enabled; clear it to get a new one at the next start. |
+| `WebserviceAllowRemoteAccess` | `false` | **Settings → Remote → Allow access from the network.** Off: only programs and pages on this PC reach the local API and MCP. On: devices in the local network (private addresses) too. Takes effect at once. |
 | `WebservicePort` | `"1337"` | Shared with the existing local API. The MCP endpoint lives at `/mcp` on that same port. |
+
+Browser pages reach the local API only from this PC (`http://localhost:…`) or, with network access, from a local network address. OBS browser sources with a local file are allowed; a page from the internet is refused. Every refusal is logged as `Web server: refused …`.
 
 To disable MCP: set `McpEnabled` to `false` and restart CapFrameX. Logs related to the MCP server appear in the standard CapFrameX log file (`%appdata%/CapFrameX/Logs/CapFrameX.log`).
 

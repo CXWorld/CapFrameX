@@ -43,4 +43,7 @@ public enum FrameMetrics
 
     /// <summary>Swap chain identity, which allows filtering a process with several swap chains.</summary>
     SwapChain = 1 << 10,
+
+    /// <summary>Whether a frame carried the warp markers of NVIDIA Reflex Frame Warp.</summary>
+    FrameWarp = 1 << 11,
 }

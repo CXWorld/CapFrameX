@@ -475,6 +475,24 @@ namespace CapFrameX.Overlay
                         SortKey = "1_2"
                     },
 
+                    // NVIDIA Reflex Frame Warp: whether PresentMon sees warp markers in the target's
+                    // frames. Text, and written only with PC latency tracking.
+                    new OverlayEntryWrapper("OnlineFrameWarp")
+                    {
+                        OverlayEntryType = EOverlayEntryType.OnlineMetric,
+                        ShowOnOverlay = false,
+                        ShowOnOverlayIsEnabled = appConfiguration.UsePcLatency,
+                        Description = "Reflex Frame Warp",
+                        GroupName = "Frame Warp",
+                        Value = "N/A",
+                        ValueFormat = default,
+                        ShowGraph = false,
+                        ShowGraphIsEnabled = false,
+                        Color = string.Empty,
+                        IsEntryEnabled = appConfiguration.UsePcLatency,
+                        SortKey = "1_2"
+                    },
+
                     // Animation Error
                     new OverlayEntryWrapper("OnlineAnimationError")
                     {

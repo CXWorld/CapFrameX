@@ -430,7 +430,7 @@ namespace CapFrameX.Mcp.Tools
             [Description("Override the FPS source. true = display-change times, false = present times, omit = follow AppSettings.UseDisplayChangeMetrics.")] bool? useDisplayChangeMetrics = null)
         {
             if (string.IsNullOrWhiteSpace(id)) throw new ArgumentException("id must be provided", nameof(id));
-            if (!File.Exists(id)) throw new FileNotFoundException("Record not found", id);
+            if (!McpRecordPath.Exists(id)) throw new FileNotFoundException("Record not found", id);
 
             var session = _recordTools.SafeLoad(id);
             if (session?.Runs == null || session.Runs.Count == 0)
@@ -494,7 +494,7 @@ namespace CapFrameX.Mcp.Tools
         private (ISessionRun run, ISession session) LoadRun(string id, int runIndex)
         {
             if (string.IsNullOrWhiteSpace(id)) throw new ArgumentException("id must be provided", nameof(id));
-            if (!File.Exists(id)) throw new FileNotFoundException("Record not found", id);
+            if (!McpRecordPath.Exists(id)) throw new FileNotFoundException("Record not found", id);
 
             var session = _recordTools.SafeLoad(id);
             if (session?.Runs == null || session.Runs.Count == 0)

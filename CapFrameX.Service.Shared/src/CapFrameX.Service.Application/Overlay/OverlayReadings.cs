@@ -127,7 +127,7 @@ public sealed class OverlayReadings
             {
                 object? found = source.Kind switch
                 {
-                    OverlaySourceKind.Frames => frames.TryGetValue(source.Value, out var number) ? number : null,
+                    OverlaySourceKind.Frames => frames.TryGetValue(source.Value, out var number) ? OverlayFrameMetrics.Reading(source.Value, number) : null,
                     OverlaySourceKind.Session => session(source.Value),
                     OverlaySourceKind.Text => source.Value,
                     OverlaySourceKind.Sensor => _latest.GetValueOrDefault(source.Value),

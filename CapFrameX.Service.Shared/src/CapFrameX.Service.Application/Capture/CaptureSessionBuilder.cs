@@ -33,6 +33,10 @@ public static class CaptureSessionBuilder
         var data = new SessionCaptureData(count)
         {
             AnimationError = Enumerable.Repeat(double.NaN, count).ToArray(),
+            // Empty without a single answer, as 1.x writes it.
+            FrameWarpDetected = frames.Any(frame => frame.FrameWarpDetected is not null)
+                ? [.. frames.Select(frame => frame.FrameWarpDetected)]
+                : [],
         };
 
         for (var i = 0; i < count; i++)

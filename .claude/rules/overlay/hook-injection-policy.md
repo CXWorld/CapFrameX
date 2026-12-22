@@ -25,15 +25,25 @@ Only the selected renderer draws: an in-game overlay that cannot run leaves the 
 overlay (`Unavailable`). The exceptions are the processes the in-game renderer can never draw in
 (`HookOverlayManager.IsHookFreeFallback`): Direct3D 9 games and the games the target policy refuses
 for good (`HookTargetPolicy.RequestsHookFreeFallback`): an anti-cheat module (`AntiCheatMarkers`:
-EasyAntiCheat, BattlEye, VAC), Ricochet, and the injection blacklist (CS2 Trusted Mode, VALORANT's
-Vanguard, AoE II DE and AoM Retold, which crash). The hook-free window injects nothing, and the policy
-always left it available. The transient startup failures (`IsTransientStartupFailure`: `process
-identity check failed`, `module scan failed`, `module scan returned no modules`, `module enumeration
-failed`) do not qualify: they often pass within seconds of a start, and every switch would create or
-remove the hook-free window. So a kernel anti-cheat other than Ricochet that keeps denying the scan
-(`module scan failed (5)`) leaves the game without an overlay. The reasons are matched by
-`AntiCheatReasonPrefix`, `RicochetReasonPrefix` and `BlacklistReasonSuffix`; keep the texts built from
-them.
+EasyAntiCheat, BattlEye, VAC), Ricochet, another kernel anti-cheat that denies the module scan (below),
+and the injection blacklist (CS2 Trusted Mode, VALORANT's Vanguard, AoE II DE and AoM Retold, which
+crash). The hook-free window injects nothing, and the policy always left it available. The transient
+startup failures (`IsTransientStartupFailure`: `process identity check failed`, `module scan failed`,
+`module scan returned no modules`, `module enumeration failed`) do not qualify: they often pass within
+seconds of a start, and every switch would create or remove the hook-free window. The reasons are
+matched by `AntiCheatReasonPrefix`, `RicochetReasonPrefix`, `KernelAntiCheatReasonPrefix` and
+`BlacklistReasonSuffix`; keep the texts built from them.
+
+A kernel anti-cheat hides its user-mode modules behind a denied scan (`module scan failed (5)`), which
+alone stays transient. Denuvo Anti-Cheat did so for The Finals (`Discovery-d.exe`, 2026-12-21): the
+status read `Unavailable` and nothing drew. So a denied scan while the driver service of a known kernel
+anti-cheat runs is final (`HookTargetPolicy.GetDeniedScanReason`, after Ricochet's services, from the
+same SCM driver list; `KernelAntiCheatDriverServices`): `Denuvo Anti-Cheat` (seen here; start type
+manual, so it runs while a protected game runs), `BEDaisy` (BattlEye), `EasyAntiCheat_EOSSys`,
+`EasyAntiCheatSys` and `FACEIT` (known names, never seen denying a scan here). The block reason starts
+with `kernel anti-cheat <name>`. A driver left running after its game makes another game that denies
+the scan get the hook-free window too, which beats no overlay. A kernel anti-cheat outside the list
+still leaves its game without an overlay.
 
 PresentMon reports `D3D9` for a Direct3D 9 game (Resident Evil 6 on 2026-10-28), and neither the
 hook nor the Vulkan layer draws on it (`RuntimeRequestsHookFreeFallback`). PresentMon's `Other` does
@@ -54,7 +64,8 @@ In every case the in-game renderer stays selected: `HookOverlayManager.HookFreeF
 for pid …`) feeds `OsdOverlayBridge` (`Exists`/`IsShown`, the usual soft-hides apply), and the status
 reads `Blocked` with "…; the hook-free overlay is shown instead." The design publisher keeps its
 telemetry for the in-game mode anyway, so the stand-in draws the active design. RTSS stays off.
-Tests: `HookOverlayStatusEvaluatorTest` (`HookFreeFallback_*`), `RicochetDetectionTest`.
+Tests: `HookOverlayStatusEvaluatorTest` (`HookFreeFallback_*`), `RicochetDetectionTest`,
+`KernelAntiCheatDetectionTest`.
 
 The policy's evaluation (process, image path, Ricochet's driver, a module snapshot, for a denied
 scan the driver services) ran on the PresentMon reader thread every 2 s for the whole session. Its

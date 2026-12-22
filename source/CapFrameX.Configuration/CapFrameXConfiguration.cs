@@ -254,6 +254,18 @@ namespace CapFrameX.Configuration
             set => Set(value);
         }
 
+        public string McpAccessToken
+        {
+            get => Get<string>(string.Empty);
+            set => Set(value);
+        }
+
+        public bool WebserviceAllowRemoteAccess
+        {
+            get => Get<bool>(false);
+            set => Set(value);
+        }
+
         // Record List Settings
 
         public bool FixedExpanderPosition
@@ -868,6 +880,38 @@ namespace CapFrameX.Configuration
         {
             get => Get<string>(DefaultOsdFontFamily);
             set => Set(string.IsNullOrWhiteSpace(value) ? DefaultOsdFontFamily : value.Trim());
+        }
+
+        public bool OsdBoldText
+        {
+            get => Get<bool>(false);
+            set => Set(value);
+        }
+
+        public bool OsdFramelessGraphs
+        {
+            get => Get<bool>(false);
+            set => Set(value);
+        }
+
+        public bool OsdTextOutline
+        {
+            get => Get<bool>(false);
+            set => Set(value);
+        }
+
+        public const string DefaultOsdTextOutlineColor = "FF000000";
+
+        public string OsdTextOutlineColor
+        {
+            get => Get<string>(DefaultOsdTextOutlineColor);
+            set => Set(value);
+        }
+
+        public int OsdTextOutlineWidth
+        {
+            get => Get<int>(1);
+            set => Set(value);
         }
 
         public string ActiveOverlayDesignProfileId

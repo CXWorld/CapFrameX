@@ -2,6 +2,7 @@ using System.Text;
 using CapFrameX.Data.Session.Contracts;
 using CapFrameX.Service.Contracts.Records;
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 
 namespace CapFrameX.Service.Records;
 
@@ -22,46 +23,57 @@ public sealed class RecordFileWriter
     /// </remarks>
     public const string TemporaryExtension = ".tmp";
 
+    /// <summary>Keeps text that looks like a date the text it is.</summary>
+    private static readonly JsonSerializerSettings AsWritten = new() { DateParseHandling = DateParseHandling.None };
+
     /// <summary>
-    /// Applies a patch to a parsed capture.
+    /// Applies a patch to a capture file and leaves every other field and value in it as it is.
     /// </summary>
-    /// <param name="session">The parsed capture, changed in place.</param>
+    /// <remarks>
+    /// The edit goes into the file's JSON, not through the session model. The model reads only what
+    /// it knows, so writing it back deleted every field a later CapFrameX had added to the file: a
+    /// new comment cost a 1.9.4 capture its Frame Warp data.
+    /// </remarks>
+    /// <param name="path">Where the capture lives.</param>
     /// <param name="edit">What to change; a field left out is left alone.</param>
-    /// <returns>Whether anything actually changed.</returns>
-    public static bool Apply(ISession session, RecordEdit edit)
+    /// <param name="cancellationToken">Cancels the edit.</param>
+    /// <returns>Whether anything changed; if not, the file was not written.</returns>
+    public async Task<bool> EditAsync(string path, RecordEdit edit, CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(session);
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
         ArgumentNullException.ThrowIfNull(edit);
 
-        var info = session.Info;
+        var content = await File.ReadAllTextAsync(path, cancellationToken);
+        var capture = JsonConvert.DeserializeObject<JObject>(content, AsWritten);
 
-        if (info is null)
+        if (capture?.GetValue(nameof(ISession.Info), StringComparison.OrdinalIgnoreCase) is not JObject info)
         {
             return false;
         }
 
         var changed = false;
 
-        changed |= Set(edit.GameName, info.GameName, value => info.GameName = value);
-        changed |= Set(edit.Comment, info.Comment, value => info.Comment = value);
-        changed |= Set(edit.Processor, info.Processor, value => info.Processor = value);
-        changed |= Set(edit.Gpu, info.GPU, value => info.GPU = value);
-        changed |= Set(edit.SystemRam, info.SystemRam, value => info.SystemRam = value);
-        changed |= Set(edit.Motherboard, info.Motherboard, value => info.Motherboard = value);
-        changed |= Set(edit.ResolutionInfo, info.ResolutionInfo, value => info.ResolutionInfo = value);
+        changed |= Set(info, nameof(ISessionInfo.GameName), edit.GameName);
+        changed |= Set(info, nameof(ISessionInfo.Comment), edit.Comment);
+        changed |= Set(info, nameof(ISessionInfo.Processor), edit.Processor);
+        changed |= Set(info, nameof(ISessionInfo.GPU), edit.Gpu);
+        changed |= Set(info, nameof(ISessionInfo.SystemRam), edit.SystemRam);
+        changed |= Set(info, nameof(ISessionInfo.Motherboard), edit.Motherboard);
+        changed |= Set(info, nameof(ISessionInfo.ResolutionInfo), edit.ResolutionInfo);
+
+        if (changed)
+        {
+            await WriteAsync(path, capture.ToString(Formatting.None), cancellationToken);
+        }
 
         return changed;
     }
 
     /// <summary>
-    /// Writes a capture to its file.
+    /// Writes a new capture to its file.
     /// </summary>
-    /// <remarks>
-    /// Serialised into memory first and moved into place afterwards, because this overwrites a file
-    /// the user cannot get back: a failure halfway through a direct write would leave a truncated
-    /// capture where a whole one was.
-    /// </remarks>
-    /// <param name="path">Where the capture lives.</param>
+    /// <remarks>For a file that exists already, use <see cref="EditAsync"/>.</remarks>
+    /// <param name="path">Where the capture will live.</param>
     /// <param name="session">The capture to write.</param>
     /// <param name="cancellationToken">Cancels the write.</param>
     public async Task SaveAsync(string path, ISession session, CancellationToken cancellationToken = default)
@@ -69,7 +81,16 @@ public sealed class RecordFileWriter
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         ArgumentNullException.ThrowIfNull(session);
 
-        var content = JsonConvert.SerializeObject(session);
+        await WriteAsync(path, JsonConvert.SerializeObject(session), cancellationToken);
+    }
+
+    /// <summary>
+    /// Written beside the capture first and moved into place afterwards, because this can overwrite
+    /// a file the user cannot get back: a failure halfway through a direct write would leave a
+    /// truncated capture where a whole one was.
+    /// </summary>
+    private static async Task WriteAsync(string path, string content, CancellationToken cancellationToken)
+    {
         var temporary = path + TemporaryExtension;
 
         try
@@ -99,14 +120,17 @@ public sealed class RecordFileWriter
         }
     }
 
-    private static bool Set(string? wanted, string? current, Action<string> assign)
+    private static bool Set(JObject info, string name, string? wanted)
     {
-        if (wanted is null || string.Equals(wanted, current, StringComparison.Ordinal))
+        // Matched like the reader matches them, so the field that was read is the one replaced.
+        var property = info.Property(name, StringComparison.OrdinalIgnoreCase);
+
+        if (wanted is null || string.Equals(wanted, (string?)property?.Value, StringComparison.Ordinal))
         {
             return false;
         }
 
-        assign(wanted);
+        info[property?.Name ?? name] = wanted;
 
         return true;
     }

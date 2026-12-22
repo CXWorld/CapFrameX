@@ -7,6 +7,7 @@ using System.Linq;
 using System.Reactive.Linq;
 using System.Reactive.Subjects;
 using System.Runtime.InteropServices;
+using System.Security.Principal;
 using System.ServiceProcess;
 using System.Text;
 using System.Threading;
@@ -266,7 +267,8 @@ namespace CapFrameX.PMD.Benchlab
                 ".",
                 pipeName,
                 PipeDirection.InOut,
-                PipeOptions.Asynchronous))
+                PipeOptions.Asynchronous,
+                TokenImpersonationLevel.Identification))
             {
                 await client.ConnectAsync(cancellationToken);
 

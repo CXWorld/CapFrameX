@@ -1,4 +1,5 @@
 using CapFrameX.Service.Capture.Contracts;
+using CapFrameX.Service.Capture.FrameSource;
 using System.Text;
 
 namespace CapFrameX.Service.Capture;
@@ -8,8 +9,7 @@ namespace CapFrameX.Service.Capture;
 /// </summary>
 public sealed class PresentMonServiceConfiguration : IServiceStartInfo
 {
-    private const string PresentMonExecutable = "PresentMon-2.5.1-x64.exe";
-    private static readonly string PresentMonPath = Path.Combine("PresentMon", PresentMonExecutable);
+    private static readonly string PresentMonPath = Path.Combine("PresentMon", PresentMonLauncher.ExecutableName);
 
     public string FileName => PresentMonPath;
     public string Arguments { get; private set; } = string.Empty;
@@ -69,6 +69,7 @@ public sealed class PresentMonServiceConfiguration : IServiceStartInfo
         if (TrackPcLatency)
         {
             sb.Append(" --track_pc_latency");                    // PC latency metrics
+            sb.Append(" --write_frame_warp");                    // Reflex Frame Warp, seen in the same markers
         }
 
         // Exclude system processes

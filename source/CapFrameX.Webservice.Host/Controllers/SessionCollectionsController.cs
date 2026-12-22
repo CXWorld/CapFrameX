@@ -30,14 +30,25 @@ namespace CapFrameX.Webservice.Host.Controllers
 			_userClaimsProvider = userClaimsProvider;
 		}
 
+		/// <summary>
+		/// The collections of the signed-in user. Until 2026-12-16 <paramref name="sub"/> listed the
+		/// collections of any user without a sign-in; it now has to be the caller's own.
+		/// </summary>
+		[Authorize]
 		[HttpGet]
 		public async Task<IActionResult> GetUserCollections([FromQuery] Guid? sub)
 		{
+			var caller = _userClaimsProvider.GetUserClaims()?.Sub;
+			if (caller == null)
+				return Unauthorized();
+			if (sub.HasValue && sub != caller)
+				return Forbid();
+
 			try
 			{
 				var result = await _mediator.Send(new GetSessionCollectionsReducedForUserByIdQuery()
 				{
-					UserId = sub ?? _userClaimsProvider.GetUserClaims().Sub
+					UserId = caller.Value
 				});
 				return Ok(result);
 			} catch(SessionCollectionNotFoundException)

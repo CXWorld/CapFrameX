@@ -91,6 +91,7 @@ namespace CapFrameX.Test.Mocks
         int ICaptureService.GpuBusy_Index => GpuBusy_INDEX;
         int ICaptureService.AnimationError_Index => MsAnimationError_INDEX;
         int ICaptureService.MsPcLatency_Index => MsPCLatency_INDEX;
+        int ICaptureService.FrameWarpDetected_Index => -1;
         int ICaptureService.EtwBufferFillPct_Index => EtwBufferFillPct_INDEX;
         int ICaptureService.EtwBuffersInUse_Index => EtwBuffersInUse_INDEX;
         int ICaptureService.EtwTotalBuffers_Index => EtwTotalBuffers_INDEX;

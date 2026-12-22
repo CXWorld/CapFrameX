@@ -26,6 +26,7 @@ public sealed class PresentMonFrameMapper
     private readonly int _msGpuBusy;
     private readonly int _msCpuBusy;
     private readonly int _msPcLatency;
+    private readonly int _frameWarpDetected;
     private readonly int _msAnimationError;
     private readonly int _cpuStartQpcTimeInMs;
     private readonly int _presentRuntime;
@@ -54,6 +55,7 @@ public sealed class PresentMonFrameMapper
         _msGpuBusy = layout.IndexOf(PresentMonColumns.MsGpuBusy);
         _msCpuBusy = layout.IndexOf(PresentMonColumns.MsCpuBusy);
         _msPcLatency = layout.IndexOf(PresentMonColumns.MsPcLatency);
+        _frameWarpDetected = layout.IndexOf(PresentMonColumns.FrameWarpDetected);
         _msAnimationError = layout.IndexOf(PresentMonColumns.MsAnimationError);
         _cpuStartQpcTimeInMs = layout.IndexOf(PresentMonColumns.CpuStartQpcTimeInMs);
         _presentRuntime = layout.IndexOf(PresentMonColumns.PresentRuntime);
@@ -115,6 +117,7 @@ public sealed class PresentMonFrameMapper
             MsGpuBusy = Number(row, _msGpuBusy),
             MsCpuBusy = Number(row, _msCpuBusy),
             MsPcLatency = Number(row, _msPcLatency),
+            FrameWarpDetected = Switch(row, _frameWarpDetected),
             MsAnimationError = Number(row, _msAnimationError),
             PresentMode = Text(row, _presentMode),
             FrameType = Text(row, _frameType),
@@ -122,12 +125,7 @@ public sealed class PresentMonFrameMapper
             Runtime = Text(row, _presentRuntime),
             MsInPresentApi = Number(row, _msInPresentApi),
             SyncInterval = int.TryParse(Text(row, _syncInterval), NumberStyles.Integer, CultureInfo.InvariantCulture, out var sync) ? sync : null,
-            AllowsTearing = Text(row, _allowsTearing) switch
-            {
-                "1" => true,
-                "0" => false,
-                _ => null,
-            },
+            AllowsTearing = Switch(row, _allowsTearing),
         };
 
         return true;
@@ -151,6 +149,13 @@ public sealed class PresentMonFrameMapper
             ? null
             : value;
     }
+
+    private static bool? Switch(IReadOnlyList<string> row, int index) => Text(row, index) switch
+    {
+        "1" => true,
+        "0" => false,
+        _ => null,
+    };
 
     private static double? Number(IReadOnlyList<string> row, int index) =>
         Text(row, index) is { } text &&

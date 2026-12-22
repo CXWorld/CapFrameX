@@ -247,7 +247,7 @@ Check that PresentMon executable exists:
 ```
 <YourApp>/
   └── PresentMon/
-      └── PresentMon-2.4.0-x64.exe
+      └── CX-PresentMon-2.6.1-x64.exe
 ```
 
 ### High CPU Usage

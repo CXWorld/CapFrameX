@@ -32,6 +32,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       # setup-dotnet hands a floating version (11.0.x) to dotnet-install as a channel, which then
       # downloads through aka.ms only and never tries its feeds once the redirect resolves. On
@@ -274,11 +276,15 @@ jobs:
       - name: Compute archive metadata
         id: vars
         shell: pwsh
+        env:
+          GIT_REF: ${{ github.ref }}
+          GIT_REF_NAME: ${{ github.ref_name }}
+          GIT_SHA: ${{ github.sha }}
         run: |
-          if ("${{ github.ref }}".StartsWith("refs/tags/v")) {
-            $filename = "${{ github.ref_name }}"
+          if ($env:GIT_REF.StartsWith("refs/tags/v")) {
+            $filename = $env:GIT_REF_NAME
           } else {
-            $filename = "${{ github.sha }}"
+            $filename = $env:GIT_SHA
           }
 
           "filename=$filename" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
@@ -286,8 +292,10 @@ jobs:
 
       - name: Create archives
         shell: pwsh
+        env:
+          ARCHIVE_NAME: ${{ steps.vars.outputs.filename }}
         run: |
-          $filename = "${{ steps.vars.outputs.filename }}"
+          $filename = $env:ARCHIVE_NAME
 
           Compress-Archive `
             -Path "source\CapFrameXBootstrapper\bin\x64\Release\CapFrameXBootstrapper.exe" `

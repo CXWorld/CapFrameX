@@ -40,6 +40,7 @@ internal static class SavedOverlayKeys
         ["OnlinePcLatency"] = "pcLatency",
         ["OnlineAnimationError"] = "animationError",
         ["OnlinePresentMode"] = "presentMode",
+        ["OnlineFrameWarp"] = "frameWarp",
         ["PmdGpuPowerCurrent"] = "pmdGpuPower",
         ["PmdCpuPowerCurrent"] = "pmdCpuPower",
         ["PmdSystemPowerCurrent"] = "pmdSystemPower",

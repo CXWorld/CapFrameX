@@ -79,6 +79,7 @@ public static partial class OverlaySampleData
         ["processName"] = ("SampleGame", "SampleGame"),
         ["graphicsApi"] = ("Vulkan", "Vulkan"),
         ["presentMode"] = ("MPO: Independent Flip", "Composed: Flip"),
+        ["frameWarp"] = ("Detected", "Not detected"),
         ["captureStatus"] = ("Ready", "Capturing"),
         ["hookStatus"] = ("Active", "Active"),
         ["systemTime"] = ("20:15", "20:15"),

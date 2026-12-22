@@ -72,6 +72,12 @@ namespace CapFrameX.Contracts.Overlay
         /// </summary>
         int ValueFontSize { get; set; }
         /// <summary>
+        /// The CapFrameX renderers draw the unit at half the value size and raised, like RTSS's
+        /// superscript; otherwise (default, also for profiles saved without it) at the value size on
+        /// its baseline. RTSS always draws it at half the value size.
+        /// </summary>
+        bool UnitSuperscript { get; set; }
+        /// <summary>
         /// Formatted group name including color, text size, and alignment
         /// </summary>
         string FormattedGroupName { get; }

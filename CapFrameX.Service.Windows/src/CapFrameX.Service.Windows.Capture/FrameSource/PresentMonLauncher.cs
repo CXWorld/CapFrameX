@@ -22,9 +22,9 @@ namespace CapFrameX.Service.Capture.FrameSource;
 public sealed class PresentMonLauncher : IPresentMonLauncher
 {
     /// <summary>The build that ships with the service.</summary>
-    public const string PresentMonVersion = "2.5.1";
+    public const string PresentMonVersion = "2.6.1";
 
-    private const string ExecutableName = "PresentMon-" + PresentMonVersion + "-x64.exe";
+    internal const string ExecutableName = "CX-PresentMon-" + PresentMonVersion + "-x64.exe";
 
     private readonly string _path;
     private readonly ILogger<PresentMonLauncher> _logger;

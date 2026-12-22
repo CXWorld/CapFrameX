@@ -90,6 +90,8 @@ public sealed class ReportApiFactory : IAsyncLifetime
 
         try
         {
+            // A pooled connection keeps the database open, and the folder with it.
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
             Directory.Delete(_root, recursive: true);
         }
         catch (Exception exception) when (exception is IOException or DirectoryNotFoundException or UnauthorizedAccessException)

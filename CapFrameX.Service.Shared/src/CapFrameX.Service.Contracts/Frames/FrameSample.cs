@@ -50,6 +50,12 @@ public readonly record struct FrameSample
     /// <summary>Input-to-display latency for this frame, in milliseconds.</summary>
     public double? MsPcLatency { get; init; }
 
+    /// <summary>
+    /// Whether the frame carried the warp markers of NVIDIA Reflex Frame Warp. <c>false</c> does not
+    /// prove that the game's setting is off, and <c>null</c> says nothing was seen of the frame.
+    /// </summary>
+    public bool? FrameWarpDetected { get; init; }
+
     /// <summary>Animation error for this frame, in milliseconds.</summary>
     public double? MsAnimationError { get; init; }
 

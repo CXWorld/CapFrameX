@@ -40,6 +40,32 @@ namespace CapFrameX.Test.PresentMonInterface
         }
 
         [TestMethod]
+        [DataRow(false, false)]
+        [DataRow(false, true)]
+        [DataRow(true, false)]
+        [DataRow(true, true)]
+        public void FrameWarpStatus_FollowsPcLatencyTracking(bool redirected, bool track)
+        {
+            var configuration = new PresentMonServiceConfiguration
+            {
+                RedirectOutputStream = redirected,
+                ProcessName = "game.exe",
+                OutputFilename = "capture.csv",
+                TrackPcLatency = track
+            };
+
+            var arguments = configuration.ConfigParameterToArguments();
+            Assert.AreEqual(track, arguments.Contains("--track_pc_latency"));
+            Assert.AreEqual(track, arguments.Contains("--write_frame_warp"));
+            Assert.IsFalse(arguments.Contains("--write_pcl_markers"));
+
+            var header = track ? PresentMonCaptureService.COLUMN_HEADER_WITH_PC_LATENCY
+                : PresentMonCaptureService.COLUMN_HEADER_WITHOUT_PC_LATENCY;
+            Assert.AreEqual(track ? 33 : 31, header.Split(',').Length);
+            Assert.AreEqual(track, header.EndsWith(",PresentId,PCLFrameWarpDetected"));
+        }
+
+        [TestMethod]
         public void ConfigParameterToArguments_DefaultsToTheShippedCircularBufferSize()
         {
             var configuration = new PresentMonServiceConfiguration { RedirectOutputStream = true };

@@ -1,5 +1,6 @@
 ﻿using CapFrameX.Contracts.Data;
 using CapFrameX.Data.Session.Contracts;
+using CapFrameX.Statistics.NetStandard;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -59,6 +60,7 @@ namespace CapFrameX.Data
 		public string HAGS { get; private set; }
 		public string PresentationMode { get; private set; }
 		public string DisplayLayer { get; private set; }
+		public string FrameWarpStatus { get; private set; }
 		public string Resolution { get; private set; }
 		internal bool UsesProcessListGameName { get; set; }
 
@@ -102,6 +104,7 @@ namespace CapFrameX.Data
 			HAGS = other.HAGS;
 			PresentationMode = other.PresentationMode;
 			DisplayLayer = other.DisplayLayer;
+			FrameWarpStatus = other.FrameWarpStatus;
 			Resolution = other.Resolution;
 			UsesProcessListGameName = other.UsesProcessListGameName;
 
@@ -153,6 +156,7 @@ namespace CapFrameX.Data
 			HAGS = sessionInfo.HAGS;
 			PresentationMode = sessionInfo.PresentationMode;
 			DisplayLayer = sessionInfo.DisplayLayer;
+			FrameWarpStatus = sessionInfo.FrameWarpStatus;
 			Resolution = sessionInfo.ResolutionInfo;
 		}
 
@@ -445,13 +449,18 @@ namespace CapFrameX.Data
 			return recordInfo;
 		}
 
-		internal static IFileRecordInfo Create(FileInfo fileInfo, string hash, string[] lines)
+		internal static IFileRecordInfo Create(FileInfo fileInfo, string hash, string[] lines, ISessionRun run)
 		{
 			FileRecordInfo recordInfo = null;
 
 			try
 			{
-				recordInfo = new FileRecordInfo(fileInfo, hash, lines);
+				recordInfo = new FileRecordInfo(fileInfo, hash, lines)
+                {
+                    FrameWarpStatus = new[] { run }.GetFrameWarpStatus()
+                };
+                if (recordInfo.RecordTime == 0 && lines[0].Contains("PCLFrameWarpDetected"))
+                    recordInfo.RecordTime = run.CaptureData.TimeInSeconds.LastOrDefault();
 			}
 			catch (ArgumentException)
 			{
@@ -536,6 +545,7 @@ namespace CapFrameX.Data
 				HAGS = HAGS,
 				PresentationMode = PresentationMode,
 				DisplayLayer = DisplayLayer,
+				FrameWarpStatus = FrameWarpStatus,
 				Resolution = Resolution
 			};
 
@@ -578,6 +588,7 @@ namespace CapFrameX.Data
 			HAGS = entry.HAGS;
 			PresentationMode = entry.PresentationMode;
 			DisplayLayer = entry.DisplayLayer;
+			FrameWarpStatus = entry.FrameWarpStatus;
 			Resolution = entry.Resolution;
 		}
 
@@ -611,9 +622,14 @@ namespace CapFrameX.Data
 
 				var columnHeaderLine = lines[headerCount];
 
-				isValid = columnHeaderLine.IndexOf("Application", StringComparison.OrdinalIgnoreCase) >= 0 &&
-					columnHeaderLine.IndexOf("Dropped", StringComparison.OrdinalIgnoreCase) >= 0 &&
-					columnHeaderLine.IndexOf("TimeInSeconds", StringComparison.OrdinalIgnoreCase) >= 0 &&
+                // CXPresentMon can report display time and Frame Warp without a Dropped column.
+                bool legacy = columnHeaderLine.IndexOf("Dropped", StringComparison.OrdinalIgnoreCase) >= 0 &&
+                    columnHeaderLine.IndexOf("TimeInSeconds", StringComparison.OrdinalIgnoreCase) >= 0;
+                bool frameWarp = columnHeaderLine.Contains("PCLFrameWarpDetected") &&
+                    columnHeaderLine.Contains("MsPCLatency") && (columnHeaderLine.Contains("TimeInMs") ||
+                    columnHeaderLine.Contains("TimeInQPC") || columnHeaderLine.Contains("TimeInSeconds"));
+                isValid = (legacy || frameWarp) &&
+                    columnHeaderLine.IndexOf("Application", StringComparison.OrdinalIgnoreCase) >= 0 &&
 					columnHeaderLine.IndexOf("MsBetweenPresents", StringComparison.OrdinalIgnoreCase) >= 0 &&
 					columnHeaderLine.IndexOf("MsBetweenDisplayChange", StringComparison.OrdinalIgnoreCase) >= 0;
 			}

@@ -15,6 +15,7 @@
 		bool[] Dropped { get; set; }
         string[] FrameType { get; set; }
         double[] PcLatency { get; set; }
+        bool?[] FrameWarpDetected { get; set; }
 		double[] AnimationError { get; set; }
         double[] GpuActive { get; set; }
 		double[] CpuActive { get; set; }

@@ -28,6 +28,7 @@ namespace CapFrameX.Data.Session.Contracts
 		string HAGS { get; set; }
 		string PresentationMode { get; set; }
 		string DisplayLayer { get; set; }
+		string FrameWarpStatus { get; set; }
 		string ResolutionInfo { get; set; }
 	}
 }

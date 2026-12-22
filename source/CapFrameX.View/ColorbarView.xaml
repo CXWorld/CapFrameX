@@ -803,6 +803,18 @@
 															<ColumnDefinition Width="Auto"/>
 														</Grid.ColumnDefinitions>
 														<StackPanel>
+															<TextBlock Style="{StaticResource SettingsOptionTitle}" Text="{loc:Tr ColorbarView_AllowNetworkAccess}"/>
+															<TextBlock Style="{StaticResource SettingsDescription}" Text="{loc:Tr ColorbarView_OtherDevicesInTheNetwork}"/>
+														</StackPanel>
+														<CheckBox Grid.Column="1" Style="{StaticResource SettingsCheckBox}" IsChecked="{Binding WebserviceAllowRemoteAccess, Mode=TwoWay}"/>
+													</Grid>
+													<Separator Margin="0 4" Background="{DynamicResource MaterialDesign.Brush.TextBox.HoverBackground}"/>
+													<Grid Margin="0 8">
+														<Grid.ColumnDefinitions>
+															<ColumnDefinition Width="*"/>
+															<ColumnDefinition Width="Auto"/>
+														</Grid.ColumnDefinitions>
+														<StackPanel>
 															<TextBlock Style="{StaticResource SettingsOptionTitle}" Text="{loc:Tr ColorbarView_HideOSDOnRTSS}"/>
 															<TextBlock Style="{StaticResource SettingsDescription}" Text="{loc:Tr ColorbarView_KeepTheOverlayAvailableThrough}"/>
 														</StackPanel>
@@ -832,6 +844,12 @@
 															</CheckBox.ToolTip>
 														</CheckBox>
 													</Grid>
+													<StackPanel Margin="0 0 0 8" Visibility="{Binding McpEnabled, Converter={StaticResource TrueToVisibleConverter}}">
+														<TextBlock Style="{StaticResource SettingsDescription}" Text="{loc:Tr ColorbarView_McpClientsSendThisToken}"/>
+														<TextBox Height="42" Text="{Binding McpAccessToken, Mode=OneWay}" IsReadOnly="True"
+																 materialDesign:HintAssist.Hint="{loc:Tr ColorbarView_McpAccessToken}"
+																 Style="{DynamicResource CxFloatingHintTextBox}"/>
+													</StackPanel>
 												</StackPanel>
 											</Border>
 

@@ -47,6 +47,25 @@ namespace CapFrameX.Test.PMD
         }
 
         [TestMethod]
+        [DataRow(@"..\..\C:\Windows\System32\config\SAM")]
+        [DataRow(@"BenchlabSensorPipe_10_1000\..\other")]
+        [DataRow("BenchlabSensorPipe/../other")]
+        [DataRow("..")]
+        [DataRow("pipe:name")]
+        [DataRow("Benchlab Sensor Pipe")]
+        public void SelectDevice_IgnoresADeviceWhosePipeNameIsNoPlainPipeName(string pipeName)
+        {
+            var devices = new List<BenchlabDeviceInfo>
+            {
+                new BenchlabDeviceInfo { DeviceId = "DEVICE-1", Status = "CONNECTED", PipeName = pipeName },
+                new BenchlabDeviceInfo { DeviceId = "DEVICE-2", Status = "CONNECTED", PipeName = "BenchlabSensorPipe_10_2000" }
+            };
+
+            Assert.AreEqual("DEVICE-2", BenchlabProtocol.SelectDevice(devices)?.DeviceId);
+            Assert.IsNull(BenchlabProtocol.SelectDevice(devices, "DEVICE-1"));
+        }
+
+        [TestMethod]
         public void DeserializeSensors_ReadsTelemetryEnvelopeAndPowerSensorIndices()
         {
             var json = "\uFEFF" + @"{

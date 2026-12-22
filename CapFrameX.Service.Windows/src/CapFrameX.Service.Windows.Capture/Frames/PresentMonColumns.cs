@@ -49,6 +49,12 @@ public static class PresentMonColumns
     /// <summary>Input-to-display latency for the frame, in milliseconds.</summary>
     public const string MsPcLatency = "MsPCLatency";
 
+    /// <summary>
+    /// Whether the frame carried the warp markers of NVIDIA Reflex Frame Warp: 1, 0 for a frame matched
+    /// to latency markers without them, NA for an unmatched one (<c>--write_frame_warp</c>).
+    /// </summary>
+    public const string FrameWarpDetected = "PCLFrameWarpDetected";
+
     /// <summary>Animation error for the frame, in milliseconds.</summary>
     public const string MsAnimationError = "MsAnimationError";
 

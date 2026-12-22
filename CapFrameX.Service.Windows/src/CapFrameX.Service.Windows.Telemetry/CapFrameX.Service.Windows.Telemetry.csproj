@@ -113,4 +113,24 @@
     <!-- The platform port this library implements (Telemetry/LhmTelemetrySource.cs). -->
     <ProjectReference Include="..\..\..\CapFrameX.Service.Shared\src\CapFrameX.Service.Core\CapFrameX.Service.Core.csproj" />
   </ItemGroup>
+
+  <!-- The wrappers of the vendors' libraries (Intel, AMD, processor information), reached through P/Invoke only. They are
+       1.9's native projects, like the hardware code here is 1.9's: build them first, as for the application. Without them
+       this builds as well, and the service has no readings of an Intel or a Radeon card. -->
+  <PropertyGroup>
+    <_CfxNative>$(MSBuildThisFileDirectory)..\..\..\source\</_CfxNative>
+    <_CfxIgcl>$(_CfxNative)CapFrameX.IGCL\x64\$(Configuration)\CapFrameX.IGCL.dll</_CfxIgcl>
+    <_CfxAdlx>$(_CfxNative)CapFrameX.ADLX\x64\$(Configuration)\CapFrameX.ADLX.dll</_CfxAdlx>
+    <_CfxHwinfo>$(_CfxNative)CapFrameX.Hwinfo\x64\$(Configuration)\CapFrameX.Hwinfo.dll</_CfxHwinfo>
+  </PropertyGroup>
+  <ItemGroup>
+    <Content Include="$(_CfxIgcl)" Condition="Exists('$(_CfxIgcl)')" Link="CapFrameX.IGCL.dll" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="$(_CfxAdlx)" Condition="Exists('$(_CfxAdlx)')" Link="CapFrameX.ADLX.dll" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="$(_CfxHwinfo)" Condition="Exists('$(_CfxHwinfo)')" Link="CapFrameX.Hwinfo.dll" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Target Name="NameMissingSensorWrappers" AfterTargets="Build"
+          Condition="!Exists('$(_CfxIgcl)') Or !Exists('$(_CfxAdlx)') Or !Exists('$(_CfxHwinfo)')">
+    <Message Importance="high" Text="CapFrameX service: a native sensor DLL is missing, build CapFrameX.IGCL, CapFrameX.ADLX and CapFrameX.Hwinfo in source\ first ($(Configuration), x64)." />
+  </Target>
+
 </Project>

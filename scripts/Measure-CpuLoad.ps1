@@ -85,9 +85,14 @@ $repositoryRoot = Split-Path -Parent $PSScriptRoot
 $invariantCulture = [Globalization.CultureInfo]::InvariantCulture
 $utf8NoBom = New-Object System.Text.UTF8Encoding $false
 
+# The sandbox's MCP endpoint requires a bearer token; the priming start gets this one in its settings.
+$mcpTokenBytes = New-Object byte[] 32
+[System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($mcpTokenBytes)
+$mcpAccessToken = [Convert]::ToBase64String($mcpTokenBytes).TrimEnd('=').Replace('+', '-').Replace('/', '_')
+
 # Keys that define a scenario. -Settings cannot change them.
 $scenarioSettingKeys = @('IsOverlayActive', 'OverlayRenderer', 'EnableHookOverlay', 'EnableHookFreeOverlay',
-    'ActiveOverlayDesignProfileId', 'WebservicePort', 'McpEnabled')
+    'ActiveOverlayDesignProfileId', 'WebservicePort', 'McpEnabled', 'McpAccessToken')
 $presentMonProcessPattern = 'CX-PresentMon*'
 $rtssProcessPatterns = @('RTSS', 'RTSSHooksLoader', 'RTSSHooksLoader64', 'EncoderServer', 'EncoderServer64')
 
@@ -664,6 +669,7 @@ function Get-ScenarioSettings
         ActiveOverlayDesignProfileId = $designId
         WebservicePort = [string]$WebservicePort
         McpEnabled = $EnableMcp
+        McpAccessToken = $mcpAccessToken
     }
 }
 
@@ -979,7 +985,7 @@ function Stop-ProcessesByPattern
 # The local API must never go through a configured proxy.
 function Invoke-LocalHttp
 {
-    param([string]$Method, [string]$Url, [string]$Body, [int]$TimeoutMilliseconds = 5000)
+    param([string]$Method, [string]$Url, [string]$Body, [int]$TimeoutMilliseconds = 5000, [string]$BearerToken)
 
     $request = [System.Net.HttpWebRequest]::Create($Url)
     $request.Method = $Method
@@ -987,6 +993,7 @@ function Invoke-LocalHttp
     $request.Timeout = $TimeoutMilliseconds
     $request.ReadWriteTimeout = $TimeoutMilliseconds
     $request.Accept = 'application/json'
+    if (-not [string]::IsNullOrEmpty($BearerToken)) { $request.Headers['Authorization'] = "Bearer $BearerToken" }
 
     # A [string] parameter turns $null into '', so an absent body is an empty one.
     if (-not [string]::IsNullOrEmpty($Body))
@@ -1031,7 +1038,7 @@ function Invoke-McpTool
         params = [ordered]@{ name = $Name; arguments = $Arguments }
     }
     $response = Invoke-LocalHttp -Method POST -Url "http://localhost:$ApiPort/mcp" `
-        -Body ($request | ConvertTo-Json -Depth 10 -Compress) -TimeoutMilliseconds 30000 | ConvertFrom-Json
+        -Body ($request | ConvertTo-Json -Depth 10 -Compress) -TimeoutMilliseconds 30000 -BearerToken $mcpAccessToken | ConvertFrom-Json
 
     $errorObject = Get-PropertyValue $response 'error'
     if ($null -ne $errorObject) { throw "MCP $Name failed: $(Get-PropertyValue $errorObject 'message')" }

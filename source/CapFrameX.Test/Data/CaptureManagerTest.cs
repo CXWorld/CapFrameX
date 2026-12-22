@@ -230,7 +230,7 @@ namespace CapFrameX.Test.Data
         {
             _processList.AddEntry("camera hub", null, blacklist: true);
             _mockCaptureService.AddProcess("Camera Hub", 5678, "0x00000002");
-            var controller = new CapFrameX.Remote.CaptureController(_captureManager);
+            var controller = new CapFrameX.Remote.CaptureController(_captureManager, null, null);
 
             var processes = (await controller.GetProcesses()).ToArray();
 
@@ -261,7 +261,7 @@ namespace CapFrameX.Test.Data
             var options = CreateValidCaptureOptions();
 
             await _captureManager.StartCapture(options);
-            await Assert.ThrowsExactlyAsync<Exception>(() => _captureManager.StartCapture(options));
+            await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => _captureManager.StartCapture(options));
         }
 
         [TestMethod]
@@ -275,7 +275,18 @@ namespace CapFrameX.Test.Data
                 CaptureDelay = 0
             };
 
-            await Assert.ThrowsExactlyAsync<Exception>(() => _captureManager.StartCapture(options));
+            await Assert.ThrowsExactlyAsync<ArgumentException>(() => _captureManager.StartCapture(options));
+        }
+
+        [TestMethod]
+        public async Task StartCapture_IntoAFolderThatDoesNotExist_IsAnArgumentError()
+        {
+            _mockCaptureService.StartCaptureService(null);
+            var options = CreateValidCaptureOptions();
+            options.RecordDirectory = Path.Combine(Path.GetTempPath(), "CapFrameX-missing-" + Guid.NewGuid().ToString("N"));
+
+            await Assert.ThrowsExactlyAsync<ArgumentException>(() => _captureManager.StartCapture(options));
+            Assert.IsFalse(_captureManager.IsCapturing);
         }
 
         [TestMethod]
@@ -461,7 +472,7 @@ namespace CapFrameX.Test.Data
         [TestMethod]
         public async Task StopCapture_WhenNotCapturing_ThrowsException()
         {
-            await Assert.ThrowsExactlyAsync<Exception>(() => _captureManager.StopCapture());
+            await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => _captureManager.StopCapture());
         }
 
         [TestMethod]

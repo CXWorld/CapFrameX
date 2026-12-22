@@ -1,12 +1,12 @@
 using System;
 using System.ComponentModel;
-using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Navigation;
 using CapFrameX.Contracts.Localization;
 using CapFrameX.Contracts.Overlay;
+using CapFrameX.ViewModel;
 
 namespace CapFrameX.View.Controls
 {
@@ -85,9 +85,7 @@ namespace CapFrameX.View.Controls
 
         private static void OnRequestNavigate(object sender, RequestNavigateEventArgs e)
         {
-            // Credits only ever point to web pages; never hand another scheme to the shell.
-            if (e.Uri.IsAbsoluteUri && e.Uri.Scheme == Uri.UriSchemeHttps)
-                _ = Process.Start(new ProcessStartInfo { FileName = e.Uri.AbsoluteUri, UseShellExecute = true });
+            LinkLauncher.Open(e.Uri.OriginalString);
             e.Handled = true;
         }
     }

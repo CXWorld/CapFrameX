@@ -147,9 +147,10 @@ Files under `.claude/rules/`:
 - `overlay/hook-injection-policy.md`: Injected copy, Direct3D 9, anti-cheat, blacklist, hook-free stand-in
 - `overlay/hook-compatibility-probing.md`: Stage ladder, verdicts, learned profiles, live escalation
 - `overlay/vulkan-layer.md`: Implicit layer, registration per bitness, portable version
-- `overlay/online-metrics.md`: `<APP>` label, target runtime, present mode, online FPS metrics
+- `overlay/online-metrics.md`: `<APP>` label, target runtime, present mode, online FPS metrics, Reflex Frame Warp
 - `overlay/upscaler-and-frame-generation.md`: Version and factor entries, telemetry of hook and Vulkan layer
 - `overlay/frametime-graphs.md`: In-game chart source, frame generation pairs in graphs and captures
+- `overlay/classic-rows.md`: Row profiles as RTSS draws them: empty groups, lone graphs, small units, bold, outline
 - `overlay/placement-and-scaling.md`: OLED pixel orbit, resolution-relative sizing
 
 **Tile designs and designer**
@@ -174,10 +175,11 @@ Files under `.claude/rules/`:
 **Application**
 - `app/startup-and-exit.md`: Main window reveal, unsaved settings, session marker, autostart
 - `app/update-service.md`: Catalog, signature and version checks, staged install, rollback
-- `app/remote-api.md`: `/api/osd`, `/ws/osd`, server lifetime
+- `app/remote-api.md`: `/api/osd`, `/ws/osd`, server lifetime, who may call the server and MCP
 - `app/hotkeys.md`: Keyboard hook, stalls, raw input witness
 - `app/localization.md`: Catalogs, tile designer languages, RTSS code page, metric name lengths
 - `app/ui-layout.md`: Text field and tab styles, smallest display 1920x1080 at 150 %
+- `app/links-and-folders.md`: Links and folders open without the administrator rights of the app
 - `app/screenshots.md`: Path length of screenshot files
 
 **Hardware sensors**

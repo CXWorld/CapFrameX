@@ -48,6 +48,19 @@ public sealed class PresentMonFrameMapperTests
         Assert.Equal(0x0000022D1B4B0BE0UL, frame.SwapChainId);
     }
 
+    [Theory]
+    [InlineData("1", true)]
+    [InlineData("0", false)]
+    [InlineData("NA", null)]
+    public void Frame_warp_is_seen_not_seen_or_unknown(string raw, bool? expected)
+    {
+        var mapper = Mapper(PresentMonKnownLayouts.WithPcLatency);
+
+        Assert.True(mapper.AvailableMetrics.HasFlag(FrameMetrics.FrameWarp));
+        Assert.True(mapper.TryMap(Split(Row + "," + raw), out var frame));
+        Assert.Equal(expected, frame.FrameWarpDetected);
+    }
+
     [Fact]
     public void Metric_missing_from_the_layout_stays_null()
     {

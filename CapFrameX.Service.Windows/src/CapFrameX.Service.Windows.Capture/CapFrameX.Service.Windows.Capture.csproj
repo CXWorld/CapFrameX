@@ -15,11 +15,12 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Content Include="PresentMon\PresentMon-2.5.1-x64.exe">
+    <!-- The build CapFrameX 1.9 ships, described in the README beside it. -->
+    <Content Include="..\..\..\source\CapFrameX.PresentMonInterface\PresentMon\CX-PresentMon-2.6.1-x64.exe" Link="PresentMon\CX-PresentMon-2.6.1-x64.exe">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
     <!-- PresentMon is redistributed, so its license has to travel with the binary. -->
-    <Content Include="PresentMon\license.txt">
+    <Content Include="..\..\..\source\CapFrameX.PresentMonInterface\PresentMon\license.txt" Link="PresentMon\license.txt">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
   </ItemGroup>

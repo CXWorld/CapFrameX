@@ -4,6 +4,10 @@ paths:
   - "source/CapFrameX.Test/ApiInterface/**"
   - "source/**/*RemoteOverlayDemand*.cs"
   - "source/**/OverlayService.cs"
+  - "source/**/McpRecordPath.cs"
+  - "source/**/McpModule.cs"
+  - "source/**/ConfigWriteTools.cs"
+  - "source/**/TileProfileMcpEndpointTest.cs"
 ---
 
 # Remote API and web server
@@ -29,3 +33,35 @@ request ended that task with an `ObjectDisposedException` from `HttpListener.End
 finalizer reported it minutes later through `TaskScheduler.UnobservedTaskException` as a fatal
 "Unhandled exception" (crash reports of 1.7.1.6). Tests: `EmbeddedWebServerHostTest` (the
 `HttpListenerMode.Microsoft` case is inconclusive unless http.sys lets the test listen on localhost).
+
+## Who may use the embedded web server
+
+The server listens on `http://*` and every request passes `RemoteAccessGuardModule` first
+(`RemoteAccessPolicy`, pure):
+
+- **Caller:** a loopback address (also IPv4-mapped), unless "Allow access from the network"
+  (`WebserviceAllowRemoteAccess`, default off) is on; then also private, link-local, ULA and
+  100.64/10 (Tailscale) addresses, never a public one. The policy reads the setting at every request,
+  so the switch needs no restart.
+- **Host header:** an IP address, `localhost` or this machine's name (NetBIOS and DNS host name, also
+  with `.local`, the domain or a trailing dot). This stops DNS rebinding.
+- **Origin:** a page on this machine, with network access one at a private address, or `http://absolute`,
+  the origin OBS gives a browser source's local file. A request without Origin that a browser marks
+  `Sec-Fetch-Site: cross-site` (a website's image or script tag) counts only with a Referer of such a
+  page: `<img src="http://localhost:1337/api/osd">` on a website would otherwise hold the remote overlay
+  demand and switch RTSS off. Tools send neither header.
+
+An allowed origin gets CORS headers naming it; there is no `WithCors()` any more. A refusal is logged as
+`Web server: refused …` once per minute and key (`RefusalLog`), with the count held back meanwhile: an OBS
+source retries its WebSocket every few seconds. Until 2026-12-16 the server answered any caller with CORS
+`*`: a website could read the sensors and the overlay through the WebSockets and drive `/mcp`.
+
+`/mcp` also needs `Authorization: Bearer <McpAccessToken>` (generated when MCP is switched on, shown
+under the switch; README "MCP Server") and an `application/json` body of at most 32 MiB, which a browser
+cannot send without a preflight. MCP record ids take paths on a drive only (`McpRecordPath`: `C:\…`;
+`\??\UNC\host\share` passed `Path.IsPathFullyQualified` and Windows opened it over SMB), and
+`POST /api/capture`'s `RecordDirectory` has to lie below the capture root
+(`CaptureController.IsAllowedRecordDirectory`): a UNC path made the elevated app authenticate to that
+host. `cfx_set_config` cannot change the settings that decide access, paths the app opens or writes, or
+the autostart. `scripts\Measure-CpuLoad.ps1` writes its own token into the sandbox and sends it. Tests:
+`RemoteAccessTest`, `TileProfileMcpEndpointTest` (`RequestsWithoutTheTokenOrWithoutAJsonBodyAreRefused`).

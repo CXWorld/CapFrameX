@@ -81,6 +81,13 @@ Caretaker the charts started empty and stood still for about 3 s (`cfx_osd.log`:
 46 -> 0 entries`, `charts resume … delay=0`). Test: `HookMetricsPublisherTest`
 (`ShowingTheOverlay_PublishesTheSettingsWithTheTarget`).
 
+The visibility reaches the hook twice (`HookVisibilityChannel`): as the event `Global\CfxOsdOverlayVisible`
+and, since 2026-12-21, as a 16-byte mapping of that name with `_State`, which the hook reads in every
+Present, because polling the event is a system call of about 1 µs there. The mapping is created before the
+event, since the hook looks for it once, right after it opened the event; hooks and CapFrameX versions
+without it keep using the event. Tests: `HookOverlayStatusEvaluatorTest`
+(`TheVisibilityIsAlsoInSharedMemoryForTheHook`, `AReservedNameLeavesTheHookWithTheEvent`).
+
 A hide still withdraws the data: the metrics channel's target becomes 0 and the design channel is
 disabled, and the Vulkan layer, which reads no visibility event, hides only through that. So the
 order around the visibility event decides what the hook reads. All three react to the same

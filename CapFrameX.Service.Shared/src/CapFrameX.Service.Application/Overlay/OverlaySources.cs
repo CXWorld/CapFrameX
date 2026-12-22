@@ -65,6 +65,7 @@ public sealed class OverlaySources(Func<CancellationToken, Task<IReadOnlyList<Se
         new("processName", "Game", "", Game, IsText: true),
         new("graphicsApi", "Graphics API", "", Game, IsText: true),
         new("presentMode", "Present mode", "", Game, IsText: true),
+        new("frameWarp", "Reflex Frame Warp", "", Game, IsText: true),
         new("resolution", "Resolution", "", Game, IsText: true),
         new("captureStatus", "Capture status", "", Game, IsText: true),
         new("captureTimer", "Capture timer", "s", Game),

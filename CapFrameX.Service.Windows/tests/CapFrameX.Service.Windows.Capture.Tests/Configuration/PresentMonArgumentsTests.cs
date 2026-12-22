@@ -26,6 +26,7 @@ public sealed class PresentMonArgumentsTests
     [InlineData("--no_track_input")]
     [InlineData("--qpc_time_ms")]
     [InlineData("--track_pc_latency")]
+    [InlineData("--write_frame_warp")]
     public void Carries_the_switches_the_capture_pipeline_relies_on(string expected)
     {
         Assert.Contains(expected, Build());
@@ -37,6 +38,12 @@ public sealed class PresentMonArgumentsTests
         // Without this PresentMon omits the FrameType column entirely, and frame generation
         // becomes invisible to the analysis.
         Assert.Contains("--track_frame_type", Build());
+    }
+
+    [Fact]
+    public void The_executable_it_names_is_shipped()
+    {
+        Assert.True(File.Exists(Path.Combine(AppContext.BaseDirectory, new PresentMonServiceConfiguration().FileName)));
     }
 
     [Fact]
