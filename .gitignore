@@ -265,8 +265,9 @@ __pycache__/
 *.pyc
 source/publish webservice.ps1
 
-# Claude Code
-.claude/
+# Claude Code: the shared rules are versioned, everything else stays local
+**/.claude/*
+!/.claude/rules/
 
 # Ignore nul file created by bash operations
 nul
