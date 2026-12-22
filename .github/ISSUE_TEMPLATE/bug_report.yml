@@ -58,7 +58,7 @@ body:
         - RTSS
         - CapFrameX in-game
         - CapFrameX hook-free
-        - Off
+        - "Off"
         - Don't know
 
   - type: textarea
