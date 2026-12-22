@@ -20,7 +20,7 @@ public sealed class HookFreeRendererTests : IDisposable
 
     public HookFreeRendererTests()
     {
-        _renderer = new HookFreeRenderer(Game, null, _ => _window, _displays.Displays, () => _ready++, _time, NullLogger.Instance);
+        _renderer = new HookFreeRenderer(Game, _ => _window, _displays.Displays, () => _ready++, _time, NullLogger.Instance);
         _window.News();
     }
 
@@ -167,6 +167,43 @@ public sealed class HookFreeRendererTests : IDisposable
         (_displays.Planes, _displays.OverlayTestMode) = (0, null);
         _renderer.Refresh(new OverlayOptions());
         Assert.Null(_renderer.Warning);
+    }
+
+    [Fact]
+    public void A_display_that_was_chosen_has_it_while_it_is_connected()
+    {
+        var chosen = new OverlayOptions(Display: @"\\.\DISPLAY1");
+
+        _renderer.Show(Picture());
+        _window.News();
+        _renderer.Show(Picture(options: chosen));
+        Assert.Equal(["place 0 0 30 30"], _window.News());
+
+        // Where the game goes does not matter to it any more.
+        _displays.OfGame = @"\\.\DISPLAY3";
+        _renderer.Refresh(chosen);
+        Assert.Empty(_window.News());
+
+        // Switched off, it leaves the overlay with the game, and gets it back.
+        _displays.OfGame = @"\\.\DISPLAY2";
+        _displays.Connected.Remove(@"\\.\DISPLAY1");
+        _renderer.Refresh(chosen);
+        Assert.Equal(["place 1 0 30 30"], _window.News());
+
+        _displays.Connected.Add(@"\\.\DISPLAY1");
+        _renderer.Refresh(chosen);
+        Assert.Equal(["place 0 0 30 30"], _window.News());
+    }
+
+    /// <summary>What spares an OLED screen moves the window, and nothing else.</summary>
+    [Fact]
+    public void Another_margin_only_moves_it()
+    {
+        _renderer.Show(Picture());
+        _window.News();
+        _renderer.Show(Picture(options: new OverlayOptions(MarginX: 31)));
+
+        Assert.Equal(["place 1 0 31 30"], _window.News());
     }
 
     [Fact]

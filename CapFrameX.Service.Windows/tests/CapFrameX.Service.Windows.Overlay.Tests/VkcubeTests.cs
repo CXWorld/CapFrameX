@@ -35,7 +35,7 @@ public sealed class VkcubeTests
                 () => new InGameRenderer(
                     OverlayChannelNames.NativeTest.Visibility, null, new LateEntry(DateTime.UtcNow, DateTime.UtcNow),
                     VulkanLayerSighting.Of, LayerRegistration.FindProblem, TimeProvider.System),
-                (_, _, _) => throw new InvalidOperationException("no window was to stand in"),
+                (_, _) => throw new InvalidOperationException("no window was to stand in"),
                 new OverlayTargetPolicy(),
                 legacyRuns: () => false);
 
@@ -103,7 +103,7 @@ public sealed class VkcubeTests
                 () => new InGameRenderer(
                     OverlayChannelNames.NativeTest.Visibility, null, new LateEntry(DateTime.UtcNow, DateTime.UtcNow),
                     VulkanLayerSighting.Of, LayerRegistration.FindProblem, TimeProvider.System),
-                (_, _, _) => throw new InvalidOperationException("no window was to stand in"),
+                (_, _) => throw new InvalidOperationException("no window was to stand in"),
                 new OverlayTargetPolicy(),
                 legacyRuns: () => false);
             await using var presents = new PresentedFrames(() => game.Id, "Other", "Composed: Flip", backend.OnFrame);
@@ -166,8 +166,8 @@ public sealed class VkcubeTests
             await using var backend = new WindowsOverlayBackend(
                 OverlayChannelNames.NativeTest,
                 () => throw new InvalidOperationException("nothing is to be in the game"),
-                (processId, display, ready) => new HookFreeRenderer(
-                    processId, display, said => new OsdWindow(said), HookFreeRenderer.Displays.OfThisPc(), ready, TimeProvider.System, NullLogger.Instance),
+                (processId, ready) => new HookFreeRenderer(
+                    processId, said => new OsdWindow(said), HookFreeRenderer.Displays.OfThisPc(), ready, TimeProvider.System, NullLogger.Instance),
                 new OverlayTargetPolicy(),
                 legacyRuns: () => false);
             await using var presents = new PresentedFrames(() => game.Id, "Other", "Composed: Flip", backend.OnFrame);
@@ -175,8 +175,7 @@ public sealed class VkcubeTests
             game.Refresh();
 
             var (x, y) = WindowPicture.Corner(game.MainWindowHandle);
-            backend.Choose(OverlayWay.HookFree);
-            await backend.SetOptionsAsync(new OverlayOptions(50, OverlayAnchor.TopLeft, x + 10, y + 10));
+            await backend.SetOptionsAsync(new OverlayOptions(50, OverlayAnchor.TopLeft, x + 10, y + 10, Way: OverlayWay.HookFree));
             await backend.ApplyAsync(DisplayTimeDesign.Json);
             await backend.PublishValuesAsync("{}");
             await backend.SetTargetAsync(game.Id);

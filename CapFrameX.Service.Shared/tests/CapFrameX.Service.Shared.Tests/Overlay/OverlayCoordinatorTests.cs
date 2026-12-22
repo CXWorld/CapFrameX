@@ -115,11 +115,19 @@ public sealed class OverlayCoordinatorTests : IAsyncLifetime
     {
         public OverlayOptions Options { get; private set; } = new();
 
+        public bool SwitchedOff { get; private set; }
+
         public event Action? Changed;
 
         public void Set(OverlayOptions options)
         {
             Options = options;
+            Changed?.Invoke();
+        }
+
+        public void Switch(bool off)
+        {
+            SwitchedOff = off;
             Changed?.Invoke();
         }
     }
@@ -489,6 +497,141 @@ public sealed class OverlayCoordinatorTests : IAsyncLifetime
         _placement.Set(new OverlayOptions(80, OverlayAnchor.TopCenter, 0, 10, true));
         await Eventually.True(() => _backend.Options == new OverlayOptions(80, OverlayAnchor.TopCenter, 0, 10, true), "the change was not handed on");
         Assert.Equal(1, _backend.Calls.Count(call => call == "scene"));
+    }
+
+    private string Mine(string more = "", string key = "fps") => _profiles.Create(new CreateOverlayProfileRequest($"Mine {_profiles.All.Count}", JsonDocument.Parse(
+        $$"""{ "version": 1, "name": "Mine", {{more}} "root": { "type": "panel", "children": [ { "type": "metric", "key": "{{key}}" } ] } }""").RootElement)).Profile!.Id;
+
+    [Fact]
+    public async Task Switched_off_in_the_settings_nothing_of_it_is_left_and_the_design_stays_chosen()
+    {
+        var id = Mine();
+        await Show(id);
+        await PlayAsync();
+        _backend.Report(new OverlayBackendState(OverlayDelivery.Drawing, OverlayDeliveryPaths.Hook));
+
+        _placement.Switch(off: true);
+        await Eventually.True(() => _backend.Template is null, "the overlay is still there");
+        await Eventually.True(() => _backend.Target is null, "it still has a target");
+        await Eventually.True(() => _overlay.State.State == OverlayStates.Off, "the state does not say so");
+
+        Assert.Equal((id, "The overlay is switched off in its settings.", null), (_overlay.State.ProfileId, _overlay.State.Detail, _overlay.State.DeliveryPath));
+        Assert.False(_backend.Visible);
+        _time.Advance(TimeSpan.FromSeconds(6)); // the grace of a lease
+        Assert.Empty(_demand.ActiveKeys);
+
+        // Another design may be chosen meanwhile, and hidden or not. Nobody draws it.
+        var other = Mine(key: "fpsP1");
+        await Show(other);
+        await RestartAsync();
+        Assert.Equal((OverlayStates.Off, other), (_overlay.State.State, _overlay.State.ProfileId));
+        Assert.Null(_backend.Template);
+
+        _placement.Switch(off: false);
+        await Eventually.True(() => _backend.Template?.Contains("fpsP1", StringComparison.Ordinal) == true, "it did not come back");
+        await Eventually.True(() => _backend.Visible, "it is not shown");
+        await PlayAsync();
+        Assert.Equal((OverlayStates.Drawing, true), (_overlay.State.State, _overlay.State.Visible));
+    }
+
+    [Fact]
+    public async Task Hidden_it_is_hidden_after_it_was_switched_off_and_on()
+    {
+        await Show(visible: false);
+        _placement.Switch(off: true);
+        await Eventually.True(() => _overlay.State.State == OverlayStates.Off, "it is not off");
+        _placement.Switch(off: false);
+        await Eventually.True(() => _overlay.State.State == OverlayStates.Hidden, "it is not hidden");
+
+        Assert.NotNull(_backend.Template);
+        Assert.False(_backend.Visible);
+    }
+
+    [Fact]
+    public async Task A_design_chosen_while_it_was_off_that_cannot_be_drawn_ends_it()
+    {
+        _placement.Switch(off: true);
+        _backend.Refusal = "It is too large.";
+        Assert.True((await Show()).Accepted);
+
+        _placement.Switch(off: false);
+        await Eventually.True(() => _overlay.State.ProfileId is null, "it is still active");
+        Assert.Equal((OverlayStates.Off, null), (_overlay.State.State, _overlay.State.Detail));
+    }
+
+    /// <summary>The way and the display go the way of size and place, to an overlay that is shown as well.</summary>
+    [Fact]
+    public async Task Another_way_reaches_an_overlay_that_is_shown()
+    {
+        await Show();
+        _placement.Set(new OverlayOptions(Way: OverlayWay.HookFree, Display: "2"));
+
+        await Eventually.True(() => _backend.Options is { Way: OverlayWay.HookFree, Display: "2" }, "the change was not handed on");
+        Assert.Equal(1, _backend.Calls.Count(call => call == "scene"));
+    }
+
+    [Fact]
+    public async Task A_design_that_spares_an_OLED_screen_walks_and_no_other_does()
+    {
+        _placement.Set(new OverlayOptions(MarginX: 100, MarginY: 50));
+        await Show(Mine("""
+            "pixelShift": { "intervalSeconds": 60, "radius": 2 },
+            """));
+
+        // Three by three places in a serpentine, each beside the one before it, and never nearer to the edge than the user has it.
+        var places = new List<(int X, int Y)>();
+
+        for (var minute = 0; minute < 9; minute++)
+        {
+            places.Add((_backend.Options!.MarginX - 100, _backend.Options.MarginY - 50));
+            await PassAsync(60);
+        }
+
+        Assert.Equal([(0, 0), (0, 1), (0, 2), (1, 0), (1, 1), (1, 2), (2, 0), (2, 1), (2, 2)], places.Order());
+        Assert.All(places.Zip(places.Skip(1)), step => Assert.True(Math.Abs(step.First.X - step.Second.X) + Math.Abs(step.First.Y - step.Second.Y) is 1 or 4, step.ToString())); // 4: from the last place to the first
+
+        // Between two steps nobody is told anything.
+        var told = _backend.Calls.Count(call => call == "options");
+        await PassAsync(30);
+        Assert.InRange(_backend.Calls.Count(call => call == "options") - told, 0, 1);
+
+        // The user's place moves with it, and a design without it is where the user has it.
+        _placement.Set(new OverlayOptions(MarginX: 300, MarginY: 300));
+        await Eventually.True(() => _backend.Options is { MarginX: >= 300 and <= 302, MarginY: >= 300 and <= 302 }, "the place was not taken over");
+        await Show(Mine());
+        Assert.Equal((300, 300), (_backend.Options!.MarginX, _backend.Options.MarginY));
+    }
+
+    private async Task PassAsync(int seconds)
+    {
+        for (var second = 0; second < seconds; second++)
+        {
+            var published = _backend.ValuesPublished;
+            _time.Advance(TimeSpan.FromSeconds(1));
+            await Eventually.True(() => _backend.ValuesPublished > published, "no refresh");
+        }
+    }
+
+    [Fact]
+    public async Task What_only_the_game_can_tell_is_shown_while_it_does()
+    {
+        _backend.Game["upscalerVersion"] = "DLSS 310.7.130";
+        _backend.Game["frameGenerationFactor"] = null;
+        var id = _profiles.Create(new CreateOverlayProfileRequest("Mine", JsonDocument.Parse("""
+            { "version": 1, "root": { "type": "panel", "children": [
+                { "type": "metric", "key": "upscalerVersion" }, { "type": "metric", "key": "metric/FrameGenerationFactor" }, { "type": "metric", "key": "frameGenerationStatus" } ] } }
+            """).RootElement)).Profile!.Id;
+
+        await Show(id);
+        await PlayAsync();
+        await NextValues(values => (string?)values["upscalerVersion"] == "DLSS 310.7.130");
+        Assert.DoesNotContain("metric/FrameGenerationFactor", _backend.Values.Select(value => value.Key));
+
+        // One this backend knows nothing of is no reading of this PC.
+        Assert.Equal(["frameGenerationStatus"], _overlay.State.UnboundKeys);
+
+        _backend.Game["frameGenerationFactor"] = "3x";
+        await NextValues(values => (string?)values["metric/FrameGenerationFactor"] == "3x");
     }
 
     /// <summary>How many cores a group has is up to the processor, and no file is changed for it.</summary>

@@ -67,7 +67,8 @@ public static class OverlayExtensions
 
         services.TryAddSingleton(provider => new OverlaySources(
             cancellationToken => SensorsOf(provider, cancellationToken),
-            () => provider.GetRequiredService<CaptureOrchestrator>().Source.AvailableMetrics));
+            () => provider.GetRequiredService<CaptureOrchestrator>().Source.AvailableMetrics,
+            () => provider.GetRequiredService<IOverlayBackend>().GameReadings));
 
         services.TryAddSingleton(provider => new OverlayFonts(provider.GetService<IOverlayFonts>()));
 
@@ -90,7 +91,8 @@ public static class OverlayExtensions
             provider.GetRequiredService<AnalysisSettings>(),
             key => provider.GetRequiredService<OverlayCoordinator>().SessionValue(key),
             provider.GetRequiredService<TimeProvider>(),
-            provider.GetRequiredService<ILogger<OverlayLiveReadings>>()));
+            provider.GetRequiredService<ILogger<OverlayLiveReadings>>(),
+            () => provider.GetRequiredService<IOverlayBackend>().GameReadings));
 
         services.AddSingleton<ICapabilitySource, OverlayCapabilities>();
         services.AddSingleton<ICapabilitySource, OverlayPreviewCapability>();

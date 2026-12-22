@@ -44,6 +44,7 @@ public sealed class OverlayLiveReadings : IDisposable
     private readonly Func<SensorHub> _hub;
     private readonly DemandRegistry _demand;
     private readonly Func<string, object?> _session;
+    private readonly Func<IReadOnlyCollection<string>>? _game;
     private readonly TimeProvider _time;
     private readonly ILogger _logger;
     private readonly OverlayFrameMetrics _metrics;
@@ -75,6 +76,7 @@ public sealed class OverlayLiveReadings : IDisposable
     /// <param name="session">What the keys about the game, the capture and the system say.</param>
     /// <param name="time">The clock.</param>
     /// <param name="logger">Records sensors that cannot be found.</param>
+    /// <param name="game">The keys the overlay's backend reads in the game.</param>
     public OverlayLiveReadings(
         CaptureProcessList processes,
         CaptureOrchestrator capture,
@@ -83,13 +85,15 @@ public sealed class OverlayLiveReadings : IDisposable
         AnalysisSettings analysis,
         Func<string, object?> session,
         TimeProvider? time = null,
-        ILogger<OverlayLiveReadings>? logger = null)
+        ILogger<OverlayLiveReadings>? logger = null,
+        Func<IReadOnlyCollection<string>>? game = null)
     {
         _processes = processes ?? throw new ArgumentNullException(nameof(processes));
         _capture = capture ?? throw new ArgumentNullException(nameof(capture));
         _hub = hub ?? throw new ArgumentNullException(nameof(hub));
         _demand = demand ?? throw new ArgumentNullException(nameof(demand));
         _session = session ?? throw new ArgumentNullException(nameof(session));
+        _game = game;
         _metrics = new OverlayFrameMetrics(analysis);
         _time = time ?? TimeProvider.System;
         _logger = logger ?? NullLogger<OverlayLiveReadings>.Instance;
@@ -359,7 +363,7 @@ public sealed class OverlayLiveReadings : IDisposable
     {
         var known = _readings?.Binding.SensorIds ?? [];
         var readings = new OverlayReadings(
-            OverlayBinding.Create(_wanted.Keys, _sensors, _capture.Source.AvailableMetrics, _gpu),
+            OverlayBinding.Create(_wanted.Keys, _sensors, _capture.Source.AvailableMetrics, _gpu, _game?.Invoke()),
             _time.TimestampFrequency,
             _readings);
 

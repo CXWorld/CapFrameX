@@ -34,9 +34,9 @@ internal sealed class GameDisplay
 
         if (_window != 0 && !IsIconic(_window))
         {
-            var information = new MonitorInformation { Size = Marshal.SizeOf<MonitorInformation>() };
+            var information = new PcDisplays.MonitorInformation { Size = Marshal.SizeOf<PcDisplays.MonitorInformation>() };
 
-            if (GetMonitorInfoW(MonitorFromWindow(_window, NearestMonitor), ref information))
+            if (PcDisplays.GetMonitorInfoW(MonitorFromWindow(_window, NearestMonitor), ref information))
             {
                 _display = information.Device;
             }
@@ -79,23 +79,6 @@ internal sealed class GameDisplay
 
     private delegate bool WindowSeen(nint window, nint parameter);
 
-    [StructLayout(LayoutKind.Sequential)]
-    private struct Rect
-    {
-        public int Left, Top, Right, Bottom;
-    }
-
-    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-    private struct MonitorInformation
-    {
-        public int Size;
-        public Rect Monitor, WorkArea;
-        public uint Flags;
-
-        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)]
-        public string Device;
-    }
-
     [DllImport("user32.dll")]
     private static extern bool EnumWindows(WindowSeen seen, nint parameter);
 
@@ -112,11 +95,8 @@ internal sealed class GameDisplay
     private static extern nint GetWindow(nint window, uint relation);
 
     [DllImport("user32.dll")]
-    private static extern bool GetWindowRect(nint window, out Rect rect);
+    private static extern bool GetWindowRect(nint window, out PcDisplays.Rect rect);
 
     [DllImport("user32.dll")]
     private static extern nint MonitorFromWindow(nint window, uint flags);
-
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-    private static extern bool GetMonitorInfoW(nint monitor, ref MonitorInformation information);
 }

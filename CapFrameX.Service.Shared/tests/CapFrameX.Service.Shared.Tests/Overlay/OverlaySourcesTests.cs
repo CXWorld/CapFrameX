@@ -124,6 +124,10 @@ public sealed class OverlaySourcesTests
 
         Assert.Equal(sources.Where(source => source.Available).Select(source => source.Key).Order(), binding.Sources.Keys.Order());
 
+        // What only something in the game can read is offered where the overlay does that.
+        Assert.False(sources.Single(source => source.Key == "upscalerVersion").Available);
+        Assert.True(OverlaySources.List(Sensors, FrameMetrics.None, OverlayGameKeys.All).Single(source => source.Key == "upscalerVersion") is { Available: true, IsText: true });
+
         // Two drives of one model: each key reads its own.
         var drives = sources.Where(source => source.Device?.StartsWith("SSD", StringComparison.Ordinal) == true).ToArray();
         Assert.Equal(["SSD 990 #1", "SSD 990 #2"], drives.Select(source => source.Device));

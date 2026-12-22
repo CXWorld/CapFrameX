@@ -137,14 +137,15 @@ internal sealed partial class EditingSession
             all.SelectMany(tile => ReadingsOf(tile).Select(reading => reading.Key).Concat(MembersOf(tile).Where(member => member.IsEnabled).Select(member => member.Key))).Distinct(StringComparer.Ordinal),
             hardware.Sensors,
             hardware.Frames,
-            targetGpu: null).UnboundKeys.ToHashSet(StringComparer.Ordinal);
+            targetGpu: null,
+            hardware.Game).UnboundKeys.ToHashSet(StringComparer.Ordinal);
         var missing = new List<OverlayImportMissingDto>();
 
         foreach (var tile in all)
         {
             foreach (var (_, key) in ReadingsOf(tile).Where(reading => unbound.Contains(reading.Key)))
             {
-                missing.Add(new OverlayImportMissingDto(LabelOf(tile), OverlaySources.NameOf(key), ReasonOf(key, problems.TryGetValue((tile, key), out var problem) ? problem : null)));
+                missing.Add(new OverlayImportMissingDto(LabelOf(tile), OverlaySources.NameOf(key), ReasonOf(key, problems.TryGetValue((tile, key), out var problem) ? problem : null, hardware)));
             }
 
             if (tile.Kind == "group" && EmptyGroup(tile) is { } why)
@@ -163,22 +164,22 @@ internal sealed partial class EditingSession
             if (IsRole(key))
             {
                 return CoresOf(key, hardware.Sensors).Count > 0 ? null
-                    : ReasonOf(key, CoresOf(key.Split('|')[0], hardware.Sensors).Count > 0 ? OverlayTransferProblem.NoCoreType : null);
+                    : ReasonOf(key, CoresOf(key.Split('|')[0], hardware.Sensors).Count > 0 ? OverlayTransferProblem.NoCoreType : null, hardware);
             }
 
             return MembersOf(tile).Any(member => member.IsEnabled && unbound.Contains(member.Key))
-                ? ReasonOf(key, problems.TryGetValue((tile, key), out var problem) ? problem : null)
+                ? ReasonOf(key, problems.TryGetValue((tile, key), out var problem) ? problem : null, hardware)
                 : null;
         }
     }
 
-    private static string ReasonOf(string key, OverlayTransferProblem? problem) => problem switch
+    private static string ReasonOf(string key, OverlayTransferProblem? problem, OverlayHardware hardware) => problem switch
     {
         OverlayTransferProblem.NoDevice => "This PC has no such device.",
         OverlayTransferProblem.SeveralDevices => "Several devices of this PC could be meant.",
         OverlayTransferProblem.NoCoreType => "This processor has no cores of that type.",
         OverlayTransferProblem.UnknownDevice => "The design does not say what device that is.",
-        _ => OverlaySources.IsKnown(key) ? "This PC does not report it." : "This version of CapFrameX does not read it.",
+        _ => OverlaySources.IsKnown(key, hardware.Game) ? "This PC does not report it." : "This version of CapFrameX does not read it.",
     };
 
     private static OverlayImportDeviceDto Describe(OverlayTransferDevice device, OverlayHardware hardware)

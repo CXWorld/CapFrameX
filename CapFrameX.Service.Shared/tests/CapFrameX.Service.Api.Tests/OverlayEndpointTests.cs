@@ -676,6 +676,44 @@ public sealed class OverlayEndpointTests
         }
     }
 
+    [Fact]
+    public async Task The_ways_of_the_overlay_are_the_backends()
+    {
+        var backend = new SilentOverlayBackend();
+        var factory = await HostAsync(backend);
+
+        try
+        {
+            using var client = factory.CreateCaller();
+
+            Task<HttpResponseMessage> Choose(object overlay) => client.PatchAsJsonAsync("/api/settings", new { overlay }, Json);
+            async Task<string> Ways() => await client.GetStringAsync("/api/overlay/ways");
+
+            Assert.Equal("""{"deliveries":["inGame","off"],"displays":[]}""", await Ways());
+
+            // One it does not have is refused, not taken for another.
+            var refused = await Choose(new { delivery = "hookFree" });
+            Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+            Assert.Contains("no window above the game", await refused.Content.ReadAsStringAsync());
+
+            backend.Ways = [OverlayWay.InGame, OverlayWay.HookFree];
+            backend.Displays = [new OverlayDisplay("1", "DISPLAY1", 1920, 1200, true)];
+            Assert.Equal(
+                """{"deliveries":["inGame","hookFree","off"],"displays":[{"id":"1","name":"DISPLAY1","width":1920,"height":1200,"primary":true}]}""", await Ways());
+
+            await Post(client, new { profileId = "Capture-Session" });
+            Assert.Equal(HttpStatusCode.OK, (await Choose(new { delivery = "hookFree", display = "1" })).StatusCode);
+            Assert.True(SpinWait.SpinUntil(() => backend.Options is { Way: OverlayWay.HookFree, Display: "1" }, TimeSpan.FromSeconds(5)), $"The overlay has {backend.Options}.");
+
+            Assert.Equal(HttpStatusCode.OK, (await Choose(new { delivery = "off" })).StatusCode);
+            Assert.True(SpinWait.SpinUntil(() => backend.Template is null, TimeSpan.FromSeconds(5)), "It is still there.");
+        }
+        finally
+        {
+            await factory.DisposeAsync();
+        }
+    }
+
     private static Task<string?> PreviewCapability(HttpClient client) => Capability(client, CapabilityIds.OverlayPreview);
 
     private static async Task<string?> Capability(HttpClient client, string id)
@@ -725,6 +763,10 @@ public sealed class OverlayEndpointTests
         public string? Template { get; private set; }
 
         public OverlayOptions? Options { get; private set; }
+
+        public IReadOnlyList<OverlayWay> Ways { get; set; } = [OverlayWay.InGame];
+
+        public IReadOnlyList<OverlayDisplay> Displays { get; set; } = [];
 
         public PlatformAvailability Availability => PlatformAvailability.Available;
 

@@ -1,6 +1,7 @@
 #nullable enable
 
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
@@ -46,7 +47,8 @@ public sealed class WindowsOverlayBackend : IOverlayBackend
 
     private readonly OverlayChannelNames _names;
     private readonly Func<IInGameRenderer> _createRenderer;
-    private readonly Func<int, string?, Action, HookFreeRenderer> _createWindow;
+    private readonly Func<int, Action, HookFreeRenderer> _createWindow;
+    private readonly GameTechnology _technology = new();
     private readonly IOverlayTargetPolicy _policy;
     private readonly Func<bool> _legacyRuns;
     private readonly TimeProvider _time;
@@ -62,8 +64,6 @@ public sealed class WindowsOverlayBackend : IOverlayBackend
     private OverlayOptions _options = new();
     private int _target;
     private bool _visible;
-    private OverlayWay _way;
-    private string? _display;
 
     // What there is.
     private OverlayChannels? _channels;
@@ -94,9 +94,8 @@ public sealed class WindowsOverlayBackend : IOverlayBackend
                 VulkanLayerSighting.Of,
                 LayerRegistration.FindProblem,
                 time ?? TimeProvider.System),
-            (processId, display, ready) => new HookFreeRenderer(
+            (processId, ready) => new HookFreeRenderer(
                 processId,
-                display,
                 said => new OsdWindow(said),
                 HookFreeRenderer.Displays.OfThisPc(),
                 ready,
@@ -114,7 +113,7 @@ public sealed class WindowsOverlayBackend : IOverlayBackend
     internal WindowsOverlayBackend(
         OverlayChannelNames names,
         Func<IInGameRenderer> createRenderer,
-        Func<int, string?, Action, HookFreeRenderer> createWindow,
+        Func<int, Action, HookFreeRenderer> createWindow,
         IOverlayTargetPolicy policy,
         Func<bool> legacyRuns,
         TimeProvider? time = null,
@@ -141,6 +140,15 @@ public sealed class WindowsOverlayBackend : IOverlayBackend
     public PlatformAvailability Availability => _legacyRuns()
         ? PlatformAvailability.Unavailable(LegacyApplication.Reason)
         : PlatformAvailability.Available;
+
+    /// <inheritdoc />
+    public IReadOnlyList<OverlayWay> Ways { get; } = [OverlayWay.InGame, OverlayWay.HookFree];
+
+    /// <inheritdoc />
+    public IReadOnlyList<OverlayDisplay> Displays => PcDisplays.All();
+
+    /// <inheritdoc />
+    public IReadOnlyCollection<string> GameReadings => GameTechnology.Keys;
 
     /// <inheritdoc />
     public OverlayBackendState State
@@ -279,19 +287,18 @@ public sealed class WindowsOverlayBackend : IOverlayBackend
         return ValueTask.CompletedTask;
     }
 
-    /// <summary>
-    /// Says which way the overlay takes, and for the window, which display. What is active goes over to it at once.
-    /// </summary>
-    /// <param name="way">The way.</param>
-    /// <param name="display">The device name of a display (<c>\\.\DISPLAY1</c>); <c>null</c> for the one the game is on.</param>
-    internal void Choose(OverlayWay way, string? display = null) => _ = Change(refresh: false, throwDisposed: false, () =>
+    /// <inheritdoc />
+    public string? ReadGame(string key)
     {
-        if ((way, display) != (_way, _display))
+        int target;
+
+        lock (_gate)
         {
-            (_way, _display) = (way, display);
-            Bring();
+            target = _target;
         }
-    });
+
+        return _technology.Read(target, key);
+    }
 
     /// <summary>
     /// Takes a frame, of whichever process. It says what kind of game the target is, goes into the ring for a scene that draws
@@ -393,9 +400,9 @@ public sealed class WindowsOverlayBackend : IOverlayBackend
         }
 
         // A window above a game has nothing in it, so the game need not be examined for that.
-        _verdict = _target != 0 && _way is OverlayWay.InGame ? _policy.Check(_target) : new TargetVerdict(true);
+        _verdict = _target != 0 && _options.Way is OverlayWay.InGame ? _policy.Check(_target) : new TargetVerdict(true);
 
-        if (_way is OverlayWay.HookFree)
+        if (_options.Way is OverlayWay.HookFree)
         {
             // A hook that is in the game stays there and draws no more.
             WithdrawFromGame();
@@ -467,19 +474,19 @@ public sealed class WindowsOverlayBackend : IOverlayBackend
     /// the game or can draw there. Not for a reason that may pass within seconds, since a window that comes and goes disturbs the game.
     /// </summary>
     private bool TakesWindow() => _target != 0
-        && (_way is OverlayWay.HookFree || _verdict is { Allowed: false, Final: true } || _renderer is { NeverDraws: true });
+        && (_options.Way is OverlayWay.HookFree || _verdict is { Allowed: false, Final: true } || _renderer is { NeverDraws: true });
 
     /// <summary>Shows or hides the window above the target, which exists from the first moment it is to be seen. Under the lock.</summary>
     private void BringWindow()
     {
-        if (_window is not null && (_window.ProcessId != _target || _window.ChosenDisplay != _display))
+        if (_window is not null && _window.ProcessId != _target)
         {
             CloseWindow();
         }
 
         if (_visible)
         {
-            _window ??= _createWindow(_target, _display, OnWindowReady);
+            _window ??= _createWindow(_target, OnWindowReady);
             _window.Show(new OverlayPicture(_scene!, _sceneRevision, _series, _values, _valuesRevision, _options));
         }
         else
@@ -644,7 +651,7 @@ public sealed class WindowsOverlayBackend : IOverlayBackend
 
     private OverlayBackendState Describe(HookFreeRenderer window)
     {
-        var why = _way is OverlayWay.HookFree ? null
+        var why = _options.Way is OverlayWay.HookFree ? null
             : _verdict.Allowed ? "The game uses Direct3D 9, which nothing in the game can draw on. A window above it shows the overlay instead."
             : $"The overlay stays out of this game: {_verdict.Reason}. A window above it shows the overlay instead.";
 

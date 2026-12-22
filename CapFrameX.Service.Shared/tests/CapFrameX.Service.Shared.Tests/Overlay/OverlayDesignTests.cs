@@ -38,6 +38,7 @@ public sealed class OverlayDesignTests
 
         Assert.DoesNotContain("editor", design.TemplateJson);
         Assert.False(template.ContainsKey("pixelShift"));
+        Assert.Equal(new OverlayPixelShift(180, 4), design.PixelShift);
         Assert.True((bool)template["fullWidth"]!);
         Assert.Contains("Über °C", design.TemplateJson);
         Assert.Equal("canvas", (string)template["root"]!["type"]!);
@@ -96,12 +97,6 @@ public sealed class OverlayPresetsTests
 
     private static IEnumerable<OverlayDesign> Designs =>
         new[] { Presets, LinuxPresets }.SelectMany(presets => presets.All.Select(preset => presets.Find(preset.Id)!));
-
-    /// <summary>
-    /// Keys of shipped designs no CapFrameX service reads yet: both need the renderer in the game to watch
-    /// its upscaling and frame generation libraries.
-    /// </summary>
-    private static readonly string[] NotYet = ["frameGenerationFactor", "upscalerVersion"];
 
     [Fact]
     public void Every_design_file_of_the_folder_is_offered()
@@ -197,7 +192,7 @@ public sealed class OverlayPresetsTests
 
     /// <summary>
     /// The service and the designs share one vocabulary: on a machine with every reading, a shipped
-    /// design finds all of its keys but the ones named above. The keys that name a sensor of one
+    /// design finds all of its keys. Those only something in the game can read need a backend that does. The keys that name a sensor of one
     /// model (<c>sensor:</c>, the Panther Lake design) are not of that vocabulary.
     /// </summary>
     [Fact]
@@ -207,11 +202,20 @@ public sealed class OverlayPresetsTests
 
         var unbound = Designs
             .SelectMany(design => OverlayBinding
-                .Create(design.Keys, machine, (FrameMetrics)~0, null)
+                .Create(design.Keys, machine, (FrameMetrics)~0, null, OverlayGameKeys.All)
                 .UnboundKeys.Select(key => $"{design.Id}: {key}"))
-            .Where(entry => !entry.Contains(": sensor:", StringComparison.Ordinal) && !NotYet.Any(key => entry.EndsWith(": " + key, StringComparison.Ordinal)))
+            .Where(entry => !entry.Contains(": sensor:", StringComparison.Ordinal))
             .ToList();
 
         Assert.Equal([], unbound);
+
+        // Without one, as on Linux, they are the only ones that stay empty.
+        Assert.Equal(
+            [OverlayGameKeys.FrameGenerationFactor, OverlayGameKeys.UpscalerVersion],
+            Designs
+                .SelectMany(design => OverlayBinding.Create(design.Keys, machine, (FrameMetrics)~0, null).UnboundKeys)
+                .Where(key => !key.StartsWith("sensor:", StringComparison.Ordinal))
+                .Distinct()
+                .Order(StringComparer.Ordinal));
     }
 }

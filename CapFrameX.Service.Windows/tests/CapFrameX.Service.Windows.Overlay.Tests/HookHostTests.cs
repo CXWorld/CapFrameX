@@ -256,7 +256,7 @@ public sealed class HookHostTests : IClassFixture<HookHostTests.HookCopies>
         var backend = new WindowsOverlayBackend(
             OverlayChannelNames.NativeTest,
             () => Renderer(OverlayChannelNames.NativeTest.Visibility, folder),
-            (_, _, _) => throw new InvalidOperationException("no window was to stand in"),
+            (_, _) => throw new InvalidOperationException("no window was to stand in"),
             new OverlayTargetPolicy(),
             legacy);
 

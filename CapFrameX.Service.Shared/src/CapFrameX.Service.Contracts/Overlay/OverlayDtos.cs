@@ -122,7 +122,7 @@ public sealed record OverlayStateDto(
 /// <summary>The states of <see cref="OverlayStateDto.State"/>.</summary>
 public static class OverlayStates
 {
-    /// <summary>No design is active.</summary>
+    /// <summary>No design is active, or the overlay is switched off in the settings, whichever design is.</summary>
     public const string Off = "off";
 
     /// <summary>A design is active and no game is there to show it.</summary>

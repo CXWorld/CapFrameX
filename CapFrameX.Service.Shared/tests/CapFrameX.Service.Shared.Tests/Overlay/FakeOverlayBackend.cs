@@ -60,6 +60,13 @@ internal sealed class FakeOverlayBackend : IOverlayBackend
         }
     }
 
+    /// <summary>What it reads in the game; a key without a value is one it knows no reading of now.</summary>
+    public Dictionary<string, string?> Game { get; } = [];
+
+    public IReadOnlyCollection<string> GameReadings => Game.Keys;
+
+    public string? ReadGame(string key) => Target is null ? null : Game[key];
+
     /// <summary>What it was told, in order: <c>options</c>, <c>scene</c>, <c>values</c>, <c>target</c>, <c>visible</c>.</summary>
     public IReadOnlyList<string> Calls
     {

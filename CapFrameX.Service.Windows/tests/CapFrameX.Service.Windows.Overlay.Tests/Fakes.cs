@@ -96,8 +96,12 @@ internal sealed class FakeDisplays
 
     public bool Verbose { get; set; }
 
+    /// <summary>What is connected.</summary>
+    public HashSet<string> Connected { get; } = [@"\\.\DISPLAY1", @"\\.\DISPLAY2"];
+
     public HookFreeRenderer.Displays Displays => new(
         _ => OfGame,
+        Connected.Contains,
         name => name?[^1] == '2' ? 1 : 0,
         name =>
         {

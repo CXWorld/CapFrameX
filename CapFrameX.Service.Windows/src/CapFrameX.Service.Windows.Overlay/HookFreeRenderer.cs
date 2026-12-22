@@ -2,6 +2,7 @@
 
 using System;
 using System.Globalization;
+using System.Linq;
 using System.Threading;
 using CapFrameX.Contracts.Overlay;
 using CapFrameX.OSD.Integration;
@@ -86,14 +87,17 @@ internal sealed class HookFreeRenderer : IDisposable
 
     /// <summary>What there is to know about displays: which one a game is on, its number in Windows' list and its planes.</summary>
     /// <param name="OfGame">The device name of a game's display.</param>
+    /// <param name="IsThere">Whether a display that was chosen is connected.</param>
     /// <param name="Number">The number of a display by its device name; that of the main one for a name nobody has.</param>
     /// <param name="Planes">What the display can do for a game below a window.</param>
     /// <param name="Verbose">Whether the extended log lines are asked for.</param>
-    internal sealed record Displays(Func<int, string?> OfGame, Func<string?, int> Number, Func<string?, MpoSupportInfo> Planes, Func<bool> Verbose)
+    internal sealed record Displays(
+        Func<int, string?> OfGame, Func<string, bool> IsThere, Func<string?, int> Number, Func<string?, MpoSupportInfo> Planes, Func<bool> Verbose)
     {
         /// <summary>Those of this PC. The switch of the log is 1.9's.</summary>
         public static Displays OfThisPc() => new(
             new GameDisplay().Of,
+            static id => PcDisplays.All().Any(display => string.Equals(display.Id, id, StringComparison.OrdinalIgnoreCase)),
             DisplayMonitorResolver.GetMonitorIndexCached,
             MpoSupportProbe.Query,
             static () => Environment.GetEnvironmentVariable("CFX_OSD_VERBOSE_LOG") == "1");
@@ -101,16 +105,15 @@ internal sealed class HookFreeRenderer : IDisposable
 
     /// <summary>Makes the window; it is not to be seen before <see cref="Show"/>.</summary>
     /// <param name="processId">The game.</param>
-    /// <param name="chosenDisplay">The display to be on; <c>null</c> for the one the game is on.</param>
     /// <param name="create">Makes a window that tells what it does.</param>
     /// <param name="displays">What is known about displays.</param>
     /// <param name="ready">Told once the window is there or will not come, on any thread. Then it is to be shown again.</param>
     /// <param name="time">The clock.</param>
     /// <param name="logger">The service's log.</param>
     public HookFreeRenderer(
-        int processId, string? chosenDisplay, Func<Action<string>, IOsdWindow> create, Displays displays, Action ready, TimeProvider time, ILogger logger)
+        int processId, Func<Action<string>, IOsdWindow> create, Displays displays, Action ready, TimeProvider time, ILogger logger)
     {
-        (_processId, ChosenDisplay, _displays, _ready, _time, _logger) = (processId, chosenDisplay, displays, ready, time, logger);
+        (_processId, _displays, _ready, _time, _logger) = (processId, displays, ready, time, logger);
         _diagnostics = new HookFreeFeedDiagnostics(message => _logger.LogInformation("HookFree feed: {Message}", message));
         _window = create(message => _logger.LogInformation("HookFree OSD: {Message}", message));
         _diagnostics.OnTargetPidChanged(0, processId, HookFreeFeedDiagnostics.Now());
@@ -122,9 +125,6 @@ internal sealed class HookFreeRenderer : IDisposable
 
     /// <summary>The game it is made for.</summary>
     public int ProcessId => _processId;
-
-    /// <summary>The display that was chosen for it, if one was.</summary>
-    public string? ChosenDisplay { get; }
 
     /// <summary>How it came along.</summary>
     public HookFreeState State { get; private set; }
@@ -273,7 +273,8 @@ internal sealed class HookFreeRenderer : IDisposable
 
     private void Place(OverlayOptions options)
     {
-        var display = ChosenDisplay ?? _displays.OfGame(_processId);
+        // One that was chosen and is not connected leaves it with the game.
+        var display = options.Display is { } chosen && _displays.IsThere(chosen) ? chosen : _displays.OfGame(_processId);
         var number = _displays.Number(display);
 
         if (_display is not { Value: var before } || before != display)

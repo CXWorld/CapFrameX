@@ -15,6 +15,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The way 1.x moves an overlay to spare an OLED screen: arithmetic alone. -->
+    <Compile Include="..\..\..\source\CapFrameX.Contracts\Configuration\OsdPixelOrbit.cs" Link="CapFrameX1\OsdPixelOrbit.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- 1.x's capture announcements, shipped beside the service as they shipped beside 1.x
          (Sounds/Voice, Sounds/Simple). Linked where they lie, not copied into the tree. -->
     <Content Include="..\..\..\source\CapFrameX.PresentMonInterface\Sounds\**\*.mp3"

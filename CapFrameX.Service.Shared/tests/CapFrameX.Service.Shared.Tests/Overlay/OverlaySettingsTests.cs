@@ -52,6 +52,38 @@ public sealed class OverlaySettingsTests
     }
 
     [Fact]
+    public void The_way_and_the_display_are_chosen()
+    {
+        var (settings, errors) = Apply(new OverlaySettingsPatch(Delivery: "HOOKFREE", Display: @"\\.\DISPLAY2"));
+
+        Assert.Empty(errors);
+        Assert.Equal((OverlaySettingValues.HookFree, @"\\.\DISPLAY2"), (settings.Delivery, settings.Display));
+        Assert.Equal(new OverlayOptions(Way: OverlayWay.HookFree, Display: @"\\.\DISPLAY2"), StoredOverlaySettings.Read(settings));
+
+        // An empty text is the display the game is on.
+        var kept = new PersistedOverlaySettings { Delivery = "off", Display = "x" };
+        PersistedOverlaySettings.Apply(new OverlaySettingsPatch(Display: ""), kept, errors);
+        Assert.Equal(("off", null), (kept.Describe().Delivery, kept.Describe().Display));
+
+        (_, errors) = Apply(new OverlaySettingsPatch(Delivery: "rtss", Display: new string('x', 201)));
+        Assert.Equal(["'rtss' is not a value of delivery. Known values: inGame, hookFree, off.", "display has to be at most 200 characters long."], errors);
+
+        // A file somebody changed by hand.
+        Assert.Equal(OverlaySettingValues.InGame, new PersistedOverlaySettings { Delivery = "?" }.Describe().Delivery);
+    }
+
+    [Fact]
+    public void What_there_is_to_choose_from_is_up_to_the_backend()
+    {
+        IOverlayBackend linux = new FakeOverlayBackend();
+        IOverlayBackend none = new UnavailableOverlayBackend("no");
+
+        Assert.Equal(["inGame", "off"], StoredOverlaySettings.Ways(linux).Deliveries);
+        Assert.Empty(StoredOverlaySettings.Ways(linux).Displays);
+        Assert.Empty(StoredOverlaySettings.Ways(none).Deliveries);
+    }
+
+    [Fact]
     public void Every_place_is_one_of_the_backends()
     {
         var places = OverlaySettingValues.Anchors.Select(anchor => StoredOverlaySettings.Read(new OverlaySettingsDto(100, false, anchor, 0, 0)).Anchor);

@@ -27,13 +27,9 @@ public sealed class HookFreeWindowTests
         game.Tell(backend.OnFrame);
 
         // For a game with Direct3D 9 it stands in by itself. For any other it has to be chosen.
-        if (runtime != "D3D9")
-        {
-            backend.Choose(OverlayWay.HookFree);
-        }
-
+        var way = runtime == "D3D9" ? OverlayWay.InGame : OverlayWay.HookFree;
         var (x, y) = WindowPicture.Corner(game.Window);
-        await backend.SetOptionsAsync(new OverlayOptions(100, OverlayAnchor.TopLeft, x + 40, y + 40));
+        await backend.SetOptionsAsync(new OverlayOptions(100, OverlayAnchor.TopLeft, x + 40, y + 40, Way: way));
         await backend.ApplyAsync(DisplayTimeDesign.Json);
         await backend.PublishValuesAsync("{}");
         await backend.SetTargetAsync(game.Id);
@@ -91,8 +87,8 @@ public sealed class HookFreeWindowTests
         OverlayChannelNames.NativeTest,
         () => new InGameRenderer(
             OverlayChannelNames.NativeTest.Visibility, null, new LateEntry(DateTime.UtcNow, DateTime.UtcNow), VulkanLayerSighting.Of, () => null, TimeProvider.System),
-        (processId, display, ready) => new HookFreeRenderer(
-            processId, display, said => new OsdWindow(said), HookFreeRenderer.Displays.OfThisPc() with { Verbose = () => true }, ready, TimeProvider.System, log),
+        (processId, ready) => new HookFreeRenderer(
+            processId, said => new OsdWindow(said), HookFreeRenderer.Displays.OfThisPc() with { Verbose = () => true }, ready, TimeProvider.System, log),
         new OverlayTargetPolicy(),
         legacyRuns: () => false);
 

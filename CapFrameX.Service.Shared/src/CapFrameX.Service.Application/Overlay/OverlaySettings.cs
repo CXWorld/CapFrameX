@@ -24,6 +24,12 @@ public sealed class PersistedOverlaySettings
     /// <summary>Pixels from that corner, vertically.</summary>
     public int MarginY { get; set; } = 30;
 
+    /// <summary>Its way to the screen.</summary>
+    public string Delivery { get; set; } = OverlaySettingValues.InGame;
+
+    /// <summary>The display for a window above the game; <c>null</c> for the one the game is on.</summary>
+    public string? Display { get; set; }
+
     /// <summary>A copy, so a rejected patch leaves the live section untouched.</summary>
     public PersistedOverlaySettings Copy() => (PersistedOverlaySettings)MemberwiseClone();
 
@@ -31,9 +37,11 @@ public sealed class PersistedOverlaySettings
     public OverlaySettingsDto Describe() => new(
         Math.Clamp(ZoomPercent, OverlaySettingValues.MinimumZoomPercent, OverlaySettingValues.MaximumZoomPercent),
         ScaleWithResolution,
-        Known(Anchor) ?? OverlaySettingValues.TopLeft,
+        Known(OverlaySettingValues.Anchors, Anchor) ?? OverlaySettingValues.TopLeft,
         Math.Clamp(MarginX, 0, OverlaySettingValues.MaximumMargin),
-        Math.Clamp(MarginY, 0, OverlaySettingValues.MaximumMargin));
+        Math.Clamp(MarginY, 0, OverlaySettingValues.MaximumMargin),
+        Known(OverlaySettingValues.Deliveries, Delivery) ?? OverlaySettingValues.InGame,
+        string.IsNullOrWhiteSpace(Display) ? null : Display);
 
     /// <summary>Checks a patch of the section and applies it to <paramref name="result"/>.</summary>
     /// <param name="patch">What to change.</param>
@@ -53,15 +61,19 @@ public sealed class PersistedOverlaySettings
 
         result.ScaleWithResolution = patch.ScaleWithResolution ?? result.ScaleWithResolution;
 
-        if (patch.Anchor is { } anchor)
+        result.Anchor = OneOf(OverlaySettingValues.Anchors, patch.Anchor, "anchor", errors) ?? result.Anchor;
+        result.Delivery = OneOf(OverlaySettingValues.Deliveries, patch.Delivery, "delivery", errors) ?? result.Delivery;
+
+        // One that is not connected now is kept: a display that is switched off is gone from Windows' list as well.
+        if (patch.Display is { } display)
         {
-            if (Known(anchor) is { } known)
+            if (display.Length > OverlaySettingValues.MaximumDisplayLength)
             {
-                result.Anchor = known;
+                errors.Add($"display has to be at most {OverlaySettingValues.MaximumDisplayLength} characters long.");
             }
             else
             {
-                errors.Add($"'{anchor}' is not a value of anchor. Known values: {string.Join(", ", OverlaySettingValues.Anchors)}.");
+                result.Display = string.IsNullOrWhiteSpace(display) ? null : display;
             }
         }
 
@@ -76,8 +88,20 @@ public sealed class PersistedOverlaySettings
         }
     }
 
-    private static string? Known(string? anchor) =>
-        OverlaySettingValues.Anchors.FirstOrDefault(known => string.Equals(known, anchor?.Trim(), StringComparison.OrdinalIgnoreCase));
+    private static string? OneOf(IReadOnlyList<string> values, string? value, string field, List<string> errors)
+    {
+        var known = Known(values, value);
+
+        if (value is not null && known is null)
+        {
+            errors.Add($"'{value}' is not a value of {field}. Known values: {string.Join(", ", values)}.");
+        }
+
+        return known;
+    }
+
+    private static string? Known(IReadOnlyList<string> values, string? value) =>
+        values.FirstOrDefault(known => string.Equals(known, value?.Trim(), StringComparison.OrdinalIgnoreCase));
 
     private static bool Within(int value, int minimum, int maximum, string field, List<string> errors)
     {
@@ -92,11 +116,14 @@ public sealed class PersistedOverlaySettings
     }
 }
 
-/// <summary>Size and place of the overlay as the coordinator reads them: current, and announced when they change.</summary>
+/// <summary>Size, place and way of the overlay as the coordinator reads them: current, and announced when they change.</summary>
 public interface IOverlaySettings
 {
     /// <summary>The options as they are.</summary>
     OverlayOptions Options { get; }
+
+    /// <summary>Whether there is to be no overlay at all.</summary>
+    bool SwitchedOff { get; }
 
     /// <summary>Raised when they may have changed; keep it short.</summary>
     event Action? Changed;
@@ -121,6 +148,9 @@ public sealed class StoredOverlaySettings : IOverlaySettings
     /// <inheritdoc />
     public OverlayOptions Options => Read(_store.Current.Overlay);
 
+    /// <inheritdoc />
+    public bool SwitchedOff => _store.Current.Overlay.Delivery == OverlaySettingValues.SwitchedOff;
+
     /// <summary>The section as the backend takes it.</summary>
     /// <param name="settings">The section.</param>
     public static OverlayOptions Read(OverlaySettingsDto settings)
@@ -139,7 +169,22 @@ public sealed class StoredOverlaySettings : IOverlaySettings
             },
             settings.MarginX,
             settings.MarginY,
-            settings.ScaleWithResolution);
+            settings.ScaleWithResolution,
+            settings.Delivery == OverlaySettingValues.HookFree ? OverlayWay.HookFree : OverlayWay.InGame,
+            settings.Display);
+    }
+
+    /// <summary>What there is to choose from with a backend.</summary>
+    /// <param name="backend">The host's overlay.</param>
+    public static OverlayWaysResponse Ways(IOverlayBackend backend)
+    {
+        ArgumentNullException.ThrowIfNull(backend);
+
+        string[] ways = [.. backend.Ways.Select(way => way is OverlayWay.HookFree ? OverlaySettingValues.HookFree : OverlaySettingValues.InGame)];
+
+        return new OverlayWaysResponse(
+            ways.Length == 0 ? [] : [.. ways, OverlaySettingValues.SwitchedOff],
+            [.. backend.Displays.Select(display => new OverlayDisplayDto(display.Id, display.Name, display.Width, display.Height, display.Primary))]);
     }
 
     private void OnStoreChanged(AppSettingsDto settings) => Changed?.Invoke();

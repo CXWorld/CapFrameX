@@ -19,6 +19,7 @@ public sealed class WindowsOverlayBackendTests : IAsyncDisposable
     private readonly WindowsOverlayBackend _backend;
     private readonly List<FakeWindow> _windows = [];
     private readonly FakeDisplays _displays = new();
+    private OverlayOptions _options = new();
     private bool _windowsComeAtOnce = true;
     private bool _legacyRuns;
     private int _changes;
@@ -43,12 +44,12 @@ public sealed class WindowsOverlayBackendTests : IAsyncDisposable
 
             return _renderers[^1];
         },
-        (processId, display, ready) =>
+        (processId, ready) =>
         {
             _windows.Add(new FakeWindow { IsRunning = _windowsComeAtOnce });
 
             return new HookFreeRenderer(
-                processId, display, _ => _windows[^1], _displays.Displays, ready, _time, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance);
+                processId, _ => _windows[^1], _displays.Displays, ready, _time, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance);
         },
         _policy,
         () => _legacyRuns,
@@ -57,11 +58,17 @@ public sealed class WindowsOverlayBackendTests : IAsyncDisposable
     /// <summary>In the order of <c>OverlayCoordinator.ApplyAsync</c>.</summary>
     private async Task ShowAsync(string scene = Scene, string values = """{"fps":60}""", int target = Game)
     {
-        await _backend.SetOptionsAsync(new OverlayOptions());
+        await _backend.SetOptionsAsync(_options);
         await _backend.ApplyAsync(scene);
         await _backend.PublishValuesAsync(values);
         await _backend.SetTargetAsync(target);
         await _backend.SetVisibleAsync(true);
+    }
+
+    private async Task ChooseAsync(OverlayWay way, string? display = null)
+    {
+        _options = new OverlayOptions(Way: way, Display: display);
+        await _backend.SetOptionsAsync(_options);
     }
 
     [Fact]
@@ -621,19 +628,18 @@ public sealed class WindowsOverlayBackendTests : IAsyncDisposable
         await ShowAsync();
         var inGame = Renderer;
 
-        _backend.Choose(OverlayWay.HookFree);
+        await ChooseAsync(OverlayWay.HookFree);
 
         Assert.False(_published.AnythingExists);
         Assert.False(inGame.Switches[^1].Visible); // the hook in the game is told before it is let go
         Assert.True(inGame.Disposed);
         Assert.Equal((OverlayDelivery.Drawing, "hookFree", null), (_backend.State.Delivery, _backend.State.Path, _backend.State.Detail));
 
-        // Another display is another window's.
-        _backend.Choose(OverlayWay.HookFree, @"\\.\DISPLAY1");
-        Assert.True(_windows[0].Disposed);
-        Assert.Contains("place 0 0 30 30", Window.Told);
+        // It goes to another display as it is.
+        await ChooseAsync(OverlayWay.HookFree, @"\\.\DISPLAY1");
+        Assert.Contains("place 0 0 30 30", Assert.Single(_windows).Told);
 
-        _backend.Choose(OverlayWay.InGame);
+        await ChooseAsync(OverlayWay.InGame);
         Assert.True(Window.Disposed);
         Assert.Equal(2, _renderers.Count);
         Assert.Equal(Game, _published.Metrics?.Target);
@@ -641,10 +647,10 @@ public sealed class WindowsOverlayBackendTests : IAsyncDisposable
 
         // For a design that is chosen later as well, and without a look into the game.
         await _backend.ApplyAsync(null);
-        _backend.Choose(OverlayWay.HookFree);
+        await ChooseAsync(OverlayWay.HookFree);
         var asked = _policy.Asked;
         await ShowAsync();
-        Assert.Equal((2, 3, asked), (_renderers.Count, _windows.Count, _policy.Asked));
+        Assert.Equal((2, 2, asked), (_renderers.Count, _windows.Count, _policy.Asked));
     }
 
     [Fact]
@@ -652,7 +658,7 @@ public sealed class WindowsOverlayBackendTests : IAsyncDisposable
     {
         _windowsComeAtOnce = false;
         _displays.Planes = 1;
-        _backend.Choose(OverlayWay.HookFree);
+        await ChooseAsync(OverlayWay.HookFree);
         await ShowAsync();
 
         Assert.Equal((OverlayDelivery.Waiting, null), (_backend.State.Delivery, _backend.State.Warning));
@@ -684,7 +690,7 @@ public sealed class WindowsOverlayBackendTests : IAsyncDisposable
     public async Task A_window_that_never_comes_is_not_waited_for_forever()
     {
         _windowsComeAtOnce = false;
-        _backend.Choose(OverlayWay.HookFree);
+        await ChooseAsync(OverlayWay.HookFree);
         await ShowAsync();
         _time.Advance(HookFreeRenderer.StartPatience);
 
@@ -694,7 +700,7 @@ public sealed class WindowsOverlayBackendTests : IAsyncDisposable
     [Fact]
     public async Task The_window_goes_when_version_1_starts_and_comes_back()
     {
-        _backend.Choose(OverlayWay.HookFree);
+        await ChooseAsync(OverlayWay.HookFree);
         await ShowAsync();
         _legacyRuns = true;
         _time.Advance(WindowsOverlayBackend.WatchInterval);

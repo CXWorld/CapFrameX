@@ -1,6 +1,11 @@
+using CapFrameX.Service.Application.Overlay;
 using CapFrameX.Service.Application.Settings;
+using CapFrameX.Service.Contracts.Overlay;
 using CapFrameX.Service.Contracts.Settings;
+using CapFrameX.Service.Core.Platform;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace CapFrameX.Service.Api.Controllers;
 
@@ -48,6 +53,17 @@ public sealed class SettingsController(SettingsStore settings) : ControllerBase
             return Problem(
                 title: "The request could not be read.",
                 detail: "A patch needs a body naming the settings to change.",
+                statusCode: StatusCodes.Status400BadRequest);
+        }
+
+        // Which ways an overlay has is up to the host, which the settings themselves do not know.
+        if (string.Equals(patch.Overlay?.Delivery?.Trim(), OverlaySettingValues.HookFree, StringComparison.OrdinalIgnoreCase)
+            && HttpContext.RequestServices.GetService<IOverlayBackend>() is { } overlay
+            && !overlay.Ways.Contains(OverlayWay.HookFree))
+        {
+            return Problem(
+                title: "The settings were not changed.",
+                detail: "CapFrameX has no window above the game on this system.",
                 statusCode: StatusCodes.Status400BadRequest);
         }
 

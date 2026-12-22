@@ -144,6 +144,7 @@ internal sealed class OverlaySession : IDisposable
                 await _owner.FollowTargetAsync(settled: true);
             }
 
+            await _owner.PlaceAsync();
             await _backend.PublishValuesAsync(
                 Volatile.Read(ref _readings).Compose(_frames.Snapshot(), _owner.SessionValue, _time.GetTimestamp()),
                 _ending.Token);
@@ -247,7 +248,7 @@ internal sealed class OverlaySession : IDisposable
     }
 
     private OverlayReadings Bind(OverlayReadings? before) => new(
-        OverlayBinding.Create(Volatile.Read(ref _design).Keys, _sensors, _capture.Source.AvailableMetrics, _gpu),
+        OverlayBinding.Create(Volatile.Read(ref _design).Keys, _sensors, _capture.Source.AvailableMetrics, _gpu, _backend.GameReadings),
         _time.TimestampFrequency,
         before);
 

@@ -40,6 +40,9 @@ public sealed class UnavailableOverlayBackend(string reason) : IOverlayBackend
     public OverlayBackendState State => OverlayBackendState.Off;
 
     /// <inheritdoc />
+    public IReadOnlyList<OverlayWay> Ways => [];
+
+    /// <inheritdoc />
     public ValueTask ApplyAsync(string? templateJson, CancellationToken cancellationToken = default) => ValueTask.CompletedTask;
 
     /// <inheritdoc />

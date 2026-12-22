@@ -136,11 +136,13 @@ public sealed partial class OverlayBinding
     /// <param name="sensors">The sensors of this machine.</param>
     /// <param name="frames">What the frame source delivers.</param>
     /// <param name="targetGpu">The GPU the target presents on, as its driver names it; <c>null</c> while unknown.</param>
+    /// <param name="game">The keys the overlay's backend reads in the game (<see cref="IOverlayBackend.GameReadings"/>).</param>
     public static OverlayBinding Create(
         IEnumerable<string> keys,
         IReadOnlyList<SensorDescriptor> sensors,
         FrameMetrics frames,
-        string? targetGpu)
+        string? targetGpu,
+        IReadOnlyCollection<string>? game = null)
     {
         var gpu = SelectGpu(sensors, targetGpu);
         var sources = new Dictionary<string, OverlaySource>(StringComparer.Ordinal);
@@ -148,7 +150,7 @@ public sealed partial class OverlayBinding
 
         foreach (var key in keys)
         {
-            if (Bind(key, sensors, gpu, frames) is { } source)
+            if (Bind(key, sensors, gpu, frames, game ?? []) is { } source)
             {
                 sources[key] = source;
             }
@@ -161,11 +163,12 @@ public sealed partial class OverlayBinding
         return new OverlayBinding(sources, unbound, gpu?.Id);
     }
 
-    private static OverlaySource? Bind(string key, IReadOnlyList<SensorDescriptor> sensors, Device? gpu, FrameMetrics frames)
+    private static OverlaySource? Bind(
+        string key, IReadOnlyList<SensorDescriptor> sensors, Device? gpu, FrameMetrics frames, IReadOnlyCollection<string> game)
     {
         if (SavedOverlayKeys.Meaning(key) is { } meaning)
         {
-            return Bind(meaning, sensors, gpu, frames);
+            return Bind(meaning, sensors, gpu, frames, game);
         }
 
         if (OverlayFrameMetrics.Serves(key, frames))
@@ -173,7 +176,7 @@ public sealed partial class OverlayBinding
             return new OverlaySource(OverlaySourceKind.Frames, key);
         }
 
-        if (SessionKeys.Contains(key, StringComparer.Ordinal))
+        if (SessionKeys.Contains(key, StringComparer.Ordinal) || game.Contains(key))
         {
             return new OverlaySource(OverlaySourceKind.Session, key);
         }
@@ -195,7 +198,7 @@ public sealed partial class OverlayBinding
             && int.TryParse(average.Groups["seconds"].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var seconds)
             && seconds is >= 1 and <= 600)
         {
-            return Bind(average.Groups["key"].Value, sensors, gpu, frames) is { Kind: OverlaySourceKind.Sensor } averaged
+            return Bind(average.Groups["key"].Value, sensors, gpu, frames, game) is { Kind: OverlaySourceKind.Sensor } averaged
                 ? averaged with { Kind = OverlaySourceKind.SensorAverage, Seconds = seconds }
                 : null;
         }
