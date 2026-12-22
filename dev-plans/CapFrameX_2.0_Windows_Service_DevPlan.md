@@ -247,21 +247,60 @@ service: nothing of 1.9's rows, tile store, source binder or telemetry service i
 
 **The code is linked, not copied.** `Windows.Overlay` compiles 1.9's files from `source/` by `<Compile Include>`,
 as the OSD repository does for its design model, so a fix of the 1.9 line arrives with its merge. Each slice links what it
-uses. W9.1 and W9.2 need 20 files, 3,660 lines: the four channels, the target policy, the two Vulkan probes, the check of the
-layer's registration, the status and what `CxLang` names, with the English catalog alone, the Interop DLL and
-`CapFrameX.Extensions.NetStandard`. The rest was tried on 2026-12-22 (42 files, 12,225 lines: the manager, the injector, evidence,
-stage ladder, learned profiles, status and frame generation probes build against `net11.0-windows` without WPF and
-without the project `CapFrameX.Contracts`) and comes with W9.3. It needs `PresentRuntimeTracker`, the profile catalog and two
-stand-ins of the service's own: an `IAppConfiguration` with the three members they read (`EnableHookOverlay`,
-`IsOverlayActive`, `OnValueChanged`) instead of 214, and an empty `HookProfileReportService` (2.0 uploads no profile reports for
-now). Left out: `OsdOverlayBridge`, the metrics, frame time and design publishers and everything about rows and designs;
-the backend replaces them. The linked files have no nullable annotations, so the project leaves them off and its own files
+uses: 53 files, 13,516 lines since W9.3 (the four channels, the target policy, the Vulkan probes, the check of the layer's
+registration, the manager with its injector, evidence, stage ladder and learned profiles, the status, what tells of the frame generation, and what
+`CxLang` names, with the English catalog alone), the Interop DLL and `CapFrameX.Extensions.NetStandard`. Two stand-ins of the service's own complete
+them: an `IAppConfiguration` with the three members they read instead of 214, and a `HookProfileReportService` nobody has an instance of (2.0 uploads
+no profile reports for now). Left out: `OsdOverlayBridge`, the metrics, frame time and design publishers and everything
+about rows and designs; the backend replaces them. The linked files have no nullable annotations, so the project leaves them off and its own files
 switch them on.
 
 **Who draws is a part of its own** (`IInGameRenderer`: target, switch, status). The backend publishes; the renderer says where
-and whether it may. In W9.2 that is `VulkanLayerRenderer`, in W9.3 a renderer around `HookOverlayManager`, which owns the
-visibility event itself and raises it after `ShowAfterPublishers`. The manager is not in W9.2 on purpose: its
-constructor arms the early injection of the profile catalog, whatever frames it is fed.
+and whether it may.
+
+**One judge per game** (W9.3, `InGameRenderer`). The renderer is 1.9's `HookOverlayManager`, and nothing beside it decides what kind of game
+the target is. The manager knows both ways already: DXGI gets the hook unless the layer presents there, "Vulkan" gets nothing injected and the layer's
+routes tried. The layer needs nobody to do anything, so W9.2's renderer for it is gone; what the layer says is only put into words. One thing the
+manager cannot see is told to it: PresentMon calls a Vulkan game "Other" where the driver presents without DXGI. Where the layer
+saw a picture of that process lately, its frames reach the manager as "Vulkan" (`FrameRowFeed`). 1.9 reads "unsupported" there while its layer draws.
+
+- *Frames.* A subscription of `IFrameSource` of the renderer's own, only for the target and only while the overlay is wanted there. The manager takes rows
+  of text; there is one per runtime, so nothing is allocated for a frame.
+- *Lifetime.* The manager is made when a design becomes active and disposed when none is: process watcher, early injection, status timer and
+  the visibility event with it. A second one in the same process works; it finds the hook in the game and goes on with it. Making it takes 7 ms without
+  administrator rights; with them it subscribes to WMI, which the script for the elevated run measures.
+- *Switched off is not ended.* A design that is active and hidden keeps the manager, as 1.9 does, so a game that starts meanwhile gets the hook at
+  its start and not in the middle of a match. Its frames are read until the way in is settled, for at most 30 s.
+- *A game that runs already.* 1.9 leaves a game alone that ran before its renderer was switched on and has another overlay in it (Steam's, RTSS): that ended a game
+  once with a lost graphics device. The manager compares with the moment it was switched on, which here would be every new design. `LateEntry` asks the same question
+  instead, with three exceptions: games older than the service, games that have the hook already, and games that draw through the layer.
+- *What it learns* lies in `OverlayHook` below the folder for settings, with the user's own `HookCompatibilityProfiles.xml`. The folder for settings is
+  the same as 1.9's, and 1.9's learned file in it is neither read nor written. **For the owner:** taking it over once would be a copy of a few lines, since the format
+  is the same. It would be worth little: an entry of another hook build is verified again anyway, a way that works is found within seconds, and only titles whose way
+  needs the hook at their start cost one restart (1 of 17 entries on the development PC). Not done.
+- *The injected copy* is 1.9's, folder included (`%LOCALAPPDATA%\CapFrameX\hook`). Each version removes the copies of the other there that no
+  game holds, and makes its own again when it needs it.
+
+| What the manager says | `OverlayDelivery` | Text |
+|---|---|---|
+| injecting, injected, initializing | `Waiting` | on its way into the game |
+| probing | `Waiting` | tries ways to draw, "2 of 4" where there are several |
+| restart pending | `Unreachable` | found no way yet, tries another one at the next start: restart the game while CapFrameX runs |
+| injection failed, every way failed, hook error | `Failed` | the reason, without 1.9's process number and its word on what follows |
+| a foreign presenter, nothing left to try | `Failed` | the frame generation, by name, shows the pictures itself |
+| another overlay in a game that ran before (`LateEntry`) | `Unreachable` | names the module; restart the game |
+| Direct3D 9 | `Failed` | names what the overlay draws in; W9.5 has the stand-in |
+| the hook sleeps for 8 s | `Unreachable` | an older CapFrameX's overlay is in the game; restart it |
+
+**The hook and its CapFrameX.** The hook draws only while the program it belongs to runs, and knew that program by one name, `CapFrameX.exe`. In the service's
+games it would have slept for ever. Its test hosts did not show it: under the test names a process is its own host. OSD `50633ce` adds
+`CapFrameX.Service.Windows.exe`. **The prebuilt hooks need that build** before a real game shows the overlay through the hook.
+
+- *1.9 leaves a hook in a game, the service takes over.* A hook from before `50633ce` never finds the service. A second one stays out of its way (one per process,
+  by a mutex), so this game gets no overlay until it is restarted, and the status says so. A hook of the new build looks for its program every
+  2 s and goes on, whichever file it came from.
+- *The service leaves a hook, 1.9 takes over.* The event stays as it is and 1.9 switches it, publishes, and draws with the hook that is there; its own copy stays
+  out of the way. When the service ends as well, the hook finds `CapFrameX.exe`.
 
 **Rules the code of W9.1 follows** (`WindowsOverlayBackend`)
 
@@ -285,7 +324,7 @@ constructor arms the early injection of the profile catalog, whatever frames it 
 |---|---|---|
 | **W9.1** Backend and channels (done 2026-12-22) | the project (the RTSS helper of that name is `Windows.RtssDataProvider` now), linked sources, `WindowsOverlayBackend` for scene, values, target, visibility, options and state. One owner: the `Global\` names are 1.9's, so while a 1.9 CapFrameX runs the backend is unavailable and says why | unit tests against mappings of their own names, never the live ones; a hide withdraws, a show publishes before it raises the visibility; a template over 1 MiB is an `OverlaySceneException` |
 | **W9.2** Vulkan layer (done 2026-12-22) | the way without injection: registration check, layer and manifest staged with the service (`vulkan`, `vulkan\x86`), `VulkanActivityProbe` | a shipped design with live values in `vkcube` through the service (`tools\Test-OverlayInVkcube.ps1`, one confirmation) |
-| **W9.3** DXGI hook | `HookOverlayManager` fed from `IFrameSource` (process and runtime of each frame, without an allocation per frame), hook DLLs staged, learned profiles in the service's folder | the hook's test host in D3D11 and D3D12, then one game each; a second start uses the learned stage |
+| **W9.3** DXGI hook (built 2026-12-22; open: the prebuilt hooks, a game each) | `HookOverlayManager` fed from `IFrameSource` (process and runtime of each frame, without an allocation per frame), hook DLLs staged, learned profiles in the service's folder | the hook's test host in D3D11 and D3D12, then one game each; a second start uses the learned stage |
 | **W9.4** Frames for the charts | PresentMon's frames in `Global\CfxOsdFrametimesV1` for designs with display times or stutter lines (`HookGraphSource`'s rule) | the same chart as 1.9 draws for the same design |
 | **W9.5** Hook-free window | `OsdHost` in the service: display, refresh rate, the hide method by the target's present mode, the MPO check; the stand-in for Direct3D 9 and anti-cheat titles | shown, hidden and moved beside a game; the stand-in appears for a Direct3D 9 title |
 | **W9.6** Choice and rest | in-game, hook-free or off as a setting with its place in the view; upscaler and frame generation values; OLED orbit | the setting works while a game runs; the values read as in 1.9 |
@@ -297,7 +336,8 @@ W9.4 and W9.5 do not depend on each other.
 keeps 1.9's checks (`InjectableHookCopy`). Everything starts with an active design and ends with it (section 4a). 1.9's log
 lines stay, so a report reads the same in both versions.
 
-**Runs without administrator rights.** Layer and hook open names of their own (`Local\CfxOsd…V1_Test`) in a process with
+**Runs without administrator rights.** `HookHostTests` (on request: `CAPFRAMEX_HOOK_HOSTS`) let the backend inject the hook into a plain Direct3D program of the OSD
+repository (`cfx_present_host`). Layer and hook open names of their own (`Local\CfxOsd…V1_Test`) in a process with
 `CFX_HOOK_TEST_LOCAL_DESIGN=1` and `CFX_HOOK_TEST_LOCAL_METRICS=1`. `VkcubeTests` (on request: `CAPFRAMEX_VKCUBE=1`) shows two shipped designs
 in vkcube through the backend that way, with the staged layer, which `VK_ADD_IMPLICIT_LAYER_PATH` puts before a registered one. The loader
 ignores that variable in an elevated process.

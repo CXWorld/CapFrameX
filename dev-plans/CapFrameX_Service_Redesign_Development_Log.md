@@ -5724,6 +5724,48 @@ the service: it found vkcube, and its frame rate was in the overlay.
 **Known gaps.** "GPU Power" read 0 W on that laptop, also with administrator rights, but then without these DLLs;
 not compared with 1.9. No Radeon was at hand. `native/` and the installer's references to it go with W2.
 
+## 2026-12-22 - W9.3: the Windows service reaches games with Direct3D 11 and 12 through the hook
+
+**Scope.** `CapFrameX.Service.Windows.Overlay` (`InGameRenderer` and its parts), its tests, `Test-OverlayInVkcube.ps1`, the delivery path `hook` in the
+contract and the overlay view; OSD `50633ce`. Plan: Windows service plan 5.1.
+
+**Modules.**
+- `InGameRenderer` puts 1.9's `HookOverlayManager` behind the backend; 33 more files are linked from `source/`, none was changed. It replaces
+  `VulkanLayerRenderer`: the manager judges Vulkan games, too.
+- `FrameRowFeed` turns the frames of the target into the manager's rows, one per runtime. `LateEntry` keeps the hook out of a running game with another
+  overlay in it. `HookStatusWords` and `VulkanLayerWords` say what became of the overlay.
+- Hook DLLs of both bitnesses lie in `hook` beside the service. What the hook learns lies in `OverlayHook` below the folder for settings, not in 1.9's file.
+- OSD: the hook follows the life of `CapFrameX.Service.Windows.exe` as well. `cfx_present_host` is a Direct3D 11 or 12 program without anything of CapFrameX.
+
+**Decisions.** One judge per game, the manager's life, the hook while the overlay is switched off, games that run already, 1.9 before and after the
+service, and the learned profiles: plan 5.1, "One judge per game" and "The hook and its CapFrameX".
+
+**Found on the way.**
+- The hook would have slept in every game of the service, since it looked for a program named `CapFrameX.exe`. No test with the native test names can show
+  that: there a process is its own host.
+- `Test-OverlayInVkcube.ps1` activated the design before it pinned the target. With the hook, the service could have injected it into whatever program was the
+  target until then. It pins first now.
+
+**Verification.** Without administrator rights, on the laptop (Intel Arc B390):
+
+| | Result |
+|---|---|
+| The hook in `cfx_present_host`, Direct3D 11 and 12, 64 and 32 bit (`HookHostTests`) | 7 passed: AQUALINE drawn, hidden, the Performance Strip, ended, a second design beside the resident hook, left to a second manager in the place of 1.x, taken back; the program ends by itself with exit code 0. 25 pictures of its windows, looked at |
+| Another build's hook in the game | the second one stays out of the way, the first draws for both |
+| A second start | begins with the learned way, which the first verified; the hook had come in while the overlay was switched off |
+| A hook that finds no program it knows | is named after 8 s |
+| The host's name, with the real check instead of the test names | asleep without the service's name, awake with it, in all four combinations |
+| Unit tests of the overlay project | 64 passed, those that open programs only on request; five planted faults (the end hides, frames read while switched off, a row per frame, a resident hook overlooked, 1.9's folder) each failed a test |
+| vkcube through the new renderer (`VkcubeTests`) | 2 passed |
+| Native tests of the hook | 39 of 39 per bitness |
+| Both service solutions | build; every test project once: 2,289 passed, 18 skipped |
+| The desktop application, with the native sensor DLLs | builds |
+| The folder of injected copies | 1.9's copies were put back; same content |
+
+**Known gaps.** No game was used and nothing ran elevated, so the hook with the `Global\` names, PresentMon's runtime of a real target and the watch for starting games
+(WMI) are unverified. The prebuilt hooks of this repository are from before `50633ce`: until they are replaced, no real game shows the overlay through the
+hook. Early injection, a changed stage and the texts for frame generation were not reached by a run, only by unit tests of 1.9 and of the texts.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:
