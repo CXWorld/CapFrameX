@@ -5989,8 +5989,21 @@ How many pictures are wrong is chance: in the two runs of the lower rows 377 of 
 | Six planted faults in the store, the former way of writing among them | each failed that test |
 | Every test project once, both solutions | 2,347 passed, 17 skipped (11 open programs, 6 need administrator rights); both build |
 
-**Known gaps.** Not run in a program with a window yet: the tests that open some wait until the PC is free, and then have to run several times, since the fault is one of timing.
-The changed lines of the Direct3D 12 host and of the Vulkan compositor are covered by nothing else. The Linux layer was not built and not tested; its PCs
+**In windows**, later on the same evening, without administrator rights:
+
+| | Result |
+|---|---|
+| `HookHostTests`, `VkcubeTests` and `HookFreeWindowTests` in one process, five times | 98 of 100 passed. The grid is on all 43 pictures of the strip, 18 of them with Direct3D 12 |
+| The Direct3D 12 cases five times more | the grid is on 20 of 20 pictures. The one case that reads the screen failed each time: the PC had locked itself, and the test takes no picture of a foreign window |
+| The same case with the hooks from before (`ad513d1`), six times | 7 of 12 failed, each with 2 lines in the place of 5 or more |
+
+**Open: a program that stands still.** The two of the 100 that failed, and a third start that just passed, have one thing in common: right after the hook had come into our program with Direct3D
+12 the program showed no picture for 7 seconds, for 10, and until its end after 10. The overlay then waits as well. The hook's log has no Present in that time, so the
+drawing code, which is all that changed, had not run yet. It happened in 3 of 33 starts between 22:02 and 22:10, and in none of the 35 later ones, of 24 with and 12 without a
+hook outside the tests, or of 71 with the former hooks that evening. The PC ran on its battery and nobody touched it. The cause is not known. A script that writes down what the threads of
+such a program wait for ran beside the later starts and had nothing to catch.
+
+**Known gaps.** No game. The lines of the Vulkan compositor ran in the vkcube tests, which do not look at a grid. The Linux layer was not built and not tested; its PCs
 cannot be reached at the moment. The four DLLs are not signed. Whether 1.9 gets the fix is the owner's decision.
 
 ## Documentation Rules For Future Steps

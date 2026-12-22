@@ -28,8 +28,8 @@ changes it. **They are not signed**; a release has to sign them. The exports and
 Verification: 129 of 129 native tests (core 25, hook 39 per bitness, layer 13 per bitness). `cpu_chart_store` plays the order of the fault, charts
 that move, shrink or go, and 60,000 random steps of producer and host; it fails with the former store. With the core of this folder and
 the strip at 1920 pixels, without a window: at 60, 144 and 360 FPS 106 of 1,171, 87 of 2,727 and 695 of 6,331 pictures showed something
-of an older panel before, none does now. **Not yet run in a program with a window, nor in a game**: `HookHostTests` count the lines of the
-grid from now on.
+of an older panel before, none does now. In our program with Direct3D 12, x64 and x86, the grid was on 38 of 38 pictures of the strip; with the hooks
+from before it was missing on 7 of 21. `HookHostTests` count its lines from now on. **Not run in a game.**
 
 | Updated component | SHA-256 |
 | --- | --- |
