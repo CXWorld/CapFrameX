@@ -12,6 +12,26 @@ only prebuilts even when OSD sources are available.
 
 ## Build provenance
 
+### The hook wakes up for the 2.0 service (2026-12-22, unsigned)
+
+Only the two hook DLLs are new, built from OSD commit `50633ce` (`claude/osd-canvas`, one commit after `86f092c`) with VS 2026/v145 in
+`RelWithDebInfo`, x64 and Win32, in a clone whose tree was that commit. The other DLLs stay those of `86f092c`: the commit changes one
+source of the hook (`overlay.cpp`, the name of the program whose life the hook follows), a test and a test program. **They are not signed**;
+a release has to sign them.
+
+- The hook draws only while the program it belongs to runs. It knew `CapFrameX.exe`; it knows `CapFrameX.Service.Windows.exe` as well now.
+  With the hooks from before, the overlay of the 2.0 service never appears in a game with Direct3D. For CapFrameX 1.9 nothing changes.
+
+Verification: 39 of 39 native tests of the hook per bitness (`design_shm` fails while the x64 and x86 suites run at the same time, since both use the
+same test names; alone it passed). In a plain Direct3D 11 and 12 program, x64 and x86, without the shortcut of the test names: asleep without such a
+program and beside a `CapFrameX.Service.exe`, awake beside a `CapFrameX.Service.Windows.exe`. The service's `HookHostTests` passed with these hooks. Not
+tested in a game.
+
+| Updated component | SHA-256 |
+| --- | --- |
+| native\cfx_osd_hook.dll | `15207ABE1C1245E2714B695B8AAC9D98ACDE217AD83ABB67B13B7D55805E47CE` |
+| native\x86\cfx_osd_hook.dll | `25652B50BB919D38C669CA6432FFAB48D8CD6C5298959E05B48C86324238A5AC` |
+
 ### The 2.0 line with the classic rows of 1.9.4 (2026-12-22, unsigned)
 
 All five native DLLs, Interop, Controls and the design model were built from a clean clone of OSD commit
