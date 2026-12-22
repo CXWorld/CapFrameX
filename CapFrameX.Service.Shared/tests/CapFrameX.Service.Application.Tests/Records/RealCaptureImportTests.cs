@@ -49,6 +49,8 @@ public sealed class RealCaptureImportTests : IAsyncLifetime
     {
         try
         {
+            // A pooled connection keeps the database open, and the folder with it.
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
             Directory.Delete(_root, recursive: true);
         }
         catch (IOException)
