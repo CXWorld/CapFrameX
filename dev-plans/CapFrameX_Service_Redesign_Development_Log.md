@@ -5997,11 +5997,26 @@ How many pictures are wrong is chance: in the two runs of the lower rows 377 of 
 | The Direct3D 12 cases five times more | the grid is on 20 of 20 pictures. The one case that reads the screen failed each time: the PC had locked itself, and the test takes no picture of a foreign window |
 | The same case with the hooks from before (`ad513d1`), six times | 7 of 12 failed, each with 2 lines in the place of 5 or more |
 
-**Open: a program that stands still.** The two of the 100 that failed, and a third start that just passed, have one thing in common: right after the hook had come into our program with Direct3D
-12 the program showed no picture for 7 seconds, for 10, and until its end after 10. The overlay then waits as well. The hook's log has no Present in that time, so the
-drawing code, which is all that changed, had not run yet. It happened in 3 of 33 starts between 22:02 and 22:10, and in none of the 35 later ones, of 24 with and 12 without a
-hook outside the tests, or of 71 with the former hooks that evening. The PC ran on its battery and nobody touched it. The cause is not known. A script that writes down what the threads of
-such a program wait for ran beside the later starts and had nothing to catch.
+**Open: a program that stands still.** The two of the 100 that failed have one thing in common: right after the hook had come into our program with Direct3D 12 the program showed no
+picture for 10 seconds, and the overlay waits as well. The hook's log, read again start by start, has more of them:
+
+| Starts with a hook, that evening | Slower than 1.5 s to the first picture |
+|---|---|
+| 21:56 to 22:00, first run of all window tests, new hooks | 0 of 14 |
+| 22:00 to 22:15, four more runs, new hooks | 7 of 55: 2.3, 2.1, 1.9 and 2.0 s, one of them with Direct3D 11 for certain; 7.1 s, 10.0 s and none at all with Direct3D 12 |
+| 22:15 to 22:20, former and new hooks | 0 of 39 (12 more without a hook, none slow) |
+| 22:20 to 22:28, new hooks | 0 of 32, but the PC was in standby with the lock screen in front (Kernel-Power 506 and 507), so they show little |
+| 22:41 to 22:54, new hooks | 0 of 35 |
+
+- **What the log rules out**: the drawing code. It is all that changed, it runs in a Present, and there was none. In every case the hook had finished its work after 0.5 to 0.9 s.
+- **What it hints at**: the program waits in its own Present for the display. That is all the two programs, Direct3D 11 and 12, have in common; only the second one waits for
+  a fence as well. No stack was taken, so this is not proven.
+- **What is not known**: whether it needs the hook, and whether the former hooks do it too. They did not run between 22:00 and 22:15.
+- The slow starts came when nobody had touched the PC for 6 to 17 minutes. A comparison was begun three times later, all window tests with the new hooks, the bare program and the former
+  hooks in turn, and ended each time within 3 minutes because the PC was in use. It never got past the new hooks and never had a PC left alone for longer than 5 minutes.
+
+The comparison (`hunt.py`) and a watcher that reads the log beside a real game (`watch.py`) wait in the notes of these sessions. In a run with a game this is what to look for: a game that showed
+pictures and stands still for seconds when the overlay is switched on or CapFrameX starts, and "InstallHooks returned 1" in `cfxhook.log` with a late "first present seen".
 
 **Known gaps.** No game. The lines of the Vulkan compositor ran in the vkcube tests, which do not look at a grid. The Linux layer was not built and not tested; its PCs
 cannot be reached at the moment. The four DLLs are not signed. Whether 1.9 gets the fix is the owner's decision.
