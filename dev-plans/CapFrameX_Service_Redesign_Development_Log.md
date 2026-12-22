@@ -5686,13 +5686,23 @@ the profile catalog.
 | vkcube (x64) through the backend, without administrator rights | AQUALINE at the top right, hidden, shown again, the Performance Strip across the width at the bottom, the end; seen on pictures of the frames below our layer. The staged layer loads before the registered one of an installed 1.9 |
 | The 32-bit layer in a 32-bit host | the same steps passed |
 | A program without the layer | told apart after 3 s |
-| Both service solutions | build; every test project once: 2,268 passed, 14 skipped |
+| Both service solutions | build; every test project once: 2,271 passed, 14 skipped |
 | The desktop application | builds |
 | `Test-OverlayInVkcube.ps1 -CheckOnly` | the service builds into its own folder and vkcube loads the staged layer from there |
 
-**Known gaps.** The run through the elevated service was not made: it needs a confirmation on the PC. So the live `Global\` names, PresentMon's
-process list feeding the target and the values of real sensors in the game are unverified on Windows, and so is 1.9 beside the service. No game was used.
-A design the layer refuses is not reported on Windows.
+**The run through the elevated service** (`Test-OverlayInVkcube.ps1`, the same day, Intel Arc B390): every step passed. The `Global\` names were
+created, PresentMon's process list named vkcube as the target, AQUALINE was drawn by the layer in the unelevated vkcube, hidden, shown again and
+ended, and the service stopped when asked. Frame rates and the CPU's load, temperature and power were live. Its pictures showed two things:
+
+- *The GPU's load, temperature, clock and memory were empty and its power read 0 W.* `CapFrameX.IGCL.dll` is not staged with the service. Open.
+- *After the overlay was shown again, the frame rates were missing for at least two seconds.* Showing it began a new count of the frames, on Linux as well;
+  1.x goes on counting while its overlay is hidden. The layer is not the cause: in vkcube it drew every new value within about ten frames. Why it took longer
+  than the one second to the next refresh was not found out; that PresentMon hands its rows over in waves is a guess. What changed:
+  the count begins with the frames the capture keeps for its archive (up to 500), where the frames of the target went on arriving, as they do while a
+  capture hotkey is registered (`CaptureOrchestrator.AddFrameListener`, `recentOf`). Otherwise it begins anew as before. Unit-tested; the script now
+  measures the time to the first frame rate, and that run is still to be made.
+
+**Known gaps.** 1.9 beside the running service is unverified, and no game was used. A design the layer refuses is not reported on Windows.
 
 ## Documentation Rules For Future Steps
 
