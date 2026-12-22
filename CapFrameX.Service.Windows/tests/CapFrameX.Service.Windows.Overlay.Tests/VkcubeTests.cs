@@ -159,7 +159,6 @@ public sealed class VkcubeTests
     [VkcubeFact]
     public async Task A_window_that_was_chosen_stands_above_it_and_the_layer_keeps_still()
     {
-        WindowPicture.KnowScaledDisplays();
         using var game = Start(Repository());
 
         try
@@ -190,7 +189,7 @@ public sealed class VkcubeTests
             }
 
             Assert.True(backend.State is { Delivery: OverlayDelivery.Drawing, Path: "hookFree" }, backend.State.ToString());
-            Assert.InRange(DisplayTimeDesign.Drawn(WindowPicture.OnScreen(game.MainWindowHandle)), 0.2, 1);
+            Assert.InRange(DisplayTimeDesign.Drawn(WindowPicture.OnScreen(game.MainWindowHandle, 460, 300)), 0.2, 1);
             Assert.Equal(0, DisplayTimeDesign.Drawn(WindowPicture.Of(game.MainWindowHandle)));
         }
         finally

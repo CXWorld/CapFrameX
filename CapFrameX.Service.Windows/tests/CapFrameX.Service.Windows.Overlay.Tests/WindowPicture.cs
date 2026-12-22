@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace CapFrameX.Service.Windows.Overlay.Tests;
@@ -11,9 +12,10 @@ internal sealed partial class WindowPicture
 
     private WindowPicture(byte[] pixels, int width, int height) => (_pixels, _width, _height) = (pixels, width, height);
 
-    /// <summary>Takes the client area of a window.</summary>
+    /// <summary>Takes the client area of a program that does not know of scaled displays, in the pixels it counts in itself.</summary>
     public static WindowPicture Of(nint window)
     {
+        using var view = new View(Unaware);
         Assert.True(GetClientRect(window, out var area) && area is { Right: > 0, Bottom: > 0 }, "the program has no window");
 
         var header = new BitmapInfo { Size = 40, Width = area.Right, Height = -area.Bottom, Planes = 1, BitCount = 32 };
@@ -38,14 +40,18 @@ internal sealed partial class WindowPicture
     }
 
     /// <summary>
-    /// Takes what the screen shows where a window's client area is: with every window above it, and so with the overlay's. For a
-    /// process that knows of scaled displays (<see cref="KnowScaledDisplays"/>).
+    /// Takes what the screen shows of the upper left part of a window's client area: with every window above it, and so with the
+    /// overlay's, in the pixels of the display. Never anything that is not ours: where another program's window lies over it, the
+    /// test fails and nothing was taken. The lower corners are left out, since they are round and show what is behind them.
     /// </summary>
-    public static WindowPicture OnScreen(nint window)
+    public static WindowPicture OnScreen(nint window, int width, int height)
     {
-        Assert.True(GetClientRect(window, out var area) && area is { Right: > 0, Bottom: > 0 }, "the program has no window");
+        using var view = new View(PerMonitorAware);
+        Assert.True(GetClientRect(window, out var area) && area.Right >= width && area.Bottom > height, "the program's window is too small");
+        area = new Rect { Right = width, Bottom = height };
         var corner = default(Point);
         ClientToScreen(window, ref corner);
+        NothingForeignOver(window, corner, area);
 
         var header = new BitmapInfo { Size = 40, Width = area.Right, Height = -area.Bottom, Planes = 1, BitCount = 32 };
         var screen = GetDC(0);
@@ -56,6 +62,7 @@ internal sealed partial class WindowPicture
         try
         {
             Assert.True(BitBlt(context, 0, 0, area.Right, area.Bottom, screen, corner.X, corner.Y, 0x00CC0020));
+            NothingForeignOver(window, corner, area); // nor did anything come meanwhile
             var pixels = new byte[area.Right * area.Bottom * 4];
             Marshal.Copy(bits, pixels, 0, pixels.Length);
 
@@ -70,16 +77,18 @@ internal sealed partial class WindowPicture
         }
     }
 
-    /// <summary>Has this process count in real pixels, as the service's manifest does for the service.</summary>
-    public static void KnowScaledDisplays()
-    {
-        SetProcessDpiAwarenessContext(-4);
-        Assert.Equal(2, GetAwarenessFromDpiAwarenessContext(GetThreadDpiAwarenessContext()));
-    }
+    /// <summary>
+    /// Has this process count in the pixels of the display from its start, as the service's manifest does for the service: the
+    /// overlay's window is made on a thread of its own, which goes by the process. A test that began with it would change what
+    /// the ones after it see, so it holds for all of them, and each picture says for itself how it looks.
+    /// </summary>
+    [ModuleInitializer]
+    internal static void KnowScaledDisplays() => SetProcessDpiAwarenessContext(PerMonitorAware);
 
     /// <summary>Where a window's client area begins on its display, in pixels.</summary>
     public static (int X, int Y) Corner(nint window)
     {
+        using var view = new View(PerMonitorAware);
         var corner = default(Point);
         ClientToScreen(window, ref corner);
 
@@ -87,18 +96,37 @@ internal sealed partial class WindowPicture
     }
 
     /// <summary>
-    /// The upper left part. A window's lower corners are round, and the screen shows there what is behind it.
+    /// Looks at a grid of points whether the window there is the program's or one of this process. The overlay's own is passed over by
+    /// the mouse and by this question alike.
     /// </summary>
-    public WindowPicture Part(int width, int height)
+    private static void NothingForeignOver(nint window, Point corner, Rect area)
     {
-        var pixels = new byte[width * height * 4];
+        const int step = 20;
 
-        for (var y = 0; y < height; y++)
+        for (var y = 0; y < area.Bottom + step; y += step)
         {
-            _pixels.AsSpan(y * _width * 4, width * 4).CopyTo(pixels.AsSpan(y * width * 4));
-        }
+            for (var x = 0; x < area.Right + step; x += step)
+            {
+                var there = WindowFromPoint(new Point { X = corner.X + Math.Min(x, area.Right - 1), Y = corner.Y + Math.Min(y, area.Bottom - 1) });
+                var top = GetAncestor(there, 2);
 
-        return new WindowPicture(pixels, width, height);
+                if (top != window && (GetWindowThreadProcessId(top, out var owner) == 0 || owner != Environment.ProcessId))
+                {
+                    Assert.Fail("Another program's window lies over the test program, so the screen does not show the test alone. No picture was taken.");
+                }
+            }
+        }
+    }
+
+    private const nint Unaware = -1;
+    private const nint PerMonitorAware = -4;
+
+    /// <summary>How this thread counts pixels, until it is put back.</summary>
+    private readonly struct View(nint context) : IDisposable
+    {
+        private readonly nint _before = SetThreadDpiAwarenessContext(context);
+
+        public void Dispose() => SetThreadDpiAwarenessContext(_before);
     }
 
     public int Width => _width;
@@ -195,10 +223,16 @@ internal sealed partial class WindowPicture
     private static extern bool SetProcessDpiAwarenessContext(nint context);
 
     [DllImport("user32.dll")]
-    private static extern nint GetThreadDpiAwarenessContext();
+    private static extern nint SetThreadDpiAwarenessContext(nint context);
 
     [DllImport("user32.dll")]
-    private static extern int GetAwarenessFromDpiAwarenessContext(nint context);
+    private static extern nint WindowFromPoint(Point point);
+
+    [DllImport("user32.dll")]
+    private static extern nint GetAncestor(nint window, uint which);
+
+    [DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(nint window, out int processId);
 
     [DllImport("gdi32.dll")]
     private static extern bool BitBlt(nint to, int x, int y, int width, int height, nint from, int fromX, int fromY, uint how);

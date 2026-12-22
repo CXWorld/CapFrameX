@@ -20,7 +20,6 @@ public sealed class HookFreeWindowTests
     [InlineData("build", "d3d11", "DXGI")]
     public async Task It_stands_above_a_program_hides_and_goes(string build, string api, string runtime)
     {
-        WindowPicture.KnowScaledDisplays();
         using var log = new Log();
         using var game = new Host(build, api, runtime: runtime);
         await using var backend = Backend(log);
@@ -73,7 +72,7 @@ public sealed class HookFreeWindowTests
 
     private static WindowPicture Picture(Host game, string name)
     {
-        var picture = WindowPicture.OnScreen(game.Window).Part(1100, 440);
+        var picture = WindowPicture.OnScreen(game.Window, 1100, 440);
         game.Save(picture, name);
 
         return picture;
