@@ -52,7 +52,7 @@
   const DIFFS = [['off', 'Off'], ['on', 'Outline']];
   const ZOOMS = [['fit', 'Fit'], ['100', '100 %']];
 
-  const LOGO = `<svg width="24" height="24" viewBox="0 0 32 32" aria-label="CapFrameX"><rect width="32" height="32" rx="7" fill="#0271f9"/><path d="M14 9.5H9.2L6 12.7v6.6l3.2 3.2H14" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/><path d="M16.5 9.5l10 13" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/><path d="M26.5 9.5l-10 13" stroke="#8ee53f" stroke-width="2.6" stroke-linecap="round"/></svg>`;
+  const LOGO = `<svg width="24" height="24" role="img" aria-label="CapFrameX"><use href="#cx-icon"/></svg>`;
 
   const glyph = (d, w = 1) => `<svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>`;
   const WINDOW_BUTTONS =

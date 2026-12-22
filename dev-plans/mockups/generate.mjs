@@ -11,6 +11,9 @@
  *
  * An icon is used by naming it: `<i data-i="camera"></i>` in a view, `ic('camera')` or
  * `ic: 'camera'` in the script. A name Tabler does not have fails the build.
+ *
+ * The CapFrameX icon is the application's own, `CapFrameX.UI/public/icon.svg`: `#cx-icon` is all of
+ * it (256 x 256), `#cx-mark` the letters without the blue square (998 x 602).
  */
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -49,6 +52,10 @@ const symbols = [...used].sort().map((name) => {
   const body = read(outline, `${name}.svg`).replace(/^[\s\S]*?<svg[^>]*>/, '').replace(/<\/svg>\s*$/, '').trim().replace(/\s*\n\s*/g, '');
   return `<symbol id="i-${name}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">${body}</symbol>`;
 });
+
+const icon = read(here, '..', '..', 'CapFrameX.UI', 'public', 'icon.svg').replace(/^[\s\S]*?<svg[^>]*>/, '').replace(/<\/svg>\s*$/, '');
+const mark = icon.match(/<g[^>]*>([\s\S]*)<\/g>/)[1];
+symbols.push(`<symbol id="cx-icon" viewBox="0 0 256 256">${icon}</symbol>`, `<symbol id="cx-mark" viewBox="0 0 998 602">${mark}</symbol>`);
 const sprite = `<svg xmlns="http://www.w3.org/2000/svg" style="display:none">${symbols.join('')}</svg>`;
 
 // Font: Inter variable, latin subset (covers Latin-1, so German and Spanish texts too).
