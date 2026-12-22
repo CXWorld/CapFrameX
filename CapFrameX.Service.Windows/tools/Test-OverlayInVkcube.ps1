@@ -72,7 +72,29 @@ function Wait-For([scriptblock]$Ask, [scriptblock]$Suits, [int]$Seconds) {
 
 function Format-State($State) {
     if ($null -eq $State) { return 'no answer' }
-    '{0}, by {1}, {2}x{3} {4}' -f $State.state, $State.deliveryPath, $State.width, $State.height, $State.detail
+    $text = '{0}, by {1}, {2}x{3} {4}' -f $State.state, $State.deliveryPath, $State.width, $State.height, $State.detail
+    if (@($State.unboundKeys).Count) { $text += '; nothing reads ' + (@($State.unboundKeys) -join ', ') }
+    $text
+}
+
+# The values as the layer in the game reads them now, out of the shared memory of the design (overlay_design_channel.h).
+function Read-Published([string]$Name = 'Global\CfxOsdDesignV1') {
+    Add-Type -AssemblyName System.Core
+    $file = [IO.MemoryMappedFiles.MemoryMappedFile]::OpenExisting($Name, [IO.MemoryMappedFiles.MemoryMappedFileRights]::Read)
+    try {
+        $view = $file.CreateViewAccessor(0, 0, [IO.MemoryMappedFiles.MemoryMappedFileAccess]::Read)
+        try {
+            for ($try = 0; $try -lt 50; $try++) {
+                # Odd while the service writes, and another number once it has.
+                $before = $view.ReadUInt32(8)
+                $bytes = New-Object byte[] $view.ReadInt32(24)
+                [void]$view.ReadArray(64 + 1MB, $bytes, 0, $bytes.Length)
+                if ($before % 2 -eq 0 -and $view.ReadUInt32(8) -eq $before) { return [Text.Encoding]::UTF8.GetString($bytes) | ConvertFrom-Json }
+            }
+        }
+        finally { $view.Dispose() }
+    }
+    finally { $file.Dispose() }
 }
 
 # The screenshot layer writes PPM; a picture is easier to look at as PNG.
@@ -205,7 +227,18 @@ Set-Location -LiteralPath $(& $quote $service)
     Add-Result 'It can be hidden' ($state.state -eq 'hidden') (Format-State $state)
     Start-Sleep -Seconds 6
 
+    $clock = [Diagnostics.Stopwatch]::StartNew()
     Invoke-Service POST 'overlay/active' @{ visible = $true } | Out-Null
+    $answered = $clock.ElapsedMilliseconds
+    $rate = $null
+    while ($null -eq $rate -and $clock.ElapsedMilliseconds -lt 8000) {
+        $rate = (Read-Published).PSObject.Properties['fpsCurrent']
+        if ($null -eq $rate) { Start-Sleep -Milliseconds 20 }
+    }
+    $took = $clock.ElapsedMilliseconds
+    $shown = if ($null -eq $rate) { 'none within 8 s' } else { "$($rate.Value) FPS, $($took - $answered) ms after the service answered" }
+    Add-Result 'It has a frame rate at once' ($null -ne $rate -and $took - $answered -lt 500) $shown
+
     $state = Wait-For { Invoke-Service GET 'overlay/state' } $drawing 10
     Add-Result 'And shown again' ($null -ne $state -and (& $drawing $state)) (Format-State $state)
     Start-Sleep -Seconds 6
