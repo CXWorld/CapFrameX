@@ -12,6 +12,44 @@ only prebuilts even when OSD sources are available.
 
 ## Build provenance
 
+### The 2.0 line with the classic rows of 1.9.4 (2026-12-22, unsigned)
+
+All five native DLLs, Interop, Controls and the design model were built from a clean clone of OSD commit
+`86f092c96d69ecd683749e0883c1e6b2ed52a60a` (`claude/osd-canvas`, on the 2.0 line), which merges `main` (`46405cf`, with
+`c61e7da`, the source of the 1.9.4 binaries) into `release/2.0.0` (`b562732`): the native trees in fresh CMake output directories
+(VS 2026/v145, MSVC 19.52.37032, `RelWithDebInfo`, x64 and Win32, Vulkan SDK 1.4.357.0), the managed projects with
+.NET SDK 11.0.101 in `Release`. The clone needs a short path: test trees of the layer pass 260 characters. **None of them is signed**; a release has to sign them.
+
+- From `main`, as in 1.9.4: the RTSS parity of the classic rows (raised units per entry, bold text, a text outline, a graph
+  without its row, graphs without a frame, no label for a blank group name), one entry feed for the hook and the Vulkan
+  layer, the capture trace, and the shorter D3D11 Present path with the visibility from
+  `Global\CfxOsdOverlayVisible_State`. Interop has `OsdHost.SetTextStyle`, `OsdEntry.UnitRaised` and `OsdEntry.GraphOnly`.
+- From the 2.0 line: the functions the service needs (`cfx_osd_submit_design`, `cfx_osd_preview_set_view`,
+  `cfx_osd_preview_get_panel_size`, `cfx_osd_preview_load_design`), and in the layer the main window rule and the overlay on
+  `A2R10G10B10` swapchains on the compute route.
+- The core exports both sets, 75 functions. The Vulkan layer's version is 3 as in 1.9.4; both manifests and the
+  catalogs are byte for byte those of 1.9.4.
+
+Verification: the native CTest suites passed 129 of 129 (core 25, hook 39 per bitness, layer 13 per bitness), `design` with 6,705
+checks, the number of `main`. The editor demo passed `--verify` (1,835 checks) and `--verify-native` (1,244 checks for 68
+templates). Pictures against a core built from `46405cf`: with this core 52 design files at several zooms and with several
+readings (2,192 results) and the classic layout in every text and unit style, four fonts and four zooms (1,344 results), with an
+earlier build of the same core sources 184 design files (7,694 results): the same. Against `b562732` only the classic rows
+differ, the linked ones of the hybrid designs included: their units stand about a pixel further left. Not tested in a game.
+
+| Updated component | SHA-256 |
+| --- | --- |
+| native\cfx_osd_core.dll | `460C97DA3B8C513E200243B304507145B0A3EEF0B872BAF161FA94C4E8ECE6E4` |
+| native\cfx_osd_hook.dll | `446365FF5A6E5EC8708B5A05AB523FA075973F398BA14BE4C4E2F56E6B9DFF65` |
+| native\x86\cfx_osd_hook.dll | `B04CDCBA8A2B0613B1183EEF5B1CFEDF51247DC01B9B39AA5EEBB5FDD45D34EF` |
+| native\vk\cfx_osd_vklayer.dll | `25EB413C9C35A8E3F7F079C8AEC8EFC54E34A4F9AC2739E95326F02DC88D20F1` |
+| native\vk\x86\cfx_osd_vklayer.dll | `B1D392221C4FB0D37911818C0735E35521D5FB7AE38203B98E184FC20227E6BC` |
+| net11.0-windows\CapFrameX.OSD.Interop.dll | `B87B0B5A4DBDEA8DD042CEAC2D961ADCC3C438B62C23B0451578E99A88E84A5E` |
+| net11.0-windows\CapFrameX.OSD.Controls.dll | `30C8FC89BAA329D8DE6B99C9101A62E281C3E245030E3F0DE11DDEE4E51DCB02` |
+| net11.0\CapFrameX.OSD.Design.dll | `C488613648F7AE2615377C83406906E1A9BD524935741CAC701A1D69A91C5B24` |
+
+Learned compatibility profiles are bound to the hook build hash, so CapFrameX re-verifies learned routes once with these hooks.
+
 ### Classic graphs without a frame (2026-12-22)
 
 The five native DLLs (unsigned `RelWithDebInfo`, clean rebuilds) and Interop (`dotnet build -c Release`) are

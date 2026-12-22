@@ -5636,20 +5636,26 @@ copy, and what of 1.9.4 a merge does not bring to the services.
 server: the service has its own guard (loopback, host, origin and token on every request) or no such part.
 The hook changes wait in `source/` for the Windows overlay (W9).
 
+**Prebuilt OSD.** All DLLs are builds of OSD `86f092c` (`claude/osd-canvas`), which merges OSD `main`
+(`46405cf`) into its 2.0 line. Before, the core of 1.9.4 lacked the functions of the 2.0 previews and the core
+of 2.0 those of the classic rows; this one has both.
+
 **Verification.**
 
 | | Result |
 |---|---|
 | Both service solutions | build; 2,226 tests passed, 6 skipped, every test project once |
 | `sync-hardware-copy.py check` | 0 files in which the copy is not the library |
-| The desktop application from the merged tree with the prebuilt OSD | builds |
+| The desktop application from the merged tree with the new prebuilt OSD | builds; `CapFrameX.Test` without `Integration`: 4,273 of 4,276 passed |
+| The three that failed, all in `PackageSignatureTest` | they take the bundled PresentMon as a signed sample, and 1.9.4's build is unsigned |
+| OSD `86f092c` from a clean copy, repeated here | core, hook and layer build for x64 and x86; 129 of 129 native tests passed |
 
 **Known gaps.**
 - PresentMon 2.6.1 was not run by the service: that needs administrator rights. Its header comes from
   1.9.4's reader and the executable's `--help`; the layout is read from the header in any case.
-- The executable is 1.9.4's unsigned local build; a release has to sign it.
+- The executable is 1.9.4's unsigned local build, and the OSD DLLs are unsigned; a release has to sign them.
+- The merged OSD was not built or run on Linux yet: no Linux PC was in reach.
 - The record's Frame Warp status is not shown in the user interface yet.
-- `CapFrameX.Test` was not run on the merged tree.
 
 ## Documentation Rules For Future Steps
 
