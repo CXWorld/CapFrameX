@@ -1,0 +1,65 @@
+---
+paths:
+  - "source/CapFrameX.View/**/*.xaml"
+  - "source/CapFrameX/**/*.xaml"
+  - "source/CapFrameX.MVVM/**/*.xaml"
+  - "source/CapFrameX/Shell.xaml.cs"
+  - "source/**/ToolBarOverflowPlacement*.cs"
+  - "source/**/TrimmedTextToolTip.cs"
+  - "source/**/WidthToColumnsConverter*.cs"
+  - "source/**/AddValueConverter.cs"
+---
+
+# Page layout and styles
+
+## Smallest supported display: 1920x1080 at 150 %
+
+Every page has to work in the work area of a 1080p display at 150 % scaling: 1280x672 DIP. With
+the record list at its default 400, the data region is about 875x570 in a maximized window and
+860x560 in a restored one. Until 2026-11-14 the shell's minimum of 1488x768 laid every page out
+wider and taller than that screen, cutting off the right edge (settings cog, columns) and the
+status bar. The shell's minimum is now 1224x600 (record list 400 + splitter + data region 800 +
+frame), `FitRestoreBoundsToWorkArea` (`Shell.xaml.cs`) shrinks a saved or default window size to
+the work area of its monitor, and the record list may grow until the data region reaches 800
+(`AddValueConverter` offset -821). The pages follow these rules:
+
+- Fixed widths only where their sum fits 860 (Capture: 232 + 232 + 320); otherwise star columns
+  with the former width as `MaxWidth`, centred by the panel's `MaxWidth` (Sensor, Cloud).
+- The analysis toolbar is a WPF `ToolBar` (`AnalysisToolBar`, one item per switch): it stays one
+  line, and whatever does not fit moves from the end into its "⋮" overflow menu, which opens upwards
+  (`ToolBarOverflowPlacement.OpensUpward`, `CapFrameX.View/Controls`), since below it would cover the
+  status bar and the taskbar. The comparison toolbar and the PMD status bars are `WrapPanel`s in
+  `Auto` rows: they take a second line instead of cutting off their last items, in every language.
+- A row of tiles wraps into an even layout through `WidthToColumnsConverter`
+  (`CapFrameX.MVVM/Converter`), bound to the grid's own `ActualWidth` (Info: GPU tiles 4 → 2x2).
+- Pages taller than 560 scroll (Info, Capture, Cloud, PMD Analysis panel, Overlay cards, settings
+  popup pages including Help); the overlay designer window keeps its editor at 1104x760 inside a
+  scroll viewer (`OverlayDesignerControl.xaml`), since the OSD editor's own minimum is 1080x560.
+- The page buttons of the colour bar are as wide as their labels.
+
+Check a layout change at this size, maximized and restored, before it ships. Tests:
+`WidthToColumnsConverterTest`, `ToolBarOverflowPlacementTest`.
+
+## Text field styles
+
+`CapFrameX.View/Styles/CxTextFields.xaml` (merged in `App.xaml`) replaces MDIX's implicit `TextBox`
+and `ComboBox` styles with `CxTextBox` / `CxFloatingHintTextBox` / `CxComboBox`. They differ from
+the MDIX originals by `VerticalContentAlignment="Bottom"` only, which anchors the text to the
+underline instead of centring it in the box — without it every field that is forced taller than its
+natural height (the settings UI pins all of them to 40-45px) drifts off its baseline, TextBox and
+ComboBox by different amounts. **Use the `Cx*` keys, not the `MaterialDesign*` ones**, whenever a
+view sets a text field style explicitly or bases a local style on one; anything that just relies on
+the implicit style is already covered.
+
+## Tab headers
+
+Every view with tabs (Analysis, Comparison, Capture, Overlay, PMD, Synchronization) merges
+`CapFrameX.View/Styles/CxTabHeaders.xaml` and sets two implicit styles from it: `CxTabControl` for
+the `TabControl` and `CxTabHeaderItem` for its `TabItem`s. `CxTabControl` only switches MDIX's
+`HorizontalContentAlignment` from `Stretch` to `Left`. With `Stretch`, MDIX hosts the headers in a
+uniform grid that spreads them over the whole control, which turned every header into a wide bar
+once the localization removed the fixed `TabItem` widths. A header is as wide as its text, has no
+`MinWidth` and stops at `MaxWidth` 200: a longer translation ends in an ellipsis, and
+`TrimmedTextToolTip` (`CapFrameX.View/Controls`) shows the full text as the tool tip, but only while
+it is cut off. **Do not give a `TabItem` a `Width` or `MinWidth` to make a translation fit.** Tab
+content starts at the left edge of the headers.
