@@ -9,6 +9,7 @@ import { Switch } from '../../ui/switch/switch';
 import { Workspace } from '../../ui/workspace/workspace';
 import { OverlayList } from './overlay-list';
 import { OverlayPlacement } from './overlay-placement';
+import { OverlayWay } from './overlay-way';
 import { OverlayStage } from './overlay-stage';
 import { OverlayStatus } from './overlay-status';
 import { OverlayEntry, OverlayStore } from './overlay-store';
@@ -23,7 +24,7 @@ import { OverlayEntry, OverlayStore } from './overlay-store';
 @Component({
   selector: 'cx-overlay-view',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CdkMenu, CdkMenuItem, CdkMenuTrigger, DatePipe, Icon, OverlayList, OverlayPlacement, OverlayStage, OverlayStatus, PageHeader, Switch, Workspace],
+  imports: [CdkMenu, CdkMenuItem, CdkMenuTrigger, DatePipe, Icon, OverlayList, OverlayPlacement, OverlayStage, OverlayStatus, OverlayWay, PageHeader, Switch, Workspace],
   host: { class: 'cx-overlay-view' },
   template: `
     @if (!mode.compact()) {
@@ -89,7 +90,7 @@ import { OverlayEntry, OverlayStore } from './overlay-store';
               </button>
             }
             @if (!store.selectedIsActive() && store.state()?.profileId && store.state()?.visible) {
-              <button type="button" class="cx-button" [disabled]="store.busy() || !store.state()?.available" (click)="store.setVisible(false)">
+              <button type="button" class="cx-button" [disabled]="store.busy() || !store.canShow()" (click)="store.setVisible(false)">
                 <cx-icon name="eye-off" [size]="15" />
                 Hide in game
               </button>
@@ -99,14 +100,14 @@ import { OverlayEntry, OverlayStore } from './overlay-store';
                 type="button"
                 class="cx-button"
                 [class.primary]="!store.state()?.visible"
-                [disabled]="store.busy() || !store.state()?.available"
+                [disabled]="store.busy() || !store.canShow()"
                 (click)="store.setVisible(!store.state()?.visible)"
               >
                 <cx-icon [name]="store.state()?.visible ? 'eye-off' : 'eye'" [size]="15" />
                 {{ store.state()?.visible ? 'Hide in game' : 'Show in game' }}
               </button>
             } @else {
-              <button type="button" class="cx-button primary" [disabled]="store.busy() || !store.state()?.available" (click)="show(entry)">
+              <button type="button" class="cx-button primary" [disabled]="store.busy() || !store.canShow()" (click)="show(entry)">
                 <cx-icon name="eye" [size]="15" />
                 Show in game
               </button>
@@ -127,6 +128,9 @@ import { OverlayEntry, OverlayStore } from './overlay-store';
 
           <div class="side">
             <cx-overlay-placement #placement [entry]="entry" />
+            @if (store.ways()?.deliveries?.length) {
+              <cx-overlay-way />
+            }
 
             @if (store.hideWhileCapturing() !== null) {
               <section class="card">

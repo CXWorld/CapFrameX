@@ -12,6 +12,7 @@ import {
   OverlayProfileDto,
   OverlayProfilesResponse,
   OverlayStateDto,
+  OverlayWaysResponse,
 } from './overlay-contracts';
 
 /**
@@ -27,6 +28,11 @@ export class OverlayClient {
 
   presets(): Observable<OverlayPresetsResponse> {
     return this.http.get<OverlayPresetsResponse>('/api/overlay/presets', { context: silently() });
+  }
+
+  /** The ways of the overlay to the screen, and the displays, there are on this PC. */
+  ways(): Observable<OverlayWaysResponse> {
+    return this.http.get<OverlayWaysResponse>('/api/overlay/ways', { context: silently() });
   }
 
   profiles(): Observable<OverlayProfilesResponse> {

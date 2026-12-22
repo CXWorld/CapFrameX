@@ -18,6 +18,7 @@ import {
   OverlayProfileSummaryDto,
   OverlaySettingsPatch,
   OverlayStateDto,
+  OverlayWaysResponse,
 } from '../../data-access/overlay-contracts';
 import { confirm } from '../../ui/dialog/dialog';
 import { askImport } from './import-dialog';
@@ -93,6 +94,9 @@ export class OverlayStore {
   /** The overlay as the service last described it. */
   readonly state = signal<OverlayStateDto | null>(null);
 
+  /** The ways to the screen there are on this PC; null until the service has said, and with one that does not. */
+  readonly ways = signal<OverlayWaysResponse | null>(null);
+
   /** The design the user chose to look at. */
   private readonly chosenId = signal<string | null>(null);
 
@@ -159,6 +163,16 @@ export class OverlayStore {
 
   /** Whether the service has settings for them. */
   readonly hasPlacement = computed(() => !!this.settings.settings()?.overlay);
+
+  /** The way of the overlay to the screen. One this PC does not have, from settings of another, is the usual one. */
+  readonly delivery = computed(() => {
+    const { delivery } = this.placement();
+
+    return (this.ways()?.deliveries.includes(delivery) ?? true) ? delivery : 'inGame';
+  });
+
+  /** Whether showing or hiding it does anything now. */
+  readonly canShow = computed(() => this.state()?.available === true && this.delivery() !== 'off');
 
   /** Whether a capture hides the overlay; null where the service does not capture. */
   readonly hideWhileCapturing = computed(() => this.settings.settings()?.capture?.hideOverlayWhileCapturing ?? null);
@@ -352,7 +366,7 @@ export class OverlayStore {
     }
   }
 
-  /** Changes size and place of the overlay. Rejects where the service refuses, which the error surface has said. */
+  /** Changes size, place or way of the overlay. Rejects where the service refuses, which the error surface has said. */
   place(patch: OverlaySettingsPatch): Promise<void> {
     return this.settings.save({ overlay: patch });
   }
@@ -386,6 +400,10 @@ export class OverlayStore {
     this.client.presets().subscribe({
       next: (answer) => this.presets.set(answer.presets),
       error: (failure) => this.without(failure, () => this.presets.set([])),
+    });
+    this.client.ways().subscribe({
+      next: (ways) => this.ways.set(ways),
+      error: (failure) => this.without(failure, () => this.ways.set(null)),
     });
     this.client.state().subscribe({
       next: (state) => this.state.set(state),

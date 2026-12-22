@@ -48,6 +48,9 @@ export interface OverlayStubOptions {
   /** The game a live preview shows. */
   game?: string;
   state?: Record<string, unknown>;
+
+  /** The ways to the screen and the displays; without it those of Linux. */
+  ways?: { deliveries: string[]; displays: { id: string; name: string; width: number; height: number; primary: boolean }[] };
   theme?: 'dark' | 'light';
 }
 
@@ -105,7 +108,7 @@ export async function stubOverlay(page: Page, options: OverlayStubOptions = {}):
   const fixture: OverlayFixture = {
     profiles: (options.profiles ?? []).map((name, index) => profile(`profile-${index + 1}`, name)),
     state: { ...OFF, ...(options.unavailable ? { available: false, unavailableReason: options.unavailable } : {}), ...options.state },
-    placement: { zoomPercent: 100, scaleWithResolution: false, anchor: 'topLeft', marginX: 30, marginY: 30 },
+    placement: { zoomPercent: 100, scaleWithResolution: false, anchor: 'topLeft', marginX: 30, marginY: 30, delivery: 'inGame', display: null },
     commands: [],
     patches: [],
     previews: [],
@@ -151,6 +154,7 @@ export async function stubOverlay(page: Page, options: OverlayStubOptions = {}):
       }
 
       Object.assign(fixture.placement, patch['overlay'] ?? {});
+      fixture.placement['display'] ||= null;
     }
 
     return route.fulfill(
@@ -173,6 +177,8 @@ export async function stubOverlay(page: Page, options: OverlayStubOptions = {}):
     switch (`${request.method()} ${id === null ? path : '/api/overlay/profiles/{id}'}`) {
       case 'GET /api/overlay/presets':
         return route.fulfill(answer({ presets: PRESETS }));
+      case 'GET /api/overlay/ways':
+        return route.fulfill(answer(options.ways ?? { deliveries: options.unavailable ? [] : ['inGame', 'off'], displays: [] }));
       case 'GET /api/overlay/profiles':
         return route.fulfill(answer({ profiles: fixture.profiles }));
       case 'GET /api/overlay/editor':

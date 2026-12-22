@@ -524,11 +524,88 @@ test.describe('size and position', () => {
 
   test("the game's own resolution is offered while the overlay is in one", async ({ page }) => {
     await open(page, { state: { profileId: 'Capture-Session', visible: true, state: 'drawing', width: 3440, height: 1440 } });
-    await expect(page.getByRole('radio', { name: 'Game' })).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByRole('radio', { name: 'Game', exact: true })).toHaveAttribute('aria-checked', 'true');
 
     const screen = (await page.locator('cx-overlay-placement .screen').boundingBox())!;
 
     expect(screen.width / screen.height).toBeCloseTo(3440 / 1440, 1);
+  });
+});
+
+test.describe('where it is drawn', () => {
+  const windows = {
+    deliveries: ['inGame', 'hookFree', 'off'],
+    displays: [
+      { id: '\\\\.\\DISPLAY1', name: 'DISPLAY1', width: 1920, height: 1200, primary: true },
+      { id: '\\\\.\\DISPLAY2', name: 'DISPLAY2', width: 3840, height: 2160, primary: false },
+    ],
+  };
+  const ways = (page: Page) => page.getByRole('radiogroup', { name: 'Where the overlay is drawn' });
+  const display = (page: Page) => page.getByRole('combobox', { name: 'Display for the window' });
+
+  test('is one of the ways the service has, with a display for the window', async ({ page }) => {
+    const overlay = await open(page, { ways: windows });
+
+    await expect(ways(page).getByRole('radio')).toHaveText(['In the game', 'Window above', 'Off']);
+    await expect(ways(page).getByRole('radio', { name: 'In the game' })).toHaveAttribute('aria-checked', 'true');
+    await expect(page.locator('cx-overlay-way p')).toContainText('get the window instead');
+
+    await ways(page).getByRole('radio', { name: 'Window above' }).click();
+    await expect(ways(page).getByRole('radio', { name: 'Window above' })).toHaveAttribute('aria-checked', 'true');
+    await expect(page.locator('cx-overlay-way p')).toContainText('Nothing of CapFrameX goes into the game');
+
+    await expect(display(page).getByRole('option')).toHaveText(['The one the game is on', 'DISPLAY1 - 1920 × 1200 (primary)', 'DISPLAY2 - 3840 × 2160']);
+    await display(page).selectOption({ label: 'DISPLAY2 - 3840 × 2160' });
+    await expect.poll(() => overlay.placement['display']).toBe('\\\\.\\DISPLAY2');
+
+    // What the service refuses goes back.
+    overlay.refuse = 'No.';
+    await display(page).selectOption({ index: 0 });
+    await expect(display(page)).toHaveValue('\\\\.\\DISPLAY2');
+    await display(page).selectOption({ index: 0 });
+    await expect.poll(() => overlay.placement['display']).toBeNull();
+
+    expect(overlay.patches).toEqual([
+      { overlay: { delivery: 'hookFree' } },
+      { overlay: { display: '\\\\.\\DISPLAY2' } },
+      { overlay: { display: '' } },
+      { overlay: { display: '' } },
+    ]);
+  });
+
+  test('switched off, the active design stays, and nothing can be shown', async ({ page }) => {
+    await open(page, {
+      ways: windows,
+      state: { profileId: 'Capture-Session', profileName: 'Capture Session', visible: true, state: 'off', detail: 'The overlay is switched off in its settings.' },
+    });
+    await ways(page).getByRole('radio', { name: 'Off' }).click();
+
+    await expect(page.locator('cx-overlay-status')).toContainText('Switched off');
+    await expect(page.locator('cx-overlay-status')).toContainText('The overlay is switched off in its settings.');
+    await expect(page.getByRole('button', { name: 'Hide in game' })).toBeDisabled();
+    await expect(display(page)).toHaveCount(0);
+
+    await ways(page).getByRole('radio', { name: 'In the game' }).click();
+    await expect(page.getByRole('button', { name: 'Hide in game' })).toBeEnabled();
+  });
+
+  test('offers no window where there is none, and a display that is gone as such', async ({ page }) => {
+    await open(page);
+    await expect(ways(page).getByRole('radio')).toHaveText(['In the game', 'Off']);
+    await expect(page.locator('cx-overlay-way p')).toHaveText('The game draws it.');
+    await expect(display(page)).toHaveCount(0);
+
+    const overlay = await open(page, { ways: { ...windows, displays: windows.displays.slice(0, 1) } });
+    await expect(display(page)).toHaveCount(0); // nothing to choose from
+    overlay.placement['display'] = '\\\\.\\DISPLAY3';
+    await page.reload();
+    await expect(display(page).getByRole('option', { selected: true })).toHaveText('DISPLAY3 - not connected');
+  });
+
+  test('is not there where the service has no overlay', async ({ page }) => {
+    await open(page, { unavailable: 'This service cannot show an overlay yet.' });
+    await expect(page.locator('cx-overlay-placement')).toBeVisible();
+    await expect(page.locator('cx-overlay-way')).toHaveCount(0);
   });
 });
 
