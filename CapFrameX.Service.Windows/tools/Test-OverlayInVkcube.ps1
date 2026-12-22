@@ -17,7 +17,8 @@
 
 .PARAMETER Direct3D
     d3d11 or d3d12: takes cfx_present_host of the CapFrameX.OSD checkout in -OsdSource instead of vkcube. The service injects
-    the hook into it, as into a game, and into no other program: it is the pinned target.
+    the hook into it, as into a game, and into no other program: it is the pinned target. d3d9: the same program, in which nothing
+    can draw, so a window above it stands in.
 
 .PARAMETER OsdSource
     A checkout of CapFrameX.OSD with built hook and layer. The service is built with them instead of the prebuilt ones.
@@ -38,7 +39,7 @@
 [CmdletBinding()]
 param(
     [string]$Design = 'AQUALINE-GeForce-RTX',
-    [ValidateSet('', 'd3d11', 'd3d12')][string]$Direct3D = '',
+    [ValidateSet('', 'd3d9', 'd3d11', 'd3d12')][string]$Direct3D = '',
     [string]$OsdSource = '',
     [switch]$X86,
     [switch]$DisplayTimes,
@@ -56,6 +57,7 @@ $program = Join-Path $service 'CapFrameX.Service.Windows.exe'
 $vkcube = Join-Path $repository 'source\CapFrameX.Overlay\3d-test-app\vkcube.exe'
 $name = if ($Direct3D) { 'cfx_present_host' } else { 'vkcube' }
 if ($Direct3D) {
+    if ($Direct3D -eq 'd3d9' -and $DisplayTimes) { throw 'A window above the game gets its frames in the service: there is no ring to look at.' }
     if (-not $OsdSource) { throw 'The Direct3D program is in a checkout of CapFrameX.OSD: name it with -OsdSource.' }
     $build = if ($X86) { 'build-x86' } else { 'build' }
     $vkcube = Join-Path $OsdSource "CapFrameX.OSD.Windows\native\hook_poc\$build\bin\RelWithDebInfo\cfx_present_host.exe"
@@ -120,6 +122,7 @@ function Read-Ring([string]$Name = 'Global\CfxOsdFrametimesV1') {
 function Format-State($State) {
     if ($null -eq $State) { return 'no answer' }
     $text = '{0}, by {1}, {2}x{3} {4}' -f $State.state, $State.deliveryPath, $State.width, $State.height, $State.detail
+    if ($State.warning) { $text += '; ' + $State.warning }
     if (@($State.unboundKeys).Count) { $text += '; nothing reads ' + (@($State.unboundKeys) -join ', ') }
     $text
 }
@@ -288,7 +291,7 @@ Set-Location -LiteralPath $(& $quote $service)
     $state = Invoke-Service POST 'overlay/active' @{ profileId = $Design; visible = $true }
     Add-Result 'The design is accepted' $state.available "$($clock.ElapsedMilliseconds) ms"
 
-    $way = if ($Direct3D) { 'hook' } else { 'vulkanLayer' }
+    $way = if ($Direct3D -eq 'd3d9') { 'hookFree' } elseif ($Direct3D) { 'hook' } else { 'vulkanLayer' }
     $drawing = { param($answer) $answer.state -eq 'drawing' -and $answer.targetProcessId -eq $game.Id -and $answer.deliveryPath -eq $way }
     $state = Wait-For { Invoke-Service GET 'overlay/state' } $drawing 20
     Add-Result "$Design is drawn in $name" ($null -ne $state -and (& $drawing $state)) (Format-State $state)
@@ -313,13 +316,15 @@ Set-Location -LiteralPath $(& $quote $service)
     Invoke-Service POST 'overlay/active' @{ visible = $true } | Out-Null
     $answered = $clock.ElapsedMilliseconds
     $rate = $null
-    while (-not $DisplayTimes -and $null -eq $rate -and $clock.ElapsedMilliseconds -lt 8000) {
+    # What the service publishes for the game; a window above it gets the same values inside the service.
+    $published = -not $DisplayTimes -and $Direct3D -ne 'd3d9'
+    while ($published -and $null -eq $rate -and $clock.ElapsedMilliseconds -lt 8000) {
         $rate = (Read-Published).PSObject.Properties['fpsCurrent']
         if ($null -eq $rate) { Start-Sleep -Milliseconds 20 }
     }
     $took = $clock.ElapsedMilliseconds
     $shown = if ($null -eq $rate) { 'none within 8 s' } else { "$($rate.Value) FPS, $($took - $answered) ms after the service answered" }
-    if (-not $DisplayTimes) { Add-Result 'It has a frame rate at once' ($null -ne $rate -and $took - $answered -lt 500) $shown }
+    if ($published) { Add-Result 'It has a frame rate at once' ($null -ne $rate -and $took - $answered -lt 500) $shown }
 
     if ($DisplayTimes) {
         $ring = Read-Ring

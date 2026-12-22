@@ -3,6 +3,7 @@ using System.Text.Json;
 using CapFrameX.Contracts.Overlay;
 using CapFrameX.Service.Application.Overlay;
 using CapFrameX.Service.Core.Platform;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace CapFrameX.Service.Windows.Overlay.Tests;
 
@@ -146,6 +147,51 @@ public sealed class VkcubeTests
             var again = await Drawn();
 
             Assert.True(shown > 0.2 && again > 0.6, $"the display times take {shown:0.00} of the width, and {again:0.00} after they were hidden");
+        }
+        finally
+        {
+            game.Kill();
+            await game.WaitForExitAsync();
+        }
+    }
+
+    /// <summary>The window that was chosen, above a program that has the layer: the screen shows the overlay once, and not in the game.</summary>
+    [VkcubeFact]
+    public async Task A_window_that_was_chosen_stands_above_it_and_the_layer_keeps_still()
+    {
+        WindowPicture.KnowScaledDisplays();
+        using var game = Start(Repository());
+
+        try
+        {
+            await using var backend = new WindowsOverlayBackend(
+                OverlayChannelNames.NativeTest,
+                () => throw new InvalidOperationException("nothing is to be in the game"),
+                (processId, display, ready) => new HookFreeRenderer(
+                    processId, display, said => new OsdWindow(said), HookFreeRenderer.Displays.OfThisPc(), ready, TimeProvider.System, NullLogger.Instance),
+                new OverlayTargetPolicy(),
+                legacyRuns: () => false);
+            await using var presents = new PresentedFrames(() => game.Id, "Other", "Composed: Flip", backend.OnFrame);
+            await Task.Delay(1500);
+            game.Refresh();
+
+            var (x, y) = WindowPicture.Corner(game.MainWindowHandle);
+            backend.Choose(OverlayWay.HookFree);
+            await backend.SetOptionsAsync(new OverlayOptions(50, OverlayAnchor.TopLeft, x + 10, y + 10));
+            await backend.ApplyAsync(DisplayTimeDesign.Json);
+            await backend.PublishValuesAsync("{}");
+            await backend.SetTargetAsync(game.Id);
+            await backend.SetVisibleAsync(true);
+
+            for (var i = 0; i < 6; i++)
+            {
+                await backend.PublishValuesAsync($$"""{"refresh":{{i}}}""");
+                await Task.Delay(1000);
+            }
+
+            Assert.True(backend.State is { Delivery: OverlayDelivery.Drawing, Path: "hookFree" }, backend.State.ToString());
+            Assert.InRange(DisplayTimeDesign.Drawn(WindowPicture.OnScreen(game.MainWindowHandle)), 0.2, 1);
+            Assert.Equal(0, DisplayTimeDesign.Drawn(WindowPicture.Of(game.MainWindowHandle)));
         }
         finally
         {
