@@ -33,6 +33,7 @@ public sealed class InGameRendererTests : IDisposable
         _frames,
         new LateEntry(DateTime.UnixEpoch, DateTime.UtcNow.AddDays(1))
         {
+            StartOf = _ => DateTime.UtcNow, // after the service and before the overlay, whichever process it is
             HasHook = _ => _hookInside,
             DrawsThroughLayer = _ => false,
             ForeignOverlays = _ => _foreign,
@@ -187,10 +188,38 @@ public sealed class InGameRendererTests : IDisposable
         Assert.Contains("GameOverlayRenderer64.dll", _renderer.Status.Detail);
         Assert.Equal(0, _frames.Subscriptions);
 
+        // Whatever is said of it, this is what keeps the hook out.
+        Assert.Equal(0, _renderer.ManagersTarget);
+
         // The hook is there after all, brought by a CapFrameX that ended meanwhile.
         _hookInside = true;
         _renderer.Refresh();
+        Assert.Equal(Game, _renderer.ManagersTarget);
         await Eventually.True(() => _frames.Read.Count == 1, "nobody reads the game");
+    }
+
+    [Fact]
+    public void The_manager_gets_each_target_only_if_the_hook_may_join_it()
+    {
+        // No process has this number: Windows gives out multiples of four. There is nothing the hook could be brought into.
+        const int other = 4_000_001;
+
+        _renderer.SetVisible(true);
+        _renderer.SetTarget(Game);
+        Assert.Equal(Game, _renderer.ManagersTarget);
+
+        // From a game it may join to one it must not, and it lets go of the first.
+        _foreign = ["GameOverlayRenderer64.dll"];
+        _renderer.SetTarget(other);
+        Assert.Equal((EHookOverlayStatus.Blocked, 0), (_renderer.Status.State, _renderer.ManagersTarget));
+
+        // And back. What was said of the other game holds for that one.
+        _foreign = [];
+        _renderer.SetTarget(Game);
+        Assert.Equal((EHookOverlayStatus.Waiting, Game), (_renderer.Status.State, _renderer.ManagersTarget));
+
+        _renderer.SetTarget(0);
+        Assert.Equal(0, _renderer.ManagersTarget);
     }
 
     [Fact]

@@ -95,6 +95,9 @@ internal sealed class InGameRenderer : IInGameRenderer
     /// <inheritdoc />
     public HookOverlayStatus Status { get; private set; } = new(EHookOverlayStatus.Waiting);
 
+    /// <summary>The process 1.9's manager has as its target; it brings the hook into this one. 0 for none.</summary>
+    internal int ManagersTarget => _manager.Current.ProcessId;
+
     /// <inheritdoc />
     public bool Arriving => !_visible && _target != 0 && _barred is null && _time.GetElapsedTime(_targetSince) < EntryPatience
         && _manager.Current is var status && (status.ProcessId != _target
