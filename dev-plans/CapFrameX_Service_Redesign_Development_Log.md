@@ -5949,6 +5949,50 @@ below them, and had no unit. Their frames even reached into that chart. Two flaw
 draws Bahnschrift with (`8888.8 FPS` fits with 4 % to spare); it was not drawn there. A reading that is missing for a moment is still
 a white dash without its outline, since the renderer gives a dash the design's text colour whatever the tile says.
 
+## 2026-12-22 - Grid lines that were missing with Direct3D 12
+
+**Scope.** In `CapFrameX.OSD` (`claude/osd-canvas`, `b28b50f`): `cpu_chart_store` with its test, the Direct3D 12 host of the hook, the compositor and
+the feeds of both Vulkan layers. Here: the two hooks and the two layers in `external/CapFrameX.OSD-prebuilt`, `HookHostTests`, `WindowPicture`.
+
+**Problem.** In 3 of 8 pictures of the Performance Strip in our program with Direct3D 12 the wide chart had the numbers of its grid but not the lines. The
+renderer's thread hands over a new panel first and the chart's copies over it about 3 ms later. A picture of the game in between uploaded the
+new panel and laid the copies over the old one across it, background and all. The next copies rewrite only the rows of their curve, because everything
+else equals the panel; it did not, and the old background stayed until a text changed. The saving of rows is from 2026-11-14, so 1.9 has the same fault.
+
+**Decisions.**
+- **After a new panel only the rows of the curve are written.** The texture is the panel then, so there is nothing else to write. That mends the fault where both
+  Direct3D 12 and Vulkan have it, and is less work than before.
+- **A curve that no copy reaches any more is covered by the panel.** Where a chart moved, shrank or went, its old curve would have stayed. The store says
+  so, and the host uploads the panel once more for the same picture.
+- **A picture that falls between the two still shows the old curve**, in its own rows and with their background, for that one picture. To avoid that too, a new
+  panel would have to wait for its copies, in three hosts and with a way out for copies that never come. For one picture of a few milliseconds that is not worth it.
+- **The tests in a window look at the grid now.** They counted drawn pixels only. The lines that run through the picture from side to side are counted: 7 or 8 in the
+  pictures that were right, 2 in the three that were not.
+
+**Measured** with the shipped core and the strip at 1920 pixels, without a window, while the axes change every 3 s:
+
+| | Before | After |
+|---|---|---|
+| Pictures with something of an older panel, 60 / 144 / 360 FPS | 106 of 1,171 / 87 of 2,727 / 695 of 6,331 | none |
+| Written when a text changes, 144 FPS, two runs | 837 and 827 KB, 136 and 132 µs | 229 KB, 38 and 44 µs |
+| Written for every other picture, the same runs | 300 and 307 KB, 52 and 49 µs | 309 and 312 KB, 52 and 49 µs |
+
+How many pictures are wrong is chance: in the two runs of the lower rows 377 of 2,683 and 321 of 2,767 were before, and again none after. In the first run at
+144 FPS a picture fell between panel and copies 17 times in 70 changes.
+
+**Verification.**
+
+| | Result |
+|---|---|
+| Native tests of a fresh copy of `b28b50f` | 129 of 129: core 25, hook 39 per bitness, layer 13 per bitness |
+| `cpu_chart_store` | the order of the fault; charts that move, shrink or go; 60,000 random steps with lost panels, newer copies, other sizes, a cleared store, three textures |
+| Six planted faults in the store, the former way of writing among them | each failed that test |
+| Every test project once, both solutions | 2,347 passed, 17 skipped (11 open programs, 6 need administrator rights); both build |
+
+**Known gaps.** Not run in a program with a window yet: the tests that open some wait until the PC is free, and then have to run several times, since the fault is one of timing.
+The changed lines of the Direct3D 12 host and of the Vulkan compositor are covered by nothing else. The Linux layer was not built and not tested; its PCs
+cannot be reached at the moment. The four DLLs are not signed. Whether 1.9 gets the fix is the owner's decision.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:

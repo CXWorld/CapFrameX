@@ -10,7 +10,8 @@ internal sealed partial class WindowPicture
     private readonly int _width;
     private readonly int _height;
 
-    private WindowPicture(byte[] pixels, int width, int height) => (_pixels, _width, _height) = (pixels, width, height);
+    /// <summary>A picture of pixels that are there already.</summary>
+    internal WindowPicture(byte[] pixels, int width, int height) => (_pixels, _width, _height) = (pixels, width, height);
 
     /// <summary>Takes the client area of a program that does not know of scaled displays, in the pixels it counts in itself.</summary>
     public static WindowPicture Of(nint window)
@@ -172,6 +173,34 @@ internal sealed partial class WindowPicture
         }
 
         return (double)columns / _width;
+    }
+
+    /// <summary>
+    /// How many white lines run through the middle of the picture from side to side: the upper and lower edge of a chart as wide
+    /// as the picture, and its grid. One the curve lies on does not count, so there may be one or two fewer than were drawn.
+    /// </summary>
+    public int LinesAcross()
+    {
+        var lines = 0;
+        var before = false;
+
+        for (var y = 0; y < _height; y++)
+        {
+            int all = 0, white = 0;
+
+            for (var x = _width / 10; x < _width * 9 / 10; x++)
+            {
+                var at = ((y * _width) + x) * 4;
+                all++;
+                white += _pixels.AsSpan(at, 3).ContainsAnyExceptInRange((byte)171, (byte)255) ? 0 : 1;
+            }
+
+            var line = white > all * 0.9;
+            lines += line && !before ? 1 : 0;
+            before = line;
+        }
+
+        return lines;
     }
 
     public void Save(string path)

@@ -54,7 +54,7 @@ public sealed class HookHostTests : IClassFixture<HookHostTests.HookCopies>
         Assert.Equal(0, (await game.Picture("2 hidden")).Drawn(0, 0, 1, 1), 3);
 
         await Show(backend, Strip, game);
-        Assert.True((await game.Picture("3 another design")).Drawn(0.05, 0.8, 0.95, 0.97) > 0.5);
+        ShowsTheStrip(await game.Picture("3 another design"));
 
         // The design ends, and with it everything 1.9's manager set up. The next one makes it anew, beside the hook in the game.
         await backend.ApplyAsync(null);
@@ -68,7 +68,7 @@ public sealed class HookHostTests : IClassFixture<HookHostTests.HookCopies>
         await using (var other = Backend(game, () => false))
         {
             await Show(other, Strip, game);
-            Assert.True((await game.Picture("5 left to 1.x")).Drawn(0.05, 0.8, 0.95, 0.97) > 0.5);
+            ShowsTheStrip(await game.Picture("5 left to 1.x"));
             Assert.Equal(OverlayDelivery.Waiting, backend.State.Delivery);
         }
 
@@ -112,6 +112,16 @@ public sealed class HookHostTests : IClassFixture<HookHostTests.HookCopies>
         Assert.Equal(1, game.Hooks);
         Assert.True(Ground(await game.Picture("18 in the game again")) > 0.6);
         await game.Ends();
+    }
+
+    /// <summary>
+    /// The strip with its wide chart, and in it the grid. The grid was missing at times with Direct3D 12, in 3 of 8 pictures, with the
+    /// hooks from before OSD b28b50f: the picture had its place and its pixels, and nothing but the edges of the chart in it.
+    /// </summary>
+    private static void ShowsTheStrip(WindowPicture picture)
+    {
+        Assert.True(picture.Drawn(0.05, 0.8, 0.95, 0.97) > 0.5);
+        Assert.InRange(picture.LinesAcross(), 2 + 3, 20);
     }
 
     private static double Ground(WindowPicture picture) => picture.Across(0x10, 0x10, 0x10, within: 6);
@@ -176,7 +186,7 @@ public sealed class HookHostTests : IClassFixture<HookHostTests.HookCopies>
 
             await using var backend = Backend(game, () => false);
             await Show(backend, Strip, game);
-            Assert.True((await game.Picture("7 two builds")).Drawn(0.05, 0.8, 0.95, 0.97) > 0.5);
+            ShowsTheStrip(await game.Picture("7 two builds"));
             Assert.Equal(2, game.Hooks);
             await game.Ends();
         }
