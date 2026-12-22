@@ -17,6 +17,9 @@ public sealed class WindowsOverlayBackendTests : IAsyncDisposable
     private readonly FakeTimeProvider _time = new();
     private readonly List<FakeRenderer> _renderers = [];
     private readonly WindowsOverlayBackend _backend;
+    private readonly List<FakeWindow> _windows = [];
+    private readonly FakeDisplays _displays = new();
+    private bool _windowsComeAtOnce = true;
     private bool _legacyRuns;
     private int _changes;
 
@@ -28,6 +31,8 @@ public sealed class WindowsOverlayBackendTests : IAsyncDisposable
 
     private FakeRenderer Renderer => _renderers[^1];
 
+    private FakeWindow Window => _windows[^1];
+
     public async ValueTask DisposeAsync() => await _backend.DisposeAsync();
 
     private WindowsOverlayBackend Create() => new(
@@ -37,6 +42,13 @@ public sealed class WindowsOverlayBackendTests : IAsyncDisposable
             _renderers.Add(new FakeRenderer(_published));
 
             return _renderers[^1];
+        },
+        (processId, display, ready) =>
+        {
+            _windows.Add(new FakeWindow { IsRunning = _windowsComeAtOnce });
+
+            return new HookFreeRenderer(
+                processId, display, _ => _windows[^1], _displays.Displays, ready, _time, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance);
         },
         _policy,
         () => _legacyRuns,
@@ -299,7 +311,7 @@ public sealed class WindowsOverlayBackendTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task A_game_with_an_anti_cheat_gets_nothing()
+    public async Task A_game_with_an_anti_cheat_gets_nothing_in_it_and_a_window_above_it()
     {
         _policy.Verdicts[Game] = new TargetVerdict(false, "anti-cheat module beclient.dll is loaded", Final: true);
 
@@ -307,8 +319,9 @@ public sealed class WindowsOverlayBackendTests : IAsyncDisposable
 
         Assert.False(_published.AnythingExists);
         Assert.Equal(0, Renderer.Target);
-        Assert.Equal(OverlayDelivery.Failed, _backend.State.Delivery);
+        Assert.Equal((OverlayDelivery.Drawing, "hookFree"), (_backend.State.Delivery, _backend.State.Path));
         Assert.Contains("beclient.dll", _backend.State.Detail);
+        Assert.Contains("show", Window.Told);
     }
 
     [Fact]
@@ -327,7 +340,7 @@ public sealed class WindowsOverlayBackendTests : IAsyncDisposable
         _policy.Judge(Game, new TargetVerdict(false, "anti-cheat module x", Final: true));
 
         Assert.Equal(0, _published.Metrics?.Target);
-        Assert.Equal(OverlayDelivery.Failed, _backend.State.Delivery);
+        Assert.Equal((OverlayDelivery.Drawing, "hookFree"), (_backend.State.Delivery, _backend.State.Path));
     }
 
     [Fact]
@@ -523,5 +536,172 @@ public sealed class WindowsOverlayBackendTests : IAsyncDisposable
         await _backend.PublishValuesAsync("{}");
         Assert.Null(_published.Frames);
         Present(1016);
+    }
+
+    [Fact]
+    public async Task A_reason_that_may_pass_makes_no_window()
+    {
+        _policy.Verdicts[Game] = new TargetVerdict(false, "module scan failed (299)");
+
+        await ShowAsync();
+        _time.Advance(TimeSpan.FromMinutes(1));
+
+        Assert.Empty(_windows);
+        Assert.Equal(OverlayDelivery.Waiting, _backend.State.Delivery);
+    }
+
+    [Fact]
+    public async Task A_game_nothing_can_draw_in_gets_a_window_once_that_is_known()
+    {
+        await ShowAsync();
+        Assert.Empty(_windows);
+
+        // Direct3D 9, as its pictures say.
+        Renderer.NeverDraws = true;
+        _time.Advance(WindowsOverlayBackend.WatchInterval);
+
+        Assert.Equal(["start", "place 1 0 30 30", "size 1 False", $"scene {Scene.Length} {{\"fps\":60}}", "size 1 False", "show"], Window.News());
+        Assert.Equal((OverlayDelivery.Drawing, "hookFree"), (_backend.State.Delivery, _backend.State.Path));
+        Assert.Contains("Direct3D 9", _backend.State.Detail);
+
+        // Nothing is left in the game for it, and the renderer goes on looking.
+        Assert.Equal(0, _published.Metrics?.Target);
+        Assert.False(Renderer.Switches[^1].Visible);
+        Assert.Equal(Game, Renderer.Target);
+
+        // Another game of the usual kind: the window goes, and the overlay is in the game again.
+        Renderer.NeverDraws = false;
+        await _backend.SetTargetAsync(NextGame);
+
+        Assert.True(Window.Disposed);
+        Assert.Equal(NextGame, _published.Metrics?.Target);
+        Assert.Equal("vulkanLayer", _backend.State.Path);
+
+        // None at all.
+        Renderer.NeverDraws = true;
+        _time.Advance(WindowsOverlayBackend.WatchInterval);
+        Assert.Equal(2, _windows.Count);
+        await _backend.SetTargetAsync(null);
+        Assert.True(Window.Disposed);
+        Assert.Equal(OverlayDelivery.Waiting, _backend.State.Delivery);
+    }
+
+    [Fact]
+    public async Task The_window_stays_through_a_hide_and_goes_with_the_design()
+    {
+        _policy.Verdicts[Game] = new TargetVerdict(false, "anti-cheat", Final: true);
+
+        // Switched off, there is none yet.
+        await _backend.ApplyAsync(Scene);
+        await _backend.SetTargetAsync(Game);
+        Assert.Empty(_windows);
+
+        await _backend.PublishValuesAsync("""{"fps":60}""");
+        await _backend.SetVisibleAsync(true);
+        Window.News();
+        await _backend.SetVisibleAsync(false);
+
+        Assert.Equal(["hide Cloak"], Window.News());
+        Assert.Equal(OverlayDelivery.Hidden, _backend.State.Delivery);
+
+        await _backend.PublishValuesAsync("""{"fps":61}""");
+        await _backend.SetVisibleAsync(true);
+
+        Assert.Equal(["""values {"fps":61}""", "show"], Window.News());
+        Assert.Single(_windows);
+
+        await _backend.ApplyAsync(null);
+        Assert.True(Window.Disposed);
+        Assert.Equal(OverlayBackendState.Off, _backend.State);
+    }
+
+    [Fact]
+    public async Task A_window_that_was_chosen_takes_the_place_of_everything_in_the_game()
+    {
+        await ShowAsync();
+        var inGame = Renderer;
+
+        _backend.Choose(OverlayWay.HookFree);
+
+        Assert.False(_published.AnythingExists);
+        Assert.False(inGame.Switches[^1].Visible); // the hook in the game is told before it is let go
+        Assert.True(inGame.Disposed);
+        Assert.Equal((OverlayDelivery.Drawing, "hookFree", null), (_backend.State.Delivery, _backend.State.Path, _backend.State.Detail));
+
+        // Another display is another window's.
+        _backend.Choose(OverlayWay.HookFree, @"\\.\DISPLAY1");
+        Assert.True(_windows[0].Disposed);
+        Assert.Contains("place 0 0 30 30", Window.Told);
+
+        _backend.Choose(OverlayWay.InGame);
+        Assert.True(Window.Disposed);
+        Assert.Equal(2, _renderers.Count);
+        Assert.Equal(Game, _published.Metrics?.Target);
+        Assert.Equal("vulkanLayer", _backend.State.Path);
+
+        // For a design that is chosen later as well.
+        await _backend.ApplyAsync(null);
+        _backend.Choose(OverlayWay.HookFree);
+        await ShowAsync();
+        Assert.Equal((2, 3), (_renderers.Count, _windows.Count));
+    }
+
+    [Fact]
+    public async Task What_became_of_the_window_is_said()
+    {
+        _windowsComeAtOnce = false;
+        _displays.Planes = 1;
+        _backend.Choose(OverlayWay.HookFree);
+        await ShowAsync();
+
+        Assert.Equal((OverlayDelivery.Waiting, null), (_backend.State.Delivery, _backend.State.Warning));
+
+        // It comes up on a thread of its own, and is shown then and not with the next values.
+        Window.IsRunning = true;
+        _time.Advance(HookFreeRenderer.StartInterval);
+
+        Assert.Equal(OverlayDelivery.Drawing, _backend.State.Delivery);
+        Assert.Contains("(MPO)", _backend.State.Warning);
+
+        Window.Takes = false;
+        await _backend.ApplyAsync(Other);
+        await _backend.PublishValuesAsync("{}");
+        Assert.Equal((OverlayDelivery.Rejected, null), (_backend.State.Delivery, _backend.State.Warning));
+
+        Window.Takes = true;
+        await _backend.ApplyAsync(Scene);
+        await _backend.PublishValuesAsync("{}");
+        Assert.Equal(OverlayDelivery.Drawing, _backend.State.Delivery);
+
+        // Its thread ended.
+        Window.IsRunning = false;
+        await _backend.PublishValuesAsync("{}");
+        Assert.Equal(OverlayDelivery.Failed, _backend.State.Delivery);
+    }
+
+    [Fact]
+    public async Task A_window_that_never_comes_is_not_waited_for_forever()
+    {
+        _windowsComeAtOnce = false;
+        _backend.Choose(OverlayWay.HookFree);
+        await ShowAsync();
+        _time.Advance(HookFreeRenderer.StartPatience);
+
+        Assert.Equal((OverlayDelivery.Failed, "hookFree"), (_backend.State.Delivery, _backend.State.Path));
+    }
+
+    [Fact]
+    public async Task The_window_goes_when_version_1_starts_and_comes_back()
+    {
+        _backend.Choose(OverlayWay.HookFree);
+        await ShowAsync();
+        _legacyRuns = true;
+        _time.Advance(WindowsOverlayBackend.WatchInterval);
+        Assert.True(Window.Disposed);
+
+        _legacyRuns = false;
+        _time.Advance(WindowsOverlayBackend.WatchInterval);
+        Assert.Equal(2, _windows.Count);
+        Assert.Equal(OverlayDelivery.Drawing, _backend.State.Delivery);
     }
 }

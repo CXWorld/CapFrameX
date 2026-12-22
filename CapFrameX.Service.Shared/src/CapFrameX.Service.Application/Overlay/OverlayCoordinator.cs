@@ -703,7 +703,8 @@ public sealed class OverlayCoordinator : IAsyncDisposable
             target?.ProcessName,
             delivery.Width > 0 ? delivery.Width : null,
             delivery.Height > 0 ? delivery.Height : null,
-            _session?.UnboundKeys ?? NoKeys);
+            _session?.UnboundKeys ?? NoKeys,
+            state == OverlayStates.Drawing ? delivery.Warning : null);
     }
 
     private static string Name(OverlayDelivery delivery) => delivery switch

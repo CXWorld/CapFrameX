@@ -37,6 +37,59 @@ internal sealed partial class WindowPicture
         }
     }
 
+    /// <summary>
+    /// Takes what the screen shows where a window's client area is: with every window above it, and so with the overlay's. For a
+    /// process that knows of scaled displays (<see cref="KnowScaledDisplays"/>).
+    /// </summary>
+    public static WindowPicture OnScreen(nint window)
+    {
+        Assert.True(GetClientRect(window, out var area) && area is { Right: > 0, Bottom: > 0 }, "the program has no window");
+        var corner = default(Point);
+        ClientToScreen(window, ref corner);
+
+        var header = new BitmapInfo { Size = 40, Width = area.Right, Height = -area.Bottom, Planes = 1, BitCount = 32 };
+        var screen = GetDC(0);
+        var context = CreateCompatibleDC(screen);
+        var bitmap = CreateDIBSection(context, in header, 0, out var bits, 0, 0);
+        var previous = SelectObject(context, bitmap);
+
+        try
+        {
+            Assert.True(BitBlt(context, 0, 0, area.Right, area.Bottom, screen, corner.X, corner.Y, 0x00CC0020));
+            var pixels = new byte[area.Right * area.Bottom * 4];
+            Marshal.Copy(bits, pixels, 0, pixels.Length);
+
+            return new WindowPicture(pixels, area.Right, area.Bottom);
+        }
+        finally
+        {
+            SelectObject(context, previous);
+            DeleteObject(bitmap);
+            DeleteDC(context);
+            _ = ReleaseDC(0, screen);
+        }
+    }
+
+    /// <summary>Has this process count in real pixels, as the service's manifest does for the service.</summary>
+    public static void KnowScaledDisplays()
+    {
+        SetProcessDpiAwarenessContext(-4);
+        Assert.Equal(2, GetAwarenessFromDpiAwarenessContext(GetThreadDpiAwarenessContext()));
+    }
+
+    /// <summary>Where a window's client area begins on its display, in pixels.</summary>
+    public static (int X, int Y) Corner(nint window)
+    {
+        var corner = default(Point);
+        ClientToScreen(window, ref corner);
+
+        return (corner.X, corner.Y);
+    }
+
+    public int Width => _width;
+
+    public int Height => _height;
+
     /// <summary>The share of a part of the picture that differs from its lower left corner, where no design of the tests reaches.</summary>
     public double Drawn(double left, double top, double right, double bottom)
     {
@@ -57,7 +110,7 @@ internal sealed partial class WindowPicture
     }
 
     /// <summary>The share of the picture's columns that have a colour somewhere, give or take what smooths a line's edge.</summary>
-    public double Across(byte red, byte green, byte blue)
+    public double Across(byte red, byte green, byte blue, int within = 60)
     {
         var columns = 0;
 
@@ -67,7 +120,7 @@ internal sealed partial class WindowPicture
             {
                 var at = ((y * _width) + x) * 4;
 
-                if (Math.Abs(_pixels[at + 2] - red) < 60 && Math.Abs(_pixels[at + 1] - green) < 60 && Math.Abs(_pixels[at] - blue) < 60)
+                if (Math.Abs(_pixels[at + 2] - red) < within && Math.Abs(_pixels[at + 1] - green) < within && Math.Abs(_pixels[at] - blue) < within)
                 {
                     columns++;
                     break;
@@ -107,6 +160,33 @@ internal sealed partial class WindowPicture
         public short Planes, BitCount;
         public int Compression, SizeImage, XPelsPerMeter, YPelsPerMeter, ClrUsed, ClrImportant, Colors;
     }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Point
+    {
+        public int X, Y;
+    }
+
+    [DllImport("user32.dll")]
+    private static extern bool ClientToScreen(nint window, ref Point point);
+
+    [DllImport("user32.dll")]
+    private static extern nint GetDC(nint window);
+
+    [DllImport("user32.dll")]
+    private static extern int ReleaseDC(nint window, nint context);
+
+    [DllImport("user32.dll")]
+    private static extern bool SetProcessDpiAwarenessContext(nint context);
+
+    [DllImport("user32.dll")]
+    private static extern nint GetThreadDpiAwarenessContext();
+
+    [DllImport("user32.dll")]
+    private static extern int GetAwarenessFromDpiAwarenessContext(nint context);
+
+    [DllImport("gdi32.dll")]
+    private static extern bool BitBlt(nint to, int x, int y, int width, int height, nint from, int fromX, int fromY, uint how);
 
     [DllImport("user32.dll")]
     private static extern bool GetClientRect(nint window, out Rect area);

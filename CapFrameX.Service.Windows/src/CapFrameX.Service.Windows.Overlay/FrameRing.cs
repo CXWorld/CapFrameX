@@ -1,7 +1,6 @@
 #nullable enable
 
 using System;
-using System.Text.Json;
 using CapFrameX.OSD.Integration;
 using CapFrameX.Service.Contracts.Frames;
 
@@ -31,13 +30,6 @@ internal sealed class FrameRing : IDisposable
     /// <summary>Whose frames it takes.</summary>
     public int ProcessId { get; }
 
-    /// <summary>
-    /// Whether a scene draws display times: 1.9's rule (<c>OverlayRuntimeDesign.NeedsDisplayTimes</c>), a chart of them, or a line
-    /// or a stutter threshold in one. The other charts of that scene show PresentMon's frames then as well.
-    /// </summary>
-    public static bool IsDrawnBy(JsonElement scene) => scene.ValueKind == JsonValueKind.Object
-        && scene.TryGetProperty("root", out var root) && HasDisplayTimes(root);
-
     /// <summary>Takes a frame, of whichever process.</summary>
     public void Add(in FrameSample frame)
     {
@@ -54,38 +46,4 @@ internal sealed class FrameRing : IDisposable
 
     /// <inheritdoc />
     public void Dispose() => _channel.Dispose();
-
-    private static bool HasDisplayTimes(JsonElement node)
-    {
-        if (node.ValueKind != JsonValueKind.Object)
-        {
-            return false;
-        }
-
-        if (Text(node, "type") == "chart" && (Text(node, "series") == "displaytimes" || AnyIn(node, "lines", static line => Text(line, "series") == "displaytimes")))
-        {
-            return true;
-        }
-
-        return AnyIn(node, "children", HasDisplayTimes);
-    }
-
-    private static string? Text(JsonElement node, string name) =>
-        node.ValueKind == JsonValueKind.Object && node.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
-
-    private static bool AnyIn(JsonElement node, string name, Func<JsonElement, bool> holds)
-    {
-        if (node.TryGetProperty(name, out var list) && list.ValueKind == JsonValueKind.Array)
-        {
-            foreach (var item in list.EnumerateArray())
-            {
-                if (holds(item))
-                {
-                    return true;
-                }
-            }
-        }
-
-        return false;
-    }
 }

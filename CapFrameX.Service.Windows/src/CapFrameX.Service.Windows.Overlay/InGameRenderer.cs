@@ -91,6 +91,10 @@ internal sealed class InGameRenderer : IInGameRenderer
     internal int ManagersTarget => _manager.Current.ProcessId;
 
     /// <inheritdoc />
+    public bool NeverDraws => _target != 0 && _manager.Current is var status && status.ProcessId == _target
+        && HookOverlayManager.RuntimeRequestsHookFreeFallback(status.Runtime);
+
+    /// <inheritdoc />
     public void SetTarget(int processId)
     {
         if (processId == _target)

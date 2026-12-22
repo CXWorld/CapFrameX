@@ -102,6 +102,7 @@ public sealed record OverlayActiveRequest(string? ProfileId = null, bool? Visibl
 /// <param name="Width">Width of the picture it is drawn into; <c>null</c> while unknown.</param>
 /// <param name="Height">Its height.</param>
 /// <param name="UnboundKeys">Keys of the design nothing on this machine reads.</param>
+/// <param name="Warning">What the overlay costs the game by the way it takes, where that is out of the ordinary.</param>
 public sealed record OverlayStateDto(
     bool Available,
     string? UnavailableReason,
@@ -115,7 +116,8 @@ public sealed record OverlayStateDto(
     string? TargetProcessName,
     int? Width,
     int? Height,
-    IReadOnlyList<string> UnboundKeys);
+    IReadOnlyList<string> UnboundKeys,
+    string? Warning = null);
 
 /// <summary>The states of <see cref="OverlayStateDto.State"/>.</summary>
 public static class OverlayStates
@@ -150,4 +152,7 @@ public static class OverlayDeliveryPaths
 
     /// <summary>The hook in a game with Direct3D 11 or 12 (Windows).</summary>
     public const string Hook = "hook";
+
+    /// <summary>A window above the game; nothing of CapFrameX is in it (Windows).</summary>
+    public const string HookFree = "hookFree";
 }

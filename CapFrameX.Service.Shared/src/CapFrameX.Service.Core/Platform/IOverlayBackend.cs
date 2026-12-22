@@ -133,12 +133,14 @@ public enum OverlayDelivery
 /// <param name="Detail">Why, in words, when there is something to say.</param>
 /// <param name="Width">Width of the picture the overlay is drawn into; 0 while unknown.</param>
 /// <param name="Height">Its height.</param>
+/// <param name="Warning">What the overlay costs the game by the way it takes, where that is out of the ordinary.</param>
 public sealed record OverlayBackendState(
     OverlayDelivery Delivery,
     string? Path = null,
     string? Detail = null,
     int Width = 0,
-    int Height = 0)
+    int Height = 0,
+    string? Warning = null)
 {
     /// <summary>Nothing is applied.</summary>
     public static OverlayBackendState Off { get; } = new(OverlayDelivery.Off);

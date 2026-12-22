@@ -16,6 +16,9 @@ internal interface IInGameRenderer : IDisposable
     /// <summary>What became of the overlay in the target, as of the last <see cref="Refresh"/>.</summary>
     HookOverlayStatus Status { get; }
 
+    /// <summary>Whether the target shows its pictures in a way nothing in the game can draw on, now or later: Direct3D 9.</summary>
+    bool NeverDraws { get; }
+
     /// <summary>The process that shows the overlay; 0 for none.</summary>
     void SetTarget(int processId);
 

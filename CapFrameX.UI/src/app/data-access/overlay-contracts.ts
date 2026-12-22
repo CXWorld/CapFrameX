@@ -50,7 +50,7 @@ export interface OverlayStateDto {
   /** Why, in words, when there is something to say. */
   detail: string | null;
 
-  /** How it gets into the game: `vulkanLayer`, or `hook` with Direct3D on Windows; null while it does not. */
+  /** How it gets into the game: `vulkanLayer`, `hook` with Direct3D on Windows, or `hookFree`, a window above the game; null while it does not. */
   deliveryPath: string | null;
   targetProcessId: number | null;
   targetProcessName: string | null;
@@ -61,6 +61,9 @@ export interface OverlayStateDto {
 
   /** Keys of the active design nothing on this machine reads. */
   unboundKeys: readonly string[];
+
+  /** What the overlay costs the game by the way it takes, where that is out of the ordinary. */
+  warning?: string | null;
 }
 
 /** A picture of a design with sample readings or those of this PC. A design that does not fit is drawn smaller, never larger. */

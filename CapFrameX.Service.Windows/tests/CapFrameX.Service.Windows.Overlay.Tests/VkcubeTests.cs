@@ -34,11 +34,12 @@ public sealed class VkcubeTests
                 () => new InGameRenderer(
                     OverlayChannelNames.NativeTest.Visibility, null, new LateEntry(DateTime.UtcNow, DateTime.UtcNow),
                     VulkanLayerSighting.Of, LayerRegistration.FindProblem, TimeProvider.System),
+                (_, _, _) => throw new InvalidOperationException("no window was to stand in"),
                 new OverlayTargetPolicy(),
                 legacyRuns: () => false);
 
             // "Other" is what PresentMon calls a Vulkan game whose driver does without DXGI.
-            await using var presents = new PresentedFrames(() => game.Id, "Other", backend.OnFrame);
+            await using var presents = new PresentedFrames(() => game.Id, "Other", "Composed: Flip", backend.OnFrame);
 
             var aqualine = Read(repository, "AQUALINE-GeForce-RTX");
             var strip = Read(repository, "Performance-Strip");
@@ -101,9 +102,10 @@ public sealed class VkcubeTests
                 () => new InGameRenderer(
                     OverlayChannelNames.NativeTest.Visibility, null, new LateEntry(DateTime.UtcNow, DateTime.UtcNow),
                     VulkanLayerSighting.Of, LayerRegistration.FindProblem, TimeProvider.System),
+                (_, _, _) => throw new InvalidOperationException("no window was to stand in"),
                 new OverlayTargetPolicy(),
                 legacyRuns: () => false);
-            await using var presents = new PresentedFrames(() => game.Id, "Other", backend.OnFrame);
+            await using var presents = new PresentedFrames(() => game.Id, "Other", "Composed: Flip", backend.OnFrame);
 
             async Task Refresh(int seconds)
             {
@@ -162,7 +164,7 @@ public sealed class VkcubeTests
             using var renderer = new InGameRenderer(
                 @"Local\CfxOverlayTest_" + Guid.NewGuid().ToString("N"), null, new LateEntry(DateTime.UtcNow, DateTime.UtcNow),
                 VulkanLayerSighting.Of, () => null, TimeProvider.System);
-            await using var presents = new PresentedFrames(() => game.Id, "Other", frame => renderer.OnFrame(frame));
+            await using var presents = new PresentedFrames(() => game.Id, "Other", "Composed: Flip", frame => renderer.OnFrame(frame));
 
             renderer.SetTarget(game.Id);
             renderer.SetVisible(true);

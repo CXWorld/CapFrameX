@@ -46,6 +46,13 @@
                       $(_Cfx1)CapFrameX.PresentMonInterface\PresentRuntimeTracker.cs;
                       $(_Cfx1)CapFrameX.Contracts\Overlay\IHookLearnedProfileService.cs"
              Link="CapFrameX1\Hook\%(Filename)%(Extension)" />
+    <!-- The window above the game: how it hides, what its log says, and the displays. -->
+    <Compile Include="$(_Cfx1)CapFrameX.OSD.Integration\HookFreeHideMethods.cs;
+                      $(_Cfx1)CapFrameX.OSD.Integration\HookFreeDesignFeed.cs;
+                      $(_Cfx1)CapFrameX.OSD.Integration\HookFreeFeedDiagnostics.cs;
+                      $(_Cfx1)CapFrameX.OSD.Integration\DisplayMonitorResolver.cs;
+                      $(_Cfx1)CapFrameX.Overlay\MpoSupport.cs"
+             Link="CapFrameX1\HookFree\%(Filename)%(Extension)" />
     <!-- What the hook and the layer tell of the frame generation. The manager only asks how it is called; the rest names the
          versions, which no design of the service shows yet. -->
     <Compile Include="$(_Cfx1)CapFrameX.OSD.Integration\FrameGeneration*.cs;

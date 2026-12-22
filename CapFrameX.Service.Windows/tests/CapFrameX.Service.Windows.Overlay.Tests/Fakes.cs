@@ -17,6 +17,8 @@ internal sealed class FakeRenderer(PublishedOverlay published) : IInGameRenderer
 
     public List<FrameSample> Frames { get; } = [];
 
+    public bool NeverDraws { get; set; }
+
     public HookOverlayStatus Status { get; set; } = new(EHookOverlayStatus.Active, runtime: "Vulkan", renderResolution: "2560x1440");
 
     public void SetTarget(int processId) => Target = processId;
@@ -28,6 +30,82 @@ internal sealed class FakeRenderer(PublishedOverlay published) : IInGameRenderer
     public void OnFrame(in FrameSample frame) => Frames.Add(frame);
 
     public void Dispose() => Disposed = true;
+}
+
+/// <summary>A window that notes what it is told.</summary>
+internal sealed class FakeWindow : IOsdWindow
+{
+    public List<string> Told { get; } = [];
+
+    public List<(double Time, double Frame, double Displayed)> Frames { get; } = [];
+
+    public bool IsRunning { get; set; }
+
+    /// <summary>Whether it takes what it is given.</summary>
+    public bool Takes { get; set; } = true;
+
+    public bool Verbose { get; set; }
+
+    public bool Disposed { get; private set; }
+
+    /// <summary>What it was told since the last time.</summary>
+    public string[] News()
+    {
+        var news = Told.ToArray();
+        Told.Clear();
+
+        return news;
+    }
+
+    public void Start() => Told.Add("start");
+
+    public bool Apply(string? scene, string values)
+    {
+        Told.Add(scene is null ? $"values {values}" : $"scene {scene.Length} {values}");
+
+        return Takes;
+    }
+
+    public void Place(int display, int anchor, int marginX, int marginY) => Told.Add($"place {display} {anchor} {marginX} {marginY}");
+
+    public void Size(double zoom, bool withResolution) => Told.Add(FormattableString.Invariant($"size {zoom} {withResolution}"));
+
+    public void Show() => Told.Add("show");
+
+    public void Hide(CapFrameX.OSD.Integration.HookFreeHideMethod method) => Told.Add($"hide {method}");
+
+    public void Add(double timeMs, double frameMs, double displayedMs) => Frames.Add((Math.Round(timeMs, 6), frameMs, displayedMs));
+
+    public void Dispose()
+    {
+        Told.Add("gone");
+        Disposed = true;
+    }
+}
+
+/// <summary>Displays as a test wants them: game 4711 on the second of two.</summary>
+internal sealed class FakeDisplays
+{
+    public string? OfGame { get; set; } = @"\.\DISPLAY2";
+
+    public uint Planes { get; set; } = 3;
+
+    public int? OverlayTestMode { get; set; }
+
+    public int PlanesAsked { get; private set; }
+
+    public bool Verbose { get; set; }
+
+    public HookFreeRenderer.Displays Displays => new(
+        _ => OfGame,
+        name => name?[^1] == '2' ? 1 : 0,
+        name =>
+        {
+            PlanesAsked++;
+
+            return new CapFrameX.Overlay.MpoSupportInfo(name, capsKnown: Planes > 0, Planes, Planes, 0, OverlayTestMode);
+        },
+        () => Verbose);
 }
 
 internal sealed class FakePolicy : IOverlayTargetPolicy
@@ -63,13 +141,14 @@ internal sealed class PresentedFrames : IAsyncDisposable
     private readonly Action<FrameSample>[] _listeners;
     private readonly Func<int> _process;
     private readonly string _runtime;
+    private readonly string _mode;
     private readonly Timer _timer;
     private double _next = Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency;
     private int _count;
 
-    public PresentedFrames(Func<int> process, string runtime, params Action<FrameSample>[] listeners)
+    public PresentedFrames(Func<int> process, string runtime, string mode, params Action<FrameSample>[] listeners)
     {
-        (_process, _runtime, _listeners) = (process, runtime, listeners);
+        (_process, _runtime, _mode, _listeners) = (process, runtime, mode, listeners);
         _timer = new Timer(_ => Deliver(), null, 0, 100);
     }
 
@@ -86,7 +165,7 @@ internal sealed class PresentedFrames : IAsyncDisposable
                 var late = (_count++ % 8) switch { 6 => 2 * FrameMs, 7 => FrameMs / 4, _ => FrameMs };
                 var frame = new FrameSample
                 {
-                    ProcessId = _process(), Runtime = _runtime, TimeInSeconds = _next, MsBetweenPresents = FrameMs, MsBetweenDisplayChange = late,
+                    ProcessId = _process(), Runtime = _runtime, TimeInSeconds = _next, MsBetweenPresents = FrameMs, MsBetweenDisplayChange = late, PresentMode = _mode,
                 };
 
                 foreach (var listener in _listeners)

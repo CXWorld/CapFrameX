@@ -16,6 +16,11 @@
     <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
   </ItemGroup>
 
+  <!-- The core draws the window above a game. The service has it beside it for its previews. -->
+  <ItemGroup>
+    <None Include="..\..\..\external\CapFrameX.OSD-prebuilt\native\cfx_osd_core.dll" Link="cfx_osd_core.dll" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <ItemGroup>
     <Using Include="Xunit" />
   </ItemGroup>

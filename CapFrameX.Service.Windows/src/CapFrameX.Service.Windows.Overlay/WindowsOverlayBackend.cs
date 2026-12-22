@@ -46,6 +46,7 @@ public sealed class WindowsOverlayBackend : IOverlayBackend
 
     private readonly OverlayChannelNames _names;
     private readonly Func<IInGameRenderer> _createRenderer;
+    private readonly Func<int, string?, Action, HookFreeRenderer> _createWindow;
     private readonly IOverlayTargetPolicy _policy;
     private readonly Func<bool> _legacyRuns;
     private readonly TimeProvider _time;
@@ -54,18 +55,21 @@ public sealed class WindowsOverlayBackend : IOverlayBackend
 
     // What is wanted.
     private string? _scene;
-    private bool _displayTimes;
+    private SceneSeries _series;
     private ulong _sceneRevision;
     private string _values = NoValues;
     private ulong _valuesRevision;
     private OverlayOptions _options = new();
     private int _target;
     private bool _visible;
+    private OverlayWay _way;
+    private string? _display;
 
     // What there is.
     private OverlayChannels? _channels;
     private volatile IInGameRenderer? _renderer;
     private volatile FrameRing? _ring;
+    private volatile HookFreeRenderer? _window;
     private ITimer? _watch;
     private bool _shown;
     private bool _legacy;
@@ -90,6 +94,14 @@ public sealed class WindowsOverlayBackend : IOverlayBackend
                 VulkanLayerSighting.Of,
                 LayerRegistration.FindProblem,
                 time ?? TimeProvider.System),
+            (processId, display, ready) => new HookFreeRenderer(
+                processId,
+                display,
+                said => new OsdWindow(said),
+                HookFreeRenderer.Displays.OfThisPc(),
+                ready,
+                time ?? TimeProvider.System,
+                loggers.CreateLogger<HookFreeRenderer>()),
             new OverlayTargetPolicy(),
             static () => LegacyApplication.IsRunning(),
             time,
@@ -102,6 +114,7 @@ public sealed class WindowsOverlayBackend : IOverlayBackend
     internal WindowsOverlayBackend(
         OverlayChannelNames names,
         Func<IInGameRenderer> createRenderer,
+        Func<int, string?, Action, HookFreeRenderer> createWindow,
         IOverlayTargetPolicy policy,
         Func<bool> legacyRuns,
         TimeProvider? time = null,
@@ -109,6 +122,7 @@ public sealed class WindowsOverlayBackend : IOverlayBackend
     {
         _names = names;
         _createRenderer = createRenderer;
+        _createWindow = createWindow;
         _policy = policy;
         _legacyRuns = legacyRuns;
         _time = time ?? TimeProvider.System;
@@ -143,7 +157,7 @@ public sealed class WindowsOverlayBackend : IOverlayBackend
     /// <inheritdoc />
     public ValueTask ApplyAsync(string? templateJson, CancellationToken cancellationToken = default)
     {
-        var displayTimes = templateJson is not null && Validate(templateJson);
+        var series = templateJson is null ? default : Validate(templateJson);
 
         return Change(refresh: false, throwDisposed: true, () =>
         {
@@ -162,7 +176,7 @@ public sealed class WindowsOverlayBackend : IOverlayBackend
             // A design in place of a shown one goes out with its first values, in one piece with them: with those of the design
             // before, it would be drawn once without its readings.
             _scene = templateJson;
-            _displayTimes = displayTimes;
+            _series = series;
             _sceneRevision++;
 
             if (!_shown)
@@ -266,18 +280,33 @@ public sealed class WindowsOverlayBackend : IOverlayBackend
     }
 
     /// <summary>
-    /// Takes a frame, of whichever process. It says what kind of game the target is, and goes into the ring for a scene that draws
-    /// display times. Without the lock, which is held while the target is examined.
+    /// Says which way the overlay takes, and for the window, which display. What is active goes over to it at once.
+    /// </summary>
+    /// <param name="way">The way.</param>
+    /// <param name="display">The device name of a display (<c>\\.\DISPLAY1</c>); <c>null</c> for the one the game is on.</param>
+    internal void Choose(OverlayWay way, string? display = null) => _ = Change(refresh: false, throwDisposed: false, () =>
+    {
+        if ((way, display) != (_way, _display))
+        {
+            (_way, _display) = (way, display);
+            Bring();
+        }
+    });
+
+    /// <summary>
+    /// Takes a frame, of whichever process. It says what kind of game the target is, goes into the ring for a scene that draws
+    /// display times, and into the charts of the window where that is the way. Without the lock, which is held while the target is examined.
     /// </summary>
     public void OnFrame(FrameSample frame)
     {
         _renderer?.OnFrame(frame);
         _ring?.Add(frame);
+        _window?.OnFrame(frame);
     }
 
     /// <summary>Refuses what the channel cannot carry or the renderer could not begin to read.</summary>
-    /// <returns>Whether the scene draws display times.</returns>
-    private static bool Validate(string templateJson)
+    /// <returns>What the charts of the scene draw.</returns>
+    private static SceneSeries Validate(string templateJson)
     {
         if (Encoding.UTF8.GetByteCount(templateJson) is var size and > MaximumSceneBytes)
         {
@@ -295,7 +324,7 @@ public sealed class WindowsOverlayBackend : IOverlayBackend
                 throw new OverlaySceneException("This is not an overlay design.");
             }
 
-            return FrameRing.IsDrawnBy(document.RootElement);
+            return SceneSeries.Of(document.RootElement);
         }
         catch (JsonException exception)
         {
@@ -325,6 +354,13 @@ public sealed class WindowsOverlayBackend : IOverlayBackend
             if (refresh && _shown)
             {
                 _renderer?.Refresh();
+                _window?.Refresh(_options);
+
+                // What kind of game it is shows in its pictures, a moment after it became the target.
+                if (TakesWindow() != _window is not null)
+                {
+                    Bring();
+                }
             }
 
             Watch();
@@ -356,34 +392,55 @@ public sealed class WindowsOverlayBackend : IOverlayBackend
             return;
         }
 
-        _renderer ??= _createRenderer();
         _verdict = _target != 0 ? _policy.Check(_target) : new TargetVerdict(true);
 
-        // The way into the game is opened as soon as there is one that may have it, not only when something is to be seen.
-        _renderer.SetTarget(_verdict.Allowed ? _target : 0);
+        if (_way is OverlayWay.HookFree)
+        {
+            // A hook that is in the game stays there and draws no more.
+            WithdrawFromGame();
+            CloseInGame();
+        }
+        else
+        {
+            // The way into the game is opened as soon as there is one that may have it, not only when something is to be seen.
+            _renderer ??= _createRenderer();
+            _renderer.SetTarget(_verdict.Allowed ? _target : 0);
+        }
+
+        if (TakesWindow())
+        {
+            WithdrawFromGame();
+            CloseRing();
+            BringWindow();
+
+            return;
+        }
+
+        CloseWindow();
 
         // Hidden, the ring goes on, so that a chart that is shown again goes on where the game is. It never goes on in another game.
-        if (_ring is not null && (!_displayTimes || !_verdict.Allowed || _ring.ProcessId != _target))
+        if (_ring is not null && (!_series.DisplayTimes || !_verdict.Allowed || _ring.ProcessId != _target))
         {
             CloseRing();
         }
 
         if (!_visible || _target == 0 || !_verdict.Allowed)
         {
-            Withdraw();
+            WithdrawFromGame();
+            _shown = false;
 
             return;
         }
 
         try
         {
-            if (_displayTimes)
+            if (_series.DisplayTimes)
             {
                 _ring ??= new FrameRing(_names.Frames, _target);
             }
 
             _channels ??= OverlayChannels.Open(_names);
-            _channels.Publish(_target, _scene, _sceneRevision, _values, _valuesRevision, _options, _displayTimes, starting: !_shown);
+            _channels.Publish(_target, _scene, _sceneRevision, _values, _valuesRevision, _options, _series.DisplayTimes, starting: !_shown);
             _problem = null;
         }
         catch (Exception exception) when (exception is Win32Exception or ArgumentException)
@@ -394,21 +451,57 @@ public sealed class WindowsOverlayBackend : IOverlayBackend
             }
 
             _problem = $"Windows does not let the service publish the overlay: {exception.Message}";
-            Withdraw();
+            WithdrawFromGame();
+            _shown = false;
 
             return;
         }
 
-        _renderer.SetVisible(true);
+        _renderer!.SetVisible(true);
         _shown = true;
     }
 
+    /// <summary>
+    /// Whether the overlay of this target is a window above it: because that was chosen, or because nothing of CapFrameX may ever be in
+    /// the game or can draw there. Not for a reason that may pass within seconds, since a window that comes and goes disturbs the game.
+    /// </summary>
+    private bool TakesWindow() => _target != 0
+        && (_way is OverlayWay.HookFree || _verdict is { Allowed: false, Final: true } || _renderer is { NeverDraws: true });
+
+    /// <summary>Shows or hides the window above the target, which exists from the first moment it is to be seen. Under the lock.</summary>
+    private void BringWindow()
+    {
+        if (_window is not null && (_window.ProcessId != _target || _window.ChosenDisplay != _display))
+        {
+            CloseWindow();
+        }
+
+        if (_visible)
+        {
+            _window ??= _createWindow(_target, _display, OnWindowReady);
+            _window.Show(new OverlayPicture(_scene!, _sceneRevision, _series, _values, _valuesRevision, _options));
+        }
+        else
+        {
+            _window?.Hide();
+        }
+
+        _shown = _visible;
+    }
+
+    private void OnWindowReady() => _ = Change(refresh: false, throwDisposed: false, Bring);
+
+    private void CloseWindow()
+    {
+        _window?.Dispose();
+        _window = null;
+    }
+
     /// <summary>Takes the overlay out of the game: hidden first, then without anything to draw. Under the lock.</summary>
-    private void Withdraw()
+    private void WithdrawFromGame()
     {
         _renderer?.SetVisible(false);
         _channels?.Withdraw();
-        _shown = false;
     }
 
     /// <summary>
@@ -417,7 +510,7 @@ public sealed class WindowsOverlayBackend : IOverlayBackend
     /// </summary>
     private void StandAside()
     {
-        if (_renderer is null && _channels is null)
+        if (_renderer is null && _channels is null && _window is null)
         {
             return;
         }
@@ -429,7 +522,7 @@ public sealed class WindowsOverlayBackend : IOverlayBackend
     /// <summary>Ends the overlay and everything it needed. Under the lock.</summary>
     private void End()
     {
-        Withdraw();
+        WithdrawFromGame();
         Close();
 
         if (_target != 0)
@@ -446,12 +539,18 @@ public sealed class WindowsOverlayBackend : IOverlayBackend
 
     private void Close()
     {
+        CloseInGame();
+        CloseWindow();
+        _shown = false;
+    }
+
+    private void CloseInGame()
+    {
         _channels?.Dispose();
         _channels = null;
         CloseRing();
         _renderer?.Dispose();
         _renderer = null;
-        _shown = false;
     }
 
     private void CloseRing()
@@ -526,17 +625,35 @@ public sealed class WindowsOverlayBackend : IOverlayBackend
             return new OverlayBackendState(OverlayDelivery.Waiting);
         }
 
+        if (_window is { } window)
+        {
+            return Describe(window);
+        }
+
         if (!_verdict.Allowed)
         {
             // The list of modules of a game that only just started is often not to be had yet.
-            return new OverlayBackendState(
-                _verdict.Final ? OverlayDelivery.Failed : OverlayDelivery.Waiting,
-                Detail: _verdict.Final ? $"The overlay stays out of this game: {_verdict.Reason}." : $"The game cannot be examined yet: {_verdict.Reason}.");
+            return new OverlayBackendState(OverlayDelivery.Waiting, Detail: $"The game cannot be examined yet: {_verdict.Reason}.");
         }
 
         return _problem is not null
             ? new OverlayBackendState(OverlayDelivery.Failed, Detail: _problem)
             : Describe(_renderer!.Status);
+    }
+
+    private OverlayBackendState Describe(HookFreeRenderer window)
+    {
+        var why = _way is OverlayWay.HookFree ? null
+            : _verdict.Allowed ? "The game uses Direct3D 9, which nothing in the game can draw on. A window above it shows the overlay instead."
+            : $"The overlay stays out of this game: {_verdict.Reason}. A window above it shows the overlay instead.";
+
+        return window.State switch
+        {
+            HookFreeState.Drawing => new OverlayBackendState(OverlayDelivery.Drawing, OverlayDeliveryPaths.HookFree, why, Warning: window.Warning),
+            HookFreeState.Rejected => new OverlayBackendState(OverlayDelivery.Rejected, OverlayDeliveryPaths.HookFree, "The renderer does not take this design."),
+            HookFreeState.Failed => new OverlayBackendState(OverlayDelivery.Failed, OverlayDeliveryPaths.HookFree, "Windows shows no window of CapFrameX above this game."),
+            _ => new OverlayBackendState(OverlayDelivery.Waiting, OverlayDeliveryPaths.HookFree, why),
+        };
     }
 
     /// <summary>1.9's status of a renderer in the game, in the words of the port.</summary>

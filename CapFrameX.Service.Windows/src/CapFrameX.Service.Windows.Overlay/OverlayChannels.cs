@@ -36,7 +36,7 @@ internal sealed record OverlayChannelNames(string Design, string Metrics, string
 internal sealed class OverlayChannels : IDisposable
 {
     /// <summary>1.9's default for the delay PresentMon's frames are played back with (<c>OsdReplayBufferSize</c>).</summary>
-    private const int ReplayBufferMs = 2500;
+    internal const int ReplayBufferMs = 2500;
 
     private readonly HookDesignChannel _design;
     private readonly HookMetricsChannel _metrics;
