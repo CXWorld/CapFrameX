@@ -5,9 +5,16 @@ using Microsoft.Extensions.Logging;
 namespace CapFrameX.Service.Application.Overlay;
 
 /// <summary>Shows the overlay again that was active when the service ended.</summary>
-/// <remarks>Without one nothing of the overlay is created, as before.</remarks>
-internal sealed class OverlayRestore(OverlaySelection selection, IServiceProvider services, ILogger<OverlayRestore> logger) : BackgroundService
+/// <remarks>
+/// Without one nothing of the overlay is created, as before. Where the overlay cannot be shown yet it is tried again until
+/// it can, or until somebody chooses.
+/// </remarks>
+internal sealed class OverlayRestore(
+    OverlaySelection selection, IServiceProvider services, TimeProvider time, ILogger<OverlayRestore> logger) : BackgroundService
 {
+    /// <summary>The pause before it is tried again.</summary>
+    internal static readonly TimeSpan RetryInterval = TimeSpan.FromSeconds(5);
+
     /// <inheritdoc />
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -21,7 +28,12 @@ internal sealed class OverlayRestore(OverlaySelection selection, IServiceProvide
 
         try
         {
-            await services.GetRequiredService<OverlayCoordinator>().RestoreAsync(stoppingToken);
+            var overlay = services.GetRequiredService<OverlayCoordinator>();
+
+            while (!await overlay.RestoreAsync(stoppingToken))
+            {
+                await Task.Delay(RetryInterval, time, stoppingToken);
+            }
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {

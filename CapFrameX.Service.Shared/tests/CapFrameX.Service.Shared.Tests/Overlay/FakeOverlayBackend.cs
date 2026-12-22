@@ -9,10 +9,24 @@ internal sealed class FakeOverlayBackend : IOverlayBackend
     private readonly Lock _gate = new();
     private readonly List<string> _calls = [];
     private JsonObject _values = [];
+    private PlatformAvailability _availability = PlatformAvailability.Available;
+    private int _availabilityAsked;
 
     public event Action? StateChanged;
 
-    public PlatformAvailability Availability { get; set; } = PlatformAvailability.Available;
+    public PlatformAvailability Availability
+    {
+        get
+        {
+            Interlocked.Increment(ref _availabilityAsked);
+
+            return Volatile.Read(ref _availability);
+        }
+
+        set => Volatile.Write(ref _availability, value);
+    }
+
+    public int AvailabilityAsked => Volatile.Read(ref _availabilityAsked);
 
     public OverlayBackendState State { get; private set; } = OverlayBackendState.Off;
 

@@ -79,6 +79,7 @@ public sealed class OverlayCoordinator : IAsyncDisposable
     private int? _target;
     private OverlayStateDto? _announced;
     private bool _commanded;
+    private string? _withheld; // why the remembered design is not shown, as it was logged last
     private bool _disposed;
 
     /// <summary>Creates the coordinator; nothing is shown and nothing is read.</summary>
@@ -206,7 +207,11 @@ public sealed class OverlayCoordinator : IAsyncDisposable
     /// started. What was remembered stays remembered, also where it cannot be shown now.
     /// </summary>
     /// <param name="cancellationToken">Cancels it before it begins.</param>
-    public async Task RestoreAsync(CancellationToken cancellationToken = default)
+    /// <returns>
+    /// Whether that is settled. Not where the backend cannot show anything at the moment, which passes: a daemon that starts
+    /// later, a CapFrameX 1.x that is still running.
+    /// </returns>
+    public async Task<bool> RestoreAsync(CancellationToken cancellationToken = default)
     {
         await _commands.WaitAsync(cancellationToken);
 
@@ -214,14 +219,21 @@ public sealed class OverlayCoordinator : IAsyncDisposable
         {
             if (_disposed || _commanded || _selection?.Read() is not { ProfileId: { Length: > 0 } id } selected)
             {
-                return;
+                return true;
             }
 
             if (_backend.Availability is { IsAvailable: false } unavailable)
             {
-                _logger.LogInformation("Overlay: {Design} is not shown: {Reason}", id, unavailable.Reason);
+                if (_withheld != unavailable.Reason)
+                {
+                    _logger.LogInformation("Overlay: {Design} is not shown for now: {Reason}", id, unavailable.Reason);
+                    _withheld = unavailable.Reason;
+                }
+
+                return false;
             }
-            else if (Find(id) is { } design)
+
+            if (Find(id) is { } design)
             {
                 await ApplyAsync(design, selected.Visible);
             }
@@ -238,6 +250,8 @@ public sealed class OverlayCoordinator : IAsyncDisposable
         {
             _commands.Release();
         }
+
+        return true;
     }
 
     /// <summary>

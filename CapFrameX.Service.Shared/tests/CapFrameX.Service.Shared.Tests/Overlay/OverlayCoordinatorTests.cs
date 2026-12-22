@@ -14,6 +14,8 @@ using CapFrameX.Service.Contracts.Telemetry;
 using CapFrameX.Service.Core.Platform;
 using CapFrameX.Service.Shared.Tests.Capture;
 using CapFrameX.Service.Shared.Tests.Telemetry;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
 
 namespace CapFrameX.Service.Shared.Tests.Overlay;
@@ -376,6 +378,59 @@ public sealed class OverlayCoordinatorTests : IAsyncLifetime
         new OverlaySelection(_folder).Write(new SelectedOverlay(Aqualine));
         await _overlay.RestoreAsync();
         Assert.Equal(OverlayStates.Off, _overlay.State.State);
+    }
+
+    [Fact]
+    public async Task A_design_that_cannot_be_shown_yet_comes_back_when_it_can()
+    {
+        await Show();
+        await _overlay.DisposeAsync();
+        await _backend.ApplyAsync(null);
+        _overlay = Coordinator();
+        _backend.Availability = PlatformAvailability.Unavailable("CapFrameX 1.x is running.");
+
+        var services = new ServiceCollection().AddSingleton(_overlay).BuildServiceProvider();
+        using var restore = new OverlayRestore(new OverlaySelection(_folder), services, _time, NullLogger<OverlayRestore>.Instance);
+        await restore.StartAsync(CancellationToken.None);
+        await Until(() => _time.Advance(OverlayRestore.RetryInterval), () => _backend.AvailabilityAsked > 2);
+
+        Assert.False(restore.ExecuteTask!.IsCompleted);
+        Assert.Equal(OverlayStates.Off, _overlay.State.State);
+
+        _backend.Availability = PlatformAvailability.Available;
+        await Until(() => _time.Advance(OverlayRestore.RetryInterval), () => restore.ExecuteTask.IsCompleted);
+
+        Assert.Equal(Aqualine, _overlay.State.ProfileId);
+        Assert.NotNull(_backend.Template);
+    }
+
+    [Fact]
+    public async Task A_choice_ends_the_wait_for_the_design_that_was_active_last()
+    {
+        await Show();
+        await _overlay.DisposeAsync();
+        await _backend.ApplyAsync(null);
+        _overlay = Coordinator();
+        _backend.Availability = PlatformAvailability.Unavailable("CapFrameX 1.x is running.");
+
+        Assert.False(await _overlay.RestoreAsync());
+        await Show("");
+        _backend.Availability = PlatformAvailability.Available;
+
+        Assert.True(await _overlay.RestoreAsync());
+        Assert.Equal(OverlayStates.Off, _overlay.State.State);
+    }
+
+    /// <summary>Lets the clock run until something has happened on another thread.</summary>
+    private static async Task Until(Action tick, Func<bool> done)
+    {
+        for (var i = 0; i < 500 && !done(); i++)
+        {
+            tick();
+            await Task.Delay(5);
+        }
+
+        Assert.True(done());
     }
 
     [Fact]
