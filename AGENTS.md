@@ -1,5 +1,9 @@
 # Repository Guidelines
 
+`CLAUDE.md` holds the build details and an index of the topics documented in `.claude/rules/`, one file per
+topic. The `paths` at the top of a file name the sources it applies to. Tools other than Claude Code may not
+load these files by themselves: read the one for your topic before you change its code.
+
 ## Project Structure & Module Organization
 
 - `source/` holds the main C# and C++ projects; the WPF app lives in `source/CapFrameX` and native components live in folders like `source/CapFrameX.Hwinfo`, `source/CapFrameX.RTSSInterface`, `source/CapFrameX.IGCL`, and `source/CapFrameX.ADLX`.
@@ -13,7 +17,7 @@
 - `msbuild CapFrameX.sln /p:Configuration=Release /p:Platform=x64` builds the full solution.
 - `msbuild source\CapFrameX\CapFrameX.csproj /p:Configuration=Release /p:Platform=x64` builds the main app only.
 - `msbuild source\CapFrameXInstaller\CapFrameXInstaller.wixproj /p:Configuration=Release /p:Platform=x64` builds the WiX installer. It uses WiX Toolset v6.0.2 as the `WixToolset.Sdk` MSBuild SDK restored from NuGet (add `/restore`), so nothing has to be installed. Its file list is harvested from the app output at build time by the `<Files>` element in `Product.wxs`; build the app first, and add exclusions there as `<Exclude>` entries.
-- `vstest.console source\CapFrameX.Test\bin\x64\Release\net11.0-windows\CapFrameX.Test.dll /Platform:x64` runs unit tests after building the test project. Mind the target-framework folder — a stale `bin\x64\Release\CapFrameX.Test.dll` from the .NET Framework era may still be lying around and would run silently.
+- `vstest.console source\CapFrameX.Test\bin\x64\Release\net11.0-windows\CapFrameX.Test.dll /Platform:x64 /TestCaseFilter:TestCategory!=Integration` runs the unit tests after building the test project. Keep the filter: nothing else excludes the `Integration` tests, which start PresentMon and vkcube and send key presses to the foreground window (`.claude/rules/build/testing.md`). Mind the target-framework folder — a stale `bin\x64\Release\CapFrameX.Test.dll` from the .NET Framework era may still be lying around and would run silently.
 
 See `.github/workflows/main.yml` for the CI build ordering and Visual Studio version settings.
 
