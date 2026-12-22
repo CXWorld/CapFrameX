@@ -80,7 +80,7 @@ internal sealed class HookFreeRenderer : IDisposable
     private ulong _scene;
     private ulong _values;
     private (int Display, OverlayOptions Options)? _placed;
-    private string? _display;
+    private Box<string?>? _display;
     private bool _shown;
     private volatile bool _verbose;
 
@@ -142,8 +142,6 @@ internal sealed class HookFreeRenderer : IDisposable
             return;
         }
 
-        Place(picture.Options);
-
         var newScene = picture.SceneRevision != _scene;
 
         if (newScene || picture.ValuesRevision != _values)
@@ -156,12 +154,14 @@ internal sealed class HookFreeRenderer : IDisposable
                 : State;
             (_scene, _values) = (picture.SceneRevision, picture.ValuesRevision);
 
-            // A scene takes the core's own size with it.
+            // A scene brings the core's own place and size with it.
             if (newScene)
             {
-                Size(picture.Options);
+                _placed = null;
             }
         }
+
+        Place(picture.Options);
 
         if (!_shown && State is HookFreeState.Drawing)
         {
@@ -276,9 +276,9 @@ internal sealed class HookFreeRenderer : IDisposable
         var display = ChosenDisplay ?? _displays.OfGame(_processId);
         var number = _displays.Number(display);
 
-        if (display != _display || _placed is null)
+        if (_display is not { Value: var before } || before != display)
         {
-            _display = display;
+            _display = new Box<string?>(display);
             Warning = Describe(_displays.Planes(display));
         }
 
@@ -289,15 +289,13 @@ internal sealed class HookFreeRenderer : IDisposable
 
         _window.Place(number, (int)options.Anchor, options.MarginX, options.MarginY);
 
-        if (_placed is not { } before || before.Options.ZoomPercent != options.ZoomPercent || before.Options.ScaleWithResolution != options.ScaleWithResolution)
+        if (_placed is not { } placed || (placed.Options.ZoomPercent, placed.Options.ScaleWithResolution) != (options.ZoomPercent, options.ScaleWithResolution))
         {
-            Size(options);
+            _window.Size(Math.Clamp(options.ZoomPercent, 50, 250) / 100.0, options.ScaleWithResolution);
         }
 
         _placed = (number, options);
     }
-
-    private void Size(OverlayOptions options) => _window.Size(Math.Clamp(options.ZoomPercent, 50, 250) / 100.0, options.ScaleWithResolution);
 
     private string? Describe(MpoSupportInfo planes)
     {

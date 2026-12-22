@@ -560,7 +560,7 @@ public sealed class WindowsOverlayBackendTests : IAsyncDisposable
         Renderer.NeverDraws = true;
         _time.Advance(WindowsOverlayBackend.WatchInterval);
 
-        Assert.Equal(["start", "place 1 0 30 30", "size 1 False", $"scene {Scene.Length} {{\"fps\":60}}", "size 1 False", "show"], Window.News());
+        Assert.Equal(["start", $"scene {Scene.Length} {{\"fps\":60}}", "place 1 0 30 30", "size 1 False", "show"], Window.News());
         Assert.Equal((OverlayDelivery.Drawing, "hookFree"), (_backend.State.Delivery, _backend.State.Path));
         Assert.Contains("Direct3D 9", _backend.State.Detail);
 

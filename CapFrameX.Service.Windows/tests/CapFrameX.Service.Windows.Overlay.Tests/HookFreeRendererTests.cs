@@ -41,7 +41,7 @@ public sealed class HookFreeRendererTests : IDisposable
     public void It_is_told_only_what_changed()
     {
         _renderer.Show(Picture());
-        Assert.Equal(["place 1 0 30 30", "size 1 False", "scene 2 v1", "size 1 False", "show"], _window.News());
+        Assert.Equal(["scene 2 v1", "place 1 0 30 30", "size 1 False", "show"], _window.News());
 
         // A refresh with the same values, as many as there are, costs the game nothing.
         for (var i = 0; i < 10; i++)
@@ -58,9 +58,9 @@ public sealed class HookFreeRendererTests : IDisposable
         _renderer.Show(Picture(values: 2, options: new OverlayOptions(150, OverlayAnchor.BottomRight, 5, 6)));
         Assert.Equal(["place 1 3 5 6", "size 1.5 False"], _window.News());
 
-        // A scene brings a size of its own, so the wanted one is set again.
+        // A scene brings a place and a size of its own, so the wanted ones are set again.
         _renderer.Show(Picture(scene: 2, values: 3, options: new OverlayOptions(150, OverlayAnchor.BottomRight, 5, 6)));
-        Assert.Equal(["scene 2 v3", "size 1.5 False"], _window.News());
+        Assert.Equal(["scene 2 v3", "place 1 3 5 6", "size 1.5 False"], _window.News());
     }
 
     [Fact]
