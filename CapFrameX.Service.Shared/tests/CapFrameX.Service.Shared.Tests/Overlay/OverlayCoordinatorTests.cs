@@ -789,9 +789,49 @@ public sealed class OverlayCoordinatorTests : IAsyncLifetime
         Assert.Equal(100, (double)_backend.Values["fps"]!, 1);
         Assert.Single(_source.SubscriptionsOf(GamePid));
 
-        // An overlay that was switched off begins anew.
+    }
+
+    [Theory]
+    [InlineData(true, 6, true)]
+    [InlineData(false, 6, false)]
+    [InlineData(true, 0, true)]
+    public async Task Switched_on_again_it_has_the_frame_rates_at_once_where_the_frames_went_on(bool hotkey, int seconds, bool atOnce)
+    {
+        // A registered capture hotkey keeps the frames of the target coming, whatever becomes of the overlay.
+        using var watched = hotkey ? _processes.Acquire() : null;
+
+        await Show();
+        await PlayAsync();
+        await Eventually.True(() => _source.SubscriptionsOf(GamePid).Count == 1, "nobody counts the game's frames");
+        _source.Present(GamePid, 10, TimeSpan.FromSeconds(3));
+        await Eventually.True(() => _capture.FramesReceived >= 300, "frames went missing");
         await Show(null, false);
+
+        for (var second = 0; second < seconds; second++)
+        {
+            _time.Advance(TimeSpan.FromSeconds(1));
+
+            if (hotkey)
+            {
+                var received = _capture.FramesReceived;
+                _source.Present(GamePid, 20, TimeSpan.FromSeconds(1));
+                await Eventually.True(() => _capture.FramesReceived >= received + 50, "frames went missing");
+            }
+        }
+
+        if (!hotkey)
+        {
+            await Eventually.True(() => !_processes.Watching, "the process list is still watched");
+        }
+
         await Show(null, true);
-        Assert.False(_backend.Values.ContainsKey("fps"));
+
+        // The frames of now, not those from before it was switched off.
+        Assert.Equal(atOnce, _backend.Values.ContainsKey("fpsCurrent"));
+
+        if (atOnce)
+        {
+            Assert.Equal(seconds > 0 ? 50 : 100, (double)_backend.Values["fpsCurrent"]!, 1);
+        }
     }
 }

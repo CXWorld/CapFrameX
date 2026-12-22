@@ -182,12 +182,26 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
     /// returned handle is disposed. Called on the thread that reads the frame source; keep it short.
     /// </summary>
     /// <param name="listener">Receives each frame.</param>
-    public IDisposable AddFrameListener(Action<FrameSample> listener)
+    /// <param name="recentOf">
+    /// A process whose latest frames, up to the 500 kept for a capture, the listener receives before this returns; none where
+    /// they stopped arriving. No frame is left out or doubled between those and the ones that follow.
+    /// </param>
+    public IDisposable AddFrameListener(Action<FrameSample> listener, int? recentOf = null)
     {
         ArgumentNullException.ThrowIfNull(listener);
 
         lock (_gate)
         {
+            // Under the lock, so that the thread that reads the source cannot come in between with a later frame.
+            if (recentOf is { } processId && _archive.Count > 0
+                && Seconds(_time.GetTimestamp()) - _archive.Last().TimeInSeconds <= GatherLateFrames.TotalSeconds)
+            {
+                foreach (var frame in _archive.Where(frame => frame.ProcessId == processId))
+                {
+                    listener(frame);
+                }
+            }
+
             _frameListeners.Add(listener);
             _listenerSnapshot = [.. _frameListeners];
         }

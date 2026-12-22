@@ -77,8 +77,11 @@ internal sealed class OverlaySession : IDisposable
         }
         else
         {
+            // An overlay that is switched on in a running game has its frame rates at once, as in 1.x, where something else
+            // - the capture hotkey, a view - had the frames of that game read already.
+            _targetProcessId = owner.TargetProcess?.ProcessId ?? 0;
             _frames = new OverlayFrameMetrics(analysis);
-            _listener = capture.AddFrameListener(_frames.Add);
+            _listener = capture.AddFrameListener(_frames.Add, _targetProcessId);
         }
     }
 
