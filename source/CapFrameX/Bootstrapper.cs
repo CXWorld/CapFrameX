@@ -37,7 +37,6 @@ using Prism.Navigation.Regions;
 using Serilog;
 using System;
 using System.Configuration;
-using System.Diagnostics;
 using System.Globalization;
 using System.Linq;
 using System.Reactive;
@@ -535,8 +534,10 @@ namespace CapFrameX
                             .Subscribe(async _ =>
                             {
                                 var loginManager = Container.Resolve<LoginManager>();
-                                // UseShellExecute is required to open a URL in the default browser on .NET Core+
-                                await loginManager.HandleRedirect(url => Task.FromResult(Process.Start(new ProcessStartInfo(url) { UseShellExecute = true })));
+                                // Without a browser the login would wait for its redirect forever.
+                                await loginManager.HandleRedirect(url => LinkLauncher.Open(url)
+                                    ? Task.CompletedTask
+                                    : throw new InvalidOperationException("The login page could not be opened."));
                             });
                     }
 

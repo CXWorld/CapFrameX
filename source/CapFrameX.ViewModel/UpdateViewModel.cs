@@ -10,7 +10,6 @@ using Prism.Mvvm;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
-using System.Diagnostics;
 using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
@@ -463,15 +462,8 @@ namespace CapFrameX.ViewModel
 			if (releaseNotesUri == null)
 				return;
 
-			try
-			{
-				// UseShellExecute is required to open a URL in the default browser on .NET Core+
-				Process.Start(new ProcessStartInfo(releaseNotesUri.AbsoluteUri) { UseShellExecute = true });
-			}
-			catch (Exception ex)
-			{
-				_logger.LogError(ex, "Unable to open the release notes at {releaseNotesUri}.", releaseNotesUri);
-			}
+			if (!LinkLauncher.Open(releaseNotesUri.AbsoluteUri))
+				_logger.LogError("Unable to open the release notes at {releaseNotesUri}.", releaseNotesUri);
 		}
 
 		private void ApplyStatus(UpdateStatus status)
