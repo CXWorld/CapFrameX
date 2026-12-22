@@ -5593,6 +5593,28 @@ installed on that PC for good, by the owner's decision of the same day ("Nein, n
 package installs it is open. Details: Linux
 service plan 5.1 ("Stage 1 on the first AMD machine") and validation plan 6b.
 
+## 2026-12-22 - An edit changes a capture file's field and nothing else
+
+**Scope.** `RecordFileWriter`, `RecordStore` and their tests.
+
+**Problem.** An edit (comment, game name, hardware) read the capture into the session model and wrote
+the model back. The model reads only what it knows, so every field a later CapFrameX had added was
+deleted: a new comment on a capture of 1.9.4 cost it `FrameWarpDetected` and `FrameWarpStatus`.
+
+**Decision.** `RecordFileWriter.EditAsync` sets the edited fields in the file's JSON; `Apply` on the
+model is gone. Writing a new capture (`SaveAsync`) is unchanged.
+
+**Verification.**
+
+| | Result |
+|---|---|
+| A file with unknown fields, `"NaN"`, a date and numbers at full precision | the text differs in the comment alone (new test) |
+| Copies of 12 real captures, 1.7.7 to 1.9.0 | 12 of 12 with the same values everywhere but the comment; the former way changed 10 of them (it added empty fields, such as `DeviceName` and `LayerIndex`) |
+| Tests of the four projects that use it | 72, 151, 236 and 645 passed |
+
+**Known gaps.** Captures written by the .NET Framework builds (up to 1.8.x) spell some numbers with
+more digits than needed (`0.051348600000000008`); an edit writes the shorter spelling of the same value.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:

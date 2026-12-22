@@ -84,26 +84,21 @@ public sealed class RecordStore(
             return refused;
         }
 
-        // Read fresh rather than through the cache: the parsed capture there is shared with
-        // whoever is looking at the record right now, and it would show them an edit that has not
-        // been written yet - or, if the write fails, one that never will be.
         var read = await reader.ReadAsync(path.Path!, cancellationToken);
 
-        if (read.Session is not { } session)
+        if (!read.IsSuccess)
         {
             return new RecordChange(RecordChangeStatus.Unreadable, read.Error);
         }
 
-        if (!RecordFileWriter.Apply(session, edit))
-        {
-            // Writing anyway would change the file's timestamp, wake the watcher and re-index a
-            // record for nothing.
-            return new RecordChange(RecordChangeStatus.Unchanged);
-        }
-
         try
         {
-            await writer.SaveAsync(path.Path!, session, cancellationToken);
+            if (!await writer.EditAsync(path.Path!, edit, cancellationToken))
+            {
+                // Nothing was written: that would change the file's timestamp, wake the watcher and
+                // re-index a record for nothing.
+                return new RecordChange(RecordChangeStatus.Unchanged);
+            }
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {

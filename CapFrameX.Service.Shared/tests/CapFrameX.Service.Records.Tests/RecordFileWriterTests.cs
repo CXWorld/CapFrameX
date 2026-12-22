@@ -31,13 +31,11 @@ public sealed class RecordFileWriterTests : IDisposable
     }
 
     [Fact]
-    public void A_field_that_was_not_asked_about_is_left_alone()
+    public async Task A_field_that_was_not_asked_about_is_left_alone()
     {
         // That is what makes it a patch: a client that only edits the comment must not blank the
         // hardware it never sent.
-        var session = Parse(RecordFixtures.Capture);
-
-        Assert.True(RecordFileWriter.Apply(session, new RecordEdit(Comment: "rerun")));
+        var session = await Edited(RecordFixtures.Capture, new RecordEdit(Comment: "rerun"));
 
         Assert.Equal("rerun", session.Info.Comment);
         Assert.Equal("Ryzen 9 9950X", session.Info.Processor);
@@ -45,33 +43,32 @@ public sealed class RecordFileWriterTests : IDisposable
     }
 
     [Fact]
-    public void An_empty_string_clears_a_field()
+    public async Task An_empty_string_clears_a_field()
     {
         // Distinct from leaving it out, and the only way to remove a comment.
-        var session = Parse(RecordFixtures.Capture);
-
-        Assert.True(RecordFileWriter.Apply(session, new RecordEdit(Comment: string.Empty)));
+        var session = await Edited(RecordFixtures.Capture, new RecordEdit(Comment: string.Empty));
 
         Assert.Equal(string.Empty, session.Info.Comment);
     }
 
     [Fact]
-    public void An_edit_that_changes_nothing_reports_that_it_changed_nothing()
+    public async Task An_edit_that_changes_nothing_does_not_write()
     {
-        // The caller uses this to skip the write, so the file keeps its timestamp and the indexer
-        // is not woken for nothing.
-        var session = Parse(RecordFixtures.Capture);
+        // The file keeps its timestamp and the indexer is not woken for nothing.
+        var path = Write(RecordFixtures.Capture);
+        var before = new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc);
+        File.SetLastWriteTimeUtc(path, before);
 
-        Assert.False(RecordFileWriter.Apply(session, new RecordEdit(Comment: "ultra settings")));
-        Assert.False(RecordFileWriter.Apply(session, new RecordEdit()));
+        Assert.False(await _writer.EditAsync(path, new RecordEdit(Comment: "ultra settings")));
+        Assert.False(await _writer.EditAsync(path, new RecordEdit()));
+
+        Assert.Equal(before, File.GetLastWriteTimeUtc(path));
     }
 
     [Fact]
-    public void Every_editable_field_can_be_changed()
+    public async Task Every_editable_field_can_be_changed()
     {
-        var session = Parse(RecordFixtures.Capture);
-
-        RecordFileWriter.Apply(session, new RecordEdit(
+        var session = await Edited(RecordFixtures.Capture, new RecordEdit(
             GameName: "Cyberpunk 2077 (patched)",
             Comment: "second run",
             Processor: "Ryzen 7 9800X3D",
@@ -90,20 +87,31 @@ public sealed class RecordFileWriterTests : IDisposable
     }
 
     [Fact]
-    public async Task A_written_capture_reads_back_as_what_it_was()
+    public async Task An_edit_changes_nothing_but_the_field()
+    {
+        // Fields of a later CapFrameX, which the model drops, text that looks like a date, numbers
+        // at the end of their precision and the "NaN" 1.x writes for a missing reading.
+        const string capture =
+            """{"Hash":"x","Info":{"ProcessName":"game.exe","Comment":"before","CreationDate":"2026-12-22T10:58:04.1234567+01:00","LaterText":"Detected"},"Runs":[{"CaptureData":{"TimeInSeconds":[0.0,16.666666666666668,1E-05],"PcLatency":["NaN",12.1],"LaterArray":[true,false,null]}}],"LaterObject":{"a":[1,-0.0]}}""";
+        var path = Write(capture);
+
+        Assert.True(await _writer.EditAsync(path, new RecordEdit(Comment: "after")));
+
+        Assert.Equal(capture.Replace("before", "after", StringComparison.Ordinal), await File.ReadAllTextAsync(path));
+    }
+
+    [Fact]
+    public async Task An_edited_capture_reads_back_as_what_it_was()
     {
         // The round trip is the point: 1.x has to keep reading the file after we touch it.
-        var path = Write(RecordFixtures.CaptureWithTwoRuns);
-        var session = Parse(await File.ReadAllTextAsync(path));
-        RecordFileWriter.Apply(session, new RecordEdit(Comment: "edited"));
+        var original = Parse(RecordFixtures.CaptureWithTwoRuns);
 
-        await _writer.SaveAsync(path, session);
+        var reloaded = await Edited(RecordFixtures.CaptureWithTwoRuns, new RecordEdit(Comment: "edited"));
 
-        var reloaded = Parse(await File.ReadAllTextAsync(path));
         Assert.Equal("edited", reloaded.Info.Comment);
         Assert.Equal(2, reloaded.Runs.Count);
         Assert.Equal(
-            session.Runs[0].CaptureData.MsBetweenPresents,
+            original.Runs[0].CaptureData.MsBetweenPresents,
             reloaded.Runs[0].CaptureData.MsBetweenPresents);
     }
 
@@ -141,6 +149,15 @@ public sealed class RecordFileWriterTests : IDisposable
         await Assert.ThrowsAnyAsync<IOException>(() => _writer.SaveAsync(missing, Parse(RecordFixtures.Capture)));
 
         Assert.Empty(Directory.GetFiles(_root));
+    }
+
+    private async Task<ISession> Edited(string content, RecordEdit edit)
+    {
+        var path = Write(content);
+
+        Assert.True(await _writer.EditAsync(path, edit));
+
+        return Parse(await File.ReadAllTextAsync(path));
     }
 
     private string Write(string content)
