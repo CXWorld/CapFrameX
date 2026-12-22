@@ -1,4 +1,5 @@
 using CapFrameX.Contracts.Overlay;
+using CapFrameX.Service.Contracts.Frames;
 using CapFrameX.Service.Core.Platform;
 using Microsoft.Extensions.Time.Testing;
 
@@ -403,5 +404,124 @@ public sealed class WindowsOverlayBackendTests : IAsyncDisposable
         await _backend.PublishValuesAsync("{}");
 
         Assert.False(_published.AnythingExists);
+    }
+
+    private const string WithDisplayTimes = """
+        { "version": 1, "root": { "type": "panel", "children": [ { "type": "text", "text": "x" }, { "type": "panel", "children": [
+            { "type": "chart", "series": "frametimes", "lines": [ { "kind": "value", "series": "frametimes" }, { "kind": "stutter", "series": "displaytimes" } ] } ] } ] } }
+        """;
+
+    private void Present(double atMs, double? displayed = 16, int process = Game, double frame = 16) => _backend.OnFrame(
+        new FrameSample { ProcessId = process, TimeInSeconds = atMs / 1000, MsBetweenPresents = frame, MsBetweenDisplayChange = displayed, Runtime = "DXGI" });
+
+    private IEnumerable<double> Times => _published.Frames!.Select(frame => Math.Round(frame.At, 6));
+
+    [Theory]
+    [InlineData("""{"version":1,"root":{"type":"chart","series":"displaytimes"}}""", true)]
+    [InlineData("""{"version":1,"root":{"type":"chart","series":"frametimes","lines":[{"series":"frametimes"},{"kind":"stutter","series":"displaytimes"}]}}""", true)]
+    [InlineData(WithDisplayTimes, true)]
+    [InlineData("""{"version":1,"root":{"type":"chart","series":"frametimes","lines":[{"kind":"stutter","series":"frametimes"}]}}""", false)]
+    [InlineData("""{"version":1,"root":{"type":"chart","series":"framespersecond"}}""", false)]
+    [InlineData("""{"version":1,"root":{"type":"text","series":"displaytimes","text":"displaytimes"}}""", false)]
+    [InlineData("""{"version":1,"root":{"type":"panel","editor":{"children":[{"type":"chart","series":"displaytimes"}]},"children":[]}}""", false)]
+    public async Task The_charts_draw_presentmons_frames_where_a_design_shows_display_times(string scene, bool expected)
+    {
+        await ShowAsync(scene);
+        Present(1000);
+
+        Assert.Equal(expected, _published.Frames is not null);
+        Assert.Equal(expected ? 1u : 0u, _published.Metrics?.Flags & 1);
+
+        // 1.9's delay, in steps of 50 ms: they come in waves, and the renderer's own delay is shorter than those.
+        Assert.Equal(expected ? 50u : 0u, _published.Metrics?.Flags >> 24);
+        Assert.Equal(expected ? 16u : 0u, _published.Metrics?.Flags & 16);
+
+        await _backend.ApplyAsync(null);
+        Assert.False(_published.AnythingExists);
+    }
+
+    [Fact]
+    public async Task Every_frame_of_the_target_that_was_one_is_in_the_ring()
+    {
+        await ShowAsync(WithDisplayTimes);
+
+        // Two of a pair begin together: the generated one long after the pair before, the real one right behind it.
+        Present(1000, displayed: 10, frame: 19.9);
+        Present(1000, displayed: 11, frame: 0.1);
+        Present(1020, displayed: null);
+        Present(1040, displayed: 0);
+        Present(1060, displayed: 20_000);
+
+        Present(1080, frame: 0);
+        Present(1080, frame: double.NaN);
+        Present(1080, frame: 10_000);
+        Present(0);
+        Present(1080, process: NextGame);
+
+        Assert.Equal([(1000, 19.9, 10), (1000, 0.1, 11), (1020, 16, 0), (1040, 16, 0), (1060, 16, 0)], _published.Frames!.Select(
+            frame => (Math.Round(frame.At, 6), frame.Frame, frame.Displayed)));
+
+        // The renderer hears of all of them, and looks for itself which are the target's.
+        Assert.Equal(10, Renderer.Frames.Count);
+    }
+
+    [Fact]
+    public async Task The_ring_goes_on_through_a_hide_and_never_into_another_game()
+    {
+        await ShowAsync(WithDisplayTimes);
+        Present(1000);
+        await _backend.SetVisibleAsync(false);
+        Present(1016);
+        await _backend.SetVisibleAsync(true);
+        Present(1032);
+
+        Assert.Equal([1000, 1016, 1032], Times);
+
+        // The game holds the ring open, as the hook in it does.
+        using var held = System.IO.MemoryMappedFiles.MemoryMappedFile.OpenExisting(_published.Names.Frames);
+
+        await _backend.SetTargetAsync(NextGame);
+        Assert.Empty(_published.Frames!);
+        Present(1048);
+        Present(1050, process: NextGame);
+        Assert.Equal([1050], Times);
+
+        // Also where the target changes while nothing is shown.
+        await _backend.SetVisibleAsync(false);
+        await _backend.SetTargetAsync(Game);
+        Present(1064, process: NextGame);
+        Present(1066);
+        await _backend.SetVisibleAsync(true);
+        Assert.Empty(_published.Frames!);
+        Present(1080);
+        Assert.Equal([1080], Times);
+    }
+
+    [Fact]
+    public async Task The_ring_ends_with_the_design_that_needs_it()
+    {
+        await ShowAsync(WithDisplayTimes);
+        await _backend.ApplyAsync(Scene);
+        await _backend.PublishValuesAsync("{}");
+
+        Assert.Null(_published.Frames);
+        Assert.Equal(0u, _published.Metrics?.Flags & 1);
+
+        await _backend.ApplyAsync(WithDisplayTimes);
+        await _backend.PublishValuesAsync("{}");
+        Present(1000);
+        Assert.Equal([1000], Times);
+
+        // A game the overlay must stay out of.
+        _policy.Judge(Game, new TargetVerdict(false, "anti-cheat", Final: true));
+        Assert.Null(_published.Frames);
+        _policy.Judge(Game, new TargetVerdict(true));
+        Assert.NotNull(_published.Frames);
+
+        // 1.x writes a ring of that name as well.
+        _legacyRuns = true;
+        await _backend.PublishValuesAsync("{}");
+        Assert.Null(_published.Frames);
+        Present(1016);
     }
 }

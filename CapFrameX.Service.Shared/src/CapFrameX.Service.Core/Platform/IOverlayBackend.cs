@@ -1,3 +1,5 @@
+using CapFrameX.Service.Contracts.Frames;
+
 namespace CapFrameX.Service.Core.Platform;
 
 /// <summary>
@@ -55,6 +57,17 @@ public interface IOverlayBackend : IAsyncDisposable
     /// </param>
     /// <param name="cancellationToken">Cancels the call.</param>
     ValueTask PublishValuesAsync(string valuesJson, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Hears of a frame, for as long as a scene is applied and somebody has the frames of the target read; nobody does for this.
+    /// Of the target, but one more of a process that was the target before may come. On the thread that reads the frames, so it
+    /// returns at once. For a renderer that sees the game's pictures but not when they reach the display; one that needs none of it
+    /// leaves this out.
+    /// </summary>
+    /// <param name="frame">The frame.</param>
+    void OnFrame(FrameSample frame)
+    {
+    }
 }
 
 /// <summary>Size and place of the overlay.</summary>

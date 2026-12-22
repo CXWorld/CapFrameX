@@ -5,8 +5,7 @@ using System.IO;
 using System.Reactive.Subjects;
 using CapFrameX.Contracts.Overlay;
 using CapFrameX.OSD.Integration;
-using CapFrameX.Service.Core.Platform;
-using Microsoft.Extensions.Logging;
+using CapFrameX.Service.Contracts.Frames;
 
 namespace CapFrameX.Service.Windows.Overlay;
 
@@ -32,9 +31,6 @@ internal sealed class InGameRenderer : IInGameRenderer
     /// <summary>How long a game may take to load the Vulkan layer before it counts as one without it.</summary>
     internal static readonly TimeSpan ArrivalTimeout = TimeSpan.FromSeconds(3);
 
-    /// <summary>How long the frames of a game are read for the way into it while the overlay is switched off.</summary>
-    internal static readonly TimeSpan EntryPatience = TimeSpan.FromSeconds(30);
-
     /// <summary>The folder of what the hook learned, beside the settings. 1.9 has a file of that name in the folder above.</summary>
     internal const string FolderName = "OverlayHook";
 
@@ -57,21 +53,17 @@ internal sealed class InGameRenderer : IInGameRenderer
     /// <summary>Creates the renderer with everything 1.9's manager sets up.</summary>
     /// <param name="visibilityEvent">The name of the event the hook follows.</param>
     /// <param name="configurationFolder">The service's folder for settings; <c>null</c> keeps what is learned in memory.</param>
-    /// <param name="frames">The frames of the games.</param>
     /// <param name="entry">Whether the hook may join a game that is running.</param>
     /// <param name="look">Looks for the Vulkan layer in a process.</param>
     /// <param name="registrationProblem">What is wrong with the layer's registration on this PC, if anything.</param>
     /// <param name="time">The clock.</param>
-    /// <param name="logger">The service's log.</param>
     public InGameRenderer(
         string visibilityEvent,
         string? configurationFolder,
-        IFrameSource frames,
         LateEntry entry,
         Func<int, VulkanLayerSighting> look,
         Func<string?> registrationProblem,
-        TimeProvider time,
-        ILogger logger)
+        TimeProvider time)
     {
         var folder = configurationFolder is null ? null : Path.Combine(configurationFolder, FolderName);
 
@@ -79,7 +71,7 @@ internal sealed class InGameRenderer : IInGameRenderer
         _look = look;
         _registrationProblem = registrationProblem;
         _time = time;
-        _frames = new FrameRowFeed(frames, processId => VulkanLayerWords.Sees(look(processId)), logger);
+        _frames = new FrameRowFeed(processId => VulkanLayerWords.Sees(look(processId)));
         _hook = new HookOverlayManager(
             _switches,
             _targets,
@@ -97,11 +89,6 @@ internal sealed class InGameRenderer : IInGameRenderer
 
     /// <summary>The process 1.9's manager has as its target; it brings the hook into this one. 0 for none.</summary>
     internal int ManagersTarget => _manager.Current.ProcessId;
-
-    /// <inheritdoc />
-    public bool Arriving => !_visible && _target != 0 && _barred is null && _time.GetElapsedTime(_targetSince) < EntryPatience
-        && _manager.Current is var status && (status.ProcessId != _target
-            || status.State is EHookOverlayStatus.Waiting or EHookOverlayStatus.Injecting or EHookOverlayStatus.Injected or EHookOverlayStatus.Initializing);
 
     /// <inheritdoc />
     public void SetTarget(int processId)
@@ -137,10 +124,13 @@ internal sealed class InGameRenderer : IInGameRenderer
             _targets.OnNext(_target);
         }
 
-        // Its frames say what kind of game it is and that it shows pictures. The overlay's numbers are not made of these.
-        _frames.Follow(_target != 0 && _barred is null && (_visible || Arriving) ? _target : 0);
+        // Its frames say what kind of game it is and that it shows pictures.
+        _frames.Follow(_barred is null ? _target : 0);
         Status = Look();
     }
+
+    /// <inheritdoc />
+    public void OnFrame(in FrameSample frame) => _frames.Add(frame);
 
     /// <summary>
     /// Lets go of the event the hook follows as it is: 1.x may have taken it over meanwhile, and says there what holds. The hook
@@ -148,7 +138,7 @@ internal sealed class InGameRenderer : IInGameRenderer
     /// </summary>
     public void Dispose()
     {
-        _frames.Dispose();
+        _frames.Complete();
         _hook.Dispose();
         _switches.Dispose();
         _targets.Dispose();

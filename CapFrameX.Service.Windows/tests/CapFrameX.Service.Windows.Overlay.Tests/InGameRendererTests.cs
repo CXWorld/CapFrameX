@@ -1,6 +1,6 @@
 using CapFrameX.Contracts.Overlay;
 using CapFrameX.OSD.Integration;
-using Microsoft.Extensions.Logging.Abstractions;
+using CapFrameX.Service.Contracts.Frames;
 using Microsoft.Extensions.Time.Testing;
 
 namespace CapFrameX.Service.Windows.Overlay.Tests;
@@ -14,7 +14,6 @@ public sealed class InGameRendererTests : IDisposable
     private static readonly int Game = Environment.ProcessId;
 
     private readonly PublishedOverlay _published = new();
-    private readonly FakeFrames _frames = new();
     private readonly FakeTimeProvider _time = new();
     private InGameRenderer _renderer;
     private VulkanLayerSighting _sighting = new(default, VulkanLayerPresence.Absent, 1_000_000, null);
@@ -30,7 +29,6 @@ public sealed class InGameRendererTests : IDisposable
     private InGameRenderer Create() => new(
         _published.Names.Visibility,
         configurationFolder: null,
-        _frames,
         new LateEntry(DateTime.UnixEpoch, DateTime.UtcNow.AddDays(1))
         {
             StartOf = _ => DateTime.UtcNow, // after the service and before the overlay, whichever process it is
@@ -45,13 +43,15 @@ public sealed class InGameRendererTests : IDisposable
 
             return _registration;
         },
-        _time,
-        NullLogger.Instance);
+        _time);
 
     private async Task Present(string runtime)
     {
-        await Eventually.True(() => _frames.Read.Contains(Game), "nobody reads the game");
-        _frames.Present(Game, runtime, 5);
+        for (var i = 0; i < 5; i++)
+        {
+            _renderer.OnFrame(new FrameSample { ProcessId = Game, Runtime = runtime });
+        }
+
         await Eventually.True(
             () =>
             {
@@ -63,61 +63,22 @@ public sealed class InGameRendererTests : IDisposable
     }
 
     [Fact]
-    public async Task Frames_are_read_only_for_a_game_the_overlay_is_wanted_in()
-    {
-        _renderer.SetVisible(true);
-
-        Assert.Equal(0, _frames.Subscriptions);
-
-        _renderer.SetTarget(Game);
-        await Eventually.True(() => _frames.Read is [var read] && read == Game, "nobody reads the game");
-
-        // For hours, if need be.
-        _time.Advance(TimeSpan.FromHours(3));
-        _renderer.Refresh();
-        await Task.Delay(50);
-        Assert.Single(_frames.Read);
-
-        _renderer.SetVisible(false);
-        await Eventually.True(() => _frames.Read.Count == 0, "a game without the overlay is still read");
-
-        _renderer.SetVisible(true);
-        await Eventually.True(() => _frames.Read.Count == 1, "nobody reads the game again");
-
-        _renderer.SetTarget(0);
-        await Eventually.True(() => _frames.Read.Count == 0, "the game before is still read");
-
-        _renderer.SetTarget(Game);
-        await Eventually.True(() => _frames.Read.Count == 1, "nobody reads the game again");
-        _renderer.Dispose();
-        await Eventually.True(() => _frames.Read.Count == 0, "the end left the frames running");
-        _renderer = Create();
-    }
-
-    [Fact]
-    public async Task Switched_off_it_still_finds_the_way_into_a_game_that_starts_but_not_forever()
+    public async Task Switched_off_it_still_hears_what_kind_of_game_it_is()
     {
         _renderer.SetTarget(Game);
-
-        Assert.True(_renderer.Arriving);
+        _renderer.OnFrame(new FrameSample { ProcessId = Game, Runtime = "D3D9" });
         Assert.Equal(EHookOverlayStatus.Hidden, _renderer.Status.State);
-        await Eventually.True(() => _frames.Read.Count == 1, "nobody reads the game");
 
-        _time.Advance(InGameRenderer.EntryPatience);
-        _renderer.Refresh();
+        // Known at once when it is switched on, without another frame.
+        _renderer.SetVisible(true);
+        await Eventually.True(
+            () =>
+            {
+                _renderer.Refresh();
 
-        Assert.False(_renderer.Arriving);
-        await Eventually.True(() => _frames.Read.Count == 0, "the game is read although nothing comes of it");
-    }
-
-    [Fact]
-    public async Task Once_it_is_known_that_there_is_no_way_nobody_looks_any_longer()
-    {
-        _renderer.SetTarget(Game);
-        await Eventually.True(() => _frames.Read.Count == 1, "nobody reads the game");
-        _frames.Present(Game, "D3D9", 5);
-
-        await Eventually.True(() => !_renderer.Arriving, "a game with Direct3D 9 is waited for");
+                return _renderer.Status.Runtime is "D3D9";
+            },
+            "the frames that came before were lost");
     }
 
     [Fact]
@@ -177,7 +138,7 @@ public sealed class InGameRendererTests : IDisposable
     }
 
     [Fact]
-    public async Task A_game_the_hook_must_not_join_is_kept_from_the_manager()
+    public void A_game_the_hook_must_not_join_is_kept_from_the_manager()
     {
         _foreign = ["GameOverlayRenderer64.dll"];
         _renderer.SetTarget(Game);
@@ -186,7 +147,6 @@ public sealed class InGameRendererTests : IDisposable
 
         Assert.Equal(EHookOverlayStatus.Blocked, _renderer.Status.State);
         Assert.Contains("GameOverlayRenderer64.dll", _renderer.Status.Detail);
-        Assert.Equal(0, _frames.Subscriptions);
 
         // Whatever is said of it, this is what keeps the hook out.
         Assert.Equal(0, _renderer.ManagersTarget);
@@ -195,7 +155,6 @@ public sealed class InGameRendererTests : IDisposable
         _hookInside = true;
         _renderer.Refresh();
         Assert.Equal(Game, _renderer.ManagersTarget);
-        await Eventually.True(() => _frames.Read.Count == 1, "nobody reads the game");
     }
 
     [Fact]
@@ -257,8 +216,8 @@ public sealed class InGameRendererTests : IDisposable
             File.WriteAllText(legacy, "1.9's");
 
             using (new InGameRenderer(
-                _published.Names.Visibility + "_Folder", folder.FullName, _frames, new LateEntry(DateTime.UtcNow, DateTime.UtcNow),
-                _ => _sighting, () => null, _time, NullLogger.Instance))
+                _published.Names.Visibility + "_Folder", folder.FullName, new LateEntry(DateTime.UtcNow, DateTime.UtcNow),
+                _ => _sighting, () => null, _time))
             {
             }
 

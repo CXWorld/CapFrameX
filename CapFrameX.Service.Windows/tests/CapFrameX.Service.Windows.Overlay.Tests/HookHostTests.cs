@@ -4,8 +4,8 @@ using System.Text.Json;
 using CapFrameX.Contracts.Overlay;
 using CapFrameX.OSD.Integration;
 using CapFrameX.Service.Application.Overlay;
+using CapFrameX.Service.Contracts.Frames;
 using CapFrameX.Service.Core.Platform;
-using Microsoft.Extensions.Logging.Abstractions;
 using Serilog;
 using Serilog.Core;
 using Serilog.Events;
@@ -39,7 +39,7 @@ public sealed class HookHostTests : IClassFixture<HookHostTests.HookCopies>
     {
         using var game = new Host(build, api);
         var legacy = false;
-        await using var backend = Backend(game.Frames, () => legacy);
+        await using var backend = Backend(game, () => legacy);
 
         await Show(backend, Aqualine, game);
         Assert.Equal((OverlayDeliveryPathsHook, 1280, 720), (backend.State.Path, backend.State.Width, backend.State.Height));
@@ -65,7 +65,7 @@ public sealed class HookHostTests : IClassFixture<HookHostTests.HookCopies>
         legacy = true;
         await Eventually.True(() => backend.State.Delivery == OverlayDelivery.Waiting, "the overlay was not left to 1.x");
 
-        await using (var other = Backend(game.Frames, () => false))
+        await using (var other = Backend(game, () => false))
         {
             await Show(other, Strip, game);
             Assert.True((await game.Picture("5 left to 1.x")).Drawn(0.05, 0.8, 0.95, 0.97) > 0.5);
@@ -77,6 +77,39 @@ public sealed class HookHostTests : IClassFixture<HookHostTests.HookCopies>
         await Reaches(backend, Aqualine, OverlayDelivery.Drawing);
         Assert.True((await game.Picture("6 back")).Drawn(0.70, 0.05, 0.98, 0.6) > 0.8);
 
+        await game.Ends();
+    }
+
+    /// <summary>
+    /// A chart of display times, in the game from PresentMon's frames. Needs hooks from OSD 43e20bb on, whose ring has a test name.
+    /// </summary>
+    [HookHostTheory]
+    [InlineData("build", "d3d11")]
+    [InlineData("build", "d3d12")]
+    [InlineData("build-x86", "d3d11")]
+    [InlineData("build-x86", "d3d12")]
+    public async Task A_chart_shows_when_pictures_reached_the_display(string build, string api)
+    {
+        using var game = new Host(build, api);
+        await using var backend = Backend(game, () => false);
+
+        await Show(backend, DisplayTimeDesign.Json, game);
+
+        // The delay the frames are played back with, and then some of them.
+        await Refresh(backend, "{}", seconds: 6);
+        var shown = DisplayTimeDesign.Drawn(await game.Picture("8 display times"));
+
+        await backend.SetVisibleAsync(false);
+        await Task.Delay(3000);
+        Assert.Equal(0, DisplayTimeDesign.Drawn(await game.Picture("9 display times hidden")));
+
+        // It goes on where the game is, with what came meanwhile.
+        await backend.PublishValuesAsync("{}");
+        await backend.SetVisibleAsync(true);
+        await Reaches(backend, "{}", OverlayDelivery.Drawing);
+        var again = DisplayTimeDesign.Drawn(await game.Picture("10 display times again"));
+
+        Assert.True(shown > 0.2 && again > 0.6, $"the display times take {shown:0.00} of the width, and {again:0.00} after they were hidden");
         await game.Ends();
     }
 
@@ -98,14 +131,14 @@ public sealed class HookHostTests : IClassFixture<HookHostTests.HookCopies>
         {
             Environment.SetEnvironmentVariable("CFX_HOOK_DLL", another);
 
-            await using (var before = Backend(game.Frames, () => false))
+            await using (var before = Backend(game, () => false))
             {
                 await Show(before, Aqualine, game);
             }
 
             Environment.SetEnvironmentVariable("CFX_HOOK_DLL", original);
 
-            await using var backend = Backend(game.Frames, () => false);
+            await using var backend = Backend(game, () => false);
             await Show(backend, Strip, game);
             Assert.True((await game.Picture("7 two builds")).Drawn(0.05, 0.8, 0.95, 0.97) > 0.5);
             Assert.Equal(2, game.Hooks);
@@ -127,7 +160,8 @@ public sealed class HookHostTests : IClassFixture<HookHostTests.HookCopies>
     public async Task A_hook_that_knows_no_such_capframex_is_named()
     {
         using var game = new Host("build", "d3d11", itsOwnHost: false);
-        using var renderer = Renderer(game.Frames, @"Local\CfxOverlayTest_" + Guid.NewGuid().ToString("N"));
+        using var renderer = Renderer(@"Local\CfxOverlayTest_" + Guid.NewGuid().ToString("N"));
+        game.Tell(frame => renderer.OnFrame(frame));
 
         renderer.SetTarget(game.Id);
         renderer.SetVisible(true);
@@ -162,7 +196,7 @@ public sealed class HookHostTests : IClassFixture<HookHostTests.HookCopies>
             foreach (var learns in new[] { true, false })
             {
                 using var game = new Host("build", "d3d12");
-                await using var backend = Backend(game.Frames, () => false, folder.FullName);
+                await using var backend = Backend(game, () => false, folder.FullName);
 
                 await backend.ApplyAsync(Read(Aqualine).TemplateJson);
                 await backend.SetVisibleAsync(false);
@@ -214,14 +248,21 @@ public sealed class HookHostTests : IClassFixture<HookHostTests.HookCopies>
 
     private const string OverlayDeliveryPathsHook = Contracts.Overlay.OverlayDeliveryPaths.Hook;
 
-    private static InGameRenderer Renderer(IFrameSource frames, string visibility, string? folder = null) => new(
-        visibility, folder, frames, new LateEntry(DateTime.UtcNow, DateTime.UtcNow), VulkanLayerSighting.Of, () => null, TimeProvider.System, NullLogger.Instance);
+    private static InGameRenderer Renderer(string visibility, string? folder = null) => new(
+        visibility, folder, new LateEntry(DateTime.UtcNow, DateTime.UtcNow), VulkanLayerSighting.Of, () => null, TimeProvider.System);
 
-    private static WindowsOverlayBackend Backend(IFrameSource frames, Func<bool> legacy, string? folder = null) => new(
-        OverlayChannelNames.NativeTest,
-        () => Renderer(frames, OverlayChannelNames.NativeTest.Visibility, folder),
-        new OverlayTargetPolicy(),
-        legacy);
+    private static WindowsOverlayBackend Backend(Host game, Func<bool> legacy, string? folder = null)
+    {
+        var backend = new WindowsOverlayBackend(
+            OverlayChannelNames.NativeTest,
+            () => Renderer(OverlayChannelNames.NativeTest.Visibility, folder),
+            new OverlayTargetPolicy(),
+            legacy);
+
+        game.Tell(backend.OnFrame);
+
+        return backend;
+    }
 
     private static OverlayDesign Read(string name) =>
         OverlayDesign.Parse(name, File.ReadAllText(Path.Combine(Repository(), "CapFrameX.Service.Shared", "overlay-designs", name + ".json")));
@@ -230,11 +271,14 @@ public sealed class HookHostTests : IClassFixture<HookHostTests.HookCopies>
         key => key,
         key => key.Contains("Name", StringComparison.Ordinal) ? (object)"Test model" : 40 + (Math.Abs(key.Sum(c => c)) % 40) + refresh));
 
+    /// <summary>The values of a shipped design; a scene that is given whole has none.</summary>
+    private static string ValuesOf(string name, int refresh) => name.StartsWith('{') ? $$"""{"refresh":{{refresh}}}""" : Values(Read(name), refresh);
+
     private static async Task Show(WindowsOverlayBackend backend, string name, Host game)
     {
         await backend.SetOptionsAsync(Place);
-        await backend.ApplyAsync(Read(name).TemplateJson);
-        await backend.PublishValuesAsync(Values(Read(name), 0));
+        await backend.ApplyAsync(name.StartsWith('{') ? name : Read(name).TemplateJson);
+        await backend.PublishValuesAsync(ValuesOf(name, 0));
         await backend.SetTargetAsync(game.Id);
         await backend.SetVisibleAsync(true);
         await Reaches(backend, name, OverlayDelivery.Drawing);
@@ -242,11 +286,9 @@ public sealed class HookHostTests : IClassFixture<HookHostTests.HookCopies>
 
     private static async Task Reaches(WindowsOverlayBackend backend, string name, OverlayDelivery delivery)
     {
-        var design = Read(name);
-
         for (var i = 0; i < 40 && backend.State.Delivery != delivery; i++)
         {
-            await backend.PublishValuesAsync(Values(design, i / 4));
+            await backend.PublishValuesAsync(ValuesOf(name, i / 4));
             await Task.Delay(250);
         }
 
@@ -257,7 +299,7 @@ public sealed class HookHostTests : IClassFixture<HookHostTests.HookCopies>
     {
         for (var i = 0; i < seconds; i++)
         {
-            await backend.PublishValuesAsync(Values(Read(name), i));
+            await backend.PublishValuesAsync(ValuesOf(name, i));
             await Task.Delay(1000);
         }
     }
@@ -268,7 +310,8 @@ public sealed class HookHostTests : IClassFixture<HookHostTests.HookCopies>
     private sealed class Host : IDisposable
     {
         private readonly Process _process;
-        private readonly Timer _presents;
+        private readonly PresentedFrames _presents;
+        private Action<FrameSample>[] _listeners = [];
         private readonly string _name;
 
         public Host(string build, string api, bool itsOwnHost = true)
@@ -287,12 +330,13 @@ public sealed class HookHostTests : IClassFixture<HookHostTests.HookCopies>
 
             _process = Process.Start(start)!;
             Assert.Equal("ready", _process.StandardOutput.ReadLine());
-            _presents = new Timer(_ => Frames.Present(Id, "DXGI", 6), null, 0, 100);
+            _presents = new PresentedFrames(() => Id, "DXGI", frame => Array.ForEach(_listeners, listener => listener(frame)));
         }
 
         public int Id => _process.Id;
 
-        public FakeFrames Frames { get; } = new();
+        /// <summary>Gives somebody the frames as well.</summary>
+        public void Tell(Action<FrameSample> listener) => _listeners = [.. _listeners, listener];
 
         /// <summary>How many files of the hook are loaded.</summary>
         public int Hooks
@@ -332,7 +376,7 @@ public sealed class HookHostTests : IClassFixture<HookHostTests.HookCopies>
 
         public void Dispose()
         {
-            _presents.Dispose();
+            _presents.DisposeAsync().AsTask().Wait();
 
             if (!_process.HasExited)
             {

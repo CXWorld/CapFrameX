@@ -2,6 +2,7 @@
 
 using System;
 using CapFrameX.Contracts.Overlay;
+using CapFrameX.Service.Contracts.Frames;
 
 namespace CapFrameX.Service.Windows.Overlay;
 
@@ -9,16 +10,11 @@ namespace CapFrameX.Service.Windows.Overlay;
 /// Who draws the overlay in the game: the way in, and what became of it. The backend publishes what is drawn; this says
 /// where, and whether it may.
 /// </summary>
-/// <remarks>Called under the backend's lock, one call at a time.</remarks>
+/// <remarks>Called under the backend's lock, one call at a time, but for the frames.</remarks>
 internal interface IInGameRenderer : IDisposable
 {
     /// <summary>What became of the overlay in the target, as of the last <see cref="Refresh"/>.</summary>
     HookOverlayStatus Status { get; }
-
-    /// <summary>
-    /// Whether it is on its way into the target and has to be looked at although the overlay is switched off. It ends by itself.
-    /// </summary>
-    bool Arriving { get; }
 
     /// <summary>The process that shows the overlay; 0 for none.</summary>
     void SetTarget(int processId);
@@ -29,6 +25,12 @@ internal interface IInGameRenderer : IDisposable
     /// </summary>
     void SetVisible(bool visible);
 
-    /// <summary>Looks at the target again. Once per second while the overlay is shown or <see cref="Arriving"/>.</summary>
+    /// <summary>Looks at the target again. Once per second while the overlay is shown.</summary>
     void Refresh();
+
+    /// <summary>
+    /// Takes a frame, of whichever process, on the thread that reads them. The one call that is not made under the backend's lock,
+    /// and may come beside any other.
+    /// </summary>
+    void OnFrame(in FrameSample frame);
 }

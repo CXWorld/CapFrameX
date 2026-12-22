@@ -8,21 +8,21 @@ using CapFrameX.Service.Core.Platform;
 namespace CapFrameX.Service.Windows.Overlay;
 
 /// <summary>Names of the shared memory the hook and the Vulkan layer read, and of the hook's visibility event.</summary>
-internal sealed record OverlayChannelNames(string Design, string Metrics, string Placement, string Visibility)
+internal sealed record OverlayChannelNames(string Design, string Metrics, string Placement, string Visibility, string Frames)
 {
     /// <summary>
     /// The names every hook and layer opens. They exist once per PC, and CapFrameX 1.x writes the same ones; creating them
     /// takes administrator rights.
     /// </summary>
     public static OverlayChannelNames Live { get; } = new(
-        HookDesignChannel.MapName, HookMetricsChannel.MapName, HookPlacementChannel.MapName, HookVisibilityChannel.EventName);
+        HookDesignChannel.MapName, HookMetricsChannel.MapName, HookPlacementChannel.MapName, HookVisibilityChannel.EventName, HookFrametimeChannel.MapName);
 
     /// <summary>
     /// What the native side opens in their place in a process with <c>CFX_HOOK_TEST_LOCAL_DESIGN=1</c> and
     /// <c>CFX_HOOK_TEST_LOCAL_METRICS=1</c>: for runs without administrator rights, one at a time.
     /// </summary>
     public static OverlayChannelNames NativeTest { get; } = new(
-        @"Local\CfxOsdDesignV1_Test", @"Local\CfxOsdMetricsV1_Test", @"Local\CfxOsdPlacementV1_Test", @"Local\CfxOsdOverlayVisible_Test");
+        @"Local\CfxOsdDesignV1_Test", @"Local\CfxOsdMetricsV1_Test", @"Local\CfxOsdPlacementV1_Test", @"Local\CfxOsdOverlayVisible_Test", @"Local\CfxOsdFrametimesV1_Test");
 }
 
 /// <summary>
@@ -35,6 +35,9 @@ internal sealed record OverlayChannelNames(string Design, string Metrics, string
 /// </remarks>
 internal sealed class OverlayChannels : IDisposable
 {
+    /// <summary>1.9's default for the delay PresentMon's frames are played back with (<c>OsdReplayBufferSize</c>).</summary>
+    private const int ReplayBufferMs = 2500;
+
     private readonly HookDesignChannel _design;
     private readonly HookMetricsChannel _metrics;
     private readonly HookPlacementChannel _placement;
@@ -59,12 +62,13 @@ internal sealed class OverlayChannels : IDisposable
     /// <param name="values">The values of its keys.</param>
     /// <param name="valuesRevision">Their number.</param>
     /// <param name="options">Size and place.</param>
+    /// <param name="presentMonsFrames">Whether the charts draw the frames of the ring (<see cref="FrameRing"/>) instead of the game's own presents.</param>
     /// <param name="starting">Whether the process begins to show the overlay and so has no place for it yet.</param>
-    public void Publish(int processId, string scene, ulong sceneRevision, string values, ulong valuesRevision, OverlayOptions options, bool starting)
+    public void Publish(int processId, string scene, ulong sceneRevision, string values, ulong valuesRevision, OverlayOptions options, bool presentMonsFrames, bool starting)
     {
         _placement.Publish((int)options.Anchor, options.MarginX, options.MarginY, starting);
         _design.Publish(processId, scene, values, sceneRevision, valuesRevision);
-        _metrics.Publish(Array.Empty<OsdEntry>(), Flags(options), processId);
+        _metrics.Publish(Array.Empty<OsdEntry>(), Flags(options, presentMonsFrames), processId);
     }
 
     /// <summary>Takes the overlay away from whichever process has it.</summary>
@@ -83,15 +87,23 @@ internal sealed class OverlayChannels : IDisposable
     }
 
     /// <summary>
-    /// The options as the header carries them. The charts draw the game's own presents, and numbers move smoothly, as on
-    /// Linux; neither has a flag here.
+    /// The options as the header carries them. Numbers move smoothly, as on Linux, which has no flag.
     /// </summary>
-    internal static uint Flags(OverlayOptions options)
+    /// <param name="options">Size and place.</param>
+    /// <param name="presentMonsFrames">
+    /// Whether the charts draw PresentMon's frames. Those come late and in waves, so the renderer plays them back with a delay; it is
+    /// told 1.9's, since its own is far shorter.
+    /// </param>
+    internal static uint Flags(OverlayOptions options, bool presentMonsFrames = false)
     {
         var zoom = (uint)Math.Clamp(options.ZoomPercent, 50, 250);
 
         return HookMetricsChannel.FlagZoom
             | (zoom << HookMetricsChannel.ZoomShift)
-            | (options.ScaleWithResolution ? HookMetricsChannel.FlagResolutionScale : 0);
+            | (options.ScaleWithResolution ? HookMetricsChannel.FlagResolutionScale : 0)
+            | (presentMonsFrames
+                ? HookMetricsChannel.FlagPresentMonGraph | HookMetricsChannel.FlagReplayBuffer
+                    | ((uint)(ReplayBufferMs / HookMetricsChannel.ReplayBufferUnitMs) << HookMetricsChannel.ReplayBufferShift)
+                : 0);
     }
 }

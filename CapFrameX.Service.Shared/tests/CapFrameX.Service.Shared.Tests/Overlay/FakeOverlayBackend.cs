@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using CapFrameX.Service.Contracts.Frames;
 using CapFrameX.Service.Core.Platform;
 
 namespace CapFrameX.Service.Shared.Tests.Overlay;
@@ -11,6 +12,7 @@ internal sealed class FakeOverlayBackend : IOverlayBackend
     private JsonObject _values = [];
     private PlatformAvailability _availability = PlatformAvailability.Available;
     private int _availabilityAsked;
+    private int _frames;
 
     public event Action? StateChanged;
 
@@ -96,6 +98,11 @@ internal sealed class FakeOverlayBackend : IOverlayBackend
         _values = JsonNode.Parse(valuesJson)!.AsObject();
         ValuesPublished++;
     });
+
+    /// <summary>How many frames it heard of.</summary>
+    public int Frames => Volatile.Read(ref _frames);
+
+    public void OnFrame(FrameSample frame) => Interlocked.Increment(ref _frames);
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 

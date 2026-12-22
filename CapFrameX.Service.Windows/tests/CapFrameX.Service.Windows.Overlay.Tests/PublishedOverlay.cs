@@ -46,6 +46,36 @@ internal sealed class PublishedOverlay
     public (int Anchor, int X, int Y, uint Sequence)? Placement => Read<(int, int, int, uint)>(Names.Placement, view =>
         (view.ReadInt32(12), view.ReadInt32(16), view.ReadInt32(20), view.ReadUInt32(8)));
 
+    /// <summary>The frames in the ring that a reader has not passed over: time, frame time and display time in milliseconds.</summary>
+    public IReadOnlyList<(double At, double Frame, double Displayed)>? Frames
+    {
+        get
+        {
+            var ring = Read<(uint, int, long, (double, double, double)[])>(Names.Frames, view =>
+            {
+                var count = view.ReadInt64(16);
+                var frames = new (double, double, double)[Math.Min(count, view.ReadInt32(8))];
+
+                for (var i = 0; i < frames.Length; i++)
+                {
+                    var at = 32 + ((count - frames.Length + i) % view.ReadInt32(8) * 24);
+                    frames[i] = (view.ReadDouble(at), view.ReadDouble(at + 8), view.ReadDouble(at + 16));
+                }
+
+                return (view.ReadUInt32(0), view.ReadInt32(4), count, frames);
+            });
+
+            if (ring is not { } read)
+            {
+                return null;
+            }
+
+            Assert.Equal((0x32584643u, 1), (read.Item1, read.Item2));
+
+            return read.Item4;
+        }
+    }
+
     /// <summary>What the hook goes by: the shared memory beside the event, and the event itself, which older hooks ask.</summary>
     public bool? Visible
     {
@@ -67,10 +97,10 @@ internal sealed class PublishedOverlay
         }
     }
 
-    public bool AnythingExists => Design is not null || Metrics is not null || Placement is not null || Visible is not null;
+    public bool AnythingExists => Design is not null || Metrics is not null || Placement is not null || Visible is not null || Frames is not null;
 
     private static OverlayChannelNames Own(string id) => new(
-        $@"Local\CfxOverlayTest_{id}_Design", $@"Local\CfxOverlayTest_{id}_Metrics", $@"Local\CfxOverlayTest_{id}_Placement", $@"Local\CfxOverlayTest_{id}_Visible");
+        $@"Local\CfxOverlayTest_{id}_Design", $@"Local\CfxOverlayTest_{id}_Metrics", $@"Local\CfxOverlayTest_{id}_Placement", $@"Local\CfxOverlayTest_{id}_Visible", $@"Local\CfxOverlayTest_{id}_Frames");
 
     private static string Text(MemoryMappedViewAccessor view, long offset, int length)
     {

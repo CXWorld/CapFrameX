@@ -56,6 +56,28 @@ internal sealed partial class WindowPicture
         return (double)drawn / all;
     }
 
+    /// <summary>The share of the picture's columns that have a colour somewhere, give or take what smooths a line's edge.</summary>
+    public double Across(byte red, byte green, byte blue)
+    {
+        var columns = 0;
+
+        for (var x = 0; x < _width; x++)
+        {
+            for (var y = 0; y < _height; y++)
+            {
+                var at = ((y * _width) + x) * 4;
+
+                if (Math.Abs(_pixels[at + 2] - red) < 60 && Math.Abs(_pixels[at + 1] - green) < 60 && Math.Abs(_pixels[at] - blue) < 60)
+                {
+                    columns++;
+                    break;
+                }
+            }
+        }
+
+        return (double)columns / _width;
+    }
+
     public void Save(string path)
     {
         using var file = new BinaryWriter(File.Create(path));

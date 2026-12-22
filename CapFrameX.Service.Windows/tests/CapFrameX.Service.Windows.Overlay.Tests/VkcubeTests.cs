@@ -3,7 +3,6 @@ using System.Text.Json;
 using CapFrameX.Contracts.Overlay;
 using CapFrameX.Service.Application.Overlay;
 using CapFrameX.Service.Core.Platform;
-using Microsoft.Extensions.Logging.Abstractions;
 
 namespace CapFrameX.Service.Windows.Overlay.Tests;
 
@@ -27,20 +26,19 @@ public sealed class VkcubeTests
     {
         var repository = Repository();
         using var game = Start(repository);
-        var frames = new FakeFrames();
-
-        // PresentMon needs administrator rights. "Other" is what it calls a Vulkan game whose driver does without DXGI.
-        await using var presents = new Timer(_ => frames.Present(game.Id, "Other", 6), null, 0, 100);
 
         try
         {
             await using var backend = new WindowsOverlayBackend(
                 OverlayChannelNames.NativeTest,
                 () => new InGameRenderer(
-                    OverlayChannelNames.NativeTest.Visibility, null, frames, new LateEntry(DateTime.UtcNow, DateTime.UtcNow),
-                    VulkanLayerSighting.Of, LayerRegistration.FindProblem, TimeProvider.System, NullLogger.Instance),
+                    OverlayChannelNames.NativeTest.Visibility, null, new LateEntry(DateTime.UtcNow, DateTime.UtcNow),
+                    VulkanLayerSighting.Of, LayerRegistration.FindProblem, TimeProvider.System),
                 new OverlayTargetPolicy(),
                 legacyRuns: () => false);
+
+            // "Other" is what PresentMon calls a Vulkan game whose driver does without DXGI.
+            await using var presents = new PresentedFrames(() => game.Id, "Other", backend.OnFrame);
 
             var aqualine = Read(repository, "AQUALINE-GeForce-RTX");
             var strip = Read(repository, "Performance-Strip");
@@ -87,6 +85,73 @@ public sealed class VkcubeTests
         }
     }
 
+    /// <summary>
+    /// A chart of display times, in the game from PresentMon's frames. Needs a layer from OSD 43e20bb on, whose ring has a test
+    /// name: <c>CAPFRAMEX_VKCUBE_LAYER</c> names its folder where the one of the service is older.
+    /// </summary>
+    [VkcubeFact]
+    public async Task A_chart_shows_when_pictures_reached_the_display()
+    {
+        using var game = Start(Repository());
+
+        try
+        {
+            await using var backend = new WindowsOverlayBackend(
+                OverlayChannelNames.NativeTest,
+                () => new InGameRenderer(
+                    OverlayChannelNames.NativeTest.Visibility, null, new LateEntry(DateTime.UtcNow, DateTime.UtcNow),
+                    VulkanLayerSighting.Of, LayerRegistration.FindProblem, TimeProvider.System),
+                new OverlayTargetPolicy(),
+                legacyRuns: () => false);
+            await using var presents = new PresentedFrames(() => game.Id, "Other", backend.OnFrame);
+
+            async Task Refresh(int seconds)
+            {
+                for (var i = 0; i < seconds; i++)
+                {
+                    await backend.PublishValuesAsync($$"""{"refresh":{{i}}}""");
+                    await Task.Delay(TimeSpan.FromSeconds(1));
+                }
+
+                await backend.PublishValuesAsync("{}");
+            }
+
+            async Task<double> Drawn()
+            {
+                await Task.Delay(400);
+                game.Refresh();
+
+                return DisplayTimeDesign.Drawn(WindowPicture.Of(game.MainWindowHandle));
+            }
+
+            // vkcube's window is 500 pixels wide.
+            await backend.SetOptionsAsync(new OverlayOptions(50, OverlayAnchor.TopLeft, 10, 10));
+            await backend.ApplyAsync(DisplayTimeDesign.Json);
+            await backend.PublishValuesAsync("{}");
+            await backend.SetTargetAsync(game.Id);
+            await backend.SetVisibleAsync(true);
+            await Refresh(8);
+            Assert.Equal(OverlayDelivery.Drawing, backend.State.Delivery);
+            var shown = await Drawn();
+
+            await backend.SetVisibleAsync(false);
+            await Task.Delay(TimeSpan.FromSeconds(3));
+            Assert.Equal(0, await Drawn());
+
+            await backend.PublishValuesAsync("{}");
+            await backend.SetVisibleAsync(true);
+            await Refresh(1);
+            var again = await Drawn();
+
+            Assert.True(shown > 0.2 && again > 0.6, $"the display times take {shown:0.00} of the width, and {again:0.00} after they were hidden");
+        }
+        finally
+        {
+            game.Kill();
+            await game.WaitForExitAsync();
+        }
+    }
+
     [VkcubeFact]
     public async Task A_program_without_the_layer_is_told_apart()
     {
@@ -94,11 +159,10 @@ public sealed class VkcubeTests
 
         try
         {
-            var frames = new FakeFrames();
-            await using var presents = new Timer(_ => frames.Present(game.Id, "Other", 6), null, 0, 100);
             using var renderer = new InGameRenderer(
-                @"Local\CfxOverlayTest_" + Guid.NewGuid().ToString("N"), null, frames, new LateEntry(DateTime.UtcNow, DateTime.UtcNow),
-                VulkanLayerSighting.Of, () => null, TimeProvider.System, NullLogger.Instance);
+                @"Local\CfxOverlayTest_" + Guid.NewGuid().ToString("N"), null, new LateEntry(DateTime.UtcNow, DateTime.UtcNow),
+                VulkanLayerSighting.Of, () => null, TimeProvider.System);
+            await using var presents = new PresentedFrames(() => game.Id, "Other", frame => renderer.OnFrame(frame));
 
             renderer.SetTarget(game.Id);
             renderer.SetVisible(true);
@@ -123,7 +187,8 @@ public sealed class VkcubeTests
 
         if (withLayer)
         {
-            start.Environment["VK_ADD_IMPLICIT_LAYER_PATH"] = Path.Combine(AppContext.BaseDirectory, "vulkan");
+            start.Environment["VK_ADD_IMPLICIT_LAYER_PATH"] = 
+                Environment.GetEnvironmentVariable("CAPFRAMEX_VKCUBE_LAYER") is { Length: > 0 } layer ? layer : Path.Combine(AppContext.BaseDirectory, "vulkan");
         }
         else
         {

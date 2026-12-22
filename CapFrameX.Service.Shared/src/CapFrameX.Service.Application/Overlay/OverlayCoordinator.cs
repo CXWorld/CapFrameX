@@ -75,6 +75,7 @@ public sealed class OverlayCoordinator : IAsyncDisposable
     // The design as the backend has it: as this PC shows it, once its sensors are known.
     private OverlayDesign? _drawn;
     private bool _visible = true;
+    private IDisposable? _frames;
     private OverlaySession? _session;
     private int? _target;
     private OverlayStateDto? _announced;
@@ -305,6 +306,8 @@ public sealed class OverlayCoordinator : IAsyncDisposable
             }
 
             _disposed = true;
+            _frames?.Dispose();
+            _frames = null;
 
             lock (_gate)
             {
@@ -477,6 +480,18 @@ public sealed class OverlayCoordinator : IAsyncDisposable
 
             // The one step that can fail; the overlay shown so far is still whole then.
             await _backend.ApplyAsync(drawn?.TemplateJson, CancellationToken.None);
+        }
+
+        // One reader of the frames for everybody: the capture reads those of the target while something needs them, and the numbers of
+        // the overlay come from there as well. A design that is switched off hears of them as long as they come for another reason.
+        if (design is null)
+        {
+            _frames?.Dispose();
+            _frames = null;
+        }
+        else
+        {
+            _frames ??= _capture.AddFrameListener(_backend.OnFrame);
         }
 
         OverlaySession? ended = null;

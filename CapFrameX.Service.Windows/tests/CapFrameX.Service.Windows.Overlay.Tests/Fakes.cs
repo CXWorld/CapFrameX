@@ -1,7 +1,6 @@
-using System.Threading.Channels;
+using System.Diagnostics;
 using CapFrameX.Contracts.Overlay;
 using CapFrameX.Service.Contracts.Frames;
-using CapFrameX.Service.Core.Platform;
 
 namespace CapFrameX.Service.Windows.Overlay.Tests;
 
@@ -16,7 +15,7 @@ internal sealed class FakeRenderer(PublishedOverlay published) : IInGameRenderer
 
     public bool Disposed { get; private set; }
 
-    public bool Arriving { get; set; }
+    public List<FrameSample> Frames { get; } = [];
 
     public HookOverlayStatus Status { get; set; } = new(EHookOverlayStatus.Active, runtime: "Vulkan", renderResolution: "2560x1440");
 
@@ -25,6 +24,8 @@ internal sealed class FakeRenderer(PublishedOverlay published) : IInGameRenderer
     public void SetVisible(bool visible) => Switches.Add((visible, published.Design?.Target, published.Metrics?.Target));
 
     public void Refresh() => Looks++;
+
+    public void OnFrame(in FrameSample frame) => Frames.Add(frame);
 
     public void Dispose() => Disposed = true;
 }
@@ -50,90 +51,68 @@ internal sealed class FakePolicy : IOverlayTargetPolicy
     public void Dispose() { }
 }
 
-/// <summary>Frames of whatever runtime a test wants, and who reads them.</summary>
-internal sealed class FakeFrames : IFrameSource
+/// <summary>
+/// Frames as PresentMon delivers them, which needs administrator rights for the real ones: a hundred milliseconds' worth at a
+/// time, some of them behind the moment. Every eighth reaches the display late and the next one early, which nobody but
+/// PresentMon knows.
+/// </summary>
+internal sealed class PresentedFrames : IAsyncDisposable
 {
-    private readonly Lock _gate = new();
-    private readonly List<Subscription> _read = [];
+    private const double FrameMs = 1000.0 / 60;
 
-    public FrameSourceInfo Info { get; } = new("Test", "1", FrameMetrics.None);
+    private readonly Action<FrameSample>[] _listeners;
+    private readonly Func<int> _process;
+    private readonly string _runtime;
+    private readonly Timer _timer;
+    private double _next = Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency;
+    private int _count;
 
-    public PlatformAvailability Availability => PlatformAvailability.Available;
-
-    /// <summary>The processes whose frames are read now, one entry per reader.</summary>
-    public IReadOnlyList<int> Read
+    public PresentedFrames(Func<int> process, string runtime, params Action<FrameSample>[] listeners)
     {
-        get
-        {
-            lock (_gate)
-            {
-                return [.. _read.Select(subscription => subscription.ProcessId)];
-            }
-        }
+        (_process, _runtime, _listeners) = (process, runtime, listeners);
+        _timer = new Timer(_ => Deliver(), null, 0, 100);
     }
 
-    public int Subscriptions { get; private set; }
+    public ValueTask DisposeAsync() => _timer.DisposeAsync();
 
-    public void Present(int processId, string runtime, int frames = 1)
+    private void Deliver()
     {
-        lock (_gate)
+        lock (_timer)
         {
-            foreach (var subscription in _read.Where(subscription => subscription.ProcessId == processId))
+            var now = Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency;
+
+            for (; _next < now - 0.1; _next += FrameMs / 1000)
             {
-                for (var i = 0; i < frames; i++)
+                var late = (_count++ % 8) switch { 6 => 2 * FrameMs, 7 => FrameMs / 4, _ => FrameMs };
+                var frame = new FrameSample
                 {
-                    // Another string every time, as a parser makes them.
-                    subscription.Channel.Writer.TryWrite(new FrameSample { ProcessId = processId, Runtime = new string(runtime.AsSpan()) });
+                    ProcessId = _process(), Runtime = _runtime, TimeInSeconds = _next, MsBetweenPresents = FrameMs, MsBetweenDisplayChange = late,
+                };
+
+                foreach (var listener in _listeners)
+                {
+                    listener(frame);
                 }
             }
         }
     }
+}
 
-    /// <summary>The source stops, as PresentMon does when it is ended.</summary>
-    public void End()
-    {
-        lock (_gate)
-        {
-            _read.ForEach(subscription => subscription.Channel.Writer.TryComplete());
-        }
-    }
+/// <summary>
+/// A design with a chart of display times, which none of the shipped ones has: the frame times in green, the times on the
+/// display in magenta. The game sees the first by itself; the second is in the picture only if PresentMon's frames get there.
+/// </summary>
+internal static class DisplayTimeDesign
+{
+    public const string Json = """
+        { "version": 1, "name": "Display times", "root": { "type": "panel", "layout": "canvas", "background": false, "padding": 0, "width": 900, "height": 300, "children": [
+            { "type": "chart", "title": "DISPLAY TIMES", "series": "frametimes", "x": 0, "y": 0, "width": 900, "height": 300, "unit": "ms", "color": "#00FF00FF",
+              "currentValue": false, "gridLines": false, "backgroundColor": "#101010FF", "lineWidth": 3,
+              "lines": [ { "kind": "value", "series": "frametimes", "color": "#00FF00FF" }, { "kind": "value", "series": "displaytimes", "color": "#FF00FFFF" } ] } ] } }
+        """;
 
-    public ValueTask<IFrameSubscription> SubscribeAsync(int processId, CancellationToken cancellationToken = default)
-    {
-        lock (_gate)
-        {
-            Subscriptions++;
-            var subscription = new Subscription(this, processId);
-            _read.Add(subscription);
-
-            return ValueTask.FromResult<IFrameSubscription>(subscription);
-        }
-    }
-
-    public ValueTask<IAsyncDisposable> WatchAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
-
-    public ValueTask<IReadOnlyList<PresentingProcess>> GetPresentingProcessesAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
-
-    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
-
-    private sealed class Subscription(FakeFrames source, int processId) : IFrameSubscription
-    {
-        public Channel<FrameSample> Channel { get; } = System.Threading.Channels.Channel.CreateUnbounded<FrameSample>();
-
-        public int ProcessId => processId;
-
-        public IAsyncEnumerable<FrameSample> Frames => Channel.Reader.ReadAllAsync();
-
-        public ValueTask DisposeAsync()
-        {
-            lock (source._gate)
-            {
-                source._read.Remove(this);
-            }
-
-            return ValueTask.CompletedTask;
-        }
-    }
+    /// <summary>How much of the width of a window of 1280 has the display times in it: the chart takes 900 at most.</summary>
+    public static double Drawn(WindowPicture picture) => picture.Across(255, 0, 255);
 }
 
 /// <summary>Waits for what another thread does.</summary>

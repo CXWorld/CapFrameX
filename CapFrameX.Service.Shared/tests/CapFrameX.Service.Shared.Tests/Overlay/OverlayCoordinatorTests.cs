@@ -834,4 +834,49 @@ public sealed class OverlayCoordinatorTests : IAsyncLifetime
             Assert.Equal(seconds > 0 ? 50 : 100, (double)_backend.Values["fpsCurrent"]!, 1);
         }
     }
+
+    [Fact]
+    public async Task The_backend_hears_of_every_frame_once_and_nobody_reads_the_game_for_that()
+    {
+        async Task Present(int expected)
+        {
+            var received = _capture.FramesReceived;
+            _source.Present(GamePid, 10, TimeSpan.FromSeconds(1));
+            await Eventually.True(() => _capture.FramesReceived >= received + 100, "frames went missing");
+            await Eventually.True(() => _backend.Frames >= expected, "the backend did not hear of them");
+            Assert.Equal(expected, _backend.Frames);
+        }
+
+        // The capture hotkey has the game read already.
+        using (_processes.Acquire())
+        {
+            _source.Processes.Add(new PresentingProcess(GamePid, "Game", "DXGI") { Activity = Activities.Of() });
+            _time.Advance(TimeSpan.FromSeconds(1));
+            await Eventually.True(() => _source.SubscriptionsOf(GamePid).Count == 1, "nobody reads the game");
+            await Present(0);
+
+            await Show();
+            Assert.Single(_source.SubscriptionsOf(GamePid));
+            await Present(100);
+
+            // Another design hears of them once as well, and a chart goes on while the overlay is switched off.
+            await Show("Performance-Strip");
+            await Present(200);
+            await Show(design: null, visible: false);
+            _time.Advance(TimeSpan.FromSeconds(10));
+            await Present(300);
+            Assert.Single(_source.SubscriptionsOf(GamePid));
+        }
+
+        // With the last one who needs them, the frames end, whatever the overlay would hear of.
+        _time.Advance(TimeSpan.FromSeconds(10));
+        await Eventually.True(() => !_processes.Watching, "an overlay that is switched off has the game read");
+
+        // And without a design it hears of none.
+        await Show(design: string.Empty, visible: null);
+        using var again = _processes.Acquire();
+        _time.Advance(TimeSpan.FromSeconds(1));
+        await Eventually.True(() => _source.SubscriptionsOf(GamePid).Count == 1, "nobody reads the game");
+        await Present(300);
+    }
 }

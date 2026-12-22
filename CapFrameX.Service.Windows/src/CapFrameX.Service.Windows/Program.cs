@@ -111,7 +111,6 @@ builder.Services.AddSingleton<ISoundPlayer, WindowsSoundPlayer>();
 builder.Services.AddCapFrameXCapture();
 // The ways of CapFrameX 1.9 into the game; nothing of them is set up before a design is shown.
 builder.Services.AddSingleton<IOverlayBackend>(provider => new WindowsOverlayBackend(
-    provider.GetRequiredService<IFrameSource>(),
     provider.GetRequiredService<IAppPaths>().ConfigurationDirectory,
     provider.GetRequiredService<ILoggerFactory>()));
 builder.Services.AddCapFrameXOverlay();

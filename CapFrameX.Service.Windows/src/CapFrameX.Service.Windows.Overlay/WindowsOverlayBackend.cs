@@ -10,6 +10,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using CapFrameX.Contracts.Overlay;
 using CapFrameX.OSD.Integration;
+using CapFrameX.Service.Contracts.Frames;
 using CapFrameX.Service.Contracts.Overlay;
 using CapFrameX.Service.Core.Platform;
 using Microsoft.Extensions.Logging;
@@ -53,6 +54,7 @@ public sealed class WindowsOverlayBackend : IOverlayBackend
 
     // What is wanted.
     private string? _scene;
+    private bool _displayTimes;
     private ulong _sceneRevision;
     private string _values = NoValues;
     private ulong _valuesRevision;
@@ -62,7 +64,8 @@ public sealed class WindowsOverlayBackend : IOverlayBackend
 
     // What there is.
     private OverlayChannels? _channels;
-    private IInGameRenderer? _renderer;
+    private volatile IInGameRenderer? _renderer;
+    private volatile FrameRing? _ring;
     private ITimer? _watch;
     private bool _shown;
     private bool _legacy;
@@ -74,22 +77,19 @@ public sealed class WindowsOverlayBackend : IOverlayBackend
     private const string NoValues = "{}";
 
     /// <summary>Creates the backend; nothing of it reaches out before a scene is applied.</summary>
-    /// <param name="frames">The frames of the games, by which the way into one is chosen.</param>
     /// <param name="configurationFolder">The service's folder for settings, which gets one for what the hook learns.</param>
     /// <param name="loggers">Receive the log lines of the backend and those of 1.x's files in it.</param>
     /// <param name="time">The clock; the system clock by default.</param>
-    public WindowsOverlayBackend(IFrameSource frames, string configurationFolder, ILoggerFactory loggers, TimeProvider? time = null)
+    public WindowsOverlayBackend(string configurationFolder, ILoggerFactory loggers, TimeProvider? time = null)
         : this(
             OverlayChannelNames.Live,
             () => new InGameRenderer(
                 OverlayChannelNames.Live.Visibility,
                 configurationFolder,
-                frames,
                 new LateEntry(LateEntry.ReadStart(Environment.ProcessId) ?? DateTime.UtcNow, DateTime.UtcNow),
                 VulkanLayerSighting.Of,
                 LayerRegistration.FindProblem,
-                time ?? TimeProvider.System,
-                loggers.CreateLogger<InGameRenderer>()),
+                time ?? TimeProvider.System),
             new OverlayTargetPolicy(),
             static () => LegacyApplication.IsRunning(),
             time,
@@ -143,10 +143,7 @@ public sealed class WindowsOverlayBackend : IOverlayBackend
     /// <inheritdoc />
     public ValueTask ApplyAsync(string? templateJson, CancellationToken cancellationToken = default)
     {
-        if (templateJson is not null)
-        {
-            Validate(templateJson);
-        }
+        var displayTimes = templateJson is not null && Validate(templateJson);
 
         return Change(refresh: false, throwDisposed: true, () =>
         {
@@ -165,6 +162,7 @@ public sealed class WindowsOverlayBackend : IOverlayBackend
             // A design in place of a shown one goes out with its first values, in one piece with them: with those of the design
             // before, it would be drawn once without its readings.
             _scene = templateJson;
+            _displayTimes = displayTimes;
             _sceneRevision++;
 
             if (!_shown)
@@ -267,8 +265,19 @@ public sealed class WindowsOverlayBackend : IOverlayBackend
         return ValueTask.CompletedTask;
     }
 
+    /// <summary>
+    /// Takes a frame, of whichever process. It says what kind of game the target is, and goes into the ring for a scene that draws
+    /// display times. Without the lock, which is held while the target is examined.
+    /// </summary>
+    public void OnFrame(FrameSample frame)
+    {
+        _renderer?.OnFrame(frame);
+        _ring?.Add(frame);
+    }
+
     /// <summary>Refuses what the channel cannot carry or the renderer could not begin to read.</summary>
-    private static void Validate(string templateJson)
+    /// <returns>Whether the scene draws display times.</returns>
+    private static bool Validate(string templateJson)
     {
         if (Encoding.UTF8.GetByteCount(templateJson) is var size and > MaximumSceneBytes)
         {
@@ -285,6 +294,8 @@ public sealed class WindowsOverlayBackend : IOverlayBackend
             {
                 throw new OverlaySceneException("This is not an overlay design.");
             }
+
+            return FrameRing.IsDrawnBy(document.RootElement);
         }
         catch (JsonException exception)
         {
@@ -311,7 +322,7 @@ public sealed class WindowsOverlayBackend : IOverlayBackend
 
             change();
 
-            if (refresh)
+            if (refresh && _shown)
             {
                 _renderer?.Refresh();
             }
@@ -351,6 +362,12 @@ public sealed class WindowsOverlayBackend : IOverlayBackend
         // The way into the game is opened as soon as there is one that may have it, not only when something is to be seen.
         _renderer.SetTarget(_verdict.Allowed ? _target : 0);
 
+        // Hidden, the ring goes on, so that a chart that is shown again goes on where the game is. It never goes on in another game.
+        if (_ring is not null && (!_displayTimes || !_verdict.Allowed || _ring.ProcessId != _target))
+        {
+            CloseRing();
+        }
+
         if (!_visible || _target == 0 || !_verdict.Allowed)
         {
             Withdraw();
@@ -360,8 +377,13 @@ public sealed class WindowsOverlayBackend : IOverlayBackend
 
         try
         {
+            if (_displayTimes)
+            {
+                _ring ??= new FrameRing(_names.Frames, _target);
+            }
+
             _channels ??= OverlayChannels.Open(_names);
-            _channels.Publish(_target, _scene, _sceneRevision, _values, _valuesRevision, _options, starting: !_shown);
+            _channels.Publish(_target, _scene, _sceneRevision, _values, _valuesRevision, _options, _displayTimes, starting: !_shown);
             _problem = null;
         }
         catch (Exception exception) when (exception is Win32Exception or ArgumentException)
@@ -426,17 +448,24 @@ public sealed class WindowsOverlayBackend : IOverlayBackend
     {
         _channels?.Dispose();
         _channels = null;
+        CloseRing();
         _renderer?.Dispose();
         _renderer = null;
         _shown = false;
     }
 
-    /// <summary>
-    /// Looks after the target while the overlay is wanted there or still on its way in, and only then. Under the lock.
-    /// </summary>
+    private void CloseRing()
+    {
+        // A frame that comes meanwhile goes nowhere: the channel takes none once it is closed.
+        var ring = _ring;
+        _ring = null;
+        ring?.Dispose();
+    }
+
+    /// <summary>Looks after the target while the overlay is wanted there, and only then. Under the lock.</summary>
     private void Watch()
     {
-        if (_scene is null || _target == 0 || !(_visible || _renderer is { Arriving: true }))
+        if (_scene is null || !_visible || _target == 0)
         {
             _watch?.Dispose();
             _watch = null;

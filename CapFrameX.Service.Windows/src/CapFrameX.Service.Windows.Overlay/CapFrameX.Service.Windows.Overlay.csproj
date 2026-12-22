@@ -21,6 +21,7 @@
   <ItemGroup>
     <Compile Include="$(_Cfx1)CapFrameX.OSD.Integration\CommittedMemory.cs;
                       $(_Cfx1)CapFrameX.OSD.Integration\HookDesignChannel.cs;
+                      $(_Cfx1)CapFrameX.OSD.Integration\HookFrametimeChannel.cs;
                       $(_Cfx1)CapFrameX.OSD.Integration\HookMetricsChannel.cs;
                       $(_Cfx1)CapFrameX.OSD.Integration\HookPlacementChannel.cs;
                       $(_Cfx1)CapFrameX.OSD.Integration\HookVisibilityChannel.cs;
