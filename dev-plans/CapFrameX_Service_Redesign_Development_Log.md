@@ -5762,8 +5762,14 @@ service, and the learned profiles: plan 5.1, "One judge per game" and "The hook 
 | The desktop application, with the native sensor DLLs | builds |
 | The folder of injected copies | 1.9's copies were put back; same content |
 
-**Known gaps.** No game was used and nothing ran elevated, so the hook with the `Global\` names, PresentMon's runtime of a real target and the watch for starting games
-(WMI) are unverified. The prebuilt hooks were replaced by builds of `50633ce` after this, with the owner's consent; `HookHostTests` passed
+**The run through the elevated service** (`Test-OverlayInVkcube.ps1 -Direct3D d3d12`, the same evening at `1f6ad6ab` with the hooks of `50633ce`): 12 of 12 steps
+passed. With the `Global\` names, PresentMon 2.6.1 and the hook's real check of its program: found and pinned, injected into this one process, the way "vendor-aware"
+verified and learned, drawn, hidden, shown again with 60 FPS 218 ms after the answer (the frame rates that were missing for two seconds in the run of W9.2), ended, the
+service stopped. The first design took 1.8 s to be accepted, every later call 6 to 18 ms. The readings of the graphics card were missing because the native
+sensor DLLs were not built in that copy.
+
+**Known gaps.** No game was used. Not run elevated: Direct3D 11, the 32-bit hook and the watch for starting games (WMI) with the early
+injection it is for. The prebuilt hooks were replaced by builds of `50633ce` after this, with the owner's consent; `HookHostTests` passed
 with them as they are shipped. They are unsigned. Early injection, a changed stage and the texts for frame generation were not reached by a run, only by unit tests of 1.9 and of the texts.
 
 ## 2026-12-22 - W9.4: charts of display times in the game, and the frames read once

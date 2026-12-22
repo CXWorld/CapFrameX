@@ -267,7 +267,8 @@ saw a picture of that process lately, its frames reach the manager as "Vulkan" (
 - *Frames* come once, see below. The manager takes them as rows of text; there is one per runtime, so nothing is allocated for a frame.
 - *Lifetime.* The manager is made when a design becomes active and disposed when none is: process watcher, early injection, status timer and
   the visibility event with it. A second one in the same process works; it finds the hook in the game and goes on with it. Making it takes 7 ms without
-  administrator rights; with them it subscribes to WMI, which the script for the elevated run measures.
+  administrator rights. With them it subscribes to WMI as well: the first design of a service took 1.8 s to be accepted, beside the hardware detection, against 1.0 s before
+  there was a manager; every call after that took 6 to 18 ms, the end of the design included.
 - *Switched off is not ended.* A design that is active and hidden keeps the manager, as 1.9 does, so a game that starts meanwhile gets the hook at
   its start and not in the middle of a match, where its frames are read for something else (the capture hotkey does).
 - *A game that runs already.* 1.9 leaves a game alone that ran before its renderer was switched on and has another overlay in it (Steam's, RTSS): that ended a game
@@ -339,7 +340,7 @@ games it would have slept for ever. Its test hosts did not show it: under the te
 |---|---|---|
 | **W9.1** Backend and channels (done 2026-12-22) | the project (the RTSS helper of that name is `Windows.RtssDataProvider` now), linked sources, `WindowsOverlayBackend` for scene, values, target, visibility, options and state. One owner: the `Global\` names are 1.9's, so while a 1.9 CapFrameX runs the backend is unavailable and says why | unit tests against mappings of their own names, never the live ones; a hide withdraws, a show publishes before it raises the visibility; a template over 1 MiB is an `OverlaySceneException` |
 | **W9.2** Vulkan layer (done 2026-12-22) | the way without injection: registration check, layer and manifest staged with the service (`vulkan`, `vulkan\x86`), `VulkanActivityProbe` | a shipped design with live values in `vkcube` through the service (`tools\Test-OverlayInVkcube.ps1`, one confirmation) |
-| **W9.3** DXGI hook (built 2026-12-22; open: the elevated run, a game each) | `HookOverlayManager` fed from `IFrameSource` (process and runtime of each frame, without an allocation per frame), hook DLLs staged, learned profiles in the service's folder | the hook's test host in D3D11 and D3D12, then one game each; a second start uses the learned stage |
+| **W9.3** DXGI hook (done 2026-12-22, the elevated run in a Direct3D 12 program included; open: a game each) | `HookOverlayManager` fed from `IFrameSource` (process and runtime of each frame, without an allocation per frame), hook DLLs staged, learned profiles in the service's folder | the hook's test host in D3D11 and D3D12, then one game each; a second start uses the learned stage |
 | **W9.4** Frames for the charts (built 2026-12-22; open: PresentMon's real frames) | PresentMon's frames in `Global\CfxOsdFrametimesV1` for designs with display times or stutter lines (`HookGraphSource`'s rule) | the same chart as 1.9 draws for the same design |
 | **W9.5** Hook-free window | `OsdHost` in the service: display, refresh rate, the hide method by the target's present mode, the MPO check; the stand-in for Direct3D 9 and anti-cheat titles | shown, hidden and moved beside a game; the stand-in appears for a Direct3D 9 title |
 | **W9.6** Choice and rest | in-game, hook-free or off as a setting with its place in the view; upscaler and frame generation values; OLED orbit | the setting works while a game runs; the values read as in 1.9 |
