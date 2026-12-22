@@ -5651,11 +5651,31 @@ of 2.0 those of the classic rows; this one has both.
 | OSD `86f092c` from a clean copy, repeated here | core, hook and layer build for x64 and x86; 129 of 129 native tests passed |
 
 **Known gaps.**
-- PresentMon 2.6.1 was not run by the service: that needs administrator rights. Its header comes from
-  1.9.4's reader and the executable's `--help`; the layout is read from the header in any case.
+- PresentMon 2.6.1 ran in the service later that day (the entry on Intel and Radeon cards below), with vkcube
+  only: no capture was made and no game with Frame Warp was at hand.
 - The executable is 1.9.4's unsigned local build, and the OSD DLLs are unsigned; a release has to sign them.
 - The merged OSD was not built or run on Linux yet: no Linux PC was in reach.
 - The record's Frame Warp status is not shown in the user interface yet.
+
+## 2026-12-22 - The Windows service reads Intel and Radeon cards
+
+**Scope.** `CapFrameX.Service.Windows.Telemetry.csproj`.
+
+**Problem.** The first run of the elevated service with an overlay (`Test-OverlayInVkcube.ps1`, W9.2) showed
+dashes for the graphics card of the development laptop (Arc B390). `CapFrameX.IGCL.dll`, `CapFrameX.ADLX.dll` and
+`CapFrameX.Hwinfo.dll` were not beside the service: the copies of these projects under `CapFrameX.Service.Windows/native`
+are copied into a folder of the former project layout, and nothing said that they were missing.
+
+**Decision.** The service takes the DLLs of `source/CapFrameX.IGCL`, `.ADLX` and `.Hwinfo`, whose managed side it has
+since 2026-12-18. The copies under `native/` are behind them (IGCL by about 1,400 changed lines) and are used by nobody but the
+old installer draft. A build without the DLLs names them in a message.
+
+**Verification.** On the laptop without administrator rights: 85 sensors and 1 of the graphics card before, 90 and 6 after, clock and
+load with values. The Windows service's tests passed (252 and 6 skipped). The elevated run also was the first of PresentMon 2.6.1 in
+the service: it found vkcube, and its frame rate was in the overlay.
+
+**Known gaps.** "GPU Power" read 0 W on that laptop, also with administrator rights, but then without these DLLs;
+not compared with 1.9. No Radeon was at hand. `native/` and the installer's references to it go with W2.
 
 ## Documentation Rules For Future Steps
 
