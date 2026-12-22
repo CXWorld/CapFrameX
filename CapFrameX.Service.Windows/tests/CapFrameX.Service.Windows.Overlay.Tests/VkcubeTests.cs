@@ -17,6 +17,7 @@ namespace CapFrameX.Service.Windows.Overlay.Tests;
 /// <c>CAPFRAMEX_VKCUBE_SCREENSHOTS</c> names a folder for pictures of the frames 300, 600, 900 and so on, which the Vulkan SDK's
 /// screenshot layer takes below ours; they show what the game shows.
 /// </remarks>
+[Collection(NativeTestNames.Collection)]
 public sealed class VkcubeTests
 {
     private const string Program = @"source\CapFrameX.Overlay\3d-test-app\vkcube.exe";
