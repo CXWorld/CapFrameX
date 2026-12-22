@@ -25,6 +25,10 @@
 .PARAMETER X86
     With -Direct3D, the 32-bit program.
 
+.PARAMETER DisplayTimes
+    Shows a chart of display times instead of a shipped design, and looks whether PresentMon's frames reach the ring the
+    game draws it from. The profile is made in the portable folder of this run.
+
 .PARAMETER CheckOnly
     Everything up to the elevated part: builds, starts vkcube with the layer, looks whether it is loaded, ends.
 
@@ -37,6 +41,7 @@ param(
     [ValidateSet('', 'd3d11', 'd3d12')][string]$Direct3D = '',
     [string]$OsdSource = '',
     [switch]$X86,
+    [switch]$DisplayTimes,
     [switch]$CheckOnly,
     [switch]$NoBuild
 )
@@ -73,7 +78,7 @@ function Invoke-Service([string]$Method, [string]$Path, $Body = $null) {
     }
     if ($null -ne $Body) {
         $request.ContentType = 'application/json'
-        $request.Body = ($Body | ConvertTo-Json -Compress)
+        $request.Body = ($Body | ConvertTo-Json -Compress -Depth 20)
     }
     Invoke-RestMethod @request
 }
@@ -88,6 +93,28 @@ function Wait-For([scriptblock]$Ask, [scriptblock]$Suits, [int]$Seconds) {
         Start-Sleep -Milliseconds 500
     } while ((Get-Date) -lt $until)
     $answer
+}
+
+# How many frames the ring of PresentMon's frames got so far, and how many of the last ones have a display time
+# (overlay_frametime_shm.cpp).
+function Read-Ring([string]$Name = 'Global\CfxOsdFrametimesV1') {
+    Add-Type -AssemblyName System.Core
+    $file = [IO.MemoryMappedFiles.MemoryMappedFile]::OpenExisting($Name, [IO.MemoryMappedFiles.MemoryMappedFileRights]::Read)
+    try {
+        $view = $file.CreateViewAccessor(0, 0, [IO.MemoryMappedFiles.MemoryMappedFileAccess]::Read)
+        try {
+            $count = $view.ReadInt64(16)
+            $slots = $view.ReadInt32(8)
+            $last = [Math]::Min(100, $count)
+            $displayed = 0
+            for ($i = $count - $last; $i -lt $count; $i++) {
+                if ($view.ReadDouble(32 + ($i % $slots) * 24 + 16) -gt 0) { $displayed++ }
+            }
+            [pscustomobject]@{ Count = $count; Last = $last; Displayed = $displayed }
+        }
+        finally { $view.Dispose() }
+    }
+    finally { $file.Dispose() }
 }
 
 function Format-State($State) {
@@ -239,6 +266,23 @@ Set-Location -LiteralPath $(& $quote $service)
     $pinned = Invoke-Service PUT 'capture/target' @{ processId = $game.Id }
     if ($pinned.target.processId -ne $game.Id) { Add-Result 'It is the target' $false ($pinned.target | ConvertTo-Json -Compress); return }
 
+    if ($DisplayTimes) {
+        $chart = @{
+            version = 1; name = 'Display times'
+            root = @{
+                type = 'panel'; layout = 'canvas'; background = $false; padding = 0; width = 440; height = 240
+                children = @(@{
+                    type = 'chart'; title = 'DISPLAY TIMES'; series = 'frametimes'; x = 0; y = 0; width = 440; height = 240; unit = 'ms'
+                    lines = @(
+                        @{ kind = 'value'; series = 'frametimes'; color = '#00FF00FF' }
+                        @{ kind = 'value'; series = 'displaytimes'; color = '#FF00FFFF' }
+                    )
+                })
+            }
+        }
+        $Design = (Invoke-Service POST 'overlay/profiles' @{ name = "Display times $port"; design = $chart }).id
+    }
+
     # What 1.9's manager sets up and takes down is part of these two answers; without administrator rights it takes 7 ms.
     $clock = [Diagnostics.Stopwatch]::StartNew()
     $state = Invoke-Service POST 'overlay/active' @{ profileId = $Design; visible = $true }
@@ -250,10 +294,18 @@ Set-Location -LiteralPath $(& $quote $service)
     Add-Result "$Design is drawn in $name" ($null -ne $state -and (& $drawing $state)) (Format-State $state)
 
     Start-Sleep -Seconds 12
+    if ($DisplayTimes) {
+        $first = Read-Ring
+        Start-Sleep -Seconds 2
+        $ring = Read-Ring
+        Add-Result "PresentMon's display times are in the ring" ($ring.Count -gt $first.Count -and $ring.Displayed -gt $ring.Last / 2) `
+            "$($ring.Count - $first.Count) frames in 2 s, $($ring.Displayed) of the last $($ring.Last) with a display time"
+    }
     $state = Invoke-Service GET 'overlay/state'
     Add-Result 'It is still drawn after 12 s' (& $drawing $state) (Format-State $state)
 
     $state = Invoke-Service POST 'overlay/active' @{ visible = $false }
+    $hiddenAt = if ($DisplayTimes) { (Read-Ring).Count } else { 0 }
     Add-Result 'It can be hidden' ($state.state -eq 'hidden') (Format-State $state)
     Start-Sleep -Seconds 6
 
@@ -261,13 +313,18 @@ Set-Location -LiteralPath $(& $quote $service)
     Invoke-Service POST 'overlay/active' @{ visible = $true } | Out-Null
     $answered = $clock.ElapsedMilliseconds
     $rate = $null
-    while ($null -eq $rate -and $clock.ElapsedMilliseconds -lt 8000) {
+    while (-not $DisplayTimes -and $null -eq $rate -and $clock.ElapsedMilliseconds -lt 8000) {
         $rate = (Read-Published).PSObject.Properties['fpsCurrent']
         if ($null -eq $rate) { Start-Sleep -Milliseconds 20 }
     }
     $took = $clock.ElapsedMilliseconds
     $shown = if ($null -eq $rate) { 'none within 8 s' } else { "$($rate.Value) FPS, $($took - $answered) ms after the service answered" }
-    Add-Result 'It has a frame rate at once' ($null -ne $rate -and $took - $answered -lt 500) $shown
+    if (-not $DisplayTimes) { Add-Result 'It has a frame rate at once' ($null -ne $rate -and $took - $answered -lt 500) $shown }
+
+    if ($DisplayTimes) {
+        $ring = Read-Ring
+        Add-Result 'The ring went on while it was hidden' ($ring.Count -gt $hiddenAt) "$($ring.Count - $hiddenAt) frames"
+    }
 
     $state = Wait-For { Invoke-Service GET 'overlay/state' } $drawing 10
     Add-Result 'And shown again' ($null -ne $state -and (& $drawing $state)) (Format-State $state)

@@ -5766,6 +5766,40 @@ service, and the learned profiles: plan 5.1, "One judge per game" and "The hook 
 (WMI) are unverified. The prebuilt hooks were replaced by builds of `50633ce` after this, with the owner's consent; `HookHostTests` passed
 with them as they are shipped. They are unsigned. Early injection, a changed stage and the texts for frame generation were not reached by a run, only by unit tests of 1.9 and of the texts.
 
+## 2026-12-22 - W9.4: charts of display times in the game, and the frames read once
+
+**Scope.** `CapFrameX.Service.Windows.Overlay` (`FrameRing`, `FrameRowFeed`), `IOverlayBackend.OnFrame` and `OverlayCoordinator` (shared), their tests,
+`Test-OverlayInVkcube.ps1`; OSD `43e20bb`. Plan: Windows service plan 5.1, "The frames come once" and "Charts of display times".
+
+**Modules.**
+- `FrameRing` writes PresentMon's frames of the target into 1.9's ring for a design that draws display times, and the metrics header tells the hook and the layer to
+  draw from it, with 1.9's delay.
+- The backend hears of the frames through `IOverlayBackend.OnFrame`, which the coordinator ties to the capture's one subscription. The renderer's own
+  subscription of W9.3, with its limit of 30 s and the look at a hidden target, is gone.
+- OSD: the ring has a test name (`Local\CfxOsdFrametimesV1_Test`), as the other channels have. Until then a test host read the ring of a running
+  CapFrameX, and no test without administrator rights could write it.
+
+**A gap of W9.3 closed.** Nothing noticed when the manager got a game that `LateEntry` keeps the hook out of; only the words for it were checked.
+`InGameRendererTests` looks at the manager's own target now: barred, let in once something of CapFrameX is inside, and across changes of the target.
+
+**Verification.** Without administrator rights, on the laptop (Intel Arc B390); the frames are made up as PresentMon delivers them, every eighth late on the
+display and the next one early, which no renderer can see by itself:
+
+| | Result |
+|---|---|
+| A line of display times in `cfx_present_host`, Direct3D 11 and 12, 64 and 32 bit | drawn with that pattern, gone while hidden, over the whole chart right after it was shown again; 12 pictures |
+| The same in vkcube, by the layer | the same |
+| The same with hooks from before `43e20bb`, which do not know the test name | no line, so the test sees the ring and nothing else |
+| Unit tests of the overlay project | 74 passed, those that open programs only on request; four planted faults (the ring ends with a hide, goes on in the next game, no delay, lines of a chart overlooked) and the one of W9.3 each failed a test |
+| One subscription | a shared test: every frame once, across a change of design and a hide, none without a design; a second listener planted failed it |
+| Native tests at `43e20bb` | hook 39 of 39 and layer 13 of 13 per bitness |
+| Both service solutions | build; every test project once: 2,300 passed, 20 skipped. An editor test (`Edits_come_back_when_the_design_became_one_the_editor_does_not_open`) failed once in a run of everything and passed in 60 more; why is not known |
+| The desktop application | builds |
+
+**Known gaps.** Display times of the real PresentMon were not in the ring yet: that takes administrator rights (`Test-OverlayInVkcube.ps1 -DisplayTimes`, also with
+`-Direct3D`). No shipped design draws display times. The tests of the ring need hooks and layers of `43e20bb`; the prebuilt ones are older, and
+work the same outside of tests.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:
