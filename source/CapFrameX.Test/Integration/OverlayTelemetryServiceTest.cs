@@ -754,6 +754,42 @@ namespace CapFrameX.Test.Integration
         }
 
         [TestMethod]
+        public void AConsumerJoiningWhileTheLastOneLeavesStaysConnected()
+        {
+            // Regression: Publish().RefCount() forgets its connection first and ends it afterwards. A consumer
+            // that subscribed in between joined the ending connection and never saw a value or an error. Rx
+            // offers no hook between the two steps, so two threads meet there often enough to hit it.
+            const int rounds = 50_000;
+            using var fixture = new Fixture(Array.Empty<ISensorEntry>());
+            using var step = new Barrier(2);
+            var last = fixture.Service.Snapshots.Subscribe(_ => { });
+            var leaving = Task.Factory.StartNew(() =>
+            {
+                for (int round = 0; round < rounds; round++)
+                {
+                    step.SignalAndWait();
+                    last.Dispose();
+                    step.SignalAndWait();
+                }
+            }, TaskCreationOptions.LongRunning);
+
+            int cutOff = 0;
+            for (int round = 0; round < rounds; round++)
+            {
+                step.SignalAndWait();
+                var joined = fixture.Service.Snapshots.Subscribe(_ => { });
+                step.SignalAndWait();
+                if (!fixture.Stream.HasObservers) cutOff++;
+                last = joined;
+            }
+            leaving.Wait();
+
+            Assert.AreEqual(0, cutOff, "A subscribed consumer must always be connected to the sensor stream.");
+            last.Dispose();
+            Assert.IsFalse(fixture.Stream.HasObservers, "The last consumer must release the sensor stream.");
+        }
+
+        [TestMethod]
         public async Task CatalogDiscoveryCompletingAfterDisposalIsRejectedAndReleasesTheCatalogGate()
         {
             var discoveryStarted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);

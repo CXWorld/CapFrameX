@@ -64,7 +64,11 @@ namespace CapFrameX.OSD.Integration
                 .TakeUntil(_stop)
                 .Select(snapshot => CreateSnapshot(snapshot.Item1, snapshot.Item2))
                 .Publish()
-                .RefCount();
+                // The plain RefCount() forgets a connection under its lock but ends it afterwards: a consumer
+                // that subscribes in between joins the ending connection and never gets a value. The overload
+                // with a disconnect delay does both under one lock; without a delay, on the immediate
+                // scheduler, it still releases the sensor stream as soon as the last consumer leaves.
+                .RefCount(TimeSpan.Zero, ImmediateScheduler.Instance);
         }
 
         public async Task<IReadOnlyList<OverlayTelemetrySource>> GetSourcesAsync()
