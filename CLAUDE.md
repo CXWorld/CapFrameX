@@ -991,7 +991,8 @@ Issues 501 and 478 (2026-12): a row profile made for RTSS looks the same in the 
 The drawing is native (OSD repo CLAUDE.md, "Classic rows: RTSS parity (2026-12)"); CapFrameX adds the
 settings and passes them on.
 
-- **An empty group name shows no label**, as in RTSS. Before, the core put the entry's description
+- **An empty group name shows no label**, as in RTSS, nor does one of spaces, which still merges its
+  entries into one row while entries with an empty name keep rows of their own. Before, the core put the entry's description
   there. A panel whose rows all lack a label starts the values at its inner edge; mixed rows keep the
   shared value column. Nothing changes in CapFrameX: the group reaches the core empty. This also holds
   for the classic-row blocks of designs (the Hybrid starters) and the designer preview, because it is
@@ -1002,7 +1003,7 @@ settings and passes them on.
   leaves nothing) passes it as `OsdEntry.GraphOnly`, the native `show_graph` 2; the hook channel writes
   `RShowGraph` 2. `OsdOverlayBridge.GetFrameFeedRequirements` subscribes to frames for it. Like the
   empty group, it reaches design blocks and the designer preview (`OverlayClassicPreviewFeed`).
-- **Raised unit, per entry** (`IOverlayEntry.UnitSuperscript`, "Raised unit" in the Format options card
+- **Small unit, per entry** (`IOverlayEntry.UnitSuperscript`, "Small unit" in the Format options card
   of Overlay items; MCP `cfx_set_overlay_entry` `unitSuperscript`): checked, the CapFrameX renderers
   draw the unit at half the value size and raised; unchecked, at the value size on the baseline. New
   entries and profiles saved without the field read unchecked, so each renderer keeps the look it had:
@@ -1014,6 +1015,12 @@ settings and passes them on.
   top of a raised unit's capitals meets the top of the digits, and every unit of a column starts after
   the same gap: a whole space while the column has a baseline unit, as in 1.9.3, half of one when all
   its units are raised (OSD repo CLAUDE.md).
+  "Small units" in the OSD options (`OverlayViewModel.SmallUnits`) shows and sets the choice of every
+  entry of the profile at once: indeterminate while they differ, and a click then checks all. It stores
+  nothing of its own; the profile is saved as after any other edit.
+- **Graphs without a frame** (OSD options, `OsdFramelessGraphs`, default off; MCP `framelessGraphs`): the
+  classic graphs lose background, border and inner margin, so they start and end where the rows do; the
+  captions stay. It travels as bit3 (8) of the text style's flags, which cores and hooks from before ignore.
 - **Bold text and the text outline** (Overlay tab, OSD options, below "Overlay font"; MCP
   `cfx_set_osd_options` `boldText`, `textOutline`, `textOutlineColor`, `textOutlineWidth`):
   `OsdBoldText` (default off; every text bold, the columns measured with it), `OsdTextOutline` (default
@@ -1033,7 +1040,7 @@ four settings changes (`ClassicTextStyle.SettingKeys`; retained across renderer 
 through `cfx_osd_update_entries_v3`, falling back to v2 (units on the baseline) on a core without it. The
 hook and the Vulkan layer take both with every publication: `HookMetricsChannel.Publish` sets header bit7
 (`FlagTextStyle`, 128) and writes 16 bytes at `OffTextStyle` (0x18080, behind the font field): `u32 flags`
-(bit0 bold, bit1 outline, bit2 `TextStyleUnitStyles`: the array follows), `u32 outlineRgba`,
+(bit0 bold, bit1 outline, bit2 `TextStyleUnitStyles`: the array follows, bit3 graphs without a frame), `u32 outlineRgba`,
 `i32 outlinePx`, `u32 0`, then 256 bytes at `OffUnitStyles` (0x18090), one per record index with bit0 =
 raised, inside the same sequence window. The version stays 5.
 

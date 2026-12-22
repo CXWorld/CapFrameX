@@ -76,6 +76,7 @@ namespace CapFrameX.Mcp.Tools
             [Description("Text outline color as RRGGBB or AARRGGBB hexadecimal digits without '#'; RRGGBB is stored as opaque. " +
                 "The renderer draws the outline opaque whatever the alpha value. Cannot be empty.")] string textOutlineColor = null,
             [Description("Text outline width in physical pixels, 1..2.")] int? textOutlineWidth = null,
+            [Description("Draw the graphs of the classic rows without background, border and inner margin in the CapFrameX renderers. Tile designs and RTSS are unaffected.")] bool? framelessGraphs = null,
             [Description("OLED pixel orbit: move the CapFrameX renderer by one pixel per interval for every design. A design can request its own orbit regardless.")] bool? pixelOrbitEnabled = null,
             [Description("Seconds between two pixel orbit steps, 10..3600.")] int? pixelOrbitIntervalSeconds = null,
             [Description("Largest pixel orbit offset from the configured margins in pixels, 1..32.")] int? pixelOrbitRadius = null,
@@ -91,7 +92,7 @@ namespace CapFrameX.Mcp.Tools
                 hideOverlay, hookOverlayUsePresentMonFrametimes, replayBufferSizeMs, hookFreeRefreshRate,
                 osdCustomPosition, osdPositionX,
                 osdPositionY, backgroundOpacity, anchor, marginX, marginY, zoom, scaleWithResolution, fontFamily,
-                boldText, textOutline, textOutlineColor, textOutlineWidth,
+                boldText, textOutline, textOutlineColor, textOutlineWidth, framelessGraphs,
                 pixelOrbitEnabled, pixelOrbitIntervalSeconds, pixelOrbitRadius,
                 useValueSmoothing, overlayHotkey, overlayConfigHotkey, overlayPositionHotkey, resetMetricsHotkey,
                 refreshPeriodMs, metricIntervalSeconds))
@@ -199,6 +200,8 @@ namespace CapFrameX.Mcp.Tools
                 () => _config.OsdTextOutlineColor, value => _config.OsdTextOutlineColor = value, changed);
             ApplyIfChanged(nameof(IAppConfiguration.OsdTextOutlineWidth), textOutlineWidth,
                 () => _config.OsdTextOutlineWidth, value => _config.OsdTextOutlineWidth = value, changed);
+            ApplyIfChanged(nameof(IAppConfiguration.OsdFramelessGraphs), framelessGraphs,
+                () => _config.OsdFramelessGraphs, value => _config.OsdFramelessGraphs = value, changed);
             ApplyIfChanged(nameof(IAppConfiguration.OsdPixelOrbitEnabled), pixelOrbitEnabled,
                 () => _config.OsdPixelOrbitEnabled, value => _config.OsdPixelOrbitEnabled = value, changed);
             ApplyIfChanged(nameof(IAppConfiguration.OsdPixelOrbitInterval), pixelOrbitIntervalSeconds,
@@ -284,6 +287,7 @@ namespace CapFrameX.Mcp.Tools
                 TextOutline = _config.OsdTextOutline,
                 TextOutlineColor = _config.OsdTextOutlineColor,
                 TextOutlineWidth = _config.OsdTextOutlineWidth,
+                FramelessGraphs = _config.OsdFramelessGraphs,
                 PixelOrbitEnabled = _config.OsdPixelOrbitEnabled,
                 PixelOrbitIntervalSeconds = _config.OsdPixelOrbitInterval,
                 PixelOrbitRadius = _config.OsdPixelOrbitRadius,

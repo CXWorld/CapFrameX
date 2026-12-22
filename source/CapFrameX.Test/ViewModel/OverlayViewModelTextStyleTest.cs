@@ -24,6 +24,7 @@ namespace CapFrameX.Test.ViewModel
     public class OverlayViewModelTextStyleTest
     {
         private Mock<IAppConfiguration> _configuration;
+        private Mock<IOverlayEntryProvider> _provider;
 
         [TestMethod]
         public void TheOptionsReadTheSettings()
@@ -51,7 +52,9 @@ namespace CapFrameX.Test.ViewModel
             viewModel.OsdTextOutline = true;
             viewModel.OsdTextOutlineColor = "80FF0000";
             viewModel.OsdTextOutlineWidth = 2;
+            viewModel.OsdFramelessGraphs = true;
 
+            Assert.IsTrue(_configuration.Object.OsdFramelessGraphs);
             Assert.IsTrue(_configuration.Object.OsdBoldText);
             Assert.IsTrue(_configuration.Object.OsdTextOutline);
             Assert.AreEqual("80FF0000", _configuration.Object.OsdTextOutlineColor);
@@ -62,7 +65,8 @@ namespace CapFrameX.Test.ViewModel
                     nameof(OverlayViewModel.OsdBoldText),
                     nameof(OverlayViewModel.OsdTextOutline),
                     nameof(OverlayViewModel.OsdTextOutlineColor),
-                    nameof(OverlayViewModel.OsdTextOutlineWidth)
+                    nameof(OverlayViewModel.OsdTextOutlineWidth),
+                    nameof(OverlayViewModel.OsdFramelessGraphs)
                 },
                 raised);
         }
@@ -105,6 +109,52 @@ namespace CapFrameX.Test.ViewModel
             Assert.AreEqual(2, _configuration.Object.OsdTextOutlineWidth);
         }
 
+        // One switch for the units of every entry; an entry keeps its own choice in its format options.
+        [TestMethod]
+        public void SmallUnitsShowAndSetTheChoiceOfEveryEntry()
+        {
+            var viewModel = CreateViewModel();
+            Assert.AreEqual(false, viewModel.SmallUnits, "Without entries nothing is checked.");
+            var first = new OverlayEntryWrapper("First");
+            var second = new OverlayEntryWrapper("Second");
+            viewModel.OverlayEntries.Add(first);
+            viewModel.OverlayEntries.Add(second);
+            Assert.AreEqual(false, viewModel.SmallUnits);
+
+            viewModel.SmallUnits = true;
+            Assert.IsTrue(first.UnitSuperscript && second.UnitSuperscript);
+            Assert.AreEqual(true, viewModel.SmallUnits);
+            Assert.IsTrue(viewModel.SaveButtonIsEnable, "The profile has to be saved.");
+            _provider.Verify(provider => provider.MarkPendingChanges(), Times.AtLeastOnce());
+
+            second.UnitSuperscript = false;
+            Assert.IsNull(viewModel.SmallUnits, "Entries that differ are neither on nor off.");
+
+            // The check box turns "mixed" into "off" on a click; the click means "all".
+            viewModel.SmallUnits = false;
+            Assert.IsTrue(first.UnitSuperscript && second.UnitSuperscript);
+
+            viewModel.SmallUnits = false;
+            Assert.IsFalse(first.UnitSuperscript || second.UnitSuperscript);
+        }
+
+        [TestMethod]
+        public void SmallUnitsFollowAnEditedEntryAndAReloadedProfile()
+        {
+            var viewModel = CreateViewModel();
+            var raised = new List<string>();
+            viewModel.PropertyChanged += (sender, args) => raised.Add(args.PropertyName);
+
+            var entry = new OverlayEntryWrapper("First");
+            viewModel.OverlayEntries.Add(entry);
+            CollectionAssert.Contains(raised, nameof(OverlayViewModel.SmallUnits));
+
+            viewModel.AttachEntryCallbacks();
+            raised.Clear();
+            entry.UnitSuperscript = true;
+            CollectionAssert.Contains(raised, nameof(OverlayViewModel.SmallUnits));
+        }
+
         private OverlayViewModel CreateViewModel()
         {
             _configuration = new Mock<IAppConfiguration>();
@@ -112,7 +162,7 @@ namespace CapFrameX.Test.ViewModel
             _configuration.SetupGet(config => config.OnValueChanged)
                 .Returns(Observable.Never<(string key, object value)>());
 
-            var provider = new Mock<IOverlayEntryProvider>();
+            var provider = _provider = new Mock<IOverlayEntryProvider>();
             provider.Setup(p => p.GetOverlayEntries(false))
                 .Returns(() => Task.FromResult(Array.Empty<IOverlayEntry>()));
             provider.SetupGet(p => p.OverlayEntriesChanged)

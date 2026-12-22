@@ -271,6 +271,12 @@ namespace CapFrameX.Contracts.Configuration
 		/// <summary>Outline width of the classic layout in physical pixels, 1 to 2 (default 1). A stored value outside that range is limited when it is used.</summary>
 		int OsdTextOutlineWidth { get; set; }
 
+		/// <summary>
+		/// Draws the graphs of the classic layout without background, border and inner margin in the
+		/// CapFrameX renderers, as RTSS does (default off). A design keeps the frames it sets.
+		/// </summary>
+		bool OsdFramelessGraphs { get; set; }
+
 		/// <summary>Saved designer profile used by the CapFrameX renderers; empty retains the classic overlay.</summary>
 		string ActiveOverlayDesignProfileId { get; set; }
 

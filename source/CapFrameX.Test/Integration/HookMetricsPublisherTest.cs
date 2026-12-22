@@ -169,10 +169,11 @@ namespace CapFrameX.Test.Integration
             context.Configuration.OsdTextOutline = true;
             context.Configuration.OsdTextOutlineColor = "3366CC";
             context.Configuration.OsdTextOutlineWidth = 5;
+            context.Configuration.OsdFramelessGraphs = true;
             context.Tick();
             var style = context.PublishedTextStyle();
             Assert.AreEqual(ClassicTextStyle.From(context.Configuration), style);
-            Assert.IsTrue(style.Outline && style.Bold);
+            Assert.IsTrue(style.Outline && style.Bold && style.GraphNoFrame);
             Assert.AreEqual(2, style.OutlinePx, "The width is limited to 1..2 px before it travels.");
         }
 
@@ -270,7 +271,8 @@ namespace CapFrameX.Test.Integration
                     MemoryMappedFileAccess.Read);
                 int at = HookMetricsChannel.OffTextStyle & 0xFFFF;
                 uint flags = view.ReadUInt32(at);
-                return new OsdTextStyle((flags & 1) != 0, (flags & 2) != 0, view.ReadUInt32(at + 4), view.ReadInt32(at + 8));
+                return new OsdTextStyle((flags & 1) != 0, (flags & 2) != 0, view.ReadUInt32(at + 4), view.ReadInt32(at + 8),
+                    (flags & 8) != 0);
             }
 
             public void Tick() => _entries.OnNext(Array.Empty<IOverlayEntry>());
