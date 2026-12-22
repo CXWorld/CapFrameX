@@ -5862,13 +5862,13 @@ service's code instead.
 **Found on the way.**
 - A picture of the screen shows whatever lies there. A test of W9.5 photographed a browser above the test program. It now looks at who owns the screen in a grid of 20 pixels
   before and after the picture, and fails without taking one.
-- In a run of all window tests in one process the pictures of the hook tests came out at 80 % on the display at 125 %. The likely reason: one of the tests made the whole
+- In a run of all window tests in one process the pictures of the hook tests came out at 80 % on the display at 125 %: one of the tests made the whole
   process aware of scaled displays, which the programs are not. It is aware from its start now, as the service is, and each picture says for its moment how it
-  counts. Not run yet since.
+  counts. Without that the program fills 0.80 of its picture, with it 1.00, measured.
 - The editor said that this version only keeps the wish for the OLED walk. It says what it does now.
 - The walk was a place early or late where a step fell on a full millisecond: the PC's clock has more digits than a `double`. It is counted in whole numbers.
 
-**Verification.** No window was opened, since the PC was in use:
+**Verification.** First without a window, since the PC was in use, then the tests that open some:
 
 | | Result |
 |---|---|
@@ -5876,9 +5876,10 @@ service's code instead.
 | Every test project once | 2,330 passed, 23 skipped (11 of them open programs) |
 | Eight planted faults (no walk, off keeps the scene, the game's keys always bound, a missing way accepted, a display that is gone, the hook beside the window, frame generation always on, the way not taken over) | each failed a test |
 | View | 375 unit tests, linter, build; browser tests without a window: 37 of the overlay view, 62 of the editor |
+| `HookHostTests`, `VkcubeTests` and `HookFreeWindowTests` in one process, without administrator rights | 20 of 20 passed. In the pictures a change of the way takes the overlay out of the program into the window and back, with the one hook that stayed in it |
 
-**Known gaps.** To be run when windows may be opened: `HookHostTests`, `VkcubeTests` and `HookFreeWindowTests` in one process after the repair, and
-the new `The_way_is_changed_while_the_program_runs`, which has never run. With administrator rights: the extended script. No game ran, so no reading of an upscaler or a
+**Known gaps.** To be run with administrator rights: the extended script. After a change of the way a chart begins anew in the window. Back in the game it still has its old
+frames and draws a straight line over the time between until that has scrolled out: the ring of PresentMon's frames is closed meanwhile. No game ran, so no reading of an upscaler or a
 frame generation was seen from one here; the tests write the memory of the layer themselves, and 1.9's measurements stand for the rest. The displays are read when
 the view opens, so one that is plugged in later is offered the next time. The walk on Linux uses the message of a changed setting and was not watched there.
 
