@@ -23,6 +23,7 @@ namespace CapFrameX.Test.Configuration
             Assert.AreEqual("FF000000", config.OsdTextOutlineColor);
             Assert.AreEqual(CapFrameXConfiguration.DefaultOsdTextOutlineColor, config.OsdTextOutlineColor);
             Assert.AreEqual(1, config.OsdTextOutlineWidth);
+            Assert.IsFalse(config.OsdFramelessGraphs);
         }
 
         [TestMethod]
@@ -80,14 +81,24 @@ namespace CapFrameX.Test.Configuration
         }
 
         [TestMethod]
-        public void TheSettingKeysNameTheFourSettings()
+        public void FramelessGraphsSetTheirFlagOnly()
+        {
+            var config = new Mock<IAppConfiguration>();
+            config.SetupGet(x => x.OsdFramelessGraphs).Returns(true);
+
+            Assert.AreEqual(8u, ClassicTextStyle.From(config.Object).Flags);
+        }
+
+        [TestMethod]
+        public void TheSettingKeysNameEverySetting()
         {
             CollectionAssert.AreEquivalent(new[]
             {
                 nameof(IAppConfiguration.OsdBoldText),
                 nameof(IAppConfiguration.OsdTextOutline),
                 nameof(IAppConfiguration.OsdTextOutlineColor),
-                nameof(IAppConfiguration.OsdTextOutlineWidth)
+                nameof(IAppConfiguration.OsdTextOutlineWidth),
+                nameof(IAppConfiguration.OsdFramelessGraphs)
             }, new List<string>(ClassicTextStyle.SettingKeys));
         }
 

@@ -12,6 +12,23 @@ only prebuilts even when OSD sources are available.
 
 ## Build provenance
 
+### Classic graphs without a frame (2026-12-22)
+
+The five native DLLs (unsigned `RelWithDebInfo`, clean rebuilds) and Interop (`dotnet build -c Release`) are
+builds of OSD commit `c61e7da` (`feature/501-graph-frame`, on `5b32a68`, working tree clean). Bit 3 of the text
+style flags draws the classic graphs without background, border and inner margin; older binaries ignore it. A
+group name of spaces no longer indents its row. The Vulkan layer stays version 3. Controls is unchanged. Not
+tested in a game.
+
+| Updated component | SHA-256 |
+| --- | --- |
+| native\cfx_osd_core.dll | `DD295F3F24F0BED458825936044D94D901A3FC3F7AF655BC3E089EACE71FD258` |
+| native\cfx_osd_hook.dll | `795EB712B7ED1E431F7C9367C983F6F33038D8A3ACBE0302F42FCF9E528E4E5B` |
+| native\x86\cfx_osd_hook.dll | `18CBCFD0E6F23C3E06785BB7A45C3031891BD63960387C0CEC2BDD101165AC1F` |
+| native\vk\cfx_osd_vklayer.dll | `2E90401F5CD0CE601C2A0FAB722BE426F3D35B8C7DE723E2B4052B00E514284A` |
+| native\vk\x86\cfx_osd_vklayer.dll | `AEAB2072D4CFD77569A1DEE776BDDACAE2B38E3997FDF98645A1748F9E56A378` |
+| net11.0-windows\CapFrameX.OSD.Interop.dll | `DF1ECA0614511C6EB7652BF62006242186F4EAC2C59D882A7DD4FAF2BB20A08F` |
+
 ### Cheaper D3D11 Present path (2026-12-21)
 
 The five native DLLs are unsigned `RelWithDebInfo` builds of the sources of OSD commit

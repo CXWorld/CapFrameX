@@ -277,6 +277,20 @@ namespace CapFrameX.Test.Mcp
         }
 
         [TestMethod]
+        public void SetOsdOptions_FramelessGraphsAreAppliedAndReadBack()
+        {
+            var config = CreateConfiguration();
+            var tool = CreateOsdOptionsTool(config);
+            Assert.IsFalse(tool.GetOsdOptions().FramelessGraphs);
+
+            var set = tool.SetOsdOptions(framelessGraphs: true);
+
+            Assert.IsTrue(config.Object.OsdFramelessGraphs);
+            Assert.IsTrue(set.Options.FramelessGraphs);
+            CollectionAssert.AreEqual(new[] { nameof(IAppConfiguration.OsdFramelessGraphs) }, set.ChangedProperties);
+        }
+
+        [TestMethod]
         public void SetOsdOptions_TextStyleArgumentsLeftOutChangeNothing()
         {
             var config = CreateConfiguration();

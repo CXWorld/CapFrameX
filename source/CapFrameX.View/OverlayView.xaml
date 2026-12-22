@@ -949,9 +949,11 @@
                                          Text="{Binding SelectedOverlayEntry.ValueFontSize, UpdateSourceTrigger=LostFocus}">
 							</TextBox>
 							<Label Grid.Row="2" Grid.Column="2" VerticalAlignment="Center" Content="%"/>
-							<CheckBox Grid.Row="3" Grid.ColumnSpan="3" VerticalAlignment="Center" Content="{loc:Tr OverlayView_RaisedUnit}"
-								ToolTip="{loc:Tr OverlayView_RaisedUnitDescription}"
-								IsChecked="{Binding SelectedOverlayEntry.UnitSuperscript, Mode=TwoWay, FallbackValue=False}"/>
+							<CheckBox Grid.Row="3" Grid.ColumnSpan="3" VerticalAlignment="Center"
+								ToolTip="{loc:Tr OverlayView_SmallUnitDescription}"
+								IsChecked="{Binding SelectedOverlayEntry.UnitSuperscript, Mode=TwoWay, FallbackValue=False}">
+								<TextBlock Text="{loc:Tr OverlayView_SmallUnit}" TextWrapping="Wrap"/>
+							</CheckBox>
 							<StackPanel Grid.Row="4" Grid.RowSpan="3" Grid.ColumnSpan="3" Margin="0 8 0 0"
                                         IsEnabled="{Binding SelectedOverlayEntry.SupportsPercentageBar, FallbackValue=False}"
                                         ToolTip="{loc:Tr OverlayView_PercentageDisplayHint}" ToolTipService.ShowOnDisabled="True">
@@ -1489,12 +1491,34 @@
 
 									<DockPanel Margin="0 12 0 0">
 										<CheckBox DockPanel.Dock="Right" Margin="12 0 5 0" VerticalAlignment="Center"
+												  IsChecked="{Binding SmallUnits, Mode=TwoWay}"
+												  Style="{StaticResource MaterialDesignCheckBox}"/>
+										<StackPanel>
+											<TextBlock FontWeight="SemiBold" Text="{loc:Tr OverlayView_SmallUnits}"/>
+											<TextBlock Style="{StaticResource OsdOptionsDescription}"
+													   Text="{loc:Tr OverlayView_SmallUnitsDescription}"/>
+										</StackPanel>
+									</DockPanel>
+
+									<DockPanel Margin="0 12 0 0">
+										<CheckBox DockPanel.Dock="Right" Margin="12 0 5 0" VerticalAlignment="Center"
 												  IsChecked="{Binding OsdBoldText, Mode=TwoWay}"
 												  Style="{StaticResource MaterialDesignCheckBox}"/>
 										<StackPanel>
 											<TextBlock FontWeight="SemiBold" Text="{loc:Tr OverlayView_BoldText}"/>
 											<TextBlock Style="{StaticResource OsdOptionsDescription}"
 													   Text="{loc:Tr OverlayView_BoldTextDescription}"/>
+										</StackPanel>
+									</DockPanel>
+
+									<DockPanel Margin="0 12 0 0">
+										<CheckBox DockPanel.Dock="Right" Margin="12 0 5 0" VerticalAlignment="Center"
+												  IsChecked="{Binding OsdFramelessGraphs, Mode=TwoWay}"
+												  Style="{StaticResource MaterialDesignCheckBox}"/>
+										<StackPanel>
+											<TextBlock FontWeight="SemiBold" Text="{loc:Tr OverlayView_FramelessGraphs}"/>
+											<TextBlock Style="{StaticResource OsdOptionsDescription}"
+													   Text="{loc:Tr OverlayView_FramelessGraphsDescription}"/>
 										</StackPanel>
 									</DockPanel>
 

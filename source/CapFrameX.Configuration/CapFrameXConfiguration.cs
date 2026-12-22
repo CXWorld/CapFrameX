@@ -888,6 +888,12 @@ namespace CapFrameX.Configuration
             set => Set(value);
         }
 
+        public bool OsdFramelessGraphs
+        {
+            get => Get<bool>(false);
+            set => Set(value);
+        }
+
         public bool OsdTextOutline
         {
             get => Get<bool>(false);

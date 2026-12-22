@@ -686,6 +686,33 @@ namespace CapFrameX.ViewModel
             }
         }
 
+        public bool OsdFramelessGraphs
+        {
+            get { return _appConfiguration.OsdFramelessGraphs; }
+            set
+            {
+                _appConfiguration.OsdFramelessGraphs = value;
+                RaisePropertyChanged();
+            }
+        }
+
+        // The unit style of every entry of the profile at once, null while entries differ. The check
+        // box turns null into false on a click, which here means all.
+        public bool? SmallUnits
+        {
+            get
+            {
+                bool any = OverlayEntries.Any(entry => entry.UnitSuperscript);
+                return any && OverlayEntries.Any(entry => !entry.UnitSuperscript) ? null : any;
+            }
+            set
+            {
+                bool small = SmallUnits == null || value == true;
+                OverlayEntries.ForEach(entry => entry.UnitSuperscript = small);
+                SetSaveButtonIsEnable();
+            }
+        }
+
         // Placement of the CapFrameX overlay: anchored corner + distance from it. Reaches all
         // three CapFrameX renderers; RTSS is positioned by its own settings.
         public int OsdAnchor
@@ -995,6 +1022,8 @@ namespace CapFrameX.ViewModel
             OverlaySubModelGroupControl = new OverlayGroupControl(this);
             OverlaySubModelGroupSeparating = new OverlayGroupSeparating(this);
 
+            OverlayEntries.CollectionChanged += (_, _) => RaisePropertyChanged(nameof(SmallUnits));
+
             _overlayEntryProvider.OverlayEntriesChanged
                 ?.ObserveOnDispatcher()
                 .Subscribe(ApplyReloadedOverlayEntries);
@@ -1189,7 +1218,7 @@ namespace CapFrameX.ViewModel
         // Every path that swaps in new entry objects (template apply and revert, reset to defaults)
         // has to hook them up again: without PropertyChangedAction an edit no longer enables the
         // save button, without UpdateGroupName a renamed group no longer reaches the separator list.
-        private void AttachEntryCallbacks()
+        internal void AttachEntryCallbacks()
         {
             OverlayEntries.ForEach(entry => entry.UpdateGroupName = OverlaySubModelGroupSeparating.UpdateGroupName);
             SetSaveButtonIsEnableAction();
@@ -1199,6 +1228,7 @@ namespace CapFrameX.ViewModel
         {
             _overlayEntryProvider.MarkPendingChanges();
             SaveButtonIsEnable = true;
+            RaisePropertyChanged(nameof(SmallUnits));
         }
 
         private void RefreshHookLearnedProfileText()
