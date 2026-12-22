@@ -228,21 +228,31 @@ def capture():
 
 
 def strip():
-    """The strip without plates behind its values: they carry an outline, which is the value itself, dark and a
-    little aside in twelve directions. The sideways part is in the padding: a full-width design stretches the
-    places and the widths of its tiles with the screen, and an outline must not become wider with it."""
-    d = doc('Performance-Strip'); name = d.pop('name'); tiles = []; room, reach = 4, 1.7
-    for t in d['tiles']:
-        t.pop('path', None)
-        if t['kind'] == 'chart':
-            t.update(chartBackgroundColor='#0A3BB8E0', chartBorderColor='#FFFFFFFF', labelColor=WHITE, color='#C8FF5AFF', chartLineWidth=2.5); [l.update(color='#C8FF5AFF') for l in t.get('chartLines') or []]; tiles.append(t); continue
-        large = t['key'] == 'fpsCurrent'; t.update(labelSize=14, valueSize=48 if large else 31, frameHeight=t['frameHeight'] + room + 2, y=0 if large else 24)
-        ink = {'fps': '#8FE3FFFF', 'fps1pctLow': '#C8FF5AFF', 'fpsCurrent': WHITE}[t['key']]
-        for step in range(12):
-            angle = step * np.pi / 6; right, down = reach * np.cos(angle), reach * np.sin(angle)
-            tiles.append(t | dict(padding=round(room - right, 2), y=round(t['y'] + 1.42 * reach + down + right, 2), **dict.fromkeys(('valueColor', 'labelColor', 'unitColor'), '#071026FF')))
-        tiles.append(t | dict(padding=room, y=round(t['y'] + 1.42 * reach, 2), **dict.fromkeys(('valueColor', 'labelColor', 'unitColor'), ink)))
-    save('Performance-Strip', d | dict(tiles=tiles, _render=dict(name=name, values={})))
+    """The strip without plates behind its values: they carry an outline, which is the text itself, dark and a little
+    aside in eight directions. The sideways part is in the padding: a full-width design stretches the places and the
+    widths of its tiles with the screen, and an outline must not become wider with it.
+
+    The names are tiles of their own. Under its value the renderer puts a name as far below as the value is large, so
+    values of two sizes and their names never stood on common lines, and little was left above the wide chart."""
+    d = doc('Performance-Strip'); name = d.pop('name'); charts = [t for t in d['tiles'] if t['kind'] == 'chart']; tiles = []
+    # All in units of 1.5 px at 1080p. The large value sits as high as its outline allows; `base` is where Bahnschrift stands
+    # in a line of 1.3 times its size, `cap` how high its figures and capitals are.
+    room, reach, base, cap = 4, 1.7, 1.044, .71; row, gap = 88, 8; large, small, caption = 48, 31, 14
+    values = room + 2 ** .5 * reach + base * large; names = values + 10 + cap * caption
+    for t in charts:
+        t.pop('path', None); t.update(chartBackgroundColor='#0A3BB8E0', chartBorderColor='#FFFFFFFF', labelColor=WHITE, color='#C8FF5AFF', chartLineWidth=2.5); [l.update(color='#C8FF5AFF') for l in t.get('chartLines') or []]
+    charts[0].update(frameHeight=row); charts[1].update(y=row + gap)
+
+    def outlined(t, x, w, baseline, size, colors, ink):
+        for right, down, color in [(reach * np.cos(i * np.pi / 4), reach * np.sin(i * np.pi / 4), '#071026FF') for i in range(8)] + [(0, 0, ink)]:
+            padding = round(room - right, 2)
+            tiles.append(t | dict(x=x, y=round(baseline - base * size + down - padding, 2), frameWidth=w, frameHeight=max(24, round(1.3 * size + 2 * padding + .5)), valueSize=size, padding=padding, **dict.fromkeys(colors, color)))
+
+    # Wide enough for the 8888.8 FPS of a menu with the padding of the outline's left copy: a wider value would shrink, and each copy by another share.
+    for key, title, x, w, size, unit, ink in (('fps', 'AVERAGE', 780, 140, small, 14, '#8FE3FFFF'), ('fps1pctLow', '1% LOW', 928, 140, small, 14, '#C8FF5AFF'), ('fpsCurrent', 'FRAME RATE', 1076, 204, large, 20, WHITE)):
+        outlined(M(key, 0, 0, 0, size, unit='FPS', unitSize=unit, align='right', digits=1, label=title), x, w, values, size, ('valueColor', 'unitColor'), ink)
+        outlined(T(title, 0, 0, 0, caption, align='right'), x, w, names, caption, ('color',), ink)
+    save('Performance-Strip', d | dict(canvasHeight=row + gap + charts[1]['frameHeight'], tiles=[charts[0], *tiles, charts[1]], _render=dict(name=name, values={})))
 
 
 DESIGNS = (redline, fusion, apex, blueline, aurora, duoline, iceline, aqualine, blackwell, anime, capture, strip)

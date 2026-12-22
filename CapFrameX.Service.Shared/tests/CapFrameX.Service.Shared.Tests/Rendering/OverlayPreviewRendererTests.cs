@@ -29,6 +29,12 @@ public sealed class OverlayPreviewRendererTests
         }
     }
 
+    /// <summary>A test with several cases that needs the library.</summary>
+    private sealed class WithRendererTheoryAttribute : TheoryAttribute
+    {
+        public WithRendererTheoryAttribute() => Skip = new WithRendererFactAttribute().Skip;
+    }
+
     private static string Design(string children = """{"type":"text","text":"Preview","size":16},{"type":"bar","label":"CPU","key":"cpuLoad","unit":"%","min":0,"max":100,"width":200}""") =>
         """{"version":1,"theme":{"panel":"#101418E0"},"root":{"type":"panel","background":true,"padding":12,"gap":6,"children":[""" + children + "]}}";
 
@@ -246,6 +252,61 @@ public sealed class OverlayPreviewRendererTests
         }
 
         Assert.Equal([], cut);
+    }
+
+    /// <summary>
+    /// The three values of the strip stand on one line and their names on another, with room to the chart below, and a
+    /// menu's frame rate is as large as any.
+    /// </summary>
+    [WithRendererTheory]
+    [InlineData(0.5)]
+    [InlineData(0.66)]
+    [InlineData(1)]
+    [InlineData(1.05)]
+    public async Task The_values_of_the_performance_strip_stand_on_one_line_and_do_not_shrink(double zoom)
+    {
+        using var renderer = new OverlayPreviewRenderer(Library!);
+        var design = new OverlayPresets(Templates).Find("Performance-Strip")!;
+        var tiles = System.Text.Json.Nodes.JsonNode.Parse(design.TemplateJson)!["root"]!["children"]!.AsArray();
+        string[] keys = ["fps", "fps1pctLow", "fpsCurrent"];
+
+        var three = await Lines(888.8);
+        var four = await Lines(8888.8);
+
+        // Per value: its rows, the rows of its name, and the first row of the chart below.
+        foreach (var lines in new[] { three, four })
+        {
+            Assert.All(lines, line => Assert.InRange(line.Value.Bottom - lines[0].Value.Bottom, -1, 1));
+            Assert.All(lines, line => Assert.InRange(line.Name.Bottom - lines[0].Name.Bottom, -1, 1));
+            Assert.All(lines, line => Assert.InRange((line.Chart - line.Name.Bottom) / zoom, 24, 40));
+            Assert.All(lines, line => Assert.True(line.Name.Top - line.Value.Bottom < line.Chart - line.Name.Bottom, "a name is nearer to the chart than to its value"));
+        }
+
+        Assert.Equal(three, four);
+
+        async Task<List<((int Top, int Bottom) Value, (int Top, int Bottom) Name, int Chart)>> Lines(double value)
+        {
+            var sample = OverlaySampleData.Create(design.Keys, stress: false, 3, new AnalysisSettings());
+            var drawn = await renderer.RenderAsync(new OverlayPreviewScene(
+                design.TemplateJson,
+                System.Text.Json.JsonSerializer.Serialize(keys.ToDictionary(key => key, _ => value)),
+                sample.Frames) { Zoom = zoom });
+            var picture = Read(drawn);
+            var chart = (int)Math.Round(drawn.Layout.Tiles[^1].Y);
+
+            return [.. keys.Select(key =>
+            {
+                var bounds = drawn.Layout.Tiles[Enumerable.Range(0, tiles.Count).Last(index => (string?)tiles[index]!["children"]![0]!["key"] == key)];
+
+                // The outline is dark, the letters are bright.
+                var rows = Enumerable.Range(0, chart)
+                    .Where(y => Enumerable.Range((int)bounds.X, (int)bounds.Width).Any(x => picture.Pixels.AsSpan(((y * picture.Width) + x) * 4, 3).ContainsAnyInRange((byte)200, (byte)255)))
+                    .ToList();
+                var gap = rows.Zip(rows.Skip(1)).Single(pair => pair.Second - pair.First > 1);
+
+                return ((rows[0], gap.First), (gap.Second, rows[^1]), chart);
+            })];
+        }
     }
 
     private static bool IsOfVersion1(string id)

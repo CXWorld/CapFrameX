@@ -134,7 +134,8 @@ brighter and more colourful, close to 2.0's look, and made to be read in a video
 - SPECTRUM, DAYLIGHT, SCOREBOARD and SHORTS are new.
 - FETCH, TILING and ADWAITA come with the Linux service only and look like its desktops: a terminal, a tiling window manager, GNOME.
 - Six of 1.9's are unchanged: GREENLINE and the four Slick Overlays follow the work of others, OLED Minimal is dim on purpose.
-- The Performance Strip has an outlined font and no plates behind its values.
+- The Performance Strip has an outlined font and no plates behind its values. Since 2026-12-22 its values name their unit
+  and stand on one line, with room to the chart below them.
 
 1.9 keeps its own files (`overlay-templates`). `scripts/OverlayDesigns` builds the new ones and says what they follow.
 

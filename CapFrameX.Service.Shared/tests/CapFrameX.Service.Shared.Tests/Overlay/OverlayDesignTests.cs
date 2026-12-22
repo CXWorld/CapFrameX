@@ -164,6 +164,39 @@ public sealed class OverlayPresetsTests
     public void Linux_has_three_designs_of_its_own() =>
         Assert.Equal(["Linux-Adwaita", "Linux-Fetch", "Linux-Tiling"], LinuxPresets.All.Select(design => design.Id).Order(StringComparer.Ordinal));
 
+    /// <summary>
+    /// The strip has no plates behind its values, so what keeps them apart from the line of the chart below is
+    /// room alone. Its first form left them 7 pixels above that line, with frames that reached into the chart, and
+    /// showed no unit.
+    /// </summary>
+    [Fact]
+    public void The_values_of_the_performance_strip_have_a_unit_and_room_below_them()
+    {
+        var tiles = JsonNode.Parse(Presets.Find("Performance-Strip")!.TemplateJson)!["root"]!["children"]!.AsArray()
+            .Select(tile => (Frame: tile!, Widget: tile!["children"]!.AsArray().Single()!))
+            .ToList();
+
+        var charts = tiles.Where(tile => (string?)tile.Widget["type"] == "chart").Select(tile => tile.Frame).ToList();
+        var texts = tiles.Where(tile => (string?)tile.Widget["type"] is "metric" or "text").ToList();
+        Assert.Equal((2, tiles.Count), (charts.Count, charts.Count + texts.Count));
+
+        var values = texts.Where(tile => (string?)tile.Widget["type"] == "metric").Select(tile => tile.Widget).ToList();
+        Assert.Equal(["fps", "fps1pctLow", "fpsCurrent"], values.Select(value => (string)value["key"]!).Distinct());
+        Assert.All(values, value => Assert.Equal("FPS", (string?)value["unit"]));
+
+        // No frame touches a chart, those of the outline included.
+        Assert.DoesNotContain(texts, text => charts.Any(chart =>
+            Of(text.Frame, "x") < Of(chart, "x") + Of(chart, "frameWidth") && Of(chart, "x") < Of(text.Frame, "x") + Of(text.Frame, "frameWidth")
+            && Of(text.Frame, "y") < Of(chart, "y") + Of(chart, "frameHeight") && Of(chart, "y") < Of(text.Frame, "y") + Of(text.Frame, "frameHeight")));
+
+        // A line of text is 1.3 times as high as its letters are large; from there to the chart, in pixels at 1080p.
+        var below = charts.Max(chart => Of(chart, "y"));
+        var lowest = texts.Max(text => Of(text.Frame, "y") + Of(text.Frame, "padding") + (1.3 * (text.Widget["valueSize"] ?? text.Widget["size"])!.GetValue<double>()));
+        Assert.InRange(below - lowest, 18, 40);
+
+        static double Of(JsonNode node, string name) => node[name]!.GetValue<double>();
+    }
+
     internal static string RepositoryFolder(string name)
     {
         var folder = new DirectoryInfo(AppContext.BaseDirectory);

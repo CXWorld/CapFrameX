@@ -41,9 +41,12 @@ The tests of `CapFrameX.Service.Shared.Tests` judge the result (`OverlayDesignTe
   (`missing` in `design()`) has to be seen on every plate.
 - 1.9 imports every design: at most 64 tiles and 1 MB, values up to 128 px. A picture inside a container is stored three
   times, therefore large ones are tiles of their own.
-- The Performance Strip has no plates behind its values but an outline: each value is drawn twelve times, dark and a
+- The Performance Strip has no plates behind its values but an outline: each value is drawn eight times, dark and a
   little aside, and then once in its colour. It spans the screen, which stretches the places and widths of its tiles but
   not their padding. The sideways part of the outline is in the padding for that reason.
+- Its names are tiles of their own, so the three values stand on one line and their names on another. The room below them
+  is what keeps them apart from the chart. The frames hold `8888.8 FPS`: a wider value shrinks, and the copies of its
+  outline by other shares than the value.
 
 ## Where the pictures come from
 

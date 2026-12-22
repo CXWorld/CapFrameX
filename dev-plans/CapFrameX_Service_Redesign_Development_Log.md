@@ -5903,6 +5903,52 @@ frames and draws a straight line over the time between until that has scrolled o
 frame generation was seen from one here; the tests write the memory of the layer themselves, and 1.9's measurements stand for the rest. The displays are read when
 the view opens, so one that is plugged in later is offered the next time. The walk on Linux uses the message of a changed setting and was not watched there.
 
+## 2026-12-22 - The Performance Strip: units, one line for its values, and room below them
+
+**Scope.** `strip()` in `scripts/OverlayDesigns/revisions.py`, the file it builds
+(`CapFrameX.Service.Shared/overlay-designs/Performance-Strip.json`), `OverlayPresetsTests` and `OverlayPreviewRendererTests`.
+1.9's strip (`overlay-templates`) is unchanged.
+
+**Problem.** The owner saw the strip in a test program: the values on the right stood too close to the line of the wide chart
+below them, and had no unit. Their frames even reached into that chart. Two flaws of the same kind: the large value stood
+8 pixels higher than the small ones, and its name 3 pixels higher than theirs.
+
+**Decisions.**
+- **The names are tiles of their own.** The renderer puts a name as far below its value as the value is large, so values of two sizes
+  and their names never share their lines. Apart from them, the names stand close under the values, and most of the new room
+  comes from there. As text tiles they are semibold, where the name of a metric is regular.
+- **The strip is 6 pixels higher**, 336 instead of 330, for the rest of the room. The small chart grows with the row.
+- **"FPS" is the unit of the metric**, not a text beside it. 1.9's designer and its overlay replace an empty unit and leave this one, so it
+  is never there twice. The renderer centres a unit beside its value, here as in every other design.
+- **The outline has eight copies instead of twelve.** Seen at six times its size it is as smooth, and the strip has 56 tiles of the 64 1.9 takes.
+- **The frames hold `8888.8 FPS`.** The renderer shrinks a wider value, and the copies of an outline have different paddings, so each would shrink
+  by another share. At first the frames held `2348.6` only; the new test found it.
+
+**Measured** at the design's own size, 1920 pixels wide, on pictures of the preview renderer:
+
+| | Before | After |
+|---|---|---|
+| Letters of the names to the line of the chart | 7 px, 10 px under the large value | 29 px |
+| Outline to that line | 4 px | 27 px |
+| Lower edge of the values | 93, 93, 85 | 84, 84, 85 (one line; the round figures reach a pixel below it) |
+| Lower edge of the names | 130, 130, 127 | 114, 114, 114 |
+| Value to its name | 22 px, 27 px | 15 px |
+| Right edge of values, names and the numbers at the chart | within 4 px | within 2 px |
+
+**Verification.**
+
+| | Result |
+|---|---|
+| Pictures 1280, 1920, 2560 and 3840 px wide, with two, three and four digits before the point | the same room and lines in each (20 px from the letters to the line at 1280, where the whole strip is smaller), nothing cut off, three and four digits equally high |
+| 1.9's import | the file comes back byte for byte, 56 tiles, 83 KB. Its designer and its overlay bind the three values and show "FPS" once |
+| Two new tests: units, no frame in a chart, room below; and on pictures at four sizes one line for values and names, nothing shrunk | fail with the former file, pass with the new one |
+| Five planted faults (a unit missing, the values lower, a frame in the chart, a value off the line, narrow frames) | each failed a test |
+| Every test project once, with the renderer's library; both service solutions | 2,344 passed, 17 skipped (11 open programs, 6 need administrator rights); both build |
+
+**Known gaps.** The strip was not drawn in a program or a game, only by the preview renderer. For Linux the widths were computed with the font it
+draws Bahnschrift with (`8888.8 FPS` fits with 4 % to spare); it was not drawn there. A reading that is missing for a moment is still
+a white dash without its outline, since the renderer gives a dash the design's text colour whatever the tile says.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:
