@@ -1,8 +1,8 @@
 #requires -Version 5.1
 <#
 .SYNOPSIS
-    Runs the Windows service with a design on vkcube, through the Vulkan layer that ships with the service, and says what
-    became of the overlay.
+    Runs the Windows service with a design on vkcube, through the Vulkan layer that ships with the service, or on a plain
+    Direct3D program, through the hook, and says what became of the overlay.
 
 .DESCRIPTION
     The service has to run elevated, so Windows asks for one confirmation. vkcube runs as the user, as a game does; it gets
@@ -15,6 +15,16 @@
 .PARAMETER Design
     The shipped design to show, by its file name in CapFrameX.Service.Shared\overlay-designs.
 
+.PARAMETER Direct3D
+    d3d11 or d3d12: takes cfx_present_host of the CapFrameX.OSD checkout in -OsdSource instead of vkcube. The service injects
+    the hook into it, as into a game, and into no other program: it is the pinned target.
+
+.PARAMETER OsdSource
+    A checkout of CapFrameX.OSD with built hook and layer. The service is built with them instead of the prebuilt ones.
+
+.PARAMETER X86
+    With -Direct3D, the 32-bit program.
+
 .PARAMETER CheckOnly
     Everything up to the elevated part: builds, starts vkcube with the layer, looks whether it is loaded, ends.
 
@@ -24,6 +34,9 @@
 [CmdletBinding()]
 param(
     [string]$Design = 'AQUALINE-GeForce-RTX',
+    [ValidateSet('', 'd3d11', 'd3d12')][string]$Direct3D = '',
+    [string]$OsdSource = '',
+    [switch]$X86,
     [switch]$CheckOnly,
     [switch]$NoBuild
 )
@@ -36,6 +49,13 @@ $run = Join-Path $repository 'temp\overlay-vkcube'
 $service = Join-Path $run 'service'
 $program = Join-Path $service 'CapFrameX.Service.Windows.exe'
 $vkcube = Join-Path $repository 'source\CapFrameX.Overlay\3d-test-app\vkcube.exe'
+$name = if ($Direct3D) { 'cfx_present_host' } else { 'vkcube' }
+if ($Direct3D) {
+    if (-not $OsdSource) { throw 'The Direct3D program is in a checkout of CapFrameX.OSD: name it with -OsdSource.' }
+    $build = if ($X86) { 'build-x86' } else { 'build' }
+    $vkcube = Join-Path $OsdSource "CapFrameX.OSD.Windows\native\hook_poc\$build\bin\RelWithDebInfo\cfx_present_host.exe"
+    if (-not (Test-Path -LiteralPath $vkcube)) { throw "There is no '$vkcube'." }
+}
 $pictures = Join-Path $run 'pictures'
 $log = Join-Path $run 'service.log'
 $results = New-Object System.Collections.Generic.List[object]
@@ -145,7 +165,8 @@ Get-ChildItem -Path $pictures -File | Remove-Item
 
 if (-not $NoBuild) {
     Write-Host 'Building the service ...'
-    & dotnet build (Join-Path $repository 'CapFrameX.Service.Windows\src\CapFrameX.Service.Windows') -c Release -v q -nologo -o $service | Out-Null
+    $from = @(if ($OsdSource) { "-p:CfxOsdSourceDir=$((Resolve-Path -LiteralPath $OsdSource).Path.TrimEnd('\'))\" })
+    & dotnet build (Join-Path $repository 'CapFrameX.Service.Windows\src\CapFrameX.Service.Windows') -c Release -v q -nologo -o $service @from | Out-Null
     if ($LASTEXITCODE -ne 0) { throw 'The service does not build.' }
 }
 
@@ -160,7 +181,8 @@ $token = [Guid]::NewGuid().ToString('N')
 $start = New-Object Diagnostics.ProcessStartInfo $vkcube
 $start.UseShellExecute = $false
 $start.EnvironmentVariables['VK_ADD_IMPLICIT_LAYER_PATH'] = Join-Path $service 'vulkan'
-if ($env:VULKAN_SDK -and (Test-Path (Join-Path $env:VULKAN_SDK 'Bin\VkLayer_screenshot.json'))) {
+if ($Direct3D) { $start.Arguments = "--api $Direct3D --seconds 300" }
+elseif ($env:VULKAN_SDK -and (Test-Path (Join-Path $env:VULKAN_SDK 'Bin\VkLayer_screenshot.json'))) {
     # Below our layer, so its pictures show what the game shows. One every 300 frames, 5 s at 60 Hz.
     $start.EnvironmentVariables['VK_INSTANCE_LAYERS'] = 'VK_LAYER_LUNARG_screenshot'
     $start.EnvironmentVariables['VK_SCREENSHOT_FRAMES'] = '300-0-300'
@@ -173,10 +195,12 @@ $elevated = $null
 try {
     Start-Sleep -Seconds 2
     $game.Refresh()
-    $layer = @($game.Modules | Where-Object { $_.ModuleName -eq 'cfx_osd_vklayer.dll' })
-    $staged = Join-Path $service 'vulkan\cfx_osd_vklayer.dll'
-    $loaded = if ($layer.Count) { $layer[0].FileName } else { 'not loaded' }
-    Add-Result 'vkcube has the layer of this build' ($layer.Count -eq 1 -and [IO.Path]::GetFullPath($loaded) -eq $staged) $loaded
+    if (-not $Direct3D) {
+        $layer = @($game.Modules | Where-Object { $_.ModuleName -eq 'cfx_osd_vklayer.dll' })
+        $staged = Join-Path $service 'vulkan\cfx_osd_vklayer.dll'
+        $loaded = if ($layer.Count) { $layer[0].FileName } else { 'not loaded' }
+        Add-Result 'vkcube has the layer of this build' ($layer.Count -eq 1 -and [IO.Path]::GetFullPath($loaded) -eq $staged) $loaded
+    }
 
     if ($CheckOnly) { return }
 
@@ -207,17 +231,23 @@ Set-Location -LiteralPath $(& $quote $service)
     $capability = @((Invoke-Service GET 'capabilities').capabilities | Where-Object { $_.id -eq 'overlay' })
     Add-Result 'It offers an overlay' ($capability.Count -eq 1 -and $capability[0].state -eq 'available') (($capability | ConvertTo-Json -Compress))
 
-    $state = Invoke-Service POST 'overlay/active' @{ profileId = $Design; visible = $true }
-
     $list = Wait-For { Invoke-Service GET 'capture/processes' } { param($answer) @($answer.processes | Where-Object { $_.processId -eq $game.Id }).Count -eq 1 } 30
-    Add-Result 'PresentMon finds vkcube' ($null -ne $list -and @($list.processes | Where-Object { $_.processId -eq $game.Id }).Count -eq 1) "$(@($list.processes).Count) processes"
+    Add-Result "PresentMon finds $name" ($null -ne $list -and @($list.processes | Where-Object { $_.processId -eq $game.Id }).Count -eq 1) "$(@($list.processes).Count) processes"
 
-    # Other programs on the desktop present as well; this run is about the one.
-    Invoke-Service PUT 'capture/target' @{ processId = $game.Id } | Out-Null
+    # Before there is a design: other programs on the desktop present as well, and the hook goes into the target.
+    if (@($list.processes | Where-Object { $_.processId -eq $game.Id }).Count -ne 1) { return }
+    $pinned = Invoke-Service PUT 'capture/target' @{ processId = $game.Id }
+    if ($pinned.target.processId -ne $game.Id) { Add-Result 'It is the target' $false ($pinned.target | ConvertTo-Json -Compress); return }
 
-    $drawing = { param($answer) $answer.state -eq 'drawing' -and $answer.targetProcessId -eq $game.Id }
+    # What 1.9's manager sets up and takes down is part of these two answers; without administrator rights it takes 7 ms.
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    $state = Invoke-Service POST 'overlay/active' @{ profileId = $Design; visible = $true }
+    Add-Result 'The design is accepted' $state.available "$($clock.ElapsedMilliseconds) ms"
+
+    $way = if ($Direct3D) { 'hook' } else { 'vulkanLayer' }
+    $drawing = { param($answer) $answer.state -eq 'drawing' -and $answer.targetProcessId -eq $game.Id -and $answer.deliveryPath -eq $way }
     $state = Wait-For { Invoke-Service GET 'overlay/state' } $drawing 20
-    Add-Result "$Design is drawn in vkcube" ($null -ne $state -and (& $drawing $state)) (Format-State $state)
+    Add-Result "$Design is drawn in $name" ($null -ne $state -and (& $drawing $state)) (Format-State $state)
 
     Start-Sleep -Seconds 12
     $state = Invoke-Service GET 'overlay/state'
@@ -243,11 +273,12 @@ Set-Location -LiteralPath $(& $quote $service)
     Add-Result 'And shown again' ($null -ne $state -and (& $drawing $state)) (Format-State $state)
     Start-Sleep -Seconds 6
 
+    $clock = [Diagnostics.Stopwatch]::StartNew()
     $state = Invoke-Service POST 'overlay/active' @{ profileId = '' }
-    Add-Result 'It ends' ($state.state -eq 'off') (Format-State $state)
+    Add-Result 'It ends' ($state.state -eq 'off') "$(Format-State $state), $($clock.ElapsedMilliseconds) ms"
     Start-Sleep -Seconds 6
     $game.Refresh()
-    Add-Result 'vkcube still runs' (-not $game.HasExited) ''
+    Add-Result "$name still runs" (-not $game.HasExited) ''
 }
 finally {
     if ($null -ne $elevated) {

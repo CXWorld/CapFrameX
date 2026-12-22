@@ -2,9 +2,13 @@ using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using CapFrameX.Contracts.Overlay;
+using CapFrameX.OSD.Integration;
 using CapFrameX.Service.Application.Overlay;
 using CapFrameX.Service.Core.Platform;
 using Microsoft.Extensions.Logging.Abstractions;
+using Serilog;
+using Serilog.Core;
+using Serilog.Events;
 
 namespace CapFrameX.Service.Windows.Overlay.Tests;
 
@@ -141,14 +145,81 @@ public sealed class HookHostTests : IClassFixture<HookHostTests.HookCopies>
         Assert.Contains("older CapFrameX", renderer.Status.Detail);
     }
 
+    /// <summary>
+    /// The hook comes into a game that starts while the overlay is switched off, and what worked there is where its next start
+    /// begins.
+    /// </summary>
+    [HookHostFact]
+    public async Task A_second_start_begins_with_what_the_first_one_learned()
+    {
+        var folder = Directory.CreateTempSubdirectory("CfxOverlayTest_");
+        var before = Log.Logger;
+        var lines = new Lines();
+        Log.Logger = new LoggerConfiguration().WriteTo.Sink(lines).CreateLogger();
+
+        try
+        {
+            foreach (var learns in new[] { true, false })
+            {
+                using var game = new Host("build", "d3d12");
+                await using var backend = Backend(game.Frames, () => false, folder.FullName);
+
+                await backend.ApplyAsync(Read(Aqualine).TemplateJson);
+                await backend.SetVisibleAsync(false);
+                await backend.SetTargetAsync(game.Id);
+                await Eventually.True(() => game.Hooks == 1, "the hook waits for the switch");
+                Assert.Equal(OverlayDelivery.Hidden, backend.State.Delivery);
+
+                // One way is as good as proven after two seconds of pictures.
+                await Show(backend, Aqualine, game);
+                await Refresh(backend, Aqualine, seconds: 4);
+
+                var plan = Assert.Single(lines.Of("compatibility plan"), line => line.Contains($"pid {game.Id} "));
+                Assert.Equal(learns, !plan.Contains("[learned]", StringComparison.Ordinal));
+
+                using var learned = JsonDocument.Parse(await File.ReadAllTextAsync(
+                    Path.Combine(folder.FullName, InGameRenderer.FolderName, HookLearnedProfileStore.FileName)));
+                var entry = Assert.Single(learned.RootElement.GetProperty("entries").EnumerateArray());
+                Assert.True(entry.GetProperty("verified").GetBoolean());
+            }
+        }
+        finally
+        {
+            (Log.Logger as IDisposable)?.Dispose();
+            Log.Logger = before;
+            folder.Delete(recursive: true);
+        }
+    }
+
+    private sealed class Lines : ILogEventSink
+    {
+        private readonly List<string> _lines = [];
+
+        public void Emit(LogEvent logEvent)
+        {
+            lock (_lines)
+            {
+                _lines.Add(logEvent.RenderMessage());
+            }
+        }
+
+        public string[] Of(string text)
+        {
+            lock (_lines)
+            {
+                return [.. _lines.Where(line => line.Contains(text, StringComparison.Ordinal))];
+            }
+        }
+    }
+
     private const string OverlayDeliveryPathsHook = Contracts.Overlay.OverlayDeliveryPaths.Hook;
 
-    private static InGameRenderer Renderer(IFrameSource frames, string visibility) => new(
-        visibility, null, frames, new LateEntry(DateTime.UtcNow, DateTime.UtcNow), VulkanLayerSighting.Of, () => null, TimeProvider.System, NullLogger.Instance);
+    private static InGameRenderer Renderer(IFrameSource frames, string visibility, string? folder = null) => new(
+        visibility, folder, frames, new LateEntry(DateTime.UtcNow, DateTime.UtcNow), VulkanLayerSighting.Of, () => null, TimeProvider.System, NullLogger.Instance);
 
-    private static WindowsOverlayBackend Backend(IFrameSource frames, Func<bool> legacy) => new(
+    private static WindowsOverlayBackend Backend(IFrameSource frames, Func<bool> legacy, string? folder = null) => new(
         OverlayChannelNames.NativeTest,
-        () => Renderer(frames, OverlayChannelNames.NativeTest.Visibility),
+        () => Renderer(frames, OverlayChannelNames.NativeTest.Visibility, folder),
         new OverlayTargetPolicy(),
         legacy);
 
@@ -242,6 +313,7 @@ public sealed class HookHostTests : IClassFixture<HookHostTests.HookCopies>
 
             if (Environment.GetEnvironmentVariable("CAPFRAMEX_HOOK_PICTURES") is { Length: > 0 } folder)
             {
+                Directory.CreateDirectory(folder);
                 picture.Save(Path.Combine(folder, $"{_name} {name}.bmp"));
             }
 
