@@ -5891,6 +5891,8 @@ service's code instead.
   window, so there is no display time; what was in the way is not known. A minimized window it was not: the script would have measured that otherwise.
   It says now what lies over the window.
 - A run that stopped half-way ended with success as its exit code. It does not any more.
+- The service replaced the copy of the hook that CapFrameX 1.9 had in the user's folder (`%LOCALAPPDATA%\CapFrameX\hook`), as 1.9 does with an older one. It was put back
+  byte for byte by hand; the script does that by itself now, as the hook tests did before.
 - **To be repaired:** an overlay that is shown again has dashes for names and sensors until the first read of the sensors is done (a picture of vkcube shows it). The session of a hidden
   overlay ends, and the next one begins without its readings.
 

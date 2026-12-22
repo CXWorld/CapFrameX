@@ -9,7 +9,8 @@
     the layer by an environment variable, which the Vulkan loader ignores in an elevated process.
 
     Nothing of the PC changes. The service is built into temp\overlay-vkcube and runs in portable mode there, so it reads and
-    writes neither the settings nor the captures of an installation, and no layer is registered. While it runs it has its
+    writes neither the settings nor the captures of an installation, and no layer is registered. The copy of the hook that goes into
+    a program lies in a folder of the user's that an installed CapFrameX uses as well; it is put back as it was. While it runs it has its
     global hotkeys and PresentMon. At the end it is asked to stop by its API, and vkcube is closed.
 
 .PARAMETER Design
@@ -243,6 +244,12 @@ if (-not $NoBuild) {
 
 Set-Content -LiteralPath (Join-Path $service 'portable.json') -Value '{}' -Encoding ascii
 
+$copies = Join-Path $env:LOCALAPPDATA 'CapFrameX\hook'
+$copiesBefore = @{}
+foreach ($file in @(Get-ChildItem -Path $copies -Filter 'cfx_osd_hook_*.dll' -Recurse -File -ErrorAction SilentlyContinue)) {
+    $copiesBefore[$file.FullName] = [IO.File]::ReadAllBytes($file.FullName)
+}
+
 $listener = New-Object Net.Sockets.TcpListener ([Net.IPAddress]::Loopback), 0
 $listener.Start(); $port = $listener.LocalEndpoint.Port; $listener.Stop()
 $token = [Guid]::NewGuid().ToString('N')
@@ -425,6 +432,17 @@ finally {
     }
 
     if ($null -ne $game -and -not $game.HasExited) { $game.Kill(); $game.WaitForExit() }
+
+    # After the program, which holds the copy.
+    try {
+        foreach ($file in @(Get-ChildItem -Path $copies -Filter 'cfx_osd_hook_*.dll' -Recurse -File -ErrorAction SilentlyContinue)) {
+            if (-not $copiesBefore.ContainsKey($file.FullName)) { Remove-Item -LiteralPath $file.FullName }
+        }
+        foreach ($path in $copiesBefore.Keys) {
+            if (-not (Test-Path -LiteralPath $path)) { [IO.File]::WriteAllBytes($path, $copiesBefore[$path]) }
+        }
+    }
+    catch { Add-Result 'The copies of the hook are as they were' $false $_.Exception.Message }
     Convert-Pictures
 
     $results | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $run 'result.json') -Encoding utf8
