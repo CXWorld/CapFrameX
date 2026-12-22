@@ -1,5 +1,6 @@
 ﻿using CapFrameX.Webservice.Data.Queries;
 using MediatR;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using System;
 using System.Collections.Generic;
@@ -19,6 +20,12 @@ namespace CapFrameX.Webservice.Host.Controllers
             _mediator = mediator;
         }
 
+		/// <summary>
+		/// The sessions of every user that match the filters, for the website's session archive. Until
+		/// 2026-12-22 it answered without a sign-in, although it returns the comments, and an upload only
+		/// promises an ID to share.
+		/// </summary>
+		[Authorize]
 		[HttpGet]
 		public async Task<IActionResult> GetUserCollections([FromQuery] string cpu, [FromQuery] string gpu, [FromQuery] string mainboard, [FromQuery] string ram, [FromQuery] string gameName, [FromQuery] string comment)
 		{
