@@ -74,12 +74,22 @@ public sealed class WindowsOverlayBackend : IOverlayBackend
     private const string NoValues = "{}";
 
     /// <summary>Creates the backend; nothing of it reaches out before a scene is applied.</summary>
+    /// <param name="frames">The frames of the games, by which the way into one is chosen.</param>
+    /// <param name="configurationFolder">The service's folder for settings, which gets one for what the hook learns.</param>
     /// <param name="loggers">Receive the log lines of the backend and those of 1.x's files in it.</param>
     /// <param name="time">The clock; the system clock by default.</param>
-    public WindowsOverlayBackend(ILoggerFactory loggers, TimeProvider? time = null)
+    public WindowsOverlayBackend(IFrameSource frames, string configurationFolder, ILoggerFactory loggers, TimeProvider? time = null)
         : this(
             OverlayChannelNames.Live,
-            () => new VulkanLayerRenderer(OverlayChannelNames.Live.Visibility, VulkanLayerSighting.Of, LayerRegistration.FindProblem, time ?? TimeProvider.System),
+            () => new InGameRenderer(
+                OverlayChannelNames.Live.Visibility,
+                configurationFolder,
+                frames,
+                new LateEntry(LateEntry.ReadStart(Environment.ProcessId) ?? DateTime.UtcNow, DateTime.UtcNow),
+                VulkanLayerSighting.Of,
+                LayerRegistration.FindProblem,
+                time ?? TimeProvider.System,
+                loggers.CreateLogger<InGameRenderer>()),
             new OverlayTargetPolicy(),
             static () => LegacyApplication.IsRunning(),
             time,
@@ -301,7 +311,7 @@ public sealed class WindowsOverlayBackend : IOverlayBackend
 
             change();
 
-            if (refresh && _shown)
+            if (refresh)
             {
                 _renderer?.Refresh();
             }
@@ -421,10 +431,12 @@ public sealed class WindowsOverlayBackend : IOverlayBackend
         _shown = false;
     }
 
-    /// <summary>Looks after the target while the overlay is wanted there, and only then. Under the lock.</summary>
+    /// <summary>
+    /// Looks after the target while the overlay is wanted there or still on its way in, and only then. Under the lock.
+    /// </summary>
     private void Watch()
     {
-        if (_scene is null || !_visible || _target == 0)
+        if (_scene is null || _target == 0 || !(_visible || _renderer is { Arriving: true }))
         {
             _watch?.Dispose();
             _watch = null;
@@ -513,7 +525,10 @@ public sealed class WindowsOverlayBackend : IOverlayBackend
         };
 
         var (width, height) = Picture(status.RenderResolution);
-        var path = status.Runtime == VulkanLayerRenderer.Runtime && delivery != OverlayDelivery.Unreachable ? OverlayDeliveryPaths.VulkanLayer : null;
+        var path = delivery == OverlayDelivery.Unreachable ? null
+            : HookOverlayManager.IsVulkanRuntime(status.Runtime) ? OverlayDeliveryPaths.VulkanLayer
+            : HookOverlayManager.IsDxgiRuntime(status.Runtime) ? OverlayDeliveryPaths.Hook
+            : null;
 
         return new OverlayBackendState(delivery, path, status.Detail, width, height);
     }

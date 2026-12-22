@@ -29,6 +29,35 @@
                       $(_Cfx1)CapFrameX.OSD.Integration\VulkanActivityProbe.cs;
                       $(_Cfx1)CapFrameX.OSD.Integration\VulkanLayerModuleProbe.cs"
              Link="CapFrameX1\Integration\%(Filename)%(Extension)" />
+    <!-- The hook: who gets it and when, how it comes into a game, what it says, and what a game taught it. -->
+    <Compile Include="$(_Cfx1)CapFrameX.OSD.Integration\HookOverlayManager*.cs;
+                      $(_Cfx1)CapFrameX.OSD.Integration\HookOverlayStatus*.cs;
+                      $(_Cfx1)CapFrameX.OSD.Integration\HookCompatibility*.cs;
+                      $(_Cfx1)CapFrameX.OSD.Integration\HookVulkan*.cs;
+                      $(_Cfx1)CapFrameX.OSD.Integration\HookRenderProgress*.cs;
+                      $(_Cfx1)CapFrameX.OSD.Integration\HookInjector.cs;
+                      $(_Cfx1)CapFrameX.OSD.Integration\HookLearnedProfileStore.cs;
+                      $(_Cfx1)CapFrameX.OSD.Integration\HookModuleScanner.cs;
+                      $(_Cfx1)CapFrameX.OSD.Integration\HookProbeSessionShelf.cs;
+                      $(_Cfx1)CapFrameX.OSD.Integration\HookStatusProbe.cs;
+                      $(_Cfx1)CapFrameX.OSD.Integration\HookTargetEvidenceProbe.cs;
+                      $(_Cfx1)CapFrameX.OSD.Integration\Inject*.cs;
+                      $(_Cfx1)CapFrameX.PresentMonInterface\PresentRuntimeTracker.cs;
+                      $(_Cfx1)CapFrameX.Contracts\Overlay\IHookLearnedProfileService.cs"
+             Link="CapFrameX1\Hook\%(Filename)%(Extension)" />
+    <!-- What the hook and the layer tell of the frame generation. The manager only asks how it is called; the rest names the
+         versions, which no design of the service shows yet. -->
+    <Compile Include="$(_Cfx1)CapFrameX.OSD.Integration\FrameGeneration*.cs;
+                      $(_Cfx1)CapFrameX.OSD.Integration\HookFidelityFxVersionProbe.cs;
+                      $(_Cfx1)CapFrameX.OSD.Integration\HookFrameCountsProbe.cs;
+                      $(_Cfx1)CapFrameX.OSD.Integration\HookSideChannel.cs;
+                      $(_Cfx1)CapFrameX.OSD.Integration\HookUpscalerUseProbe.cs;
+                      $(_Cfx1)CapFrameX.OSD.Integration\UpscalingTechnologyVersionService.cs;
+                      $(_Cfx1)CapFrameX.Contracts\Overlay\IUpscalingTechnologyVersionService.cs"
+             Link="CapFrameX1\FrameGeneration\%(Filename)%(Extension)" />
+    <!-- 1.9 ships an editable copy beside the program as well. Here a user's own file in the service's folder does that. -->
+    <EmbeddedResource Include="$(_Cfx1)CapFrameX.OSD.Integration\HookCompatibilityProfiles.xml"
+                      LogicalName="CapFrameX.OSD.Integration.HookCompatibilityProfiles.xml" Link="CapFrameX1\Hook\HookCompatibilityProfiles.xml" />
     <Compile Include="$(_Cfx1)CapFrameX.Overlay\VulkanLayerRegistration.cs" Link="CapFrameX1\Overlay\VulkanLayerRegistration.cs" />
     <Compile Include="$(_Cfx1)CapFrameX.Contracts\Overlay\HookOverlayStatus.cs;
                       $(_Cfx1)CapFrameX.Contracts\Overlay\IOverlayEntry.cs;
@@ -43,7 +72,10 @@
   <ItemGroup>
     <!-- The two types of the renderer's bridge the metrics channel takes its rows and its text style in. -->
     <Reference Include="CapFrameX.OSD.Interop" HintPath="$(_CfxOsdPrebuilt)net11.0-windows\CapFrameX.OSD.Interop.dll" />
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
     <PackageReference Include="Serilog" Version="2.9.0" />
+    <PackageReference Include="System.Management" Version="11.0.0" />
+    <PackageReference Include="System.Reactive" Version="6.1.0" />
     <PackageReference Include="System.ServiceProcess.ServiceController" Version="11.0.0" />
   </ItemGroup>
 
@@ -75,6 +107,24 @@
     <Content Include="$(_CfxLayerManifest)" Link="vulkan\cfx_osd_vklayer.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="$(_CfxLayer32)" Link="vulkan\x86\cfx_osd_vklayer.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="$(_CfxLayerManifest)" Link="vulkan\x86\cfx_osd_vklayer.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <!-- The hook in the folders 1.9 has it in. A game gets a copy of it (InjectableHookCopy), so these files are never locked. Its
+       own switch from a build beside this repository to the prebuilt one, like the layer's. -->
+  <PropertyGroup>
+    <_CfxHookBuild>$([MSBuild]::EnsureTrailingSlash('$(CfxOsdSourceDir)'))CapFrameX.OSD.Windows\native\hook_poc\</_CfxHookBuild>
+    <_CfxHook64>$(_CfxHookBuild)build\bin\RelWithDebInfo\cfx_osd_hook.dll</_CfxHook64>
+    <_CfxHook32>$(_CfxHookBuild)build-x86\bin\RelWithDebInfo\cfx_osd_hook.dll</_CfxHook32>
+    <_CfxHookBuilt Condition="'$(CfxOsdFromSource)' != 'false' And Exists('$(_CfxHook64)') And Exists('$(_CfxHook32)')">true</_CfxHookBuilt>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(_CfxHookBuilt)' != 'true'">
+    <_CfxHook64>$(_CfxOsdPrebuilt)native\cfx_osd_hook.dll</_CfxHook64>
+    <_CfxHook32>$(_CfxOsdPrebuilt)native\x86\cfx_osd_hook.dll</_CfxHook32>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Content Include="$(_CfxHook64)" Link="hook\cfx_osd_hook.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="$(_CfxHook32)" Link="hook\x86\cfx_osd_hook.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

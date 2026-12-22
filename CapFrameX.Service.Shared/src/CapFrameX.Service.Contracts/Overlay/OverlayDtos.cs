@@ -147,4 +147,7 @@ public static class OverlayDeliveryPaths
 {
     /// <summary>The Vulkan layer.</summary>
     public const string VulkanLayer = "vulkanLayer";
+
+    /// <summary>The hook in a game with Direct3D 11 or 12 (Windows).</summary>
+    public const string Hook = "hook";
 }

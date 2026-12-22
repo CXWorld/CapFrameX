@@ -15,6 +15,11 @@ internal interface IInGameRenderer : IDisposable
     /// <summary>What became of the overlay in the target, as of the last <see cref="Refresh"/>.</summary>
     HookOverlayStatus Status { get; }
 
+    /// <summary>
+    /// Whether it is on its way into the target and has to be looked at although the overlay is switched off. It ends by itself.
+    /// </summary>
+    bool Arriving { get; }
+
     /// <summary>The process that shows the overlay; 0 for none.</summary>
     void SetTarget(int processId);
 
@@ -24,6 +29,6 @@ internal interface IInGameRenderer : IDisposable
     /// </summary>
     void SetVisible(bool visible);
 
-    /// <summary>Looks at the target again. Once per second while the overlay is shown.</summary>
+    /// <summary>Looks at the target again. Once per second while the overlay is shown or <see cref="Arriving"/>.</summary>
     void Refresh();
 }

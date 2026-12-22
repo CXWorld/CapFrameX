@@ -50,7 +50,7 @@ export interface OverlayStateDto {
   /** Why, in words, when there is something to say. */
   detail: string | null;
 
-  /** How it gets into the game: `vulkanLayer`; null while it does not. */
+  /** How it gets into the game: `vulkanLayer`, or `hook` with Direct3D on Windows; null while it does not. */
   deliveryPath: string | null;
   targetProcessId: number | null;
   targetProcessName: string | null;

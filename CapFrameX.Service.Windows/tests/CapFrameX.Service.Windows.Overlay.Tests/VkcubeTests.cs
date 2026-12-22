@@ -3,6 +3,7 @@ using System.Text.Json;
 using CapFrameX.Contracts.Overlay;
 using CapFrameX.Service.Application.Overlay;
 using CapFrameX.Service.Core.Platform;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace CapFrameX.Service.Windows.Overlay.Tests;
 
@@ -25,12 +26,18 @@ public sealed class VkcubeTests
     {
         var repository = Repository();
         using var game = Start(repository);
+        var frames = new FakeFrames();
+
+        // PresentMon needs administrator rights. "Other" is what it calls a Vulkan game whose driver does without DXGI.
+        await using var presents = new Timer(_ => frames.Present(game.Id, "Other", 6), null, 0, 100);
 
         try
         {
             await using var backend = new WindowsOverlayBackend(
                 OverlayChannelNames.NativeTest,
-                () => new VulkanLayerRenderer(OverlayChannelNames.NativeTest.Visibility, VulkanLayerSighting.Of, LayerRegistration.FindProblem, TimeProvider.System),
+                () => new InGameRenderer(
+                    OverlayChannelNames.NativeTest.Visibility, null, frames, new LateEntry(DateTime.UtcNow, DateTime.UtcNow),
+                    VulkanLayerSighting.Of, LayerRegistration.FindProblem, TimeProvider.System, NullLogger.Instance),
                 new OverlayTargetPolicy(),
                 legacyRuns: () => false);
 
@@ -86,12 +93,15 @@ public sealed class VkcubeTests
 
         try
         {
-            using var renderer = new VulkanLayerRenderer(
-                @"Local\CfxOverlayTest_" + Guid.NewGuid().ToString("N"), VulkanLayerSighting.Of, () => null, TimeProvider.System);
+            var frames = new FakeFrames();
+            await using var presents = new Timer(_ => frames.Present(game.Id, "Other", 6), null, 0, 100);
+            using var renderer = new InGameRenderer(
+                @"Local\CfxOverlayTest_" + Guid.NewGuid().ToString("N"), null, frames, new LateEntry(DateTime.UtcNow, DateTime.UtcNow),
+                VulkanLayerSighting.Of, () => null, TimeProvider.System, NullLogger.Instance);
 
             renderer.SetTarget(game.Id);
             renderer.SetVisible(true);
-            await Task.Delay(VulkanLayerRenderer.ArrivalTimeout + TimeSpan.FromSeconds(1));
+            await Task.Delay(InGameRenderer.ArrivalTimeout + TimeSpan.FromSeconds(1));
             renderer.Refresh();
 
             Assert.Equal(EHookOverlayStatus.Blocked, renderer.Status.State);
