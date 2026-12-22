@@ -1,4 +1,4 @@
-﻿﻿using System;
+﻿using System;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
@@ -76,7 +76,7 @@ namespace CapFrameX.View.Controls
                 using (var reader = XmlReader.Create(new StringReader("<root>" + markup + "</root>"), settings))
                 {
                     reader.MoveToContent();
-                    AppendChildren(reader, root);
+                    AppendChildren(reader, root, insideHyperlink: false);
                 }
             }
             catch (XmlException)
@@ -87,7 +87,7 @@ namespace CapFrameX.View.Controls
             return root;
         }
 
-        private static void AppendChildren(XmlReader reader, Span parent)
+        private static void AppendChildren(XmlReader reader, Span parent, bool insideHyperlink)
         {
             if (reader.IsEmptyElement)
                 return;
@@ -113,15 +113,15 @@ namespace CapFrameX.View.Controls
                             break;
                         }
 
-                        var element = CreateElement(reader);
+                        var element = CreateElement(reader, insideHyperlink);
                         parent.Inlines.Add(element);
-                        AppendChildren(reader, element);
+                        AppendChildren(reader, element, insideHyperlink || element is Hyperlink);
                         break;
                 }
             }
         }
 
-        private static Span CreateElement(XmlReader reader)
+        private static Span CreateElement(XmlReader reader, bool insideHyperlink)
         {
             switch (reader.LocalName)
             {
@@ -131,7 +131,8 @@ namespace CapFrameX.View.Controls
                     return new Italic();
                 case nameof(Underline):
                     return new Underline();
-                case nameof(Hyperlink):
+                // WPF throws for a hyperlink inside another one.
+                case nameof(Hyperlink) when !insideHyperlink:
                     var hyperlink = new Hyperlink();
                     if (TryGetHttpsUri(reader.GetAttribute(nameof(Hyperlink.NavigateUri)), out var uri))
                         hyperlink.NavigateUri = uri;

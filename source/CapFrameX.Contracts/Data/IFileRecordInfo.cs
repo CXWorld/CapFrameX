@@ -38,6 +38,7 @@ namespace CapFrameX.Contracts.Data
 		string HAGS { get; }
 		string PresentationMode { get; }
 		string DisplayLayer { get; }
+		string FrameWarpStatus { get; }
 		string Resolution { get; }
 	}
 }

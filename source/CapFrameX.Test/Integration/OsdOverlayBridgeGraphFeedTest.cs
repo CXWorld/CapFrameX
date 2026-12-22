@@ -78,18 +78,45 @@ namespace CapFrameX.Test.Integration
         }
 
         [TestMethod]
-        [DataRow(false, true)]
-        [DataRow(true, false)]
-        public void HiddenOrUnavailableFpsEntry_DoesNotSubscribeToFrames(bool enabled, bool visible)
+        public void DisabledFpsEntry_DoesNotSubscribeToFrames()
         {
             using var harness = new BridgeHarness();
             harness.PublishEntries(new[] { new OverlayEntryWrapper("Framerate")
             {
-                IsEntryEnabled = enabled, ShowOnOverlay = visible, ShowGraph = true
+                IsEntryEnabled = false, ShowOnOverlay = true, ShowGraph = true,
+                ShowGraphIsEnabled = true
             } });
 
             Assert.IsFalse(harness.Frames.HasObservers);
             Assert.AreEqual(0, harness.PendingSamples.Count);
+        }
+
+        [TestMethod]
+        public void GraphOnlyFpsEntry_SubscribesToFrames()
+        {
+            using var harness = new BridgeHarness();
+            harness.PublishEntries(new[] { new OverlayEntryWrapper("Framerate")
+            {
+                IsEntryEnabled = true, ShowOnOverlay = false, ShowGraph = true,
+                ShowGraphIsEnabled = true
+            } });
+
+            Assert.IsTrue(harness.Frames.HasObservers);
+            harness.Frames.OnNext(new[] { "8", "16", "1000" });
+            Assert.AreEqual(1, harness.PendingSamples.Count);
+        }
+
+        [TestMethod]
+        public void HiddenFpsEntryWithoutAGraphToDraw_DoesNotSubscribeToFrames()
+        {
+            using var harness = new BridgeHarness();
+            harness.PublishEntries(new[] { new OverlayEntryWrapper("Framerate")
+            {
+                IsEntryEnabled = true, ShowOnOverlay = false, ShowGraph = true,
+                ShowGraphIsEnabled = false
+            } });
+
+            Assert.IsFalse(harness.Frames.HasObservers);
         }
 
         [TestMethod]
@@ -166,7 +193,8 @@ namespace CapFrameX.Test.Integration
             double[] values = { fps, ft, displayTime };
             for (int i = 0; i < values.Length; i++)
             {
-                var entry = ReadField<object>(entries[i], "Entry");
+                // Follows the Interop's OsdEntryV3Native layout: Base (OsdEntryV2Native) holds Entry (OsdEntryNative).
+                var entry = ReadField<object>(ReadField<object>(entries[i], "Base"), "Entry");
                 Assert.AreEqual(values[i], ReadField<double>(entry, "ValueNum"), 1e-9,
                     "Shared scalar values must reach the renderer without another aggregation.");
                 Assert.AreEqual(group, ReadField<string>(entry, "Group"));

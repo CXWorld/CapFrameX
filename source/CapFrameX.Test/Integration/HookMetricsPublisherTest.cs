@@ -6,6 +6,7 @@ using System.Reactive.Subjects;
 using CapFrameX.Contracts.Configuration;
 using CapFrameX.Contracts.Overlay;
 using CapFrameX.OSD.Integration;
+using CapFrameX.OSD.Interop;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Moq;
 
@@ -156,6 +157,27 @@ namespace CapFrameX.Test.Integration
         }
 
         [TestMethod]
+        public void EveryTickPublishesTheClassicTextStyleOfTheSettings()
+        {
+            using var context = new PublisherContext(hookEnabled: true, overlayActive: true);
+            context.Pids.OnNext(GamePid);
+            context.Tick();
+            Assert.AreEqual(ClassicTextStyle.From(context.Configuration), context.PublishedTextStyle());
+            Assert.AreNotEqual(0u, context.PublishedFlags() & HookMetricsChannel.FlagTextStyle);
+
+            context.Configuration.OsdBoldText = true;
+            context.Configuration.OsdTextOutline = true;
+            context.Configuration.OsdTextOutlineColor = "3366CC";
+            context.Configuration.OsdTextOutlineWidth = 5;
+            context.Configuration.OsdFramelessGraphs = true;
+            context.Tick();
+            var style = context.PublishedTextStyle();
+            Assert.AreEqual(ClassicTextStyle.From(context.Configuration), style);
+            Assert.IsTrue(style.Outline && style.Bold && style.GraphNoFrame);
+            Assert.AreEqual(2, style.OutlinePx, "The width is limited to 1..2 px before it travels.");
+        }
+
+        [TestMethod]
         public void ShowingTheOverlay_PublishesTheSettingsWithTheTarget()
         {
             // The Last Caretaker, 2026-12-12: the show after a capture wrote the game's PID with no
@@ -238,6 +260,19 @@ namespace CapFrameX.Test.Integration
                 using var map = MemoryMappedFile.OpenExisting(_metricsMap, MemoryMappedFileRights.Read);
                 using var view = map.CreateViewAccessor(0, 32, MemoryMappedFileAccess.Read);
                 return view.ReadUInt32(OffFlags);
+            }
+
+            public IAppConfiguration Configuration => _configuration.Object;
+
+            public OsdTextStyle PublishedTextStyle()
+            {
+                using var map = MemoryMappedFile.OpenExisting(_metricsMap, MemoryMappedFileRights.Read);
+                using var view = map.CreateViewAccessor(HookMetricsChannel.OffTextStyle & ~0xFFFF, 0x10000,
+                    MemoryMappedFileAccess.Read);
+                int at = HookMetricsChannel.OffTextStyle & 0xFFFF;
+                uint flags = view.ReadUInt32(at);
+                return new OsdTextStyle((flags & 1) != 0, (flags & 2) != 0, view.ReadUInt32(at + 4), view.ReadInt32(at + 8),
+                    (flags & 8) != 0);
             }
 
             public void Tick() => _entries.OnNext(Array.Empty<IOverlayEntry>());

@@ -4,7 +4,6 @@ using CapFrameX.ViewModel;
 using MaterialDesignThemes.Wpf;
 using Microsoft.Extensions.Logging;
 using System;
-using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Linq;
@@ -35,13 +34,12 @@ namespace CapFrameX.View
 
         private void GitHubButton_Click(object sender, RoutedEventArgs e)
         {
-            // UseShellExecute is required to open a URL in the default browser on .NET Core+
-            _ = Process.Start(new ProcessStartInfo("https://github.com/DevTechProfile/CapFrameX#capframex") { UseShellExecute = true });
+            LinkLauncher.Open("https://github.com/DevTechProfile/CapFrameX#capframex");
         }
 
         private void Donate_Button_Click(object sender, RoutedEventArgs e)
         {
-            _ = Process.Start(new ProcessStartInfo("https://www.paypal.com/cgi-bin/webscr?cmd=_s-xclick&hosted_button_id=A4VJPT9NB7G28&source=url") { UseShellExecute = true });
+            LinkLauncher.Open("https://www.paypal.com/cgi-bin/webscr?cmd=_s-xclick&hosted_button_id=A4VJPT9NB7G28&source=url");
         }
 
         /// <summary>
@@ -220,14 +218,7 @@ namespace CapFrameX.View
 
         private void Hyperlink_RequestNavigate(object sender, RequestNavigateEventArgs e)
         {
-            if (MarkupTextBlock.TryGetHttpsUri(e.Uri?.OriginalString, out var uri))
-            {
-                _ = Process.Start(new ProcessStartInfo
-                {
-                    FileName = uri.AbsoluteUri,
-                    UseShellExecute = true
-                });
-            }
+            LinkLauncher.Open(e.Uri?.OriginalString);
             e.Handled = true;
         }
 

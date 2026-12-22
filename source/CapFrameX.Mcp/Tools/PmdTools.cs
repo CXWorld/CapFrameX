@@ -189,7 +189,7 @@ namespace CapFrameX.Mcp.Tools
         private ISessionRun LoadRun(string id, int runIndex)
         {
             if (string.IsNullOrWhiteSpace(id)) throw new ArgumentException("id must be provided", nameof(id));
-            if (!File.Exists(id)) throw new FileNotFoundException("Record not found", id);
+            if (!McpRecordPath.Exists(id)) throw new FileNotFoundException("Record not found", id);
             var session = _recordTools.SafeLoad(id);
             if (session?.Runs == null || session.Runs.Count == 0)
                 throw new InvalidOperationException("Record has no runs: " + id);

@@ -69,6 +69,26 @@ namespace CapFrameX.Test.Integration
         }
 
         [TestMethod]
+        public async Task PreviewKeepsAGraphOnlyEntryGraphOnly()
+        {
+            var frametime = Entry("Frametime", "", "<FT>");
+            frametime.ShowOnOverlay = false;
+            frametime.ShowGraph = true;
+            frametime.ShowGraphIsEnabled = true;
+            var provider = new Mock<IOverlayEntryProvider>();
+            provider.Setup(p => p.GetOverlayEntries(false)).ReturnsAsync(new IOverlayEntry[] { frametime });
+            var feed = new OverlayClassicPreviewFeed(provider.Object, Mock.Of<IOverlayService>(),
+                Mock.Of<IAppConfiguration>());
+
+            var result = await feed.ReadAsync(null, null);
+
+            Assert.AreEqual(1, result.Count);
+            Assert.IsTrue(result[0].GraphOnly);
+            Assert.IsTrue(result[0].ShowGraph);
+            Assert.AreEqual("", result[0].Group);
+        }
+
+        [TestMethod]
         public void HybridGraphRequirementsCombineClassicRowsAndDesignCharts()
         {
             var rows = new[] { Entry("DisplayTime", "Display time", 4d) };

@@ -22,6 +22,7 @@ namespace CapFrameX.ApiInterface
             IRemoteOverlayDemand remoteOverlayDemand) : base(path, true)
         {
             _remoteOverlayDemand = remoteOverlayDemand;
+            MaxMessageSize = 4096;
             overlayService.OSDUpdateNotifier = (_) =>
             {
                 if (ActiveContexts.Count > 0)

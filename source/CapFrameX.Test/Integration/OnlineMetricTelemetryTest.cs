@@ -200,11 +200,74 @@ namespace CapFrameX.Test.Integration
         }
 
         [TestMethod]
-        public void ShownPresentModeEntryRequestsTheTargetsRows()
+        public void FrameWarpIsDetectedByOneMarkerOfTheTargetWithinTheLastSecond()
+        {
+            var events = new EventAggregator();
+            var capture = new Mock<ICaptureService>();
+            capture.SetupGet(c => c.FrameDataStream).Returns(Observable.Never<string[]>());
+            capture.SetupGet(c => c.CPUStartQPCTimeInMs_Index).Returns(18);
+            capture.SetupGet(c => c.CpuBusy_Index).Returns(20);
+            capture.SetupGet(c => c.GpuBusy_Index).Returns(24);
+            capture.SetupGet(c => c.FrameWarpDetected_Index).Returns(32);
+            var configuration = new Mock<IAppConfiguration>();
+            configuration.SetupGet(c => c.UsePcLatency).Returns(true);
+            using var service = CreateService(events, capture.Object, configuration: configuration.Object);
+            events.GetEvent<PubSubEvent<ViewMessages.CurrentProcessToCapture>>()
+                .Publish(new ViewMessages.CurrentProcessToCapture("game", 42));
+            var update = typeof(OnlineMetricService).GetMethod("UpdateOnlineMetrics", BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.IsNull(service.GetOnlineFrameWarpDetected(), "No present, no status.");
+
+            Add(1000, "NA");
+            Assert.IsNull(service.GetOnlineFrameWarpDetected(), "A frame without PCL markers says nothing about Frame Warp.");
+            Add(1100, "0");
+            Add(1150, "NA");
+            Assert.AreEqual(false, service.GetOnlineFrameWarpDetected());
+            Add(1160, "1", pid: "77");
+            Assert.AreEqual(false, service.GetOnlineFrameWarpDetected(), "Another process' presents do not count.");
+            Add(1200, "1");
+            Add(1300, "0");
+            Add(1400, "0");
+            Assert.AreEqual(true, service.GetOnlineFrameWarpDetected(), "Frames without warp markers do not outvote one with them.");
+            Add(2250, "0");
+            Assert.AreEqual(false, service.GetOnlineFrameWarpDetected(), "The marker is more than a second old.");
+            Add(3500, null);
+            Assert.IsNull(service.GetOnlineFrameWarpDetected(), "A row without the column (a session without tracking) is unknown.");
+
+            Add(3600, "1");
+            configuration.SetupGet(c => c.UsePcLatency).Returns(false);
+            Add(4700, "1");
+            Assert.IsNull(service.GetOnlineFrameWarpDetected(), "Switched off, the column is not read.");
+            configuration.SetupGet(c => c.UsePcLatency).Returns(true);
+
+            Add(4800, "1");
+            Assert.AreEqual(true, service.GetOnlineFrameWarpDetected());
+            typeof(OnlineMetricService).GetField("_lastFrameTimestampTicks", BindingFlags.Instance | BindingFlags.NonPublic)
+                .SetValue(service, DateTime.UtcNow.AddSeconds(-3).Ticks);
+            Assert.IsNull(service.GetOnlineFrameWarpDetected(), "A target that stopped presenting has no current status.");
+
+            Add(4900, "1");
+            events.GetEvent<PubSubEvent<ViewMessages.CurrentProcessToCapture>>()
+                .Publish(new ViewMessages.CurrentProcessToCapture("game", 43));
+            Assert.IsNull(service.GetOnlineFrameWarpDetected(), "A new target starts without a status.");
+
+            void Add(double timestamp, string frameWarp, string pid = "42")
+            {
+                var row = Enumerable.Repeat("0", frameWarp == null ? 31 : 33).ToArray();
+                row[0] = "game.exe"; row[1] = pid;
+                row[18] = timestamp.ToString(CultureInfo.InvariantCulture);
+                if (frameWarp != null) row[32] = frameWarp;
+                update.Invoke(service, new object[] { row });
+            }
+        }
+
+        [TestMethod]
+        [DataRow("OnlinePresentMode")]
+        [DataRow("OnlineFrameWarp")]
+        public void ShownTextEntryRequestsTheTargetsRows(string identifier)
         {
             var core = new OverlayEntryCore();
             using var service = CreateService(overlayEntryCore: core);
-            var entry = new OverlayEntryWrapper("OnlinePresentMode") { ShowOnOverlay = false };
+            var entry = new OverlayEntryWrapper(identifier) { ShowOnOverlay = false };
             core.RealtimeMetricEntryDict[entry.Identifier] = entry;
             Assert.IsFalse(Evaluate(service, "EvaluateRealtimeMetrics"));
             entry.ShowOnOverlay = true;
@@ -216,7 +279,7 @@ namespace CapFrameX.Test.Integration
                 .Invoke(service, null);
 
         private static OnlineMetricService CreateService(EventAggregator events = null, ICaptureService captureService = null,
-            IOverlayEntryCore overlayEntryCore = null)
+            IOverlayEntryCore overlayEntryCore = null, IAppConfiguration configuration = null)
         {
             var capture = new Mock<ICaptureService>();
             capture.SetupGet(c => c.FrameDataStream).Returns(Observable.Never<string[]>());
@@ -228,7 +291,8 @@ namespace CapFrameX.Test.Integration
             benchlab.SetupGet(p => p.CpuPowerSensorIndex).Returns(1);
             benchlab.SetupGet(p => p.SytemPowerSensorIndex).Returns(2);
             return new OnlineMetricService(Mock.Of<IStatisticProvider>(), captureService ?? capture.Object, events ?? new EventAggregator(),
-                overlayEntryCore ?? Mock.Of<IOverlayEntryCore>(), powenetics.Object, benchlab.Object, Mock.Of<IAppConfiguration>());
+                overlayEntryCore ?? Mock.Of<IOverlayEntryCore>(), powenetics.Object, benchlab.Object,
+                configuration ?? Mock.Of<IAppConfiguration>());
         }
     }
 }

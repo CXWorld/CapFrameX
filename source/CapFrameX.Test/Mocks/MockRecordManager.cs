@@ -39,7 +39,7 @@ namespace CapFrameX.Test.Mocks
 
         /// <summary>
         /// The normalized PresentMon lines handed to the last
-        /// <see cref="ConvertPresentDataLinesToSessionRun"/> call. Lets a test inspect what the
+        /// <see cref="ConvertPresentDataLinesToSessionRun(IEnumerable{string})"/> call. Lets a test inspect what the
         /// capture pipeline actually produced, which the converted SessionRun does not show —
         /// it recomputes its own timeline from MsBetweenPresents.
         /// </summary>
@@ -227,6 +227,12 @@ namespace CapFrameX.Test.Mocks
 
             // Return empty session for non-existent files
             return new Session();
+        }
+
+        public ISessionRun ConvertPresentDataLinesToSessionRun(IEnumerable<string> presentLines, out double firstFrameSeconds)
+        {
+            firstFrameSeconds = 0;
+            return ConvertPresentDataLinesToSessionRun(presentLines);
         }
 
         public ISessionRun ConvertPresentDataLinesToSessionRun(IEnumerable<string> presentLines)
@@ -517,6 +523,7 @@ namespace CapFrameX.Test.Mocks
         public string HAGS { get; private set; }
         public string PresentationMode { get; private set; }
         public string DisplayLayer { get; private set; }
+        public string FrameWarpStatus { get; private set; }
         public string Resolution { get; private set; }
 
         public MockFileRecordInfo(FileInfo fileInfo, ISession session = null)
@@ -561,6 +568,7 @@ namespace CapFrameX.Test.Mocks
             HAGS = info.HAGS;
             PresentationMode = info.PresentationMode;
             DisplayLayer = info.DisplayLayer;
+            FrameWarpStatus = info.FrameWarpStatus;
             Resolution = info.ResolutionInfo;
 
             Id = info.Id.ToString();

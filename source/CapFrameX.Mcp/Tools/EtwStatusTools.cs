@@ -73,6 +73,16 @@ namespace CapFrameX.Mcp.Tools
             int idxTotal = _captureService.EtwTotalBuffers_Index;
             int idxEventsLost = _captureService.EtwEventsLost_Index;
             int idxBuffersLost = _captureService.EtwBuffersLost_Index;
+
+            if (idxFill < 0 || idxInUse < 0 || idxTotal < 0 || idxEventsLost < 0 || idxBuffersLost < 0)
+            {
+                result.Verdict = "tracking-off";
+                result.Reasoning = "PresentMon runs without ETW status tracking, so its stream carries no buffer or " +
+                    "lost-event counters and dropped events cannot be reported.";
+                if (result.FrameViewServiceRunning == true)
+                    result.Reasoning += " FrameViewService is running, which may compete with PresentMon's ETW session.";
+                return result;
+            }
             int validLen = _captureService.ValidLineLength;
 
             double sumFill = 0; double maxFill = 0; int fillN = 0;

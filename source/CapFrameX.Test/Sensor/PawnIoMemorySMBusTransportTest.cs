@@ -56,7 +56,8 @@ namespace CapFrameX.Test.Sensor
             var i801 = SimulatedModule.I801(0x51, 0x53);
             i801.Page = 1;
 
-            AssertFindsBothModules(MemoryGroup.CreateProvider(Transport(i801, SimulatedModule.Nct6798())).DiscoverMemoryHardware());
+            AssertFindsBothModules(Discover(i801, SimulatedModule.Nct6798()));
+            Assert.AreEqual(0, i801.Page);
             Assert.AreEqual(0, i801.SpdWrites, "the discovery must never write an SPD EEPROM");
         }
 
@@ -67,13 +68,15 @@ namespace CapFrameX.Test.Sensor
             var i801 = SimulatedModule.I801(0x51, 0x53);
             var nct = SimulatedModule.Nct6798();
 
-            AssertFindsBothModules(MemoryGroup.CreateProvider(Transport(i801, nct)).DiscoverMemoryHardware());
+            AssertFindsBothModules(Discover(i801, nct));
 
-            // The library reads the part number on page 1 and leaves it selected.
-            Assert.AreEqual(1, i801.Page);
+            // The library reads the part number on page 1 and leaves it selected; the group selects page 0
+            // again, as other programs that read the SPD expect it until the next power cycle.
+            Assert.AreEqual(0, i801.Page);
 
             // The next start builds a new transport and provider on the same bus.
-            AssertFindsBothModules(MemoryGroup.CreateProvider(Transport(i801, nct)).DiscoverMemoryHardware());
+            AssertFindsBothModules(Discover(i801, nct));
+            Assert.AreEqual(0, i801.Page);
             Assert.AreEqual(0, i801.SpdWrites, "the discovery must never write an SPD EEPROM");
         }
 
@@ -85,13 +88,31 @@ namespace CapFrameX.Test.Sensor
             var piix4 = SimulatedModule.Piix4(0x51, 0x53);
             piix4.Page = 1;
 
-            AssertFindsBothModules(MemoryGroup.CreateProvider(Transport(piix4)).DiscoverMemoryHardware());
-            Assert.AreEqual(1, piix4.Page);
-            AssertFindsBothModules(MemoryGroup.CreateProvider(Transport(piix4)).DiscoverMemoryHardware());
+            AssertFindsBothModules(Discover(piix4));
+            Assert.AreEqual(0, piix4.Page);
+            AssertFindsBothModules(Discover(piix4));
+            Assert.AreEqual(0, piix4.Page);
 
             Assert.IsTrue(piix4.Transfers.Any(transfer => transfer[3] == 1), "the page is read through a receive byte");
             Assert.IsFalse(piix4.Transfers.Any(transfer => transfer[3] == 8), "PIIX4 has no I2C block read");
             Assert.AreEqual(0, piix4.SpdWrites, "the discovery must never write an SPD EEPROM");
+        }
+
+        [TestMethod]
+        public void PageZeroCountsAsSelectedWhenTheEepromSwitchesButRefusesTheDataByte()
+        {
+            var i801 = SimulatedModule.I801(0x51, 0x53);
+            i801.Page = 1;
+            i801.NacksSelectorData = true;
+            var nct = SimulatedModule.Nct6798();
+            PawnIoMemorySMBusTransport transport = Transport(i801, nct);
+
+            Assert.IsTrue(transport.SelectFirstSpdPage(0, out MemoryAccessError error), error.ToString());
+            Assert.AreEqual(0, i801.Page);
+            Assert.AreEqual(0, i801.SpdWrites);
+
+            // No EEPROM answers on the NCT6798, and it has no receive byte to check a page with.
+            Assert.IsFalse(transport.SelectFirstSpdPage(1, out _));
         }
 
         private static void AssertFindsBothModules(IReadOnlyList<MemoryHardware> modules)
@@ -109,6 +130,12 @@ namespace CapFrameX.Test.Sensor
                 Assert.AreEqual(32d, module.Snapshot.StaticData.CapacityGB);
                 Assert.AreNotEqual(true, module.Snapshot.Location.HasThermalSensor);
             }
+        }
+
+        private static IReadOnlyList<MemoryHardware> Discover(params SimulatedModule[] modules)
+        {
+            PawnIoMemorySMBusTransport transport = Transport(modules);
+            return MemoryGroup.Discover(MemoryGroup.CreateProvider(transport), transport);
         }
 
         private static PawnIoMemorySMBusTransport Transport(params SimulatedModule[] modules)
@@ -146,6 +173,9 @@ namespace CapFrameX.Test.Sensor
             public PawnIoMemoryModuleKind Kind { get; }
 
             public int Page { get; set; }
+
+            /// <summary>An EE1004 may switch pages and NACK the trailing byte of the selector command.</summary>
+            public bool NacksSelectorData { get; set; }
 
             public int SpdWrites { get; private set; }
 
@@ -211,7 +241,7 @@ namespace CapFrameX.Test.Sensor
                         if (_spd.Count == 0)
                             return NoSuchDevice;
                         Page = (int)(address - 0x36);
-                        return 0;
+                        return NacksSelectorData ? NoSuchDevice : 0;
                     case 2 or 3 when !read:
                         if (!_spd.ContainsKey(address))
                             return NoSuchDevice;

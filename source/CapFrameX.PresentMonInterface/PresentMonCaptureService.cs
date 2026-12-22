@@ -24,7 +24,7 @@ namespace CapFrameX.PresentMonInterface
             "Application,ProcessID,SwapChainAddress,PresentRuntime,SyncInterval,PresentFlags,VidPnSourceId,LayerIndex,AllowsTearing,PresentMode," +
             "FrameType,TimeInSeconds,MsBetweenSimulationStart,MsBetweenPresents,MsBetweenDisplayChange,MsInPresentAPI,MsRenderPresentLatency," +
             "MsUntilDisplayed,MsPCLatency,CPUStartQPCTimeInMs,MsBetweenAppStart,MsCPUBusy,MsCPUWait,MsGPULatency,MsGPUTime,MsGPUBusy," +
-            "MsGPUWait,MsAnimationError,AnimationTime,MsFlipDelay,MsInstrumentedLatency,PresentId";
+            "MsGPUWait,MsAnimationError,AnimationTime,MsFlipDelay,MsInstrumentedLatency,PresentId,PCLFrameWarpDetected";
 
         public static readonly string COLUMN_HEADER_WITHOUT_PC_LATENCY =
             "Application,ProcessID,SwapChainAddress,PresentRuntime,SyncInterval,PresentFlags,VidPnSourceId,LayerIndex,AllowsTearing,PresentMode," +
@@ -71,6 +71,7 @@ namespace CapFrameX.PresentMonInterface
         public int AnimationError_Index => Array.IndexOf(CurrentColumnLayout.Columns, "MsAnimationError");
         // -1 when the running session was started without PC latency tracking
         public int MsPcLatency_Index => Array.IndexOf(CurrentColumnLayout.Columns, "MsPCLatency");
+        public int FrameWarpDetected_Index => Array.IndexOf(CurrentColumnLayout.Columns, "PCLFrameWarpDetected");
 
         // Custom PresentMon build - ETW tracking columns
         public int EtwBufferFillPct_Index => Array.IndexOf(CurrentColumnLayout.Columns, "EtwBufferFillPct");

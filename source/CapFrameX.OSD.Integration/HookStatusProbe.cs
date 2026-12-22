@@ -246,11 +246,18 @@ namespace CapFrameX.OSD.Integration
                     return false;
                 }
 
+                if (!CommittedMemory.Holds(view, StatusSizeV1))
+                {
+                    error = "the hook status block has no committed memory";
+                    return false;
+                }
+
                 int magic = Marshal.ReadInt32(view, MagicOffset);
                 int version = Marshal.ReadInt32(view, VersionOffset);
                 int mappedPid = Marshal.ReadInt32(view, ProcessIdOffset);
                 if (magic != Magic || (version != Version1 && version != Version2) ||
-                    mappedPid != processId)
+                    mappedPid != processId ||
+                    version == Version2 && !CommittedMemory.Holds(view, StatusSizeV2))
                 {
                     error = $"invalid hook status header (magic 0x{magic:X8}, version {version}, PID {mappedPid})";
                     return false;

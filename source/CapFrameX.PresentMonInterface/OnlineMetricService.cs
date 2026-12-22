@@ -58,6 +58,7 @@ namespace CapFrameX.PresentMonInterface
         // Circular buffers for 1-second window metrics
         private CircularBuffer<double> _pcLatency1Second;
         private CircularBuffer<string> _presentModes1Second;
+        private CircularBuffer<bool?> _frameWarp1Second;
         private CircularBuffer<double> _measuretimes1Second;
         // Every row splits into new strings. Consecutive equal modes share the stored instance, so
         // the window does not keep a copy of the same text per present alive.
@@ -240,7 +241,7 @@ namespace CapFrameX.PresentMonInterface
                 string.Equals(lineSplit[PresentMonCaptureService.ProcessID_INDEX], pid, StringComparison.Ordinal);
         }
 
-        // Metric thread: EvaluateRealtimeMetrics looks up 15 entries; per row that was 15 lookups.
+        // Metric thread: EvaluateRealtimeMetrics looks up 16 entries; per row that was 16 lookups.
         // The first row always evaluates (a timestamp sentinel such as long.MinValue overflows in
         // the subtraction and never comes due).
         internal bool RealtimeMetricsDemanded()
@@ -404,7 +405,8 @@ namespace CapFrameX.PresentMonInterface
                     || (_overlayEntryCore.GetRealtimeMetricEntry("OnlineGpuActiveTimePercentageDeviation")?.ShowOnOverlay ?? false)
                     || (_overlayEntryCore.GetRealtimeMetricEntry("OnlinePcLatency")?.ShowOnOverlay ?? false)
                     || (_overlayEntryCore.GetRealtimeMetricEntry("OnlineAnimationError")?.ShowOnOverlay ?? false)
-                    || (_overlayEntryCore.GetRealtimeMetricEntry("OnlinePresentMode")?.ShowOnOverlay ?? false);
+                    || (_overlayEntryCore.GetRealtimeMetricEntry("OnlinePresentMode")?.ShowOnOverlay ?? false)
+                    || (_overlayEntryCore.GetRealtimeMetricEntry("OnlineFrameWarp")?.ShowOnOverlay ?? false);
             }
             catch { return true; }
         }
@@ -509,6 +511,20 @@ namespace CapFrameX.PresentMonInterface
                 }
             }
 
+            // Written with the PC latency columns: 1 for a frame with warp markers, 0 for a matched
+            // frame without them, NA for a frame PresentMon matched to no PCL markers.
+            bool? frameWarp = null;
+            int frameWarpIndex = _captureService.FrameWarpDetected_Index;
+            if (_appConfiguration.UsePcLatency && frameWarpIndex >= 0 && frameWarpIndex < lineSplit.Length)
+            {
+                frameWarp = lineSplit[frameWarpIndex]?.Trim() switch
+                {
+                    "1" => true,
+                    "0" => false,
+                    _ => (bool?)null
+                };
+            }
+
             double animationError = double.NaN;
             int animationErrorIndex = _captureService.AnimationError_Index;
             if (animationErrorIndex >= 0 && animationErrorIndex < lineSplit.Length)
@@ -576,6 +592,7 @@ namespace CapFrameX.PresentMonInterface
                         _measuretimes1Second.Add(startTime);
                         _pcLatency1Second.Add(pcLatency);
                         _presentModes1Second.Add(presentMode);
+                        _frameWarp1Second.Add(frameWarp);
 
                         // Remove old entries that exceed the 1 second interval
                         if (_measuretimes1Second.Count > 0 &&
@@ -587,6 +604,7 @@ namespace CapFrameX.PresentMonInterface
                                 _measuretimes1Second.RemoveFirst();
                                 _pcLatency1Second.RemoveFirst();
                                 _presentModes1Second.RemoveFirst();
+                                _frameWarp1Second.RemoveFirst();
                             }
                         }
                     }
@@ -712,6 +730,7 @@ namespace CapFrameX.PresentMonInterface
                 _measuretimes1Second = new CircularBuffer<double>(capacity1Second);
                 _pcLatency1Second = new CircularBuffer<double>(capacity1Second);
                 _presentModes1Second = new CircularBuffer<string>(capacity1Second);
+                _frameWarp1Second = new CircularBuffer<bool?>(capacity1Second);
                 _lastPresentMode = null;
             }
 
@@ -937,11 +956,41 @@ namespace CapFrameX.PresentMonInterface
             }
         }
 
+        // The one-second window keeps the last second the target presented, also long after it stopped.
+        private bool TargetPresentedRecently()
+        {
+            long lastFrameTicks = Interlocked.Read(ref _lastFrameTimestampTicks);
+            return lastFrameTicks != 0 && DateTime.UtcNow.Ticks - lastFrameTicks <= TimeSpan.FromSeconds(2).Ticks;
+        }
+
+        public bool? GetOnlineFrameWarpDetected()
+        {
+            if (!TargetPresentedRecently())
+                return null;
+
+            lock (_lock1SecondMetric)
+            {
+                if (_frameWarp1Second == null)
+                    return null;
+
+                // One frame with warp markers proves that the game warps, frames without them prove
+                // nothing: a single marker decides the second, so mixed frames do not make it flicker.
+                bool? detected = null;
+                foreach (var sample in _frameWarp1Second)
+                {
+                    if (sample == true)
+                        return true;
+                    if (sample.HasValue)
+                        detected = false;
+                }
+
+                return detected;
+            }
+        }
+
         public string GetOnlinePresentMode()
         {
-            // The window keeps the last second the target presented, also long after it stopped.
-            long lastFrameTicks = Interlocked.Read(ref _lastFrameTimestampTicks);
-            if (lastFrameTicks == 0 || DateTime.UtcNow.Ticks - lastFrameTicks > TimeSpan.FromSeconds(2).Ticks)
+            if (!TargetPresentedRecently())
                 return null;
 
             lock (_lock1SecondMetric)

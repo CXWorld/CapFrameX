@@ -219,7 +219,7 @@ persistence layer was dropped.
 
 The hook-free OSD lives in the **private** repo [CXWorld/CapFrameX.OSD](https://github.com/CXWorld/CapFrameX.OSD), checked out separately at `..\CapFrameX.OSD`, a sibling of this repository. Prebuilt binaries in `external/CapFrameX.OSD-prebuilt/` let the public repo build without private sources:
 
-- `source/Directory.Build.props` detects the sibling checkout and selects source builds for Interop and Controls. Override its location with `CfxOsdSourceDir`; the legacy `CfxOsdSubmoduleDir` override remains supported. Without source, builds reference the prebuilt DLLs. Force the fallback with `/p:CfxOsdFromSource=false`.
+- `source/Directory.Build.props` detects the sibling checkout and selects source builds for Interop and Controls. Override its location with `CfxOsdSourceDir`; the legacy `CfxOsdSubmoduleDir` override remains supported. Without source, builds reference the prebuilt DLLs. Force the fallback with `/p:CfxOsdFromSource=false`, and add `/restore` when the previous build used the sources: the restored assets still list the private projects.
 - The native renderer `cfx_osd_core.dll` is staged from the selected checkout's CMake output if built (`../CapFrameX.OSD/CapFrameX.OSD/build/bin/RelWithDebInfo`; with the checkout on its `release/2.0.0`, which is split into `CapFrameX.OSD.Shared`, `.Windows` and `.Linux`, `../CapFrameX.OSD/CapFrameX.OSD.Windows/native/build/bin/RelWithDebInfo`: `Directory.Build.props` finds either layout through `_CfxOsdManagedDir`, `_CfxOsdNativeTreeDir` and `_CfxOsdSharedNativeDir`), else from the prebuilt folder. Explicit prebuilt mode also applies to hooks and Vulkan payloads.
 - `source/CapFrameX.OSD.Integration` (adapter mapping `IOverlayEntry` onto the OSD, references `CapFrameX.Contracts`) intentionally stays in this repo; everything CapFrameX-independent (native core, Interop, WPF editor controls) lives in the OSD repo.
 - After OSD changes: update the DLLs in `external/CapFrameX.OSD-prebuilt/` (see its README) and record their source revision and hashes there. When the Vulkan layer code changed, also replace the installed layers (`C:\Program Files\CapFrameX\vulkan` and `vulkan\x86`): games load the registered copies, not the build output (the README's "Updating" section says which sources count).
@@ -363,6 +363,38 @@ finalizer reported it minutes later through `TaskScheduler.UnobservedTaskExcepti
 "Unhandled exception" (crash reports of 1.7.1.6). Tests: `EmbeddedWebServerHostTest` (the
 `HttpListenerMode.Microsoft` case is inconclusive unless http.sys lets the test listen on localhost).
 
+### Who may use the embedded web server
+
+The server listens on `http://*` and every request passes `RemoteAccessGuardModule` first
+(`RemoteAccessPolicy`, pure):
+
+- **Caller:** a loopback address (also IPv4-mapped), unless "Allow access from the network"
+  (`WebserviceAllowRemoteAccess`, default off) is on; then also private, link-local, ULA and
+  100.64/10 (Tailscale) addresses, never a public one. The policy reads the setting at every request,
+  so the switch needs no restart.
+- **Host header:** an IP address, `localhost` or this machine's name (NetBIOS and DNS host name, also
+  with `.local`, the domain or a trailing dot). This stops DNS rebinding.
+- **Origin:** a page on this machine, with network access one at a private address, or `http://absolute`,
+  the origin OBS gives a browser source's local file. A request without Origin that a browser marks
+  `Sec-Fetch-Site: cross-site` (a website's image or script tag) counts only with a Referer of such a
+  page: `<img src="http://localhost:1337/api/osd">` on a website would otherwise hold the remote overlay
+  demand and switch RTSS off. Tools send neither header.
+
+An allowed origin gets CORS headers naming it; there is no `WithCors()` any more. A refusal is logged as
+`Web server: refused …` once per minute and key (`RefusalLog`), with the count held back meanwhile: an OBS
+source retries its WebSocket every few seconds. Until 2026-12-16 the server answered any caller with CORS
+`*`: a website could read the sensors and the overlay through the WebSockets and drive `/mcp`.
+
+`/mcp` also needs `Authorization: Bearer <McpAccessToken>` (generated when MCP is switched on, shown
+under the switch; README "MCP Server") and an `application/json` body of at most 32 MiB, which a browser
+cannot send without a preflight. MCP record ids take paths on a drive only (`McpRecordPath`: `C:\…`;
+`\??\UNC\host\share` passed `Path.IsPathFullyQualified` and Windows opened it over SMB), and
+`POST /api/capture`'s `RecordDirectory` has to lie below the capture root
+(`CaptureController.IsAllowedRecordDirectory`): a UNC path made the elevated app authenticate to that
+host. `cfx_set_config` cannot change the settings that decide access, paths the app opens or writes, or
+the autostart. `scripts\Measure-CpuLoad.ps1` writes its own token into the sandbox and sends it. Tests:
+`RemoteAccessTest`, `TileProfileMcpEndpointTest` (`RequestsWithoutTheTokenOrWithoutAJsonBodyAreRefused`).
+
 ### Overlay renderer selection
 
 `IAppConfiguration.OverlayRenderer` (`EOverlayRenderer`: `Rtss`, `InGame`, `HookFree`, `Off`) is the
@@ -428,6 +460,13 @@ Caretaker the charts started empty and stood still for about 3 s (`cfx_osd.log`:
 46 -> 0 entries`, `charts resume … delay=0`). Test: `HookMetricsPublisherTest`
 (`ShowingTheOverlay_PublishesTheSettingsWithTheTarget`).
 
+The visibility reaches the hook twice (`HookVisibilityChannel`): as the event `Global\CfxOsdOverlayVisible`
+and, since 2026-12-21, as a 16-byte mapping of that name with `_State`, which the hook reads in every
+Present, because polling the event is a system call of about 1 µs there. The mapping is created before the
+event, since the hook looks for it once, right after it opened the event; hooks and CapFrameX versions
+without it keep using the event. Tests: `HookOverlayStatusEvaluatorTest`
+(`TheVisibilityIsAlsoInSharedMemoryForTheHook`, `AReservedNameLeavesTheHookWithTheEvent`).
+
 A hide still withdraws the data: the metrics channel's target becomes 0 and the design channel is
 disabled, and the Vulkan layer, which reads no visibility event, hides only through that. So the
 order around the visibility event decides what the hook reads. All three react to the same
@@ -454,15 +493,25 @@ Only the selected renderer draws: an in-game overlay that cannot run leaves the 
 overlay (`Unavailable`). The exceptions are the processes the in-game renderer can never draw in
 (`HookOverlayManager.IsHookFreeFallback`): Direct3D 9 games and the games the target policy refuses
 for good (`HookTargetPolicy.RequestsHookFreeFallback`): an anti-cheat module (`AntiCheatMarkers`:
-EasyAntiCheat, BattlEye, VAC), Ricochet, and the injection blacklist (CS2 Trusted Mode, VALORANT's
-Vanguard, AoE II DE and AoM Retold, which crash). The hook-free window injects nothing, and the policy
-always left it available. The transient startup failures (`IsTransientStartupFailure`: `process
-identity check failed`, `module scan failed`, `module scan returned no modules`, `module enumeration
-failed`) do not qualify: they often pass within seconds of a start, and every switch would create or
-remove the hook-free window. So a kernel anti-cheat other than Ricochet that keeps denying the scan
-(`module scan failed (5)`) leaves the game without an overlay. The reasons are matched by
-`AntiCheatReasonPrefix`, `RicochetReasonPrefix` and `BlacklistReasonSuffix`; keep the texts built from
-them.
+EasyAntiCheat, BattlEye, VAC), Ricochet, another kernel anti-cheat that denies the module scan (below),
+and the injection blacklist (CS2 Trusted Mode, VALORANT's Vanguard, AoE II DE and AoM Retold, which
+crash). The hook-free window injects nothing, and the policy always left it available. The transient
+startup failures (`IsTransientStartupFailure`: `process identity check failed`, `module scan failed`,
+`module scan returned no modules`, `module enumeration failed`) do not qualify: they often pass within
+seconds of a start, and every switch would create or remove the hook-free window. The reasons are
+matched by `AntiCheatReasonPrefix`, `RicochetReasonPrefix`, `KernelAntiCheatReasonPrefix` and
+`BlacklistReasonSuffix`; keep the texts built from them.
+
+A kernel anti-cheat hides its user-mode modules behind a denied scan (`module scan failed (5)`), which
+alone stays transient. Denuvo Anti-Cheat did so for The Finals (`Discovery-d.exe`, 2026-12-21): the
+status read `Unavailable` and nothing drew. So a denied scan while the driver service of a known kernel
+anti-cheat runs is final (`HookTargetPolicy.GetDeniedScanReason`, after Ricochet's services, from the
+same SCM driver list; `KernelAntiCheatDriverServices`): `Denuvo Anti-Cheat` (seen here; start type
+manual, so it runs while a protected game runs), `BEDaisy` (BattlEye), `EasyAntiCheat_EOSSys`,
+`EasyAntiCheatSys` and `FACEIT` (known names, never seen denying a scan here). The block reason starts
+with `kernel anti-cheat <name>`. A driver left running after its game makes another game that denies
+the scan get the hook-free window too, which beats no overlay. A kernel anti-cheat outside the list
+still leaves its game without an overlay.
 
 PresentMon reports `D3D9` for a Direct3D 9 game (Resident Evil 6 on 2026-10-28), and neither the
 hook nor the Vulkan layer draws on it (`RuntimeRequestsHookFreeFallback`). PresentMon's `Other` does
@@ -483,7 +532,8 @@ In every case the in-game renderer stays selected: `HookOverlayManager.HookFreeF
 for pid …`) feeds `OsdOverlayBridge` (`Exists`/`IsShown`, the usual soft-hides apply), and the status
 reads `Blocked` with "…; the hook-free overlay is shown instead." The design publisher keeps its
 telemetry for the in-game mode anyway, so the stand-in draws the active design. RTSS stays off.
-Tests: `HookOverlayStatusEvaluatorTest` (`HookFreeFallback_*`), `RicochetDetectionTest`.
+Tests: `HookOverlayStatusEvaluatorTest` (`HookFreeFallback_*`), `RicochetDetectionTest`,
+`KernelAntiCheatDetectionTest`.
 
 The policy's evaluation (process, image path, Ricochet's driver, a module snapshot, for a denied
 scan the driver services) ran on the PresentMon reader thread every 2 s for the whole session. Its
@@ -578,6 +628,32 @@ single composed frame does not make it flicker; a tie goes to the newest present
 when nothing else was seen, and 2 s after the last present it is null (the entry reads "N/A"). The entry
 is registered in `RealtimeMetricEntryDict`, so showing it makes the service evaluate rows, but it is
 not one of the numeric `ONLINE_METRIC_NAMES`. Tests: `PresentModeEntryTest`, `OnlineMetricTelemetryTest`.
+
+### Frame Warp entry
+
+`OnlineFrameWarp` ("Reflex Frame Warp", group "Frame Warp", an `OnlineMetric` text entry behind "Present
+Mode", hidden by default) shows whether PresentMon sees the warp markers of NVIDIA Reflex Frame Warp in the
+target's frames, in every renderer, the remote API and tile designs (text source `metric/OnlineFrameWarp`,
+semantic key `frameWarp`). The source is CX-PresentMon's column `PCLFrameWarpDetected`: 1 for a frame with
+warp markers, 0 for a frame matched to PCL markers without them, NA for an unmatched one. It exists only in
+a session with PC latency tracking (`--track_pc_latency --write_frame_warp`), so the entry follows
+`UsePcLatency` like "PC Latency" (`CONFIG_GATED_ENTRIES`), and `ICaptureService.FrameWarpDetected_Index` is
+-1 without it. `OnlineMetricService.GetOnlineFrameWarpDetected` looks at the target's presents within the
+last second: one marker makes it "Detected", matched frames without one "Not detected" (`FrameWarpLabel`;
+never "Off", because missing markers do not prove that the game's setting is off), unmatched frames alone,
+or no present for 2 s, "N/A". A capture whose frames differ reads "Mixed" instead
+(`SessionExtensions.GetFrameWarpStatus`), since it judges every frame.
+
+A text entry needs a line in two lists to be evaluated while it is shown alone:
+`OnlineMetricService.EvaluateRealtimeMetrics` and the registration in `RealtimeMetricEntryDict`
+(`OverlayEntryProvider`).
+
+MCP: `cfx_get_frame_warp_status` (`FrameWarpTools`) reads the live flag also while the overlay is off or the
+entry hidden, where `cfx_get_overlay_entries` holds no current value. It requests the target's rows itself
+(`IOnlineMetricService.AcquireTelemetry`) for up to 1.5 s, longer than the metric's window, and returns
+`detected`, `not-detected`, `no-markers`, `no-target` or `tracking-off`. `cfx_get_record` returns a
+capture's status as `frameWarpStatus`. Tests: `FrameWarpEntryTest`, `FrameWarpToolsTest`,
+`OnlineMetricTelemetryTest` (`FrameWarpIsDetectedByOneMarker…`).
 
 ### Upscaler and frame generation versions, frame generation factor
 
@@ -934,6 +1010,84 @@ edges are about 25 % sharper and text widths are unchanged. OsdDebug.json `"text
 "symmetric"` restores the former look for A/B runs. The prebuilt core, hooks and Vulkan layers must
 contain this change (2026-11-13); older ones draw as before. Details: the OSD repo's CLAUDE.md,
 "Text rendering".
+
+### Classic rows: RTSS parity
+
+Issues 501 and 478 (2026-12): a row profile made for RTSS looks the same in the CapFrameX renderers.
+The drawing is native (OSD repo CLAUDE.md, "Classic rows: RTSS parity (2026-12)"); CapFrameX adds the
+settings and passes them on.
+
+- **An empty group name shows no label**, as in RTSS, nor does one of spaces, which still merges its
+  entries into one row while entries with an empty name keep rows of their own. Before, the core put the entry's description
+  there. A panel whose rows all lack a label starts the values at its inner edge; mixed rows keep the
+  shared value column. Nothing changes in CapFrameX: the group reaches the core empty. This also holds
+  for the classic-row blocks of designs (the Hybrid starters) and the designer preview, because it is
+  what the row profile means, not its style.
+- **A graph without its row**: "OSD" unchecked and "Graph" checked, as RTSS shows it
+  (`OverlayService.SelectRtssEntries`: `ShowOnOverlay || ShowGraph`). `OverlayEntryAdapter.IsGraphOnly`
+  (enabled, `ShowGraph` and `ShowGraphIsEnabled`, so a graph saved for an entry that cannot draw one
+  leaves nothing) passes it as `OsdEntry.GraphOnly`, the native `show_graph` 2; the hook channel writes
+  `RShowGraph` 2. `OsdOverlayBridge.GetFrameFeedRequirements` subscribes to frames for it. Like the
+  empty group, it reaches design blocks and the designer preview (`OverlayClassicPreviewFeed`).
+- **Small unit, per entry** (`IOverlayEntry.UnitSuperscript`, "Small unit" in the Format options card
+  of Overlay items; MCP `cfx_set_overlay_entry` `unitSuperscript`): checked, the CapFrameX renderers
+  draw the unit at half the value size and raised; unchecked, at the value size on the baseline. New
+  entries and profiles saved without the field read unchecked, so each renderer keeps the look it had:
+  RTSS always draws the unit at half the value size (its size tag, as before), the CapFrameX renderers
+  at the value size unless it is checked. The hook-free window takes it through `OsdEntry.UnitRaised`,
+  the hook and the layer through the unit-style array below. It belongs
+  to the value's format, so "Apply to multiple entries" → Format copies it (`CopyValueFormat`,
+  `CopyFormatting`); the group-only `SetFormatForAllGroups` does not. In the CapFrameX renderers the
+  top of a raised unit's capitals meets the top of the digits, and every unit of a column starts after
+  the same gap: a whole space while the column has a baseline unit, as in 1.9.3, half of one when all
+  its units are raised (OSD repo CLAUDE.md).
+  "Small units" in the OSD options (`OverlayViewModel.SmallUnits`) shows and sets the choice of every
+  entry of the profile at once: indeterminate while they differ, and a click then checks all. It stores
+  nothing of its own; the profile is saved as after any other edit.
+- **Graphs without a frame** (OSD options, `OsdFramelessGraphs`, default off; MCP `framelessGraphs`): the
+  classic graphs lose background, border and inner margin, so they start and end where the rows do; the
+  captions stay. It travels as bit3 (8) of the text style's flags, which cores and hooks from before ignore.
+- **Bold text and the text outline** (Overlay tab, OSD options, below "Overlay font"; MCP
+  `cfx_set_osd_options` `boldText`, `textOutline`, `textOutlineColor`, `textOutlineWidth`):
+  `OsdBoldText` (default off; every text bold, the columns measured with it), `OsdTextOutline` (default
+  off), `OsdTextOutlineColor` (`AARRGGBB` without '#', default `FF000000`; the UI picker shows only 8
+  digits, so MCP stores 6 as `FF` + `RRGGBB`) and `OsdTextOutlineWidth` (physical pixels, default 1,
+  limited to 1..2 where it is used, never zoomed). `ClassicTextStyle.From` turns them into the native
+  `OsdTextStyle`; an invalid color is opaque black. The outline is always opaque, whatever alpha the
+  setting holds: a translucent outline costs the core one Direct2D layer per text and frame, in the
+  game too, and RTSS's outline is opaque. The text's own alpha still fades it. Without the outline
+  nothing extra is drawn. At width 2 a raised unit is outlined 1 px wide: 2 px on half-size text blurs
+  it into a blob (the core does it; the setting is unchanged). Bold and the outline apply to the
+  classic layout of the CapFrameX renderers only; a design keeps its own style, as with the overlay
+  font, and RTSS uses its own settings.
+
+The hook-free window takes the style through `OsdHost.SetTextStyle` at start and whenever one of the
+four settings changes (`ClassicTextStyle.SettingKeys`; retained across renderer restarts), and the entries
+through `cfx_osd_update_entries_v3`, falling back to v2 (units on the baseline) on a core without it. The
+hook and the Vulkan layer take both with every publication: `HookMetricsChannel.Publish` sets header bit7
+(`FlagTextStyle`, 128) and writes 16 bytes at `OffTextStyle` (0x18080, behind the font field): `u32 flags`
+(bit0 bold, bit1 outline, bit2 `TextStyleUnitStyles`: the array follows, bit3 graphs without a frame), `u32 outlineRgba`,
+`i32 outlinePx`, `u32 0`, then 256 bytes at `OffUnitStyles` (0x18090), one per record index with bit0 =
+raised, inside the same sequence window. The version stays 5.
+
+Compatibility: a hook, layer or core from before this change ignores bit7 and reads `show_graph` 2 as
+1, so a graph-only entry shows its row again, units stay on the baseline at the value size without
+outline or bold, and an empty group still shows the description. A CapFrameX from before with a new
+core never sends 2, bit7 or v3 entries, so its units stay on the baseline, but an empty group has no
+label. In an installation both ship together; the mix occurs with hooks still resident in a running
+game. The Vulkan layer changed in the release whose layer is version 3 (see "Vulkan titles"), so
+shipped in 1.9.4 it needs no further raise of `implementation_version`; a later release raises it. The
+installed layers must be replaced before a Vulkan game shows the style.
+
+The pull request carries the prebuilt DLLs of `external/CapFrameX.OSD-prebuilt` built from the OSD
+branch by its README's process (unsigned development binaries, recorded there with the OSD commit and
+hashes), so CapFrameX builds without the private repo; Dev signs them at the release. Tests:
+`ClassicTextStyleTest`, `OverlayTextStyleTest`, `OverlayUnitSuperscriptTest`, `OverlayEntryAdapterTest`
+(`ToOsdEntries_Graph*`, `ToOsdEntries_PassesTheUnitStyleOfTheEntry`), `OsdOverlayBridgeGraphFeedTest`,
+`OverlayClassicPreviewFeedTest` (`PreviewKeepsAGraphOnlyEntryGraphOnly`), `HookMetricsChannelTest`
+(`Publish_TextStyle_*`, `Publish_UnitStyles_*`, `Publish_GraphOnlyEntry_*`), `HookMetricsPublisherTest`
+(`EveryTickPublishesTheClassicTextStyleOfTheSettings`), `OverlayViewModelTextStyleTest`,
+`OsdOptionsToolsTest` (`SetOsdOptions_*TextOutline*`, `*TextStyle*`, `SetOverlayEntry_UnitSuperscript*`).
 
 ### Tile styles
 
@@ -1462,11 +1616,24 @@ Vulkan games present through the driver's ICD, so the DXGI Present hook never fi
 
 The current installer defaults to `C:\Program Files\CapFrameX`: the x64 layer and its `cfx_osd_vklayer.json` manifest go in `C:\Program Files\CapFrameX\vulkan`, and the x86 pair goes in `C:\Program Files\CapFrameX\vulkan\x86`. `Program Files (x86)\CapFrameX` is the legacy install location. Before updating a runtime layer, inspect the manifest paths in both HKLM registry views; development registrations may point at build outputs, and updating those outputs does not update the installed DLLs.
 
-The layer's version is the manifest's `implementation_version`, which the Info tab (`VulkanLayerRegistrationProbe`) and `vulkaninfo` show; the DLL carries none. It rises by one for every release whose layer differs from the previous release's: 1 up to 1.9.2, 2 from 1.9.3 on. Raise it in the OSD repo's `vk_layer/cfx_osd_vklayer.json` and in both prebuilt copies of that file, which stay byte-identical. Up to 1.9.2 the manifest was named `cfx_osd_vklayer_v1.json`; nothing read the suffix, the loader identifies the layer by the name inside. The installer's purge (`PurgeVulkanLayers`), the Info tab (`VulkanLayerRegistrationProbe.IsCapFrameXManifestName`) and both registration scripts recognize a registration of either name by the prefix `cfx_osd_vklayer`, so an update from 1.9.2 and a rollback to it end with one registration per view. A changed manifest name or path needs new GUIDs for the two registry components in `Product.wxs`, whose key paths are the value names.
+The layer's version is the manifest's `implementation_version`, which the Info tab (`VulkanLayerRegistrationProbe`) and `vulkaninfo` show; the DLL carries none. It rises by one for every release whose layer differs from the previous release's: 1 up to 1.9.2, 2 in 1.9.3, 3 from the release after it on. Raise it in the OSD repo's `vk_layer/cfx_osd_vklayer.json` and in both prebuilt copies of that file, which stay byte-identical. Up to 1.9.2 the manifest was named `cfx_osd_vklayer_v1.json`; nothing read the suffix, the loader identifies the layer by the name inside. The installer's purge (`PurgeVulkanLayers`), the Info tab (`VulkanLayerRegistrationProbe.IsCapFrameXManifestName`) and both registration scripts recognize a registration of either name by the prefix `cfx_osd_vklayer`, so an update from 1.9.2 and a rollback to it end with one registration per view. A changed manifest name or path needs new GUIDs for the two registry components in `Product.wxs`, whose key paths are the value names.
 
 Registration is bitness-scoped and this is load-bearing: the loader identifies a layer by the NAME in its manifest, so a manifest reachable by processes that cannot load its DLL **shadows** the correct registration and disables the layer for that bitness. `CapFrameXInstaller` therefore ships one component per bitness — `Bitness="always64"` for the 64-bit view, `Bitness="always32"` for `WOW6432Node`. The 32-bit one is anchored to `TARGETDIR`, not `INSTALLFOLDER`, because ICE80 rejects a 32-bit component in a directory below `ProgramFiles64Folder`.
 
 **Never register the layer in HKCU** (the OSD repo's `register_layer.cmd` uses HKLM only and purges HKCU leftovers). HKCU is user-controlled, so the loader ignores it for targets started elevated — e.g. a game launched from a Visual Studio that debugs the admin-only `CapFrameX.exe` — and it is not split by bitness, so it also triggers the shadowing above. Both failure modes are silent and look exactly like "this game has no Vulkan": `VulkanActivityProbe` finds no renderer-state mapping, `VulkanLayerModuleProbe` finds no layer module, and `HookOverlayManager` correctly concludes DXGI and injects the hook into a Vulkan title — where the in-game arbiter denies its renderer lease and the status parks on `Initializing` until it turns `Unavailable`.
+
+On an `_SRGB` swapchain the layer up to 1.9.3 showed the panel washed out: the attachment encodes what
+the shader writes, and the panel is encoded already. Layer version 3 (2026-12-18) decodes it first.
+Measured with the OSD repo's `cfx_vk_host --srgb --bright --screenshot` on an Intel Arc B390: 99.2 % of
+the panel's pixels differed by more than 24 of 255 from the same panel on a UNORM swapchain, now 0.6 %.
+Version 3 also keeps the text moving in every window of a process with several swapchains, makes an
+image's view at its first composite (deferred swapchain memory) and lets the compute route wait for the
+game's frame before its first barrier. All four come from the 2.0 line. On 1.9 one game ran with them,
+Doom: The Dark Ages on that PC (2026-12-18, about four minutes, on the compute route, with FSR frame
+generation, no failure); it uses no `_SRGB` swapchain. To test a layer in a game without registering it,
+start the game with `VK_ADD_IMPLICIT_LAYER_PATH` naming the folder of its DLL and manifest.
+Measurements: `external/CapFrameX.OSD-prebuilt/README.md`, entry of 2026-12-18; rules: the OSD repo's
+CLAUDE.md, "Vulkan overlay layer".
 
 ### Portable version: layer registration at startup
 
@@ -1901,6 +2068,12 @@ header and wrote the OSD text and the owner wherever it pointed, inside the elev
 `RtssSharedMemoryTest`, which creates its own `RTSSSharedMemoryV2` (reserved only; committed with an OSD
 slot inside the view; committed with offsets outside it) and is inconclusive while RTSS runs.
 
+The hook's and the Vulkan layer's mappings have session-local names too (`Local\Cfx…_<pid>`), and a section
+created with `SEC_RESERVE` maps without an error while a read of its pages faults. The probes that map them
+through P/Invoke (`HookStatusProbe`, `VulkanActivityProbe`, `HookSideChannel`) read only after
+`CommittedMemory.Holds` found the bytes they read committed; `MemoryMappedFile` commits a reserved view
+itself. Test: `HookSharedMemoryBoundsTest`.
+
 ## FrameView sensor import
 
 FrameView logs carry hardware sensor columns and repeat the latest reading in every frame row (on an
@@ -2167,6 +2340,14 @@ folder" of the Cloud page is the one case in which the root follows: a download 
 becomes the root (`MoveRootToObservedDirectoryOutside`), as it did up to 1.7.x. Tests:
 `RecordFolderPathTest`, `RecordFolderTreeTest`, `ControlViewModelFolderTest`.
 
+## Opening links
+
+The app runs elevated, and `Process.Start` with `UseShellExecute` hands that on to the browser, or to
+whatever program a value under `HKCU\Software\Classes` names. So every link goes through `LinkLauncher.Open`
+(`CapFrameX.ViewModel`), which has the desktop's Explorer open it, https only, and folders through
+`FolderLauncher`. The login throws when no page opened, because it would wait for its redirect forever.
+Test: `LinkLauncherTest`.
+
 ## PawnIO modules
 
 The sensors reach ring 0 through the signed PawnIO driver (`PawnIO.sys` 2.2.0 in
@@ -2218,7 +2399,10 @@ reads the page from the Read Page Address 0x36, which does not acknowledge on pa
 through `IMemorySMBusReceiveByteTransport`, which the PawnIO transport lacked until 2026-12-17: only the first
 start after a power cycle found DDR4 modules, every later one logged "no DIMM found on the SMBus
 controllers". `TryReceiveByte` is an `ioctl_smbus_xfer` with protocol 1 (`I2C_SMBUS_BYTE`, read, no command
-byte), which the i801 and PIIX4 modules support and NCT6793 refuses. DDR5 selects its page through the hub
+byte), which the i801 and PIIX4 modules support and NCT6793 refuses. The page stays selected until the next
+power cycle, and another program that reads the SPD without selecting a page would read the upper half, so
+`MemoryGroup.Discover` selects page 0 again after the discovery on every controller with DDR4 modules
+(`PawnIoMemorySMBusTransport.SelectFirstSpdPage`, a write to SPA0). DDR5 selects its page through the hub
 register MR11 and was never affected. Tests: `PawnIoMemorySMBusTransportTest`
 (simulated i801 and AMD PIIX4 buses with two DDR4 modules, the NCT6798 beside the i801; PIIX4 reads the SPD
 without block reads; `IPawnIoModuleDevice` is the seam, and

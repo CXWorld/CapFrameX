@@ -24,6 +24,9 @@ namespace CapFrameX.Contracts.Data
 
 		ISessionRun ConvertPresentDataLinesToSessionRun(IEnumerable<string> presentLines);
 
+		/// <summary>Also returns the time of the first retained frame on the input timeline.</summary>
+		ISessionRun ConvertPresentDataLinesToSessionRun(IEnumerable<string> presentLines, out double firstFrameSeconds);
+
 		Task SavePresentmonRawToFile(IEnumerable<string> lines, string process, string recordDirectory);
 
 		void NormalizeStartTimesOfSessionRuns(IEnumerable<ISessionRun> sessionRuns);

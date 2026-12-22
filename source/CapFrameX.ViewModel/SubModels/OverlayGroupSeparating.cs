@@ -5,6 +5,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
+using System.Windows;
 
 namespace CapFrameX.ViewModel.SubModels
 {
@@ -78,6 +79,15 @@ namespace CapFrameX.ViewModel.SubModels
 
 		public void UpdateGroupName(string groupName)
 		{
+			// MCP renames groups from its own thread; the separator list is bound to the view. Synchronous,
+			// so separators the same call sets afterwards are not overwritten.
+			var dispatcher = Application.Current?.Dispatcher;
+			if (dispatcher != null && !dispatcher.CheckAccess())
+			{
+				dispatcher.Invoke(() => UpdateGroupName(groupName));
+				return;
+			}
+
 			if (_overlayViewModel.OverlayEntries == null || !_overlayViewModel.OverlayEntries.Any())
 				return;
 

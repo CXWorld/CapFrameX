@@ -351,6 +351,8 @@ namespace CapFrameX.Data
                 systemInfos.Add(new SystemInfoEntry() { Key = "Presentation Mode", Value = recordInfo.PresentationMode });
             if (!string.IsNullOrWhiteSpace(recordInfo.DisplayLayer))
                 systemInfos.Add(new SystemInfoEntry() { Key = "Display Layer", Value = recordInfo.DisplayLayer });
+            if (!string.IsNullOrWhiteSpace(recordInfo.FrameWarpStatus))
+                systemInfos.Add(new SystemInfoEntry() { Key = "NVIDIA Reflex Frame Warp", Value = recordInfo.FrameWarpStatus });
             if (!string.IsNullOrWhiteSpace(recordInfo.Resolution))
                 systemInfos.Add(new SystemInfoEntry() { Key = "Resolution", Value = recordInfo.Resolution });
 
@@ -604,7 +606,7 @@ namespace CapFrameX.Data
 
             var sessionRun = ConvertPresentDataLinesToSessionRun(skippedLines);
             var sessionHash = sessionRun.Hash.GetSha1();
-            recordedFileInfo = FileRecordInfo.Create(csvFile, sessionHash, lines);
+            recordedFileInfo = FileRecordInfo.Create(csvFile, sessionHash, lines, sessionRun);
 
             return new Session.Classes.Session()
             {
@@ -629,7 +631,8 @@ namespace CapFrameX.Data
                     GpuMemoryClock = recordedFileInfo.GPUMemoryClock,
                     CreationDate = DateTime.TryParse(recordedFileInfo.CreationDate + "T" + recordedFileInfo.CreationTime, out var creationDate) ? creationDate : new DateTime(),
                     AppVersion = new Version(),
-                    ApiInfo = recordedFileInfo.ApiInfo
+                    ApiInfo = recordedFileInfo.ApiInfo,
+                    FrameWarpStatus = recordedFileInfo.FrameWarpStatus
                 }
             };
         }
@@ -1161,6 +1164,7 @@ namespace CapFrameX.Data
                         HAGS = hAGS,
                         PresentationMode = runs.GetPresentationMode(),
                         DisplayLayer = runs.GetDisplayLayer(),
+                        FrameWarpStatus = runs.GetFrameWarpStatus(),
                         Comment = comment,
                         ResolutionInfo = resolutionInfo
                     }
@@ -1324,6 +1328,7 @@ namespace CapFrameX.Data
                 clone.Hash = string.Join(",", clone.Runs.Select(r => r.Hash).OrderBy(h => h)).GetSha1();
                 clone.Info.Id = Guid.NewGuid();
                 NormalizeStartTimesOfSessionRuns(clone.Runs);
+                clone.Info.FrameWarpStatus = clone.Runs.GetFrameWarpStatus();
                 clone.Info.Comment = $"(Cut) {clone.Info.Comment}";
                 var filePath = await GetOutputFilename(clone.Info.ProcessName.StripExeExtension(), recordDirectory);
                 SaveSessionToFile(filePath, clone);
@@ -1467,6 +1472,9 @@ namespace CapFrameX.Data
         }
 
         public ISessionRun ConvertPresentDataLinesToSessionRun(IEnumerable<string> presentLines)
+            => ConvertPresentDataLinesToSessionRun(presentLines, out _);
+
+        public ISessionRun ConvertPresentDataLinesToSessionRun(IEnumerable<string> presentLines, out double firstFrameSeconds)
         {
             try
             {
@@ -1490,6 +1498,7 @@ namespace CapFrameX.Data
                 int indexCPUStartQPCTimeInMs = -1;
                 int indexLayerIndex = -1;
                 int indexPresentId = -1;
+                int indexFrameWarp = -1;
 
                 string headerLine;
                 string firstLine = presentLines.First();
@@ -1517,7 +1526,7 @@ namespace CapFrameX.Data
                 // Application,ProcessID,SwapChainAddress,PresentRuntime,SyncInterval,PresentFlags,VidPnSourceId,LayerIndex,AllowsTearing,PresentMode,
                 // FrameType,TimeInSeconds,MsBetweenSimulationStart,MsBetweenPresents,MsBetweenDisplayChange,MsInPresentAPI,MsRenderPresentLatency,
                 // MsUntilDisplayed,MsPCLatency,CPUStartQPCTimeInMs,MsBetweenAppStart,MsCPUBusy,MsCPUWait,MsGPULatency,MsGPUTime,MsGPUBusy,
-                // MsGPUWait,MsAnimationError,AnimationTime,MsFlipDelay,MsInstrumentedLatency,PresentId
+                // MsGPUWait,MsAnimationError,AnimationTime,MsFlipDelay,MsInstrumentedLatency,PresentId,PCLFrameWarpDetected
 
                 string frameStartUnit = "s";
                 var metrics = Array.ConvertAll(headerLine.Split(','), p => p.Trim());
@@ -1614,6 +1623,10 @@ namespace CapFrameX.Data
                     {
                         indexPresentId = i;
                     }
+                    if (metrics[i] == "PCLFrameWarpDetected")
+                    {
+                        indexFrameWarp = i;
+                    }
                 }
 
                 var presentLineCount = dataLines.Count;
@@ -1628,6 +1641,10 @@ namespace CapFrameX.Data
                     captureData.PcLatency = new double[presentLineCount];
                 }
 
+                if (indexFrameWarp > -1)
+                {
+                    captureData.FrameWarpDetected = new bool?[presentLineCount];
+                }
                 if (indexLayerIndex > -1)
                 {
                     captureData.LayerIndex = Enumerable.Repeat(-1, presentLineCount).ToArray();
@@ -1641,7 +1658,7 @@ namespace CapFrameX.Data
                     indexPresentMode, indexMsInPresentAPI, indexDisplayTimes, indexQPCTimes,
                     indexRuntime, indexAllowsTearing, indexSyncInterval, indexFrameType,
                     indexPcLatency, indexMsAnimationError, indexmsGPUActive, indexmsCPUActive,
-                    indexCPUStartQPCTime, indexCPUStartQPCTimeInMs, indexLayerIndex, indexPresentId);
+                    indexCPUStartQPCTime, indexCPUStartQPCTimeInMs, indexLayerIndex, indexPresentId, indexFrameWarp);
                 var values = new string[metrics.Length];
 
                 // Sampled hardware sensor columns embedded in the CSV (NVIDIA FrameView logs).
@@ -1822,6 +1839,15 @@ namespace CapFrameX.Data
                             captureData.CpuActive[lineIndex] = cpuActive;
                         }
                     }
+                    if (indexFrameWarp > -1)
+                    {
+                        captureData.FrameWarpDetected[lineIndex] = GetStringFromArray(values, indexFrameWarp) switch
+                        {
+                            "1" => true,
+                            "0" => false,
+                            _ => (bool?)null
+                        };
+                    }
                     if (indexLayerIndex > -1 && HasDisplayLayer(values, indexPresentId))
                     {
                         if (int.TryParse(GetStringFromArray(values, indexLayerIndex), NumberStyles.Integer, CultureInfo.InvariantCulture, out var layerIndex))
@@ -1842,16 +1868,22 @@ namespace CapFrameX.Data
                     }
                 }
 
+                if (indexFrameWarp > -1 && !captureData.FrameWarpDetected.Any(sample => sample.HasValue))
+                {
+                    captureData.FrameWarpDetected = new bool?[0];
+                }
+
                 // No frame on a known layer: spare composed and older captures a -1 per frame.
                 if (captureData.LayerIndex.Length > 0 && captureData.LayerIndex.All(layer => layer < 0))
                 {
                     captureData.LayerIndex = new int[0];
                 }
 
-                //Normalize times
+                // The dominant swap chain can start later than the input timeline.
+                firstFrameSeconds = captureData.TimeInSeconds.FirstOrDefault();
                 if (indexFrameStart > -1)
                 {
-                    var startTime = captureData.TimeInSeconds[0];
+                    var startTime = firstFrameSeconds;
                     captureData.TimeInSeconds = captureData.TimeInSeconds.Select(time => time - startTime).ToArray();
                 }
                 // Get render times from frame time data

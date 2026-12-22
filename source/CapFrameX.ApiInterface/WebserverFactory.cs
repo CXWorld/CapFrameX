@@ -40,10 +40,10 @@ namespace CapFrameX.Remote
             options.AddUrlPrefix($"{hostname}:{port}");
 
             var server = new WebServer(options)
-                .WithCors()
+                .WithModule(new RemoteAccessGuardModule(RemoteAccessPolicy.ForThisMachine(() => config.WebserviceAllowRemoteAccess)))
                 .WithWebApi("/api", m =>
                 {
-                    m.WithController(() => new CaptureController(iocContainer.Resolve<CaptureManager>()));
+                    m.WithController(() => new CaptureController(iocContainer.Resolve<CaptureManager>(), config, iocContainer.Resolve<IPathService>()));
                     m.WithController(() => new MetricsController(iocContainer.Resolve<IOnlineMetricService>()));
                     m.WithController(() => new VersionController(iocContainer.Resolve<IAppVersionProvider>()));
                     m.WithController(() => new OSDController(iocContainer.Resolve<IOverlayService>(), iocContainer.Resolve<IRemoteOverlayDemand>()));
@@ -51,7 +51,10 @@ namespace CapFrameX.Remote
 
             if (config.McpEnabled)
             {
-                server = server.WithModule(new McpModule("/mcp", iocContainer, typeof(McpModule).Assembly));
+                if (string.IsNullOrWhiteSpace(config.McpAccessToken))
+                    config.McpAccessToken = AccessToken.New();
+
+                server = server.WithModule(new McpModule("/mcp", config.McpAccessToken, iocContainer, typeof(McpModule).Assembly));
             }
 
             server = server
@@ -72,7 +75,7 @@ namespace CapFrameX.Remote
             ActiveSensorsWSUrl = "ws://localhost:" + port + "/ws/activesensors";
 
             if (config.McpEnabled)
-                Log.Logger.Information("MCP endpoint available at http://localhost:{port}/mcp", port);
+                Log.Logger.Information("MCP endpoint available at http://localhost:{port}/mcp; clients send the token shown in Settings > Remote as \"Authorization: Bearer <token>\"", port);
 
             // Listen for state changes.
             server.StateChanged += (s, e) => Log.Logger.Information($"WebServer ({string.Join(",", options.UrlPrefixes)}) State - {e.NewState}");

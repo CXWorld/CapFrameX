@@ -38,6 +38,7 @@ namespace CapFrameX.Test.Mocks
         public int[] SyncInterval { get => _inner.SyncInterval; set => _inner.SyncInterval = value; }
         public bool[] Dropped { get => _inner.Dropped; set => _inner.Dropped = value; }
         public string[] FrameType { get => _inner.FrameType; set => _inner.FrameType = value; }
+        public bool?[] FrameWarpDetected { get => _inner.FrameWarpDetected; set => _inner.FrameWarpDetected = value; }
         public double[] PcLatency { get => _inner.PcLatency; set => _inner.PcLatency = value; }
         public double[] AnimationError { get => _inner.AnimationError; set => _inner.AnimationError = value; }
         public double[] GpuActive { get => _inner.GpuActive; set => _inner.GpuActive = value; }

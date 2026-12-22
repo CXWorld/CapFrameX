@@ -634,6 +634,85 @@ namespace CapFrameX.ViewModel
             return families;
         }
 
+        // Text style of the classic rows in the CapFrameX renderers; designs and RTSS are unaffected.
+        public bool OsdBoldText
+        {
+            get { return _appConfiguration.OsdBoldText; }
+            set
+            {
+                _appConfiguration.OsdBoldText = value;
+                RaisePropertyChanged();
+            }
+        }
+
+        public bool OsdTextOutline
+        {
+            get { return _appConfiguration.OsdTextOutline; }
+            set
+            {
+                _appConfiguration.OsdTextOutline = value;
+                RaisePropertyChanged();
+            }
+        }
+
+        // AARRGGBB without '#', the format the color picker's converter writes. A hand-edited value
+        // that is no color would make that converter throw, so the picker sees the default instead.
+        public string OsdTextOutlineColor
+        {
+            get
+            {
+                var color = _appConfiguration.OsdTextOutlineColor;
+                return color != null && color.Length == 8 && color.All(Uri.IsHexDigit)
+                    ? color
+                    : CapFrameX.Configuration.CapFrameXConfiguration.DefaultOsdTextOutlineColor;
+            }
+            set
+            {
+                _appConfiguration.OsdTextOutlineColor = value;
+                RaisePropertyChanged();
+            }
+        }
+
+        public IReadOnlyList<int> OsdTextOutlineWidths { get; } = new[] { 1, 2 };
+
+        // Clamped to the list: a hand-edited width would leave the combo box without a selection.
+        public int OsdTextOutlineWidth
+        {
+            get { return Math.Clamp(_appConfiguration.OsdTextOutlineWidth, 1, 2); }
+            set
+            {
+                _appConfiguration.OsdTextOutlineWidth = Math.Clamp(value, 1, 2);
+                RaisePropertyChanged();
+            }
+        }
+
+        public bool OsdFramelessGraphs
+        {
+            get { return _appConfiguration.OsdFramelessGraphs; }
+            set
+            {
+                _appConfiguration.OsdFramelessGraphs = value;
+                RaisePropertyChanged();
+            }
+        }
+
+        // The unit style of every entry of the profile at once, null while entries differ. The check
+        // box turns null into false on a click, which here means all.
+        public bool? SmallUnits
+        {
+            get
+            {
+                bool any = OverlayEntries.Any(entry => entry.UnitSuperscript);
+                return any && OverlayEntries.Any(entry => !entry.UnitSuperscript) ? null : any;
+            }
+            set
+            {
+                bool small = SmallUnits == null || value == true;
+                OverlayEntries.ForEach(entry => entry.UnitSuperscript = small);
+                SetSaveButtonIsEnable();
+            }
+        }
+
         // Placement of the CapFrameX overlay: anchored corner + distance from it. Reaches all
         // three CapFrameX renderers; RTSS is positioned by its own settings.
         public int OsdAnchor
@@ -943,6 +1022,8 @@ namespace CapFrameX.ViewModel
             OverlaySubModelGroupControl = new OverlayGroupControl(this);
             OverlaySubModelGroupSeparating = new OverlayGroupSeparating(this);
 
+            OverlayEntries.CollectionChanged += (_, _) => RaisePropertyChanged(nameof(SmallUnits));
+
             _overlayEntryProvider.OverlayEntriesChanged
                 ?.ObserveOnDispatcher()
                 .Subscribe(ApplyReloadedOverlayEntries);
@@ -1137,7 +1218,7 @@ namespace CapFrameX.ViewModel
         // Every path that swaps in new entry objects (template apply and revert, reset to defaults)
         // has to hook them up again: without PropertyChangedAction an edit no longer enables the
         // save button, without UpdateGroupName a renamed group no longer reaches the separator list.
-        private void AttachEntryCallbacks()
+        internal void AttachEntryCallbacks()
         {
             OverlayEntries.ForEach(entry => entry.UpdateGroupName = OverlaySubModelGroupSeparating.UpdateGroupName);
             SetSaveButtonIsEnableAction();
@@ -1147,6 +1228,7 @@ namespace CapFrameX.ViewModel
         {
             _overlayEntryProvider.MarkPendingChanges();
             SaveButtonIsEnable = true;
+            RaisePropertyChanged(nameof(SmallUnits));
         }
 
         private void RefreshHookLearnedProfileText()

@@ -60,6 +60,18 @@ namespace CapFrameX.Test.View
         }
 
         [TestMethod]
+        [DataRow("<Hyperlink NavigateUri=\"https://a.invalid/\">one <Hyperlink NavigateUri=\"https://b.invalid/\">two</Hyperlink></Hyperlink>")]
+        [DataRow("<Hyperlink NavigateUri=\"https://a.invalid/\">one <Bold><Hyperlink>two</Hyperlink></Bold></Hyperlink>")]
+        public void AHyperlinkInsideAHyperlinkKeepsItsText(string markup)
+        {
+            // WPF refuses it with an InvalidOperationException.
+            var root = (Span)MarkupTextBlock.ParseMarkup(markup);
+
+            Assert.AreEqual("https://a.invalid/", ((Hyperlink)root.Inlines.Single()).NavigateUri.AbsoluteUri);
+            Assert.AreEqual("one two", new TextRange(root.ContentStart, root.ContentEnd).Text);
+        }
+
+        [TestMethod]
         public void DocumentTypeDefinitionsAreRefused()
         {
             const string markup = "<!DOCTYPE x [<!ENTITY e SYSTEM \"file:///C:/Windows/win.ini\">]><Bold>&e;</Bold>";

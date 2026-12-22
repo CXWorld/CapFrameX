@@ -19,7 +19,9 @@ namespace CapFrameX.Mcp.Tools
     [McpServerToolType]
     public class ConfigWriteTools
     {
-        // Properties on IAppConfiguration that we never expose via cfx_set_config — too risky or non-trivial to round-trip.
+        // Properties on IAppConfiguration that we never expose via cfx_set_config: too risky or non-trivial to
+        // round-trip, or they decide who reaches the app, where the elevated app reads, writes and opens files,
+        // and what starts with Windows.
         private static readonly HashSet<string> ConfigSetDenylist = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
             "OnValueChanged",
@@ -28,6 +30,17 @@ namespace CapFrameX.Mcp.Tools
             "ComparisonLineGraphColors",
             "RecordListHeaderOrder",
             "LastAppNotificationTimestamp",
+            "McpEnabled",
+            "McpAccessToken",
+            "WebservicePort",
+            "WebserviceAllowRemoteAccess",
+            "Autostart",
+            "ObservedDirectory",
+            "CaptureRootDirectory",
+            "ScreenshotDirectory",
+            "CloudDownloadDirectory",
+            "PingURL",
+            "DeclinedPortableVulkanLayerSignature",
         };
 
         private readonly IAppConfiguration _config;
@@ -73,11 +86,13 @@ namespace CapFrameX.Mcp.Tools
                 try { value = prop.GetValue(_config); }
                 catch { continue; }
 
+                // A client that read the token here would also carry it into its own logs.
+                bool secret = prop.Name == nameof(IAppConfiguration.McpAccessToken);
                 result.Properties.Add(new ConfigPropertyInfo
                 {
                     Name = prop.Name,
                     Type = prop.PropertyType.Name,
-                    Value = SerializeForOutput(value),
+                    Value = secret ? SerializeForOutput("<hidden>") : SerializeForOutput(value),
                     Settable = prop.CanWrite && !ConfigSetDenylist.Contains(prop.Name),
                 });
             }
@@ -289,7 +304,7 @@ namespace CapFrameX.Mcp.Tools
             [Description("New comment string. Empty/null clears the comment.")] string comment)
         {
             if (string.IsNullOrWhiteSpace(id)) throw new ArgumentException("id must be provided", nameof(id));
-            if (!File.Exists(id)) throw new FileNotFoundException("Record not found", id);
+            if (!McpRecordPath.Exists(id)) throw new FileNotFoundException("Record not found", id);
 
             var info = await _recordManager.GetFileRecordInfo(new FileInfo(id)).ConfigureAwait(false);
             if (info == null)
@@ -322,6 +337,9 @@ namespace CapFrameX.Mcp.Tools
 
         private string ResolveOverlayConfigPath(int slot)
         {
+            if (slot < 0 || slot > 2)
+                throw new ArgumentOutOfRangeException(nameof(slot), slot, "slot must be 0, 1 or 2.");
+
             var folder = _paths?.ConfigFolder ?? string.Empty;
             return Path.Combine(folder, $"OverlayEntryConfiguration_{slot}.json");
         }

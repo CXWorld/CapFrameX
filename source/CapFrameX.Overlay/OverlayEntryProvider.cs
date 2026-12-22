@@ -69,6 +69,7 @@ namespace CapFrameX.Overlay
             CONFIG_GATED_ENTRIES = new Dictionary<string, (string, Func<IAppConfiguration, bool>)>()
             {
                 { "OnlinePcLatency", (nameof(IAppConfiguration.UsePcLatency), config => config.UsePcLatency) },
+                { FRAME_WARP_IDENTIFIER, (nameof(IAppConfiguration.UsePcLatency), config => config.UsePcLatency) },
             };
 
         // Renderer-gated entries are part of the overlay profile, not of a renderer-specific
@@ -104,6 +105,7 @@ namespace CapFrameX.Overlay
         private const string DISPLAY_TIME_IDENTIFIER = "DisplayTime";
         private const string PRESENT_RESOLUTION_IDENTIFIER = "Resolution";
         private const string PRESENT_MODE_IDENTIFIER = "OnlinePresentMode";
+        private const string FRAME_WARP_IDENTIFIER = "OnlineFrameWarp";
         private const string DISPLAY_RESOLUTION_IDENTIFIER_PREFIX = "DisplayResolution:";
 
         private readonly ISensorService _sensorService;
@@ -315,6 +317,8 @@ namespace CapFrameX.Overlay
                             ? _rTSSService.GetApiInfo(_currentProcessId) : null;
                 if (Requested(PRESENT_MODE_IDENTIFIER))
                     values[PRESENT_MODE_IDENTIFIER] = PresentModeLabel.Shorten(_onlineMetricService?.GetOnlinePresentMode());
+                if (Requested(FRAME_WARP_IDENTIFIER))
+                    values[FRAME_WARP_IDENTIFIER] = FrameWarpLabel.ForState(_onlineMetricService?.GetOnlineFrameWarpDetected());
                 if (Requested(FRAME_GENERATION_VERSION_IDENTIFIER))
                     values[FRAME_GENERATION_VERSION_IDENTIFIER] = GetFrameGenerationVersion();
                 if (Requested(FRAME_GENERATION_FACTOR_IDENTIFIER))
@@ -430,8 +434,7 @@ namespace CapFrameX.Overlay
                 if (checkboxes.Format)
                 {
                     entry.GroupFontSize = selectedEntry.GroupFontSize;
-                    entry.ValueFontSize = selectedEntry.ValueFontSize;
-                    CopyValueDisplayMode(selectedEntry, entry);
+                    CopyValueFormat(selectedEntry, entry);
                 }
                 entry.FormatChanged = true;
             }
@@ -457,8 +460,7 @@ namespace CapFrameX.Overlay
                 if (checkboxes.Format)
                 {
                     entry.GroupFontSize = selectedEntry.GroupFontSize;
-                    entry.ValueFontSize = selectedEntry.ValueFontSize;
-                    CopyValueDisplayMode(selectedEntry, entry);
+                    CopyValueFormat(selectedEntry, entry);
                 }
                 entry.FormatChanged = true;
             }
@@ -497,8 +499,7 @@ namespace CapFrameX.Overlay
                 }
                 if (checkboxes.Format)
                 {
-                    entry.ValueFontSize = selectedEntry.ValueFontSize;
-                    CopyValueDisplayMode(selectedEntry, entry);
+                    CopyValueFormat(selectedEntry, entry);
                 }
                 entry.FormatChanged = true;
             }
@@ -513,6 +514,13 @@ namespace CapFrameX.Overlay
             selectedEntry.UpperLimitColor = string.Empty;
             selectedEntry.LowerLimitColor = string.Empty;
             selectedEntry.FormatChanged = true;
+        }
+
+        private static void CopyValueFormat(IOverlayEntry source, IOverlayEntry target)
+        {
+            target.ValueFontSize = source.ValueFontSize;
+            target.UnitSuperscript = source.UnitSuperscript;
+            CopyValueDisplayMode(source, target);
         }
 
         private static void CopyValueDisplayMode(IOverlayEntry source, IOverlayEntry target)
@@ -586,6 +594,7 @@ namespace CapFrameX.Overlay
                 _identifierOverlayEntryDict.TryAdd(entry.Identifier, entry);
 
                 if (ONLINE_METRIC_NAMES.Contains(entry.Identifier) || entry.Identifier == PRESENT_MODE_IDENTIFIER
+                    || entry.Identifier == FRAME_WARP_IDENTIFIER
                     || entry.Identifier == "SystemTime"
                     || entry.Identifier == "BatteryLifePercent" || entry.Identifier == "BatteryLifeRemaining"
                     || entry.Identifier == "Ping" || entry.Identifier == "ThreadAffinityState" || entry.Identifier == "PCLatency")
@@ -958,12 +967,13 @@ namespace CapFrameX.Overlay
         /// Copies the presentation of one entry onto another: colors, font sizes, limits, graph and
         /// separators. Visibility and group name are left alone.
         /// </summary>
-        private static void CopyFormatting(IOverlayEntry source, IOverlayEntry target)
+        internal static void CopyFormatting(IOverlayEntry source, IOverlayEntry target)
         {
             target.ShowGraph = source.ShowGraph;
             target.ValueDisplayMode = source.ValueDisplayMode;
             target.Color = source.Color;
             target.ValueFontSize = source.ValueFontSize;
+            target.UnitSuperscript = source.UnitSuperscript;
             target.UpperLimitValue = source.UpperLimitValue;
             target.LowerLimitValue = source.LowerLimitValue;
             target.GroupColor = source.GroupColor;
@@ -1684,6 +1694,14 @@ namespace CapFrameX.Overlay
             if (presentMode != null && presentMode.ShowOnOverlay)
             {
                 presentMode.Value = PresentModeLabel.Shorten(_onlineMetricService.GetOnlinePresentMode()) ?? "N/A";
+            }
+
+            // Reflex Frame Warp
+            _identifierOverlayEntryDict.TryGetValue(FRAME_WARP_IDENTIFIER, out IOverlayEntry frameWarp);
+
+            if (frameWarp != null && frameWarp.ShowOnOverlay)
+            {
+                frameWarp.Value = FrameWarpLabel.ForState(_onlineMetricService.GetOnlineFrameWarpDetected()) ?? "N/A";
             }
 
             // Animation Error

@@ -79,12 +79,7 @@ namespace CapFrameX.Data
                             var rnd = new Random();
                             _countdown = new Countdown(5);
                             foreach (string server in servers.OrderBy(s => rnd.NextDouble()).Take(5))
-                            {
-                                string currentServer = server;
-                                var t = new Thread(o => GetDateTimeFromServer(currentServer));
-                                t.SetApartmentState(ApartmentState.STA);
-                                t.Start();
-                            }
+                                StartServerQuery(server, DaytimePort, _countdown);
                             _countdown.Wait();
                             if (_currentAtomicTime == DateTime.MinValue)
                                 _canConnectToServer = false;
@@ -96,16 +91,32 @@ namespace CapFrameX.Data
             }
         }
 
-        private static void GetDateTimeFromServer(string server)
+        internal const int DaytimePort = 13;
+        internal const int ServerTimeoutMs = 5000;
+
+        internal static Thread StartServerQuery(string server, int port, Countdown countdown)
+        {
+            var thread = new Thread(o => GetDateTimeFromServer(server, port, countdown)) { IsBackground = true };
+            thread.SetApartmentState(ApartmentState.STA);
+            thread.Start();
+            return thread;
+        }
+
+        private static void GetDateTimeFromServer(string server, int port, Countdown countdown)
         {
             if (_currentAtomicTime == DateTime.MinValue)
             {
                 try
                 {
-                    // Connect to the server (at port 13) and get the response
                     string serverResponse;
-                    using (var reader = new StreamReader(new System.Net.Sockets.TcpClient(server, 13).GetStream()))
-                        serverResponse = reader.ReadToEnd();
+                    using (var client = new System.Net.Sockets.TcpClient())
+                    using (var connectTimeout = new CancellationTokenSource(ServerTimeoutMs))
+                    {
+                        client.ConnectAsync(server, port, connectTimeout.Token).AsTask().GetAwaiter().GetResult();
+                        client.ReceiveTimeout = ServerTimeoutMs;
+                        using (var reader = new StreamReader(client.GetStream()))
+                            serverResponse = reader.ReadToEnd();
+                    }
 
                     // If a response was received
                     if (!string.IsNullOrEmpty(serverResponse) || _currentAtomicTime != DateTime.MinValue)
@@ -148,7 +159,7 @@ namespace CapFrameX.Data
                                     _currentAtomicTime = utcDateTime; //.ToLocalTime();
                                     _timeSinceLastValue = new Stopwatch();
                                     _timeSinceLastValue.Start();
-                                    _countdown.PulseAll(); //we got a valid time, move on and no need to worry about results from other threads
+                                    countdown.PulseAll(); //we got a valid time, move on and no need to worry about results from other threads
                                 }
                             }
                         }
@@ -161,7 +172,7 @@ namespace CapFrameX.Data
             }
 
             //let CountdownEvent know that we're done here
-            _countdown.Signal();
+            countdown.Signal();
         }
     }
 

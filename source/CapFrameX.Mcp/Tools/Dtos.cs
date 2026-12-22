@@ -56,6 +56,10 @@ namespace CapFrameX.Mcp.Tools
 
         [JsonProperty("winGameMode", NullValueHandling = NullValueHandling.Ignore)]
         public string WinGameMode { get; set; }
+
+        // "Detected", "Not detected" or "Mixed"; missing without PC latency tracking.
+        [JsonProperty("frameWarpStatus", NullValueHandling = NullValueHandling.Ignore)]
+        public string FrameWarpStatus { get; set; }
     }
 
     public class RecordSystemInfo
@@ -275,6 +279,7 @@ namespace CapFrameX.Mcp.Tools
         [JsonProperty("valueUnitFormat", NullValueHandling = NullValueHandling.Ignore)] public string ValueUnitFormat { get; set; }
         [JsonProperty("valueAlignmentAndDigits", NullValueHandling = NullValueHandling.Ignore)] public string ValueAlignmentAndDigits { get; set; }
         [JsonProperty("valueFontSize")] public int ValueFontSize { get; set; }
+        [JsonProperty("unitSuperscript")] public bool UnitSuperscript { get; set; }
         [JsonProperty("color", NullValueHandling = NullValueHandling.Ignore)] public string Color { get; set; }
         [JsonProperty("formattedGroupName", NullValueHandling = NullValueHandling.Ignore)] public string FormattedGroupName { get; set; }
         [JsonProperty("groupNameFormat", NullValueHandling = NullValueHandling.Ignore)] public string GroupNameFormat { get; set; }
@@ -343,6 +348,11 @@ namespace CapFrameX.Mcp.Tools
         [JsonProperty("zoom")] public int Zoom { get; set; }
         [JsonProperty("scaleWithResolution")] public bool ScaleWithResolution { get; set; }
         [JsonProperty("fontFamily")] public string FontFamily { get; set; }
+        [JsonProperty("boldText")] public bool BoldText { get; set; }
+        [JsonProperty("textOutline")] public bool TextOutline { get; set; }
+        [JsonProperty("textOutlineColor")] public string TextOutlineColor { get; set; }
+        [JsonProperty("textOutlineWidth")] public int TextOutlineWidth { get; set; }
+        [JsonProperty("framelessGraphs")] public bool FramelessGraphs { get; set; }
         [JsonProperty("pixelOrbitEnabled")] public bool PixelOrbitEnabled { get; set; }
         [JsonProperty("pixelOrbitIntervalSeconds")] public int PixelOrbitIntervalSeconds { get; set; }
         [JsonProperty("pixelOrbitRadius")] public int PixelOrbitRadius { get; set; }

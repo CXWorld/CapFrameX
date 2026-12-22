@@ -12,6 +12,146 @@ only prebuilts even when OSD sources are available.
 
 ## Build provenance
 
+### Classic graphs without a frame (2026-12-22)
+
+The five native DLLs (unsigned `RelWithDebInfo`, clean rebuilds) and Interop (`dotnet build -c Release`) are
+builds of OSD commit `c61e7da` (`feature/501-graph-frame`, on `5b32a68`, working tree clean). Bit 3 of the text
+style flags draws the classic graphs without background, border and inner margin; older binaries ignore it. A
+group name of spaces no longer indents its row. The Vulkan layer stays version 3. Controls is unchanged. Not
+tested in a game.
+
+| Updated component | SHA-256 |
+| --- | --- |
+| native\cfx_osd_core.dll | `DD295F3F24F0BED458825936044D94D901A3FC3F7AF655BC3E089EACE71FD258` |
+| native\cfx_osd_hook.dll | `795EB712B7ED1E431F7C9367C983F6F33038D8A3ACBE0302F42FCF9E528E4E5B` |
+| native\x86\cfx_osd_hook.dll | `18CBCFD0E6F23C3E06785BB7A45C3031891BD63960387C0CEC2BDD101165AC1F` |
+| native\vk\cfx_osd_vklayer.dll | `2E90401F5CD0CE601C2A0FAB722BE426F3D35B8C7DE723E2B4052B00E514284A` |
+| native\vk\x86\cfx_osd_vklayer.dll | `AEAB2072D4CFD77569A1DEE776BDDACAE2B38E3997FDF98645A1748F9E56A378` |
+| net11.0-windows\CapFrameX.OSD.Interop.dll | `DF1ECA0614511C6EB7652BF62006242186F4EAC2C59D882A7DD4FAF2BB20A08F` |
+
+### Cheaper D3D11 Present path (2026-12-21)
+
+The five native DLLs are unsigned `RelWithDebInfo` builds of the sources of OSD commit
+`5b32a68e6f43997a1ab809106f6a1923df06ae4d` (`main`, built right before it was committed), which follows
+the feed optimizations below. The D3D11 hook uploads its constants only when
+they change, saves no scissor, vertex or index state it never touches, asks for the back buffer four times
+per second instead of in every Present and reads the overlay's visibility from shared memory
+(`Global\CfxOsdOverlayVisible_State`, written by this CapFrameX; with an older one it polls the event as
+before). Status and arbiter reads are plain reads; the Vulkan layers share those. The panel's pixels equal
+those of the former core in SDR, scRGB and HDR10. Measured with the capture trace in a test application
+whose frames empty the CPU caches, on a Ryzen 7 9800X3D and an RX 9070 XT, five alternating runs each: the
+hook took 11.1 instead of 13.3 us per Present, and 2.1 instead of 2.9 us (median) while hidden.
+
+| Updated component | SHA-256 |
+| --- | --- |
+| native\cfx_osd_core.dll | `CC98DE6A01B764240DA804439211AF2D4C9520F1C9BB8AFB6DDA58402403E58D` |
+| native\cfx_osd_hook.dll | `E40F6C122096D3677EDA21463FA4BE9139D9FB7D9B9F13E0D547577B0AC5A9B9` |
+| native\x86\cfx_osd_hook.dll | `5170D6EEA93AAD159D9E3A2587661555F491169CD6B01318AC9EB9B475CE19FB` |
+| native\vk\cfx_osd_vklayer.dll | `C57F3D4528B91CCFD2A53C2BE0E03D52237EBE68B41E3F10AFA43C0C09EFA094` |
+| native\vk\x86\cfx_osd_vklayer.dll | `D84FD552FD12D073889B0CE30BDD33087A68C580E7AA9728A6FA5DB2361DC7BC` |
+
+### Shared DX11, DX12 and Vulkan feed optimizations (2026-12-21)
+
+The five native DLLs are unsigned `RelWithDebInfo` builds of the sources later committed as
+OSD `752003ebb370a9c841ad5554cfe9ce77b51f0957`. They include direct row layout comparisons,
+reuse of value maps, batched ring reads and background retries for a missing design
+channel. Both DXGI hooks also reuse the D3D11 device probe within a Present and
+poll the host process at most once per 250 ms. The existing diagnostic switches
+remain available. The managed prebuilts are unchanged.
+
+| Updated component | SHA-256 |
+| --- | --- |
+| native\cfx_osd_core.dll | `81D5FD8B8B8031172925BC82B1E83256043D6B8B766B7D72C8E98F8656CCE320` |
+| native\cfx_osd_hook.dll | `3235406795A0E820F9B092BC51FF4B311F7826E96D2EC6193A7EE5B2E00C2A9A` |
+| native\x86\cfx_osd_hook.dll | `114F7AF59048012F8B388F0AB350F6EBD7C6BA397F6BFB0BF2868EA3AC1F0623` |
+| native\vk\cfx_osd_vklayer.dll | `F830709F5F6058F55CF61D4828AE21FF7030FA0DDC3B5273B7729CA0EAF7CC4C` |
+| native\vk\x86\cfx_osd_vklayer.dll | `A54A2DA600E6C0143968A969EA0FC9CD33C5653C6A079F4ED41BCDFA6F410871` |
+
+### Opt-in DXGI capture trace, panel freeze and producer tests (2026-12-21)
+
+Both hooks are unsigned development builds from the local OSD checkout at `917f744` with
+the uncommitted render trace, seven pre-backup timings, separate D3D11 state timings, panel freeze
+and noProducer changes, built with VS 2026 in `RelWithDebInfo`. The core DLL,
+Vulkan layers and managed prebuilts are unchanged. See [OSD capture trace](../../OSD_CAPTURE_TRACE.md)
+for activation, event definitions and limitations.
+
+| Updated component | SHA-256 |
+| --- | --- |
+| native\cfx_osd_hook.dll | `7173D51424AAA155F9C4E5B142ED87A995B2AF748264649303B8E8851E4786FB` |
+| native\x86\cfx_osd_hook.dll | `AAE35DE223B04E7732AC721D0FB4491779447263917EA42419C9AE9F15FFCD9B` |
+
+### Dropping a group of bars into the designer preview (2026-12-21)
+
+Controls was rebuilt from OSD commit `917f744925d834d34d4a70e229bc773813e8be5b` (`main`, the merge of
+`feature/501-rtss-parity` plus one commit, working tree clean) with .NET SDK 11.0.101 (`dotnet build
+CapFrameX.OSD.sln -c Release --no-incremental`, the `x64` output), which names `917f744` as its product
+version. Until now the prebuilt Controls was the signed 1.9.3 build of `b3587b1`.
+
+- **A group of bars dragged from the palette into the preview** (the core loads) was refused with "Every
+  canvas tile needs a position and size."; a double click worked. `PlaceCanvasItem` now gives a new group
+  of bars its place and natural size before its bars are laid out (OSD repo CLAUDE.md).
+
+No native source and no Interop source changed since `495a142`, so the five native DLLs and Interop of the
+entry below stay current. The Vulkan manifests, the catalogs and the MinHook license are unchanged.
+
+Verification: the editor demo's `--verify` passed 1835 checks with this build, among them the dropped group
+(`PointerPlacementVerification`). CapFrameX `release/1.9.4`, Release, built with `/restore
+/p:CfxOsdFromSource=false`, staged exactly this Controls into the test output and passed 2143 of 2143 tests
+whose name contains `Overlay` (without the `Integration` category); the rest of the suite was not run.
+
+The installed Vulkan layers (`C:\Program Files\CapFrameX\vulkan` and `vulkan\x86`) were replaced on the same
+day with the layers of the entry below (`495a142`) and their manifests (`implementation_version` 3); before,
+they were the signed 1.9.3 layers with version 2.
+
+| Updated component | SHA-256 |
+| --- | --- |
+| net11.0-windows\CapFrameX.OSD.Controls.dll | `7AD422A0FF9BE04E7F52367EB403083BDA0D1479D294858DCF3B472CB64AB428` |
+
+This is an unsigned development binary; Dev signs it at the release.
+
+### Classic rows with RTSS parity (2026-12-20)
+
+All five native DLLs were rebuilt from OSD commit `495a142080007e9efd2d1dd3482607cc290286e2` (branch
+`feature/501-rtss-parity`: `main` at `2616472` plus 20 commits, working tree clean): the core
+(`build`), both hooks (`hook_poc\build`, `hook_poc\build-x86`) and both layers (`vk_layer\build`,
+`vk_layer\build-x86`), `RelWithDebInfo`, `--clean-first`, VS 2026/v145 with MSVC 14.52 and Vulkan SDK
+1.4.370.0. Interop is the build of `4d1516c` on the same branch, with .NET SDK 11.0.101 (`dotnet build
+CapFrameX.OSD.sln -c Release --no-incremental`), which names `4d1516c` as its product version; no Interop
+source changed after it. Controls is unchanged, the signed 1.9.3 build: no source it compiles changed
+since `b3587b1`. Both Vulkan manifests stay at `implementation_version` 3, byte for byte: the layer
+changed in the release that raised it (1.9.4). The catalogs and the MinHook license are unchanged.
+
+What changed, for the classic rows of the CapFrameX renderers (CapFrameX issues 501 and 478; details,
+API names and the channel layout: OSD repo CLAUDE.md, "Classic rows: RTSS parity (2026-12)"):
+
+- **An empty group name shows no label**, as in RTSS, also in the row blocks of designs.
+- **A graph without its row**: `show_graph` 2 draws the chart and no value cell.
+- **Raised units per entry** (v3 entries), their capitals on the digits' first inked row as rasterized;
+  the ink of every unit of a column starts after one gap.
+- **Bold text and a text outline** of 1 or 2 px; a raised unit keeps a 1 px outline at 2 px.
+- **Metrics channel**: the hooks and the layers read the style block (bit7) and the unit-style array.
+
+Verification: 16 of the 17 core CTests pass, `design` and `row_alignment` among them; `chart_gpu_raster`
+fails ("retracing a line must not accumulate opacity"), identically on an untouched checkout of `b3587b1`
+on this PC, while `chart_gpu_raster_warp` passes. The 38 hook CTests pass on x64 and x86 and the 12 Vulkan
+CTests on x64 and x86, all without compiler warnings; the link step of both layers reports LNK4199 for
+the same three delay-load options as before. CapFrameX `feature/501-rtss-parity`, Release,
+built with `/restore /p:CfxOsdFromSource=false` staged exactly these binaries into the app and test output
+and passed 4182 of 4182 tests without the `Integration` category. No game ran with these binaries; the
+installed layers and the registry were not touched.
+
+| Updated component | SHA-256 |
+| --- | --- |
+| native\cfx_osd_core.dll | `A904C88E058F20DDB77E40C93F25456D5061308F5EB888A8BEA87B570593EFF6` |
+| native\cfx_osd_hook.dll | `C6623444D985380DFB127D7E4D25EAE6A8937AF1F4A4DD5A0B9C513CCE2ACA5D` |
+| native\x86\cfx_osd_hook.dll | `70A4A965AB65DF0338C2050BB340C2B7E66883F73F9DEF2594093A2105FC2C20` |
+| native\vk\cfx_osd_vklayer.dll | `27885C3F8CA89A4091A2A2B94A037F77632D7B9E11FFF54C8E1C643DBC6E1B32` |
+| native\vk\x86\cfx_osd_vklayer.dll | `0D4D5D63CFCCDD556F978A277AE5F83C9046195489D5DA8D6F5E2F2D52E5630D` |
+| net11.0-windows\CapFrameX.OSD.Interop.dll | `147E68DC115936E381A7D2C3B7F8DAEF767EBD6CA1CF4943D7F0E9DD5BBF17EE` |
+
+Learned compatibility profiles are bound to the hook build hash, so CapFrameX re-verifies learned routes
+once with these hooks. These are unsigned development binaries; Dev signs them at the release.
+
 ### The designer's editing model for the 2.0 service (2026-12-19, new, unsigned)
 
 `net11.0\CapFrameX.OSD.Design.dll` is new; nothing else here changed, and nothing of 1.9 uses it. It was built from a clean clone of OSD
@@ -61,6 +201,75 @@ its preview tests with this DLL among them. Neither the app nor the Windows serv
 | Updated component | SHA-256 |
 | --- | --- |
 | native\cfx_osd_core.dll | `5181C008B922E54BA82080DDAF75F000D6314763928F535B59804250E4B2D7EB` |
+
+### Vulkan layer version 3: _SRGB swapchains, several swapchains (2026-12-18)
+
+Both Vulkan layers were rebuilt from OSD commit `c8d13ab0c4e51987cebb1d8dbc0656f6e52413b2` (`main`, four
+commits on `b3587b1`), `RelWithDebInfo`, VS 2026/v145 with MSVC 14.52 and Vulkan SDK 1.4.357.0 (the
+signed 1.9.3 build used 1.4.335.0), in the build trees of a fresh worktree (`vk_layer\build`,
+`vk_layer\build-x86`). Both manifests carry `implementation_version` 3, from the commit after it,
+`2616472`, since the layer differs from the one of 1.9.3. Core, hooks, Interop and Controls are those of
+the signed 1.9.3 build: no source they compile changed.
+
+The corrections come from the 2.0 line (OSD `946ebac`, `b5bfd83`), ported by hand, one commit each:
+
+- **`_SRGB` swapchains** (`dd20b33`). The attachment encodes what the shader writes, so the panel was
+  encoded twice and looked washed out, in every release up to 1.9.3. The shader decodes first now.
+- **Several swapchains in one process** (`59129e1`). The last one to register its staging ring took the
+  panel from the others, whose text stood still, also after that window was closed. Every swapchain has
+  a ring of its own.
+- **Views at the first composite** (`9abb8ff`). The views of all swapchain images were made at the first
+  present; with deferred memory allocation (`VK_EXT_swapchain_maintenance1`) that lost the device on
+  NVIDIA under Linux.
+- **The compute route's first barrier** (`c8d13ab`) left out the stage its submit waits at, so the
+  layout transition could run while the game's graphics queue still wrote the frame.
+
+Left out: the 2.0 line's rule which window a panel follows, and its present outside of the device lock
+(Linux only).
+
+Verification on an Intel Arc B390 (driver 32.0.101.9175), the layer loaded under a manifest name of its
+own beside the installed one (`VK_LOADER_DEBUG=layer` names the DLL the loader took):
+
+- The 12 layer CTests pass on x64 and x86. The core and hook suites were not run.
+- `cfx_vk_host --frames 500 --fifo --bright --screenshot`, the panel on an `_SRGB` swapchain against the
+  same panel on a UNORM one: 99.16 % of its pixels differed by more than 24 of 255 with the layer of
+  `b3587b1`, 0.64 % do with this one (x86: 0.63 %). On UNORM old and new differ in 0.50 %, all of them
+  in the frame rate and frame time values and the chart.
+- Two windows of one device: with the layer of `b3587b1` the first window kept "55 FPS" while the second
+  read 120 and then 30, and still did after the second was closed (no pixel of its text changed); now
+  both panels are equal to the pixel at both times, and the first one goes on alone.
+- The calls below the layer (`VK_LAYER_LUNARG_api_dump`): 2 of 3 views were made before their image was
+  acquired, now none. The deferred allocation itself was not run: this driver has no
+  `VK_EXT_swapchain_maintenance1`.
+- A frame drawn on the graphics queue and presented from the compute family, with synchronization
+  validation: 3 errors `SYNC-HAZARD-WRITE-AFTER-WRITE` in each of three runs before, none in three runs
+  now. `cfx_vk_host --validation` reports 0 errors on UNORM, `_SRGB` and through 12 resizes.
+
+One game ran with it: Doom: The Dark Ages on the same PC, 2026-12-18, x64, with CapFrameX 1.9.2.3 and the
+DLL below (`layer module` in `cfx_vklayer.log`), the overlay active from 19:39 to 19:44 with six hides (about
+four minutes drawn). The
+layer drew on the compute route, where the corrected barrier is, for some seconds on the graphics
+route, through nine swapchains (window sizes from 1338x859 to 1630x969, formats 44 and 37) and 68 s of FSR
+frame generation (provider 3.1.6). All seven verdicts of CapFrameX were `Success`, the log holds no failure,
+Windows recorded no crash and no display driver event, and the maintainer reported no problem. At about
+100 presents per second the layer took 90 to 96 us of a present (median) and 0.3 ms (p99). The game uses
+UNORM formats, one swapchain at a time and no deferred allocation: the faults behind the first three
+corrections cannot show in it.
+
+Not checked: an `_SRGB` swapchain in a game, an NVIDIA or AMD GPU, the x86 layer in a game, HDR10 and scRGB
+swapchains (the display offers neither).
+The installed layers were not touched: a game started with `VK_ADD_IMPLICIT_LAYER_PATH` naming a folder with
+the DLL and its manifest takes them before the registered ones (loader 1.4.357, game not elevated), so a Steam
+launch option `<script that sets it> %command%` tests a layer without a registration.
+
+| Updated component | SHA-256 |
+| --- | --- |
+| native\vk\cfx_osd_vklayer.dll | `1B50C5AD80FDE5328EE2A591A84722EF94A9E694D4315A1F102A096849EDE4C0` |
+| native\vk\x86\cfx_osd_vklayer.dll | `5F7C488716CCFEF2CEB6238FCBEE77499A0BC526197C041FB760BA6FB18D0BD4` |
+| native\vk\cfx_osd_vklayer.json | `6E68D7199966CA4F29673D47B392D5CA90F01F65B30DCF254EF55B5ECC61CEEC` |
+| native\vk\x86\cfx_osd_vklayer.json | `6E68D7199966CA4F29673D47B392D5CA90F01F65B30DCF254EF55B5ECC61CEEC` |
+
+These are unsigned development binaries.
 
 ### Signed 1.9.3 release build (2026-12-15)
 
