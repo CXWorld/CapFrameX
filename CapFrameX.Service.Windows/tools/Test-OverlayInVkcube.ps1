@@ -63,6 +63,17 @@ if ($Direct3D) {
     $vkcube = Join-Path $OsdSource "CapFrameX.OSD.Windows\native\hook_poc\$build\bin\RelWithDebInfo\cfx_present_host.exe"
     if (-not (Test-Path -LiteralPath $vkcube)) { throw "There is no '$vkcube'." }
 }
+Add-Type -Namespace CfxTest -Name Window -MemberDefinition @'
+public struct Rect { public int Left, Top, Right, Bottom; }
+public struct Point { public int X, Y; }
+[System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool SetWindowPos(System.IntPtr window, System.IntPtr after, int x, int y, int width, int height, uint flags);
+[System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool ShowWindow(System.IntPtr window, int command);
+[System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool IsIconic(System.IntPtr window);
+[System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool GetWindowRect(System.IntPtr window, out Rect area);
+[System.Runtime.InteropServices.DllImport("user32.dll")] public static extern System.IntPtr WindowFromPoint(Point point);
+[System.Runtime.InteropServices.DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(System.IntPtr window, out int owner);
+[System.Runtime.InteropServices.DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(System.IntPtr window, int which, out int value, int size);
+'@
 $pictures = Join-Path $run 'pictures'
 $log = Join-Path $run 'service.log'
 $results = New-Object System.Collections.Generic.List[object]
@@ -117,6 +128,36 @@ function Read-Ring([string]$Name = 'Global\CfxOsdFrametimesV1') {
         finally { $view.Dispose() }
     }
     finally { $file.Dispose() }
+}
+
+# Windows shows no picture of a window that is minimized or that something lies over, and PresentMon has no display time for it then.
+function Set-OnTop([bool]$OnTop) {
+    $game.Refresh()
+    if ($OnTop -and [CfxTest.Window]::IsIconic($game.MainWindowHandle)) { [void][CfxTest.Window]::ShowWindow($game.MainWindowHandle, 4) }
+    $after = if ($OnTop) { [IntPtr](-1) } else { [IntPtr](-2) }
+    [void][CfxTest.Window]::SetWindowPos($game.MainWindowHandle, $after, 0, 0, 0, 0, 0x13)
+}
+
+# How much of the program's window can be seen, and what is in its way: the programs whose windows the mouse would find there.
+function Read-Window {
+    $game.Refresh()
+    $window = $game.MainWindowHandle
+    if ($window -eq [IntPtr]::Zero) { return 'the program has no window' }
+    if ([CfxTest.Window]::IsIconic($window)) { return 'minimized' }
+    $cloaked = 0
+    [void][CfxTest.Window]::DwmGetWindowAttribute($window, 14, [ref]$cloaked, 4)
+    if ($cloaked) { return "on another desktop or cloaked ($cloaked)" }
+    $area = New-Object CfxTest.Window+Rect
+    [void][CfxTest.Window]::GetWindowRect($window, [ref]$area)
+    $owners = foreach ($place in 0..99) {
+        $point = New-Object CfxTest.Window+Point
+        $point.X = $area.Left + ($area.Right - $area.Left) * ($place % 10 + 1) / 11
+        $point.Y = $area.Top + ($area.Bottom - $area.Top) * ([Math]::Floor($place / 10) + 1) / 11
+        $owner = 0
+        [void][CfxTest.Window]::GetWindowThreadProcessId([CfxTest.Window]::WindowFromPoint($point), [ref]$owner)
+        if ($owner -eq $game.Id) { 'seen' } else { try { (Get-Process -Id $owner).ProcessName } catch { 'nobody' } }
+    }
+    ($owners | Group-Object | ForEach-Object { "$($_.Name) $($_.Count) %" }) -join ', '
 }
 
 function Format-State($State) {
@@ -219,13 +260,15 @@ elseif ($env:VULKAN_SDK -and (Test-Path (Join-Path $env:VULKAN_SDK 'Bin\VkLayer_
     $start.EnvironmentVariables['VK_SCREENSHOT_DIR'] = $pictures
 }
 
-$game = [Diagnostics.Process]::Start($start)
+# While Windows asks for the confirmation, Direct3D 9 takes the device away from a program, and ours ends with it. So the Direct3D
+# program starts after that, and nobody has to put it aside to read what is asked. vkcube is looked at before.
+$game = if (-not $Direct3D) { [Diagnostics.Process]::Start($start) } else { $null }
 $elevated = $null
 
 try {
-    Start-Sleep -Seconds 2
-    $game.Refresh()
     if (-not $Direct3D) {
+        Start-Sleep -Seconds 2
+        $game.Refresh()
         $layer = @($game.Modules | Where-Object { $_.ModuleName -eq 'cfx_osd_vklayer.dll' })
         $staged = Join-Path $service 'vulkan\cfx_osd_vklayer.dll'
         $loaded = if ($layer.Count) { $layer[0].FileName } else { 'not loaded' }
@@ -257,6 +300,11 @@ Set-Location -LiteralPath $(& $quote $service)
     $health = Wait-For { Invoke-Service GET 'health' } { $true } 40
     Add-Result 'The service starts' ($null -ne $health) "port $port"
     if ($null -eq $health) { return }
+
+    if ($null -eq $game) { $game = [Diagnostics.Process]::Start($start) }
+    Start-Sleep -Seconds 2
+    Add-Result "$name runs" (-not $game.HasExited) "pid $($game.Id)"
+    if ($game.HasExited) { return }
 
     $capability = @((Invoke-Service GET 'capabilities').capabilities | Where-Object { $_.id -eq 'overlay' })
     Add-Result 'It offers an overlay' ($capability.Count -eq 1 -and $capability[0].state -eq 'available') (($capability | ConvertTo-Json -Compress))
@@ -298,11 +346,17 @@ Set-Location -LiteralPath $(& $quote $service)
 
     Start-Sleep -Seconds 12
     if ($DisplayTimes) {
+        $before = Read-Ring
+        $covered = "$($before.Displayed) of the last $($before.Last) (window: $(Read-Window))"
+        Set-OnTop $true
+        Start-Sleep -Seconds 4
         $first = Read-Ring
         Start-Sleep -Seconds 2
         $ring = Read-Ring
+        $visible = Read-Window
+        Set-OnTop $false
         Add-Result "PresentMon's display times are in the ring" ($ring.Count -gt $first.Count -and $ring.Displayed -gt $ring.Last / 2) `
-            "$($ring.Count - $first.Count) frames in 2 s, $($ring.Displayed) of the last $($ring.Last) with a display time"
+            "$($ring.Count - $first.Count) frames in 2 s, $($ring.Displayed) of the last $($ring.Last) with a display time (window: $visible). As it was before, $covered"
     }
     $state = Invoke-Service GET 'overlay/state'
     Add-Result 'It is still drawn after 12 s' (& $drawing $state) (Format-State $state)
@@ -370,12 +424,13 @@ finally {
         Add-Result 'The service stops when asked' $ended ''
     }
 
-    if (-not $game.HasExited) { $game.Kill(); $game.WaitForExit() }
+    if ($null -ne $game -and -not $game.HasExited) { $game.Kill(); $game.WaitForExit() }
     Convert-Pictures
 
     $results | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $run 'result.json') -Encoding utf8
     Write-Host ''
     Write-Host "Result: $(Join-Path $run 'result.json'); pictures: $pictures; log of the service: $log"
-}
 
-if (@($results | Where-Object { -not $_.Passed }).Count) { exit 1 }
+    # Here, since a run that stops half-way does not come to the end of the script.
+    if (@($results | Where-Object { -not $_.Passed }).Count) { exit 1 }
+}

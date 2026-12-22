@@ -5878,7 +5878,23 @@ service's code instead.
 | View | 375 unit tests, linter, build; browser tests without a window: 37 of the overlay view, 62 of the editor |
 | `HookHostTests`, `VkcubeTests` and `HookFreeWindowTests` in one process, without administrator rights | 20 of 20 passed. In the pictures a change of the way takes the overlay out of the program into the window and back, with the one hook that stayed in it |
 
-**Known gaps.** To be run with administrator rights: the extended script. After a change of the way a chart begins anew in the window. Back in the game it still has its old
+**With administrator rights** (`Test-OverlayInVkcube.ps1`, the shipped DLLs, the real PresentMon), later on the same day:
+
+| | Result |
+|---|---|
+| vkcube through the layer | every step: drawn, hidden, shown with a frame rate 34 ms after the answer, into the window, off, back in the game |
+| Our program with Direct3D 9 | every step. PresentMon calls it `D3D9`, and the window stands in by itself. In three spans of 10 s no stall, no slow tick, the longest gap 101 ms at a period of 100 ms |
+| Our program with Direct3D 12, a chart of display times | every step but one, in two runs: the hook draws, the ring goes on while hidden, the way changes. **Open:** of the last 100 frames in the ring only 4, then 1, had a display time |
+
+- The program with Direct3D 9 ended while Windows asked for the confirmation, which takes its device away. The script starts the Direct3D programs after that now.
+- In the second run with Direct3D 12 nothing of the program's window could be seen, though the script had put it in front of all others. Windows shows no picture of such a
+  window, so there is no display time; what was in the way is not known. A minimized window it was not: the script would have measured that otherwise.
+  It says now what lies over the window.
+- A run that stopped half-way ended with success as its exit code. It does not any more.
+- **To be repaired:** an overlay that is shown again has dashes for names and sensors until the first read of the sensors is done (a picture of vkcube shows it). The session of a hidden
+  overlay ends, and the next one begins without its readings.
+
+**Known gaps.** After a change of the way a chart begins anew in the window. Back in the game it still has its old
 frames and draws a straight line over the time between until that has scrolled out: the ring of PresentMon's frames is closed meanwhile. No game ran, so no reading of an upscaler or a
 frame generation was seen from one here; the tests write the memory of the layer themselves, and 1.9's measurements stand for the rest. The displays are read when
 the view opens, so one that is plugged in later is offered the next time. The walk on Linux uses the message of a changed setting and was not watched there.
