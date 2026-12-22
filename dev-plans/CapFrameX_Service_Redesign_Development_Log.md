@@ -5842,6 +5842,46 @@ here: the test programs run in a window, which Windows composes anyway. A Direct
 only was at hand. Nobody can choose the window yet (W9.6). 1.9's own summaries of the drawing thread were in no log on this PC; its mode was measured with the
 service's code instead.
 
+## 2026-12-22 - W9.6: where the overlay is drawn as a setting, what the game upscales with, and the walk for OLED screens
+
+**Scope.** The overlay's port, settings and coordinator (shared), `WindowsOverlayBackend`, `GET /api/overlay/ways`, the overlay view, tests, and
+`Test-OverlayInVkcube.ps1`, which changes the way while the program runs. The window tests of W9.5 were repaired. Plan: Windows service plan 5.1, the three parts marked W9.6.
+
+**Modules.**
+- `OverlayOptions` carries the way and the display beside size and place; `IOverlayBackend` says which ways, displays and readings of the game it has. The members have
+  answers of their own, so the Linux backend did not change.
+- `PersistedOverlaySettings` has `delivery` and `display`. `OverlayCoordinator` knows "off", places the overlay (`PlaceAsync`) and asks the backend for what only the
+  game can tell.
+- `GameTechnology`, `PcDisplays` (Windows); `cx-overlay-way` (the card "Where it is drawn").
+
+**Decisions.**
+- The window goes to another display as it is. In W9.5 another display was another window, which comes and goes for nothing.
+- With the window chosen the game is not examined for an anti-cheat, since nothing of CapFrameX goes into it.
+- Off does not end the design. "Switch off" in the view does, as before.
+
+**Found on the way.**
+- A picture of the screen shows whatever lies there. A test of W9.5 photographed a browser above the test program. It now looks at who owns the screen in a grid of 20 pixels
+  before and after the picture, and fails without taking one.
+- In a run of all window tests in one process the pictures of the hook tests came out at 80 % on the display at 125 %. The likely reason: one of the tests made the whole
+  process aware of scaled displays, which the programs are not. It is aware from its start now, as the service is, and each picture says for its moment how it
+  counts. Not run yet since.
+- The editor said that this version only keeps the wish for the OLED walk. It says what it does now.
+- The walk was a place early or late where a step fell on a full millisecond: the PC's clock has more digits than a `double`. It is counted in whole numbers.
+
+**Verification.** No window was opened, since the PC was in use:
+
+| | Result |
+|---|---|
+| Both service solutions, the parity tool of the editor | build |
+| Every test project once | 2,330 passed, 23 skipped (11 of them open programs) |
+| Eight planted faults (no walk, off keeps the scene, the game's keys always bound, a missing way accepted, a display that is gone, the hook beside the window, frame generation always on, the way not taken over) | each failed a test |
+| View | 375 unit tests, linter, build; browser tests without a window: 37 of the overlay view, 62 of the editor |
+
+**Known gaps.** To be run when windows may be opened: `HookHostTests`, `VkcubeTests` and `HookFreeWindowTests` in one process after the repair, and
+the new `The_way_is_changed_while_the_program_runs`, which has never run. With administrator rights: the extended script. No game ran, so no reading of an upscaler or a
+frame generation was seen from one here; the tests write the memory of the layer themselves, and 1.9's measurements stand for the rest. The displays are read when
+the view opens, so one that is plugged in later is offered the next time. The walk on Linux uses the message of a changed setting and was not watched there.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:

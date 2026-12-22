@@ -80,6 +80,42 @@ public sealed class HookHostTests : IClassFixture<HookHostTests.HookCopies>
         await game.Ends();
     }
 
+    /// <summary>The way is a setting that holds at once: out of the program into a window above it, and back with the hook that is still there.</summary>
+    [HookHostTheory]
+    [InlineData("build", "d3d11")]
+    [InlineData("build-x86", "d3d12")]
+    public async Task The_way_is_changed_while_the_program_runs(string build, string api)
+    {
+        using var game = new Host(build, api);
+        await using var backend = Backend(game, () => false, window: (processId, ready) => new HookFreeRenderer(
+            processId, said => new OsdWindow(said), HookFreeRenderer.Displays.OfThisPc(), ready, TimeProvider.System, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance));
+
+        await Show(backend, DisplayTimeDesign.Json, game);
+        Assert.Equal(OverlayDeliveryPathsHook, backend.State.Path);
+        Assert.True(Ground(await game.Picture("15 in the game")) > 0.6);
+
+        var (x, y) = WindowPicture.Corner(game.Window);
+        await backend.SetOptionsAsync(new OverlayOptions(100, OverlayAnchor.TopLeft, x + 40, y + 40, Way: OverlayWay.HookFree));
+        await Reaches(backend, DisplayTimeDesign.Json, OverlayDelivery.Drawing);
+        await Refresh(backend, DisplayTimeDesign.Json, seconds: 2);
+        Assert.Equal(Contracts.Overlay.OverlayDeliveryPaths.HookFree, backend.State.Path);
+        Assert.Equal(0, Ground(await game.Picture("16 no more in the game")));
+
+        var screen = WindowPicture.OnScreen(game.Window, 1100, 440);
+        game.Save(screen, "17 above it");
+        Assert.InRange(Ground(screen) * screen.Width, 860, 905);
+
+        await backend.SetOptionsAsync(Place);
+        await Reaches(backend, DisplayTimeDesign.Json, OverlayDelivery.Drawing);
+        await Refresh(backend, DisplayTimeDesign.Json, seconds: 2);
+        Assert.Equal(OverlayDeliveryPathsHook, backend.State.Path);
+        Assert.Equal(1, game.Hooks);
+        Assert.True(Ground(await game.Picture("18 in the game again")) > 0.6);
+        await game.Ends();
+    }
+
+    private static double Ground(WindowPicture picture) => picture.Across(0x10, 0x10, 0x10, within: 6);
+
     /// <summary>
     /// A chart of display times, in the game from PresentMon's frames. Needs hooks from OSD 43e20bb on, whose ring has a test name.
     /// </summary>
@@ -251,12 +287,13 @@ public sealed class HookHostTests : IClassFixture<HookHostTests.HookCopies>
     private static InGameRenderer Renderer(string visibility, string? folder = null) => new(
         visibility, folder, new LateEntry(DateTime.UtcNow, DateTime.UtcNow), VulkanLayerSighting.Of, () => null, TimeProvider.System);
 
-    private static WindowsOverlayBackend Backend(Host game, Func<bool> legacy, string? folder = null)
+    private static WindowsOverlayBackend Backend(
+        Host game, Func<bool> legacy, string? folder = null, Func<int, Action, HookFreeRenderer>? window = null)
     {
         var backend = new WindowsOverlayBackend(
             OverlayChannelNames.NativeTest,
             () => Renderer(OverlayChannelNames.NativeTest.Visibility, folder),
-            (_, _) => throw new InvalidOperationException("no window was to stand in"),
+            window ?? ((_, _) => throw new InvalidOperationException("no window was to stand in")),
             new OverlayTargetPolicy(),
             legacy);
 

@@ -122,7 +122,7 @@ const EDGES = [
           <cx-switch label="Spare an OLED screen" [checked]="document.pixelShiftEnabled" (checkedChange)="set('pixelShiftEnabled', $event)" />
           <span>
             Spare an OLED screen
-            <span class="hint">Moves the overlay by a pixel now and then. CapFrameX 1.9 does so with this design; this version only keeps the setting so far.</span>
+            <span class="hint">Moves the overlay in the game by a pixel now and then, never nearer to the edge than you have it.</span>
           </span>
         </span>
         @if (document.pixelShiftEnabled) {

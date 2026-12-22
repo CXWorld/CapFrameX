@@ -335,6 +335,27 @@ Set-Location -LiteralPath $(& $quote $service)
     Add-Result 'And shown again' ($null -ne $state -and (& $drawing $state)) (Format-State $state)
     Start-Sleep -Seconds 6
 
+    # The way is a setting that holds while the game runs. The service has the settings of this run alone.
+    $ways = Invoke-Service GET 'overlay/ways'
+    Add-Result 'It says which ways it has' ((@($ways.deliveries) -join ',') -eq 'inGame,hookFree,off' -and @($ways.displays).Count) ($ways | ConvertTo-Json -Compress)
+
+    Invoke-Service PATCH 'settings' @{ overlay = @{ delivery = 'hookFree' } } | Out-Null
+    $above = { param($answer) $answer.state -eq 'drawing' -and $answer.deliveryPath -eq 'hookFree' -and $answer.targetProcessId -eq $game.Id }
+    $state = Wait-For { Invoke-Service GET 'overlay/state' } $above 10
+    Add-Result 'It goes into a window above the game' ($null -ne $state -and (& $above $state)) (Format-State $state)
+    Start-Sleep -Seconds 6
+
+    Invoke-Service PATCH 'settings' @{ overlay = @{ delivery = 'off' } } | Out-Null
+    $off = { param($answer) $answer.state -eq 'off' -and $answer.profileId -eq $Design }
+    $state = Wait-For { Invoke-Service GET 'overlay/state' } $off 10
+    Add-Result 'It can be switched off, and its design stays chosen' ($null -ne $state -and (& $off $state)) (Format-State $state)
+    Start-Sleep -Seconds 4
+
+    Invoke-Service PATCH 'settings' @{ overlay = @{ delivery = 'inGame' } } | Out-Null
+    $state = Wait-For { Invoke-Service GET 'overlay/state' } $drawing 20
+    Add-Result 'And is back in the game' ($null -ne $state -and (& $drawing $state)) (Format-State $state)
+    Start-Sleep -Seconds 6
+
     $clock = [Diagnostics.Stopwatch]::StartNew()
     $state = Invoke-Service POST 'overlay/active' @{ profileId = '' }
     Add-Result 'It ends' ($state.state -eq 'off') "$(Format-State $state), $($clock.ElapsedMilliseconds) ms"

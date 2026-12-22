@@ -240,8 +240,10 @@ route, so each widget needs the same fallback treatment the existing ones have (
 - A machine without an overlay opens the view all the same: designs, preview and options do not need one, and it says why there is none.
 - The compact window of the Overlay mode has the list and the switches, without the preview (the layout F11 is still to be drawn).
 
-**Left out, and open:** classic rows, hotkeys, the choice of the renderer on Windows, the pixel orbit in the game, the overlay's
-language.
+- **Where it is drawn** (W9.6): in the game, in a window above it, or not at all, with the display for the window. The service says what there is on this PC
+  (`GET /api/overlay/ways`), so Linux offers no window.
+
+**Left out, and open:** classic rows, hotkeys, the overlay's language.
 
 **The owner's decision on 2026-12-19: "Voller Kachel-Editor wie in 1.9"**, a full tile editor like 1.9's. Section 6.4 plans it. The
 text that follows here was written for five presets with a few switches each and no longer says what is built.
@@ -457,7 +459,7 @@ than its tiles is refused with how far they reach, where 1.9 names the limits of
 DirectWrite finds, on Linux the five CapFrameX.OSD brings along. A list of the fonts installed on Linux would be wrong, since the renderer draws
 its stand-in for Segoe UI for every other name. Four look alike on both and come first. Any other name can be typed.
 
-**The pixel orbit** is a wish of the design that 1.9 follows and 2.0 keeps. The page says so.
+**The pixel orbit** is a wish of the design, which the service follows since W9.6 (Windows service plan, 5.1) on the way 1.9 takes.
 
 **Pictures** are made in the browser: a PNG or JPEG of at most 128 KB and 1024 pixels, 1.9's limits, from a PNG, JPEG or SVG file. The service only
 takes the result.
@@ -562,7 +564,7 @@ Linux service with the edited design in vkcube.
 | Run history: runs, result, deviation; the tiles below follow | E5 |
 | Design: width and height, fit to content, scale, gap, padding, corner radius, columns of a flow design | E5 |
 | Full width and its edge | E5 |
-| Pixel orbit: the design's wish for it. Moving the overlay in the game is the service's work and not built yet | E5, the wish |
+| Pixel orbit: the design's wish for it. Moving the overlay in the game is the service's work | E5, the wish; W9.6, the move |
 | Import that maps the design to this PC's hardware, with what could not be mapped | E6 |
 | Live telemetry in the preview | E6 |
 | The designer's languages | M5, with the languages of 2.0's interface |

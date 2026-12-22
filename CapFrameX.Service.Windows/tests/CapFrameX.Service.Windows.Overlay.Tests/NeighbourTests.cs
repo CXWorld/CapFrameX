@@ -21,6 +21,18 @@ public sealed class NeighbourTests
         Assert.False(LegacyApplication.IsRunning(name));
     }
 
+    [Fact]
+    public void The_displays_of_this_PC_are_the_ones_the_window_is_put_on()
+    {
+        var displays = PcDisplays.All();
+
+        Assert.Single(displays, display => display.Primary);
+        Assert.All(displays, display => Assert.True(display is { Width: >= 640, Height: >= 480 } && display.Id.EndsWith(display.Name, StringComparison.Ordinal), display.ToString()));
+        Assert.Equal(displays.Select((_, index) => index), displays.Select(display => CapFrameX.OSD.Integration.DisplayMonitorResolver.GetMonitorIndex(display.Id)));
+        Assert.All(displays, display => Assert.True(HookFreeRenderer.Displays.OfThisPc().IsThere(display.Id)));
+        Assert.False(HookFreeRenderer.Displays.OfThisPc().IsThere(@"\\.\DISPLAY99"));
+    }
+
     private static VulkanLayerRegistryEntry Entry(VulkanLayerRegistryLocation location, VulkanLayerLibraryBitness bitness, bool enabled = true) =>
         new(location, $@"C:\layers\{location}\cfx_osd_vklayer.json", enabled, manifestReadable: true, bitness, "3", @"C:\layers\cfx_osd_vklayer.dll");
 
