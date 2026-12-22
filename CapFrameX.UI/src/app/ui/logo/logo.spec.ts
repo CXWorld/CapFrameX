@@ -24,6 +24,6 @@ describe('Logo', () => {
     );
 
     expect(fills).toContain('#0271f9');
-    expect(fills).toContain('#8ee53f');
+    expect(fills).toContain('#97ef04');
   });
 });
