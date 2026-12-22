@@ -41,6 +41,31 @@ namespace CapFrameX.Test.Mcp
 
 
         [TestMethod]
+        [DataRow(-1)]
+        [DataRow(3)]
+        public void OverlayConfig_OnlyKnowsItsThreeSlots(int slot)
+        {
+            string folder = Directory.CreateTempSubdirectory("CfxMcpSlotTest_").FullName;
+            try
+            {
+                var paths = new Mock<IPathService>();
+                paths.SetupGet(p => p.ConfigFolder).Returns(folder);
+                var tool = new ConfigWriteTools(null, null, null, null, null, paths.Object);
+
+                Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => tool.SetOverlayConfig(slot, "{}"));
+                Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => tool.GetOverlayConfig(slot));
+                Assert.AreEqual(0, Directory.GetFiles(folder).Length);
+
+                tool.SetOverlayConfig(2, "{}");
+                Assert.IsTrue(tool.GetOverlayConfig(2).Exists);
+            }
+            finally
+            {
+                Directory.Delete(folder, true);
+            }
+        }
+
+        [TestMethod]
         public void GetConfig_ListsTheMcpAccessTokenWithoutItsValue()
         {
             const string token = "secret-token-0123456789";

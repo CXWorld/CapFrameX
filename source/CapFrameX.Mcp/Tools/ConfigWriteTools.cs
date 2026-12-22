@@ -337,6 +337,9 @@ namespace CapFrameX.Mcp.Tools
 
         private string ResolveOverlayConfigPath(int slot)
         {
+            if (slot < 0 || slot > 2)
+                throw new ArgumentOutOfRangeException(nameof(slot), slot, "slot must be 0, 1 or 2.");
+
             var folder = _paths?.ConfigFolder ?? string.Empty;
             return Path.Combine(folder, $"OverlayEntryConfiguration_{slot}.json");
         }
