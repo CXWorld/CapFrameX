@@ -12,6 +12,32 @@ only prebuilts even when OSD sources are available.
 
 ## Build provenance
 
+### Grid lines that were missing with Direct3D 12 (2026-12-22, unsigned)
+
+The two hook DLLs and the two Vulkan layers are new, built from OSD commit `b28b50f` (`claude/osd-canvas`) with VS 2026/v145 in
+`RelWithDebInfo`, x64 and Win32, in a fresh clone whose tree was that commit. The core stays that of `86f092c`: none of the commits since
+changes it. **They are not signed**; a release has to sign them. The exports and the layer's manifests are the same as before.
+
+- A chart kept the background of an older panel: grid lines that came or moved with a new one were missing until a text changed. The
+  producer hands over the panel first and the chart's copies over it about 3 ms later, and a picture in between laid the old copies over the
+  new panel. Seen in 3 of 8 pictures of the Performance Strip in a program with Direct3D 12. The Vulkan layers have the same store of copies
+  and so had the same gap; it was not seen there. Direct3D 11 draws its charts another way.
+- Also new in all four: the ring of frame times has a name of its own for tests (`43e20bb`). Nothing else changed since `50633ce` in the hooks
+  and since `86f092c` in the layers.
+
+Verification: 129 of 129 native tests (core 25, hook 39 per bitness, layer 13 per bitness). `cpu_chart_store` plays the order of the fault, charts
+that move, shrink or go, and 60,000 random steps of producer and host; it fails with the former store. With the core of this folder and
+the strip at 1920 pixels, without a window: at 60, 144 and 360 FPS 106 of 1,171, 87 of 2,727 and 695 of 6,331 pictures showed something
+of an older panel before, none does now. **Not yet run in a program with a window, nor in a game**: `HookHostTests` count the lines of the
+grid from now on.
+
+| Updated component | SHA-256 |
+| --- | --- |
+| native\cfx_osd_hook.dll | `6941F9B17BCD54B3BBF208C358B446D524AA3EF7BB97468B49F22C354F65115D` |
+| native\x86\cfx_osd_hook.dll | `9461445C4675010E1A595A90108CA8F9DDB29102DF85F28DF8F7EB8470D1098A` |
+| native\vk\cfx_osd_vklayer.dll | `9B5C5486C2E8EFDC33F182CDE0F5863B2724E239CD4EF06D1B98CB3BDDD32327` |
+| native\vk\x86\cfx_osd_vklayer.dll | `23D0045C63A430BC0DA54E3ED20B68A3ECF23CE7F835AB9138A934F73A6B6F7F` |
+
 ### The hook wakes up for the 2.0 service (2026-12-22, unsigned)
 
 Only the two hook DLLs are new, built from OSD commit `50633ce` (`claude/osd-canvas`, one commit after `86f092c`) with VS 2026/v145 in
