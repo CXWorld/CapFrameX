@@ -247,8 +247,8 @@ service: nothing of 1.9's rows, tile store, source binder or telemetry service i
 
 **The code is linked, not copied.** `Windows.Overlay` compiles 1.9's files from `source/` by `<Compile Include>`,
 as the OSD repository does for its design model, so a fix of the 1.9 line arrives with its merge. Each slice links what it
-uses: 54 files, 13,693 lines since W9.4 (the five channels, the target policy, the Vulkan probes, the check of the layer's
-registration, the manager with its injector, evidence, stage ladder and learned profiles, the status, what tells of the frame generation, and what
+uses: 59 files, 14,574 lines since W9.5 (the five channels, the target policy, the Vulkan probes, the check of the layer's
+registration, the manager with its injector, evidence, stage ladder and learned profiles, the status, what tells of the frame generation, how the hook-free window hides, its log and the displays, and what
 `CxLang` names, with the English catalog alone), the Interop DLL and `CapFrameX.Extensions.NetStandard`. Two stand-ins of the service's own complete
 them: an `IAppConfiguration` with the three members they read instead of 214, and a `HookProfileReportService` nobody has an instance of (2.0 uploads
 no profile reports for now). Left out: `OsdOverlayBridge`, the metrics, frame time and design publishers and everything
@@ -289,7 +289,7 @@ saw a picture of that process lately, its frames reach the manager as "Vulkan" (
 | injection failed, every way failed, hook error | `Failed` | the reason, without 1.9's process number and its word on what follows |
 | a foreign presenter, nothing left to try | `Failed` | the frame generation, by name, shows the pictures itself |
 | another overlay in a game that ran before (`LateEntry`) | `Unreachable` | names the module; restart the game |
-| Direct3D 9 | `Failed` | names what the overlay draws in; W9.5 has the stand-in |
+| Direct3D 9 | the window above the game stands in | says so |
 | the hook sleeps for 8 s | `Unreachable` | an older CapFrameX's overlay is in the game; restart it |
 
 **The frames come once** (W9.4). The capture subscribes to the frames of the target (`CaptureOrchestrator`), and whoever needs them listens there: the
@@ -307,6 +307,26 @@ charts do, from the ring `Global\CfxOsdFrametimesV1` (`FrameRing` around 1.9's `
 - *Another game* gets a ring of its own, also where the target changes while the overlay is hidden: a record does not say whose frame it is.
 - *Every frame counts*, also both of a pair by frame generation, which begin at the same time. 1.9's bounds decide what is no frame; one that never
   reached the display has no display time.
+
+**The window above the game** (W9.5, `HookFreeRenderer`). 1.9's hook-free overlay for a scene: `OsdHost` gets the template, the values and the frames the backend has
+anyway. It is no `IInGameRenderer`, since nothing of it is in the game and none of the shared memory is used.
+
+- *Who chooses.* The backend, in one place (`TakesWindow`): it alone knows the judgement of the target, what its pictures say and what the user
+  wants. The window stands in where nothing of CapFrameX may ever be in the game (`RequestsHookFreeFallback`) or nothing can draw there (Direct3D 9, known with
+  the first frames). Not for a reason that may pass: a window that comes and goes disturbs the game. `Choose` makes it the way for every
+  game, or puts it on a display; W9.6 connects a setting to it.
+- *One way at a time.* Where the window is the way, everything for the game is withdrawn, and with the window chosen the hook's manager does not exist.
+- *Life.* Made when it is first to be seen above a target, kept through a hide, gone with the target or the design. It comes up on a thread of its own and hidden, and
+  is shown with its first scene.
+- *No repaint without a reason.* The scene goes to it once, values only when they changed, which is at most once per refresh, place and size only when
+  they changed. A scene brings a place of its own, so the wanted one is set again behind it.
+- *How it hides* follows the way of most of the game's pictures in this second and the one before (`DominantPresentMode`, `HookFreeHideMethods`). The log says which.
+- *Charts* get the frames as long as they come, also while it is hidden, and are full when it is shown again.
+- *Which display.* The one the game's largest window is on, looked at once per second, unless one is chosen.
+- *What it costs.* 1.9's check of the display's planes (MPO) is made for that display; without a plane for the game the state has a `Warning`, which the view shows.
+- *Scaled displays.* The service's manifest says that it knows them. Without that Windows would have enlarged the window's picture.
+- *Timing* (risk in section 6). The drawing thread was measured in the service's garbage collector mode and in 1.9's, beside PresentMon's rows of two programs at 500 frames
+  per second: no stall in either, the longest gap 101 to 110 ms at a period of 100 ms. The service's mode (server) stops shorter and takes 30 to 40 MB more; it stays.
 
 **The hook and its CapFrameX.** The hook draws only while the program it belongs to runs, and knew that program by one name, `CapFrameX.exe`. In the service's
 games it would have slept for ever. Its test hosts did not show it: under the test names a process is its own host. OSD `50633ce` adds
@@ -342,7 +362,7 @@ games it would have slept for ever. Its test hosts did not show it: under the te
 | **W9.2** Vulkan layer (done 2026-12-22) | the way without injection: registration check, layer and manifest staged with the service (`vulkan`, `vulkan\x86`), `VulkanActivityProbe` | a shipped design with live values in `vkcube` through the service (`tools\Test-OverlayInVkcube.ps1`, one confirmation) |
 | **W9.3** DXGI hook (done 2026-12-22, the elevated run in a Direct3D 12 program included; open: a game each) | `HookOverlayManager` fed from `IFrameSource` (process and runtime of each frame, without an allocation per frame), hook DLLs staged, learned profiles in the service's folder | the hook's test host in D3D11 and D3D12, then one game each; a second start uses the learned stage |
 | **W9.4** Frames for the charts (built 2026-12-22; open: PresentMon's real frames) | PresentMon's frames in `Global\CfxOsdFrametimesV1` for designs with display times or stutter lines (`HookGraphSource`'s rule) | the same chart as 1.9 draws for the same design |
-| **W9.5** Hook-free window | `OsdHost` in the service: display, refresh rate, the hide method by the target's present mode, the MPO check; the stand-in for Direct3D 9 and anti-cheat titles | shown, hidden and moved beside a game; the stand-in appears for a Direct3D 9 title |
+| **W9.5** Hook-free window (built 2026-12-22; open: a game) | `OsdHost` in the service: display, refresh rate, the hide method by the target's present mode, the MPO check; the stand-in for Direct3D 9 and anti-cheat titles | shown, hidden and moved beside a game; the stand-in appears for a Direct3D 9 title |
 | **W9.6** Choice and rest | in-game, hook-free or off as a setting with its place in the view; upscaler and frame generation values; OLED orbit | the setting works while a game runs; the values read as in 1.9 |
 
 **Order.** W9.2 before W9.3: it shows the whole chain in a game with the least risk, because nothing is injected.

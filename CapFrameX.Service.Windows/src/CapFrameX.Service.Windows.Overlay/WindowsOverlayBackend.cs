@@ -392,7 +392,8 @@ public sealed class WindowsOverlayBackend : IOverlayBackend
             return;
         }
 
-        _verdict = _target != 0 ? _policy.Check(_target) : new TargetVerdict(true);
+        // A window above a game has nothing in it, so the game need not be examined for that.
+        _verdict = _target != 0 && _way is OverlayWay.InGame ? _policy.Check(_target) : new TargetVerdict(true);
 
         if (_way is OverlayWay.HookFree)
         {

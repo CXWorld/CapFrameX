@@ -879,4 +879,17 @@ public sealed class OverlayCoordinatorTests : IAsyncLifetime
         await Eventually.True(() => _source.SubscriptionsOf(GamePid).Count == 1, "nobody reads the game");
         await Present(300);
     }
+
+    [Fact]
+    public async Task What_the_overlay_costs_is_said_while_it_is_drawn()
+    {
+        await Show();
+        await PlayAsync();
+        _backend.Report(new OverlayBackendState(OverlayDelivery.Drawing, OverlayDeliveryPaths.HookFree, "why", Warning: "a frame later"));
+
+        Assert.Equal((OverlayStates.Drawing, "hookFree", "why", "a frame later"), (_overlay.State.State, _overlay.State.DeliveryPath, _overlay.State.Detail, _overlay.State.Warning));
+
+        await Show(design: null, visible: false);
+        Assert.Equal((OverlayStates.Hidden, null), (_overlay.State.State, _overlay.State.Warning));
+    }
 }

@@ -5806,6 +5806,42 @@ display and the next one early, which no renderer can see by itself:
 `-Direct3D`). No shipped design draws display times. The tests of the ring need hooks and layers of `43e20bb`; the prebuilt ones are older, and
 work the same outside of tests.
 
+## 2026-12-22 - W9.5: the overlay in a window above the game
+
+**Scope.** `CapFrameX.Service.Windows.Overlay` (`HookFreeRenderer` and its parts, the choice of the way in `WindowsOverlayBackend`), the service's manifest,
+`Warning` in the state of the overlay (shared, view), tests, `Test-OverlayInVkcube.ps1 -Direct3D d3d9`; OSD `ad513d1`. Plan: Windows service plan 5.1, "The window above
+the game".
+
+**Modules.**
+- `HookFreeRenderer` drives `OsdHost` as 1.9's `OsdOverlayBridge` does, for one target and a scene. `OsdWindow` is the thin layer over `OsdHost`, so that a test can
+  take its place. `GameDisplay` finds the display a game is on, `DominantPresentMode` how it gets there, `SceneSeries` what the charts of a scene draw (for the
+  ring of W9.4 as well).
+- The backend chooses between the game and the window, and changes while a game runs.
+- `OverlayDeliveryPaths.HookFree`, `OverlayBackendState.Warning` and `OverlayStateDto.Warning` are new; the overlay view names the way and shows the warning.
+- OSD: `cfx_present_host` shows Direct3D 9, too. No DLL changed.
+
+**Found on the way.**
+- The service did not say that it knows scaled displays. Without that, Windows makes a window of 380 pixels 475 wide on this laptop (125 %), measured.
+- A scene sets the place of the window back to the design's. A noted window did not show that, the real one did: it stood at 40, 40 instead of where it was wanted.
+- The service runs with the server garbage collector, 1.9 with the workstation one. That was suspected to disturb the drawing thread, and does not.
+
+**Verification.** Without administrator rights, on the laptop (Intel Arc B390, 125 %); PresentMon's frames are made up:
+
+| | Result |
+|---|---|
+| The window above `cfx_present_host` as the screen shows both: Direct3D 9 in 64 and 32 bit by itself, Direct3D 11 where it was chosen | 3 passed, 12 pictures: 900 pixels of the design are 900 on the screen, gone while hidden, the chart full 0.7 s after it was shown again, gone with the design |
+| Above vkcube with the layer loaded | on the screen, and not in the game's own picture |
+| Hook tests after the change (`HookHostTests`) | 11 passed |
+| Unit tests of the overlay project | 88 passed, those that open programs only on request; six planted faults (a window for a reason that may pass, values every time, always cloaked, the design's place kept, gone with a hide, drawn in the game as well) each failed a test |
+| The drawing thread, 23 s each, twice per mode | workstation: longest gap 101 and 106 ms, pauses 61 and 65 ms, 98 MB private; server: 101 to 110 ms, 37 and 39 ms, 133 and 138 MB |
+| Both service solutions | build; every test project once: 2,315 passed, 22 skipped |
+| The desktop application | builds; the view's two files pass the linter and the template compiler |
+
+**Known gaps.** No game was used. That a game keeps its plane below the window, and hides without lost pictures by the empty frame, was measured for 1.9 and not
+here: the test programs run in a window, which Windows composes anyway. A Direct3D 9 game in exclusive fullscreen was not tried; Windows usually shows no other window above one. One display
+only was at hand. Nobody can choose the window yet (W9.6). 1.9's own summaries of the drawing thread were in no log on this PC; its mode was measured with the
+service's code instead.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:

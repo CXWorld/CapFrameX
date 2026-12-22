@@ -73,7 +73,7 @@ public sealed class HookFreeWindowTests
 
     private static WindowPicture Picture(Host game, string name)
     {
-        var picture = WindowPicture.OnScreen(game.Window);
+        var picture = WindowPicture.OnScreen(game.Window).Part(1100, 440);
         game.Save(picture, name);
 
         return picture;

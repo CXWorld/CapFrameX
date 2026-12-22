@@ -116,7 +116,15 @@ internal sealed class FakePolicy : IOverlayTargetPolicy
 
     public event Action? Changed;
 
-    public TargetVerdict Check(int processId) => Verdicts.GetValueOrDefault(processId, new TargetVerdict(true));
+    /// <summary>How often it was asked.</summary>
+    public int Asked { get; private set; }
+
+    public TargetVerdict Check(int processId)
+    {
+        Asked++;
+
+        return Verdicts.GetValueOrDefault(processId, new TargetVerdict(true));
+    }
 
     public void Forget(int processId) => Forgotten.Add(processId);
 

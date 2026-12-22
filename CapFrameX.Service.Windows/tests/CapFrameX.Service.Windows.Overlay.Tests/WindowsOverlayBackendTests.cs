@@ -639,11 +639,12 @@ public sealed class WindowsOverlayBackendTests : IAsyncDisposable
         Assert.Equal(Game, _published.Metrics?.Target);
         Assert.Equal("vulkanLayer", _backend.State.Path);
 
-        // For a design that is chosen later as well.
+        // For a design that is chosen later as well, and without a look into the game.
         await _backend.ApplyAsync(null);
         _backend.Choose(OverlayWay.HookFree);
+        var asked = _policy.Asked;
         await ShowAsync();
-        Assert.Equal((2, 3), (_renderers.Count, _windows.Count));
+        Assert.Equal((2, 3, asked), (_renderers.Count, _windows.Count, _policy.Asked));
     }
 
     [Fact]

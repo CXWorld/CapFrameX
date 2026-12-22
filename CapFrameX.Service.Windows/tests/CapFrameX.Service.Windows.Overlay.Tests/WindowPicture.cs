@@ -86,6 +86,21 @@ internal sealed partial class WindowPicture
         return (corner.X, corner.Y);
     }
 
+    /// <summary>
+    /// The upper left part. A window's lower corners are round, and the screen shows there what is behind it.
+    /// </summary>
+    public WindowPicture Part(int width, int height)
+    {
+        var pixels = new byte[width * height * 4];
+
+        for (var y = 0; y < height; y++)
+        {
+            _pixels.AsSpan(y * _width * 4, width * 4).CopyTo(pixels.AsSpan(y * width * 4));
+        }
+
+        return new WindowPicture(pixels, width, height);
+    }
+
     public int Width => _width;
 
     public int Height => _height;
