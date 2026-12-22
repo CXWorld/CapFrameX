@@ -35,7 +35,7 @@ See `.github/workflows/main.yml` for the CI build ordering and Visual Studio ver
 
 ## Commit & Pull Request Guidelines
 
-- Git history was not accessible in this environment, so follow a short, imperative subject line (for example, "Fix capture session parsing") and add context in the body when needed.
+- Write a short, imperative subject line (for example, "Fix capture session parsing"), optionally with the area in front ("Overlay: Shorter Present path of the in-game hook"), and add context in the body when needed.
 - PRs should explain the change, include repro steps, and provide screenshots for UI/overlay changes. Link related issues if applicable.
 
 ## Configuration & Runtime Notes
@@ -69,7 +69,8 @@ Two rules are load-bearing and both fail silently when broken:
   started with elevated privileges, and it is not split by bitness, so it hits the shadowing
   problem above. Both look exactly like "this game does not use Vulkan": the layer never runs,
   and `HookOverlayManager` then correctly injects the DXGI hook into a Vulkan title, where it
-  can never acquire the renderer lease and parks on `Initializing`.
+  can never acquire the renderer lease and parks on `Initializing` until it turns `Unavailable`.
 
 For development, `register_layer.cmd` / `unregister_layer.cmd` in the OSD repo handle both
-bitnesses and purge stale HKCU entries; the WiX installer owns the registration in production.
+bitnesses and purge stale HKCU entries; in production the WiX installer owns the registration, and in the
+portable version `vulkan\Register-CapFrameXVulkanLayer.ps1` (`PORTABLE_MODE.md`).
