@@ -328,8 +328,12 @@ Set-Location -LiteralPath $(& $quote $service)
         $chart = @{
             version = 1; name = 'Display times'
             root = @{
-                type = 'panel'; layout = 'canvas'; background = $false; padding = 0; width = 440; height = 240
-                children = @(@{
+                type = 'panel'; layout = 'canvas'; background = $false; padding = 0; width = 440; height = 330
+                children = @(
+                    @{ type = 'metric'; key = 'cpuNameShort'; x = 0; y = 250; width = 200; height = 40 }
+                    @{ type = 'metric'; key = 'cpuLoad'; x = 0; y = 290; width = 200; height = 40 }
+                    @{ type = 'metric'; key = 'fpsCurrent'; x = 220; y = 290; width = 200; height = 40 }
+                    @{
                     type = 'chart'; title = 'DISPLAY TIMES'; series = 'frametimes'; x = 0; y = 0; width = 440; height = 240; unit = 'ms'
                     lines = @(
                         @{ kind = 'value'; series = 'frametimes'; color = '#00FF00FF' }
@@ -378,14 +382,20 @@ Set-Location -LiteralPath $(& $quote $service)
     $answered = $clock.ElapsedMilliseconds
     $rate = $null
     # What the service publishes for the game; a window above it gets the same values inside the service.
-    $published = -not $DisplayTimes -and $Direct3D -ne 'd3d9'
+    $published = $Direct3D -ne 'd3d9'
+    $values = $null
     while ($published -and $null -eq $rate -and $clock.ElapsedMilliseconds -lt 8000) {
-        $rate = (Read-Published).PSObject.Properties['fpsCurrent']
+        $values = Read-Published
+        $rate = $values.PSObject.Properties['fpsCurrent']
         if ($null -eq $rate) { Start-Sleep -Milliseconds 20 }
     }
     $took = $clock.ElapsedMilliseconds
     $shown = if ($null -eq $rate) { 'none within 8 s' } else { "$($rate.Value) FPS, $($took - $answered) ms after the service answered" }
-    if ($published) { Add-Result 'It has a frame rate at once' ($null -ne $rate -and $took - $answered -lt 500) $shown }
+    if ($published) {
+        Add-Result 'It has a frame rate at once' ($null -ne $rate -and $took - $answered -lt 500) $shown
+        $said = @('cpuNameShort', 'cpuLoad' | Where-Object { $null -ne $rate -and $null -ne $values.PSObject.Properties[$_] } | ForEach-Object { "$_ $($values.$_)" })
+        Add-Result 'And with it names and sensors' ($said.Count -eq 2) "$($said -join ', '); the service answered after $answered ms"
+    }
 
     if ($DisplayTimes) {
         $ring = Read-Ring
@@ -441,6 +451,10 @@ finally {
         foreach ($path in $copiesBefore.Keys) {
             if (-not (Test-Path -LiteralPath $path)) { [IO.File]::WriteAllBytes($path, $copiesBefore[$path]) }
         }
+        $now = @(Get-ChildItem -Path $copies -Filter 'cfx_osd_hook_*.dll' -Recurse -File -ErrorAction SilentlyContinue)
+        $same = $now.Count -eq $copiesBefore.Count -and -not @($now | Where-Object {
+            -not $copiesBefore.ContainsKey($_.FullName) -or [Convert]::ToBase64String([IO.File]::ReadAllBytes($_.FullName)) -ne [Convert]::ToBase64String($copiesBefore[$_.FullName]) }).Count
+        Add-Result 'The copies of the hook are as they were' $same "$($now.Count) files"
     }
     catch { Add-Result 'The copies of the hook are as they were' $false $_.Exception.Message }
     Convert-Pictures

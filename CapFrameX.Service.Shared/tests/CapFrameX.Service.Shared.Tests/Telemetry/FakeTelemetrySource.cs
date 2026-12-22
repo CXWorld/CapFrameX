@@ -46,7 +46,10 @@ internal sealed class FakeTelemetrySource : ITelemetrySource
         return Sensors;
     }
 
-    public ValueTask<IReadOnlyList<SensorSample>> ReadAsync(
+    /// <summary>Ends when the hardware has answered a read.</summary>
+    public Task Answered { get; set; } = Task.CompletedTask;
+
+    public async ValueTask<IReadOnlyList<SensorSample>> ReadAsync(
         IReadOnlyCollection<string> sensorIds,
         CancellationToken cancellationToken = default)
     {
@@ -57,11 +60,11 @@ internal sealed class FakeTelemetrySource : ITelemetrySource
             throw Failure;
         }
 
-        var now = _time.GetUtcNow();
         var read = Reads.Count;
+        await Answered.WaitAsync(cancellationToken);
+        var now = _time.GetUtcNow();
 
-        return ValueTask.FromResult<IReadOnlyList<SensorSample>>(
-            [.. sensorIds.Select(id => new SensorSample(id, Value(id, read), now))]);
+        return [.. sensorIds.Select(id => new SensorSample(id, Value(id, read), now))];
     }
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;

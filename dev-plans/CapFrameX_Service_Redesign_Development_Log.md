@@ -5884,17 +5884,19 @@ service's code instead.
 |---|---|
 | vkcube through the layer | every step: drawn, hidden, shown with a frame rate 34 ms after the answer, into the window, off, back in the game |
 | Our program with Direct3D 9 | every step. PresentMon calls it `D3D9`, and the window stands in by itself. In three spans of 10 s no stall, no slow tick, the longest gap 101 ms at a period of 100 ms |
-| Our program with Direct3D 12, a chart of display times | every step but one, in two runs: the hook draws, the ring goes on while hidden, the way changes. **Open:** of the last 100 frames in the ring only 4, then 1, had a display time |
+| Our program with Direct3D 12, a chart of display times | every step, in the third run: the hook draws, 100 of the last 100 frames in the ring have a display time, the ring goes on while hidden, the way changes, names and sensors are in the first values after a show |
 
 - The program with Direct3D 9 ended while Windows asked for the confirmation, which takes its device away. The script starts the Direct3D programs after that now.
-- In the second run with Direct3D 12 nothing of the program's window could be seen, though the script had put it in front of all others. Windows shows no picture of such a
-  window, so there is no display time; what was in the way is not known. A minimized window it was not: the script would have measured that otherwise.
-  It says now what lies over the window.
+- In the first two runs with Direct3D 12 only 4, then 1 of the last 100 frames had a display time. In the second nothing of the program's window could be seen, though the script had
+  put it in front of all others: Windows shows no picture of such a window. What was in the way is not known; a minimized window it was not. The program starts after the
+  confirmation now, the script says what lies over its window, and in the third run all of it was seen.
 - A run that stopped half-way ended with success as its exit code. It does not any more.
 - The service replaced the copy of the hook that CapFrameX 1.9 had in the user's folder (`%LOCALAPPDATA%\CapFrameX\hook`), as 1.9 does with an older one. It was put back
   byte for byte by hand; the script does that by itself now, as the hook tests did before.
-- **To be repaired:** an overlay that is shown again has dashes for names and sensors until the first read of the sensors is done (a picture of vkcube shows it). The session of a hidden
-  overlay ends, and the next one begins without its readings.
+- An overlay that was shown again had dashes for names and sensors until the first read of the sensors was done (a picture of vkcube shows it): with "Show in game", another design,
+  or after "off", not after a capture, which only hides it. Its session ended with the hide, and the next one began with nothing. Now the sensors are read once before the design goes
+  out (`OverlayHeadStart`), where they are known already, for at most half a second. It holds for Linux as well. Values of the time before the hide are not shown. The price is
+  the time of that read: 239 ms for one sensor of the processor here. Four faults planted there (nothing taken over, no names, the GPU forgotten, no bound) each failed a test.
 
 **Known gaps.** After a change of the way a chart begins anew in the window. Back in the game it still has its old
 frames and draws a straight line over the time between until that has scrolled out: the ring of PresentMon's frames is closed meanwhile. No game ran, so no reading of an upscaler or a

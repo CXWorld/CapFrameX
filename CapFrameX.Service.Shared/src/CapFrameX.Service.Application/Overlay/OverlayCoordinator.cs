@@ -482,6 +482,9 @@ public sealed class OverlayCoordinator : IAsyncDisposable
             drawn = known.Result;
         }
 
+        // Before the design goes out, so that none is ever drawn without what is known of this PC.
+        var ahead = drawn is not null && shown && (changed || _session is null) ? await ReadAheadAsync(drawn) : null;
+
         if (changed || drawn?.TemplateJson != _drawn?.TemplateJson)
         {
             if (design is not null)
@@ -523,7 +526,7 @@ public sealed class OverlayCoordinator : IAsyncDisposable
 
         // The next one begins before the last one ends, so that the frames go on being counted.
         var session = drawn is not null && _visible && _session is null
-            ? new OverlaySession(this, drawn, _backend, _processes, _capture, _hub, _demand, _analysis, _time, _logger, ended)
+            ? new OverlaySession(this, drawn, _backend, _processes, _capture, _hub, _demand, _analysis, _time, _logger, ended, ahead)
             : null;
 
         ended?.Dispose();
@@ -544,6 +547,31 @@ public sealed class OverlayCoordinator : IAsyncDisposable
         await FollowTargetAsync(settled: false);
         await UpdateVisibilityAsync();
         Announce();
+    }
+
+    /// <summary>The GPU the last target presented on: the next one mostly does as well, and says so once it is known.</summary>
+    internal string? Gpu { get; set; }
+
+    private async Task<OverlayHeadStart?> ReadAheadAsync(OverlayDesign design)
+    {
+        try
+        {
+            return await OverlayHeadStart.ReadAsync(
+                design,
+                _hub(),
+                _demand,
+                _capture.Source.AvailableMetrics,
+                TargetProcess?.GpuName ?? Gpu,
+                _backend.GameReadings,
+                _time.TimestampFrequency,
+                _session?.Readings);
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            _logger.LogWarning(exception, "Overlay: the sensors could not be read before it is shown.");
+
+            return null;
+        }
     }
 
     /// <summary>Has the design drawn as this PC shows it, now that a session knows the sensors.</summary>

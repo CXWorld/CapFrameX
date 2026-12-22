@@ -48,6 +48,9 @@ internal sealed class FakeOverlayBackend : IOverlayBackend
 
     public int ValuesPublished { get; private set; }
 
+    /// <summary>All values it got, in order.</summary>
+    public List<JsonObject> AllValues { get; } = [];
+
     /// <summary>The values published last.</summary>
     public JsonObject Values
     {
@@ -103,6 +106,7 @@ internal sealed class FakeOverlayBackend : IOverlayBackend
     public ValueTask PublishValuesAsync(string valuesJson, CancellationToken cancellationToken = default) => Note("values", () =>
     {
         _values = JsonNode.Parse(valuesJson)!.AsObject();
+        AllValues.Add(_values);
         ValuesPublished++;
     });
 

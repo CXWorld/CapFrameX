@@ -559,6 +559,70 @@ public sealed class OverlayCoordinatorTests : IAsyncLifetime
         Assert.Equal((OverlayStates.Off, null), (_overlay.State.State, _overlay.State.Detail));
     }
 
+    private string Named(string name) => _profiles.Create(new CreateOverlayProfileRequest(name, JsonDocument.Parse("""
+        { "version": 1, "root": { "type": "panel", "children": [
+            { "type": "metric", "key": "cpuNameShort" }, { "type": "metric", "key": "cpuLoad" }, { "type": "metric", "key": "gpuLoad" } ] } }
+        """).RootElement)).Profile!.Id;
+
+    /// <summary>The first values of an overlay are all it knows of this PC: none is ever seen with gaps that close a moment later.</summary>
+    [Fact]
+    public async Task Shown_again_it_has_its_names_and_sensors_at_once_and_none_of_the_time_before()
+    {
+        _telemetry.Value = (id, read) => id == "/nvidia/load" ? 1000 + read : read;
+        await Show(Named("One"));
+        await PlayAsync();
+        await NextValues(values => (double?)values["gpuLoad"] > 1000);
+        await Show(design: null, visible: false);
+        _time.Advance(TimeSpan.FromSeconds(6)); // the grace of a lease
+        Assert.Empty(LeasedSensors());
+        var (reads, published) = (_telemetry.Reads.Count, _backend.AllValues.Count);
+
+        await Show(design: null, visible: true);
+
+        var first = _backend.AllValues[published];
+        Assert.Equal("Core i5", (string?)first["cpuNameShort"]);
+        Assert.Equal(reads + 1, (double?)first["cpuLoad"]);
+        Assert.Equal(1000 + reads + 1, (double?)first["gpuLoad"]); // of the GPU the game is on, though nobody has asked for the game since
+
+        // The same for another design, whose scene goes out only with that.
+        published = _backend.AllValues.Count;
+        await Show(Named("Two"));
+        Assert.Equal(["cpuLoad", "cpuNameShort", "gpuLoad"], _backend.AllValues[published].Select(value => value.Key).Order());
+        Assert.Equal(["sensor[/cpu/load]", "sensor[/nvidia/load]"], LeasedSensors());
+    }
+
+    [Fact]
+    public async Task It_does_not_wait_long_for_sensors_that_take_their_time()
+    {
+        await Show(Named("One"));
+        await SensorsFound();
+        await Show(design: null, visible: false);
+        _time.Advance(TimeSpan.FromSeconds(6));
+
+        var answer = new TaskCompletionSource();
+        _telemetry.Answered = answer.Task;
+        var published = _backend.AllValues.Count;
+
+        await Show(design: null, visible: true).WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.True(_backend.Visible);
+        Assert.Equal(["cpuNameShort"], _backend.AllValues[published].Select(value => value.Key));
+
+        answer.SetResult();
+        await NextValues(values => values.ContainsKey("cpuLoad"));
+    }
+
+    [Fact]
+    public async Task Sensors_that_cannot_be_read_keep_no_overlay_from_being_shown()
+    {
+        await Show(Named("One"));
+        await SensorsFound();
+        await Show(design: null, visible: false);
+        _telemetry.Failure = new InvalidOperationException("the driver is gone");
+
+        await Show(design: null, visible: true).WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.True(_backend.Visible);
+    }
+
     /// <summary>The way and the display go the way of size and place, to an overlay that is shown as well.</summary>
     [Fact]
     public async Task Another_way_reaches_an_overlay_that_is_shown()

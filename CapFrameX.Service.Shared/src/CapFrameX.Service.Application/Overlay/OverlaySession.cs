@@ -56,7 +56,8 @@ internal sealed class OverlaySession : IDisposable
         AnalysisSettings analysis,
         TimeProvider time,
         ILogger logger,
-        OverlaySession? before)
+        OverlaySession? before,
+        OverlayHeadStart? known = null)
     {
         _owner = owner;
         _design = design;
@@ -66,7 +67,9 @@ internal sealed class OverlaySession : IDisposable
         _demand = demand;
         _time = time;
         _logger = logger;
-        _readings = Bind(before: null);
+        _sensors = known?.Sensors ?? [];
+        _gpu = known?.Gpu;
+        _readings = Bind(known?.Readings);
 
         _leases.Add(demand.Acquire(DemandKeys.Overlay));
         _leases.Add(processes.Acquire());
@@ -84,6 +87,9 @@ internal sealed class OverlaySession : IDisposable
             _listener = capture.AddFrameListener(_frames.Add, _targetProcessId);
         }
     }
+
+    /// <summary>What the sensors read.</summary>
+    public OverlayReadings Readings => Volatile.Read(ref _readings);
 
     /// <summary>Keys of the design nothing on this machine reads.</summary>
     public IReadOnlyList<string> UnboundKeys => Volatile.Read(ref _readings).Binding.UnboundKeys;
@@ -135,7 +141,7 @@ internal sealed class OverlaySession : IDisposable
             // The GPU a process presents on is known with its first swap chain.
             if (target?.GpuName is { } gpu && gpu != _gpu)
             {
-                _gpu = gpu;
+                _gpu = _owner.Gpu = gpu;
                 Rebind();
             }
 
