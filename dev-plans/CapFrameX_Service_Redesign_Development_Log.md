@@ -5615,6 +5615,42 @@ model is gone. Writing a new capture (`SaveAsync`) is unchanged.
 **Known gaps.** Captures written by the .NET Framework builds (up to 1.8.x) spell some numbers with
 more digits than needed (`0.051348600000000008`); an edit writes the shorter spelling of the same value.
 
+## 2026-12-22 - release/1.9.4 up to 4eb591c9 in the 2.0 line, PresentMon 2.6.1 and Reflex Frame Warp in the service
+
+**Scope.** The merge of `release/1.9.4` (68 commits since `94b7213b`), the Windows service's hardware
+copy, and what of 1.9.4 a merge does not bring to the services.
+
+**What the services needed.**
+- Hardware copy: `MemoryGroup.cs` and `PawnIoMemorySMBusTransport.cs` (page 0 of the DDR4 SPD), through
+  `sync-hardware-copy.py apply`.
+- PresentMon: the service ran upstream 2.5.1. It now ships 1.9.4's `CX-PresentMon-2.6.1-x64.exe`, linked
+  from `source/CapFrameX.PresentMonInterface`, so there is one copy to update and sign; the service's own
+  folder is gone. The command line gained `--write_frame_warp`.
+- Frame Warp: `PCLFrameWarpDetected` becomes `FrameSample.FrameWarpDetected` and the source flag
+  `FrameMetrics.FrameWarp`. A record carries `FrameWarpDetected` and `FrameWarpStatus` as 1.9.4 writes
+  them, an aggregate too. Designs read it as `frameWarp` ("Reflex Frame Warp"), also under 1.9.4's name
+  `metric/OnlineFrameWarp`, with 1.9.4's rule: one warped frame decides the last second. The Linux layer
+  has no such markers, so the reading is not available there.
+
+**What they did not need.** The web server's access rules, MCP, the login, BENCHLAB, the links and the time
+server: the service has its own guard (loopback, host, origin and token on every request) or no such part.
+The hook changes wait in `source/` for the Windows overlay (W9).
+
+**Verification.**
+
+| | Result |
+|---|---|
+| Both service solutions | build; 2,226 tests passed, 6 skipped, every test project once |
+| `sync-hardware-copy.py check` | 0 files in which the copy is not the library |
+| The desktop application from the merged tree with the prebuilt OSD | builds |
+
+**Known gaps.**
+- PresentMon 2.6.1 was not run by the service: that needs administrator rights. Its header comes from
+  1.9.4's reader and the executable's `--help`; the layout is read from the header in any case.
+- The executable is 1.9.4's unsigned local build; a release has to sign it.
+- The record's Frame Warp status is not shown in the user interface yet.
+- `CapFrameX.Test` was not run on the merged tree.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:

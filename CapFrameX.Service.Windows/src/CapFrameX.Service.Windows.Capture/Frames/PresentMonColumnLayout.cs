@@ -86,6 +86,7 @@ public sealed class PresentMonColumnLayout
         Add(PresentMonColumns.MsGpuBusy, FrameMetrics.GpuBusy);
         Add(PresentMonColumns.MsCpuBusy, FrameMetrics.CpuBusy);
         Add(PresentMonColumns.MsPcLatency, FrameMetrics.PcLatency);
+        Add(PresentMonColumns.FrameWarpDetected, FrameMetrics.FrameWarp);
         Add(PresentMonColumns.MsAnimationError, FrameMetrics.AnimationError);
         Add(PresentMonColumns.PresentMode, FrameMetrics.PresentMode);
         Add(PresentMonColumns.FrameType, FrameMetrics.FrameType);

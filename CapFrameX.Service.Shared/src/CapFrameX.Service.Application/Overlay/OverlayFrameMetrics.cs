@@ -41,6 +41,8 @@ public sealed class OverlayFrameMetrics(AnalysisSettings settings)
     /// <summary>1.x's bound for the animation error; beyond it something else went wrong.</summary>
     private const double LargestAnimationError = 1000;
 
+    private const string FrameWarp = "frameWarp";
+
     private static readonly (string Key, EMetric Metric)[] WindowMetrics =
     [
         ("fps", EMetric.Average),
@@ -63,6 +65,7 @@ public sealed class OverlayFrameMetrics(AnalysisSettings settings)
         ("cpuActiveTime", FrameMetrics.CpuBusy),
         ("pcLatency", FrameMetrics.PcLatency),
         ("animationError", FrameMetrics.AnimationError),
+        (FrameWarp, FrameMetrics.FrameWarp),
     ];
 
     private readonly OnlineMetrics _online = new(settings);
@@ -85,6 +88,12 @@ public sealed class OverlayFrameMetrics(AnalysisSettings settings)
         key is "fpsCurrent" or "frametimeCurrent" or "frametime" or "stuttering"
         || WindowMetrics.Any(entry => entry.Key == key)
         || SourceMetrics.Any(entry => entry.Key == key && available.HasFlag(entry.Metric));
+
+    /// <summary>A number of the snapshot as a design shows it: itself, or the text it stands for.</summary>
+    /// <param name="key">The key.</param>
+    /// <param name="number">Its number.</param>
+    public static object Reading(string key, double number) =>
+        key == FrameWarp ? (number > 0 ? "Detected" : "Not detected") : number;
 
     /// <summary>Adds a frame.</summary>
     /// <param name="frame">The frame.</param>
@@ -160,6 +169,8 @@ public sealed class OverlayFrameMetrics(AnalysisSettings settings)
             Add("displayTime", Since(CurrentSeconds).Select(frame => Time(frame.MsBetweenDisplayChange)).Average());
             Add("pcLatency", Latency());
             Add("animationError", AnimationError());
+            // One frame with warp markers decides the second, as in 1.x: frames without them prove nothing.
+            Add(FrameWarp, Since(CurrentSeconds).Max(frame => frame.FrameWarpDetected is { } warped ? (warped ? 1d : 0d) : (double?)null));
         }
 
         return values;

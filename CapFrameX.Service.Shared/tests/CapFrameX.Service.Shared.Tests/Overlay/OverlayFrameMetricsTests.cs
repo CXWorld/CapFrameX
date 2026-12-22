@@ -103,6 +103,24 @@ public sealed class OverlayFrameMetricsTests
     }
 
     [Fact]
+    public void One_warped_frame_of_the_last_second_says_that_the_game_warps()
+    {
+        var frames = new OverlayFrameMetrics(_settings);
+
+        Play(frames, 10, 1);
+        Assert.DoesNotContain("frameWarp", frames.Snapshot().Keys);
+
+        Play(frames, 10, 0.5, (index, frame) => frame with { FrameWarpDetected = index % 2 == 0 ? false : null });
+        Assert.Equal("Not detected", OverlayFrameMetrics.Reading("frameWarp", frames.Snapshot()["frameWarp"]));
+
+        Play(frames, 10, 0.5, (index, frame) => frame with { FrameWarpDetected = index == 3 });
+        Assert.Equal("Detected", OverlayFrameMetrics.Reading("frameWarp", frames.Snapshot()["frameWarp"]));
+
+        Play(frames, 10, 1.1, (_, frame) => frame with { FrameWarpDetected = false });
+        Assert.Equal("Not detected", OverlayFrameMetrics.Reading("frameWarp", frames.Snapshot()["frameWarp"]));
+    }
+
+    [Fact]
     public void The_averages_are_of_the_long_window_and_a_game_that_stood_still_starts_over()
     {
         var frames = new OverlayFrameMetrics(_settings);
@@ -129,7 +147,7 @@ public sealed class OverlayFrameMetricsTests
 
         Assert.All(["fps", "frametime", "stuttering", "cpuActiveTime"], key => Assert.True(OverlayFrameMetrics.Serves(key, layer), key));
         Assert.All(
-            ["displayTime", "gpuActiveTime", "gpuActiveDeviation", "pcLatency", "animationError", "upscalerVersion"],
+            ["displayTime", "gpuActiveTime", "gpuActiveDeviation", "pcLatency", "animationError", "frameWarp", "upscalerVersion"],
             key => Assert.False(OverlayFrameMetrics.Serves(key, layer), key));
     }
 }

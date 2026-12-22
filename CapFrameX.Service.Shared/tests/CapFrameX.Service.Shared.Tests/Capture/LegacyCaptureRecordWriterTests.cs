@@ -1,6 +1,8 @@
 using CapFrameX.Data.Session.Classes;
+using CapFrameX.Data.Session.Contracts;
 using CapFrameX.Service.Application.Capture;
 using CapFrameX.Service.Application.Records;
+using CapFrameX.Service.Contracts.Frames;
 using CapFrameX.Service.Core.Platform;
 using CapFrameX.Service.Records;
 
@@ -49,6 +51,31 @@ public sealed class LegacyCaptureRecordWriterTests : IDisposable
         // A second capture within the same second does not overwrite the first.
         var second = await writer.WriteAsync(new CaptureRecordRequest("Game", null, [Run(100, 10)], DateTimeOffset.UtcNow));
         Assert.NotEqual(path, second);
+    }
+
+    [Fact]
+    public async Task A_record_says_whether_the_game_warped_its_frames()
+    {
+        var writer = new LegacyCaptureRecordWriter(new RecordIndexOptions { CaptureDirectory = _folder }, new RecordFileWriter());
+        var source = new FrameSourceInfo("PresentMon", "2.6.1", FrameMetrics.FrameWarp);
+
+        var warped = await Written(true, false, null);
+        Assert.Equal("Mixed", warped.Info.FrameWarpStatus);
+        Assert.Equal([true, false, null], Assert.Single(warped.Runs).CaptureData.FrameWarpDetected);
+
+        var unknown = await Written(null, null);
+        Assert.Null(unknown.Info.FrameWarpStatus);
+        Assert.Empty(Assert.Single(unknown.Runs).CaptureData.FrameWarpDetected);
+
+        async Task<ISession> Written(params bool?[] frames)
+        {
+            var run = CaptureSessionBuilder.BuildRun(
+                [.. frames.Select((detected, index) => new FrameSample { TimeInSeconds = index / 100d, MsBetweenPresents = 10, FrameWarpDetected = detected })],
+                source);
+            var path = await writer.WriteAsync(new CaptureRecordRequest("Game", null, [run], DateTimeOffset.UtcNow));
+
+            return (await new RecordFileReader().ReadAsync(path!)).Session!;
+        }
     }
 
     [Theory]

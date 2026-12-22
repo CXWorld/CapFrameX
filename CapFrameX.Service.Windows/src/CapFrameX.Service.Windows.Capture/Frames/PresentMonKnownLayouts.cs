@@ -18,7 +18,7 @@ public static class PresentMonKnownLayouts
         "FrameType,TimeInSeconds,MsBetweenSimulationStart,MsBetweenPresents,MsBetweenDisplayChange,MsInPresentAPI," +
         "MsRenderPresentLatency,MsUntilDisplayed,MsPCLatency,CPUStartQPCTimeInMs,MsBetweenAppStart,MsCPUBusy," +
         "MsCPUWait,MsGPULatency,MsGPUTime,MsGPUBusy,MsGPUWait,MsAnimationError,AnimationTime,MsFlipDelay," +
-        "MsInstrumentedLatency";
+        "MsInstrumentedLatency,PCLFrameWarpDetected";
 
     /// <summary>Columns of the pinned build when PC latency tracking is off.</summary>
     public const string WithoutPcLatency =

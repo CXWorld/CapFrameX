@@ -1,5 +1,6 @@
 using CapFrameX.Service.Capture.Contracts;
 using CapFrameX.Service.Capture.Frames;
+using CapFrameX.Service.Capture.FrameSource;
 using CapFrameX.Service.Contracts.Frames;
 using Microsoft.Extensions.Logging;
 using System.Diagnostics;
@@ -373,7 +374,7 @@ public sealed class PresentMonCaptureService : ICaptureService, IDisposable
             {
                 StartInfo = new ProcessStartInfo
                 {
-                    FileName = Path.Combine("PresentMon", "PresentMon-2.5.1-x64.exe"),
+                    FileName = Path.Combine("PresentMon", PresentMonLauncher.ExecutableName),
                     Arguments = "--terminate_existing_session",
                     UseShellExecute = false,
                     CreateNoWindow = true,

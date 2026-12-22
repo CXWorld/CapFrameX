@@ -133,6 +133,7 @@ public sealed class LegacyCaptureRecordWriter : ICaptureRecordWriter
             ApiInfo = runs.Select(run => run.PresentMonRuntime).FirstOrDefault(),
             PresentationMode = runs.Any(run => run.CaptureData.PresentMode.Length > 0) ? runs.GetPresentationMode() : null,
             DisplayLayer = runs.GetDisplayLayer(),
+            FrameWarpStatus = runs.GetFrameWarpStatus(),
             Comment = request.Comment ?? string.Empty,
         };
 
