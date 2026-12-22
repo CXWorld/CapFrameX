@@ -1,0 +1,407 @@
+using CapFrameX.Contracts.Overlay;
+using CapFrameX.Service.Core.Platform;
+using Microsoft.Extensions.Time.Testing;
+
+namespace CapFrameX.Service.Windows.Overlay.Tests;
+
+public sealed class WindowsOverlayBackendTests : IAsyncDisposable
+{
+    private const string Scene = """{"version":1,"root":{"type":"panel"}}""";
+    private const string Other = """{"version":1,"root":{"type":"text","text":"Größe"}}""";
+    private const int Game = 4711;
+    private const int NextGame = 4712;
+
+    private readonly PublishedOverlay _published = new();
+    private readonly FakePolicy _policy = new();
+    private readonly FakeTimeProvider _time = new();
+    private readonly List<FakeRenderer> _renderers = [];
+    private readonly WindowsOverlayBackend _backend;
+    private bool _legacyRuns;
+    private int _changes;
+
+    public WindowsOverlayBackendTests()
+    {
+        _backend = Create();
+        _backend.StateChanged += () => _changes++;
+    }
+
+    private FakeRenderer Renderer => _renderers[^1];
+
+    public async ValueTask DisposeAsync() => await _backend.DisposeAsync();
+
+    private WindowsOverlayBackend Create() => new(
+        _published.Names,
+        () =>
+        {
+            _renderers.Add(new FakeRenderer(_published));
+
+            return _renderers[^1];
+        },
+        _policy,
+        () => _legacyRuns,
+        _time);
+
+    /// <summary>In the order of <c>OverlayCoordinator.ApplyAsync</c>.</summary>
+    private async Task ShowAsync(string scene = Scene, string values = """{"fps":60}""", int target = Game)
+    {
+        await _backend.SetOptionsAsync(new OverlayOptions());
+        await _backend.ApplyAsync(scene);
+        await _backend.PublishValuesAsync(values);
+        await _backend.SetTargetAsync(target);
+        await _backend.SetVisibleAsync(true);
+    }
+
+    [Fact]
+    public async Task Nothing_exists_before_an_overlay_is_to_be_seen_and_nothing_after_its_end()
+    {
+        await _backend.SetTargetAsync(Game);
+        await _backend.SetVisibleAsync(true);
+        await _backend.PublishValuesAsync("{}");
+        await _backend.SetOptionsAsync(new OverlayOptions(150));
+
+        Assert.False(_published.AnythingExists);
+        Assert.Empty(_renderers);
+        Assert.Equal(OverlayBackendState.Off, _backend.State);
+
+        await _backend.ApplyAsync(Scene);
+
+        Assert.Equal(Game, _published.Design?.Target);
+
+        await _backend.ApplyAsync(null);
+
+        Assert.False(_published.AnythingExists);
+        Assert.True(Renderer.Disposed);
+        Assert.Equal(OverlayBackendState.Off, _backend.State);
+    }
+
+    [Fact]
+    public async Task A_design_that_is_switched_off_or_has_no_game_creates_no_shared_memory()
+    {
+        await _backend.ApplyAsync(Scene);
+        await _backend.PublishValuesAsync("{}");
+        await _backend.SetTargetAsync(Game);
+
+        Assert.False(_published.AnythingExists);
+        Assert.Equal(OverlayDelivery.Hidden, _backend.State.Delivery);
+
+        await _backend.SetTargetAsync(null);
+        await _backend.SetVisibleAsync(true);
+
+        Assert.False(_published.AnythingExists);
+        Assert.Equal(OverlayDelivery.Waiting, _backend.State.Delivery);
+    }
+
+    [Fact]
+    public async Task The_game_reads_the_design_its_values_and_the_options()
+    {
+        await _backend.SetOptionsAsync(new OverlayOptions(250, OverlayAnchor.BottomRight, 12, 34, ScaleWithResolution: true));
+        await _backend.ApplyAsync(Other);
+        await _backend.PublishValuesAsync("""{"name":"Größe 中文"}""");
+        await _backend.SetTargetAsync(Game);
+        await _backend.SetVisibleAsync(true);
+
+        var design = Assert.NotNull(_published.Design);
+
+        Assert.Equal((Game, true, Other, """{"name":"Größe 中文"}"""), (design.Target, design.Enabled, design.Template, design.Values));
+
+        // Bit 3 with the zoom in bits 16 to 23, bit 5 for the resolution, and bit 7, which the channel always sets.
+        Assert.Equal((Game, 0, 8u | (250u << 16) | 32u | 128u), _published.Metrics);
+        Assert.Equal((3, 12, 34), (_published.Placement?.Anchor, _published.Placement?.X, _published.Placement?.Y));
+    }
+
+    [Fact]
+    public async Task A_show_publishes_before_the_renderer_may_draw()
+    {
+        await ShowAsync();
+
+        Assert.Equal((true, Game, Game), Renderer.Switches[^1]);
+        Assert.DoesNotContain(Renderer.Switches, at => at.Visible && at.DesignTarget != Game);
+    }
+
+    [Fact]
+    public async Task A_hide_stops_the_renderer_before_the_overlay_is_withdrawn()
+    {
+        await ShowAsync();
+        Renderer.Switches.Clear();
+
+        await _backend.SetVisibleAsync(false);
+
+        Assert.Equal([(false, Game, Game)], Renderer.Switches);
+        Assert.Equal(0, _published.Metrics?.Target);
+        Assert.False(_published.Design?.Enabled);
+        Assert.Equal(OverlayDelivery.Hidden, _backend.State.Delivery);
+    }
+
+    [Fact]
+    public async Task The_end_stops_the_renderer_first_as_well()
+    {
+        await ShowAsync();
+        Renderer.Switches.Clear();
+
+        await _backend.ApplyAsync(null);
+
+        Assert.Equal((false, Game, Game), Renderer.Switches[0]);
+    }
+
+    [Fact]
+    public async Task A_design_is_shown_again_after_a_hide_with_everything_it_had()
+    {
+        await ShowAsync();
+        var before = _published.Design;
+        var place = _published.Placement;
+
+        await _backend.SetVisibleAsync(false);
+        await _backend.SetVisibleAsync(true);
+
+        // The same numbers: the renderer in the game kept the scene. The place is told again, in case it did not.
+        Assert.Equal(before?.TemplateRevision, _published.Design?.TemplateRevision);
+        Assert.Equal(before?.Template, _published.Design?.Template);
+        Assert.NotEqual(place?.Sequence, _published.Placement?.Sequence);
+    }
+
+    [Fact]
+    public async Task Another_design_goes_out_in_one_piece_with_its_values()
+    {
+        await ShowAsync();
+
+        await _backend.ApplyAsync(Other);
+
+        Assert.Equal((Scene, """{"fps":60}"""), (_published.Design?.Template, _published.Design?.Values));
+
+        await _backend.PublishValuesAsync("""{"name":"x"}""");
+
+        Assert.Equal((Other, """{"name":"x"}"""), (_published.Design?.Template, _published.Design?.Values));
+    }
+
+    [Fact]
+    public async Task Only_the_values_keep_the_overlay_alive()
+    {
+        await ShowAsync();
+        var first = Assert.NotNull(_published.Design);
+
+        await _backend.PublishValuesAsync("""{"fps":60}""");
+        var second = Assert.NotNull(_published.Design);
+
+        Assert.Equal(first.ValuesRevision, second.ValuesRevision);
+        Assert.True(second.WrittenAt > first.WrittenAt);
+
+        await _backend.PublishValuesAsync("""{"fps":61}""");
+        var third = Assert.NotNull(_published.Design);
+
+        Assert.True(third.ValuesRevision > second.ValuesRevision);
+
+        // A service whose refreshes stand still leaves the overlay to the reader's expiry.
+        _time.Advance(TimeSpan.FromMinutes(1));
+
+        Assert.Equal(third.WrittenAt, _published.Design?.WrittenAt);
+    }
+
+    [Fact]
+    public async Task Another_game_gets_the_overlay_and_the_one_before_is_forgotten()
+    {
+        await ShowAsync();
+
+        await _backend.SetTargetAsync(NextGame);
+
+        Assert.Equal((NextGame, NextGame, NextGame), (_published.Design?.Target, _published.Metrics?.Target, Renderer.Target));
+        Assert.Equal([Game], _policy.Forgotten);
+
+        await _backend.SetTargetAsync(null);
+
+        Assert.Equal((0, 0, 0), (_published.Design?.Target, _published.Metrics?.Target, Renderer.Target));
+        Assert.Equal(OverlayDelivery.Waiting, _backend.State.Delivery);
+    }
+
+    [Fact]
+    public async Task Options_reach_a_shown_overlay_at_once()
+    {
+        await ShowAsync();
+
+        await _backend.SetOptionsAsync(new OverlayOptions(80, OverlayAnchor.TopCenter, 1, 2));
+
+        Assert.Equal(80u, (_published.Metrics?.Flags >> 16) & 0xFF);
+        Assert.Equal((4, 1, 2), (_published.Placement?.Anchor, _published.Placement?.X, _published.Placement?.Y));
+    }
+
+    [Fact]
+    public async Task A_design_larger_than_the_channel_is_refused_and_the_one_before_stays()
+    {
+        await ShowAsync();
+        var large = $$"""{"version":1,"picture":"{{new string('a', WindowsOverlayBackend.MaximumSceneBytes)}}"}""";
+
+        var refusal = await Assert.ThrowsAsync<OverlaySceneException>(() => _backend.ApplyAsync(large).AsTask());
+
+        Assert.Contains("1.0 MB", refusal.Message);
+        await _backend.PublishValuesAsync("{}");
+        Assert.Equal(Scene, _published.Design?.Template);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("nothing")]
+    [InlineData("[1]")]
+    public async Task What_is_no_design_is_refused(string json) =>
+        await Assert.ThrowsAsync<OverlaySceneException>(() => _backend.ApplyAsync(json).AsTask());
+
+    [Fact]
+    public async Task Values_larger_than_the_channel_are_left_out()
+    {
+        await ShowAsync();
+
+        await _backend.PublishValuesAsync($$"""{"a":"{{new string('a', WindowsOverlayBackend.MaximumSceneBytes)}}"}""");
+
+        Assert.Equal("""{"fps":60}""", _published.Design?.Values);
+    }
+
+    [Fact]
+    public async Task While_version_1_runs_the_overlay_is_unavailable_and_nothing_is_touched()
+    {
+        _legacyRuns = true;
+
+        Assert.False(_backend.Availability.IsAvailable);
+        Assert.Contains("CapFrameX 1.x", _backend.Availability.Reason);
+
+        await ShowAsync();
+
+        Assert.False(_published.AnythingExists);
+        Assert.Empty(_renderers);
+        Assert.Equal((OverlayDelivery.Waiting, LegacyApplication.Reason), (_backend.State.Delivery, _backend.State.Detail));
+    }
+
+    [Fact]
+    public async Task Version_1_takes_the_overlay_over_unhidden_and_gives_it_back_when_it_ends()
+    {
+        await ShowAsync();
+        var first = Renderer;
+        first.Switches.Clear();
+
+        _legacyRuns = true;
+        _time.Advance(WindowsOverlayBackend.WatchInterval);
+
+        // Not hidden: the event is version 1's as well now.
+        Assert.Empty(first.Switches);
+        Assert.True(first.Disposed);
+        Assert.False(_published.AnythingExists);
+        Assert.Equal(LegacyApplication.Reason, _backend.State.Detail);
+
+        await _backend.PublishValuesAsync("""{"fps":75}""");
+
+        Assert.False(_published.AnythingExists);
+
+        _legacyRuns = false;
+        _time.Advance(WindowsOverlayBackend.WatchInterval);
+
+        Assert.Equal((Game, """{"fps":75}"""), (_published.Design?.Target, _published.Design?.Values));
+        Assert.Equal((true, Game, Game), Renderer.Switches[^1]);
+        Assert.Equal(OverlayDelivery.Drawing, _backend.State.Delivery);
+        Assert.True(_backend.Availability.IsAvailable);
+    }
+
+    [Fact]
+    public async Task A_game_with_an_anti_cheat_gets_nothing()
+    {
+        _policy.Verdicts[Game] = new TargetVerdict(false, "anti-cheat module beclient.dll is loaded", Final: true);
+
+        await ShowAsync();
+
+        Assert.False(_published.AnythingExists);
+        Assert.Equal(0, Renderer.Target);
+        Assert.Equal(OverlayDelivery.Failed, _backend.State.Delivery);
+        Assert.Contains("beclient.dll", _backend.State.Detail);
+    }
+
+    [Fact]
+    public async Task A_later_judgement_holds_at_once()
+    {
+        _policy.Verdicts[Game] = new TargetVerdict(false, "module scan returned no modules");
+        await ShowAsync();
+
+        Assert.Equal(OverlayDelivery.Waiting, _backend.State.Delivery);
+
+        _policy.Judge(Game, new TargetVerdict(true));
+
+        Assert.Equal(Game, _published.Design?.Target);
+        Assert.Equal(OverlayDelivery.Drawing, _backend.State.Delivery);
+
+        _policy.Judge(Game, new TargetVerdict(false, "anti-cheat module x", Final: true));
+
+        Assert.Equal(0, _published.Metrics?.Target);
+        Assert.Equal(OverlayDelivery.Failed, _backend.State.Delivery);
+    }
+
+    [Fact]
+    public async Task The_state_follows_the_renderer_once_per_second_while_the_overlay_is_shown()
+    {
+        await ShowAsync();
+
+        Assert.Equal(new OverlayBackendState(OverlayDelivery.Drawing, "vulkanLayer", null, 2560, 1440), _backend.State);
+
+        _changes = 0;
+        Renderer.Status = new HookOverlayStatus(EHookOverlayStatus.Idle, runtime: "Vulkan", detail: "paused");
+        _time.Advance(WindowsOverlayBackend.WatchInterval);
+
+        Assert.Equal((OverlayDelivery.Waiting, "paused", 1), (_backend.State.Delivery, _backend.State.Detail, _changes));
+
+        _time.Advance(WindowsOverlayBackend.WatchInterval);
+
+        Assert.Equal(1, _changes);
+
+        await _backend.SetVisibleAsync(false);
+        var looks = Renderer.Looks;
+        _time.Advance(TimeSpan.FromMinutes(1));
+
+        Assert.Equal(looks, Renderer.Looks);
+    }
+
+    [Theory]
+    [InlineData(EHookOverlayStatus.Active, OverlayDelivery.Drawing)]
+    [InlineData(EHookOverlayStatus.Hidden, OverlayDelivery.Hidden)]
+    [InlineData(EHookOverlayStatus.Error, OverlayDelivery.Failed)]
+    [InlineData(EHookOverlayStatus.Unavailable, OverlayDelivery.Failed)]
+    [InlineData(EHookOverlayStatus.Blocked, OverlayDelivery.Unreachable)]
+    [InlineData(EHookOverlayStatus.RestartPending, OverlayDelivery.Unreachable)]
+    [InlineData(EHookOverlayStatus.Disabled, OverlayDelivery.Waiting)]
+    [InlineData(EHookOverlayStatus.Waiting, OverlayDelivery.Waiting)]
+    [InlineData(EHookOverlayStatus.Injecting, OverlayDelivery.Waiting)]
+    [InlineData(EHookOverlayStatus.Injected, OverlayDelivery.Waiting)]
+    [InlineData(EHookOverlayStatus.Initializing, OverlayDelivery.Waiting)]
+    [InlineData(EHookOverlayStatus.Idle, OverlayDelivery.Waiting)]
+    [InlineData(EHookOverlayStatus.Probing, OverlayDelivery.Waiting)]
+    public void Every_status_of_version_1_has_its_delivery(EHookOverlayStatus status, OverlayDelivery delivery) =>
+        Assert.Equal(delivery, WindowsOverlayBackend.Describe(new HookOverlayStatus(status)).Delivery);
+
+    [Fact]
+    public void The_list_of_statuses_is_complete() =>
+        Assert.Equal(13, Enum.GetValues<EHookOverlayStatus>().Length); // a new one of 1.9 needs a line above
+
+    [Fact]
+    public async Task A_service_that_was_restarted_numbers_its_designs_anew()
+    {
+        await ShowAsync();
+        var before = Assert.NotNull(_published.Design);
+        await _backend.DisposeAsync();
+
+        await using var next = Create();
+        await next.ApplyAsync(Scene);
+        await next.PublishValuesAsync("{}");
+        await next.SetTargetAsync(Game);
+        await next.SetVisibleAsync(true);
+
+        // The game may have kept the shared memory, and with it the old numbers.
+        Assert.True(_published.Design?.TemplateRevision > before.TemplateRevision);
+        Assert.True(_published.Design?.ValuesRevision > before.ValuesRevision);
+    }
+
+    [Fact]
+    public async Task After_the_end_a_design_is_refused_and_everything_else_ignored()
+    {
+        await _backend.DisposeAsync();
+
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => _backend.ApplyAsync(Scene).AsTask());
+        await _backend.SetTargetAsync(Game);
+        await _backend.SetVisibleAsync(true);
+        await _backend.PublishValuesAsync("{}");
+
+        Assert.False(_published.AnythingExists);
+    }
+}

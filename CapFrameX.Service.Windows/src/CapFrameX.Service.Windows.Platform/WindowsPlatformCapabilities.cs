@@ -33,6 +33,6 @@ public sealed class WindowsPlatformCapabilities : ICapabilitySource
             "RTSS overlay output",
             CapabilityStates.Planned,
             "overlay",
-            "The overlay, and with it the output through RTSS, is not part of this service yet.");
+            "The output through RTSS is not part of this service yet.");
     }
 }

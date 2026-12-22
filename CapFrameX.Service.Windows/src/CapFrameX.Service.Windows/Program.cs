@@ -15,6 +15,7 @@ using CapFrameX.Service.Core.Platform;
 using CapFrameX.Service.Data;
 using CapFrameX.Service.Core.Security;
 using CapFrameX.Service.Windows.Host;
+using CapFrameX.Service.Windows.Overlay;
 using CapFrameX.Service.Windows.Platform;
 using CapFrameX.Service.Monitoring.Telemetry;
 using CapFrameX.Service.OverlayEditor;
@@ -108,7 +109,9 @@ builder.Services.AddSingleton<IFrameSource, PresentMonFrameSource>();
 builder.Services.AddSingleton<IHotkeyBackend, Win32HotkeyBackend>();
 builder.Services.AddSingleton<ISoundPlayer, WindowsSoundPlayer>();
 builder.Services.AddCapFrameXCapture();
-builder.Services.AddCapFrameXOverlay("The overlay of CapFrameX 1.x has not been moved to this service yet.");
+// The ways of CapFrameX 1.9 into the game; nothing of them is set up before a design is shown.
+builder.Services.AddSingleton<IOverlayBackend>(provider => new WindowsOverlayBackend(provider.GetRequiredService<ILoggerFactory>()));
+builder.Services.AddCapFrameXOverlay();
 builder.Services.AddCapFrameXOverlayPreview("cfx_osd_core.dll");
 builder.Services.AddSingleton<IOverlayFonts, DirectWriteFonts>();
 builder.Services.AddCapFrameXOverlayEditor();

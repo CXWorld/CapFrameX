@@ -1,0 +1,527 @@
+#nullable enable
+
+using System;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.Globalization;
+using System.Text;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+using CapFrameX.Contracts.Overlay;
+using CapFrameX.OSD.Integration;
+using CapFrameX.Service.Contracts.Overlay;
+using CapFrameX.Service.Core.Platform;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+
+namespace CapFrameX.Service.Windows.Overlay;
+
+/// <summary>
+/// The overlay on Windows: a scene in the shared memory that CapFrameX's renderers inside the game read, as CapFrameX 1.x
+/// publishes it.
+/// </summary>
+/// <remarks>
+/// <para>
+/// Every call notes what is wanted, and <see cref="Bring"/> makes it so under one lock: the channels are written before the
+/// renderer in the game may draw, and it stops before they are withdrawn.
+/// </para>
+/// <para>
+/// The names of the channels exist once per PC, and CapFrameX 1.x writes the same ones. While it runs, this backend writes
+/// nothing and is unavailable; what is wanted stays noted, and goes out once 1.x has ended.
+/// </para>
+/// <para>
+/// Nothing exists before a scene is applied, and everything goes with it. The readers take an overlay away whose values stop
+/// coming (3 s for a design), so the refreshes of the values are its heartbeat, and nothing here writes on its own.
+/// </para>
+/// </remarks>
+public sealed class WindowsOverlayBackend : IOverlayBackend
+{
+    /// <summary>How often the target is looked at while the overlay is wanted there.</summary>
+    public static readonly TimeSpan WatchInterval = TimeSpan.FromSeconds(1);
+
+    /// <summary>What a scene may take in the renderer's format, in bytes; the same for the values.</summary>
+    public const int MaximumSceneBytes = HookDesignChannel.PayloadCapacity;
+
+    private readonly OverlayChannelNames _names;
+    private readonly Func<IInGameRenderer> _createRenderer;
+    private readonly IOverlayTargetPolicy _policy;
+    private readonly Func<bool> _legacyRuns;
+    private readonly TimeProvider _time;
+    private readonly ILogger _logger;
+    private readonly Lock _gate = new();
+
+    // What is wanted.
+    private string? _scene;
+    private ulong _sceneRevision;
+    private string _values = NoValues;
+    private ulong _valuesRevision;
+    private OverlayOptions _options = new();
+    private int _target;
+    private bool _visible;
+
+    // What there is.
+    private OverlayChannels? _channels;
+    private IInGameRenderer? _renderer;
+    private ITimer? _watch;
+    private bool _shown;
+    private bool _legacy;
+    private TargetVerdict _verdict = new(true);
+    private string? _problem;
+    private OverlayBackendState _state = OverlayBackendState.Off;
+    private bool _disposed;
+
+    private const string NoValues = "{}";
+
+    /// <summary>Creates the backend; nothing of it reaches out before a scene is applied.</summary>
+    /// <param name="loggers">Receive the log lines of the backend and those of 1.x's files in it.</param>
+    /// <param name="time">The clock; the system clock by default.</param>
+    public WindowsOverlayBackend(ILoggerFactory loggers, TimeProvider? time = null)
+        : this(
+            OverlayChannelNames.Live,
+            () => new VulkanLayerRenderer(OverlayChannelNames.Live.Visibility, VulkanLayerSighting.Of, LayerRegistration.FindProblem, time ?? TimeProvider.System),
+            new OverlayTargetPolicy(),
+            static () => LegacyApplication.IsRunning(),
+            time,
+            loggers.CreateLogger<WindowsOverlayBackend>())
+    {
+        HostLogSink.Connect(loggers);
+    }
+
+    /// <summary>The same with names, renderer, rules and neighbours of a test's own.</summary>
+    internal WindowsOverlayBackend(
+        OverlayChannelNames names,
+        Func<IInGameRenderer> createRenderer,
+        IOverlayTargetPolicy policy,
+        Func<bool> legacyRuns,
+        TimeProvider? time = null,
+        ILogger? logger = null)
+    {
+        _names = names;
+        _createRenderer = createRenderer;
+        _policy = policy;
+        _legacyRuns = legacyRuns;
+        _time = time ?? TimeProvider.System;
+        _logger = logger ?? NullLogger.Instance;
+
+        // A game keeps the shared memory while the service restarts, and with it the numbers it knows. Numbers that begin with
+        // the PC's clock are always new ones to it.
+        _sceneRevision = _valuesRevision = (ulong)Stopwatch.GetTimestamp();
+        _policy.Changed += OnPolicyChanged;
+    }
+
+    /// <inheritdoc />
+    public event Action? StateChanged;
+
+    /// <summary>Whether this service may draw: not while CapFrameX 1.x runs.</summary>
+    public PlatformAvailability Availability => _legacyRuns()
+        ? PlatformAvailability.Unavailable(LegacyApplication.Reason)
+        : PlatformAvailability.Available;
+
+    /// <inheritdoc />
+    public OverlayBackendState State
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _state;
+            }
+        }
+    }
+
+    /// <inheritdoc />
+    public ValueTask ApplyAsync(string? templateJson, CancellationToken cancellationToken = default)
+    {
+        if (templateJson is not null)
+        {
+            Validate(templateJson);
+        }
+
+        return Change(refresh: false, throwDisposed: true, () =>
+        {
+            if (templateJson is null)
+            {
+                End();
+
+                return;
+            }
+
+            if (templateJson == _scene)
+            {
+                return;
+            }
+
+            // A design in place of a shown one goes out with its first values, in one piece with them: with those of the design
+            // before, it would be drawn once without its readings.
+            _scene = templateJson;
+            _sceneRevision++;
+
+            if (!_shown)
+            {
+                Bring();
+            }
+        });
+    }
+
+    /// <inheritdoc />
+    public ValueTask SetTargetAsync(int? processId, CancellationToken cancellationToken = default) => Change(refresh: true, throwDisposed: false, () =>
+    {
+        var target = processId ?? 0;
+
+        if (target == _target)
+        {
+            return;
+        }
+
+        if (_target != 0)
+        {
+            _policy.Forget(_target);
+        }
+
+        _target = target;
+        Bring();
+    });
+
+    /// <inheritdoc />
+    public ValueTask SetVisibleAsync(bool visible, CancellationToken cancellationToken = default) => Change(refresh: true, throwDisposed: false, () =>
+    {
+        if (visible != _visible)
+        {
+            _visible = visible;
+            Bring();
+        }
+    });
+
+    /// <inheritdoc />
+    public ValueTask SetOptionsAsync(OverlayOptions options, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+
+        return Change(refresh: false, throwDisposed: false, () =>
+        {
+            if (options != _options)
+            {
+                _options = options;
+                Bring();
+            }
+        });
+    }
+
+    /// <inheritdoc />
+    public ValueTask PublishValuesAsync(string valuesJson, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(valuesJson);
+
+        if (Encoding.UTF8.GetByteCount(valuesJson) > MaximumSceneBytes)
+        {
+            _logger.LogWarning("Overlay: {Size} characters of values are more than the overlay takes; they are left out.", valuesJson.Length);
+
+            return ValueTask.CompletedTask;
+        }
+
+        return Change(refresh: false, throwDisposed: false, () =>
+        {
+            if (_scene is null)
+            {
+                return;
+            }
+
+            if (valuesJson != _values)
+            {
+                _values = valuesJson;
+                _valuesRevision++;
+            }
+
+            Bring();
+        });
+    }
+
+    /// <inheritdoc />
+    public ValueTask DisposeAsync()
+    {
+        lock (_gate)
+        {
+            if (_disposed)
+            {
+                return ValueTask.CompletedTask;
+            }
+
+            End();
+            _disposed = true;
+        }
+
+        _policy.Changed -= OnPolicyChanged;
+        _policy.Dispose();
+
+        return ValueTask.CompletedTask;
+    }
+
+    /// <summary>Refuses what the channel cannot carry or the renderer could not begin to read.</summary>
+    private static void Validate(string templateJson)
+    {
+        if (Encoding.UTF8.GetByteCount(templateJson) is var size and > MaximumSceneBytes)
+        {
+            throw new OverlaySceneException(string.Create(
+                CultureInfo.InvariantCulture,
+                $"The design takes {size / 1024d / 1024d:0.0} MB with its pictures; the overlay in a game takes {MaximumSceneBytes / 1024 / 1024} MB."));
+        }
+
+        try
+        {
+            using var document = JsonDocument.Parse(templateJson, new JsonDocumentOptions { MaxDepth = 128 });
+
+            if (document.RootElement.ValueKind != JsonValueKind.Object || templateJson.Contains('\0'))
+            {
+                throw new OverlaySceneException("This is not an overlay design.");
+            }
+        }
+        catch (JsonException exception)
+        {
+            throw new OverlaySceneException($"This is not an overlay design: {exception.Message}", exception);
+        }
+    }
+
+    /// <summary>Notes a wish, makes it so and tells when the state is another one.</summary>
+    /// <param name="refresh">Whether the renderer has to look at the target again.</param>
+    /// <param name="throwDisposed">Whether a call after the end is a mistake rather than one that came late.</param>
+    /// <param name="change">What changes. Under the lock.</param>
+    private ValueTask Change(bool refresh, bool throwDisposed, Action change)
+    {
+        bool changed;
+
+        lock (_gate)
+        {
+            if (_disposed)
+            {
+                ObjectDisposedException.ThrowIf(throwDisposed, this);
+
+                return ValueTask.CompletedTask;
+            }
+
+            change();
+
+            if (refresh && _shown)
+            {
+                _renderer?.Refresh();
+            }
+
+            Watch();
+            changed = Evaluate();
+        }
+
+        if (changed)
+        {
+            StateChanged?.Invoke();
+        }
+
+        return ValueTask.CompletedTask;
+    }
+
+    /// <summary>Makes what is wanted so. Under the lock.</summary>
+    private void Bring()
+    {
+        if (_scene is null)
+        {
+            return;
+        }
+
+        _legacy = _legacyRuns();
+
+        if (_legacy)
+        {
+            StandAside();
+
+            return;
+        }
+
+        _renderer ??= _createRenderer();
+        _verdict = _target != 0 ? _policy.Check(_target) : new TargetVerdict(true);
+
+        // The way into the game is opened as soon as there is one that may have it, not only when something is to be seen.
+        _renderer.SetTarget(_verdict.Allowed ? _target : 0);
+
+        if (!_visible || _target == 0 || !_verdict.Allowed)
+        {
+            Withdraw();
+
+            return;
+        }
+
+        try
+        {
+            _channels ??= OverlayChannels.Open(_names);
+            _channels.Publish(_target, _scene, _sceneRevision, _values, _valuesRevision, _options, starting: !_shown);
+            _problem = null;
+        }
+        catch (Exception exception) when (exception is Win32Exception or ArgumentException)
+        {
+            if (_problem is null)
+            {
+                _logger.LogWarning(exception, "Overlay: nothing can be published for the game.");
+            }
+
+            _problem = $"Windows does not let the service publish the overlay: {exception.Message}";
+            Withdraw();
+
+            return;
+        }
+
+        _renderer.SetVisible(true);
+        _shown = true;
+    }
+
+    /// <summary>Takes the overlay out of the game: hidden first, then without anything to draw. Under the lock.</summary>
+    private void Withdraw()
+    {
+        _renderer?.SetVisible(false);
+        _channels?.Withdraw();
+        _shown = false;
+    }
+
+    /// <summary>
+    /// Leaves the names to 1.x. Not by hiding: the visibility event is 1.x's as well, and it would keep its own overlay hidden
+    /// until the user switches it. Closing the channels empties them once; 1.x fills them with its next refresh.
+    /// </summary>
+    private void StandAside()
+    {
+        if (_renderer is null && _channels is null)
+        {
+            return;
+        }
+
+        _logger.LogInformation("Overlay: CapFrameX 1.x is running; the overlay is left to it.");
+        Close();
+    }
+
+    /// <summary>Ends the overlay and everything it needed. Under the lock.</summary>
+    private void End()
+    {
+        Withdraw();
+        Close();
+
+        if (_target != 0)
+        {
+            _policy.Forget(_target);
+        }
+
+        _scene = null;
+        _values = NoValues;
+        _legacy = false;
+        _problem = null;
+        Watch();
+    }
+
+    private void Close()
+    {
+        _channels?.Dispose();
+        _channels = null;
+        _renderer?.Dispose();
+        _renderer = null;
+        _shown = false;
+    }
+
+    /// <summary>Looks after the target while the overlay is wanted there, and only then. Under the lock.</summary>
+    private void Watch()
+    {
+        if (_scene is null || !_visible || _target == 0)
+        {
+            _watch?.Dispose();
+            _watch = null;
+        }
+        else
+        {
+            _watch ??= _time.CreateTimer(_ => OnWatch(), null, WatchInterval, WatchInterval);
+        }
+    }
+
+    private void OnWatch() => _ = Change(refresh: true, throwDisposed: false, () =>
+    {
+        // Published again only for a reason: what keeps an overlay alive are its values.
+        if (_scene is not null && _legacyRuns() != _legacy)
+        {
+            Bring();
+        }
+    });
+
+    // Raised by a judgement made in the background, for example when an anti-cheat came up after the game.
+    private void OnPolicyChanged() => _ = Change(refresh: false, throwDisposed: false, Bring);
+
+    /// <summary>Works the state out again. Under the lock.</summary>
+    /// <returns>Whether it is another one.</returns>
+    private bool Evaluate()
+    {
+        var state = Describe();
+
+        if (state == _state)
+        {
+            return false;
+        }
+
+        _state = state;
+
+        return true;
+    }
+
+    private OverlayBackendState Describe()
+    {
+        if (_scene is null)
+        {
+            return OverlayBackendState.Off;
+        }
+
+        if (_legacy)
+        {
+            return new OverlayBackendState(OverlayDelivery.Waiting, Detail: LegacyApplication.Reason);
+        }
+
+        if (!_visible)
+        {
+            return new OverlayBackendState(OverlayDelivery.Hidden);
+        }
+
+        if (_target == 0)
+        {
+            return new OverlayBackendState(OverlayDelivery.Waiting);
+        }
+
+        if (!_verdict.Allowed)
+        {
+            // The list of modules of a game that only just started is often not to be had yet.
+            return new OverlayBackendState(
+                _verdict.Final ? OverlayDelivery.Failed : OverlayDelivery.Waiting,
+                Detail: _verdict.Final ? $"The overlay stays out of this game: {_verdict.Reason}." : $"The game cannot be examined yet: {_verdict.Reason}.");
+        }
+
+        return _problem is not null
+            ? new OverlayBackendState(OverlayDelivery.Failed, Detail: _problem)
+            : Describe(_renderer!.Status);
+    }
+
+    /// <summary>1.9's status of a renderer in the game, in the words of the port.</summary>
+    internal static OverlayBackendState Describe(HookOverlayStatus status)
+    {
+        var delivery = status.State switch
+        {
+            EHookOverlayStatus.Active => OverlayDelivery.Drawing,
+            EHookOverlayStatus.Hidden => OverlayDelivery.Hidden,
+            EHookOverlayStatus.Error or EHookOverlayStatus.Unavailable => OverlayDelivery.Failed,
+
+            // Nothing of it is in the game, and nothing will be before its next start.
+            EHookOverlayStatus.Blocked or EHookOverlayStatus.RestartPending => OverlayDelivery.Unreachable,
+            _ => OverlayDelivery.Waiting,
+        };
+
+        var (width, height) = Picture(status.RenderResolution);
+        var path = status.Runtime == VulkanLayerRenderer.Runtime && delivery != OverlayDelivery.Unreachable ? OverlayDeliveryPaths.VulkanLayer : null;
+
+        return new OverlayBackendState(delivery, path, status.Detail, width, height);
+    }
+
+    private static (int Width, int Height) Picture(string? resolution) =>
+        resolution?.Split('x') is [var x, var y]
+        && int.TryParse(x, NumberStyles.None, CultureInfo.InvariantCulture, out var width)
+        && int.TryParse(y, NumberStyles.None, CultureInfo.InvariantCulture, out var height)
+            ? (width, height)
+            : (0, 0);
+}

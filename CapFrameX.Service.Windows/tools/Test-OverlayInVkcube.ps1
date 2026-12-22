@@ -1,0 +1,234 @@
+#requires -Version 5.1
+<#
+.SYNOPSIS
+    Runs the Windows service with a design on vkcube, through the Vulkan layer that ships with the service, and says what
+    became of the overlay.
+
+.DESCRIPTION
+    The service has to run elevated, so Windows asks for one confirmation. vkcube runs as the user, as a game does; it gets
+    the layer by an environment variable, which the Vulkan loader ignores in an elevated process.
+
+    Nothing of the PC changes. The service is built into temp\overlay-vkcube and runs in portable mode there, so it reads and
+    writes neither the settings nor the captures of an installation, and no layer is registered. While it runs it has its
+    global hotkeys and PresentMon. At the end it is asked to stop by its API, and vkcube is closed.
+
+.PARAMETER Design
+    The shipped design to show, by its file name in CapFrameX.Service.Shared\overlay-designs.
+
+.PARAMETER CheckOnly
+    Everything up to the elevated part: builds, starts vkcube with the layer, looks whether it is loaded, ends.
+
+.EXAMPLE
+    powershell -ExecutionPolicy Bypass -File CapFrameX.Service.Windows\tools\Test-OverlayInVkcube.ps1
+#>
+[CmdletBinding()]
+param(
+    [string]$Design = 'AQUALINE-GeForce-RTX',
+    [switch]$CheckOnly,
+    [switch]$NoBuild
+)
+
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+
+$repository = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
+$run = Join-Path $repository 'temp\overlay-vkcube'
+$service = Join-Path $run 'service'
+$program = Join-Path $service 'CapFrameX.Service.Windows.exe'
+$vkcube = Join-Path $repository 'source\CapFrameX.Overlay\3d-test-app\vkcube.exe'
+$pictures = Join-Path $run 'pictures'
+$log = Join-Path $run 'service.log'
+$results = New-Object System.Collections.Generic.List[object]
+
+function Add-Result([string]$Step, [bool]$Passed, [string]$Detail) {
+    $results.Add([pscustomobject]@{ Step = $Step; Passed = $Passed; Detail = $Detail })
+    $mark = if ($Passed) { 'ok    ' } else { 'FAILED' }
+    Write-Host ("{0}  {1}  {2}" -f $mark, $Step, $Detail)
+}
+
+function Invoke-Service([string]$Method, [string]$Path, $Body = $null) {
+    $request = @{
+        Method = $Method; Uri = "http://127.0.0.1:$port/api/$Path"; Headers = @{ 'X-CapFrameX-Token' = $token }
+        TimeoutSec = 15; UseBasicParsing = $true
+    }
+    if ($null -ne $Body) {
+        $request.ContentType = 'application/json'
+        $request.Body = ($Body | ConvertTo-Json -Compress)
+    }
+    Invoke-RestMethod @request
+}
+
+# Asks until the answer suits, and hands back the last one either way.
+function Wait-For([scriptblock]$Ask, [scriptblock]$Suits, [int]$Seconds) {
+    $answer = $null
+    $until = (Get-Date).AddSeconds($Seconds)
+    do {
+        try { $answer = & $Ask } catch { $answer = $null }
+        if ($null -ne $answer -and (& $Suits $answer)) { break }
+        Start-Sleep -Milliseconds 500
+    } while ((Get-Date) -lt $until)
+    $answer
+}
+
+function Format-State($State) {
+    if ($null -eq $State) { return 'no answer' }
+    '{0}, by {1}, {2}x{3} {4}' -f $State.state, $State.deliveryPath, $State.width, $State.height, $State.detail
+}
+
+# The screenshot layer writes PPM; a picture is easier to look at as PNG.
+function Convert-Pictures {
+    Add-Type -AssemblyName System.Drawing
+    foreach ($file in Get-ChildItem -Path $pictures -Filter *.ppm) {
+        $bytes = [IO.File]::ReadAllBytes($file.FullName)
+        $head = [Text.Encoding]::ASCII.GetString($bytes, 0, 64)
+        if ($head -notmatch '^P6\s+(\d+)\s+(\d+)\s+255\s') { continue }
+        $width = [int]$Matches[1]; $height = [int]$Matches[2]; $from = $Matches[0].Length
+        $bitmap = New-Object System.Drawing.Bitmap $width, $height, ([System.Drawing.Imaging.PixelFormat]::Format24bppRgb)
+        $area = New-Object System.Drawing.Rectangle 0, 0, $width, $height
+        $data = $bitmap.LockBits($area, [System.Drawing.Imaging.ImageLockMode]::WriteOnly, $bitmap.PixelFormat)
+        $row = New-Object byte[] ($width * 3)
+        for ($y = 0; $y -lt $height; $y++) {
+            for ($x = 0; $x -lt $width; $x++) {
+                $at = $from + 3 * ($y * $width + $x)
+                $row[3 * $x] = $bytes[$at + 2]; $row[3 * $x + 1] = $bytes[$at + 1]; $row[3 * $x + 2] = $bytes[$at]
+            }
+            [Runtime.InteropServices.Marshal]::Copy($row, 0, [IntPtr]($data.Scan0.ToInt64() + $y * $data.Stride), $row.Length)
+        }
+        $bitmap.UnlockBits($data)
+        $bitmap.Save([IO.Path]::ChangeExtension($file.FullName, '.png'), [System.Drawing.Imaging.ImageFormat]::Png)
+        $bitmap.Dispose()
+        Remove-Item -LiteralPath $file.FullName
+    }
+}
+
+# ---- What has to hold before anything starts ----
+
+$identity = New-Object Security.Principal.WindowsPrincipal ([Security.Principal.WindowsIdentity]::GetCurrent())
+if ($identity.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+    throw 'Start this without administrator rights: vkcube has to run as the user. The service asks for them itself.'
+}
+
+$mutex = $null
+if ([Threading.Mutex]::TryOpenExisting('CapFrameX', [ref]$mutex)) {
+    $mutex.Dispose()
+    throw 'CapFrameX 1.x is running and uses the same way into the game. Close it first.'
+}
+
+if (-not (Test-Path (Join-Path $repository "CapFrameX.Service.Shared\overlay-designs\$Design.json"))) {
+    throw "There is no shipped design '$Design'."
+}
+
+New-Item -ItemType Directory -Force -Path $run, $pictures | Out-Null
+Get-ChildItem -Path $pictures -File | Remove-Item
+
+if (-not $NoBuild) {
+    Write-Host 'Building the service ...'
+    & dotnet build (Join-Path $repository 'CapFrameX.Service.Windows\src\CapFrameX.Service.Windows') -c Release -v q -nologo -o $service | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw 'The service does not build.' }
+}
+
+Set-Content -LiteralPath (Join-Path $service 'portable.json') -Value '{}' -Encoding ascii
+
+$listener = New-Object Net.Sockets.TcpListener ([Net.IPAddress]::Loopback), 0
+$listener.Start(); $port = $listener.LocalEndpoint.Port; $listener.Stop()
+$token = [Guid]::NewGuid().ToString('N')
+
+# ---- vkcube, as the user ----
+
+$start = New-Object Diagnostics.ProcessStartInfo $vkcube
+$start.UseShellExecute = $false
+$start.EnvironmentVariables['VK_ADD_IMPLICIT_LAYER_PATH'] = Join-Path $service 'vulkan'
+if ($env:VULKAN_SDK -and (Test-Path (Join-Path $env:VULKAN_SDK 'Bin\VkLayer_screenshot.json'))) {
+    # Below our layer, so its pictures show what the game shows. One every 300 frames, 5 s at 60 Hz.
+    $start.EnvironmentVariables['VK_INSTANCE_LAYERS'] = 'VK_LAYER_LUNARG_screenshot'
+    $start.EnvironmentVariables['VK_SCREENSHOT_FRAMES'] = '300-0-300'
+    $start.EnvironmentVariables['VK_SCREENSHOT_DIR'] = $pictures
+}
+
+$game = [Diagnostics.Process]::Start($start)
+$elevated = $null
+
+try {
+    Start-Sleep -Seconds 2
+    $game.Refresh()
+    $layer = @($game.Modules | Where-Object { $_.ModuleName -eq 'cfx_osd_vklayer.dll' })
+    $staged = Join-Path $service 'vulkan\cfx_osd_vklayer.dll'
+    $loaded = if ($layer.Count) { $layer[0].FileName } else { 'not loaded' }
+    Add-Result 'vkcube has the layer of this build' ($layer.Count -eq 1 -and [IO.Path]::GetFullPath($loaded) -eq $staged) $loaded
+
+    if ($CheckOnly) { return }
+
+    # ---- The service, elevated ----
+
+    $quote = { param($text) "'" + $text.Replace("'", "''") + "'" }
+    $command = @"
+`$env:CAPFRAMEX_SERVICE_PORT = '$port'
+`$env:CAPFRAMEX_SERVICE_TOKEN = '$token'
+Set-Location -LiteralPath $(& $quote $service)
+& $(& $quote $program) *> $(& $quote $log)
+"@
+    $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($command))
+    Write-Host 'Windows now asks for administrator rights for the service.'
+    try {
+        $elevated = Start-Process -FilePath 'powershell.exe' -Verb RunAs -WindowStyle Hidden -PassThru `
+            -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', $encoded
+    }
+    catch {
+        Add-Result 'The service starts' $false 'The confirmation was refused.'
+        return
+    }
+
+    $health = Wait-For { Invoke-Service GET 'health' } { $true } 40
+    Add-Result 'The service starts' ($null -ne $health) "port $port"
+    if ($null -eq $health) { return }
+
+    $capability = @((Invoke-Service GET 'capabilities').capabilities | Where-Object { $_.id -eq 'overlay' })
+    Add-Result 'It offers an overlay' ($capability.Count -eq 1 -and $capability[0].state -eq 'available') (($capability | ConvertTo-Json -Compress))
+
+    $state = Invoke-Service POST 'overlay/active' @{ profileId = $Design; visible = $true }
+
+    $list = Wait-For { Invoke-Service GET 'capture/processes' } { param($answer) @($answer.processes | Where-Object { $_.processId -eq $game.Id }).Count -eq 1 } 30
+    Add-Result 'PresentMon finds vkcube' ($null -ne $list -and @($list.processes | Where-Object { $_.processId -eq $game.Id }).Count -eq 1) "$(@($list.processes).Count) processes"
+
+    # Other programs on the desktop present as well; this run is about the one.
+    Invoke-Service PUT 'capture/target' @{ processId = $game.Id } | Out-Null
+
+    $drawing = { param($answer) $answer.state -eq 'drawing' -and $answer.targetProcessId -eq $game.Id }
+    $state = Wait-For { Invoke-Service GET 'overlay/state' } $drawing 20
+    Add-Result "$Design is drawn in vkcube" ($null -ne $state -and (& $drawing $state)) (Format-State $state)
+
+    Start-Sleep -Seconds 12
+    $state = Invoke-Service GET 'overlay/state'
+    Add-Result 'It is still drawn after 12 s' (& $drawing $state) (Format-State $state)
+
+    $state = Invoke-Service POST 'overlay/active' @{ visible = $false }
+    Add-Result 'It can be hidden' ($state.state -eq 'hidden') (Format-State $state)
+    Start-Sleep -Seconds 6
+
+    Invoke-Service POST 'overlay/active' @{ visible = $true } | Out-Null
+    $state = Wait-For { Invoke-Service GET 'overlay/state' } $drawing 10
+    Add-Result 'And shown again' ($null -ne $state -and (& $drawing $state)) (Format-State $state)
+    Start-Sleep -Seconds 6
+
+    $state = Invoke-Service POST 'overlay/active' @{ profileId = '' }
+    Add-Result 'It ends' ($state.state -eq 'off') (Format-State $state)
+    Start-Sleep -Seconds 6
+    $game.Refresh()
+    Add-Result 'vkcube still runs' (-not $game.HasExited) ''
+}
+finally {
+    if ($null -ne $elevated) {
+        try { Invoke-Service POST 'app/shutdown' | Out-Null } catch { Write-Host "The service did not take the request to stop: $($_.Exception.Message)" }
+        $ended = $elevated.WaitForExit(20000)
+        Add-Result 'The service stops when asked' $ended ''
+    }
+
+    if (-not $game.HasExited) { $game.Kill(); $game.WaitForExit() }
+    Convert-Pictures
+
+    $results | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $run 'result.json') -Encoding utf8
+    Write-Host ''
+    Write-Host "Result: $(Join-Path $run 'result.json'); pictures: $pictures; log of the service: $log"
+}
+
+if (@($results | Where-Object { -not $_.Passed }).Count) { exit 1 }

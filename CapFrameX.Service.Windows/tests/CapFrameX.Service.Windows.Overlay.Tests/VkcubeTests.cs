@@ -1,0 +1,186 @@
+using System.Diagnostics;
+using System.Text.Json;
+using CapFrameX.Contracts.Overlay;
+using CapFrameX.Service.Application.Overlay;
+using CapFrameX.Service.Core.Platform;
+
+namespace CapFrameX.Service.Windows.Overlay.Tests;
+
+/// <summary>
+/// The overlay in a real Vulkan program: vkcube with the layer that ships with the service. Only on request
+/// (<c>CAPFRAMEX_VKCUBE=1</c>), because it opens a window and needs a GPU. It needs no administrator rights: layer and backend
+/// meet under the native side's test names. Of the PC nothing is changed; the Vulkan loader is told of the layer by the
+/// environment of the one process, and takes it before one that is registered.
+/// </summary>
+/// <remarks>
+/// <c>CAPFRAMEX_VKCUBE_SCREENSHOTS</c> names a folder for pictures of the frames 300, 600, 900 and so on, which the Vulkan SDK's
+/// screenshot layer takes below ours; they show what the game shows.
+/// </remarks>
+public sealed class VkcubeTests
+{
+    private const string Program = @"source\CapFrameX.Overlay\3d-test-app\vkcube.exe";
+
+    [VkcubeFact]
+    public async Task A_shipped_design_is_drawn_hidden_and_shown_again()
+    {
+        var repository = Repository();
+        using var game = Start(repository);
+
+        try
+        {
+            await using var backend = new WindowsOverlayBackend(
+                OverlayChannelNames.NativeTest,
+                () => new VulkanLayerRenderer(OverlayChannelNames.NativeTest.Visibility, VulkanLayerSighting.Of, LayerRegistration.FindProblem, TimeProvider.System),
+                new OverlayTargetPolicy(),
+                legacyRuns: () => false);
+
+            var aqualine = Read(repository, "AQUALINE-GeForce-RTX");
+            var strip = Read(repository, "Performance-Strip");
+
+            await backend.SetOptionsAsync(new OverlayOptions(100, OverlayAnchor.TopRight, 20, 20));
+            await backend.ApplyAsync(aqualine.TemplateJson);
+            await backend.PublishValuesAsync(Values(aqualine, 0));
+            await backend.SetTargetAsync(game.Id);
+            await backend.SetVisibleAsync(true);
+
+            var drawing = await Reaches(backend, aqualine, OverlayDelivery.Drawing);
+
+            Assert.Equal("vulkanLayer", drawing.Path);
+            Assert.True(drawing.Width > 0 && drawing.Height > 0);
+
+            // Long enough for the layer to take the overlay away if the refreshes did not keep it alive.
+            await RefreshFor(backend, aqualine, TimeSpan.FromSeconds(6));
+            Assert.Equal(OverlayDelivery.Drawing, backend.State.Delivery);
+
+            await backend.SetVisibleAsync(false);
+            Assert.Equal(OverlayDelivery.Hidden, backend.State.Delivery);
+            await Task.Delay(TimeSpan.FromSeconds(3));
+
+            await backend.PublishValuesAsync(Values(aqualine, 7));
+            await backend.SetVisibleAsync(true);
+            await Reaches(backend, aqualine, OverlayDelivery.Drawing);
+            await RefreshFor(backend, aqualine, TimeSpan.FromSeconds(3));
+
+            // Another design, across the whole width, at another edge.
+            await backend.ApplyAsync(strip.TemplateJson);
+            await RefreshFor(backend, strip, TimeSpan.FromSeconds(6));
+            Assert.Equal(OverlayDelivery.Drawing, backend.State.Delivery);
+
+            await backend.ApplyAsync(null);
+            Assert.Equal(OverlayBackendState.Off, backend.State);
+            Assert.False(game.HasExited);
+            await Task.Delay(TimeSpan.FromSeconds(3));
+            Assert.False(game.HasExited);
+        }
+        finally
+        {
+            game.Kill();
+            await game.WaitForExitAsync();
+        }
+    }
+
+    [VkcubeFact]
+    public async Task A_program_without_the_layer_is_told_apart()
+    {
+        using var game = Start(Repository(), withLayer: false);
+
+        try
+        {
+            using var renderer = new VulkanLayerRenderer(
+                @"Local\CfxOverlayTest_" + Guid.NewGuid().ToString("N"), VulkanLayerSighting.Of, () => null, TimeProvider.System);
+
+            renderer.SetTarget(game.Id);
+            renderer.SetVisible(true);
+            await Task.Delay(VulkanLayerRenderer.ArrivalTimeout + TimeSpan.FromSeconds(1));
+            renderer.Refresh();
+
+            Assert.Equal(EHookOverlayStatus.Blocked, renderer.Status.State);
+        }
+        finally
+        {
+            game.Kill();
+            await game.WaitForExitAsync();
+        }
+    }
+
+    private static Process Start(string repository, bool withLayer = true)
+    {
+        var start = new ProcessStartInfo(Path.Combine(repository, Program)) { UseShellExecute = false };
+
+        start.Environment["CFX_HOOK_TEST_LOCAL_DESIGN"] = "1";
+        start.Environment["CFX_HOOK_TEST_LOCAL_METRICS"] = "1";
+
+        if (withLayer)
+        {
+            start.Environment["VK_ADD_IMPLICIT_LAYER_PATH"] = Path.Combine(AppContext.BaseDirectory, "vulkan");
+        }
+        else
+        {
+            start.Environment["DISABLE_CAPFRAMEX_VULKAN_LAYER"] = "1";
+        }
+
+        if (Environment.GetEnvironmentVariable("CAPFRAMEX_VKCUBE_SCREENSHOTS") is { Length: > 0 } folder && withLayer)
+        {
+            start.Environment["VK_INSTANCE_LAYERS"] = "VK_LAYER_LUNARG_screenshot";
+            start.Environment["VK_SCREENSHOT_FRAMES"] = "300-0-300";
+            start.Environment["VK_SCREENSHOT_DIR"] = folder;
+        }
+
+        return Process.Start(start)!;
+    }
+
+    private static OverlayDesign Read(string repository, string name) =>
+        OverlayDesign.Parse(name, File.ReadAllText(Path.Combine(repository, "CapFrameX.Service.Shared", "overlay-designs", name + ".json")));
+
+    /// <summary>A number per key that moves with every refresh, and a text for the names.</summary>
+    private static string Values(OverlayDesign design, int refresh) => JsonSerializer.Serialize(design.Keys.ToDictionary(
+        key => key,
+        key => key.Contains("Name", StringComparison.Ordinal) ? (object)"Test model" : 40 + (Math.Abs(key.Sum(c => c)) % 40) + refresh));
+
+    private static async Task<OverlayBackendState> Reaches(WindowsOverlayBackend backend, OverlayDesign design, OverlayDelivery delivery)
+    {
+        for (var i = 0; i < 15 && backend.State.Delivery != delivery; i++)
+        {
+            await backend.PublishValuesAsync(Values(design, i));
+            await Task.Delay(TimeSpan.FromSeconds(1));
+        }
+
+        Assert.Equal(delivery, backend.State.Delivery);
+
+        return backend.State;
+    }
+
+    private static async Task RefreshFor(WindowsOverlayBackend backend, OverlayDesign design, TimeSpan time)
+    {
+        for (var i = 0; i < time.TotalSeconds; i++)
+        {
+            await backend.PublishValuesAsync(Values(design, i));
+            await Task.Delay(TimeSpan.FromSeconds(1));
+        }
+    }
+
+    private static string Repository()
+    {
+        for (var folder = new DirectoryInfo(AppContext.BaseDirectory); folder is not null; folder = folder.Parent)
+        {
+            if (File.Exists(Path.Combine(folder.FullName, Program)))
+            {
+                return folder.FullName;
+            }
+        }
+
+        throw new InvalidOperationException("The tests do not run from the repository.");
+    }
+}
+
+/// <summary>A test that opens a window of vkcube, left out unless it is asked for.</summary>
+internal sealed class VkcubeFactAttribute : FactAttribute
+{
+    public VkcubeFactAttribute()
+    {
+        if (Environment.GetEnvironmentVariable("CAPFRAMEX_VKCUBE") != "1")
+        {
+            Skip = "Opens vkcube; set CAPFRAMEX_VKCUBE=1 to run it.";
+        }
+    }
+}
