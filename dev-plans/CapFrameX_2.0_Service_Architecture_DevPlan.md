@@ -83,7 +83,8 @@ CapFrameX.Service.Windows/                     net11.0-windows
 |   |-- CapFrameX.Service.Windows.Capture      PresentMon        (today: CapFrameX.Service/src/CapFrameX.Service.Capture)
 |   |-- CapFrameX.Service.Windows.Telemetry    LHM port + PawnIO (today: ...Service.Monitoring)
 |   |-- CapFrameX.Service.Windows.Input        hotkeys           (today: ...Service.Input)
-|   |-- CapFrameX.Service.Windows.Overlay      cfx_osd_core host, hook injection, RTSS (today: ...Service.Overlay + OverlayPlugin + 1.9.1 overlay stack)
+|   |-- CapFrameX.Service.Windows.Overlay      the overlay backend: 1.9's Vulkan layer, hook and hook-free window, linked from source/
+|   |-- CapFrameX.Service.Windows.RtssDataProvider  CapFrameXDataProvider for RTSS (was ...Service.Overlay)
 |   |-- CapFrameX.Service.Windows.Pmd          PMD / Benchlab
 |   `-- CapFrameX.Service.Windows.Platform     paths, trash, system info, privilege, task registration
 |-- installer/                                 WiX (today: ...Service.Installer)

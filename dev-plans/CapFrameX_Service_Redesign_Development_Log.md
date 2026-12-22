@@ -5657,6 +5657,43 @@ of 2.0 those of the classic rows; this one has both.
 - The merged OSD was not built or run on Linux yet: no Linux PC was in reach.
 - The record's Frame Warp status is not shown in the user interface yet.
 
+## 2026-12-22 - W9.1 and W9.2: the Windows service reaches the game through the Vulkan layer
+
+**Scope.** `CapFrameX.Service.Windows.Overlay` (new), its tests, `Test-OverlayInVkcube.ps1`, the composition root of the Windows
+service, `OverlayCoordinator.RestoreAsync` and `OverlayRestore`. Plan: Windows service plan 5.1.
+
+**Modules.**
+- The RTSS helper that had the name moved to `CapFrameX.Service.Windows.RtssDataProvider`, unchanged. The service's installer names paths from before
+  the move of the services (`..\CapFrameX.Service.Overlay`) and did not build before this either; W2 rewrites it.
+- `WindowsOverlayBackend` publishes design, values, place and options through 1.9's channels; `IInGameRenderer` is who draws, here
+  `VulkanLayerRenderer`. 20 files of 1.9 are linked from `source/`; none was changed.
+- Layer and manifest of both bitnesses lie in `vulkan` beside the service. `LayerRegistration` reads the registry and says what is wrong; it
+  registers nothing.
+- The log lines of 1.9's files reach the service's log (`HostLogSink`), those of the hardware library with them, which went nowhere before.
+- A remembered design that cannot be shown when the service starts is tried again every 5 s, on Linux too.
+
+**Decisions.** The order of show and hide, the design that waits for its values, no heartbeat of the backend's own, the owner of the `Global\` names and
+the way to give them to a 1.9 that starts: plan 5.1, "Rules the code of W9.1 follows". Different from the plan of the same day: each slice links the
+files it uses instead of all 42 at once, and `HookOverlayManager` waits for W9.3, because its constructor arms the early injection of
+the profile catalog.
+
+**Verification.**
+
+| | Result |
+|---|---|
+| `CapFrameX.Service.Windows.Overlay.Tests` | 46 passed, 2 only on request; mappings and events have names of the tests' own, read back by the layouts of the native readers |
+| Do they notice | withdrawing before the hide, showing before the publication and hiding for 1.9 each fail the tests meant for them |
+| vkcube (x64) through the backend, without administrator rights | AQUALINE at the top right, hidden, shown again, the Performance Strip across the width at the bottom, the end; seen on pictures of the frames below our layer. The staged layer loads before the registered one of an installed 1.9 |
+| The 32-bit layer in a 32-bit host | the same steps passed |
+| A program without the layer | told apart after 3 s |
+| Both service solutions | build; every test project once: 2,268 passed, 14 skipped |
+| The desktop application | builds |
+| `Test-OverlayInVkcube.ps1 -CheckOnly` | the service builds into its own folder and vkcube loads the staged layer from there |
+
+**Known gaps.** The run through the elevated service was not made: it needs a confirmation on the PC. So the live `Global\` names, PresentMon's
+process list feeding the target and the values of real sensors in the game are unverified on Windows, and so is 1.9 beside the service. No game was used.
+A design the layer refuses is not reported on Windows.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:

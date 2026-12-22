@@ -1,6 +1,6 @@
 # CapFrameX 2.0 Windows Service - Development Plan
 
-Last updated: 2026-09-20
+Last updated: 2026-12-22
 
 > **Requirement:** the Windows service **always runs with administrator rights**. It continues to use
 > **PresentMon** (ETW) for presents and **PawnIO** for low-level hardware access.
@@ -151,7 +151,7 @@ pages*, which is what the privilege boundary of section 4 needs.
 | `Windows.Capture` | today's `Service.Capture` (PresentMon 2.4.0, fixed column indices, `ValidLineLength = 27`) | re-base on the PresentMon integration of merged 1.9.1 (`CapFrameX.PresentMonInterface`): newer metrics (animation error, PC latency, frame type), process list handling, the hook-free feed diagnostics. Replace fixed column indices by header-based mapping. Implements `IFrameSource`; the column -> `FrameSample` mapping is the only place that knows PresentMon. |
 | `Windows.Telemetry` | today's `Service.Monitoring` (LHM port, PawnIO modules as embedded resources, NVAPI/NVML, ADLX, IGCL) | implements `ITelemetrySource` incl. the well-known metric mapping; sensor configuration persisted through shared settings. PawnIO driver presence/version check at start -> capability `telemetry.lowlevel` with a precise reason (driver missing, blocked by HVCI policy, version too old). The three native DLLs (`CapFrameX.Hwinfo`, `.IGCL`, `.ADLX`) stay vcxproj and are staged next to the host. Honour the ADLX shutdown order that fixed the exit crash in 1.9.1. |
 | `Windows.Input` | today's `Service.Input` (complete, 37 tests) | implements `IHotkeyBackend`; stage 2 of the hotkey modernisation (`RegisterHotKey`) lands here, not in the legacy app |
-| `Windows.Overlay` | 1.9.1: `CapFrameX.OSD.Integration`, `HookOverlayManager`, compatibility probing, `OsdOverlayBridge`, Vulkan-layer registration checks; plus `Service.Overlay` (RTSS data provider) | implements `IOverlayBackend`. Moves as-is first; the learned-profile store, stage ladder and diagnostics keep their behaviour and log lines. Overlay plan O2-O3 builds on it. |
+| `Windows.Overlay` | 1.9.1: `CapFrameX.OSD.Integration`, `HookOverlayManager`, compatibility probing, `OsdOverlayBridge`, Vulkan-layer registration checks; (today's `Service.Overlay`, the RTSS data provider, is `Windows.RtssDataProvider`) | implements `IOverlayBackend`. Moves as-is first; the learned-profile store, stage ladder and diagnostics keep their behaviour and log lines. Overlay plan O2-O3 builds on it. |
 | `Windows.Pmd` | `CapFrameX.PMD`, Benchlab artefacts under `misc/` | capability `pmd`; serial access needs no elevation but lives here for one process model |
 | `Windows.Platform` | new | `IAppPaths` (Known Folders, portable mode per `PORTABLE_MODE.md`), `ITrash`, `ISystemInfoProvider` (port of `CapFrameX.SystemInfo.NetStandard`), `IPrivilegeInfo`, `IPlatformLifecycle` (mutex, tray, task registration) |
 
@@ -240,26 +240,51 @@ service: nothing of 1.9's rows, tile store, source binder or telemetry service i
 | `IOverlayBackend` | 1.9's way into the game |
 |---|---|
 | `ApplyAsync(template)`, `PublishValuesAsync(values)` | `HookDesignChannel` (`Global\CfxOsdDesignV1`, 1 MiB each); hook-free: `OsdHost.ApplyDesignJson` |
-| `SetTargetAsync(pid)` | the target of the design and metrics channels, and `HookOverlayManager`, which injects or finds the Vulkan layer |
-| `SetVisibleAsync` | `HookVisibilityChannel`; a hide also withdraws design and target, since the Vulkan layer reads no visibility |
+| `SetTargetAsync(pid)` | the target of the design and metrics channels, once 1.9's `HookTargetPolicy` allows the process, and the renderer's (`IInGameRenderer`) |
+| `SetVisibleAsync` | the renderer's switch, for the hook `HookVisibilityChannel`; a hide also withdraws design and target, since the Vulkan layer reads no visibility |
 | `SetOptionsAsync` | `HookPlacementChannel`; zoom and scaling with the resolution in the flags of `HookMetricsChannel`, whose entries stay empty |
 | `State` | `HookOverlayStatus`, mapped onto `OverlayDelivery` with its detail |
 
 **The code is linked, not copied.** `Windows.Overlay` compiles 1.9's files from `source/` by `<Compile Include>`,
-as the OSD repository does for its design model, so a fix of the 1.9 line arrives with its merge. Tried on
-2026-12-22: 42 files, 12,225 lines (the manager, the injector, policy, evidence, stage ladder, learned
-profiles, the channels, the status and frame generation probes, the Vulkan probes) build against `net11.0-windows` without WPF
-and without the project `CapFrameX.Contracts`. They need 13 small files of it (status, learned profiles, localization and what
-`CxLang` names), `PresentRuntimeTracker`, the Interop DLL, `CapFrameX.Extensions.NetStandard`, the embedded profile catalog
-and language files, and two stand-ins of the service's own: an `IAppConfiguration` with the three
-members they read (`EnableHookOverlay`, `IsOverlayActive`, `OnValueChanged`) instead of 214, and
-an empty `HookProfileReportService` (2.0 uploads no profile reports for now). It only compiled; nothing of it ran. Left out: `OsdOverlayBridge`, the metrics,
-frame time and design publishers and everything about rows and designs; the backend replaces them.
+as the OSD repository does for its design model, so a fix of the 1.9 line arrives with its merge. Each slice links what it
+uses. W9.1 and W9.2 need 20 files, 3,660 lines: the four channels, the target policy, the two Vulkan probes, the check of the
+layer's registration, the status and what `CxLang` names, with the English catalog alone, the Interop DLL and
+`CapFrameX.Extensions.NetStandard`. The rest was tried on 2026-12-22 (42 files, 12,225 lines: the manager, the injector, evidence,
+stage ladder, learned profiles, status and frame generation probes build against `net11.0-windows` without WPF and
+without the project `CapFrameX.Contracts`) and comes with W9.3. It needs `PresentRuntimeTracker`, the profile catalog and two
+stand-ins of the service's own: an `IAppConfiguration` with the three members they read (`EnableHookOverlay`,
+`IsOverlayActive`, `OnValueChanged`) instead of 214, and an empty `HookProfileReportService` (2.0 uploads no profile reports for
+now). Left out: `OsdOverlayBridge`, the metrics, frame time and design publishers and everything about rows and designs;
+the backend replaces them. The linked files have no nullable annotations, so the project leaves them off and its own files
+switch them on.
+
+**Who draws is a part of its own** (`IInGameRenderer`: target, switch, status). The backend publishes; the renderer says where
+and whether it may. In W9.2 that is `VulkanLayerRenderer`, in W9.3 a renderer around `HookOverlayManager`, which owns the
+visibility event itself and raises it after `ShowAfterPublishers`. The manager is not in W9.2 on purpose: its
+constructor arms the early injection of the profile catalog, whatever frames it is fed.
+
+**Rules the code of W9.1 follows** (`WindowsOverlayBackend`)
+
+- *Order.* A show writes place, design and, last, the metrics header that names the process, then lets the renderer draw. A hide stops the
+  renderer first and withdraws in the opposite order. A layer never finds itself the target of an overlay that is not there.
+- *Another design* goes out with its first values, in one piece: with those of the design before, it would be drawn once without
+  readings.
+- *Heartbeat.* The design's readers drop it after 3 s without a write, and the service refreshes once per second. Nothing in the backend writes on its own, so a
+  service that hangs takes its overlay out of the game.
+- *One owner.* 1.9 is known by its mutex `CapFrameX`. While it runs, the backend is unavailable, writes nothing and
+  opens nothing. When 1.9 starts beside a shown overlay, the backend closes its channels within a second and **does not hide**: the event is 1.9's as
+  well, and 1.9 would keep its own overlay hidden until the user switches it. When 1.9 ends, what is wanted goes out again by itself, and a design that was
+  remembered but could not be shown at the start of the service is tried every 5 s (`OverlayRestore`, also for a Linux daemon that starts later).
+  1.9 lets go of the mutex a moment before it empties its channels, so every refresh writes the target and raises the switch again.
+- *Who gets it.* 1.9's rules for the hook hold for the layer as well: nothing is published for a game with an anti-cheat, although the Vulkan loader has put
+  the layer into it. A final refusal is `Failed` with its reason, one that may pass (`module scan failed`) is `Waiting`.
+- *On demand.* Shared memory exists from the first moment something is to be seen until the design ends; the look at the target runs once per second
+  while the overlay is wanted there, and not while it is hidden.
 
 | Slice | Scope | Done when |
 |---|---|---|
-| **W9.1** Backend and channels | the project (today's RTSS helper of that name moves aside), linked sources, `WindowsOverlayBackend` for scene, values, target, visibility, options and state. One owner: the `Global\` names are 1.9's, so while a 1.9 CapFrameX runs the backend is unavailable and says why | unit tests against mappings of their own names, never the live ones; a hide withdraws, a show publishes before it raises the visibility; a template over 1 MiB is an `OverlaySceneException` |
-| **W9.2** Vulkan layer | the way without injection: registration check, layer and manifest staged with the service, `VulkanActivityProbe` | a shipped design with live values in `vkcube` through the service |
+| **W9.1** Backend and channels (done 2026-12-22) | the project (the RTSS helper of that name is `Windows.RtssDataProvider` now), linked sources, `WindowsOverlayBackend` for scene, values, target, visibility, options and state. One owner: the `Global\` names are 1.9's, so while a 1.9 CapFrameX runs the backend is unavailable and says why | unit tests against mappings of their own names, never the live ones; a hide withdraws, a show publishes before it raises the visibility; a template over 1 MiB is an `OverlaySceneException` |
+| **W9.2** Vulkan layer (built 2026-12-22; the run through the elevated service is open) | the way without injection: registration check, layer and manifest staged with the service (`vulkan`, `vulkan\x86`), `VulkanActivityProbe` | a shipped design with live values in `vkcube` through the service (`tools\Test-OverlayInVkcube.ps1`, one confirmation) |
 | **W9.3** DXGI hook | `HookOverlayManager` fed from `IFrameSource` (process and runtime of each frame, without an allocation per frame), hook DLLs staged, learned profiles in the service's folder | the hook's test host in D3D11 and D3D12, then one game each; a second start uses the learned stage |
 | **W9.4** Frames for the charts | PresentMon's frames in `Global\CfxOsdFrametimesV1` for designs with display times or stutter lines (`HookGraphSource`'s rule) | the same chart as 1.9 draws for the same design |
 | **W9.5** Hook-free window | `OsdHost` in the service: display, refresh rate, the hide method by the target's present mode, the MPO check; the stand-in for Direct3D 9 and anti-cheat titles | shown, hidden and moved beside a game; the stand-in appears for a Direct3D 9 title |
@@ -271,6 +296,16 @@ W9.4 and W9.5 do not depend on each other.
 **Rules.** Targets come from the service's own detection, never from a path or a process id of a client (section 4). The hook copy
 keeps 1.9's checks (`InjectableHookCopy`). Everything starts with an active design and ends with it (section 4a). 1.9's log
 lines stay, so a report reads the same in both versions.
+
+**Runs without administrator rights.** Layer and hook open names of their own (`Local\CfxOsd…V1_Test`) in a process with
+`CFX_HOOK_TEST_LOCAL_DESIGN=1` and `CFX_HOOK_TEST_LOCAL_METRICS=1`. `VkcubeTests` (on request: `CAPFRAMEX_VKCUBE=1`) shows two shipped designs
+in vkcube through the backend that way, with the staged layer, which `VK_ADD_IMPLICIT_LAYER_PATH` puts before a registered one. The loader
+ignores that variable in an elevated process.
+
+**Not there yet.** On Windows the layer does not say when it refuses a design (Linux: `Rejected`); 1.9 relies on the
+check in its editor. Registering the layer is the installer's (W2); until then a Vulkan game that has not loaded it reads
+`Unreachable` with what is wrong with the registration. A layer that an installed 1.x registered serves the service as well, but one older than the
+service may refuse a newer design, and nobody says so; the installer has to settle whose layer is registered.
 
 **Needs the owner.** The `Global\` names and the injection need administrator rights, so every run with a game starts with
 one confirmation on the PC. Open: whether 2.0 keeps RTSS as an output. RTSS shows rows, and 2.0 has designs only; the slices
