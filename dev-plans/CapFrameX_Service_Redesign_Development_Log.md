@@ -5763,8 +5763,8 @@ service, and the learned profiles: plan 5.1, "One judge per game" and "The hook 
 | The folder of injected copies | 1.9's copies were put back; same content |
 
 **Known gaps.** No game was used and nothing ran elevated, so the hook with the `Global\` names, PresentMon's runtime of a real target and the watch for starting games
-(WMI) are unverified. The prebuilt hooks of this repository are from before `50633ce`: until they are replaced, no real game shows the overlay through the
-hook. Early injection, a changed stage and the texts for frame generation were not reached by a run, only by unit tests of 1.9 and of the texts.
+(WMI) are unverified. The prebuilt hooks were replaced by builds of `50633ce` after this, with the owner's consent; `HookHostTests` passed
+with them as they are shipped. They are unsigned. Early injection, a changed stage and the texts for frame generation were not reached by a run, only by unit tests of 1.9 and of the texts.
 
 ## Documentation Rules For Future Steps
 
