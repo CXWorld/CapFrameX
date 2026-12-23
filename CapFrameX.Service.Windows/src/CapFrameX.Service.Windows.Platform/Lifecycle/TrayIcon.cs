@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using CapFrameX.Service.Core.Platform;
@@ -16,6 +17,7 @@ namespace CapFrameX.Service.Windows.Platform.Lifecycle;
 /// <item><b>Windows lets the two messages through.</b> The service is elevated and Explorer is not, and Windows drops what a lesser
 /// process sends to a window unless the window asks for it.</item>
 /// <item><b>Nothing runs for it.</b> The menu is read when it is opened and the tip when the mouse comes over the icon.</item>
+/// <item><b>Each click is in the log</b>, and what came of it: the line that was chosen, by the menu itself, or that none was.</item>
 /// </list>
 /// </remarks>
 [SupportedOSPlatform("windows")]
@@ -189,12 +191,20 @@ internal sealed partial class TrayIcon : IDisposable
 
         try
         {
+            // Nobody clicked, the menu did not come, nothing was chosen: to the user all three look the same. The log tells them apart. A
+            // menu that did not come has closed at once.
+            _logger.LogInformation("Tray icon clicked, the menu opens.");
+            var opened = Stopwatch.GetTimestamp();
             var items = _menu.Items();
             var chosen = _taskbar.Open(_window.Handle, items, (short)(place & 0xFFFF), (short)(place >> 16 & 0xFFFF));
 
             if (chosen >= 0 && chosen < items.Count && items[chosen] is { IsDivider: false, Enabled: true } item)
             {
                 _menu.Choose(item.Id);
+            }
+            else
+            {
+                _logger.LogInformation("Tray menu closed after {Milliseconds:0} ms, nothing chosen.", Stopwatch.GetElapsedTime(opened).TotalMilliseconds);
             }
         }
         finally

@@ -75,9 +75,9 @@ Windows service mechanism.
     with 0 (tried on 2026-12-23) and passes the user's variables on;
   - from code (tests, tools): `CreateProcess` with `CREATE_NO_WINDOW`.
   The program itself does not call `FreeConsole`/`ShowWindow` - hiding an already created window
-  flickers. W1 verifies that no window flashes at logon and on demand start, including with
-  Windows Terminal set as the default terminal; if that cannot be made reliable, switching the
-  project to `OutputType=WinExe` is a one-line fallback that changes nothing else.
+  flickers. On demand no window was ever visible, on a PC and with Windows Terminal set as the
+  default terminal too (2026-12-23); at logon it is still to be seen. Should one flash there,
+  switching the project to `OutputType=WinExe` is a one-line fallback that changes nothing else.
 - A console application can still own UI-less Win32 resources: the tray icon and `RegisterHotKey`
   need a message loop. The hotkeys have a thread of their own without a window; the icon and the end of
   the session have one hidden window on another (`ServiceWindow`). It is a **top-level** window that is never
@@ -153,10 +153,11 @@ parent of the service.
   - *It is no door itself:* the C++ runtime inside it, three libraries of Windows imported, those and all others from `System32` alone, no handle of
     the caller's passed on, no request for rights.
   - *Its exit code is the service's*, and the last result of the task, which the desktop host reads (2.3).
-  - *The job.* The Task Scheduler puts what it starts into a job (seen on Windows 11). The service leaves it where the job allows that. What "End" in the Task
-    Scheduler does: it asks the windows of the starter, which has none, and then ends it hard (Microsoft's documentation of `AllowHardTerminate`). A service that
-    left the job goes on; one that could not is ended with it, without a chance to write a capture. Which of the two it is on a real PC, step 8 of
-    `Test-ServiceTask.ps1` says. At the end of the session the service is told first and has ended before the starter (2.3).
+  - *The job.* The Task Scheduler puts what it starts into a job (seen on Windows 11), and the service leaves it. **"End" in the Task Scheduler therefore ends
+    the starter alone, and the service goes on** (`schtasks /end` on a PC, 2026-12-23: the task was over after 0.2 s with 0x41306, and the service answered and
+    ended in order by the API). So nobody loses a capture that way. But a task that does not run does not mean that no service does: whoever wants
+    the service gone, such as an update or the uninstaller, asks it (`POST /api/app/shutdown`), and a task that is run again ends with 4. Where a job does not
+    let the service go, it is ended with the starter. At the end of the session the service is told first and has ended before the starter (2.3).
   - *Without it nothing is registered*: `--register-task` and the setting refuse with its name.
   - *Built* with msbuild before the service, like the wrappers of the vendors' libraries:
     `msbuild CapFrameX.Service.Windows\native\CapFrameX.Service.Start\CapFrameX.Service.Start.vcxproj /p:Configuration=Release /p:Platform=x64`. The service's project
@@ -176,12 +177,13 @@ parent of the service.
 - The service owns the **tray icon** (it is the long-lived process; capture and overlay keep
   working with the UI closed). Tray actions: open UI (starts/activates the host), start/stop
   capture, overlay on/off, exit. Each goes the way of the API and the hotkeys (`ServiceMenu`, shared), and looking at the menu
-  leases nothing and creates nothing. "Open" is grey until W3 brings something to open.
+  leases nothing and creates nothing. "Open" is grey until W3 brings something to open. The log has every click on the icon and what came of it, so that
+  "nobody clicked", "no menu came" and "nothing was chosen" can be told apart.
 - Host start sequence: check `GET /api/health` -> if absent, run the task -> poll health with
   backoff (budget 5 s) -> on failure show a diagnostic page: task missing / task disabled / exit
   code "not elevated" / port in use, each with a repair action.
 - **What the host reads (W3).** `IRegisteredTask` of `\CapFrameX Service`: `State` is 4 (running) as long as the service runs; then `LastTaskResult` is
-  its exit code. No administrator rights are needed for either. The names are in `ServiceExitCode`.
+  its exit code. No administrator rights are needed for either (0 and 3 seen that way on a PC, 2026-12-23). The names are in `ServiceExitCode`.
 
   | Last result | Means | The host |
   |---|---|---|
@@ -193,7 +195,8 @@ parent of the service.
   | 100 | the starter found no service beside it | repair: the installation |
   | 101 | Windows could not start the service's file | repair: the installation |
   | 102 | the task ran without administrator rights (error 740) | repair: registers the task anew |
-  | 0x41301, 0x41303, 0x41306 | the Task Scheduler's own: running, never run, ended by somebody | waits, or runs it |
+  | 0x41301, 0x41303 | the Task Scheduler's own: running, never run | waits, or runs it |
+  | 0x41306 | somebody ended the task. The service goes on (2.2, "The job") | asks the service first, as always; runs the task only where nothing answers |
   | 0x8007.... | the Task Scheduler did not find the starter, or could not start it | repair: the installation |
 - Exit: UI "Exit" asks the service to stop via API (`POST /api/app/shutdown`), which stops capture,
   terminates PresentMon, releases the OSD/hook, disposes PawnIO, then exits. Closing the window only
@@ -310,7 +313,7 @@ specifics:
 
 | WP | Deliverable | Acceptance |
 |---|---|---|
-| W1 | **Built 2026-12-23**, the task and the icon not yet run on a PC (`tools/Test-ServiceTask.ps1`). `CapFrameX.Service.Windows` host as console application: manifest, elevation self-check, single instance, log file, tray + hotkey message loop, shutdown endpoint, session end, autostart as a setting; headless start via the task and its starter | starts elevated via the task without UAC and **without any visible window** (logon and on demand, Windows Terminal as default terminal included); unelevated start exits with the documented code |
+| W1 | **Built 2026-12-23** and run on a PC by its task (`tools/Test-ServiceTask.ps1`). Open: Exit chosen in the icon's menu (`-Icon`), a real logoff and logon with the start at logon. `CapFrameX.Service.Windows` host as console application: manifest, elevation self-check, single instance, log file, tray + hotkey message loop, shutdown endpoint, session end, autostart as a setting; headless start via the task and its starter | starts elevated via the task without UAC and **without any visible window** (logon and on demand, Windows Terminal as default terminal included); unelevated start exits with the documented code |
 | W2 | Installer: scheduled-task registration replaces `ServiceInstall`; brings the starter, which is built and signed with the release (`installer/README.md`); uninstall removes the task; upgrade from a build that installed the Windows service removes that service | clean install, upgrade and uninstall verified on Windows 11 |
 | W3 | Host <-> service start sequence and diagnostic page (2.3) | every failure mode in 2.3 reproduced and shown with its repair action |
 | W4 | Privilege-boundary rules of section 4 in `Service.Api` + tests (path canonicalisation, Host/Origin, token) | negative tests green; route review signed off |
@@ -508,4 +511,4 @@ above leave it out.
 | Elevated service becomes an elevation-of-privilege vector | section 4 as design rule, negative tests, route review gate |
 | Moving the overlay stack out of the WPF process changes timing (render loop, GC pauses were tuned there) | move as-is first, keep the extended OSD logging, compare `HookFree OSD: ...` summaries before/after |
 | PresentMon version skew between `Service.Capture` (2.4.0) and merged 1.9.1 | W6 starts from the 1.9.1 integration; header-based column mapping |
-| Elevated process started at logon delays the desktop | on-demand policy (architecture plan section 8): start-up does configuration, token, listener, tray and hotkeys only; PresentMon, PawnIO and OSD load on first lease. Measured in W1 (Release, not elevated, no icon, nothing leased): the port answers after 2.2 s, for which 2.6 s of processor time go; 27 MB private working set, 106 MB in all, 38 MB private bytes; idle below 1 % of one core. W1 itself cost nothing of it. EF Core does load at the start, for the migrations. What would help most is code compiled ahead (ReadyToRun), at the packaging |
+| Elevated process started at logon delays the desktop | on-demand policy (architecture plan section 8): start-up does configuration, token, listener, tray and hotkeys only; PresentMon, PawnIO and OSD load on first lease. Measured in W1 (Release, not elevated, no icon, nothing leased): the port answers after 2.2 s, for which 2.6 s of processor time go; 27 MB private working set, 106 MB in all, 38 MB private bytes; idle below 1 % of one core. W1 itself cost nothing of it. By the task, elevated and with the icon (2026-12-23): it answers after 1.9 s, the first time after 3.4 s with the five migrations; that first start took 4.1 s of processor time, 119 MB in all, 47 MB private bytes. EF Core does load at the start, for the migrations. What would help most is code compiled ahead (ReadyToRun), at the packaging |

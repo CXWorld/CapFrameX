@@ -6336,6 +6336,42 @@ decision for each variable), 2.3 (what the host reads), 2.4 and 6. The owner's g
 **Known gaps.** No task was registered: whether the Task Scheduler's job lets the service go, what "End" does, that no window appears and that the exit code arrives as the last result, step 2, 6 and 8 of the script say on a PC. The half of the script that runs without rights was never run as a whole.
 The service was seen behind the starter without administrator rights only. A machine-wide variable of an administrator still reaches it. Seen beside it: a service that ends while the hardware is still being looked for writes one warning with a stack into its log.
 
+## 2026-12-23 - The task on a real PC; the log of the icon; no hotkey is no fault
+
+**Scope.** `Test-ServiceTask.ps1` was run once on the owner's PC, with one prompt. From what it said: `TrayIcon`, `CaptureHotkeys`, the script's switch `-Icon`. Plan: Windows service 2.1, 2.2 ("The job"), 2.3, 6 and 7.
+
+**The run**, of the build of `3f20ce6d` (its log names the commit before, since it was built first):
+
+| | |
+|---|---|
+| Registration | in all three forms; run without administrator rights and without a prompt |
+| Windows | none ever visible, in about 178,000, 130,000 and 132,000 looks at the three starts, one of them with Windows Terminal set as the default |
+| Start | answers after 3.4 s with the five migrations, after 1.9 s from then on; 4.1 s of processor time, 119 MB working set, 47 MB private bytes, priority Normal |
+| A second run of the task | starts no second service |
+| "TaskbarCreated" from a program with fewer rights | gets through, and the icon was added again; any other message is refused with error 5 |
+| Exit codes | 0, and 3 with the port taken, arrive as the task's last result |
+| Variables of the user | the port came through, the log level did not |
+| "End" in the Task Scheduler | the task was over after 0.2 s with 0x41306. **The service goes on**: it had left the job, answered, and ended in order by the API |
+| Clean-up | task, copy, variables and default terminal as before |
+| **Exit in the menu** | **not chosen within ninety seconds.** The log has no word of a click, which it could not have had: only the choice was written |
+
+**Changed for it.**
+- *The log has each click on the icon* and what came of it: "Tray icon clicked, the menu opens.", then the line that was chosen, or "Tray menu closed after ... ms, nothing chosen.". A menu that did not come has closed at once.
+- *`-Icon`* registers the task, starts it, waits up to five minutes for Exit and says as it happens what the log has; then it cleans up. It also looks for the menu itself, by the class every menu of Windows has. The full run does the same for ninety seconds. Where a CapFrameX 1.9 runs,
+  it says which icon is the wrong one: both look the same.
+- *No hotkey is no fault.* An empty gesture in the settings file was warned of at every start, as "'' is not a hotkey Windows can register". It registers nothing now, warns of nothing and is no entry of `Problems`. On Linux too, the code is shared.
+
+**Verification.**
+
+| | |
+|---|---|
+| The real icon code on a desktop of Windows that is never shown | a right and a left click each open a menu Windows shows as visible; Escape and Exit do what they should, and the log says so. Nothing in it sends the click but the test itself |
+| The script's waiting, with a log and a menu played to it | no click, no menu, no choice and Exit are told apart |
+| Nine planted faults, in a copy | all found |
+| All service tests | 2,570 passed, 18 skipped as before, none failed; both solutions built anew with the same warnings, kind by kind |
+
+**Known gaps.** Exit has not been chosen by anybody yet, and no real logoff and logon was tried. `-Icon` has not run as a whole. The API and the settings page still refuse an empty hotkey ("is not a hotkey"), so none can be chosen in the settings file only.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:

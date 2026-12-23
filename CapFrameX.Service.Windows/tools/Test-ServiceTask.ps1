@@ -15,13 +15,17 @@ What no test can do without administrator rights and without showing somebody so
   7. two variables of the user in the registry: the port comes through the starter, everything else does not
   8. what "End" in the Task Scheduler does to the service
 
-One UAC prompt, about three minutes, of which one is for looking at the icon. Run it with no CapFrameX 2.0 service running, in an ordinary PowerShell window without
-administrator rights: not in a shell inside another app, some of which keep changes of the registry to themselves (step 5).
+One UAC prompt, about three minutes, of which one is for looking at the icon. Run it with no CapFrameX 2.0 service running, in a PowerShell
+window without administrator rights. Step 5 says so where that window's app keeps changes of the registry to itself.
 The copy is portable: it touches no setting, no capture and no log of an installed CapFrameX. No hotkey is taken.
 
 Whatever happens - an error, Ctrl+C, the window closed - a second, elevated PowerShell puts everything back: the service ends, the
 task and the copy are removed. The default terminal and the two variables are put back by this window, and by the other one if this
 one is gone.
+
+.PARAMETER Icon
+Only the icon: registers the task, starts it and waits up to five minutes for Exit in the menu. Says as it happens what the service has
+of it - the icon shown, a click on it, the menu, the line that was chosen - and puts everything back.
 
 .PARAMETER Build
 The Release output of CapFrameX.Service.Windows.
@@ -36,6 +40,7 @@ itself. Needs a build that asks for no administrator rights and shows no icon; t
 #>
 param(
     [string]$Build = "$PSScriptRoot\..\src\CapFrameX.Service.Windows\bin\Release\net11.0-windows",
+    [switch]$Icon,
     [switch]$Rehearsal,
     [string]$Target = "$env:ProgramFiles\CapFrameX W1 Test",
     [string]$Elevated,
@@ -195,6 +200,9 @@ public static class CfxDesktop {
         thread = new Thread(() => { while (on) { Visible(seen, known); rounds++; Thread.Sleep(0); } }) { IsBackground = true, Priority = ThreadPriority.AboveNormal }; thread.Start(); }
     public static string[] Seen() { on = false; thread.Join(); return seen.ToArray(); }
     public static int Rounds { get { return rounds; } }
+    // Whether a menu of the process is there to see: every menu of Windows is a window of this class.
+    public static bool MenuOf(int pid) { bool found = false;
+        EnumWindows((w, p) => { uint of; GetWindowThreadProcessId(w, out of); if (of == pid && IsWindowVisible(w)) { var c = new StringBuilder(200); GetClassName(w, c, 200); found |= c.ToString() == "#32768"; } return true; }, IntPtr.Zero); return found; }
     // The service's own hidden window, by its class.
     public static IntPtr WindowOf(int pid) { IntPtr found = IntPtr.Zero;
         EnumWindows((w, p) => { var c = new StringBuilder(200); GetClassName(w, c, 200); if (c.ToString().StartsWith("CapFrameX.Service." + pid + ".")) found = w; return true; }, IntPtr.Zero); return found; }
@@ -268,20 +276,73 @@ function Start-Watched([string]$how, [int]$port = 17337) {
     Check "$how`: no window of it was ever visible" ($windows.Count -eq 0) ("looked {0} times; {1}" -f [CfxDesktop]::Rounds, $(if ($windows) { $windows -join '; ' } else { 'nothing' }))
     if (-not $up) { throw 'The service does not answer; its log is the next thing to read.' }
 }
-function Wait-Gone([int]$seconds, [int]$port = 17337) {
+function Wait-Gone([double]$seconds, [int]$port = 17337) {
     $until = (Get-Date).AddSeconds($seconds)
-    while ((Get-Date) -lt $until) { if (-not (Test-Port $port) -and (Get-OwnService).Count -eq 0) { return $true }; Start-Sleep -Milliseconds 100 }
+    do { if (-not (Test-Port $port) -and (Get-OwnService).Count -eq 0) { return $true }; Start-Sleep -Milliseconds 100 } while ((Get-Date) -lt $until)
     $false
 }
 
+# Waits for Exit in the icon's menu. Says as it happens what the service writes into its log about it, and whether the menu is there to see:
+# nobody clicked, no menu came and nothing was chosen look the same from outside.
+function Wait-Exit([int]$service, [int]$seconds) {
+    $saw = [pscustomobject]@{ Shown = [bool](Select-String -LiteralPath $log -SimpleMatch 'Tray icon shown.'); Clicks = 0; Menu = $false; Chosen = @(); Gone = $false }
+    $read = @(Get-Content -LiteralPath $log).Count
+    $open = $false
+    $until = (Get-Date).AddSeconds($seconds)
+    do {
+        $now = [CfxDesktop]::MenuOf($service)
+        if ($now -and -not $open) { $saw.Menu = $true; Write-Host '         The menu is there to see.' }
+        $open = $now
+        $saw.Gone = Wait-Gone 0.05
+        $lines = @(Get-Content -LiteralPath $log)
+        foreach ($line in $lines | Select-Object -Skip $read) {
+            if ($line -notmatch '^\S+ (\S+) \[\w+\] \S+: (Tray .*|Tray: .*)$') { continue }
+            Write-Host "         $($Matches[1])  $($Matches[2])"
+            if ($Matches[2] -like 'Tray icon clicked*') { $saw.Clicks++ }
+            if ($Matches[2] -match '^Tray: (\S+)\.$') { $saw.Chosen += $Matches[1] }
+        }
+        $read = $lines.Count
+    } while (-not $saw.Gone -and (Get-Date) -lt $until)
+    $saw
+}
+
+# The icon, looked at by somebody, and Exit; without it the script ends the service itself.
+function Test-Icon([int]$service, [int]$seconds) {
+    Write-Host '         The CapFrameX icon, blue with a white C and a green X, sharp. Windows 11 puts a new one under the arrow beside the clock.'
+    Write-Host '         While the mouse rests on it: "CapFrameX - no game".'
+    if (Get-Process -Name CapFrameX -ErrorAction SilentlyContinue) { Write-Host '         A CapFrameX 1.9 runs as well. Its icon looks the same and says only "CapFrameX": that is the wrong one.' -ForegroundColor Yellow }
+    Write-Host '         A click with either button opens the menu: Open CapFrameX (bold, grey) / Start capture (grey) / Show overlay (grey) / Exit.'
+    Write-Host "         A click elsewhere closes it. Then choose Exit in it. ($seconds seconds, then the script ends the service itself.)" -ForegroundColor Yellow
+    $saw = Wait-Exit $service $seconds
+    Check 'the service has shown its icon' $saw.Shown
+    if ($saw.Clicks -eq 0) { Check 'a click on it reached the service' $false 'nobody clicked it, or Windows did not pass the click on' }
+    else {
+        Check 'a click on it reached the service' $true "clicks: $($saw.Clicks)"
+        Check 'the menu was there to see' $saw.Menu
+        Check 'Exit was chosen' ($saw.Chosen -contains 'exit') $(if ($saw.Chosen) { "chosen: $($saw.Chosen -join ', ')" } else { 'nothing was chosen' })
+    }
+    Check 'Exit ended the service' ($saw.Gone -and $saw.Chosen -contains 'exit')
+    if (-not $saw.Gone) { Invoke-Api 'app/shutdown' 'Post' | Out-Null; Wait-Gone 10 | Out-Null }
+}
+
+# What is left of a service that has ended, and what the task has of it.
+function Test-End {
+    Check 'token and port are gone' (-not (Test-Path -LiteralPath "$folder\run\service.token") -and -not (Test-Path -LiteralPath "$folder\run\service.port"))
+    Check 'the log ends with its end' ((Get-Content -LiteralPath $log -Tail 1) -match 'Ended\.$')
+    $result = (Wait-Result 10).Result
+    Check 'the task ended with the exit code of the service, 0' ($result -eq 0) "$result"
+}
+
+if ($Icon -and $Rehearsal) { throw 'A rehearsal has no icon.' }
 if (([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole('Administrators')) { throw 'Run this in a window without administrator rights: that is what it tests.' }
 if (Test-Port) { throw 'Something answers on port 17337 already. End the CapFrameX service first.' }
 $Build = (Resolve-Path -LiteralPath $Build).Path
-if (Test-Port $otherPort) { throw "Something answers on port $otherPort, which step 7 needs." }
+if (-not $Icon -and (Test-Port $otherPort)) { throw "Something answers on port $otherPort, which step 7 needs." }
 if (-not (Test-Path -LiteralPath "$Build\$program")) { throw "There is no $program in '$Build'. Build CapFrameX.Service.Windows in Release first." }
 if (-not (Test-Path -LiteralPath "$Build\$starter")) { throw "There is no $starter in '$Build'. Build native\CapFrameX.Service.Start with msbuild first, then the service again." }
 
 $folder = if ($Rehearsal) { $Build } else { $copy }
+$log = "$folder\Logs\CapFrameX.Service.log"
 $notes = Join-Path ([IO.Path]::GetTempPath()) "cfx-w1-$PID"
 New-Item -ItemType Directory -Path $notes | Out-Null
 $helper = $null
@@ -303,6 +364,17 @@ try {
             # What equals the default is left out of the XML by some versions of Windows.
             Check "the task has $line" ($prepared.xml.Contains($line) -or ($line -match 'AllowStartOnDemand|IgnoreNew' -and $prepared.xml -notmatch ($line -replace '<(\w+)>.*', '<$1>')))
         }
+    }
+
+    if ($Icon) {
+        Step '2  To look at: the icon at the right end of the taskbar'
+        Start-Task 'for the icon'
+        $until = (Get-Date).AddSeconds(30)
+        while (-not (Test-Port) -and (Get-Date) -lt $until) { Start-Sleep -Milliseconds 100 }
+        if (-not (Test-Port)) { throw 'The service does not answer; its log is the next thing to read.' }
+        Test-Icon (Get-OwnService)[0].Id 300
+        Test-End
+        return
     }
 
     Step '2  Started on demand'
@@ -328,23 +400,14 @@ try {
     if (-not $Rehearsal) { Check 'any other message is held back by Windows (error 5)' ([CfxDesktop]::Post($window, '', 0x8333) -eq 5) }
     Check '"TaskbarCreated" is let through' ([CfxDesktop]::Post($window, 'TaskbarCreated', 0) -eq 0)
     Start-Sleep -Seconds 1
-    $log = "$folder\Logs\CapFrameX.Service.log"
     if (-not $Rehearsal) { Check 'and the icon was added again' ((Select-String -LiteralPath $log -SimpleMatch 'The taskbar is there anew.').Count -eq 1 -and (Select-String -LiteralPath $log -SimpleMatch 'Tray icon shown.').Count -eq 2) }
 
     if (-not $Rehearsal) {
-        Step '4  To look at: the icon at the right end of the taskbar (perhaps under the arrow)'
-        Write-Host '         The CapFrameX icon, blue with a white C and a green X, sharp. Beside it, while the mouse rests on it: "CapFrameX - no game".'
-        Write-Host '         A click with either button opens the menu: Open CapFrameX (bold, grey) / Start capture (grey) / Show overlay (grey) / Exit.'
-        Write-Host '         A click elsewhere closes it. Then choose Exit in it. (Ninety seconds, then the script ends the service itself.)' -ForegroundColor Yellow
-        $gone = Wait-Gone 90
-        Check 'Exit ended the service' $gone
-        if (-not $gone) { Invoke-Api 'app/shutdown' 'Post' | Out-Null; Wait-Gone 10 | Out-Null }
+        Step '4  To look at: the icon at the right end of the taskbar'
+        Test-Icon $service.Id 90
     }
     else { Invoke-Api 'app/shutdown' 'Post' | Out-Null; Check 'the shutdown ended it' (Wait-Gone 10) }
-    Check 'token and port are gone' (-not (Test-Path -LiteralPath "$folder\run\service.token") -and -not (Test-Path -LiteralPath "$folder\run\service.port"))
-    Check 'the log ends with its end' ((Get-Content -LiteralPath $log -Tail 1) -match 'Ended\.$')
-    $result = (Wait-Result 10).Result
-    Check 'the task ended with the exit code of the service, 0' ($result -eq 0) "$result"
+    Test-End
 
     Step '5  Windows Terminal as the default terminal'
     $before = Get-ItemProperty -LiteralPath $startup -ErrorAction SilentlyContinue

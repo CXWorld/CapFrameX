@@ -1,6 +1,8 @@
 using System.Runtime.InteropServices;
+using System.Text.RegularExpressions;
 using CapFrameX.Service.Core.Platform;
 using CapFrameX.Service.Windows.Platform.Lifecycle;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace CapFrameX.Service.Windows.Platform.Tests.Lifecycle;
@@ -15,6 +17,7 @@ public sealed class TrayIconTests : IDisposable
     private readonly FakeTaskbar _taskbar = new();
     private readonly ServiceWindow _window = new(() => { });
     private readonly List<string> _chosen = [];
+    private readonly Lines _log = new();
     private IReadOnlyList<TrayMenuItem> _items =
     [
         new("open", "Open", Enabled: false, IsDefault: true), TrayMenuItem.Divider, new("start", "Start"), new("exit", "Exit"),
@@ -37,7 +40,7 @@ public sealed class TrayIconTests : IDisposable
             () => _tip,
             _chosen.Add),
         _taskbar,
-        NullLogger.Instance);
+        _log);
 
     /// <summary>Tells the icon what Explorer does: the event in the low word, the place in the other parameter.</summary>
     private void Tell(uint what, int x = 0, int y = 0) =>
@@ -136,6 +139,40 @@ public sealed class TrayIconTests : IDisposable
     }
 
     [Fact]
+    public void The_log_tells_no_click_no_menu_and_no_choice_apart()
+    {
+        using var icon = Show();
+        Assert.Equal(["Tray icon shown."], _log.Said);
+
+        // Whether nobody chose or the menu never came, the time says. A grey line is no choice.
+        foreach (var choice in new[] { -1, 0 })
+        {
+            _log.Said.Clear();
+            _taskbar.Choice = choice;
+            _taskbar.StaysOpen = choice == 0 ? TimeSpan.FromMilliseconds(120) : TimeSpan.Zero;
+            Tell(ContextMenu);
+
+            Assert.Equal(2, _log.Said.Count);
+            Assert.Equal("Tray icon clicked, the menu opens.", _log.Said[0]);
+            var closed = Regex.Match(_log.Said[1], "^Tray menu closed after ([0-9]+) ms, nothing chosen\\.$");
+            Assert.True(closed.Success, _log.Said[1]);
+            Assert.InRange(int.Parse(closed.Groups[1].Value), choice == 0 ? 100 : 0, 10_000);
+        }
+
+        // What was chosen says the menu that does it.
+        _log.Said.Clear();
+        _taskbar.Choice = 3;
+        Tell(Select);
+
+        Assert.Equal(["Tray icon clicked, the menu opens."], _log.Said);
+        Assert.Equal(["exit"], _chosen);
+
+        // The mouse above it is no click.
+        Tell(MouseMove);
+        Assert.Single(_log.Said);
+    }
+
+    [Fact]
     public void The_tip_is_brought_up_to_date_when_the_mouse_comes()
     {
         using var icon = Show();
@@ -173,6 +210,8 @@ public sealed class TrayIconTests : IDisposable
 
         public int Opened { get; private set; }
 
+        public TimeSpan StaysOpen { get; set; }
+
         public (int X, int Y) Place { get; private set; }
 
         public bool Add(nint window, uint callback, string tip)
@@ -190,9 +229,23 @@ public sealed class TrayIconTests : IDisposable
         {
             Opened++;
             Place = (x, y);
+            Thread.Sleep(StaysOpen);
 
             return Choice;
         }
+    }
+
+    private sealed class Lines : ILogger
+    {
+        public List<string> Said { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel level) => level >= LogLevel.Information;
+
+        public void Log<TState>(LogLevel level, EventId id, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+            Said.Add(formatter(state, exception));
     }
 
     [StructLayout(LayoutKind.Sequential)]
