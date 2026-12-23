@@ -74,7 +74,7 @@ public sealed class HookHostTests : IClassFixture<HookHostTests.HookCopies>
 
         // And ends.
         legacy = false;
-        await Reaches(backend, Aqualine, OverlayDelivery.Drawing);
+        await Reaches(backend, Aqualine, OverlayDelivery.Drawing, game);
         Assert.True((await game.Picture("6 back")).Drawn(0.70, 0.05, 0.98, 0.6) > 0.8);
 
         await game.Ends();
@@ -96,7 +96,7 @@ public sealed class HookHostTests : IClassFixture<HookHostTests.HookCopies>
 
         var (x, y) = WindowPicture.Corner(game.Window);
         await backend.SetOptionsAsync(new OverlayOptions(100, OverlayAnchor.TopLeft, x + 40, y + 40, Way: OverlayWay.HookFree));
-        await Reaches(backend, DisplayTimeDesign.Json, OverlayDelivery.Drawing);
+        await Reaches(backend, DisplayTimeDesign.Json, OverlayDelivery.Drawing, game);
         await Refresh(backend, DisplayTimeDesign.Json, seconds: 2);
         Assert.Equal(Contracts.Overlay.OverlayDeliveryPaths.HookFree, backend.State.Path);
         Assert.Equal(0, Ground(await game.Picture("16 no more in the game")));
@@ -106,7 +106,7 @@ public sealed class HookHostTests : IClassFixture<HookHostTests.HookCopies>
         Assert.InRange(Ground(screen) * screen.Width, 860, 905);
 
         await backend.SetOptionsAsync(Place);
-        await Reaches(backend, DisplayTimeDesign.Json, OverlayDelivery.Drawing);
+        await Reaches(backend, DisplayTimeDesign.Json, OverlayDelivery.Drawing, game);
         await Refresh(backend, DisplayTimeDesign.Json, seconds: 2);
         Assert.Equal(OverlayDeliveryPathsHook, backend.State.Path);
         Assert.Equal(1, game.Hooks);
@@ -152,7 +152,7 @@ public sealed class HookHostTests : IClassFixture<HookHostTests.HookCopies>
         // It goes on where the game is, with what came meanwhile.
         await backend.PublishValuesAsync("{}");
         await backend.SetVisibleAsync(true);
-        await Reaches(backend, "{}", OverlayDelivery.Drawing);
+        await Reaches(backend, "{}", OverlayDelivery.Drawing, game);
         var again = DisplayTimeDesign.Drawn(await game.Picture("10 display times again"));
 
         Assert.True(shown > 0.2 && again > 0.6, $"the display times take {shown:0.00} of the width, and {again:0.00} after they were hidden");
@@ -329,18 +329,21 @@ public sealed class HookHostTests : IClassFixture<HookHostTests.HookCopies>
         await backend.PublishValuesAsync(ValuesOf(name, 0));
         await backend.SetTargetAsync(game.Id);
         await backend.SetVisibleAsync(true);
-        await Reaches(backend, name, OverlayDelivery.Drawing);
+        await Reaches(backend, name, OverlayDelivery.Drawing, game);
     }
 
-    private static async Task Reaches(WindowsOverlayBackend backend, string name, OverlayDelivery delivery)
+    private static async Task Reaches(WindowsOverlayBackend backend, string name, OverlayDelivery delivery, Host game)
     {
-        for (var i = 0; i < 40 && backend.State.Delivery != delivery; i++)
+        var patience = new Patience();
+
+        for (var i = 0; patience.IsLeft && backend.State.Delivery != delivery; i++)
         {
             await backend.PublishValuesAsync(ValuesOf(name, i / 4));
             await Task.Delay(250);
+            patience.Pass(0.25, game.StandsStill);
         }
 
-        Assert.True(backend.State.Delivery == delivery, $"{delivery} was expected: {backend.State}");
+        Assert.True(backend.State.Delivery == delivery, $"{delivery} was expected after {patience}: {backend.State}");
     }
 
     private static async Task Refresh(WindowsOverlayBackend backend, string name, int seconds)

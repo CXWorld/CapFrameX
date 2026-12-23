@@ -261,7 +261,8 @@ public sealed class VkcubeTests
 
     private static async Task<OverlayBackendState> Reaches(WindowsOverlayBackend backend, OverlayDesign design, OverlayDelivery delivery)
     {
-        for (var i = 0; i < 15 && backend.State.Delivery != delivery; i++)
+        // Longer than it ever takes, since Windows holds a program up at times (Host.StandsStill).
+        for (var i = 0; i < 30 && backend.State.Delivery != delivery; i++)
         {
             await backend.PublishValuesAsync(Values(design, i));
             await Task.Delay(TimeSpan.FromSeconds(1));

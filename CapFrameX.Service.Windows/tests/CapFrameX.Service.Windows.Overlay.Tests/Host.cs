@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using CapFrameX.OSD.Integration;
 using CapFrameX.Service.Contracts.Frames;
 
 namespace CapFrameX.Service.Windows.Overlay.Tests;
@@ -10,13 +11,16 @@ internal sealed class Host : IDisposable
     private readonly PresentedFrames _presents;
     private Action<FrameSample>[] _listeners = [];
     private readonly string _name;
+    private readonly Lock _counting = new();
+    private ulong? _counted;
+    private long _countedAt;
 
     public Host(string build, string api, bool itsOwnHost = true, string runtime = "DXGI", string mode = "Composed: Flip")
     {
         _name = $"{(build == "build" ? "x64" : "x86")} {api}";
 
         var start = new ProcessStartInfo(
-            Path.Combine(HookHostTheoryAttribute.Hosts!, build, "bin", "RelWithDebInfo", "cfx_present_host.exe"), ["--api", api, "--seconds", "45"])
+            Path.Combine(HookHostTheoryAttribute.Hosts!, build, "bin", "RelWithDebInfo", "cfx_present_host.exe"), ["--api", api, "--seconds", "120"])
         {
             RedirectStandardOutput = true,
             UseShellExecute = false,
@@ -27,7 +31,14 @@ internal sealed class Host : IDisposable
 
         _process = Process.Start(start)!;
         Assert.Equal("ready", _process.StandardOutput.ReadLine());
-        _presents = new PresentedFrames(() => Id, runtime, mode, frame => Array.ForEach(_listeners, listener => listener(frame)));
+        _presents = new PresentedFrames(() => Id, runtime, mode, frame =>
+        {
+            // PresentMon has nothing to tell of a program that shows no pictures.
+            if (!StandsStill)
+            {
+                Array.ForEach(_listeners, listener => listener(frame));
+            }
+        });
     }
 
     public int Id => _process.Id;
@@ -39,6 +50,28 @@ internal sealed class Host : IDisposable
             _process.Refresh();
 
             return _process.MainWindowHandle;
+        }
+    }
+
+    /// <summary>
+    /// Whether the program shows no pictures although the hook is in it, which counts them. At times Windows takes none from it
+    /// for a second or two, with any build of the hook and without one; twice it was 10 seconds (the log of 2026-12-22).
+    /// </summary>
+    public bool StandsStill
+    {
+        get
+        {
+            var presents = HookRenderProgressProbe.Read(Id)?.Presents;
+
+            lock (_counting)
+            {
+                if (presents != _counted)
+                {
+                    (_counted, _countedAt) = (presents, Stopwatch.GetTimestamp());
+                }
+
+                return presents is not null && Stopwatch.GetElapsedTime(_countedAt).TotalMilliseconds > 250;
+            }
         }
     }
 
@@ -71,7 +104,20 @@ internal sealed class Host : IDisposable
 
     public async Task<WindowPicture> Picture(string name)
     {
-        await Task.Delay(400); // the picture after the change, on the screen
+        // The picture after the change, on the screen: 400 ms in which the program shows some.
+        var patience = new Patience();
+
+        for (var steps = 0; steps < 8 && patience.IsLeft; steps++)
+        {
+            await Task.Delay(50);
+
+            if (StandsStill)
+            {
+                patience.Pass(0.05, standsStill: true);
+                steps = -1;
+            }
+        }
+
         _process.Refresh();
         var picture = WindowPicture.Of(_process.MainWindowHandle);
 
@@ -100,4 +146,30 @@ internal sealed class Host : IDisposable
             _process.WaitForExit();
         }
     }
+}
+
+/// <summary>
+/// How long a test waits for the overlay: 10 seconds in which the program shows pictures, so that an overlay that comes late
+/// is noticed, and 30 more in which the program itself stands still, which says nothing about the overlay.
+/// </summary>
+internal sealed class Patience
+{
+    private double _shown;
+    private double _still;
+
+    public bool IsLeft => _shown < 10 && _still < 30;
+
+    public void Pass(double seconds, bool standsStill)
+    {
+        if (standsStill)
+        {
+            _still += seconds;
+        }
+        else
+        {
+            _shown += seconds;
+        }
+    }
+
+    public override string ToString() => FormattableString.Invariant($"{_shown:0.#} s of pictures and {_still:0.#} s in which the program stood still");
 }

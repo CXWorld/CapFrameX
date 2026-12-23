@@ -6040,7 +6040,10 @@ vertical blank. The standstill came back, 1.1 to 1.6 seconds long.
   PC as well as with 240, so that does not matter. Three of the nine came after a program that was killed with a sleeping hook in it, in which no overlay had drawn; all nine came after a program with a hook.
 - **What is left open**: what in the program before makes Windows do it. The stands of 7 and 10 seconds on battery did not
   come back. Direct3D 11 programs end with 4 references to their device when a hook drew in them, former and new alike, and with 0 without one; closing one by hand like that held up nobody.
-- **What it means for the tests**: they wait 10 seconds for the overlay, so a program that stands still that long fails them although the overlay is right. Nothing was changed for it.
+- **What it means for the tests** (the owner's decision): they tell the two apart, by the pictures the hook counts in the program. An overlay still has 10 seconds in which the program shows pictures,
+  so one that comes late is noticed; while the program stands still they wait up to 30 seconds more, and the frames the test hands to the service in place of PresentMon stop as well. A failure says how
+  long the program stood still. A picture is taken after 400 ms in which the program showed some: in a run of this morning one fell into a standstill in the middle of a test and had the design before in it. A
+  program whose main thread was held for 14 seconds passed. The tests with vkcube, which have no such count, wait 30 seconds in place of 15. All 20 window tests passed with it.
 
 In a run with a game this is what to look for: a game that stands still for a second or more shortly after its window appears, once with the overlay on and once with it off, best right after another game was
 closed. `watch.py` in the notes of these sessions reads the hook's log beside a game and says how late the first picture came; the other tools and the stacks lie beside it.
