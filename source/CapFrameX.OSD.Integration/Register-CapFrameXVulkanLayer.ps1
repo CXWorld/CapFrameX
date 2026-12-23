@@ -1,7 +1,7 @@
 <#
 .SYNOPSIS
     Registers the CapFrameX Vulkan layers of this folder, which draw the in-game overlay in
-    Vulkan games.
+    Vulkan games, or removes the registration of the portable version.
 .DESCRIPTION
     Staged as vulkan\Register-CapFrameXVulkanLayer.ps1 beside the x64 layer; the x86 layer lives
     in vulkan\x86. The portable CapFrameX runs it when the user agrees at startup; the installer
@@ -17,15 +17,27 @@
     disables the layer for the other bitness.
 
     Only CapFrameX registry values are changed; no file is written. Requires an elevated
-    PowerShell and never starts UAC itself. Exit code 0 means the layers are registered.
+    PowerShell and never starts UAC itself. Exit code 0 means the layers are registered, or no
+    longer registered with -Unregister.
 .PARAMETER ValidateOnly
     Check the layer files and show the planned changes without writing to the registry.
+.PARAMETER Unregister
+    Remove the HKLM registrations below %ProgramData%\CapFrameX\VulkanLayer, where the portable
+    CapFrameX registers its copy, and those of this folder. Registrations of an installed CapFrameX
+    stay as they are; repairing the installation enables one the portable version had disabled.
+.PARAMETER LayerFolder
+    With -Unregister: a further folder whose registrations are removed. CapFrameX passes its own
+    vulkan folder, which versions up to 1.9.3 registered directly.
 .EXAMPLE
     powershell -NoProfile -ExecutionPolicy Bypass -File .\vulkan\Register-CapFrameXVulkanLayer.ps1
+.EXAMPLE
+    powershell -NoProfile -ExecutionPolicy Bypass -File .\vulkan\Register-CapFrameXVulkanLayer.ps1 -Unregister
 #>
 [CmdletBinding()]
 param(
-    [switch]$ValidateOnly
+    [switch]$ValidateOnly,
+    [switch]$Unregister,
+    [string]$LayerFolder
 )
 
 Set-StrictMode -Version Latest
@@ -166,18 +178,39 @@ function Set-Registration([string]$Hive, [string]$View, [string]$Name, [bool]$Ex
     finally { $base.Dispose() }
 }
 
+function Test-InFolder([string]$Path, [string]$Folder) {
+    try {
+        $root = [IO.Path]::GetFullPath($Folder).TrimEnd('\') + '\'
+        return [IO.Path]::GetFullPath($Path).StartsWith($root, [StringComparison]::OrdinalIgnoreCase)
+    }
+    catch { return $false }
+}
+
 function New-Change([string]$Hive, [string]$View, [string]$Name, $Before, [bool]$AfterExists, $AfterData) {
     [pscustomobject]@{ Hive = $Hive; View = $View; Name = $Name;
         BeforeExists = $Before.Exists; BeforeData = $Before.Data; AfterExists = $AfterExists; AfterData = $AfterData }
 }
 
 try {
-    $payloads = @(
-        Get-LayerPayload $PSScriptRoot 'Registry64' 0x8664
-        Get-LayerPayload (Join-Path $PSScriptRoot 'x86') 'Registry32' 0x014C
-    )
-
     $changes = New-Object 'System.Collections.Generic.List[object]'
+    $payloads = @()
+    if ($Unregister) {
+        $programData = [Environment]::GetFolderPath([Environment+SpecialFolder]::CommonApplicationData)
+        $folders = @((Join-Path $programData 'CapFrameX\VulkanLayer'), $PSScriptRoot, $LayerFolder) | Where-Object { $_ }
+        foreach ($view in 'Registry64', 'Registry32') {
+            foreach ($current in @(Get-CapFrameXRegistrations 'LocalMachine' $view)) {
+                if (@($folders | Where-Object { Test-InFolder $current.Name $_ }).Count -eq 0) { continue }
+                $changes.Add((New-Change 'LocalMachine' $view $current.Name ([pscustomobject]@{ Exists = $true; Data = $current.Data }) $false $null))
+            }
+        }
+    }
+    else {
+        $payloads = @(
+            Get-LayerPayload $PSScriptRoot 'Registry64' 0x8664
+            Get-LayerPayload (Join-Path $PSScriptRoot 'x86') 'Registry32' 0x014C
+        )
+    }
+
     foreach ($payload in $payloads) {
         Write-Line "$($payload.View): $($payload.Manifest)"
         foreach ($current in @(Get-CapFrameXRegistrations 'LocalMachine' $payload.View)) {
@@ -190,9 +223,11 @@ try {
             $changes.Add((New-Change 'LocalMachine' $payload.View $payload.Manifest $existing $true 0))
         }
     }
-    # HKCU\Software is shared by both views, so one of them covers it.
-    foreach ($current in @(Get-CapFrameXRegistrations 'CurrentUser' 'Registry64')) {
-        $changes.Add((New-Change 'CurrentUser' 'Registry64' $current.Name ([pscustomobject]@{ Exists = $true; Data = $current.Data }) $false $null))
+    if (-not $Unregister) {
+        # HKCU\Software is shared by both views, so one of them covers it.
+        foreach ($current in @(Get-CapFrameXRegistrations 'CurrentUser' 'Registry64')) {
+            $changes.Add((New-Change 'CurrentUser' 'Registry64' $current.Name ([pscustomobject]@{ Exists = $true; Data = $current.Data }) $false $null))
+        }
     }
 
     foreach ($change in $changes) {
@@ -200,6 +235,7 @@ try {
         Write-Line "  $action $($change.Hive) $($change.View): $($change.Name)"
     }
     if ($ValidateOnly) { Write-Line 'Validation only: the registry was not changed.'; exit 0 }
+    if ($changes.Count -eq 0 -and $Unregister) { Write-Line 'No layer of the portable version is registered; nothing changed.'; exit 0 }
     if ($changes.Count -eq 0) { Write-Line 'The layers of this folder are already registered; nothing changed.'; exit 0 }
     if (-not (Test-Administrator)) {
         throw 'Run this script from an elevated PowerShell (Run as administrator). Nothing was changed.'
@@ -223,13 +259,14 @@ try {
         # The removed HKCU values are not restored: they are what breaks the layer.
         for ($index = $applied.Count - 1; $index -ge 0; $index--) {
             $change = $applied[$index]
-            if ($change.Hive -ne 'LocalMachine') { continue }
+            if ($change.Hive -ne 'LocalMachine' -or ($change.BeforeExists -and $null -eq $change.BeforeData)) { continue }
             try { Set-Registration $change.Hive $change.View $change.Name $change.BeforeExists $change.BeforeData }
             catch { [Console]::Error.WriteLine("Rollback failed for $($change.Name): $($_.Exception.Message)") }
         }
         throw $failure
     }
 
+    if ($Unregister) { Write-Line 'Registration removed. Vulkan games that are running keep the layer until they exit.'; exit 0 }
     Write-Line 'Registration verified. Restart running Vulkan games to load the layer.'
     exit 0
 }

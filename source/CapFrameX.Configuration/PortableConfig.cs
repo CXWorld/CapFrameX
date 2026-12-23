@@ -29,35 +29,35 @@ namespace CapFrameX.Configuration
     {
         /// <summary>
         /// Relative path for configuration files (AppSettings.json, overlay configs, sensor config).
-        /// Default: "./Config"
+        /// Default: "./Portable/Config"
         /// </summary>
         [JsonProperty("config")]
         public string Config { get; set; } = "./Portable/Config";
 
         /// <summary>
         /// Relative path for capture recordings.
-        /// Default: "./Captures"
+        /// Default: "./Portable/Captures"
         /// </summary>
         [JsonProperty("captures")]
         public string Captures { get; set; } = "./Portable/Captures";
 
         /// <summary>
         /// Relative path for screenshots.
-        /// Default: "./Screenshots"
+        /// Default: "./Portable/Screenshots"
         /// </summary>
         [JsonProperty("screenshots")]
         public string Screenshots { get; set; } = "./Portable/Screenshots";
 
         /// <summary>
         /// Relative path for log files.
-        /// Default: "./Logs"
+        /// Default: "./Portable/Logs"
         /// </summary>
         [JsonProperty("logs")]
         public string Logs { get; set; } = "./Portable/Logs";
 
         /// <summary>
         /// Relative path for cloud downloads.
-        /// Default: "./Captures/Cloud"
+        /// Default: "./Portable/Captures/Cloud"
         /// </summary>
         [JsonProperty("cloud")]
         public string Cloud { get; set; } = "./Portable/Captures/Cloud";

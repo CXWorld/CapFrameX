@@ -18,6 +18,7 @@
             </ResourceDictionary.MergedDictionaries>
 
             <mvvm:NullToVisibilityConverter x:Key="NullToVisibleConverter" NullValue="Visible" NotNullValue="Collapsed"/>
+            <mvvm:BoolToVisibilityConverter x:Key="TrueToVisibleConverter" TrueValue="Visible" FalseValue="Collapsed"/>
 
             <!--Small all-caps caption above a hardware name-->
             <Style x:Key="CardCaption" TargetType="{x:Type TextBlock}">
@@ -473,6 +474,14 @@
                                 <DockPanel>
                                     <Ellipse DockPanel.Dock="Right" Width="10" Height="10" VerticalAlignment="Center"
                                              Fill="{Binding VulkanLayerStatus.StatusColor}"/>
+                                    <Button DockPanel.Dock="Right" Width="20" Height="20" Padding="0" Margin="0 -4 6 -4"
+                                            Style="{StaticResource MaterialDesignIconButton}"
+                                            Command="{Binding UnregisterVulkanLayerCommand}"
+                                            Visibility="{Binding CanUnregisterVulkanLayer, Converter={StaticResource TrueToVisibleConverter}}"
+                                            ToolTip="{loc:Tr InfoView_RemoveVulkanLayerRegistration}"
+                                            AutomationProperties.Name="{loc:Tr InfoView_RemoveVulkanLayerRegistration}">
+                                        <materialDesign:PackIcon Kind="DeleteOutline" Width="14" Height="14"/>
+                                    </Button>
                                     <materialDesign:PackIcon Style="{StaticResource MetricIcon}" Kind="LayersOutline"/>
                                     <TextBlock Style="{StaticResource MetricLabel}" Text="{loc:Tr InfoView_VulkanLayer}"/>
                                 </DockPanel>

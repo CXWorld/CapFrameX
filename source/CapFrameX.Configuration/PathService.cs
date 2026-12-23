@@ -11,7 +11,6 @@ namespace CapFrameX.Configuration
     public class PathService : IPathService
     {
         private readonly ILogger<PathService> _logger;
-        private readonly string _appDirectory;
 
         public bool IsPortableMode { get; }
         public string ConfigFolder { get; }
@@ -21,55 +20,55 @@ namespace CapFrameX.Configuration
         public string CloudFolder { get; }
         public string UpdatesFolder { get; } = GetUpdatesFolder();
 
-        /// <summary>
-        /// Resolves the updates folder without a container. App start has to install a staged
-        /// update before the container is built - the installer replaces the files of the running
-        /// app - so this must be reachable from <c>App.OnStartup</c>, right after
-        /// <see cref="PortableModeDetector.Initialize"/>.
-        /// </summary>
+        // Static, because App.OnStartup needs these folders before the container exists: the log, the capture
+        // folder, single settings, and a staged update, whose installer replaces the files of the running app.
+        // They are valid after PortableModeDetector.Initialize.
+
+        public static string GetConfigFolder()
+            => PortablePaths != null
+                ? ResolveAppPath(PortablePaths.Config)
+                : Path.Combine(AppDataFolder, "CapFrameX", "Configuration");
+
+        public static string GetCapturesFolder()
+            => PortablePaths != null
+                ? ResolveAppPath(PortablePaths.Captures)
+                : Path.Combine(DocumentsFolder, "CapFrameX", "Captures");
+
+        public static string GetLogsFolder()
+            => PortablePaths != null
+                ? ResolveAppPath(PortablePaths.Logs)
+                : Path.Combine(AppDataFolder, "CapFrameX", "Logs");
+
         public static string GetUpdatesFolder()
-        {
-            const string updatesFolderName = "Updates";
+            => PortablePaths != null
+                ? ResolveAppPath("Updates")
+                : Path.Combine(AppDataFolder, "CapFrameX", "Updates");
 
-            if (PortableModeDetector.IsPortableMode)
-                return Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, updatesFolderName));
+        internal static string ResolveAppPath(string path)
+            => Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, path));
 
-            var appDataPath = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-            return Path.Combine(appDataPath, "CapFrameX", updatesFolderName);
-        }
+        private static PortablePathConfig PortablePaths
+            => PortableModeDetector.IsPortableMode ? PortableModeDetector.Config.Paths : null;
+
+        private static string AppDataFolder => Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+
+        private static string DocumentsFolder => Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
 
         public PathService(ILogger<PathService> logger)
         {
             _logger = logger;
-            _appDirectory = AppDomain.CurrentDomain.BaseDirectory;
-
-            var portableConfig = PortableModeDetector.Config;
             IsPortableMode = PortableModeDetector.IsPortableMode;
+            _logger.LogInformation("Running in {Mode} mode", IsPortableMode ? "portable" : "installed");
 
-            if (IsPortableMode && portableConfig != null)
-            {
-                _logger.LogInformation("Running in portable mode");
-
-                ConfigFolder = ResolvePath(portableConfig.Paths.Config);
-                CapturesFolder = ResolvePath(portableConfig.Paths.Captures);
-                ScreenshotsFolder = ResolvePath(portableConfig.Paths.Screenshots);
-                LogsFolder = ResolvePath(portableConfig.Paths.Logs);
-                CloudFolder = ResolvePath(portableConfig.Paths.Cloud);
-            }
-            else
-            {
-                _logger.LogInformation("Running in installed mode");
-
-                // Standard installed mode paths
-                var appDataPath = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-                var documentsPath = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
-
-                ConfigFolder = Path.Combine(appDataPath, "CapFrameX", "Configuration");
-                CapturesFolder = Path.Combine(documentsPath, "CapFrameX", "Captures");
-                ScreenshotsFolder = Path.Combine(documentsPath, "CapFrameX", "Screenshots");
-                LogsFolder = Path.Combine(appDataPath, "CapFrameX", "Logs");
-                CloudFolder = Path.Combine(documentsPath, "CapFrameX", "Captures", "Cloud");
-            }
+            ConfigFolder = GetConfigFolder();
+            CapturesFolder = GetCapturesFolder();
+            LogsFolder = GetLogsFolder();
+            ScreenshotsFolder = PortablePaths != null
+                ? ResolveAppPath(PortablePaths.Screenshots)
+                : Path.Combine(DocumentsFolder, "CapFrameX", "Screenshots");
+            CloudFolder = PortablePaths != null
+                ? ResolveAppPath(PortablePaths.Cloud)
+                : Path.Combine(CapturesFolder, "Cloud");
 
             _logger.LogInformation("ConfigFolder: {ConfigFolder}", ConfigFolder);
             _logger.LogInformation("CapturesFolder: {CapturesFolder}", CapturesFolder);
@@ -80,20 +79,7 @@ namespace CapFrameX.Configuration
         }
 
         public string ResolvePath(string relativePath)
-        {
-            if (string.IsNullOrWhiteSpace(relativePath))
-                return _appDirectory;
-
-            // Handle paths starting with "./" or ".\\"
-            if (relativePath.StartsWith("./") || relativePath.StartsWith(".\\"))
-            {
-                relativePath = relativePath.Substring(2);
-            }
-
-            // Combine with app directory and normalize
-            var fullPath = Path.Combine(_appDirectory, relativePath);
-            return Path.GetFullPath(fullPath);
-        }
+            => string.IsNullOrWhiteSpace(relativePath) ? AppDomain.CurrentDomain.BaseDirectory : ResolveAppPath(relativePath);
 
         public void EnsureDirectoriesExist()
         {

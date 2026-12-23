@@ -25,7 +25,8 @@ namespace CapFrameX.Overlay
 
         /// <summary>
         /// Copies <paramref name="layerFolder"/> into a folder of its own below <see cref="GetRoot"/> and returns
-        /// that folder, or null with the reason in <paramref name="problem"/>.
+        /// that folder, or null with the reason in <paramref name="problem"/>. The other copies stay: games load
+        /// one of them until this one is registered.
         /// </summary>
         public static string Prepare(string layerFolder, out string problem)
         {
@@ -50,7 +51,6 @@ namespace CapFrameX.Overlay
                     return null;
                 }
 
-                RemoveOtherCopies(root, target);
                 return target;
             }
             catch (SystemException ex)
@@ -181,8 +181,18 @@ namespace CapFrameX.Overlay
             return true;
         }
 
-        private static void RemoveOtherCopies(string root, string keep)
+        /// <summary>
+        /// Deletes every copy except <paramref name="keep"/>, or all of them when it is null. A copy that a game
+        /// still holds stays.
+        /// </summary>
+        public static void RemoveCopies(string keep) => RemoveCopies(GetRoot(), keep);
+
+        internal static void RemoveCopies(string root, string keep)
         {
+            var info = new DirectoryInfo(root);
+            if (!info.Exists || IsReparsePoint(info) || IsReparsePoint(info.Parent))
+                return;
+
             foreach (string folder in Directory.EnumerateDirectories(root))
             {
                 if (string.Equals(folder, keep, StringComparison.OrdinalIgnoreCase))
