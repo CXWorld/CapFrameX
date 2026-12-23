@@ -1099,4 +1099,37 @@ public sealed class OverlayCoordinatorTests : IAsyncLifetime
         await Show(design: null, visible: false);
         Assert.Equal((OverlayStates.Hidden, null), (_overlay.State.State, _overlay.State.Warning));
     }
+    [Fact]
+    public async Task Without_frames_it_waits_and_says_why_and_goes_on_by_itself()
+    {
+        const string gone = "PresentMon ended unexpectedly (exit code 0), so there are no frames. CapFrameX starts it again by itself.";
+
+        await Show();
+        await PlayAsync();
+        Assert.Equal(GamePid, _backend.Target);
+        var game = _source.Processes[0];
+
+        _source.Lose(gone);
+        await Eventually.True(
+            () =>
+            {
+                _time.Advance(CaptureProcessList.PollInterval);
+
+                return _overlay.State.Detail == gone;
+            },
+            "the overlay does not say why it waits");
+        Assert.Equal(OverlayStates.Waiting, _overlay.State.State);
+
+        _source.Availability = PlatformAvailability.Available;
+        _source.Processes.Add(game);
+        await Eventually.True(
+            () =>
+            {
+                _time.Advance(CaptureProcessList.PollInterval);
+
+                return _backend.Target == GamePid && _overlay.State.Detail != gone;
+            },
+            "the overlay did not go on");
+        Assert.NotNull(_backend.Template);
+    }
 }

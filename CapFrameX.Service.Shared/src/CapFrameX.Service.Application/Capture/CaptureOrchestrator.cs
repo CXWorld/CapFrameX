@@ -35,6 +35,11 @@ public sealed record CaptureCommandResult(bool Accepted, string? Problem, Captur
 /// into the <see cref="RunHistory"/> and is written by the <see cref="ICaptureRecordWriter"/>.
 /// </para>
 /// <para>
+/// The frames of a target can end: the game exits, or the frame source is gone
+/// (<see cref="IFrameSource.Availability"/>). A capture that runs then stops with what it has and says so, and the target is
+/// subscribed to again as soon as the source is back and lists it.
+/// </para>
+/// <para>
 /// Sensors are another part's (<see cref="ICaptureSensorLog"/>): where the host has one and the
 /// user logs sensors, it is told when a capture has become possible, started with the capture and
 /// stopped with the run's place on the frames' clock, so its values come back on the run's time
@@ -82,6 +87,9 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
     private long _delayEndTimestamp;
     private int _run;
     private string? _message;
+    private string? _framesEnded;
+    private int? _endedProcessId;
+    private string? _publishedReason;
     private CancellationTokenSource? _delay;
     private ITimer? _autoStop;
     private Task _work = Task.CompletedTask;
@@ -116,6 +124,7 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
         _logger = logger ?? NullLogger<CaptureOrchestrator>.Instance;
 
         _processes.TargetChanged += OnTargetChanged;
+        _processes.Changed += OnProcessesChanged;
         _history.Changed += history => _events.Publish(BridgeEventTypes.CaptureHistoryChanged, history);
         _settings.Changed += OnSettingsChanged;
     }
@@ -293,6 +302,7 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
 
             _disposed = true;
             _processes.TargetChanged -= OnTargetChanged;
+            _processes.Changed -= OnProcessesChanged;
             _settings.Changed -= OnSettingsChanged;
             _delay?.Cancel();
             _autoStop?.Dispose();
@@ -429,6 +439,7 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
         _buffer = new List<FrameSample>(Math.Max(ArchiveLength * 4, (int)(Math.Max(1, _definedSeconds) * 200)));
         _buffer.AddRange(_archive);
         _message = null;
+        _framesEnded = null;
 
         if (_definedSeconds > 0)
         {
@@ -545,8 +556,18 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
 
     private async Task ProcessAsync(double elapsedSeconds)
     {
+        string? framesEnded;
+
+        lock (_gate)
+        {
+            framesEnded = _framesEnded;
+        }
+
         // Frames still under way at the stop arrive after it.
-        await Task.Delay(GatherLateFrames, _time);
+        if (framesEnded is null)
+        {
+            await Task.Delay(GatherLateFrames, _time);
+        }
 
         List<FrameSample> frames;
         CaptureTargetDto? target;
@@ -582,6 +603,12 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
             await StopSensorLogAsync(sensorLog, null);
         }
 
+        if (framesEnded is not null)
+        {
+            message = $"{message.TrimEnd('.')}. It ended early: {framesEnded}";
+            level = level == "error" ? level : "warning";
+        }
+
         CaptureTargetDto? follow;
 
         lock (_gate)
@@ -593,7 +620,8 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
             AddLog(message, message.StartsWith("No ", StringComparison.Ordinal) ? "warning" : level);
 
             // The target may have changed while the capture held the old one.
-            follow = _subscription?.ProcessId != _target?.ProcessId ? _target : null;
+            // One whose frames ended is left to the next refresh of the list, which knows whether it still runs.
+            follow = _subscription?.ProcessId != _target?.ProcessId && _target?.ProcessId != _endedProcessId ? _target : null;
         }
 
         Publish();
@@ -686,7 +714,9 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
     /// <summary>Subscribes to the new target's frames, unless a capture holds the old one.</summary>
     private async Task FollowTargetAsync(CaptureTargetDto? target)
     {
-        Subscription? previous;
+        Subscription? previous = null;
+        bool changed;
+        var settled = false;
 
         lock (_gate)
         {
@@ -695,6 +725,7 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
                 return;
             }
 
+            changed = _target?.ProcessId != target?.ProcessId;
             _target = target;
 
             // A capture keeps its subscription until it is processed; the new target is taken up after.
@@ -705,13 +736,26 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
 
             if (_subscription?.ProcessId == target?.ProcessId)
             {
-                return;
+                settled = true;
+            }
+            else
+            {
+                previous = _subscription;
+                _subscription = null;
+                _archive.Clear();
+                _state = CaptureStates.Idle;
+            }
+        }
+
+        if (settled)
+        {
+            // The frames of a target end before the list says that it is gone.
+            if (changed)
+            {
+                Publish();
             }
 
-            previous = _subscription;
-            _subscription = null;
-            _archive.Clear();
-            _state = CaptureStates.Idle;
+            return;
         }
 
         if (previous is not null)
@@ -736,6 +780,7 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
                     }
 
                     _subscription = started;
+                    _endedProcessId = null;
 
                     if (_state == CaptureStates.Idle)
                     {
@@ -804,6 +849,98 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
         {
             _logger.LogWarning(exception, "The frames of process {ProcessId} stopped arriving.", subscription.ProcessId);
         }
+
+        OnFramesEnded(subscription);
+    }
+
+    /// <summary>No frame of the subscription will come any more, and not because the capture let it go.</summary>
+    private void OnFramesEnded(Subscription subscription)
+    {
+        var capturing = false;
+
+        lock (_gate)
+        {
+            if (_disposed || !ReferenceEquals(_subscription, subscription))
+            {
+                return;
+            }
+
+            var availability = _source.Availability;
+            var reason = availability.IsAvailable ? "The game ended." : availability.Reason ?? "The frame source is gone.";
+
+            _subscription = null;
+            _endedProcessId = subscription.ProcessId;
+            _archive.Clear();
+
+            if (_state == CaptureStates.Capturing)
+            {
+                _framesEnded = reason;
+                capturing = true;
+            }
+            else if (_state == CaptureStates.Delay)
+            {
+                _delay?.Cancel();
+                _delay = null;
+                _state = CaptureStates.Idle;
+                _captureTarget = null;
+                _processes.HoldTarget(false);
+                _message = "Capture canceled. " + reason;
+                AddLog(_message, "warning");
+            }
+            else if (_state == CaptureStates.Armed)
+            {
+                _state = CaptureStates.Idle;
+            }
+        }
+
+        // It waits for the pump, which this runs on.
+        _ = subscription.DisposeAsync().AsTask();
+
+        if (capturing)
+        {
+            _ = StopAsync(automatic: false);
+        }
+        else
+        {
+            Publish();
+        }
+    }
+
+    /// <summary>
+    /// With every refresh of the list: takes a target up again whose frames ended with the source and come again, and passes on
+    /// what the source says about itself, which has no event of its own.
+    /// </summary>
+    private void OnProcessesChanged(CaptureProcessesDto processes)
+    {
+        CaptureTargetDto? follow = null;
+        bool publish;
+
+        lock (_gate)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            var availability = _source.Availability;
+
+            if (availability.IsAvailable && _state == CaptureStates.Idle && _subscription is null
+                && _target is not null && processes.Target?.ProcessId == _target.ProcessId)
+            {
+                follow = _target;
+            }
+
+            publish = availability.Reason != _publishedReason;
+        }
+
+        if (follow is not null)
+        {
+            _ = FollowTargetAsync(follow);
+        }
+        else if (publish)
+        {
+            Publish();
+        }
     }
 
     /// <summary>The status. Called under the lock.</summary>
@@ -841,7 +978,13 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
 
     private void Publish()
     {
-        var status = Status;
+        CaptureStatusDto status;
+
+        lock (_gate)
+        {
+            status = Describe();
+            _publishedReason = status.UnavailableReason;
+        }
 
         StatusChanged?.Invoke(status);
         _events.Publish(BridgeEventTypes.CaptureStatusChanged, status);

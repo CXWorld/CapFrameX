@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Threading.Channels;
 using CapFrameX.Service.Contracts.Frames;
 using CapFrameX.Service.Core.Frames;
@@ -22,12 +23,32 @@ namespace CapFrameX.Service.Capture.FrameSource;
 /// source shares, so presents per second mean the same on both.</item>
 /// <item>Frames of a subscribed process go to its subscribers through unbounded channels: a capture
 /// must not lose a frame because its reader was late. A subscription ends when the process exits.</item>
+/// <item>PresentMon can end without the source: another program ends its session, or somebody kills it. Then every
+/// subscription ends and the list is empty, as with a lost link on Linux; <see cref="Availability"/> says why, and the source
+/// starts it again for as long as somebody needs frames, after the pauses of <see cref="Pauses"/>. Before 2026-12-23 nobody
+/// noticed: the capture stayed armed on a source that was gone, until the service was started anew.</item>
 /// </list>
 /// </remarks>
 public sealed class PresentMonFrameSource : IFrameSource
 {
     /// <summary>How often the source counts a pass and checks which processes still run.</summary>
     public static readonly TimeSpan PassInterval = TimeSpan.FromSeconds(1);
+
+    /// <summary>
+    /// How long the source waits before it starts PresentMon again: longer with every end that follows on the one before, and
+    /// the last of them from then on. It never gives up, since then only a new start of the service would bring frames back,
+    /// and it takes nothing from anybody: the session it starts has a name of its own.
+    /// </summary>
+    public static readonly IReadOnlyList<TimeSpan> Pauses =
+    [
+        TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(15), TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(5),
+    ];
+
+    /// <summary>How long PresentMon has to run before its next end counts as the first again.</summary>
+    public static readonly TimeSpan SteadyAfter = TimeSpan.FromMinutes(2);
+
+    /// <summary>How long it has to run to count as back where nothing presents that would show it.</summary>
+    public static readonly TimeSpan BackAfter = TimeSpan.FromSeconds(3);
 
     private readonly IPresentMonLauncher _launcher;
     private readonly IProcessInspector _inspector;
@@ -39,9 +60,19 @@ public sealed class PresentMonFrameSource : IFrameSource
     private readonly Dictionary<int, List<Channel<FrameSample>>> _subscribers = [];
     private readonly Lock _gate = new();
 
+    // Held while PresentMon is started or stopped, which takes a while and is not done under the gate its lines are read
+    // under. One after the other, so that a start never overtakes the stop before it.
+    private readonly Lock _transition = new();
+
     private int _users;
     private ITimer? _passes;
     private bool _running;
+    private bool _disposed;
+    private int _run;
+    private long _startedAt;
+    private int _endsInARow;
+    private string? _outage;
+    private ITimer? _pause;
 
     /// <summary>Creates the source; nothing starts until it is watched.</summary>
     public PresentMonFrameSource(
@@ -69,7 +100,19 @@ public sealed class PresentMonFrameSource : IFrameSource
     }
 
     /// <inheritdoc />
-    public PlatformAvailability Availability => _launcher.Availability;
+    /// <remarks>Unavailable while PresentMon is gone without the source having stopped it.</remarks>
+    public PlatformAvailability Availability
+    {
+        get
+        {
+            var installed = _launcher.Availability;
+
+            lock (_gate)
+            {
+                return installed.IsAvailable && _outage is { } outage ? PlatformAvailability.Unavailable(outage) : installed;
+            }
+        }
+    }
 
     /// <summary>Whether PresentMon runs; for tests and diagnostics.</summary>
     public bool IsRunning
@@ -132,14 +175,80 @@ public sealed class PresentMonFrameSource : IFrameSource
 
     /// <summary>Reads one line of PresentMon's output; public for tests that replay recorded output.</summary>
     /// <param name="line">The line.</param>
-    public void OnLine(string line)
+    public void OnLine(string line) => OnLine(null, line);
+
+    /// <summary>Counts a pass and drops what exited; public for tests that drive the clock.</summary>
+    public void CompletePass()
     {
         lock (_gate)
         {
-            if (!_running || !_parser.TryParse(line, out var name, out var frame))
+            if (!_running)
             {
                 return;
             }
+
+            var ran = _time.GetElapsedTime(_startedAt);
+
+            if (ran >= BackAfter)
+            {
+                EndOutageLocked();
+            }
+
+            if (ran >= SteadyAfter)
+            {
+                _endsInARow = 0;
+            }
+
+            _activity.CompletePass();
+
+            foreach (var processId in _processes.Keys.ToList())
+            {
+                if (_inspector.IsAlive(processId))
+                {
+                    continue;
+                }
+
+                _processes.Remove(processId);
+                _activity.Forget(processId);
+
+                if (_subscribers.TryGetValue(processId, out var channels))
+                {
+                    foreach (var channel in channels)
+                    {
+                        channel.Writer.TryComplete();
+                    }
+                }
+
+                _logger.LogDebug("PresentMon: PID {ProcessId} exited and is no longer listed.", processId);
+            }
+        }
+    }
+
+    /// <inheritdoc />
+    public ValueTask DisposeAsync()
+    {
+        lock (_gate)
+        {
+            _disposed = true;
+        }
+
+        Settle();
+
+        return ValueTask.CompletedTask;
+    }
+
+    /// <summary>Reads a line of one run of PresentMon; those of a run before arrive late and say nothing any more.</summary>
+    private void OnLine(int? run, string line)
+    {
+        lock (_gate)
+        {
+            if (!_running || (run is not null && run != _run) || !_parser.TryParse(line, out var name, out var frame))
+            {
+                return;
+            }
+
+            // A frame is proof enough.
+            EndOutageLocked();
 
             if (!_processes.TryGetValue(frame.ProcessId, out var listed))
             {
@@ -171,97 +280,150 @@ public sealed class PresentMonFrameSource : IFrameSource
         }
     }
 
-    /// <summary>Counts a pass and drops what exited; public for tests that drive the clock.</summary>
-    public void CompletePass()
-    {
-        lock (_gate)
-        {
-            _activity.CompletePass();
-
-            foreach (var processId in _processes.Keys.ToList())
-            {
-                if (_inspector.IsAlive(processId))
-                {
-                    continue;
-                }
-
-                _processes.Remove(processId);
-                _activity.Forget(processId);
-
-                if (_subscribers.TryGetValue(processId, out var channels))
-                {
-                    foreach (var channel in channels)
-                    {
-                        channel.Writer.TryComplete();
-                    }
-                }
-
-                _logger.LogDebug("PresentMon: PID {ProcessId} exited and is no longer listed.", processId);
-            }
-        }
-    }
-
-    /// <inheritdoc />
-    public ValueTask DisposeAsync()
-    {
-        lock (_gate)
-        {
-            _users = 0;
-            StopLocked();
-        }
-
-        return ValueTask.CompletedTask;
-    }
-
     private void Retain()
     {
         lock (_gate)
         {
-            if (++_users > 1 || _running)
-            {
-                return;
-            }
-
-            if (!_launcher.Availability.IsAvailable)
-            {
-                return;
-            }
-
-            _running = true;
-            _passes = _time.CreateTimer(_ => CompletePass(), null, PassInterval, PassInterval);
+            _users++;
         }
 
-        // Outside the lock: the launcher waits for PresentMon to end a stale session.
-        if (!_launcher.Start(OnLine))
-        {
-            lock (_gate)
-            {
-                StopLocked();
-            }
-        }
+        Settle();
     }
 
     private void Unretain()
     {
-        var stop = false;
-
         lock (_gate)
         {
-            if (_users > 0 && --_users == 0)
+            if (_users == 0 || --_users > 0)
             {
-                stop = _running;
-                StopLocked();
+                return;
             }
+
+            // Nobody waits for it to come back; the next one who needs frames starts anew.
+            _pause?.Dispose();
+            _pause = null;
+            _outage = null;
+            _endsInARow = 0;
         }
 
-        if (stop)
+        Settle();
+    }
+
+    /// <summary>Starts PresentMon where it is needed and not there, and stops it where nobody needs it.</summary>
+    private void Settle()
+    {
+        lock (_transition)
         {
-            _launcher.Stop();
+            int run;
+
+            lock (_gate)
+            {
+                var wanted = _users > 0 && !_disposed && _pause is null;
+
+                if (_disposed)
+                {
+                    _pause?.Dispose();
+                    _pause = null;
+                }
+
+                if (wanted == _running)
+                {
+                    return;
+                }
+
+                if (!wanted)
+                {
+                    ForgetLocked();
+                    run = 0;
+                }
+                else if (!_launcher.Availability.IsAvailable)
+                {
+                    // Says why by itself. It may be back later: a virus scanner's quarantine, a repaired installation.
+                    PauseLocked(Pauses[^1]);
+
+                    return;
+                }
+                else
+                {
+                    _running = true;
+                    _startedAt = _time.GetTimestamp();
+                    _passes = _time.CreateTimer(_ => CompletePass(), null, PassInterval, PassInterval);
+                    run = ++_run;
+                }
+            }
+
+            // Outside the gate: the launcher waits for PresentMon to end a stale session.
+            if (run == 0)
+            {
+                _launcher.Stop();
+            }
+            else if (!_launcher.Start(line => OnLine(run, line), reason => OnEnded(run, reason)))
+            {
+                OnEnded(run, null);
+            }
         }
     }
 
-    /// <summary>Forgets everything; called under the lock.</summary>
-    private void StopLocked()
+    /// <summary>PresentMon is gone, and not because the source stopped it.</summary>
+    /// <param name="run">The run that ended.</param>
+    /// <param name="reason">What is known about it; <c>null</c> where it did not start at all.</param>
+    private void OnEnded(int run, string? reason)
+    {
+        lock (_gate)
+        {
+            if (!_running || run != _run)
+            {
+                return;
+            }
+
+            ForgetLocked();
+
+            var pause = Pauses[Math.Min(_endsInARow++, Pauses.Count - 1)];
+            var what = reason is null ? "PresentMon could not be started" : $"PresentMon ended unexpectedly ({reason})";
+
+            _outage = _endsInARow < Pauses.Count
+                ? $"{what}, so there are no frames. CapFrameX starts it again by itself."
+                : $"{what}, for the {_endsInARow.ToString(CultureInfo.InvariantCulture)}th time in a row, so there are no frames. "
+                    + $"CapFrameX tries again every {Pauses[^1].TotalMinutes.ToString("0", CultureInfo.InvariantCulture)} minutes.";
+
+            _logger.LogWarning("No frames: {Reason} Next start in {Seconds} s.", _outage, pause.TotalSeconds);
+            PauseLocked(pause);
+        }
+    }
+
+    private void PauseLocked(TimeSpan pause)
+    {
+        _pause?.Dispose();
+        _pause = _users == 0 || _disposed ? null : _time.CreateTimer(_ => Resume(), null, pause, Timeout.InfiniteTimeSpan);
+    }
+
+    private void Resume()
+    {
+        lock (_gate)
+        {
+            if (_pause is null)
+            {
+                return;
+            }
+
+            _pause.Dispose();
+            _pause = null;
+        }
+
+        Settle();
+    }
+
+    private void EndOutageLocked()
+    {
+        if (_outage is not null)
+        {
+            _outage = null;
+            _logger.LogInformation("PresentMon runs again.");
+        }
+    }
+
+    /// <summary>Forgets everything about the run that is over, and ends whoever reads its frames.</summary>
+    private void ForgetLocked()
     {
         _running = false;
         _passes?.Dispose();

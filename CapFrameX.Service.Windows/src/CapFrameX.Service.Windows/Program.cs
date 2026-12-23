@@ -1,6 +1,7 @@
 using CapFrameX.Service.Api;
 using CapFrameX.Service.Application.Aggregation;
 using CapFrameX.Service.Application.Capture;
+using CapFrameX.Service.Capture;
 using CapFrameX.Service.Capture.FrameSource;
 using CapFrameX.Service.Input;
 using CapFrameX.Service.Application.Comparison;
@@ -103,7 +104,10 @@ builder.Services.AddCapFrameXTelemetry();
 builder.Services.AddSingleton<ICapabilitySource, WindowsPlatformCapabilities>();
 
 // PresentMon, started only while something watches the processes or a target's frames.
-builder.Services.AddSingleton<IPresentMonLauncher, PresentMonLauncher>();
+// Its trace session carries the port, which no two services share: nobody else ends it, and it ends nobody else's.
+builder.Services.AddSingleton<IPresentMonLauncher>(provider => new PresentMonLauncher(
+    provider.GetRequiredService<ILogger<PresentMonLauncher>>(),
+    $"{PresentMonServiceConfiguration.DefaultSessionName}-{port}"));
 builder.Services.AddSingleton<IProcessInspector, Win32ProcessInspector>();
 builder.Services.AddSingleton<IFrameSource, PresentMonFrameSource>();
 builder.Services.AddSingleton<IHotkeyBackend, Win32HotkeyBackend>();

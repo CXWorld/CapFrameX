@@ -22,6 +22,11 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\CapFrameX.Service.Windows.Capture\CapFrameX.Service.Windows.Capture.csproj" />
+    <!-- The service as its host puts it together, for ServiceHostTests. -->
+    <ProjectReference Include="..\..\..\CapFrameX.Service.Shared\src\CapFrameX.Service.Api\CapFrameX.Service.Api.csproj" />
+    <ProjectReference Include="..\..\..\CapFrameX.Service.Shared\src\CapFrameX.Service.Application\CapFrameX.Service.Application.csproj" />
+    <!-- A program that is started, not a library. -->
+    <ProjectReference Include="..\CapFrameX.PresentMonStandIn\CapFrameX.PresentMonStandIn.csproj" />
   </ItemGroup>
 
 </Project>

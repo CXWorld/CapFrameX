@@ -58,12 +58,34 @@ internal sealed class FakeFrameSource(FakeTimeProvider time, FrameMetrics metric
         return ValueTask.FromResult<IFrameSubscription>(subscription);
     }
 
+    /// <summary>The source is gone, as when PresentMon was ended: it says why, lists nothing and ends every stream.</summary>
+    public void Lose(string reason)
+    {
+        Availability = PlatformAvailability.Unavailable(reason);
+
+        lock (_gate)
+        {
+            Processes.Clear();
+            _subscriptions.ForEach(subscription => subscription.End());
+        }
+    }
+
+    /// <summary>A process exits: it is no longer listed, and its stream ends.</summary>
+    public void Exit(int processId)
+    {
+        lock (_gate)
+        {
+            Processes.RemoveAll(process => process.ProcessId == processId);
+            _subscriptions.Where(subscription => subscription.ProcessId == processId).ToList().ForEach(subscription => subscription.End());
+        }
+    }
+
     /// <summary>The live subscriptions of a process.</summary>
     public IReadOnlyList<FakeSubscription> SubscriptionsOf(int processId)
     {
         lock (_gate)
         {
-            return [.. _subscriptions.Where(s => s.ProcessId == processId && !s.Disposed)];
+            return [.. _subscriptions.Where(s => s.ProcessId == processId && !s.Disposed && !s.Ended)];
         }
     }
 
@@ -112,6 +134,14 @@ internal sealed class FakeFrameSource(FakeTimeProvider time, FrameMetrics metric
         public int ProcessId { get; } = processId;
 
         public bool Disposed { get; private set; }
+
+        public bool Ended { get; private set; }
+
+        public void End()
+        {
+            Ended = true;
+            _channel.Writer.TryComplete();
+        }
 
         public IAsyncEnumerable<FrameSample> Frames => _channel.Reader.ReadAllAsync();
 

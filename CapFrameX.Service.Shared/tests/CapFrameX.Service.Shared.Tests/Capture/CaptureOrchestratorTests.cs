@@ -281,4 +281,134 @@ public sealed class CaptureOrchestratorTests : IAsyncLifetime
 
         Assert.Equal(100, Volatile.Read(ref seen));
     }
+    private const string Gone = "PresentMon ended unexpectedly (exit code 0), so there are no frames. CapFrameX starts it again by itself.";
+
+    private static PresentingProcess Game => new(GamePid, "Game", "DXGI") { Activity = Activities.Of() };
+
+    [Fact]
+    public async Task A_source_that_is_gone_disarms_the_capture_and_says_why_until_it_is_back()
+    {
+        await ArmAsync();
+
+        _source.Lose(Gone);
+
+        await Eventually.True(() => _capture.Status.State == CaptureStates.Idle, "it stayed armed on a source that is gone");
+        Assert.Equal((false, Gone), (_capture.Status.Available, _capture.Status.UnavailableReason));
+        Assert.Equal(Gone, (await _capture.StartAsync()).Problem);
+        Assert.Contains(_events.Events, e => e.Payload is CaptureStatusDto { State: CaptureStates.Idle, UnavailableReason: Gone });
+
+        _source.Availability = PlatformAvailability.Available;
+        _source.Processes.Add(Game);
+        _time.Advance(CaptureProcessList.PollInterval);
+
+        await Eventually.True(() => _capture.Status.State == CaptureStates.Armed, "the frames came again and nobody took them");
+        await PresentAsync(TimeSpan.FromSeconds(1));
+        Assert.Null(_capture.Status.UnavailableReason);
+    }
+
+    [Fact]
+    public async Task A_source_back_before_the_list_was_asked_again_arms_the_capture_all_the_same()
+    {
+        // The target never changes for the list, so nothing but the refresh itself can take it up again.
+        await ArmAsync();
+        _source.Lose(Gone);
+        await Eventually.True(() => _capture.Status.State == CaptureStates.Idle);
+
+        _source.Availability = PlatformAvailability.Available;
+        _source.Processes.Add(Game);
+        Assert.Equal(GamePid, _list.Target?.ProcessId);
+        _time.Advance(CaptureProcessList.PollInterval);
+
+        await Eventually.True(() => _source.SubscriptionsOf(GamePid).Count == 1, "nobody subscribed again");
+        await Eventually.True(() => _capture.Status.State == CaptureStates.Armed);
+    }
+
+    [Fact]
+    public async Task What_the_source_says_about_itself_is_passed_on_without_a_target_too()
+    {
+        _lease = _list.Acquire();
+        await Eventually.True(() => _list.Current.Watching);
+
+        _source.Lose(Gone);
+        _time.Advance(CaptureProcessList.PollInterval);
+
+        await Eventually.True(
+            () => _events.Events.Any(e => e.Payload is CaptureStatusDto { UnavailableReason: Gone }), "the view was never told");
+
+        _source.Availability = PlatformAvailability.Available;
+        _time.Advance(CaptureProcessList.PollInterval);
+
+        await Eventually.True(
+            () => _events.Events[^1].Payload is CaptureStatusDto { UnavailableReason: null }, "the view was never told that it is over");
+    }
+
+    [Fact]
+    public async Task A_capture_whose_source_is_gone_ends_with_what_it_has_and_says_why()
+    {
+        // Until stopped: without an end of its own it would run for ever.
+        _settings.Set(new CaptureSettingsPatch(CaptureTimeSeconds: 0));
+        await ArmAsync();
+        await PresentAsync(TimeSpan.FromSeconds(1));
+        await _capture.StartAsync();
+        await PresentAsync(TimeSpan.FromSeconds(3));
+
+        _source.Lose(Gone);
+
+        // On the clock as it stands: there are no late frames to wait for.
+        await Eventually.True(() => _capture.Status.State == CaptureStates.Idle, "the capture went on without frames");
+
+        var run = Assert.Single(_history.Snapshot().Runs);
+        Assert.Equal(3.0, run.DurationSeconds, 1);
+        Assert.Single(_writer.Requests);
+        Assert.StartsWith("Run 1 saved", _capture.Status.Message);
+        Assert.EndsWith("It ended early: " + Gone, _capture.Status.Message);
+        Assert.Equal(("warning", _capture.Status.Message), (_capture.Log[^1].Level, _capture.Log[^1].Text));
+
+        // The next one is an ordinary one again.
+        _source.Availability = PlatformAvailability.Available;
+        _source.Processes.Add(Game);
+        _time.Advance(CaptureProcessList.PollInterval);
+        await Eventually.True(() => _capture.Status.State == CaptureStates.Armed);
+        await PresentAsync(TimeSpan.FromSeconds(1));
+        await _capture.StartAsync();
+        await PresentAsync(TimeSpan.FromSeconds(2));
+        await _capture.StopAsync();
+        await PresentAsync(CaptureOrchestrator.GatherLateFrames);
+        await _capture.Work;
+
+        Assert.StartsWith("Run 2 saved", _capture.Status.Message);
+        Assert.DoesNotContain("early", _capture.Status.Message);
+    }
+
+    [Fact]
+    public async Task A_capture_whose_game_ends_does_not_wait_for_its_time()
+    {
+        _settings.Set(new CaptureSettingsPatch(CaptureTimeSeconds: 600));
+        await ArmAsync();
+        await PresentAsync(TimeSpan.FromSeconds(1));
+        await _capture.StartAsync();
+        await PresentAsync(TimeSpan.FromSeconds(2));
+
+        _source.Exit(GamePid);
+
+        await Eventually.True(() => _capture.Status.State == CaptureStates.Idle, "the capture waited for a game that is gone");
+        Assert.Equal(2.0, Assert.Single(_history.Snapshot().Runs).DurationSeconds, 1);
+        Assert.EndsWith("It ended early: The game ended.", _capture.Status.Message);
+    }
+
+    [Fact]
+    public async Task A_source_that_is_gone_during_the_delay_cancels_the_capture()
+    {
+        _settings.Set(new CaptureSettingsPatch(StartDelaySeconds: 5));
+        await ArmAsync();
+        await _capture.StartAsync();
+
+        _source.Lose(Gone);
+
+        await Eventually.True(() => _capture.Status.State == CaptureStates.Idle, "the delay ran on");
+        Assert.Equal("Capture canceled. " + Gone, _capture.Status.Message);
+        _time.Advance(TimeSpan.FromSeconds(10));
+        Assert.Empty(_writer.Requests);
+        Assert.Equal(CaptureStates.Idle, _capture.Status.State);
+    }
 }
