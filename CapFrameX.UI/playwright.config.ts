@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { defineConfig, devices } from '@playwright/test';
 
 /**
@@ -14,7 +17,8 @@ import { defineConfig, devices } from '@playwright/test';
  * answers the API from `stub-service.ts` so it runs where no service does.
  *
  * Set `CX_E2E_CHANNEL` (for example to `msedge` or `chrome`) to drive a browser that is installed
- * instead of the build Playwright downloads.
+ * instead of the build Playwright downloads. Edge signs in with the Windows account of whoever runs
+ * the tests, in every profile it makes, and is kept from it here.
  *
  * Set `CX_E2E_PORT` to serve the build somewhere else than on 4200, for the tests that answer the
  * API themselves. A second checkout tested at the same time would otherwise find the first one's
@@ -29,10 +33,29 @@ const ownPort = Number(process.env['CX_E2E_PORT']) || 0;
 const port = ownPort || 4200;
 const kitPort = port + 1;
 const withKit = process.env['CX_E2E_KIT'] !== '0';
+const channel = process.env['CX_E2E_CHANNEL'] || undefined;
+
+/**
+ * Keeps Edge from signing in by itself. Neither `--guest` nor `--allow-browser-signin=false` does
+ * (Edge 159). Of two `--disable-features` only the last one counts, so this one repeats Playwright's
+ * own, which has no way to be asked for.
+ */
+function withoutAccount(): string[] {
+  const source = readFileSync(join(__dirname, 'node_modules/playwright-core/lib/server/electron/loader.js'), 'utf8');
+  const list = /disabledFeatures = \[([^\]]*)\]/.exec(source)?.[1].match(/^\s*"\w+"/gm);
+
+  if (!list?.length) {
+    throw new Error('playwright.config.ts does not find the features Playwright switches off. Without them, Edge is not started.');
+  }
+
+  return ['--disable-features=' + [...list.map((name) => name.trim().slice(1, -1)), 'msImplicitSignin'].join(',')];
+}
+
 const browser = {
   ...devices['Desktop Chrome'],
   viewport: { width: 1440, height: 900 },
-  channel: process.env['CX_E2E_CHANNEL'] || undefined,
+  channel,
+  launchOptions: channel?.startsWith('msedge') ? { args: withoutAccount() } : {},
 };
 
 export default defineConfig({
