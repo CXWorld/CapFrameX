@@ -6432,6 +6432,29 @@ failure. No CEF was fetched, no window was opened, `src-tauri/` is as it was.
 **Known gaps.** The task itself was not run by this code, only read: that needs the owner's PC with a registered task. Nothing was built on Linux. Which origin CEF really sends, and whether it asks for a permission, only the prototype says. The repair actions are named, not built. The
 documents of CEF were read on its master branch, not on the tag of a version. A portable copy that can have no task is an open question (6.2a).
 
+## 2026-12-23 - The desktop host: the prototype on Windows, and what it answers
+
+**Scope.** WP-H1 on Windows. New in `CapFrameX.UI/host/`: `cef/` (the pinned package and its fetch script), `app/` (the window), `tools/brand`, `measure/`. In the UI `angular.json` (no inlined critical styles) and `e2e/gate-page.ts`, by which the two chart gates run in a program that is open already.
+Plan: UI 6.2a (corrected), 6.2b, new 6.2c with all answers and what speaks against CEF, H1. The owner approved the download of the one file of `cef/pin.json` ("Ja, herunterladen"); its SHA-1 is that of CEF's index. `src-tauri/` is as it was, and D1 is open.
+
+**What it does.** The application's production build in a window without a frame, with the real service behind it. While there is none, a page of the host names the reason and what repairs it.
+
+**Found on the way.**
+- *Chromium asks for a permission before our page reaches the service*, with every request, and holds the question back while the window is minimised. With a handler that says yes the page worked, until the window was minimised: then no request came through. It is a default of the host's browser now.
+- *Chromium talks to Google by itself* within half a minute: the time, a connection to the search, whether its assistant may be offered. The usual switches did not end it. The browser of the host can look up no name and ask no proxy now, so nothing leaves the PC.
+- *Angular's inlined styles need a script in the page*, which the page's policy forbids: the styles would never have come. They are not inlined any more; the page is on this PC.
+- *Where the browser's files are held by somebody else, CEF stands still for ever*, without a window or with one that cannot be closed. Seen once right after a kill, and whenever the files are held on purpose. After 20 s without a page the program says so and ends.
+- *The bootstrap has an installer in it* that can fetch a CEF for several programs. It needs a configuration; ours has none, and the host does not run with a CEF from elsewhere.
+- *A new profile of Edge signs in with the Windows account by itself* and begins to synchronise. Edge runs as a guest for the comparison, and what was measured before that is not used.
+
+**Verification.** Plan 6.2c has the numbers. Beside them: the rules of the window (`rules_test`) with 23 planted faults, all found, six of them only after the tests had learned it or the rule had gone; the fetch script against a server of its own, nine tests; the file of the browser held on purpose, message and exit code 13.
+A build as for users, started with fifteen switches somebody could try (`--no-sandbox`, `--remote-debugging-port`, `--proxy-server`, `--renderer-cmd-prefix`, those of the measuring build and others): none had an effect, no port was open, the sandbox was on; a second start ended after 0.1 s
+and left the window to the first. The browser tests of the page after the change of its build: 346 passed, 7 skipped, and one failed for eight slow
+frames where five are allowed, with the PC at 89 % load; it passed three times of three when run again.
+
+**Known gaps.** No window was on a display: how it starts, moves, scales and snaps for a user, the frame rates and the processor time are the run of `measure.py visible`, about nine minutes with one prompt. The task of the service was not run, since none is registered. That the bootstrap refuses a foreign DLL needs signed files. Nothing on Linux. The PC was busy with other work
+during the measurements, which the times have in them. Of the bridge there are the window's calls only; dialogs, "reveal", remembered sizes and the repair actions are WP-H2.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:
