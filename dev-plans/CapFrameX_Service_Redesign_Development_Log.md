@@ -6496,6 +6496,15 @@ the first one come forward, none without. Five of the windows came after a 21, t
 
 **Known gaps.** Until the window or the message comes nothing is to be seen, on a busy PC for many seconds.
 
+## 2026-12-24 - The desktop host: the run with a window, what needs nobody
+
+**Scope.** No code. Plan: UI 6.2c Q1, Q3, Q6, Q8, Q15, H1.
+
+**The run.** `measure.py visible` on the owner's display, 2026-12-23 23:09, with his word and the PC at 7 % load; another session had suspended its computing for it. Host to the first chart 0.42 s, Edge 0.52 s (ten starts each). Both chart gates passed in the host, in Edge, and in the host
+without a GPU. A second start brings the first window to the front. **One mark is missed:** at rest the visible host takes 1.7 % of one core where 1 was wanted (Edge 2.9, minimised 0.7). What it does there was not looked into.
+
+**Known gaps.** The eleven questions about the window (Q13) and the start as administrator (Q16) wait for the owner. A restart of the PC, the start of the service with it, and Linux.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:
