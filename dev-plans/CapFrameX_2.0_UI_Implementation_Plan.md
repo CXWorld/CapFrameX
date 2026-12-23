@@ -1,6 +1,6 @@
 # CapFrameX 2.0 UI - Implementation Plan
 
-Last updated: 2026-12-19
+Last updated: 2026-12-23
 
 > **Scope:** the concrete, startable work plan for the CapFrameX 2.0 frontend and the backend slices
 > it needs. It refines `CEF_Angular_CapFrameX_Next_DevPlan.md` (architecture, still authoritative
@@ -418,12 +418,13 @@ identical apart from the platform modules. Nothing in this section may use an OS
 - One event path: Application publishes domain events -> an adapter forwards them to
   `BridgeEventStream`. Replace `InMemoryEventBus` with a thread-safe implementation or drop the
   Core bus in favour of `BridgeEventStream` + channels. Do not keep two unconnected buses.
-- **Authentication** (currently none, and the service is meant to run as an auto-start Windows
-  service): random 256-bit token generated per service start. With the service running as a child
-  process of the desktop host (D6) the host generates the token and passes it to the service on
-  the command line/stdin and to the UI via `__CX__` - no file needed, identical on both platforms.
-  Only a stand-alone service writes it to a per-user file (Windows: ACL-restricted under
-  `%LOCALAPPDATA%\CapFrameX\`; Linux: `$XDG_RUNTIME_DIR/capframex/token`, mode `0600`). Every request
+- **Authentication:** random 256-bit token generated per service start. The service writes it to a file only
+  the user can read (Windows: `%LOCALAPPDATA%\CapFrameX\run\service.token`, with an ACL; Linux:
+  `$XDG_RUNTIME_DIR/capframex/service.token`, mode `0600`), with its port beside it, and the desktop host
+  hands both to the page as `__CX__`. **On Windows the token always comes from the service** (2026-12-23): the
+  host runs a scheduled task, has no child process it could give one to, and the task's starter takes none
+  (Windows plan 2.2, 2.4). On Linux the host may pass one in the environment of the service it starts
+  (Linux plan, section 5). Never on a command line. Every request
   needs `X-CapFrameX-Token`; requests without it or with a foreign `Origin` get 401/403. A custom
   header also forces a CORS preflight, which closes the CSRF hole where any web page can `POST` to
   `localhost:1337` (start capture, delete record). SSE/WebSocket take the token as a query
@@ -612,34 +613,183 @@ CefSharp, the architecture plan's first preference, is Windows-only and therefor
 | Electron | Chromium | Chromium | Rejected in the architecture plan (bundled Node.js, attack surface); the requirement does not change that reasoning. |
 
 ### 6.2 Host work packages
-- **WP-H1 (CEF spike, ~1 week, both platforms):** `CapFrameX.Host` (C++/CMake, CEF binary
+- **WP-H1 (CEF spike, ~1 week, both platforms):** `CapFrameX.UI/host/` (C++/CMake, CEF binary
   distribution pinned by version + hash), custom scheme `app://capframex/` serving the Angular
   production bundle from disk, remote navigation blocked, external links to the system browser,
-  `__CX__` (base URL + token) injected before page scripts. Starts the service as a child process
-  and shuts it down with the window (D6).
-  Measure on Windows 11 **and** on Linux (one Mesa/AMD machine, one NVIDIA machine; X11 and
-  Wayland sessions): cold start, idle RAM, package size, fractional scaling at 100/125/150/200 %,
-  GPU-process behaviour, clean subprocess shutdown. These numbers answer section 15 of the
-  architecture plan.
+  `__CX__` (base URL + token) injected before page scripts. How it is built is in 6.2a; what it has
+  to answer, and how that is measured, in 6.2b, and those answers decide D1. On Windows the host runs the
+  service's scheduled task and reads port and token from the runtime folder; it starts no child process
+  and ends no service when its window closes. Linux: one Mesa/AMD machine, one NVIDIA machine, X11 and
+  Wayland sessions. The numbers answer section 15 of the architecture plan as well.
 - **WP-H2 (host bridge):** one interface, two implementations, exposed to the page as
   `window.cxHost` through the CEF message router; under `ng serve` a browser stub implements the
   same TypeScript interface (`core/host/`).
 
   | Bridge call | Windows | Linux |
   |---|---|---|
-  | window minimise / maximise / close, title-bar drag region | CEF Views | CEF Views |
+  | window minimise / maximise / close, title-bar drag region | CEF Views | CEF Views; under Wayland not before CEF's issue 4273 is closed (6.2a) |
   | window layout of an app mode (`cxHost.window.setLayout({ mode, layout, width, height })`, 4a): resize, or restore the size the user left that mode's window at; the Full window never smaller than 1024x640, which is what the views are laid out down to (4a) | CEF Views | CEF Views |
-  | open file / folder, save file | CEF file dialog (native) | CEF file dialog (GTK / portal) |
-  | reveal record in file manager | `explorer /select,` | `org.freedesktop.FileManager1.ShowItems` over D-Bus, fallback `xdg-open` on the folder |
-  | open external URL | `ShellExecute` | `xdg-open` |
-  | single instance + activate | named mutex + message | Unix socket in `$XDG_RUNTIME_DIR` |
-  | tray icon | `Shell_NotifyIcon` | StatusNotifierItem; **optional** - stock GNOME has no tray, so no feature may depend on it |
-  | autostart | Run key / scheduled task (elevation) | `~/.config/autostart/*.desktop` |
+  | save file | no call: the page's download, which the host answers with a native dialog | the same (GTK / portal) |
+  | open folder | native dialog; the page gets what the user chose | the same (GTK / portal) |
+  | reveal a record in the file manager, by the record's **id** | the host asks the service for its path -> `SHOpenFolderAndSelectItems` | the same -> `org.freedesktop.FileManager1.ShowItems` over D-Bus, fallback `xdg-open` on the folder |
+  | open external URL, `https` only | `ShellExecute` | `xdg-open` |
+  | single instance + activate | CEF's own, by its cache folder (`OnAlreadyRunningAppRelaunch`) | the same |
+  | the service: its state, its failure and the repair of it | 6.2a, "The service" | as the Linux plan has it |
+
+  Tray icon and start at logon are the **service's** on both platforms (Windows plan 2.3, Linux plan 5) and no calls of
+  the bridge.
 
   Anything else - records, settings, capture, sensors - goes through the service API, not the bridge.
 - **WP-H3:** remove `src-tauri/`, `@tauri-apps/*`, the `tauri` script and the `tauri://` CORS origin
   once WP-H1 is accepted on both platforms. Until then leave them untouched; they do not affect the
   web build and remain the documented fallback.
+
+### 6.2a The host, designed (2026-12-23)
+
+Read for it: CEF's documents and headers as of this day ([sandbox](https://chromiumembedded.github.io/cef/sandbox_setup),
+[branches](https://chromiumembedded.github.io/cef/branches_and_building), [API versions](https://chromiumembedded.github.io/cef/api_versioning),
+[runtime styles](https://chromiumembedded.github.io/cef/architecture), [redistributables](https://raw.githubusercontent.com/chromiumembedded/cef/master/tools/distrib/win/README.redistrib.txt)).
+What only the prototype can say is marked with the number of its question in 6.2b.
+
+**What changed in CEF since the shell was chosen**
+- *The sandbox makes the program a DLL.* Since CEF 138 the library that switched the sandbox on in one's own program is only for builds
+  inside Chromium's tree. Instead CEF ships `bootstrap.exe`, which loads the DLL of its own name from its own folder and calls its `RunWinMain`. So
+  the installed `CapFrameX.exe` is CEF's program, renamed and with our icon and version, and ours is `CapFrameX.dll`. If one of the two
+  is signed, the bootstrap wants both signed with the same certificate; that is said in CEF's issue 3824 and not in its documents (Q10).
+- *Chromium asks before a page may reach this PC* ([since 142](https://developer.chrome.com/blog/local-network-access)): a page from a public address needs the permission `loopback-network` for
+  `127.0.0.1`, for `fetch` and WebSocket alike. What a page of a scheme of one's own counts as, the specification does not say. CEF has the
+  request type (`CEF_PERMISSION_TYPE_LOOPBACK_NETWORK`), and a handler can grant it without a question (Q11).
+- *Alloy style stays, the Alloy runtime is gone* (128). The host uses Alloy style: no address bar, no extensions, no Chrome window.
+- *Versions live shorter.* 156, the first one looked at, is refreshed until 2027-01-04; 150 (LTS) until 2027-04-13; 160, in beta, until
+  2027-09-01, and the rules make it an LTS branch. **Proposal: only LTS branches are shipped**, which is a new CEF every nine months at the
+  latest; the prototype may measure on another. CEF's versioned API (`CEF_API_VERSION`) keeps the host's code still in between.
+- *Wayland:* frameless windows of CEF Views ask for the desktop's frame there (issue 4273, open). X11 through XWayland stays the default.
+
+**Folder** `CapFrameX.UI/host/`, CMake, C++20, warnings as errors, the runtime inside.
+
+| | |
+|---|---|
+| `service/` | finding and starting the service. **Built 2026-12-23**, without CEF, with tests |
+| `cef/pin.json` | version, file name, size and hashes of the one CEF package per platform. The packages themselves are never committed |
+| `cef/fetch.mjs` | fetches exactly that file from `cef-builds.spotifycdn.com` by HTTPS into a git-ignored folder. No parameter for another address, version or file, no redirect; stops at the size of the pin; compares the SHA-1 of CEF's index and a SHA-256 of our own; unpacks only then. Node, because whoever builds the page has it on both platforms |
+| `app/` | the host itself: start, window, scheme, permissions, bridge |
+| `app/windows/`, `app/linux/` | what differs: entry point, dialogs, file manager, desktop report |
+| `tests/` | everything that needs no browser, by CTest |
+
+CMake builds `service/` without a CEF package, so CI and the tests need none, and `app/` where the package of the pin is there.
+
+**Installed**
+
+```
+CapFrameX.exe      CEF's bootstrap, renamed, our icon and version, signed
+CapFrameX.dll      the host, signed with the same certificate
+libcef.dll, chrome_elf.dll, icudtl.dat, v8_context_snapshot.bin, *.pak, locales\...   CEF, beside them
+ui\                the production build of the page
+service\           CapFrameX.Service.Start.exe, CapFrameX.Service.Windows.exe, ...
+```
+
+Left out are `dxcompiler.dll` (WebGPU only) and every locale but `en-US`, which the page does not use. The software renderer
+(`vk_swiftshader.dll`, `vulkan-1.dll`) stays if Q8 says that it is needed without a GPU.
+
+**The start**
+1. `RunWinMain` -> `CefExecuteProcess` (returns in every subprocess) -> `CefInitialize` with the sandbox information of the bootstrap.
+   A second start ends here and has the first one come to the front.
+2. Beside it, on a thread of its own, the service is looked for and started (below).
+3. The window opens at the size of the mode at once, with a small page of the host's own (`app://capframex/host/start.html`): the logo,
+   "starting" after a second, "takes longer" after five, or what is wrong with its repair action. It needs no service.
+4. With the service's answer the application is loaded: `app://capframex/`.
+
+**The service** (`service/`; Windows plan 2.3 has the exit codes)
+- *First ask, then start.* Port and token are read from the runtime folder and `GET /api/health` is asked with them. Files without an answer
+  are those of a service that was killed. Only then the task is looked at: does it exist, is it switched on, does it run **this** installation's
+  starter (a portable copy beside an installed one has another service with another runtime folder)? Then it is run, unless it runs already.
+- *Waiting.* The first start after an installation takes longer than the 5 s this was planned with: 5.6 and 5.7 s were measured,
+  2.7 s after that. So after 5 s the user is told that it takes longer, and only after 30 s it is a failure. A task that has ended is a failure at once.
+- *One name per failure*, with one repair action. The names go to the page and do not change.
+
+  | Failure | From | Repair |
+  |---|---|---|
+  | `taskMissing`, `taskOfAnother`, `taskDisabled`, `taskRefused` | the Task Scheduler | `registerTask`: `CapFrameX.Service.Windows.exe --register-task`, one prompt |
+  | `notElevated` | exit codes 2, 102 | `registerTask` |
+  | `starterNotRun`, `serviceMissing`, `serviceNotStartable` | 0x8007...., 100, 101 | `repairInstallation` |
+  | `portTaken` | 3 | `chooseAnotherPort`: a free one as the user's `CAPFRAMEX_SERVICE_PORT`, which the starter lets through |
+  | `crashed`, `noAnswer` | 1 and whatever a crash ends with; nothing in 30 s | `showLog` |
+  | `endedAtOnce`, `schedulerUnavailable` | 0; the Task Scheduler does not answer | `retry` |
+
+  4 (another service of this user runs) and 0x41306 (somebody ended the task) are no failures by themselves: that service may answer, so it is waited for.
+- *The window's end is not the service's.* Closing it leaves the service running, for the hotkeys and the overlay. "Exit" in the
+  application's menu asks it to end (`POST /api/app/shutdown`) and closes the window.
+- *The service goes away or comes back* while the window is open: the page notices by its streams. The host looks for port and token anew,
+  hands them to the renderer and loads the page again.
+- *"Open CapFrameX" in the tray* is a program with administrator rights starting one without. It has to go through Explorer, as 1.9 opens
+  its links and folders, or the browser would run as administrator (Q15).
+- *Open:* a portable copy in a folder anybody can write to gets no task (Windows plan 2.2), so `registerTask` is refused there. Proposal: the host
+  then offers to start the starter with a prompt, each time. Not decided and not built.
+
+**The page**
+- `app` is registered as standard, secure, CORS- and fetch-enabled, in every process. Standard gives the page the origin `app://capframex`, with
+  `localStorage` and the router's paths; the service's guard knows exactly that origin (`LocalApiGuard`, tested). The service was asked as a browser asks and lets
+  exactly that one through, by request, preflight, event stream and WebSocket; `null`, which a scheme not registered as standard sends, is
+  refused. Q11 looks at what CEF really sends.
+- The scheme's handler serves `ui\` as `tools/dev-host.mjs` does: the path is resolved and has to lie in that folder; a path without a file is
+  the application's. It adds the headers below. Host other than `capframex`: nothing.
+- `window.__CX__` (address, token, desktop, mode) is set in `OnContextCreated`, before any script of the page, in the main frame of
+  `app://capframex/` only. It reaches the renderer with the browser's creation (`extra_info`), after a change by a process message.
+- The window has no frame; the drag region of the page's title bar reaches it through `OnDraggableRegionsChanged` -> `SetDraggableRegions`.
+  Snap layouts, the system menu and the edges are Q13.
+
+**Security.** The window talks to a service with administrator rights: who runs script in the page can do whatever the API can.
+
+| Rule | How |
+|---|---|
+| The sandbox is on | the bootstrap's information goes into `CefExecuteProcess` and `CefInitialize`; where there is none a Release build ends instead of going on without (Q9) |
+| Only our page is loaded | `OnBeforeBrowse` lets `app://capframex/` through and cancels everything else, in frames as well; `OnBeforePopup` and `OnOpenURLFromTab` never open a window |
+| Links leave by one door | a click by the user on an `https` address, parsed and written anew by CEF, at most 2,048 characters, without a user name in it -> the system browser. Every other scheme is dropped |
+| Nothing foreign in the page | `Content-Security-Policy`: `default-src 'self'; connect-src http://127.0.0.1:<port> ws://127.0.0.1:<port>; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-src 'none'; base-uri 'self'; form-action 'none'`, with `nosniff`. Scripts only from files |
+| One permission | `loopback-network`, for `app://capframex` only. Everything else a page can ask for is refused without a question |
+| No door for debugging | `remote_debugging_port` 0, `command_line_args_disabled` on, no developer tools in the menu or by key. Only a build with `CX_HOST_MEASURE` has them, and that says so in its title and is never signed |
+| The command line | only `--mode=full\|capture\|overlay` is read, from a second start as well. The bootstrap's own `--module` is Q10 |
+| The token | from the file to the main frame and into the header of a request. Its type in C++ cannot be printed. Never on a command line, in a log or in a message of an error; no crash dumps, which would have it: whether CEF writes any without a `crash_reporter.cfg`, its documents do not say (Q14) |
+| The bridge takes no path and no program | the calls of 6.2 and no others, by name. Only from the main frame of `app://capframex/`; each with its own check: a mode from a list, sizes within limits, a record by its id |
+| Nothing to the outside | no component updates, spelling dictionaries, sign-in, safe browsing or field trials (Q12) |
+| Not as administrator | the host runs with the user's rights; started with more it says so (Q16) |
+
+`LocalApiGuard` and the CORS list also let `capframex://app` in, which nothing uses. It goes with WP-H3.
+
+### 6.2b What the prototype has to answer
+
+D1 is decided by these. Every number is taken beside **the same page in Edge** on the same PC, in the same minute, with a profile of its own
+(`msedge --app=...` on `tools/dev-host.mjs`): the same engine, so what differs is the shell. Where 1.9 has the same thing, it is measured too.
+Marks are proposals until the owner agrees; without a mark the number is written down and looked at.
+
+*Window* says what needs a visible one on the owner's PC. The rest runs on a desktop of Windows that is never shown, where a program behaves
+as usual but its frames are not displayed.
+
+| # | Question | How | Window | Mark |
+|---|---|---|---|---|
+| Q1 | How long from the start of the program to the first drawn view, with the service running and with it started | process creation to the first frame the page's own mark says is the view; PresentMon says when it was displayed. Ten starts, median and worst; once right after a restart of the PC | **yes** (script times without) | <= Edge + 0.5 s; <= 2 s |
+| Q2 | Memory at rest, all processes together, for Full, Capture and Overlay, and minimised | private working set of the process tree, 60 s after the last input; beside Edge and 1.9 with the same capture open | no | <= Edge, for each mode |
+| Q3 | Processor time at rest | the tree's time over 60 s, visible and minimised | **yes** | <= 1 % of one core |
+| Q4 | Size on disk and packed | the installed files of 6.2a; packed as the installer does it | no | - |
+| Q5 | Hairlines and 11 px text at 100, 125, 150 and 200 % | pictures of the kit page, Analysis and Capture in both themes at each factor, against Edge's, pixel by pixel; every line of one pixel is there. Dragging the window between two displays is looked at | only the dragging | no line missing |
+| Q6 | Charts at the rates the browser tests ask for | `chart-gate.spec.ts` and `comparison-gate.spec.ts` against the host, which Playwright attaches to over the debugging port of a measuring build | **yes**: what is not visible is slowed down | those of 2.5: first paint < 150 ms, >= 50 fps |
+| Q7 | Does every process end? | closed by its button, by "Exit", by the end of the session (`WM_ENDSESSION`), the main process killed, a renderer killed: what is left after 2 s, and the exit code. Fifty times the first | no | nothing left; 0 |
+| Q8 | What without a GPU process? | killed once; killed until Chromium gives up; `--disable-gpu`. Does the page stay, and at which rate do the charts of Q6 run | for the rate | the page stays |
+| Q9 | Is the sandbox really on? | the token of each child process: integrity level and restrictions, as Windows says | no | yes |
+| Q10 | Does the bootstrap do as a product's program? | name, icon and version of our own; the DLL found by its name; an unsigned DLL beside a signed program refused, and another one by `--module` | no; needs a signature | yes |
+| Q11 | Does the page reach the service? | `fetch` with the token's header, `EventSource` and WebSocket from `app://capframex` to the service: which `Origin` arrives, what the guard says, whether anything asks for a permission | no | yes, and nothing asks |
+| Q12 | Does it talk to anybody else? | ten minutes open and at rest, connections and name lookups of the tree | no | nobody |
+| Q13 | Is the window without a frame a good window? | drag, double click, edges, snap layouts over the maximise button, Win + arrows, Alt + Space, maximised beside the taskbar on both displays | **yes**, and the owner's eyes | yes to each |
+| Q14 | Does the token leave a trace? | searched for in the command lines of all processes, the cache folder, the logs, and after a renderer was made to crash | no | no |
+| Q15 | A second start, and one by the service | brings the first window to the front; the one from the service has the user's rights only | **yes** | yes |
+| Q16 | Started as administrator | goes on with the user's rights, or says so and ends | yes, one prompt | one of the two |
+
+**The decision.** Q7, Q9, Q11, Q12 and Q14 have to be answered as marked: without them the shell is not safe or not clean, whatever the numbers say. Q6 has to
+meet its mark, since D5 rests on it. Q1 and Q2 are weighed: a shell that costs more than Edge itself does something wrong that can be found.
+If Q9 or Q11 fails and cannot be helped, the fallback of 6.1 is next. Q11 has a way of its own before that: the host passes the requests of the page on, by the
+scheme's handler and the message router, and the token never enters the page.
+
+*What the owner's PC is needed for:* Q1, Q3, Q5, Q6, Q8, Q13, Q15 and Q16 in one sitting; Q10 needs the signature. Everything else is done before that.
 
 ### 6.3 Frontend rules that keep one code base
 - **Capability-driven UI.** `GET /api/capabilities` decides what is shown. A rail item or tab whose
@@ -784,12 +934,12 @@ The CEF host spike (H1) runs beside all of them.
 
 | # | Decision | Recommendation | Status |
 |---|---|---|---|
-| D1 | Shell for Windows + Linux | **Native C++ CEF host (CEF Views)** - same engine on both platforms; CefSharp is out (Windows-only); CefGlue, then Tauri (WebView2 / WebKitGTK) as fallbacks. See 6.1. WP-H1 measurements confirm or overturn it. | open - confirm |
+| D1 | Shell for Windows + Linux | **Native C++ CEF host (CEF Views)** - same engine on both platforms; CefSharp is out (Windows-only); CefGlue, then Tauri (WebView2 / WebKitGTK) as fallbacks. See 6.1. WP-H1 measurements confirm or overturn it: the questions, their marks and the rule are in 6.2b. | open - decided by measurement |
 | D2 | UI kit: Angular Material vs. own kit + CDK | Own kit + CDK (2.4) | open - confirm |
 | D3 | Record storage: frame data in SQLite vs. files + index | Files + SQLite index (5.2) | open - confirm |
 | D4 | Default theme | follow system; both themes ship | open - confirm |
 | D5 | Chart library | uPlot primary, ECharts lazy for bar/report charts; M1 gate decides | decided by measurement |
-| D6 | Service hosting | **Decided 2026-09-20:** the Windows service always runs with administrator rights and is a **console application started headless** in the user's session - not an SCM Windows service. It is launched through a highest-run-level scheduled task (`conhost.exe --headless ...`), so there is no UAC prompt per start and no console window (Windows plan 2.1-2.2). The CEF host stays unelevated. Linux: console application as unprivileged user process, optional `systemd --user` unit. | decided |
+| D6 | Service hosting | **Decided 2026-09-20:** the Windows service always runs with administrator rights and is a **console application started headless** in the user's session - not an SCM Windows service. It is launched through a highest-run-level scheduled task, which runs a small native starter beside it, so there is no UAC prompt per start, no console window and no variable of the user in it (Windows plan 2.1-2.2). The host runs that task, and learns port and token from the runtime folder and the reason of a failure from the task's last result (6.2a). The CEF host stays unelevated. Linux: console application as unprivileged user process, optional `systemd --user` unit. | decided |
 | D7 | 2.0 ships next to the WPF app as a preview or replaces it | Parallel preview until M4 parity; record format stays shared | open |
 | D8 | Avalonia GUI in `capframex-linux` | **Decided 2026-09-20:** removed completely, after salvaging protocol, hardware and record-import knowledge (Linux plan section 2). The daemon is absorbed by the Linux service; the old capture layer is replaced by the Linux build of the `CapFrameX.OSD` Vulkan layer. | decided |
 | D9 | Home of the platform-neutral service core | **Decided 2026-09-20:** fourth top-level folder `CapFrameX.Service.Shared` next to `CapFrameX.UI`, `CapFrameX.Service.Windows`, `CapFrameX.Service.Linux` (architecture plan section 2) | decided |
@@ -802,9 +952,11 @@ The CEF host spike (H1) runs beside all of them.
 |---|---|
 | The 1.9.1 merge drags on | Do it first, before any 2.0 feature work widens the diff |
 | Mockup covers one view; the other eight get designed ad hoc | Section 4 fixes the pattern; each new view gets a static mockup in `dev-plans/mockups/` *before* implementation, reviewed against 2.2-2.4 |
-| Hairline borders / 11px text at 100 % DPI in CEF | Check in WP-H1; token-level fallback |
+| Hairline borders / 11px text at 100 % DPI in CEF | Q5 of WP-H1 (6.2b); token-level fallback |
+| CEF goes out of maintenance under a shipped version | proposal: only LTS branches are shipped, nine months each; the pin is raised with a release, and Q1 to Q14 are what a new version is checked with (6.2a) |
+| Chromium tightens what a page may do on this PC | Q11; the way without the page's own requests is described with the decision (6.2b) |
 | Linux becomes a second-class target that breaks silently | CI on both runners from M0 (X1); every milestone is accepted on both platforms; capability reasons instead of hidden features |
-| CEF on Linux: Wayland/fractional scaling/NVIDIA GPU-process problems, large packages | WP-H1 measures exactly these before any shell code is built on it; X11 (XWayland) as the safe default, Wayland via Ozone opt-in until verified |
+| CEF on Linux: Wayland/fractional scaling/NVIDIA GPU-process problems, large packages | WP-H1 measures exactly these (6.2b) before any shell code is built on it; X11 (XWayland) as the safe default, Wayland via Ozone opt-in until verified |
 | Two statistics implementations (service vs. `capframex-linux` `CapFrameX.Core`) disagree | the service adapter (5.3) is the only one the new UI uses; add the Linux app's fixtures to the parity tests to surface differences early |
 | Statistics drift between list, analysis and legacy app | single adapter (5.3) + parity tests + indexer uses the same adapter |
 | Unauthenticated localhost API shipped as a SYSTEM service | token + origin check in B1, before any mutating endpoint exists |
