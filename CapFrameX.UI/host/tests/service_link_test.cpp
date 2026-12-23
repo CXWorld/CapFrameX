@@ -115,6 +115,14 @@ void IsCalledOff() {
     CHECK(!ServiceLink(pc, pc, pc, clock).Connect().endpoint);
     clock.Sleep(60s);
     CHECK(std::chrono::steady_clock::now() - begin < 10s);
+
+    // And out of the middle of a long pause.
+    SteadyClock other;
+    const auto since = std::chrono::steady_clock::now();
+    std::thread wakes([&] { std::this_thread::sleep_for(100ms); other.Stop(); });
+    other.Sleep(8s);
+    wakes.join();
+    CHECK(std::chrono::steady_clock::now() - since < 5s);
 }
 
 void Starts() {

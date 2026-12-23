@@ -249,30 +249,33 @@ def q1(_):
     starts(14, hidden=True)
 
 
-def q2(_, times=8):
-    say(f'Q2  Memory a minute after the start, MB: median (least to most) of {times} starts. Host and Edge in all three modes at the same time')
+def q2(_, rounds=4):
+    say(f'Q2  Memory a minute after the start, MB: median (least to most) of {2 * rounds} starts. Host and Edge in all three modes at the same time, two of each')
     taken = collections.defaultdict(list)
-    for turn in range(times):
-        running = {}
+    for turn in range(rounds):
+        running = []
         try:
-            for mode, size in (('full', (1280, 800)), ('capture', (420, 640)), ('overlay', (480, 640))):
-                for who in ('host', 'edge') if turn % 2 else ('edge', 'host'):
-                    port = debugging_port()
-                    program = host(f'memory-{mode}', f'--mode={mode}', port=port) if who == 'host' else edge(f'memory-{mode}', f'?cx-mode={mode}', size=size, port=port)
-                    running[mode, who] = program, port, time.time()
-            for (mode, who), (program, _, begin) in running.items():
+            for copy in (0, 1):
+                for mode, size in (('full', (1280, 800)), ('capture', (420, 640)), ('overlay', (480, 640))):
+                    for who in ('host', 'edge') if (turn + copy) % 2 else ('edge', 'host'):
+                        name = f'memory-{mode}-{copy}'
+                        program = host(name, f'--mode={mode}') if who == 'host' else edge(name, f'?cx-mode={mode}', size=size)
+                        running.append((mode, who, program, time.time()))
+            for mode, who, program, begin in running:
                 time.sleep(max(0, begin + 60 - time.time()))
                 taken[mode, who].append(program.memory())
-            for mode in ('full', 'capture', 'overlay'):
-                ask_page(running[mode, 'host'][1], 'minimise')
+            ours = [(mode, program) for mode, who, program, _ in running if who == 'host']
+            for _, program in ours:
+                program.minimise()
             time.sleep(15)
-            for mode in ('full', 'capture', 'overlay'):
-                taken[mode, 'host, minimised'].append(running[mode, 'host'][0].memory())
+            for mode, program in ours:
+                taken[mode, 'host, minimised'].append(program.memory())
         finally:
-            for program, _, _ in running.values():
+            for _, _, program, _ in running:
                 program.close()
-            for program, _, _ in running.values():
-                program.ended_within(5)
+            until = time.time() + 20
+            for _, _, program, _ in running:
+                program.ended_within(max(0, until - time.time()))
                 program.end()
 
     def spread(values):
@@ -280,7 +283,7 @@ def q2(_, times=8):
 
     for (mode, who), values in sorted(taken.items()):
         own, private = zip(*values)
-        say(f'  {mode:8}{who:16} private working set {spread(own):18} private bytes {spread(private)}')
+        say(f'  {mode:8}{who:16} private working set {spread(own):18} private bytes {spread(private):18} each {list(own)}')
 
 
 def q4(_):

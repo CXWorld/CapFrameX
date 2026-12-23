@@ -198,6 +198,11 @@ class Program:
         for window in self.windows()[:1]:
             user32.PostMessageW(window, 0x10, 0, 0)
 
+    def minimise(self):
+        """As its button does; a page that gets no processor time is not needed for it."""
+        for window in self.windows()[:1]:
+            user32.PostMessageW(window, 0x112, 0xF020, 0)
+
     def end_of_session(self):
         for message, flag in ((0x11, 0), (0x16, 1)):
             for window in self.windows(also_unseen=True):
