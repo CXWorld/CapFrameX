@@ -200,6 +200,7 @@ node_modules/
 /CapFrameX.UI/test-results/
 /CapFrameX.UI/playwright-report/
 /CapFrameX.UI/host/build/
+/CapFrameX.UI/host/cef/package/
 /CapFrameX.UI/blob-report/
 orleans.codegen.cs
 

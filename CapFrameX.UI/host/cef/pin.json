@@ -1,0 +1,10 @@
+{
+  "about": "The one CEF package per platform the host is built with (UI plan 6.2a). fetch.mjs takes nothing else. sha1 is that of CEF's index, sha256 and size are ours, taken from the file the first time its sha1 was right.",
+  "version": "160.1.0+g2ac1e63+chromium-160.0.8195.19",
+  "win32-x64": {
+    "file": "cef_binary_160.1.0+g2ac1e63+chromium-160.0.8195.19_windows64_beta_minimal.tar.xz",
+    "size": 151873440,
+    "sha1": "681f69681fad3e6d2705ed8237dca51420e1028b",
+    "sha256": "ca8db3dff768fe7ceb399ea96b56c37b9f2ec87e660c4b189050aed189b81606"
+  }
+}
