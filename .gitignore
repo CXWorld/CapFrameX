@@ -199,6 +199,7 @@ node_modules/
 /CapFrameX.UI/dist/
 /CapFrameX.UI/test-results/
 /CapFrameX.UI/playwright-report/
+/CapFrameX.UI/host/build/
 /CapFrameX.UI/blob-report/
 orleans.codegen.cs
 

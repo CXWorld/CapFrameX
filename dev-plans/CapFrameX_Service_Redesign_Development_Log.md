@@ -6398,6 +6398,40 @@ of the test, at the same logon and without the twenty seconds of the service's, 
 **Known gaps.** The run on a PC: whether Windows really gives the service its time at a logoff, whether the capture survives it, whether the start at logon works and shows no window. `-Remove` was not run, only what it calls. The dry run called Windows' own `Register-ScheduledTask` once by mistake, which refused it for lack of
 rights; there was no task afterwards. Both dry runs asked for PresentMon's trace session by the name without the port and so could not have found one; corrected the same day, and not run again since.
 
+## 2026-12-23 - The desktop host: the plan brought up to date, and the part that needs no browser
+
+**Scope.** UI plan 5.1, 6.2, new 6.2a (design, security) and 6.2b (what the prototype has to answer, which decides D1), D1, D6 and the risks; Windows plan 2.3 and W3. New `CapFrameX.UI/host/`: finding the service, running its task, waiting, and one name with one repair action for each
+failure. No CEF was fetched, no window was opened, `src-tauri/` is as it was.
+
+**What of the plan did not hold any more.**
+- *The host starts no child process and makes no token.* On Windows it runs the task and reads port and token; closing the window does not end the service.
+- *CEF's sandbox needs another kind of program.* Since CEF 138 ours is a DLL that CEF's `bootstrap.exe` loads, renamed to `CapFrameX.exe`. This changes the build, the signing and the version resources (6.2a).
+- *156, the version first looked at, is out of maintenance on 2027-01-04.* Proposal: ship LTS branches only.
+- *Chromium wants a permission for requests to 127.0.0.1* from public pages. What a page of `app://` counts as is not written anywhere: Q11.
+- *Five seconds are not enough for the first start.* 5.6 and 5.7 s were measured, 2.7 s and less after that. The host says after 5 s that it takes longer and gives up after 30.
+- *The tray icon and the start at logon are the service's*, and "reveal a record" takes the record's id and not a path from the page.
+
+**Decisions.**
+- *The service is asked before the task.* It may run without its task: after "End" in the Task Scheduler, or started by hand.
+- *The task has to be of this installation.* A portable copy has a runtime folder of its own. Its host would run the installed service's task and wait for port and token where nobody writes them.
+- *The last result counts only once the run has begun*, and when it was read twice. Before that it is the reason of the run before, which may be a port that was taken yesterday.
+- *A socket instead of WinHTTP.* WinHTTP waited for an answer until the other side closed (4.0 s with a limit of 0.5 s, also with the option that is there for it). A program that takes the connection and says nothing would have held up the start. The socket has one deadline, no proxy, no
+  redirect and no cookies, and is the same code on Linux.
+- *The token has a type that cannot be printed*, and only the characters the service uses come through, since the text ends up in a script of the page.
+
+**Verification.**
+
+| | |
+|---|---|
+| Tests by CTest, Release and Debug | 3 programs: port and token; the order of things against a PC whose time, task and service are played; the request against servers of the test, the Task Scheduler with one of Windows' own tasks, the folders |
+| 40 planted faults, in a copy | 38 are found. One of the other two was a check that did nothing, since a file that is cut is no token any more; it is gone. The last: "path not found" counts as a missing task beside "file not found", and Windows only ever said the second here |
+| Against the real service, in a copy that asks for no rights, its starter run directly instead of by the task | first start 5.68 s, then attached in 0.01 s; port taken: `portTaken` after 0.7 s, with files of a killed service beside it as well; those files alone: a new start, 2.7 s; no service beside the starter: `serviceMissing`; a damaged one: `serviceNotStartable` |
+| What the service makes of the page's origin, asked as a browser asks: request, preflight, event stream, WebSocket | `app://capframex` gets all four, with its CORS header. `null`, which a scheme that is not registered as standard would send, `file://`, another host and one with a port get 403 |
+| On this PC, where the task is not registered | `taskMissing`, repair `registerTask`, after 0.01 s |
+
+**Known gaps.** The task itself was not run by this code, only read: that needs the owner's PC with a registered task. Nothing was built on Linux. Which origin CEF really sends, and whether it asks for a permission, only the prototype says. The repair actions are named, not built. The
+documents of CEF were read on its master branch, not on the tag of a version. A portable copy that can have no task is an open question (6.2a).
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:
