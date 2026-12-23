@@ -20,10 +20,17 @@ namespace LibreHardwareMonitor.PawnIo.Memory;
 /// module; callers hold <see cref="AcquireExclusiveAccess"/> (the system-wide SMBus mutex) around it.
 /// Adapted from LibreHardwareMonitor's KernelDriver/PawnIo/Memory.
 /// </summary>
-internal sealed class PawnIoMemorySMBusTransport : IMemorySMBusTransport
+/// <remarks>
+/// The receive byte (<see cref="IMemorySMBusReceiveByteTransport"/>) is what lets the library find DDR4
+/// modules whose EEPROMs were left on SPD page 1: it reads the page from the Read Page Address (0x36, no
+/// acknowledgement on page 1) and selects page 0 again. Every full SPD read ends on page 1, so without it
+/// only the first discovery after a power cycle found DDR4 modules.
+/// </remarks>
+internal sealed class PawnIoMemorySMBusTransport : IMemorySMBusTransport, IMemorySMBusReceiveByteTransport
 {
     private const int ReadDirection = 1;
     private const int WriteDirection = 0;
+    private const int ByteProtocol = 1;
     private const int ByteDataProtocol = 2;
     private const int WordDataProtocol = 3;
     private const int ProcessCallProtocol = 4;
@@ -166,6 +173,54 @@ internal sealed class PawnIoMemorySMBusTransport : IMemorySMBusTransport
         return true;
     }
 
+    /// <summary>
+    /// An SMBus receive byte: a read without a command byte (<c>I2C_SMBUS_BYTE</c>). The i801 and PIIX4
+    /// modules support it and report a device that does not acknowledge as STATUS_NO_SUCH_DEVICE, which
+    /// <see cref="NormalizeError"/> maps to <see cref="MemoryAccessErrorKind.DeviceMissing"/>; the NCT6793
+    /// module refuses the protocol (<see cref="MemoryAccessErrorKind.Unsupported"/>).
+    /// </summary>
+    public bool TryReceiveByte(uint controllerIndex, ushort address, out byte value, out MemoryAccessError error)
+    {
+        value = 0;
+
+        if (!TryGetController(controllerIndex, out PawnIoController controller) || address > 0x7F)
+        {
+            error = new MemoryAccessError(MemoryAccessErrorKind.InvalidRequest);
+            return false;
+        }
+
+        if (!PrepareController(controller, out error))
+            return false;
+
+        var output = new long[1];
+        if (!Execute(controller.Module.Device, "ioctl_smbus_xfer", [address, ReadDirection, 0, ByteProtocol], output, out error))
+            return false;
+
+        value = (byte)output[0];
+        return true;
+    }
+
+    /// <summary>
+    /// Selects page 0 of the DDR4 SPD EEPROMs (EE1004) on the bus: a write to SPA0 (0x36) switches every
+    /// module, as BlackSharp's own page selection does. An EE1004 may switch and still NACK the trailing data
+    /// byte, so a refused write counts when the Read Page Address (0x36) acknowledges, which it does on
+    /// page 0 only.
+    /// </summary>
+    public bool SelectFirstSpdPage(uint controllerIndex, out MemoryAccessError error)
+    {
+        using (AcquireExclusiveAccess())
+        {
+            if (TryWrite(controllerIndex, 0x36, 0, [0xFF], MemorySMBusTransferAccessKind.Default, MemorySMBusTransferFlags.None, out error))
+                return true;
+
+            if (error.Kind != MemoryAccessErrorKind.DeviceMissing || !TryReceiveByte(controllerIndex, 0x36, out _, out _))
+                return false;
+
+            error = MemoryAccessError.None;
+            return true;
+        }
+    }
+
     public bool TryWrite(
         uint controllerIndex,
         ushort address,
@@ -302,7 +357,7 @@ internal sealed class PawnIoMemorySMBusTransport : IMemorySMBusTransport
         return Execute(module.Device, "ioctl_write_protection", [], output, out _) && output[0] != 0;
     }
 
-    private static bool Execute(PawnIo device, string operation, long[] input, long[] output, out MemoryAccessError error)
+    private static bool Execute(IPawnIoModuleDevice device, string operation, long[] input, long[] output, out MemoryAccessError error)
     {
         if (device == null)
         {

@@ -71,18 +71,7 @@ internal class MemoryGroup : IGroup, IHardwareChanged
                 return;
             }
 
-            _provider = new MemoryHardwareProvider(_transport, new MemoryHardwareProviderOptions
-            {
-                IncludeSystemMemoryHardware = false,
-                IncludeMemoryControllerHardware = false,
-                ReaderOptions = new MemoryReaderOptions
-                {
-                    // PMIC telemetry needs writes to select the ADC channels, and its sensors are not shown.
-                    PMICTelemetryAccessMode = MemoryPMICTelemetryAccessMode.Disabled,
-                    // DimmMemory reads the temperatures itself, the first one with the first poll.
-                    ReadVolatileData = false,
-                },
-            });
+            _provider = CreateProvider(_transport);
         }
         catch (Exception ex)
         {
@@ -147,6 +136,46 @@ internal class MemoryGroup : IGroup, IHardwareChanged
         }
     }
 
+    /// <summary>
+    /// The discovery of the DIMMs on the PawnIO transport, as the group runs it.
+    /// </summary>
+    internal static MemoryHardwareProvider CreateProvider(PawnIoMemorySMBusTransport transport)
+    {
+        return new MemoryHardwareProvider(transport, new MemoryHardwareProviderOptions
+        {
+            IncludeSystemMemoryHardware = false,
+            IncludeMemoryControllerHardware = false,
+            ReaderOptions = new MemoryReaderOptions
+            {
+                // PMIC telemetry needs writes to select the ADC channels, and its sensors are not shown.
+                PMICTelemetryAccessMode = MemoryPMICTelemetryAccessMode.Disabled,
+                // DimmMemory reads the temperatures itself, the first one with the first poll.
+                ReadVolatileData = false,
+            },
+        });
+    }
+
+    /// <summary>
+    /// Discovers the DIMMs and selects SPD page 0 again on every controller with DDR4 modules. Their
+    /// EEPROMs share one page, the library ends every SPD read on page 1, and the page stays selected until
+    /// the next power cycle: another program that reads the SPD without selecting a page would read the
+    /// upper half.
+    /// </summary>
+    internal static IReadOnlyList<MemoryHardware> Discover(MemoryHardwareProvider provider, PawnIoMemorySMBusTransport transport)
+    {
+        IReadOnlyList<MemoryHardware> modules = provider.DiscoverMemoryHardware();
+
+        foreach (uint controller in modules.Where(module => module.Snapshot.MemoryType == BlackSharp.Hardware.Memory.Enums.MemoryType.DDR4)
+                                           .Select(module => module.Snapshot.Location.SMBusControllerIndex)
+                                           .Distinct())
+        {
+            if (!transport.SelectFirstSpdPage(controller, out var error))
+                Log.Warning("Memory: could not select SPD page 0 on controller {Controller} again ({Error})", controller, error);
+        }
+
+        return modules;
+    }
+
     private bool TryAddDimms(ISettings settings)
     {
         try
@@ -156,7 +185,7 @@ internal class MemoryGroup : IGroup, IHardwareChanged
                 if (_disposed)
                     return false;
 
-                IReadOnlyList<MemoryHardware> modules = _provider.DiscoverMemoryHardware();
+                IReadOnlyList<MemoryHardware> modules = Discover(_provider, _transport);
 
                 if (modules.Count == 0)
                     return false;
