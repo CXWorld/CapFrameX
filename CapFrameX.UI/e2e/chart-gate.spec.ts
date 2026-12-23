@@ -1,5 +1,4 @@
-import { expect, test } from '@playwright/test';
-
+import { expect, test } from './gate-page';
 import { api, serviceIsRunning } from './service';
 
 /** The gate from section 2.5 of the UI implementation plan. */

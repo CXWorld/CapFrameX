@@ -1,6 +1,7 @@
-import { Page, expect, test } from '@playwright/test';
+import { Page } from '@playwright/test';
 
 import { comparisonService } from './comparison-fixture';
+import { expect, test } from './gate-page';
 
 /**
  * The open half of the chart gate (UI plan 2.5): an eight-run comparison in one chart.
