@@ -63,6 +63,8 @@ for function, result, *arguments in (
         (user32.IsIconic, wintypes.BOOL, wintypes.HWND),
         (kernel32.OpenProcess, wintypes.HANDLE, wintypes.DWORD, wintypes.BOOL, wintypes.DWORD),
         (kernel32.CloseHandle, wintypes.BOOL, wintypes.HANDLE),
+        (kernel32.CreateFileW, wintypes.HANDLE, wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE),
+        (user32.FindWindowExW, wintypes.HWND, wintypes.HWND, wintypes.HWND, wintypes.LPCWSTR, wintypes.LPCWSTR),
         (kernel32.TerminateProcess, wintypes.BOOL, wintypes.HANDLE, wintypes.UINT),
         (kernel32.WaitForSingleObject, wintypes.DWORD, wintypes.HANDLE, wintypes.DWORD),
         (kernel32.GetExitCodeProcess, wintypes.BOOL, wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)),
@@ -193,6 +195,20 @@ class Program:
         user32.EnumDesktopWindows(never_shown() if self.hidden else None, EnumWindowsCallback(look), 0)
         return found
 
+    def message(self):
+        """What a message box of it says, or nothing where there is none."""
+        for window in self.windows(also_unseen=True):
+            name = ctypes.create_unicode_buffer(100)
+            user32.GetClassNameW(window, name, 100)
+            text, child = [], None
+            while name.value == '#32770' and (child := user32.FindWindowExW(window, child, 'Static', None)):
+                part = ctypes.create_unicode_buffer(500)
+                user32.SendMessageTimeoutW(child, 0xD, 500, ctypes.addressof(part), 2, 2000, None)
+                text.append(part.value)
+            if any(text):
+                return ''.join(text)
+        return ''
+
     def close(self):
         """As its button does."""
         for window in self.windows()[:1]:
@@ -307,6 +323,27 @@ def kill(pid):
     with _Process(pid, 1) as process:
         if process:
             kernel32.TerminateProcess(process, 7)
+
+
+class Held:
+    """A file that nobody else gets, as long as this lasts."""
+
+    def __init__(self, path):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        self.handle = kernel32.CreateFileW(str(path), 0xC0000000, 0, None, 4, 0, None)
+        if self.handle == wintypes.HANDLE(-1).value:
+            raise ctypes.WinError(ctypes.get_last_error())
+
+    def let_go(self):
+        if self.handle:
+            kernel32.CloseHandle(self.handle)
+            self.handle = None
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        self.let_go()
 
 
 def in_front():

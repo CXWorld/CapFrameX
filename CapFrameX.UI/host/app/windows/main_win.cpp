@@ -6,6 +6,7 @@
 #include <shlobj_core.h>
 #include <shobjidl_core.h>
 
+#include <algorithm>
 #include <cstdio>
 #include <functional>
 #include <mutex>
@@ -93,8 +94,8 @@ void OpenLink(const std::string& address) {
 }
 #endif
 
-// Chromium takes many seconds to end on a busy PC, and in some of them it takes the call of a second start and forgets it: that one is told that the first
-// has heard it, and there is no window (seen once in twelve). So the first answers by an event of its own, and a second start that gets no answer tries again.
+// Chromium takes many seconds to end on a busy PC. In some of them it takes the call of a second start and forgets it: that one is told that the first has
+// heard it, and there is no window. So the first answers by an event of its own.
 class Heard {
 public:
     explicit Heard(const std::filesystem::path& own)
@@ -112,14 +113,19 @@ private:
     HANDLE event_;
 };
 
-// As this one was started, for a minute at most.
+// Since when a window is being tried for, handed from each start to the next.
+constexpr wchar_t kSince[] = L"CAPFRAMEX_DESKTOP_SINCE";
+
+// Once more as this one was started, after a pause, and for a minute in all. A program of its own each time, since CEF can be started only once in one.
 bool StartAgain() {
-    constexpr wchar_t name[] = L"CAPFRAMEX_DESKTOP_TRIES";
-    wchar_t before[8]{};
-    GetEnvironmentVariableW(name, before, 8);
-    const int tries = _wtoi(before) + 1;
-    if (tries > 25) return false;
-    SetEnvironmentVariableW(name, std::to_wstring(tries).c_str());
+    const ULONGLONG now = GetTickCount64();
+    wchar_t text[24]{};
+    const bool known = GetEnvironmentVariableW(kSince, text, 24) != 0;
+    const ULONGLONG since = known ? _wcstoui64(text, nullptr, 10) : now;
+    if (now - since > 60'000) return false;
+    // At first the other one may be gone any moment.
+    Sleep(static_cast<DWORD>(std::min<ULONGLONG>(250 + (now - since) / 10, 2'000)));
+    SetEnvironmentVariableW(kSince, std::to_wstring(since).c_str());
 
     std::wstring program(32768, L'\0'), line = GetCommandLineW();
     program.resize(GetModuleFileNameW(nullptr, program.data(), static_cast<DWORD>(program.size())));
@@ -176,6 +182,24 @@ void WatchForThePage(CefRefPtr<host::Host> window, std::shared_ptr<Log> log) {
         Complain(L"CapFrameX could not open its window: its files are in use. Please start it again.", 0);
         TerminateProcess(GetCurrentProcess(), kNoPage);
     }).detach();
+}
+
+// There is no browser in this process. Nobody is left without a window and without a word.
+int WithoutBrowser(int code, const Heard& heard, Log& log) {
+    const std::string number = " (code " + std::to_string(code) + ")";
+    if (code == CEF_RESULT_CODE_NORMAL_EXIT_PROCESS_NOTIFIED && heard.Wait()) {
+        log.Say("the one that runs has come forward" + number);
+        return code;
+    }
+    // Another one takes the call and forgets it, or takes none any more and still has the browser's files. Both are over when it has ended.
+    if (code == CEF_RESULT_CODE_NORMAL_EXIT_PROCESS_NOTIFIED || code == CEF_RESULT_CODE_PROFILE_IN_USE) {
+        log.Say("another one is still ending" + number);
+        if (StartAgain()) return code;
+        log.Say("given up" + number);
+        return Complain(L"CapFrameX could not open its window: another CapFrameX is still ending, or its files are in use. Please start it again.", code);
+    }
+    log.Say("the browser did not start" + number);
+    return Complain((L"The browser of CapFrameX did not start (code " + std::to_wstring(code) + L"). Please start it again, and repair the installation if that does not help.").c_str(), code);
 }
 
 }  // namespace
@@ -268,12 +292,8 @@ CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE instance, LPWSTR, int, void* sandb
 
     const CefRefPtr<host::Host> window = new host::Host(std::move(settings));
     const CefRefPtr<host::App> app = new host::App(window, folder / "ui", config);
-    if (!CefInitialize(arguments, cef, app, sandbox)) {
-        // Where one runs already, it has come forward, and this ends.
-        const int code = CefGetExitCode();
-        if (code == CEF_RESULT_CODE_NORMAL_EXIT_PROCESS_NOTIFIED && !heard->Wait()) log->Say(StartAgain() ? "the first one ends and did not hear; once more" : "the first one does not hear");
-        return code;
-    }
+    if (!CefInitialize(arguments, cef, app, sandbox)) return WithoutBrowser(CefGetExitCode(), *heard, *log);
+    SetEnvironmentVariableW(kSince, nullptr);
 
     WatchForThePage(window, log);
     CefRunMessageLoop();

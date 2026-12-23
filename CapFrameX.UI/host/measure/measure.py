@@ -379,19 +379,42 @@ def q7(_):
                 time.sleep(0.05)
             took = 1000 * (time.perf_counter() - begin)
             say(f'  started again while the window still closes: the second start ends: {ended}; a new window after {took:.0f} ms, with the page: {ask_page(port, "state").get("connected")}')
-    # In some moments of its end the first one takes the call of the second and forgets it. This one never answers, and is closed after five seconds.
-    with host('deaf', '--cx-deaf') as program:
-        while not program.windows():
-            time.sleep(0.02)
-        time.sleep(1)
-        with host('deaf') as second:
-            time.sleep(5)
-            program.close()
-            begin = time.perf_counter()
-            while time.perf_counter() - begin < 60 and not second.windows():
-                time.sleep(0.05)
-            tries = (folder('host-deaf') / 'Logs' / 'CapFrameX.Desktop.log').read_text(encoding='utf-8').count('did not hear')
-            say(f'  started again while the first one does not hear: a window {1000 * (time.perf_counter() - begin):.0f} ms after that is closed: {bool(second.windows())}, tries {tries}')
+    # In some moments of its end the first one takes the call of the second and forgets it (code 24), in others it takes none and still has the browser's files (21).
+    # Neither is left to luck: a first one that never answers, and the browser's lock held by this script.
+    def in_the_way(name, seconds, deaf):
+        shutil.rmtree(folder(f'host-{name}'), ignore_errors=True)
+        lock = None if deaf else windows.Held(folder(f'host-{name}') / 'Browser' / 'lockfile')
+        first = host(name, '--cx-deaf') if deaf else None
+        try:
+            while first and not first.windows():
+                time.sleep(0.02)
+            time.sleep(1)
+            with host(name) as second:
+                begin = time.perf_counter()
+                freed = None
+                while time.perf_counter() - begin < 110 and not second.windows() and not second.message():
+                    if freed is None and time.perf_counter() - begin > seconds:
+                        first.close() if first else lock.let_go()
+                        freed = time.perf_counter()
+                    time.sleep(0.05)
+                took = time.perf_counter() - (freed or begin)
+                text = (folder(f'host-{name}') / 'Logs' / 'CapFrameX.Desktop.log').read_text(encoding='utf-8')
+                tries = {code: text.count(f'still ending (code {code})') for code in (21, 24)}
+                found = 'a window' if second.windows() else f'the message "{second.message()}"' if second.message() else 'NEITHER A WINDOW NOR A MESSAGE'
+                return f'{found} after {took:.0f} s, tries by code {tries}'
+        finally:
+            if first:
+                first.close()
+                first.ended_within(20)
+                first.end()
+            if lock:
+                lock.let_go()
+
+    ways = (('the files held for 20 s, from then on', 'held', 20, False), ('the files held for good', 'held-on', 1000, False),
+            ('a first one that does not hear, from its closing after 8 s', 'deaf', 8, True), ('a first one that never hears', 'deaf-on', 1000, True))
+    with concurrent.futures.ThreadPoolExecutor(4) as pool:
+        for (what, *_), answer in zip(ways, pool.map(lambda way: in_the_way(*way[1:]), ways)):
+            say(f'  {what}: {answer}')
     for name, action, before in (('closed at once', Program.close, 0), ('end of the session', Program.end_of_session, 1), ('main process killed', lambda program: windows.kill(program.pid), 1),
                                  ('closed after its page\'s process was killed', after_a_crash, 1)):
         took, code, soon, late = ending(action, before, 'end-' + name.replace("'", ''))
