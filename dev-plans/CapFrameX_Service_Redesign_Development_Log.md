@@ -6051,6 +6051,40 @@ closed. `watch.py` in the notes of these sessions reads the hook's log beside a 
 **Known gaps.** No game. The lines of the Vulkan compositor ran in the vkcube tests, which do not look at a grid. The Linux layer was not built and not tested; its PCs
 cannot be reached at the moment. The four DLLs are not signed. Whether 1.9 gets the fix is the owner's decision.
 
+## 2026-12-23 - The counted frame rate reaches the edge of its chart
+
+**Scope.** In `CapFrameX.OSD` (`claude/osd-canvas`, `170290d`): the counted curve of the chart widget, `CountedFramerate.h`, `ChartGeometry.h`, `scene_core`. Here: all five native DLLs in
+`external/CapFrameX.OSD-prebuilt`.
+
+**Problem.** The owner saw the wide chart of the Performance Strip flicker at its right end in The Last Caretaker (Direct3D 12). The counted frame rate has a sample every 50 ms and none past the newest frame. The
+game's own graph ends at that frame, so the curve ended 0 to 18 px before the edge and its end jumped with every sample, up to 20 times a second. The repair of October holds for frame times,
+display times and thresholds; this series came later and handles its end itself. PresentMon's replay runs 2.5 s behind, has the samples past its edge, and always reached it. The code is the same in 1.9.
+
+**Decisions.**
+- **The curve is drawn later, by a constant.** Two samples (100 ms), because the shape between two samples depends on one more on either side, plus the time by which a chart's lines are built past the window end for
+  the copies a host scrolls on. That is 0.18 s on the strip at 1920 pixels and 0.23 s on a chart of 320 pixels. Everything drawn is final then.
+- **Not held at its last height.** That would have reached the edge too, but as a flat piece of up to 18 px that takes another shape with every sample: another flicker for the first.
+- **In a chart that also draws the frame rate of every frame** the two lines lie a little further apart. The counted one is an average over the second before, so a change stood in the middle of its slope 0.5 s after it
+  happened; now it is about 0.7 s. No shipped design has both in one chart.
+- **The first curve after a start comes as much later**, 1.2 to 1.3 s after the first frame instead of 1.0 to 1.1 s.
+
+**Verification.**
+
+| | |
+|---|---|
+| `scene_core`, new `CountedCurve`: every picture of eight streams (60, 144 and 240 FPS, uneven, hitches, frame generation pairs, a drop, a pause) on 1826 and 320 px, own graph and replay | 32 of 32; the curve is at the edge in every copy, starts at the left edge, has no gaps, and a column moves by at most 0.01 px |
+| The same with the code from before | 22 of 32 fail, among them all 16 of the own graph (30 px and 8 px open, the scrolled copies included) |
+| Seven planted faults, such as one sample too few or no delay | each found |
+| 60 pictures of the strip in a row through the preview | the end of the curve jumped 58 times before, never now |
+| The other 34 shipped designs, calm and under stress | the same to the pixel |
+| Native tests of a fresh copy of `170290d` | 111 of 111 that were run; 18 with a window or a swapchain left out |
+| Service test projects | 2,352 passed, 17 skipped |
+
+**Known gaps.** Not run in a window or in a game: the PC was in use for measurements in one. The Linux layer was not built and not tested. The DLLs are not signed. Whether 1.9 gets the fix is the owner's decision.
+
+**Seen beside it.** The file of a capture of 2.0 on Windows names no processor, graphics card and driver. That is the known gap of `ISystemInfoProvider`: architecture plan, section 3 (the table of the ports and the state below it), and
+`Windows.Platform` in the Windows service plan. Nothing was done about it.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:
