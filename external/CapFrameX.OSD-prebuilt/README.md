@@ -12,6 +12,30 @@ only prebuilts even when OSD sources are available.
 
 ## Build provenance
 
+### Grid lines that were missing and the end of the counted frame rate (2026-12-23)
+
+The five native DLLs (unsigned `RelWithDebInfo`, VS 2026/v145, a fresh clone) are builds of OSD commit `615d279`
+(`claude/chart-ends-and-grid`, on `d03dce5`). Two faults of charts in the game, found in the 2.0 line and mended
+there first:
+
+- Grid lines were missing at times with Direct3D 12 until a text changed: a picture between a new panel and the
+  chart's copies over it brought the background of the old panel back (`9c44af1`; in the hook since 1.9.3). The
+  Vulkan layers share the code. Direct3D 11 draws its charts another way.
+- The curve of the counted frame rate, as in the Performance Strip, ended up to 18 px before the right edge of its
+  chart and flickered there (`615d279`; since 1.9.2). It is drawn 0.18 to 0.23 s later now and reaches the edge.
+
+Exports and layer manifests are the same; Interop and Controls are unchanged. All 121 native tests pass (core 19,
+hook 39 and layer 12 per bitness); the ones for the two faults fail with the former code. The same changes were seen
+in a game with the 2.0 service (The Last Caretaker, Direct3D 12); these builds were not run in a game yet.
+
+| Updated component | SHA-256 |
+| --- | --- |
+| native\cfx_osd_core.dll | `2DA64075A796915F4E33441790B834B29F496C856723702952AD753DA4245160` |
+| native\cfx_osd_hook.dll | `1A6882236BF869DF8E716BD1741762E401A2375C7672BAC2B0B5CFAC31C2457A` |
+| native\x86\cfx_osd_hook.dll | `75B7417A6E6BB39EE423F28AD6A829809F202C6FB8BD7C10323F40D780B593E0` |
+| native\vk\cfx_osd_vklayer.dll | `19EFBF4DCF5FF7B0A95447F4101CCBD0F191090E571B4C1A7888829E0F17F7AB` |
+| native\vk\x86\cfx_osd_vklayer.dll | `D771213FF4976456F94626E68B96DFE676B2E95FFAE84CCDC2C8F2AAB3537E83` |
+
 ### Overlay position applied on the render thread (2026-12-23)
 
 The core (unsigned `RelWithDebInfo`, clean rebuild) and Interop (`dotnet build -c Release`) are builds of OSD
