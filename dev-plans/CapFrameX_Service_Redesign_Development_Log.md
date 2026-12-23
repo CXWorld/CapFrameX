@@ -6445,7 +6445,7 @@ Plan: UI 6.2a (corrected), 6.2b, new 6.2c with all answers and what speaks again
 - *Angular's inlined styles need a script in the page*, which the page's policy forbids: the styles would never have come. They are not inlined any more; the page is on this PC.
 - *Where the browser's files are held by somebody else, CEF stands still for ever*, without a window or with one that cannot be closed. Seen once right after a kill, and whenever the files are held on purpose. After 20 s without a page the program says so and ends.
 - *The bootstrap has an installer in it* that can fetch a CEF for several programs. It needs a configuration; ours has none, and the host does not run with a CEF from elsewhere.
-- *A new profile of Edge signs in with the Windows account by itself* and begins to synchronise. Edge runs as a guest for the comparison, and what was measured before that is not used.
+- *A new profile of Edge signs in with the Windows account by itself* and begins to synchronise. What was measured before that was seen is not used. (That a guest does not was wrong, see the next entry.)
 
 **Verification.** Plan 6.2c has the numbers. Beside them: the rules of the window (`rules_test`) with 23 planted faults, all found, six of them only after the tests had learned it or the rule had gone; the fetch script against a server of its own, nine tests; the file of the browser held on purpose, message and exit code 13.
 A build as for users, started with fifteen switches somebody could try (`--no-sandbox`, `--remote-debugging-port`, `--proxy-server`, `--renderer-cmd-prefix`, those of the measuring build and others): none had an effect, no port was open, the sandbox was on; a second start ended after 0.1 s
@@ -6454,6 +6454,31 @@ frames where five are allowed, with the PC at 89 % load; it passed three times o
 
 **Known gaps.** No window was on a display: how it starts, moves, scales and snaps for a user, the frame rates and the processor time are the run of `measure.py visible`, about nine minutes with one prompt. The task of the service was not run, since none is registered. That the bootstrap refuses a foreign DLL needs signed files. Nothing on Linux. The PC was busy with other work
 during the measurements, which the times have in them. Of the bridge there are the window's calls only; dialogs, "reveal", remembered sizes and the repair actions are WP-H2.
+
+## 2026-12-23 - The desktop host: what a second look at the prototype found
+
+**Scope.** `CapFrameX.UI/host/` (links, WebRTC, a service that is started again, the end of the program, the measuring tool), `playwright.config.ts`. Plan: UI 6.2a, 6.2b, 6.2c corrected.
+
+**Corrected.**
+- *Links.* Every `https` address went to the system's browser with a gesture of the user, and a script has only to wait for one: `window.open` with the token behind the address, also 1.5 s after the click, a link, a form in spite of
+  `form-action 'none'`. The host has a list of three whole addresses now. **The entry before this one was wrong**: of its 21 ways two were not refused but handed to the default browser of the PC (`https://www.capframex.com/` and `https://example.com/`,
+  with nothing of the page in them). The measuring build opens nothing any more and writes down what it would.
+- *WebRTC* needs no name and is asked by no policy. The page does not have it any more, in no frame. Looked at only by whether it is there: nothing was opened that the firewall could ask about.
+- *A service that is started again* has a new token. The page said "Service offline" for ever; now the host sees the other one and loads the page with it, in the same view.
+- *The end.* A second start while the first one ended could be without a window: called while the window closed, or in a moment in which Chromium takes the call and forgets it (once in twelve). And whoever closed the window before
+  the page was there would have been told after 20 s that it could not be opened, as long as the program was still ending.
+- *Edge signs in as a guest as well*, and in every profile Playwright makes; `--allow-browser-signin=false` and `--bwsi` do not help either. `--disable-features=msImplicitSignin` does. A second list of features replaces the first,
+  so `playwright.config.ts` repeats Playwright's own, which it reads from the installed package and refuses to go on without.
+
+**Found on the way.** Beside programs that compute, Chromium's own low priorities show: a minimised page stands still, and ending takes seconds to half a minute. The first guess, the disk, was wrong (2 ms a write); the threads
+of the ending processes were seen ready to run with a priority of 1 to 5. Edge behaves alike.
+
+**Verification.** CTest 4 of 4, with new cases for the list, the service that comes back and a search that is called off. The old rule for links, WebRTC and a host that does not look for the service were put back on purpose: the measurement
+named nine addresses, WebRTC in four places and the missing service. 18 second starts at different moments of the end, all with a window. The browser tests through Edge, in three parts beside each other: 347 passed, 7 skipped, none failed;
+their profiles were looked at 279 times over up to 7.7 minutes, and no one was signed in. Memory was taken eight times for each mode in place of once
+(plan 6.2c, Q2). Eight faults planted in the new rules and the search for the service: all found, one of them only after the tests had learned it.
+
+**Known gaps.** That UDP stays closed for a renderer somebody has taken over was not tried. The chart gates, the start and the processor time need a PC at rest. A second start on a busy PC may take many seconds until its window comes, and nothing says so meanwhile.
 
 ## Documentation Rules For Future Steps
 

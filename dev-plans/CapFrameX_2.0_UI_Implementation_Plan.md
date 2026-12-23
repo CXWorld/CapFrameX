@@ -661,7 +661,8 @@ What only the prototype can say is marked with the number of its question in 6.2
   web** (seen with 160): Chromium asks with every request, and holds the question back while the window is minimised, so a handler that says yes is not
   enough. The host allows it as the default of its browser, which only ever has our page in it (Q11).
 - *Chromium talks to Google by itself*, also with everything switched off that has a name: the time, a connection to its search, whether its assistant may be
-  offered. So the host's browser cannot reach anything but `127.0.0.1` (`host-resolver-rules`, no proxy), whatever the next version thinks of (Q12).
+  offered. So the host's browser looks up no name and asks no proxy but for `127.0.0.1` (`host-resolver-rules`), whatever the next version thinks of (Q12). WebRTC needs no
+  name to send somewhere, and no policy of a page is asked about it: the page does not have it ("Security").
 - *The bootstrap can fetch and share a CEF by itself*, if a configuration is built into it or given to it. Ours has none, `cx-brand` refuses one that has, and the
   host does not start with a CEF from elsewhere. Neither `--module` nor a file `installer.json` beside the renamed program changed anything (Q10).
 - *Alloy style stays, the Alloy runtime is gone* (128). The host uses Alloy style: no address bar, no extensions, no Chrome window.
@@ -708,7 +709,8 @@ Left out are `dxcompiler.dll` (WebGPU only) and every locale but `en-US`, which 
 
 **The start**
 1. `RunWinMain` -> `CefExecuteProcess` (returns in every subprocess) -> `CefInitialize` with the sandbox information of the bootstrap.
-   A second start ends here and has the first one come to the front.
+   A second start ends here and has the first one come to the front. If that one's window is just closing, it opens another as soon as the old one is gone. Chromium itself needs
+   half a second to end and many on a busy PC (Q7): a second start in that time waits for it, and one whose call got lost in it, which it knows by a missing answer, starts once more.
 2. Beside it, on a thread of its own, the service is looked for and started (below).
 3. The window opens at the size of the mode at once, with a small page of the host's own (`app://capframex/host/start.html`): the logo,
    "starting" after a second, "takes longer" after five, or what is wrong with its repair action. It needs no service.
@@ -734,8 +736,8 @@ Left out are `dxcompiler.dll` (WebGPU only) and every locale but `en-US`, which 
   4 (another service of this user runs) and 0x41306 (somebody ended the task) are no failures by themselves: that service may answer, so it is waited for.
 - *The window's end is not the service's.* Closing it leaves the service running, for the hotkeys and the overlay. "Exit" in the
   application's menu asks it to end (`POST /api/app/shutdown`) and closes the window.
-- *The service goes away or comes back* while the window is open: the page notices by its streams. The host looks for port and token anew,
-  hands them to the renderer and loads the page again.
+- *The service goes away or comes back* while the window is open: the page notices by its streams and says "Service offline". The host looks into the runtime folder every two seconds; where another
+  port or token answers, it loads the page again with them, in the view it was in. Edits that were not saved are in the service, not in the page. The host does not start a service that was there and has ended: somebody may have ended it.
 - *"Open CapFrameX" in the tray* is a program with administrator rights starting one without. It has to go through Explorer, as 1.9 opens
   its links and folders, or the browser would run as administrator (Q15).
 - *Open:* a portable copy in a folder anybody can write to gets no task (Windows plan 2.2), so `registerTask` is refused there. Proposal: the host
@@ -761,23 +763,23 @@ Left out are `dxcompiler.dll` (WebGPU only) and every locale but `en-US`, which 
 |---|---|
 | The sandbox is on | the bootstrap's information goes into `CefExecuteProcess` and `CefInitialize`; where there is none a Release build ends instead of going on without (Q9) |
 | Only our page is loaded | `OnBeforeBrowse` lets `app://capframex/` through and cancels everything else, in frames as well; `OnBeforePopup` and `OnOpenURLFromTab` never open a window |
-| Links leave by one door | a click by the user on an `https` address, parsed and written anew by CEF, at most 2,048 characters, without a user name in it -> the system browser. Every other scheme is dropped |
+| Links leave by one door | a click by the user on one of the addresses in a list of the host (`rules.cpp`), compared as a whole -> the system browser. **Not any `https` address**, as first planned: a script has only to wait for a click, and could put the token behind any address, and into the path of our own as well. A new link of the page needs a line there |
 | Nothing foreign in the page | `Content-Security-Policy`: `default-src 'self'; connect-src 'self' blob: http://127.0.0.1:<port> ws://127.0.0.1:<port>; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-src 'none'; base-uri 'self'; form-action 'none'`, with `nosniff`. Scripts only from files |
 | One permission | the service's address, allowed before the page is loaded. Everything else a page can ask for is refused without a question |
 | No door for debugging | `remote_debugging_port` 0, `command_line_args_disabled` on, no developer tools in the menu or by key. Only a build with `CX_HOST_MEASURE` has them, and that says so in its title and is never signed |
 | The command line | only `--mode=full\|capture\|overlay` is read, from a second start as well. The bootstrap's own `--module` is Q10 |
 | The token | from the file to the main frame and into the header of a request. Its type in C++ cannot be printed. Never on a command line, in a log or in a message of an error; no crash dumps, which would have it: whether CEF writes any without a `crash_reporter.cfg`, its documents do not say (Q14) |
 | The bridge takes no path and no program | the calls of 6.2 and no others, by name. Only from the main frame of `app://capframex/`; each with its own check: a mode from a list, sizes within limits, a record by its id |
-| Nothing to the outside | no name but `127.0.0.1` is looked up and no proxy asked; beside that no component updates, spelling dictionaries, sign-in, safe browsing or field trials (Q12) |
+| Nothing to the outside | no name but `127.0.0.1` is looked up and no proxy asked; beside that no component updates, spelling dictionaries, sign-in, safe browsing or field trials (Q12). `RTCPeerConnection` is taken from every frame before its first script, and `webrtc.ip_handling_policy` is `disable_non_proxied_udp` |
 | Not as administrator | the host runs with the user's rights; started with more it says so (Q16) |
 
 `LocalApiGuard` and the CORS list also let `capframex://app` in, which nothing uses. It goes with WP-H3.
 
 ### 6.2b What the prototype has to answer
 
-D1 is decided by these. Every number is taken beside **the same page in Edge** on the same PC, in the same minute, as a guest
-(`msedge --app=... --guest` on `tools/dev-host.mjs`): nearly the same engine, so what differs is the shell. As a guest, because a new profile of Edge signs in with
-the Windows account by itself and begins to synchronise. `CapFrameX.UI/host/measure/` takes the numbers. Where 1.9 has the same thing, it is measured too.
+D1 is decided by these. Every number is taken beside **the same page in Edge** on the same PC, in the same minute
+(`msedge --app=...` on `tools/dev-host.mjs`): nearly the same engine, so what differs is the shell. **Never without `--disable-features=msImplicitSignin`**: every new profile of Edge signs in with
+the Windows account by itself, that of a guest and those of the browser tests as well, and may begin to synchronise. `CapFrameX.UI/host/measure/` takes the numbers. Where 1.9 has the same thing, it is measured too.
 Marks are proposals until the owner agrees; without a mark the number is written down and looked at.
 
 *Window* says what needs a visible one on the owner's PC. The rest runs on a desktop of Windows that is never shown, where a program behaves
@@ -817,28 +819,32 @@ never shown**, so nothing here says what a user sees move; the PC was in use mea
 | # | Answer | Taken |
 |---|---|---|
 | Q1 | **Host 1.0 s, Edge 1.2 s** to the first chart (median; worst 1.8 and 1.2). To the page 0.46 and 0.59 s, to the first picture 0.74 and 1.04 s. The mark of 2 s is met with the service running; a restart of the PC and the start of the service with it are open | 14 starts each, in turn, by the page's clock; the PC at 88 % load |
-| Q2 | **Host 155, 133 and 127 MB, Edge 204, 182 and 194 MB** for Full, Capture and Overlay (private working set; private bytes 221, 199, 195 against 270, 249, 262). Minimised nothing is given back: 184, 126, 132. 1.9 was not measured: it needs administrator rights and a window | once each, a minute after the start |
+| Q2 | **Host 150 MB (124 to 189), Edge 195 (160 to 250)** for Full; Capture 88 (71 to 119) against 160 (147 to 199); Overlay 100 (77 to 116) against 188 (147 to 200): median, least and most of the private working set. Private bytes 218, 153, 165 against 260, 238, 254. One start says little: the same program varies by half. For Full the two overlap, for the small windows they do not. Minimised nothing is given back. 1.9 was not measured: it needs administrator rights and a window | eight starts each, host and Edge at the same time, a minute after the start |
 | Q3 | open: needs a window and a PC at rest. Without a display 2.0 % of one core in thirty seconds, minimised 1.0 | once |
 | Q4 | **368 MB installed** in 67 files, 310 of it `libcef.dll`; **146 MB packed** as WiX packs (LZX), 133 with xz. The whole installer of 1.9.3 has 68 MB | - |
 | Q5 | **Equal to the pixel** where the page stands still (Settings, both themes, all four scalings). Analysis is equal in the dark theme; in the light one 0.3 % differ, in the line of the small overview chart, which was not looked into. Capture has a list of processes that changes while it is looked at | 24 pairs of pictures |
-| Q6 | **The host passes the gates as well as Edge does**, as far as a desktop without a display and a PC at 93 % load can say: eight runs in one chart 56 and 79 ms to the first paint, zoom and pan at 60 fps and no slow frame. The largest capture took 70 and 207 ms in the host and 214 ms in Edge, where 150 are allowed; its drag ran at 60 fps. With a window and a PC at rest it is open | host twice, Edge once |
-| Q7 | **Yes, in every way.** By its window 0.4 s (median, worst 1.2), exit code 0 and nothing left, fifty times of fifty. At once after the start, at the end of the session, with the main process killed and after a renderer was: nothing left either | 50 times by its window, once each other way |
+| Q6 | **Open.** On the busy PC neither host nor Edge passes both gates every time. Eight runs in one chart: 56 and 79 ms to the first paint in the host, 56 and 59 in Edge, zoom and pan at 60 fps. The largest capture, where 150 ms are allowed: 70 to 277 ms in the host (five times), 199 and 214 in Edge; once the host had 71 slow frames while panning. That says nothing for or against CEF: it needs a window and a PC at rest | host five times, two of them in a second look at 96 % load; Edge twice |
+| Q7 | **Every process ends, in every way, with exit code 0**; how soon depends on the PC. 0.4 s (median, worst 1.2) fifty times of fifty in the afternoon. In the evening, with thirteen programs of low priority computing beside it, 4 s to more than 15, and for some processes half a minute more. **Edge took 8 and more than 12 s in the same minutes**: Chromium gives some threads a priority of 1 to 5, and they have to get a processor once more to end; killing them does not help. The window is gone at once in any case. Closed at the first start as soon as it is there: the same, 10 s to more than 40. Started again meanwhile there is always a window: at once where the old one is still closing, else when the first has ended (5 to 14 s there) | 100 times by its window, 12 first starts, 18 second starts; once each other way |
 | Q8 | The page stays when the GPU process is killed, five times in a row; **at the sixth or seventh time Chromium ends the program** (0x80000003). Without a GPU from the start (`--disable-gpu`) all of it works in software. The rate of the charts there is open | three times |
 | Q9 | **Yes.** Renderers and the storage service: untrusted and restricted; GPU: low and restricted. The main process and the one for the network run with the user's rights, the latter by Chromium's own choice on Windows | by their tokens |
 | Q10 | Name, icon and version are ours, the DLL is found by its name, and neither `--module` nor a configuration for CEF's installer beside it changes what is loaded. `bootstrap.exe` is in the minimal package, unsigned like all of CEF's own files. **Open: that a foreign DLL is refused**, for which the files have to be signed | five attempts |
-| Q11 | **Yes, once it is allowed.** The origin is `app://capframex`; request, events and socket come through, also from a minimised window. A request takes 5 ms on the busy PC. Without the default of 6.2a: a question per request, 0.6 to 1.4 ms more each, and nothing at all while minimised. 21 ways a script could try to get out of the page are all refused | 200 requests; each way once |
+| Q11 | **Yes, once it is allowed.** The origin is `app://capframex`; request, events and socket come through, also from a minimised window. A request takes 5 to 8 ms on the busy PC. Without the default of 6.2a: a question per request, 0.6 to 1.4 ms more each, and nothing at all while minimised. A service that is started again has its page back 1.1 s after it answers. **27 ways a script could try to get out of the page are refused, and nine more by the system's browser.** The first version of this test counted two of those as refused which the host had handed over; it reads now what the host gives away, and finds all nine when the old rule is put back | 200 requests; each way once |
 | Q12 | **Nobody**, since the wall: no connection but those to the service. One thing Chromium still tries, whether Google's assistant may be offered, and gets no address for it. Before the wall: `www.google.com`, `clients2.google.com` and a connection to Google within 35 s | ten minutes at rest, by Chromium's own record and by the connections of its processes |
 | Q14 | **No trace** in command lines, 175 files of the browser, and logs, also after a renderer had crashed. No dump is written. The page comes back by itself | once |
 | Q13, Q15, Q16 | open: they need a window | - |
 
-**What speaks for CEF.** Where the page stands still it is the same to the pixel. It starts no slower and needs less memory than Edge with the same page. Everything a script in the page tried to get out was refused, the sandbox
-is on, nothing leaves the PC, and the token is nowhere to be found. It ends cleanly in every way it can end. The same code is meant for Linux.
+**What speaks for CEF.** Where the page stands still it is the same to the pixel. It starts no slower than Edge with the same page and needs less memory, clearly so in the two small modes. What a script in the page tried to get out is refused, the sandbox
+is on, and the token is nowhere to be found. It ends in every way it can end. The same code is meant for Linux.
 
 **What speaks against it.**
 - *Size.* 368 MB installed and 146 MB more in the installer, which has 68 today.
 - *Care.* A browser engine has to be kept up to date by us: a new branch every nine months at the latest, its newest build with every release. Two of the seven things found today are new behaviour of
   Chromium (the permission, the calls to Google), and the next version may bring others. Each one costs a run of the measurements.
-- *Memory.* Less than Edge is not little: the window alone needs more than the budget of the whole idle service (architecture plan 8.3).
+- *Memory.* Less than Edge is not little: some 90 to 150 MB, and the window alone needs more than the budget of the whole idle service (architecture plan 8.3).
+- *A minimised window may stand still.* Chromium gives its page the lowest priority of Windows. Beside thirteen programs that computed, twelve requests of the page were not through in 14 s, in Edge neither; without that priority each
+  took 10 ms. It stays so: CapFrameX must not take from a game what it measures, and hotkeys and captures are the service's.
+- *WebRTC is out of reach for a script, not for a taken over renderer.* The process of the page has no network of its own, but may ask Chromium's for one by its own means. That no UDP goes out then is what the setting promises; it was
+  not tried, since open ports may bring up the firewall's question.
 - *A driver that keeps failing ends the program.* Chromium gives up after the sixth or seventh end of its GPU process. Without a GPU from the start it works.
 - *Two processes are not in the sandbox*: the main one, and the one for the network, which Chromium leaves outside on Windows.
 - *The program file is not ours* but CEF's, renamed. Virus scanners may look at it twice until it is signed; not tried.
