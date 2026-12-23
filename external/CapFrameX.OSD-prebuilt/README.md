@@ -12,6 +12,21 @@ only prebuilts even when OSD sources are available.
 
 ## Build provenance
 
+### Overlay position applied on the render thread (2026-12-23)
+
+The core (unsigned `RelWithDebInfo`, clean rebuild) and Interop (`dotnet build -c Release`) are builds of OSD
+commit `82c8fb8` (`fix/set-position-race`, merged to `main` as `d03dce5`, working tree clean). A new position of
+the hook-free overlay is stored by the calling thread and applied by the render thread at its next tick, which
+Interop wakes. Before, the caller moved the window and rebuilt the chart list itself and could collide with the
+render thread (a memory error under AddressSanitizer with two threads in a loop; rare in normal use). The core's
+exports are the same. The hooks and the Vulkan layers never had this path and are unchanged, as is Controls. Not
+tested in a game.
+
+| Updated component | SHA-256 |
+| --- | --- |
+| native\cfx_osd_core.dll | `04C9077675636210AFB17CEA11051E14112EC4AB66E06EC518A5838B4A18643B` |
+| net11.0-windows\CapFrameX.OSD.Interop.dll | `33691B5BD0A956D0A4C58D69D8F26CBEAFC98939A02CE5098DD174A24EC19C89` |
+
 ### Core with a static C++ runtime (2026-12-23)
 
 The core (unsigned `RelWithDebInfo`, clean rebuild) is a build of OSD commit `0ed0705`
