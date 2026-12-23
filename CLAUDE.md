@@ -49,6 +49,10 @@ from `source\CapFrameX\bin\x64\<Configuration>\net11.0-windows` by the `<Files>`
 `Product.wxs`, whose `<Exclude>` entries replace the former `heat.exe` step and `filter.xslt`.
 The bundle stays a 32-bit Burn bundle (`InstallerPlatform=x86`), as WiX v3 bundles were; the chained
 MSI is x64. Its VC++ redistributables are remote payloads verified by their Authenticode signer.
+They must be at least as new as the toolset (v145) that builds the native DLLs. Setup compares the
+installed version and updates an older runtime; the app only logs a warning for one
+(`AppDependencyChecker.MinimumVCRedistVersion`, which goes up together with `Bundle.wxs`). For a new
+version, `wix burn remotepayload -packagetype exe -usecertificate <file>` prints the payload attributes.
 The bundle also builds `CapFrameXBootstrapper.BAFunctions` (native, always Win32, packages restored by
 `/restore` or `nuget restore`): a BAFunctions DLL for WixStdBA that plans a newer installed CapFrameX
 bundle as an upgrade instead of a downgrade. Without it Burn refuses to run an older setup
@@ -317,19 +321,21 @@ once. Rules in order, the first that names exactly one process decides:
 
 1. a capture request (hotkey) takes the listed process in the foreground, unless it is idle (the
    tracker already knows it, nothing is queried at the request);
-2. GPU dominance: at least 10 % busy and 3× every other candidate, all of them measured (an
+2. the overlay preview (`IProcessService.PreviewProcessId`, see "Overlay preview"), until a process with
+   at least 10 % GPU load had the foreground after it: then the rules run without it;
+3. GPU dominance: at least 10 % busy and 3× every other candidate, all of them measured (an
    unmeasured process may be the game that just started);
-3. the previous target (`_lastPublishedProcessId`), so a paused or minimized game keeps it;
-4. the candidate that owned the foreground window last, unless idle (`ForegroundProcessTracker`: a
+4. the previous target (`_lastPublishedProcessId`), so a paused or minimized game keeps it;
+5. the candidate that owned the foreground window last, unless idle (`ForegroundProcessTracker`: a
    `SetWinEventHook(EVENT_SYSTEM_FOREGROUND)` hook on the UI thread, installed only while the list has
    entries, which reads the foreground once at installation and polls nothing; only a frame window of
    class `ApplicationFrameWindow` has its child windows searched, for the UWP app drawing inside it);
-5. the only process that presented within 2 s, when every candidate has statistics;
-6. the only known game: a process list entry with a game name that is not ignored, or an executable in
+6. the only process that presented within 2 s, when every candidate has statistics;
+7. the only known game: a process list entry with a game name that is not ignored, or an executable in
    a game library folder (`IsGameLibraryPath`: Steam, Epic without its launcher, GOG, Xbox, Ubisoft,
    EA, Amazon; not WindowsApps);
-7. the only process that presents like a game: `Hardware: …` present modes or generated frames;
-8. processes of one executable: the first, as before.
+8. the only process that presents like a game: `Hardware: …` present modes or generated frames;
+9. processes of one executable: the first, as before.
 
 Otherwise nothing decides (two games at once) and the user selects, as before. The thresholds are
 preliminary: every change of the target or of the candidates while several are listed logs
@@ -438,6 +444,31 @@ visibility only after the publishers published, through the subscription
 Until 2026-12-12 the show raised it first, and after one of three captures the hook read the hide
 state for about 20 ms: "custom design cleared -> classic entries", the design parsed again. Test:
 `HookOverlayStatusEvaluatorTest` (`TheShowRaisesTheVisibilityAfterThePublishers_TheHideBeforeThem`).
+
+### Overlay preview
+
+"Preview" on the Overlay page starts vkcube (`OverlayPreviewApp`, CapFrameX.Overlay). RTSS draws into every
+program, so it always worked there; the CapFrameX renderers need three things for it:
+
+- **No ignore entry.** With vkcube on the ignore list PresentMon excludes it: the in-game overlay has no
+  target and an empty process list hides the hook-free one. Neither the bundled list nor the server's can
+  take a name off a user's list, both only add missing ones. So opening the preview does
+  (`OverlayPreviewApp.StopIgnoring`): entry off, list saved, PresentMon restarted, as "Remove from ignore
+  list" on the Capture page; during a capture it leaves everything as it is.
+- **The target.** The in-game overlay draws only in the target. With another program listed before, that one
+  stayed the target ("previous target") unless vkcube met the GPU rule (10 % busy, 3× the others), which a
+  cube at 60 FPS should not do on a fast graphics card (not measured). The preview reports its process
+  (`IProcessService.PreviewProcessId`, 0 once it exited) and the automatic target prefers it. A process the
+  user selected still wins. On the integrated Arc B390 vkcube reaches 97 % GPU load and always was the
+  target, so the fault does not show there: list a second vkcube under another name first.
+- **The place.** The hook-free window is anchored to a corner of the display, not to the target. With that
+  renderer the preview's window is moved to the same corner (`GetWindowPosition`, the display's edges, not
+  its work area), also when the renderer, the corner or the display changes while it is open.
+
+A user reported on 2026-12-23 that the preview of 1.9.4 (CI build 408) stayed empty with both CapFrameX
+renderers while games showed them; which of the three it was there is not known. Tests:
+`OverlayPreviewAppTest`, `CaptureTargetResolverTest` (`Preview_*`), `CaptureViewModelTest`
+(`UpdateProcessToCaptureList_OverlayPreview_BecomesTheTargetBesideAnotherProcess`).
 
 ### Hook-free stand-in: Direct3D 9, anti-cheat and blacklist
 
@@ -2138,6 +2169,23 @@ temperature's index is the slot, the capacity's 15 on DDR5 and 18 otherwise, the
 "<vendor> - <part number> (#<slot>)". The library would write its errors to
 `%LOCALAPPDATA%\BlackSharp\Logs`; `MemoryGroup` switches its log off and writes the controllers and
 modules to CapFrameX.log (`Memory: …`).
+
+DDR4 modules share one SPD page (EE1004): a write to SPA0 (0x36) or SPA1 (0x37) switches every module on the
+bus. The library selects the page for every SPD read and never selects page 0 again, and the part number lies
+on page 1, so every discovery leaves page 1 selected. Its memory type detection reads byte 2 without selecting
+a page; on page 1 that is byte 258, and nothing was found. The library recovers (it recognizes upper-page data,
+reads the page from the Read Page Address 0x36, which does not acknowledge on page 1, and selects page 0) only
+through `IMemorySMBusReceiveByteTransport`, which the PawnIO transport lacked until 2026-12-17: only the first
+start after a power cycle found DDR4 modules, every later one logged "no DIMM found on the SMBus
+controllers". `TryReceiveByte` is an `ioctl_smbus_xfer` with protocol 1 (`I2C_SMBUS_BYTE`, read, no command
+byte), which the i801 and PIIX4 modules support and NCT6793 refuses. The page stays selected until the next
+power cycle, and another program that reads the SPD without selecting a page would read the upper half, so
+`MemoryGroup.Discover` selects page 0 again after the discovery on every controller with DDR4 modules
+(`PawnIoMemorySMBusTransport.SelectFirstSpdPage`, a write to SPA0). DDR5 selects its page through the hub
+register MR11 and was never affected. Tests: `PawnIoMemorySMBusTransportTest`
+(simulated i801 and AMD PIIX4 buses with two DDR4 modules, the NCT6798 beside the i801; PIIX4 reads the SPD
+without block reads; `IPawnIoModuleDevice` is the seam, and
+`MemoryGroup.CreateProvider` the discovery options the group uses).
 
 Checked on the development PC (9800X3D, 2 × G.Skill DDR5 in slots 1 and 3, 2026-12-12): the same names
 and identifiers as with RAMSPDToolkit, 39 °C, a temperature read 0.6 to 0.7 ms (at most 1.2 ms), no

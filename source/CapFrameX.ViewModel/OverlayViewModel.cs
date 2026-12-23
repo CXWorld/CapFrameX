@@ -22,7 +22,6 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Diagnostics;
-using System.IO;
 using System.Linq;
 using Microsoft.Win32;
 using System.Reactive.Linq;
@@ -921,7 +920,7 @@ namespace CapFrameX.ViewModel
             IOnlineMetricService onlineMetricService, IOverlayTemplateService overlayTemplateService,
             IHookLearnedProfileService hookLearnedProfileService, IHookOverlayStatusService hookOverlayStatusService,
             IOverlayDesignService overlayDesignService = null, Prism.Events.IEventAggregator eventAggregator = null,
-            ILogger<OverlayViewModel> logger = null)
+            ILogger<OverlayViewModel> logger = null, OverlayPreviewApp overlayPreviewApp = null)
         {
             _logger = logger;
             _overlayService = overlayService;
@@ -1077,7 +1076,7 @@ namespace CapFrameX.ViewModel
             OpenConfigFolderCommand = new DelegateCommand(OnOpenConfigFolder);
             SortByEntryTypeCommand = new DelegateCommand(OnSortByEntryType);
             ClearFilterCommand = new DelegateCommand(OnClearFilter);
-            LaunchOverlayPreviewAppCommand = new DelegateCommand(OnLaunchOverlayPreviewApp);
+            LaunchOverlayPreviewAppCommand = new DelegateCommand(() => overlayPreviewApp?.Start());
             ApplyOverlayTemplateCommand = new DelegateCommand(OnApplyOverlayTemplate);
             // Without an applied template there is nothing to revert to; the stored state would be
             // empty and the revert would clear the whole list.
@@ -1334,28 +1333,6 @@ namespace CapFrameX.ViewModel
             {
                 // UseShellExecute is required to open a folder in Explorer on .NET Core+
                 Process.Start(new ProcessStartInfo(_pathService.ConfigFolder) { UseShellExecute = true });
-            }
-            catch { }
-        }
-
-        private void OnLaunchOverlayPreviewApp()
-        {
-            try
-            {
-                var appDirectory = AppDomain.CurrentDomain.BaseDirectory;
-                var vkcubePath = Path.Combine(appDirectory, "3d-test-app", "vkcube.exe");
-                if (!File.Exists(vkcubePath))
-                    return;
-
-                // --present_mode 2 = VK_PRESENT_MODE_FIFO_KHR (V-Sync, ~60fps)
-                // --width/--height = window dimensions
-                var startInfo = new ProcessStartInfo
-                {
-                    FileName = vkcubePath,
-                    Arguments = "--present_mode 2 --width 520 --height 820",
-                    UseShellExecute = false
-                };
-                Process.Start(startInfo);
             }
             catch { }
         }

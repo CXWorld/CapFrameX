@@ -46,6 +46,11 @@ namespace CapFrameX.Data.CaptureTarget
         /// Its executable lies in a game library (<see cref="CaptureTargetResolver.IsGameLibraryPath"/>).
         /// </summary>
         public bool IsInGameLibrary { get; set; }
+
+        /// <summary>
+        /// It is the overlay preview the user opened from CapFrameX.
+        /// </summary>
+        public bool IsPreview { get; set; }
     }
 
     public enum ECaptureTargetReason
@@ -53,6 +58,7 @@ namespace CapFrameX.Data.CaptureTarget
         NoCandidate,
         OnlyCandidate,
         ForegroundAtCapture,
+        Preview,
         GpuDominant,
         PreviousTarget,
         LastForeground,
@@ -92,6 +98,7 @@ namespace CapFrameX.Data.CaptureTarget
     /// is not part of it: it always wins.
     /// <list type="number">
     /// <item>A capture request takes the process in the foreground: the hotkey is pressed in the game.</item>
+    /// <item>The overlay preview, until the user goes on to a process that keeps the GPU busy.</item>
     /// <item>A process that keeps the GPU busy far longer than every other one.</item>
     /// <item>The previous target, as long as it is listed: a paused or minimized game keeps it.</item>
     /// <item>The process that owned the foreground window last.</item>
@@ -156,6 +163,18 @@ namespace CapFrameX.Data.CaptureTarget
                 if (foreground != null)
                     return new CaptureTargetResolution(foreground, ECaptureTargetReason.ForegroundAtCapture,
                         "in the foreground at the capture request");
+            }
+
+            var preview = Single(candidates.Where(candidate => candidate.IsPreview));
+            if (preview != null)
+            {
+                // The preview hardly loads the GPU, so that every process listed before it would stay the
+                // target as the previous one, and the preview would show no overlay.
+                if (!candidates.Any(candidate => TookOverFromPreview(candidate, preview)))
+                    return new CaptureTargetResolution(preview, ECaptureTargetReason.Preview, "overlay preview");
+
+                return Resolve(candidates.Where(candidate => candidate != preview).ToList(),
+                    previousTargetProcessId, captureRequest);
             }
 
             var dominant = FindGpuDominant(candidates, out string dominanceDetail);
@@ -276,6 +295,13 @@ namespace CapFrameX.Data.CaptureTarget
             detail = $"GPU busy {FormatPercent(top)}, next '{ordered[1].Name}' {FormatPercent(second)}";
             return ordered[0];
         }
+
+        // In the foreground after the preview and busy like a game: the user left the preview open and
+        // went back to playing. A window without load (a browser, a chat) does not end the preview.
+        private static bool TookOverFromPreview(CaptureTargetCandidate candidate, CaptureTargetCandidate preview)
+            => candidate != preview &&
+               candidate.SecondsSinceForeground < preview.SecondsSinceForeground &&
+               candidate.Activity?.GpuBusyShare >= MinimumDominantGpuShare;
 
         private static bool PresentsLikeAGame(CaptureTargetCandidate candidate)
             => candidate.Activity != null &&

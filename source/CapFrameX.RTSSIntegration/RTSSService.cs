@@ -29,6 +29,14 @@ namespace CapFrameX.RTSSIntegration
 
         public ISubject<int> ProcessCountStream => _processCountStream;
 
+        private volatile int _previewProcessId;
+
+        public int PreviewProcessId
+        {
+            get => _previewProcessId;
+            set => _previewProcessId = value;
+        }
+
         public Func<int, bool> VulkanPresentationProbe { get; set; }
 
         public RTSSService(ILogger<RTSSService> logger) : base(ExceptionAction)

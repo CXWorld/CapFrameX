@@ -22,7 +22,7 @@ CapFrameX is sponsored by [Hone](https://hone.gg). We thank Hone for supporting 
 
 # Release
 
-Download **[CapFrameX v1.9.3](https://github.com/CXWorld/CapFrameX/releases/tag/v1.9.3)**, application version **1.9.3.2**.
+Download **[CapFrameX v1.9.3](https://github.com/CXWorld/CapFrameX/releases/tag/v1.9.3)**, application version **1.9.3.3**.
 
 | Package | Use |
 | --- | --- |

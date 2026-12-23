@@ -50,10 +50,11 @@ All paths are relative to the application directory. You can use `./` or `.\` pr
 When running in portable mode, the following dependencies must be installed on the system:
 
 - **.NET 11.0 Desktop Runtime (x64)** - [Download](https://dotnet.microsoft.com/download/dotnet/11.0) (CapFrameX 1.9.0 to 1.9.2: [.NET 10.0](https://dotnet.microsoft.com/download/dotnet/10.0))
-- **Visual C++ 2015-2022 Redistributable (x64)** - [Download](https://aka.ms/vs/17/release/vc_redist.x64.exe)
+- **Visual C++ v14 Redistributable (x64)**, 14.52.37025 or newer recommended - [Download](https://aka.ms/vc14/vc_redist.x64.exe)
 
 The native .NET application host checks the Desktop Runtime before managed startup. Once CapFrameX
 starts, its dependency checker validates the expected .NET 11 Desktop Runtime and Visual C++ runtime.
+Without a Visual C++ runtime it exits with a message; an older one only leaves a warning in the log.
 
 ## Vulkan layer registration
 
@@ -91,7 +92,7 @@ it. Repair an installed CapFrameX to enable its own registration again.
 
 ## 1.9.3
 
-Installer and portable builds of **1.9.3.2** include the in-game overlay: keep the `hook` and `vulkan` folders, including their x86 subfolders, alongside the application. The `benchlab-service` folder contains the bundled service, which CapFrameX starts when needed; compatible separately installed services are also supported.
+Installer and portable builds of **1.9.3.3** include the in-game overlay: keep the `hook` and `vulkan` folders, including their x86 subfolders, alongside the application. The `benchlab-service` folder contains the bundled service, which CapFrameX starts when needed; compatible separately installed services are also supported.
 
 The installer defaults to `C:\Program Files\CapFrameX`, with the x64 Vulkan layer and its manifest in `vulkan` and the x86 pair in `vulkan\x86` beneath that folder. It registers them in their respective HKLM registry views. Earlier installers used `C:\Program Files (x86)\CapFrameX`. Portable extraction does not register the layers; the portable version offers this at startup, see [Vulkan layer registration](#vulkan-layer-registration).
 

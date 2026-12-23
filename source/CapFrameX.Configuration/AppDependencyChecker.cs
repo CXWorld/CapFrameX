@@ -23,6 +23,13 @@ namespace CapFrameX.Configuration
         /// Gets the list of missing Visual C++ Redistributable versions, null if all are installed.
         /// </summary>
         public List<string> MissingVCRedistVersions { get; set; }
+
+        /// <summary>
+        /// Gets the installed Visual C++ Redistributable (x64) version if it is older than
+        /// <see cref="AppDependencyChecker.MinimumVCRedistVersion"/>, null otherwise. An older one
+        /// leaves the report valid: it is worth a warning, not a refusal to start.
+        /// </summary>
+        public Version OutdatedVCRedistVersion { get; set; }
     }
 
     /// <summary>
@@ -32,7 +39,13 @@ namespace CapFrameX.Configuration
     {
         public const int MajorDotNetVersionRequired = DotNetRuntimeDetector.RequiredMajorVersion;
 
-        // Registry keys for VC++ 2015-2022 Redistributable detection (from Bundle.wxs)
+        /// <summary>
+        /// The redistributable that setup installs (Bundle.wxs). The native DLLs should not run on a
+        /// runtime older than the toolset that built them; raise both together.
+        /// </summary>
+        public static readonly Version MinimumVCRedistVersion = new Version(14, 52, 37025);
+
+        // Registry keys for VC++ v14 Redistributable detection (from Bundle.wxs)
         private const string VCRedistx64RegistryKey = @"SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x64";
 
         private static readonly string DotNetBasePath = DotNetRuntimeDetector.GetSystemWideDotNetBasePath();
@@ -43,7 +56,8 @@ namespace CapFrameX.Configuration
         /// <returns>A report containing information about missing dependencies.</returns>
         public static DependencyCheckReport CheckAndNotifyMissingDependencies()
         {
-            return CheckMissingDependencies(DotNetBasePath, IsVCRedistx64Installed());
+            bool isVCRedistx64Installed = IsVCRedistx64Installed(out var vcRedistx64Version);
+            return CheckMissingDependencies(DotNetBasePath, isVCRedistx64Installed, vcRedistx64Version);
         }
 
         /// <summary>
@@ -52,7 +66,8 @@ namespace CapFrameX.Configuration
         /// </summary>
         internal static DependencyCheckReport CheckMissingDependencies(
             string dotNetBasePath,
-            bool isVCRedistx64Installed)
+            bool isVCRedistx64Installed,
+            Version vcRedistx64Version = null)
         {
             var report = new DependencyCheckReport
             {
@@ -73,7 +88,11 @@ namespace CapFrameX.Configuration
 
             if (!isVCRedistx64Installed)
             {
-                missingVCRedist.Add("2015-2022 (x64)");
+                missingVCRedist.Add("v14 (x64)");
+            }
+            else if (vcRedistx64Version != null && vcRedistx64Version < MinimumVCRedistVersion)
+            {
+                report.OutdatedVCRedistVersion = vcRedistx64Version;
             }
 
             if (missingVCRedist.Count > 0)
@@ -129,11 +148,13 @@ namespace CapFrameX.Configuration
         }
 
         /// <summary>
-        /// Checks if Visual C++ 2015-2022 Redistributable (x64) is installed.
+        /// Checks if Visual C++ v14 Redistributable (x64) is installed and reads its version.
         /// Registry key: HKLM\SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x64
         /// </summary>
-        private static bool IsVCRedistx64Installed()
+        private static bool IsVCRedistx64Installed(out Version version)
         {
+            version = null;
+
             try
             {
                 using (var key = Registry.LocalMachine.OpenSubKey(VCRedistx64RegistryKey))
@@ -143,6 +164,7 @@ namespace CapFrameX.Configuration
                         var installed = key.GetValue("Installed");
                         if (installed != null && Convert.ToInt32(installed) == 1)
                         {
+                            version = ParseVCRedistVersion(key.GetValue("Version") as string);
                             return true;
                         }
                     }
@@ -154,6 +176,14 @@ namespace CapFrameX.Configuration
             }
 
             return false;
+        }
+
+        /// <summary>
+        /// Parses the registry's version text, e.g. "v14.52.37025.00"; null if it is unreadable.
+        /// </summary>
+        internal static Version ParseVCRedistVersion(string text)
+        {
+            return Version.TryParse(text?.TrimStart('v', 'V'), out var version) ? version : null;
         }
     }
 }
