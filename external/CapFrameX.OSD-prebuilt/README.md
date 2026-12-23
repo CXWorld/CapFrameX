@@ -12,6 +12,33 @@ only prebuilts even when OSD sources are available.
 
 ## Build provenance
 
+The entries of the 2.0 line come first: its builds are the files of this folder on `release/2.0.0` and its branches. Those of 1.9.4 since
+the lines parted follow under a heading of their own, and below them the history both share.
+
+### Core and Interop with the corrections of 1.9.4 (2026-12-23, unsigned)
+
+The core (`RelWithDebInfo`, VS 2026/v145, a fresh clone whose tree was that commit) and Interop (`dotnet build -c Release`) are builds of OSD commit
+`d921fcd` (`claude/osd-canvas`), which merges `main` (`5f87270`) into the 2.0 line. **They are not signed**; a release has to sign them.
+
+- The core links the C++ runtime statically, as hook and layer do. The former one, built with toolset 14.52, crashes at its first lock on a PC with an
+  `msvcp140.dll` from before 14.40. It imports eleven DLLs of the runtime less and is 3.5 instead of 2.2 MB large.
+- A new place of the window above the game is applied by the thread that draws, at its next tick, which Interop wakes. Before, the caller moved
+  the window and collected the charts itself, beside a scene that was just being rebuilt. The 2.0 service places the window right after every new
+  scene, so it could meet that more easily than 1.9.
+- The hooks and the Vulkan layers stay those of `170290d`. The commit changes nothing they do: `setPosition` moves no window in a game, and they had the
+  static runtime already. Controls and the design model stay those of `86f092c`.
+
+Verification: 129 of 131 native tests of that clone (core 27, hook 39 and layer 12 per bitness); `vulkan_frame_generation_telemetry` was left out on both
+bitnesses, since it shows a window. `placement_thread` fails with the behaviour a plain merge would have left. Two threads that do what the service does, a new scene
+and its place right after it, ended under AddressSanitizer in `SteppedChartLayer::render` in 3 of 3 runs of 12 s with that behaviour, and ran
+through with this one (16,032 ticks, 142 scenes). The 75 exports are the same; so are the pictures of the 35 shipped designs, calm and under stress, and 60
+pictures of the Performance Strip in a row, to the pixel. Not run in a window above a game.
+
+| Updated component | SHA-256 |
+| --- | --- |
+| native\cfx_osd_core.dll | `BE9F608A53A084CB13C100829033F51C72E71810199366D37F23B0212FDC18F8` |
+| net11.0-windows\CapFrameX.OSD.Interop.dll | `9ED7D110D1C18FA3E57150205F5F31FD6C6C4488FFC09085AA867AA645B8051C` |
+
 ### The counted frame rate reaches the edge of its chart (2026-12-23, unsigned)
 
 All five native DLLs are new, built from OSD commit `170290d` (`claude/osd-canvas`, one commit after `b28b50f`) with VS 2026/v145 in
@@ -124,6 +151,65 @@ differ, the linked ones of the hybrid designs included: their units stand about 
 | net11.0\CapFrameX.OSD.Design.dll | `C488613648F7AE2615377C83406906E1A9BD524935741CAC701A1D69A91C5B24` |
 
 Learned compatibility profiles are bound to the hook build hash, so CapFrameX re-verifies learned routes once with these hooks.
+
+### Entries of the 1.9 line since then: not the files of this folder
+
+These are the binaries of `release/1.9.4`. Its hooks do not know the 2.0 service and would sleep beside it for ever, and its core lacks the functions
+the service needs. What they mend is in the 2.0 builds above.
+
+#### Grid lines that were missing and the end of the counted frame rate (2026-12-23)
+
+The five native DLLs (unsigned `RelWithDebInfo`, VS 2026/v145, a fresh clone) are builds of OSD commit `615d279`
+(`claude/chart-ends-and-grid`, on `d03dce5`). Two faults of charts in the game, found in the 2.0 line and mended
+there first:
+
+- Grid lines were missing at times with Direct3D 12 until a text changed: a picture between a new panel and the
+  chart's copies over it brought the background of the old panel back (`9c44af1`; in the hook since 1.9.3). The
+  Vulkan layers share the code. Direct3D 11 draws its charts another way.
+- The curve of the counted frame rate, as in the Performance Strip, ended up to 18 px before the right edge of its
+  chart and flickered there (`615d279`; since 1.9.2). It is drawn 0.18 to 0.23 s later now and reaches the edge.
+
+Exports and layer manifests are the same; Interop and Controls are unchanged. All 121 native tests pass (core 19,
+hook 39 and layer 12 per bitness); the ones for the two faults fail with the former code. The same changes were seen
+in a game with the 2.0 service (The Last Caretaker, Direct3D 12); these builds were not run in a game yet.
+
+| Updated component | SHA-256 |
+| --- | --- |
+| native\cfx_osd_core.dll | `2DA64075A796915F4E33441790B834B29F496C856723702952AD753DA4245160` |
+| native\cfx_osd_hook.dll | `1A6882236BF869DF8E716BD1741762E401A2375C7672BAC2B0B5CFAC31C2457A` |
+| native\x86\cfx_osd_hook.dll | `75B7417A6E6BB39EE423F28AD6A829809F202C6FB8BD7C10323F40D780B593E0` |
+| native\vk\cfx_osd_vklayer.dll | `19EFBF4DCF5FF7B0A95447F4101CCBD0F191090E571B4C1A7888829E0F17F7AB` |
+| native\vk\x86\cfx_osd_vklayer.dll | `D771213FF4976456F94626E68B96DFE676B2E95FFAE84CCDC2C8F2AAB3537E83` |
+
+#### Overlay position applied on the render thread (2026-12-23)
+
+The core (unsigned `RelWithDebInfo`, clean rebuild) and Interop (`dotnet build -c Release`) are builds of OSD
+commit `82c8fb8` (`fix/set-position-race`, merged to `main` as `d03dce5`, working tree clean). A new position of
+the hook-free overlay is stored by the calling thread and applied by the render thread at its next tick, which
+Interop wakes. Before, the caller moved the window and rebuilt the chart list itself and could collide with the
+render thread (a memory error under AddressSanitizer with two threads in a loop; rare in normal use). The core's
+exports are the same. The hooks and the Vulkan layers never had this path and are unchanged, as is Controls. Not
+tested in a game.
+
+| Updated component | SHA-256 |
+| --- | --- |
+| native\cfx_osd_core.dll | `04C9077675636210AFB17CEA11051E14112EC4AB66E06EC518A5838B4A18643B` |
+| net11.0-windows\CapFrameX.OSD.Interop.dll | `33691B5BD0A956D0A4C58D69D8F26CBEAFC98939A02CE5098DD174A24EC19C89` |
+
+#### Core with a static C++ runtime (2026-12-23)
+
+The core (unsigned `RelWithDebInfo`, clean rebuild) is a build of OSD commit `0ed0705`
+(`fix/core-static-runtime`, on `46405cf`, working tree clean). It links the C++ runtime statically, as the hooks
+and the Vulkan layers do. The former core, built with toolset 14.52, crashed at its first mutex lock with an
+`msvcp140.dll` from before 14.40 (reproduced with 14.28 and 14.30, in CapFrameX with 14.28). The exports and the
+rendered previews are the same. The other binaries are unchanged. Tested in CapFrameX with the hook-free overlay
+over a D3D11 test application, not in a game.
+
+| Updated component | SHA-256 |
+| --- | --- |
+| native\cfx_osd_core.dll | `FD2F7E1BB7F3FA93CEA606E68A7A1610D9774FBC3ECAF3ABD3D607485B27EA4C` |
+
+### The history of both lines, with the first builds for 2.0 in it
 
 ### Classic graphs without a frame (2026-12-22)
 

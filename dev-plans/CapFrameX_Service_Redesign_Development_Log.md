@@ -6136,13 +6136,53 @@ the gate, waited for the lock to dispose the process. The end is handled on a th
 | The real PresentMon, without administrator rights | its end is noticed, one in a session of another name goes on |
 
 **Looked at, nothing done.**
-- *The token in the log.* ASP.NET's request log writes whole addresses, and those of `/api/events` and `/api/stream` carry the session's token. Today the log goes to the console alone; no host writes a file, and there is no installer.
+- *The token in the log.* ASP.NET's request log writes whole addresses, and those of `/api/events` and `/api/stream` carry the session's token. Today the log goes to the console; no host writes a file, and there is no installer.
+  Corrected the same day: on Windows the host's default also writes warnings into the event log (source .NET Runtime), "Refused GET /api/events: InvalidToken" for one. Those lines name the path without the query, so no token was in them.
   The plan wants a file "always" (section 2.1). Before that comes, the category `Microsoft.AspNetCore` belongs at Warning in both hosts: it is 5 MB in 46 minutes of this run, and section 4 says never to log the token.
 - *The hook goes into a game before it is the target.* As in 1.9, whose code it is: for the games of the shipped, the user's and the learned profiles with early injection the manager looks for the process by itself. The rules for
   games with an anti-cheat hold there as well, asked anew before the plan and again right before the injection. What they cannot see on that way is a module the game loads later. **One rule is not asked on that way, in 1.9 and
   in the service:** the one that keeps the hook out of a running game into which another overlay is already hooked (`RefreshForeignOverlayGate`, `LateEntry`).
 
-**Known gaps.** The elevated service has not run with this. The steps are in the notes of these sessions (`service-faults/steps.md`).
+**With the elevated service** (the same day, with vkcube, all six steps of `service-faults/steps.md` in the notes of these sessions): back by itself 4.6 s after its session was ended and 8.1 s after a kill, the capture saved with 300 frames,
+and gone 0.2 s after the shutdown with an open event stream, exit code 0. Beside a second PresentMon, started as 1.9 starts it, it went on.
+
+**Known gaps.** Not run beside a CapFrameX 1.9 itself.
+
+## 2026-12-23 - The corrections of 1.9.4 in 2.0
+
+**Scope.** `release/1.9.4` (`4dab858a`) merged here, `main` of `CapFrameX.OSD` (`5f87270`) into `claude/osd-canvas` (`d921fcd`). New core and Interop in `external/CapFrameX.OSD-prebuilt`.
+
+**What came along.**
+- *The window above the game moves on the thread that draws.* A new place moved the window on the caller's thread and collected the charts of a scene the other thread could just be rebuilding.
+- *The core carries its C++ runtime.* Built with a new toolset it crashed at its first lock on a PC with a runtime from before 14.40.
+- *The desktop app under `source/`*: the setup installs the current Visual C++ runtime, the app warns of an older one, and the web service searches the sessions of all users only with a sign-in.
+- *The chart fixes* are the 2.0 line's own; 1.9 got them from here.
+
+**The race would have survived a clean merge.** `main` mended one function of `OsdInstance.cpp`. In 2.0 that function is in two places: `OsdCore` stores the place, the Windows `OsdInstance` moved the window after it, and git had
+nothing to merge there. It only notes now that a place is pending, and `tick` applies it.
+
+**Could the service meet it?** Yes, and more easily than 1.9. `OsdHost` draws on a thread of its own; `HookFreeRenderer` places the window under the backend's lock on whichever thread brings the news, and does so right after every new
+scene (`Show`), just when the other thread rebuilds it, besides every step of the pixel orbit and every change of the display. Nothing in the service had to change: the place is stored now, and `OsdHost` wakes the thread for it. The other calls (size, values, frames)
+stored what they were given before as well; a hide cloaks the window on the caller's thread and touches nothing of the scene.
+
+**Hooks and layers stay.** They linked the runtime statically before and move no window, so those of `170290d` remain, which were seen in a game; learned profiles, which are bound to the hook's hash, stay valid. The Linux build has a
+`CMakeLists.txt` of its own, and of the shared sources only a comment changed.
+
+**Verification.**
+
+| | |
+|---|---|
+| `placement_thread` with the behaviour a plain merge would have left | fails; passes with the merge as it is |
+| Two threads as in the service, a new scene and its place right after it, under AddressSanitizer, 12 s | with that behaviour a crash in `SteppedChartLayer::render` in 3 of 3 runs; with this one 16,032 ticks and 142 scenes without a word |
+| `core_runtime` | the core imports 8 DLLs of Windows and none of the C++ runtime, eleven fewer than before |
+| Native tests of a fresh copy of `d921fcd` | 129 of 129 run; `vulkan_frame_generation_telemetry`, which shows a window, was left out on both bitnesses |
+| Pictures of the former and the new core: 35 designs, calm and under stress, 60 of the strip in a row | the same to the pixel; 75 exports, the same |
+| Service test projects, both solutions built | 2,386 passed, 17 skipped |
+| The desktop app, `CapFrameX.Test` and the web service of `source/` | build; 307 of 307 tests of the 1.9 side that touch what came along |
+
+**For the installer of 2.0.** The service still has files that need the PC's C++ runtime (`MonoPosixHelper.dll`, and `CapFrameX.IGCL.dll` and `CapFrameX.ADLX.dll` where they are built), so it has to bring one as the setup of 1.9.4 does.
+
+**Known gaps.** Not seen in a window above a game, and not on a PC with an old runtime. The Linux layer was not built; its PCs do not answer. The DLLs are not signed.
 
 ## Documentation Rules For Future Steps
 

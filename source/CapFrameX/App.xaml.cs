@@ -112,12 +112,15 @@ namespace CapFrameX
             }
             else
             {
+                Version outdatedVCRedistVersion = null;
+
                 // We need to check for the .NET Desktop Runtime and C++ redistributables.
                 using (StartupPerformanceLogger.Measure("Runtime dependency check"))
                 {
                     try
                     {
                         var checkReport = AppDependencyChecker.CheckAndNotifyMissingDependencies();
+                        outdatedVCRedistVersion = checkReport.OutdatedVCRedistVersion;
 
                         if (!checkReport.Valid)
                         {
@@ -165,6 +168,12 @@ namespace CapFrameX
 
                 if (previousInstanceResult != null)
                     Log.Logger.Information(previousInstanceResult);
+
+                // Only a warning: CapFrameX starts on an older runtime, and setup updates it.
+                if (outdatedVCRedistVersion != null)
+                    Log.Logger.Warning("The installed Visual C++ Redistributable (x64) {Installed} is older than {Minimum}. " +
+                        "Please update it: https://aka.ms/vc14/vc_redist.x64.exe",
+                        outdatedVCRedistVersion, AppDependencyChecker.MinimumVCRedistVersion);
 
                 // An autostart task registered by an older version starts CapFrameX below normal
                 // priority, which PresentMon would inherit. Raised before anything is started.

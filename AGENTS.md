@@ -1,5 +1,9 @@
 # Repository Guidelines
 
+`CLAUDE.md` holds the build details and an index of the topics documented in `.claude/rules/`, one file per
+topic. The `paths` at the top of a file name the sources it applies to. Tools other than Claude Code may not
+load these files by themselves: read the one for your topic before you change its code.
+
 ## Project Structure & Module Organization
 
 - `source/` holds the main C# and C++ projects; the WPF app lives in `source/CapFrameX` and native components live in folders like `source/CapFrameX.Hwinfo`, `source/CapFrameX.RTSSInterface`, `source/CapFrameX.IGCL`, and `source/CapFrameX.ADLX`.
@@ -13,7 +17,7 @@
 - `msbuild CapFrameX.sln /p:Configuration=Release /p:Platform=x64` builds the full solution.
 - `msbuild source\CapFrameX\CapFrameX.csproj /p:Configuration=Release /p:Platform=x64` builds the main app only.
 - `msbuild source\CapFrameXInstaller\CapFrameXInstaller.wixproj /p:Configuration=Release /p:Platform=x64` builds the WiX installer. It uses WiX Toolset v6.0.2 as the `WixToolset.Sdk` MSBuild SDK restored from NuGet (add `/restore`), so nothing has to be installed. Its file list is harvested from the app output at build time by the `<Files>` element in `Product.wxs`; build the app first, and add exclusions there as `<Exclude>` entries.
-- `vstest.console source\CapFrameX.Test\bin\x64\Release\net11.0-windows\CapFrameX.Test.dll /Platform:x64` runs unit tests after building the test project. Mind the target-framework folder — a stale `bin\x64\Release\CapFrameX.Test.dll` from the .NET Framework era may still be lying around and would run silently.
+- `vstest.console source\CapFrameX.Test\bin\x64\Release\net11.0-windows\CapFrameX.Test.dll /Platform:x64 /TestCaseFilter:TestCategory!=Integration` runs the unit tests after building the test project. Keep the filter: nothing else excludes the `Integration` tests, which start PresentMon and vkcube and send key presses to the foreground window (`.claude/rules/build/testing.md`). Mind the target-framework folder — a stale `bin\x64\Release\CapFrameX.Test.dll` from the .NET Framework era may still be lying around and would run silently.
 
 See `.github/workflows/main.yml` for the CI build ordering and Visual Studio version settings.
 
@@ -31,7 +35,7 @@ See `.github/workflows/main.yml` for the CI build ordering and Visual Studio ver
 
 ## Commit & Pull Request Guidelines
 
-- Git history was not accessible in this environment, so follow a short, imperative subject line (for example, "Fix capture session parsing") and add context in the body when needed.
+- Write a short, imperative subject line (for example, "Fix capture session parsing"), optionally with the area in front ("Overlay: Shorter Present path of the in-game hook"), and add context in the body when needed.
 - PRs should explain the change, include repro steps, and provide screenshots for UI/overlay changes. Link related issues if applicable.
 
 ## Configuration & Runtime Notes
@@ -65,7 +69,8 @@ Two rules are load-bearing and both fail silently when broken:
   started with elevated privileges, and it is not split by bitness, so it hits the shadowing
   problem above. Both look exactly like "this game does not use Vulkan": the layer never runs,
   and `HookOverlayManager` then correctly injects the DXGI hook into a Vulkan title, where it
-  can never acquire the renderer lease and parks on `Initializing`.
+  can never acquire the renderer lease and parks on `Initializing` until it turns `Unavailable`.
 
 For development, `register_layer.cmd` / `unregister_layer.cmd` in the OSD repo handle both
-bitnesses and purge stale HKCU entries; the WiX installer owns the registration in production.
+bitnesses and purge stale HKCU entries; in production the WiX installer owns the registration, and in the
+portable version `vulkan\Register-CapFrameXVulkanLayer.ps1` (`PORTABLE_MODE.md`).
