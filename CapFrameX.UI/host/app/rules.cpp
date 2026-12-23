@@ -15,9 +15,10 @@ bool Within(std::string_view address, std::string_view origin) {
 }
 
 bool Plain(std::string_view part) {
-    // No drive, no stream of a file, no separator of Windows, nothing that is not to be seen.
-    return !part.empty() && part != "." && part != ".." && std::none_of(part.begin(), part.end(), [](char c) {
-        return c == '\\' || c == ':' || c == '*' || c == '?' || c == '"' || c == '<' || c == '>' || c == '|' || c == '%' || static_cast<unsigned char>(c) < 0x20 || static_cast<unsigned char>(c) > 0x7e;
+    // No drive, no stream of a file, no separator of Windows, nothing that is not to be seen. No dot at the end, which Windows would leave
+    // out: that is also every way up.
+    return !part.empty() && std::none_of(part.begin(), part.end(), [](char c) {
+        return c == '\\' || c == ':' || c == '*' || c == '?' || c == '"' || c == '<' || c == '>' || c == '|' || static_cast<unsigned char>(c) < 0x20 || static_cast<unsigned char>(c) > 0x7e;
     }) && part.back() != '.' && part.back() != ' ';
 }
 

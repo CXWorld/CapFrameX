@@ -8,6 +8,7 @@
 
 #include <cstdio>
 #include <mutex>
+#include <thread>
 #include <vector>
 
 #include "../cef_app.h"
@@ -30,6 +31,7 @@ using namespace cx;
 constexpr int kNoSandbox = 10;
 constexpr int kForeignCef = 11;
 constexpr int kNoFolders = 12;
+constexpr int kNoPage = 13;
 
 // A line per event, for people. No address and no token gets here: whoever calls it says what happened in fixed words and numbers.
 class Log {
@@ -120,6 +122,20 @@ int Complain(const wchar_t* text, int code) {
     return code;
 }
 
+// Where somebody else holds the browser's files, it stands still for ever: without a window, or with an empty one that cannot be closed. Seen once in some
+// hundred starts, right after the one before had been killed, and whenever the files are held on purpose. Nobody is left waiting for that.
+void WatchForThePage(CefRefPtr<host::Host> window, std::shared_ptr<Log> log) {
+    std::thread([window = std::move(window), log = std::move(log)] {
+        for (int i = 0; i < 200; ++i) {
+            if (window->HasShown()) return;
+            std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        }
+        log->Say("no page after 20 s");
+        Complain(L"CapFrameX could not open its window: its files are in use. Please start it again.", 0);
+        TerminateProcess(GetCurrentProcess(), kNoPage);
+    }).detach();
+}
+
 }  // namespace
 
 CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE instance, LPWSTR, int, void* sandbox, cef_version_info_t* version) {
@@ -197,6 +213,7 @@ CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE instance, LPWSTR, int, void* sandb
     // Where one runs already, it has come forward, and this ends.
     if (!CefInitialize(arguments, cef, app, sandbox)) return CefGetExitCode();
 
+    WatchForThePage(window, log);
     CefRunMessageLoop();
     CefShutdown();
     log->Say("ended");

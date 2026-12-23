@@ -245,8 +245,10 @@ bool Host::OnBeforeDownload(CefRefPtr<CefBrowser>, CefRefPtr<CefDownloadItem>, c
 }
 
 void Host::OnAddressChange(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame, const CefString& address) {
+    if (!frame->IsMain()) return;
+    hasShown_ = true;
     // An empty page is the one that OnBeforeBrowse is not asked about.
-    if (frame->IsMain() && !IsOwnPage(std::string(address))) frame->LoadURL(settings_.config->Port() != 0 ? kHome : kStart);
+    if (!IsOwnPage(std::string(address))) frame->LoadURL(settings_.config->Port() != 0 ? kHome : kStart);
 }
 
 bool Host::OnConsoleMessage(CefRefPtr<CefBrowser>, cef_log_severity_t level, const CefString& message, const CefString&, int line) {

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <filesystem>
 #include <functional>
 #include <memory>
@@ -44,6 +45,8 @@ public:
     ~Host() override;
 
     void OpenWindow();
+    // Whether a page was shown, and so the thread of the window runs. From any thread.
+    bool HasShown() const { return hasShown_; }
     // Somebody started the program again.
     void ComeForward();
 
@@ -94,6 +97,7 @@ private:
     CefRefPtr<CefBrowser> browser_;
     std::thread search_;
     bool searching_ = false;
+    std::atomic<bool> hasShown_ = false;
     // What the start page has to show once it is there.
     std::string shown_;
     int crashes_ = 0;

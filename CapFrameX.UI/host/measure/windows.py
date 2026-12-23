@@ -158,6 +158,9 @@ class Program:
         return self
 
     def __exit__(self, *_):
+        # As a user would, and by force only what does not go: the next start would find the files of this one in use.
+        self.close()
+        self.ended_within(5)
         self.end()
 
     def tree(self):

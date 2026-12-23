@@ -80,7 +80,8 @@ def host(name, *more, port=None, hidden=True):
 
 
 def edge(name, query='', *more, port=None, size=(1280, 800), hidden=True):
-    debugging = [f'--remote-debugging-port={port}'] if port else []
+    # Always with a port: a guest without one ends at once.
+    debugging = [f'--remote-debugging-port={port or debugging_port()}']
     return Program([str(EDGE), f'--app=http://localhost:{PAGE_PORT}/{query}', '--guest', '--disable-sync', '--no-first-run', '--no-default-browser-check',
                     f'--user-data-dir={folder("edge-" + name)}', f'--window-size={size[0]},{size[1]}', *debugging, *more], hidden=hidden)
 
@@ -228,12 +229,20 @@ def q1(_):
 
 def q2(_):
     say('Q2  Memory a minute after the start, host and Edge at the same time (private working set / private bytes, MB)')
+
+    def minimised(program, port):
+        ask_page(port, 'minimise')
+        time.sleep(20)
+        return '{} / {}'.format(*program.memory())
+
     for mode, size in (('full', (1280, 800)), ('capture', (420, 640)), ('overlay', (480, 640))):
-        with host('memory', f'--mode={mode}') as ours, edge('memory', f'?cx-mode={mode}', size=size) as other:
+        port = debugging_port()
+        with host('memory', f'--mode={mode}', port=port) as ours, edge('memory', f'?cx-mode={mode}', size=size) as other:
             time.sleep(60)
             for who, program in (('host', ours), ('edge', other)):
                 own, private = program.memory()
                 say(f'  {mode:8}{who:5} {own:4} / {private:4}   {len(program.tree())} processes')
+            say(f'  {mode:8}host minimised: {minimised(ours, port)}')
 
 
 def q4(_):

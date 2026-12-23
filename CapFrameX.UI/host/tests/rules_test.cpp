@@ -20,7 +20,7 @@ int main() {
 
     for (const char* good : {"https://www.capframex.com/", "https://github.com/CXWorld/CapFrameX/releases?x=1&y=%20#z", "https://a"}) CHECK_FOR(good, IsExternalLink(good));
     for (const char* bad : {"http://www.capframex.com/", "https://", "https:///x", "https://user@evil/", "https://capframex.com@evil/x", "file:///C:/Windows/System32/calc.exe", "ms-settings:", "javascript:1",
-                            "https://a/\" --x", "https://a/ b", "https://a\\b", "https://a/`x`", "HTTPS://a", "https://a/\n", "C:\\x.exe", ""})
+                            "https://a/\"x", "https://a/'x", "https://a/ b", "https://a\\b", "https://a/`x`", "HTTPS://a", "https://a/\n", "C:\\x.exe", ""})
         CHECK_FOR(bad, !IsExternalLink(bad));
     CHECK(!IsExternalLink("https://a/" + std::string(3000, 'x')));
     // A name behind the host is no name in it.
@@ -38,10 +38,14 @@ int main() {
     for (const char* bad : {"", "main-1.js", "/main-2.js", "/../secret.html", "/media/../../secret.html", "/..\\secret.html", "/%2e%2e/secret.html", "/media/..%2f..%2fsecret.html", "/C:/Windows/win.ini", "/tool.exe",
                             "/index.html::$DATA", "/index.html.", "/index.html ", "//index.html", "/media//a.woff2", "/a\nb", "/\xc3\xa4.js"})
         CHECK_FOR(bad, !FindPageFile(ui, bad));
+    // A stream behind a file, which a disk of Windows can have and nobody sees.
+    std::ofstream(ui / "index.html:hidden.js") << "1";
+    CHECK(!FindPageFile(ui, "/index.html:hidden.js"));
     std::filesystem::remove_all(root);
 
     const auto policy = ContentSecurityPolicy(17337);
     CHECK(policy.find("connect-src 'self' blob: http://127.0.0.1:17337 ws://127.0.0.1:17337") != std::string::npos && policy.find("default-src 'self';") == 0);
+    CHECK(policy.find("frame-src 'none'") != std::string::npos && policy.find("object-src 'none'") != std::string::npos);
     CHECK(policy.find("unsafe-eval") == std::string::npos && policy.find("script-src") == std::string::npos && policy.find('*') == std::string::npos);
     CHECK(ContentSecurityPolicy(0).find("127.0.0.1") == std::string::npos);
 
