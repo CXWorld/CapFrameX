@@ -28,11 +28,11 @@ The core (`RelWithDebInfo`, VS 2026/v145, a fresh clone whose tree was that comm
 - The hooks and the Vulkan layers stay those of `170290d`. The commit changes nothing they do: `setPosition` moves no window in a game, and they had the
   static runtime already. Controls and the design model stay those of `86f092c`.
 
-Verification: 129 of 131 native tests of that clone (core 27, hook 39 and layer 12 per bitness); `vulkan_frame_generation_telemetry` was left out on both
-bitnesses, since it shows a window. `placement_thread` fails with the behaviour a plain merge would have left. Two threads that do what the service does, a new scene
+Verification: 131 of 131 native tests of that clone (core 27, hook 39 and layer 13 per bitness). `placement_thread` fails with the behaviour a plain merge would have left. Two threads that do what the service does, a new scene
 and its place right after it, ended under AddressSanitizer in `SteppedChartLayer::render` in 3 of 3 runs of 12 s with that behaviour, and ran
 through with this one (16,032 ticks, 142 scenes). The 75 exports are the same; so are the pictures of the 35 shipped designs, calm and under stress, and 60
-pictures of the Performance Strip in a row, to the pixel. Not run in a window above a game.
+pictures of the Performance Strip in a row, to the pixel. All 20 window tests of the service passed, and a new one in which the window above a test program is moved,
+moved while hidden, and given sixty designs with a place each in a few seconds. Not seen above a real game.
 
 | Updated component | SHA-256 |
 | --- | --- |

@@ -6175,14 +6175,16 @@ stored what they were given before as well; a hide cloaks the window on the call
 | `placement_thread` with the behaviour a plain merge would have left | fails; passes with the merge as it is |
 | Two threads as in the service, a new scene and its place right after it, under AddressSanitizer, 12 s | with that behaviour a crash in `SteppedChartLayer::render` in 3 of 3 runs; with this one 16,032 ticks and 142 scenes without a word |
 | `core_runtime` | the core imports 8 DLLs of Windows and none of the C++ runtime, eleven fewer than before |
-| Native tests of a fresh copy of `d921fcd` | 129 of 129 run; `vulkan_frame_generation_telemetry`, which shows a window, was left out on both bitnesses |
+| Native tests of a fresh copy of `d921fcd` | 131 of 131: core 27, hook 39 per bitness, layer 13 per bitness |
+| Window tests of the service, with no other CapFrameX on the PC | 20 of 20, `A_hook_that_knows_no_such_capframex_is_named` among them, which failed in the morning beside a running service |
+| New window test, `It_goes_where_it_is_put_also_hidden_and_with_every_new_design`: four moves, one while hidden, sixty designs in turn with a place each | passed twice; within 3 px of its place after every step, no stall of the drawing thread |
 | Pictures of the former and the new core: 35 designs, calm and under stress, 60 of the strip in a row | the same to the pixel; 75 exports, the same |
 | Service test projects, both solutions built | 2,386 passed, 17 skipped |
 | The desktop app, `CapFrameX.Test` and the web service of `source/` | build; 307 of 307 tests of the 1.9 side that touch what came along |
 
 **For the installer of 2.0.** The service still has files that need the PC's C++ runtime (`MonoPosixHelper.dll`, and `CapFrameX.IGCL.dll` and `CapFrameX.ADLX.dll` where they are built), so it has to bring one as the setup of 1.9.4 does.
 
-**Known gaps.** Not seen in a window above a game, and not on a PC with an old runtime. The Linux layer was not built; its PCs do not answer. The DLLs are not signed.
+**Known gaps.** Not seen above a real game, only above our own test programs, and not on a PC with an old runtime. The Linux layer was not built; its PCs do not answer. The DLLs are not signed.
 
 ## Documentation Rules For Future Steps
 

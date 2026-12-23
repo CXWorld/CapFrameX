@@ -63,6 +63,75 @@ public sealed class HookFreeWindowTests
         log.Save(game.Name);
     }
 
+    /// <summary>
+    /// The window goes to its place on the thread that draws, a moment after the service named it (OSD <c>d921fcd</c>). Whoever
+    /// names one meets a window that draws, one that is hidden, and one that is just building a new design.
+    /// </summary>
+    [HookHostFact]
+    public async Task It_goes_where_it_is_put_also_hidden_and_with_every_new_design()
+    {
+        using var log = new Log();
+        using var game = new Host("build", "d3d11", runtime: "DXGI");
+        await using var backend = Backend(log);
+        game.Tell(backend.OnFrame);
+        var (x, y) = WindowPicture.Corner(game.Window);
+        ValueTask Put(int left, int top) =>
+            backend.SetOptionsAsync(new OverlayOptions(100, OverlayAnchor.TopLeft, x + left, y + top, Way: OverlayWay.HookFree));
+        void StandsAt(int left, int top, int width, string name)
+        {
+            var ground = Picture(game, name).Ground(0x10, 0x10, 0x10);
+            Assert.True(ground is not null, $"{name}: there is no overlay");
+            Assert.InRange(ground.Value.Left, left - 2, left + 3);
+            Assert.InRange(ground.Value.Top, top - 2, top + 3);
+            Assert.InRange(ground.Value.Right - ground.Value.Left, width - 6, width + 2);
+        }
+
+        await Put(40, 40);
+        await backend.ApplyAsync(DisplayTimeDesign.Json);
+        await backend.PublishValuesAsync("{}");
+        await backend.SetTargetAsync(game.Id);
+        await backend.SetVisibleAsync(true);
+        await Refresh(backend, 4);
+        StandsAt(40, 40, 900, "21 put");
+
+        foreach (var (left, top) in new[] { (41, 40), (150, 40), (150, 110), (60, 90) })
+        {
+            await Put(left, top);
+            await Task.Delay(400);
+            StandsAt(left, top, 900, $"22 moved to {left} {top}");
+        }
+
+        await backend.SetVisibleAsync(false);
+        await Put(100, 60);
+        await Task.Delay(2500);
+        Assert.Null(Picture(game, "23 hidden").Ground(0x10, 0x10, 0x10));
+        await backend.SetVisibleAsync(true);
+        await Task.Delay(700);
+        StandsAt(100, 60, 900, "24 shown at the new place");
+
+        // A narrower design and the first one in turn, each with a place of its own, faster than the window draws.
+        var narrow = DisplayTimeDesign.Json.Replace("\"width\": 900", "\"width\": 600", StringComparison.Ordinal);
+
+        for (var i = 0; i < 60; i++)
+        {
+            await backend.ApplyAsync(i % 2 == 0 ? narrow : DisplayTimeDesign.Json);
+            await backend.PublishValuesAsync("{}");
+            await Put(40 + (i % 7), 40 + (i % 5));
+            await Task.Delay(i % 3 * 15);
+        }
+
+        await backend.ApplyAsync(narrow);
+        await backend.PublishValuesAsync("{}");
+        await Put(130, 70);
+        await Refresh(backend, 2);
+        StandsAt(130, 70, 600, "25 after sixty designs");
+        Assert.True(backend.State is { Delivery: OverlayDelivery.Drawing, Path: "hookFree" }, backend.State.ToString());
+
+        await backend.ApplyAsync(null);
+        await game.Ends();
+        log.Save(game.Name + " places");
+    }
+
     /// <summary>The width of the chart's dark ground, in pixels.</summary>
     private static double Width(WindowPicture picture) => picture.Across(0x10, 0x10, 0x10, within: 6) * picture.Width;
 

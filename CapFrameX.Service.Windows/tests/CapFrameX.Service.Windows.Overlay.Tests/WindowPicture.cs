@@ -176,6 +176,37 @@ internal sealed partial class WindowPicture
     }
 
     /// <summary>
+    /// The rectangle a plain ground of a colour covers: the columns and rows that have more than a few pixels of it. <c>null</c>
+    /// where there is none.
+    /// </summary>
+    public (int Left, int Top, int Right, int Bottom)? Ground(byte red, byte green, byte blue, int within = 6)
+    {
+        var columns = new int[_width];
+        var rows = new int[_height];
+
+        for (var y = 0; y < _height; y++)
+        {
+            for (var x = 0; x < _width; x++)
+            {
+                var at = ((y * _width) + x) * 4;
+
+                if (Math.Abs(_pixels[at + 2] - red) < within && Math.Abs(_pixels[at + 1] - green) < within && Math.Abs(_pixels[at] - blue) < within)
+                {
+                    columns[x]++;
+                    rows[y]++;
+                }
+            }
+        }
+
+        const int few = 40;
+        var (left, top) = (Array.FindIndex(columns, count => count > few), Array.FindIndex(rows, count => count > few));
+
+        return left < 0 || top < 0
+            ? null
+            : (left, top, Array.FindLastIndex(columns, count => count > few) + 1, Array.FindLastIndex(rows, count => count > few) + 1);
+    }
+
+    /// <summary>
     /// How many white lines run through the middle of the picture from side to side: the upper and lower edge of a chart as wide
     /// as the picture, and its grid. One the curve lies on does not count, so there may be one or two fewer than were drawn.
     /// </summary>
