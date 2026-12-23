@@ -12,6 +12,33 @@ only prebuilts even when OSD sources are available.
 
 ## Build provenance
 
+### The counted frame rate reaches the edge of its chart (2026-12-23, unsigned)
+
+All five native DLLs are new, built from OSD commit `170290d` (`claude/osd-canvas`, one commit after `b28b50f`) with VS 2026/v145 in
+`RelWithDebInfo`, x64 and Win32, in a fresh clone whose tree was that commit. The managed DLLs stay those of `86f092c`. **They are not
+signed**; a release has to sign them. The exports and the layer's manifests are the same as before.
+
+- The curve of the counted frame rate (`framespersecond`, the wide chart of the Performance Strip) flickered at its right end in the
+  game's own graph: it ended at its last 50 ms sample, up to 18 px before the edge of that chart, and its end jumped with every sample. It is
+  drawn a constant 0.18 s later now (0.23 s in a chart of 320 px), so that all of it is final: every picture reaches the edge, and a
+  column keeps the height it was first drawn with. PresentMon's replay reached the edge before as well.
+- Between `460C97DA…` and this core lie four more commits (`50633ce`, `43e20bb`, `ad513d1`, `b28b50f`), none of which changes a source of the core.
+
+Verification: 111 of the 129 native tests, all passed: core 23, hook 32 per bitness, layer 12 per bitness. The other 18 were left
+out, since the PC was in use for measurements in a game: `chart_gpu_raster`, `overlay_position_live`, the hook's seven with a swapchain per bitness
+and `vulkan_frame_generation_telemetry` per bitness. `scene_core` draws every picture of eight streams of frames on
+two chart widths, in the game's own graph and in the replay; with the former code 22 of its 32 runs fail, among them all 16 of the
+game's own graph. Pictures of the former and the new core through the preview: in 60 pictures of the strip in a row the end of the curve jumped 58
+times before and never now; the other 34 shipped designs, calm and under stress, are the same to the pixel. **Not run in a window or in a game.**
+
+| Updated component | SHA-256 |
+| --- | --- |
+| native\cfx_osd_core.dll | `A0F11CF2D513FD1804A78320F125547CF2B1F696D76EDB35EB8F6E98F884C645` |
+| native\cfx_osd_hook.dll | `336F2AD962833BA901927A05B051A4CC516DDD15E759B05291C56DBD63419E61` |
+| native\x86\cfx_osd_hook.dll | `3B363AD91D716A6335714C53DCB08E6355327B6C20F761BCAF6477550C35B7B1` |
+| native\vk\cfx_osd_vklayer.dll | `4160983BB08F0D2EAB1D10519FF9BE000D25EC99221C61CF4E700E8AC5CDC8FD` |
+| native\vk\x86\cfx_osd_vklayer.dll | `A372490234EF7003EDA15874FB36ECB6E2AB189F69A46BFB2452802689DA8E39` |
+
 ### Grid lines that were missing with Direct3D 12 (2026-12-22, unsigned)
 
 The two hook DLLs and the two Vulkan layers are new, built from OSD commit `b28b50f` (`claude/osd-canvas`) with VS 2026/v145 in
