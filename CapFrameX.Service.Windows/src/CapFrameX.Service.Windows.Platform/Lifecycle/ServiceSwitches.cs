@@ -17,6 +17,9 @@ namespace CapFrameX.Service.Windows.Platform.Lifecycle;
 public sealed record ServiceSwitches(
     bool Background, bool TrayIcon, bool RegisterTask, bool RemoveTask, bool? Autostart, IReadOnlyList<string> Rest)
 {
+    /// <summary>Nobody looks at the console. The starter gives the service this and nothing else.</summary>
+    public const string BackgroundSwitch = "--background";
+
     /// <summary>Registers the task for this program, or registers it anew after an update.</summary>
     public const string RegisterTaskSwitch = "--register-task";
 
@@ -38,10 +41,10 @@ public sealed record ServiceSwitches(
     {
         ArgumentNullException.ThrowIfNull(arguments);
 
-        string[] ours = [ServiceTask.BackgroundSwitch, NoTrayIconSwitch, RegisterTaskSwitch, RemoveTaskSwitch, AutostartOnSwitch, AutostartOffSwitch];
+        string[] ours = [BackgroundSwitch, NoTrayIconSwitch, RegisterTaskSwitch, RemoveTaskSwitch, AutostartOnSwitch, AutostartOffSwitch];
 
         return new ServiceSwitches(
-            arguments.Contains(ServiceTask.BackgroundSwitch),
+            arguments.Contains(BackgroundSwitch),
             !arguments.Contains(NoTrayIconSwitch),
             arguments.Contains(RegisterTaskSwitch),
             arguments.Contains(RemoveTaskSwitch),

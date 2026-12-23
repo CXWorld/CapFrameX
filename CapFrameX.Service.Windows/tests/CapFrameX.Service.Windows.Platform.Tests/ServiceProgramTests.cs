@@ -12,14 +12,14 @@ namespace CapFrameX.Service.Windows.Platform.Tests;
 public sealed class ServiceProgramTests
 {
 #if DEBUG
-    private const string Configuration = "Debug";
+    internal const string Configuration = "Debug";
     private const bool TakesHooks = true;
 #else
-    private const string Configuration = "Release";
+    internal const string Configuration = "Release";
     private const bool TakesHooks = false;
 #endif
 
-    private static string Program
+    internal static string Program
     {
         get
         {

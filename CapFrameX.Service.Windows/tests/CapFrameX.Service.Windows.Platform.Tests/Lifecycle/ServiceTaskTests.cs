@@ -13,17 +13,21 @@ namespace CapFrameX.Service.Windows.Platform.Tests.Lifecycle;
 public sealed class ServiceTaskTests : IDisposable
 {
     private const string User = @"PC\User";
-    private const string Program = @"C:\Program Files\CapFrameX\service\CapFrameX.Service.Windows.exe";
+    private const string Starter = @"C:\Program Files\CapFrameX\service\CapFrameX.Service.Start.exe";
 
     private readonly DirectoryInfo _folder = Directory.CreateTempSubdirectory("CfxServiceTask_");
     private readonly Tasks _tasks = new();
     private string? _finding;
 
-    public ServiceTaskTests() => File.WriteAllText(Path.Combine(_folder.FullName, ServiceTask.ProgramName), string.Empty);
+    public ServiceTaskTests()
+    {
+        File.WriteAllText(Path.Combine(_folder.FullName, ServiceTask.ProgramName), string.Empty);
+        File.WriteAllText(Own, string.Empty);
+    }
 
     public void Dispose() => _folder.Delete(recursive: true);
 
-    private string Own => Path.Combine(_folder.FullName, ServiceTask.ProgramName);
+    private string Own => Path.Combine(_folder.FullName, ServiceTask.StarterName);
 
     private ServiceTask Task() => new(_folder.FullName, User, _tasks, folder => folder, _ => _finding);
 
@@ -31,7 +35,7 @@ public sealed class ServiceTaskTests : IDisposable
     {
         using var service = new TaskService();
         using var definition = service.NewTask();
-        ServiceTask.Describe(definition, Program, User, atLogon);
+        ServiceTask.Describe(definition, Starter, User, atLogon);
 
         return read(definition, service);
     }
@@ -87,30 +91,28 @@ public sealed class ServiceTaskTests : IDisposable
     }
 
     [Fact]
-    public void It_starts_the_program_without_a_window_by_paths_nobody_can_bend()
+    public void It_runs_the_starter_by_a_path_nobody_can_bend_and_tells_it_nothing()
     {
         Describe(atLogon: false, (definition, _) =>
         {
             var action = Assert.IsType<ExecAction>(Assert.Single(definition.Actions));
 
             // A variable in it would be filled in from the user's environment, which any program can change.
-            Assert.Equal(Path.Combine(Environment.SystemDirectory, "conhost.exe"), action.Path);
-            Assert.DoesNotContain('%', action.Path);
-            Assert.Equal($"--headless \"{Program}\" --background", action.Arguments);
-            Assert.Equal(Path.GetDirectoryName(Program), action.WorkingDirectory);
-            Assert.Equal(Program, ServiceTask.ProgramOf(action.Path, action.Arguments));
+            Assert.Equal(Starter, action.Path);
+            Assert.True(string.IsNullOrEmpty(action.Arguments));
+            Assert.Equal(Path.GetDirectoryName(Starter), action.WorkingDirectory);
+            Assert.Equal(Starter, ServiceTask.StarterOf(action.Path));
 
             return true;
         });
     }
 
     [Theory]
-    [InlineData(null, null)]
-    [InlineData(@"C:\Windows\System32\conhost.exe", "--headless \"C:\\Other\\Program.exe\"")]
-    [InlineData(@"C:\Windows\System32\cmd.exe", "--headless \"" + Program + "\"")]
-    [InlineData(Program, "")]
-    public void A_task_of_that_name_that_is_not_ours_is_recognised(string? path, string? arguments) =>
-        Assert.Null(ServiceTask.ProgramOf(path, arguments));
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData(@"C:\Windows\System32\conhost.exe")]
+    [InlineData(@"C:\Program Files\CapFrameX\service\CapFrameX.Service.Windows.exe")]
+    public void A_task_of_that_name_that_is_not_ours_is_recognised(string? path) => Assert.Null(ServiceTask.StarterOf(path));
 
     [Fact]
     public void Nothing_is_registered_from_a_folder_somebody_else_can_change()
@@ -140,10 +142,17 @@ public sealed class ServiceTaskTests : IDisposable
     }
 
     [Fact]
-    public void Without_the_program_or_a_fixed_drive_there_is_nothing_to_register()
+    public void Without_the_program_its_starter_or_a_fixed_drive_there_is_nothing_to_register()
     {
         File.Delete(Own);
-        Assert.Contains(ServiceTask.ProgramName, Task().Availability.Reason);
+        Assert.Contains($"There is no {ServiceTask.StarterName}", Task().Availability.Reason);
+        Assert.Contains(ServiceTask.StarterName, Assert.Throws<InvalidOperationException>(() => Task().Register()).Message);
+        Assert.Empty(_tasks.Calls);
+
+        File.WriteAllText(Own, string.Empty);
+        Assert.True(Task().Availability.IsAvailable);
+        File.Delete(Path.Combine(_folder.FullName, ServiceTask.ProgramName));
+        Assert.Contains($"There is no {ServiceTask.ProgramName}", Task().Availability.Reason);
 
         Assert.Contains("fixed drive", new ServiceTask(_folder.FullName, User, _tasks, _ => null, _ => null).Availability.Reason);
     }
@@ -191,11 +200,11 @@ public sealed class ServiceTaskTests : IDisposable
     }
 
     [Theory]
-    [InlineData(@"D:\Another\CapFrameX.Service.Windows.exe", "D:\\Another")]
+    [InlineData(@"D:\Another\CapFrameX.Service.Start.exe", "D:\\Another")]
     [InlineData(null, "not CapFrameX's")]
-    public void The_task_of_another_installation_is_left_alone(string? program, string named)
+    public void The_task_of_another_installation_is_left_alone(string? starter, string named)
     {
-        _tasks.Task = new RegisteredTask(program, AtLogon: true);
+        _tasks.Task = new RegisteredTask(starter, AtLogon: true);
         var task = Task();
 
         Assert.False(task.AtLogon);
@@ -269,10 +278,10 @@ public sealed class ServiceTaskTests : IDisposable
 
         public RegisteredTask? Find() => Error is null ? Task : throw Error;
 
-        public void Register(string program, string user, bool atLogon)
+        public void Register(string starter, string user, bool atLogon)
         {
-            Calls.Add($"register {program} {user} {atLogon}");
-            Task = new RegisteredTask(program, atLogon);
+            Calls.Add($"register {starter} {user} {atLogon}");
+            Task = new RegisteredTask(starter, atLogon);
         }
 
         public void Remove()

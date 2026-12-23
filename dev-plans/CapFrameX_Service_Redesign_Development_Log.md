@@ -6294,6 +6294,48 @@ hot reload comes through it. The profiler's variables and `DOTNET_ROOT` stay ope
 
 **Known gaps.** The script as a whole was still not run: not its half without rights, no prompt, no task, no icon.
 
+## 2026-12-23 - The starter: the task gives the service no variable of the user
+
+**Scope.** New `native/CapFrameX.Service.Start` (C++, one file), `ServiceTask` and its folder check, three exit codes, the staging in the Windows host, `Test-ServiceTask.ps1`, and `tests/CapFrameX.ServiceStandIn`. Plan: Windows service 2.1, 2.2 ("The starter", with the
+decision for each variable), 2.3 (what the host reads), 2.4 and 6. The owner's go-ahead came the same day.
+
+**What it does.** The task runs it instead of `conhost.exe`. It builds an environment from what Windows says, starts the service beside it without a window, waits, and ends with its exit code. It takes no orders and knows one file name.
+
+**What the plan had by documentation is measured now**, with a DLL of ours that only writes down that it was loaded, against the stand-in:
+
+| | without the starter | with it |
+|---|---|---|
+| `DOTNET_PROFILER_PATH`, `CORECLR_PROFILER_PATH` | loaded | not loaded |
+| `DOTNET_ROOT` | loaded as the .NET host, before anything of the program | not loaded |
+| `DOTNET_STARTUP_HOOKS` | taken | not taken |
+
+**Found on the way.**
+- *The system's variables are not what they seem.* `CreateEnvironmentBlock` without a token takes `%SystemRoot%` and `%SystemDrive%` from its caller and derives `ComSpec`, `Path`, `ProgramData` and `TEMP` from them; with both bent the whole block was. So the starter
+  sets both from what the kernel says before it asks.
+- *Two more doors of the same kind*, closed with this: `CFX_HOOK_DLL` names the DLL that 1.9's code puts into games, and `ProgramW6432` the folder `nvml.dll` is loaded from.
+- *On Windows no token can come from the frontend*: it runs a task and no child process. The service makes its own, which the frontend reads (plan 2.4).
+- *A task runs in a job*, seen on this PC with tasks of others. The service leaves it where that is allowed.
+
+**Decisions.**
+- *The port comes through*, as a number from 1 to 65535: otherwise nobody could move the service when 17337 is taken, which is what its own message proposes.
+- *The switches for diagnosis do not*. Who needs them starts the service from an elevated terminal, which is the way for diagnosis.
+- *The three codes of the starter begin at 100*, away from the service's. A test keeps all of them different.
+- *`dotnet build` cannot build it*, as with the other native projects. Without it the service builds, says at `--register-task` what is missing, and the starter's tests are skipped with the command that builds it.
+
+**Verification.**
+
+| | |
+|---|---|
+| The stand-in, started with 39 poisoned variables | gets exactly the system's, the user's and `PATH` as planned, nothing of the caller's; started directly it gets them all but `__COMPAT_LAYER`, which Windows takes out itself |
+| Job, handles, orders, codes, folder, imports, version | in `ServiceStarterTests`, on the built program |
+| The real service behind it, in a copy that asks for no rights and shows no icon, from a poisoned environment | answers; PresentMon runs; a preview is drawn; the sensors name processor and card, `Intel Core Ultra X7 358H` as 1.9's captures of this PC do; a second start ends with 4, a taken port with 3, the shutdown with 0; no poisoned word in its log |
+| 26 planted faults, in a copy, the starter built anew where the fault is in it | 25 are found. The one that is not: without `ForgetEnvironment` nothing changes on this Windows, because `%SystemRoot%` and `%SystemDrive%` are set right after it. It stays as a precaution, and the code says so |
+| `Test-ServiceTask.ps1` | its elevated half and single functions without rights, as before; how it puts the user's variables back on a table instead of the registry |
+| All service tests | 2,567 passed, 18 skipped as before, none failed; both solutions built anew with the same warnings, kind by kind. The platform's tests in Release as well |
+
+**Known gaps.** No task was registered: whether the Task Scheduler's job lets the service go, what "End" does, that no window appears and that the exit code arrives as the last result, step 2, 6 and 8 of the script say on a PC. The half of the script that runs without rights was never run as a whole.
+The service was seen behind the starter without administrator rights only. A machine-wide variable of an administrator still reaches it. Seen beside it: a service that ends while the hardware is still being looked for writes one warning with a stack into its log.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:

@@ -69,12 +69,10 @@ Windows service mechanism.
 - **Headless start:** a console-subsystem process gets a console window whenever it is started
   without an attached console, so the window is suppressed by *how* it is launched, not by the
   program:
-  - from the scheduled task (2.2): the task action is
-    `conhost.exe --headless "<install dir>\service\CapFrameX.Service.Windows.exe" --background`, which runs a
-    console application without creating a window. `conhost.exe` by its full path: a task takes the user's
-    environment, where any program can set another `%SystemRoot%`. It passes the arguments on, but **not the exit
-    code**, it always ends with 0 (tried on 2026-12-23), so the host cannot learn from the task why the
-    service did not come up (2.3);
+  - from the scheduled task (2.2): the task runs `CapFrameX.Service.Start.exe`, a small native program beside the service, which starts it
+    with `CREATE_NO_WINDOW` and `--background` (2.2, "The starter"). It has no console itself, so nothing gets a window, whichever
+    terminal is the default one. `conhost.exe --headless`, which this plan named first, does without a window as well, but always ends
+    with 0 (tried on 2026-12-23) and passes the user's variables on;
   - from code (tests, tools): `CreateProcess` with `CREATE_NO_WINDOW`.
   The program itself does not call `FreeConsole`/`ShowWindow` - hiding an already created window
   flickers. W1 verifies that no window flashes at logon and on demand start, including with
@@ -108,7 +106,7 @@ parent of the service.
   `CapFrameX Service`:
   principal = the installing user, **run level `Highest`**, triggers = "at log on" (optional,
   controlled by the autostart setting) + on demand, "allow start on demand" = true, no time limit,
-  single instance (`IgnoreNew`), action = `conhost.exe --headless` + the service executable (2.1).
+  single instance (`IgnoreNew`), action = the starter beside the service executable, by its full path and without arguments.
   The legacy app already uses this mechanism for its autostart (`ColorbarViewModel`,
   `TaskRunLevel.Highest`, `LogonTrigger`; creation in `InstallerCustomActions`), so it is proven on
   the user base.
@@ -129,17 +127,41 @@ parent of the service.
     with Windows. The settings show the switch grey with the reason.
   - **For the installer (W2):** a second drive gives "Modify" to everybody in every new folder. An installation there gets
     the task only if the installer sets the folder's permissions itself, and every folder's on the way that it creates.
-- **Half closed: the environment.** The folder is not enough. A task takes the variables of the user, which any of his programs can set
-  in the registry without a prompt, and .NET looks at some of them before the program's first line. What gets in that way gives away by
-  another door what the check of the folder keeps. 1.9's autostart has the same doors.
-  - *Closed since 2026-12-23:* the DLL that `DOTNET_STARTUP_HOOKS` names. It ran in the service, tried without administrator rights;
-    with `StartupHookSupport` off, in every build but Debug, it does not (`ServiceProgramTests`, on the built program).
-  - *Open:* the variables of the profiler (`CORECLR_ENABLE_PROFILING`, `CORECLR_PROFILER_PATH`) and `DOTNET_ROOT`, which says where the
-    .NET host itself is. Both are read before any setting of the program, so nothing in the service can close them. By .NET's
-    documentation, not tried here.
-  - *The full answer* is a small native program that the task starts instead of `conhost.exe`: it leaves the variables of .NET out,
-    starts the service without a window and passes on its exit code. **It is the owner's decision**, before an installer registers the
-    task. That the Task Scheduler hands the variables over is known of other tasks; `Test-ServiceTask.ps1 -ProbeEnvironment` shows it.
+- **The starter** (`native/CapFrameX.Service.Start`, the owner's go-ahead of 2026-12-23). The folder is not the only door. A task takes the variables
+  of the user, which any of his programs can set in the registry without a prompt, and some of them say what code is loaded, before the service's
+  first line. Tried with a harmless DLL and a stand-in for the service, without administrator rights: it was loaded as profiler
+  (`DOTNET_PROFILER_PATH`, `CORECLR_PROFILER_PATH`), as the .NET host itself (`DOTNET_ROOT`) and as a startup hook; through the starter by none of them.
+  1.9's autostart has the same doors.
+  - *The environment is built and not filtered*, since no list of harmful names is complete: .NET 11 has `DOTNET_` beside `CORECLR_` for the
+    profiler alone. It begins with the system's own variables. `CreateEnvironmentBlock` without a token gives those, **but takes `%SystemRoot%` and
+    `%SystemDrive%` from whoever calls it** and derives half of the others from them; `SHGetKnownFolderPath` looks at the caller's as well. So
+    the starter sets both from what the kernel says before it asks. It also forgets all its own variables, in case another version of Windows
+    takes more of them.
+
+    | Variable | The service gets | Why |
+    |---|---|---|
+    | the system's (`SystemRoot`, `ProgramFiles`, `ProgramW6432`, `ProgramData`, `ComSpec`, ...) | the system's | only administrators set them. NVIDIA's `nvml.dll` is looked for below `ProgramW6432`, the .NET host below `ProgramFiles` |
+    | `PATH` | `System32`, Windows, `Wbem` | the system's own has folders of other programs, some of which anybody can write to. Nothing the service loads comes by it |
+    | `TEMP`, `TMP` | `Temp` in the user's local folder | the overlay's core writes its logs there, where the user and 1.9's documents look for them. Nothing is loaded from it |
+    | `USERPROFILE`, `APPDATA`, `LOCALAPPDATA`, `USERNAME` | from the profile and the token | the overlay's core reads `OsdDebug.json` below `APPDATA` |
+    | `CAPFRAMEX_SERVICE_PORT` | the user's, if it is a number from 1 to 65535 | the way out when the port is taken. It decides nothing else, and the service says which port it took (`service.port`) |
+    | `CAPFRAMEX_SERVICE_TOKEN` | nothing | a token out of the registry would be known to whoever put it there. The service makes its own (2.4) |
+    | `CFX_HOOK_DLL`, `CFX_HOOK_DLL_X86` | nothing | they name the DLL 1.9's code puts **into games** |
+    | `CFX_OSD_VERBOSE_LOG` and the other switches of the overlay | nothing | for diagnosis, where the service is started by hand from an elevated terminal |
+    | `DOTNET_*`, `CORECLR_*`, `ASPNETCORE_*`, `Logging__*`, `Kestrel__*` and all others | nothing | |
+  - *It takes no orders:* no command line, no file, no other program than the one of the service's name in its own folder.
+  - *It is no door itself:* the C++ runtime inside it, three libraries of Windows imported, those and all others from `System32` alone, no handle of
+    the caller's passed on, no request for rights.
+  - *Its exit code is the service's*, and the last result of the task, which the desktop host reads (2.3).
+  - *The job.* The Task Scheduler puts what it starts into a job (seen on Windows 11). The service leaves it where the job allows that. What "End" in the Task
+    Scheduler does: it asks the windows of the starter, which has none, and then ends it hard (Microsoft's documentation of `AllowHardTerminate`). A service that
+    left the job goes on; one that could not is ended with it, without a chance to write a capture. Which of the two it is on a real PC, step 8 of
+    `Test-ServiceTask.ps1` says. At the end of the session the service is told first and has ended before the starter (2.3).
+  - *Without it nothing is registered*: `--register-task` and the setting refuse with its name.
+  - *Built* with msbuild before the service, like the wrappers of the vendors' libraries:
+    `msbuild CapFrameX.Service.Windows\native\CapFrameX.Service.Start\CapFrameX.Service.Start.vcxproj /p:Configuration=Release /p:Platform=x64`. The service's project
+    puts it beside the service; **the installer (W2) has to bring it and the release to sign it** (`installer/README.md`).
+  - `DOTNET_STARTUP_HOOKS` is closed a second time in the service itself, for whoever starts it directly: `StartupHookSupport` is off in every build but Debug.
 - The service executable additionally carries a `requireAdministrator` manifest, so a direct start
   (debugging, broken task) prompts instead of running unelevated.
 - `Service.Installer`: the `ServiceInstall`/`ServiceControl` elements for the CapFrameX API are
@@ -157,8 +179,22 @@ parent of the service.
   leases nothing and creates nothing. "Open" is grey until W3 brings something to open.
 - Host start sequence: check `GET /api/health` -> if absent, run the task -> poll health with
   backoff (budget 5 s) -> on failure show a diagnostic page: task missing / task disabled / exit
-  code "not elevated" / port in use, each with a repair action. **For W3:** the exit code does not come through
-  `conhost.exe` (2.1). Without another starter the host has to read the last lines of the service's log.
+  code "not elevated" / port in use, each with a repair action.
+- **What the host reads (W3).** `IRegisteredTask` of `\CapFrameX Service`: `State` is 4 (running) as long as the service runs; then `LastTaskResult` is
+  its exit code. No administrator rights are needed for either. The names are in `ServiceExitCode`.
+
+  | Last result | Means | The host |
+  |---|---|---|
+  | 0 | ended as asked | - |
+  | 1, or 0xE0434352 and the like | an error nobody handled | shows the end of the service's log |
+  | 2 | the service ran without administrator rights | repair: registers the task anew |
+  | 3 | the port is taken | says so, and offers another one |
+  | 4 | another service of this user runs | attaches to it: port and token are in the runtime folder |
+  | 100 | the starter found no service beside it | repair: the installation |
+  | 101 | Windows could not start the service's file | repair: the installation |
+  | 102 | the task ran without administrator rights (error 740) | repair: registers the task anew |
+  | 0x41301, 0x41303, 0x41306 | the Task Scheduler's own: running, never run, ended by somebody | waits, or runs it |
+  | 0x8007.... | the Task Scheduler did not find the starter, or could not start it | repair: the installation |
 - Exit: UI "Exit" asks the service to stop via API (`POST /api/app/shutdown`), which stops capture,
   terminates PresentMon, releases the OSD/hook, disposes PawnIO, then exits. Closing the window only
   closes the host.
@@ -179,7 +215,8 @@ the frontend knowing it - without ever putting it on a command line, where any p
 it from the process list.
 
 - **Frontend starts the service** (default): the frontend generates the token and passes it in the
-  child process environment (`CAPFRAMEX_SERVICE_TOKEN`). It never touches disk in this direction.
+  child process environment (`CAPFRAMEX_SERVICE_TOKEN`). It never touches disk in this direction. **Not on Windows**, where the
+  frontend runs a task and no child process: the starter takes no token (2.2), the service makes its own, and the frontend reads it as below.
 - **Service starts alone**: it generates its own token.
 
 In both cases the service writes the token to `<runtime directory>/service.token` restricted to the
@@ -273,8 +310,8 @@ specifics:
 
 | WP | Deliverable | Acceptance |
 |---|---|---|
-| W1 | **Built 2026-12-23**, the task and the icon not yet run on a PC (`tools/Test-ServiceTask.ps1`). `CapFrameX.Service.Windows` host as console application: manifest, elevation self-check, single instance, log file, tray + hotkey message loop, shutdown endpoint, session end, autostart as a setting; headless start via the task | starts elevated via the task without UAC and **without any visible window** (logon and on demand, Windows Terminal as default terminal included); unelevated start exits with the documented code |
-| W2 | Installer: scheduled-task registration replaces `ServiceInstall`; uninstall removes it; upgrade from a build that installed the Windows service removes that service | clean install, upgrade and uninstall verified on Windows 11 |
+| W1 | **Built 2026-12-23**, the task and the icon not yet run on a PC (`tools/Test-ServiceTask.ps1`). `CapFrameX.Service.Windows` host as console application: manifest, elevation self-check, single instance, log file, tray + hotkey message loop, shutdown endpoint, session end, autostart as a setting; headless start via the task and its starter | starts elevated via the task without UAC and **without any visible window** (logon and on demand, Windows Terminal as default terminal included); unelevated start exits with the documented code |
+| W2 | Installer: scheduled-task registration replaces `ServiceInstall`; brings the starter, which is built and signed with the release (`installer/README.md`); uninstall removes the task; upgrade from a build that installed the Windows service removes that service | clean install, upgrade and uninstall verified on Windows 11 |
 | W3 | Host <-> service start sequence and diagnostic page (2.3) | every failure mode in 2.3 reproduced and shown with its repair action |
 | W4 | Privilege-boundary rules of section 4 in `Service.Api` + tests (path canonicalisation, Host/Origin, token) | negative tests green; route review signed off |
 | W5 | `Windows.Platform` ports | conformance suite green with real Windows ports |
@@ -467,7 +504,7 @@ above leave it out.
 | Risk | Mitigation |
 |---|---|
 | Scheduled task missing/disabled by policy or "cleaner" tools | start diagnostics + one-click repair (re-registration needs one UAC prompt); manifest as fallback |
-| The task lets a program of the user become administrator without a prompt | the folder is checked and the startup hooks are off (2.2); **the profiler's variables and `DOTNET_ROOT` are still open** (2.2, "Half closed") |
+| The task lets a program of the user become administrator without a prompt | the folder is checked, and the starter gives the service an environment of its own (2.2). What stays is what an administrator set for the whole PC |
 | Elevated service becomes an elevation-of-privilege vector | section 4 as design rule, negative tests, route review gate |
 | Moving the overlay stack out of the WPF process changes timing (render loop, GC pauses were tuned there) | move as-is first, keep the extended OSD logging, compare `HookFree OSD: ...` summaries before/after |
 | PresentMon version skew between `Service.Capture` (2.4.0) and merged 1.9.1 | W6 starts from the 1.9.1 integration; header-based column mapping |

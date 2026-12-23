@@ -8,35 +8,34 @@ What no test can do without administrator rights and without showing somebody so
   1. a copy of the build in "Program Files\CapFrameX W1 Test", where only administrators can write, and the task registered by the
      program itself
   2. the task started from a program without administrator rights: no prompt, no window, not even for a moment
-  3. the icon in the notification area, its menu, and Exit
-  4. a taskbar that is created anew, told by a program with fewer rights than the service
+  3. a taskbar that is created anew, told by a program with fewer rights than the service
+  4. the icon in the notification area, its menu, and Exit; the task ends with the service's exit code
   5. the same with Windows Terminal as the default terminal, where it is not already
+  6. the exit code of a service that cannot start, because its port is taken, as the task's last result
+  7. two variables of the user in the registry: the port comes through the starter, everything else does not
+  8. what "End" in the Task Scheduler does to the service
 
-One UAC prompt, about three minutes. Run it with no CapFrameX 2.0 service running, in an ordinary PowerShell window without
+One UAC prompt, about three minutes, of which one is for looking at the icon. Run it with no CapFrameX 2.0 service running, in an ordinary PowerShell window without
 administrator rights: not in a shell inside another app, some of which keep changes of the registry to themselves (step 5).
 The copy is portable: it touches no setting, no capture and no log of an installed CapFrameX. No hotkey is taken.
 
 Whatever happens - an error, Ctrl+C, the window closed - a second, elevated PowerShell puts everything back: the service ends, the
-task and the copy are removed. The default terminal is put back by this window, and by the other one if this one is gone.
+task and the copy are removed. The default terminal and the two variables are put back by this window, and by the other one if this
+one is gone.
 
 .PARAMETER Build
 The Release output of CapFrameX.Service.Windows.
-
-.PARAMETER ProbeEnvironment
-Shows whether the service takes environment variables from the user's registry when the task starts it: sets
-Logging__LogLevel__Default=Debug for the user, starts it once, and removes it again.
 
 .PARAMETER Target
 Where the copy goes; the folder must not be there yet. From one that a user can write to the program refuses to register its task, so
 together with -Elevated this is a way to try the clean-up without rights.
 
 .PARAMETER Rehearsal
-Without a task, a prompt or a copy: starts the build as the task would, to check this script itself. Needs a build that runs
-without administrator rights; there is none in the repository.
+Without a task, a prompt or a copy, and without a change of the registry: runs the starter as the task would, to check this script
+itself. Needs a build that asks for no administrator rights and shows no icon; there is none in the repository.
 #>
 param(
     [string]$Build = "$PSScriptRoot\..\src\CapFrameX.Service.Windows\bin\Release\net11.0-windows",
-    [switch]$ProbeEnvironment,
     [switch]$Rehearsal,
     [string]$Target = "$env:ProgramFiles\CapFrameX W1 Test",
     [string]$Elevated,
@@ -48,6 +47,8 @@ $name = 'CapFrameX Service'
 $copy = $Target
 $schtasks = "$env:SystemRoot\System32\schtasks.exe"
 $program = 'CapFrameX.Service.Windows.exe'
+$starter = 'CapFrameX.Service.Start.exe'
+$otherPort = 17338
 $startup = 'HKCU:\Console\%%Startup'
 $terminal = '{E12CFF52-A866-4C77-9A90-F570A7AA2C6B}'
 $console = '{2EACA947-7F5F-4CFA-BA87-8F7FBEEFBE69}'
@@ -70,6 +71,15 @@ function Restore-DefaultTerminal($before) {
         else { Remove-ItemProperty -LiteralPath $startup -Name $value -ErrorAction SilentlyContinue }
     }
     if (-not $before.KeyWasThere) { Remove-Item -LiteralPath $startup -ErrorAction SilentlyContinue }
+}
+
+# The user's variables, which every program he starts gets. The third argument has Windows tell the running ones.
+function Get-UserVariable([string]$variable) { [Environment]::GetEnvironmentVariable($variable, 'User') }
+function Set-UserVariable([string]$variable, $value) { [Environment]::SetEnvironmentVariable($variable, $(if ($null -eq $value) { [NullString]::Value } else { $value }), 'User') }
+
+# Puts the variables back to what environment.json says they were, as far as they are still what this script set.
+function Restore-UserVariables($changed) {
+    foreach ($one in $changed) { if ((Get-UserVariable $one.name) -eq $one.set) { Set-UserVariable $one.name $one.before } }
 }
 
 # ---------------------------------------------------------------------------------------------------------------------------------
@@ -136,6 +146,7 @@ if ($Elevated) {
                 Restore-DefaultTerminal (Get-Content -LiteralPath "$Elevated\terminal.json" -Raw | ConvertFrom-Json)
             }
         }
+        Undo 'the variables of the user' { if (Test-Path -LiteralPath "$Elevated\environment.json") { Restore-UserVariables (Get-Content -LiteralPath "$Elevated\environment.json" -Raw | ConvertFrom-Json) } }
         if ($made) {
             Undo 'the service' { foreach ($process in Get-Ours) { $end.stopped += @($process.Name); Stop-Process -Id $process.ProcessId -Force }; if ($end.stopped) { Start-Sleep -Seconds 1 } }
             Undo 'the task, by the program' { if ("$(Get-ServiceTaskXml)".Contains($copy)) { $end.removed = (Invoke-Program "$copy\$program" @('--remove-task')).Says } }
@@ -187,7 +198,8 @@ public static class CfxDesktop {
     // The service's own hidden window, by its class.
     public static IntPtr WindowOf(int pid) { IntPtr found = IntPtr.Zero;
         EnumWindows((w, p) => { var c = new StringBuilder(200); GetClassName(w, c, 200); if (c.ToString().StartsWith("CapFrameX.Service." + pid + ".")) found = w; return true; }, IntPtr.Zero); return found; }
-    public static int Post(IntPtr w, string name, uint number) { return PostMessage(w, name != null ? RegisterWindowMessage(name) : number, IntPtr.Zero, IntPtr.Zero) ? 0 : Marshal.GetLastWin32Error(); }
+    // An empty name for none: that is what PowerShell makes of $null.
+    public static int Post(IntPtr w, string name, uint number) { return PostMessage(w, !string.IsNullOrEmpty(name) ? RegisterWindowMessage(name) : number, IntPtr.Zero, IntPtr.Zero) ? 0 : Marshal.GetLastWin32Error(); }
 }
 '@
 
@@ -198,7 +210,7 @@ function Check([string]$what, [bool]$good, [string]$detail = '') {
     if (-not $good) { $failures.Add("$what $detail") }
 }
 # Not a plain Connect: Windows tries a closed port again for about two seconds.
-function Test-Port { $c = New-Object Net.Sockets.TcpClient; try { $c.BeginConnect('127.0.0.1', 17337, $null, $null).AsyncWaitHandle.WaitOne(100) -and $c.Connected } catch { $false } finally { $c.Dispose() } }
+function Test-Port([int]$port = 17337) { $c = New-Object Net.Sockets.TcpClient; try { $c.BeginConnect('127.0.0.1', $port, $null, $null).AsyncWaitHandle.WaitOne(100) -and $c.Connected } catch { $false } finally { $c.Dispose() } }
 
 # What the elevated half says, once it says what is waited for; nothing where it never does.
 function Wait-Measured([scriptblock]$wanted, [int]$seconds) {
@@ -209,48 +221,71 @@ function Wait-Measured([scriptblock]$wanted, [int]$seconds) {
         Start-Sleep -Milliseconds 200
     }
 }
-function Get-OwnService { @(Get-Process -Name $(if ($Rehearsal) { 'dotnet' } else { 'CapFrameX.Service.Windows' }) -ErrorAction SilentlyContinue | Where-Object { [CfxDesktop]::WindowOf($_.Id) -ne [IntPtr]::Zero }) }
-function Invoke-Api([string]$path, [string]$method = 'Get') {
+function Get-OwnService { @(Get-Process -Name 'CapFrameX.Service.Windows' -ErrorAction SilentlyContinue | Where-Object { [CfxDesktop]::WindowOf($_.Id) -ne [IntPtr]::Zero }) }
+function Invoke-Api([string]$path, [string]$method = 'Get', [int]$port = 17337) {
     $token = (Get-Content -LiteralPath "$folder\run\service.token" -Raw).Trim()
-    Invoke-RestMethod "http://127.0.0.1:17337/api/$path" -Method $method -Headers @{ 'X-CapFrameX-Token' = $token } -TimeoutSec 5
+    Invoke-RestMethod "http://127.0.0.1:$port/api/$path" -Method $method -Headers @{ 'X-CapFrameX-Token' = $token } -TimeoutSec 5
 }
 
-# Starts it as the frontend will, watches for windows and prompts, and says how long it took.
-function Start-Watched([string]$how) {
+# Runs the task as the frontend will; in a rehearsal what the task runs.
+function Start-Task([string]$how) {
+    if ($Rehearsal) { $script:direct = Start-Process "$folder\$starter" -PassThru; $null = $script:direct.Handle; return }
+    $before = (Get-Task).Ran
+    $run = Invoke-Program $schtasks @('/run', '/tn', $name)
+    Check "$how`: a program without administrator rights may run the task" ($run.Exit -eq 0) $run.Says
+    # Until the Task Scheduler has begun with it: before that the last result is still the one of the run before.
+    $until = (Get-Date).AddSeconds(10)
+    while ((Get-Task).Ran -eq $before -and (Get-Date) -lt $until) { Start-Sleep -Milliseconds 50 }
+}
+
+# How the task stands, as the frontend can ask: whether it runs, and what it ended with.
+function Get-Task {
+    if ($Rehearsal) { return [pscustomobject]@{ Ran = $script:direct.StartTime; Running = -not $script:direct.HasExited; Result = $(if ($script:direct.HasExited) { $script:direct.ExitCode }) } }
+    $scheduler = New-Object -ComObject Schedule.Service
+    $scheduler.Connect()
+    $task = $scheduler.GetFolder('\').GetTask($name)
+    [pscustomobject]@{ Ran = $task.LastRunTime; Running = $task.State -eq 4; Result = $task.LastTaskResult }
+}
+function Wait-Result([int]$seconds) {
+    $until = (Get-Date).AddSeconds($seconds)
+    do { Start-Sleep -Milliseconds 200; $task = Get-Task } while ($task.Running -and (Get-Date) -lt $until)
+    $task
+}
+
+# Starts it, watches for windows and prompts, and says how long it took.
+function Start-Watched([string]$how, [int]$port = 17337) {
     [CfxDesktop]::Watch()
     $clock = [Diagnostics.Stopwatch]::StartNew()
-    if ($Rehearsal) { Start-Process "$env:SystemRoot\System32\conhost.exe" "--headless dotnet `"$folder\CapFrameX.Service.Windows.dll`" --background --no-tray-icon" -WorkingDirectory $folder }
-    else {
-        $run = Invoke-Program $schtasks @('/run', '/tn', $name)
-        Check "$how`: a program without administrator rights may run the task" ($run.Exit -eq 0) $run.Says
-    }
+    Start-Task $how
     $prompt = $false
-    while (-not (Test-Port) -and $clock.Elapsed.TotalSeconds -lt 30) { if (Get-Process -Name consent -ErrorAction SilentlyContinue) { $prompt = $true } }
+    while (-not (Test-Port $port) -and $clock.Elapsed.TotalSeconds -lt 30) { if (Get-Process -Name consent -ErrorAction SilentlyContinue) { $prompt = $true } }
     $answered = $clock.Elapsed.TotalSeconds
-    $up = Test-Port
+    $up = Test-Port $port
     Start-Sleep -Seconds 3
-    $windows = @([CfxDesktop]::Seen() | Where-Object { $_ -match 'conhost|CapFrameX|WindowsTerminal|OpenConsole|ConsoleWindowClass|CASCADIA' -or $Rehearsal -and $_ -match 'dotnet' })
+    $windows = @([CfxDesktop]::Seen() | Where-Object { $_ -match 'conhost|CapFrameX|WindowsTerminal|OpenConsole|ConsoleWindowClass|CASCADIA' })
     Check "$how`: it answers" $up ('after {0:0.0} s' -f $answered)
     Check "$how`: no prompt" (-not $prompt)
     Check "$how`: no window of it was ever visible" ($windows.Count -eq 0) ("looked {0} times; {1}" -f [CfxDesktop]::Rounds, $(if ($windows) { $windows -join '; ' } else { 'nothing' }))
     if (-not $up) { throw 'The service does not answer; its log is the next thing to read.' }
 }
-function Wait-Gone([int]$seconds) {
+function Wait-Gone([int]$seconds, [int]$port = 17337) {
     $until = (Get-Date).AddSeconds($seconds)
-    while ((Get-Date) -lt $until) { if (-not (Test-Port) -and (Get-OwnService).Count -eq 0) { return $true }; Start-Sleep -Milliseconds 100 }
+    while ((Get-Date) -lt $until) { if (-not (Test-Port $port) -and (Get-OwnService).Count -eq 0) { return $true }; Start-Sleep -Milliseconds 100 }
     $false
 }
 
 if (([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole('Administrators')) { throw 'Run this in a window without administrator rights: that is what it tests.' }
 if (Test-Port) { throw 'Something answers on port 17337 already. End the CapFrameX service first.' }
 $Build = (Resolve-Path -LiteralPath $Build).Path
+if (Test-Port $otherPort) { throw "Something answers on port $otherPort, which step 7 needs." }
 if (-not (Test-Path -LiteralPath "$Build\$program")) { throw "There is no $program in '$Build'. Build CapFrameX.Service.Windows in Release first." }
+if (-not (Test-Path -LiteralPath "$Build\$starter")) { throw "There is no $starter in '$Build'. Build native\CapFrameX.Service.Start with msbuild first, then the service again." }
 
 $folder = if ($Rehearsal) { $Build } else { $copy }
 $notes = Join-Path ([IO.Path]::GetTempPath()) "cfx-w1-$PID"
 New-Item -ItemType Directory -Path $notes | Out-Null
 $helper = $null
-$environmentSet = $false
+$taken = $null
 
 try {
     if (-not $Rehearsal) {
@@ -266,7 +301,7 @@ try {
         Check 'registered on demand only' ($off.exit -eq 0 -and -not $off.atLogon) $off.says
         foreach ($line in '<RunLevel>HighestAvailable</RunLevel>', '<Priority>5</Priority>', '<ExecutionTimeLimit>PT0S</ExecutionTimeLimit>', '<AllowStartOnDemand>true</AllowStartOnDemand>', '<MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>') {
             # What equals the default is left out of the XML by some versions of Windows.
-            Check "the task has $line" ($prepared.xml.Contains($line) -or $line -match 'AllowStartOnDemand|IgnoreNew' -and $prepared.xml -notmatch ($line -replace '<(\w+)>.*', '<$1>'))
+            Check "the task has $line" ($prepared.xml.Contains($line) -or ($line -match 'AllowStartOnDemand|IgnoreNew' -and $prepared.xml -notmatch ($line -replace '<(\w+)>.*', '<$1>')))
         }
     }
 
@@ -286,10 +321,11 @@ try {
         Start-Sleep -Seconds 2
         Check 'the task run again starts no second one' ((Get-OwnService).Count -eq 1)
     }
+    Check 'as long as the service runs, so does the task' (Get-Task).Running
 
     Step '3  A taskbar created anew, told by a program with fewer rights'
     $window = [CfxDesktop]::WindowOf($service.Id)
-    if (-not $Rehearsal) { Check 'any other message is held back by Windows (error 5)' ([CfxDesktop]::Post($window, $null, 0x8333) -eq 5) }
+    if (-not $Rehearsal) { Check 'any other message is held back by Windows (error 5)' ([CfxDesktop]::Post($window, '', 0x8333) -eq 5) }
     Check '"TaskbarCreated" is let through' ([CfxDesktop]::Post($window, 'TaskbarCreated', 0) -eq 0)
     Start-Sleep -Seconds 1
     $log = "$folder\Logs\CapFrameX.Service.log"
@@ -307,6 +343,8 @@ try {
     else { Invoke-Api 'app/shutdown' 'Post' | Out-Null; Check 'the shutdown ended it' (Wait-Gone 10) }
     Check 'token and port are gone' (-not (Test-Path -LiteralPath "$folder\run\service.token") -and -not (Test-Path -LiteralPath "$folder\run\service.port"))
     Check 'the log ends with its end' ((Get-Content -LiteralPath $log -Tail 1) -match 'Ended\.$')
+    $result = (Wait-Result 10).Result
+    Check 'the task ended with the exit code of the service, 0' ($result -eq 0) "$result"
 
     Step '5  Windows Terminal as the default terminal'
     $before = Get-ItemProperty -LiteralPath $startup -ErrorAction SilentlyContinue
@@ -332,23 +370,65 @@ try {
         else { Check 'the setting reaches other programs' $false 'only this window sees it, so nothing was tested here. Run the script in an ordinary PowerShell window, not in a shell inside another app.' }
     }
 
-    if ($ProbeEnvironment) {
-        Step '6  Does the service take variables from the user''s registry?'
-        if ([Environment]::GetEnvironmentVariable('Logging__LogLevel__Default', 'User')) { throw 'Logging__LogLevel__Default is set already.' }
-        $environmentSet = $true
-        [Environment]::SetEnvironmentVariable('Logging__LogLevel__Default', 'Debug', 'User')
-        $lines = (Get-Content -LiteralPath $log).Count
-        Start-Watched 'with a variable of the user'
-        Invoke-Api 'app/shutdown' 'Post' | Out-Null
-        Wait-Gone 10 | Out-Null
-        $debug = @(Get-Content -LiteralPath $log | Select-Object -Skip $lines | Where-Object { $_ -match '\[DBG\]' }).Count
-        Write-Host "         $debug lines of level Debug: $(if ($debug) { 'yes. So the variables of the profiler and of the .NET host reach it as well, and with them any program of the user.' } else { 'no.' })" -ForegroundColor Yellow
+    Step '6  A service that cannot start: its port is taken'
+    $taken = New-Object Net.Sockets.TcpListener([Net.IPAddress]::Loopback, 17337)
+    $taken.Start()
+    Start-Task 'with the port taken'
+    $result = (Wait-Result 30).Result
+    $taken.Stop(); $taken = $null
+    Check 'the exit code of the service, 3, is the last result of the task' ($result -eq 3) "$result"
+
+    Step '7  Variables of the user'
+    # The second shows that they reach the task at all, and that the one that may come through does.
+    $changed = @(
+        [ordered]@{ name = 'Logging__LogLevel__Default'; set = 'Debug'; before = $null }
+        [ordered]@{ name = 'CAPFRAMEX_SERVICE_PORT'; set = "$otherPort"; before = $null })
+    $lines = @(Get-Content -LiteralPath $log).Count
+    if ($Rehearsal) { foreach ($one in $changed) { Set-Item "env:$($one.name)" $one.set } }
+    else {
+        foreach ($one in $changed) { $one.before = Get-UserVariable $one.name }
+        $changed | ConvertTo-Json | Set-Content -LiteralPath "$notes\environment.json" -Encoding utf8
+        foreach ($one in $changed) { Set-UserVariable $one.name $one.set }
+    }
+    $port = $otherPort
+    try { Start-Watched 'with two variables of the user' $otherPort }
+    catch { if (Test-Port) { $port = 17337 } else { throw } }
+    finally {
+        if ($Rehearsal) { foreach ($one in $changed) { Remove-Item "env:$($one.name)" -ErrorAction SilentlyContinue } }
+        else { Restore-UserVariables $changed }
+    }
+    Check 'the port came through, so the task hands the variables over' ($port -eq $otherPort) "it answers on $port"
+    Invoke-Api 'app/shutdown' 'Post' $port | Out-Null
+    Check 'the shutdown ended it' (Wait-Gone 10 $port)
+    $debug = @(Get-Content -LiteralPath $log | Select-Object -Skip $lines | Where-Object { $_ -match '\[(DBG|VRB)\]' }).Count
+    Check 'the other one did not: the starter left it out' ($debug -eq 0) "$debug lines of level Debug"
+    if (-not $Rehearsal) { Check 'both are what they were' (-not ($changed | Where-Object { (Get-UserVariable $_.name) -ne $_.before })) }
+
+    if (-not $Rehearsal) {
+        Step '8  "End" in the Task Scheduler (to know, nothing here can fail)'
+        Start-Task 'for the end'
+        $until = (Get-Date).AddSeconds(30)
+        while (-not (Test-Port) -and (Get-Date) -lt $until) { Start-Sleep -Milliseconds 100 }
+        $clock = [Diagnostics.Stopwatch]::StartNew()
+        $said = Invoke-Program $schtasks @('/end', '/tn', $name)
+        $task = Wait-Result 30
+        Write-Host ('         schtasks /end: exit {0}; the task ended after {1:0.0} s with 0x{2:X}' -f $said.Exit, $clock.Elapsed.TotalSeconds, $task.Result)
+        Start-Sleep -Seconds 2
+        $ended = (Get-Content -LiteralPath $log -Tail 1) -match 'Ended\.$'
+        if (Test-Port) {
+            Write-Host '         The service goes on: it left the task''s job. It ends with Exit in its menu, or by the API.' -ForegroundColor Yellow
+            Invoke-Api 'app/shutdown' 'Post' | Out-Null
+            Wait-Gone 10 | Out-Null
+        }
+        elseif ($ended) { Write-Host '         The service ended too, in order.' -ForegroundColor Yellow }
+        else { Write-Host '         The service was ended with it, without a chance to put anything back: it stayed in the task''s job.' -ForegroundColor Yellow }
     }
 }
 catch { Write-Host "`n$_" -ForegroundColor Red; $failures.Add("$_") }
 finally {
     Step 'Putting everything back'
-    try { if ($environmentSet) { [Environment]::SetEnvironmentVariable('Logging__LogLevel__Default', $null, 'User') } } catch { $failures.Add("Logging__LogLevel__Default of the user: $_") }
+    try { if ($taken) { $taken.Stop() } } catch { $failures.Add("The taken port: $_") }
+    try { if (Test-Path -LiteralPath "$notes\environment.json") { Restore-UserVariables (Get-Content -LiteralPath "$notes\environment.json" -Raw | ConvertFrom-Json) } } catch { $failures.Add("The variables of the user: $_") }
     try {
         if (Test-Path -LiteralPath "$notes\terminal.json") {
             Restore-DefaultTerminal (Get-Content -LiteralPath "$notes\terminal.json" -Raw | ConvertFrom-Json)

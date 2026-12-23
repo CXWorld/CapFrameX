@@ -20,9 +20,9 @@
     <StaticWebAssetsEnabled>false</StaticWebAssetsEnabled>
   </PropertyGroup>
 
-  <!-- .NET runs a DLL that DOTNET_STARTUP_HOOKS names before the program's first line. The scheduled task starts this program as
-       administrator with the variables of the user, which any of his programs can set. It does not take away the variables of the
-       profiler and of the .NET host (Windows service plan 2.2). Hot reload needs the hooks, so a Debug build keeps them. -->
+  <!-- .NET runs a DLL that DOTNET_STARTUP_HOOKS names before the program's first line. The scheduled task goes through a starter that
+       leaves the variables of the user out (Windows service plan 2.2); this is for whoever starts the program directly, with a
+       prompt. Hot reload needs the hooks, so a Debug build keeps them. -->
   <PropertyGroup Condition="'$(Configuration)' != 'Debug'">
     <StartupHookSupport>false</StartupHookSupport>
   </PropertyGroup>
@@ -39,6 +39,17 @@
     <ProjectReference Include="..\CapFrameX.Service.Windows.Overlay\CapFrameX.Service.Windows.Overlay.csproj" />
     <ProjectReference Include="..\CapFrameX.Service.Windows.SystemInfo\CapFrameX.Service.Windows.SystemInfo.csproj" />
     <ProjectReference Include="..\CapFrameX.Service.Windows.Telemetry\CapFrameX.Service.Windows.Telemetry.csproj" />
+  </ItemGroup>
+
+  <!-- The program the scheduled task runs, which starts this one (native/CapFrameX.Service.Start). Built before, like the wrappers of
+       the vendors' libraries. Without it this builds as well, and the service refuses to register its task. -->
+  <PropertyGroup>
+    <_CfxStarterBuild>$(MSBuildThisFileDirectory)..\..\native\CapFrameX.Service.Start\x64\</_CfxStarterBuild>
+    <_CfxStarter>$(_CfxStarterBuild)$(Configuration)\CapFrameX.Service.Start.exe</_CfxStarter>
+    <_CfxStarter Condition="!Exists('$(_CfxStarter)')">$(_CfxStarterBuild)Release\CapFrameX.Service.Start.exe</_CfxStarter>
+  </PropertyGroup>
+  <ItemGroup>
+    <Content Include="$(_CfxStarter)" Condition="Exists('$(_CfxStarter)')" Link="CapFrameX.Service.Start.exe" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
   <!-- The overlay's renderer, which draws the preview of a design: from a checkout of CapFrameX.OSD

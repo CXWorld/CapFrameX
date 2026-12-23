@@ -32,4 +32,16 @@ public static class ServiceExitCode
 
     /// <summary>The start with the system was not set up, for a reason that lies in the installation; the output says which.</summary>
     public const int AutostartRefused = 5;
+
+    /// <summary>
+    /// The starter of the scheduled task found no service beside it. This and the two below are not the service's: the task ends with
+    /// them where the service never ran, and with the service's own code everywhere else. Windows only.
+    /// </summary>
+    public const int StarterFoundNoService = 100;
+
+    /// <summary>The starter could not start the service, for a reason that lies in Windows or in the file.</summary>
+    public const int StarterCouldNotStart = 101;
+
+    /// <summary>The task ran without administrator rights, which the service's program demands.</summary>
+    public const int StarterNotElevated = 102;
 }

@@ -23,6 +23,8 @@
     <ProjectReference Include="..\..\src\CapFrameX.Service.Windows.SystemInfo\CapFrameX.Service.Windows.SystemInfo.csproj" />
     <!-- The service's program as it is built, for ServiceProgramTests: looked at and started, not referenced. -->
     <ProjectReference Include="..\..\src\CapFrameX.Service.Windows\CapFrameX.Service.Windows.csproj" ReferenceOutputAssembly="false" />
+    <!-- What the starter starts in ServiceStarterTests. A program as well. -->
+    <ProjectReference Include="..\CapFrameX.ServiceStandIn\CapFrameX.ServiceStandIn.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
 
 </Project>
