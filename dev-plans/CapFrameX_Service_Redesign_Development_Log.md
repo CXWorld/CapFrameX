@@ -6186,6 +6186,52 @@ stored what they were given before as well; a hide cloaks the window on the call
 
 **Known gaps.** Not seen above a real game, only above our own test programs, and not on a PC with an old runtime. The Linux layer was not built; its PCs do not answer. The DLLs are not signed.
 
+## 2026-12-23 - W1: the Windows service as a program that runs all day
+
+**Scope.** `Windows.Platform/Lifecycle` (window, icon, task, folder check, switches), `ServiceLogFile`, both `Program.cs`; shared: `ServiceInstance`, `ServiceExitCode`, `IPlatformLifecycle`, `TrayMenu`, `TokenRedaction` in `Service.Core`,
+`ServiceMenu` and `CaptureClosing` in `Service.Application`, `ServiceEnd`, `ServiceLogging` and `/api/app/autostart` in `Service.Api`; the settings' Appearance page. `tools/Test-ServiceTask.ps1` for the owner's PC. Plan: Windows service 2.1, 2.2, 2.3, 5 and 6.
+
+**Decisions.**
+- **One service per runtime directory**, by a file kept open in it. A mutex would have had to be named after the program or its path, which is not what two services must not share; and it would not hold between two sessions of one user, who
+  have the directory in common. The system closes the file however the process ends. A second start exits with 4 before it writes anything. Leftovers of a killed service, a token among them, go with the next start.
+- **The log is a file of its own**, not 1.9's logger (`Serilog.Log.Logger`): the overlay sets that one up to hand 1.9's lines to the service's logging, so writing the file with it would go in a circle. Of the three references to
+  Serilog 2.9.0 and 4.4.0 one process loads one, the highest; the two older ones are raised, so that their tests run with what the service runs with.
+- **The event log of Windows is left out.** ASP.NET adds it by default, and our warnings stood there under ".NET Runtime".
+- **The web server's settings come from the program's folder**, not from the current one, where anybody could put an `appsettings.json` for an elevated program.
+- **A hidden top-level window**, where the plan said message-only. Confirmed in Microsoft's documentation: a console application that has loaded `user32.dll` hears of logoff and shutdown only through a window, and has five seconds.
+- **A capture that runs at the end is written.** Until now the end threw it away. It waits for the first frame from after the stop instead of two and a half seconds, so that none is missing and the five seconds suffice.
+- **The icon asks for nothing.** Its menu is read when it is opened, its tip when the mouse comes. "Stop capture" stops; it does not toggle, since a capture may have ended while the menu was open.
+- **Whether the service starts with the system is asked of the system**, not kept in the settings: the Task Scheduler has it, and two places could differ. Off by default.
+- **The task is only registered from a folder administrators alone can change.** That leaves portable copies out, unlike in 1.9.
+
+**Found on the way.**
+- *The folder is not the only door.* .NET runs a DLL that an environment variable names before the program's first line. Tried with the service: it ran, and the service refused to start a moment later for lack of rights. With the task it
+  would have run as administrator. Plan 2.2, "Open", has what would close it. 1.9's autostart has the same door.
+- *`conhost.exe --headless` always ends with 0.* The frontend cannot learn from the task why the service did not come up (plan 2.3).
+- *`Microsoft.Extensions.Hosting.WindowsServices`* was still referenced by the API, of both hosts. Removed.
+- *A package came along that nobody had asked for.* TaskScheduler 2.12.2 wants `System.Diagnostics.EventLog` 9.0.2, which 1.9 never sees because its framework brings that library. The first build here fetched it. The project names 11.0.0 now,
+  the version of the service's own framework, and 9.0.2 is not used any more.
+- *The start takes 2.6 s of processor time*, nearly all of it for compiling code that could be compiled ahead at the packaging.
+
+**Verification.**
+
+| | |
+|---|---|
+| 47 planted faults, one per rule above | 46 found by the test that is there for it; one of them only after the test had learned to tell top and bottom of the icon apart. The one without a test: a runtime folder that vanishes between two steps of the start |
+| Service test projects of both platforms | 2,509 passed, 18 skipped (they need a window, administrator rights or a game) |
+| Both solutions, built anew | the same warnings as before, kind by kind |
+| UI: unit tests, lint, the end-to-end tests that answer the API themselves | 375 passed; clean; 347 passed, 7 skipped (they need a running service) |
+| The program itself, in a copy with the check for administrator rights left out, portable, on a port of its own, without the icon | second start on the same and on another port: exit 4 after 1.2 s, nothing of the first one touched; a copy beside it runs; on a taken port exit 3, and its log says so |
+| Both streams, the health route and an unknown one with the right and a wrong token in the address, on a real web server at level Trace | no line, scope or exception with a token; without the new levels there are, so the test looks in the right place |
+| `WM_ENDSESSION` to that program | answered after 0.03 s, token and port gone by then, exit 0 |
+| Its console closed | the same end in 0.2 s, "Ended." in the log |
+| Killed, started again | the old token is gone, a new one there |
+| The icon in 16, 20, 24, 28, 32 and 36 pixels | looked at as pictures, on dark and on light |
+| Start until the port answers, Release, nothing leased, before and after in turn, 9 and 4 runs | median 2.2 s and 2.2 s; 27.1 and 27.3 MB private working set, 104 and 106 MB in all, 38.3 and 38.5 MB private bytes |
+
+**Known gaps.** The task was never registered and the icon never shown: that needs the owner's PC. **`Test-ServiceTask.ps1` itself was not run**, only parsed; a rehearsal was not permitted to the session that wrote it. A real logoff, a logon with
+autostart and a restart of Explorer are not in it. The Linux host has the instance, the levels and the end of the terminal, built and not run: its PCs do not answer. The open door above.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:

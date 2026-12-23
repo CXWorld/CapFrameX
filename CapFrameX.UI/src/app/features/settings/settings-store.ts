@@ -5,6 +5,7 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 import { silently } from '../../core/http/silent';
 import { AppSettings } from '../../core/settings/app-settings';
 import { AppPathsDto } from '../../data-access/app-paths';
+import { AutostartDto } from '../../data-access/autostart';
 import {
   AppSettingsDto,
   AppSettingsPatch,
@@ -31,7 +32,7 @@ export class SettingsStore {
 
   private readonly sourcesResource = httpResource<ImportSourcesResponse>(() => '/api/records/import/sources');
 
-  // Silent, all three: a service from before an endpoint existed leaves a part of a page empty,
+  // Silent, all of them: a service from before an endpoint existed leaves a part of a page empty,
   // which the page says, rather than an error nobody can act on.
   private readonly defaultsResource = httpResource<AppSettingsDto>(() => ({
     url: '/api/settings/defaults',
@@ -41,6 +42,8 @@ export class SettingsStore {
   private readonly versionResource = httpResource<AppVersionDto>(() => ({ url: '/api/app/version', context: silently() }));
 
   private readonly pathsResource = httpResource<AppPathsDto>(() => ({ url: '/api/app/paths', context: silently() }));
+
+  private readonly autostartResource = httpResource<AutostartDto>(() => ({ url: '/api/app/autostart', context: silently() }));
 
   /** Whether a change is on its way to the service. */
   readonly saving = this.app.saving;
@@ -69,6 +72,9 @@ export class SettingsStore {
   /** Whether the service answered about its folders, one way or the other. */
   readonly pathsSettled = computed(() => !this.pathsResource.isLoading());
 
+  /** Whether the service starts with the system, or nothing while it has not said. */
+  readonly autostart = computed(() => (this.autostartResource.hasValue() ? this.autostartResource.value() : null));
+
   /** Folders worth offering to import from. */
   readonly sources = computed(() =>
     this.sourcesResource.hasValue() ? this.sourcesResource.value().sources : [],
@@ -82,6 +88,24 @@ export class SettingsStore {
   /** Sends a patch and keeps what the service answers. */
   save(patch: AppSettingsPatch): Promise<void> {
     return this.app.save(patch);
+  }
+
+  /** Has the service start with the system, or no longer. What the system refuses goes back to what it was. */
+  async setAutostart(enabled: boolean): Promise<void> {
+    const before = this.autostart();
+
+    if (!before) {
+      return;
+    }
+
+    this.autostartResource.set({ ...before, enabled });
+
+    try {
+      this.autostartResource.set(await firstValueFrom(this.http.put<AutostartDto>('/api/app/autostart', { enabled })));
+    } catch {
+      // The reason is in the status bar, as that of every request that failed.
+      this.autostartResource.set(before);
+    }
   }
 
   /** Imports every capture in a folder. */

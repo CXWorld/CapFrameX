@@ -566,7 +566,8 @@ shorter -, and without either the card settles from the read, as before.
 - `CapFrameX.Service.Linux` runs as the **logged-in user**, no root. Started by the desktop host on
   demand or by a `systemd --user` unit (`capframex.service`, `WantedBy=default.target`) when
   autostart is enabled; XDG autostart as fallback for non-systemd sessions.
-- Single instance: lock file in `$XDG_RUNTIME_DIR/capframex/`.
+- Single instance: lock file in `$XDG_RUNTIME_DIR/capframex/` (`ServiceInstance`, shared with Windows, since 2026-12-23;
+  not yet run on a Linux PC). Its log stays on the console, which systemd keeps in the journal.
 - Start model, as on Windows: the **frontend starts first** and starts the service; started on its
   own the service is an ordinary console application with its logs on the console. A frontend that
   finds a running service through `GET /api/health` attaches to it instead of starting a second one.

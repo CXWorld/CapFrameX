@@ -5,10 +5,31 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- 1.9 registers its autostart with it, in this version (source/Directory.Packages.props). -->
+    <PackageReference Include="TaskScheduler" Version="2.12.2" />
+    <!-- It asks for 9.0.2 of this. The service has the one of its own framework, and so do the tests. -->
+    <PackageReference Include="System.Diagnostics.EventLog" Version="11.0.0" />
+    <!-- The log file, in 1.9's versions as well. -->
+    <PackageReference Include="Serilog" Version="4.4.0" />
+    <PackageReference Include="Serilog.Extensions.Logging" Version="10.0.0" />
+    <PackageReference Include="Serilog.Sinks.File" Version="7.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- 1.9's icon, where it lies. -->
+    <EmbeddedResource Include="..\..\..\source\CapFrameX\Icons\cx_icon_BUC.ico" LogicalName="CapFrameX.Service.Windows.Platform.cx_icon_BUC.ico" Link="Lifecycle\cx_icon_BUC.ico" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\..\CapFrameX.Service.Shared\src\CapFrameX.Service.Core\CapFrameX.Service.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="CapFrameX.Service.Windows.Platform.Tests" />
   </ItemGroup>
 
 </Project>

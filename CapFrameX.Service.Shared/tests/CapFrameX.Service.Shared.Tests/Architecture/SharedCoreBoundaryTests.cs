@@ -192,6 +192,7 @@ public sealed class SharedCoreBoundaryTests
             "IOverlayFonts",
             "IOverlayPreviewRenderer",
             "IPlatformInfo",
+            "IPlatformLifecycle",
             "IPrivilegeInfo",
             "ISoundPlayer",
             "ITelemetrySource",

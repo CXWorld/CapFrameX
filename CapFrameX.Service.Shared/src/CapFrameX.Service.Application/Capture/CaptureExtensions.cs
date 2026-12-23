@@ -18,7 +18,7 @@ public static class CaptureExtensions
     /// reason; without either the capture reports itself unavailable.
     /// </summary>
     /// <remarks>
-    /// Everything is a singleton and nothing is constructed at start-up: the frame source starts only
+    /// Everything is a singleton, and what is expensive is not started with the service: the frame source starts only
     /// when the process list is demanded (architecture plan 8).
     /// </remarks>
     /// <param name="services">The host's service collection.</param>
@@ -44,6 +44,9 @@ public static class CaptureExtensions
         // Registers the capture and reset hotkeys when the host has a backend; without one it does nothing.
         services.TryAddSingleton<CaptureHotkeys>();
         services.AddHostedService(provider => provider.GetRequiredService<CaptureHotkeys>());
+
+        // A capture that runs when the service ends is written.
+        services.AddHostedService<CaptureClosing>();
 
         return services;
     }

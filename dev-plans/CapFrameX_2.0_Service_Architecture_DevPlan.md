@@ -159,11 +159,13 @@ these.
 | `IPlatformInfo` | the platform's name, its description of itself, the process architecture, the extension its programs carry - all the shared core knows about the platform | `windows`, `.exe` | `linux`, none |
 | `IInstallation` | where the service was installed and by what: kind (system, user, portable, unmanaged), packaging, program folder, folder of the shipped read-only files (3.4) | manifest of the installer; portable marker | manifest of the package |
 | `ILegacyCaptureLocator` | where an earlier CapFrameX kept captures, for the first import's offer | CapFrameX 1.x settings in the roaming profile | none registered |
-| `IPlatformLifecycle` | single instance, tray icon, autostart registration | mutex, `Shell_NotifyIcon`, scheduled task | runtime-dir lock, StatusNotifierItem, `systemd --user` / XDG autostart |
+| `IPlatformLifecycle` | tray icon, start with the system (`GET`/`PUT /api/app/autostart`; the system keeps it, no setting beside it) | `Shell_NotifyIcon`, scheduled task | both not yet, and it says so: StatusNotifierItem, `systemd --user` / XDG autostart |
 
-State on 2026-12-16: every port above exists in `Service.Core/Platform` except `ISystemInfoProvider`
-and `IPlatformLifecycle`, which come with the records' system information and with the installer
-and tray work. In the code `ITrash` is `IFileTrash`, and there is an `ISoundPlayer` for the
+That there is one service per runtime directory needs no port: `ServiceInstance` keeps a file open there, the
+same way on both platforms.
+
+State on 2026-12-23: every port above exists in `Service.Core/Platform` except `ISystemInfoProvider`,
+which comes with the records' system information. In the code `ITrash` is `IFileTrash`, and there is an `ISoundPlayer` for the
 capture's announcements.
 
 Because the service is the long-lived process on both platforms (capture must keep working with the

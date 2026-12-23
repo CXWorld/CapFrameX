@@ -1,6 +1,6 @@
 # CapFrameX 2.0 Windows Service - Development Plan
 
-Last updated: 2026-12-22
+Last updated: 2026-12-23
 
 > **Requirement:** the Windows service **always runs with administrator rights**. It continues to use
 > **PresentMon** (ETW) for presents and **PawnIO** for low-level hardware access.
@@ -31,7 +31,7 @@ turns into a "repair installation" prompt (section 2.3).
 ## 2. Process model
 
 ### 2.1 Elevated process in the interactive user session - not a session-0 Windows service
-`Program.cs` currently calls `UseWindowsService()` and `Service.Installer` installs the API as an
+When this was written `Program.cs` called `UseWindowsService()`; `Service.Installer` still installs the API as an
 auto-start `LocalSystem` service. "Runs with admin rights" is satisfied by that, but the model does
 not fit what the service has to do once the 1.9.1 code is merged:
 
@@ -70,20 +70,34 @@ Windows service mechanism.
   without an attached console, so the window is suppressed by *how* it is launched, not by the
   program:
   - from the scheduled task (2.2): the task action is
-    `conhost.exe --headless "<install dir>\service\CapFrameX.Service.Windows.exe"`, which runs a
-    console application without creating a window;
+    `conhost.exe --headless "<install dir>\service\CapFrameX.Service.Windows.exe" --background`, which runs a
+    console application without creating a window. `conhost.exe` by its full path: a task takes the user's
+    environment, where any program can set another `%SystemRoot%`. It passes the arguments on, but **not the exit
+    code**, it always ends with 0 (tried on 2026-12-23), so the host cannot learn from the task why the
+    service did not come up (2.3);
   - from code (tests, tools): `CreateProcess` with `CREATE_NO_WINDOW`.
   The program itself does not call `FreeConsole`/`ShowWindow` - hiding an already created window
   flickers. W1 verifies that no window flashes at logon and on demand start, including with
   Windows Terminal set as the default terminal; if that cannot be made reliable, switching the
   project to `OutputType=WinExe` is a one-line fallback that changes nothing else.
 - A console application can still own UI-less Win32 resources: the tray icon and `RegisterHotKey`
-  need a message loop, provided by one hidden message-only window on a dedicated STA thread.
-- Logging: Serilog to file always; to stdout only when a console is attached (development).
+  need a message loop. The hotkeys have a thread of their own without a window; the icon and the end of
+  the session have one hidden window on another (`ServiceWindow`). It is a **top-level** window that is never
+  shown, not a message-only one, as this plan said before: "TaskbarCreated" and `WM_ENDSESSION` go to
+  top-level windows alone. And it is needed without an icon too: a console application that has loaded
+  `user32.dll` gets no console signal at logoff and shutdown.
+- Logging: a file always (`ServiceLogFile`: `%LOCALAPPDATA%\CapFrameX\Logs\CapFrameX.Service.log`, five of
+  five megabytes, each line written at once); the console only when somebody reads it, which `--background` denies.
+  Nobody may read a console the service writes to: the logger waits for its reader once its queue is full.
+  The framework's own choice of loggers is taken out, the event log of Windows with it, where warnings stood
+  under the source ".NET Runtime". A crash still gets its entry there, from the runtime.
   Stdout/stderr are not a channel to the host - everything goes through the API.
-- Shutdown: `POST /api/app/shutdown`, tray "Exit", Ctrl+C when run interactively, and
-  `CTRL_CLOSE`/session-end handling - all through the generic host's graceful stop, so PresentMon,
-  the OSD/hook and PawnIO are released in order (2.3).
+- **No token in a log.** The two streams carry it in their address. `Microsoft.AspNetCore` speaks from Warning on
+  in both hosts, the category that writes addresses by its full name, so that no more general setting brings it
+  back; and the file is searched for the token and for every other `access_token=` before a line is written.
+- Shutdown: `POST /api/app/shutdown`, tray "Exit", Ctrl+C when run interactively, the console closed, logoff
+  and shutdown - all through the generic host's graceful stop, so PresentMon, the OSD/hook and PawnIO are
+  released in order (2.3).
 
 ### 2.2 Getting elevated without a UAC prompt on every start
 The desktop host is a CEF application and must stay at medium integrity (Chromium's sandbox and
@@ -102,6 +116,27 @@ parent of the service.
   path, and the only one a normal user ever sees. A user who is a member of
   Administrators can start their own highest-run-level task on demand **without a UAC prompt**; the
   one UAC prompt happens at install time.
+- **Built on 2026-12-23** (`ServiceTask`, `Windows.Platform/Lifecycle`). Besides the above: normal priority, runs on
+  battery, 20 s after the logon - what 1.9 learned. The service's own program registers and removes it:
+  `--register-task` (keeps a chosen start at logon, so an update can call it), `--register-task --autostart=on|off`,
+  `--remove-task` (only a task that starts this very program). Its manifest brings the one prompt. Exit code 5
+  and a sentence say why not. No switch and no route takes a path.
+- **Only from a folder that takes administrator rights to change** (`ProgramFolder`). On another, any program of the user could
+  put itself in the service's place and would be administrator with the next start, without a prompt. Every folder from the drive
+  down, and every file and folder of the installation, has to belong to SYSTEM, Administrators or TrustedInstaller and to be
+  writable for nobody else; no links, a fixed drive.
+  - **A difference to 1.9**, which registers its autostart from anywhere: a portable copy in a folder of the user's cannot start
+    with Windows. The settings show the switch grey with the reason.
+  - **For the installer (W2):** a second drive gives "Modify" to everybody in every new folder. An installation there gets
+    the task only if the installer sets the folder's permissions itself, and every folder's on the way that it creates.
+- **Open: the environment.** The folder is not enough. .NET loads a DLL that `DOTNET_STARTUP_HOOKS` names before the program's
+  first line, and the profiler and host variables do the like. Tried on 2026-12-23 with the service itself, without
+  administrator rights: the foreign code ran. A task takes the variables of the user, which any of his programs can set in the
+  registry without a prompt. So the task gives away, by another door, what the check of the folder keeps. 1.9's autostart has the
+  same door. Nothing the service does can close it, since it is loaded too late. What can: the task starts a small native program
+  instead of `conhost.exe`, which leaves the variables of .NET out and starts the service without a window. It would pass on the
+  exit code as well. **To be decided before an installer registers the task** (the Task Scheduler's part, that it hands the variables
+  over, is known of other tasks and was not tried here: `Test-ServiceTask.ps1 -ProbeEnvironment`).
 - The service executable additionally carries a `requireAdministrator` manifest, so a direct start
   (debugging, broken task) prompts instead of running unelevated.
 - `Service.Installer`: the `ServiceInstall`/`ServiceControl` elements for the CapFrameX API are
@@ -109,16 +144,25 @@ parent of the service.
   service keeps its own `LocalSystem` service - it is a separate vendor component.
 
 ### 2.3 Lifecycle
-- Single instance: named mutex in the session namespace; a second start signals the first and exits.
+- Single instance: an open file in the runtime directory (`ServiceInstance`, both platforms), not a mutex named after the
+  program. That directory is what two services must not share: the second would replace the token and the port of the first.
+  So a portable copy runs beside an installed service, and two sessions of one user get one service. A second start
+  ends with exit code 4 before it writes anything and says where the first one answers.
 - The service owns the **tray icon** (it is the long-lived process; capture and overlay keep
   working with the UI closed). Tray actions: open UI (starts/activates the host), start/stop
-  capture, overlay on/off, exit.
+  capture, overlay on/off, exit. Each goes the way of the API and the hotkeys (`ServiceMenu`, shared), and looking at the menu
+  leases nothing and creates nothing. "Open" is grey until W3 brings something to open.
 - Host start sequence: check `GET /api/health` -> if absent, run the task -> poll health with
   backoff (budget 5 s) -> on failure show a diagnostic page: task missing / task disabled / exit
-  code "not elevated" / port in use, each with a repair action.
+  code "not elevated" / port in use, each with a repair action. **For W3:** the exit code does not come through
+  `conhost.exe` (2.1). Without another starter the host has to read the last lines of the service's log.
 - Exit: UI "Exit" asks the service to stop via API (`POST /api/app/shutdown`), which stops capture,
   terminates PresentMon, releases the OSD/hook, disposes PawnIO, then exits. Closing the window only
   closes the host.
+- The end of the session: Windows gives a program five seconds and allows no console application to ask for more. The
+  service asks to be told first (`SetProcessShutdownParameters`), before its PresentMon and the console host. A running
+  capture is stopped, waits for the first frame from after the stop - a second at most, instead of the usual two and a half -
+  and is written before anything it needs goes. Then everything as above; the answer to Windows waits for it, 4.8 s at most.
 - Updates: keep the 1.9.1 model - `UpdateInstaller.TryStartPendingUpdate` runs at **service**
   start before anything is initialised; the installer replaces host, service and CEF runtime
   together, so the host is asked to close first.
@@ -225,7 +269,7 @@ specifics:
 
 | WP | Deliverable | Acceptance |
 |---|---|---|
-| W1 | `CapFrameX.Service.Windows` host as console application: manifest, elevation self-check, single instance, tray + hotkey message loop, shutdown endpoint; remove `UseWindowsService()`; headless start via the task | starts elevated via the task without UAC and **without any visible window** (logon and on demand, Windows Terminal as default terminal included); unelevated start exits with the documented code |
+| W1 | **Built 2026-12-23**, the task and the icon not yet run on a PC (`tools/Test-ServiceTask.ps1`). `CapFrameX.Service.Windows` host as console application: manifest, elevation self-check, single instance, log file, tray + hotkey message loop, shutdown endpoint, session end, autostart as a setting; headless start via the task | starts elevated via the task without UAC and **without any visible window** (logon and on demand, Windows Terminal as default terminal included); unelevated start exits with the documented code |
 | W2 | Installer: scheduled-task registration replaces `ServiceInstall`; uninstall removes it; upgrade from a build that installed the Windows service removes that service | clean install, upgrade and uninstall verified on Windows 11 |
 | W3 | Host <-> service start sequence and diagnostic page (2.3) | every failure mode in 2.3 reproduced and shown with its repair action |
 | W4 | Privilege-boundary rules of section 4 in `Service.Api` + tests (path canonicalisation, Host/Origin, token) | negative tests green; route review signed off |
@@ -419,7 +463,8 @@ above leave it out.
 | Risk | Mitigation |
 |---|---|
 | Scheduled task missing/disabled by policy or "cleaner" tools | start diagnostics + one-click repair (re-registration needs one UAC prompt); manifest as fallback |
+| The task lets a program of the user become administrator without a prompt | the folder is checked (2.2); **the environment is not closed yet** (2.2, "Open") |
 | Elevated service becomes an elevation-of-privilege vector | section 4 as design rule, negative tests, route review gate |
 | Moving the overlay stack out of the WPF process changes timing (render loop, GC pauses were tuned there) | move as-is first, keep the extended OSD logging, compare `HookFree OSD: ...` summaries before/after |
 | PresentMon version skew between `Service.Capture` (2.4.0) and merged 1.9.1 | W6 starts from the 1.9.1 integration; header-based column mapping |
-| Elevated process started at logon delays the desktop | on-demand policy (architecture plan section 8): start-up does configuration, token, listener, tray and hotkeys only; PresentMon, PawnIO, OSD and EF Core load on first lease; measure logon impact in W1 |
+| Elevated process started at logon delays the desktop | on-demand policy (architecture plan section 8): start-up does configuration, token, listener, tray and hotkeys only; PresentMon, PawnIO and OSD load on first lease. Measured in W1 (Release, not elevated, no icon, nothing leased): the port answers after 2.2 s, for which 2.6 s of processor time go; 27 MB private working set, 106 MB in all, 38 MB private bytes; idle below 1 % of one core. W1 itself cost nothing of it. EF Core does load at the start, for the migrations. What would help most is code compiled ahead (ReadyToRun), at the packaging |

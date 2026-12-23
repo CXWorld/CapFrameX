@@ -7,6 +7,7 @@ using System.Runtime.Versioning;
 using System.Text;
 using System.Text.Json;
 using CapFrameX.Service.Api;
+using CapFrameX.Service.Api.Hosting;
 using CapFrameX.Service.Application.Capture;
 using CapFrameX.Service.Application.Records;
 using CapFrameX.Service.Application.Settings;
@@ -173,6 +174,32 @@ public sealed class ServiceHostTests : IAsyncLifetime
         Assert.Equal(0, _hotkeys.Registered);
         Assert.Empty(_installation.Running);
         Assert.False(_installation.EndSession(_installation.SessionName), "its session was left behind");
+    }
+
+    [Fact]
+    public async Task A_capture_that_runs_when_the_service_ends_is_written_and_nothing_is_left()
+    {
+        // Windows gives a program five seconds at the end of the session, for all of this.
+        await Reaches("armed", "the capture never armed");
+        await _client.PatchAsJsonAsync("/api/settings", new { capture = new { captureTimeSeconds = 0 } });
+        (await _client.PostAsync("/api/capture/start", null)).EnsureSuccessStatusCode();
+        await Task.Delay(2000);
+
+        using var end = new ServiceEnd(_app.Lifetime.StopApplication);
+        var stopped = _app.WaitForShutdownAsync().ContinueWith(_ => _app.DisposeAsync().AsTask()).Unwrap().ContinueWith(_ => end.Completed());
+        var clock = Stopwatch.StartNew();
+
+        Assert.True(await Task.Run(() => end.StopAndWait()), "it was not through in time");
+        await stopped;
+
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(3), $"the end took {clock.Elapsed.TotalSeconds:0.0} s");
+        Assert.Empty(_installation.Running);
+        Assert.Equal(0, _hotkeys.Registered);
+
+        var file = Assert.Single(Directory.GetFiles(Path.Combine(_root.FullName, "Captures"), "*.json", SearchOption.AllDirectories));
+        using var record = JsonDocument.Parse(await File.ReadAllTextAsync(file));
+        var times = record.RootElement.GetProperty("Runs")[0].GetProperty("CaptureData").GetProperty("TimeInSeconds");
+        Assert.InRange(times[times.GetArrayLength() - 1].GetDouble(), 1.8, 2.6);
     }
 
     [Fact]
