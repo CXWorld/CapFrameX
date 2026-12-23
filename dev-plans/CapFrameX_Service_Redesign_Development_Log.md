@@ -6370,7 +6370,10 @@ The service was seen behind the starter without administrator rights only. A mac
 | Nine planted faults, in a copy | all found |
 | All service tests | 2,570 passed, 18 skipped as before, none failed; both solutions built anew with the same warnings, kind by kind |
 
-**Known gaps.** Exit has not been chosen by anybody yet, and no real logoff and logon was tried. `-Icon` ran as a whole the same day, of `80456a7c`: task, icon, end and clean-up as expected, Windows had the icon in its list with its tip, and nobody clicked it in the five minutes, as the owner said. The script said so. The API and the settings page still refuse an empty hotkey ("is not a hotkey"), so none can be chosen in the settings file only.
+**The icon on a real PC** (`-Icon`, the build of `80456a7c`, the same day). In a first run nobody clicked it, and the script said so. In the second the owner clicked the icon and chose Exit: the click reached the service, the menu was there to see, "Tray: exit." 1.3 s later,
+the service ended in order after another 0.2 s, and the task's last result is 0. Everything as expected, task and copy gone.
+
+**Known gaps.** No real logoff and logon was tried. The API and the settings page still refuse an empty hotkey ("is not a hotkey"), so none can be chosen in the settings file only.
 
 ## Documentation Rules For Future Steps
 
