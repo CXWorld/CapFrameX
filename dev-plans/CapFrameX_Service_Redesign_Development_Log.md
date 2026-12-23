@@ -6391,12 +6391,12 @@ of the test, at the same logon and without the twenty seconds of the service's, 
 
 | | |
 |---|---|
-| Both halves, the end of the session said by `WM_ENDSESSION` | the capture of the cube was running and was written, 369 frames over 6.1 s of the 6.3 s it ran; the service ended 1.8 s after the message, PresentMon and its trace session before it; the second half found all of it, saw the service start, and removed the copy |
+| Both halves, the end of the session said by `WM_ENDSESSION` | the capture of the cube was running and was written, 369 frames over 6.1 s of the 6.3 s it ran; the service ended 1.8 s after the message, PresentMon before it; the second half found all of it, saw the service start, and removed the copy |
 | The window closed during the capture | after ten quiet seconds the elevated half ended the service and removed the copy, 13 s in all; the cube stays open |
 | The judgement on logs, captures and windows that are wrong in one thing each | fourteen wrong ones, each said for what it is; five right ones pass |
 
 **Known gaps.** The run on a PC: whether Windows really gives the service its time at a logoff, whether the capture survives it, whether the start at logon works and shows no window. `-Remove` was not run, only what it calls. The dry run called Windows' own `Register-ScheduledTask` once by mistake, which refused it for lack of
-rights; there was no task afterwards.
+rights; there was no task afterwards. Both dry runs asked for PresentMon's trace session by the name without the port and so could not have found one; corrected the same day, and not run again since.
 
 ## Documentation Rules For Future Steps
 

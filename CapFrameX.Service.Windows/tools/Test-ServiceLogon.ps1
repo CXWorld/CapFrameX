@@ -51,7 +51,8 @@ $schtasks = "$system\schtasks.exe"
 $program = 'CapFrameX.Service.Windows.exe'
 $starter = 'CapFrameX.Service.Start.exe'
 # PresentMon's trace session, which outlives a PresentMon that was not ended in order.
-$trace = 'CapFrameXService'
+# The service names it after its port (Program.cs).
+$trace = 'CapFrameXService-17337'
 
 # Runs a program and returns its exit code with all it said. Windows PowerShell 5.1 makes an error of every line a program writes
 # to stderr, also with 2>$null, and under 'Stop' the first one ends the script.
