@@ -92,7 +92,7 @@ it. Repair an installed CapFrameX to enable its own registration again.
 
 ## 1.9.3
 
-Installer and portable builds of **1.9.3.2** include the in-game overlay: keep the `hook` and `vulkan` folders, including their x86 subfolders, alongside the application. The `benchlab-service` folder contains the bundled service, which CapFrameX starts when needed; compatible separately installed services are also supported.
+Installer and portable builds of **1.9.3.3** include the in-game overlay: keep the `hook` and `vulkan` folders, including their x86 subfolders, alongside the application. The `benchlab-service` folder contains the bundled service, which CapFrameX starts when needed; compatible separately installed services are also supported.
 
 The installer defaults to `C:\Program Files\CapFrameX`, with the x64 Vulkan layer and its manifest in `vulkan` and the x86 pair in `vulkan\x86` beneath that folder. It registers them in their respective HKLM registry views. Earlier installers used `C:\Program Files (x86)\CapFrameX`. Portable extraction does not register the layers; the portable version offers this at startup, see [Vulkan layer registration](#vulkan-layer-registration).
 
