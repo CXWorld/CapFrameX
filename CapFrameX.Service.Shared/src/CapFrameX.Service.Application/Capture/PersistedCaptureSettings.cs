@@ -10,10 +10,10 @@ namespace CapFrameX.Service.Application.Capture;
 /// </remarks>
 public sealed class PersistedCaptureSettings
 {
-    /// <summary>Gesture that starts and stops a capture.</summary>
+    /// <summary>Gesture that starts and stops a capture; empty for none.</summary>
     public string Hotkey { get; set; } = "F11";
 
-    /// <summary>Gesture that empties the run history.</summary>
+    /// <summary>Gesture that empties the run history; empty for none.</summary>
     public string ResetHistoryHotkey { get; set; } = "Alt+R";
 
     /// <summary>How long a capture records; 0 records until it is stopped.</summary>

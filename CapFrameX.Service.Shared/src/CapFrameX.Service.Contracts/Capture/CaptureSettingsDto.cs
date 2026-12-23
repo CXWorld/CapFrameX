@@ -9,8 +9,8 @@ namespace CapFrameX.Service.Contracts.Capture;
 /// <c>/api/capture/settings</c>. The defaults are 1.x's, except that the run history is on: the
 /// capture view is built around it.
 /// </remarks>
-/// <param name="Hotkey">Gesture that starts and stops a capture, for example <c>F11</c>.</param>
-/// <param name="ResetHistoryHotkey">Gesture that empties the run history, for example <c>Alt+R</c>.</param>
+/// <param name="Hotkey">Gesture that starts and stops a capture, for example <c>F11</c>; empty where the settings file names none.</param>
+/// <param name="ResetHistoryHotkey">Gesture that empties the run history, for example <c>Alt+R</c>; empty where the settings file names none.</param>
 /// <param name="CaptureTimeSeconds">How long a capture records; 0 records until it is stopped.</param>
 /// <param name="StartDelaySeconds">How long a capture waits after it was asked for.</param>
 /// <param name="HotkeySound">What a hotkey sounds like: <c>none</c>, <c>sound</c> or <c>voice</c>.</param>
