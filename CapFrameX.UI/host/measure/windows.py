@@ -6,6 +6,7 @@ measurement, whatever happens to that.
 import ctypes
 import re
 import subprocess
+import time
 from ctypes import wintypes
 
 kernel32 = ctypes.WinDLL('kernel32', use_last_error=True)
@@ -72,6 +73,7 @@ for function, result, *arguments in (
         (kernel32.CreateJobObjectW, wintypes.HANDLE, ctypes.c_void_p, wintypes.LPCWSTR),
         (kernel32.SetInformationJobObject, wintypes.BOOL, wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD),
         (kernel32.AssignProcessToJobObject, wintypes.BOOL, wintypes.HANDLE, wintypes.HANDLE),
+        (kernel32.QueryInformationJobObject, wintypes.BOOL, wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD, ctypes.c_void_p),
         (kernel32.TerminateJobObject, wintypes.BOOL, wintypes.HANDLE, wintypes.UINT),
         (kernel32.ResumeThread, wintypes.DWORD, wintypes.HANDLE),
         (psapi.GetProcessMemoryInfo, wintypes.BOOL, wintypes.HANDLE, ctypes.c_void_p, wintypes.DWORD),
@@ -160,27 +162,30 @@ class Program:
     def __exit__(self, *_):
         # As a user would, and by force only what does not go: the next start would find the files of this one in use.
         self.close()
-        self.ended_within(5)
+        until = time.time() + 5
+        while self.tree() and time.time() < until:
+            time.sleep(0.05)
         self.end()
 
     def tree(self):
-        everybody = processes()
-        family, young = ([self.pid], [self.pid]) if self.pid in everybody else ([], [])
-        while young:
-            young = [pid for pid, (parent, _) in everybody.items() if parent in young and pid not in family]
-            family += young
-        return family
+        """All its processes: those of the job, since a program may start itself anew and go, as Edge does."""
+        class Members(ctypes.Structure):
+            _fields_ = [('assigned', wintypes.DWORD), ('count', wintypes.DWORD), ('pids', ctypes.c_size_t * 200)]
+        members = Members()
+        if not self.job or not kernel32.QueryInformationJobObject(self.job, 3, ctypes.byref(members), ctypes.sizeof(members), None):
+            return []
+        return list(members.pids[:members.count])
 
     def windows(self, also_unseen=False):
         """Its own windows; by itself only the ones of a browser that are there to be seen."""
-        found = []
+        found, family = [], self.tree()
 
         def look(window, _):
             pid = wintypes.DWORD()
             user32.GetWindowThreadProcessId(window, ctypes.byref(pid))
             name = ctypes.create_unicode_buffer(100)
             user32.GetClassNameW(window, name, 100)
-            if pid.value == self.pid and (also_unseen or (name.value.startswith('Chrome_WidgetWin') and user32.IsWindowVisible(window))):
+            if pid.value in family and (also_unseen or (name.value.startswith('Chrome_WidgetWin') and user32.IsWindowVisible(window))):
                 found.append(window)
             return True
 
@@ -271,6 +276,19 @@ def rights(pid):
         kernel32.CloseHandle(token)
         name = {0: 'untrusted', 0x1000: 'low', 0x2000: 'medium', 0x3000: 'high'}.get(level, hex(level))
         return name + (', restricted' if restricted else '')
+
+
+def load(seconds):
+    """How busy the whole PC is, in per cent."""
+    def read():
+        idle, kernel, user = (wintypes.FILETIME() for _ in range(3))
+        kernel32.GetSystemTimes(*(ctypes.byref(value) for value in (idle, kernel, user)))
+        idle, kernel, user = (value.dwHighDateTime << 32 | value.dwLowDateTime for value in (idle, kernel, user))
+        return idle, kernel + user  # the time of the kernel has the idle time in it
+    idle, everything = read()
+    time.sleep(seconds)
+    later_idle, later = read()
+    return 100 * (1 - (later_idle - idle) / (later - everything))
 
 
 def kill(pid):

@@ -80,9 +80,8 @@ def host(name, *more, port=None, hidden=True):
 
 
 def edge(name, query='', *more, port=None, size=(1280, 800), hidden=True):
-    # Always with a port: a guest without one ends at once.
-    debugging = [f'--remote-debugging-port={port or debugging_port()}']
-    return Program([str(EDGE), f'--app=http://localhost:{PAGE_PORT}/{query}', '--guest', '--disable-sync', '--no-first-run', '--no-default-browser-check',
+    debugging = [f'--remote-debugging-port={port}'] if port else []
+    return Program([str(EDGE), f'--app=http://localhost:{PAGE_PORT}/{query}', '--guest', '--disable-sync', '--no-first-run', '--edge-skip-compat-layer-relaunch', '--no-default-browser-check',
                     f'--user-data-dir={folder("edge-" + name)}', f'--window-size={size[0]},{size[1]}', *debugging, *more], hidden=hidden)
 
 
@@ -514,6 +513,12 @@ def main():
     result = WORK / time.strftime(f'{what}-%Y-%m-%d-%H%M%S.txt')
     sys.stdout = Copy(result)
     begin = time.time()
+    busy = windows.load(3)
+    say(f'The PC is busy to {busy:.0f} % with other things.')
+    if what == 'visible' and busy > 15:
+        say('Times and frame rates say little then. Better end what keeps it busy first.')
+        if question('Go on all the same?') != 'yes':
+            return
     with Surroundings() as surroundings:
         if what == 'visible':
             visible(surroundings)
