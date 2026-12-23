@@ -44,6 +44,9 @@ has to bring these as well:
   ```
 - **To be signed** in a release: `CapFrameX.Service.Start.exe` and `CapFrameX.Service.Windows.exe` with the service's own libraries, `cfx_osd_core.dll`, the
   hooks (`hook\`), the Vulkan layers (`vulkan\`), `CapFrameX.IGCL.dll`, `CapFrameX.ADLX.dll`, `CapFrameX.Hwinfo.dll` and PresentMon.
+- **The desktop program** (UI plan 6.2a): `CapFrameX.exe`, which is CEF's `bootstrap.exe` renamed and with our icon and version, and `CapFrameX.dll`, the host. Both
+  are to be signed, with the same certificate. *Open:* whether that is done on the bootstrap of the ordinary package, or whether the one of CEF's `_signed` package carries a
+  signature of CEF's own that could stay. It hardly can once icon and version are ours, since changing the file breaks a signature. Whether CEF's libraries are signed as well is part of the same question.
 - **The end of a running service** before an update or the removal: `POST /api/app/shutdown`. Ending the task is not enough, the service goes on.
 - **The folder's permissions**, where the user chooses one on a second drive: everybody may change files there, and the task is not registered then.
 - **The Visual C++ runtime** for `CapFrameX.IGCL.dll`, `CapFrameX.ADLX.dll` and `MonoPosixHelper.dll`. The starter has its own inside it.

@@ -661,8 +661,18 @@ What only the prototype can say is marked with the number of its question in 6.2
   request type (`CEF_PERMISSION_TYPE_LOOPBACK_NETWORK`), and a handler can grant it without a question (Q11).
 - *Alloy style stays, the Alloy runtime is gone* (128). The host uses Alloy style: no address bar, no extensions, no Chrome window.
 - *Versions live shorter.* 156, the first one looked at, is refreshed until 2027-01-04; 150 (LTS) until 2027-04-13; 160, in beta, until
-  2027-09-01, and the rules make it an LTS branch. **Proposal: only LTS branches are shipped**, which is a new CEF every nine months at the
-  latest; the prototype may measure on another. CEF's versioned API (`CEF_API_VERSION`) keeps the host's code still in between.
+  2027-09-01, and becomes the LTS branch: every twelfth milestone from 160 on is one, with about nine months of fixes. **Proposal: only LTS branches are
+  shipped.** CEF's versioned API (`CEF_API_VERSION`) keeps the host's code still in between.
+- *The version for the prototype* is 160 (branch 8195), of which there is only a beta build so far. The pin, once the owner has agreed to the download:
+
+  | | |
+  |---|---|
+  | File, from `cef-builds.spotifycdn.com` | `cef_binary_160.1.0+g2ac1e63+chromium-160.0.8195.19_windows64_beta_minimal.tar.xz` |
+  | Size, date | 144.8 MB, 2026-12-17 |
+  | SHA-1 in CEF's index | `681f69681fad3e6d2705ed8237dca51420e1028b` |
+
+  **Before a release the pin is raised to the stable build of the same branch**, and every release of CapFrameX looks at it anew: is there a newer build of the
+  branch, and is the branch still refreshed? A browser engine without fixes is a hole of its own. No release goes out with a beta, nor with a branch whose last refresh is over.
 - *Wayland:* frameless windows of CEF Views ask for the desktop's frame there (issue 4273, open). X11 through XWayland stays the default.
 
 **Folder** `CapFrameX.UI/host/`, CMake, C++20, warnings as errors, the runtime inside.
@@ -776,7 +786,7 @@ as usual but its frames are not displayed.
 | Q7 | Does every process end? | closed by its button, by "Exit", by the end of the session (`WM_ENDSESSION`), the main process killed, a renderer killed: what is left after 2 s, and the exit code. Fifty times the first | no | nothing left; 0 |
 | Q8 | What without a GPU process? | killed once; killed until Chromium gives up; `--disable-gpu`. Does the page stay, and at which rate do the charts of Q6 run | for the rate | the page stays |
 | Q9 | Is the sandbox really on? | the token of each child process: integrity level and restrictions, as Windows says | no | yes |
-| Q10 | Does the bootstrap do as a product's program? | name, icon and version of our own; the DLL found by its name; an unsigned DLL beside a signed program refused, and another one by `--module` | no; needs a signature | yes |
+| Q10 | Does the bootstrap do as a product's program? | is `bootstrap.exe` in the minimal package (CEF's `make_distrib.py` for this branch names it, its list of redistributables does not); name, icon and version of our own; the DLL found by its name; an unsigned DLL beside a signed program refused, and another one by `--module` | no; needs a signature | yes |
 | Q11 | Does the page reach the service? | `fetch` with the token's header, `EventSource` and WebSocket from `app://capframex` to the service: which `Origin` arrives, what the guard says, whether anything asks for a permission | no | yes, and nothing asks |
 | Q12 | Does it talk to anybody else? | ten minutes open and at rest, connections and name lookups of the tree | no | nobody |
 | Q13 | Is the window without a frame a good window? | drag, double click, edges, snap layouts over the maximise button, Win + arrows, Alt + Space, maximised beside the taskbar on both displays | **yes**, and the owner's eyes | yes to each |
@@ -953,7 +963,7 @@ The CEF host spike (H1) runs beside all of them.
 | The 1.9.1 merge drags on | Do it first, before any 2.0 feature work widens the diff |
 | Mockup covers one view; the other eight get designed ad hoc | Section 4 fixes the pattern; each new view gets a static mockup in `dev-plans/mockups/` *before* implementation, reviewed against 2.2-2.4 |
 | Hairline borders / 11px text at 100 % DPI in CEF | Q5 of WP-H1 (6.2b); token-level fallback |
-| CEF goes out of maintenance under a shipped version | proposal: only LTS branches are shipped, nine months each; the pin is raised with a release, and Q1 to Q14 are what a new version is checked with (6.2a) |
+| CEF goes out of maintenance under a shipped version | proposal: only LTS branches are shipped, nine months each; every release looks at the pin and raises it to the newest stable build of the branch, and Q1 to Q14 are what a new version is checked with (6.2a) |
 | Chromium tightens what a page may do on this PC | Q11; the way without the page's own requests is described with the decision (6.2b) |
 | Linux becomes a second-class target that breaks silently | CI on both runners from M0 (X1); every milestone is accepted on both platforms; capability reasons instead of hidden features |
 | CEF on Linux: Wayland/fractional scaling/NVIDIA GPU-process problems, large packages | WP-H1 measures exactly these (6.2b) before any shell code is built on it; X11 (XWayland) as the safe default, Wayland via Ozone opt-in until verified |
