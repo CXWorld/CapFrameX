@@ -6474,11 +6474,27 @@ during the measurements, which the times have in them. Of the bridge there are t
 of the ending processes were seen ready to run with a priority of 1 to 5. Edge behaves alike.
 
 **Verification.** CTest 4 of 4, with new cases for the list, the service that comes back and a search that is called off. The old rule for links, WebRTC and a host that does not look for the service were put back on purpose: the measurement
-named nine addresses, WebRTC in four places and the missing service. 18 second starts at different moments of the end, all with a window. The browser tests through Edge, in three parts beside each other: 347 passed, 7 skipped, none failed;
+named nine addresses, WebRTC in four places and the missing service. 18 second starts at different moments of the end, all with a window (too few: see the next entry). The browser tests through Edge, in three parts beside each other: 347 of the project `chromium` passed, 7 skipped, none failed; the 7 of `kit` were not run;
 their profiles were looked at 279 times over up to 7.7 minutes, and no one was signed in. Memory was taken eight times for each mode in place of once
 (plan 6.2c, Q2). Eight faults planted in the new rules and the search for the service: all found, one of them only after the tests had learned it.
 
 **Known gaps.** That UDP stays closed for a renderer somebody has taken over was not tried. The chart gates, the start and the processor time need a PC at rest. A second start on a busy PC may take many seconds until its window comes, and nothing says so meanwhile.
+
+## 2026-12-23 - The desktop host: a second start that gave up without a word
+
+**Scope.** `CapFrameX.UI/host/app/windows/main_win.cpp`, the measuring tool (Q7). Plan: UI 6.2a ("The start"), 6.2c Q7 corrected.
+
+**What was wrong.** While the first one ends, its message window may be gone and the browser's files still held. CEF then does not start and says 21, "profile in use". Only 24, "the other one was notified", was looked at, so the second start ended without a window,
+a message or a line in the log. Found by the second look at the prototype, 5 times in 46 starts on the busy PC; the 18 starts of the entry before were too few to see it. Seen here once in 24.
+
+**Now.** Both are tried again: a new process each time, since CEF starts only once in one, after a pause that grows from a quarter of a second to two, for a minute in all. The time of the first try goes along in the environment. After that a message
+says that another CapFrameX is still ending or its files are in use. Every other end without a browser has a message and a line with its code as well.
+
+**Verification.** Nothing left to luck: the browser's lock held for 20 s, a window 1 s after it is free; held for good, the message after 77 s; a first one that does not hear, a window after its end; one that never hears, the message after 63 s.
+All four are part of `measure.py hidden Q7`. CEF waits 5 to 10 s for the lock by itself before it says 21; the 21 that comes at once is only met in the race. For that the 36 starts of the second look, taken twice, at 83 % load: 38 windows, 34 that came before the close and had
+the first one come forward, none without. Five of the windows came after a 21, three after a 24. CTest 4 of 4; the build for users compiles and has none of the measuring switches. `kit` through Edge: 7 of 7.
+
+**Known gaps.** Until the window or the message comes nothing is to be seen, on a busy PC for many seconds.
 
 ## Documentation Rules For Future Steps
 
