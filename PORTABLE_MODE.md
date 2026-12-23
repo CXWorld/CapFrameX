@@ -79,7 +79,8 @@ runs elevated). The script:
 
 An installed CapFrameX then uses the portable layers too, until you repair its installation. Restart
 Vulkan games that were running. **No** is remembered: CapFrameX asks again only when the layers of the
-folder or their registration change, for example after extracting a newer version or moving the folder.
+folder or their registration change, for example after extracting a newer version. Moving the folder
+changes neither.
 The Info tab shows the current registration.
 
 ### Removing the registration

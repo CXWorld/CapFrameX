@@ -51,8 +51,8 @@ own manifests per view, disables every other enabled CapFrameX registration (DWO
 repair restores it) and removes HKCU entries, then CapFrameX checks again and publishes
 `AppMessages.VulkanLayerRegistrationChanged`, which makes the Info tab read the layer status again:
 it is the startup page, so no navigation refreshes it while the prompt runs. A No stores
-`DeclinedPortableVulkanLayerSignature`, a hash over the own layers and the visible registrations, so the
-prompt returns only once one of them changes. The MSI excludes the script; CI requires it in the app
+`DeclinedPortableVulkanLayerSignature`, a hash over the own layer DLLs (not their
+folder, since a copy is registered) and the visible registrations, so the prompt returns only once one of them changes. The MSI excludes the script; CI requires it in the app
 output; release signing signs it like every `.ps1`. Keep its registration rules in step with the
 probe and the installer's purge. What gets registered is never the app's own `vulkan` folder but a copy
 in `%ProgramData%\CapFrameX\VulkanLayer\<content hash>` (`PortableVulkanLayerCopy`), and the script of

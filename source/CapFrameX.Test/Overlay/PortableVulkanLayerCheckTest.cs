@@ -136,8 +136,8 @@ namespace CapFrameX.Test.Overlay
             Assert.AreNotEqual(signature, Assess(installed, x64: new VulkanLayerPayload(Own64, "NEXT64")).Signature,
                 "A newer portable version was extracted over this one.");
             Assert.AreNotEqual(signature, Assess(new[] { Machine64(Installed64) }).Signature, "A registration was removed.");
-            Assert.AreNotEqual(signature, Assess(installed, x64: new VulkanLayerPayload(@"E:\Moved\vulkan\cfx_osd_vklayer.json", "OWN64")).Signature,
-                "The portable folder moved.");
+            Assert.AreEqual(signature, Assess(installed, x64: new VulkanLayerPayload(@"E:\Moved\vulkan\cfx_osd_vklayer.json", "OWN64")).Signature,
+                "The portable folder moved; a copy of its layers is registered, not the folder.");
         }
 
         [TestMethod]
