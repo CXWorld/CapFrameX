@@ -6375,6 +6375,29 @@ the service ended in order after another 0.2 s, and the task's last result is 0.
 
 **Known gaps.** No real logoff and logon was tried. The API and the settings page still refuse an empty hotkey ("is not a hotkey"), so none can be chosen in the settings file only.
 
+## 2026-12-23 - A script for a real logoff and logon
+
+**Scope.** New `CapFrameX.Service.Windows/tools/Test-ServiceLogon.ps1`, for what `Test-ServiceTask.ps1` leaves out: it would end the session it runs in. No code of the service changed.
+
+**What it does.** With one prompt it makes the copy only administrators can change, registers the service's task with the start at logon, starts the service by it and captures the cube that 1.9 ships as its test program, without an end. Then the owner signs out and in again; the script never does that. A second task
+of the test, at the same logon and without the twenty seconds of the service's, looks for windows, reads what the log and the capture say of the logoff, waits for the service, and puts everything back, itself included. Who does not sign out gets everything put back by Ctrl+C, by closing the window or after fifteen minutes.
+
+**Decisions.**
+- *The second task runs as administrator*, so that nothing asks after the logon and the clean-up needs nobody. The script it runs lies in the protected copy. It is there from the prompt to the logon or the abort. It gets the variables of the user, as the service's task did before the starter: for a test of minutes, and for nothing that is shipped.
+- *An error in the service's log fails the run, a warning is passed on.* The first dry run failed for "Sensor values begin 2.5 s into the capture", which is right and no fault.
+- *The end of the session is no reason to put things back.* Both halves ask Windows whether the session ends, and the elevated one waits for ten quiet seconds besides.
+
+**Verification**, without rights, without a task and on a desktop of Windows that is never shown, with a copy of the service that asks for no rights and shows no icon:
+
+| | |
+|---|---|
+| Both halves, the end of the session said by `WM_ENDSESSION` | the capture of the cube was running and was written, 369 frames over 6.1 s of the 6.3 s it ran; the service ended 1.8 s after the message, PresentMon and its trace session before it; the second half found all of it, saw the service start, and removed the copy |
+| The window closed during the capture | after ten quiet seconds the elevated half ended the service and removed the copy, 13 s in all; the cube stays open |
+| The judgement on logs, captures and windows that are wrong in one thing each | fourteen wrong ones, each said for what it is; five right ones pass |
+
+**Known gaps.** The run on a PC: whether Windows really gives the service its time at a logoff, whether the capture survives it, whether the start at logon works and shows no window. `-Remove` was not run, only what it calls. The dry run called Windows' own `Register-ScheduledTask` once by mistake, which refused it for lack of
+rights; there was no task afterwards.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:
