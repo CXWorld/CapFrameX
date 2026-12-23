@@ -1,7 +1,9 @@
 using CapFrameX.Service.Api;
+using CapFrameX.Service.Api.Hosting;
 using CapFrameX.Service.Application.Aggregation;
 using CapFrameX.Service.Application.Capture;
 using CapFrameX.Service.Application.Comparison;
+using CapFrameX.Service.Application.Lifecycle;
 using CapFrameX.Service.Application.Overlay;
 using CapFrameX.Service.Application.Records;
 using CapFrameX.Service.Application.Report;
@@ -17,6 +19,7 @@ using CapFrameX.Service.Linux.Capture.FrameSource;
 using CapFrameX.Service.Linux.Capture.Hotkeys;
 using CapFrameX.Service.Linux.Overlay;
 using CapFrameX.Service.Linux.Platform;
+using CapFrameX.Service.Linux.SystemInfo;
 using CapFrameX.Service.Linux.Telemetry;
 using CapFrameX.Service.OverlayEditor;
 using CapFrameX.Service.Rendering;
@@ -48,6 +51,17 @@ if (manifestProblem is not null)
     Console.Error.WriteLine($"CapFrameX service: {manifestProblem} The installation counts as unmanaged.");
 }
 
+// One service per runtime directory: a second one would replace the token and the port of the first. It ends here, before it
+// has written anything.
+using var instance = ServiceInstance.Claim(paths);
+
+if (instance is null)
+{
+    Console.Error.WriteLine($"CapFrameX service: {ServiceInstance.DescribeRunning(paths)}");
+
+    return ServiceExitCode.AlreadyRunning;
+}
+
 var tokenStore = new SessionTokenStore(paths, new PosixSecretFileWriter());
 
 // Default start order: the frontend starts first and hands the token to this process. Started on
@@ -56,18 +70,25 @@ var token = Environment.GetEnvironmentVariable("CAPFRAMEX_SERVICE_TOKEN") is { L
     ? new SessionToken(supplied)
     : SessionToken.Generate();
 
+// What a service that was killed left behind points at nothing, and a second start would read it.
+tokenStore.Revoke();
+ServiceEndpointFile.Revoke(paths);
+
 var port = CapFrameXApiOptions.ResolvePort();
 
 if (IsPortTaken(port))
 {
     Console.Error.WriteLine(
-        $"CapFrameX service: port {port} is already in use, most likely "
-        + "by another CapFrameX service.");
+        $"CapFrameX service: port {port} is already in use - by a CapFrameX service with other folders, or by "
+        + $"something else. Set {CapFrameXApiOptions.PortVariable} to put this one somewhere else.");
 
-    return 3;
+    return ServiceExitCode.PortInUse;
 }
 
 var builder = WebApplication.CreateBuilder(args);
+
+// To the console alone, which systemd keeps in the user's journal. The journal lives longer than the token of the session.
+builder.Logging.AddCapFrameXLevels();
 
 builder.WebHost.ConfigureKestrel(options => options.ListenLocalhost(port));
 
@@ -89,6 +110,7 @@ builder.Services.AddSingleton<IFileTrash>(new XdgFileTrash());
 builder.Services.AddSingleton<ITelemetrySource>(provider => new LinuxTelemetrySource(
     time: provider.GetService<TimeProvider>()));
 builder.Services.AddCapFrameXTelemetry();
+builder.Services.AddSingleton<ISystemInfoProvider>(_ => new LinuxSystemInfoProvider());
 builder.Services.AddSingleton<ICapabilitySource, LinuxPlatformCapabilities>();
 
 // Frames come from the CapFrameX Vulkan layer inside the game, by way of capframex-daemon, which
@@ -128,6 +150,8 @@ builder.Services.AddCapFrameXOverlayPreview("libcfx_osd_core.so");
 builder.Services.AddSingleton<IOverlayFonts, EmbeddedOverlayFonts>();
 builder.Services.AddCapFrameXOverlayEditor();
 builder.Services.AddCapFrameXReport();
+builder.Services.AddSingleton<IPlatformLifecycle, LinuxLifecycle>();
+builder.Services.AddCapFrameXLifecycle();
 builder.Services.AddCapFrameXApi(new CapFrameXApiOptions { Token = token, Port = port });
 
 var app = builder.Build();
@@ -146,6 +170,9 @@ ServiceEndpointFile.Publish(paths, port);
 app.Lifetime.ApplicationStopped.Register(tokenStore.Revoke);
 app.Lifetime.ApplicationStopped.Register(() => ServiceEndpointFile.Revoke(paths));
 
+// A terminal that is closed waits for the same end as every other way to it.
+var end = new ServiceEnd(app.Lifetime.StopApplication);
+
 try
 {
     await app.RunAsync();
@@ -154,9 +181,11 @@ finally
 {
     tokenStore.Revoke();
     ServiceEndpointFile.Revoke(paths);
+    instance.Dispose();
+    end.Completed();
 }
 
-return 0;
+return ServiceExitCode.Ok;
 
 static string DaemonSocket() => DaemonSocketPath.For(
     Environment.GetEnvironmentVariable("HOME") is { Length: > 0 } home

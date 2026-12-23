@@ -8,6 +8,7 @@ import {
   EVERYTHING,
   SECTION_DEFAULTS,
   SettingsSections,
+  answerAutostart,
   answerCapabilities,
   answerSettingsPages,
   answerSettingsSections,
@@ -117,6 +118,66 @@ test.describe('settings', () => {
     await page.keyboard.press('ArrowRight');
     await expect(themes.getByRole('radio', { name: 'Dark' })).toBeFocused();
     await expect(page.locator('html')).toHaveAttribute('data-cx-theme', 'dark');
+  });
+
+  test('starting with the system is asked of the system, and a refusal puts the switch back', async ({ page }, testInfo) => {
+    await stubService(page, { desktop: { desktop: 'windows', titleBar: 'custom' }, theme: 'dark' });
+    await answerCapabilities(page);
+    await answerSettingsPages(page);
+
+    const asked = await answerAutostart(page, { enabled: false, available: true, reason: null });
+
+    await page.goto('/settings/appearance');
+
+    const start = page.getByRole('switch', { name: 'Start with the system' });
+
+    await expect(start).toHaveAttribute('aria-checked', 'false');
+    await start.click();
+    await expect(start).toHaveAttribute('aria-checked', 'true');
+    await expect.poll(() => asked).toEqual([{ enabled: true }]);
+    await picture(page, testInfo, 'autostart-on');
+
+    // The Task Scheduler says no: the reason is in the status bar, and the switch shows what is.
+    await answerAutostart(page, { enabled: true, available: true, reason: null }, 'The Windows Task Scheduler refused: Access is denied.');
+    await start.click();
+    await expect(page.locator('cx-status-bar')).toContainText('The start with the system was not changed.');
+    await expect(start).toHaveAttribute('aria-checked', 'true');
+  });
+
+  test('where the system cannot start it, the switch is off and the reason stands beside it', async ({ page }, testInfo) => {
+    const reason =
+      'Windows can only start CapFrameX by itself from a folder that takes administrator rights to change, such as one in Program Files. ' +
+      "Otherwise any program could take its place and run as administrator. Here, PC\\Player can change 'C:\\Users\\Player\\Downloads\\CapFrameX-2.0-portable'.";
+
+    await stubService(page, { desktop: { desktop: 'windows', titleBar: 'custom' }, theme: 'dark' });
+    await answerCapabilities(page);
+    await answerSettingsPages(page);
+    await answerAutostart(page, { enabled: false, available: false, reason });
+    await page.goto('/settings/appearance');
+
+    const start = page.getByRole('switch', { name: 'Start with the system' });
+
+    await expect(start).toBeDisabled();
+    await expect(page.locator('cx-appearance-page')).toContainText(reason);
+    await expectNoSidewaysScroll(page);
+    await expectNoViolations(page, testInfo, 'autostart unavailable');
+    await picture(page, testInfo, 'autostart-unavailable');
+
+    // One that is on for whatever reason can always be switched off.
+    await answerAutostart(page, { enabled: true, available: false, reason });
+    await page.reload();
+    await expect(start).toBeEnabled();
+  });
+
+  test('a service from before says nothing about starting, and neither does the page', async ({ page }) => {
+    await stubService(page, { desktop: { desktop: 'windows', titleBar: 'custom' }, theme: 'dark' });
+    await answerCapabilities(page);
+    await answerSettingsPages(page);
+    await page.route('**/api/app/autostart', (route) => route.fulfill({ status: 404 }));
+    await page.goto('/settings/appearance');
+
+    await expect(page.getByRole('switch', { name: 'Adapt to the desktop' })).toBeVisible();
+    await expect(page.getByText('System integration')).toHaveCount(0);
   });
 
   test('"Reset this page" puts back what the service says a fresh installation has', async ({ page }) => {

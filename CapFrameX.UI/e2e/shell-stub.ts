@@ -52,6 +52,44 @@ export async function nameStartMode(page: Page, mode: string): Promise<void> {
   }, mode);
 }
 
+/** What `/api/app/autostart` answers. */
+export interface StubAutostart {
+  enabled: boolean;
+  available: boolean;
+  reason: string | null;
+}
+
+/**
+ * Answers `/api/app/autostart`, and keeps what is asked for unless `refusal` says why not.
+ *
+ * Registered after `answerSettingsPages`, which answers with a service that can.
+ */
+export async function answerAutostart(page: Page, state: StubAutostart, refusal?: string): Promise<unknown[]> {
+  const asked: unknown[] = [];
+
+  await page.route('**/api/app/autostart', (route) => {
+    if (route.request().method() === 'PUT') {
+      const body = route.request().postDataJSON() as { enabled: boolean };
+
+      asked.push(body);
+
+      if (refusal) {
+        return route.fulfill({
+          status: 409,
+          contentType: 'application/problem+json',
+          body: JSON.stringify({ title: 'The start with the system was not changed.', detail: refusal }),
+        });
+      }
+
+      state = { ...state, enabled: body.enabled };
+    }
+
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(state) });
+  });
+
+  return asked;
+}
+
 /** What the service's About endpoints answer here. */
 export const ABOUT = {
   version: {
@@ -270,4 +308,5 @@ export async function answerSettingsPages(page: Page): Promise<void> {
   );
   await page.route('**/api/app/version', (route) => route.fulfill(json(ABOUT.version)));
   await page.route('**/api/app/paths', (route) => route.fulfill(json(ABOUT.paths)));
+  await answerAutostart(page, { enabled: false, available: true, reason: null });
 }

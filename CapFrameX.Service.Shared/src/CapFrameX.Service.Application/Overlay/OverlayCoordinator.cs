@@ -2,6 +2,7 @@ using System.Globalization;
 using CapFrameX.Service.Analysis;
 using CapFrameX.Service.Application.Capture;
 using CapFrameX.Service.Application.Demand;
+using CapFrameX.Service.Application.SystemInfo;
 using CapFrameX.Service.Application.Telemetry;
 using CapFrameX.Service.Contracts.Bridge;
 using CapFrameX.Service.Contracts.Capture;
@@ -62,6 +63,7 @@ public sealed class OverlayCoordinator : IAsyncDisposable
     private readonly ICaptureSettings _settings;
     private readonly IOverlaySettings? _placement;
     private readonly OverlayShownDesigns? _designs;
+    private readonly SystemInformation? _system;
     private readonly IBridgeEventPublisher _events;
     private readonly AnalysisSettings _analysis;
     private readonly TimeProvider _time;
@@ -106,7 +108,8 @@ public sealed class OverlayCoordinator : IAsyncDisposable
         RunHistory? history = null,
         IPlatformInfo? platform = null,
         IOverlaySettings? placement = null,
-        OverlayShownDesigns? designs = null)
+        OverlayShownDesigns? designs = null,
+        SystemInformation? system = null)
     {
         _backend = backend ?? throw new ArgumentNullException(nameof(backend));
         _presets = presets ?? throw new ArgumentNullException(nameof(presets));
@@ -125,6 +128,7 @@ public sealed class OverlayCoordinator : IAsyncDisposable
         _platform = platform;
         _placement = placement;
         _designs = designs;
+        _system = system;
 
         if (_history is not null)
         {
@@ -359,7 +363,7 @@ public sealed class OverlayCoordinator : IAsyncDisposable
                 return TargetProcess?.PresentMode;
 
             case "gpuDriver":
-                return TargetProcess?.GpuDriver;
+                return TargetProcess is { } game ? game.GpuDriver ?? _system?.Now(game.GpuName).GraphicsDriver : null;
 
             case "resolution":
                 return _backend.State is { Width: > 0, Height: > 0 } picture ? $"{picture.Width}x{picture.Height}" : null;
@@ -381,6 +385,12 @@ public sealed class OverlayCoordinator : IAsyncDisposable
 
             case "osVersion":
                 return _platform?.Description;
+
+            case "mainboardName":
+                return _system?.Now().Mainboard;
+
+            case "ramDescription":
+                return _system?.Now().Memory;
 
             case "runHistoryTable":
                 return Runs is { } table ? OverlayRunHistory.Table(table, _analysis.FpsValuesRoundingDigits) : null;

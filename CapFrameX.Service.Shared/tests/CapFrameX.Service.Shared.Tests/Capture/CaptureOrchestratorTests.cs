@@ -67,6 +67,84 @@ public sealed class CaptureOrchestratorTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task The_end_of_the_service_writes_the_running_capture_without_the_long_wait()
+    {
+        await ArmAsync();
+        await PresentAsync(TimeSpan.FromSeconds(1));
+
+        // What a capture of two seconds is when somebody stops it.
+        await _capture.StartAsync();
+        await PresentAsync(TimeSpan.FromSeconds(2));
+        await _capture.StopAsync();
+        await PresentAsync(CaptureOrchestrator.GatherLateFrames);
+        await _capture.Work;
+
+        await _capture.StartAsync();
+        await PresentAsync(TimeSpan.FromSeconds(2));
+
+        var closed = _capture.CloseAsync();
+        await Eventually.True(() => _capture.Status.State == CaptureStates.Processing, "it did not stop");
+        Assert.False(closed.IsCompleted);
+
+        // The frame that was under way, and the first one from after the stop: nothing can be missing any more. The clock stands
+        // 20 ms after the stop, of a second or of two and a half.
+        await PresentAsync(TimeSpan.FromMilliseconds(20));
+        await closed.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Equal(2, _writer.Requests.Count);
+        var (stopped, atTheEnd) = (_writer.Requests[0].Runs.Single().CaptureData, _writer.Requests[1].Runs.Single().CaptureData);
+        Assert.Equal(stopped.MsBetweenPresents.Length, atTheEnd.MsBetweenPresents.Length);
+        Assert.Equal(stopped.TimeInSeconds[^1], atTheEnd.TimeInSeconds[^1], 3);
+        Assert.StartsWith("Run 2 saved", _capture.Status.Message);
+    }
+
+    [Fact]
+    public async Task The_end_of_the_service_waits_a_second_at_most_for_a_game_that_stands_still()
+    {
+        await ArmAsync();
+        await _capture.StartAsync();
+        await PresentAsync(TimeSpan.FromSeconds(2));
+
+        var closed = _capture.CloseAsync();
+        await Eventually.True(() => _capture.Status.State == CaptureStates.Processing, "it did not stop");
+        await Task.Delay(50);
+        Assert.False(closed.IsCompleted);
+        _time.Advance(CaptureOrchestrator.GatherAtTheEnd);
+        await closed.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Single(_writer.Requests);
+    }
+
+    [Fact]
+    public async Task The_end_of_the_service_cancels_a_delay_and_takes_no_new_capture()
+    {
+        _settings.Set(new CaptureSettingsPatch(StartDelaySeconds: 5));
+        await ArmAsync();
+        await _capture.StartAsync();
+
+        await _capture.CloseAsync().WaitAsync(TimeSpan.FromSeconds(5));
+
+        var again = await _capture.StartAsync();
+        Assert.False(again.Accepted);
+        Assert.Equal("The capture is shutting down.", again.Problem);
+        Assert.Empty(_writer.Requests);
+    }
+
+    [Fact]
+    public async Task A_capture_that_was_just_stopped_is_written_when_the_service_ends()
+    {
+        await ArmAsync();
+        await _capture.StartAsync();
+        await PresentAsync(TimeSpan.FromSeconds(2));
+        await _capture.StopAsync();
+        await PresentAsync(TimeSpan.FromMilliseconds(20));
+
+        await _capture.CloseAsync().WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Single(_writer.Requests);
+    }
+
+    [Fact]
     public void Without_a_target_the_capture_is_idle_and_says_why_it_cannot_start()
     {
         var result = _capture.StartAsync().Result;

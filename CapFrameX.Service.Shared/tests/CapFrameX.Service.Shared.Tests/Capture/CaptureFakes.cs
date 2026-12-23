@@ -178,6 +178,13 @@ internal sealed class FakeCaptureSettings : ICaptureSettings
 
     public event Action<CaptureSettingsDto>? Changed;
 
+    /// <summary>What a settings file has, which nobody checks.</summary>
+    public void Load(PersistedCaptureSettings settings)
+    {
+        _settings = settings;
+        Changed?.Invoke(Current);
+    }
+
     public Task<(IReadOnlyList<string> Errors, CaptureSettingsDto Settings)> ApplyAsync(
         CaptureSettingsPatch patch,
         CancellationToken cancellationToken = default)

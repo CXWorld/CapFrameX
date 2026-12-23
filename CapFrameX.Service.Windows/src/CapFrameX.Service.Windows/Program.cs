@@ -1,10 +1,12 @@
 using CapFrameX.Service.Api;
+using CapFrameX.Service.Api.Hosting;
 using CapFrameX.Service.Application.Aggregation;
 using CapFrameX.Service.Application.Capture;
 using CapFrameX.Service.Capture;
 using CapFrameX.Service.Capture.FrameSource;
 using CapFrameX.Service.Input;
 using CapFrameX.Service.Application.Comparison;
+using CapFrameX.Service.Application.Lifecycle;
 using CapFrameX.Service.Application.Records;
 using CapFrameX.Service.Application.Overlay;
 using CapFrameX.Service.Application.Report;
@@ -18,6 +20,8 @@ using CapFrameX.Service.Core.Security;
 using CapFrameX.Service.Windows.Host;
 using CapFrameX.Service.Windows.Overlay;
 using CapFrameX.Service.Windows.Platform;
+using CapFrameX.Service.Windows.Platform.Lifecycle;
+using CapFrameX.Service.Windows.SystemInfo;
 using CapFrameX.Service.Monitoring.Telemetry;
 using CapFrameX.Service.OverlayEditor;
 using CapFrameX.Service.Rendering;
@@ -25,11 +29,13 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Hosting;
 using System.Net;
 using System.Net.Sockets;
+using System.Reflection;
 
 // Composition root of the Windows service. It owns everything platform-specific; the API, the
 // capture lifecycle and the records all come from CapFrameX.Service.Shared, so the Linux host maps
 // exactly the same endpoints.
 
+var switches = ServiceSwitches.Parse(args);
 var privileges = new WindowsPrivilegeInfo();
 
 if (!privileges.IsElevated)
@@ -42,6 +48,12 @@ if (!privileges.IsElevated)
     return ServiceExitCode.NotElevated;
 }
 
+// For the installer and for repairs: registers or removes the scheduled task of this very program, and ends.
+if (switches.RunTaskCommand(new ServiceTask(AppContext.BaseDirectory), Console.Out, Console.Error) is { } done)
+{
+    return done;
+}
+
 IPlatformInfo platform = new WindowsPlatformInfo();
 IAppPaths paths = new WindowsAppPaths(portableRoot: PortableMode.RootOrNull());
 
@@ -52,9 +64,15 @@ IInstallation installation = Installation.Describe(
     isPortable: paths.IsPortable,
     manifest: InstallationManifest.Read(AppContext.BaseDirectory, out var manifestProblem));
 
-if (manifestProblem is not null)
+// One service per runtime directory: a second one would replace the token and the port of the first. It ends here, before it
+// has written anything. A portable copy has a directory of its own and runs beside an installed service.
+using var instance = ServiceInstance.Claim(paths);
+
+if (instance is null)
 {
-    Console.Error.WriteLine($"CapFrameX service: {manifestProblem} The installation counts as unmanaged.");
+    Console.Error.WriteLine($"CapFrameX service: {ServiceInstance.DescribeRunning(paths)}");
+
+    return ServiceExitCode.AlreadyRunning;
 }
 
 var tokenStore = new SessionTokenStore(paths, new WindowsSecretFileWriter());
@@ -65,18 +83,49 @@ var token = Environment.GetEnvironmentVariable("CAPFRAMEX_SERVICE_TOKEN") is { L
     ? new SessionToken(supplied)
     : SessionToken.Generate();
 
+// What a service that was killed left behind points at nothing, and a second start would read it.
+tokenStore.Revoke();
+ServiceEndpointFile.Revoke(paths);
+
+using var log = new ServiceLogFile(paths, token);
+
+log.Write(LogLevel.Information, $"Started: version {Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion}, "
+    + $"{platform.Description}, PID {Environment.ProcessId}, '{AppContext.BaseDirectory}' {string.Join(' ', args)}");
+AppDomain.CurrentDomain.UnhandledException += (_, end) => log.Write(LogLevel.Critical, "The service ends with an error.", end.ExceptionObject as Exception);
+
+if (manifestProblem is not null)
+{
+    Say(LogLevel.Warning, $"{manifestProblem} The installation counts as unmanaged.");
+}
+
 var port = CapFrameXApiOptions.ResolvePort();
 
 if (IsPortTaken(port))
 {
-    Console.Error.WriteLine(
-        $"CapFrameX service: port {port} is already in use - by another CapFrameX service, or by "
+    Say(LogLevel.Error, $"port {port} is already in use - by a CapFrameX service with other folders, or by "
         + $"something else. Set {CapFrameXApiOptions.PortVariable} to put this one somewhere else.");
 
     return ServiceExitCode.PortInUse;
 }
 
-var builder = WebApplication.CreateBuilder(args);
+// The program's own folder and not the current one: settings for the web server that lie wherever somebody started an elevated
+// program from are not its settings.
+var builder = WebApplication.CreateBuilder(new WebApplicationOptions
+{
+    Args = [.. switches.Rest],
+    ContentRootPath = AppContext.BaseDirectory,
+});
+
+// Instead of the framework's own choice: console, debugger, and the event log of Windows, where warnings of ours stood as those of
+// the source ".NET Runtime". The file has them; a crash still gets its entry there, from the runtime itself.
+builder.Logging.ClearProviders();
+builder.Logging.AddCapFrameXLevels();
+builder.Logging.AddProvider(log.CreateProvider());
+
+if (ServiceConsole.IsRead(switches.Background))
+{
+    builder.Logging.AddConsole();
+}
 
 builder.WebHost.ConfigureKestrel(options => options.ListenLocalhost(port));
 
@@ -112,6 +161,8 @@ builder.Services.AddSingleton<IProcessInspector, Win32ProcessInspector>();
 builder.Services.AddSingleton<IFrameSource, PresentMonFrameSource>();
 builder.Services.AddSingleton<IHotkeyBackend, Win32HotkeyBackend>();
 builder.Services.AddSingleton<ISoundPlayer, WindowsSoundPlayer>();
+// Asked in the background when a capture could start; a factory, so that its bindings load then.
+builder.Services.AddSingleton<ISystemInfoProvider>(provider => new WindowsSystemInfoProvider(provider.GetRequiredService<ILoggerFactory>()));
 builder.Services.AddCapFrameXCapture();
 // The ways of CapFrameX 1.9 into the game; nothing of them is set up before a design is shown.
 builder.Services.AddSingleton<IOverlayBackend>(provider => new WindowsOverlayBackend(
@@ -122,6 +173,16 @@ builder.Services.AddCapFrameXOverlayPreview("cfx_osd_core.dll");
 builder.Services.AddSingleton<IOverlayFonts, DirectWriteFonts>();
 builder.Services.AddCapFrameXOverlayEditor();
 builder.Services.AddCapFrameXReport();
+
+// The end of the session and the taskbar are told to a window, which this has only for that.
+ServiceEnd? end = null;
+builder.Services.AddSingleton(provider => new ServiceWindow(
+    () => end?.StopAndWait(), provider.GetRequiredService<ILogger<ServiceWindow>>()));
+builder.Services.AddSingleton<IPlatformLifecycle>(provider => new WindowsLifecycle(
+    provider.GetRequiredService<ServiceWindow>(),
+    new ServiceTask(AppContext.BaseDirectory),
+    provider.GetRequiredService<ILogger<WindowsLifecycle>>()));
+builder.Services.AddCapFrameXLifecycle(switches.TrayIcon);
 builder.Services.AddCapFrameXApi(new CapFrameXApiOptions { Token = token, Port = port });
 
 var app = builder.Build();
@@ -140,17 +201,39 @@ ServiceEndpointFile.Publish(paths, port);
 app.Lifetime.ApplicationStopped.Register(tokenStore.Revoke);
 app.Lifetime.ApplicationStopped.Register(() => ServiceEndpointFile.Revoke(paths));
 
+// Closing the console, logging off and shutting down wait for the same end as every other way to it.
+end = new ServiceEnd(app.Lifetime.StopApplication);
+app.Services.GetRequiredService<ServiceWindow>();
+ServiceWindow.HearOfTheEndFirst();
+
 try
 {
     await app.RunAsync();
+
+    return ServiceExitCode.Ok;
+}
+catch (Exception exception)
+{
+    log.Write(LogLevel.Critical, "The service ends with an error.", exception);
+    Console.Error.WriteLine($"CapFrameX service: {exception.Message}");
+
+    return ServiceExitCode.Failed;
 }
 finally
 {
     tokenStore.Revoke();
     ServiceEndpointFile.Revoke(paths);
+    log.Write(LogLevel.Information, "Ended.");
+    log.Dispose();
+    instance.Dispose();
+    end.Completed();
 }
 
-return ServiceExitCode.Ok;
+void Say(LogLevel level, string line)
+{
+    log.Write(level, line);
+    Console.Error.WriteLine($"CapFrameX service: {line}");
+}
 
 static bool IsPortTaken(int port)
 {

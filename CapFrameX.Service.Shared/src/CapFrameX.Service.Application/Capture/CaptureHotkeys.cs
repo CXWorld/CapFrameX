@@ -22,6 +22,9 @@ namespace CapFrameX.Service.Application.Capture;
 /// it - as PresentMon always ran in 1.x. Without a registered capture hotkey nothing is watched
 /// until a view asks.
 /// </para>
+/// <para>
+/// An empty gesture in the settings file means no hotkey. That is a choice and no fault.
+/// </para>
 /// </remarks>
 public sealed class CaptureHotkeys : IHostedService, IAsyncDisposable
 {
@@ -58,7 +61,7 @@ public sealed class CaptureHotkeys : IHostedService, IAsyncDisposable
         _logger = logger ?? NullLogger<CaptureHotkeys>.Instance;
     }
 
-    /// <summary>What went wrong with the last registration, in words; empty when both hotkeys are registered.</summary>
+    /// <summary>What went wrong with the last registration, in words; empty when every hotkey the settings name is registered.</summary>
     public IReadOnlyList<string> Problems { get; private set; } = [];
 
     /// <summary>Whether the capture hotkey is registered now.</summary>
@@ -156,6 +159,13 @@ public sealed class CaptureHotkeys : IHostedService, IAsyncDisposable
 
     private async Task<bool> TryRegisterAsync(string gesture, string purpose, Action onPressed, List<string> problems, CancellationToken cancellationToken)
     {
+        if (string.IsNullOrWhiteSpace(gesture))
+        {
+            _logger.LogInformation("Capture hotkeys: none for {Purpose}.", purpose);
+
+            return false;
+        }
+
         try
         {
             _registrations.Add(await _backend!.RegisterAsync(gesture, onPressed, cancellationToken));

@@ -1,5 +1,6 @@
 using System.Globalization;
 using CapFrameX.Data.Session.Contracts;
+using CapFrameX.Service.Application.SystemInfo;
 using CapFrameX.Service.Contracts.Bridge;
 using CapFrameX.Service.Contracts.Capture;
 using CapFrameX.Service.Contracts.Frames;
@@ -55,6 +56,12 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
     /// <summary>How long a stopped capture keeps taking frames that are still under way.</summary>
     public static readonly TimeSpan GatherLateFrames = TimeSpan.FromMilliseconds(2500);
 
+    /// <summary>
+    /// The same when the service ends: it waits for the first frame from after the stop, and no longer than this. Windows gives
+    /// a program five seconds at the end of the session, for everything (Windows service plan 2.3).
+    /// </summary>
+    public static readonly TimeSpan GatherAtTheEnd = TimeSpan.FromSeconds(1);
+
     /// <summary>Lines the capture log keeps.</summary>
     public const int LogLength = 50;
 
@@ -67,6 +74,7 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
     private readonly IBridgeEventPublisher _events;
     private readonly ICaptureSensorLog? _sensorLog;
     private readonly CaptureSounds? _sounds;
+    private readonly SystemInformation? _system;
     private readonly TimeProvider _time;
     private readonly ILogger _logger;
 
@@ -81,6 +89,7 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
     private Subscription? _subscription;
     private List<FrameSample>? _buffer;
     private CaptureTargetDto? _captureTarget;
+    private (string? Name, string? Driver) _captureGpu;
     private long _startTimestamp;
     private double _startSeconds;
     private double _definedSeconds;
@@ -97,6 +106,11 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
     private long _framesReceived;
     private bool _disposed;
 
+    // What a stopped capture waits for when the service ends: a frame that started after the stop, so that none is missing.
+    private double _gatherUntilSeconds = double.PositiveInfinity;
+    private TaskCompletionSource _gathered = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly TaskCompletionSource _closing = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
     /// <summary>Creates the orchestrator; it follows the target of <paramref name="processes"/>.</summary>
     public CaptureOrchestrator(
         IFrameSource source,
@@ -109,7 +123,8 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
         TimeProvider? time = null,
         ILogger<CaptureOrchestrator>? logger = null,
         ICaptureSensorLog? sensorLog = null,
-        CaptureSounds? sounds = null)
+        CaptureSounds? sounds = null,
+        SystemInformation? system = null)
     {
         _source = source ?? throw new ArgumentNullException(nameof(source));
         _processes = processes ?? throw new ArgumentNullException(nameof(processes));
@@ -120,6 +135,7 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
         _events = events ?? throw new ArgumentNullException(nameof(events));
         _sensorLog = sensorLog;
         _sounds = sounds;
+        _system = system;
         _time = time ?? TimeProvider.System;
         _logger = logger ?? NullLogger<CaptureOrchestrator>.Instance;
 
@@ -287,6 +303,21 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
         return state is CaptureStates.Capturing or CaptureStates.Delay ? StopAsync() : StartAsync();
     }
 
+    /// <summary>
+    /// The service ends: takes no new capture, stops the one that runs as a hotkey would, and returns when it is written.
+    /// </summary>
+    public async Task CloseAsync()
+    {
+        lock (_gate)
+        {
+            _closing.TrySetResult();
+        }
+
+        // Nothing to do where none runs.
+        await StopAsync(automatic: false);
+        await Work;
+    }
+
     /// <inheritdoc />
     public async ValueTask DisposeAsync()
     {
@@ -349,6 +380,8 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
                 _autoStop?.Dispose();
                 _autoStop = null;
                 _state = CaptureStates.Processing;
+                _gatherUntilSeconds = _startSeconds + elapsed;
+                _gathered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
                 AddLog(automatic ? "Capture time reached" : "Capture stopped", "info");
                 _work = ProcessAsync(elapsed);
                 result = new CaptureCommandResult(true, null, Describe());
@@ -369,7 +402,7 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
     /// <summary>Why a capture cannot start now; <c>null</c> when it can. Called under the lock.</summary>
     private string? Refuse()
     {
-        if (_disposed)
+        if (_disposed || _closing.Task.IsCompleted)
         {
             return "The capture is shutting down.";
         }
@@ -433,6 +466,10 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
     private void Begin(CaptureSettingsDto settings)
     {
         _state = CaptureStates.Capturing;
+
+        // Now, because a game that ends with the capture is not in the list any more when the record is written.
+        var process = _processes.Current.Processes.FirstOrDefault(process => process.ProcessId == _captureTarget?.ProcessId);
+        _captureGpu = (process?.GpuName, process?.GpuDriver);
         _startTimestamp = _time.GetTimestamp();
         _startSeconds = Seconds(_startTimestamp);
         _definedSeconds = settings.CaptureTimeSeconds;
@@ -566,7 +603,7 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
         // Frames still under way at the stop arrive after it.
         if (framesEnded is null)
         {
-            await Task.Delay(GatherLateFrames, _time);
+            await GatherAsync();
         }
 
         List<FrameSample> frames;
@@ -632,6 +669,26 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
         }
     }
 
+    /// <summary>Waits for the frames that were under way at the stop.</summary>
+    private async Task GatherAsync()
+    {
+        var late = Task.Delay(GatherLateFrames, _time);
+
+        if (await Task.WhenAny(late, _closing.Task) == late)
+        {
+            return;
+        }
+
+        Task gathered;
+
+        lock (_gate)
+        {
+            gathered = _gathered.Task;
+        }
+
+        await Task.WhenAny(late, gathered, Task.Delay(GatherAtTheEnd, _time));
+    }
+
     private async Task<string> FinishAsync(
         List<FrameSample> frames,
         CaptureTargetDto? target,
@@ -663,12 +720,20 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
         var gameName = _catalog.GameName(target.ProcessName);
         var summary = $"{Seconds(duration)} · {cut.Frames.Count.ToString("N0", CultureInfo.InvariantCulture)} frames";
 
+        (string? Name, string? Driver) gpu;
+
+        lock (_gate)
+        {
+            gpu = _captureGpu;
+        }
+
+        var machine = _system is null ? null : await _system.DescribeAsync(gpu.Name, gpu.Driver);
         var writeSingle = !(settings.UseRunHistory && settings.Aggregate && settings.SaveAggregationOnly);
         string? written = null;
 
         if (writeSingle)
         {
-            written = await _writer.WriteAsync(new CaptureRecordRequest(target.ProcessName, gameName, [run], captured.CapturedAt));
+            written = await _writer.WriteAsync(new CaptureRecordRequest(target.ProcessName, gameName, [run], captured.CapturedAt, Machine: machine));
 
             if (written is not null && outcome.Index > 0)
             {
@@ -679,7 +744,7 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
         if (outcome.AggregatedRuns is { } aggregated)
         {
             var file = await _writer.WriteAsync(new CaptureRecordRequest(
-                target.ProcessName, gameName, [.. aggregated.Select(entry => entry.Run)], captured.CapturedAt));
+                target.ProcessName, gameName, [.. aggregated.Select(entry => entry.Run)], captured.CapturedAt, Machine: machine));
 
             if (file is not null)
             {
@@ -792,6 +857,7 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
 
                 AddLogLocked($"Target {target.ProcessName} ({(target.Pinned ? "pinned" : "auto")})");
                 PrepareSensorLog();
+                _system?.Prepare();
             }
             catch (Exception exception) when (exception is not OutOfMemoryException)
             {
@@ -815,6 +881,11 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
                     if (_buffer is not null && ReferenceEquals(_subscription, subscription))
                     {
                         _buffer.Add(frame);
+
+                        if (_state == CaptureStates.Processing && frame.TimeInSeconds > _gatherUntilSeconds)
+                        {
+                            _gathered.TrySetResult();
+                        }
                     }
 
                     if (_archive.Count == ArchiveLength)

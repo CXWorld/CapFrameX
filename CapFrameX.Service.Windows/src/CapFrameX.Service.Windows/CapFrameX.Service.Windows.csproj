@@ -11,10 +11,20 @@
     <!-- A console application on purpose: started by the frontend it is launched headless, started
          on its own it keeps its console and its logs, which is the diagnostic path. -->
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>..\..\..\source\CapFrameX\Icons\cx_icon_BUC.ico</ApplicationIcon>
+    <!-- The Task Scheduler library brings its texts in ten languages, and none of them is shown. -->
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <!-- The service serves an API and no file. With the static web assets on, a Debug build with
          the .NET 11 SDK stops at the hot reload script of a referenced Web SDK library ("scoped
          css bundles do not have matching endpoints"); CapFrameX.Service.Api is one. -->
     <StaticWebAssetsEnabled>false</StaticWebAssetsEnabled>
+  </PropertyGroup>
+
+  <!-- .NET runs a DLL that DOTNET_STARTUP_HOOKS names before the program's first line. The scheduled task goes through a starter that
+       leaves the variables of the user out (Windows service plan 2.2); this is for whoever starts the program directly, with a
+       prompt. Hot reload needs the hooks, so a Debug build keeps them. -->
+  <PropertyGroup Condition="'$(Configuration)' != 'Debug'">
+    <StartupHookSupport>false</StartupHookSupport>
   </PropertyGroup>
 
   <ItemGroup>
@@ -27,7 +37,19 @@
     <ProjectReference Include="..\CapFrameX.Service.Windows.Capture\CapFrameX.Service.Windows.Capture.csproj" />
     <ProjectReference Include="..\CapFrameX.Service.Windows.Input\CapFrameX.Service.Windows.Input.csproj" />
     <ProjectReference Include="..\CapFrameX.Service.Windows.Overlay\CapFrameX.Service.Windows.Overlay.csproj" />
+    <ProjectReference Include="..\CapFrameX.Service.Windows.SystemInfo\CapFrameX.Service.Windows.SystemInfo.csproj" />
     <ProjectReference Include="..\CapFrameX.Service.Windows.Telemetry\CapFrameX.Service.Windows.Telemetry.csproj" />
+  </ItemGroup>
+
+  <!-- The program the scheduled task runs, which starts this one (native/CapFrameX.Service.Start). Built before, like the wrappers of
+       the vendors' libraries. Without it this builds as well, and the service refuses to register its task. -->
+  <PropertyGroup>
+    <_CfxStarterBuild>$(MSBuildThisFileDirectory)..\..\native\CapFrameX.Service.Start\x64\</_CfxStarterBuild>
+    <_CfxStarter>$(_CfxStarterBuild)$(Configuration)\CapFrameX.Service.Start.exe</_CfxStarter>
+    <_CfxStarter Condition="!Exists('$(_CfxStarter)')">$(_CfxStarterBuild)Release\CapFrameX.Service.Start.exe</_CfxStarter>
+  </PropertyGroup>
+  <ItemGroup>
+    <Content Include="$(_CfxStarter)" Condition="Exists('$(_CfxStarter)')" Link="CapFrameX.Service.Start.exe" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
   <!-- The overlay's renderer, which draws the preview of a design: from a checkout of CapFrameX.OSD

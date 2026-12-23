@@ -108,9 +108,11 @@ public sealed class OverlaySources(
         new("ramUsed", "RAM used", "GB", Memory),
         new("ramTotal", "RAM", "GB", Memory),
         new("ramLoad", "RAM load", "%", Memory),
+        new("ramDescription", "Memory modules", "", Memory, IsText: true),
         new("batteryLevel", "Battery", "%", Pc),
         new("systemTime", "Time", "", Pc, IsText: true),
         new("osVersion", "Operating system", "", Pc, IsText: true),
+        new("mainboardName", "Mainboard", "", Pc, IsText: true),
         new("hookStatus", "Overlay status", "", Pc, IsText: true),
     ];
 
@@ -134,8 +136,6 @@ public sealed class OverlaySources(
         ["pmdCpuPower"] = "CPU power, measured",
         ["pmdSystemPower"] = "System power, measured",
         ["appCpuLoad"] = "CPU load of CapFrameX",
-        ["ramDescription"] = "Memory modules",
-        ["mainboardName"] = "Mainboard",
         ["batteryRemaining"] = "Battery time",
         ["ping"] = "Ping",
         ["frametimes"] = "Frame times",

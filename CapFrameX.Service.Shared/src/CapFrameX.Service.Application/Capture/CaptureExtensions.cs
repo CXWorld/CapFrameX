@@ -1,10 +1,13 @@
 using CapFrameX.Service.Application.Demand;
+using CapFrameX.Service.Application.SystemInfo;
+using CapFrameX.Service.Application.Telemetry;
 using CapFrameX.Service.Core.Bridge;
 using CapFrameX.Service.Core.Capabilities;
 using CapFrameX.Service.Records;
 using CapFrameX.Service.Core.Platform;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 
 namespace CapFrameX.Service.Application.Capture;
 
@@ -18,7 +21,7 @@ public static class CaptureExtensions
     /// reason; without either the capture reports itself unavailable.
     /// </summary>
     /// <remarks>
-    /// Everything is a singleton and nothing is constructed at start-up: the frame source starts only
+    /// Everything is a singleton, and what is expensive is not started with the service: the frame source starts only
     /// when the process list is demanded (architecture plan 8).
     /// </remarks>
     /// <param name="services">The host's service collection.</param>
@@ -37,6 +40,16 @@ public static class CaptureExtensions
         services.TryAddSingleton<RunHistory>();
         services.TryAddSingleton<CaptureSounds>();
         services.TryAddSingleton<CaptureProcessList>();
+
+        // What the PC is: the host's ISystemInfoProvider, and the names of the sensors' hardware where it has sensors. Read with
+        // the first question.
+        services.TryAddSingleton(provider => new SystemInformation(
+            provider.GetService<ISystemInfoProvider>(),
+            provider.GetService<IServiceProviderIsService>()?.IsService(typeof(SensorHub)) == true
+                ? cancellationToken => provider.GetRequiredService<SensorHub>().GetSensorsAsync(cancellationToken)
+                : null,
+            provider.GetRequiredService<TimeProvider>(),
+            provider.GetRequiredService<ILogger<SystemInformation>>()));
         services.TryAddSingleton<CaptureOrchestrator>();
         services.AddSingleton<ICapabilitySource, CaptureCapabilities>();
         services.AddSingleton<ILiveTopic, CaptureLiveTopic>();
@@ -44,6 +57,9 @@ public static class CaptureExtensions
         // Registers the capture and reset hotkeys when the host has a backend; without one it does nothing.
         services.TryAddSingleton<CaptureHotkeys>();
         services.AddHostedService(provider => provider.GetRequiredService<CaptureHotkeys>());
+
+        // A capture that runs when the service ends is written.
+        services.AddHostedService<CaptureClosing>();
 
         return services;
     }

@@ -51,6 +51,34 @@ public sealed class LhmTelemetrySourceTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task The_graphics_card_says_its_driver_and_whether_it_is_a_part_of_the_processor()
+    {
+        await using var source = new LhmTelemetrySource(
+            config => new Computer(
+                new SimulationConfiguration
+                {
+                    Mode = SimulationMode.Enabled,
+                    Cpu = SimulatedCpuKind.IntelCpu,
+                    Gpus = [SimulatedGpuKind.IntelD3DGpu, SimulatedGpuKind.NvidiaGpu],
+                },
+                config)
+            {
+                IsCpuEnabled = true,
+                IsGpuEnabled = true,
+            },
+            _pawnIo);
+
+        var sensors = await source.GetSensorsAsync();
+
+        Assert.All(sensors.Where(sensor => sensor.HardwareKind == SensorHardwareKinds.Cpu), sensor => Assert.Null(sensor.HardwareDriver));
+        var gpus = sensors.Where(sensor => sensor.HardwareKind == SensorHardwareKinds.Gpu).GroupBy(sensor => sensor.HardwareName).ToList();
+        Assert.Equal(2, gpus.Count);
+        Assert.All(gpus.SelectMany(gpu => gpu), sensor => Assert.Equal("Simulated", sensor.HardwareDriver));
+        Assert.Equal([true], gpus.Single(gpu => gpu.Key.Contains("Intel")).Select(sensor => sensor.IsIntegrated).Distinct());
+        Assert.Equal([false], gpus.Single(gpu => gpu.Key.Contains("NVIDIA")).Select(sensor => sensor.IsIntegrated).Distinct());
+    }
+
+    [Fact]
     public async Task The_catalogue_groups_the_sensors_by_hardware_and_maps_the_well_known_metrics()
     {
         var sensors = await _source.GetSensorsAsync();

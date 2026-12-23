@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- What the PC is, asked as CapFrameX 1.9 asks it. 1.9's own files are compiled in from where they lie and not changed. Its
+       project cannot be referenced: it hangs on CapFrameX.Contracts, which brings WPF, and with it another runtime for the
+       service, and a second LibreHardwareMonitorLib.
+
+       An assembly of its own because of what it brings: the bindings to Direct3D 12 and Vulkan load with the first question. -->
+  <PropertyGroup>
+    <TargetFramework>net11.0-windows</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <_Cfx1>$(MSBuildThisFileDirectory)..\..\..\source\</_Cfx1>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="$(_Cfx1)CapFrameX.SystemInfo.NetStandard\*.cs" Link="CapFrameX1\%(Filename)%(Extension)" />
+    <Compile Include="$(_Cfx1)LibreHardwareMonitorLib\Hardware\Memory\JedecManufacturerTable.cs;$(_Cfx1)CapFrameX.Contracts\Data\ISystemInfo.cs;$(_Cfx1)CapFrameX.Contracts\Data\ESystemInfoTertiaryStatus.cs" Link="CapFrameX1\%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- 1.9's versions (source/Directory.Packages.props). -->
+    <PackageReference Include="BlackSharp.Hardware.Memory" Version="1.0.4" />
+    <PackageReference Include="Mixaill.HwInfo.D3D" Version="0.4.2" />
+    <PackageReference Include="Mixaill.HwInfo.SetupApi" Version="0.4.2" />
+    <PackageReference Include="Mixaill.HwInfo.Vulkan" Version="0.4.2" />
+    <PackageReference Include="System.Management" Version="11.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\CapFrameX.Service.Shared\src\CapFrameX.Service.Core\CapFrameX.Service.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="CapFrameX.Service.Windows.Platform.Tests" />
+  </ItemGroup>
+
+</Project>

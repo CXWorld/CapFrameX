@@ -2,7 +2,9 @@ using System.Reflection;
 using System.Runtime.Versioning;
 using CapFrameX.Service.Contracts.App;
 using CapFrameX.Service.Core.Platform;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
 namespace CapFrameX.Service.Api.Controllers;
@@ -65,4 +67,46 @@ public sealed class AppController : ControllerBase
             Installation = installation.Kind.ToString().ToLowerInvariant(),
             Packaging = installation.Packaging,
         });
+
+    /// <summary>Whether the service starts with the system, and why that cannot be chosen where it cannot.</summary>
+    [HttpGet("autostart")]
+    public ActionResult<AutostartDto> GetAutostart() => Ok(DescribeAutostart());
+
+    /// <summary>Has the system start the service with the user's login, or no longer.</summary>
+    /// <remarks>
+    /// Kept by the system and not in the settings, so there is one place that knows it. The request says yes or no and nothing
+    /// else: a route that took a program to start would hand administrator rights to it (Windows service plan 4).
+    /// </remarks>
+    /// <param name="request">Yes or no.</param>
+    [HttpPut("autostart")]
+    public ActionResult<AutostartDto> SetAutostart([FromBody] AutostartRequest request)
+    {
+        try
+        {
+            if (Lifecycle is null)
+            {
+                throw new InvalidOperationException(NoLifecycle);
+            }
+
+            Lifecycle.SetAutostart(request.Enabled);
+        }
+        catch (InvalidOperationException exception)
+        {
+            return Problem(
+                title: "The start with the system was not changed.",
+                detail: exception.Message,
+                statusCode: StatusCodes.Status409Conflict);
+        }
+
+        return Ok(DescribeAutostart());
+    }
+
+    private const string NoLifecycle = "This service cannot be started with the system.";
+
+    private IPlatformLifecycle? Lifecycle => HttpContext.RequestServices.GetService<IPlatformLifecycle>();
+
+    private AutostartDto DescribeAutostart() =>
+        Lifecycle is { } lifecycle
+            ? new AutostartDto(lifecycle.StartsWithSystem, lifecycle.Autostart.IsAvailable, lifecycle.Autostart.Reason)
+            : new AutostartDto(false, false, NoLifecycle);
 }

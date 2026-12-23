@@ -6186,6 +6186,195 @@ stored what they were given before as well; a hide cloaks the window on the call
 
 **Known gaps.** Not seen above a real game, only above our own test programs, and not on a PC with an old runtime. The Linux layer was not built; its PCs do not answer. The DLLs are not signed.
 
+## 2026-12-23 - W1: the Windows service as a program that runs all day
+
+**Scope.** `Windows.Platform/Lifecycle` (window, icon, task, folder check, switches), `ServiceLogFile`, both `Program.cs`; shared: `ServiceInstance`, `ServiceExitCode`, `IPlatformLifecycle`, `TrayMenu`, `TokenRedaction` in `Service.Core`,
+`ServiceMenu` and `CaptureClosing` in `Service.Application`, `ServiceEnd`, `ServiceLogging` and `/api/app/autostart` in `Service.Api`; the settings' Appearance page. `tools/Test-ServiceTask.ps1` for the owner's PC. Plan: Windows service 2.1, 2.2, 2.3, 5 and 6.
+
+**Decisions.**
+- **One service per runtime directory**, by a file kept open in it. A mutex would have had to be named after the program or its path, which is not what two services must not share; and it would not hold between two sessions of one user, who
+  have the directory in common. The system closes the file however the process ends. A second start exits with 4 before it writes anything. Leftovers of a killed service, a token among them, go with the next start.
+- **The log is a file of its own**, not 1.9's logger (`Serilog.Log.Logger`): the overlay sets that one up to hand 1.9's lines to the service's logging, so writing the file with it would go in a circle. Of the three references to
+  Serilog 2.9.0 and 4.4.0 one process loads one, the highest; the two older ones are raised, so that their tests run with what the service runs with.
+- **The event log of Windows is left out.** ASP.NET adds it by default, and our warnings stood there under ".NET Runtime".
+- **The web server's settings come from the program's folder**, not from the current one, where anybody could put an `appsettings.json` for an elevated program.
+- **A hidden top-level window**, where the plan said message-only. Confirmed in Microsoft's documentation: a console application that has loaded `user32.dll` hears of logoff and shutdown only through a window, and has five seconds.
+- **A capture that runs at the end is written.** Until now the end threw it away. It waits for the first frame from after the stop instead of two and a half seconds, so that none is missing and the five seconds suffice.
+- **The icon asks for nothing.** Its menu is read when it is opened, its tip when the mouse comes. "Stop capture" stops; it does not toggle, since a capture may have ended while the menu was open.
+- **Whether the service starts with the system is asked of the system**, not kept in the settings: the Task Scheduler has it, and two places could differ. Off by default.
+- **The task is only registered from a folder administrators alone can change.** That leaves portable copies out, unlike in 1.9.
+
+**Found on the way.**
+- *The folder is not the only door.* .NET runs a DLL that an environment variable names before the program's first line. Tried with the service: it ran, and the service refused to start a moment later for lack of rights. With the task it
+  would have run as administrator. Plan 2.2 has what would close it. 1.9's autostart has the same door. (Half closed the same day, see "The run script of W1 and the startup hooks".)
+- *`conhost.exe --headless` always ends with 0.* The frontend cannot learn from the task why the service did not come up (plan 2.3).
+- *`Microsoft.Extensions.Hosting.WindowsServices`* was still referenced by the API, of both hosts. Removed.
+- *A package came along that nobody had asked for.* TaskScheduler 2.12.2 wants `System.Diagnostics.EventLog` 9.0.2, which 1.9 never sees because its framework brings that library. The first build here fetched it. The project names 11.0.0 now,
+  the version of the service's own framework, and 9.0.2 is not used any more.
+- *The start takes 2.6 s of processor time*, nearly all of it for compiling code that could be compiled ahead at the packaging.
+
+**Verification.**
+
+| | |
+|---|---|
+| 47 planted faults, one per rule above | 46 found by the test that is there for it; one of them only after the test had learned to tell top and bottom of the icon apart. The one without a test: a runtime folder that vanishes between two steps of the start |
+| Service test projects of both platforms | 2,509 passed, 18 skipped (they need a window, administrator rights or a game) |
+| Both solutions, built anew | the same warnings as before, kind by kind |
+| UI: unit tests, lint, the end-to-end tests that answer the API themselves | 375 passed; clean; 347 passed, 7 skipped (they need a running service) |
+| The program itself, in a copy with the check for administrator rights left out, portable, on a port of its own, without the icon | second start on the same and on another port: exit 4 after 1.2 s, nothing of the first one touched; a copy beside it runs; on a taken port exit 3, and its log says so |
+| Both streams, the health route and an unknown one with the right and a wrong token in the address, on a real web server at level Trace | no line, scope or exception with a token; without the new levels there are, so the test looks in the right place |
+| `WM_ENDSESSION` to that program | answered after 0.03 s, token and port gone by then, exit 0 |
+| Its console closed | the same end in 0.2 s, "Ended." in the log |
+| Killed, started again | the old token is gone, a new one there |
+| The icon in 16, 20, 24, 28, 32 and 36 pixels | looked at as pictures, on dark and on light |
+| Start until the port answers, Release, nothing leased, before and after in turn, 9 and 4 runs | median 2.2 s and 2.2 s; 27.1 and 27.3 MB private working set, 104 and 106 MB in all, 38.3 and 38.5 MB private bytes |
+
+**Known gaps.** The task was never registered and the icon never shown: that needs the owner's PC. **`Test-ServiceTask.ps1` itself was not run**, only parsed; a rehearsal was not permitted to the session that wrote it. A real logoff, a logon with
+autostart and a restart of Explorer are not in it. The Linux host has the instance, the levels and the end of the terminal, built and not run: its PCs do not answer. The open door above.
+
+## 2026-12-23 - Captures and designs know the PC
+
+**Scope.** `ISystemInfoProvider`, `SystemDescription` and two members of `SensorDescriptor` in `Service.Core`, `SystemInformation` in `Service.Application`, the writer, the orchestrator and the overlay's session keys; new projects
+`Windows.SystemInfo` and `Linux.SystemInfo`. Plans: architecture section 3, Windows service section 3, OSD section 4 (values without a source).
+
+**What was missing.** A capture of 2.0 named no processor, graphics card, driver, memory, mainboard or system. Now it has the ten fields 1.9 writes about the PC, in 1.9's words.
+
+**Decisions.**
+- **1.9's code asks Windows.** Its files are compiled in from `source/`. A reference to the project was the plan, but it hangs on `CapFrameX.Contracts`: the service would need the desktop runtime for WPF and get a second LibreHardwareMonitorLib. The one interface
+  it asks for names is there with the three members it uses.
+- **Processor, graphics card and driver come from the sensors' catalogue**, where 1.9 has them from. The driver's version is a part of the catalogue now. On Linux the layer in the game says which card and which driver, and that counts.
+- **With two graphics cards** and no word from the frame source it is the one that is no part of the processor, as in 1.9. Until now 2.0 took the first one, for the readings of a design as well; they follow the same rule now.
+- **Read once, in the background, with the first question**: when a capture could start, or for a design that names the mainboard or the memory. A record waits for it, two seconds at most, and is written with what is known. The parts come
+  one by one, so a WMI that hangs costs the mainboard and not the graphics card. What was left open is asked for again after a minute at the earliest.
+- **The game mode is asked for every capture**, since a service that runs for days would otherwise write what it was on Monday. Everything else takes a restart of Windows or of the driver.
+- **A capture finds the hardware even where the user logs no sensors.** Without that it would have no processor and no card. No value is read for it.
+- **Linux** says the size of the memory and not its modules, which only root may read, and the kernel where Windows has its build.
+
+**Verification.**
+
+| | |
+|---|---|
+| This PC beside the newest capture of 1.9 on it, both read only | graphics card, memory, mainboard, resizable BAR, game mode and scheduling word for word the same; driver and Windows in the same form with today's numbers |
+| How long that takes | 1.2 s in the background; the next question 0 ms. The Vulkan loader is gone from the process afterwards |
+| 24 planted faults, one per rule above | each found by the test that is there for it; one only after the test had been made to wait for what happens in the background |
+| Service test projects of both platforms | 2,536 passed, 18 skipped |
+| Both solutions, built anew | the same warnings as before, kind by kind |
+| The start of the service, measured as for W1 | 2.3 s, 27.3 MB private working set: nothing of this is loaded then |
+
+**Known gaps.** The processor's name on this PC was not read through the sensors: their class reaches for the driver, which needs administrator rights. No capture was made with the elevated service. The Linux side was built and tested against files made up after the
+kernel's documentation, not on a PC. Two more fields of 1.9 stay behind: `ResolutionInfo`, which 1.9 measures at the game's window, and `ApiInfo`, for which 1.9 asks its hook and RTSS before it takes PresentMon's word, as 2.0 does at once.
+
+## 2026-12-23 - The run script of W1 and the startup hooks
+
+**Scope.** `tools/Test-ServiceTask.ps1`, `StartupHookSupport` in the Windows host, `ServiceProgramTests`. Plan: Windows service 2.2 and 6.
+
+**The script would have stopped at once, and left things behind after a good run.** Windows PowerShell 5.1 makes an error of every line a program writes to stderr, also with `2>$null`, and under `$ErrorActionPreference = 'Stop'` the first one ends the
+script. Asking for a task that does not exist is such a line: the elevated half failed right after its first check, and again in the clean-up, which stood outside of any `try`. Found by the session that checked W1.
+
+**What is different.**
+- Programs are called through one function, which returns exit code and text and throws for neither.
+- Every step of the clean-up has a `try` of its own, and the report is written whatever happened. It names what went wrong.
+- A folder that was there before is refused and left alone. Before, the script refused it and then deleted it.
+- Processor time, memory and priority are read by the elevated half: Windows does not say them about an elevated process to a window without rights, and an empty value was printed like a measured one.
+- Whether the default terminal that is set for step 5 is really seen by others is asked of the elevated half. Some apps keep changes of the registry to themselves, and then the step says so instead of passing.
+- *Found while trying it:* the watcher for windows looked 69 times a second and not a thousand times, since Windows makes fifteen milliseconds of a pause of one. It runs without a pause now, about 9,800 times.
+
+**The startup hooks.** The entry of W1 says that nothing in the service can close the door of the environment. For one part that was wrong: with `StartupHookSupport` off the DLL that `DOTNET_STARTUP_HOOKS` names is not loaded. It is off in every build but Debug, where
+hot reload comes through it. The profiler's variables and `DOTNET_ROOT` stay open (plan 2.2).
+
+**Verification.**
+
+| | |
+|---|---|
+| The elevated half without rights, as it is | cannot make its folder, says so, writes both reports, leaves nothing; 0.6 s |
+| The same in a temporary folder with a stand-in for the service's program | a refusal with exit code 5 and two lines on stderr is reported whole and the copy removed; a folder that was there keeps all it had; a good run ends with nothing left; a file held open is named, and the report is written |
+| Its watcher, the look at the port and the waiting | on their own, as they are in the script |
+| `ServiceProgramTests` | in Release and Debug; both fail in Release with the hooks switched on |
+| Service test projects of both platforms, both solutions built anew | 2,538 passed, 18 skipped; the same warnings as before, kind by kind |
+
+**Known gaps.** The script as a whole was still not run: not its half without rights, no prompt, no task, no icon.
+
+## 2026-12-23 - The starter: the task gives the service no variable of the user
+
+**Scope.** New `native/CapFrameX.Service.Start` (C++, one file), `ServiceTask` and its folder check, three exit codes, the staging in the Windows host, `Test-ServiceTask.ps1`, and `tests/CapFrameX.ServiceStandIn`. Plan: Windows service 2.1, 2.2 ("The starter", with the
+decision for each variable), 2.3 (what the host reads), 2.4 and 6. The owner's go-ahead came the same day.
+
+**What it does.** The task runs it instead of `conhost.exe`. It builds an environment from what Windows says, starts the service beside it without a window, waits, and ends with its exit code. It takes no orders and knows one file name.
+
+**What the plan had by documentation is measured now**, with a DLL of ours that only writes down that it was loaded, against the stand-in:
+
+| | without the starter | with it |
+|---|---|---|
+| `DOTNET_PROFILER_PATH`, `CORECLR_PROFILER_PATH` | loaded | not loaded |
+| `DOTNET_ROOT` | loaded as the .NET host, before anything of the program | not loaded |
+| `DOTNET_STARTUP_HOOKS` | taken | not taken |
+
+**Found on the way.**
+- *The system's variables are not what they seem.* `CreateEnvironmentBlock` without a token takes `%SystemRoot%` and `%SystemDrive%` from its caller and derives `ComSpec`, `Path`, `ProgramData` and `TEMP` from them; with both bent the whole block was. So the starter
+  sets both from what the kernel says before it asks.
+- *Two more doors of the same kind*, closed with this: `CFX_HOOK_DLL` names the DLL that 1.9's code puts into games, and `ProgramW6432` the folder `nvml.dll` is loaded from.
+- *On Windows no token can come from the frontend*: it runs a task and no child process. The service makes its own, which the frontend reads (plan 2.4).
+- *A task runs in a job*, seen on this PC with tasks of others. The service leaves it where that is allowed.
+
+**Decisions.**
+- *The port comes through*, as a number from 1 to 65535: otherwise nobody could move the service when 17337 is taken, which is what its own message proposes.
+- *The switches for diagnosis do not*. Who needs them starts the service from an elevated terminal, which is the way for diagnosis.
+- *The three codes of the starter begin at 100*, away from the service's. A test keeps all of them different.
+- *`dotnet build` cannot build it*, as with the other native projects. Without it the service builds, says at `--register-task` what is missing, and the starter's tests are skipped with the command that builds it.
+
+**Verification.**
+
+| | |
+|---|---|
+| The stand-in, started with 39 poisoned variables | gets exactly the system's, the user's and `PATH` as planned, nothing of the caller's; started directly it gets them all but `__COMPAT_LAYER`, which Windows takes out itself |
+| Job, handles, orders, codes, folder, imports, version | in `ServiceStarterTests`, on the built program |
+| The real service behind it, in a copy that asks for no rights and shows no icon, from a poisoned environment | answers; PresentMon runs; a preview is drawn; the sensors name processor and card, `Intel Core Ultra X7 358H` as 1.9's captures of this PC do; a second start ends with 4, a taken port with 3, the shutdown with 0; no poisoned word in its log |
+| 26 planted faults, in a copy, the starter built anew where the fault is in it | 25 are found. The one that is not: without `ForgetEnvironment` nothing changes on this Windows, because `%SystemRoot%` and `%SystemDrive%` are set right after it. It stays as a precaution, and the code says so |
+| `Test-ServiceTask.ps1` | its elevated half and single functions without rights, as before; how it puts the user's variables back on a table instead of the registry |
+| All service tests | 2,567 passed, 18 skipped as before, none failed; both solutions built anew with the same warnings, kind by kind. The platform's tests in Release as well |
+
+**Known gaps.** No task was registered: whether the Task Scheduler's job lets the service go, what "End" does, that no window appears and that the exit code arrives as the last result, step 2, 6 and 8 of the script say on a PC. The half of the script that runs without rights was never run as a whole.
+The service was seen behind the starter without administrator rights only. A machine-wide variable of an administrator still reaches it. Seen beside it: a service that ends while the hardware is still being looked for writes one warning with a stack into its log.
+
+## 2026-12-23 - The task on a real PC; the log of the icon; no hotkey is no fault
+
+**Scope.** `Test-ServiceTask.ps1` was run once on the owner's PC, with one prompt. From what it said: `TrayIcon`, `CaptureHotkeys`, the script's switch `-Icon`. Plan: Windows service 2.1, 2.2 ("The job"), 2.3, 6 and 7.
+
+**The run**, of the build of `3f20ce6d` (its log names the commit before, since it was built first):
+
+| | |
+|---|---|
+| Registration | in all three forms; run without administrator rights and without a prompt |
+| Windows | none ever visible, in about 178,000, 130,000 and 132,000 looks at the three starts, one of them with Windows Terminal set as the default |
+| Start | answers after 3.4 s with the five migrations, after 1.9 s from then on; 4.1 s of processor time, 119 MB working set, 47 MB private bytes, priority Normal |
+| A second run of the task | starts no second service |
+| "TaskbarCreated" from a program with fewer rights | gets through, and the icon was added again; any other message is refused with error 5 |
+| Exit codes | 0, and 3 with the port taken, arrive as the task's last result |
+| Variables of the user | the port came through, the log level did not |
+| "End" in the Task Scheduler | the task was over after 0.2 s with 0x41306. **The service goes on**: it had left the job, answered, and ended in order by the API |
+| Clean-up | task, copy, variables and default terminal as before |
+| **Exit in the menu** | **not tried**: nobody clicked the icon within the ninety seconds, as the owner said afterwards. So there is no sign of a fault. The log could not have told, only a choice was written |
+
+**Changed for it.**
+- *The log has each click on the icon* and what came of it: "Tray icon clicked, the menu opens.", then the line that was chosen, or "Tray menu closed after ... ms, nothing chosen.". A menu that did not come has closed at once.
+- *`-Icon`* registers the task, starts it, waits up to five minutes for Exit and says as it happens what the log has; then it cleans up. It also looks for the menu itself, by the class every menu of Windows has. The full run does the same for ninety seconds. Where a CapFrameX 1.9 runs,
+  it says which icon is the wrong one: both look the same.
+- *No hotkey is no fault.* An empty gesture in the settings file was warned of at every start, as "'' is not a hotkey Windows can register". It registers nothing now, warns of nothing and is no entry of `Problems`. On Linux too, the code is shared.
+
+**Verification.**
+
+| | |
+|---|---|
+| The real icon code on a desktop of Windows that is never shown | a right and a left click each open a menu Windows shows as visible; Escape and Exit do what they should, and the log says so. Nothing in it sends the click but the test itself |
+| The script's waiting, with a log and a menu played to it | no click, no menu, no choice and Exit are told apart |
+| Nine planted faults, in a copy | all found |
+| All service tests | 2,570 passed, 18 skipped as before, none failed; both solutions built anew with the same warnings, kind by kind |
+
+**The icon on a real PC** (`-Icon`, the build of `80456a7c`, the same day). In a first run nobody clicked it, and the script said so. In the second the owner clicked the icon and chose Exit: the click reached the service, the menu was there to see, "Tray: exit." 1.3 s later,
+the service ended in order after another 0.2 s, and the task's last result is 0. Everything as expected, task and copy gone.
+
+**Known gaps.** No real logoff and logon was tried. The API and the settings page still refuse an empty hotkey ("is not a hotkey"), so none can be chosen in the settings file only.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:

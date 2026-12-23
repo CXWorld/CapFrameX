@@ -5,6 +5,7 @@ using CapFrameX.Service.Contracts.Capabilities;
 using CapFrameX.Service.Contracts.Capture;
 using CapFrameX.Service.Contracts.Frames;
 using CapFrameX.Service.Core.Platform;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Time.Testing;
 
 namespace CapFrameX.Service.Shared.Tests.Capture;
@@ -57,6 +58,12 @@ public sealed class CaptureHotkeysTests : IAsyncLifetime
 
         public ValueTask<IAsyncDisposable> RegisterAsync(string gesture, Action onPressed, CancellationToken cancellationToken = default)
         {
+            // As the real ones.
+            if (!HotkeyGesture.TryParse(gesture, out _))
+            {
+                throw new ArgumentException($"'{gesture}' is not a hotkey Windows can register.", nameof(gesture));
+            }
+
             if (Taken.Contains(gesture))
             {
                 throw new InvalidOperationException($"{gesture} is already taken by another program.");
@@ -84,7 +91,26 @@ public sealed class CaptureHotkeysTests : IAsyncLifetime
         }
     }
 
-    private CaptureHotkeys Create(IHotkeyBackend? backend) => new(_capture, _history, _list, _settings, backend);
+    private sealed class Warnings : ILogger<CaptureHotkeys>
+    {
+        public List<string> Said { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel level) => level >= LogLevel.Warning;
+
+        public void Log<TState>(LogLevel level, EventId id, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            if (IsEnabled(level))
+            {
+                Said.Add(formatter(state, exception));
+            }
+        }
+    }
+
+    private CaptureHotkeys Create(IHotkeyBackend? backend, ILogger<CaptureHotkeys>? logger = null) =>
+        new(_capture, _history, _list, _settings, backend, logger);
 
     [Fact]
     public async Task The_capture_and_reset_hotkeys_of_the_settings_are_registered_at_start()
@@ -152,6 +178,31 @@ public sealed class CaptureHotkeysTests : IAsyncLifetime
         Assert.Contains(hotkeys.Problems, problem => problem.Contains("already taken", StringComparison.Ordinal));
         Assert.True(_backend.Registered.ContainsKey("Alt+R"));
         Assert.Equal(0, _source.WatchesStarted);
+    }
+
+    [Theory]
+    [InlineData("", "")]
+    [InlineData(" ", null)]
+    public async Task No_hotkey_in_the_settings_file_is_no_fault(string capture, string? reset)
+    {
+        var warnings = new Warnings();
+        _settings.Load(new PersistedCaptureSettings { Hotkey = capture, ResetHistoryHotkey = reset! });
+        await using var hotkeys = Create(_backend, warnings);
+
+        await hotkeys.StartAsync(CancellationToken.None);
+
+        Assert.Empty(_backend.Registered);
+        Assert.False(hotkeys.CaptureHotkeyRegistered);
+        Assert.Empty(hotkeys.Problems);
+        Assert.Empty(warnings.Said);
+        Assert.Equal(0, _source.WatchesStarted);
+
+        // One nobody can press still is one, and the other is registered all the same.
+        _settings.Load(new PersistedCaptureSettings { Hotkey = "Ctrl+Banana", ResetHistoryHotkey = "Alt+R" });
+        await Eventually.True(() => _backend.Registered.ContainsKey("Alt+R"), "the reset hotkey was not registered");
+
+        Assert.Contains("Ctrl+Banana", Assert.Single(warnings.Said), StringComparison.Ordinal);
+        await Eventually.True(() => hotkeys.Problems.Count == 1, "the problem was not reported");
     }
 
     [Fact]

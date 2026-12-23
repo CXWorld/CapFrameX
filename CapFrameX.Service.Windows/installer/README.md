@@ -32,6 +32,22 @@ This WiX installer package installs the CapFrameX Service as a Windows service.
 
 The installer MSI will be created in the `bin\Release\` directory.
 
+## For the installer of 2.0 (work package W2)
+
+This package is the former one, which installs a Windows service. The installer of 2.0 (`dev-plans/CapFrameX_2.0_Windows_Service_DevPlan.md`, 2.2)
+has to bring these as well:
+
+- **`CapFrameX.Service.Start.exe`**, the program the scheduled task runs. It lies beside `CapFrameX.Service.Windows.exe`, and
+  `CapFrameX.Service.Windows.exe --register-task` refuses without it. Build it before the service:
+  ```bash
+  msbuild CapFrameX.Service.Windows\native\CapFrameX.Service.Start\CapFrameX.Service.Start.vcxproj /p:Configuration=Release /p:Platform=x64
+  ```
+- **To be signed** in a release: `CapFrameX.Service.Start.exe` and `CapFrameX.Service.Windows.exe` with the service's own libraries, `cfx_osd_core.dll`, the
+  hooks (`hook\`), the Vulkan layers (`vulkan\`), `CapFrameX.IGCL.dll`, `CapFrameX.ADLX.dll`, `CapFrameX.Hwinfo.dll` and PresentMon.
+- **The end of a running service** before an update or the removal: `POST /api/app/shutdown`. Ending the task is not enough, the service goes on.
+- **The folder's permissions**, where the user chooses one on a second drive: everybody may change files there, and the task is not registered then.
+- **The Visual C++ runtime** for `CapFrameX.IGCL.dll`, `CapFrameX.ADLX.dll` and `MonoPosixHelper.dll`. The starter has its own inside it.
+
 ## Installation Locations
 
 - **Service Binaries**: `C:\Program Files\CapFrameX Service\`

@@ -105,7 +105,7 @@ public sealed partial class OverlayBinding
         "processName", "graphicsApi", "presentMode", "gpuDriver", "resolution", "hookStatus",
         "captureStatus", "captureTimer",
         "runHistory", "runCount", "runAggregation", "runOutlierCount", "runHistoryTable",
-        "systemTime", "osVersion",
+        "systemTime", "osVersion", "mainboardName", "ramDescription",
     ];
 
     private OverlayBinding(IReadOnlyDictionary<string, OverlaySource> sources, IReadOnlyList<string> unbound, string? gpuId)
@@ -370,12 +370,22 @@ public sealed partial class OverlayBinding
     private static OverlaySource? Named(string? name, Func<string, string> shorten) =>
         string.IsNullOrWhiteSpace(name) ? null : new OverlaySource(OverlaySourceKind.Text, shorten(name));
 
-    private static string? CpuName(IReadOnlyList<SensorDescriptor> sensors) =>
+    /// <summary>The processor, as the sensors' source names it.</summary>
+    internal static string? CpuName(IReadOnlyList<SensorDescriptor> sensors) =>
         sensors.FirstOrDefault(sensor => sensor.HardwareKind == SensorHardwareKinds.Cpu)?.HardwareName;
+
+    /// <summary>The GPU a game presents on, by the rule the readings of a design follow, and its driver.</summary>
+    /// <param name="sensors">The sensors of this machine.</param>
+    /// <param name="targetGpu">The GPU as the game's driver names it; <c>null</c> while unknown.</param>
+    internal static (string Name, string? Driver)? GpuOf(IReadOnlyList<SensorDescriptor> sensors, string? targetGpu) =>
+        SelectGpu(sensors, targetGpu) is { } gpu ? (gpu.Name, gpu.Sensors[0].HardwareDriver) : null;
 
     private sealed record Device(string Id, string Name, IReadOnlyList<SensorDescriptor> Sensors);
 
-    /// <summary>The GPU the target presents on; the first one while that is unknown.</summary>
+    /// <summary>
+    /// The GPU the target presents on. While that is unknown it is the first one that is a card of its own, as in 1.x, else the
+    /// first one.
+    /// </summary>
     private static Device? SelectGpu(IReadOnlyList<SensorDescriptor> sensors, string? targetGpu)
     {
         var gpus = sensors
@@ -384,9 +394,11 @@ public sealed partial class OverlayBinding
             .Select(group => new Device(group.Key, group.First().HardwareName, [.. group]))
             .ToList();
 
+        var usual = gpus.FirstOrDefault(gpu => !gpu.Sensors[0].IsIntegrated) ?? gpus.FirstOrDefault();
+
         if (string.IsNullOrWhiteSpace(targetGpu))
         {
-            return gpus.FirstOrDefault();
+            return usual;
         }
 
         var target = gpus.FirstOrDefault(gpu => string.Equals(gpu.Name, targetGpu, StringComparison.OrdinalIgnoreCase));
@@ -399,7 +411,7 @@ public sealed partial class OverlayBinding
             target = ofVendor.Length == 1 ? ofVendor[0] : null;
         }
 
-        return target ?? gpus.FirstOrDefault();
+        return target ?? usual;
     }
 
     private static string? Vendor(string name) =>
