@@ -21,6 +21,7 @@ using CapFrameX.Service.Windows.Host;
 using CapFrameX.Service.Windows.Overlay;
 using CapFrameX.Service.Windows.Platform;
 using CapFrameX.Service.Windows.Platform.Lifecycle;
+using CapFrameX.Service.Windows.SystemInfo;
 using CapFrameX.Service.Monitoring.Telemetry;
 using CapFrameX.Service.OverlayEditor;
 using CapFrameX.Service.Rendering;
@@ -160,6 +161,8 @@ builder.Services.AddSingleton<IProcessInspector, Win32ProcessInspector>();
 builder.Services.AddSingleton<IFrameSource, PresentMonFrameSource>();
 builder.Services.AddSingleton<IHotkeyBackend, Win32HotkeyBackend>();
 builder.Services.AddSingleton<ISoundPlayer, WindowsSoundPlayer>();
+// Asked in the background when a capture could start; a factory, so that its bindings load then.
+builder.Services.AddSingleton<ISystemInfoProvider>(provider => new WindowsSystemInfoProvider(provider.GetRequiredService<ILoggerFactory>()));
 builder.Services.AddCapFrameXCapture();
 // The ways of CapFrameX 1.9 into the game; nothing of them is set up before a design is shown.
 builder.Services.AddSingleton<IOverlayBackend>(provider => new WindowsOverlayBackend(

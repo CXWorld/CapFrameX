@@ -30,6 +30,7 @@
     <ProjectReference Include="..\CapFrameX.Service.Windows.Capture\CapFrameX.Service.Windows.Capture.csproj" />
     <ProjectReference Include="..\CapFrameX.Service.Windows.Input\CapFrameX.Service.Windows.Input.csproj" />
     <ProjectReference Include="..\CapFrameX.Service.Windows.Overlay\CapFrameX.Service.Windows.Overlay.csproj" />
+    <ProjectReference Include="..\CapFrameX.Service.Windows.SystemInfo\CapFrameX.Service.Windows.SystemInfo.csproj" />
     <ProjectReference Include="..\CapFrameX.Service.Windows.Telemetry\CapFrameX.Service.Windows.Telemetry.csproj" />
   </ItemGroup>
 

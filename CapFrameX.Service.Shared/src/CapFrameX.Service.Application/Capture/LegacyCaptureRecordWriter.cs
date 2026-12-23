@@ -31,9 +31,8 @@ namespace CapFrameX.Service.Application.Capture;
 /// frame times, as 1.x's <c>NormalizeStartTimesOfSessionRuns</c> does, so the record reads as one
 /// timeline; sensor data is kept only where every run has some, its measure times chained the same
 /// way.</item>
-/// <item>What describes the machine (CPU, GPU, RAM, driver) comes from a system information port
-/// this service does not have yet; until then those fields stay empty, and the record says so by
-/// leaving them out rather than by guessing. Runs taken from saved records bring theirs
+/// <item>What describes the PC comes with the capture (<see cref="CaptureRecordRequest.Machine"/>), in the fields and the words of
+/// 1.x. What nobody could say is left out rather than guessed. Runs taken from saved records bring theirs
 /// (<see cref="CaptureRecordRequest.System"/>), which 1.x copies from the first one.</item>
 /// </list>
 /// </remarks>
@@ -136,6 +135,20 @@ public sealed class LegacyCaptureRecordWriter : ICaptureRecordWriter
             FrameWarpStatus = runs.GetFrameWarpStatus(),
             Comment = request.Comment ?? string.Empty,
         };
+
+        if (request.Machine is { } machine)
+        {
+            info.DeviceName = machine.DeviceName;
+            info.Processor = machine.Processor;
+            info.GPU = machine.GraphicsCard;
+            info.GPUDriverVersion = machine.GraphicsDriver;
+            info.SystemRam = machine.Memory;
+            info.Motherboard = machine.Mainboard;
+            info.OS = machine.OperatingSystem;
+            info.ResizableBar = machine.ResizableBar;
+            info.WinGameMode = machine.GameMode;
+            info.HAGS = machine.HardwareScheduling;
+        }
 
         if (request.System is { } system)
         {

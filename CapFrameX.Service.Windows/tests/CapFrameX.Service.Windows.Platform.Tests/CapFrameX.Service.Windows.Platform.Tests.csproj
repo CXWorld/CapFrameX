@@ -20,6 +20,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\CapFrameX.Service.Windows.Platform\CapFrameX.Service.Windows.Platform.csproj" />
+    <ProjectReference Include="..\..\src\CapFrameX.Service.Windows.SystemInfo\CapFrameX.Service.Windows.SystemInfo.csproj" />
   </ItemGroup>
 
 </Project>

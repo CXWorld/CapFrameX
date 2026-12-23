@@ -6232,6 +6232,38 @@ stored what they were given before as well; a hide cloaks the window on the call
 **Known gaps.** The task was never registered and the icon never shown: that needs the owner's PC. **`Test-ServiceTask.ps1` itself was not run**, only parsed; a rehearsal was not permitted to the session that wrote it. A real logoff, a logon with
 autostart and a restart of Explorer are not in it. The Linux host has the instance, the levels and the end of the terminal, built and not run: its PCs do not answer. The open door above.
 
+## 2026-12-23 - Captures and designs know the PC
+
+**Scope.** `ISystemInfoProvider`, `SystemDescription` and two members of `SensorDescriptor` in `Service.Core`, `SystemInformation` in `Service.Application`, the writer, the orchestrator and the overlay's session keys; new projects
+`Windows.SystemInfo` and `Linux.SystemInfo`. Plans: architecture section 3, Windows service section 3, OSD section 4 (values without a source).
+
+**What was missing.** A capture of 2.0 named no processor, graphics card, driver, memory, mainboard or system. Now it has the ten fields 1.9 writes about the PC, in 1.9's words.
+
+**Decisions.**
+- **1.9's code asks Windows.** Its files are compiled in from `source/`. A reference to the project was the plan, but it hangs on `CapFrameX.Contracts`: the service would need the desktop runtime for WPF and get a second LibreHardwareMonitorLib. The one interface
+  it asks for names is there with the three members it uses.
+- **Processor, graphics card and driver come from the sensors' catalogue**, where 1.9 has them from. The driver's version is a part of the catalogue now. On Linux the layer in the game says which card and which driver, and that counts.
+- **With two graphics cards** and no word from the frame source it is the one that is no part of the processor, as in 1.9. Until now 2.0 took the first one, for the readings of a design as well; they follow the same rule now.
+- **Read once, in the background, with the first question**: when a capture could start, or for a design that names the mainboard or the memory. A record waits for it, two seconds at most, and is written with what is known. The parts come
+  one by one, so a WMI that hangs costs the mainboard and not the graphics card. What was left open is asked for again after a minute at the earliest.
+- **The game mode is asked for every capture**, since a service that runs for days would otherwise write what it was on Monday. Everything else takes a restart of Windows or of the driver.
+- **A capture finds the hardware even where the user logs no sensors.** Without that it would have no processor and no card. No value is read for it.
+- **Linux** says the size of the memory and not its modules, which only root may read, and the kernel where Windows has its build.
+
+**Verification.**
+
+| | |
+|---|---|
+| This PC beside the newest capture of 1.9 on it, both read only | graphics card, memory, mainboard, resizable BAR, game mode and scheduling word for word the same; driver and Windows in the same form with today's numbers |
+| How long that takes | 1.2 s in the background; the next question 0 ms. The Vulkan loader is gone from the process afterwards |
+| 24 planted faults, one per rule above | each found by the test that is there for it; one only after the test had been made to wait for what happens in the background |
+| Service test projects of both platforms | 2,536 passed, 18 skipped |
+| Both solutions, built anew | the same warnings as before, kind by kind |
+| The start of the service, measured as for W1 | 2.3 s, 27.3 MB private working set: nothing of this is loaded then |
+
+**Known gaps.** The processor's name on this PC was not read through the sensors: their class reaches for the driver, which needs administrator rights. No capture was made with the elevated service. The Linux side was built and tested against files made up after the
+kernel's documentation, not on a PC. Two more fields of 1.9 stay behind: `ResolutionInfo`, which 1.9 measures at the game's window, and `ApiInfo`, for which 1.9 asks its hook and RTSS before it takes PresentMon's word, as 2.0 does at once.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:

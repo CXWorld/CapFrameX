@@ -23,6 +23,7 @@
     <ProjectReference Include="..\CapFrameX.Service.Linux.Capture\CapFrameX.Service.Linux.Capture.csproj" />
     <ProjectReference Include="..\CapFrameX.Service.Linux.Overlay\CapFrameX.Service.Linux.Overlay.csproj" />
     <ProjectReference Include="..\CapFrameX.Service.Linux.Platform\CapFrameX.Service.Linux.Platform.csproj" />
+    <ProjectReference Include="..\CapFrameX.Service.Linux.SystemInfo\CapFrameX.Service.Linux.SystemInfo.csproj" />
     <ProjectReference Include="..\CapFrameX.Service.Linux.Telemetry\CapFrameX.Service.Linux.Telemetry.csproj" />
   </ItemGroup>
 

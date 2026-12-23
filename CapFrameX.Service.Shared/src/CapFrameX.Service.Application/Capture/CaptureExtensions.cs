@@ -1,10 +1,13 @@
 using CapFrameX.Service.Application.Demand;
+using CapFrameX.Service.Application.SystemInfo;
+using CapFrameX.Service.Application.Telemetry;
 using CapFrameX.Service.Core.Bridge;
 using CapFrameX.Service.Core.Capabilities;
 using CapFrameX.Service.Records;
 using CapFrameX.Service.Core.Platform;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 
 namespace CapFrameX.Service.Application.Capture;
 
@@ -37,6 +40,16 @@ public static class CaptureExtensions
         services.TryAddSingleton<RunHistory>();
         services.TryAddSingleton<CaptureSounds>();
         services.TryAddSingleton<CaptureProcessList>();
+
+        // What the PC is: the host's ISystemInfoProvider, and the names of the sensors' hardware where it has sensors. Read with
+        // the first question.
+        services.TryAddSingleton(provider => new SystemInformation(
+            provider.GetService<ISystemInfoProvider>(),
+            provider.GetService<IServiceProviderIsService>()?.IsService(typeof(SensorHub)) == true
+                ? cancellationToken => provider.GetRequiredService<SensorHub>().GetSensorsAsync(cancellationToken)
+                : null,
+            provider.GetRequiredService<TimeProvider>(),
+            provider.GetRequiredService<ILogger<SystemInformation>>()));
         services.TryAddSingleton<CaptureOrchestrator>();
         services.AddSingleton<ICapabilitySource, CaptureCapabilities>();
         services.AddSingleton<ILiveTopic, CaptureLiveTopic>();

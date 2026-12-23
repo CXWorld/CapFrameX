@@ -1,7 +1,9 @@
 using System.Globalization;
+using CapFrameX.Service.Contracts.Telemetry;
 using CapFrameX.Service.Core.Platform;
 using CapFrameX.Service.Monitoring.Contracts;
 using CapFrameX.Service.Monitoring.Hardware;
+using CapFrameX.Service.Monitoring.Hardware.Gpu;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -180,7 +182,7 @@ public sealed class LhmTelemetrySource : ITelemetrySource
 
             foreach (var hardware in computer.Hardware)
             {
-                Collect(hardware, sensors, descriptors);
+                Collect(hardware, sensors, descriptors, Driver(hardware), hardware is GenericGpu { IsDiscreteGpu: false });
             }
 
             _computer = computer;
@@ -198,7 +200,28 @@ public sealed class LhmTelemetrySource : ITelemetrySource
         }
     }
 
-    private static void Collect(IHardware hardware, Dictionary<string, ISensor> sensors, List<SensorDescriptor> descriptors)
+    /// <summary>The version of a graphics card's driver, as 1.9 writes it into a capture; <c>null</c> for everything else.</summary>
+    private string? Driver(IHardware hardware)
+    {
+        if (LhmSensorMapping.Kind(hardware.HardwareType) != SensorHardwareKinds.Gpu)
+        {
+            return null;
+        }
+
+        try
+        {
+            return hardware.GetDriverVersion() is { Length: > 0 } version && version != "Unknown" ? version : null;
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            _logger.LogWarning(exception, "The driver version of {Hardware} could not be read.", hardware.Name);
+
+            return null;
+        }
+    }
+
+    private static void Collect(
+        IHardware hardware, Dictionary<string, ISensor> sensors, List<SensorDescriptor> descriptors, string? driver, bool integrated)
     {
         foreach (var sensor in hardware.Sensors)
         {
@@ -214,13 +237,17 @@ public sealed class LhmTelemetrySource : ITelemetrySource
                     hardware.Name,
                     sensor.SensorType,
                     id,
-                    sensor.Name)));
+                    sensor.Name)) with
+                {
+                    HardwareDriver = driver,
+                    IsIntegrated = integrated,
+                });
             }
         }
 
         foreach (var subHardware in hardware.SubHardware)
         {
-            Collect(subHardware, sensors, descriptors);
+            Collect(subHardware, sensors, descriptors, driver, integrated);
         }
     }
 

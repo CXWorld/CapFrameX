@@ -1,5 +1,6 @@
 using System.Globalization;
 using CapFrameX.Data.Session.Contracts;
+using CapFrameX.Service.Application.SystemInfo;
 using CapFrameX.Service.Contracts.Bridge;
 using CapFrameX.Service.Contracts.Capture;
 using CapFrameX.Service.Contracts.Frames;
@@ -73,6 +74,7 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
     private readonly IBridgeEventPublisher _events;
     private readonly ICaptureSensorLog? _sensorLog;
     private readonly CaptureSounds? _sounds;
+    private readonly SystemInformation? _system;
     private readonly TimeProvider _time;
     private readonly ILogger _logger;
 
@@ -87,6 +89,7 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
     private Subscription? _subscription;
     private List<FrameSample>? _buffer;
     private CaptureTargetDto? _captureTarget;
+    private (string? Name, string? Driver) _captureGpu;
     private long _startTimestamp;
     private double _startSeconds;
     private double _definedSeconds;
@@ -120,7 +123,8 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
         TimeProvider? time = null,
         ILogger<CaptureOrchestrator>? logger = null,
         ICaptureSensorLog? sensorLog = null,
-        CaptureSounds? sounds = null)
+        CaptureSounds? sounds = null,
+        SystemInformation? system = null)
     {
         _source = source ?? throw new ArgumentNullException(nameof(source));
         _processes = processes ?? throw new ArgumentNullException(nameof(processes));
@@ -131,6 +135,7 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
         _events = events ?? throw new ArgumentNullException(nameof(events));
         _sensorLog = sensorLog;
         _sounds = sounds;
+        _system = system;
         _time = time ?? TimeProvider.System;
         _logger = logger ?? NullLogger<CaptureOrchestrator>.Instance;
 
@@ -461,6 +466,10 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
     private void Begin(CaptureSettingsDto settings)
     {
         _state = CaptureStates.Capturing;
+
+        // Now, because a game that ends with the capture is not in the list any more when the record is written.
+        var process = _processes.Current.Processes.FirstOrDefault(process => process.ProcessId == _captureTarget?.ProcessId);
+        _captureGpu = (process?.GpuName, process?.GpuDriver);
         _startTimestamp = _time.GetTimestamp();
         _startSeconds = Seconds(_startTimestamp);
         _definedSeconds = settings.CaptureTimeSeconds;
@@ -711,12 +720,20 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
         var gameName = _catalog.GameName(target.ProcessName);
         var summary = $"{Seconds(duration)} · {cut.Frames.Count.ToString("N0", CultureInfo.InvariantCulture)} frames";
 
+        (string? Name, string? Driver) gpu;
+
+        lock (_gate)
+        {
+            gpu = _captureGpu;
+        }
+
+        var machine = _system is null ? null : await _system.DescribeAsync(gpu.Name, gpu.Driver);
         var writeSingle = !(settings.UseRunHistory && settings.Aggregate && settings.SaveAggregationOnly);
         string? written = null;
 
         if (writeSingle)
         {
-            written = await _writer.WriteAsync(new CaptureRecordRequest(target.ProcessName, gameName, [run], captured.CapturedAt));
+            written = await _writer.WriteAsync(new CaptureRecordRequest(target.ProcessName, gameName, [run], captured.CapturedAt, Machine: machine));
 
             if (written is not null && outcome.Index > 0)
             {
@@ -727,7 +744,7 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
         if (outcome.AggregatedRuns is { } aggregated)
         {
             var file = await _writer.WriteAsync(new CaptureRecordRequest(
-                target.ProcessName, gameName, [.. aggregated.Select(entry => entry.Run)], captured.CapturedAt));
+                target.ProcessName, gameName, [.. aggregated.Select(entry => entry.Run)], captured.CapturedAt, Machine: machine));
 
             if (file is not null)
             {
@@ -840,6 +857,7 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
 
                 AddLogLocked($"Target {target.ProcessName} ({(target.Pinned ? "pinned" : "auto")})");
                 PrepareSensorLog();
+                _system?.Prepare();
             }
             catch (Exception exception) when (exception is not OutOfMemoryException)
             {

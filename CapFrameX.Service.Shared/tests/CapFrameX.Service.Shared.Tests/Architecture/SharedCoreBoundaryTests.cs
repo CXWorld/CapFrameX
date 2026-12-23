@@ -195,6 +195,7 @@ public sealed class SharedCoreBoundaryTests
             "IPlatformLifecycle",
             "IPrivilegeInfo",
             "ISoundPlayer",
+            "ISystemInfoProvider",
             "ITelemetrySource",
         ],
             ports);

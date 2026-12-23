@@ -1,6 +1,7 @@
 using CapFrameX.Service.Analysis;
 using CapFrameX.Service.Application.Capture;
 using CapFrameX.Service.Application.Demand;
+using CapFrameX.Service.Application.SystemInfo;
 using CapFrameX.Service.Application.Telemetry;
 using CapFrameX.Service.Core.Bridge;
 using CapFrameX.Service.Core.Capabilities;
@@ -59,7 +60,8 @@ public static class OverlayExtensions
             provider.GetRequiredService<RunHistory>(),
             provider.GetService<IPlatformInfo>(),
             provider.GetRequiredService<IOverlaySettings>(),
-            provider.GetRequiredService<OverlayShownDesigns>()));
+            provider.GetRequiredService<OverlayShownDesigns>(),
+            provider.GetService<SystemInformation>()));
 
         services.TryAddSingleton(provider => new OverlayShownDesigns(
             cancellationToken => SensorsOf(provider, cancellationToken),

@@ -352,7 +352,9 @@ daemon, the published service, the installed capture layer beside the overlay la
   manages them (overlay plan 6.1); the editor is not.
 - **Values without a source.** Since the evening of 2026-12-18 the service also has the run history (the table
   and 1.9's single texts), the stutter share, the GPU busy deviation, the GPU driver, the resolution, the state of the
-  overlay, the battery's charge, the time of day and the operating system. What still shows a dash, and why:
+  overlay, the battery's charge, the time of day and the operating system. Since 2026-12-23 also the mainboard and the memory
+  modules, and on Windows the GPU's driver, which the vendors' libraries name. On Linux the memory is its size alone (`32GB`): the
+  modules stand where only root may read. What still shows a dash, and why:
 
   | Key | Where | Why |
   |---|---|---|
@@ -360,8 +362,6 @@ daemon, the published service, the installed capture layer beside the overlay la
   | `displayTime`, `animationError` | Linux | need the moment a frame reached the screen, which the layer has with `VK_EXT_present_timing` alone, an experiment that is off |
   | `pcLatency` | Linux | needs the input a frame answers; nothing here connects the two |
   | `upscalerVersion`, the four of the frame generation | Linux | need the renderer in the game to watch its upscaling libraries. Hook and layer of Windows do (`fg_telemetry_host`; read since W9.6), the Linux layer does not: they are Windows libraries inside Wine |
-  | `gpuDriver` | Windows | PresentMon does not name it; 1.9 asks the vendors' libraries |
-  | `mainboardName`, `ramDescription` | both | wait for `ISystemInfoProvider` (architecture plan, section 3) |
   | `batteryRemaining` | both | Linux has no such reading; Windows has one in seconds, the designs expect minutes |
   | `appCpuLoad`, `ping`, the PMD values | both | 2.0 is several processes and it is open which count; 1.9 asks a server on the internet; no PMD in 2.0 yet |
 - **Classic rows** have no message in the protocol; a JPEG in a design

@@ -28,6 +28,14 @@ public sealed record SensorDescriptor(
     /// <summary>What kind of hardware it is, one of the <c>SensorHardwareKinds</c> of the contracts.</summary>
     public string HardwareKind { get; init; } = "other";
 
+    /// <summary>The version of the driver the hardware runs with, where the source knows it: a graphics card's.</summary>
+    public string? HardwareDriver { get; init; }
+
+    /// <summary>
+    /// Whether the hardware is a part of the processor, as an integrated GPU is. Of several GPUs a game mostly runs on one that is not.
+    /// </summary>
+    public bool IsIntegrated { get; init; }
+
     /// <summary>What the sensor measures, in lower case: <c>temperature</c>, <c>power</c>, <c>load</c>, ...</summary>
     public string Type { get; init; } = string.Empty;
 

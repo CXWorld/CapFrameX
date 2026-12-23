@@ -12,6 +12,7 @@
   <ItemGroup>
     <!-- The tests hand the source an NVML that answers from memory. -->
     <InternalsVisibleTo Include="CapFrameX.Service.Linux.Tests" />
+    <InternalsVisibleTo Include="CapFrameX.Service.Linux.SystemInfo" />
   </ItemGroup>
 
   <ItemGroup>

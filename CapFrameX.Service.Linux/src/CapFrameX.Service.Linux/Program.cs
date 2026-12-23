@@ -19,6 +19,7 @@ using CapFrameX.Service.Linux.Capture.FrameSource;
 using CapFrameX.Service.Linux.Capture.Hotkeys;
 using CapFrameX.Service.Linux.Overlay;
 using CapFrameX.Service.Linux.Platform;
+using CapFrameX.Service.Linux.SystemInfo;
 using CapFrameX.Service.Linux.Telemetry;
 using CapFrameX.Service.OverlayEditor;
 using CapFrameX.Service.Rendering;
@@ -109,6 +110,7 @@ builder.Services.AddSingleton<IFileTrash>(new XdgFileTrash());
 builder.Services.AddSingleton<ITelemetrySource>(provider => new LinuxTelemetrySource(
     time: provider.GetService<TimeProvider>()));
 builder.Services.AddCapFrameXTelemetry();
+builder.Services.AddSingleton<ISystemInfoProvider>(_ => new LinuxSystemInfoProvider());
 builder.Services.AddSingleton<ICapabilitySource, LinuxPlatformCapabilities>();
 
 // Frames come from the CapFrameX Vulkan layer inside the game, by way of capframex-daemon, which

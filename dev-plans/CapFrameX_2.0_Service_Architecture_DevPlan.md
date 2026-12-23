@@ -152,7 +152,7 @@ these.
 | `IHotkeyBackend` | register/unregister hotkeys, report what is possible | Win32 | the in-layer hotkey, read by the capture layer while the game has the focus (Linux plan 6.1, built); the portal and X11 come later |
 | `IOverlayPreviewRenderer` | a picture of an overlay design, without an overlay (OSD plan, section 6) | `cfx_osd_core.dll` | `libcfx_osd_core.so`; one shared project calls both |
 | `IOverlayBackend` | apply overlay profile, show/hide, state | `CapFrameX.OSD`: hook-free window, DXGI hook, Vulkan layer; RTSS | `CapFrameX.OSD` Vulkan layer (same scene model and compositor) |
-| `ISystemInfoProvider` | CPU/GPU/RAM/board/OS/driver strings for `SessionInfo` and UI chips | WMI, registry, vendor APIs | `/proc`, `/sys`, DMI, Vulkan device properties |
+| `ISystemInfoProvider` | RAM, board, OS, resizable BAR, game mode and the like for `SessionInfo` and the designs, in parts as they come; CPU, GPU and driver are the names of the sensors' hardware (`SystemInformation`) | 1.9's `SystemInfo` | `/proc`, `/sys`, DMI, `os-release` |
 | `IAppPaths` | config, data, capture, log, runtime directories; portable mode; how two paths are told apart (`PathComparer`) | Known Folders, case ignored | XDG, case counts |
 | `ITrash` | move a record to the platform trash | `IFileOperation` | freedesktop trash spec |
 | `IPrivilegeInfo` | what the process is allowed to do; reasons for unavailable capabilities | always elevated - verified at start | unprivileged; optional helper present? |
@@ -164,8 +164,7 @@ these.
 That there is one service per runtime directory needs no port: `ServiceInstance` keeps a file open there, the
 same way on both platforms.
 
-State on 2026-12-23: every port above exists in `Service.Core/Platform` except `ISystemInfoProvider`,
-which comes with the records' system information. In the code `ITrash` is `IFileTrash`, and there is an `ISoundPlayer` for the
+State on 2026-12-23: every port above exists in `Service.Core/Platform`. In the code `ITrash` is `IFileTrash`, and there is an `ISoundPlayer` for the
 capture's announcements.
 
 Because the service is the long-lived process on both platforms (capture must keep working with the

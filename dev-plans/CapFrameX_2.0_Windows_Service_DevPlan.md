@@ -197,15 +197,16 @@ pages*, which is what the privilege boundary of section 4 needs.
 | `Windows.Input` | today's `Service.Input` (complete, 37 tests) | implements `IHotkeyBackend`; stage 2 of the hotkey modernisation (`RegisterHotKey`) lands here, not in the legacy app |
 | `Windows.Overlay` | 1.9.1: `CapFrameX.OSD.Integration`, `HookOverlayManager`, compatibility probing, `OsdOverlayBridge`, Vulkan-layer registration checks; (today's `Service.Overlay`, the RTSS data provider, is `Windows.RtssDataProvider`) | implements `IOverlayBackend`. Moves as-is first; the learned-profile store, stage ladder and diagnostics keep their behaviour and log lines. Overlay plan O2-O3 builds on it. |
 | `Windows.Pmd` | `CapFrameX.PMD`, Benchlab artefacts under `misc/` | capability `pmd`; serial access needs no elevation but lives here for one process model |
-| `Windows.Platform` | new | `IAppPaths` (Known Folders, portable mode per `PORTABLE_MODE.md`), `ITrash`, `ISystemInfoProvider` (port of `CapFrameX.SystemInfo.NetStandard`), `IPrivilegeInfo`, `IPlatformLifecycle` (mutex, tray, task registration) |
+| `Windows.Platform` | new | `IAppPaths` (Known Folders, portable mode per `PORTABLE_MODE.md`), `ITrash`, `ISystemInfoProvider` (built 2026-12-23 in a project of its own, `Windows.SystemInfo`), `IPrivilegeInfo`, `IPlatformLifecycle` (mutex, tray, task registration) |
 
 Placement rule: if a piece of code would work unchanged on Linux, it does not belong in this folder
 but in `CapFrameX.Service.Shared` behind a port.
 
 Reuse rule: legacy projects that target `netstandard2.0` or the services' framework are
 **referenced**, not copied (`CapFrameX.Statistics.NetStandard`, `CapFrameX.Data.Session`,
-`CapFrameX.SystemInfo.NetStandard`, `CapFrameX.OSD.Integration`). WPF-bound projects are not
-referenced; behaviour is ported. The services therefore follow the .NET version of the legacy tree:
+`CapFrameX.OSD.Integration`). WPF-bound projects are not
+referenced; where they have what the service needs, their files are compiled in from where they lie: the overlay's (5.1), and those of
+`CapFrameX.SystemInfo.NetStandard`, which hangs on `CapFrameX.Contracts` and with it on WPF and a second LibreHardwareMonitorLib. The services therefore follow the .NET version of the legacy tree:
 1.9.3 moved it to `net11.0`, and the services moved with the 1.9.3 merge.
 
 ## 4. The elevated service is a privilege boundary

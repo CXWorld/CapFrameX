@@ -218,6 +218,8 @@ public sealed class OverlayBindingTests
     [InlineData("metric/HookOverlayStatus", "hookStatus")]
     [InlineData("metric/SystemTime", "systemTime")]
     [InlineData("metric/OS", "osVersion")]
+    [InlineData("metric/Mainboard", "mainboardName")]
+    [InlineData("metric/CustomRAM", "ramDescription")]
     [InlineData("metric/BatteryLifePercent", "batteryLevel")]
     [InlineData("derived/ram-total/sensor:RAM%2Fdata%2FMemory%20Used", "ramTotal")]
     public void A_key_1x_saved_reads_what_its_meaning_reads(string saved, string meaning)
@@ -232,8 +234,6 @@ public sealed class OverlayBindingTests
     [InlineData("metric/UpscalerVersion")]
     [InlineData("metric/PmdGpuPowerCurrent")]
     [InlineData("metric/FrameGenerationFactor")]
-    [InlineData("metric/Mainboard")]
-    [InlineData("metric/CustomRAM")]
     [InlineData("metric/CxAppCpuUsage")]
     [InlineData("metric/BatteryLifeRemaining")]
     [InlineData("metric/Ping")]

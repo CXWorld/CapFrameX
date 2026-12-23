@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- What the PC is, from the kernel's files. The names of mainboards follow 1.x's rules, compiled in from where they lie:
+       text rules, which know no operating system. They are written without nullable annotations; the files here switch them on. -->
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\..\..\source\CapFrameX.SystemInfo.NetStandard\MainboardNameShortener.cs;..\..\..\source\CapFrameX.SystemInfo.NetStandard\ManufacturerBrandResolver.cs"
+             Link="CapFrameX1\%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The kernel's files as an interface, and the processor's name from them. -->
+    <ProjectReference Include="..\CapFrameX.Service.Linux.Telemetry\CapFrameX.Service.Linux.Telemetry.csproj" />
+  </ItemGroup>
+
+</Project>

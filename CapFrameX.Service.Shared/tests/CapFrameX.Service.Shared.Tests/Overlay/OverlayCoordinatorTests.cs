@@ -4,6 +4,7 @@ using CapFrameX.Service.Analysis;
 using CapFrameX.Service.Application.Capture;
 using CapFrameX.Service.Application.Demand;
 using CapFrameX.Service.Application.Overlay;
+using CapFrameX.Service.Application.SystemInfo;
 using CapFrameX.Service.Application.Telemetry;
 using CapFrameX.Service.Contracts.Bridge;
 using CapFrameX.Service.Contracts.Capture;
@@ -110,6 +111,46 @@ public sealed class OverlayCoordinatorTests : IAsyncLifetime
         { "version": 1, "name": "Cores", "root": { "type": "panel", "children": [
             { "type": "panel", "editor": { "kind": "group", "groupKey": "role:cpu-loads" }, "children": [ { "type": "bar", "key": "role:cpu-loads/9" } ] } ] } }
         """).RootElement)).Profile!.Id;
+
+    [Fact]
+    public async Task A_design_that_names_the_mainboard_the_memory_and_the_driver_has_them_read()
+    {
+        // The frame source does not name the driver, as PresentMon does not; the sensors do.
+        _telemetry.Sensors = [.. Sensors.Select(sensor => sensor.HardwareId.Contains("nvidia", StringComparison.OrdinalIgnoreCase) || sensor.HardwareName.Contains("NVIDIA", StringComparison.Ordinal)
+            ? sensor with { HardwareDriver = "595.71" } : sensor with { IsIntegrated = true })];
+        _source.Processes.Add(new PresentingProcess(GamePid, "Game", "DXGI") { Activity = Activities.Of() });
+        using var lease = _processes.Acquire();
+        await Eventually.True(() => _overlay.SessionValue("processName") is "Game");
+
+        var provider = new Pc();
+        var overlay = new OverlayCoordinator(
+            _backend, Presets, _processes, _capture, () => _hub, _demand, _settings, _events, _analysis, _time,
+            system: new SystemInformation(provider, cancellationToken => _hub.GetSensorsAsync(cancellationToken), _time));
+        await using var _ = overlay;
+        Assert.Equal(0, provider.Readings);
+
+        Assert.Contains("mainboardName", OverlayBinding.SessionKeys);
+        Assert.Contains("ramDescription", OverlayBinding.SessionKeys);
+        await Eventually.True(() => overlay.SessionValue("mainboardName") is "MSI MS-14T2");
+        Assert.Equal("32GB (8x4GB) 8533MT/s", overlay.SessionValue("ramDescription"));
+        await Eventually.True(() => overlay.SessionValue("gpuDriver") is "595.71");
+        Assert.Equal(1, provider.Readings);
+    }
+
+    private sealed class Pc : ISystemInfoProvider
+    {
+        public int Readings;
+
+        public async IAsyncEnumerable<SystemDescription> ReadAsync([System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
+        {
+            Interlocked.Increment(ref Readings);
+            await Task.Yield();
+
+            yield return new SystemDescription { Mainboard = "MSI MS-14T2", Memory = "32GB (8x4GB) 8533MT/s", OperatingSystem = "Test OS" };
+        }
+
+        public SystemDescription ReadChanging() => new();
+    }
 
     private sealed class Placement : IOverlaySettings
     {
