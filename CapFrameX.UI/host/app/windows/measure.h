@@ -19,12 +19,14 @@ struct Measure {
     std::filesystem::path serviceFolder;  // --cx-service=<folder>
     std::filesystem::path own;            // --cx-own=<folder>: logs and the browser's files
     bool direct = false;                  // --cx-direct: the starter is run by this program instead of by the task
+    bool deaf = false;                    // --cx-deaf: does not answer a second start, as a program that ends
 
     explicit Measure(const std::vector<std::wstring>& arguments) {
         for (const std::wstring_view argument : arguments) {
             if (argument.starts_with(L"--cx-service=")) serviceFolder = argument.substr(13);
             if (argument.starts_with(L"--cx-own=")) own = argument.substr(9);
             if (argument == L"--cx-direct") direct = true;
+            if (argument == L"--cx-deaf") deaf = true;
         }
     }
 };

@@ -22,9 +22,9 @@ bool IsOwnPage(std::string_view address);
 // Whether the page may load something from there: its own files, what it made itself, and the service.
 bool MayLoad(std::string_view address, std::uint16_t servicePort);
 
-// Whether an address goes to the system's browser: https, with a host, without a name or password in it, and of characters that
-// mean nothing to whoever gets it.
-bool IsExternalLink(std::string_view address);
+// The address of the web the system's browser may be given for a link: one of a short list, exactly as it is written there, or nothing. What the
+// page asks for only chooses: a script in it could put the service's token behind any address, and into the path of our own as well.
+std::optional<std::string_view> ExternalLink(std::string_view address);
 
 // A file of the page and what it is.
 struct PageFile {

@@ -1,8 +1,10 @@
 #pragma once
 
 #include <chrono>
+#include <condition_variable>
 #include <cstdint>
 #include <functional>
+#include <mutex>
 #include <optional>
 #include <string_view>
 
@@ -85,12 +87,22 @@ public:
     virtual ~Clock() = default;
     virtual Time Now() = 0;
     virtual void Sleep(std::chrono::milliseconds time) = 0;
+    // Nobody waits any more.
+    virtual bool Stopped() { return false; }
 };
 
+// The real one. Whoever waits by it can be called off from another thread: Stop ends a Sleep, and there is none after it.
 class SteadyClock final : public Clock {
 public:
     Time Now() override;
     void Sleep(std::chrono::milliseconds time) override;
+    void Stop();
+    bool Stopped() override;
+
+private:
+    std::mutex gate_;
+    std::condition_variable wake_;
+    bool stopped_ = false;
 };
 
 // How long to wait. After `patience` whoever asked is told that it takes longer; after `limit` it is a failure, though the service
@@ -116,6 +128,10 @@ public:
 
     // Attaches to the service that runs; starts one where none does, and waits for it. Blocks: not for the thread of a window.
     Connection Connect(const Budget& budget = {}, const std::function<void(Progress)>& tell = {});
+
+    // The service that answers now, where it is another than the known one: it was started again, with a new token, or only after nobody waited for it
+    // any more. Starts nothing.
+    std::optional<Endpoint> AnotherThan(const std::optional<Endpoint>& known);
 
 private:
     std::optional<Endpoint> Answering();

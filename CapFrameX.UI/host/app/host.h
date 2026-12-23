@@ -15,15 +15,21 @@
 
 namespace cx::host {
 
-// Looks for the service, or starts it, and says how that went. Runs on a thread of its own.
-using FindService = std::function<service::Connection(const std::function<void(service::Progress)>&)>;
+// Both run on threads of their own.
+// Looks for the service, or starts it, and says how that went. Gives up when the clock is stopped.
+using FindService = std::function<service::Connection(service::Clock&, const std::function<void(service::Progress)>&)>;
+// The service that answers now, if it is another than the known one.
+using FindAnother = std::function<std::optional<service::Endpoint>(const std::optional<service::Endpoint>&)>;
 
 struct Settings {
     Mode mode = Mode::Full;
     FindService find;
+    FindAnother another;
     std::shared_ptr<PageConfig> config;
-    // Opens an address of the web in the system's browser. Only given what IsExternalLink lets through.
+    // Opens an address of the web in the system's browser. Only given what is on the list of ExternalLink.
     std::function<void(const std::string&)> open;
+    // Answers the second start that it was heard.
+    std::function<void()> heard;
     // Gives a new window its icon.
     std::function<void(CefWindowHandle)> dress;
     // Says something for the log. Never given a token.
@@ -42,13 +48,16 @@ class Host final : public CefClient,
                    public CefDisplayHandler {
 public:
     explicit Host(Settings settings) : settings_(std::move(settings)) {}
-    ~Host() override;
 
-    void OpenWindow();
-    // Whether a page was shown, and so the thread of the window runs. From any thread.
-    bool HasShown() const { return hasShown_; }
+    // The window, and the search for the service.
+    void Begin();
+    // Whether there is no page yet and nobody has closed the window either. From any thread.
+    bool StillOpening() const { return !hasShown_ && !gone_; }
     // Somebody started the program again.
     void ComeForward();
+    // After the last message and before CEF is shut down: ends the threads.
+    void End();
+    void Say(const std::string& what) { settings_.say(what); }
 
     CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override { return this; }
     CefRefPtr<CefRequestHandler> GetRequestHandler() override { return this; }
@@ -87,7 +96,10 @@ public:
 private:
     class Window;
 
+    void OpenWindow();
     void Look();
+    void Watch();
+    void Use(const service::Endpoint& endpoint);
     void Show(const char* state, const service::Connection* connection);
     void SetLayout(Mode mode, Size wanted);
     void Follow(const CefString& address, bool byUser);
@@ -95,9 +107,14 @@ private:
     Settings settings_;
     CefRefPtr<CefWindow> window_;
     CefRefPtr<CefBrowser> browser_;
+    service::SteadyClock clock_;
     std::thread search_;
-    bool searching_ = false;
+    std::thread watch_;
+    std::atomic<bool> searching_ = false;
     std::atomic<bool> hasShown_ = false;
+    std::atomic<bool> gone_ = false;
+    bool closing_ = false;
+    bool again_ = false;
     // What the start page has to show once it is there.
     std::string shown_;
     int crashes_ = 0;

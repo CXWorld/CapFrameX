@@ -38,9 +38,12 @@ public:
         window->Show();
         view_->RequestFocus();
     }
-    void OnWindowDestroyed(CefRefPtr<CefWindow>) override {
+    void OnWindowDestroyed(CefRefPtr<CefWindow> window) override {
         view_ = nullptr;
+        // Not where the next one is there already.
+        if (!host_->window_ || !host_->window_->IsSame(window)) return;
         host_->window_ = nullptr;
+        host_->gone_ = true;
     }
     CefRect GetInitialBounds(CefRefPtr<CefWindow>) override {
         const auto area = CefDisplay::GetPrimaryDisplay()->GetWorkArea();
@@ -54,6 +57,8 @@ public:
     // The page draws the title bar.
     bool IsFrameless(CefRefPtr<CefWindow>) override { return true; }
     bool CanClose(CefRefPtr<CefWindow>) override {
+        // The page has nothing to say against it, so this is the end of the window.
+        host_->closing_ = true;
         const auto browser = view_ ? view_->GetBrowser() : nullptr;
         return !browser || browser->GetHost()->TryCloseBrowser();
     }
@@ -65,8 +70,16 @@ private:
     IMPLEMENT_REFCOUNTING(Window);
 };
 
-Host::~Host() {
+void Host::End() {
+    clock_.Stop();
     if (search_.joinable()) search_.join();
+    if (watch_.joinable()) watch_.join();
+}
+
+void Host::Begin() {
+    OpenWindow();
+    Look();
+    watch_ = std::thread([this] { Watch(); });
 }
 
 void Host::OpenWindow() {
@@ -76,10 +89,13 @@ void Host::OpenWindow() {
     settings.background_color = 0;
     const auto view = CefBrowserView::CreateBrowserView(this, kStart, settings, nullptr, nullptr, new View());
     CefWindow::CreateTopLevelWindow(new Window(this, view));
-    Look();
 }
 
 void Host::ComeForward() {
+    settings_.say(closing_ ? "started again while it closes" : "started a second time");
+    if (settings_.heard) settings_.heard();
+    // Then there is another window as soon as this one is gone (OnBeforeClose).
+    again_ = closing_;
     if (!window_) return;
     if (window_->IsMinimized()) window_->Restore();
     window_->Activate();
@@ -92,21 +108,46 @@ void Host::Look() {
     searching_ = true;
     if (search_.joinable()) search_.join();
     // The window is there at once; this may take half a minute.
-    search_ = std::thread([host = CefRefPtr<Host>(this), find = settings_.find] {
-        const auto connection = find([host](service::Progress progress) {
+    search_ = std::thread([this] {
+        const CefRefPtr<Host> host(this);
+        const auto connection = settings_.find(clock_, [host](service::Progress progress) {
             CefPostTask(TID_UI, base::BindOnce([](CefRefPtr<Host> self, bool slow) { self->Show(slow ? "slow" : "starting", nullptr); }, host, progress == service::Progress::StillStarting));
         });
         CefPostTask(TID_UI, base::BindOnce([](CefRefPtr<Host> self, service::Connection result) {
             self->searching_ = false;
             if (result.endpoint) {
-                self->settings_.config->Set(result.endpoint);
                 self->settings_.say(result.started ? "service: started" : "service: attached");
-                if (self->browser_) self->browser_->GetMainFrame()->LoadURL(kHome);
+                self->Use(*result.endpoint);
             } else {
                 self->Show("failed", &result);
             }
         }, host, connection));
     });
+}
+
+// The service may end and be started again, by an update or from its icon, and has another token then, which the page cannot learn by itself.
+void Host::Watch() {
+    for (;;) {
+        clock_.Sleep(std::chrono::seconds(2));
+        if (clock_.Stopped()) return;
+        if (searching_) continue;
+        if (const auto another = settings_.another(settings_.config->Endpoint())) {
+            CefPostTask(TID_UI, base::BindOnce([](CefRefPtr<Host> self, service::Endpoint endpoint) {
+                if (self->searching_) return;
+                self->settings_.say("service: another one answers");
+                self->Use(endpoint);
+            }, CefRefPtr<Host>(this), *another));
+        }
+    }
+}
+
+void Host::Use(const service::Endpoint& endpoint) {
+    settings_.config->Set(endpoint);
+    if (!browser_) return;
+    // The view the user is in is its address. What was not saved in it is in the service, or was lost with that.
+    const auto frame = browser_->GetMainFrame();
+    const std::string now = frame->GetURL();
+    frame->LoadURL(IsOwnPage(now) && now != kStart ? now : kHome);
 }
 
 void Host::Show(const char* state, const service::Connection* connection) {
@@ -170,7 +211,10 @@ void Host::OnAfterCreated(CefRefPtr<CefBrowser> browser) {
 void Host::OnBeforeClose(CefRefPtr<CefBrowser>) {
     browser_ = nullptr;
     settings_.say("window: closed");
-    CefQuitMessageLoop();
+    if (!again_) return CefQuitMessageLoop();
+    again_ = closing_ = false;
+    gone_ = false;
+    CefPostTask(TID_UI, base::BindOnce(&Host::OpenWindow, CefRefPtr<Host>(this)));
 }
 
 bool Host::OnBeforeBrowse(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, CefRefPtr<CefRequest> request, bool byUser, bool) {
@@ -186,7 +230,7 @@ bool Host::OnOpenURLFromTab(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, const Ce
 
 void Host::Follow(const CefString& address, bool byUser) {
     const std::string text = address;
-    if (byUser && IsExternalLink(text)) settings_.open(text);
+    if (const auto link = ExternalLink(text); link && byUser) settings_.open(std::string(*link));
     else settings_.say("refused to go to another page");
 }
 

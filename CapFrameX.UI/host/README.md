@@ -30,7 +30,7 @@ The tests register nothing, start nothing and change nothing. They read one of W
 | | |
 |---|---|
 | `service/` | finding and starting the service: `service_link` is the order of things, without an operating system in it; `endpoint` reads port and token; `loopback_health` asks `GET /api/health`; `windows/` has the scheduled task and the folders |
-| `app/rules` | what the page may load, open and ask for, the policy of its headers, the sizes of the window. No browser in it, so all of it is tested |
+| `app/rules` | what the page may load and ask for, **the list of links that are opened**, the policy of its headers, the sizes of the window. No browser in it, so all of it is tested |
 | `app/page_scheme` | answers `app://capframex/` from the page's build, and hands it address and token of the service as its first script |
 | `app/host` | the window without a frame, and everything the page is refused |
 | `app/cef_app` | CEF's switches, the wall around its network, the one permission |
@@ -46,7 +46,7 @@ The tests register nothing, start nothing and change nothing. They read one of W
 
 1. Change `cef/pin.json`: version, file and SHA-1 from CEF's index. Leave `size` and `sha256` out for the first time; `fetch.mjs` prints them. Put them in.
 2. Raise `CEF_API_VERSION` in `app/CMakeLists.txt` with a new branch only.
-3. Build, and run the measurements again. What Chromium does by itself changes with every version: Q11 and Q12 before all others.
+3. Build, and run the measurements again. What Chromium does by itself changes with every version: Q11 and Q12 before all others. The log says where a setting is not known any more.
 
 ## Measuring
 
@@ -56,11 +56,12 @@ Needs a host that lets itself be looked into, which no user ever gets:
 cmake -S CapFrameX.UI/host -B CapFrameX.UI/host/build -DCX_HOST_MEASURE=ON
 cmake --build CapFrameX.UI/host/build --config Release
 python CapFrameX.UI/host/measure/measure.py service       # the service from the committed sources, without the need for administrator rights
-python CapFrameX.UI/host/measure/measure.py hidden        # about 23 minutes, nothing to be seen
+python CapFrameX.UI/host/measure/measure.py hidden        # about 35 minutes on a quiet PC, nothing to be seen
 python CapFrameX.UI/host/measure/measure.py visible       # about nine minutes, with somebody at the PC
 ```
 
-Edge runs beside it as a guest. With a profile of its own it signs in with the Windows account by itself and begins to synchronise.
+Edge runs beside it. It signs in with the Windows account in every new profile, as a guest as well, unless it is told not to (`msImplicitSignin`): the tool does that and counts. **Never start an Edge for a test without it.**
+This build opens no links: it writes them into its log.
 
 `visible`, step by step. Nothing is installed or registered, and everything it starts ends with it, also by Ctrl+C.
 

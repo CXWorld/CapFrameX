@@ -160,9 +160,10 @@ class Program:
         return self
 
     def __exit__(self, *_):
-        # As a user would, and by force only what does not go: the next start would find the files of this one in use.
+        # As a user would, and by force only what does not go. Chromium gives some of its threads so little priority that on a busy PC they need many
+        # seconds to end, by force as well.
         self.close()
-        until = time.time() + 5
+        until = time.time() + 20
         while self.tree() and time.time() < until:
             time.sleep(0.05)
         self.end()

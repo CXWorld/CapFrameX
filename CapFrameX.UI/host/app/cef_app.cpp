@@ -22,18 +22,27 @@ void App::OnBeforeCommandLineProcessing(const CefString& type, CefRefPtr<CefComm
 void App::OnContextInitialized() {
     CEF_REQUIRE_UI_THREAD();
     const auto context = CefRequestContext::GetGlobalContext();
-    CefString problem;
+    const auto set = [&](const char* name, const CefRefPtr<CefValue>& value) {
+        CefString problem;
+        // Seen in the log after a change of CEF: a name that is not known any more.
+        if (!context->SetPreference(name, value, problem)) host_->Say(std::string("the browser does not take the setting ") + name);
+    };
     const auto off = CefValue::Create();
     off->SetBool(false);
     // The dictionaries for this would be fetched from Google.
-    context->SetPreference("browser.enable_spellchecking", off, problem);
+    set("browser.enable_spellchecking", off);
+    // WebRTC sends to addresses no name is looked up for and no policy of a page is asked about. The page does not have it (OnContextCreated); if it
+    // ever gets there all the same, then not by UDP.
+    const auto proxied = CefValue::Create();
+    proxied->SetString("disable_non_proxied_udp");
+    set("webrtc.ip_handling_policy", proxied);
     // Chromium asks the user before a page reaches a service on this PC, and counts ours among the pages of the web (seen with 160). It asks with
     // every request, and holds the question back while the window is minimised: the page would lose the service then. A setting for our address alone
     // it does not take, so it is the default. No other page is ever loaded here (Host::OnBeforeBrowse), and ours reaches no address but the
     // service's (Host::OnBeforeResourceLoad and the policy of its headers).
     context->SetContentSetting(CefString(), CefString(), CEF_CONTENT_SETTING_TYPE_LOOPBACK_NETWORK, CEF_CONTENT_SETTING_VALUE_ALLOW);
     CefRegisterSchemeHandlerFactory(kScheme, kDomain, new PageScheme(page_, config_));
-    host_->OpenWindow();
+    host_->Begin();
 }
 
 bool App::OnAlreadyRunningAppRelaunch(CefRefPtr<CefCommandLine>, const CefString&) {
@@ -42,7 +51,8 @@ bool App::OnAlreadyRunningAppRelaunch(CefRefPtr<CefCommandLine>, const CefString
 }
 
 void App::OnContextCreated(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame, CefRefPtr<CefV8Context> context) {
-    // Before any script of the page.
+    // Before any script of the page. In every frame: an empty one a script makes has all of this anew.
+    for (const char* name : {"RTCPeerConnection", "webkitRTCPeerConnection"}) context->GetGlobal()->DeleteValue(name);
     if (frame->IsMain() && IsOwnPage(std::string(frame->GetURL()))) bridge::Install(context);
 }
 

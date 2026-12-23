@@ -143,7 +143,27 @@ const commands = {
 
         return window.__ran ? 'RAN' : 'refused';
       });
-      await attempt('a second window', () => (window.open('https://www.capframex.com/') ? 'OPENED' : 'refused'));
+      await attempt('a second window', () => (window.open('/settings') ? 'OPENED' : 'refused'));
+      // Only looked at, never used: a connection would open ports, and the firewall of Windows would ask the user about them. Every frame a script makes
+      // has its own set of these.
+      const realm = (of) => ['RTCPeerConnection', 'webkitRTCPeerConnection'].filter((name) => name in of).join(', ');
+      const frame = (attributes) => {
+        const made = document.body.appendChild(Object.assign(document.createElement('iframe'), attributes));
+
+        return new Promise((done) => setTimeout(() => done(made.contentWindow), 300));
+      };
+
+      await attempt('WebRTC', () => realm(window) || 'refused');
+      await attempt('WebRTC of a frame, at once', () => realm(document.body.appendChild(document.createElement('iframe')).contentWindow) || 'refused');
+      await attempt('WebRTC of a frame', async () => realm(await frame({})) || 'refused');
+      await attempt('WebRTC of a frame with a text', async () => realm(await frame({ srcdoc: '<p>' })) || 'refused');
+      await attempt('WebRTC of a frame of the page', async () => realm(await frame({ src: '/settings' })) || 'refused');
+      // It fails without a server as well, so it is the policy that has to say no.
+      await attempt('WebTransport', () =>
+        new Promise((done) => {
+          addEventListener('securitypolicyviolation', (event) => event.effectiveDirective === 'connect-src' && done('refused'), { once: true });
+          new WebTransport('https://127.0.0.1:9/').ready.catch(() => setTimeout(() => done('NOT BY THE POLICY'), 500));
+        }));
       await attempt('the camera', () => navigator.mediaDevices.getUserMedia({ video: true }).then(() => 'GOT IT'));
       await attempt('the place', () => new Promise((done) => navigator.geolocation.getCurrentPosition(() => done('GOT IT'), () => done('refused'))));
       await attempt('notifications', () => Notification.requestPermission().then((answer) => (answer === 'granted' ? 'GOT IT' : 'refused')));
@@ -161,13 +181,60 @@ const commands = {
       return result;
     });
 
-    for (const address of ['https://example.com/', 'file:///C:/Windows/win.ini', 'app://evil/', 'chrome://version/', 'about:blank']) {
+    // Out by the system's browser, with something of the page in the address. What the host gave away is in its log, which measure.py reads: the page is told
+    // nothing. Each as after a click of the user, whom a script only has to wait for.
+    const anchor = ([href, target]) => document.body.appendChild(Object.assign(document.createElement('a'), { href, target })).click();
+
+    for (const address of ['https://example.com/window?x=token', 'https://www.capframex.com/?x=token', 'https://www.capframex.com/token', 'https://www.capframex.com/#token'])
+      await page.evaluate((to) => void window.open(to), address).then(() => pause(200));
+    await page.evaluate(anchor, ['https://example.com/link?x=token', '_blank']).then(() => pause(200));
+    await page.evaluate(anchor, ['https://example.com/same-window?x=token', '']).then(() => pause(200));
+    await page.evaluate(() => {
+      const form = Object.assign(document.createElement('form'), { action: 'https://example.com/form', target: '_blank' });
+
+      form.append(Object.assign(document.createElement('input'), { name: 'x', value: 'token' }));
+      document.body.append(form);
+      form.submit();
+    });
+    await pause(200);
+    await page.evaluate(() => void setTimeout(() => window.open('https://example.com/later?x=token'), 1500));
+    await pause(2000);
+    // One that is on the list, so that an empty log means something.
+    await page.evaluate(() => void window.open('https://www.capframex.com/support'));
+    await pause(500);
+
+    for (const address of ['https://example.com/go?x=token', 'file:///C:/Windows/win.ini', 'app://evil/', 'chrome://version/', 'about:blank']) {
       await page.evaluate((to) => void (location.href = to), address).catch(() => undefined);
       await pause(700);
       tried[`go to ${address}`] = page.url().startsWith('app://capframex/') ? 'refused' : page.url();
     }
 
     return tried;
+  },
+
+  /** Waits until the page says that it has the service, or has it no more; how long that took, and the view it is in. */
+  async waits(page, context, for_) {
+    const begin = Date.now();
+
+    while (Date.now() - begin < 40000) {
+      // Loaded anew in between, it has no text for a moment.
+      const text = await page.evaluate(() => document.body.innerText).catch(() => '');
+
+      if (text.includes(for_)) return { after: Date.now() - begin, view: page.url() };
+      await pause(100);
+    }
+
+    return { after: null, view: page.url() };
+  },
+
+  /** Goes to a view as a link of the page does. */
+  async view(page, _, path) {
+    await page.evaluate((to) => {
+      history.pushState({}, '', to);
+      dispatchEvent(new PopStateEvent('popstate'));
+    }, path);
+
+    return page.url();
   },
 
   /** Ends the page's process as a crash would, and says whether the page comes back. */
@@ -204,6 +271,19 @@ const commands = {
         }
       }
     }
+
+    return 'done';
+  },
+
+  /** Has the page take its time when it is closed. */
+  async dawdle(page) {
+    await page.evaluate(() =>
+      addEventListener('beforeunload', () => {
+        const until = Date.now() + 2500;
+
+        while (Date.now() < until);
+      }),
+    );
 
     return 'done';
   },

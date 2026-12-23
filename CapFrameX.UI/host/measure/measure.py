@@ -4,10 +4,11 @@
     python measure.py hidden [Q2 Q7 ..]  what needs no window: runs on a desktop of Windows that is never shown
     python measure.py visible            what needs one, with somebody at the PC (about nine minutes; see README.md)
 
-Needs a host built with -DCX_HOST_MEASURE=ON in ../build, the page's production build, Node, and Edge beside it. Edge runs as a guest: with a profile
-of its own it would sign in with the Windows account and begin to synchronise. Nothing is installed or registered, and what is started here ends here.
+Needs a host built with -DCX_HOST_MEASURE=ON in ../build, the page's production build, Node, and Edge beside it. Edge would sign in with the Windows account of
+whoever measures, in every new profile, as a guest too, and begin to synchronise: msImplicitSignin is what keeps it from that, and it is counted. Nothing is installed or registered, and what is started here ends here.
 """
 import collections
+import concurrent.futures
 import ctypes
 import json
 import os
@@ -75,14 +76,26 @@ def folder(name):
 
 
 def host(name, *more, port=None, hidden=True):
+    """Every start that follows another one needs a name of its own: the browser's files belong to the first until that is gone, and it takes its time."""
     debugging = [f'--remote-debugging-port={port}'] if port else []
     return Program([str(HOST), f'--cx-service={SERVICE}', f'--cx-own={folder("host-" + name)}', *debugging, *more], hidden=hidden)
 
 
 def edge(name, query='', *more, port=None, size=(1280, 800), hidden=True):
     debugging = [f'--remote-debugging-port={port}'] if port else []
-    return Program([str(EDGE), f'--app=http://localhost:{PAGE_PORT}/{query}', '--guest', '--disable-sync', '--no-first-run', '--edge-skip-compat-layer-relaunch', '--no-default-browser-check',
+    return Program([str(EDGE), f'--app=http://localhost:{PAGE_PORT}/{query}', '--guest', '--disable-sync', '--disable-features=msImplicitSignin', '--no-first-run', '--edge-skip-compat-layer-relaunch', '--no-default-browser-check',
                     f'--user-data-dir={folder("edge-" + name)}', f'--window-size={size[0]},{size[1]}', *debugging, *more], hidden=hidden)
+
+
+def accounts(folder):
+    """How many accounts the profiles of an Edge know. Only the number."""
+    count = 0
+    for path in folder.glob('*/Preferences'):
+        try:
+            count += len(json.loads(path.read_text(encoding='utf-8')).get('account_info', []))
+        except (OSError, ValueError):
+            pass
+    return count
 
 
 def middle(values):
@@ -98,6 +111,14 @@ class Surroundings:
                             (SERVICE / 'CapFrameX.Service.Start.exe', 'python measure.py service')):
             if not needed.exists():
                 raise SystemExit(f'There is no {needed}. Make it with: {how}')
+        self.local = WORK / 'local'
+        self.environment = dict(os.environ, LOCALAPPDATA=str(self.local))
+        self.start_service()
+        self.page = Program(['node', str(UI / 'tools' / 'dev-host.mjs')], self.environment)
+        time.sleep(1)
+        return self
+
+    def start_service(self):
         self.service = Program([str(SERVICE / 'CapFrameX.Service.Start.exe')], dict(os.environ, CAPFRAMEX_SERVICE_PORT=str(SERVICE_PORT)))
         for _ in range(300):
             try:
@@ -107,26 +128,28 @@ class Surroundings:
                 pass
             time.sleep(0.2)
         # What dev-host.mjs and the browser tests read, without the files of an installed CapFrameX.
-        self.local = WORK / 'local'
         run = self.local / 'CapFrameX' / 'run'
         run.mkdir(parents=True, exist_ok=True)
         for file in ('service.port', 'service.token'):
             shutil.copy(SERVICE / 'run' / file, run / file)
-        self.environment = dict(os.environ, LOCALAPPDATA=str(self.local))
-        self.page = Program(['node', str(UI / 'tools' / 'dev-host.mjs')], self.environment)
-        time.sleep(1)
-        return self
 
-    def __exit__(self, *_):
-        self.page.end()
+    def end_service(self):
         try:
             ask_service('app/shutdown', 'POST')
         except OSError:
             pass
         self.service.ended_within(5)
         self.service.end()
-        # A guest leaves little, but nothing of Edge's is kept.
-        for path in (WORK / 'runs').glob('edge-*'):
+
+    def __exit__(self, *_):
+        self.page.end()
+        self.end_service()
+        # Nothing of Edge's is kept, and nobody should have been signed in.
+        folders = list((WORK / 'runs').glob('edge-*'))
+        signed_in = sum(accounts(path) for path in folders)
+        if signed_in:
+            say(f'  EDGE SIGNED IN {signed_in} times: what keeps it from that has changed. Its folders are deleted; look into this before the next run.')
+        for path in folders:
             shutil.rmtree(path, ignore_errors=True)
 
 
@@ -226,22 +249,38 @@ def q1(_):
     starts(14, hidden=True)
 
 
-def q2(_):
-    say('Q2  Memory a minute after the start, host and Edge at the same time (private working set / private bytes, MB)')
+def q2(_, times=8):
+    say(f'Q2  Memory a minute after the start, MB: median (least to most) of {times} starts. Host and Edge in all three modes at the same time')
+    taken = collections.defaultdict(list)
+    for turn in range(times):
+        running = {}
+        try:
+            for mode, size in (('full', (1280, 800)), ('capture', (420, 640)), ('overlay', (480, 640))):
+                for who in ('host', 'edge') if turn % 2 else ('edge', 'host'):
+                    port = debugging_port()
+                    program = host(f'memory-{mode}', f'--mode={mode}', port=port) if who == 'host' else edge(f'memory-{mode}', f'?cx-mode={mode}', size=size, port=port)
+                    running[mode, who] = program, port, time.time()
+            for (mode, who), (program, _, begin) in running.items():
+                time.sleep(max(0, begin + 60 - time.time()))
+                taken[mode, who].append(program.memory())
+            for mode in ('full', 'capture', 'overlay'):
+                ask_page(running[mode, 'host'][1], 'minimise')
+            time.sleep(15)
+            for mode in ('full', 'capture', 'overlay'):
+                taken[mode, 'host, minimised'].append(running[mode, 'host'][0].memory())
+        finally:
+            for program, _, _ in running.values():
+                program.close()
+            for program, _, _ in running.values():
+                program.ended_within(5)
+                program.end()
 
-    def minimised(program, port):
-        ask_page(port, 'minimise')
-        time.sleep(20)
-        return '{} / {}'.format(*program.memory())
+    def spread(values):
+        return f'{statistics.median(values):4.0f} ({min(values)} to {max(values)})'
 
-    for mode, size in (('full', (1280, 800)), ('capture', (420, 640)), ('overlay', (480, 640))):
-        port = debugging_port()
-        with host('memory', f'--mode={mode}', port=port) as ours, edge('memory', f'?cx-mode={mode}', size=size) as other:
-            time.sleep(60)
-            for who, program in (('host', ours), ('edge', other)):
-                own, private = program.memory()
-                say(f'  {mode:8}{who:5} {own:4} / {private:4}   {len(program.tree())} processes')
-            say(f'  {mode:8}host minimised: {minimised(ours, port)}')
+    for (mode, who), values in sorted(taken.items()):
+        own, private = zip(*values)
+        say(f'  {mode:8}{who:16} private working set {spread(own):18} private bytes {spread(private)}')
 
 
 def q4(_):
@@ -267,10 +306,10 @@ def q5(_):
 
 
 def q7(_):
-    say('Q7  Every way it ends: how long that takes, the exit code, what is left two seconds later')
+    say('Q7  Every way it ends: how long that takes, the exit code, and which processes are left two seconds later and half a minute later')
 
-    def ending(action, before=1.0):
-        with host('end') as program:
+    def ending(action, before=1.0, name='end'):
+        with host(name) as program:
             for _ in range(200):
                 if program.windows() and len(program.tree()) >= 6:
                     break
@@ -282,7 +321,11 @@ def q7(_):
             ended = program.ended_within(15)
             took = time.perf_counter() - begin
             time.sleep(2)
-            return took if ended else 15.0, program.exit_code(), [pid for pid in family if pid in windows.processes()]
+            left = [pid for pid in family if pid in windows.processes()]
+            until = time.time() + 28
+            while time.time() < until and any(pid in windows.processes() for pid in left):
+                time.sleep(0.5)
+            return took if ended else 15.0, program.exit_code(), len(left), sum(pid in windows.processes() for pid in left)
 
     def after_a_crash(program):
         memory = {pid: windows.times(pid)[1] for pid, kind in program.kinds().items() if kind == 'renderer'}
@@ -290,12 +333,66 @@ def q7(_):
         time.sleep(2)
         program.close()
 
-    closed = [ending(Program.close) for _ in range(50)]
-    say(f'  closed by its window: {middle([1000 * took for took, _, _ in closed])} ms, exit codes {sorted({code for _, code, _ in closed})}, left {sum(len(left) for _, _, left in closed)}')
+    # Five at a time, each ten times with the same folder.
+    with concurrent.futures.ThreadPoolExecutor(5) as pool:
+        closed = [one for ten in pool.map(lambda number: [ending(Program.close, name=f'end-{number}') for _ in range(10)], range(5)) for one in ten]
+    took, codes, soon, late = zip(*closed)
+    say(f'  closed by its window: {middle([1000 * seconds for seconds in took])} ms, exit codes {sorted(set(codes))}, left {sum(soon)}, {sum(late)}')
+    # With a new folder for the browser, as after an installation, and before the page is there. And started again while it still ends.
+    def first_start(number, again):
+        name = f'first-{number}'
+        shutil.rmtree(folder(f'host-{name}'), ignore_errors=True)
+        with host(name) as program:
+            while not program.windows():
+                time.sleep(0.02)
+            program.close()
+            begin = time.perf_counter()
+            if not again:
+                program.ended_within(40)
+                return time.perf_counter() - begin
+            time.sleep(0.3)
+            # In the job of the first: the window may belong to that one, started anew, or to the second.
+            with host(name) as second:
+                while time.perf_counter() - begin < 40 and not (program.windows() or second.windows()):
+                    time.sleep(0.05)
+                return time.perf_counter() - begin
+
+    for what, again in (('closed at its first start as soon as it was there', False), ('and started again 0.3 s later, until there is a window', True)):
+        with concurrent.futures.ThreadPoolExecutor(4) as pool:
+            took = list(pool.map(lambda number: first_start(number, again), range(12)))
+        say(f'  {what}: {middle([1000 * seconds for seconds in took])} ms')
+    # Started again in the moment between the click on "close" and the end, which is some 70 ms and here two seconds.
+    port = debugging_port()
+    with host('again', port=port) as program:
+        ask_page(port, 'state')
+        ask_page(port, 'dawdle')
+        old = program.windows()
+        program.close()
+        time.sleep(0.5)
+        begin = time.perf_counter()
+        with host('again') as second:
+            ended = second.ended_within(15) and second.exit_code() == 24
+            while time.perf_counter() - begin < 40 and not (program.windows() and program.windows() != old):
+                time.sleep(0.05)
+            took = 1000 * (time.perf_counter() - begin)
+            say(f'  started again while the window still closes: the second start ends: {ended}; a new window after {took:.0f} ms, with the page: {ask_page(port, "state").get("connected")}')
+    # In some moments of its end the first one takes the call of the second and forgets it. This one never answers, and is closed after five seconds.
+    with host('deaf', '--cx-deaf') as program:
+        while not program.windows():
+            time.sleep(0.02)
+        time.sleep(1)
+        with host('deaf') as second:
+            time.sleep(5)
+            program.close()
+            begin = time.perf_counter()
+            while time.perf_counter() - begin < 60 and not second.windows():
+                time.sleep(0.05)
+            tries = (folder('host-deaf') / 'Logs' / 'CapFrameX.Desktop.log').read_text(encoding='utf-8').count('did not hear')
+            say(f'  started again while the first one does not hear: a window {1000 * (time.perf_counter() - begin):.0f} ms after that is closed: {bool(second.windows())}, tries {tries}')
     for name, action, before in (('closed at once', Program.close, 0), ('end of the session', Program.end_of_session, 1), ('main process killed', lambda program: windows.kill(program.pid), 1),
                                  ('closed after its page\'s process was killed', after_a_crash, 1)):
-        took, code, left = ending(action, before)
-        say(f'  {name}: {1000 * took:.0f} ms, exit code {code}, left {len(left)}')
+        took, code, soon, late = ending(action, before, 'end-' + name.replace("'", ''))
+        say(f'  {name}: {1000 * took:.0f} ms, exit code {code}, left {soon}, {late}')
 
 
 def q8(_):
@@ -313,7 +410,7 @@ def q8(_):
             state = ask_page(port, 'state')
             say(f'  killed {times} times: the page is there: {state.get("connected")}, a frame takes {state.get("frame", 0):.1f} ms')
     port = debugging_port()
-    with host('gpu', '--disable-gpu', port=port):
+    with host('gpu-none', '--disable-gpu', port=port):
         say(f'  without one from the start: {ask_page(port, "state")}')
 
 
@@ -341,17 +438,38 @@ def q10(_):
         configuration.unlink()
 
 
-def q11(_):
+def q11(surroundings):
     say('Q11 The page and the service: a request (median of 200, ms), events and a socket; then from a minimised window')
     port = debugging_port()
     with host('service', port=port):
         say(f'  origin {ask_page(port, "state").get("origin")}: {ask_page(port, "service")}')
+    # Minimised it gets the lowest priority of Windows from Chromium, and nothing at all where other programs want every core: that is another question.
+    port = debugging_port()
+    with host('service-minimised', '--disable-renderer-backgrounding', port=port):
         say(f'  minimised: {ask_page(port, "minimised")}')
         say('    and what a script in the page gets when it tries to get out:')
     port = debugging_port()
-    with host('service', port=port):
+    shutil.rmtree(folder('host-service-escape'), ignore_errors=True)
+    with host('service-escape', port=port):
         for what, result in ask_page(port, 'escape', seconds=90).items():
             say(f'    {what:38} {result}')
+        # This build writes down what it would open.
+        given = re.findall(r"to the system's browser: (.*)", (folder('host-service-escape') / 'Logs' / 'CapFrameX.Desktop.log').read_text(encoding='utf-8'))
+        welcome = 'https://www.capframex.com/support'
+        say(f'    {"by the system\'s browser":38} {[f"OUT: {address}" for address in given if address != welcome] or "refused"}; a link of the list is opened: {welcome in given}')
+    port = debugging_port()
+    with host('service-again', port=port):
+        ask_page(port, 'waits', 'Service connected')
+        ask_page(port, 'view', '/settings')
+        surroundings.end_service()
+        lost = ask_page(port, 'waits', 'Service offline')
+        with concurrent.futures.ThreadPoolExecutor(1) as pool:
+            found = pool.submit(ask_page, port, 'waits', 'Service connected')
+            begin = time.time()
+            surroundings.start_service()
+            answers = time.time() - begin
+        found = found.result()
+        say(f'  the service ended, and the page said so after {lost["after"]} ms; started again it answered after {1000 * answers:.0f} ms, and the page had it after {found["after"]} ms, in the view {found["view"]}')
 
 
 def q12(_, seconds=600):

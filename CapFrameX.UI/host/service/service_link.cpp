@@ -1,7 +1,6 @@
 #include "service_link.h"
 
 #include <algorithm>
-#include <thread>
 
 namespace cx::service {
 namespace {
@@ -117,12 +116,36 @@ std::string_view NameOf(Repair repair) {
 }
 
 Clock::Time SteadyClock::Now() { return std::chrono::steady_clock::now(); }
-void SteadyClock::Sleep(std::chrono::milliseconds time) { std::this_thread::sleep_for(time); }
+
+void SteadyClock::Sleep(std::chrono::milliseconds time) {
+    std::unique_lock lock(gate_);
+    wake_.wait_for(lock, time, [this] { return stopped_; });
+}
+
+void SteadyClock::Stop() {
+    {
+        const std::scoped_lock lock(gate_);
+        stopped_ = true;
+    }
+    wake_.notify_all();
+}
+
+bool SteadyClock::Stopped() {
+    const std::scoped_lock lock(gate_);
+    return stopped_;
+}
 
 std::optional<Endpoint> ServiceLink::Answering() {
     auto endpoint = files_.Read();
     if (endpoint && health_.Answers(*endpoint)) return endpoint;
     return std::nullopt;
+}
+
+std::optional<Endpoint> ServiceLink::AnotherThan(const std::optional<Endpoint>& known) {
+    auto endpoint = files_.Read();
+    if (!endpoint || (known && known->port == endpoint->port && known->token.Reveal() == endpoint->token.Reveal())) return std::nullopt;
+    // The files are there before it answers, and stay behind when it is killed.
+    return health_.Answers(*endpoint) ? endpoint : std::nullopt;
 }
 
 Connection ServiceLink::Connect(const Budget& budget, const std::function<void(Progress)>& tell) {
@@ -151,7 +174,7 @@ Connection ServiceLink::Connect(const Budget& budget, const std::function<void(P
     // A result counts when it was read twice: between two of its own entries the Task Scheduler may be asked as well.
     std::optional<std::uint32_t> readOnce;
 
-    while (clock_.Now() - begin < budget.limit) {
+    while (!clock_.Stopped() && clock_.Now() - begin < budget.limit) {
         clock_.Sleep(pause);
         pause = std::min(pause * 3 / 2, std::chrono::milliseconds(400));
 

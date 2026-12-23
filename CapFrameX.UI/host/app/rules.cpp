@@ -27,6 +27,9 @@ constexpr std::array<std::pair<std::string_view, std::string_view>, 10> kTypes{{
     {".json", "application/json"}, {".woff2", "font/woff2"}, {".png", "image/png"}, {".webp", "image/webp"}, {".txt", "text/plain"},
 }};
 
+// The website, its support page and the source, as CapFrameX 1.9 links them. In the way Chromium writes them, with the slash behind a host.
+constexpr std::array<std::string_view, 3> kLinks{"https://www.capframex.com/", "https://www.capframex.com/support", "https://github.com/CXWorld/CapFrameX"};
+
 }  // namespace
 
 bool IsOwnPage(std::string_view address) { return Within(address, kOrigin); }
@@ -36,14 +39,9 @@ bool MayLoad(std::string_view address, std::uint16_t servicePort) {
            (servicePort != 0 && (Within(address, Service(servicePort, "http")) || Within(address, Service(servicePort, "ws"))));
 }
 
-bool IsExternalLink(std::string_view address) {
-    constexpr std::string_view https = "https://";
-    constexpr std::size_t longest = 2048;
-    if (!address.starts_with(https) || address.size() > longest) return false;
-    const auto host = address.substr(https.size(), address.find_first_of("/?#", https.size()) - https.size());
-    return !host.empty() && host.find('@') == std::string_view::npos && std::all_of(address.begin(), address.end(), [](char c) {
-        return c > 0x20 && c < 0x7f && c != '"' && c != '\'' && c != '`' && c != '\\' && c != '<' && c != '>' && c != '^' && c != '|' && c != '{' && c != '}';
-    });
+std::optional<std::string_view> ExternalLink(std::string_view address) {
+    const auto link = std::find(kLinks.begin(), kLinks.end(), address);
+    return link == kLinks.end() ? std::nullopt : std::optional(*link);
 }
 
 std::optional<PageFile> FindPageFile(const std::filesystem::path& root, std::string_view path) {

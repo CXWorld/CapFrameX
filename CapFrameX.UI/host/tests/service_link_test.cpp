@@ -3,6 +3,7 @@
 #include <regex>
 #include <set>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "check.h"
@@ -68,6 +69,52 @@ void Attaches() {
     CHECK(connection.endpoint && connection.endpoint->port == 17400 && !connection.failure && !connection.started);
     // Whatever the task says: it is not even asked.
     CHECK(pc.looks == 0 && pc.starts == 0 && pc.told.empty() && pc.now == 0ms);
+}
+
+void SeesThatItWasStartedAgain() {
+    struct Files final : ServiceFiles {
+        std::optional<Endpoint> there;
+        std::optional<Endpoint> Read() override { return there; }
+    } files;
+    struct Health final : HealthProbe {
+        bool answers = true;
+        int asked = 0;
+        bool Answers(const Endpoint&) override { asked++; return answers; }
+    } health;
+    Pc pc;
+    ServiceLink link(files, pc, health, pc);
+    const Endpoint first{17400, *Token::Parse("AbCdEfGhIjKlMnOpQrStUvWxYz")}, newToken{17400, *Token::Parse("ZbCdEfGhIjKlMnOpQrStUvWxYz")}, newPort{17401, first.token};
+
+    CHECK(!link.AnotherThan(first) && !link.AnotherThan(std::nullopt));
+    files.there = first;
+    // The known one is not asked every two seconds.
+    CHECK(!link.AnotherThan(first) && health.asked == 0);
+    // Nobody was known: it was started after the window had given up.
+    CHECK(link.AnotherThan(std::nullopt));
+    for (const auto& other : {newToken, newPort}) {
+        files.there = other;
+        const auto found = link.AnotherThan(first);
+        CHECK(found && found->port == other.port && found->token.Reveal() == other.token.Reveal());
+    }
+    health.answers = false;
+    CHECK(!link.AnotherThan(first) && !link.AnotherThan(std::nullopt));
+    CHECK(pc.looks == 0 && pc.starts == 0);
+}
+
+void IsCalledOff() {
+    // Whoever closes the window does not wait half a minute for a service that does not come.
+    SteadyClock clock;
+    Pc pc;
+    const auto begin = std::chrono::steady_clock::now();
+    std::thread closes([&] { std::this_thread::sleep_for(100ms); clock.Stop(); });
+    const auto connection = ServiceLink(pc, pc, pc, clock).Connect();
+    closes.join();
+    const auto took = std::chrono::steady_clock::now() - begin;
+    CHECK(!connection.endpoint && took >= 90ms && took < 5s && clock.Stopped());
+    // Also one that only begins then.
+    CHECK(!ServiceLink(pc, pc, pc, clock).Connect().endpoint);
+    clock.Sleep(60s);
+    CHECK(std::chrono::steady_clock::now() - begin < 10s);
 }
 
 void Starts() {
@@ -217,6 +264,8 @@ void KnowsTheServicesExitCodes() {
 
 int main() {
     Attaches();
+    SeesThatItWasStartedAgain();
+    IsCalledOff();
     Starts();
     SaysThatItTakesLonger();
     GivesUp();

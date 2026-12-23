@@ -7,6 +7,7 @@
 #include <shobjidl_core.h>
 
 #include <cstdio>
+#include <functional>
 #include <mutex>
 #include <thread>
 #include <vector>
@@ -84,10 +85,51 @@ host::Mode ModeAskedFor(const std::vector<std::wstring>& arguments, bool& asked)
     return host::Mode::Full;
 }
 
+#ifndef CX_HOST_MEASURE
 void OpenLink(const std::string& address) {
-    // Https and plain characters only (rules.h), so there is nothing in it a shell could take for something else.
+    // One of the list in rules.cpp, so there is nothing in it a shell could take for something else.
     const std::wstring wide(address.begin(), address.end());
     ShellExecuteW(nullptr, L"open", wide.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+}
+#endif
+
+// Chromium takes many seconds to end on a busy PC, and in some of them it takes the call of a second start and forgets it: that one is told that the first
+// has heard it, and there is no window (seen once in twelve). So the first answers by an event of its own, and a second start that gets no answer tries again.
+class Heard {
+public:
+    explicit Heard(const std::filesystem::path& own)
+        : event_(CreateEventW(nullptr, FALSE, FALSE, (L"Local\\CapFrameX.Desktop.Heard." + std::to_wstring(std::hash<std::wstring>{}(own.wstring()))).c_str())) {
+        if (event_) ResetEvent(event_);
+    }
+    ~Heard() { if (event_) CloseHandle(event_); }
+    Heard(const Heard&) = delete;
+    Heard& operator=(const Heard&) = delete;
+
+    void Say() const { if (event_) SetEvent(event_); }
+    bool Wait() const { return !event_ || WaitForSingleObject(event_, 2000) == WAIT_OBJECT_0; }
+
+private:
+    HANDLE event_;
+};
+
+// As this one was started, for a minute at most.
+bool StartAgain() {
+    constexpr wchar_t name[] = L"CAPFRAMEX_DESKTOP_TRIES";
+    wchar_t before[8]{};
+    GetEnvironmentVariableW(name, before, 8);
+    const int tries = _wtoi(before) + 1;
+    if (tries > 25) return false;
+    SetEnvironmentVariableW(name, std::to_wstring(tries).c_str());
+
+    std::wstring program(32768, L'\0'), line = GetCommandLineW();
+    program.resize(GetModuleFileNameW(nullptr, program.data(), static_cast<DWORD>(program.size())));
+    STARTUPINFOW startup{};
+    startup.cb = sizeof(startup);
+    PROCESS_INFORMATION process{};
+    if (!CreateProcessW(program.c_str(), line.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &startup, &process)) return false;
+    CloseHandle(process.hThread);
+    CloseHandle(process.hProcess);
+    return true;
 }
 
 // CEF's window says nothing at the end of the session, and Windows would end the program in the middle of what it writes. Closed as by its
@@ -127,7 +169,7 @@ int Complain(const wchar_t* text, int code) {
 void WatchForThePage(CefRefPtr<host::Host> window, std::shared_ptr<Log> log) {
     std::thread([window = std::move(window), log = std::move(log)] {
         for (int i = 0; i < 200; ++i) {
-            if (window->HasShown()) return;
+            if (!window->StillOpening()) return;
             std::this_thread::sleep_for(std::chrono::milliseconds(100));
         }
         log->Say("no page after 20 s");
@@ -174,16 +216,25 @@ CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE instance, LPWSTR, int, void* sandb
     const auto log = std::make_shared<Log>(own / "Logs" / "CapFrameX.Desktop.log");
     log->Say("started");
     settings.say = [log](const std::string& what) { log->Say(what); };
+#ifdef CX_HOST_MEASURE
+    // A script tries every way out here, and none of them ends in the browser of whoever measures.
+    settings.open = [log](const std::string& address) { log->Say("to the system's browser: " + address); };
+#else
     settings.open = OpenLink;
+#endif
     settings.dress = Dress;
+    const auto heard = std::make_shared<Heard>(own);
+    settings.heard = [heard] { heard->Say(); };
+#ifdef CX_HOST_MEASURE
+    if (measure.deaf) settings.heard = nullptr;
+#endif
     settings.find = [installation = *installation
 #ifdef CX_HOST_MEASURE
                      , measure
 #endif
-    ](const std::function<void(service::Progress)>& tell) {
+    ](service::Clock& clock, const std::function<void(service::Progress)>& tell) {
         service::RuntimeFolder files(installation.runtime);
         service::LoopbackHealth health;
-        service::SteadyClock clock;
 #ifdef CX_HOST_MEASURE
         if (measure.direct) {
             host::DirectStarter direct(installation.starter);
@@ -192,6 +243,13 @@ CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE instance, LPWSTR, int, void* sandb
 #endif
         service::TaskStarter starter(installation.starter);
         return service::ServiceLink(files, starter, health, clock).Connect({}, tell);
+    };
+    settings.another = [installation = *installation](const std::optional<service::Endpoint>& known) {
+        service::RuntimeFolder files(installation.runtime);
+        service::TaskStarter starter(installation.starter);
+        service::LoopbackHealth health;
+        service::SteadyClock clock;
+        return service::ServiceLink(files, starter, health, clock).AnotherThan(known);
     };
 
     CefSettings cef;
@@ -210,11 +268,16 @@ CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE instance, LPWSTR, int, void* sandb
 
     const CefRefPtr<host::Host> window = new host::Host(std::move(settings));
     const CefRefPtr<host::App> app = new host::App(window, folder / "ui", config);
-    // Where one runs already, it has come forward, and this ends.
-    if (!CefInitialize(arguments, cef, app, sandbox)) return CefGetExitCode();
+    if (!CefInitialize(arguments, cef, app, sandbox)) {
+        // Where one runs already, it has come forward, and this ends.
+        const int code = CefGetExitCode();
+        if (code == CEF_RESULT_CODE_NORMAL_EXIT_PROCESS_NOTIFIED && !heard->Wait()) log->Say(StartAgain() ? "the first one ends and did not hear; once more" : "the first one does not hear");
+        return code;
+    }
 
     WatchForThePage(window, log);
     CefRunMessageLoop();
+    window->End();
     CefShutdown();
     log->Say("ended");
     return 0;
