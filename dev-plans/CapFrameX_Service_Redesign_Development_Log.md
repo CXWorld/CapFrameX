@@ -6353,7 +6353,7 @@ The service was seen behind the starter without administrator rights only. A mac
 | Variables of the user | the port came through, the log level did not |
 | "End" in the Task Scheduler | the task was over after 0.2 s with 0x41306. **The service goes on**: it had left the job, answered, and ended in order by the API |
 | Clean-up | task, copy, variables and default terminal as before |
-| **Exit in the menu** | **not chosen within ninety seconds.** The log has no word of a click, which it could not have had: only the choice was written |
+| **Exit in the menu** | **not tried**: nobody clicked the icon within the ninety seconds, as the owner said afterwards. So there is no sign of a fault. The log could not have told, only a choice was written |
 
 **Changed for it.**
 - *The log has each click on the icon* and what came of it: "Tray icon clicked, the menu opens.", then the line that was chosen, or "Tray menu closed after ... ms, nothing chosen.". A menu that did not come has closed at once.
