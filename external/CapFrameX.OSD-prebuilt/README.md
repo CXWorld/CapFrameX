@@ -18,7 +18,9 @@ Only the core is new: `RelWithDebInfo`, VS 2026/v145 with MSVC 14.52, a fresh wo
 `62f57bc` (`claude/core-runtime-1.9.3`), the source of the 1.9.3.2 release (`b3587b1`) plus `0ed0705` of `main`.
 It links the C++ runtime statically, as the hooks and the Vulkan layers do. The hooks, the layers with their
 manifests (version 2), Interop, Controls and the catalogs are the signed files of the entry below, so learned
-compatibility profiles stay valid. **The core is not signed yet; the release has to sign it.**
+compatibility profiles stay valid. The core carries the CapFrameX publisher's Certum signature
+(`C0D5481E2ACBB9DD104A825A81EECF55557BA783`) with an RFC 3161 timestamp; before signing it was
+`C949C2B88CE28F60E919B0D12A2F7895DCE0E131DF1DC3D8313F6A0E3D8B9F49`.
 
 The core of 1.9.3.2 was built with toolset 14.52 against the dynamic runtime, while setup installed 14.28. A test
 program that creates the hook-free window with the 14.30 runtime beside it ends with an access violation in
@@ -27,7 +29,7 @@ tests pass, among them the new `core_runtime`, and both cores have the same 69 e
 
 | Updated component | SHA-256 |
 | --- | --- |
-| native\cfx_osd_core.dll | `C949C2B88CE28F60E919B0D12A2F7895DCE0E131DF1DC3D8313F6A0E3D8B9F49` |
+| native\cfx_osd_core.dll | `D6F125AD1FFF8A6DFDE2F86D4F1D58C416EFF899153E7FE03B5A3598FE99EF85` |
 
 ### Signed 1.9.3 release build (2026-12-15)
 
