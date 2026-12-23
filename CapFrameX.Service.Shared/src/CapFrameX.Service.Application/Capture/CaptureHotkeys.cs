@@ -37,6 +37,7 @@ public sealed class CaptureHotkeys : IHostedService, IAsyncDisposable
     private IDisposable? _lease;
     private (string Capture, string Reset) _registered = (string.Empty, string.Empty);
     private bool _started;
+    private bool _stopped;
 
     /// <summary>Creates the binding.</summary>
     public CaptureHotkeys(
@@ -84,6 +85,10 @@ public sealed class CaptureHotkeys : IHostedService, IAsyncDisposable
     }
 
     /// <inheritdoc />
+    /// <remarks>
+    /// Gives the hotkeys back whatever the token says. It says that the host's patience is over, which is no reason to keep
+    /// them, and an exception here ends the service with a crash, as on 2026-12-23.
+    /// </remarks>
     public async Task StopAsync(CancellationToken cancellationToken)
     {
         if (_started)
@@ -91,10 +96,11 @@ public sealed class CaptureHotkeys : IHostedService, IAsyncDisposable
             _settings.Changed -= OnSettingsChanged;
         }
 
-        await _gate.WaitAsync(cancellationToken);
+        await _gate.WaitAsync(CancellationToken.None);
 
         try
         {
+            _stopped = true;
             await ReleaseAsync();
         }
         finally
@@ -121,6 +127,12 @@ public sealed class CaptureHotkeys : IHostedService, IAsyncDisposable
 
         try
         {
+            // A change of the settings that waited while the service began to stop.
+            if (_stopped)
+            {
+                return;
+            }
+
             await ReleaseAsync();
 
             var problems = new List<string>();

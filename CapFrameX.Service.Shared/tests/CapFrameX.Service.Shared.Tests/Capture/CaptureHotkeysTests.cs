@@ -225,4 +225,21 @@ public sealed class CaptureHotkeysTests : IAsyncLifetime
         Assert.Empty(_backend.Registered);
         await Eventually.True(() => _source.ActiveWatches == 0, "the source kept running");
     }
+    [Fact]
+    public async Task Stopping_gives_the_hotkeys_back_when_the_hosts_patience_is_already_over()
+    {
+        // The host cancels the token once its shutdown time is over; an exception here ended the service with a crash.
+        await using var hotkeys = Create(_backend);
+        await hotkeys.StartAsync(CancellationToken.None);
+        Assert.Equal(2, _backend.Registered.Count);
+
+        await hotkeys.StopAsync(new CancellationToken(canceled: true));
+
+        Assert.Empty(_backend.Registered);
+        Assert.False(hotkeys.CaptureHotkeyRegistered);
+
+        // And the frame source with them.
+        _time.Advance(TimeSpan.FromSeconds(5));
+        await Eventually.True(() => _source.ActiveWatches == 0, "the hotkey kept the frame source running");
+    }
 }
