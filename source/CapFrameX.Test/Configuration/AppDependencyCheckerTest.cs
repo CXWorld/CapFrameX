@@ -146,8 +146,31 @@ namespace CapFrameX.Test.Configuration
             Assert.IsFalse(report.Valid);
             Assert.IsNull(report.MissingDotNetFrameworkVersion);
             CollectionAssert.AreEqual(
-                new[] { "2015-2022 (x64)" },
+                new[] { "v14 (x64)" },
                 report.MissingVCRedistVersions);
+        }
+
+        [TestMethod]
+        [DataRow("v14.28.29914.00", true)]
+        [DataRow("v14.52.37024.00", true)]
+        [DataRow("v14.52.37025.00", false)]
+        [DataRow("v14.52.37029.00", false)]
+        [DataRow("v14.60.10000.00", false)]
+        [DataRow("unreadable", false)]
+        [DataRow(null, false)]
+        public void CheckMissingDependencies_OlderVCRedist_IsReportedButStaysValid(string version, bool outdated)
+        {
+            AddDesktopRuntime("11.0.2");
+
+            var parsed = AppDependencyChecker.ParseVCRedistVersion(version);
+            var report = AppDependencyChecker.CheckMissingDependencies(
+                _dotNetBasePath,
+                isVCRedistx64Installed: true,
+                vcRedistx64Version: parsed);
+
+            Assert.IsTrue(report.Valid);
+            Assert.IsNull(report.MissingVCRedistVersions);
+            Assert.AreEqual(outdated ? parsed : null, report.OutdatedVCRedistVersion);
         }
 
         [TestMethod]

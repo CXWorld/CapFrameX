@@ -49,6 +49,10 @@ from `source\CapFrameX\bin\x64\<Configuration>\net11.0-windows` by the `<Files>`
 `Product.wxs`, whose `<Exclude>` entries replace the former `heat.exe` step and `filter.xslt`.
 The bundle stays a 32-bit Burn bundle (`InstallerPlatform=x86`), as WiX v3 bundles were; the chained
 MSI is x64. Its VC++ redistributables are remote payloads verified by their Authenticode signer.
+They must be at least as new as the toolset (v145) that builds the native DLLs. Setup compares the
+installed version and updates an older runtime; the app only logs a warning for one
+(`AppDependencyChecker.MinimumVCRedistVersion`, which goes up together with `Bundle.wxs`). For a new
+version, `wix burn remotepayload -packagetype exe -usecertificate <file>` prints the payload attributes.
 The bundle also builds `CapFrameXBootstrapper.BAFunctions` (native, always Win32, packages restored by
 `/restore` or `nuget restore`): a BAFunctions DLL for WixStdBA that plans a newer installed CapFrameX
 bundle as an upgrade instead of a downgrade. Without it Burn refuses to run an older setup
