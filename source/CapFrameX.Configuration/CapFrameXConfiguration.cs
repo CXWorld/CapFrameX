@@ -23,26 +23,26 @@ namespace CapFrameX.Configuration
         // Directories
         public string ObservedDirectory
         {
-            get => Get<string>(@"MyDocuments\CapFrameX\Captures");
-            set => Set(value);
+            get => GetFolder(@"MyDocuments\CapFrameX\Captures");
+            set => SetFolder(value);
         }
 
         public string CaptureRootDirectory
         {
-            get => Get<string>(@"MyDocuments\CapFrameX\Captures");
-            set => Set(value);
+            get => GetFolder(@"MyDocuments\CapFrameX\Captures");
+            set => SetFolder(value);
         }
 
         public string ScreenshotDirectory
         {
-            get => Get<string>(@"MyDocuments\CapFrameX\Screenshots");
-            set => Set(value);
+            get => GetFolder(@"MyDocuments\CapFrameX\Screenshots");
+            set => SetFolder(value);
         }
 
         public string CloudDownloadDirectory
         {
-            get => Get<string>(@"MyDocuments\CapFrameX\Captures\Cloud");
-            set => Set(value);
+            get => GetFolder(@"MyDocuments\CapFrameX\Captures\Cloud");
+            set => SetFolder(value);
         }
 
 
@@ -1195,6 +1195,32 @@ namespace CapFrameX.Configuration
             _onValueChanged.OnNext((key, value));
         }
 
+        private string GetFolder(string defaultValue, [CallerMemberName] string key = null)
+        {
+            string stored = Get(defaultValue, key);
+            return PortableModeDetector.IsPortableMode
+                ? PortableFolderSetting.FromStored(stored, AppDomain.CurrentDomain.BaseDirectory)
+                : stored;
+        }
+
+        private void SetFolder(string folder, [CallerMemberName] string key = null)
+        {
+            _settingsStorage.SetValue(key, PortableModeDetector.IsPortableMode
+                ? PortableFolderSetting.ToStored(folder, AppDomain.CurrentDomain.BaseDirectory)
+                : folder);
+            _onValueChanged.OnNext((key, folder));
+        }
+
+        // Up to 1.9.3 a selected folder was stored with its full path.
+        private void StoreFoldersRelative()
+        {
+            foreach (string key in new[] { nameof(ObservedDirectory), nameof(CaptureRootDirectory), nameof(ScreenshotDirectory), nameof(CloudDownloadDirectory) })
+            {
+                if (TryGetStoredValue(key, out string stored))
+                    _settingsStorage.SetValue(key, PortableFolderSetting.ToStored(stored, AppDomain.CurrentDomain.BaseDirectory));
+            }
+        }
+
         // Overlay renderer: the renderer is stored together with both flag mirrors, and the
         // changes are raised only once all three are written. Every subscriber therefore reads
         // the final selection, whichever key it watches; the two flags used to be written one
@@ -1301,6 +1327,9 @@ namespace CapFrameX.Configuration
                     " and then restart CapFrameX.", "Error");
                 throw;
             }
+
+            if (PortableModeDetector.IsPortableMode)
+                StoreFoldersRelative();
 
             _overlayRenderer = LoadOverlayRenderer();
         }

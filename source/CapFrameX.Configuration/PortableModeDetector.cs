@@ -1,5 +1,4 @@
 using Newtonsoft.Json;
-using Serilog;
 using System;
 using System.IO;
 
@@ -32,6 +31,12 @@ namespace CapFrameX.Configuration
         public static string PortableConfigPath { get; private set; }
 
         /// <summary>
+        /// Why portable.json could not be used; null when it was read or does not exist. CapFrameX must not
+        /// start then: installed mode would use other settings and captures than the ones of this folder.
+        /// </summary>
+        public static string LoadError { get; private set; }
+
+        /// <summary>
         /// Initializes portable mode detection. Should be called early in application startup.
         /// Thread-safe and idempotent - multiple calls will not re-initialize.
         /// </summary>
@@ -43,90 +48,67 @@ namespace CapFrameX.Configuration
             {
                 if (_initialized) return;
 
-                var appDirectory = AppDomain.CurrentDomain.BaseDirectory;
-                PortableConfigPath = Path.Combine(appDirectory, PortableConfigFileName);
-
-                if (File.Exists(PortableConfigPath))
-                {
-                    try
-                    {
-                        var json = File.ReadAllText(PortableConfigPath);
-                        Config = JsonConvert.DeserializeObject<PortableConfig>(json);
-
-                        if (Config != null && Config.Portable)
-                        {
-                            IsPortableMode = true;
-                            ValidateAndNormalizePaths(Config);
-                        }
-                    }
-                    catch (Exception ex)
-                    {
-                        // Log to console since logging infrastructure isn't available yet
-                        Log.Error($"Warning: Failed to load portable.json: {ex.Message}");
-                        Log.Error("Falling back to installed mode.");
-                        IsPortableMode = false;
-                        Config = null;
-                    }
-                }
+                PortableConfigPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, PortableConfigFileName);
+                Config = Read(PortableConfigPath, out string error);
+                LoadError = error;
+                IsPortableMode = Config != null;
 
                 _initialized = true;
             }
         }
 
         /// <summary>
-        /// Validates and normalizes paths in the portable configuration.
+        /// Reads a portable.json. Null without an <paramref name="error"/> when the file does not exist or
+        /// switches portable mode off.
         /// </summary>
-        private static void ValidateAndNormalizePaths(PortableConfig config)
+        internal static PortableConfig Read(string path, out string error)
         {
-            if (config.Paths == null)
+            error = null;
+            if (!File.Exists(path))
+                return null;
+
+            try
             {
-                config.Paths = new PortablePathConfig();
+                var config = JsonConvert.DeserializeObject<PortableConfig>(File.ReadAllText(path))
+                    ?? throw new JsonException("The file is empty.");
+                if (!config.Portable)
+                    return null;
+
+                ApplyDefaultPaths(config);
+                foreach (string folder in new[] { config.Paths.Config, config.Paths.Captures, config.Paths.Screenshots,
+                    config.Paths.Logs, config.Paths.Cloud })
+                {
+                    PathService.ResolveAppPath(folder);
+                }
+
+                return config;
             }
-
-            // Ensure default paths if not specified
-            if (string.IsNullOrWhiteSpace(config.Paths.Config))
-                config.Paths.Config = "./Config";
-
-            if (string.IsNullOrWhiteSpace(config.Paths.Captures))
-                config.Paths.Captures = "./Captures";
-
-            if (string.IsNullOrWhiteSpace(config.Paths.Screenshots))
-                config.Paths.Screenshots = "./Screenshots";
-
-            if (string.IsNullOrWhiteSpace(config.Paths.Logs))
-                config.Paths.Logs = "./Logs";
-
-            if (string.IsNullOrWhiteSpace(config.Paths.Cloud))
-                config.Paths.Cloud = "./Captures/Cloud";
+            catch (Exception ex)
+            {
+                error = ex.Message;
+                return null;
+            }
         }
 
-        /// <summary>
-        /// Creates a sample portable.json file in the application directory.
-        /// Useful for creating a portable distribution.
-        /// </summary>
-        /// <returns>The path to the created file.</returns>
-        public static string CreateSamplePortableConfig()
+        private static void ApplyDefaultPaths(PortableConfig config)
         {
-            var appDirectory = AppDomain.CurrentDomain.BaseDirectory;
-            var path = Path.Combine(appDirectory, PortableConfigFileName);
+            var defaults = new PortablePathConfig();
+            config.Paths ??= defaults;
 
-            var config = new PortableConfig
-            {
-                Portable = true,
-                Paths = new PortablePathConfig
-                {
-                    Config = "./Config",
-                    Captures = "./Captures",
-                    Screenshots = "./Screenshots",
-                    Logs = "./Logs",
-                    Cloud = "./Captures/Cloud"
-                }
-            };
+            if (string.IsNullOrWhiteSpace(config.Paths.Config))
+                config.Paths.Config = defaults.Config;
 
-            var json = JsonConvert.SerializeObject(config, Formatting.Indented);
-            File.WriteAllText(path, json);
+            if (string.IsNullOrWhiteSpace(config.Paths.Captures))
+                config.Paths.Captures = defaults.Captures;
 
-            return path;
+            if (string.IsNullOrWhiteSpace(config.Paths.Screenshots))
+                config.Paths.Screenshots = defaults.Screenshots;
+
+            if (string.IsNullOrWhiteSpace(config.Paths.Logs))
+                config.Paths.Logs = defaults.Logs;
+
+            if (string.IsNullOrWhiteSpace(config.Paths.Cloud))
+                config.Paths.Cloud = defaults.Cloud;
         }
     }
 }

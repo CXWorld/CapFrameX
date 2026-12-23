@@ -2,7 +2,7 @@
 
 ## Overview
 
-CapFrameX now supports a portable mode that allows the application to run entirely from a single folder without writing to system directories. This is useful for running from USB drives, network shares, or keeping multiple isolated installations.
+CapFrameX now supports a portable mode that keeps the application and its data in a single folder. This is useful for running from USB drives, network shares, or keeping multiple isolated installations.
 
 ## How It Works
 
@@ -11,8 +11,7 @@ Portable mode is activated by placing a `portable.json` file in the same directo
 ### Key Features
 
 - **Self-contained**: All configuration, captures, screenshots, and logs are stored relative to the application folder
-- **No registry modifications**: The application doesn't write to the Windows registry in portable mode
-- **No system folder usage**: Bypasses `%AppData%` and `Documents` folders entirely
+- **Nothing in `%AppData%\CapFrameX` or `Documents` for your data**: settings, captures, screenshots and logs stay in the folder. [What is written elsewhere](#what-is-written-outside-the-folder) lists the exceptions
 - **Configurable paths**: All storage paths can be customized via `portable.json`
 
 ## portable.json Configuration
@@ -43,7 +42,9 @@ Create a `portable.json` file in the CapFrameX application directory with the fo
 | `paths.logs` | Log files | `./Portable/Logs` |
 | `paths.cloud` | Cloud download directory | `./Portable/Captures/Cloud` |
 
-All paths are relative to the application directory. You can use `./` or `.\` prefix, or just the folder name.
+Paths are relative to the application directory, with or without the `./` prefix; full paths work too. In JSON, a backslash has to be doubled: write `D:\\Captures` or `D:/Captures`. A path that is missing or empty takes its default.
+
+A folder inside the application directory that you select in CapFrameX (captures, screenshots, cloud downloads) is stored relative to it, so it still fits after you move the folder or copy `Portable` into a newer version. Up to 1.9.3 the full path was stored: select such a folder again if it still points to the old location.
 
 ## Requirements
 
@@ -65,8 +66,9 @@ x64, `vulkan\x86` for x86). When no CapFrameX layer is registered, when one bitn
 the registered layer uses other files than this folder, it asks whether to register the layers of this
 folder. Layers of an installed CapFrameX with identical files count as a match.
 
-**Yes** runs `vulkan\Register-CapFrameXVulkanLayer.ps1` with the rights of CapFrameX (it always runs
-elevated). The script:
+**Yes** copies the `vulkan` folder to `%ProgramData%\CapFrameX\VulkanLayer`, which only administrators can
+change, and runs `Register-CapFrameXVulkanLayer.ps1` of that copy with the rights of CapFrameX (it always
+runs elevated). The script:
 
 - registers the x64 manifest in the 64-bit view and the x86 manifest in the 32-bit view (`WOW6432Node`)
   of `HKLM\SOFTWARE\Khronos\Vulkan\ImplicitLayers`,
@@ -80,15 +82,24 @@ Vulkan games that were running. **No** is remembered: CapFrameX asks again only 
 folder or their registration change, for example after extracting a newer version or moving the folder.
 The Info tab shows the current registration.
 
-You can also run the script yourself from an elevated PowerShell; `-ValidateOnly` only shows the planned
-changes:
+### Removing the registration
+
+The registration and the copy stay on the PC when you delete the portable folder, and Vulkan games keep
+loading the layer. Remove them first: the Info tab shows a delete button in the "Vulkan layer" tile while
+layers of the portable version are registered. CapFrameX does not offer the registration again until the
+layers or their registration change. If CapFrameX is also installed, repair the installation afterwards to
+enable its own registration again.
+
+If the portable folder is already gone, run the script of the copy from an elevated PowerShell, then delete
+`%ProgramData%\CapFrameX\VulkanLayer`:
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\vulkan\Register-CapFrameXVulkanLayer.ps1
+Get-ChildItem "$env:ProgramData\CapFrameX\VulkanLayer\*\Register-CapFrameXVulkanLayer.ps1" | Select-Object -First 1 |
+    ForEach-Object { powershell -NoProfile -ExecutionPolicy Bypass -File $_.FullName -Unregister }
 ```
 
-Deleting the portable folder leaves its registration behind without a manifest; the Vulkan loader skips
-it. Repair an installed CapFrameX to enable its own registration again.
+`-ValidateOnly` only shows the planned changes. Without `-Unregister`, the script registers the layers of the
+folder it lies in.
 
 ## 1.9.3
 
@@ -127,8 +138,17 @@ In the stable v1.9.0 package, the in-game overlay is unavailable until our code-
 | Config migration | Migrates old settings | Skipped |
 | Start with Windows | Available | Disabled |
 
+## What is written outside the folder
+
+- `%LocalAppData%\CapFrameX\hook`: the copy of the DirectX hook that the in-game overlay injects
+- `%AppData%\CapFrameX\Configuration\OsdDebug.json` and user environment variables: only for the extended OSD logging, which the modules inside a game read from there
+- `%TEMP%\cfx-osd-logs`: native OSD logs
+- `%ProgramData%\CapFrameX\VulkanLayer` and `HKLM`: the Vulkan layers, only if you agree to their registration
+- The PawnIO driver for the hardware sensors, if it is not installed yet
+
 ## Notes
 
 - Settings configured in portable mode are stored in the portable config folder and won't affect or be affected by an installed version
-- The `portable.json` file must be valid JSON; if parsing fails, the application falls back to installed mode
+- The `portable.json` file must be valid JSON. If it cannot be read, CapFrameX shows the reason and closes instead of using the settings of an installed version. `"portable": false` switches to installed mode
+- If the log folder cannot be created, for example on a read-only or missing drive, CapFrameX shows the reason and closes
 - Directories are automatically created if they don't exist
