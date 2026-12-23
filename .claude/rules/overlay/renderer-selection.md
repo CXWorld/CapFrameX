@@ -14,6 +14,7 @@ paths:
   - "source/**/HookFreeHideMethod*.cs"
   - "source/**/OsdOverlayBridge.cs"
   - "source/**/CaptureManager*.cs"
+  - "source/**/OverlayPreviewApp*.cs"
 ---
 
 # Overlay renderer selection
@@ -98,3 +99,28 @@ visibility only after the publishers published, through the subscription
 Until 2026-12-12 the show raised it first, and after one of three captures the hook read the hide
 state for about 20 ms: "custom design cleared -> classic entries", the design parsed again. Test:
 `HookOverlayStatusEvaluatorTest` (`TheShowRaisesTheVisibilityAfterThePublishers_TheHideBeforeThem`).
+
+## Overlay preview
+
+"Preview" on the Overlay page starts vkcube (`OverlayPreviewApp`, CapFrameX.Overlay). RTSS draws into every
+program, so it always worked there; the CapFrameX renderers need three things for it:
+
+- **No ignore entry.** With vkcube on the ignore list PresentMon excludes it: the in-game overlay has no
+  target and an empty process list hides the hook-free one. Neither the bundled list nor the server's can
+  take a name off a user's list, both only add missing ones. So opening the preview does
+  (`OverlayPreviewApp.StopIgnoring`): entry off, list saved, PresentMon restarted, as "Remove from ignore
+  list" on the Capture page; during a capture it leaves everything as it is.
+- **The target.** The in-game overlay draws only in the target. With another program listed before, that one
+  stayed the target ("previous target") unless vkcube met the GPU rule (10 % busy, 3× the others), which a
+  cube at 60 FPS should not do on a fast graphics card (not measured). The preview reports its process
+  (`IProcessService.PreviewProcessId`, 0 once it exited) and the automatic target prefers it. A process the
+  user selected still wins. On the integrated Arc B390 vkcube reaches 97 % GPU load and always was the
+  target, so the fault does not show there: list a second vkcube under another name first.
+- **The place.** The hook-free window is anchored to a corner of the display, not to the target. With that
+  renderer the preview's window is moved to the same corner (`GetWindowPosition`, the display's edges, not
+  its work area), also when the renderer, the corner or the display changes while it is open.
+
+A user reported on 2026-12-23 that the preview of 1.9.4 (CI build 408) stayed empty with both CapFrameX
+renderers while games showed them; which of the three it was there is not known. Tests:
+`OverlayPreviewAppTest`, `CaptureTargetResolverTest` (`Preview_*`), `CaptureViewModelTest`
+(`UpdateProcessToCaptureList_OverlayPreview_BecomesTheTargetBesideAnotherProcess`).

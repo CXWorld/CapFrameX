@@ -38,6 +38,7 @@ namespace CapFrameX.Test.Sensor
         {
             public ISubject<int> ProcessIdStream { get; } = new BehaviorSubject<int>(0);
             public ISubject<int> ProcessCountStream { get; } = new BehaviorSubject<int>(0);
+            public int PreviewProcessId { get; set; }
         }
     }
 }
