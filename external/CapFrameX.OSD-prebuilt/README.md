@@ -12,6 +12,19 @@ only prebuilts even when OSD sources are available.
 
 ## Build provenance
 
+### Core with a static C++ runtime (2026-12-23)
+
+The core (unsigned `RelWithDebInfo`, clean rebuild) is a build of OSD commit `0ed0705`
+(`fix/core-static-runtime`, on `46405cf`, working tree clean). It links the C++ runtime statically, as the hooks
+and the Vulkan layers do. The former core, built with toolset 14.52, crashed at its first mutex lock with an
+`msvcp140.dll` from before 14.40 (reproduced with 14.28 and 14.30, in CapFrameX with 14.28). The exports and the
+rendered previews are the same. The other binaries are unchanged. Tested in CapFrameX with the hook-free overlay
+over a D3D11 test application, not in a game.
+
+| Updated component | SHA-256 |
+| --- | --- |
+| native\cfx_osd_core.dll | `FD2F7E1BB7F3FA93CEA606E68A7A1610D9774FBC3ECAF3ABD3D607485B27EA4C` |
+
 ### Classic graphs without a frame (2026-12-22)
 
 The five native DLLs (unsigned `RelWithDebInfo`, clean rebuilds) and Interop (`dotnet build -c Release`) are

@@ -50,10 +50,11 @@ All paths are relative to the application directory. You can use `./` or `.\` pr
 When running in portable mode, the following dependencies must be installed on the system:
 
 - **.NET 11.0 Desktop Runtime (x64)** - [Download](https://dotnet.microsoft.com/download/dotnet/11.0) (CapFrameX 1.9.0 to 1.9.2: [.NET 10.0](https://dotnet.microsoft.com/download/dotnet/10.0))
-- **Visual C++ 2015-2022 Redistributable (x64)** - [Download](https://aka.ms/vs/17/release/vc_redist.x64.exe)
+- **Visual C++ v14 Redistributable (x64)**, 14.52.37025 or newer recommended - [Download](https://aka.ms/vc14/vc_redist.x64.exe)
 
 The native .NET application host checks the Desktop Runtime before managed startup. Once CapFrameX
 starts, its dependency checker validates the expected .NET 11 Desktop Runtime and Visual C++ runtime.
+Without a Visual C++ runtime it exits with a message; an older one only leaves a warning in the log.
 
 ## Vulkan layer registration
 
