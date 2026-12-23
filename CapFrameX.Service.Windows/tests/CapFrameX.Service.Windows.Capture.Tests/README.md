@@ -51,6 +51,9 @@ The tests use the exact PresentMon configuration from the legacy CapFrameX appli
 - `CreateRedirectedStartInfo()` - Creates start info matching legacy behavior
 - `GetDefaultIgnoreList()` - Returns common blacklisted processes
 
+**The trace session is this test run's own** (`SessionName`). PresentMon's default name is the one CapFrameX 1.x runs under, and a session
+is ended by its name for the whole PC: a test must never end the PresentMon of a CapFrameX that is in use.
+
 **PresentMon Arguments** (matches legacy `PresentMonServiceConfiguration`):
 ```
 --restart_as_admin

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.Versioning;
 using CapFrameX.Service.Capture.FrameSource;
 using CapFrameX.Service.Contracts.Frames;
@@ -118,27 +119,50 @@ public sealed class PresentMonLauncherTests
     }
 
     [Fact]
-    public async Task A_capture_service_that_never_started_ends_nobodys_session()
+    public void A_capture_service_that_never_started_starts_no_PresentMon_at_its_end()
     {
-        // The tests of the older capture service did that to the CapFrameX in use, every time one of them was over.
-        using var installation = new StandIn();
-        var used = installation.Run("--stop_existing_session", "--output_stdout");
-        await Eventually.True(() => installation.Running.Count == 1, "it did not start");
-        var before = Environment.CurrentDirectory;
-
-        try
+        // The tests of the older capture service did, to end the session of whatever CapFrameX was in use, every time one of them
+        // was over. It ran for 40 ms, so somebody has to watch.
+        var shipped = Path.Combine(AppContext.BaseDirectory, new PresentMonServiceConfiguration().FileName);
+        var seen = 0;
+        var over = false;
+        var watcher = new Thread(() =>
         {
-            // It starts PresentMon by a path below the current folder.
-            Environment.CurrentDirectory = installation.Folder;
+            while (!Volatile.Read(ref over))
+            {
+                foreach (var process in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(shipped)))
+                {
+                    using (process)
+                    {
+                        seen += PathOf(process) is { } path && path.Equals(shipped, StringComparison.OrdinalIgnoreCase) ? 1 : 0;
+                    }
+                }
+            }
+        });
+        watcher.Start();
+
+        for (var i = 0; i < 10; i++)
+        {
             TestHelpers.CreateCaptureService().Dispose();
-            await Task.Delay(300);
-        }
-        finally
-        {
-            Environment.CurrentDirectory = before;
         }
 
-        Assert.False(used.HasExited, "the session of another CapFrameX was ended");
+        Thread.Sleep(200);
+        Volatile.Write(ref over, true);
+        watcher.Join();
+        Assert.Equal(0, seen);
+
+        static string? PathOf(Process process)
+        {
+            try
+            {
+                return process.MainModule?.FileName;
+            }
+            catch (Exception exception) when (exception is InvalidOperationException or System.ComponentModel.Win32Exception)
+            {
+                // Over already, or somebody else's.
+                return null;
+            }
+        }
     }
 
     [Fact]

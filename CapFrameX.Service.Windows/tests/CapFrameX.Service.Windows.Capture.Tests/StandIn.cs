@@ -120,8 +120,8 @@ internal sealed class StandIn : IDisposable
 }
 
 /// <summary>
-/// The tests with the stand-in: it is told what to do through the environment, and one test moves the current folder, so nothing
-/// runs beside them.
+/// The tests with the stand-in: it is told what to do through the environment, and one test looks for a PresentMon that nobody
+/// may start, so nothing runs beside them.
 /// </summary>
 [CollectionDefinition(Collection, DisableParallelization = true)]
 public sealed class StandInTests
