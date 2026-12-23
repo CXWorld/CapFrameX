@@ -12,6 +12,28 @@ only prebuilts even when OSD sources are available.
 
 ## Build provenance
 
+### Text values with the weight of the numbers (2026-12-23)
+
+The five native DLLs (unsigned `RelWithDebInfo`, VS 2026/v145, new build folders) are builds of OSD commit `83a2116`
+(`fix/517-text-value-weight`, merged to `main` as `7b529dc`; before it, the sources were those of `615d279`).
+Text values of the classic rows (upscaler version, CPU and GPU name, "N/A") had the regular weight of the group
+names, while the numbers are semi-bold (issue 517). They are measured and drawn with the weight of the numbers now,
+so a long text is a little wider.
+
+Exports and layer manifests are the same; Interop and Controls are unchanged. 120 of 121 native tests pass (core 18
+of 19, hook 39 and layer 12 per bitness); the one that fails, `chart_gpu_raster` on an RTX 3070, is the known one in
+the OSD repo's CLAUDE.md. The new checks in `row_alignment` fail with the former code. Seen on screen with vkcube
+(presented through Direct3D 12) in the x64 hook and in the hook-free window; the x86 hook and the Vulkan layers were
+not run in a program.
+
+| Updated component | SHA-256 |
+| --- | --- |
+| native\cfx_osd_core.dll | `B6B2C62F659211CAD5C2DC35054403A9FA69382D08EA7EE4C8367E4A0514F2BD` |
+| native\cfx_osd_hook.dll | `D7EE22969ED28B128FE03E5C11A05C54403AFCA6B8D7E416CBE3F2E4A40BC624` |
+| native\x86\cfx_osd_hook.dll | `55062DCD727E286F03A53E5D0B79C619ACF5991B21677CE21CC860C1437C5ACF` |
+| native\vk\cfx_osd_vklayer.dll | `559006EEEAE7B66348F5D5BB373808876A4125BCC705F301196946AF5C735DB9` |
+| native\vk\x86\cfx_osd_vklayer.dll | `705AE768AE907CB7548D8C8E6CBF9F89C29D76F4C00A6F3D0AD0C3C3097765FC` |
+
 ### Grid lines that were missing and the end of the counted frame rate (2026-12-23)
 
 The five native DLLs (unsigned `RelWithDebInfo`, VS 2026/v145, a fresh clone) are builds of OSD commit `615d279`

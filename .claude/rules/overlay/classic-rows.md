@@ -48,6 +48,8 @@ settings and passes them on.
   "Small units" in the OSD options (`OverlayViewModel.SmallUnits`) shows and sets the choice of every
   entry of the profile at once: indeterminate while they differ, and a click then checks all. It stores
   nothing of its own; the profile is saved as after any other edit.
+- **Weights**: group names are regular and all values semi-bold, text values such as the upscaler version
+  included (issue 517; up to 1.9.3 those had the weight of the names). "Bold text" makes everything bold.
 - **Graphs without a frame** (OSD options, `OsdFramelessGraphs`, default off; MCP `framelessGraphs`): the
   classic graphs lose background, border and inner margin, so they start and end where the rows do; the
   captions stay. It travels as bit3 (8) of the text style's flags, which cores and hooks from before ignore.
