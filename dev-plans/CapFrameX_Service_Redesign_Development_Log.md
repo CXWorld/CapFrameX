@@ -6015,8 +6015,29 @@ picture for 10 seconds, and the overlay waits as well. The hook's log, read agai
 - The slow starts came when nobody had touched the PC for 6 to 17 minutes. A comparison was begun three times later, all window tests with the new hooks, the bare program and the former
   hooks in turn, and ended each time within 3 minutes because the PC was in use. It never got past the new hooks and never had a PC left alone for longer than 5 minutes.
 
-The comparison (`hunt.py`) and a watcher that reads the log beside a real game (`watch.py`) wait in the notes of these sessions. In a run with a game this is what to look for: a game that showed
-pictures and stands still for seconds when the overlay is switched on or CapFrameX starts, and "InstallHooks returned 1" in `cfxhook.log` with a late "first present seen".
+**2026-12-23, an hour on the same PC**, on mains power, with a sampler for the threads of the program, a copy of the program that measures its own gaps, and an observer of the display's
+vertical blank. The standstill came back, 1.1 to 1.6 seconds long.
+
+| | Starts | Stood still |
+|---|---|---|
+| Window tests, new hooks, the program's window in sight | 24 | 11, each time after a program in which the overlay had drawn |
+| Window tests, new hooks, the window behind another one | 28 | 0 |
+| Window tests, former hooks, the window behind another one | 5 | 0 |
+| Program alone, a hook put in by hand, new and former | 32 and 28 | 1 and 0 |
+| Program alone, no hook | 128 | 3 |
+
+- **What it waits for**: its own Present. The stacks from inside show the program in DXGI, called before the patch, so the hook is not even on them; a program with Direct3D 12 waits for its
+  own fence behind that Present. The hook's thread is gone by then, nothing holds a lock, and none of our code runs. Windows does not take the next picture from this one window.
+- **It happens to a program without a hook**: 1.5 seconds at 08:26:18, but right after a program that had one, and 1.5 seconds at 08:26:30, when somebody touched the PC.
+- **There is a second one that only looks the same.** At 08:34:08 the vertical blank of the display itself stopped for 1.56 seconds, and with it the composition of the desktop and the
+  program, which had no hook; four seconds later the PC went into standby after five minutes without a touch. In the tests the display's clock ran on while the program stood still.
+- **Guesses that did not hold**: three minutes without a touch as such, the open side bar of Windows, a program before that was killed instead of closed, the hook put in right after the first picture.
+- **What is left open**: what in the program before makes Windows do it, and whether the former hooks do it as well. They never ran with the window in sight at the right time. The stands of 7 and 10 seconds on battery did not
+  come back. Direct3D 11 programs end with 4 references to their device when a hook drew in them, former and new alike, and with 0 without one; closing one by hand like that held up nobody.
+- **What it means for the tests**: they wait 10 seconds for the overlay, so a program that stands still that long fails them although the overlay is right. Nothing was changed for it.
+
+In a run with a game this is what to look for: a game that stands still for a second or more shortly after its window appears, once with the overlay on and once with it off, best right after another game was
+closed. `watch.py` in the notes of these sessions reads the hook's log beside a game and says how late the first picture came; the other tools and the stacks lie beside it.
 
 **Known gaps.** No game. The lines of the Vulkan compositor ran in the vkcube tests, which do not look at a grid. The Linux layer was not built and not tested; its PCs
 cannot be reached at the moment. The four DLLs are not signed. Whether 1.9 gets the fix is the owner's decision.
