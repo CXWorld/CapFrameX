@@ -6023,6 +6023,8 @@ vertical blank. The standstill came back, 1.1 to 1.6 seconds long.
 | Window tests, new hooks, the program's window in sight | 24 | 11, each time after a program in which the overlay had drawn |
 | Window tests, new hooks, the window behind another one | 28 | 0 |
 | Window tests, former hooks, the window behind another one | 5 | 0 |
+| Window tests in turn, all windows seen in sight: former hooks | 10 | 5 |
+| The same, new hooks | 10 | 4 |
 | Program alone, a hook put in by hand, new and former | 32 and 28 | 1 and 0 |
 | Program alone, no hook | 128 | 3 |
 
@@ -6033,7 +6035,10 @@ vertical blank. The standstill came back, 1.1 to 1.6 seconds long.
 - **There is a second one that only looks the same.** At 08:34:08 the vertical blank of the display itself stopped for 1.56 seconds, and with it the composition of the desktop and the
   program, which had no hook; four seconds later the PC went into standby after five minutes without a touch. In the tests the display's clock ran on while the program stood still.
 - **Guesses that did not hold**: three minutes without a touch as such, the open side bar of Windows, a program before that was killed instead of closed, the hook put in right after the first picture.
-- **What is left open**: what in the program before makes Windows do it, and whether the former hooks do it as well. They never ran with the window in sight at the right time. The stands of 7 and 10 seconds on battery did not
+- **The former hooks do it as well**, measured later that morning: the five slow tests with the former and the new hooks in turn, four times, every window seen in sight for the whole start. Former
+  5 of 10, new 4 of 10, each 1.3 to 1.7 seconds. So it is older than the repair of the grid lines, and the code that puts the hook in is the same in 1.9. It came with 16 seconds since the last touch of the
+  PC as well as with 240, so that does not matter. Three of the nine came after a program that was killed with a sleeping hook in it, in which no overlay had drawn; all nine came after a program with a hook.
+- **What is left open**: what in the program before makes Windows do it. The stands of 7 and 10 seconds on battery did not
   come back. Direct3D 11 programs end with 4 references to their device when a hook drew in them, former and new alike, and with 0 without one; closing one by hand like that held up nobody.
 - **What it means for the tests**: they wait 10 seconds for the overlay, so a program that stands still that long fails them although the overlay is right. Nothing was changed for it.
 
