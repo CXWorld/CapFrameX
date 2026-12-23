@@ -30,7 +30,8 @@ game's own graph. Pictures of the former and the new core through the preview: i
 times before and never now; the other 34 shipped designs, calm and under stress, are the same to the pixel. In our programs with Direct3D 11 and 12, x64 and x86, the curve
 ended 4 to 13 px before the grid lines on all 28 pictures of the strip with the hooks from before, and reaches the edge on 8 of 8 with these; in
 vkcube it was 4 px open with the former layer and is not with this one (one picture each). 19 of the service's 20 window tests passed. The one that failed,
-`A_hook_that_knows_no_such_capframex_is_named`, needs a PC on which no CapFrameX runs, and a 2.0 service did. **Not run in a game.**
+`A_hook_that_knows_no_such_capframex_is_named`, needs a PC on which no CapFrameX runs, and a 2.0 service did. In The Last Caretaker (Direct3D 12, XeSS frame generation, hook
+`336F2AD9…`) the flicker is gone, the owner confirmed on 2026-12-23.
 
 | Updated component | SHA-256 |
 | --- | --- |

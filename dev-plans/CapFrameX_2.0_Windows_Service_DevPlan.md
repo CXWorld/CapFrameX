@@ -202,6 +202,14 @@ The Windows service implements the on-demand policy of the architecture plan, se
 specifics:
 - **PresentMon** runs only while a frame-source lease exists (capture armed, an overlay module that
   shows frame metrics, a live view). No lease -> no PresentMon process, no ETW session.
+- **PresentMon's trace session is ours alone** (since 2026-12-23): `CapFrameXService-<port>`, not the default "PresentMon" that 1.x
+  uses. Under one name whoever starts ends the other's, in both directions. So a 1.x beside the service costs nobody their frames: both
+  PresentMons run, the list and the capture of the service go on, and only its overlay stands aside (section 5.1). Where the session
+  ends all the same, the source says so (`Availability`), a running capture ends with what it has, and PresentMon is started again after
+  1, 5, 15, 60 and then every 300 seconds, from the first again after two steady minutes.
+- **The end of the service** ends the open event and live streams with `ApplicationStopping`; the web server waits thirty seconds for every
+  answer that is still being written. No `StopAsync` may give up on a cancelled token: it says that the host's patience is over, not that
+  hotkeys and sessions may stay.
 - **PawnIO**: the device is opened and modules are loaded on the first lease of a sensor that needs
   them and released after the grace period. Sensors served by NVAPI/ADLX/IGCL or plain Windows APIs
   do not touch PawnIO. The service is elevated regardless (requirement); what is on demand is the

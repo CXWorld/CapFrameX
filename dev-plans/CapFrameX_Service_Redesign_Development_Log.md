@@ -6086,10 +6086,63 @@ display times and thresholds; this series came later and handles its end itself.
 **The window test that failed** is `A_hook_that_knows_no_such_capframex_is_named`. It expects a hook that finds no CapFrameX and sleeps. A 2.0 service ran on the PC at the time, for measurements in a game, and
 the hook found it: its log has no "DORMANT" line this time, as it had in every run before. So the test needs a PC without a running CapFrameX. It was not repeated without the service.
 
-**Known gaps.** Not run in a game. The Linux layer was not built and not tested. The DLLs are not signed. Whether 1.9 gets the fix is the owner's decision.
+**In the game** (added the same day): the owner sees no flicker any more in The Last Caretaker (Direct3D 12, XeSS frame generation, hook `336F2AD9`).
+
+**Known gaps.** The Linux layer was not built and not tested. The DLLs are not signed. Whether 1.9 gets the fix is the owner's decision.
 
 **Seen beside it.** The file of a capture of 2.0 on Windows names no processor, graphics card and driver. That is the known gap of `ISystemInfoProvider`: architecture plan, section 3 (the table of the ports and the state below it), and
 `Windows.Platform` in the Windows service plan. Nothing was done about it.
+
+## 2026-12-23 - Three faults of the service from its first run with a real game
+
+**Scope.** `Windows.Capture` (launcher, frame source, configuration), the shared capture (process list, orchestrator, hotkeys, catalog), the overlay's state, the API's two streams, `Program.cs`. Tests:
+`PresentMonLauncherTests`, `ServiceHostTests`, more in the tests of the frame source, the list, the orchestrator, the hotkeys and the overlay, and a program that stands in for PresentMon.
+
+**What happened.** The Last Caretaker, state `4f704c8e`, 09:24 to 10:10.
+
+1. *PresentMon was gone and nobody noticed.* At 09:49 a run of our own test projects ended the session of the running service. The service only logged "PresentMon exited."; the capture stayed armed, the
+   process list kept its entries, and the game that started at 10:04 never got an overlay.
+2. *The service took itself for a game.* Its window above the game presents, and once the game had ended it was the only candidate left.
+3. *The end took 30 seconds and crashed.* The frontend's event stream held the web server until the host's patience was over; with the cancelled token `CaptureHotkeys.StopAsync` threw.
+
+**Why the tests did that.** Three test classes create the older `PresentMonCaptureService` and dispose it. Its stop called `--terminate_existing_session` whether it had started anything or not, without a session name,
+so for PresentMon's default "PresentMon": the name the service used too, and CapFrameX 1.x uses. Every one of those tests ended the PresentMon of whatever CapFrameX was in use on the PC, 1.9 included.
+The group Performance Log Users is enough for it, no administrator rights.
+
+**Decisions.**
+- **A session name of its own**, with the port in it, which no two services share. That takes the fight away instead of settling it: neither side can end the other's any more. Checked with the real PresentMon: two of them side
+  by side, one ended by its name, the other goes on. The price is a second PresentMon while 1.x runs as well.
+- **Beside a 1.x** frames and capture go on; the overlay stands aside as before. Both have F11 for the capture by default, so one press records in both.
+- **It is started again for as long as somebody needs frames, without a last time.** Five pauses, the last of them five minutes. Giving up for good would bring back the fault: only a new start of the service would help. A
+  try takes nothing from anybody, since the session is ours.
+- **A capture ends with what it has.** "Run 1 saved ... It ended early: PresentMon ended unexpectedly (exit code 0), so there are no frames. CapFrameX starts it again by itself." The same for a game that ends during a capture,
+  which used to run on without frames until its time was over, or for ever. Both hold on Linux too, where the link to the layers can be lost.
+- **What the user pinned stays pinned** when the source comes back within ten seconds.
+- **The service leaves its own process out of the list** by its id, so it can be neither chosen nor pinned. The names of our programs (`CapFrameX.Service.Windows`, `.Linux`, `capframex-ui`) are ignored by default, for a
+  second one beside it. The Linux service opens no window and shares both rules.
+- **Both streams end with the service.** The other hosted services were looked at: they are `BackgroundService`s, whose stop does not throw on the token, or do nothing at their stop.
+
+**A fault of the first version, found by the host test**: the launcher and .NET waited for each other. `Process.Exited` is raised under a lock of the process, the handler waited for the launcher's gate, and `Stop`, which held
+the gate, waited for the lock to dispose the process. The end is handled on a thread of its own now, and a test starts and stops ten times.
+
+**Verification.**
+
+| | |
+|---|---|
+| Sixteen planted faults, one per rule above | each found by the test that is there for it. One was not at first: that test looked at the wrong PresentMon and was written anew |
+| Service test projects, both solutions built | 2,386 passed, 17 skipped |
+| Through a real web server, with an event stream and a live stream open | gone in less than two seconds; hotkeys given back, no PresentMon and no session left |
+| PresentMon ended by its session's name during a capture, on the stand-in | the state says why, the record is written, armed again by itself with a new PresentMon |
+| The real PresentMon, without administrator rights | its end is noticed, one in a session of another name goes on |
+
+**Looked at, nothing done.**
+- *The token in the log.* ASP.NET's request log writes whole addresses, and those of `/api/events` and `/api/stream` carry the session's token. Today the log goes to the console alone; no host writes a file, and there is no installer.
+  The plan wants a file "always" (section 2.1). Before that comes, the category `Microsoft.AspNetCore` belongs at Warning in both hosts: it is 5 MB in 46 minutes of this run, and section 4 says never to log the token.
+- *The hook goes into a game before it is the target.* As in 1.9, whose code it is: for the games of the shipped, the user's and the learned profiles with early injection the manager looks for the process by itself. The rules for
+  games with an anti-cheat hold there as well, asked anew before the plan and again right before the injection. What they cannot see on that way is a module the game loads later. **One rule is not asked on that way, in 1.9 and
+  in the service:** the one that keeps the hook out of a running game into which another overlay is already hooked (`RefreshForeignOverlayGate`, `LateEntry`).
+
+**Known gaps.** The elevated service has not run with this. The steps are in the notes of these sessions (`service-faults/steps.md`).
 
 ## Documentation Rules For Future Steps
 
