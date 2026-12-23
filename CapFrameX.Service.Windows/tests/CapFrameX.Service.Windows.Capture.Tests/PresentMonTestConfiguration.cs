@@ -10,6 +10,9 @@ internal static class PresentMonTestConfiguration
 {
     private const string PresentMonAppName = "CX-PresentMon-2.6.1-x64";
 
+    /// <summary>A session of this test run's own: a test must never end the PresentMon of a CapFrameX that is in use.</summary>
+    public static string SessionName { get; } = "CfxCaptureTest-" + Guid.NewGuid().ToString("N");
+
     /// <summary>
     /// Gets common blacklisted process names that should be excluded from capture.
     /// Based on legacy ProcessList default ignore list.
@@ -71,6 +74,7 @@ internal static class PresentMonTestConfiguration
         {
             FileName = $"PresentMon\\{PresentMonAppName}.exe",
             Arguments = arguments,
+            SessionName = SessionName,
             CreateNoWindow = true,
             RunWithAdminRights = true,
             RedirectStandardOutput = false,
@@ -88,7 +92,8 @@ internal static class PresentMonTestConfiguration
 
         // Kept in step with PresentMonServiceConfiguration: the tests are worthless if they
         // exercise a different command line than the service does.
-        sb.Append("--stop_existing_session");
+        sb.Append("--session_name ").Append(SessionName);
+        sb.Append(" --stop_existing_session");
         sb.Append(" --output_stdout");
         sb.Append(" --no_track_input");
         sb.Append(" --qpc_time_ms");
@@ -115,6 +120,7 @@ internal static class PresentMonTestConfiguration
     {
         public string FileName { get; set; } = string.Empty;
         public string Arguments { get; set; } = string.Empty;
+        public string SessionName { get; set; } = string.Empty;
         public bool CreateNoWindow { get; set; }
         public bool RunWithAdminRights { get; set; }
         public bool RedirectStandardOutput { get; set; }

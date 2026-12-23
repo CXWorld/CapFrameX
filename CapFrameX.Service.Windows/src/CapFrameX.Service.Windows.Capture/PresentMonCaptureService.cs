@@ -33,6 +33,7 @@ public sealed class PresentMonCaptureService : ICaptureService, IDisposable
     private volatile bool _isUpdating;
 
     private Process? _captureProcess;
+    private IServiceStartInfo? _started;
     private IDisposable? _heartBeatDisposable;
     private IDisposable? _processNameDisposable;
 
@@ -71,6 +72,7 @@ public sealed class PresentMonCaptureService : ICaptureService, IDisposable
         try
         {
             // Ensure clean state
+            _started = startInfo;
             TerminatePresentMon(timeout: TimeSpan.FromSeconds(2));
             SubscribeToPresentMonCapturedProcesses();
 
@@ -260,7 +262,10 @@ public sealed class PresentMonCaptureService : ICaptureService, IDisposable
             _presentMonProcesses.Clear();
         }
 
-        var success = TerminatePresentMon(timeout: TimeSpan.FromSeconds(3));
+        // Only what was started here is ended: a session belongs to the whole PC, and until 2026-12-23 every test
+        // that disposed a service it had never started ended the PresentMon of whatever CapFrameX was in use.
+        var success = _started is null || TerminatePresentMon(timeout: TimeSpan.FromSeconds(3));
+        _started = null;
 
         _captureProcess?.Dispose();
         _captureProcess = null;
@@ -374,8 +379,8 @@ public sealed class PresentMonCaptureService : ICaptureService, IDisposable
             {
                 StartInfo = new ProcessStartInfo
                 {
-                    FileName = Path.Combine("PresentMon", PresentMonLauncher.ExecutableName),
-                    Arguments = "--terminate_existing_session",
+                    FileName = _started!.FileName,
+                    Arguments = PresentMonServiceConfiguration.TerminateArguments(_started.SessionName),
                     UseShellExecute = false,
                     CreateNoWindow = true,
                     Verb = "runas",

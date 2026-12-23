@@ -14,8 +14,8 @@ namespace CapFrameX.Service.Capture.Tests.FrameSource;
 /// <remarks>
 /// The rows follow the header the pinned build writes with CapFrameX's switches (29 columns, see
 /// <see cref="PresentMonColumnLayoutTests.HeaderWithPcLatency"/>), and the observed 27-column output
-/// of <see cref="PresentMonRealOutputTests"/>. The real PresentMon is never started here: that needs
-/// administrator rights and a game.
+/// of <see cref="PresentMonRealOutputTests"/>. No PresentMon is started here, see
+/// <see cref="PresentMonLauncherTests"/>.
 /// </remarks>
 public sealed class PresentMonFrameSourceTests
 {
@@ -45,17 +45,27 @@ public sealed class PresentMonFrameSourceTests
         public int Starts;
         public int Stops;
 
-        public PlatformAvailability Availability { get; } = available
+        /// <summary>Whether a start succeeds.</summary>
+        public bool CanStart { get; set; } = true;
+
+        /// <summary>Ends the run that was started last, from outside.</summary>
+        public Action<string> End { get; private set; } = _ => { };
+
+        /// <summary>Hands a line of the run that was started last to the source.</summary>
+        public Action<string> Line { get; private set; } = _ => { };
+
+        public PlatformAvailability Availability { get; set; } = available
             ? PlatformAvailability.Available
             : PlatformAvailability.Unavailable("PresentMon is missing. Repair the installation.");
 
         public string Version => "2.5.1";
 
-        public bool Start(Action<string> onLine)
+        public bool Start(Action<string> onLine, Action<string> onEnded)
         {
             Starts++;
+            (Line, End) = (onLine, onEnded);
 
-            return true;
+            return CanStart;
         }
 
         public void Stop() => Stops++;
@@ -240,5 +250,170 @@ public sealed class PresentMonFrameSourceTests
         Assert.True(parser.TryParse(Row("Game.exe", 1, 10, 16), out var name, out var frame));
         Assert.Equal("Game", name);
         Assert.Equal(0.01, frame.TimeInSeconds, 9);
+    }
+
+    private static (PresentMonFrameSource Source, FakeLauncher Launcher, FakeTimeProvider Time) Timed(bool available = true)
+    {
+        var launcher = new FakeLauncher(available);
+        var time = new FakeTimeProvider();
+
+        return (new PresentMonFrameSource(launcher, new FakeInspector(), time), launcher, time);
+    }
+
+    [Fact]
+    public async Task An_end_from_outside_empties_the_list_ends_the_streams_and_is_mended()
+    {
+        var (source, launcher, time) = Timed();
+        await using var watch = await source.WatchAsync();
+        await using var subscription = await source.SubscribeAsync(15240);
+        launcher.Line(PresentMonColumnLayoutTests.HeaderWithPcLatency);
+        launcher.Line(Row("Cyberpunk2077.exe", 15240, 10, 7.1));
+        Assert.Single(await source.GetPresentingProcessesAsync());
+
+        launcher.End("exit code 0");
+
+        Assert.Empty(await source.GetPresentingProcessesAsync());
+        Assert.Equal(1, await subscription.Frames.CountAsync());
+        Assert.False(source.IsRunning);
+        Assert.Equal(
+            "PresentMon ended unexpectedly (exit code 0), so there are no frames. CapFrameX starts it again by itself.",
+            source.Availability.Reason);
+
+        // Nobody has to ask for it: the watch that is still held is enough.
+        time.Advance(PresentMonFrameSource.Pauses[0]);
+        Assert.Equal((2, true), (launcher.Starts, source.IsRunning));
+
+        // Started is not back yet; a frame is proof that it is.
+        Assert.False(source.Availability.IsAvailable);
+        launcher.Line(PresentMonColumnLayoutTests.HeaderWithPcLatency);
+        Assert.False(source.Availability.IsAvailable);
+        launcher.Line(Row("Cyberpunk2077.exe", 15240, 2000, 7.1));
+        Assert.True(source.Availability.IsAvailable);
+        Assert.Single(await source.GetPresentingProcessesAsync());
+        Assert.Equal(0, launcher.Stops);
+    }
+
+    [Fact]
+    public async Task Where_nothing_presents_it_counts_as_back_after_a_while()
+    {
+        var (source, launcher, time) = Timed();
+        await using var watch = await source.WatchAsync();
+
+        launcher.End("exit code 0");
+        time.Advance(PresentMonFrameSource.Pauses[0]);
+        Assert.False(source.Availability.IsAvailable);
+
+        time.Advance(PresentMonFrameSource.BackAfter);
+        Assert.True(source.Availability.IsAvailable);
+    }
+
+    [Fact]
+    public async Task The_pauses_grow_while_it_keeps_ending_and_begin_anew_after_a_steady_run()
+    {
+        var (source, launcher, time) = Timed();
+        await using var watch = await source.WatchAsync();
+
+        // One more than there are pauses: from then on the last one stays.
+        foreach (var pause in PresentMonFrameSource.Pauses.Append(PresentMonFrameSource.Pauses[^1]))
+        {
+            var starts = launcher.Starts;
+
+            launcher.End("exit code 1");
+            time.Advance(pause - TimeSpan.FromMilliseconds(1));
+            Assert.Equal(starts, launcher.Starts);
+            time.Advance(TimeSpan.FromMilliseconds(1));
+            Assert.Equal(starts + 1, launcher.Starts);
+        }
+
+        launcher.End("exit code 1");
+        Assert.Equal(
+            "PresentMon ended unexpectedly (exit code 1), for the 7th time in a row, so there are no frames. CapFrameX tries again every 5 minutes.",
+            source.Availability.Reason);
+        time.Advance(PresentMonFrameSource.Pauses[^1]);
+
+        time.Advance(PresentMonFrameSource.SteadyAfter);
+        launcher.End("exit code 1");
+        Assert.EndsWith("CapFrameX starts it again by itself.", source.Availability.Reason);
+        var before = launcher.Starts;
+        time.Advance(PresentMonFrameSource.Pauses[0]);
+        Assert.Equal(before + 1, launcher.Starts);
+    }
+
+    [Fact]
+    public async Task Nobody_needs_frames_so_nothing_is_started_again()
+    {
+        var (source, launcher, time) = Timed();
+        var watch = await source.WatchAsync();
+        launcher.End("exit code 0");
+
+        await watch.DisposeAsync();
+        time.Advance(TimeSpan.FromHours(1));
+
+        Assert.Equal(1, launcher.Starts);
+        Assert.True(source.Availability.IsAvailable);
+
+        // The next one who needs them does not wait for a pause of somebody before.
+        await using var next = await source.WatchAsync();
+        Assert.Equal(2, launcher.Starts);
+    }
+
+    [Fact]
+    public async Task A_PresentMon_that_does_not_start_is_tried_again_and_the_source_says_so()
+    {
+        var (source, launcher, time) = Timed();
+        launcher.CanStart = false;
+        await using var watch = await source.WatchAsync();
+
+        Assert.False(source.IsRunning);
+        Assert.Equal("PresentMon could not be started, so there are no frames. CapFrameX starts it again by itself.", source.Availability.Reason);
+
+        launcher.CanStart = true;
+        time.Advance(PresentMonFrameSource.Pauses[0]);
+        Assert.True(source.IsRunning);
+    }
+
+    [Fact]
+    public async Task A_PresentMon_that_is_missing_is_found_when_it_is_there_again()
+    {
+        var (source, launcher, time) = Timed(available: false);
+        await using var watch = await source.WatchAsync();
+        Assert.Equal(0, launcher.Starts);
+        Assert.Contains("Repair the installation", source.Availability.Reason);
+
+        launcher.Availability = PlatformAvailability.Available;
+        time.Advance(PresentMonFrameSource.Pauses[^1]);
+
+        Assert.Equal(1, launcher.Starts);
+    }
+
+    [Fact]
+    public async Task What_a_run_says_after_it_ended_is_not_taken_for_the_next_one()
+    {
+        var (source, launcher, time) = Timed();
+        await using var watch = await source.WatchAsync();
+        var (late, lateEnd) = (launcher.Line, launcher.End);
+        launcher.Line(PresentMonColumnLayoutTests.HeaderWithPcLatency);
+
+        launcher.End("exit code 0");
+        time.Advance(PresentMonFrameSource.Pauses[0]);
+        late(Row("Game.exe", 7, 10, 16));
+        lateEnd("exit code 0");
+
+        Assert.Empty(await source.GetPresentingProcessesAsync());
+        Assert.True(source.IsRunning);
+    }
+
+    [Fact]
+    public async Task Disposing_the_source_stops_PresentMon_whoever_still_watches()
+    {
+        var (source, launcher, time) = Timed();
+        var watch = await source.WatchAsync();
+
+        await source.DisposeAsync();
+        Assert.Equal(1, launcher.Stops);
+
+        await watch.DisposeAsync();
+        time.Advance(TimeSpan.FromHours(1));
+        Assert.Equal((1, 1), (launcher.Starts, launcher.Stops));
     }
 }

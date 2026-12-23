@@ -18,6 +18,13 @@ public sealed class ProcessCatalog
     /// <summary>Name of the embedded resource.</summary>
     public const string ResourceName = "CapFrameX.Service.Application.Capture.Processes.json";
 
+    /// <summary>
+    /// CapFrameX's own programs, which 1.x's list cannot know: the services, whose overlay window presents like any game, and
+    /// the frontend as it is called outside an installation. The process list leaves the service's own process out by its id
+    /// (<see cref="CaptureProcessList"/>); these are the names of another one beside it.
+    /// </summary>
+    public static readonly IReadOnlyList<string> OwnPrograms = ["CapFrameX.Service.Windows", "CapFrameX.Service.Linux", "capframex-ui"];
+
     private readonly HashSet<string> _ignored;
     private readonly Dictionary<string, string?> _games;
 
@@ -58,7 +65,7 @@ public sealed class ProcessCatalog
 
         if (stream is null)
         {
-            return new ProcessCatalog([], new Dictionary<string, string?>());
+            return new ProcessCatalog(OwnPrograms, new Dictionary<string, string?>());
         }
 
         var entries = JsonSerializer.Deserialize<List<Entry>>(stream, new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) ?? [];
@@ -70,7 +77,7 @@ public sealed class ProcessCatalog
         }
 
         return new ProcessCatalog(
-            entries.Where(entry => entry.IsBlacklisted && !string.IsNullOrWhiteSpace(entry.Name)).Select(entry => entry.Name!),
+            entries.Where(entry => entry.IsBlacklisted && !string.IsNullOrWhiteSpace(entry.Name)).Select(entry => entry.Name!).Concat(OwnPrograms),
             games);
     }
 

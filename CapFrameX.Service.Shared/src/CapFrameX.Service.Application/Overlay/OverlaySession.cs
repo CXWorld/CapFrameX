@@ -56,7 +56,8 @@ internal sealed class OverlaySession : IDisposable
         AnalysisSettings analysis,
         TimeProvider time,
         ILogger logger,
-        OverlaySession? before)
+        OverlaySession? before,
+        OverlayHeadStart? known = null)
     {
         _owner = owner;
         _design = design;
@@ -66,7 +67,9 @@ internal sealed class OverlaySession : IDisposable
         _demand = demand;
         _time = time;
         _logger = logger;
-        _readings = Bind(before: null);
+        _sensors = known?.Sensors ?? [];
+        _gpu = known?.Gpu;
+        _readings = Bind(known?.Readings);
 
         _leases.Add(demand.Acquire(DemandKeys.Overlay));
         _leases.Add(processes.Acquire());
@@ -77,10 +80,16 @@ internal sealed class OverlaySession : IDisposable
         }
         else
         {
+            // An overlay that is switched on in a running game has its frame rates at once, as in 1.x, where something else
+            // - the capture hotkey, a view - had the frames of that game read already.
+            _targetProcessId = owner.TargetProcess?.ProcessId ?? 0;
             _frames = new OverlayFrameMetrics(analysis);
-            _listener = capture.AddFrameListener(_frames.Add);
+            _listener = capture.AddFrameListener(_frames.Add, _targetProcessId);
         }
     }
+
+    /// <summary>What the sensors read.</summary>
+    public OverlayReadings Readings => Volatile.Read(ref _readings);
 
     /// <summary>Keys of the design nothing on this machine reads.</summary>
     public IReadOnlyList<string> UnboundKeys => Volatile.Read(ref _readings).Binding.UnboundKeys;
@@ -132,7 +141,7 @@ internal sealed class OverlaySession : IDisposable
             // The GPU a process presents on is known with its first swap chain.
             if (target?.GpuName is { } gpu && gpu != _gpu)
             {
-                _gpu = gpu;
+                _gpu = _owner.Gpu = gpu;
                 Rebind();
             }
 
@@ -141,6 +150,7 @@ internal sealed class OverlaySession : IDisposable
                 await _owner.FollowTargetAsync(settled: true);
             }
 
+            await _owner.PlaceAsync();
             await _backend.PublishValuesAsync(
                 Volatile.Read(ref _readings).Compose(_frames.Snapshot(), _owner.SessionValue, _time.GetTimestamp()),
                 _ending.Token);
@@ -244,7 +254,7 @@ internal sealed class OverlaySession : IDisposable
     }
 
     private OverlayReadings Bind(OverlayReadings? before) => new(
-        OverlayBinding.Create(Volatile.Read(ref _design).Keys, _sensors, _capture.Source.AvailableMetrics, _gpu),
+        OverlayBinding.Create(Volatile.Read(ref _design).Keys, _sensors, _capture.Source.AvailableMetrics, _gpu, _backend.GameReadings),
         _time.TimestampFrequency,
         before);
 

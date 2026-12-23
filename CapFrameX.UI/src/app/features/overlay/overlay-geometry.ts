@@ -29,6 +29,8 @@ export const PLACEMENT_DEFAULTS: OverlaySettingsDto = {
   anchor: 'topLeft',
   marginX: 30,
   marginY: 30,
+  delivery: 'inGame',
+  display: null,
 };
 
 /** The sizes the renderer builds an overlay at (`LayoutScale.h` of the OSD). */

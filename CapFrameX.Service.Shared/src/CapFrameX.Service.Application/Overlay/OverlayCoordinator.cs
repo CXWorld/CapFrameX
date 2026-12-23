@@ -69,16 +69,23 @@ public sealed class OverlayCoordinator : IAsyncDisposable
 
     private readonly SemaphoreSlim _commands = new(1, 1);
     private readonly SemaphoreSlim _following = new(1, 1);
+    private readonly SemaphoreSlim _placing = new(1, 1);
     private readonly Lock _gate = new();
     private OverlayDesign? _design;
 
     // The design as the backend has it: as this PC shows it, once its sensors are known.
     private OverlayDesign? _drawn;
     private bool _visible = true;
+
+    // Switched off in the settings: a design may be active, and nothing of it exists.
+    private bool _off;
+    private OverlayOptions? _placed;
+    private IDisposable? _frames;
     private OverlaySession? _session;
     private int? _target;
     private OverlayStateDto? _announced;
     private bool _commanded;
+    private string? _withheld; // why the remembered design is not shown, as it was logged last
     private bool _disposed;
 
     /// <summary>Creates the coordinator; nothing is shown and nothing is read.</summary>
@@ -206,7 +213,11 @@ public sealed class OverlayCoordinator : IAsyncDisposable
     /// started. What was remembered stays remembered, also where it cannot be shown now.
     /// </summary>
     /// <param name="cancellationToken">Cancels it before it begins.</param>
-    public async Task RestoreAsync(CancellationToken cancellationToken = default)
+    /// <returns>
+    /// Whether that is settled. Not where the backend cannot show anything at the moment, which passes: a daemon that starts
+    /// later, a CapFrameX 1.x that is still running.
+    /// </returns>
+    public async Task<bool> RestoreAsync(CancellationToken cancellationToken = default)
     {
         await _commands.WaitAsync(cancellationToken);
 
@@ -214,14 +225,21 @@ public sealed class OverlayCoordinator : IAsyncDisposable
         {
             if (_disposed || _commanded || _selection?.Read() is not { ProfileId: { Length: > 0 } id } selected)
             {
-                return;
+                return true;
             }
 
             if (_backend.Availability is { IsAvailable: false } unavailable)
             {
-                _logger.LogInformation("Overlay: {Design} is not shown: {Reason}", id, unavailable.Reason);
+                if (_withheld != unavailable.Reason)
+                {
+                    _logger.LogInformation("Overlay: {Design} is not shown for now: {Reason}", id, unavailable.Reason);
+                    _withheld = unavailable.Reason;
+                }
+
+                return false;
             }
-            else if (Find(id) is { } design)
+
+            if (Find(id) is { } design)
             {
                 await ApplyAsync(design, selected.Visible);
             }
@@ -238,6 +256,8 @@ public sealed class OverlayCoordinator : IAsyncDisposable
         {
             _commands.Release();
         }
+
+        return true;
     }
 
     /// <summary>
@@ -291,6 +311,8 @@ public sealed class OverlayCoordinator : IAsyncDisposable
             }
 
             _disposed = true;
+            _frames?.Dispose();
+            _frames = null;
 
             lock (_gate)
             {
@@ -393,7 +415,7 @@ public sealed class OverlayCoordinator : IAsyncDisposable
                     : 0d;
 
             default:
-                return null;
+                return _backend.GameReadings.Contains(key) ? _backend.ReadGame(key) : null;
         }
     }
 
@@ -443,8 +465,14 @@ public sealed class OverlayCoordinator : IAsyncDisposable
     /// <summary>Makes a design the active one. Under the command gate.</summary>
     private async Task ApplyAsync(OverlayDesign? design, bool? visible)
     {
-        var changed = !ReferenceEquals(design, _design);
-        var shown = visible ?? ((changed && design is not null) || _visible);
+        // Switched off in the settings, a design is active as before, and for everything below there is none.
+        var active = design;
+        var off = _placement?.SwitchedOff == true;
+        var shown = visible ?? ((!ReferenceEquals(active, _design) && active is not null) || _visible);
+
+        design = off ? null : active;
+
+        var changed = !ReferenceEquals(design, Running);
         var drawn = changed ? design : _drawn;
 
         // Nobody has to wait for the sensors: where they are not known yet, the session finds them and has the design
@@ -454,22 +482,38 @@ public sealed class OverlayCoordinator : IAsyncDisposable
             drawn = known.Result;
         }
 
+        // Before the design goes out, so that none is ever drawn without what is known of this PC.
+        var ahead = drawn is not null && shown && (changed || _session is null) ? await ReadAheadAsync(drawn) : null;
+
         if (changed || drawn?.TemplateJson != _drawn?.TemplateJson)
         {
             if (design is not null)
             {
-                await _backend.SetOptionsAsync(_placement?.Options ?? new OverlayOptions(), CancellationToken.None);
+                await PlaceAsync(design);
             }
 
             // The one step that can fail; the overlay shown so far is still whole then.
             await _backend.ApplyAsync(drawn?.TemplateJson, CancellationToken.None);
         }
 
+        // One reader of the frames for everybody: the capture reads those of the target while something needs them, and the numbers of
+        // the overlay come from there as well. A design that is switched off hears of them as long as they come for another reason.
+        if (design is null)
+        {
+            _frames?.Dispose();
+            _frames = null;
+        }
+        else
+        {
+            _frames ??= _capture.AddFrameListener(_backend.OnFrame);
+        }
+
         OverlaySession? ended = null;
 
         lock (_gate)
         {
-            _design = design;
+            _design = active;
+            _off = off;
             _drawn = drawn;
             _visible = shown;
 
@@ -482,7 +526,7 @@ public sealed class OverlayCoordinator : IAsyncDisposable
 
         // The next one begins before the last one ends, so that the frames go on being counted.
         var session = drawn is not null && _visible && _session is null
-            ? new OverlaySession(this, drawn, _backend, _processes, _capture, _hub, _demand, _analysis, _time, _logger, ended)
+            ? new OverlaySession(this, drawn, _backend, _processes, _capture, _hub, _demand, _analysis, _time, _logger, ended, ahead)
             : null;
 
         ended?.Dispose();
@@ -505,6 +549,31 @@ public sealed class OverlayCoordinator : IAsyncDisposable
         Announce();
     }
 
+    /// <summary>The GPU the last target presented on: the next one mostly does as well, and says so once it is known.</summary>
+    internal string? Gpu { get; set; }
+
+    private async Task<OverlayHeadStart?> ReadAheadAsync(OverlayDesign design)
+    {
+        try
+        {
+            return await OverlayHeadStart.ReadAsync(
+                design,
+                _hub(),
+                _demand,
+                _capture.Source.AvailableMetrics,
+                TargetProcess?.GpuName ?? Gpu,
+                _backend.GameReadings,
+                _time.TimestampFrequency,
+                _session?.Readings);
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            _logger.LogWarning(exception, "Overlay: the sensors could not be read before it is shown.");
+
+            return null;
+        }
+    }
+
     /// <summary>Has the design drawn as this PC shows it, now that a session knows the sensors.</summary>
     /// <param name="session">The session.</param>
     /// <returns>The design as it is drawn from now on; <c>null</c> where it was drawn so already.</returns>
@@ -520,7 +589,7 @@ public sealed class OverlayCoordinator : IAsyncDisposable
         try
         {
             // Another design, or none, since.
-            if (_disposed || !ReferenceEquals(_session, session) || _design is not { } design)
+            if (_disposed || !ReferenceEquals(_session, session) || Running is not { } design)
             {
                 return null;
             }
@@ -557,17 +626,30 @@ public sealed class OverlayCoordinator : IAsyncDisposable
 
     private void OnPlacementChanged() => _ = FollowPlacementAsync();
 
-    /// <summary>Takes over another size or place. An overlay that is not active takes it with its design.</summary>
+    /// <summary>Takes over another size, place or way. An overlay that is not active takes it with its design.</summary>
     private async Task FollowPlacementAsync()
     {
         await _commands.WaitAsync();
 
         try
         {
-            if (!_disposed && _design is not null)
+            if (_disposed || _design is null)
             {
-                await _backend.SetOptionsAsync(_placement!.Options, CancellationToken.None);
+                return;
             }
+
+            if (_placement!.SwitchedOff != _off)
+            {
+                await ApplyAsync(_design, _visible);
+            }
+
+            await PlaceAsync();
+        }
+        catch (OverlaySceneException exception)
+        {
+            // Chosen while it was switched off, when nobody looked at it.
+            _logger.LogWarning("Overlay: {Design} cannot be shown: {Reason}", _design!.Name, exception.Message);
+            await ApplyAsync(null, null);
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
@@ -578,6 +660,41 @@ public sealed class OverlayCoordinator : IAsyncDisposable
             _commands.Release();
         }
     }
+
+    /// <summary>
+    /// Has the overlay where it belongs now: where the user has it, and a design that spares an OLED screen a few pixels from there.
+    /// Asked at every refresh; the backend only hears of it when that is another place.
+    /// </summary>
+    /// <param name="design">The design; the running one where none is named.</param>
+    internal async Task PlaceAsync(OverlayDesign? design = null)
+    {
+        await _placing.WaitAsync();
+
+        try
+        {
+            var options = _placement?.Options ?? new OverlayOptions();
+
+            if ((design ?? Running)?.PixelShift is { } shift)
+            {
+                var (now, second) = (_time.GetTimestamp(), _time.TimestampFrequency);
+
+                options = shift.Move(options, (now / second * 1000) + (now % second * 1000 / second));
+            }
+
+            if (options != _placed)
+            {
+                await _backend.SetOptionsAsync(options, CancellationToken.None);
+                _placed = options;
+            }
+        }
+        finally
+        {
+            _placing.Release();
+        }
+    }
+
+    /// <summary>The active design, unless the overlay is switched off in the settings.</summary>
+    private OverlayDesign? Running => _off ? null : _design;
 
     private void OnCaptureStatusChanged(CaptureStatusDto status) => _ = UpdateVisibilityAsync();
 
@@ -597,7 +714,7 @@ public sealed class OverlayCoordinator : IAsyncDisposable
                 var list = _processes.Current;
 
                 before = _target;
-                target = _target = _design is null ? null
+                target = _target = Running is null ? null
                     : list.Target?.ProcessId ?? (settled && list.Watching ? null : before);
             }
 
@@ -626,7 +743,7 @@ public sealed class OverlayCoordinator : IAsyncDisposable
 
             lock (_gate)
             {
-                shown = _design is not null && _visible && !HiddenByCapture();
+                shown = Running is not null && _visible && !HiddenByCapture();
             }
 
             await _backend.SetVisibleAsync(shown);
@@ -648,16 +765,17 @@ public sealed class OverlayCoordinator : IAsyncDisposable
     private OverlayStateDto Describe()
     {
         var availability = _backend.Availability;
-        var target = _design is null ? null : _processes.Target;
+        var target = Running is null ? null : _processes.Target;
         var delivery = _backend.State;
 
         var (state, detail) = (_design, target) switch
         {
             (null, _) => (OverlayStates.Off, (string?)null),
+            _ when _off => (OverlayStates.Off, "The overlay is switched off in its settings."),
             _ when !availability.IsAvailable => (OverlayStates.Waiting, availability.Reason),
             _ when !_visible => (OverlayStates.Hidden, null),
             _ when HiddenByCapture() => (OverlayStates.Hidden, "Hidden while the capture records."),
-            (_, null) => (OverlayStates.Waiting, "No game is presenting."),
+            (_, null) => (OverlayStates.Waiting, _capture.Status.UnavailableReason ?? "No game is presenting."),
             _ => (Name(delivery.Delivery), delivery.Detail),
         };
 
@@ -669,12 +787,13 @@ public sealed class OverlayCoordinator : IAsyncDisposable
             _design is not null && _visible,
             state,
             detail,
-            _design is null ? null : delivery.Path,
+            Running is null ? null : delivery.Path,
             target?.ProcessId,
             target?.ProcessName,
             delivery.Width > 0 ? delivery.Width : null,
             delivery.Height > 0 ? delivery.Height : null,
-            _session?.UnboundKeys ?? NoKeys);
+            _session?.UnboundKeys ?? NoKeys,
+            state == OverlayStates.Drawing ? delivery.Warning : null);
     }
 
     private static string Name(OverlayDelivery delivery) => delivery switch

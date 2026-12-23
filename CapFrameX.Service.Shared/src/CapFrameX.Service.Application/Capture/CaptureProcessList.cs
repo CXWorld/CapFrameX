@@ -23,6 +23,14 @@ namespace CapFrameX.Service.Application.Capture;
 /// CapFrameX 1.x chooses it. Pinning never touches the ignore list. While a capture runs the target
 /// holds, so a second process that appears cannot take a capture over halfway through.
 /// </para>
+/// <para>
+/// The service's own process is never listed: its overlay window above a game presents as well, and once the game had ended
+/// it was the only process left and became the target (until 2026-12-23).
+/// </para>
+/// <para>
+/// A frame source that is gone for a while (<see cref="IFrameSource.Availability"/>) empties the list. What the user pinned
+/// survives that: it is pinned again as soon as it presents again.
+/// </para>
 /// </remarks>
 public sealed class CaptureProcessList : IAsyncDisposable
 {
@@ -31,6 +39,9 @@ public sealed class CaptureProcessList : IAsyncDisposable
 
     /// <summary>How long a read through the API keeps the list watched.</summary>
     public static readonly TimeSpan ViewLease = TimeSpan.FromSeconds(30);
+
+    /// <summary>How long a pinned process may take to be listed again after the frame source came back.</summary>
+    public static readonly TimeSpan PinSurvives = TimeSpan.FromSeconds(10);
 
     private readonly IFrameSource _source;
     private readonly CaptureIgnoreList _ignore;
@@ -47,6 +58,7 @@ public sealed class CaptureProcessList : IAsyncDisposable
     private bool _wanted;
     private bool _watching;
     private int _pinnedProcessId;
+    private long? _sourceGoneAt;
     private int _lastTargetProcessId;
     private bool _holdTarget;
     private string _lastTargetLog = string.Empty;
@@ -207,12 +219,18 @@ public sealed class CaptureProcessList : IAsyncDisposable
                 watching = _watching;
             }
 
+            var gone = watching && !_source.Availability.IsAvailable;
             IReadOnlyList<PresentingProcess> presenting = watching
-                ? await _source.GetPresentingProcessesAsync(cancellationToken)
+                ? [.. (await _source.GetPresentingProcessesAsync(cancellationToken)).Where(process => process.ProcessId != Environment.ProcessId)]
                 : [];
 
             lock (_gate)
             {
+                if (gone)
+                {
+                    _sourceGoneAt = _time.GetTimestamp();
+                }
+
                 var previousTarget = _current.Target;
                 snapshot = Build(presenting, watching);
                 _current = snapshot;
@@ -276,8 +294,11 @@ public sealed class CaptureProcessList : IAsyncDisposable
             .Select(process => (Process: process, Ignored: _ignore.IsIgnored(process.ProcessName)))
             .ToList();
 
+        var pinned = processes.FirstOrDefault(entry => entry.Process.ProcessId == _pinnedProcessId).Process;
+        var pinSurvives = watching && _sourceGoneAt is { } goneAt && _time.GetElapsedTime(goneAt) < PinSurvives;
+
         // A pinned process that is gone frees the target for the automatic selection.
-        if (_pinnedProcessId != 0 && processes.All(entry => entry.Process.ProcessId != _pinnedProcessId))
+        if (_pinnedProcessId != 0 && pinned is null && !pinSurvives)
         {
             _logger.LogInformation("Capture target: pinned process {ProcessId} is no longer presenting.", _pinnedProcessId);
             _pinnedProcessId = 0;
@@ -302,8 +323,9 @@ public sealed class CaptureProcessList : IAsyncDisposable
         }
         else if (_pinnedProcessId != 0)
         {
-            var pinned = processes.First(entry => entry.Process.ProcessId == _pinnedProcessId).Process;
-            target = new CaptureTargetDto(pinned.ProcessId, pinned.ProcessName, true, "pinned", "chosen in the process list", candidates.Count);
+            target = pinned is null
+                ? null
+                : new CaptureTargetDto(pinned.ProcessId, pinned.ProcessName, true, "pinned", "chosen in the process list", candidates.Count);
         }
         else
         {

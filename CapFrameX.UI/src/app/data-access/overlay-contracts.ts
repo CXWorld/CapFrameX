@@ -50,7 +50,7 @@ export interface OverlayStateDto {
   /** Why, in words, when there is something to say. */
   detail: string | null;
 
-  /** How it gets into the game: `vulkanLayer`; null while it does not. */
+  /** How it gets into the game: `vulkanLayer`, `hook` with Direct3D on Windows, or `hookFree`, a window above the game; null while it does not. */
   deliveryPath: string | null;
   targetProcessId: number | null;
   targetProcessName: string | null;
@@ -61,6 +61,9 @@ export interface OverlayStateDto {
 
   /** Keys of the active design nothing on this machine reads. */
   unboundKeys: readonly string[];
+
+  /** What the overlay costs the game by the way it takes, where that is out of the ordinary. */
+  warning?: string | null;
 }
 
 /** A picture of a design with sample readings or those of this PC. A design that does not fit is drawn smaller, never larger. */
@@ -143,7 +146,10 @@ export interface OverlayPreviewLayoutDto {
 /** Where the overlay sits. */
 export type OverlayAnchorName = 'topLeft' | 'topRight' | 'bottomLeft' | 'bottomRight' | 'topCenter';
 
-/** Size and place of the overlay, whichever design it shows: the overlay section of the settings. */
+/** The ways of the overlay to the screen: drawn in the game, a window above it, or none at all. */
+export type OverlayDeliveryName = 'inGame' | 'hookFree' | 'off';
+
+/** Size and place of the overlay, whichever design it shows, and its way: the overlay section of the settings. */
 export interface OverlaySettingsDto {
   zoomPercent: number;
 
@@ -152,8 +158,31 @@ export interface OverlaySettingsDto {
   anchor: OverlayAnchorName;
   marginX: number;
   marginY: number;
+  delivery: OverlayDeliveryName;
+
+  /** The display for a window above the game; null for the one the game is on. */
+  display: string | null;
 }
 
+/** A display of this PC. */
+export interface OverlayDisplayDto {
+  id: string;
+  name: string;
+  width: number;
+  height: number;
+  primary: boolean;
+}
+
+/** What there is to choose from on this PC. */
+export interface OverlayWaysResponse {
+  /** `off` with them; empty without an overlay. */
+  deliveries: readonly OverlayDeliveryName[];
+
+  /** Where a window can be put; empty where there is no such window. */
+  displays: readonly OverlayDisplayDto[];
+}
+
+/** The display is an empty text for the one the game is on. */
 export type OverlaySettingsPatch = Partial<OverlaySettingsDto>;
 
 /** What the service accepts for them. */

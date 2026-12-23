@@ -208,4 +208,80 @@ public sealed class CaptureProcessListTests : IAsyncLifetime
 
         await Eventually.True(() => _source.ActiveWatches == 0, "the view lease never ran out");
     }
+    [Fact]
+    public async Task The_services_own_process_is_never_listed_and_never_the_target()
+    {
+        // Its window above a game presents like any other program.
+        _source.Processes.Add(Process("CapFrameX.Service.Windows", Environment.ProcessId, gpu: 0.4));
+        _source.Processes.Add(Process("Game", 1));
+
+        using var lease = _list.Acquire();
+        await Eventually.True(() => _list.Current.Processes.Count > 0, "the list was never filled");
+
+        Assert.Equal(1, Assert.Single(_list.Current.Processes).ProcessId);
+        Assert.Equal(1, _list.Target?.ProcessId);
+        Assert.False(await _list.PinAsync(Environment.ProcessId));
+
+        // The game ends, and nothing else is left.
+        _source.Processes.RemoveAt(1);
+        await _list.RefreshAsync();
+
+        Assert.Empty(_list.Current.Processes);
+        Assert.Null(_list.Target);
+    }
+
+    [Theory]
+    [InlineData("CapFrameX.Service.Windows")]
+    [InlineData("CapFrameX.Service.Linux")]
+    [InlineData("capframex-ui")]
+    [InlineData("CapFrameX")]
+    public void Another_CapFrameX_beside_this_one_is_ignored_by_its_name(string name)
+    {
+        Assert.True(new CaptureIgnoreList(ProcessCatalog.LoadEmbedded()).IsIgnored(name + ".exe"));
+    }
+
+    [Fact]
+    public async Task What_the_user_pinned_is_pinned_again_when_the_source_comes_back()
+    {
+        _source.Processes.Add(Process("Game", 1, gpu: 0.8));
+        _source.Processes.Add(Process("Tool", 2));
+
+        using var lease = _list.Acquire();
+        await Eventually.True(() => _list.Current.Processes.Count == 2);
+        Assert.True(await _list.PinAsync(2));
+
+        _source.Lose("PresentMon ended.");
+        await _list.RefreshAsync();
+        Assert.Null(_list.Target);
+
+        // Back, and the other one presents first: it does not become the target in between.
+        _source.Availability = PlatformAvailability.Available;
+        _source.Processes.Add(Process("Game", 1, gpu: 0.8));
+        await _list.RefreshAsync();
+        Assert.Null(_list.Target);
+
+        _source.Processes.Add(Process("Tool", 2));
+        await _list.RefreshAsync();
+        Assert.Equal((2, true), (_list.Target!.ProcessId, _list.Target.Pinned));
+    }
+
+    [Fact]
+    public async Task What_the_user_pinned_is_let_go_when_it_ended_while_the_source_was_gone()
+    {
+        _source.Processes.Add(Process("Game", 1));
+        _source.Processes.Add(Process("Tool", 2));
+
+        using var lease = _list.Acquire();
+        await Eventually.True(() => _list.Current.Processes.Count == 2);
+        Assert.True(await _list.PinAsync(2));
+
+        _source.Lose("PresentMon ended.");
+        await _list.RefreshAsync();
+        _source.Availability = PlatformAvailability.Available;
+        _source.Processes.Add(Process("Game", 1));
+        _time.Advance(CaptureProcessList.PinSurvives);
+        await _list.RefreshAsync();
+
+        Assert.Equal((1, false), (_list.Target!.ProcessId, _list.Target.Pinned));
+    }
 }

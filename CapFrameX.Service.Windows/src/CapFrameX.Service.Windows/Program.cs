@@ -1,6 +1,7 @@
 using CapFrameX.Service.Api;
 using CapFrameX.Service.Application.Aggregation;
 using CapFrameX.Service.Application.Capture;
+using CapFrameX.Service.Capture;
 using CapFrameX.Service.Capture.FrameSource;
 using CapFrameX.Service.Input;
 using CapFrameX.Service.Application.Comparison;
@@ -15,6 +16,7 @@ using CapFrameX.Service.Core.Platform;
 using CapFrameX.Service.Data;
 using CapFrameX.Service.Core.Security;
 using CapFrameX.Service.Windows.Host;
+using CapFrameX.Service.Windows.Overlay;
 using CapFrameX.Service.Windows.Platform;
 using CapFrameX.Service.Monitoring.Telemetry;
 using CapFrameX.Service.OverlayEditor;
@@ -102,13 +104,20 @@ builder.Services.AddCapFrameXTelemetry();
 builder.Services.AddSingleton<ICapabilitySource, WindowsPlatformCapabilities>();
 
 // PresentMon, started only while something watches the processes or a target's frames.
-builder.Services.AddSingleton<IPresentMonLauncher, PresentMonLauncher>();
+// Its trace session carries the port, which no two services share: nobody else ends it, and it ends nobody else's.
+builder.Services.AddSingleton<IPresentMonLauncher>(provider => new PresentMonLauncher(
+    provider.GetRequiredService<ILogger<PresentMonLauncher>>(),
+    $"{PresentMonServiceConfiguration.DefaultSessionName}-{port}"));
 builder.Services.AddSingleton<IProcessInspector, Win32ProcessInspector>();
 builder.Services.AddSingleton<IFrameSource, PresentMonFrameSource>();
 builder.Services.AddSingleton<IHotkeyBackend, Win32HotkeyBackend>();
 builder.Services.AddSingleton<ISoundPlayer, WindowsSoundPlayer>();
 builder.Services.AddCapFrameXCapture();
-builder.Services.AddCapFrameXOverlay("The overlay of CapFrameX 1.x has not been moved to this service yet.");
+// The ways of CapFrameX 1.9 into the game; nothing of them is set up before a design is shown.
+builder.Services.AddSingleton<IOverlayBackend>(provider => new WindowsOverlayBackend(
+    provider.GetRequiredService<IAppPaths>().ConfigurationDirectory,
+    provider.GetRequiredService<ILoggerFactory>()));
+builder.Services.AddCapFrameXOverlay();
 builder.Services.AddCapFrameXOverlayPreview("cfx_osd_core.dll");
 builder.Services.AddSingleton<IOverlayFonts, DirectWriteFonts>();
 builder.Services.AddCapFrameXOverlayEditor();

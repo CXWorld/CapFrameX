@@ -1,3 +1,5 @@
+using CapFrameX.Service.Contracts.Frames;
+
 namespace CapFrameX.Service.Core.Platform;
 
 /// <summary>
@@ -22,6 +24,17 @@ public interface IOverlayBackend : IAsyncDisposable
     /// <summary>Raised when <see cref="State"/> changed, on any thread; keep it short.</summary>
     event Action? StateChanged;
 
+    /// <summary>The ways of an overlay to the screen this backend has, the usual one first. Not how this game gets it.</summary>
+    IReadOnlyList<OverlayWay> Ways => [OverlayWay.InGame];
+
+    /// <summary>The displays a window above the game can be put on, as they are now; none where there is no such window.</summary>
+    IReadOnlyList<OverlayDisplay> Displays => [];
+
+    /// <summary>
+    /// The keys of a design only something in the game can read (<see cref="OverlayGameKeys"/>), of those this backend knows how to.
+    /// </summary>
+    IReadOnlyCollection<string> GameReadings => [];
+
     /// <summary>
     /// Applies an overlay scene description; replaces whatever was applied before. <c>null</c> ends
     /// the overlay and lets go of what it needs.
@@ -41,8 +54,8 @@ public interface IOverlayBackend : IAsyncDisposable
     /// <param name="cancellationToken">Cancels the call.</param>
     ValueTask SetVisibleAsync(bool visible, CancellationToken cancellationToken = default);
 
-    /// <summary>Sets size and place of the overlay.</summary>
-    /// <param name="options">The options.</param>
+    /// <summary>Sets size and place of the overlay, and its way to the screen. All of it holds for a running game at once.</summary>
+    /// <param name="options">The options. A way the backend does not have is its usual one.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     ValueTask SetOptionsAsync(OverlayOptions options, CancellationToken cancellationToken = default);
 
@@ -55,20 +68,86 @@ public interface IOverlayBackend : IAsyncDisposable
     /// </param>
     /// <param name="cancellationToken">Cancels the call.</param>
     ValueTask PublishValuesAsync(string valuesJson, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Hears of a frame, for as long as a scene is applied and somebody has the frames of the target read; nobody does for this.
+    /// Of the target, but one more of a process that was the target before may come. On the thread that reads the frames, so it
+    /// returns at once. For a renderer that sees the game's pictures but not when they reach the display; one that needs none of it
+    /// leaves this out.
+    /// </summary>
+    /// <param name="frame">The frame.</param>
+    void OnFrame(FrameSample frame)
+    {
+    }
+
+    /// <summary>
+    /// Reads one of <see cref="GameReadings"/> in the target. Asked once per overlay refresh by whoever shows it: what is measured
+    /// over a time needs that.
+    /// </summary>
+    /// <param name="key">The key.</param>
+    /// <returns>The reading, as it is shown; <c>null</c> where it is not known for certain now.</returns>
+    string? ReadGame(string key) => null;
 }
 
-/// <summary>Size and place of the overlay.</summary>
+/// <summary>The ways of an overlay to the screen.</summary>
+public enum OverlayWay
+{
+    /// <summary>
+    /// Drawn in the game. Where nothing of CapFrameX can ever be in one, a backend with a window puts that above it instead.
+    /// </summary>
+    InGame = 0,
+
+    /// <summary>A window above the game, whatever the game is.</summary>
+    HookFree,
+}
+
+/// <summary>A display of this PC.</summary>
+/// <param name="Id">What it is chosen by.</param>
+/// <param name="Name">What it is called.</param>
+/// <param name="Width">Its width in pixels.</param>
+/// <param name="Height">Its height.</param>
+/// <param name="Primary">Whether it is the main one.</param>
+public sealed record OverlayDisplay(string Id, string Name, int Width, int Height, bool Primary);
+
+/// <summary>The keys of a design that only something in the game can read.</summary>
+public static class OverlayGameKeys
+{
+    /// <summary>The upscaler the game runs, with its version.</summary>
+    public const string UpscalerVersion = "upscalerVersion";
+
+    /// <summary>The technique that generates frames.</summary>
+    public const string FrameGenerationTechnology = "frameGenerationTechnology";
+
+    /// <summary>Whether it is on.</summary>
+    public const string FrameGenerationStatus = "frameGenerationStatus";
+
+    /// <summary>Its version.</summary>
+    public const string FrameGenerationVersion = "frameGenerationVersion";
+
+    /// <summary>How many frames reach the display for a rendered one.</summary>
+    public const string FrameGenerationFactor = "frameGenerationFactor";
+
+    /// <summary>All of them.</summary>
+    public static IReadOnlyList<string> All { get; } =
+        [UpscalerVersion, FrameGenerationTechnology, FrameGenerationStatus, FrameGenerationVersion, FrameGenerationFactor];
+}
+
+/// <summary>Size and place of the overlay, and its way to the screen.</summary>
 /// <param name="ZoomPercent">Size in percent, 50 to 250.</param>
 /// <param name="Anchor">The corner the overlay sits at.</param>
 /// <param name="MarginX">Pixels from that corner, horizontally.</param>
 /// <param name="MarginY">Pixels from that corner, vertically.</param>
 /// <param name="ScaleWithResolution">Whether size and margins follow the height of the picture, 1080 lines being 100 %.</param>
+/// <param name="Way">Its way to the screen.</param>
+/// <param name="Display">The display for a window above the game (<see cref="OverlayDisplay.Id"/>); <c>null</c> for the one the game is on.</param>
 public sealed record OverlayOptions(
     int ZoomPercent = 100,
     OverlayAnchor Anchor = OverlayAnchor.TopLeft,
     int MarginX = 30,
     int MarginY = 30,
-    bool ScaleWithResolution = false);
+    bool ScaleWithResolution = false,
+    OverlayWay Way = OverlayWay.InGame,
+    string? Display = null);
 
 /// <summary>Where an overlay sits.</summary>
 public enum OverlayAnchor
@@ -120,12 +199,14 @@ public enum OverlayDelivery
 /// <param name="Detail">Why, in words, when there is something to say.</param>
 /// <param name="Width">Width of the picture the overlay is drawn into; 0 while unknown.</param>
 /// <param name="Height">Its height.</param>
+/// <param name="Warning">What the overlay costs the game by the way it takes, where that is out of the ordinary.</param>
 public sealed record OverlayBackendState(
     OverlayDelivery Delivery,
     string? Path = null,
     string? Detail = null,
     int Width = 0,
-    int Height = 0)
+    int Height = 0,
+    string? Warning = null)
 {
     /// <summary>Nothing is applied.</summary>
     public static OverlayBackendState Off { get; } = new(OverlayDelivery.Off);

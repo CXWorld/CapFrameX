@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using CapFrameX.Service.Contracts.Frames;
 using CapFrameX.Service.Core.Platform;
 
 namespace CapFrameX.Service.Shared.Tests.Overlay;
@@ -9,10 +10,25 @@ internal sealed class FakeOverlayBackend : IOverlayBackend
     private readonly Lock _gate = new();
     private readonly List<string> _calls = [];
     private JsonObject _values = [];
+    private PlatformAvailability _availability = PlatformAvailability.Available;
+    private int _availabilityAsked;
+    private int _frames;
 
     public event Action? StateChanged;
 
-    public PlatformAvailability Availability { get; set; } = PlatformAvailability.Available;
+    public PlatformAvailability Availability
+    {
+        get
+        {
+            Interlocked.Increment(ref _availabilityAsked);
+
+            return Volatile.Read(ref _availability);
+        }
+
+        set => Volatile.Write(ref _availability, value);
+    }
+
+    public int AvailabilityAsked => Volatile.Read(ref _availabilityAsked);
 
     public OverlayBackendState State { get; private set; } = OverlayBackendState.Off;
 
@@ -32,6 +48,9 @@ internal sealed class FakeOverlayBackend : IOverlayBackend
 
     public int ValuesPublished { get; private set; }
 
+    /// <summary>All values it got, in order.</summary>
+    public List<JsonObject> AllValues { get; } = [];
+
     /// <summary>The values published last.</summary>
     public JsonObject Values
     {
@@ -43,6 +62,13 @@ internal sealed class FakeOverlayBackend : IOverlayBackend
             }
         }
     }
+
+    /// <summary>What it reads in the game; a key without a value is one it knows no reading of now.</summary>
+    public Dictionary<string, string?> Game { get; } = [];
+
+    public IReadOnlyCollection<string> GameReadings => Game.Keys;
+
+    public string? ReadGame(string key) => Target is null ? null : Game[key];
 
     /// <summary>What it was told, in order: <c>options</c>, <c>scene</c>, <c>values</c>, <c>target</c>, <c>visible</c>.</summary>
     public IReadOnlyList<string> Calls
@@ -80,8 +106,14 @@ internal sealed class FakeOverlayBackend : IOverlayBackend
     public ValueTask PublishValuesAsync(string valuesJson, CancellationToken cancellationToken = default) => Note("values", () =>
     {
         _values = JsonNode.Parse(valuesJson)!.AsObject();
+        AllValues.Add(_values);
         ValuesPublished++;
     });
+
+    /// <summary>How many frames it heard of.</summary>
+    public int Frames => Volatile.Read(ref _frames);
+
+    public void OnFrame(FrameSample frame) => Interlocked.Increment(ref _frames);
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 

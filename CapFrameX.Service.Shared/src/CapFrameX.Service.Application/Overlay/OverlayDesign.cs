@@ -21,7 +21,8 @@ public sealed class OverlayDesign
     private const int MaximumDepth = 32;
     private const int MaximumKeyBytes = 2048;
 
-    private OverlayDesign(string id, string name, string templateJson, IReadOnlyList<string> keys, bool fullWidth, string? edge, string? sourceJson)
+    private OverlayDesign(
+        string id, string name, string templateJson, IReadOnlyList<string> keys, bool fullWidth, string? edge, OverlayPixelShift? pixelShift, string? sourceJson)
     {
         Id = id;
         Name = name;
@@ -29,6 +30,7 @@ public sealed class OverlayDesign
         Keys = keys;
         FullWidth = fullWidth;
         Edge = edge;
+        PixelShift = pixelShift;
         SourceJson = sourceJson;
     }
 
@@ -52,6 +54,9 @@ public sealed class OverlayDesign
     /// <c>null</c> where it follows the corner.
     /// </summary>
     public string? Edge { get; }
+
+    /// <summary>How it wants to be moved to spare an OLED screen; <c>null</c> where it does not.</summary>
+    public OverlayPixelShift? PixelShift { get; }
 
     /// <summary>
     /// The file, where the design has groups of CPU cores: how many there are is up to the processor it is shown for
@@ -91,13 +96,15 @@ public sealed class OverlayDesign
         var name = Text(document["name"]) is { Length: > 0 } named ? named : id;
 
         // The designer's data, and the pixel orbit, which is the host's to apply.
+        var pixelShift = OverlayPixelShift.Read(document["pixelShift"]);
+
         RemoveDesignerData(document);
         document.Remove("pixelShift");
 
         var fullWidth = document["fullWidth"] is JsonValue spans && spans.TryGetValue<bool>(out var full) && full;
         var edge = fullWidth && Text(document["edge"]) is "top" or "bottom" ? Text(document["edge"]) : null;
 
-        return new OverlayDesign(id, name, document.ToJsonString(Compact), [.. keys], fullWidth, edge, hasCores ? json : null);
+        return new OverlayDesign(id, name, document.ToJsonString(Compact), [.. keys], fullWidth, edge, pixelShift, hasCores ? json : null);
     }
 
     private static void Inspect(JsonObject widget, int depth, ref int widgets, ref bool hasCores, SortedSet<string> keys)

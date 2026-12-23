@@ -5657,6 +5657,53 @@ of 2.0 those of the classic rows; this one has both.
 - The merged OSD was not built or run on Linux yet: no Linux PC was in reach.
 - The record's Frame Warp status is not shown in the user interface yet.
 
+## 2026-12-22 - W9.1 and W9.2: the Windows service reaches the game through the Vulkan layer
+
+**Scope.** `CapFrameX.Service.Windows.Overlay` (new), its tests, `Test-OverlayInVkcube.ps1`, the composition root of the Windows
+service, `OverlayCoordinator.RestoreAsync` and `OverlayRestore`. Plan: Windows service plan 5.1.
+
+**Modules.**
+- The RTSS helper that had the name moved to `CapFrameX.Service.Windows.RtssDataProvider`, unchanged. The service's installer names paths from before
+  the move of the services (`..\CapFrameX.Service.Overlay`) and did not build before this either; W2 rewrites it.
+- `WindowsOverlayBackend` publishes design, values, place and options through 1.9's channels; `IInGameRenderer` is who draws, here
+  `VulkanLayerRenderer`. 20 files of 1.9 are linked from `source/`; none was changed.
+- Layer and manifest of both bitnesses lie in `vulkan` beside the service. `LayerRegistration` reads the registry and says what is wrong; it
+  registers nothing.
+- The log lines of 1.9's files reach the service's log (`HostLogSink`), those of the hardware library with them, which went nowhere before.
+- A remembered design that cannot be shown when the service starts is tried again every 5 s, on Linux too.
+
+**Decisions.** The order of show and hide, the design that waits for its values, no heartbeat of the backend's own, the owner of the `Global\` names and
+the way to give them to a 1.9 that starts: plan 5.1, "Rules the code of W9.1 follows". Different from the plan of the same day: each slice links the
+files it uses instead of all 42 at once, and `HookOverlayManager` waits for W9.3, because its constructor arms the early injection of
+the profile catalog.
+
+**Verification.**
+
+| | Result |
+|---|---|
+| `CapFrameX.Service.Windows.Overlay.Tests` | 46 passed, 2 only on request; mappings and events have names of the tests' own, read back by the layouts of the native readers |
+| Do they notice | withdrawing before the hide, showing before the publication and hiding for 1.9 each fail the tests meant for them |
+| vkcube (x64) through the backend, without administrator rights | AQUALINE at the top right, hidden, shown again, the Performance Strip across the width at the bottom, the end; seen on pictures of the frames below our layer. The staged layer loads before the registered one of an installed 1.9 |
+| The 32-bit layer in a 32-bit host | the same steps passed |
+| A program without the layer | told apart after 3 s |
+| Both service solutions | build; every test project once: 2,271 passed, 14 skipped |
+| The desktop application | builds |
+| `Test-OverlayInVkcube.ps1 -CheckOnly` | the service builds into its own folder and vkcube loads the staged layer from there |
+
+**The run through the elevated service** (`Test-OverlayInVkcube.ps1`, the same day, Intel Arc B390): every step passed. The `Global\` names were
+created, PresentMon's process list named vkcube as the target, AQUALINE was drawn by the layer in the unelevated vkcube, hidden, shown again and
+ended, and the service stopped when asked. Frame rates and the CPU's load, temperature and power were live. Its pictures showed two things:
+
+- *The GPU's load, temperature, clock and memory were empty and its power read 0 W.* `CapFrameX.IGCL.dll` was not staged with the service; settled in the next entry.
+- *After the overlay was shown again, the frame rates were missing for at least two seconds.* Showing it began a new count of the frames, on Linux as well;
+  1.x goes on counting while its overlay is hidden. The layer is not the cause: in vkcube it drew every new value within about ten frames. Why it took longer
+  than the one second to the next refresh was not found out; that PresentMon hands its rows over in waves is a guess. What changed:
+  the count begins with the frames the capture keeps for its archive (up to 500), where the frames of the target went on arriving, as they do while a
+  capture hotkey is registered (`CaptureOrchestrator.AddFrameListener`, `recentOf`). Otherwise it begins anew as before. Unit-tested; the script now
+  measures the time to the first frame rate, and that run is still to be made.
+
+**Known gaps.** 1.9 beside the running service is unverified, and no game was used. A design the layer refuses is not reported on Windows.
+
 ## 2026-12-22 - The Windows service reads Intel and Radeon cards
 
 **Scope.** `CapFrameX.Service.Windows.Telemetry.csproj`.
@@ -5676,6 +5723,426 @@ the service: it found vkcube, and its frame rate was in the overlay.
 
 **Known gaps.** "GPU Power" read 0 W on that laptop, also with administrator rights, but then without these DLLs;
 not compared with 1.9. No Radeon was at hand. `native/` and the installer's references to it go with W2.
+
+## 2026-12-22 - W9.3: the Windows service reaches games with Direct3D 11 and 12 through the hook
+
+**Scope.** `CapFrameX.Service.Windows.Overlay` (`InGameRenderer` and its parts), its tests, `Test-OverlayInVkcube.ps1`, the delivery path `hook` in the
+contract and the overlay view; OSD `50633ce`. Plan: Windows service plan 5.1.
+
+**Modules.**
+- `InGameRenderer` puts 1.9's `HookOverlayManager` behind the backend; 33 more files are linked from `source/`, none was changed. It replaces
+  `VulkanLayerRenderer`: the manager judges Vulkan games, too.
+- `FrameRowFeed` turns the frames of the target into the manager's rows, one per runtime. `LateEntry` keeps the hook out of a running game with another
+  overlay in it. `HookStatusWords` and `VulkanLayerWords` say what became of the overlay.
+- Hook DLLs of both bitnesses lie in `hook` beside the service. What the hook learns lies in `OverlayHook` below the folder for settings, not in 1.9's file.
+- OSD: the hook follows the life of `CapFrameX.Service.Windows.exe` as well. `cfx_present_host` is a Direct3D 11 or 12 program without anything of CapFrameX.
+
+**Decisions.** One judge per game, the manager's life, the hook while the overlay is switched off, games that run already, 1.9 before and after the
+service, and the learned profiles: plan 5.1, "One judge per game" and "The hook and its CapFrameX".
+
+**Found on the way.**
+- The hook would have slept in every game of the service, since it looked for a program named `CapFrameX.exe`. No test with the native test names can show
+  that: there a process is its own host.
+- `Test-OverlayInVkcube.ps1` activated the design before it pinned the target. With the hook, the service could have injected it into whatever program was the
+  target until then. It pins first now.
+
+**Verification.** Without administrator rights, on the laptop (Intel Arc B390):
+
+| | Result |
+|---|---|
+| The hook in `cfx_present_host`, Direct3D 11 and 12, 64 and 32 bit (`HookHostTests`) | 7 passed: AQUALINE drawn, hidden, the Performance Strip, ended, a second design beside the resident hook, left to a second manager in the place of 1.x, taken back; the program ends by itself with exit code 0. 25 pictures of its windows, looked at |
+| Another build's hook in the game | the second one stays out of the way, the first draws for both |
+| A second start | begins with the learned way, which the first verified; the hook had come in while the overlay was switched off |
+| A hook that finds no program it knows | is named after 8 s |
+| The host's name, with the real check instead of the test names | asleep without the service's name, awake with it, in all four combinations |
+| Unit tests of the overlay project | 64 passed, those that open programs only on request; five planted faults (the end hides, frames read while switched off, a row per frame, a resident hook overlooked, 1.9's folder) each failed a test |
+| vkcube through the new renderer (`VkcubeTests`) | 2 passed |
+| Native tests of the hook | 39 of 39 per bitness |
+| Both service solutions | build; every test project once: 2,289 passed, 18 skipped |
+| The desktop application, with the native sensor DLLs | builds |
+| The folder of injected copies | 1.9's copies were put back; same content |
+
+**The run through the elevated service** (`Test-OverlayInVkcube.ps1 -Direct3D d3d12`, the same evening at `1f6ad6ab` with the hooks of `50633ce`): 12 of 12 steps
+passed. With the `Global\` names, PresentMon 2.6.1 and the hook's real check of its program: found and pinned, injected into this one process, the way "vendor-aware"
+verified and learned, drawn, hidden, shown again with 60 FPS 218 ms after the answer (the frame rates that were missing for two seconds in the run of W9.2), ended, the
+service stopped. The first design took 1.8 s to be accepted, every later call 6 to 18 ms. The readings of the graphics card were missing because the native
+sensor DLLs were not built in that copy.
+
+**Known gaps.** No game was used. Not run elevated: Direct3D 11, the 32-bit hook and the watch for starting games (WMI) with the early
+injection it is for. The prebuilt hooks were replaced by builds of `50633ce` after this, with the owner's consent; `HookHostTests` passed
+with them as they are shipped. They are unsigned. Early injection, a changed stage and the texts for frame generation were not reached by a run, only by unit tests of 1.9 and of the texts.
+
+## 2026-12-22 - W9.4: charts of display times in the game, and the frames read once
+
+**Scope.** `CapFrameX.Service.Windows.Overlay` (`FrameRing`, `FrameRowFeed`), `IOverlayBackend.OnFrame` and `OverlayCoordinator` (shared), their tests,
+`Test-OverlayInVkcube.ps1`; OSD `43e20bb`. Plan: Windows service plan 5.1, "The frames come once" and "Charts of display times".
+
+**Modules.**
+- `FrameRing` writes PresentMon's frames of the target into 1.9's ring for a design that draws display times, and the metrics header tells the hook and the layer to
+  draw from it, with 1.9's delay.
+- The backend hears of the frames through `IOverlayBackend.OnFrame`, which the coordinator ties to the capture's one subscription. The renderer's own
+  subscription of W9.3, with its limit of 30 s and the look at a hidden target, is gone.
+- OSD: the ring has a test name (`Local\CfxOsdFrametimesV1_Test`), as the other channels have. Until then a test host read the ring of a running
+  CapFrameX, and no test without administrator rights could write it.
+
+**A gap of W9.3 closed.** Nothing noticed when the manager got a game that `LateEntry` keeps the hook out of; only the words for it were checked.
+`InGameRendererTests` looks at the manager's own target now: barred, let in once something of CapFrameX is inside, and across changes of the target.
+
+**Verification.** Without administrator rights, on the laptop (Intel Arc B390); the frames are made up as PresentMon delivers them, every eighth late on the
+display and the next one early, which no renderer can see by itself:
+
+| | Result |
+|---|---|
+| A line of display times in `cfx_present_host`, Direct3D 11 and 12, 64 and 32 bit | drawn with that pattern, gone while hidden, over the whole chart right after it was shown again; 12 pictures |
+| The same in vkcube, by the layer | the same |
+| The same with hooks from before `43e20bb`, which do not know the test name | no line, so the test sees the ring and nothing else |
+| Unit tests of the overlay project | 74 passed, those that open programs only on request; four planted faults (the ring ends with a hide, goes on in the next game, no delay, lines of a chart overlooked) and the one of W9.3 each failed a test |
+| One subscription | a shared test: every frame once, across a change of design and a hide, none without a design; a second listener planted failed it |
+| Native tests at `43e20bb` | hook 39 of 39 and layer 13 of 13 per bitness |
+| Both service solutions | build; every test project once: 2,300 passed, 20 skipped. An editor test (`Edits_come_back_when_the_design_became_one_the_editor_does_not_open`) failed once in a run of everything and passed in 60 more; why is not known |
+| The desktop application | builds |
+
+**Known gaps.** Display times of the real PresentMon were not in the ring yet: that takes administrator rights (`Test-OverlayInVkcube.ps1 -DisplayTimes`, also with
+`-Direct3D`). No shipped design draws display times. The tests of the ring need hooks and layers of `43e20bb`; the prebuilt ones are older, and
+work the same outside of tests.
+
+## 2026-12-22 - W9.5: the overlay in a window above the game
+
+**Scope.** `CapFrameX.Service.Windows.Overlay` (`HookFreeRenderer` and its parts, the choice of the way in `WindowsOverlayBackend`), the service's manifest,
+`Warning` in the state of the overlay (shared, view), tests, `Test-OverlayInVkcube.ps1 -Direct3D d3d9`; OSD `ad513d1`. Plan: Windows service plan 5.1, "The window above
+the game".
+
+**Modules.**
+- `HookFreeRenderer` drives `OsdHost` as 1.9's `OsdOverlayBridge` does, for one target and a scene. `OsdWindow` is the thin layer over `OsdHost`, so that a test can
+  take its place. `GameDisplay` finds the display a game is on, `DominantPresentMode` how it gets there, `SceneSeries` what the charts of a scene draw (for the
+  ring of W9.4 as well).
+- The backend chooses between the game and the window, and changes while a game runs.
+- `OverlayDeliveryPaths.HookFree`, `OverlayBackendState.Warning` and `OverlayStateDto.Warning` are new; the overlay view names the way and shows the warning.
+- OSD: `cfx_present_host` shows Direct3D 9, too. No DLL changed.
+
+**Found on the way.**
+- The service did not say that it knows scaled displays. Without that, Windows makes a window of 380 pixels 475 wide on this laptop (125 %), measured.
+- A scene sets the place of the window back to the design's. A noted window did not show that, the real one did: it stood at 40, 40 instead of where it was wanted.
+- The service runs with the server garbage collector, 1.9 with the workstation one. That was suspected to disturb the drawing thread, and does not.
+
+**Verification.** Without administrator rights, on the laptop (Intel Arc B390, 125 %); PresentMon's frames are made up:
+
+| | Result |
+|---|---|
+| The window above `cfx_present_host` as the screen shows both: Direct3D 9 in 64 and 32 bit by itself, Direct3D 11 where it was chosen | 3 passed, 12 pictures: 900 pixels of the design are 900 on the screen, gone while hidden, the chart full 0.7 s after it was shown again, gone with the design |
+| Above vkcube with the layer loaded | on the screen, and not in the game's own picture |
+| Hook tests after the change (`HookHostTests`) | 11 passed |
+| Unit tests of the overlay project | 88 passed, those that open programs only on request; six planted faults (a window for a reason that may pass, values every time, always cloaked, the design's place kept, gone with a hide, drawn in the game as well) each failed a test |
+| The drawing thread, 23 s each, twice per mode | workstation: longest gap 101 and 106 ms, pauses 61 and 65 ms, 98 MB private; server: 101 to 110 ms, 37 and 39 ms, 133 and 138 MB |
+| Both service solutions | build; every test project once: 2,315 passed, 22 skipped |
+| The desktop application | builds; the view's two files pass the linter and the template compiler |
+
+**Known gaps.** No game was used. That a game keeps its plane below the window, and hides without lost pictures by the empty frame, was measured for 1.9 and not
+here: the test programs run in a window, which Windows composes anyway. A Direct3D 9 game in exclusive fullscreen was not tried; Windows usually shows no other window above one. One display
+only was at hand. Nobody can choose the window yet (W9.6). 1.9's own summaries of the drawing thread were in no log on this PC; its mode was measured with the
+service's code instead.
+
+## 2026-12-22 - W9.6: where the overlay is drawn as a setting, what the game upscales with, and the walk for OLED screens
+
+**Scope.** The overlay's port, settings and coordinator (shared), `WindowsOverlayBackend`, `GET /api/overlay/ways`, the overlay view, tests, and
+`Test-OverlayInVkcube.ps1`, which changes the way while the program runs. The window tests of W9.5 were repaired. Plan: Windows service plan 5.1, the three parts marked W9.6.
+
+**Modules.**
+- `OverlayOptions` carries the way and the display beside size and place; `IOverlayBackend` says which ways, displays and readings of the game it has. The members have
+  answers of their own, so the Linux backend did not change.
+- `PersistedOverlaySettings` has `delivery` and `display`. `OverlayCoordinator` knows "off", places the overlay (`PlaceAsync`) and asks the backend for what only the
+  game can tell.
+- `GameTechnology`, `PcDisplays` (Windows); `cx-overlay-way` (the card "Where it is drawn").
+
+**Decisions.**
+- The window goes to another display as it is. In W9.5 another display was another window, which comes and goes for nothing.
+- With the window chosen the game is not examined for an anti-cheat, since nothing of CapFrameX goes into it.
+- Off does not end the design. "Switch off" in the view does, as before.
+
+**Found on the way.**
+- A picture of the screen shows whatever lies there. A test of W9.5 photographed a browser above the test program. It now looks at who owns the screen in a grid of 20 pixels
+  before and after the picture, and fails without taking one.
+- In a run of all window tests in one process the pictures of the hook tests came out at 80 % on the display at 125 %: one of the tests made the whole
+  process aware of scaled displays, which the programs are not. It is aware from its start now, as the service is, and each picture says for its moment how it
+  counts. Without that the program fills 0.80 of its picture, with it 1.00, measured.
+- The editor said that this version only keeps the wish for the OLED walk. It says what it does now.
+- The walk was a place early or late where a step fell on a full millisecond: the PC's clock has more digits than a `double`. It is counted in whole numbers.
+
+**Verification.** First without a window, since the PC was in use, then the tests that open some:
+
+| | Result |
+|---|---|
+| Both service solutions, the parity tool of the editor | build |
+| Every test project once | 2,330 passed, 23 skipped (11 of them open programs) |
+| Eight planted faults (no walk, off keeps the scene, the game's keys always bound, a missing way accepted, a display that is gone, the hook beside the window, frame generation always on, the way not taken over) | each failed a test |
+| View | 375 unit tests, linter, build; browser tests without a window: 37 of the overlay view, 62 of the editor |
+| `HookHostTests`, `VkcubeTests` and `HookFreeWindowTests` in one process, without administrator rights | 20 of 20 passed. In the pictures a change of the way takes the overlay out of the program into the window and back, with the one hook that stayed in it |
+
+**With administrator rights** (`Test-OverlayInVkcube.ps1`, the shipped DLLs, the real PresentMon), later on the same day:
+
+| | Result |
+|---|---|
+| vkcube through the layer | every step: drawn, hidden, shown with a frame rate 34 ms after the answer, into the window, off, back in the game |
+| Our program with Direct3D 9 | every step. PresentMon calls it `D3D9`, and the window stands in by itself. In three spans of 10 s no stall, no slow tick, the longest gap 101 ms at a period of 100 ms |
+| Our program with Direct3D 12, a chart of display times | every step, in the third run: the hook draws, 100 of the last 100 frames in the ring have a display time, the ring goes on while hidden, the way changes, names and sensors are in the first values after a show |
+
+- The program with Direct3D 9 ended while Windows asked for the confirmation, which takes its device away. The script starts the Direct3D programs after that now.
+- In the first two runs with Direct3D 12 only 4, then 1 of the last 100 frames had a display time. In the second nothing of the program's window could be seen, though the script had
+  put it in front of all others: Windows shows no picture of such a window. What was in the way is not known; a minimized window it was not. The program starts after the
+  confirmation now, the script says what lies over its window, and in the third run all of it was seen.
+- A run that stopped half-way ended with success as its exit code. It does not any more.
+- The service replaced the copy of the hook that CapFrameX 1.9 had in the user's folder (`%LOCALAPPDATA%\CapFrameX\hook`), as 1.9 does with an older one. It was put back
+  byte for byte by hand; the script does that by itself now, as the hook tests did before.
+- An overlay that was shown again had dashes for names and sensors until the first read of the sensors was done (a picture of vkcube shows it): with "Show in game", another design,
+  or after "off", not after a capture, which only hides it. Its session ended with the hide, and the next one began with nothing. Now the sensors are read once before the design goes
+  out (`OverlayHeadStart`), where they are known already, for at most half a second. It holds for Linux as well. Values of the time before the hide are not shown. The price is
+  the time of that read: 239 ms for one sensor of the processor here. Four faults planted there (nothing taken over, no names, the GPU forgotten, no bound) each failed a test.
+
+**Known gaps.** After a change of the way a chart begins anew in the window. Back in the game it still has its old
+frames and draws a straight line over the time between until that has scrolled out: the ring of PresentMon's frames is closed meanwhile. No game ran, so no reading of an upscaler or a
+frame generation was seen from one here; the tests write the memory of the layer themselves, and 1.9's measurements stand for the rest. The displays are read when
+the view opens, so one that is plugged in later is offered the next time. The walk on Linux uses the message of a changed setting and was not watched there.
+
+## 2026-12-22 - The Performance Strip: units, one line for its values, and room below them
+
+**Scope.** `strip()` in `scripts/OverlayDesigns/revisions.py`, the file it builds
+(`CapFrameX.Service.Shared/overlay-designs/Performance-Strip.json`), `OverlayPresetsTests` and `OverlayPreviewRendererTests`.
+1.9's strip (`overlay-templates`) is unchanged.
+
+**Problem.** The owner saw the strip in a test program: the values on the right stood too close to the line of the wide chart
+below them, and had no unit. Their frames even reached into that chart. Two flaws of the same kind: the large value stood
+8 pixels higher than the small ones, and its name 3 pixels higher than theirs.
+
+**Decisions.**
+- **The names are tiles of their own.** The renderer puts a name as far below its value as the value is large, so values of two sizes
+  and their names never share their lines. Apart from them, the names stand close under the values, and most of the new room
+  comes from there. As text tiles they are semibold, where the name of a metric is regular.
+- **The strip is 6 pixels higher**, 336 instead of 330, for the rest of the room. The small chart grows with the row.
+- **"FPS" is the unit of the metric**, not a text beside it. 1.9's designer and its overlay replace an empty unit and leave this one, so it
+  is never there twice. The renderer centres a unit beside its value, here as in every other design.
+- **The outline has eight copies instead of twelve.** Seen at six times its size it is as smooth, and the strip has 56 tiles of the 64 1.9 takes.
+- **The frames hold `8888.8 FPS`.** The renderer shrinks a wider value, and the copies of an outline have different paddings, so each would shrink
+  by another share. At first the frames held `2348.6` only; the new test found it.
+
+**Measured** at the design's own size, 1920 pixels wide, on pictures of the preview renderer:
+
+| | Before | After |
+|---|---|---|
+| Letters of the names to the line of the chart | 7 px, 10 px under the large value | 29 px |
+| Outline to that line | 4 px | 27 px |
+| Lower edge of the values | 93, 93, 85 | 84, 84, 85 (one line; the round figures reach a pixel below it) |
+| Lower edge of the names | 130, 130, 127 | 114, 114, 114 |
+| Value to its name | 22 px, 27 px | 15 px |
+| Right edge of values, names and the numbers at the chart | within 4 px | within 2 px |
+
+**Verification.**
+
+| | Result |
+|---|---|
+| Pictures 1280, 1920, 2560 and 3840 px wide, with two, three and four digits before the point | the same room and lines in each (20 px from the letters to the line at 1280, where the whole strip is smaller), nothing cut off, three and four digits equally high |
+| 1.9's import | the file comes back byte for byte, 56 tiles, 83 KB. Its designer and its overlay bind the three values and show "FPS" once |
+| Two new tests: units, no frame in a chart, room below; and on pictures at four sizes one line for values and names, nothing shrunk | fail with the former file, pass with the new one |
+| Five planted faults (a unit missing, the values lower, a frame in the chart, a value off the line, narrow frames) | each failed a test |
+| Every test project once, with the renderer's library; both service solutions | 2,344 passed, 17 skipped (11 open programs, 6 need administrator rights); both build |
+
+**Known gaps.** The strip was not drawn in a program or a game, only by the preview renderer. For Linux the widths were computed with the font it
+draws Bahnschrift with (`8888.8 FPS` fits with 4 % to spare); it was not drawn there. A reading that is missing for a moment is still
+a white dash without its outline, since the renderer gives a dash the design's text colour whatever the tile says.
+
+## 2026-12-22 - Grid lines that were missing with Direct3D 12
+
+**Scope.** In `CapFrameX.OSD` (`claude/osd-canvas`, `b28b50f`): `cpu_chart_store` with its test, the Direct3D 12 host of the hook, the compositor and
+the feeds of both Vulkan layers. Here: the two hooks and the two layers in `external/CapFrameX.OSD-prebuilt`, `HookHostTests`, `WindowPicture`.
+
+**Problem.** In 3 of 8 pictures of the Performance Strip in our program with Direct3D 12 the wide chart had the numbers of its grid but not the lines. The
+renderer's thread hands over a new panel first and the chart's copies over it about 3 ms later. A picture of the game in between uploaded the
+new panel and laid the copies over the old one across it, background and all. The next copies rewrite only the rows of their curve, because everything
+else equals the panel; it did not, and the old background stayed until a text changed. The saving of rows is from 2026-11-14, so 1.9 has the same fault.
+
+**Decisions.**
+- **After a new panel only the rows of the curve are written.** The texture is the panel then, so there is nothing else to write. That mends the fault where both
+  Direct3D 12 and Vulkan have it, and is less work than before.
+- **A curve that no copy reaches any more is covered by the panel.** Where a chart moved, shrank or went, its old curve would have stayed. The store says
+  so, and the host uploads the panel once more for the same picture.
+- **A picture that falls between the two still shows the old curve**, in its own rows and with their background, for that one picture. To avoid that too, a new
+  panel would have to wait for its copies, in three hosts and with a way out for copies that never come. For one picture of a few milliseconds that is not worth it.
+- **The tests in a window look at the grid now.** They counted drawn pixels only. The lines that run through the picture from side to side are counted: 7 or 8 in the
+  pictures that were right, 2 in the three that were not.
+
+**Measured** with the shipped core and the strip at 1920 pixels, without a window, while the axes change every 3 s:
+
+| | Before | After |
+|---|---|---|
+| Pictures with something of an older panel, 60 / 144 / 360 FPS | 106 of 1,171 / 87 of 2,727 / 695 of 6,331 | none |
+| Written when a text changes, 144 FPS, two runs | 837 and 827 KB, 136 and 132 µs | 229 KB, 38 and 44 µs |
+| Written for every other picture, the same runs | 300 and 307 KB, 52 and 49 µs | 309 and 312 KB, 52 and 49 µs |
+
+How many pictures are wrong is chance: in the two runs of the lower rows 377 of 2,683 and 321 of 2,767 were before, and again none after. In the first run at
+144 FPS a picture fell between panel and copies 17 times in 70 changes.
+
+**Verification.**
+
+| | Result |
+|---|---|
+| Native tests of a fresh copy of `b28b50f` | 129 of 129: core 25, hook 39 per bitness, layer 13 per bitness |
+| `cpu_chart_store` | the order of the fault; charts that move, shrink or go; 60,000 random steps with lost panels, newer copies, other sizes, a cleared store, three textures |
+| Six planted faults in the store, the former way of writing among them | each failed that test |
+| Every test project once, both solutions | 2,347 passed, 17 skipped (11 open programs, 6 need administrator rights); both build |
+
+**In windows**, later on the same evening, without administrator rights:
+
+| | Result |
+|---|---|
+| `HookHostTests`, `VkcubeTests` and `HookFreeWindowTests` in one process, five times | 98 of 100 passed. The grid is on all 43 pictures of the strip, 18 of them with Direct3D 12 |
+| The Direct3D 12 cases five times more | the grid is on 20 of 20 pictures. The one case that reads the screen failed each time: the PC had locked itself, and the test takes no picture of a foreign window |
+| The same case with the hooks from before (`ad513d1`), six times | 7 of 12 failed, each with 2 lines in the place of 5 or more |
+
+**Open: a program that stands still.** The two of the 100 that failed have one thing in common: right after the hook had come into our program with Direct3D 12 the program showed no
+picture for 10 seconds, and the overlay waits as well. The hook's log, read again start by start, has more of them:
+
+| Starts with a hook, that evening | Slower than 1.5 s to the first picture |
+|---|---|
+| 21:56 to 22:00, first run of all window tests, new hooks | 0 of 14 |
+| 22:00 to 22:15, four more runs, new hooks | 7 of 55: 2.3, 2.1, 1.9 and 2.0 s, one of them with Direct3D 11 for certain; 7.1 s, 10.0 s and none at all with Direct3D 12 |
+| 22:15 to 22:20, former and new hooks | 0 of 39 (12 more without a hook, none slow) |
+| 22:20 to 22:28, new hooks | 0 of 32, but the PC was in standby with the lock screen in front (Kernel-Power 506 and 507), so they show little |
+| 22:41 to 22:54, new hooks | 0 of 35 |
+
+- **What the log rules out**: the drawing code. It is all that changed, it runs in a Present, and there was none. In every case the hook had finished its work after 0.5 to 0.9 s.
+- **What it hints at**: the program waits in its own Present for the display. That is all the two programs, Direct3D 11 and 12, have in common; only the second one waits for
+  a fence as well. No stack was taken, so this is not proven.
+- **What is not known**: whether it needs the hook, and whether the former hooks do it too. They did not run between 22:00 and 22:15.
+- The slow starts came when nobody had touched the PC for 6 to 17 minutes. A comparison was begun three times later, all window tests with the new hooks, the bare program and the former
+  hooks in turn, and ended each time within 3 minutes because the PC was in use. It never got past the new hooks and never had a PC left alone for longer than 5 minutes.
+
+**2026-12-23, an hour on the same PC**, on mains power, with a sampler for the threads of the program, a copy of the program that measures its own gaps, and an observer of the display's
+vertical blank. The standstill came back, 1.1 to 1.6 seconds long.
+
+| | Starts | Stood still |
+|---|---|---|
+| Window tests, new hooks, the program's window in sight | 24 | 11, each time after a program in which the overlay had drawn |
+| Window tests, new hooks, the window behind another one | 28 | 0 |
+| Window tests, former hooks, the window behind another one | 5 | 0 |
+| Window tests in turn, all windows seen in sight: former hooks | 10 | 5 |
+| The same, new hooks | 10 | 4 |
+| Program alone, a hook put in by hand, new and former | 32 and 28 | 1 and 0 |
+| Program alone, no hook | 128 | 3 |
+
+- Whether the window was in sight was seen in the runs of 14 and 5 starts; for the last 5 of the 24 it is concluded from how fast the hook came in, which Windows slows down in a program nobody sees.
+- **What it waits for**: its own Present. The stacks from inside show the program in DXGI, called before the patch, so the hook is not even on them; a program with Direct3D 12 waits for its
+  own fence behind that Present. The hook's thread is gone by then, nothing holds a lock, and none of our code runs. Windows does not take the next picture from this one window.
+- **It happens to a program without a hook**: 1.5 seconds at 08:26:18, but right after a program that had one, and 1.5 seconds at 08:26:30, when somebody touched the PC.
+- **There is a second one that only looks the same.** At 08:34:08 the vertical blank of the display itself stopped for 1.56 seconds, and with it the composition of the desktop and the
+  program, which had no hook; four seconds later the PC went into standby after five minutes without a touch. In the tests the display's clock ran on while the program stood still.
+- **Guesses that did not hold**: three minutes without a touch as such, the open side bar of Windows, a program before that was killed instead of closed, the hook put in right after the first picture.
+- **The former hooks do it as well**, measured later that morning: the five slow tests with the former and the new hooks in turn, four times, every window seen in sight for the whole start. Former
+  5 of 10, new 4 of 10, each 1.3 to 1.7 seconds. So it is older than the repair of the grid lines, and the code that puts the hook in is the same in 1.9. It came with 16 seconds since the last touch of the
+  PC as well as with 240, so that does not matter. Three of the nine came after a program that was killed with a sleeping hook in it, in which no overlay had drawn; all nine came after a program with a hook.
+- **What is left open**: what in the program before makes Windows do it. The stands of 7 and 10 seconds on battery did not
+  come back. Direct3D 11 programs end with 4 references to their device when a hook drew in them, former and new alike, and with 0 without one; closing one by hand like that held up nobody.
+- **What it means for the tests** (the owner's decision): they tell the two apart, by the pictures the hook counts in the program. An overlay still has 10 seconds in which the program shows pictures,
+  so one that comes late is noticed; while the program stands still they wait up to 30 seconds more, and the frames the test hands to the service in place of PresentMon stop as well. A failure says how
+  long the program stood still. A picture is taken after 400 ms in which the program showed some: in a run of this morning one fell into a standstill in the middle of a test and had the design before in it. A
+  program whose main thread was held for 14 seconds passed. The tests with vkcube, which have no such count, wait 30 seconds in place of 15. All 20 window tests passed with it.
+
+In a run with a game this is what to look for: a game that stands still for a second or more shortly after its window appears, once with the overlay on and once with it off, best right after another game was
+closed. `watch.py` in the notes of these sessions reads the hook's log beside a game and says how late the first picture came; the other tools and the stacks lie beside it.
+
+**Known gaps.** No game. The lines of the Vulkan compositor ran in the vkcube tests, which do not look at a grid. The Linux layer was not built and not tested; its PCs
+cannot be reached at the moment. The four DLLs are not signed. Whether 1.9 gets the fix is the owner's decision.
+
+## 2026-12-23 - The counted frame rate reaches the edge of its chart
+
+**Scope.** In `CapFrameX.OSD` (`claude/osd-canvas`, `170290d`): the counted curve of the chart widget, `CountedFramerate.h`, `ChartGeometry.h`, `scene_core`. Here: all five native DLLs in
+`external/CapFrameX.OSD-prebuilt`.
+
+**Problem.** The owner saw the wide chart of the Performance Strip flicker at its right end in The Last Caretaker (Direct3D 12). The counted frame rate has a sample every 50 ms and none past the newest frame. The
+game's own graph ends at that frame, so the curve ended 0 to 18 px before the edge and its end jumped with every sample, up to 20 times a second. The repair of October holds for frame times,
+display times and thresholds; this series came later and handles its end itself. PresentMon's replay runs 2.5 s behind, has the samples past its edge, and always reached it. The code is the same in 1.9.
+
+**Decisions.**
+- **The curve is drawn later, by a constant.** Two samples (100 ms), because the shape between two samples depends on one more on either side, plus the time by which a chart's lines are built past the window end for
+  the copies a host scrolls on. That is 0.18 s on the strip at 1920 pixels and 0.23 s on a chart of 320 pixels. Everything drawn is final then.
+- **Not held at its last height.** That would have reached the edge too, but as a flat piece of up to 18 px that takes another shape with every sample: another flicker for the first.
+- **In a chart that also draws the frame rate of every frame** the two lines lie a little further apart. The counted one is an average over the second before, so a change stood in the middle of its slope 0.5 s after it
+  happened; now it is about 0.7 s. No shipped design has both in one chart.
+- **The first curve after a start comes as much later**, 1.2 to 1.3 s after the first frame instead of 1.0 to 1.1 s.
+
+**Verification.**
+
+| | |
+|---|---|
+| `scene_core`, new `CountedCurve`: every picture of eight streams (60, 144 and 240 FPS, uneven, hitches, frame generation pairs, a drop, a pause) on 1826 and 320 px, own graph and replay | 32 of 32; the curve is at the edge in every copy, starts at the left edge, has no gaps, and a column moves by at most 0.01 px |
+| The same with the code from before | 22 of 32 fail, among them all 16 of the own graph (30 px and 8 px open, the scrolled copies included) |
+| Seven planted faults, such as one sample too few or no delay | each found |
+| 60 pictures of the strip in a row through the preview | the end of the curve jumped 58 times before, never now |
+| The other 34 shipped designs, calm and under stress | the same to the pixel |
+| Native tests of a fresh copy of `170290d` | 129 of 129: core 25, hook 39 per bitness, layer 13 per bitness |
+| Pictures of the strip in our programs with Direct3D 11 and 12, x64 and x86 | the curve ended 4 to 13 px before the grid lines on all 28 with the hooks from before; on 8 of 8 with the new ones it reaches the edge, 2 px past them |
+| The same in vkcube, one picture per layer | 4 px open with the former layer, at the edge with the new one |
+| Window tests of the service (20) | 19 passed, one failed: see below |
+| Service test projects | 2,352 passed, 17 skipped |
+
+**The window test that failed** is `A_hook_that_knows_no_such_capframex_is_named`. It expects a hook that finds no CapFrameX and sleeps. A 2.0 service ran on the PC at the time, for measurements in a game, and
+the hook found it: its log has no "DORMANT" line this time, as it had in every run before. So the test needs a PC without a running CapFrameX. It was not repeated without the service.
+
+**In the game** (added the same day): the owner sees no flicker any more in The Last Caretaker (Direct3D 12, XeSS frame generation, hook `336F2AD9`).
+
+**Known gaps.** The Linux layer was not built and not tested. The DLLs are not signed. Whether 1.9 gets the fix is the owner's decision.
+
+**Seen beside it.** The file of a capture of 2.0 on Windows names no processor, graphics card and driver. That is the known gap of `ISystemInfoProvider`: architecture plan, section 3 (the table of the ports and the state below it), and
+`Windows.Platform` in the Windows service plan. Nothing was done about it.
+
+## 2026-12-23 - Three faults of the service from its first run with a real game
+
+**Scope.** `Windows.Capture` (launcher, frame source, configuration), the shared capture (process list, orchestrator, hotkeys, catalog), the overlay's state, the API's two streams, `Program.cs`. Tests:
+`PresentMonLauncherTests`, `ServiceHostTests`, more in the tests of the frame source, the list, the orchestrator, the hotkeys and the overlay, and a program that stands in for PresentMon.
+
+**What happened.** The Last Caretaker, state `4f704c8e`, 09:24 to 10:10.
+
+1. *PresentMon was gone and nobody noticed.* At 09:49 a run of our own test projects ended the session of the running service. The service only logged "PresentMon exited."; the capture stayed armed, the
+   process list kept its entries, and the game that started at 10:04 never got an overlay.
+2. *The service took itself for a game.* Its window above the game presents, and once the game had ended it was the only candidate left.
+3. *The end took 30 seconds and crashed.* The frontend's event stream held the web server until the host's patience was over; with the cancelled token `CaptureHotkeys.StopAsync` threw.
+
+**Why the tests did that.** Three test classes create the older `PresentMonCaptureService` and dispose it. Its stop called `--terminate_existing_session` whether it had started anything or not, without a session name,
+so for PresentMon's default "PresentMon": the name the service used too, and CapFrameX 1.x uses. Every one of those tests ended the PresentMon of whatever CapFrameX was in use on the PC, 1.9 included.
+The group Performance Log Users is enough for it, no administrator rights.
+
+**Decisions.**
+- **A session name of its own**, with the port in it, which no two services share. That takes the fight away instead of settling it: neither side can end the other's any more. Checked with the real PresentMon: two of them side
+  by side, one ended by its name, the other goes on. The price is a second PresentMon while 1.x runs as well.
+- **Beside a 1.x** frames and capture go on; the overlay stands aside as before. Both have F11 for the capture by default, so one press records in both.
+- **It is started again for as long as somebody needs frames, without a last time.** Five pauses, the last of them five minutes. Giving up for good would bring back the fault: only a new start of the service would help. A
+  try takes nothing from anybody, since the session is ours.
+- **A capture ends with what it has.** "Run 1 saved ... It ended early: PresentMon ended unexpectedly (exit code 0), so there are no frames. CapFrameX starts it again by itself." The same for a game that ends during a capture,
+  which used to run on without frames until its time was over, or for ever. Both hold on Linux too, where the link to the layers can be lost.
+- **What the user pinned stays pinned** when the source comes back within ten seconds.
+- **The service leaves its own process out of the list** by its id, so it can be neither chosen nor pinned. The names of our programs (`CapFrameX.Service.Windows`, `.Linux`, `capframex-ui`) are ignored by default, for a
+  second one beside it. The Linux service opens no window and shares both rules.
+- **Both streams end with the service.** The other hosted services were looked at: they are `BackgroundService`s, whose stop does not throw on the token, or do nothing at their stop.
+
+**A fault of the first version, found by the host test**: the launcher and .NET waited for each other. `Process.Exited` is raised under a lock of the process, the handler waited for the launcher's gate, and `Stop`, which held
+the gate, waited for the lock to dispose the process. The end is handled on a thread of its own now, and a test starts and stops ten times.
+
+**Verification.**
+
+| | |
+|---|---|
+| Sixteen planted faults, one per rule above | each found by the test that is there for it. One was not at first: that test looked at the wrong PresentMon and was written anew |
+| Service test projects, both solutions built | 2,386 passed, 17 skipped |
+| Through a real web server, with an event stream and a live stream open | gone in less than two seconds; hotkeys given back, no PresentMon and no session left |
+| PresentMon ended by its session's name during a capture, on the stand-in | the state says why, the record is written, armed again by itself with a new PresentMon |
+| The real PresentMon, without administrator rights | its end is noticed, one in a session of another name goes on |
+
+**Looked at, nothing done.**
+- *The token in the log.* ASP.NET's request log writes whole addresses, and those of `/api/events` and `/api/stream` carry the session's token. Today the log goes to the console alone; no host writes a file, and there is no installer.
+  The plan wants a file "always" (section 2.1). Before that comes, the category `Microsoft.AspNetCore` belongs at Warning in both hosts: it is 5 MB in 46 minutes of this run, and section 4 says never to log the token.
+- *The hook goes into a game before it is the target.* As in 1.9, whose code it is: for the games of the shipped, the user's and the learned profiles with early injection the manager looks for the process by itself. The rules for
+  games with an anti-cheat hold there as well, asked anew before the plan and again right before the injection. What they cannot see on that way is a module the game loads later. **One rule is not asked on that way, in 1.9 and
+  in the service:** the one that keeps the hook out of a running game into which another overlay is already hooked (`RefreshForeignOverlayGate`, `LateEntry`).
+
+**Known gaps.** The elevated service has not run with this. The steps are in the notes of these sessions (`service-faults/steps.md`).
 
 ## Documentation Rules For Future Steps
 

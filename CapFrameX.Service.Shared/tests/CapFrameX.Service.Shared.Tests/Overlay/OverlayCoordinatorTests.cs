@@ -14,6 +14,8 @@ using CapFrameX.Service.Contracts.Telemetry;
 using CapFrameX.Service.Core.Platform;
 using CapFrameX.Service.Shared.Tests.Capture;
 using CapFrameX.Service.Shared.Tests.Telemetry;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
 
 namespace CapFrameX.Service.Shared.Tests.Overlay;
@@ -113,11 +115,19 @@ public sealed class OverlayCoordinatorTests : IAsyncLifetime
     {
         public OverlayOptions Options { get; private set; } = new();
 
+        public bool SwitchedOff { get; private set; }
+
         public event Action? Changed;
 
         public void Set(OverlayOptions options)
         {
             Options = options;
+            Changed?.Invoke();
+        }
+
+        public void Switch(bool off)
+        {
+            SwitchedOff = off;
             Changed?.Invoke();
         }
     }
@@ -379,6 +389,59 @@ public sealed class OverlayCoordinatorTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_design_that_cannot_be_shown_yet_comes_back_when_it_can()
+    {
+        await Show();
+        await _overlay.DisposeAsync();
+        await _backend.ApplyAsync(null);
+        _overlay = Coordinator();
+        _backend.Availability = PlatformAvailability.Unavailable("CapFrameX 1.x is running.");
+
+        var services = new ServiceCollection().AddSingleton(_overlay).BuildServiceProvider();
+        using var restore = new OverlayRestore(new OverlaySelection(_folder), services, _time, NullLogger<OverlayRestore>.Instance);
+        await restore.StartAsync(CancellationToken.None);
+        await Until(() => _time.Advance(OverlayRestore.RetryInterval), () => _backend.AvailabilityAsked > 2);
+
+        Assert.False(restore.ExecuteTask!.IsCompleted);
+        Assert.Equal(OverlayStates.Off, _overlay.State.State);
+
+        _backend.Availability = PlatformAvailability.Available;
+        await Until(() => _time.Advance(OverlayRestore.RetryInterval), () => restore.ExecuteTask.IsCompleted);
+
+        Assert.Equal(Aqualine, _overlay.State.ProfileId);
+        Assert.NotNull(_backend.Template);
+    }
+
+    [Fact]
+    public async Task A_choice_ends_the_wait_for_the_design_that_was_active_last()
+    {
+        await Show();
+        await _overlay.DisposeAsync();
+        await _backend.ApplyAsync(null);
+        _overlay = Coordinator();
+        _backend.Availability = PlatformAvailability.Unavailable("CapFrameX 1.x is running.");
+
+        Assert.False(await _overlay.RestoreAsync());
+        await Show("");
+        _backend.Availability = PlatformAvailability.Available;
+
+        Assert.True(await _overlay.RestoreAsync());
+        Assert.Equal(OverlayStates.Off, _overlay.State.State);
+    }
+
+    /// <summary>Lets the clock run until something has happened on another thread.</summary>
+    private static async Task Until(Action tick, Func<bool> done)
+    {
+        for (var i = 0; i < 500 && !done(); i++)
+        {
+            tick();
+            await Task.Delay(5);
+        }
+
+        Assert.True(done());
+    }
+
+    [Fact]
     public async Task A_design_that_is_gone_or_damaged_after_a_restart_is_no_fault()
     {
         var id = Profile("fps");
@@ -434,6 +497,205 @@ public sealed class OverlayCoordinatorTests : IAsyncLifetime
         _placement.Set(new OverlayOptions(80, OverlayAnchor.TopCenter, 0, 10, true));
         await Eventually.True(() => _backend.Options == new OverlayOptions(80, OverlayAnchor.TopCenter, 0, 10, true), "the change was not handed on");
         Assert.Equal(1, _backend.Calls.Count(call => call == "scene"));
+    }
+
+    private string Mine(string more = "", string key = "fps") => _profiles.Create(new CreateOverlayProfileRequest($"Mine {_profiles.All.Count}", JsonDocument.Parse(
+        $$"""{ "version": 1, "name": "Mine", {{more}} "root": { "type": "panel", "children": [ { "type": "metric", "key": "{{key}}" } ] } }""").RootElement)).Profile!.Id;
+
+    [Fact]
+    public async Task Switched_off_in_the_settings_nothing_of_it_is_left_and_the_design_stays_chosen()
+    {
+        var id = Mine();
+        await Show(id);
+        await PlayAsync();
+        _backend.Report(new OverlayBackendState(OverlayDelivery.Drawing, OverlayDeliveryPaths.Hook));
+
+        _placement.Switch(off: true);
+        await Eventually.True(() => _backend.Template is null, "the overlay is still there");
+        await Eventually.True(() => _backend.Target is null, "it still has a target");
+        await Eventually.True(() => _overlay.State.State == OverlayStates.Off, "the state does not say so");
+
+        Assert.Equal((id, "The overlay is switched off in its settings.", null), (_overlay.State.ProfileId, _overlay.State.Detail, _overlay.State.DeliveryPath));
+        Assert.False(_backend.Visible);
+        _time.Advance(TimeSpan.FromSeconds(6)); // the grace of a lease
+        Assert.Empty(_demand.ActiveKeys);
+
+        // Another design may be chosen meanwhile, and hidden or not. Nobody draws it.
+        var other = Mine(key: "fpsP1");
+        await Show(other);
+        await RestartAsync();
+        Assert.Equal((OverlayStates.Off, other), (_overlay.State.State, _overlay.State.ProfileId));
+        Assert.Null(_backend.Template);
+
+        _placement.Switch(off: false);
+        await Eventually.True(() => _backend.Template?.Contains("fpsP1", StringComparison.Ordinal) == true, "it did not come back");
+        await Eventually.True(() => _backend.Visible, "it is not shown");
+        await PlayAsync();
+        Assert.Equal((OverlayStates.Drawing, true), (_overlay.State.State, _overlay.State.Visible));
+    }
+
+    [Fact]
+    public async Task Hidden_it_is_hidden_after_it_was_switched_off_and_on()
+    {
+        await Show(visible: false);
+        _placement.Switch(off: true);
+        await Eventually.True(() => _overlay.State.State == OverlayStates.Off, "it is not off");
+        _placement.Switch(off: false);
+        await Eventually.True(() => _overlay.State.State == OverlayStates.Hidden, "it is not hidden");
+
+        Assert.NotNull(_backend.Template);
+        Assert.False(_backend.Visible);
+    }
+
+    [Fact]
+    public async Task A_design_chosen_while_it_was_off_that_cannot_be_drawn_ends_it()
+    {
+        _placement.Switch(off: true);
+        _backend.Refusal = "It is too large.";
+        Assert.True((await Show()).Accepted);
+
+        _placement.Switch(off: false);
+        await Eventually.True(() => _overlay.State.ProfileId is null, "it is still active");
+        Assert.Equal((OverlayStates.Off, null), (_overlay.State.State, _overlay.State.Detail));
+    }
+
+    private string Named(string name) => _profiles.Create(new CreateOverlayProfileRequest(name, JsonDocument.Parse("""
+        { "version": 1, "root": { "type": "panel", "children": [
+            { "type": "metric", "key": "cpuNameShort" }, { "type": "metric", "key": "cpuLoad" }, { "type": "metric", "key": "gpuLoad" } ] } }
+        """).RootElement)).Profile!.Id;
+
+    /// <summary>The first values of an overlay are all it knows of this PC: none is ever seen with gaps that close a moment later.</summary>
+    [Fact]
+    public async Task Shown_again_it_has_its_names_and_sensors_at_once_and_none_of_the_time_before()
+    {
+        _telemetry.Value = (id, read) => id == "/nvidia/load" ? 1000 + read : read;
+        await Show(Named("One"));
+        await PlayAsync();
+        await NextValues(values => (double?)values["gpuLoad"] > 1000);
+        await Show(design: null, visible: false);
+        _time.Advance(TimeSpan.FromSeconds(6)); // the grace of a lease
+        Assert.Empty(LeasedSensors());
+        var (reads, published) = (_telemetry.Reads.Count, _backend.AllValues.Count);
+
+        await Show(design: null, visible: true);
+
+        var first = _backend.AllValues[published];
+        Assert.Equal("Core i5", (string?)first["cpuNameShort"]);
+        Assert.Equal(reads + 1, (double?)first["cpuLoad"]);
+        Assert.Equal(1000 + reads + 1, (double?)first["gpuLoad"]); // of the GPU the game is on, though nobody has asked for the game since
+
+        // The same for another design, whose scene goes out only with that.
+        published = _backend.AllValues.Count;
+        await Show(Named("Two"));
+        Assert.Equal(["cpuLoad", "cpuNameShort", "gpuLoad"], _backend.AllValues[published].Select(value => value.Key).Order());
+        Assert.Equal(["sensor[/cpu/load]", "sensor[/nvidia/load]"], LeasedSensors());
+    }
+
+    [Fact]
+    public async Task It_does_not_wait_long_for_sensors_that_take_their_time()
+    {
+        await Show(Named("One"));
+        await SensorsFound();
+        await Show(design: null, visible: false);
+        _time.Advance(TimeSpan.FromSeconds(6));
+
+        var answer = new TaskCompletionSource();
+        _telemetry.Answered = answer.Task;
+        var published = _backend.AllValues.Count;
+
+        await Show(design: null, visible: true).WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.True(_backend.Visible);
+        Assert.Equal(["cpuNameShort"], _backend.AllValues[published].Select(value => value.Key));
+
+        answer.SetResult();
+        await NextValues(values => values.ContainsKey("cpuLoad"));
+    }
+
+    [Fact]
+    public async Task Sensors_that_cannot_be_read_keep_no_overlay_from_being_shown()
+    {
+        await Show(Named("One"));
+        await SensorsFound();
+        await Show(design: null, visible: false);
+        _telemetry.Failure = new InvalidOperationException("the driver is gone");
+
+        await Show(design: null, visible: true).WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.True(_backend.Visible);
+    }
+
+    /// <summary>The way and the display go the way of size and place, to an overlay that is shown as well.</summary>
+    [Fact]
+    public async Task Another_way_reaches_an_overlay_that_is_shown()
+    {
+        await Show();
+        _placement.Set(new OverlayOptions(Way: OverlayWay.HookFree, Display: "2"));
+
+        await Eventually.True(() => _backend.Options is { Way: OverlayWay.HookFree, Display: "2" }, "the change was not handed on");
+        Assert.Equal(1, _backend.Calls.Count(call => call == "scene"));
+    }
+
+    [Fact]
+    public async Task A_design_that_spares_an_OLED_screen_walks_and_no_other_does()
+    {
+        _placement.Set(new OverlayOptions(MarginX: 100, MarginY: 50));
+        await Show(Mine("""
+            "pixelShift": { "intervalSeconds": 60, "radius": 2 },
+            """));
+
+        // Three by three places in a serpentine, each beside the one before it, and never nearer to the edge than the user has it.
+        var places = new List<(int X, int Y)>();
+
+        for (var minute = 0; minute < 9; minute++)
+        {
+            places.Add((_backend.Options!.MarginX - 100, _backend.Options.MarginY - 50));
+            await PassAsync(60);
+        }
+
+        Assert.Equal([(0, 0), (0, 1), (0, 2), (1, 0), (1, 1), (1, 2), (2, 0), (2, 1), (2, 2)], places.Order());
+        Assert.All(places.Zip(places.Skip(1)), step => Assert.True(Math.Abs(step.First.X - step.Second.X) + Math.Abs(step.First.Y - step.Second.Y) is 1 or 4, step.ToString())); // 4: from the last place to the first
+
+        // Between two steps nobody is told anything.
+        var told = _backend.Calls.Count(call => call == "options");
+        await PassAsync(30);
+        Assert.InRange(_backend.Calls.Count(call => call == "options") - told, 0, 1);
+
+        // The user's place moves with it, and a design without it is where the user has it.
+        _placement.Set(new OverlayOptions(MarginX: 300, MarginY: 300));
+        await Eventually.True(() => _backend.Options is { MarginX: >= 300 and <= 302, MarginY: >= 300 and <= 302 }, "the place was not taken over");
+        await Show(Mine());
+        Assert.Equal((300, 300), (_backend.Options!.MarginX, _backend.Options.MarginY));
+    }
+
+    private async Task PassAsync(int seconds)
+    {
+        for (var second = 0; second < seconds; second++)
+        {
+            var published = _backend.ValuesPublished;
+            _time.Advance(TimeSpan.FromSeconds(1));
+            await Eventually.True(() => _backend.ValuesPublished > published, "no refresh");
+        }
+    }
+
+    [Fact]
+    public async Task What_only_the_game_can_tell_is_shown_while_it_does()
+    {
+        _backend.Game["upscalerVersion"] = "DLSS 310.7.130";
+        _backend.Game["frameGenerationFactor"] = null;
+        var id = _profiles.Create(new CreateOverlayProfileRequest("Mine", JsonDocument.Parse("""
+            { "version": 1, "root": { "type": "panel", "children": [
+                { "type": "metric", "key": "upscalerVersion" }, { "type": "metric", "key": "metric/FrameGenerationFactor" }, { "type": "metric", "key": "frameGenerationStatus" } ] } }
+            """).RootElement)).Profile!.Id;
+
+        await Show(id);
+        await PlayAsync();
+        await NextValues(values => (string?)values["upscalerVersion"] == "DLSS 310.7.130");
+        Assert.DoesNotContain("metric/FrameGenerationFactor", _backend.Values.Select(value => value.Key));
+
+        // One this backend knows nothing of is no reading of this PC.
+        Assert.Equal(["frameGenerationStatus"], _overlay.State.UnboundKeys);
+
+        _backend.Game["frameGenerationFactor"] = "3x";
+        await NextValues(values => (string?)values["metric/FrameGenerationFactor"] == "3x");
     }
 
     /// <summary>How many cores a group has is up to the processor, and no file is changed for it.</summary>
@@ -734,9 +996,140 @@ public sealed class OverlayCoordinatorTests : IAsyncLifetime
         Assert.Equal(100, (double)_backend.Values["fps"]!, 1);
         Assert.Single(_source.SubscriptionsOf(GamePid));
 
-        // An overlay that was switched off begins anew.
+    }
+
+    [Theory]
+    [InlineData(true, 6, true)]
+    [InlineData(false, 6, false)]
+    [InlineData(true, 0, true)]
+    public async Task Switched_on_again_it_has_the_frame_rates_at_once_where_the_frames_went_on(bool hotkey, int seconds, bool atOnce)
+    {
+        // A registered capture hotkey keeps the frames of the target coming, whatever becomes of the overlay.
+        using var watched = hotkey ? _processes.Acquire() : null;
+
+        await Show();
+        await PlayAsync();
+        await Eventually.True(() => _source.SubscriptionsOf(GamePid).Count == 1, "nobody counts the game's frames");
+        _source.Present(GamePid, 10, TimeSpan.FromSeconds(3));
+        await Eventually.True(() => _capture.FramesReceived >= 300, "frames went missing");
         await Show(null, false);
+
+        for (var second = 0; second < seconds; second++)
+        {
+            _time.Advance(TimeSpan.FromSeconds(1));
+
+            if (hotkey)
+            {
+                var received = _capture.FramesReceived;
+                _source.Present(GamePid, 20, TimeSpan.FromSeconds(1));
+                await Eventually.True(() => _capture.FramesReceived >= received + 50, "frames went missing");
+            }
+        }
+
+        if (!hotkey)
+        {
+            await Eventually.True(() => !_processes.Watching, "the process list is still watched");
+        }
+
         await Show(null, true);
-        Assert.False(_backend.Values.ContainsKey("fps"));
+
+        // The frames of now, not those from before it was switched off.
+        Assert.Equal(atOnce, _backend.Values.ContainsKey("fpsCurrent"));
+
+        if (atOnce)
+        {
+            Assert.Equal(seconds > 0 ? 50 : 100, (double)_backend.Values["fpsCurrent"]!, 1);
+        }
+    }
+
+    [Fact]
+    public async Task The_backend_hears_of_every_frame_once_and_nobody_reads_the_game_for_that()
+    {
+        async Task Present(int expected)
+        {
+            var received = _capture.FramesReceived;
+            _source.Present(GamePid, 10, TimeSpan.FromSeconds(1));
+            await Eventually.True(() => _capture.FramesReceived >= received + 100, "frames went missing");
+            await Eventually.True(() => _backend.Frames >= expected, "the backend did not hear of them");
+            Assert.Equal(expected, _backend.Frames);
+        }
+
+        // The capture hotkey has the game read already.
+        using (_processes.Acquire())
+        {
+            _source.Processes.Add(new PresentingProcess(GamePid, "Game", "DXGI") { Activity = Activities.Of() });
+            _time.Advance(TimeSpan.FromSeconds(1));
+            await Eventually.True(() => _source.SubscriptionsOf(GamePid).Count == 1, "nobody reads the game");
+            await Present(0);
+
+            await Show();
+            Assert.Single(_source.SubscriptionsOf(GamePid));
+            await Present(100);
+
+            // Another design hears of them once as well, and a chart goes on while the overlay is switched off.
+            await Show("Performance-Strip");
+            await Present(200);
+            await Show(design: null, visible: false);
+            _time.Advance(TimeSpan.FromSeconds(10));
+            await Present(300);
+            Assert.Single(_source.SubscriptionsOf(GamePid));
+        }
+
+        // With the last one who needs them, the frames end, whatever the overlay would hear of.
+        _time.Advance(TimeSpan.FromSeconds(10));
+        await Eventually.True(() => !_processes.Watching, "an overlay that is switched off has the game read");
+
+        // And without a design it hears of none.
+        await Show(design: string.Empty, visible: null);
+        using var again = _processes.Acquire();
+        _time.Advance(TimeSpan.FromSeconds(1));
+        await Eventually.True(() => _source.SubscriptionsOf(GamePid).Count == 1, "nobody reads the game");
+        await Present(300);
+    }
+
+    [Fact]
+    public async Task What_the_overlay_costs_is_said_while_it_is_drawn()
+    {
+        await Show();
+        await PlayAsync();
+        _backend.Report(new OverlayBackendState(OverlayDelivery.Drawing, OverlayDeliveryPaths.HookFree, "why", Warning: "a frame later"));
+
+        Assert.Equal((OverlayStates.Drawing, "hookFree", "why", "a frame later"), (_overlay.State.State, _overlay.State.DeliveryPath, _overlay.State.Detail, _overlay.State.Warning));
+
+        await Show(design: null, visible: false);
+        Assert.Equal((OverlayStates.Hidden, null), (_overlay.State.State, _overlay.State.Warning));
+    }
+    [Fact]
+    public async Task Without_frames_it_waits_and_says_why_and_goes_on_by_itself()
+    {
+        const string gone = "PresentMon ended unexpectedly (exit code 0), so there are no frames. CapFrameX starts it again by itself.";
+
+        await Show();
+        await PlayAsync();
+        Assert.Equal(GamePid, _backend.Target);
+        var game = _source.Processes[0];
+
+        _source.Lose(gone);
+        await Eventually.True(
+            () =>
+            {
+                _time.Advance(CaptureProcessList.PollInterval);
+
+                return _overlay.State.Detail == gone;
+            },
+            "the overlay does not say why it waits");
+        Assert.Equal(OverlayStates.Waiting, _overlay.State.State);
+
+        _source.Availability = PlatformAvailability.Available;
+        _source.Processes.Add(game);
+        await Eventually.True(
+            () =>
+            {
+                _time.Advance(CaptureProcessList.PollInterval);
+
+                return _backend.Target == GamePid && _overlay.State.Detail != gone;
+            },
+            "the overlay did not go on");
+        Assert.NotNull(_backend.Template);
     }
 }

@@ -74,6 +74,7 @@ describe('OverlayStore', () => {
 
   function answer(profiles: unknown[] = [], state: Partial<OverlayStateDto> = {}, sessions: unknown[] = []): void {
     http.expectOne('/api/overlay/presets').flush({ presets: PRESETS });
+    http.expectOne('/api/overlay/ways').flush({ deliveries: ['inGame', 'off'], displays: [] });
     http.expectOne('/api/overlay/state').flush({ ...OFF, ...state });
     http.expectOne('/api/overlay/profiles').flush({ profiles });
     http.expectOne('/api/overlay/editor').flush({ sessions });
@@ -124,6 +125,20 @@ describe('OverlayStore', () => {
     http.expectOne('/api/overlay/editor').flush({ sessions: [] });
     expect(store.unsaved().size).toBe(0);
     expect([store.canEdit(), store.whyNoEditor()]).toEqual([false, 'No editor here.']);
+  });
+
+  it('takes a way this PC does not have for the usual one, and shows nothing while the overlay is off', () => {
+    const overlay = { zoomPercent: 100, scaleWithResolution: false, anchor: 'topLeft', marginX: 30, marginY: 30, display: null };
+
+    settings.settings.set({ overlay: { ...overlay, delivery: 'hookFree' } });
+    store.acquire();
+    expect(store.delivery()).toBe('hookFree');
+    answer();
+    expect([store.delivery(), store.canShow()]).toEqual(['inGame', true]);
+
+    settings.settings.set({ overlay: { ...overlay, delivery: 'off' } });
+    expect([store.delivery(), store.canShow()]).toEqual(['off', false]);
+    settings.settings.set(null);
   });
 
   it('stops saying that the service does not answer once it does', async () => {

@@ -38,6 +38,7 @@ public sealed class OverlayDesignTests
 
         Assert.DoesNotContain("editor", design.TemplateJson);
         Assert.False(template.ContainsKey("pixelShift"));
+        Assert.Equal(new OverlayPixelShift(180, 4), design.PixelShift);
         Assert.True((bool)template["fullWidth"]!);
         Assert.Contains("Über °C", design.TemplateJson);
         Assert.Equal("canvas", (string)template["root"]!["type"]!);
@@ -96,12 +97,6 @@ public sealed class OverlayPresetsTests
 
     private static IEnumerable<OverlayDesign> Designs =>
         new[] { Presets, LinuxPresets }.SelectMany(presets => presets.All.Select(preset => presets.Find(preset.Id)!));
-
-    /// <summary>
-    /// Keys of shipped designs no CapFrameX service reads yet: both need the renderer in the game to watch
-    /// its upscaling and frame generation libraries.
-    /// </summary>
-    private static readonly string[] NotYet = ["frameGenerationFactor", "upscalerVersion"];
 
     [Fact]
     public void Every_design_file_of_the_folder_is_offered()
@@ -169,6 +164,39 @@ public sealed class OverlayPresetsTests
     public void Linux_has_three_designs_of_its_own() =>
         Assert.Equal(["Linux-Adwaita", "Linux-Fetch", "Linux-Tiling"], LinuxPresets.All.Select(design => design.Id).Order(StringComparer.Ordinal));
 
+    /// <summary>
+    /// The strip has no plates behind its values, so what keeps them apart from the line of the chart below is
+    /// room alone. Its first form left them 7 pixels above that line, with frames that reached into the chart, and
+    /// showed no unit.
+    /// </summary>
+    [Fact]
+    public void The_values_of_the_performance_strip_have_a_unit_and_room_below_them()
+    {
+        var tiles = JsonNode.Parse(Presets.Find("Performance-Strip")!.TemplateJson)!["root"]!["children"]!.AsArray()
+            .Select(tile => (Frame: tile!, Widget: tile!["children"]!.AsArray().Single()!))
+            .ToList();
+
+        var charts = tiles.Where(tile => (string?)tile.Widget["type"] == "chart").Select(tile => tile.Frame).ToList();
+        var texts = tiles.Where(tile => (string?)tile.Widget["type"] is "metric" or "text").ToList();
+        Assert.Equal((2, tiles.Count), (charts.Count, charts.Count + texts.Count));
+
+        var values = texts.Where(tile => (string?)tile.Widget["type"] == "metric").Select(tile => tile.Widget).ToList();
+        Assert.Equal(["fps", "fps1pctLow", "fpsCurrent"], values.Select(value => (string)value["key"]!).Distinct());
+        Assert.All(values, value => Assert.Equal("FPS", (string?)value["unit"]));
+
+        // No frame touches a chart, those of the outline included.
+        Assert.DoesNotContain(texts, text => charts.Any(chart =>
+            Of(text.Frame, "x") < Of(chart, "x") + Of(chart, "frameWidth") && Of(chart, "x") < Of(text.Frame, "x") + Of(text.Frame, "frameWidth")
+            && Of(text.Frame, "y") < Of(chart, "y") + Of(chart, "frameHeight") && Of(chart, "y") < Of(text.Frame, "y") + Of(text.Frame, "frameHeight")));
+
+        // A line of text is 1.3 times as high as its letters are large; from there to the chart, in pixels at 1080p.
+        var below = charts.Max(chart => Of(chart, "y"));
+        var lowest = texts.Max(text => Of(text.Frame, "y") + Of(text.Frame, "padding") + (1.3 * (text.Widget["valueSize"] ?? text.Widget["size"])!.GetValue<double>()));
+        Assert.InRange(below - lowest, 18, 40);
+
+        static double Of(JsonNode node, string name) => node[name]!.GetValue<double>();
+    }
+
     internal static string RepositoryFolder(string name)
     {
         var folder = new DirectoryInfo(AppContext.BaseDirectory);
@@ -197,7 +225,7 @@ public sealed class OverlayPresetsTests
 
     /// <summary>
     /// The service and the designs share one vocabulary: on a machine with every reading, a shipped
-    /// design finds all of its keys but the ones named above. The keys that name a sensor of one
+    /// design finds all of its keys. Those only something in the game can read need a backend that does. The keys that name a sensor of one
     /// model (<c>sensor:</c>, the Panther Lake design) are not of that vocabulary.
     /// </summary>
     [Fact]
@@ -207,11 +235,20 @@ public sealed class OverlayPresetsTests
 
         var unbound = Designs
             .SelectMany(design => OverlayBinding
-                .Create(design.Keys, machine, (FrameMetrics)~0, null)
+                .Create(design.Keys, machine, (FrameMetrics)~0, null, OverlayGameKeys.All)
                 .UnboundKeys.Select(key => $"{design.Id}: {key}"))
-            .Where(entry => !entry.Contains(": sensor:", StringComparison.Ordinal) && !NotYet.Any(key => entry.EndsWith(": " + key, StringComparison.Ordinal)))
+            .Where(entry => !entry.Contains(": sensor:", StringComparison.Ordinal))
             .ToList();
 
         Assert.Equal([], unbound);
+
+        // Without one, as on Linux, they are the only ones that stay empty.
+        Assert.Equal(
+            [OverlayGameKeys.FrameGenerationFactor, OverlayGameKeys.UpscalerVersion],
+            Designs
+                .SelectMany(design => OverlayBinding.Create(design.Keys, machine, (FrameMetrics)~0, null).UnboundKeys)
+                .Where(key => !key.StartsWith("sensor:", StringComparison.Ordinal))
+                .Distinct()
+                .Order(StringComparer.Ordinal));
     }
 }

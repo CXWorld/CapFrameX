@@ -12,6 +12,61 @@ only prebuilts even when OSD sources are available.
 
 ## Build provenance
 
+### The counted frame rate reaches the edge of its chart (2026-12-23, unsigned)
+
+All five native DLLs are new, built from OSD commit `170290d` (`claude/osd-canvas`, one commit after `b28b50f`) with VS 2026/v145 in
+`RelWithDebInfo`, x64 and Win32, in a fresh clone whose tree was that commit. The managed DLLs stay those of `86f092c`. **They are not
+signed**; a release has to sign them. The exports and the layer's manifests are the same as before.
+
+- The curve of the counted frame rate (`framespersecond`, the wide chart of the Performance Strip) flickered at its right end in the
+  game's own graph: it ended at its last 50 ms sample, up to 18 px before the edge of that chart, and its end jumped with every sample. It is
+  drawn a constant 0.18 s later now (0.23 s in a chart of 320 px), so that all of it is final: every picture reaches the edge, and a
+  column keeps the height it was first drawn with. PresentMon's replay reached the edge before as well.
+- Between `460C97DA…` and this core lie four more commits (`50633ce`, `43e20bb`, `ad513d1`, `b28b50f`), none of which changes a source of the core.
+
+Verification: 129 of 129 native tests (core 25, hook 39 per bitness, layer 13 per bitness). `scene_core` draws every picture of eight streams of frames on
+two chart widths, in the game's own graph and in the replay; with the former code 22 of its 32 runs fail, among them all 16 of the
+game's own graph. Pictures of the former and the new core through the preview: in 60 pictures of the strip in a row the end of the curve jumped 58
+times before and never now; the other 34 shipped designs, calm and under stress, are the same to the pixel. In our programs with Direct3D 11 and 12, x64 and x86, the curve
+ended 4 to 13 px before the grid lines on all 28 pictures of the strip with the hooks from before, and reaches the edge on 8 of 8 with these; in
+vkcube it was 4 px open with the former layer and is not with this one (one picture each). 19 of the service's 20 window tests passed. The one that failed,
+`A_hook_that_knows_no_such_capframex_is_named`, needs a PC on which no CapFrameX runs, and a 2.0 service did. In The Last Caretaker (Direct3D 12, XeSS frame generation, hook
+`336F2AD9…`) the flicker is gone, the owner confirmed on 2026-12-23.
+
+| Updated component | SHA-256 |
+| --- | --- |
+| native\cfx_osd_core.dll | `A0F11CF2D513FD1804A78320F125547CF2B1F696D76EDB35EB8F6E98F884C645` |
+| native\cfx_osd_hook.dll | `336F2AD962833BA901927A05B051A4CC516DDD15E759B05291C56DBD63419E61` |
+| native\x86\cfx_osd_hook.dll | `3B363AD91D716A6335714C53DCB08E6355327B6C20F761BCAF6477550C35B7B1` |
+| native\vk\cfx_osd_vklayer.dll | `4160983BB08F0D2EAB1D10519FF9BE000D25EC99221C61CF4E700E8AC5CDC8FD` |
+| native\vk\x86\cfx_osd_vklayer.dll | `A372490234EF7003EDA15874FB36ECB6E2AB189F69A46BFB2452802689DA8E39` |
+
+### Grid lines that were missing with Direct3D 12 (2026-12-22, unsigned)
+
+The two hook DLLs and the two Vulkan layers are new, built from OSD commit `b28b50f` (`claude/osd-canvas`) with VS 2026/v145 in
+`RelWithDebInfo`, x64 and Win32, in a fresh clone whose tree was that commit. The core stays that of `86f092c`: none of the commits since
+changes it. **They are not signed**; a release has to sign them. The exports and the layer's manifests are the same as before.
+
+- A chart kept the background of an older panel: grid lines that came or moved with a new one were missing until a text changed. The
+  producer hands over the panel first and the chart's copies over it about 3 ms later, and a picture in between laid the old copies over the
+  new panel. Seen in 3 of 8 pictures of the Performance Strip in a program with Direct3D 12. The Vulkan layers have the same store of copies
+  and so had the same gap; it was not seen there. Direct3D 11 draws its charts another way.
+- Also new in all four: the ring of frame times has a name of its own for tests (`43e20bb`). Nothing else changed since `50633ce` in the hooks
+  and since `86f092c` in the layers.
+
+Verification: 129 of 129 native tests (core 25, hook 39 per bitness, layer 13 per bitness). `cpu_chart_store` plays the order of the fault, charts
+that move, shrink or go, and 60,000 random steps of producer and host; it fails with the former store. With the core of this folder and
+the strip at 1920 pixels, without a window: at 60, 144 and 360 FPS 106 of 1,171, 87 of 2,727 and 695 of 6,331 pictures showed something
+of an older panel before, none does now. In our program with Direct3D 12, x64 and x86, the grid was on 38 of 38 pictures of the strip; with the hooks
+from before it was missing on 7 of 21. `HookHostTests` count its lines from now on. **Not run in a game.**
+
+| Updated component | SHA-256 |
+| --- | --- |
+| native\cfx_osd_hook.dll | `6941F9B17BCD54B3BBF208C358B446D524AA3EF7BB97468B49F22C354F65115D` |
+| native\x86\cfx_osd_hook.dll | `9461445C4675010E1A595A90108CA8F9DDB29102DF85F28DF8F7EB8470D1098A` |
+| native\vk\cfx_osd_vklayer.dll | `9B5C5486C2E8EFDC33F182CDE0F5863B2724E239CD4EF06D1B98CB3BDDD32327` |
+| native\vk\x86\cfx_osd_vklayer.dll | `23D0045C63A430BC0DA54E3ED20B68A3ECF23CE7F835AB9138A934F73A6B6F7F` |
+
 ### The hook wakes up for the 2.0 service (2026-12-22, unsigned)
 
 Only the two hook DLLs are new, built from OSD commit `50633ce` (`claude/osd-canvas`, one commit after `86f092c`) with VS 2026/v145 in

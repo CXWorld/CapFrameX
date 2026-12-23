@@ -14,6 +14,23 @@ namespace CapFrameX.Service.Capture.Tests;
 /// capture works; for that the suite has to be started from an elevated shell.
 /// </remarks>
 [SupportedOSPlatform("windows")]
+public sealed class CanTraceFactAttribute : FactAttribute
+{
+    /// <summary>Creates the attribute and skips the test where this user may not open a trace session.</summary>
+    public CanTraceFactAttribute()
+    {
+        using var identity = WindowsIdentity.GetCurrent();
+        var user = new WindowsPrincipal(identity);
+
+        if (!user.IsInRole(WindowsBuiltInRole.Administrator) && !user.IsInRole(new SecurityIdentifier("S-1-5-32-559")))
+        {
+            Skip = "Needs administrator rights or the group Performance Log Users: the real PresentMon opens a trace session.";
+        }
+    }
+}
+
+/// <inheritdoc cref="CanTraceFactAttribute" />
+[SupportedOSPlatform("windows")]
 public sealed class RequiresElevationFactAttribute : FactAttribute
 {
     private static readonly bool IsElevated = DetermineElevation();

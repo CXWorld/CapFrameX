@@ -2,6 +2,7 @@ using CapFrameX.Service.Api.Services;
 using CapFrameX.Service.Core.Bridge;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Hosting;
 
 namespace CapFrameX.Service.Api.Controllers;
 
@@ -14,12 +15,13 @@ namespace CapFrameX.Service.Api.Controllers;
 /// browser's WebSocket cannot send a header, and checks Host and Origin as everywhere.
 /// </remarks>
 /// <param name="topics">Every topic the service offers.</param>
+/// <param name="lifetime">Ends the stream when the service stops, which waits for it otherwise.</param>
 [ApiController]
 [Route("api/stream")]
-public sealed class StreamController(IEnumerable<ILiveTopic> topics) : ControllerBase
+public sealed class StreamController(IEnumerable<ILiveTopic> topics, IHostApplicationLifetime lifetime) : ControllerBase
 {
     /// <summary>Upgrades the request to a WebSocket and serves it until it closes.</summary>
-    /// <param name="cancellationToken">Ends the stream when the service stops.</param>
+    /// <param name="cancellationToken">The client went away.</param>
     [HttpGet]
     public async Task Get(CancellationToken cancellationToken)
     {
@@ -38,7 +40,8 @@ public sealed class StreamController(IEnumerable<ILiveTopic> topics) : Controlle
             return;
         }
 
+        using var ends = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, lifetime.ApplicationStopping);
         using var socket = await HttpContext.WebSockets.AcceptWebSocketAsync();
-        await new LiveStreamSession(socket, topics).RunAsync(cancellationToken);
+        await new LiveStreamSession(socket, topics).RunAsync(ends.Token);
     }
 }

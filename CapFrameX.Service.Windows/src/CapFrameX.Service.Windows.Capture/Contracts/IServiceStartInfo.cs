@@ -16,6 +16,12 @@ public interface IServiceStartInfo
     string Arguments { get; }
 
     /// <summary>
+    /// The trace session PresentMon runs in, the one named in <see cref="Arguments"/>. Ending a session by this name ends
+    /// PresentMon wherever it runs on the PC, so it has to be a name nobody else uses.
+    /// </summary>
+    string SessionName { get; }
+
+    /// <summary>
     /// Whether to create the process without a visible window.
     /// </summary>
     bool CreateNoWindow { get; }

@@ -43,6 +43,11 @@ public sealed class OverlayController : ControllerBase
 
     private OverlayPreviews? Previews => HttpContext.RequestServices.GetService<OverlayPreviews>();
 
+    /// <summary>The ways of the overlay to the screen, and the displays, that there are on this PC to choose from.</summary>
+    [HttpGet("ways")]
+    public ActionResult<OverlayWaysResponse> GetWays() =>
+        Ok(HttpContext.RequestServices.GetService<IOverlayBackend>() is { } backend ? StoredOverlaySettings.Ways(backend) : new OverlayWaysResponse([], []));
+
     /// <summary>The shipped designs.</summary>
     [HttpGet("presets")]
     public ActionResult<OverlayPresetsResponse> GetPresets() =>

@@ -17,8 +17,12 @@ public interface IPresentMonLauncher
 
     /// <summary>Starts PresentMon.</summary>
     /// <param name="onLine">Receives each line of its standard output, on its output thread.</param>
+    /// <param name="onEnded">
+    /// Called once when it ends without <see cref="Stop"/> - its session was ended by another program, or it was killed - with
+    /// what is known about it: its exit code and its last error. It can be started again from then on.
+    /// </param>
     /// <returns>Whether it started.</returns>
-    bool Start(Action<string> onLine);
+    bool Start(Action<string> onLine, Action<string> onEnded);
 
     /// <summary>Stops it and ends its ETW session.</summary>
     void Stop();

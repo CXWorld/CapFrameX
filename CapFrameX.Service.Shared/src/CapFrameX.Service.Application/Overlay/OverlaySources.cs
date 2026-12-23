@@ -9,7 +9,8 @@ namespace CapFrameX.Service.Application.Overlay;
 /// <param name="Sensors">Its sensors.</param>
 /// <param name="Frames">What its frame source delivers.</param>
 /// <param name="Groups">The groups of CPU readings it has.</param>
-public sealed record OverlayHardware(IReadOnlyList<SensorDescriptor> Sensors, FrameMetrics Frames, IReadOnlyList<OverlaySourceGroupDto> Groups);
+/// <param name="Game">The keys its overlay reads in the game.</param>
+public sealed record OverlayHardware(IReadOnlyList<SensorDescriptor> Sensors, FrameMetrics Frames, IReadOnlyList<OverlaySourceGroupDto> Groups, IReadOnlyCollection<string>? Game = null);
 
 /// <summary>
 /// What a tile of a design can read: the readings every PC has by their meaning ("gpuTemp"), and this PC's sensors one
@@ -32,7 +33,9 @@ public sealed record OverlayHardware(IReadOnlyList<SensorDescriptor> Sensors, Fr
 /// </remarks>
 /// <param name="sensors">Asks for the sensors of this machine. The first answer may take seconds.</param>
 /// <param name="frames">What the frame source delivers.</param>
-public sealed class OverlaySources(Func<CancellationToken, Task<IReadOnlyList<SensorDescriptor>>> sensors, Func<FrameMetrics> frames)
+/// <param name="game">The keys the overlay's backend reads in the game.</param>
+public sealed class OverlaySources(
+    Func<CancellationToken, Task<IReadOnlyList<SensorDescriptor>>> sensors, Func<FrameMetrics> frames, Func<IReadOnlyCollection<string>>? game = null)
 {
     private const string Frames = "Frames";
     private const string Game = "Game and capture";
@@ -67,6 +70,11 @@ public sealed class OverlaySources(Func<CancellationToken, Task<IReadOnlyList<Se
         new("presentMode", "Present mode", "", Game, IsText: true),
         new("frameWarp", "Reflex Frame Warp", "", Game, IsText: true),
         new("resolution", "Resolution", "", Game, IsText: true),
+        new(OverlayGameKeys.UpscalerVersion, "Upscaler", "", Game, IsText: true),
+        new(OverlayGameKeys.FrameGenerationTechnology, "Frame generation", "", Game, IsText: true),
+        new(OverlayGameKeys.FrameGenerationStatus, "Frame generation status", "", Game, IsText: true),
+        new(OverlayGameKeys.FrameGenerationVersion, "Frame generation version", "", Game, IsText: true),
+        new(OverlayGameKeys.FrameGenerationFactor, "Frame generation factor", "", Game, IsText: true),
         new("captureStatus", "Capture status", "", Game, IsText: true),
         new("captureTimer", "Capture timer", "s", Game),
         new("runHistory", "Runs", "", Game, IsText: true),
@@ -122,11 +130,6 @@ public sealed class OverlaySources(Func<CancellationToken, Task<IReadOnlyList<Se
     private static readonly Dictionary<string, string> OtherNames = new(StringComparer.Ordinal)
     {
         ["runHistoryTable"] = "Run history",
-        ["upscalerVersion"] = "Upscaler",
-        ["frameGenerationTechnology"] = "Frame generation",
-        ["frameGenerationVersion"] = "Frame generation version",
-        ["frameGenerationStatus"] = "Frame generation status",
-        ["frameGenerationFactor"] = "Frame generation factor",
         ["pmdGpuPower"] = "GPU power, measured",
         ["pmdCpuPower"] = "CPU power, measured",
         ["pmdSystemPower"] = "System power, measured",
@@ -147,7 +150,7 @@ public sealed class OverlaySources(Func<CancellationToken, Task<IReadOnlyList<Se
     {
         var found = await sensors(cancellationToken);
 
-        return new OverlaySourcesResponse(List(found, frames()), Groups(found));
+        return new OverlaySourcesResponse(List(found, frames(), game?.Invoke()), Groups(found));
     }
 
     /// <summary>The sensors of this PC, for somebody who fits a design to them.</summary>
@@ -156,7 +159,7 @@ public sealed class OverlaySources(Func<CancellationToken, Task<IReadOnlyList<Se
     {
         var found = await sensors(cancellationToken);
 
-        return new OverlayHardware(found, frames(), Groups(found));
+        return new OverlayHardware(found, frames(), Groups(found), game?.Invoke());
     }
 
     /// <summary>The meaning or the sensor a key stands for, spelled in one way.</summary>
@@ -211,7 +214,9 @@ public sealed class OverlaySources(Func<CancellationToken, Task<IReadOnlyList<Se
 
     /// <summary>Whether this service could read a key, given the hardware. What it does not know, 1.x may.</summary>
     /// <param name="key">The key of a design.</param>
-    public static bool IsKnown(string key) => Canonical(key) is var meaning
+    /// <param name="game">The keys the overlay's backend reads in the game.</param>
+    public static bool IsKnown(string key, IReadOnlyCollection<string>? game) => Canonical(key) is var meaning
+        && (!OverlayGameKeys.All.Contains(meaning) || game?.Contains(meaning) == true)
         && (!OtherNames.ContainsKey(meaning) || OverlayBinding.SessionKeys.Contains(meaning, StringComparer.Ordinal));
 
     /// <summary>Whether a key reads a text.</summary>
@@ -254,10 +259,10 @@ public sealed class OverlaySources(Func<CancellationToken, Task<IReadOnlyList<Se
         }
     }
 
-    internal static IReadOnlyList<OverlaySourceDto> List(IReadOnlyList<SensorDescriptor> sensors, FrameMetrics frames)
+    internal static IReadOnlyList<OverlaySourceDto> List(IReadOnlyList<SensorDescriptor> sensors, FrameMetrics frames, IReadOnlyCollection<string>? game = null)
     {
         var modules = Enumerable.Range(1, 48).Select(module => $"vramChipTemp{module}").ToArray();
-        var bound = OverlayBinding.Create([.. Meanings.Select(meaning => meaning.Key), .. modules], sensors, frames, targetGpu: null).Sources;
+        var bound = OverlayBinding.Create([.. Meanings.Select(meaning => meaning.Key), .. modules], sensors, frames, targetGpu: null, game).Sources;
 
         var sources = Meanings
             .Select(meaning => new OverlaySourceDto(meaning.Key, meaning.Name, meaning.Unit, meaning.Category, null, meaning.IsText, bound.ContainsKey(meaning.Key)))

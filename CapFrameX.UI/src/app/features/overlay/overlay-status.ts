@@ -16,7 +16,7 @@ const STATES: Readonly<Record<OverlayStateName, { readonly label: string; readon
 };
 
 /** The ways into a game (`OverlayDeliveryPaths` of the service). */
-const PATHS: Readonly<Record<string, string>> = { vulkanLayer: 'Vulkan layer' };
+const PATHS: Readonly<Record<string, string>> = { vulkanLayer: 'Vulkan layer', hook: 'DXGI hook', hookFree: 'Window above the game' };
 
 /**
  * What became of the overlay in the game: in which, how it gets there, how large the game's
@@ -47,6 +47,9 @@ const PATHS: Readonly<Record<string, string>> = { vulkanLayer: 'Vulkan layer' };
         }
         @if (detail(); as detail) {
           <span class="detail">{{ detail }}</span>
+        }
+        @if (state.warning; as warning) {
+          <span class="detail caution" role="note">{{ warning }}</span>
         }
         @if (state.profileId && !store.selectedIsActive()) {
           <span class="detail">
@@ -96,6 +99,10 @@ const PATHS: Readonly<Record<string, string>> = { vulkanLayer: 'Vulkan layer' };
       line-height: 1.4;
     }
 
+    .caution {
+      color: var(--cx-warn);
+    }
+
     .link {
       padding: 0;
       border: 0;
@@ -114,7 +121,12 @@ const PATHS: Readonly<Record<string, string>> = { vulkanLayer: 'Vulkan layer' };
 export class OverlayStatus {
   protected readonly store = inject(OverlayStore);
 
-  protected readonly shown = computed(() => STATES[this.store.state()?.state ?? 'off'] ?? STATES.waiting);
+  protected readonly shown = computed(() => {
+    const state = this.store.state();
+
+    // With a design it is the setting that says so.
+    return state?.state === 'off' && state.profileId ? { label: 'Switched off', tone: 'idle' } : (STATES[state?.state ?? 'off'] ?? STATES.waiting);
+  });
 
   protected readonly path = computed(() => {
     const path = this.store.state()?.deliveryPath;

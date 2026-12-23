@@ -197,6 +197,9 @@ public sealed class SensorHub : IAsyncDisposable
     public Task<IReadOnlyList<SensorDescriptor>> GetSensorsAsync(CancellationToken cancellationToken = default) =>
         LoadCatalogAsync(refresh: false, cancellationToken);
 
+    /// <summary>The sensors, where they have been looked for already; <c>null</c> before that. Asks no hardware.</summary>
+    public IReadOnlyList<SensorDescriptor>? KnownSensors => Volatile.Read(ref _catalog);
+
     /// <summary>The sensors captures log, by id, in the catalogue's order.</summary>
     /// <param name="cancellationToken">Cancels the enumeration.</param>
     public async Task<IReadOnlyList<string>> GetLoggedSensorIdsAsync(CancellationToken cancellationToken = default) =>
