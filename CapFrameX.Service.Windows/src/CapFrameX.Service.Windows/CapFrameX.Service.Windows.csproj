@@ -20,6 +20,13 @@
     <StaticWebAssetsEnabled>false</StaticWebAssetsEnabled>
   </PropertyGroup>
 
+  <!-- .NET runs a DLL that DOTNET_STARTUP_HOOKS names before the program's first line. The scheduled task starts this program as
+       administrator with the variables of the user, which any of his programs can set. It does not take away the variables of the
+       profiler and of the .NET host (Windows service plan 2.2). Hot reload needs the hooks, so a Debug build keeps them. -->
+  <PropertyGroup Condition="'$(Configuration)' != 'Debug'">
+    <StartupHookSupport>false</StartupHookSupport>
+  </PropertyGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\..\..\CapFrameX.Service.Shared\src\CapFrameX.Service.Api\CapFrameX.Service.Api.csproj" />
     <ProjectReference Include="..\..\..\CapFrameX.Service.Shared\src\CapFrameX.Service.Application\CapFrameX.Service.Application.csproj" />

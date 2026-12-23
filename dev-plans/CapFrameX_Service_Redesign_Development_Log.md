@@ -6206,7 +6206,7 @@ stored what they were given before as well; a hide cloaks the window on the call
 
 **Found on the way.**
 - *The folder is not the only door.* .NET runs a DLL that an environment variable names before the program's first line. Tried with the service: it ran, and the service refused to start a moment later for lack of rights. With the task it
-  would have run as administrator. Plan 2.2, "Open", has what would close it. 1.9's autostart has the same door.
+  would have run as administrator. Plan 2.2 has what would close it. 1.9's autostart has the same door. (Half closed the same day, see "The run script of W1 and the startup hooks".)
 - *`conhost.exe --headless` always ends with 0.* The frontend cannot learn from the task why the service did not come up (plan 2.3).
 - *`Microsoft.Extensions.Hosting.WindowsServices`* was still referenced by the API, of both hosts. Removed.
 - *A package came along that nobody had asked for.* TaskScheduler 2.12.2 wants `System.Diagnostics.EventLog` 9.0.2, which 1.9 never sees because its framework brings that library. The first build here fetched it. The project names 11.0.0 now,
@@ -6263,6 +6263,36 @@ autostart and a restart of Explorer are not in it. The Linux host has the instan
 
 **Known gaps.** The processor's name on this PC was not read through the sensors: their class reaches for the driver, which needs administrator rights. No capture was made with the elevated service. The Linux side was built and tested against files made up after the
 kernel's documentation, not on a PC. Two more fields of 1.9 stay behind: `ResolutionInfo`, which 1.9 measures at the game's window, and `ApiInfo`, for which 1.9 asks its hook and RTSS before it takes PresentMon's word, as 2.0 does at once.
+
+## 2026-12-23 - The run script of W1 and the startup hooks
+
+**Scope.** `tools/Test-ServiceTask.ps1`, `StartupHookSupport` in the Windows host, `ServiceProgramTests`. Plan: Windows service 2.2 and 6.
+
+**The script would have stopped at once, and left things behind after a good run.** Windows PowerShell 5.1 makes an error of every line a program writes to stderr, also with `2>$null`, and under `$ErrorActionPreference = 'Stop'` the first one ends the
+script. Asking for a task that does not exist is such a line: the elevated half failed right after its first check, and again in the clean-up, which stood outside of any `try`. Found by the session that checked W1.
+
+**What is different.**
+- Programs are called through one function, which returns exit code and text and throws for neither.
+- Every step of the clean-up has a `try` of its own, and the report is written whatever happened. It names what went wrong.
+- A folder that was there before is refused and left alone. Before, the script refused it and then deleted it.
+- Processor time, memory and priority are read by the elevated half: Windows does not say them about an elevated process to a window without rights, and an empty value was printed like a measured one.
+- Whether the default terminal that is set for step 5 is really seen by others is asked of the elevated half. Some apps keep changes of the registry to themselves, and then the step says so instead of passing.
+- *Found while trying it:* the watcher for windows looked 69 times a second and not a thousand times, since Windows makes fifteen milliseconds of a pause of one. It runs without a pause now, about 9,800 times.
+
+**The startup hooks.** The entry of W1 says that nothing in the service can close the door of the environment. For one part that was wrong: with `StartupHookSupport` off the DLL that `DOTNET_STARTUP_HOOKS` names is not loaded. It is off in every build but Debug, where
+hot reload comes through it. The profiler's variables and `DOTNET_ROOT` stay open (plan 2.2).
+
+**Verification.**
+
+| | |
+|---|---|
+| The elevated half without rights, as it is | cannot make its folder, says so, writes both reports, leaves nothing; 0.6 s |
+| The same in a temporary folder with a stand-in for the service's program | a refusal with exit code 5 and two lines on stderr is reported whole and the copy removed; a folder that was there keeps all it had; a good run ends with nothing left; a file held open is named, and the report is written |
+| Its watcher, the look at the port and the waiting | on their own, as they are in the script |
+| `ServiceProgramTests` | in Release and Debug; both fail in Release with the hooks switched on |
+| Service test projects of both platforms, both solutions built anew | 2,538 passed, 18 skipped; the same warnings as before, kind by kind |
+
+**Known gaps.** The script as a whole was still not run: not its half without rights, no prompt, no task, no icon.
 
 ## Documentation Rules For Future Steps
 

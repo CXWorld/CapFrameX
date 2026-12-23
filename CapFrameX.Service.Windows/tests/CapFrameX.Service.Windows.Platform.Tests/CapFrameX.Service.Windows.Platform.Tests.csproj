@@ -21,6 +21,8 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\CapFrameX.Service.Windows.Platform\CapFrameX.Service.Windows.Platform.csproj" />
     <ProjectReference Include="..\..\src\CapFrameX.Service.Windows.SystemInfo\CapFrameX.Service.Windows.SystemInfo.csproj" />
+    <!-- The service's program as it is built, for ServiceProgramTests: looked at and started, not referenced. -->
+    <ProjectReference Include="..\..\src\CapFrameX.Service.Windows\CapFrameX.Service.Windows.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
 
 </Project>

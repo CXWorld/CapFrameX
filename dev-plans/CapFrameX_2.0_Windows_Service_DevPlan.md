@@ -129,14 +129,17 @@ parent of the service.
     with Windows. The settings show the switch grey with the reason.
   - **For the installer (W2):** a second drive gives "Modify" to everybody in every new folder. An installation there gets
     the task only if the installer sets the folder's permissions itself, and every folder's on the way that it creates.
-- **Open: the environment.** The folder is not enough. .NET loads a DLL that `DOTNET_STARTUP_HOOKS` names before the program's
-  first line, and the profiler and host variables do the like. Tried on 2026-12-23 with the service itself, without
-  administrator rights: the foreign code ran. A task takes the variables of the user, which any of his programs can set in the
-  registry without a prompt. So the task gives away, by another door, what the check of the folder keeps. 1.9's autostart has the
-  same door. Nothing the service does can close it, since it is loaded too late. What can: the task starts a small native program
-  instead of `conhost.exe`, which leaves the variables of .NET out and starts the service without a window. It would pass on the
-  exit code as well. **To be decided before an installer registers the task** (the Task Scheduler's part, that it hands the variables
-  over, is known of other tasks and was not tried here: `Test-ServiceTask.ps1 -ProbeEnvironment`).
+- **Half closed: the environment.** The folder is not enough. A task takes the variables of the user, which any of his programs can set
+  in the registry without a prompt, and .NET looks at some of them before the program's first line. What gets in that way gives away by
+  another door what the check of the folder keeps. 1.9's autostart has the same doors.
+  - *Closed since 2026-12-23:* the DLL that `DOTNET_STARTUP_HOOKS` names. It ran in the service, tried without administrator rights;
+    with `StartupHookSupport` off, in every build but Debug, it does not (`ServiceProgramTests`, on the built program).
+  - *Open:* the variables of the profiler (`CORECLR_ENABLE_PROFILING`, `CORECLR_PROFILER_PATH`) and `DOTNET_ROOT`, which says where the
+    .NET host itself is. Both are read before any setting of the program, so nothing in the service can close them. By .NET's
+    documentation, not tried here.
+  - *The full answer* is a small native program that the task starts instead of `conhost.exe`: it leaves the variables of .NET out,
+    starts the service without a window and passes on its exit code. **It is the owner's decision**, before an installer registers the
+    task. That the Task Scheduler hands the variables over is known of other tasks; `Test-ServiceTask.ps1 -ProbeEnvironment` shows it.
 - The service executable additionally carries a `requireAdministrator` manifest, so a direct start
   (debugging, broken task) prompts instead of running unelevated.
 - `Service.Installer`: the `ServiceInstall`/`ServiceControl` elements for the CapFrameX API are
@@ -464,7 +467,7 @@ above leave it out.
 | Risk | Mitigation |
 |---|---|
 | Scheduled task missing/disabled by policy or "cleaner" tools | start diagnostics + one-click repair (re-registration needs one UAC prompt); manifest as fallback |
-| The task lets a program of the user become administrator without a prompt | the folder is checked (2.2); **the environment is not closed yet** (2.2, "Open") |
+| The task lets a program of the user become administrator without a prompt | the folder is checked and the startup hooks are off (2.2); **the profiler's variables and `DOTNET_ROOT` are still open** (2.2, "Half closed") |
 | Elevated service becomes an elevation-of-privilege vector | section 4 as design rule, negative tests, route review gate |
 | Moving the overlay stack out of the WPF process changes timing (render loop, GC pauses were tuned there) | move as-is first, keep the extended OSD logging, compare `HookFree OSD: ...` summaries before/after |
 | PresentMon version skew between `Service.Capture` (2.4.0) and merged 1.9.1 | W6 starts from the 1.9.1 integration; header-based column mapping |
