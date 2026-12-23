@@ -6026,6 +6026,7 @@ vertical blank. The standstill came back, 1.1 to 1.6 seconds long.
 | Program alone, a hook put in by hand, new and former | 32 and 28 | 1 and 0 |
 | Program alone, no hook | 128 | 3 |
 
+- Whether the window was in sight was seen in the runs of 14 and 5 starts; for the last 5 of the 24 it is concluded from how fast the hook came in, which Windows slows down in a program nobody sees.
 - **What it waits for**: its own Present. The stacks from inside show the program in DXGI, called before the patch, so the hook is not even on them; a program with Direct3D 12 waits for its
   own fence behind that Present. The hook's thread is gone by then, nothing holds a lock, and none of our code runs. Windows does not take the next picture from this one window.
 - **It happens to a program without a hook**: 1.5 seconds at 08:26:18, but right after a program that had one, and 1.5 seconds at 08:26:30, when somebody touched the PC.
