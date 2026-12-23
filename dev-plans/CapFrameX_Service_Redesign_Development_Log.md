@@ -6077,10 +6077,16 @@ display times and thresholds; this series came later and handles its end itself.
 | Seven planted faults, such as one sample too few or no delay | each found |
 | 60 pictures of the strip in a row through the preview | the end of the curve jumped 58 times before, never now |
 | The other 34 shipped designs, calm and under stress | the same to the pixel |
-| Native tests of a fresh copy of `170290d` | 111 of 111 that were run; 18 with a window or a swapchain left out |
+| Native tests of a fresh copy of `170290d` | 129 of 129: core 25, hook 39 per bitness, layer 13 per bitness |
+| Pictures of the strip in our programs with Direct3D 11 and 12, x64 and x86 | the curve ended 4 to 13 px before the grid lines on all 28 with the hooks from before; on 8 of 8 with the new ones it reaches the edge, 2 px past them |
+| The same in vkcube, one picture per layer | 4 px open with the former layer, at the edge with the new one |
+| Window tests of the service (20) | 19 passed, one failed: see below |
 | Service test projects | 2,352 passed, 17 skipped |
 
-**Known gaps.** Not run in a window or in a game: the PC was in use for measurements in one. The Linux layer was not built and not tested. The DLLs are not signed. Whether 1.9 gets the fix is the owner's decision.
+**The window test that failed** is `A_hook_that_knows_no_such_capframex_is_named`. It expects a hook that finds no CapFrameX and sleeps. A 2.0 service ran on the PC at the time, for measurements in a game, and
+the hook found it: its log has no "DORMANT" line this time, as it had in every run before. So the test needs a PC without a running CapFrameX. It was not repeated without the service.
+
+**Known gaps.** Not run in a game. The Linux layer was not built and not tested. The DLLs are not signed. Whether 1.9 gets the fix is the owner's decision.
 
 **Seen beside it.** The file of a capture of 2.0 on Windows names no processor, graphics card and driver. That is the known gap of `ISystemInfoProvider`: architecture plan, section 3 (the table of the ports and the state below it), and
 `Windows.Platform` in the Windows service plan. Nothing was done about it.

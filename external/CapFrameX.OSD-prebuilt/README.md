@@ -24,12 +24,13 @@ signed**; a release has to sign them. The exports and the layer's manifests are 
   column keeps the height it was first drawn with. PresentMon's replay reached the edge before as well.
 - Between `460C97DA…` and this core lie four more commits (`50633ce`, `43e20bb`, `ad513d1`, `b28b50f`), none of which changes a source of the core.
 
-Verification: 111 of the 129 native tests, all passed: core 23, hook 32 per bitness, layer 12 per bitness. The other 18 were left
-out, since the PC was in use for measurements in a game: `chart_gpu_raster`, `overlay_position_live`, the hook's seven with a swapchain per bitness
-and `vulkan_frame_generation_telemetry` per bitness. `scene_core` draws every picture of eight streams of frames on
+Verification: 129 of 129 native tests (core 25, hook 39 per bitness, layer 13 per bitness). `scene_core` draws every picture of eight streams of frames on
 two chart widths, in the game's own graph and in the replay; with the former code 22 of its 32 runs fail, among them all 16 of the
 game's own graph. Pictures of the former and the new core through the preview: in 60 pictures of the strip in a row the end of the curve jumped 58
-times before and never now; the other 34 shipped designs, calm and under stress, are the same to the pixel. **Not run in a window or in a game.**
+times before and never now; the other 34 shipped designs, calm and under stress, are the same to the pixel. In our programs with Direct3D 11 and 12, x64 and x86, the curve
+ended 4 to 13 px before the grid lines on all 28 pictures of the strip with the hooks from before, and reaches the edge on 8 of 8 with these; in
+vkcube it was 4 px open with the former layer and is not with this one (one picture each). 19 of the service's 20 window tests passed. The one that failed,
+`A_hook_that_knows_no_such_capframex_is_named`, needs a PC on which no CapFrameX runs, and a 2.0 service did. **Not run in a game.**
 
 | Updated component | SHA-256 |
 | --- | --- |
