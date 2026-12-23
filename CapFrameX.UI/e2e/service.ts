@@ -32,6 +32,11 @@ export function serviceIsRunning(): boolean {
   return (ownPort === 0 || ownPort === 4200) && read('service.token') !== '';
 }
 
+/** Where the running service answers. */
+export function serviceAddress(): string {
+  return `http://127.0.0.1:${read('service.port') || '17337'}`;
+}
+
 /** Asks the running service something, the way the frontend would. */
 export async function api<T>(path: string): Promise<T> {
   const port = read('service.port') || '17337';

@@ -398,8 +398,9 @@ def gates(surroundings, name, program, port, base=None):
     environment = dict(surroundings.environment, CX_E2E_CDP=str(port), CX_E2E_KIT='0', **({'CX_E2E_CDP_BASE': base} if base else {}))
     environment.pop('CX_E2E_PORT', None)
     ask_page(port, 'state')
+    # The tests have limits of their own, five minutes together.
     done = subprocess.run(['node', str(UI / 'node_modules/@playwright/test/cli.js'), 'test', 'chart-gate', 'comparison-gate', '--project=chromium'], cwd=UI, env=environment,
-                          capture_output=True, text=True, encoding='utf-8', timeout=240)
+                          capture_output=True, text=True, encoding='utf-8', timeout=400)
     for line in done.stdout.splitlines():
         if re.match(r'^(first paint|drag:|zoom:|pan:)', line.strip()):
             say(f'  {name}: {line.strip()}')

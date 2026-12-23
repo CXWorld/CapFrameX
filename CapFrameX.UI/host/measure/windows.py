@@ -215,7 +215,13 @@ class Program:
         return [round(value / 2**20) for value in sums]
 
     def processor_time(self):
-        return sum(times(pid)[1] for pid in self.tree())
+        """In seconds, with that of the processes that have ended."""
+        class Accounting(ctypes.Structure):
+            _fields_ = [('user', ctypes.c_int64), ('kernel', ctypes.c_int64), ('period_user', ctypes.c_int64), ('period_kernel', ctypes.c_int64), *((name, wintypes.DWORD) for name in (
+                'faults', 'processes', 'active', 'terminated'))]
+        accounting = Accounting()
+        kernel32.QueryInformationJobObject(self.job, 1, ctypes.byref(accounting), ctypes.sizeof(accounting), None)
+        return (accounting.user + accounting.kernel) / 1e7
 
     def kinds(self):
         return {pid: kind(pid) for pid in self.tree()}
