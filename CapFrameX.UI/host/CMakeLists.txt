@@ -31,6 +31,20 @@ if(WIN32)
     target_link_libraries(cx-service-status PRIVATE cx-service-link)
 endif()
 
+# What the window lets the page do; needs no browser.
+add_library(cx-host-rules STATIC app/rules.cpp)
+target_include_directories(cx-host-rules PUBLIC app)
+
+# The window itself, where the CEF package of the pin is there (node cef/fetch.mjs).
+file(READ cef/pin.json CX_CEF_PIN)
+string(JSON CX_CEF_VERSION GET "${CX_CEF_PIN}" version)
+set(CX_CEF_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/cef/package/${CX_CEF_VERSION}")
+if(WIN32 AND EXISTS "${CX_CEF_ROOT}/Release/libcef.dll")
+    add_subdirectory(app)
+else()
+    message(STATUS "Without the window: there is no CEF ${CX_CEF_VERSION} in cef/package. Get it with: node cef/fetch.mjs")
+endif()
+
 include(CTest)
 if(BUILD_TESTING)
     add_subdirectory(tests)

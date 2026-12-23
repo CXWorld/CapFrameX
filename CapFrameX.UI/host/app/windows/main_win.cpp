@@ -1,0 +1,204 @@
+// The desktop program of CapFrameX 2.0 on Windows (UI plan 6.2a): a DLL that CEF's bootstrap loads, since only that program can
+// switch the sandbox on. The bootstrap is installed as CapFrameX.exe and this as CapFrameX.dll beside it.
+#include <windows.h>
+#include <commctrl.h>
+#include <shellapi.h>
+#include <shlobj_core.h>
+#include <shobjidl_core.h>
+
+#include <cstdio>
+#include <mutex>
+#include <vector>
+
+#include "../cef_app.h"
+#include "../rules.h"
+#include "cef_sandbox_win.h"
+#include "loopback_health.h"
+#include "windows/installation.h"
+#include "windows/task_starter.h"
+#ifdef CX_HOST_MEASURE
+#include "measure.h"
+#endif
+
+extern "C" IMAGE_DOS_HEADER __ImageBase;
+
+namespace {
+
+using namespace cx;
+
+// What this program ends with where no window came. Not the service's codes: nobody reads these but people.
+constexpr int kNoSandbox = 10;
+constexpr int kForeignCef = 11;
+constexpr int kNoFolders = 12;
+
+// A line per event, for people. No address and no token gets here: whoever calls it says what happened in fixed words and numbers.
+class Log {
+public:
+    explicit Log(std::filesystem::path path) : path_(std::move(path)) {}
+    void Say(const std::string& what) {
+        const std::scoped_lock lock(gate_);
+        FILE* file = nullptr;
+        if (_wfopen_s(&file, path_.c_str(), L"ab") != 0 || file == nullptr) return;
+        SYSTEMTIME now;
+        GetLocalTime(&now);
+        std::fprintf(file, "%04d-%02d-%02d %02d:%02d:%02d.%03d %s\r\n", now.wYear, now.wMonth, now.wDay, now.wHour, now.wMinute, now.wSecond, now.wMilliseconds, what.c_str());
+        std::fclose(file);
+    }
+
+private:
+    std::filesystem::path path_;
+    std::mutex gate_;
+};
+
+std::filesystem::path OwnFolder() {
+    std::wstring path(MAX_PATH, L'\0');
+    for (;;) {
+        const DWORD length = GetModuleFileNameW(reinterpret_cast<HMODULE>(&__ImageBase), path.data(), static_cast<DWORD>(path.size()));
+        if (length < path.size()) return std::filesystem::path(path.substr(0, length)).parent_path();
+        path.resize(path.size() * 2);
+    }
+}
+
+std::vector<std::wstring> Arguments() {
+    int count = 0;
+    wchar_t** const list = CommandLineToArgvW(GetCommandLineW(), &count);
+    std::vector<std::wstring> arguments(list, list + count);
+    LocalFree(list);
+    return arguments;
+}
+
+// The one parameter there is.
+host::Mode ModeAskedFor(const std::vector<std::wstring>& arguments, bool& asked) {
+    constexpr std::wstring_view name = L"--mode=";
+    for (const auto& argument : arguments) {
+        if (!argument.starts_with(name)) continue;
+        std::string mode;
+        for (const wchar_t c : std::wstring_view(argument).substr(name.size())) mode += c < 0x80 ? static_cast<char>(c) : '?';
+        if (const auto known = host::ParseMode(mode)) {
+            asked = true;
+            return *known;
+        }
+    }
+    return host::Mode::Full;
+}
+
+void OpenLink(const std::string& address) {
+    // Https and plain characters only (rules.h), so there is nothing in it a shell could take for something else.
+    const std::wstring wide(address.begin(), address.end());
+    ShellExecuteW(nullptr, L"open", wide.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+}
+
+// CEF's window says nothing at the end of the session, and Windows would end the program in the middle of what it writes. Closed as by its
+// button, it needs a third of a second of the five Windows gives.
+LRESULT CALLBACK AtTheEnd(HWND window, UINT message, WPARAM w, LPARAM l, UINT_PTR, DWORD_PTR) {
+    if (message == WM_ENDSESSION && w != FALSE) PostMessageW(window, WM_CLOSE, 0, 0);
+    return DefSubclassProc(window, message, w, l);
+}
+
+void Dress(CefWindowHandle window) {
+    SetWindowSubclass(window, AtTheEnd, 1, 0);
+    const auto module = reinterpret_cast<HINSTANCE>(&__ImageBase);
+    for (const auto& [kind, metric] : {std::pair{ICON_BIG, SM_CXICON}, std::pair{ICON_SMALL, SM_CXSMICON}}) {
+        const int size = GetSystemMetricsForDpi(metric, GetDpiForWindow(window));
+        if (const HANDLE icon = LoadImageW(module, MAKEINTRESOURCEW(1), IMAGE_ICON, size, size, LR_SHARED)) SendMessageW(window, WM_SETICON, static_cast<WPARAM>(kind), reinterpret_cast<LPARAM>(icon));
+    }
+}
+
+// Started by "Run as administrator", where the user has rights without that as well. A browser has no use for them.
+bool HasMoreRightsThanItNeeds() {
+    HANDLE token = nullptr;
+    if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token)) return false;
+    TOKEN_ELEVATION_TYPE type = TokenElevationTypeDefault;
+    DWORD size = sizeof(type);
+    const bool known = GetTokenInformation(token, TokenElevationType, &type, sizeof(type), &size) != FALSE;
+    CloseHandle(token);
+    return known && type == TokenElevationTypeFull;
+}
+
+int Complain(const wchar_t* text, int code) {
+    MessageBoxW(nullptr, text, L"CapFrameX", MB_OK | MB_ICONWARNING);
+    return code;
+}
+
+}  // namespace
+
+CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE instance, LPWSTR, int, void* sandbox, cef_version_info_t* version) {
+    const CefMainArgs arguments(instance);
+    // Each of the other processes is this program as well and ends here.
+    if (const int code = CefExecuteProcess(arguments, new host::App(), sandbox); code >= 0) return code;
+
+    // The page talks to a service with administrator rights: not without a sandbox, and not with a CEF from elsewhere. The bootstrap can
+    // fetch and share one, if somebody gives it a configuration; ours has none.
+    if (sandbox == nullptr) return Complain(L"The sandbox of the browser is not available. Repair the installation.", kNoSandbox);
+    if (version == nullptr || version->size < CEF_VERSION_INFO_SIZE_WITH_INSTALLER_ERROR || version->libcef_path != nullptr || version->installer_error_code != 0)
+        return Complain(L"This is not the browser CapFrameX was installed with. Repair the installation.", kForeignCef);
+    if (HasMoreRightsThanItNeeds()) return Complain(L"The window of CapFrameX needs no administrator rights. Please start it without them.", 0);
+
+    const auto given = Arguments();
+    const auto folder = OwnFolder();
+    auto installation = service::Installation::Of(folder);
+    auto config = std::make_shared<host::PageConfig>();
+    bool asked = false;
+    host::Settings settings;
+    settings.mode = ModeAskedFor(given, asked);
+    if (asked) config->mode = host::NameOf(settings.mode);
+    settings.config = config;
+    if (!installation) return Complain(L"Windows does not say where the files of this user are.", kNoFolders);
+
+    auto own = installation->runtime.parent_path();
+#ifdef CX_HOST_MEASURE
+    const host::Measure measure(given);
+    if (!measure.serviceFolder.empty()) installation = service::Installation::WithService(measure.serviceFolder);
+    if (!measure.own.empty()) own = measure.own;
+#endif
+    std::error_code error;
+    std::filesystem::create_directories(own / "Logs", error);
+    std::filesystem::create_directories(own / "Browser", error);
+
+    const auto log = std::make_shared<Log>(own / "Logs" / "CapFrameX.Desktop.log");
+    log->Say("started");
+    settings.say = [log](const std::string& what) { log->Say(what); };
+    settings.open = OpenLink;
+    settings.dress = Dress;
+    settings.find = [installation = *installation
+#ifdef CX_HOST_MEASURE
+                     , measure
+#endif
+    ](const std::function<void(service::Progress)>& tell) {
+        service::RuntimeFolder files(installation.runtime);
+        service::LoopbackHealth health;
+        service::SteadyClock clock;
+#ifdef CX_HOST_MEASURE
+        if (measure.direct) {
+            host::DirectStarter direct(installation.starter);
+            return service::ServiceLink(files, direct, health, clock).Connect({}, tell);
+        }
+#endif
+        service::TaskStarter starter(installation.starter);
+        return service::ServiceLink(files, starter, health, clock).Connect({}, tell);
+    };
+
+    CefSettings cef;
+    // Nobody but this code says how the browser behaves: no switch from the command line, no debugging port.
+#ifndef CX_HOST_MEASURE
+    cef.command_line_args_disabled = true;
+#endif
+    cef.remote_debugging_port = 0;
+    CefString(&cef.root_cache_path) = (own / "Browser").wstring();
+    CefString(&cef.cache_path) = (own / "Browser" / "Default").wstring();
+    CefString(&cef.log_file) = (own / "Logs" / "CapFrameX.Browser.log").wstring();
+    CefString(&cef.locale) = "en-US";
+    cef.log_severity = LOGSEVERITY_ERROR;
+
+    SetCurrentProcessExplicitAppUserModelID(L"CapFrameX.Desktop");
+
+    const CefRefPtr<host::Host> window = new host::Host(std::move(settings));
+    const CefRefPtr<host::App> app = new host::App(window, folder / "ui", config);
+    // Where one runs already, it has come forward, and this ends.
+    if (!CefInitialize(arguments, cef, app, sandbox)) return CefGetExitCode();
+
+    CefRunMessageLoop();
+    CefShutdown();
+    log->Say("ended");
+    return 0;
+}

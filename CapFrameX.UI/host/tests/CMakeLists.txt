@@ -8,6 +8,10 @@ foreach(test endpoint service_link)
     add_test(NAME ${test} COMMAND cx-${test}-test)
 endforeach()
 
+add_executable(cx-rules-test rules_test.cpp)
+target_link_libraries(cx-rules-test PRIVATE cx-host-rules)
+add_test(NAME rules COMMAND cx-rules-test)
+
 if(WIN32)
     add_executable(cx-windows-test windows_test.cpp)
     target_link_libraries(cx-windows-test PRIVATE cx-service-link)
