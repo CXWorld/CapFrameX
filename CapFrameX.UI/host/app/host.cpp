@@ -78,7 +78,7 @@ public:
         if (host_->settings_.dress) host_->settings_.dress(window->GetWindowHandle());
         window->Show();
         view_->RequestFocus();
-        host_->ToTheFront();
+        host_->ToTheFront(false);
         host_->Moved();
     }
     void OnWindowBoundsChanged(CefRefPtr<CefWindow>, const CefRect&) override { host_->Moved(); }
@@ -155,11 +155,14 @@ void Host::ComeForward() {
     if (window_->IsMinimized()) window_->Restore();
     window_->Activate();
     window_->BringToTop();
-    ToTheFront();
+    ToTheFront(true);
 }
 
-void Host::ToTheFront() {
-    if (settings_.raise && !settings_.raise(window_->GetWindowHandle())) settings_.say("window: over the others, but the keys stay elsewhere");
+void Host::ToTheFront(bool onceMore) {
+    if (!settings_.raise) return;
+    const Front front = settings_.raise(window_->GetWindowHandle(), onceMore);
+    if (front == Front::OverTheOthers) settings_.say("window: over the others, but the keys stay elsewhere");
+    if (front == Front::No) settings_.say("window: not in front, the user has gone on elsewhere");
 }
 
 void Host::Look() {

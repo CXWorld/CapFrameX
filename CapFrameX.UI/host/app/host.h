@@ -25,6 +25,9 @@ using FindAnother = std::function<std::optional<service::Endpoint>(const std::op
 // What came of something the user asked for.
 enum class Outcome { Done, Cancelled, Refused, Failed };
 
+// What became of bringing the window to the front.
+enum class Front { Yes, OverTheOthers, No };
+
 struct Settings {
     // The mode the start named, if it did.
     std::optional<Mode> mode;
@@ -52,9 +55,9 @@ struct Settings {
     std::function<std::optional<std::string>()> endOfLog;
     // Does what helps against a failure of the service.
     std::function<Outcome(service::Repair, CefWindowHandle)> repair;
-    // Brings the window to the front, and has it take the keyboard, or what is over it: the user has asked for it, for the first time or once more. False
-    // where the system keeps the keyboard elsewhere; then it at least lies over the others.
-    std::function<bool(CefWindowHandle)> raise;
+    // Brings the window to the front, and has it take the keyboard, or what is over it. Where the system keeps the keyboard elsewhere, it lies over the
+    // others all the same when it is asked for once more; not at its first start, when the user may have gone on with something else.
+    std::function<Front(CefWindowHandle, bool onceMore)> raise;
     // Gives a new window its icon.
     std::function<void(CefWindowHandle)> dress;
     // Says something for the log. Never given a token.
@@ -132,7 +135,7 @@ private:
     // The window's place.
     Area Opening();
     void Moved();
-    void ToTheFront();
+    void ToTheFront(bool onceMore);
     void Keep();
     void SetLayout(Mode mode, Size wanted, std::optional<bool> remember);
 

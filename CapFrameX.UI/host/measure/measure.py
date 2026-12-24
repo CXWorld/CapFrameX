@@ -917,24 +917,28 @@ def exits(surroundings):
 def q15(surroundings):
     say('Q15 Started again, as by the icon of the service: the first one hears it in every state, and its window lies over another one that covered it. Who has the keyboard then only a desktop with a user can show: icon.py')
     shutil.rmtree(folder('host-again'), ignore_errors=True)
-    with host('again', AS_SEEN, port=(port := debugging_port())) as program, host('cover', AS_SEEN) as cover:
-        ready(program, port)
+    with host('cover', AS_SEEN) as cover, host('again', AS_SEEN, port=(port := debugging_port())) as program:
         soon(cover.windows, 40)
+        ready(program, port)
+        # A new window lies on top of this desktop by itself, so where it lies says nothing before this. What it did itself its log says.
+        cover.cover()
         time.sleep(1)
         heard = folder('host-again') / 'Logs' / 'CapFrameX.Desktop.log'
+        said = heard.read_text()
+        say(f'  its first start, where Windows keeps the keyboard elsewhere: left it so {"window: not in front" in said}, laid itself over the others {"window: over the others" in said}; covered after that: over it {program.lies_over(cover)}, stays on top {program.stays_on_top()}')
 
         def again(what):
             cover.cover()
             time.sleep(0.3)
             covered = cover.lies_over(program)
-            before = heard.read_text().count('started a second time')
+            before, laid = (heard.read_text().count(text) for text in ('started a second time', 'window: over the others'))
             begin = time.time()
             with host('again', AS_SEEN) as second:
                 ended = second.ended_within(20)
                 took = time.time() - begin
                 code = second.exit_code()
             time.sleep(0.5)
-            say(f'  {what}: the second start ends {ended} with {code} after {took:.1f} s, heard {heard.read_text().count("started a second time") - before} time(s); covered before {covered}, over it now {program.lies_over(cover)}; minimised {program.is_minimised()}, maximised {program.is_maximised()}, {program.place()[2:]}; takes the keys: {program.active()}')
+            say(f'  {what}: the second start ends {ended} with {code} after {took:.1f} s, heard {heard.read_text().count("started a second time") - before} time(s); covered before {covered}, laid itself over the others {heard.read_text().count("window: over the others") - laid} time(s), over it now {program.lies_over(cover)}, stays on top {program.stays_on_top()}; minimised {program.is_minimised()}, maximised {program.is_maximised()}, {program.place()[2:]}; takes the keys: {program.active()}')
 
         again('as it is')
         program.minimise()

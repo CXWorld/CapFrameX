@@ -221,7 +221,7 @@ LRESULT CALLBACK Besides(HWND window, UINT message, WPARAM w, LPARAM l, UINT_PTR
 
 // Asked for by the user: started, started once more, or by the icon of the service. The menu of the window has had its time; and a dialog over the window is what
 // goes on, while the window itself takes nothing as long as that is open.
-bool Raise(CefWindowHandle window) {
+host::Front Raise(CefWindowHandle window, bool onceMore) {
     EndMenu();
     // Not by GetLastActivePopup, which knows nothing of a dialog that runs on a thread of its own.
     HWND first = window;
@@ -229,11 +229,13 @@ bool Raise(CefWindowHandle window) {
     SetForegroundWindow(first);
     DWORD owner = 0;
     GetWindowThreadProcessId(GetForegroundWindow(), &owner);
-    if (owner == GetCurrentProcessId()) return true;
-    // Windows lets nobody take the keyboard but whom the last click was for, and that word may be void by now: the window would only blink in the taskbar, somewhere
-    // behind the others. It may lie over them, with all that is over it, and does not stay there when the user goes on elsewhere.
+    if (owner == GetCurrentProcessId()) return host::Front::Yes;
+    // Windows lets nobody take the keyboard but whom the last click was for, and that word may be void by now: the window only blinks in the taskbar, somewhere
+    // behind the others. At its first start that is right, since that takes a while and the user may have gone on, with a game even. Asked for once more it is there
+    // at once, and may lie over them with all that is over it. It does not stay there when the user goes on elsewhere.
+    if (!onceMore) return host::Front::No;
     for (const HWND after : {HWND_TOPMOST, HWND_NOTOPMOST}) SetWindowPos(window, after, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-    return false;
+    return host::Front::OverTheOthers;
 }
 
 void Dress(CefWindowHandle window) {

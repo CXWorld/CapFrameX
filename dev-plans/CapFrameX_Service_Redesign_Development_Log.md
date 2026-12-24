@@ -6696,15 +6696,17 @@ host have folders of their own for each run, since two at once broke each other;
 **That finding does not hold.** The script asked for a new list of all programs for each program and so took 6 s to find the window's; only then did it look for five seconds who was in front, when the person had long gone on. Found in the third run, where it said "NO" while what it had written down has the window in
 front from 1.4 to 9.3 s after the click. Whether the window ever stayed behind in the second run is therefore not known. It takes one list now.
 
-**Changed all the same, and kept.** The service takes the click at once, at every click, not 0.2 s later when it has found the Explorer, and its log says where Windows does not take its word. The window comes forward by itself at its first start too. Where Windows refuses, it lays itself over the others without
-the keyboard, and the log says so; so one that takes long to start may lie over what the user has gone on with. That has not been needed at any click yet.
+**Changed all the same, and kept.** The service takes the click at once, at every click, not 0.2 s later when it has found the Explorer, and its log says where Windows does not take its word. The window asks to come forward at its first start too. Where Windows refuses that when it is started once
+more, it lays itself over the others without the keyboard: it is there at once then, and the user has just asked for it. **Not at its first start**, after the check of another session: that takes 1.4 s, on a cold PC many more, and Windows refuses where the user has gone on elsewhere meanwhile, with a game
+even; there it stays behind and blinks in the taskbar. The log of the window says which of the two it did. Neither has been needed at any click yet.
 
-**The third run** (`icon.py front`, with these changes), by what the script wrote down and both logs: in front 1.4 s after the click that started it, and after 0.2 s at a double one from behind another window (the second click refused as one of the same); with a dialog open 0.1 s, and the dialog had the keyboard.
+**The third run** (`icon.py front`, with these changes; at that time the window would have laid itself over the others at its first start as well, had Windows refused), by what the script wrote down and both logs: in front 1.4 s after the click that started it, and after 0.2 s at a double one from behind another window (the second click refused as one of the same); with a dialog open 0.1 s, and the dialog had the keyboard.
 Windows took the service's word at all of the clicks and refused the window at none. The owner says that it came to the front each time. "Exit" closed the window again, 0.5 s after it. The owner was ahead of the script, which ended with an error of its own when the window was gone; that is corrected.
 
-**Verification.** `measure.py hidden Q15`, with a second program whose window covers it: over it again in all seven states, before that in one of seven; "Exit" as before. Q13 and Q17 as before. 176 tests of the platform project, the host's five.
+**Verification.** `measure.py hidden Q15`, with a second program whose window covers it: over it again in all seven states, before that in one of seven, and without the flag for staying on top; at its first start it leaves it to Windows. That last part goes by what the window says it did, since a new window lies on top of the desktop that is never shown by itself; without the change
+the check notices. "Exit" as before. Q13 and Q17 as before. 176 tests of the platform project, the host's five.
 
-**Known gaps.** Closed with its X and opened at once was not done by the icon in any run; without it, another session did it 18 times and had a window each time. Started again without a click, a dialog over the window may have to be clicked, since the window behind it takes the keyboard.
+**Known gaps.** Closed with its X and opened at once was not done by the icon in any run; without it, another session did it 18 times and had a window each time. Started again without a click, a dialog over the window may have to be clicked, since the window behind it may take the keyboard: without a display it did in one of three runs.
 
 ## Documentation Rules For Future Steps
 

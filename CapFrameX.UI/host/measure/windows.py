@@ -353,6 +353,10 @@ class Program:
         user32.EnumDesktopWindows(never_shown() if self.hidden else None, EnumWindowsCallback(look), 0)
         return order.index(self.windows()[0]) < order.index(other.windows()[0])
 
+    def stays_on_top(self):
+        """Whether it has the flag for lying over all others for good."""
+        return bool(user32.GetWindowLongW(self.windows()[0], -20) & 8)
+
     def cover(self):
         """Puts its window over all others, for once."""
         for after in (-1, -2):
