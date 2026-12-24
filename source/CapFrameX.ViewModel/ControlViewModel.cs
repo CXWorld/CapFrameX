@@ -283,7 +283,7 @@ namespace CapFrameX.ViewModel
 
         public string RootDirectory
         {
-            get { return _appConfiguration.CaptureRootDirectory; }
+            get { return ResolveDocumentsPath(_appConfiguration.CaptureRootDirectory); }
             set
             {
                 _appConfiguration.CaptureRootDirectory = value;
