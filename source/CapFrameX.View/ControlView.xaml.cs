@@ -17,6 +17,7 @@ using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 
 namespace CapFrameX.View
 {
@@ -39,6 +40,8 @@ namespace CapFrameX.View
 
         private bool IsDragDropActive;
         private TreeViewItem ObservedTreeViewItem;
+        private bool _regroupingRequested;
+        private bool _regroupAfterEdit;
 
         public ControlView()
         {
@@ -52,7 +55,12 @@ namespace CapFrameX.View
             Observable.FromEventPattern<TextChangedEventArgs>(RecordSearchBox, "TextChanged")
                 .Throttle(TimeSpan.FromMilliseconds(SEARCH_REFRESH_DELAY_MS))
                 .ObserveOnDispatcher()
-                .Subscribe(t => _recordInfoCollection.View.Refresh());
+                .Subscribe(t =>
+                {
+                    _viewModel.RecordGroups.IsSearching = !string.IsNullOrWhiteSpace(RecordSearchBox.Text);
+                    _recordInfoCollection.View.Refresh();
+                    RecordDataGrid.KeepSelectionVisible();
+                });
 
             _viewModel.TreeViewUpdateStream.Subscribe(_ => BuildTreeView());
 
@@ -65,6 +73,72 @@ namespace CapFrameX.View
 
             BuildTreeView();
             SetSortSettings(_viewModel.AppConfiguration);
+            SetupGrouping();
+        }
+
+        private void SetupGrouping()
+        {
+            var viewModel = _viewModel;
+            RecordDataGrid.IsItemHidden = item => viewModel.GroupByGame && !GroupOf(item).IsExpanded;
+            RecordDataGrid.RevealItem = item => GroupOf(item).IsExpanded = true;
+            viewModel.RecordGroups.ExpansionChanged += (_, _) =>
+            {
+                // An edit must not go on in a row that is hidden now.
+                RecordDataGrid.CommitEdit(DataGridEditingUnit.Row, true);
+                RecordDataGrid.DeselectHiddenItems();
+            };
+            viewModel.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(ControlViewModel.GroupByGame))
+                    ApplyGrouping();
+                else if (e.PropertyName == nameof(ControlViewModel.RecordInfoList))
+                    RequestRegrouping();
+            };
+            viewModel.RecordInfoList.CollectionChanged += (_, _) => RequestRegrouping();
+            RecordDataGrid.RowEditEnding += (_, _) =>
+            {
+                if (_regroupAfterEdit)
+                    RequestRegrouping();
+            };
+
+            ApplyGrouping();
+
+            RecordGroup GroupOf(object item) => viewModel.RecordGroups.Of((item as IFileRecordInfo)?.GameName);
+        }
+
+        // The view places a new record in its group but leaves the group where it is, and a renamed
+        // game in its former group. Live grouping would move the record, but deselects it.
+        private void RequestRegrouping()
+        {
+            if (!_viewModel.GroupByGame || _regroupingRequested)
+                return;
+
+            _regroupingRequested = true;
+            Dispatcher.BeginInvoke(DispatcherPriority.Background, Regroup);
+        }
+
+        private void Regroup()
+        {
+            _regroupingRequested = false;
+
+            // The view cannot be refreshed while a row is edited.
+            _regroupAfterEdit = _recordInfoCollection.View is IEditableCollectionView { IsEditingItem: true };
+            if (_viewModel.GroupByGame && !_regroupAfterEdit)
+                _recordInfoCollection.View.Refresh();
+        }
+
+        private void ApplyGrouping()
+        {
+            // The view cannot be grouped while a row is edited.
+            RecordDataGrid.CommitEdit(DataGridEditingUnit.Row, true);
+
+            // On the view, as the sorting: the CollectionViewSource would reset the view's sorting.
+            var groupDescriptions = _recordInfoCollection.View.GroupDescriptions;
+            groupDescriptions.Clear();
+            if (_viewModel.GroupByGame)
+                groupDescriptions.Add(new PropertyGroupDescription(nameof(IFileRecordInfo.GameName), _viewModel.RecordGroups));
+
+            RecordDataGrid.KeepSelectionVisible();
         }
 
         private void BuildTreeView()

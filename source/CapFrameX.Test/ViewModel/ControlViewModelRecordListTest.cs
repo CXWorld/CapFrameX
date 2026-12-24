@@ -127,6 +127,23 @@ namespace CapFrameX.Test.ViewModel
         }
 
         [TestMethod]
+        public void ExpandAndCollapseAll_CoverEveryListedGame()
+        {
+            RecordListContext.WriteRecord(_folder, "a.json", gameName: "Game A");
+            RecordListContext.WriteRecord(_folder, "b.json", gameName: "Game B");
+            using var context = new RecordListContext(_folder);
+            var groups = context.Model.RecordGroups;
+
+            context.Model.CollapseAllGroupsCommand.Execute(null);
+            Assert.IsFalse(groups.Of("Game A").IsExpanded);
+            Assert.IsFalse(groups.Of("Game B").IsExpanded);
+
+            context.Model.ExpandAllGroupsCommand.Execute(null);
+            Assert.IsTrue(groups.Of("Game A").IsExpanded);
+            Assert.IsTrue(groups.Of("Game B").IsExpanded);
+        }
+
+        [TestMethod]
         public void EmptyFolder_EndsLoadingAndShowsTheEmptyHint()
         {
             using var context = new RecordListContext(_folder, waitForList: false, batchWindowOnClock: true);

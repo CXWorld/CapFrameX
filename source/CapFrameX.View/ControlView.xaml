@@ -17,13 +17,73 @@
              prism:ViewModelLocator.AutoWireViewModel="True">
     <UserControl.Resources>
         <ResourceDictionary>
+            <!--The header of a game while the list is grouped. Its context menu reaches the view model
+                through the tag, as the one of the list does.-->
+            <Style x:Key="RecordGroupHeader" TargetType="{x:Type ToggleButton}">
+                <Setter Property="Height" Value="32"/>
+                <Setter Property="Cursor" Value="Hand"/>
+                <Setter Property="dragdrop:DragDrop.DragSourceIgnore" Value="True"/>
+                <Setter Property="Foreground" Value="{DynamicResource MaterialDesign.Brush.Foreground}"/>
+                <Setter Property="Background" Value="{DynamicResource MaterialDesign.Brush.TextBox.FilledBackground}"/>
+                <Setter Property="AutomationProperties.Name" Value="{Binding Name.GameName}"/>
+                <Setter Property="Tag" Value="{Binding Tag, RelativeSource={RelativeSource AncestorType={x:Type DataGrid}}}"/>
+                <Setter Property="ContextMenu">
+                    <Setter.Value>
+                        <ContextMenu DataContext="{Binding Path=PlacementTarget.Tag, RelativeSource={RelativeSource Self}}">
+                            <MenuItem Header="{loc:Tr ControlView_ExpandAllGroups}" Command="{Binding ExpandAllGroupsCommand}"/>
+                            <MenuItem Header="{loc:Tr ControlView_CollapseAllGroups}" Command="{Binding CollapseAllGroupsCommand}"/>
+                        </ContextMenu>
+                    </Setter.Value>
+                </Setter>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="{x:Type ToggleButton}">
+                            <Border Background="{TemplateBinding Background}" BorderThickness="0 0 0 1"
+                                    BorderBrush="{Binding HorizontalGridLinesBrush, RelativeSource={RelativeSource AncestorType={x:Type DataGrid}}}">
+                                <Border x:Name="Hover" Background="Transparent">
+                                    <StackPanel Orientation="Horizontal" Margin="8 0 12 0">
+                                        <materialDesign:PackIcon x:Name="Arrow" Kind="ChevronRight" Width="18" Height="18" VerticalAlignment="Center"/>
+                                        <TextBlock Text="{Binding Name.GameName}" FontWeight="Medium" VerticalAlignment="Center" Margin="6 0 0 0"/>
+                                        <TextBlock Text="{Binding ItemCount, StringFormat=({0})}" Opacity="0.7" VerticalAlignment="Center" Margin="6 0 0 0"/>
+                                    </StackPanel>
+                                </Border>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsChecked" Value="True">
+                                    <Setter TargetName="Arrow" Property="Kind" Value="ChevronDown"/>
+                                </Trigger>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Hover" Property="Background" Value="{DynamicResource MaterialDesign.Brush.DataGrid.RowHoverBackground}"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+            <Style x:Key="RecordGroupItem" TargetType="{x:Type GroupItem}">
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="{x:Type GroupItem}">
+                            <StackPanel>
+                                <ToggleButton x:Name="PART_Header" Style="{StaticResource RecordGroupHeader}" IsChecked="{Binding Name.IsExpanded}"/>
+                                <ItemsPresenter x:Name="ItemsPresenter"/>
+                            </StackPanel>
+                            <ControlTemplate.Triggers>
+                                <DataTrigger Binding="{Binding Name.IsExpanded}" Value="False">
+                                    <Setter TargetName="ItemsPresenter" Property="Visibility" Value="Collapsed"/>
+                                </DataTrigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
             <Style x:Key="RecordCellText" TargetType="{x:Type TextBlock}">
                 <Setter Property="VerticalAlignment" Value="Center"/>
                 <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
                 <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}"/>
                 <Setter Property="controls:TrimmedTextToolTip.IsEnabled" Value="True"/>
             </Style>
-            <CollectionViewSource x:Key="RecordInfoListKey" Source="{Binding RecordInfoList}" Filter="RecordInfoListOnFilter"/>
+            <CollectionViewSource x:Key="RecordInfoListKey" CollectionViewType="{x:Type controls:RecordListCollectionView}" Source="{Binding RecordInfoList}" Filter="RecordInfoListOnFilter"/>
             <mvvm:BoolToVisibilityConverter x:Key="FalseToVisibleConverter" FalseValue="Visible" TrueValue="Collapsed"/>
             <mvvm:InvertBoolConverter x:Key="InvertBoolConverter"/>
             <mvvm:PathLeafConverter x:Key="PathLeafConverter"/>
@@ -158,15 +218,17 @@
                                     </Style>
                                 </Grid.Resources>
                                 <Grid.RowDefinitions>
-                                    <RowDefinition Height="*" />
-                                    <RowDefinition Height="*" />
-                                    <RowDefinition Height="*" />
-                                    <RowDefinition Height="*" />
-                                    <RowDefinition Height="*" />
-                                    <RowDefinition Height="*" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
                                 </Grid.RowDefinitions>
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="100"/>
+                                    <ColumnDefinition Width="Auto" MinWidth="100"/>
                                     <ColumnDefinition Width="100"/>
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Margin="5" Grid.Row="0" Grid.Column="0" Text="{loc:Tr ControlView_DateTime}" VerticalAlignment="Center"/>
@@ -181,6 +243,9 @@
                                 <ToggleButton Margin="5" Grid.Row="4" Grid.Column="1" IsChecked="{Binding ShowGpuName}"/>
                                 <TextBlock Margin="5" Grid.Row="5" Grid.Column="0" Text="{loc:Tr ControlView_RAM}" VerticalAlignment="Center"/>
                                 <ToggleButton Margin="5" Grid.Row="5" Grid.Column="1" IsChecked="{Binding ShowRamName}"/>
+                                <Border Grid.Row="6" Grid.ColumnSpan="2" Margin="5" Height="1" Background="{DynamicResource MaterialDesign.Brush.TextBox.HoverBackground}"/>
+                                <TextBlock Margin="5" Grid.Row="7" Grid.Column="0" Text="{loc:Tr ControlView_GroupByGame}" VerticalAlignment="Center"/>
+                                <ToggleButton Margin="5" Grid.Row="7" Grid.Column="1" IsChecked="{Binding GroupByGame}"/>
                             </Grid>
                         </materialDesign:Card>
                     </materialDesign:PopupBox>
@@ -211,8 +276,12 @@
                             Style="{StaticResource MaterialDesignDataGrid}"
                             EnableRowVirtualization="True"
                             VirtualizingPanel.IsVirtualizing="True"
+                            VirtualizingPanel.IsVirtualizingWhenGrouping="True"
                             VirtualizingPanel.VirtualizationMode="Recycling"
                             Background="{DynamicResource MaterialDesign.Brush.Card.Background}">
+                        <DataGrid.GroupStyle>
+                            <GroupStyle ContainerStyle="{StaticResource RecordGroupItem}"/>
+                        </DataGrid.GroupStyle>
                         <DataGrid.Resources>
                             <Style TargetType="{x:Type DataGridRow}">
                                 <EventSetter Event="MouseDoubleClick" Handler="DataGridRow_MouseDoubleClick"/>

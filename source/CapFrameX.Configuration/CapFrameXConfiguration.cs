@@ -297,6 +297,18 @@ namespace CapFrameX.Configuration
             set => Set(value);
         }
 
+        public bool RecordListGroupByGame
+        {
+            get => Get<bool>(false);
+            set => Set(value);
+        }
+
+        public string[] RecordListCollapsedGames
+        {
+            get => Get<string[]>([]);
+            set => Set(value);
+        }
+
         public bool RecordListShowCreationTime
         {
             get => Get<bool>(true);

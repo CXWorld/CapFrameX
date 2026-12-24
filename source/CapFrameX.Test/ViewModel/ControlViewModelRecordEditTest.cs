@@ -115,6 +115,28 @@ namespace CapFrameX.Test.ViewModel
         }
 
         [TestMethod]
+        public void OnlyANewGameName_AnnouncesTheListForRegrouping()
+        {
+            string path = WriteRecord("a.json", "before");
+            using var context = new RecordListContext(_folder);
+            var entry = context.Model.RecordInfoList.Single();
+            context.SelectAndLoad(entry);
+            int announced = 0;
+            context.Model.PropertyChanged += (_, e) => announced += e.PropertyName == "RecordInfoList" ? 1 : 0;
+
+            WriteRecord("a.json", "edited");
+            context.ReportChanges(path);
+            context.SettleUntil(() => entry.Comment == "edited");
+            Assert.AreEqual(0, announced);
+
+            RecordListContext.WriteRecord(_folder, "a.json", "edited", hash: entry.Hash, gameName: "Other game");
+            context.ReportChanges(path);
+            context.SettleUntil(() => entry.GameName == "Other game");
+            Assert.AreEqual(1, announced);
+            Assert.AreSame(entry, context.Model.SelectedRecordInfo);
+        }
+
+        [TestMethod]
         public void NewCaptureUnderTheSamePath_ReplacesTheEntry()
         {
             string path = WriteRecord("a.json", "before");

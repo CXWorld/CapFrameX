@@ -130,6 +130,18 @@ namespace CapFrameX.ViewModel
             }
         }
 
+        public bool GroupByGame
+        {
+            get { return _appConfiguration.RecordListGroupByGame; }
+            set
+            {
+                _appConfiguration.RecordListGroupByGame = value;
+                RaisePropertyChanged();
+            }
+        }
+
+        public RecordGroups RecordGroups { get; }
+
         public IFileRecordInfo SelectedRecordInfo
         {
             get { return _selectedRecordInfo; }
@@ -331,6 +343,10 @@ namespace CapFrameX.ViewModel
 
         public IRecordDirectoryObserver RecordObserver => _recordObserver;
 
+        public ICommand ExpandAllGroupsCommand { get; }
+
+        public ICommand CollapseAllGroupsCommand { get; }
+
         public ICommand DeleteRecordFileCommand { get; }
 
         public ICommand MoveRecordFileCommand { get; }
@@ -398,7 +414,11 @@ namespace CapFrameX.ViewModel
             _applicationState = applicationState;
             _recordWriteQueue = recordWriteQueue;
 
+            RecordGroups = new RecordGroups(appConfiguration);
+
             //Commands
+            ExpandAllGroupsCommand = new DelegateCommand(() => SetAllGroupsExpanded(true));
+            CollapseAllGroupsCommand = new DelegateCommand(() => SetAllGroupsExpanded(false));
             DeleteRecordFileCommand = new DelegateCommand(OnDeleteRecordFile);
             MoveRecordFileCommand = new DelegateCommand(() => OnMoveRecordFile(null));
             DuplicateRecordFileCommand = new DelegateCommand(OnDuplicateRecordFile);
@@ -451,6 +471,9 @@ namespace CapFrameX.ViewModel
 
             SetupObservers(SynchronizationContext.Current);
         }
+
+        private void SetAllGroupsExpanded(bool isExpanded)
+            => RecordGroups.SetExpanded(RecordInfoList.Select(record => record.GameName), isExpanded);
 
         private void OnCreateSubFolder()
         {
@@ -643,7 +666,10 @@ namespace CapFrameX.ViewModel
             if (itemToRemove is FileRecordInfo entry && recordInfo is FileRecordInfo update
                 && entry.Hash != null && entry.Hash == update.Hash)
             {
+                bool isRenamed = entry.GameName != update.GameName;
                 entry.UpdateFrom(update);
+                if (isRenamed)
+                    RaisePropertyChanged(nameof(RecordInfoList));
                 if (ReferenceEquals(_selectedRecordInfo, entry))
                 {
                     // An edit made here has updated the loaded session; another writer's has not.
