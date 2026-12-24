@@ -784,6 +784,7 @@
     "DataView_FPSThresholdForTheLow": "FPS threshold for the low FPS time.\nEvery frametime that isn’t already counted as stutter and for which the converted FPS are lower than this threshold, is added to the low FPS time.",
     "DataView_FPSThresholds": "FPS thresholds",
     "DataView_FPSThresholds2": "FPS thresholds",
+    "DataView_FPSThresholdsExplanation": "Share of the frames, or of the time, below or above each FPS value.\nAt a stable 60 FPS, about half of the frames are just below 60, such as 59.9.",
     "DataView_FactorForTheStutteringTime": "Factor for the stuttering time.\nEvery frametime that is higher than the corresponding moving average frametime x factor is added to the stuttering time.",
     "DataView_FilterMode": "Filter mode",
     "DataView_FrameTimeDistribution": "Frametime distribution",

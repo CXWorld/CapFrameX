@@ -784,6 +784,7 @@
     "DataView_FPSThresholdForTheLow": "FPS-Schwellenwert für die Low-FPS-Zeit.\nJede Frametime, die nicht bereits als Stuttering zählt und deren in FPS umgerechneter Wert unter diesem Schwellenwert liegt, wird der Low-FPS-Zeit hinzugerechnet.",
     "DataView_FPSThresholds": "FPS-Schwellen",
     "DataView_FPSThresholds2": "FPS-Schwellen",
+    "DataView_FPSThresholdsExplanation": "Anteil der Frames oder der Zeit unter oder über dem jeweiligen FPS-Wert.\nBei stabilen 60 FPS liegt etwa die Hälfte der Frames knapp unter 60, zum Beispiel bei 59.9.",
     "DataView_FactorForTheStutteringTime": "Faktor für die Stuttering-Zeit.\nJede Frametime, die den zugehörigen gleitenden Frametime-Durchschnitt x Faktor übersteigt, wird der Stuttering-Zeit hinzugerechnet.",
     "DataView_FilterMode": "Filtermodus",
     "DataView_FrameTimeDistribution": "Frametime-Verteilung",

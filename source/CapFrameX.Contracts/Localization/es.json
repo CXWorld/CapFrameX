@@ -784,6 +784,7 @@
     "DataView_FPSThresholdForTheLow": "Umbral de FPS para el tiempo de FPS bajos.\nCada frametime que no se haya contado ya como stuttering y cuyos FPS equivalentes estén por debajo de este umbral se suma al tiempo de FPS bajos.",
     "DataView_FPSThresholds": "Umbrales de FPS",
     "DataView_FPSThresholds2": "Umbrales de FPS",
+    "DataView_FPSThresholdsExplanation": "Porcentaje de fotogramas o de tiempo por debajo o por encima de cada valor de FPS.\nCon 60 FPS estables, cerca de la mitad de los fotogramas queda justo por debajo de 60, por ejemplo en 59.9.",
     "DataView_FactorForTheStutteringTime": "Factor para el tiempo de stuttering.\nCada frametime mayor que el frametime de la media móvil correspondiente x factor se suma al tiempo de stuttering.",
     "DataView_FilterMode": "Modo de filtro",
     "DataView_FrameTimeDistribution": "Distribución de frametimes",

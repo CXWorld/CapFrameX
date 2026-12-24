@@ -782,6 +782,7 @@
     "DataView_FPSThresholdForTheLow": "低 FPS 时间的 FPS 阈值。\n凡未被计为卡顿、且换算后的 FPS 低于此阈值的帧时间 (Frametime)，都会计入低 FPS 时间。",
     "DataView_FPSThresholds": "FPS 阈值",
     "DataView_FPSThresholds2": "FPS 阈值",
+    "DataView_FPSThresholdsExplanation": "低于或高于各 FPS 值的帧数或时间占比。\n即使稳定在 60 FPS，也有约一半的帧略低于 60，例如 59.9。",
     "DataView_FactorForTheStutteringTime": "卡顿 (Stuttering) 时间的系数。\n凡高于对应移动平均帧时间 (Frametime) × 系数的帧时间，都会计入卡顿时间。",
     "DataView_FilterMode": "过滤模式",
     "DataView_FrameTimeDistribution": "帧时间 (Frametime) 分布",

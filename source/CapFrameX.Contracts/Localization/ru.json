@@ -723,6 +723,7 @@
     "DataView_FPSThresholdForTheLow": "Порог FPS для времени низкого FPS.\nКаждый кадр, который ещё не засчитан как заикание и чей FPS ниже этого порога, добавляется ко времени низкого FPS.",
     "DataView_FPSThresholds": "Пороги FPS",
     "DataView_FPSThresholds2": "Пороги FPS",
+    "DataView_FPSThresholdsExplanation": "Доля кадров или времени ниже или выше каждого значения FPS.\nПри стабильных 60 FPS примерно половина кадров чуть ниже 60, например 59.9.",
     "DataView_FactorForTheStutteringTime": "Множитель времени заиканий.\nКадр, который дольше скользящего среднего, умноженного на этот множитель, добавляется ко времени заиканий.",
     "DataView_FilterMode": "Режим фильтра",
     "DataView_FrameTimeDistribution": "Распределение времени кадра",

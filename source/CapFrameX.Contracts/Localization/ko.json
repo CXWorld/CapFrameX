@@ -783,6 +783,7 @@
     "DataView_FPSThresholdForTheLow": "낮은 FPS 시간의 FPS 임계값입니다.\n스터터링으로 집계되지 않은 프레임 시간 중 FPS로 환산한 값이 이 임계값보다 낮은 프레임 시간을 낮은 FPS 시간에 더합니다.",
     "DataView_FPSThresholds": "FPS 임계값",
     "DataView_FPSThresholds2": "FPS 임계값",
+    "DataView_FPSThresholdsExplanation": "각 FPS 값보다 낮거나 높은 프레임 또는 시간의 비율입니다.\n60 FPS로 안정적일 때도 프레임의 약 절반은 59.9처럼 60보다 조금 낮습니다.",
     "DataView_FactorForTheStutteringTime": "스터터링 시간의 배율입니다.\n해당 시점의 프레임 시간 이동 평균에 이 배율을 곱한 값보다 큰 프레임 시간을 스터터링 시간에 더합니다.",
     "DataView_FilterMode": "필터 모드",
     "DataView_FrameTimeDistribution": "프레임 시간 분포",
