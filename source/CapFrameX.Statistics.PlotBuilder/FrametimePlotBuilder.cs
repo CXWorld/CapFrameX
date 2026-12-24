@@ -135,7 +135,7 @@ namespace CapFrameX.Statistics.PlotBuilder
                 Title = Translate("CPU-Busy times"),
                 StrokeThickness = 1.5,
                 LegendStrokeThickness = 4,
-                Color = OxyColor.FromArgb(255, 100, 149, 237),
+                Color = Constants.CpuActiveTimeColor,
                 EdgeRenderingMode = EdgeRenderingMode.PreferSpeed
             };
 

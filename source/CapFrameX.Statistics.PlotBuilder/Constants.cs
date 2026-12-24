@@ -10,6 +10,12 @@ namespace CapFrameX.Statistics.PlotBuilder
 
         public readonly static OxyColor GpuActiveTimeColor = OxyColor.FromRgb(254, 201, 27);
 
+        public readonly static OxyColor CpuActiveTimeColor = OxyColor.FromRgb(144, 80, 234);
+
+        public readonly static OxyColor AnimationErrorColor = OxyColor.FromRgb(255, 127, 192);
+
+        public readonly static OxyColor PcLatencyColor = OxyColor.FromRgb(0, 163, 163);
+
         public readonly static OxyColor FpsAverageColor = OxyColor.FromArgb(100, 50, 190, 50);
 
         public readonly static OxyColor FpsColor = OxyColor.FromRgb(34, 151, 243);

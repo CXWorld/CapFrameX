@@ -99,7 +99,8 @@
                                             </ComboBox.ItemTemplate>
                                         </ComboBox>
                                     </Grid>
-                                    <StackPanel Margin="0 10 60 0" Orientation="Horizontal" Panel.ZIndex="1" HorizontalAlignment="Right" VerticalAlignment="Top" Visibility="{Binding ShowGpuActiveChart, Converter={StaticResource TrueToVisibleConverter}}">
+                                    <!--Beside the tabs, where it covers no line and takes no height from the chart.-->
+                                    <StackPanel Margin="0 -32 10 0" Orientation="Horizontal" Panel.ZIndex="1" HorizontalAlignment="Right" VerticalAlignment="Top" Visibility="{Binding ShowGpuActiveChart, Converter={StaticResource TrueToVisibleConverter}}">
                                         <TextBlock Text="{loc:Tr DataView_GPUBusyDeviation}" FontSize="16"></TextBlock>
                                         <TextBlock Text="{Binding GpuActiveDeviationPercentage}" FontSize="16" Margin="5 0 0 0"></TextBlock>
                                         <TextBlock Text="%" FontSize="16"></TextBlock>

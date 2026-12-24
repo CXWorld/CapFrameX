@@ -235,13 +235,7 @@ namespace CapFrameX.Statistics.PlotBuilder
             _frametimesStatisticProvider = frametimeStatisticProvider;
             _axisTitles = AxisDefinitions.ToDictionary(axis => axis.Key, axis => axis.Value.Title);
 
-            PlotModel.Legends?.Add(new Legend()
-            {
-                LegendPlacement = LegendPlacement.Outside,
-                LegendPosition = LegendPosition.BottomCenter,
-                LegendOrientation = LegendOrientation.Horizontal,
-                LegendMaxHeight = 25
-            });
+            PlotModel.Legends?.Add(new BottomLegend());
         }
 
         protected void SetDisplayTimeChart(PlotModel plotModel, IList<Point> points)
@@ -327,7 +321,7 @@ namespace CapFrameX.Statistics.PlotBuilder
                 Title = Translate("PC latency"),
                 StrokeThickness = 1,
                 LegendStrokeThickness = 4,
-                Color = OxyColor.FromArgb(255, 128, 128, 128),
+                Color = Constants.PcLatencyColor,
                 YAxisKey = EPlotAxis.YAXISFRAMETIMES.GetDescription()
             };
 
@@ -352,7 +346,7 @@ namespace CapFrameX.Statistics.PlotBuilder
                 Title = Translate("Animation error"),
                 StrokeThickness = 1,
                 LegendStrokeThickness = 4,
-                Color = OxyColor.FromArgb(255, 255, 165, 0),
+                Color = Constants.AnimationErrorColor,
                 YAxisKey = EPlotAxis.YAXISFRAMETIMES.GetDescription()
             };
 
@@ -367,7 +361,7 @@ namespace CapFrameX.Statistics.PlotBuilder
                 Title = Translate("CPU-Busy times"),
                 StrokeThickness = 1,
                 LegendStrokeThickness = 4,
-                Color = OxyColor.FromArgb(255, 100, 149, 237),
+                Color = Constants.CpuActiveTimeColor,
                 YAxisKey = EPlotAxis.YAXISFRAMETIMES.GetDescription()
             };
 
