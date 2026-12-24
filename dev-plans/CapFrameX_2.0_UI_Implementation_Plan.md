@@ -54,7 +54,7 @@ Last updated: 2026-12-23
 |---|------|-----|
 | P1 | Merge `release/1.9.1` into `release/2.0.0` | 2.0.0 branched at `d7059daa` (2026-05-21) and is **364 commits behind** 1.9.1 (19 ahead). The .NET 10 migration, the hook-free OSD, the DXGI hook / Vulkan layer integration, the updater and the current `CLAUDE.md` exist only on 1.9.1. The 19 commits on 2.0.0 touch `CapFrameX.Service/`, `CapFrameX.UI/` and `dev-plans/` almost exclusively, so conflicts should be small. The overlay plan depends on this merge. |
 | P2 | Fix the `CapFrameX.UI` build (see 2.1) | The workspace cannot currently run `ng build`/`ng test` cleanly: `src/assets`, `src/favicon.ico`, `tsconfig.spec.json` and all karma dependencies are missing. |
-| P3 | Decide D1-D4 in section 9 | They change the shape of M1. Recommendations are given; none of them blocks M0. |
+| P3 | Decide D2-D4 in section 9; D1 is decided (2026-12-24) | They change the shape of M1. Recommendations are given; none of them blocks M0. |
 
 ## 1. Where we are (verified 2026-09-20)
 
@@ -70,7 +70,7 @@ Last updated: 2026-12-23
 - `echarts`, `ngx-echarts`, `uplot` are declared but never imported.
 - `src-tauri/`: default Tauri 2 scaffold from the December 2025 commit with two stub commands,
   missing icons/capabilities, and a `frontendDist` that does not match the builder output.
-  Superseded by the CEF decision; kept only as the documented fallback - see 6.1 and D1.
+  Superseded by the CEF decision (D1, 6.1). It stays untouched until WP-H3.
 - No tests, no lint.
 
 ### Backend - `CapFrameX.Service` (own `CapFrameX.Service.sln`, `net10.0`, not in the root solution)
@@ -607,7 +607,7 @@ CefSharp, the architecture plan's first preference, is Windows-only and therefor
 
 | Option | Windows | Linux | Assessment |
 |---|---|---|---|
-| **Native CEF host (C++, CEF Views, CMake)** | CEF | CEF (X11; Wayland through Ozone) | **Recommended.** One engine and one version on both platforms, so the mockup's hairlines, 11px type and the canvas charts render identically and one set of screenshot tests is valid for both. CEF Views supplies cross-platform windowing, so the host is a `cefsimple`-sized program plus the bridge of 6.2. It matches the NVIDIA-App pattern the architecture plan is modelled on, and C++/CMake is already in-house (OSD core, Linux daemon, Vulkan layers). |
+| **Native CEF host (C++, CEF Views, CMake)** | CEF | CEF (X11; Wayland through Ozone) | **Chosen by the owner on 2026-12-24 (D1).** One engine and one version on both platforms, so the mockup's hairlines, 11px type and the canvas charts render identically and one set of screenshot tests is valid for both. CEF Views supplies cross-platform windowing, so the host is a `cefsimple`-sized program plus the bridge of 6.2. It matches the NVIDIA-App pattern the architecture plan is modelled on, and C++/CMake is already in-house (OSD core, Linux daemon, Vulkan layers). |
 | CefGlue (.NET binding) | CEF | CEF | Same engine benefits with a C# host, but a community binding that trails CEF releases, and its maintained variant is tied to Avalonia/WPF hosting. Fallback if a C++ host is not wanted. |
 | Tauri 2 (scaffold exists in `src-tauri/`) | WebView2 (Chromium) | **WebKitGTK** | Two different engines: every layout, font and canvas-performance question is answered twice, and WebKitGTK has a history of rendering problems on NVIDIA + Wayland - exactly the hardware of this audience. Small installers are the only real advantage. Second fallback, only if CEF packaging on Linux fails WP-H1. |
 | Electron | Chromium | Chromium | Rejected in the architecture plan (bundled Node.js, attack surface); the requirement does not change that reasoning. |
@@ -617,7 +617,7 @@ CefSharp, the architecture plan's first preference, is Windows-only and therefor
   distribution pinned by version + hash), custom scheme `app://capframex/` serving the Angular
   production bundle from disk, remote navigation blocked, external links to the system browser,
   `__CX__` (base URL + token) injected before page scripts. How it is built is in 6.2a; what it has
-  to answer, and how that is measured, in 6.2b, and those answers decide D1. On Windows the host runs the
+  to answer, and how that is measured, in 6.2b. Windows has answered (6.2c) and D1 is decided; Linux has still to. On Windows the host runs the
   service's scheduled task and reads port and token from the runtime folder; it starts no child process
   and ends no service when its window closes. Linux: one Mesa/AMD machine, one NVIDIA machine, X11 and
   Wayland sessions. The numbers answer section 15 of the architecture plan as well.
@@ -778,7 +778,7 @@ Left out are `dxcompiler.dll` (WebGPU only) and every locale but `en-US`, which 
 
 ### 6.2b What the prototype has to answer
 
-D1 is decided by these. Every number is taken beside **the same page in Edge** on the same PC, in the same minute
+D1 was decided on 2026-12-24 with the answers of Windows (6.2c). The questions stay: Linux has still to answer them, and every new CEF. Every number is taken beside **the same page in Edge** on the same PC, in the same minute
 (`msedge --app=...` on `tools/dev-host.mjs`): nearly the same engine, so what differs is the shell. **Never without `--disable-features=msImplicitSignin`**: every new profile of Edge signs in with
 the Windows account by itself, that of a guest and those of the browser tests as well, and may begin to synchronise. `CapFrameX.UI/host/measure/` takes the numbers. Where 1.9 has the same thing, it is measured too.
 Marks are proposals until the owner agrees; without a mark the number is written down and looked at.
@@ -805,7 +805,7 @@ as usual but its frames are not displayed.
 | Q15 | A second start, and one by the service | brings the first window to the front; the one from the service has the user's rights only | **yes** | yes |
 | Q16 | Started as administrator | goes on with the user's rights, or says so and ends | yes, one prompt | one of the two |
 
-**The decision.** Q7, Q9, Q11, Q12 and Q14 have to be answered as marked: without them the shell is not safe or not clean, whatever the numbers say. Q6 has to
+**The rule for the decision**, for Windows applied in 6.2c. Q7, Q9, Q11, Q12 and Q14 have to be answered as marked: without them the shell is not safe or not clean, whatever the numbers say. Q6 has to
 meet its mark, since D5 rests on it. Q1 and Q2 are weighed: a shell that costs more than Edge itself does something wrong that can be found.
 If Q9 or Q11 fails and cannot be helped, the fallback of 6.1 is next. Q11 has a way of its own before that: the host passes the requests of the page on, by the
 scheme's handler and the message router, and the token never enters the page.
@@ -853,7 +853,11 @@ is on, and the token is nowhere to be found. It ends in every way it can end. Th
 - *The program file is not ours* but CEF's, renamed. Virus scanners may look at it twice until it is signed; not tried.
 - *Linux is not measured*, and frameless windows under Wayland are an open issue of CEF.
 
-The fallback of 6.1 for Windows alone would be WebView2: nothing to ship and nothing to keep up to date, since Windows does both. It has no counterpart on Linux, which is why it was not chosen; nothing found today changes that.
+**Decided: CEF (D1).** The owner on 2026-12-24, asked whether to take CEF for the desktop program or to have Linux measured first, with what speaks for and against it: "Ja, CEF". By the rule of 6.2b: Q9, Q11, Q12 and Q14 are answered as marked, Q6 passes, Q1 and Q2
+are met. Q7 is met but for the time: every process ends, on a busy PC later than after 2 s, as Edge's do. What was open when he decided is still open: Q3 with a window, Q10's foreign DLL, a second display (Q13), a restart of the PC (Q1), and all of Linux. Not part of the decision: removing `src-tauri/`
+(WP-H3), the CEF package for Linux, whose download is not approved, and the start of WP-H2.
+
+The fallback of 6.1 for Windows alone would have been WebView2: nothing to ship and nothing to keep up to date, since Windows does both. It has no counterpart on Linux, which is why it was not chosen; nothing found today changes that.
 
 ### 6.3 Frontend rules that keep one code base
 - **Capability-driven UI.** `GET /api/capabilities` decides what is shown. A rail item or tab whose
@@ -952,7 +956,7 @@ platforms before any capture work starts.
 | B1 | In `CapFrameX.Service.Shared`: `Service.Api` as library, host wiring in both composition roots, token auth, problem-details, `Service.Api.Tests` | all endpoints covered; unauthenticated request -> 401 |
 | B4 | OpenAPI -> TypeScript generation + CI drift check | hand-written DTOs deleted |
 | X1 | CI matrix Windows + Ubuntu for UI and service, `.gitattributes`, service solution builds on Linux (6.5), `IAppPaths` | every M0 acceptance above holds on **both** runners |
-| H1 | CEF host spike on both platforms (6.2) - parallel track, not on the M0 critical path. **Windows: prototype built and measured 2026-12-23 (6.2c)**; the owner's look at the window is done but for a second display (Q13); that and Linux are open | measurements logged; go/no-go for the native CEF host |
+| H1 | CEF host spike on both platforms (6.2) - parallel track, not on the M0 critical path. **Windows: prototype built and measured 2026-12-23 (6.2c)**; the owner's look at the window is done but for a second display (Q13); that and Linux are open. **Go on Windows (D1, 2026-12-24)** | measurements logged; go/no-go for the native CEF host: Windows go, Linux still to be measured |
 
 ### M1 - Analysis on real data (read-only vertical slice)
 | WP | Deliverable | Acceptance |
@@ -998,7 +1002,7 @@ The CEF host spike (H1) runs beside all of them.
 
 | # | Decision | Recommendation | Status |
 |---|---|---|---|
-| D1 | Shell for Windows + Linux | **Native C++ CEF host (CEF Views)** - same engine on both platforms; CefSharp is out (Windows-only); CefGlue, then Tauri (WebView2 / WebKitGTK) as fallbacks. See 6.1. WP-H1 measurements confirm or overturn it: the questions, their marks and the rule are in 6.2b. | open - decided by measurement |
+| D1 | Shell for Windows + Linux | **Native C++ CEF host (CEF Views)** - same engine on both platforms; CefSharp is out (Windows-only); CefGlue, then Tauri (WebView2 / WebKitGTK) as fallbacks. See 6.1. It rests on the answers of the Windows prototype (6.2c) by the rule of 6.2b. Linux is not measured yet and stays open in H1; the fallbacks remain for it. | **decided 2026-12-24 by the owner: CEF** |
 | D2 | UI kit: Angular Material vs. own kit + CDK | Own kit + CDK (2.4) | open - confirm |
 | D3 | Record storage: frame data in SQLite vs. files + index | Files + SQLite index (5.2) | open - confirm |
 | D4 | Default theme | follow system; both themes ship | open - confirm |
@@ -1020,7 +1024,7 @@ The CEF host spike (H1) runs beside all of them.
 | CEF goes out of maintenance under a shipped version | proposal: only LTS branches are shipped, nine months each; every release looks at the pin and raises it to the newest stable build of the branch, and Q1 to Q14 are what a new version is checked with (6.2a) |
 | Chromium tightens what a page may do on this PC | Q11; the way without the page's own requests is described with the decision (6.2b) |
 | Linux becomes a second-class target that breaks silently | CI on both runners from M0 (X1); every milestone is accepted on both platforms; capability reasons instead of hidden features |
-| CEF on Linux: Wayland/fractional scaling/NVIDIA GPU-process problems, large packages | WP-H1 measures exactly these (6.2b) before any shell code is built on it; X11 (XWayland) as the safe default, Wayland via Ozone opt-in until verified |
+| CEF on Linux: Wayland/fractional scaling/NVIDIA GPU-process problems, large packages | WP-H1 measures exactly these (6.2b) before any shell code of Linux is built on it; X11 (XWayland) as the safe default, Wayland via Ozone opt-in until verified |
 | Two statistics implementations (service vs. `capframex-linux` `CapFrameX.Core`) disagree | the service adapter (5.3) is the only one the new UI uses; add the Linux app's fixtures to the parity tests to surface differences early |
 | Statistics drift between list, analysis and legacy app | single adapter (5.3) + parity tests + indexer uses the same adapter |
 | Unauthenticated localhost API shipped as a SYSTEM service | token + origin check in B1, before any mutating endpoint exists |

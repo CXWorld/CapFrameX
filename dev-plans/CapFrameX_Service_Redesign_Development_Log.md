@@ -6559,6 +6559,16 @@ Overlay, Edge 207, 190 and 198. The host stays below Edge every time, and the nu
 **Known gaps.** Processor time with a window on a quiet PC. Move and Size from the menu, and a right click on the title bar, which opens nothing on the desktop that is never shown, where an ordinary window opens nothing either. A second display, the slow start of the morning, a restart of the PC, the start
 of the service with it, and Linux.
 
+## 2026-12-24 - D1 is decided: CEF
+
+**Scope.** No code. Plan: UI P3, 6.1, 6.2, 6.2b, 6.2c, H1, D1; service architecture plan, the folders.
+
+**Decision.** The owner takes CEF for the desktop program: "Ja, CEF", to the question whether to take it or to have Linux measured first, with what speaks for and against it. It rests on the prototype of Windows (UI plan 6.2c): go for H1 on Windows.
+
+**Not decided with it.** `src-tauri/` stays until WP-H3. The CEF package for Linux is not approved and not downloaded. The start of WP-H2, W2 or W3 was not part of it either.
+
+**Known gaps.** Linux, all of it. On Windows those of the entry before this one, and that a foreign DLL is refused, for which the files have to be signed (Q10).
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:
