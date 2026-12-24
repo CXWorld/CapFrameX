@@ -33,7 +33,7 @@ namespace CapFrameX.Test.Statistics
             {
                 var text = Regex.Match(svg, @"translate\([\d.]+,([\d.]+)\)""[^>]*>" + Regex.Escape(series.Title) + "</text>");
                 Assert.IsTrue(text.Success, $"{series.Title} is not in the legend.");
-                double y = double.Parse(text.Groups[1].Value, CultureInfo.InvariantCulture);
+                double y = Number(text.Groups[1]);
                 Assert.IsTrue(y < 395, $"{series.Title} stands at {y}, below the visible chart.");
             }
             var legend = model.Legends[0].LegendArea;
@@ -42,9 +42,19 @@ namespace CapFrameX.Test.Statistics
         }
 
         [TestMethod]
+        [DataRow(EFilterMode.None)]
+        [DataRow(EFilterMode.TimeIntervalAverage)]
+        [DataRow(EFilterMode.RawPlusAverage)]
+        public void EveryFpsGraphHasItsOwnColor(EFilterMode filterMode)
+            => AssertOwnColors(BuildFpsGraph(filterMode));
+
+        [TestMethod]
         public void EveryGraphHasItsOwnColor()
+            => AssertOwnColors(BuildFrametimeGraph());
+
+        private static void AssertOwnColors(PlotModel model)
         {
-            var graphs = BuildFrametimeGraph().Series.OfType<LineSeries>()
+            var graphs = model.Series.OfType<LineSeries>()
                 .Where(series => series.LineStyle is not (LineStyle.Dash or LineStyle.LongDash))
                 .Select(series => (series.Title, Color: series.LineStyle == LineStyle.None ? series.MarkerFill : series.Color))
                 .ToArray();
@@ -77,6 +87,8 @@ namespace CapFrameX.Test.Statistics
                 CultureInfo.CurrentCulture = culture;
             }
         }
+
+        private static double Number(Group text) => double.Parse(text.Value, CultureInfo.InvariantCulture);
 
         // Distance in OKLab, times 100
         private static double Difference(OxyColor first, OxyColor second)
@@ -122,6 +134,25 @@ namespace CapFrameX.Test.Statistics
 
         private static PlotModel BuildFrametimeGraph()
         {
+            var (session, settings, options) = CreateRecord();
+            var builder = new FrametimePlotBuilder(options, new FrametimeStatisticProvider(options));
+            builder.BuildPlotmodel(session, settings, 0, 2, ERemoveOutlierMethod.None);
+            Assert.AreEqual(13, builder.PlotModel.Series.Count, "The chart must show every graph.");
+            return builder.PlotModel;
+        }
+
+        private static PlotModel BuildFpsGraph(EFilterMode filterMode)
+        {
+            var (session, settings, options) = CreateRecord();
+            var builder = new FpsGraphPlotBuilder(options, new FrametimeStatisticProvider(options));
+            builder.BuildPlotmodel(session, settings, 0, 2, ERemoveOutlierMethod.None, filterMode);
+            Assert.AreEqual(filterMode is EFilterMode.RawPlusAverage ? 8 : 7, builder.PlotModel.Series.Count,
+                "The chart must show every graph.");
+            return builder.PlotModel;
+        }
+
+        private static (Session, IPlotSettings, IFrametimeStatisticProviderOptions) CreateRecord()
+        {
             double[] times = [0, 1, 2];
             double[] values = [10, 12, 11];
             var session = new Session();
@@ -149,10 +180,7 @@ namespace CapFrameX.Test.Statistics
             options.SetupGet(value => value.FpsValuesRoundingDigits).Returns(2);
             options.SetupGet(value => value.IntervalAverageWindowTime).Returns(500);
 
-            var builder = new FrametimePlotBuilder(options.Object, new FrametimeStatisticProvider(options.Object));
-            builder.BuildPlotmodel(session, settings.Object, 0, 2, ERemoveOutlierMethod.None);
-            Assert.AreEqual(13, builder.PlotModel.Series.Count, "The chart must show every graph.");
-            return builder.PlotModel;
+            return (session, settings.Object, options.Object);
         }
     }
 }

@@ -20,6 +20,9 @@ namespace CapFrameX.Statistics.PlotBuilder
 
         public readonly static OxyColor FpsColor = OxyColor.FromRgb(34, 151, 243);
 
+        // "Average" in the chart of raw and average FPS
+        public readonly static OxyColor FilteredFpsColor = OxyColor.FromRgb(200, 60, 200);
+
         public readonly static OxyColor GpuActiveFpsColor = OxyColor.FromRgb(254, 201, 27);
 
         public readonly static OxyColor PmdColor = OxyColor.FromRgb(34, 151, 243);

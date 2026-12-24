@@ -15,8 +15,9 @@ paths:
   `Culture = CultureInfo.InvariantCulture`, and a LiveCharts `LabelFormatter` formats with it. A unit
   has a space before it, `%` has none.
 - **Colors.** `Constants` holds the colors of the graphs that can lie over each other.
-  `AnalysisChartLegibilityTest` builds the frametime chart with every graph and requires a distance
-  of 9 in OKLab between any two of them. The colors were chosen for the dark and the light theme.
+  `AnalysisChartLegibilityTest` builds the frametime chart and the FPS chart, in each filter mode,
+  with every graph and requires a distance of 9 in OKLab between any two of them. The colors were
+  chosen for the dark and the light theme.
 - **Legend.** `BottomLegend` takes as many rows as it needs. It stays clear of the scale selection in
   the lower left corner, whose longest text is the German one.
 - **GPU-Busy deviation** stands beside the tabs: over the chart it covered the lines, and a row of its
