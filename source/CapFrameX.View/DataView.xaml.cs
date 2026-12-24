@@ -4,6 +4,7 @@ using CapFrameX.ViewModel;
 using LiveCharts;
 using LiveCharts.Wpf;
 using System;
+using System.Globalization;
 using System.Reactive.Linq;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -38,7 +39,7 @@ namespace CapFrameX.View
             rowBWidthTracker.Tracker.Track(LowerRow);
             
             // L-shape chart y axis formatter
-            Func<double, string> formatFunc = (x) => string.Format("{0:0.0}", x);
+            Func<double, string> formatFunc = (x) => x.ToString("0.0", CultureInfo.InvariantCulture);
             LShapeY.LabelFormatter = formatFunc;
         }
 

@@ -1392,7 +1392,7 @@ namespace CapFrameX.ViewModel
                 if (IsPcLatencyAvailable)
                 {
                     var averagePcLatency = _session.Runs.Average(run => run.CaptureData.PcLatency.Where(x => !double.IsNaN(x)).Average());
-                    AvgPcLatency = $"PC Latency: {Math.Round(averagePcLatency, 1, MidpointRounding.AwayFromZero).ToString(CultureInfo.InvariantCulture)}ms";
+                    AvgPcLatency = $"PC Latency: {Math.Round(averagePcLatency, 1, MidpointRounding.AwayFromZero).ToString(CultureInfo.InvariantCulture)} ms";
                 }
 
                 // Update Animation Error

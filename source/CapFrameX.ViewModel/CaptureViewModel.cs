@@ -1060,6 +1060,7 @@ namespace CapFrameX.ViewModel
         {
             FrametimeModel = new PlotModel
             {
+                Culture = CultureInfo.InvariantCulture,
                 PlotMargins = new OxyThickness(40, 0, 0, 40),
                 PlotAreaBorderColor = OxyColor.FromArgb(64, 204, 204, 204)
             };

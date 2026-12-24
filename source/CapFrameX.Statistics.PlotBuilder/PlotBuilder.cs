@@ -9,6 +9,7 @@ using OxyPlot.Axes;
 using OxyPlot.Legends;
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 
 namespace CapFrameX.Statistics.PlotBuilder
@@ -20,6 +21,7 @@ namespace CapFrameX.Statistics.PlotBuilder
 
         public PlotModel PlotModel { get; protected set; } = new PlotModel
         {
+            Culture = CultureInfo.InvariantCulture,
             // Left margin NaN = automatic, so OxyPlot makes room for long tick labels (e.g. 20000 ms
             // spikes) instead of pushing the axis title out of the chart. The right side stays
             // reserved for the percentage axes.
@@ -398,7 +400,7 @@ namespace CapFrameX.Statistics.PlotBuilder
                     StrokeThickness = 2,
                     Color = OxyColors.Gray,
                     Type = LineAnnotationType.Vertical,
-                    Text = sceneNumber < sessionTimes.Count ? $"{Translate("Scene")} {sceneNumber}" + Environment.NewLine + $"({Math.Round(time, 2, MidpointRounding.AwayFromZero)}s)" : string.Empty,
+                    Text = sceneNumber < sessionTimes.Count ? $"{Translate("Scene")} {sceneNumber}" + Environment.NewLine + $"({Math.Round(time, 2, MidpointRounding.AwayFromZero).ToString(CultureInfo.InvariantCulture)} s)" : string.Empty,
                     FontWeight = FontWeights.Bold,
                     FontSize = 14,
                     TextColor = OxyColor.FromRgb(150, 150, 150),

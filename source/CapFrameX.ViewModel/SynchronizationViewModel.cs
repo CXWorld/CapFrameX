@@ -301,12 +301,14 @@ namespace CapFrameX.ViewModel
 
             SynchronizationModel = new PlotModel
             {
+                Culture = CultureInfo.InvariantCulture,
                 PlotMargins = new OxyThickness(40, 10, 0, 40),
                 PlotAreaBorderColor = OxyColor.FromArgb(64, 204, 204, 204),
             };
 
             InputLagModel = new PlotModel
             {
+                Culture = CultureInfo.InvariantCulture,
                 PlotMargins = new OxyThickness(40, 10, 0, 40),
                 PlotAreaBorderColor = OxyColor.FromArgb(64, 204, 204, 204),
             };
@@ -461,6 +463,7 @@ namespace CapFrameX.ViewModel
             {
                 var tmp = new PlotModel
                 {
+                    Culture = CultureInfo.InvariantCulture,
                     PlotMargins = new OxyThickness(40, 10, 40, 40),
                     PlotAreaBorderColor = _appConfiguration.UseDarkMode ? OxyColor.FromArgb(100, 204, 204, 204) : OxyColor.FromArgb(50, 30, 30, 30),
                     TextColor = _appConfiguration.UseDarkMode ? OxyColors.White : OxyColors.Black
@@ -708,6 +711,7 @@ namespace CapFrameX.ViewModel
 
                 InputLagModel = new PlotModel
                 {
+                    Culture = CultureInfo.InvariantCulture,
                     PlotMargins = new OxyThickness(40, 10, 0, 40),
                     PlotAreaBorderColor = _appConfiguration.UseDarkMode ? OxyColor.FromArgb(100, 204, 204, 204) : OxyColor.FromArgb(50, 30, 30, 30)
                 };
@@ -771,6 +775,7 @@ namespace CapFrameX.ViewModel
             {
                 var tmp = new PlotModel
                 {
+                    Culture = CultureInfo.InvariantCulture,
                     PlotMargins = new OxyThickness(40, 10, 40, 40),
                     PlotAreaBorderColor = OxyColor.FromArgb(64, 204, 204, 204),
                     TextColor = _appConfiguration.UseDarkMode ? OxyColors.White : OxyColors.Black

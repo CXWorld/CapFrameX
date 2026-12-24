@@ -916,7 +916,7 @@ namespace CapFrameX.ViewModel
 
             ComparisonColumnChartFormatter = value => value.ToString(string.Format("F{0}",
             _appConfiguration.FpsValuesRoundingDigits), CultureInfo.InvariantCulture);
-            PercentageFormatter = value => value.ToString("P");
+            PercentageFormatter = value => (100 * value).ToString("0.##", CultureInfo.InvariantCulture) + "%";
             SelectedComparisonContext = _appConfiguration.ComparisonContext.ConvertToEnum<EComparisonContext>();
             SelectedSecondComparisonContext = _appConfiguration.SecondComparisonContext.ConvertToEnum<EComparisonContext>();
 
@@ -976,6 +976,7 @@ namespace CapFrameX.ViewModel
             // Frametimes
             ComparisonFrametimesModel = new PlotModel
             {
+                Culture = CultureInfo.InvariantCulture,
                 // Automatic left margin, so long tick labels never push the axis title out.
                 PlotMargins = new OxyThickness(double.NaN, 10, 10, 70),
                 PlotAreaBorderColor = _appConfiguration.UseDarkMode ? OxyColor.FromArgb(100, 204, 204, 204) : OxyColor.FromArgb(50, 30, 30, 30),
@@ -1024,6 +1025,7 @@ namespace CapFrameX.ViewModel
             // FPS
             ComparisonFpsModel = new PlotModel
             {
+                Culture = CultureInfo.InvariantCulture,
                 PlotMargins = new OxyThickness(double.NaN, 10, 10, 70),
                 PlotAreaBorderColor = _appConfiguration.UseDarkMode ? OxyColor.FromArgb(40, 204, 204, 204) : OxyColor.FromArgb(20, 30, 30, 30),
                 TextColor = _appConfiguration.UseDarkMode ? OxyColors.White : OxyColors.Black,
@@ -1071,6 +1073,7 @@ namespace CapFrameX.ViewModel
             // Distribution
             ComparisonDistributionModel = new PlotModel
             {
+                Culture = CultureInfo.InvariantCulture,
                 PlotMargins = new OxyThickness(double.NaN, 10, 10, 70),
                 PlotAreaBorderColor = _appConfiguration.UseDarkMode ? OxyColor.FromArgb(40, 204, 204, 204) : OxyColor.FromArgb(20, 30, 30, 30),
                 TextColor = _appConfiguration.UseDarkMode ? OxyColors.White : OxyColors.Black,

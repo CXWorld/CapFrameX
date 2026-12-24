@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Reflection;
 using System.Threading.Tasks;
@@ -111,6 +112,26 @@ namespace CapFrameX.Test.ViewModel
             }
         }
 
+        [TestMethod]
+        public void Charts_HaveADecimalPointOnEveryWindows()
+        {
+            using var subscriptions = new CxLangSubscriptions();
+            var culture = CultureInfo.CurrentCulture;
+            try
+            {
+                CultureInfo.CurrentCulture = new CultureInfo("es-ES");
+                var model = CreateViewModel(new EventAggregator(), Configuration(), NullLogger<ComparisonViewModel>.Instance);
+
+                Assert.AreEqual("12.5%", model.PercentageFormatter(0.125));
+                foreach (var plotModel in PlotModels(model, EChartTab.LineCharts).Concat(PlotModels(model, EChartTab.Distribution)))
+                    Assert.AreEqual(CultureInfo.InvariantCulture, plotModel.Culture);
+            }
+            finally
+            {
+                CultureInfo.CurrentCulture = culture;
+            }
+        }
+
         private static void AssertDrawn(ComparisonViewModel model, EChartTab tab)
         {
             foreach (var plotModel in PlotModels(model, tab))
@@ -129,12 +150,12 @@ namespace CapFrameX.Test.ViewModel
         }
 
         private static ComparisonViewModel CreateViewModel(IEventAggregator eventAggregator,
-            CapFrameXConfiguration configuration, ILogger<ComparisonViewModel> logger)
+            CapFrameXConfiguration configuration, ILogger<ComparisonViewModel> logger, IStatisticProvider statistics = null)
         {
             var frametimeAnalyzer = new Mock<IFrametimeAnalyzer>();
             frametimeAnalyzer.Setup(analyzer => analyzer.GetLShapeQuantiles(It.IsAny<ELShapeMetrics>()))
                 .Returns(new[] { 50d, 99d });
-            var model = new ComparisonViewModel(Mock.Of<IStatisticProvider>(), frametimeAnalyzer.Object,
+            var model = new ComparisonViewModel(statistics ?? Mock.Of<IStatisticProvider>(), frametimeAnalyzer.Object,
                 eventAggregator, configuration, null, logger);
             typeof(ComparisonViewModel).GetMethod("InitializePlotModels", BindingFlags.NonPublic | BindingFlags.Instance)
                 .Invoke(model, null);
