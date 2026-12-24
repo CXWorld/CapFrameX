@@ -78,6 +78,7 @@ public:
         if (host_->settings_.dress) host_->settings_.dress(window->GetWindowHandle());
         window->Show();
         view_->RequestFocus();
+        host_->ToTheFront();
         host_->Moved();
     }
     void OnWindowBoundsChanged(CefRefPtr<CefWindow>, const CefRect&) override { host_->Moved(); }
@@ -154,7 +155,11 @@ void Host::ComeForward() {
     if (window_->IsMinimized()) window_->Restore();
     window_->Activate();
     window_->BringToTop();
-    if (settings_.raise) settings_.raise(window_->GetWindowHandle());
+    ToTheFront();
+}
+
+void Host::ToTheFront() {
+    if (settings_.raise && !settings_.raise(window_->GetWindowHandle())) settings_.say("window: over the others, but the keys stay elsewhere");
 }
 
 void Host::Look() {

@@ -97,8 +97,7 @@ internal sealed partial class DesktopExplorer : IDesktopShell
         view.GetItemObject(0, ref dispatch, out var folderView);
         var shell = folderView.GetType().InvokeMember("Application", BindingFlags.GetProperty, null, folderView, null)!;
 
-        // The user has just clicked on something of the service's, so it may say who comes to the front next. Without it the window may only blink in the
-        // taskbar.
+        // After a line of the menu; a click on the icon has said so already (TrayIcon). Without it the window may only blink in the taskbar.
         AllowSetForegroundWindow(AnyProcess);
         shell.GetType().InvokeMember(
             "ShellExecute", BindingFlags.InvokeMethod, null, shell, [program, string.Empty, Path.GetDirectoryName(program)!, "open", ShowNormal]);

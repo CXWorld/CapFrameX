@@ -52,8 +52,9 @@ struct Settings {
     std::function<std::optional<std::string>()> endOfLog;
     // Does what helps against a failure of the service.
     std::function<Outcome(service::Repair, CefWindowHandle)> repair;
-    // Has what is over the window, or the window itself, take the keyboard: the user has asked for it once more.
-    std::function<void(CefWindowHandle)> raise;
+    // Brings the window to the front, and has it take the keyboard, or what is over it: the user has asked for it, for the first time or once more. False
+    // where the system keeps the keyboard elsewhere; then it at least lies over the others.
+    std::function<bool(CefWindowHandle)> raise;
     // Gives a new window its icon.
     std::function<void(CefWindowHandle)> dress;
     // Says something for the log. Never given a token.
@@ -131,6 +132,7 @@ private:
     // The window's place.
     Area Opening();
     void Moved();
+    void ToTheFront();
     void Keep();
     void SetLayout(Mode mode, Size wanted, std::optional<bool> remember);
 

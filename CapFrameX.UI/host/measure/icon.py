@@ -2,6 +2,7 @@
 
     python icon.py            with somebody at the PC: one prompt of Windows and seven things to click, about three minutes
     python icon.py end        only the first and the last two of them
+    python icon.py front      only whether the window comes to the front, five things to click, and who is there instead
 
 What no test can do: the service with administrator rights, its icon beside the clock, and a window that really comes to the front. The person only clicks; what comes
 of it this looks at by itself, and it goes on with the next step then. The program with the window is the build for users (build/user, -DCX_HOST_MEASURE=OFF, target
@@ -12,6 +13,7 @@ import ctypes
 import json
 import shutil
 import sys
+import threading
 import time
 import urllib.request
 from ctypes import wintypes
@@ -75,6 +77,47 @@ def comes_to_the_front(program, seconds=5):
     return f'{time.time() - begin:.1f} s after it was seen' if until(lambda: windows.in_front() == program.pid, seconds) else 'NO'
 
 
+class Front:
+    """Writes down which program is in front, by its name only, for as long as this runs."""
+
+    def __init__(self):
+        self.seen, self.other = [], None
+        threading.Thread(target=self.look, daemon=True).start()
+
+    def look(self):
+        last = None
+        while True:
+            window = user32.GetForegroundWindow()
+            if window != last:
+                last, pid, kind = window, windows.in_front(), ctypes.create_unicode_buffer(100)
+                user32.GetClassNameW(window, kind, 100)
+                name = name_of(pid) or 'nothing'
+                self.seen.append((time.time(), name, kind.value))
+                if name not in ('nothing', 'explorer.exe', 'CapFrameX.exe', 'CapFrameX.Service.Windows.exe'):
+                    self.other = window
+            time.sleep(0.01)
+
+    def since(self, begin):
+        return ', '.join(f'{when - begin:+.2f} s {name} ({kind})' for when, name, kind in self.seen if when > begin - 0.5) or 'no change'
+
+
+def lies_over(window, other):
+    """Whether one window lies over another one, whoever has the keyboard. Nothing where there is no other."""
+    order = []
+
+    def look(one, _):
+        order.append(one)
+        return True
+
+    user32.EnumWindows(windows.EnumWindowsCallback(look), 0)
+    return order.index(window) < order.index(other) if window in order and other in order else None
+
+
+def clicks():
+    """How often the service was asked for the window, by its own log."""
+    return sum('Tray: open.' in line for line in log())
+
+
 def answers():
     try:
         return urllib.request.urlopen(urllib.request.Request(f'http://127.0.0.1:{PORT}/api/health', headers={'X-CapFrameX-Token': (PLACE / 'service/run/service.token').read_text().strip()}), timeout=2).status == 200
@@ -124,12 +167,14 @@ def by_hand(what):
     return found
 
 
-def run(all_of_it):
+def run(part):
     say('Windows asks once whether the CapFrameX service may have administrator rights. Please agree.')
     if shell32.ShellExecuteW(None, 'runas', str(PLACE / 'service/CapFrameX.Service.Windows.exe'), None, str(PLACE / 'service'), 0) <= 32:
         raise SystemExit('Windows did not start it: the prompt was answered with "No", or nobody answered.')
     if not until(answers, 60):
         raise SystemExit(f'The service does not answer. Its log is in {PLACE / "service/Logs"}')
+    if part == 'front':
+        return only_the_front()
 
     step(1, 'Click ONCE on the CapFrameX icon beside the clock. It may be behind the little arrow there.')
     first = by_hand(hosts)
@@ -142,7 +187,7 @@ def run(all_of_it):
     say(f'   started by {name_of(parent)} ({path_of(parent)}), and not by the service')
     say(f'   rights: {json.dumps({kind: windows.rights(pid) for pid, kind in program.kinds().items()})}; the service has: {[windows.rights(pid) for pid in windows.processes() if path_of(pid) == str(PLACE / "service/CapFrameX.Service.Windows.exe")]}')
 
-    if all_of_it:
+    if part != 'end':
         in_every_state(program)
 
     step(6, 'Close CapFrameX with its X, and click on the icon AT ONCE.')
@@ -155,6 +200,53 @@ def run(all_of_it):
     by_hand(lambda: not answers())
     begin = time.time()
     say(f'   the service has ended; the window has {"closed" if until(lambda: not again.windows(), 10) else "NOT closed"}, {time.time() - begin:.1f} s after that')
+
+
+def only_the_front():
+    """Where the window is after a click, and which programs were in front meanwhile. Goes on whatever comes of it."""
+    front = Front()
+
+    def after_a_click(program=None, wanted=None, before=None):
+        before = clicks() if before is None else before
+        by_hand(lambda: clicks() > before)
+        begin = time.time()
+        # Not the one before it, which may still be ending.
+        program = program or by_hand(lambda: next((one for one in map(Running, hosts()) if one.windows()), None))
+        took = until(lambda: windows.in_front() == program.pid and (wanted is None or wanted()), 5) and time.time() - begin
+        time.sleep(2)
+        still = windows.in_front() == program.pid
+        say(f'   in front: {f"after {took:.1f} s" if took else "NO"}, two seconds later {"still" if still else "NOT"}; over the other window: {lies_over(program.windows()[0], front.other)}; windows: {len(hosts())}')
+        say(f'   in front from the click on: {front.since(begin)}')
+        return program
+
+    def another_one():
+        by_hand(lambda: front.seen and front.seen[-1][1] not in ('nothing', 'explorer.exe', 'CapFrameX.exe', 'CapFrameX.Service.Windows.exe'))
+        say('   another one is in front')
+
+    step(1, 'Click on a large window of another program, and then ONCE on the CapFrameX icon beside the clock (maybe behind the little arrow there).')
+    another_one()
+    program = after_a_click()
+    step(2, 'Click on the other window again, and then ONCE on the icon.')
+    another_one()
+    after_a_click(program)
+    step(3, 'Click on the other window again, and then DOUBLE click on the icon.')
+    another_one()
+    after_a_click(program)
+    step(4, 'In CapFrameX: Settings, "Paths and storage", "Browse...". Leave the dialog open, click on the other window, and then ONCE on the icon.')
+    by_hand(program.dialog)
+    another_one()
+
+    def dialog():
+        title = ctypes.create_unicode_buffer(200)
+        user32.GetWindowTextW(user32.GetForegroundWindow(), title, 200)
+        return title.value == program.dialog()
+    after_a_click(program, dialog)
+    say(f'   the dialog has the keyboard, and not the window behind it: {"yes" if dialog() else "NO"}')
+    step(5, 'Cancel the dialog, close CapFrameX with its X, and click ONCE on the icon AT ONCE.')
+    before = clicks()
+    by_hand(lambda: not program.windows())
+    after_a_click(before=before)
+    step('That was all', 'The rest ends by itself.')
 
 
 def in_every_state(program):
@@ -194,13 +286,17 @@ def main():
     prepare()
     sys.stdout = Copy(result)
     try:
-        run(sys.argv[1:] != ['end'])
+        run(sys.argv[1] if len(sys.argv) > 1 else '')
     finally:
         end_service()
         for pid in hosts():
             Running(pid).close()
         say('\nWhat the service has of it:')
         for line in log():
+            say('   ' + line)
+        host = PLACE / 'service/Logs/CapFrameX.Desktop.log'
+        say('\nAnd the window:')
+        for line in host.read_text(encoding='utf-8', errors='replace').splitlines() if host.exists() else []:
             say('   ' + line)
         say(f'\nAll of it is in {result}')
 

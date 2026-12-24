@@ -65,7 +65,7 @@ Edge runs beside it. It signs in with the Windows account in every new profile, 
 This build opens no links: it writes them into its log.
 
 `icon.py` is for the icon of the service: the real one, with administrator rights, and the build for users. It needs somebody who agrees to one prompt of Windows and clicks seven times;
-what comes of each it finds out by itself.
+what comes of each it finds out by itself. `icon.py front` is only for whether the window comes to the front, and writes down which program is there instead: its name, no title.
 
 `visible`, step by step. Nothing is installed or registered, and everything it starts ends with it, also by Ctrl+C.
 

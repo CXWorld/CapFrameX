@@ -219,14 +219,21 @@ LRESULT CALLBACK Besides(HWND window, UINT message, WPARAM w, LPARAM l, UINT_PTR
     return DefSubclassProc(window, message, w, l);
 }
 
-// Asked for once more, by a second start or the icon of the service. The menu of the window has had its time; and a dialog over the window is what goes on, while
-// the window itself takes nothing as long as that is open.
-void Raise(CefWindowHandle window) {
+// Asked for by the user: started, started once more, or by the icon of the service. The menu of the window has had its time; and a dialog over the window is what
+// goes on, while the window itself takes nothing as long as that is open.
+bool Raise(CefWindowHandle window) {
     EndMenu();
     // Not by GetLastActivePopup, which knows nothing of a dialog that runs on a thread of its own.
     HWND first = window;
     for (HWND over = window; over && !IsWindowEnabled(first) && (over = GetWindow(over, GW_ENABLEDPOPUP)) != nullptr && over != first;) first = over;
-    if (first != window) SetForegroundWindow(first);
+    SetForegroundWindow(first);
+    DWORD owner = 0;
+    GetWindowThreadProcessId(GetForegroundWindow(), &owner);
+    if (owner == GetCurrentProcessId()) return true;
+    // Windows lets nobody take the keyboard but whom the last click was for, and that word may be void by now: the window would only blink in the taskbar, somewhere
+    // behind the others. It may lie over them, with all that is over it, and does not stay there when the user goes on elsewhere.
+    for (const HWND after : {HWND_TOPMOST, HWND_NOTOPMOST}) SetWindowPos(window, after, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    return false;
 }
 
 void Dress(CefWindowHandle window) {

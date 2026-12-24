@@ -342,6 +342,22 @@ class Program:
     def type_into_menu(self, letter):
         user32.PostMessageW(self.windows()[0], 0x102, ord(letter), 1)
 
+    def lies_over(self, other):
+        """Whether its window lies over that of another program."""
+        order = []
+
+        def look(window, _):
+            order.append(window)
+            return True
+
+        user32.EnumDesktopWindows(never_shown() if self.hidden else None, EnumWindowsCallback(look), 0)
+        return order.index(self.windows()[0]) < order.index(other.windows()[0])
+
+    def cover(self):
+        """Puts its window over all others, for once."""
+        for after in (-1, -2):
+            user32.SetWindowPos(self.windows()[0], after, 0, 0, 0, 0, 0x13)
+
     def active(self):
         """What takes the keys in it, as Windows has it: the window, or the title of a dialog, which has a thread of its own."""
         window = self.windows()[0]
