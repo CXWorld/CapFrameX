@@ -47,6 +47,15 @@ namespace CapFrameX.Test.ViewModel
         }
 
         [TestMethod]
+        public void RootDirectory_ShowsTheFolderThePlaceholderStandsFor()
+        {
+            using var context = NewContext(root: DocumentsPlaceholder, observed: _root);
+            context.PathService.Setup(service => service.ResolveDocumentsPlaceholder(DocumentsPlaceholder)).Returns(_root);
+
+            Assert.AreEqual(_root, context.Model.RootDirectory);
+        }
+
+        [TestMethod]
         public void EnsureRootDirectory_ReplacesARootThatIsGoneByTheDefaultCapturesFolder()
         {
             string defaultFolder = Path.Combine(_folder, "Default", "Captures");

@@ -193,6 +193,7 @@
     // AGGREGATION VIEW - Merging and averaging multiple benchmark sessions
     // =========================================================================
     "AggregationViewModel_ErrorWhileCalculatingResult": "결과를 계산하는 중 오류가 발생했습니다. 다시 시도하세요.",
+    "AggregationViewModel_LeftOut01": "추가되지 않음: {0}. 표에 {1}의 기록이 있으며, 같은 게임 또는 앱의 기록만 집계할 수 있습니다.",
     "AggregationView_Aggregate": "집계",
     "AggregationView_AggregateAllEntries": "모든 항목 집계",
     "AggregationView_AggregateExcludingOutliers": "이상값을 제외하고 집계",
@@ -649,6 +650,9 @@
     // =========================================================================
     // RECORD LIST (CONTROL VIEW) - Capture folders, record list and record details
     // =========================================================================
+    "ControlViewModel_DeleteFolderQuestion01": "“{0}” 폴더와 그 안의 모든 내용을 휴지통으로 이동하시겠습니까?\n\n폴더 안의 파일: {1}",
+    "ControlViewModel_DeleteRecordQuestion0": "“{0}” 기록 파일을 휴지통으로 이동하시겠습니까?",
+    "ControlViewModel_DeleteRecordsQuestion0": "기록 파일 {0}개를 휴지통으로 이동하시겠습니까?",
     "ControlViewModel_SearchIn01Items": "\"{0}\"에서 검색({1}개 항목)",
     "ControlView_Aggregated": "집계됨",
     "ControlView_Aggregated2": "집계됨",

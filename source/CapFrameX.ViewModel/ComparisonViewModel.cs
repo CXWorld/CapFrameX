@@ -115,7 +115,8 @@ namespace CapFrameX.ViewModel
         private bool _isFpsChartDirty = true;
         private bool _isFrametimeChartDirty = true;
         private bool _useDisplayChangeSamplesForComparison;
-        private string _comparisonMetricSourceDescription = "Source: Presents";
+        // Kept as a key (LocalizedText) so the text follows a UI language change.
+        private LocalizedText _comparisonMetricSourceDescription = new LocalizedText("ComparisonViewModel_SourcePresents");
         private bool _isComparisonMetricSourceFallback;
         private readonly CoalescedUpdate _rangeSliderUpdate;
 
@@ -352,17 +353,12 @@ namespace CapFrameX.ViewModel
             }
         }
 
-        public string ComparisonMetricSourceDescription
-        {
-            get { return _comparisonMetricSourceDescription; }
-            private set
-            {
-                if (_comparisonMetricSourceDescription == value)
-                    return;
+        public string ComparisonMetricSourceDescription => _comparisonMetricSourceDescription.Resolve();
 
-                _comparisonMetricSourceDescription = value;
-                RaisePropertyChanged();
-            }
+        private void SetComparisonMetricSourceDescription(LocalizedText description)
+        {
+            _comparisonMetricSourceDescription = description;
+            RaisePropertyChanged(nameof(ComparisonMetricSourceDescription));
         }
 
         public bool IsComparisonMetricSourceFallback
@@ -929,6 +925,7 @@ namespace CapFrameX.ViewModel
                 if (e.PropertyName == nameof(CxLang.UiLanguage))
                 {
                     RefreshSortMetricNames();
+                    RaisePropertyChanged(nameof(ComparisonMetricSourceDescription));
                     UpdateComparisonMetricSourceLabels();
                     ComparisonFrametimesModel?.InvalidatePlot(false);
                     ComparisonFpsModel?.InvalidatePlot(false);
@@ -1142,7 +1139,7 @@ namespace CapFrameX.ViewModel
                     TextVerticalAlignment = OxyPlot.VerticalAlignment.Middle,
                     TextPadding = -40,
                     TextMargin = 7,
-                    X = 1000 / rate
+                    X = 1000.0 / rate
                 };
                 ComparisonDistributionModel.Annotations.Add(Line); ;
             }
@@ -1431,17 +1428,17 @@ namespace CapFrameX.ViewModel
             bool hasRecords = ComparisonRecords.Any() || additionalRecord != null;
             if (useDisplayTimes)
             {
-                ComparisonMetricSourceDescription = CxLang.T("ComparisonViewModel_SourceDisplayChangesAverageFPS");
+                SetComparisonMetricSourceDescription(new LocalizedText("ComparisonViewModel_SourceDisplayChangesAverageFPS"));
                 IsComparisonMetricSourceFallback = false;
             }
             else if (_appConfiguration.UseDisplayChangeMetrics && hasRecords)
             {
-                ComparisonMetricSourceDescription = CxLang.T("ComparisonViewModel_SourcePresentsDisplayDataUnavailable");
+                SetComparisonMetricSourceDescription(new LocalizedText("ComparisonViewModel_SourcePresentsDisplayDataUnavailable"));
                 IsComparisonMetricSourceFallback = true;
             }
             else
             {
-                ComparisonMetricSourceDescription = CxLang.T("ComparisonViewModel_SourcePresents");
+                SetComparisonMetricSourceDescription(new LocalizedText("ComparisonViewModel_SourcePresents"));
                 IsComparisonMetricSourceFallback = false;
             }
 

@@ -194,6 +194,7 @@
     // AGGREGATION VIEW - Merging and averaging multiple benchmark sessions
     // =========================================================================
     "AggregationViewModel_ErrorWhileCalculatingResult": "Fehler bei der Berechnung des Ergebnisses. Bitte versuche es erneut.",
+    "AggregationViewModel_LeftOut01": "Nicht hinzugefügt: {0}. Die Tabelle enthält Aufnahmen von {1}, und nur Aufnahmen desselben Spiels oder derselben App lassen sich aggregieren.",
     "AggregationView_Aggregate": "Aggregieren",
     "AggregationView_AggregateAllEntries": "Alle Einträge aggregieren",
     "AggregationView_AggregateExcludingOutliers": "Ohne Ausreißer aggregieren",
@@ -650,6 +651,9 @@
     // =========================================================================
     // RECORD LIST (CONTROL VIEW) - Capture folders, record list and record details
     // =========================================================================
+    "ControlViewModel_DeleteFolderQuestion01": "Den Ordner „{0}“ mit seinem gesamten Inhalt in den Papierkorb verschieben?\n\nDateien darin: {1}",
+    "ControlViewModel_DeleteRecordQuestion0": "Die Aufnahmedatei „{0}“ in den Papierkorb verschieben?",
+    "ControlViewModel_DeleteRecordsQuestion0": "{0} Aufnahmedateien in den Papierkorb verschieben?",
     "ControlViewModel_SearchIn01Items": "In „{0}“ suchen ({1} Einträge)",
     "ControlView_Aggregated": "Aggregiert",
     "ControlView_Aggregated2": "Aggregiert",

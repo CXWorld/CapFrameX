@@ -65,6 +65,28 @@ namespace CapFrameX.Test.Integration
         }
 
         [TestMethod]
+        public void RefreshReadsTheLibraryAgainOnlyAfterItChanged()
+        {
+            using var service = Service();
+            service.Activate(_profileId);
+            service.RefreshProfiles();
+            var profiles = service.Profiles;
+            var design = service.CurrentDesign;
+
+            service.RefreshProfiles();
+
+            Assert.AreSame(profiles, service.Profiles);
+            Assert.AreSame(design, service.CurrentDesign);
+
+            var editor = new OverlayDesignProfileStore(_folder, OverlayRuntimeDesign.Canonicalize);
+            editor.Rename(_profileId, "Renamed elsewhere");
+            service.RefreshProfiles();
+
+            Assert.AreEqual("Renamed elsewhere", service.Profiles.Single(profile => profile.Id == _profileId).Name);
+            Assert.AreEqual("Renamed elsewhere", service.CurrentDesign.Name);
+        }
+
+        [TestMethod]
         public void StartingWithRtssKeepsAnExistingLastProfileInsteadOfReplacingItWithLegacyActive()
         {
             string rememberedId = _store.Create("Remembered profile", _store.Get(_profileId).DesignJson).Id;
