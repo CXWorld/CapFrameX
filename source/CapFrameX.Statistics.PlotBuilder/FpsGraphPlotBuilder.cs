@@ -156,7 +156,7 @@ namespace CapFrameX.Statistics.PlotBuilder
 
             var averageSeries = new LineSeries
             {
-                Title = "Avg FPS",
+                Title = Translate("Average FPS"),
                 StrokeThickness = 2,
                 LegendStrokeThickness = 4,
                 Color = OxyColor.FromAColor(200, Constants.FpsAverageColor)
@@ -179,7 +179,7 @@ namespace CapFrameX.Statistics.PlotBuilder
             // Only used when filter mode = Raw+Average
             var fpsSeries = new LineSeries
             {
-                Title = "Raw FPS",
+                Title = Translate("Raw FPS"),
                 StrokeThickness = 1.5,
                 LegendStrokeThickness = 4,
                 Color = OxyColor.FromAColor(200, Constants.FpsColor),
@@ -194,7 +194,7 @@ namespace CapFrameX.Statistics.PlotBuilder
         {
             var lowFPSSeries = new LineSeries
             {
-                Title = "LowFPS",
+                Title = Translate("Low FPS"),
                 StrokeThickness = 3,
                 LegendStrokeThickness = 4,
                 LineStyle = LineStyle.LongDash,

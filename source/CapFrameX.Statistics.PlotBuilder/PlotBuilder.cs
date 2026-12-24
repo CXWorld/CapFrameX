@@ -184,7 +184,7 @@ namespace CapFrameX.Statistics.PlotBuilder
                 {
                     Key = EPlotAxis.YAXISDISTRIBUTION.GetDescription(),
                     Position = AxisPosition.Left,
-                    Title = "Time Distribution [%]",
+                    Title = "Frametime distribution [%]",
                     FontSize = 13,
                     MajorGridlineStyle = LineStyle.Solid,
                     MajorGridlineThickness = 1,
@@ -199,10 +199,19 @@ namespace CapFrameX.Statistics.PlotBuilder
             }
         };
 
+        private readonly Dictionary<EPlotAxis, string> _axisTitles;
+
+        /// <summary>
+        /// Returns the text of an axis, legend entry or separator for its English text.
+        /// </summary>
+        public Func<string, string> Translate { get; set; } = text => text;
+
         public void Reset(bool invalidatePlot = true)
         {
             PlotModel.Series.Clear();
             PlotModel.Axes.Clear();
+            foreach (var axis in AxisDefinitions)
+                axis.Value.Title = Translate(_axisTitles[axis.Key]);
             if (invalidatePlot)
                 PlotModel.InvalidatePlot(true);
         }
@@ -222,6 +231,7 @@ namespace CapFrameX.Statistics.PlotBuilder
         {
             _frametimeStatisticProviderOptions = options;
             _frametimesStatisticProvider = frametimeStatisticProvider;
+            _axisTitles = AxisDefinitions.ToDictionary(axis => axis.Key, axis => axis.Value.Title);
 
             PlotModel.Legends?.Add(new Legend()
             {
@@ -236,7 +246,7 @@ namespace CapFrameX.Statistics.PlotBuilder
         {
             var series = new LineSeries
             {
-                Title = "Display Times",
+                Title = Translate("Display times"),
                 StrokeThickness = 2.5,
                 LegendStrokeThickness = 4,
                 Color = OxyColor.FromArgb(255, 34, 243, 151),
@@ -251,7 +261,7 @@ namespace CapFrameX.Statistics.PlotBuilder
         {
             var series = new LineSeries
             {
-                Title = "GPU load",
+                Title = Translate("GPU load"),
                 StrokeThickness = 2.5,
                 LegendStrokeThickness = 4,
                 Color = OxyColor.FromArgb(175, 156, 210, 0),
@@ -266,7 +276,7 @@ namespace CapFrameX.Statistics.PlotBuilder
         {
             var series = new LineSeries
             {
-                Title = "CPU total load",
+                Title = Translate("Total CPU load"),
                 StrokeThickness = 2.5,
                 LegendStrokeThickness = 4,
                 Color = OxyColor.FromArgb(175, 241, 125, 32),
@@ -281,7 +291,7 @@ namespace CapFrameX.Statistics.PlotBuilder
         {
             var series = new LineSeries
             {
-                Title = "CPU max thread load",
+                Title = Translate("Max. CPU thread load"),
                 StrokeThickness = 2.5,
                 LegendStrokeThickness = 4,
                 Color = OxyColor.FromArgb(175, 250, 25, 30),
@@ -296,7 +306,7 @@ namespace CapFrameX.Statistics.PlotBuilder
         {
             var series = new LineSeries
             {
-                Title = "GPU power limit",
+                Title = Translate("GPU power limit"),
                 LineStyle = LineStyle.None,
                 MarkerType = MarkerType.Square,
                 MarkerSize = 3,
@@ -312,7 +322,7 @@ namespace CapFrameX.Statistics.PlotBuilder
         {
             var series = new LineSeries
             {
-                Title = "PC Latency",
+                Title = Translate("PC latency"),
                 StrokeThickness = 1,
                 LegendStrokeThickness = 4,
                 Color = OxyColor.FromArgb(255, 128, 128, 128),
@@ -337,7 +347,7 @@ namespace CapFrameX.Statistics.PlotBuilder
 
             var series = new LineSeries
             {
-                Title = "Animation Error",
+                Title = Translate("Animation error"),
                 StrokeThickness = 1,
                 LegendStrokeThickness = 4,
                 Color = OxyColor.FromArgb(255, 255, 165, 0),
@@ -352,7 +362,7 @@ namespace CapFrameX.Statistics.PlotBuilder
         {
             var series = new LineSeries
             {
-                Title = "CPU-Busy",
+                Title = Translate("CPU-Busy times"),
                 StrokeThickness = 1,
                 LegendStrokeThickness = 4,
                 Color = OxyColor.FromArgb(255, 100, 149, 237),
@@ -388,7 +398,7 @@ namespace CapFrameX.Statistics.PlotBuilder
                     StrokeThickness = 2,
                     Color = OxyColors.Gray,
                     Type = LineAnnotationType.Vertical,
-                    Text = sceneNumber < sessionTimes.Count ? $"Scene {sceneNumber}" + Environment.NewLine + $"({Math.Round(time, 2, MidpointRounding.AwayFromZero)}s)" : string.Empty,
+                    Text = sceneNumber < sessionTimes.Count ? $"{Translate("Scene")} {sceneNumber}" + Environment.NewLine + $"({Math.Round(time, 2, MidpointRounding.AwayFromZero)}s)" : string.Empty,
                     FontWeight = FontWeights.Bold,
                     FontSize = 14,
                     TextColor = OxyColor.FromRgb(150, 150, 150),

@@ -84,7 +84,7 @@ namespace CapFrameX.Statistics.PlotBuilder
 
             var distributionSeries = new LineSeries
             {
-                Title = "Distribution",
+                Title = Translate("Frametime distribution"),
                 StrokeThickness = 3,
                 LegendStrokeThickness = 4,
                 Color = Constants.FrametimeColor,
