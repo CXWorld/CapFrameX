@@ -8,6 +8,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using CapFrameX.Configuration;
 using CapFrameX.Contracts.Data;
+using CapFrameX.Contracts.Localization;
 using CapFrameX.Data;
 using CapFrameX.Data.Session.Classes;
 using CapFrameX.Data.Session.Contracts;
@@ -67,6 +68,47 @@ namespace CapFrameX.Test.ViewModel
 
             logger.Verify(log => log.Log(LogLevel.Error, It.IsAny<EventId>(), It.IsAny<It.IsAnyType>(),
                 It.IsAny<Exception>(), It.IsAny<Func<It.IsAnyType, Exception, string>>()), Times.Never);
+        }
+
+        [TestMethod]
+        public void RefreshRateLines_StandAtTheirFrametime()
+        {
+            using var subscriptions = new CxLangSubscriptions();
+            var model = CreateViewModel(new EventAggregator(), Configuration(), NullLogger<ComparisonViewModel>.Instance);
+
+            var positions = model.ComparisonDistributionModel.Annotations.OfType<OxyPlot.Annotations.LineAnnotation>()
+                .ToDictionary(line => line.Text, line => line.X);
+
+            Assert.AreEqual(16.667, positions["60 Hz"], 0.001);
+            Assert.AreEqual(6.944, positions["144 Hz"], 0.001);
+        }
+
+        [TestMethod]
+        public void MetricSource_FollowsTheLanguage()
+        {
+            using var subscriptions = new CxLangSubscriptions();
+            string language = CxLang.Instance.UiLanguage;
+            try
+            {
+                CxLang.Instance.SetUiLanguage("en");
+                var model = CreateViewModel(new EventAggregator(), Configuration(), NullLogger<ComparisonViewModel>.Instance);
+                AddRecord(model);
+                string shown = model.ComparisonMetricSourceDescription;
+                model.PropertyChanged += (_, e) =>
+                {
+                    if (e.PropertyName == nameof(ComparisonViewModel.ComparisonMetricSourceDescription))
+                        shown = model.ComparisonMetricSourceDescription;
+                };
+
+                CxLang.Instance.SetUiLanguage("es");
+
+                Assert.AreEqual(CxLang.T("ComparisonViewModel_SourcePresents"), shown);
+                Assert.AreNotEqual("Source: Presents", shown);
+            }
+            finally
+            {
+                CxLang.Instance.SetUiLanguage(language);
+            }
         }
 
         private static void AssertDrawn(ComparisonViewModel model, EChartTab tab)
