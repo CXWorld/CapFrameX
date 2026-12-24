@@ -15,6 +15,32 @@ only prebuilts even when OSD sources are available.
 The entries of the 2.0 line come first: its builds are the files of this folder on `release/2.0.0` and its branches. Those of 1.9.4 since
 the lines parted follow under a heading of their own, and below them the history both share.
 
+### Text values with the weight of the numbers (2026-12-24, unsigned)
+
+All five native DLLs are new, built from OSD commit `613c944` (`release/2.0.0`) with VS 2026/v145 in `RelWithDebInfo`, x64 and Win32, in new build
+folders from a clean checkout of that commit. The managed DLLs stay as they are. **They are not signed**; a release has to sign them. The exports
+and imports and the layer's manifests are the same.
+
+- Text values of the classic rows (upscaler version, CPU and GPU name, "N/A") had the regular weight of the group names, while the numbers are
+  semi-bold (issue 517). They are measured and drawn with the weight of the numbers now, so a long text is a little wider. It is the change of
+  1.9.4 (`83a2116` on `main`).
+- The hooks also have the fix of the entry below, and the core and the layers the sources of `95967d9`.
+
+Verification: 135 of 135 native tests (core 27, hook 41 and layer 13 per bitness). The new checks in `row_alignment` fail with the former code. Pictures of
+the former and the new core: the 34 shipped designs are the same to the pixel (1,428 results), and of the classic rows (1,344 results) the 480 with text
+values and without bold text differ, as meant. In CapFrameX.Test `verify-osd-host-restart` passes all six cases.
+Of the service, 120 of 124 overlay tests (the four of vkcube were left out) and the 54 of its previews and rendering pass with these files. The
+Vulkan layers were not run in a program beyond the native tests.
+**Not built and run on Linux**, which compiles the same source, and not run in a game.
+
+| Updated component | SHA-256 |
+| --- | --- |
+| native\cfx_osd_core.dll | `6A4C76D9C2CE11E23BD55EE38824BCD17912FB0628CAEFE20A9479AF392F14E3` |
+| native\cfx_osd_hook.dll | `20278F12F56CA9CD7DA30683A743896F3583B9F28B0D3D189753C8BBFC47722D` |
+| native\x86\cfx_osd_hook.dll | `9DB57C79F109E97067FA56DB3D7B7FF28E93C2C3885130584EB18A3E74B9A3D8` |
+| native\vk\cfx_osd_vklayer.dll | `6EE38D4A05DF25A00DCED141B38CEF320FCFD01D554FD0AE1ECC763E565FC9F3` |
+| native\vk\x86\cfx_osd_vklayer.dll | `27C0BFD6BB5573EB0111F1BDF41376BBA53FCDCB00C1A19EE0F2944F72C4E090` |
+
 ### No reference to the game's queue in its threads (2026-12-24, unsigned)
 
 The two hook DLLs are new, built from OSD commit `95967d9` (`release/2.0.0`) with VS 2026/v145 in `RelWithDebInfo`, x64 and Win32, in new
