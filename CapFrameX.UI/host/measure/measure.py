@@ -2,7 +2,7 @@
 
     python measure.py service            builds the service the measurements use: the real one, without the need for administrator rights
     python measure.py hidden [Q2 Q7 ..]  what needs no window: runs on a desktop of Windows that is never shown
-    python measure.py visible            what needs one, with somebody at the PC (about eleven minutes; see README.md)
+    python measure.py visible            what needs one, with somebody at the PC (about thirteen minutes; see README.md)
 
 Needs a host built with -DCX_HOST_MEASURE=ON in ../build, the page's production build, Node, and Edge beside it. Edge would sign in with the Windows account of
 whoever measures, in every new profile, as a guest too, and begin to synchronise: msImplicitSignin is what keeps it from that, and it is counted. Nothing is installed or registered, and what is started here ends here.
@@ -613,7 +613,7 @@ LOOKS = [
 
 
 def visible(surroundings):
-    say('\nWindows open and close by themselves now, for about seven minutes. Please leave mouse and keyboard alone until it says so.\n')
+    say('\nWindows open and close by themselves now, for about nine minutes. Please leave mouse and keyboard alone until it says so.\n')
     time.sleep(3)
 
     say('Q1  From the start to the first view, with the window on the screen')
@@ -632,12 +632,20 @@ def visible(surroundings):
 
     say('Q3  Processor time at rest, in per cent of one core')
     port = debugging_port()
-    with host('rest', port=port, hidden=False) as ours, edge('rest', hidden=False) as other:
+
+    def at_rest(program):
+        program.on_top()
         # Chromium goes on working for more than half a minute after its window is there.
         time.sleep(60)
-        before = ours.processor_time(), other.processor_time()
+        before = program.processor_time()
         time.sleep(60)
-        say(f'  visible: host {(ours.processor_time() - before[0]) / 0.6:.2f}, edge {(other.processor_time() - before[1]) / 0.6:.2f}')
+        return (program.processor_time() - before) / 0.6
+
+    # One after the other: the second one would lie on the first.
+    with edge('rest', hidden=False) as other:
+        say(f'  visible: edge {at_rest(other):.2f}')
+    with host('rest', port=port, hidden=False) as ours:
+        say(f'  visible: host {at_rest(ours):.2f}')
         ask_page(port, 'minimise')
         time.sleep(5)
         before = ours.processor_time()

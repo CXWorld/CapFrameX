@@ -6569,6 +6569,27 @@ of the service with it, and Linux.
 
 **Known gaps.** Linux, all of it. On Windows those of the entry before this one, and that a foreign DLL is refused, for which the files have to be signed (Q10).
 
+## 2026-12-24 - The desktop host: at rest, with a window
+
+**Scope.** `measure/`, `host/README.md`. Plan: UI 6.2c Q3 and the decision.
+
+**The run.** A host that is shown, with nothing on top of it, beside the same host on the desktop that is never shown, then Edge, shown; the owner had left the PC alone for it. 60 to 120 s after the start, in per cent of one core, by Windows' account and by the cycles of the threads:
+
+| | account | cycles |
+|---|---|---|
+| Host, shown | 1.33 | 0.83 |
+| Host, never shown | 1.22 | 0.54 |
+| Host, minimised | 0.47 | 0.45 |
+| Edge, shown | 7.60 | 5.48 |
+
+From 15 to 45 s the shown host took 0.99, where the run of the evening before had 1.7 for it. The account counts in steps of a clock tick, so at these amounts the cycles are the finer number. Either way it is about the mark of 1 and a sixth of Edge. No thread stands out: the most is 0.18, of the GPU process.
+
+**The tool, corrected.** It opened Edge on top of the host and measured both at once; a covered window does less. Edge comes first now, then the host, each above all others.
+
+**Verification.** The run was made with a script of its own that does the same; the changed part of `measure.py visible` was compiled, not run. The PC was at 19 to 32 % load meanwhile, not as quiet as wished.
+
+**Known gaps.** One run, one minute. Those of the entries before: a second display, Move and Size from the menu, a right click on the title bar, the slow start of the morning, a restart of the PC, the start of the service with it, a foreign DLL, and Linux.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:

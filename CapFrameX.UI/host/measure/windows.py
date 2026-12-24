@@ -63,6 +63,7 @@ for function, result, *arguments in (
         (user32.IsWindowVisible, wintypes.BOOL, wintypes.HWND),
         (user32.IsIconic, wintypes.BOOL, wintypes.HWND),
         (user32.IsZoomed, wintypes.BOOL, wintypes.HWND),
+        (user32.SetWindowPos, wintypes.BOOL, wintypes.HWND, wintypes.HWND, *[ctypes.c_int] * 4, wintypes.UINT),
         (user32.GetWindowRect, wintypes.BOOL, wintypes.HWND, ctypes.POINTER(wintypes.RECT)),
         (user32.SetThreadDesktop, wintypes.BOOL, wintypes.HANDLE),
         (user32.AttachThreadInput, wintypes.BOOL, wintypes.DWORD, wintypes.DWORD, wintypes.BOOL),
@@ -214,6 +215,14 @@ class Program:
             if any(text):
                 return ''.join(text)
         return ''
+
+    def on_top(self):
+        """Above all other windows, without the keyboard: a covered one does less."""
+        until = time.time() + 40
+        while not self.windows() and time.time() < until:
+            time.sleep(0.05)
+        for window in self.windows():
+            user32.SetWindowPos(window, -1, 0, 0, 0, 0, 0x13)
 
     def close(self):
         """As its button does."""
