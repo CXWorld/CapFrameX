@@ -15,6 +15,30 @@ only prebuilts even when OSD sources are available.
 The entries of the 2.0 line come first: its builds are the files of this folder on `release/2.0.0` and its branches. Those of 1.9.4 since
 the lines parted follow under a heading of their own, and below them the history both share.
 
+### No reference to the game's queue in its threads (2026-12-24, unsigned)
+
+The two hook DLLs are new, built from OSD commit `95967d9` (`release/2.0.0`) with VS 2026/v145 in `RelWithDebInfo`, x64 and Win32, in new
+build folders from an archive of that commit. **They are not signed**; a release has to sign them. The exports and imports are the same.
+
+- With Direct3D 12 the hook remembered the queue each thread of the game last submitted to, and only the end of that thread released it. After
+  CapFrameX was closed, or after the game replaced its device, such a thread could hold the last reference to the device and destroy it while it
+  ended. With an NVIDIA driver that call never returned, and the thread hung. The references are in one table now: the hook empties it when
+  CapFrameX closes, and while it draws it drops the queues the game has released. It is the fix of 1.9.4 (`8c27a23` on `main`).
+- Of the commits between `170290d` and this one only `d921fcd` touches the hook's sources, and it changes nothing in a game (see the next entry).
+- The core and the Vulkan layers share none of the sources of the fix and stay as they are, and so do the managed DLLs.
+
+Verification: 82 of 82 hook tests (41 per bitness). In CapFrameX.Test `verify-osd-host-restart` passes all six cases on x64 and x86; hooks
+built without the fix (`b371fc2`) fail the four that close the game without CapFrameX. Another build of `95967d9` passed the three x64 cases
+with a host named like the 2.0 service as well.
+`-d3d12-native`, `-late-attach`, `-fsr-routing` and `-xess-routing` pass (x64, Arc B390). Of the 124 overlay tests of the service 120 pass with these
+hooks, among them all that bring the hook into a program; the four of vkcube were left out. One test of the hook-free window took no picture
+in the full run, because another program's window lay over it, and passed in 3 of 3 repeats. **Not run in a game**, and not with DLSS.
+
+| Updated component | SHA-256 |
+| --- | --- |
+| native\cfx_osd_hook.dll | `B1540DC0DAE56C4B7E2DD86FFD24B5DD76B1F0E6A6C0B552323D85420F8899F4` |
+| native\x86\cfx_osd_hook.dll | `8BF16A2DF7B3A84B596C1C341A94B0F7554C195014C4A8D1D689D0ADD0341B9D` |
+
 ### Core and Interop with the corrections of 1.9.4 (2026-12-23, unsigned)
 
 The core (`RelWithDebInfo`, VS 2026/v145, a fresh clone whose tree was that commit) and Interop (`dotnet build -c Release`) are builds of OSD commit
