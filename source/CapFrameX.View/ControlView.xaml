@@ -17,6 +17,12 @@
              prism:ViewModelLocator.AutoWireViewModel="True">
     <UserControl.Resources>
         <ResourceDictionary>
+            <Style x:Key="RecordCellText" TargetType="{x:Type TextBlock}">
+                <Setter Property="VerticalAlignment" Value="Center"/>
+                <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+                <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                <Setter Property="controls:TrimmedTextToolTip.IsEnabled" Value="True"/>
+            </Style>
             <CollectionViewSource x:Key="RecordInfoListKey" Source="{Binding RecordInfoList}" Filter="RecordInfoListOnFilter"/>
             <mvvm:BoolToVisibilityConverter x:Key="FalseToVisibleConverter" FalseValue="Visible" TrueValue="Collapsed"/>
             <mvvm:InvertBoolConverter x:Key="InvertBoolConverter"/>
@@ -196,7 +202,7 @@
                             BeginningEdit="RecordDataGrid_BeginningEdit"
                             ColumnDisplayIndexChanged="RecordDataGrid_ColumnDisplayIndexChanged"
 					        materialDesign:DataGridAssist.CellPadding="12 6 12 6" materialDesign:DataGridAssist.ColumnHeaderPadding="12 6 12 6" IsSynchronizedWithCurrentItem="False"
-					        ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.HorizontalScrollBarVisibility="Visible" ScrollViewer.CanContentScroll="True"
+					        ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.CanContentScroll="True"
 					        dragdrop:DragDrop.IsDragSource="True"
 					        dragdrop:DragDrop.IsDropTarget="False"
 					        dragdrop:DragDrop.UseDefaultDragAdorner="True"
@@ -301,7 +307,7 @@
                                 <Setter Property="VerticalContentAlignment" Value="Center"/>
                                 <Setter Property="TextBlock.FontSize" Value="12" />
                                 <Setter Property="TextBlock.FontWeight" Value="Medium" />
-                                <Setter Property="Padding" Value="12, 5, 0, 0"/>
+                                <Setter Property="Padding" Value="12 7 12 7"/>
                                 <Setter Property="Foreground" Value="{DynamicResource MaterialDesign.Brush.Header.Foreground}" />
                                 <Setter Property="Template">
                                     <Setter.Value>
@@ -321,23 +327,28 @@
                                                 </Storyboard>
                                             </ControlTemplate.Resources>
                                             <Grid>
+                                                <Border BorderBrush="{Binding HorizontalGridLinesBrush, RelativeSource={RelativeSource AncestorType={x:Type DataGrid}}}" BorderThickness="0 0 0 1"/>
                                                 <Border Margin="0 5 0 5" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
                                                     <Grid Background="Transparent">
                                                         <Grid.ColumnDefinitions>
                                                             <ColumnDefinition Width="Auto"/>
-                                                            <ColumnDefinition Width="*"/>
+                                                            <ColumnDefinition Width="Auto"/>
                                                         </Grid.ColumnDefinitions>
-                                                        <wpf:ListSortDirectionIndicator Grid.Column="0" Width="0" Height="14" 
+                                                        <!--Behind the text, so a sorted header stays above its cells.-->
+                                                        <wpf:ListSortDirectionIndicator Grid.Column="1" Width="0" Height="14" Margin="4 0 0 0"
                                                                 x:Name="SortDirectionIndicator"
                                                                 ListSortDirection="{TemplateBinding SortDirection}"/>
-                                                        <ContentPresenter Height="20" Grid.Column="1" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" RecognizesAccessKey="True" SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
-                                                            Margin="{TemplateBinding Padding}"/>
+                                                        <ContentPresenter Grid.Column="0" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" RecognizesAccessKey="True" SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
                                                     </Grid>
                                                 </Border>
                                                 <Thumb x:Name="PART_LeftHeaderGripper" HorizontalAlignment="Left" Style="{StaticResource MaterialDesignGridColumnHeaderGripper}"/>
                                                 <Thumb x:Name="PART_RightHeaderGripper" HorizontalAlignment="Right" Style="{StaticResource MaterialDesignGridColumnHeaderGripper}"/>
                                             </Grid>
                                             <ControlTemplate.Triggers>
+                                                <!--The empty header behind the last column has nothing to separate.-->
+                                                <DataTrigger Binding="{Binding Column, RelativeSource={RelativeSource Self}}" Value="{x:Null}">
+                                                    <Setter Property="BorderThickness" Value="0"/>
+                                                </DataTrigger>
                                                 <Trigger Property="IsMouseOver" Value="True">
                                                     <Setter Property="Foreground" Value="{DynamicResource MaterialDesign.Brush.Foreground}" />
                                                 </Trigger>
@@ -367,14 +378,9 @@
                                         Width="Auto"
                                         MinWidth="90"
                                         Header="{loc:Tr ControlView_Game}"
-                                        FontSize="13"
-                                        IsReadOnly="True">
-                                <DataGridTextColumn.ElementStyle>
-                                    <Style>
-                                        <Setter Property="TextBlock.VerticalAlignment" Value="Center" />
-                                    </Style>
-                                </DataGridTextColumn.ElementStyle>
-                            </DataGridTextColumn>
+                                        FontWeight="Medium"
+                                        IsReadOnly="True"
+                                        ElementStyle="{StaticResource RecordCellText}"/>
                             <DataGridTextColumn x:Name="DateColumn" Binding="{Binding CreationTimestamp, Mode=OneWay}"
                                         Width="Auto"
                                         MinWidth="110"
@@ -383,7 +389,6 @@
                                         Visibility="{Binding DataContext.ShowCreationDate, Source={x:Reference ColumnHeaders}, Converter={StaticResource TrueToVisibleConverter}}">
                                 <DataGridTextColumn.ElementStyle>
                                     <Style>
-                                        <Setter Property="TextBlock.TextAlignment" Value="Center" />
                                         <Setter Property="TextBlock.VerticalAlignment" Value="Center" />
                                         <!--Two lines need 29 px; the 36 px row leaves 24 inside the cell padding.-->
                                         <Setter Property="TextBlock.Margin" Value="0 -3 0 -3" />
@@ -391,16 +396,11 @@
                                 </DataGridTextColumn.ElementStyle>
                             </DataGridTextColumn>
                             <DataGridTextColumn x:Name="CommentColumn" Binding="{Binding Comment, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-										Width="110"
+										Width="120"
                                         Header="{loc:Tr ControlView_Comment2}"
                                         IsReadOnly="False"
-                                        Visibility="{Binding DataContext.ShowComment, Source={x:Reference ColumnHeaders}, Converter={StaticResource TrueToVisibleConverter}}">
-                                <DataGridTextColumn.ElementStyle>
-                                    <Style>
-                                        <Setter Property="TextBlock.VerticalAlignment" Value="Center" />
-                                    </Style>
-                                </DataGridTextColumn.ElementStyle>
-                            </DataGridTextColumn>
+                                        Visibility="{Binding DataContext.ShowComment, Source={x:Reference ColumnHeaders}, Converter={StaticResource TrueToVisibleConverter}}"
+                                        ElementStyle="{StaticResource RecordCellText}"/>
                             <DataGridCheckBoxColumn x:Name="AggregatedColumn" Binding="{Binding IsAggregated, Mode=OneWay}"
                                         Width="Auto"
                                         Header="{loc:Tr ControlView_Aggregated2}"
@@ -413,6 +413,19 @@
                                         <Setter Property="CheckBox.VerticalAlignment" Value="Center" />
                                         <Setter Property="CheckBox.HorizontalAlignment" Value="Center" />
                                         <Setter Property="CheckBox.IsHitTestVisible" Value="False"/>
+                                        <!--The column only informs: a check mark for aggregated records, no box to click.-->
+                                        <Setter Property="CheckBox.Template">
+                                            <Setter.Value>
+                                                <ControlTemplate TargetType="{x:Type CheckBox}">
+                                                    <materialDesign:PackIcon x:Name="Mark" Kind="Check" Width="18" Height="18" Foreground="{DynamicResource MaterialDesign.Brush.Foreground}" Visibility="Hidden"/>
+                                                    <ControlTemplate.Triggers>
+                                                        <Trigger Property="IsChecked" Value="True">
+                                                            <Setter TargetName="Mark" Property="Visibility" Value="Visible"/>
+                                                        </Trigger>
+                                                    </ControlTemplate.Triggers>
+                                                </ControlTemplate>
+                                            </Setter.Value>
+                                        </Setter>
                                     </Style>
                                 </DataGridCheckBoxColumn.ElementStyle>
                             </DataGridCheckBoxColumn>
@@ -420,35 +433,20 @@
 										Width="Auto"
                                         Header="{loc:Tr ControlView_CPU2}"
                                         IsReadOnly="False"
-                                        Visibility="{Binding DataContext.ShowCpuName, Source={x:Reference ColumnHeaders}, Converter={StaticResource TrueToVisibleConverter}}">
-                                <DataGridTextColumn.ElementStyle>
-                                    <Style>
-                                        <Setter Property="TextBlock.VerticalAlignment" Value="Center" />
-                                    </Style>
-                                </DataGridTextColumn.ElementStyle>
-                            </DataGridTextColumn>
+                                        Visibility="{Binding DataContext.ShowCpuName, Source={x:Reference ColumnHeaders}, Converter={StaticResource TrueToVisibleConverter}}"
+                                        ElementStyle="{StaticResource RecordCellText}"/>
                             <DataGridTextColumn x:Name="GpuColumn" Binding="{Binding GraphicCardName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
 										Width="Auto"
                                         Header="{loc:Tr ControlView_GPU2}"
                                         IsReadOnly="False"
-                                        Visibility="{Binding DataContext.ShowGpuName, Source={x:Reference ColumnHeaders}, Converter={StaticResource TrueToVisibleConverter}}">
-                                <DataGridTextColumn.ElementStyle>
-                                    <Style>
-                                        <Setter Property="TextBlock.VerticalAlignment" Value="Center" />
-                                    </Style> 
-                                </DataGridTextColumn.ElementStyle>
-                            </DataGridTextColumn>
+                                        Visibility="{Binding DataContext.ShowGpuName, Source={x:Reference ColumnHeaders}, Converter={StaticResource TrueToVisibleConverter}}"
+                                        ElementStyle="{StaticResource RecordCellText}"/>
                             <DataGridTextColumn x:Name="RamColumn" Binding="{Binding SystemRamInfo, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
 										Width="Auto"
                                         Header="{loc:Tr ControlView_RAM2}"
                                         IsReadOnly="False"
-                                        Visibility="{Binding DataContext.ShowRamName, Source={x:Reference ColumnHeaders}, Converter={StaticResource TrueToVisibleConverter}}">
-                                <DataGridTextColumn.ElementStyle>
-                                    <Style>
-                                        <Setter Property="TextBlock.VerticalAlignment" Value="Center" />
-                                    </Style>
-                                </DataGridTextColumn.ElementStyle>
-                            </DataGridTextColumn>
+                                        Visibility="{Binding DataContext.ShowRamName, Source={x:Reference ColumnHeaders}, Converter={StaticResource TrueToVisibleConverter}}"
+                                        ElementStyle="{StaticResource RecordCellText}"/>
                         </DataGrid.Columns>
                     </controls:MultiSelectionDataGrid>
                 </Grid>
