@@ -6540,6 +6540,25 @@ for about eight pictures a second while its preview plays, and rests while it is
 
 **Known gaps.** The number with a window on a quiet PC. What Capture costs beside a game. The gaps of the entry before this one, but for the load at rest.
 
+## 2026-12-24 - The desktop host: the menu corrected, load and memory on a quiet PC
+
+**Scope.** `CapFrameX.UI/host/app/windows/main_win.cpp`, `measure/`. Plan: UI 6.2c Q2, Q3, Q13. Three statements of the entries before this one are corrected.
+
+**The menu, two faults** found by a second look of another session. It opened beside the window: this PC has menus open to the left (`SM_MENUDROPALIGNMENT`), and an ordinary window does not follow that for this one. And a window that was closed from outside or by the end of the session
+while its menu was open went, but the program stayed, for more than 75 s: the menu has a loop of its own, in which nothing of CEF's goes on. `WM_CLOSE` ends the menu now. `measure.py hidden Q13` looks for both: the host before the correction fails, the corrected one ends after 0.1 s in all
+three ways, and its menu begins at the window's corner.
+
+**At rest, not 0.5 % for certain.** That number was taken with the PC at 100 % load. On the quiet PC two runs of two sessions say 0.4 to 1.2 % of one core for Analysis and 1.9 to 3.2 for Capture, from the second minute on: about the mark, not clearly under it. Nor does the early
+look explain the 1.7 % of the run with a window as a whole: without a display the same host took 0.9 % in that time. What a window costs that is really shown is open.
+
+**Memory, the first answer was too good.** The tool starts twelve windows on a desktop that is never shown, and they lay on top of each other. A covered one gives back 25 to 80 MB. Counted as seen (`--disable-backgrounding-occluded-windows`), eight starts each: host 159, 132 and 122 MB for Full, Capture and
+Overlay, Edge 207, 190 and 198. The host stays below Edge every time, and the numbers vary by a few MB instead of by half.
+
+**Verification.** CTest 4 of 4. The rest as said above.
+
+**Known gaps.** Processor time with a window on a quiet PC. Move and Size from the menu, and a right click on the title bar, which opens nothing on the desktop that is never shown, where an ordinary window opens nothing either. A second display, the slow start of the morning, a restart of the PC, the start
+of the service with it, and Linux.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:
