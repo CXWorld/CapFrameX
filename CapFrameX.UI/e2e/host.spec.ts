@@ -98,6 +98,30 @@ test.describe('the desktop host', () => {
     await look(page, testInfo, 'host-library');
   });
 
+  for (const [came, words] of [
+    ['saved:mine.csv', 'Saved mine.csv'],
+    ['cancelled', ''],
+    ['failed', /^Cyberpunk-2077_.*\.csv was not saved$/],
+  ] as const) {
+    test(`an export says what came of it, and not before: ${came}`, async ({ page }) => {
+      const calls = await stubHost(page, { saved: came });
+
+      await stubService(page, { desktop: { desktop: 'windows', titleBar: 'custom' } });
+      await page.goto('/analysis');
+      await page.getByRole('button', { name: 'Export' }).click();
+      await page.getByRole('menuitem', { name: 'Run as CSV' }).click();
+      await expect.poll(async () => (await calls()).at(-1)).toBe('saved "Cyberpunk-2077"');
+
+      const status = page.locator('cx-export-menu .status');
+
+      await expect(status).toHaveText('');
+      await page.waitForTimeout(700);
+      await expect(status).toHaveText('');
+      await page.waitForTimeout(1000);
+      await expect(status).toHaveText(words);
+    });
+  }
+
   test('the window comes back where it was, unless the user does not want that', async ({ page }, testInfo) => {
     const calls = await stubHost(page);
     const service = await openSettings(page, '/settings/appearance');

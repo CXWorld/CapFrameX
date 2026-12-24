@@ -92,7 +92,7 @@ void Install(CefRefPtr<CefV8Context> context) {
     const auto host = CefV8Value::CreateObject(nullptr, nullptr);
     Add(host, "window", {{"minimize", kMinimize}, {"toggleMaximize", kToggleMaximize}, {"close", kClose}, {"setLayout", kSetLayout}});
     Add(host, "service", {{"ready", kReady}, {"retry", kRetry}, {"repair", kRepair}});
-    Add<Asker>(host, "files", {{"chooseFolder", kChooseFolder}, {"openFolder", kOpenFolder}, {"revealRecord", kRevealRecord}});
+    Add<Asker>(host, "files", {{"chooseFolder", kChooseFolder}, {"openFolder", kOpenFolder}, {"revealRecord", kRevealRecord}, {"saved", kSaved}});
     context->GetGlobal()->SetValue("cxHost", host, static_cast<cef_v8_propertyattribute_t>(V8_PROPERTY_ATTRIBUTE_READONLY | V8_PROPERTY_ATTRIBUTE_DONTDELETE));
 }
 

@@ -32,11 +32,15 @@ export interface CxHostWindow {
   setLayout?(layout: HostWindowLayout): void;
 }
 
-/** What it exposes for folders and files. An answer is `shown`, `missing` or `failed`; a chosen folder is its path. */
+/**
+ * What it exposes for folders and files. An answer is `shown`, `missing` or `failed`; a chosen folder is its path; what came of
+ * the file the page saves next is `saved:` and its name, `cancelled` or `failed`.
+ */
 export interface CxHostFiles {
   chooseFolder?(purpose: string): Promise<string | null>;
   openFolder?(folder: string): Promise<string | null>;
   revealRecord?(id: string): Promise<string | null>;
+  saved?(name: string): Promise<string | null>;
 }
 
 /** And for the service it found or started. `ready` and `repair` are for the host's own page, before there is a service. */

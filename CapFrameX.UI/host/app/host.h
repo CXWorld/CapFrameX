@@ -75,8 +75,9 @@ public:
     bool StillOpening() const { return !hasShown_ && !gone_; }
     // Somebody started the program again.
     void ComeForward();
-    // After the last message and before CEF is shut down: ends the threads.
-    void End();
+    // After the last message and before CEF is shut down: ends the threads. False where one of them does not come to its end: then nothing of this may be taken
+    // down, and the program has to be ended as it is.
+    bool End();
     void Say(const std::string& what) { settings_.say(what); }
 
     CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override { return this; }
@@ -110,6 +111,7 @@ public:
     void OnBeforeContextMenu(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, CefRefPtr<CefContextMenuParams> parameters, CefRefPtr<CefMenuModel> menu) override;
     bool CanDownload(CefRefPtr<CefBrowser>, const CefString& address, const CefString&) override;
     bool OnBeforeDownload(CefRefPtr<CefBrowser>, CefRefPtr<CefDownloadItem>, const CefString& name, CefRefPtr<CefBeforeDownloadCallback> callback) override;
+    void OnDownloadUpdated(CefRefPtr<CefBrowser>, CefRefPtr<CefDownloadItem> item, CefRefPtr<CefDownloadItemCallback>) override;
     void OnAddressChange(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame, const CefString& address) override;
     bool OnConsoleMessage(CefRefPtr<CefBrowser>, cef_log_severity_t level, const CefString& message, const CefString& source, int line) override;
 
@@ -131,6 +133,8 @@ private:
     // What the page asks for and waits for, one at a time.
     void Question(const std::string& name, CefRefPtr<CefFrame> frame, int number, const std::string& about);
     bool Errand(std::function<void()> work);
+    // Tells the page what came of the file it wanted to save, if it asked.
+    void Tell(const std::string& what);
     void Again();
     void Repair();
     void Follow(const CefString& address, bool byUser);
@@ -150,6 +154,14 @@ private:
     bool busy_ = false;
     std::atomic<bool> working_ = false;
     std::chrono::steady_clock::time_point shownLast_{};
+    // The file that is being saved, from the question of the page or from the start of the download, whichever comes first.
+    struct Saving {
+        CefRefPtr<CefFrame> frame;
+        int number = 0;
+        std::uint32_t download = 0;
+        std::filesystem::path name;
+    };
+    std::optional<Saving> saving_;
     // Why there is no service, as long as that is what the page says, and the view the user was in before.
     std::optional<service::Failure> failure_;
     bool logShown_ = false;

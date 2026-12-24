@@ -310,6 +310,9 @@ CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE instance, LPWSTR, int, void* sandb
     };
     settings.saveAs = [](CefWindowHandle window, const std::filesystem::path& name, std::string_view ending) { return host::ChooseWhereToSave(window, name.wstring(), std::wstring(ending.begin(), ending.end())); };
     settings.endChoosing = host::EndChoosing;
+#ifdef CX_HOST_MEASURE
+    if (measure.stubborn) settings.endChoosing = [] {};
+#endif
     settings.endOfLog = [installation = *installation] { return service::EndOfLog(installation); };
 #ifdef CX_HOST_MEASURE
     // Neither a window of the Explorer nor a question of Windows, and nothing is changed on the PC of whoever measures.
@@ -376,8 +379,12 @@ CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE instance, LPWSTR, int, void* sandb
 
     WatchForThePage(window, log);
     CefRunMessageLoop();
-    window->End();
+    const bool atRest = window->End();
     CefShutdown();
+    if (!atRest) {
+        log->Say("ended with a question of Windows still open");
+        TerminateProcess(GetCurrentProcess(), 0);
+    }
     log->Say("ended");
     return 0;
 }

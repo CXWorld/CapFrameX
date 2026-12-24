@@ -662,43 +662,80 @@ def files():
                 say(f'  a dialog, "{title}", a second one meanwhile: {second}; {"cancelled" if button == 2 else "agreed to"}: {answer.result()}')
                 soon(lambda: not program.dialog())
         # Nobody is left to answer it.
-    # A file the page made. Into a folder of ours, by its full name in the dialog.
-    def save(name, text='first'):
-        subprocess.run(['node', str(HERE / 'bare.mjs'), str(port), f"void Object.assign(document.createElement('a'), {{ href: URL.createObjectURL(new Blob(['{text}'])), download: '{name}' }}).click()"], timeout=30, check=True)
+
+def saving():
+    # A file the page made, as its own way to save does it: into a folder of ours, by its full name in the dialog.
+    def save(port, name, text='new'):
+        script = f"window.said = 'nothing yet'; void cxHost.files.saved('{name}').then((one) => {{ window.said = one; }}); void Object.assign(document.createElement('a'), {{ href: URL.createObjectURL(new Blob(['{text}'])), download: '{name}' }}).click()"
+        subprocess.run(['node', str(HERE / 'bare.mjs'), str(port), script], capture_output=True, timeout=30, check=True)
+
+    def said(port):
+        """What the page hears of it. Not by Playwright, which would take the next one over."""
+        def ask():
+            answer = json.loads(subprocess.run(['node', str(HERE / 'bare.mjs'), str(port), 'window.said'], capture_output=True, text=True, timeout=30).stdout or 'null')
+            return None if answer == 'nothing yet' else answer
+        return soon(ask, 10)
+
+    def answer_with(program, file):
+        soon(program.dialog)
+        time.sleep(1.5)
+        program.type_into_dialog(str(file))
+        program.dialog(1)
 
     shutil.rmtree(folder('saved'), ignore_errors=True)
     file = folder('saved') / 'capture one.csv'
     with host('save', AS_SEEN, port=(port := debugging_port())) as program:
         ready(program, port)
-        save('capture.csv')
+        save(port, 'capture.csv')
         title = soon(program.dialog)
         time.sleep(1.5)
+        open_ = json.loads(subprocess.run(['node', str(HERE / 'bare.mjs'), str(port), 'window.said'], capture_output=True, text=True, timeout=30).stdout)
         program.dialog(2)
+        say(f'  the dialog "{title}" for a file: as long as it is open the page hears {open_!r}, cancelled {said(port)!r}, and there is {[one.name for one in folder("saved").iterdir()]}')
         soon(lambda: not program.dialog())
-        save('capture.csv')
-        soon(program.dialog)
-        time.sleep(1.5)
-        program.type_into_dialog(str(file.with_suffix('')))
-        program.dialog(1)
-        soon(file.exists)
+        save(port, 'capture.csv')
+        answer_with(program, file.with_suffix(''))
+        say(f'  saved under another name: {said(port)!r}, with {file.read_text() if file.exists() else None!r}')
+        soon(lambda: not program.dialog())
+        # Somebody else has the file open: it cannot be replaced, and that is only seen when it is written.
+        held = windows.Held(file)
+        save(port, 'capture.csv')
+        answer_with(program, file)
+        soon(lambda: len(program.dialogs()) > 1)
         time.sleep(1)
-        say(f'  the dialog "{title}" for a file: cancelled nothing is saved, then {[one.name for one in folder("saved").iterdir()]} with {file.read_text() if file.exists() else None!r}')
+        program.answer(6)
+        say(f'  one that another program holds: {said(port)!r}')
+        held.let_go()
+        soon(lambda: not program.dialog())
         for name in ('tool.exe', 'page.html', 'link.csv.lnk'):
-            save(name)
-            time.sleep(1.5)
-            say(f'  a file {name}: a dialog comes: {bool(program.dialog())}')
+            save(port, name)
+            say(f'  a file {name}: {said(port)!r}, a dialog comes: {bool(program.dialog())}')
 
-    # Each dialog has a loop of its own, as the menu had, and nobody is left to answer it.
-    for name, ask in (('a folder', lambda: says(port, "void cxHost.files.chooseFolder('import')")), ('a file to save', lambda: save('capture.csv'))):
+    # Each dialog has a loop of its own, as the menu had, and nobody is left to answer it. The question whether to replace a file knows no "Cancel".
+    file.write_text('old')
+    ways = (('a folder', lambda program, port: says(port, "void cxHost.files.chooseFolder('import')"), 1), ('a file to save', lambda program, port: save(port, 'capture.csv'), 1),
+            ('replacing a file', lambda program, port: (save(port, 'capture.csv'), answer_with(program, file)), 2))
+    for name, ask, dialogs in ways:
         for how, end in (('closed', Program.close), ('the session ends', Program.end_of_session)):
-            with host(f'dialog-{how[:3]}-{name[2:6]}', AS_SEEN, port=(port := debugging_port())) as program:
+            with host(f'dialog-{how[:3]}-{name[:3]}{dialogs}{len(name)}', AS_SEEN, port=(port := debugging_port())) as program:
                 ready(program, port)
-                ask()
-                title = soon(program.dialog)
+                ask(program, port)
+                soon(lambda: len(program.dialogs()) >= dialogs)
                 time.sleep(1.5)
+                titles = program.dialogs()
                 begin = time.time()
                 end(program)
-                say(f'  {how} while the dialog "{title}" for {name} is open: the program ends: {program.ended_within(30)}, after {time.time() - begin:.1f} s')
+                say(f'  {how} at {name}, open {titles}: the program ends: {program.ended_within(30)}, after {time.time() - begin:.1f} s')
+    say(f'  the file that was not replaced: {file.read_text()!r}')
+    # And one nobody thought of: this host ends no dialog.
+    with host('dialog-stubborn', AS_SEEN, '--cx-stubborn', port=(port := debugging_port())) as program:
+        ready(program, port)
+        save(port, 'capture.csv')
+        soon(program.dialog)
+        time.sleep(1)
+        begin = time.time()
+        program.close()
+        say(f'  a question that will not go: the program ends: {program.ended_within(30)}, after {time.time() - begin:.1f} s, exit code {program.exit_code()}')
 
 
 def repairs():
@@ -810,6 +847,7 @@ def q17(surroundings):
     say('Q17 What the page may ask of the window: its place, the folders, a repair of the service')
     places()
     files()
+    saving()
     repairs()
     misuse()
     comes_back(surroundings)

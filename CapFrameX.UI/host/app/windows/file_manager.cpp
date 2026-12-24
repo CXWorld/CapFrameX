@@ -1,5 +1,6 @@
 #include "file_manager.h"
 
+#include <commctrl.h>
 #include <objbase.h>
 #include <shellapi.h>
 #include <shlobj_core.h>
@@ -105,7 +106,15 @@ std::optional<std::filesystem::path> ChooseWhereToSave(HWND window, const std::w
 }
 
 void EndChoosing() {
-    if (const DWORD thread = choosing) EnumThreadWindows(thread, [](HWND window, LPARAM) -> BOOL { return PostMessageW(window, WM_COMMAND, IDCANCEL, 0), TRUE; }, 0);
+    const DWORD thread = choosing;
+    if (thread == 0) return;
+    EnumThreadWindows(thread, [](HWND window, LPARAM of) -> BOOL {
+        PostMessageW(window, WM_COMMAND, IDCANCEL, 0);
+        // A question of the dialog itself, as whether to replace a file: a task dialog that knows "Yes" and "No" and no "Cancel". Not for the dialog, which
+        // has another meaning for that message.
+        if (const HWND owner = GetWindow(window, GW_OWNER); owner && GetWindowThreadProcessId(owner, nullptr) == static_cast<DWORD>(of)) PostMessageW(window, TDM_CLICK_BUTTON, IDNO, 0);
+        return TRUE;
+    }, static_cast<LPARAM>(thread));
 }
 
 }  // namespace cx::host

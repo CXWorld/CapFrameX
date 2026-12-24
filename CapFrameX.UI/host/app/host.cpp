@@ -115,16 +115,19 @@ private:
 
 Host::Host(Settings settings) : settings_(std::move(settings)), placements_(Placements::Load(settings_.placements)) { mode_ = settings_.mode.value_or(placements_.mode); }
 
-void Host::End() {
+bool Host::End() {
     clock_.Stop();
-    // A dialog that is still open has nobody left to answer to, and would keep the program.
+    if (search_.joinable()) search_.join();
+    if (watch_.joinable()) watch_.join();
+    // A dialog that is still open has nobody left to answer to, and would keep the program. Whatever else Windows may ask, it does not do that for ever.
+    const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(10);
     while (working_) {
+        if (std::chrono::steady_clock::now() > until) return false;
         settings_.endChoosing();
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
     }
     if (errand_.joinable()) errand_.join();
-    if (search_.joinable()) search_.join();
-    if (watch_.joinable()) watch_.join();
+    return true;
 }
 
 void Host::Begin() {
@@ -277,6 +280,16 @@ void Host::Question(const std::string& name, CefRefPtr<CefFrame> frame, int numb
         return;
     }
 
+    if (name == bridge::kSaved) {
+        // One that has begun goes on to be the one that is answered; one that never came is given up.
+        if (saving_ && saving_->frame && saving_->download != 0) return Reply(frame, number, "failed");
+        if (saving_ && saving_->frame) Reply(saving_->frame, saving_->number, "failed");
+        if (!saving_ || saving_->frame) saving_ = Saving{};
+        saving_->frame = frame;
+        saving_->number = number;
+        return;
+    }
+
     const auto folder = name == bridge::kOpenFolder ? ParseFolder(about) : std::nullopt;
     const auto now = std::chrono::steady_clock::now();
     // One window of the file manager at a time, and not one after the other without an end.
@@ -320,7 +333,7 @@ bool Host::OnProcessMessageReceived(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> f
     else if (name == bridge::kReady && !shown_.empty()) frame->ExecuteJavaScript(shown_, kStart, 0);
     else if (name == bridge::kRetry) Again();
     else if (name == bridge::kRepair) Repair();
-    else if (name == bridge::kChooseFolder || name == bridge::kOpenFolder || name == bridge::kRevealRecord) Question(name, frame, message->GetArgumentList()->GetInt(0), message->GetArgumentList()->GetString(1));
+    else if (name == bridge::kChooseFolder || name == bridge::kOpenFolder || name == bridge::kRevealRecord || name == bridge::kSaved) Question(name, frame, message->GetArgumentList()->GetInt(0), message->GetArgumentList()->GetString(1));
     else if (name == bridge::kSetLayout) {
         const auto list = message->GetArgumentList();
         const auto remember = list->GetType(3) == VTYPE_BOOL ? std::optional(list->GetBool(3)) : std::nullopt;
@@ -464,21 +477,39 @@ bool Host::CanDownload(CefRefPtr<CefBrowser>, const CefString& address, const Ce
     return std::string(address).starts_with("blob:app://capframex/");
 }
 
-bool Host::OnBeforeDownload(CefRefPtr<CefBrowser>, CefRefPtr<CefDownloadItem>, const CefString& name, CefRefPtr<CefBeforeDownloadCallback> callback) {
+bool Host::OnBeforeDownload(CefRefPtr<CefBrowser>, CefRefPtr<CefDownloadItem> item, const CefString& name, CefRefPtr<CefBeforeDownloadCallback> callback) {
     // Where it goes says the user. A callback nobody calls is the end of the download.
+    if (saving_ && saving_->download != 0) return true;
+    if (!saving_) saving_ = Saving{};
+    saving_->download = item->GetId();
     const auto ending = SavableAs(std::string(name));
-    if (!ending || !window_) {
-        settings_.say("refused to save a file of another kind");
+    if (!ending) settings_.say("refused to save a file of another kind");
+    if (!ending || !window_ || busy_) {
+        Tell("failed");
         return true;
     }
     Errand([this, callback, ending = *ending, named = std::filesystem::path(name.ToString16()), window = window_->GetWindowHandle()] {
         const auto path = settings_.saveAs(window, named, ending);
         CefPostTask(TID_UI, base::BindOnce([](CefRefPtr<Host> self, CefRefPtr<CefBeforeDownloadCallback> goOn, std::optional<std::filesystem::path> to) {
             self->busy_ = false;
-            if (to) goOn->Continue(to->u16string(), false);
+            if (!to) return self->Tell("cancelled");
+            if (self->saving_) self->saving_->name = to->filename();
+            goOn->Continue(to->u16string(), false);
         }, CefRefPtr<Host>(this), callback, path));
     });
     return true;
+}
+
+void Host::OnDownloadUpdated(CefRefPtr<CefBrowser>, CefRefPtr<CefDownloadItem> item, CefRefPtr<CefDownloadItemCallback>) {
+    // Only of the one that is being saved, and only once the user has said where.
+    if (!saving_ || saving_->download != item->GetId() || saving_->name.empty()) return;
+    if (item->IsComplete()) Tell("saved:" + CefString(saving_->name.u16string()).ToString());
+    else if (item->IsCanceled() || item->IsInterrupted()) Tell("failed");
+}
+
+void Host::Tell(const std::string& what) {
+    if (saving_ && saving_->frame) Reply(saving_->frame, saving_->number, what.c_str());
+    saving_.reset();
 }
 
 void Host::OnAddressChange(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame, const CefString& address) {

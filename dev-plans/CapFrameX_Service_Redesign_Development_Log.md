@@ -6625,6 +6625,18 @@ three kinds of files the page makes.
 
 **Known gaps.** As before: the Explorer's window, Windows' question, another port, two displays, Linux.
 
+## 2026-12-24 - WP-H2, third piece: the question whether to replace a file, and what "Saved" means
+
+**Scope.** `CapFrameX.UI/host/` (`app/host`, `app/bridge`, `app/windows/`, `measure/`), `core/host/save-file.ts` and the five places of the page that save. Plan: UI 6.2, 6.2a, 6.2c Q17. Both faults were found by the check of another session, which also gave the way out of the first.
+
+**The program did not end** while Windows asked whether to replace a file: that is a task dialog with "Yes" and "No" and without "Cancel", so what ends every other dialog did nothing there. It gets its "No" now, and the old file stays. And whatever else Windows may ask: after 10 s the
+host stops waiting and ends the program as it is.
+
+**The page said "Saved"** as soon as the dialog was open, and after "Cancel" as well. It asks the host now (`files.saved`) and says the name the file has got, nothing after "Cancel", and that it was not saved where writing failed. In a browser tab it is a download as before.
+
+**Verification.** `measure.py hidden Q17` with a part of its own for saving: another name, "Cancel", a file that another program holds, three endings that are refused, six ways to end with a dialog open, and one that will not go (a switch of the build for measuring). Unit tests of the page 380, CTest 5 of 5,
+28 browser tests of the host and of everything that saves.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:

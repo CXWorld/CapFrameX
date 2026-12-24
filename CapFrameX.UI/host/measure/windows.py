@@ -63,6 +63,7 @@ for function, result, *arguments in (
         (user32.IsWindowVisible, wintypes.BOOL, wintypes.HWND),
         (user32.GetDlgItem, wintypes.HWND, wintypes.HWND, ctypes.c_int),
         (user32.GetDlgCtrlID, ctypes.c_int, wintypes.HWND),
+        (user32.GetWindow, wintypes.HWND, wintypes.HWND, wintypes.UINT),
         (user32.GetWindowTextW, ctypes.c_int, wintypes.HWND, wintypes.LPWSTR, ctypes.c_int),
         (user32.IsIconic, wintypes.BOOL, wintypes.HWND),
         (user32.IsZoomed, wintypes.BOOL, wintypes.HWND),
@@ -306,6 +307,28 @@ class Program:
                     user32.PostMessageW(user32.GetDlgItem(window, press), 0xF5, 0, 0)
                 return name.value
         return ''
+
+    def dialogs(self):
+        """The titles of all it has open."""
+        titles = []
+        for window in self.windows(also_unseen=True):
+            name = ctypes.create_unicode_buffer(200)
+            user32.GetClassNameW(window, name, 200)
+            if name.value == '#32770' and user32.IsWindowVisible(window):
+                user32.GetWindowTextW(window, name, 200)
+                titles.append(name.value)
+        return titles
+
+    def answer(self, button):
+        """A question over a dialog: 6 is its "Yes"."""
+        for window in self.windows(also_unseen=True):
+            name = ctypes.create_unicode_buffer(200)
+            user32.GetClassNameW(window, name, 200)
+            owner = user32.GetWindow(window, 4)
+            if name.value == '#32770' and owner:
+                user32.GetClassNameW(owner, name, 200)
+                if name.value == '#32770':
+                    user32.PostMessageW(window, 0x466, button, 0)
 
     def type_into_dialog(self, text):
         """Into the field with the name of a file."""

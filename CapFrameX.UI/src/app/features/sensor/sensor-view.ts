@@ -2,6 +2,8 @@ import { CdkMenu, CdkMenuGroup, CdkMenuItem, CdkMenuItemRadio, CdkMenuTrigger } 
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 
+import { saveFile, wordsFor } from '../../core/host/save-file';
+import { ErrorSurface } from '../../core/http/error-surface';
 import { Capabilities } from '../../core/service/capabilities';
 import { AppMode } from '../../core/shell/app-mode';
 import { RecordLibrary } from '../../library/record-library';
@@ -304,6 +306,7 @@ type SensorTab = 'live' | 'statistics' | 'selection' | 'pmd';
 export class SensorView {
   protected readonly store = inject(SensorStore);
   private readonly capabilities = inject(Capabilities);
+  private readonly errors = inject(ErrorSurface);
   private readonly mode = inject(AppMode);
 
   /** Whether the window is the single column of a compact app mode. */
@@ -395,18 +398,14 @@ export class SensorView {
     return device ? this.store.visibleSensors(device).map((sensor) => ({ sensor, now: null, statistics: null })) : [];
   }
 
-  /** Saves the table as CSV, as a download. */
-  protected exportCsv(): void {
-    const blob = new Blob([this.store.csv()], { type: 'text/csv;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
+  /** Saves the table as CSV. */
+  protected async exportCsv(): Promise<void> {
     const stamp = new Date().toISOString().slice(0, 19).replace(/[-:]/g, '').replace('T', '-');
 
-    link.href = url;
-    link.download = `capframex-sensors-${stamp}.csv`;
-    link.click();
+    const saved = await saveFile(new Blob([this.store.csv()], { type: 'text/csv;charset=utf-8' }), `capframex-sensors-${stamp}.csv`);
 
-    // After the click has handed the file over; revoking at once can cancel it in some engines.
-    setTimeout(() => URL.revokeObjectURL(url), 0);
+    if (saved.outcome === 'failed') {
+      this.errors.report({ status: 0, title: `${wordsFor(saved)}.` });
+    }
   }
 }

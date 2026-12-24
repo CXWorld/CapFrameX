@@ -4,7 +4,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { filter } from 'rxjs';
 
 import { BridgeEvents } from '../../core/bridge/bridge-events';
-import { saveFile } from '../../core/host/save-file';
+import { saveFile, wordsFor } from '../../core/host/save-file';
 import { AppSettings } from '../../core/settings/app-settings';
 import {
   ReportColumnDto,
@@ -258,11 +258,8 @@ export class ReportStore {
   }
 
   /** Saves the table as CSV. */
-  saveCsv(): void {
-    const name = reportFileName(new Date());
-
-    saveFile(new Blob([tableCsv(this.table())], { type: 'text/csv' }), name);
-    this.say(`Saved ${name}`);
+  async saveCsv(): Promise<void> {
+    this.say(wordsFor(await saveFile(new Blob([tableCsv(this.table())], { type: 'text/csv' }), reportFileName(new Date()))));
   }
 
   private saveColumns(columns: readonly string[]): void {

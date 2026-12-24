@@ -3,7 +3,7 @@ import { HttpClient } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, input, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 
-import { saveFile } from '../../core/host/save-file';
+import { saveFile, wordsFor } from '../../core/host/save-file';
 import { AnalysisSeriesDto } from '../../data-access/analysis-contracts';
 import { Icon } from '../../ui/icon/icon';
 import { Chart } from '../../visualization/chart';
@@ -91,7 +91,7 @@ export class ExportMenu {
     const picture = await this.chart()?.toPng();
 
     if (picture) {
-      this.save(picture, 'png');
+      await this.save(picture, 'png');
     }
   }
 
@@ -99,7 +99,7 @@ export class ExportMenu {
     const series = await this.frames();
 
     if (series) {
-      this.save(new Blob([seriesCsv(series)], { type: 'text/csv' }), 'csv');
+      await this.save(new Blob([seriesCsv(series)], { type: 'text/csv' }), 'csv');
     }
   }
 
@@ -108,7 +108,7 @@ export class ExportMenu {
     const series = await this.frames();
 
     if (detail && series) {
-      this.save(new Blob([recordJson(detail, this.store.analysis(), series, this.scope())], { type: 'application/json' }), 'json');
+      await this.save(new Blob([recordJson(detail, this.store.analysis(), series, this.scope())], { type: 'application/json' }), 'json');
     }
   }
 
@@ -151,17 +151,16 @@ export class ExportMenu {
     }
   }
 
-  private save(file: Blob, extension: string): void {
+  private async save(file: Blob, extension: string): Promise<void> {
     const detail = this.store.detail();
 
     if (!detail) {
       return;
     }
 
-    const name = exportFileName(detail, this.scope(), extension);
-
-    saveFile(file, name);
-    this.say(`Saved ${name}`);
+    // Nothing is said as long as the dialog of the desktop is open.
+    this.say('');
+    this.say(wordsFor(await saveFile(file, exportFileName(detail, this.scope(), extension))));
   }
 
   private say(message: string): void {

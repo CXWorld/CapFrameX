@@ -21,6 +21,7 @@ inline constexpr char kRepair[] = "cx.service.repair";
 inline constexpr char kChooseFolder[] = "cx.files.chooseFolder";
 inline constexpr char kOpenFolder[] = "cx.files.openFolder";
 inline constexpr char kRevealRecord[] = "cx.files.revealRecord";
+inline constexpr char kSaved[] = "cx.files.saved";
 inline constexpr char kAnswer[] = "cx.answer";
 
 // In the renderer: gives the context of a page its window.cxHost.
