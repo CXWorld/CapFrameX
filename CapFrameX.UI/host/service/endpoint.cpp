@@ -43,6 +43,15 @@ std::optional<std::uint16_t> ParsePort(std::string_view text) {
     return port;
 }
 
+bool RuntimeFolder::WasExited() const {
+    std::error_code error;
+    const auto left = std::filesystem::last_write_time(folder_ / "service.exit", error);
+    if (error) return false;
+    // One that the service before this one left, and this one could not remove, is older than its port: or no window would stay open.
+    const auto began = std::filesystem::last_write_time(folder_ / "service.port", error);
+    return error || left >= began;
+}
+
 std::optional<Endpoint> RuntimeFolder::Read() {
     // The names are those of ServiceEndpointFile and SessionTokenStore; a test compares them.
     const auto port = ReadShort(folder_ / "service.port");

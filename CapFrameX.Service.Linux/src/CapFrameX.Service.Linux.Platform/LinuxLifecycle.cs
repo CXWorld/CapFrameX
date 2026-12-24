@@ -25,5 +25,11 @@ public sealed class LinuxLifecycle : IPlatformLifecycle
     }
 
     /// <inheritdoc />
+    public PlatformAvailability Window { get; } = PlatformAvailability.Unavailable("CapFrameX has no window of its own on Linux yet.");
+
+    /// <inheritdoc />
+    public void OpenWindow() => throw new InvalidOperationException(Window.Reason);
+
+    /// <inheritdoc />
     public IDisposable? ShowTrayIcon(TrayMenu menu) => null;
 }

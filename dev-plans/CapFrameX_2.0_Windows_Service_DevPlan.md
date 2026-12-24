@@ -177,8 +177,17 @@ parent of the service.
 - The service owns the **tray icon** (it is the long-lived process; capture and overlay keep
   working with the UI closed). Tray actions: open UI (starts/activates the host), start/stop
   capture, overlay on/off, exit. Each goes the way of the API and the hotkeys (`ServiceMenu`, shared), and looking at the menu
-  leases nothing and creates nothing. "Open" is grey until W3 brings something to open. The log has every click on the icon and what came of it, so that
+  leases nothing and creates nothing. The log has every click on the icon and what came of it, so that
   "nobody clicked", "no menu came" and "nothing was chosen" can be told apart.
+- **"Open" and a click on the icon** start the window, or bring it to the front (built 2026-12-24, `DesktopProgram`, `DesktopExplorer`).
+  - *One left click opens*, as with the icon of 1.9; a double click is the same as one, since a second "Open" within a second is not a new one. A right click has the menu.
+    Where there is nothing to open, a left click has the menu too.
+  - *With the user's rights*: the Explorer of the desktop is asked to start it, and its rights are the user's. Where it cannot be asked, or does not answer within 10 s, nothing is
+    started and the log says so. The service never starts it itself.
+  - *Only the window of this installation*: `CapFrameX.exe` in the folder above the service's, if that is called `service` and has `CapFrameX.dll` and `libcef.dll` too. No
+    setting, no variable, no command line and no request names it, and the API has no way to open it. Otherwise "Open" is grey, as on Linux.
+  - *Who can bend it:* a program of the user can put another one in the place of `CapFrameX.exe` of a portable copy, or play the Explorer; either way it starts something
+    with rights it has already.
 - Host start sequence: check `GET /api/health` -> if absent, run the task -> poll health with
   backoff -> on failure show a diagnostic page: task missing / task disabled / exit
   code "not elevated" / port in use, each with a repair action. **Built 2026-12-23** without a window
@@ -284,6 +293,9 @@ authenticates "a program of this user", it cannot do more. So the defence is the
    host reads it and injects it into the page. Rotate on every start; never log it.
 8. A threat-model review of the route list is a release gate for every milestone that adds mutating
    endpoints.
+9. **Open, for W4: the service's own files.** The rules above are for paths that come from a client. The service also writes and deletes by itself, with administrator rights, in folders
+   the user's programs can change: `run` (`service.port`, `service.token`, `service.exit`), `Logs`, `Configuration`, the database. One of them can put a link in the place of such
+   a folder and have the service write or delete elsewhere. To be decided there: who owns these folders, and whether links on the way are refused, as `ProgramFolder` does for the program.
 
 Follow-up to evaluate (not for M0-M2): a named pipe with an ACL as transport for the host's
 requests instead of TCP, which removes the browser-reachable surface entirely.
@@ -319,7 +331,7 @@ specifics:
 |---|---|---|
 | W1 | **Built 2026-12-23** and run on a PC by its task, the icon's menu and its Exit included (`tools/Test-ServiceTask.ps1`). Open: a real logoff and logon with the start at logon (`tools/Test-ServiceLogon.ps1`, not run yet). `CapFrameX.Service.Windows` host as console application: manifest, elevation self-check, single instance, log file, tray + hotkey message loop, shutdown endpoint, session end, autostart as a setting; headless start via the task and its starter | starts elevated via the task without UAC and **without any visible window** (logon and on demand, Windows Terminal as default terminal included); unelevated start exits with the documented code |
 | W2 | Installer: scheduled-task registration replaces `ServiceInstall`; brings the starter, which is built and signed with the release (`installer/README.md`); uninstall removes the task; upgrade from a build that installed the Windows service removes that service | clean install, upgrade and uninstall verified on Windows 11 |
-| W3 | Host <-> service start sequence and diagnostic page (2.3). The sequence is built and tested without a window and without the task; the page comes with the host (UI plan WP-H1) | every failure mode in 2.3 reproduced and shown with its repair action |
+| W3 | Host <-> service start sequence and diagnostic page (2.3). The sequence is built and tested without a window and without the task; the page came with the host (UI plan WP-H1, WP-H2). "Open" of the icon: built 2026-12-24, run with administrator rights by the owner three times, "Exit" included (`CapFrameX.UI/host/measure/icon.py`) | every failure mode in 2.3 reproduced and shown with its repair action |
 | W4 | Privilege-boundary rules of section 4 in `Service.Api` + tests (path canonicalisation, Host/Origin, token) | negative tests green; route review signed off |
 | W5 | `Windows.Platform` ports | conformance suite green with real Windows ports |
 | W6 | `Windows.Capture` re-based on merged 1.9.1 PresentMon integration, `IFrameSource` | integration tests against `vkcube` (the 1.9.1 `Integration` category, elevated) pass; metric capability flags correct |

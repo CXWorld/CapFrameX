@@ -6653,6 +6653,61 @@ The owner's word the same day, with a real mouse: it opens.
 
 **Known gaps.** Windows' question for the task and another port; two displays; Linux.
 
+## 2026-12-24 - "Open CapFrameX" by the service's icon
+
+**Scope.** The service: `IPlatformLifecycle.Window` and `OpenWindow`, `ServiceMenu`; Windows: new `DesktopProgram`, `DesktopExplorer`. The host: `app/host`, `app/windows/main_win.cpp`, `measure/` (Q13, Q15, new `icon.py`). Plans: Windows 2.3 and W3, UI 6.2a and 6.2c Q15.
+
+**How.** The service has administrator rights and the window must not have them, so the Explorer of the desktop starts it, asked as 1.9's `LinkLauncher` asks it. The program is found from the service's own folder and nothing else. A left click on the icon opens, as with 1.9; the way for that was there
+and only waited for a line that is not grey.
+
+**In the host**, found by starting it a second time in every state: behind the window's menu CEF stood still, so a second start was not heard before that was closed; it goes on now, and the menu ends. And with a dialog open the window took the keyboard, though it takes no key then; now what lies on top gets it.
+
+**Verification.** 13 new tests of the program's place, two of the menu, and eight in which the real Explorer starts a stand-in without a window, from folders with `&`, umlauts, commas, percent signs and other scripts. A folder with a semicolon is no question: .NET runs nothing there, the service neither. `measure.py hidden Q15`,
+new: seven states and eight starts at once. `Q13` as before, and with the page closing the window behind its menu.
+
+**Known gaps.** By the icon itself, with the elevated service: that takes a prompt of Windows and somebody who clicks, and is prepared as `measure/icon.py`. The Explorer ended or restarted: only by the code's way, since it was not taken from anybody. Linux has no window yet, and "Open" is grey there.
+
+## 2026-12-24 - The icon with the owner, and "Exit" for all of CapFrameX
+
+**Scope.** The service: new `ServiceExitFile`, `ServiceMenu`, `AppController`, `ServiceEndpointFile`. The host: `app/host`, `service/endpoint`, `measure/`. Plans: UI 6.2a, 6.2c Q15; Windows W3.
+
+**The run** (`icon.py`, one prompt): the first five of seven steps are as they should be. The Explorer started the program; service high, window medium, its children low and untrusted; in front after 0.9 s and at once later, by a click, a double click (the log has the second one refused) and the menu;
+with a dialog open that was in front.
+
+**What the owner found:** "Exit" of the icon ended the service and left the window, which then said "Service offline". It is meant for all of CapFrameX. The window cannot tell an "Exit" from an error by the service being gone, so the service says it: a file without content in the runtime folder, left by the
+icon's "Exit" and the API's shutdown, removed by the next service before it can be found. An error, a kill, a logoff and a restart by the system leave none, and the window stays with "Start".
+
+**Verification.** `measure.py hidden Q15`: the window closes 0.8 to 1.2 s after an "Exit", as it is, minimised, with its menu and with a dialog open; it stays where the service is killed, and with the next one. Tests of the service for both ways to end it, and that one without the token leaves nothing.
+
+**Corrected.** The entry before this one lets `Q15` look as if it had shown the window coming to the front. It had printed the opposite, "over it False", in most states, which was taken for a trait of the desktop that is never shown and not written down. It is one: Windows lets no program come forward that nobody has
+clicked for. The check says only what it can now, and what takes the keys it asks Windows instead of repeating the host's own rule. That the window comes to the front is shown by the owner's run.
+
+**A fault found by the check of another session**, and its correction taken over: where the next service cannot remove `service.exit`, because somebody else has it open, every window closed a second after it had opened. It counts by its time now, against that of the port. Also: the tests of the
+host have folders of their own for each run, since two at once broke each other; and what the service with administrator rights writes in folders of the user is an open point of W4 (Windows plan 4).
+
+**Known gaps.** The last two steps of the run: the window closed and opened again at once by the icon, and "Exit" with the elevated service.
+
+## 2026-12-24 - The second and the third run with the icon: "Exit", and the window in front
+
+**Scope.** The service: `ITaskbar.TakeClick`, `TrayIcon`, `DesktopExplorer`. The host: `Raise` in `app/windows/main_win.cpp`, `Host::ToTheFront`. `measure/`: Q15, `icon.py front`. Plans: UI 6.2c Q15, Windows W3.
+
+**The second run** (`icon.py end`): "Exit" of the icon closed the window by itself, 0.7 s after it, by the logs of both and by the owner's word. For the first click the script said that the window was not in front, and the change below was made for that.
+
+**That finding does not hold.** The script asked for a new list of all programs for each program and so took 6 s to find the window's; only then did it look for five seconds who was in front, when the person had long gone on. Found in the third run, where it said "NO" while what it had written down has the window in
+front from 1.4 to 9.3 s after the click. Whether the window ever stayed behind in the second run is therefore not known. It takes one list now.
+
+**Changed all the same, and kept.** The service takes the click at once, at every click, not 0.2 s later when it has found the Explorer, and its log says where Windows does not take its word. The window asks to come forward at its first start too. Where Windows refuses that when it is started once
+more, it lays itself over the others without the keyboard: it is there at once then, and the user has just asked for it. **Not at its first start**, after the check of another session: that takes 1.4 s, on a cold PC many more, and Windows refuses where the user has gone on elsewhere meanwhile, with a game
+even; there it stays behind and blinks in the taskbar. The log of the window says which of the two it did. Neither has been needed at any click yet.
+
+**The third run** (`icon.py front`, with these changes; at that time the window would have laid itself over the others at its first start as well, had Windows refused), by what the script wrote down and both logs: in front 1.4 s after the click that started it, and after 0.2 s at a double one from behind another window (the second click refused as one of the same); with a dialog open 0.1 s, and the dialog had the keyboard.
+Windows took the service's word at all of the clicks and refused the window at none. The owner says that it came to the front each time. "Exit" closed the window again, 0.5 s after it. The owner was ahead of the script, which ended with an error of its own when the window was gone; that is corrected.
+
+**Verification.** `measure.py hidden Q15`, with a second program whose window covers it: over it again in all seven states, before that in one of seven, and without the flag for staying on top; at its first start it leaves it to Windows. That last part goes by what the window says it did, since a new window lies on top of the desktop that is never shown by itself; without the change
+the check notices. "Exit" as before. Q13 and Q17 as before. 176 tests of the platform project, the host's five.
+
+**Known gaps.** Closed with its X and opened at once was not done by the icon in any run; without it, another session did it 18 times and had a window each time. Started again without a click, a dialog over the window may have to be clicked, since the window behind it may take the keyboard: without a display it did in one of three runs.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:

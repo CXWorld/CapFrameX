@@ -34,6 +34,9 @@ public static class ServiceEndpointFile
         ArgumentNullException.ThrowIfNull(paths);
 
         Directory.CreateDirectory(paths.RuntimeDirectory);
+
+        // Before anybody can find this service: that the one before it was ended is no news about this one.
+        ServiceExitFile.Clear(paths);
         File.WriteAllText(PathFor(paths), port.ToString(System.Globalization.CultureInfo.InvariantCulture));
     }
 

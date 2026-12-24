@@ -131,11 +131,17 @@ public sealed class TrayIconTests : IDisposable
         Tell(Select);
         Assert.Equal(1, _taskbar.Opened);
 
+        Assert.Equal(0, _taskbar.Taken);
+
         _items = [new("open", "Open", IsDefault: true), new("exit", "Exit")];
         Tell(Select);
 
         Assert.Equal(1, _taskbar.Opened);
         Assert.Equal(["open"], _chosen);
+
+        // Each click of a double one, since the second takes back what the first allowed.
+        Tell(Select);
+        Assert.Equal(2, _taskbar.Taken);
     }
 
     [Fact]
@@ -224,6 +230,15 @@ public sealed class TrayIconTests : IDisposable
         public void Tell(nint window, string tip) => Calls.Add("tip " + tip);
 
         public void Delete(nint window) => Calls.Add("delete");
+
+        public int Taken { get; private set; }
+
+        public bool TakeClick(nint window)
+        {
+            Taken++;
+
+            return true;
+        }
 
         public int Open(nint window, IReadOnlyList<TrayMenuItem> items, int x, int y)
         {

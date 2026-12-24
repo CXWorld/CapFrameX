@@ -20,12 +20,16 @@ public sealed class AppController : ControllerBase
     /// The service outlives the frontend on purpose - capture and overlay keep running with the
     /// window closed - so closing the window must not stop it. This is the deliberate "Exit", and
     /// it goes through the generic host's graceful stop so PresentMon, the overlay and the session
-    /// token are released in order rather than left behind by a killed process.
+    /// token are released in order rather than left behind by a killed process. A window that is
+    /// still open hears of it and closes too (<see cref="ServiceExitFile"/>).
     /// </remarks>
     /// <param name="lifetime">The host's lifetime.</param>
+    /// <param name="paths">Where the window looks for it.</param>
     [HttpPost("shutdown")]
-    public IActionResult Shutdown([FromServices] IHostApplicationLifetime lifetime)
+    public IActionResult Shutdown([FromServices] IHostApplicationLifetime lifetime, [FromServices] IAppPaths paths)
     {
+        ServiceExitFile.Leave(paths);
+
         // Answer first, stop afterwards: a caller that gets no response cannot tell a shutdown
         // from a crash.
         lifetime.StopApplication();

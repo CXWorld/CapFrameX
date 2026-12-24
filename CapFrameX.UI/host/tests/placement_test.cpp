@@ -4,6 +4,7 @@
 #include <string>
 
 #include "check.h"
+#include "folder.h"
 #include "placement.h"
 
 using namespace cx::host;
@@ -42,12 +43,12 @@ int main() {
     for (int i = 0; i < 100; ++i) many.Keep({Mode::Full, i, {0, 0, 1280, 800}, false});
     CHECK(many.Find(Mode::Full, {99}) && !many.Find(Mode::Full, {0}) && Placements::Read(many.Write()).Write() == many.Write());
 
-    const auto file = std::filesystem::temp_directory_path() / "cx-placement-test.txt";
+    const auto file = OwnPlace("cx-placement-test.txt");
     CHECK(kept.Save(file) && kept.Save(file) && Placements::Load(file).Write() == text);
     std::ofstream(file, std::ios::binary) << std::string(10000, 'x');
     CHECK(Placements::Load(file).Write() == Placements().Write());
     std::filesystem::remove(file);
-    CHECK(Placements::Load(file).Write() == Placements().Write() && !kept.Save(std::filesystem::temp_directory_path() / "cx-no-such-folder" / "file"));
+    CHECK(Placements::Load(file).Write() == Placements().Write() && !kept.Save(OwnPlace("cx-no-such-folder") / "file"));
 
     const Area room{100, 50, 1536, 912};
     CHECK((Fit(moved, room) == Area{150, 110, 1280, 800}));

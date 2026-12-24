@@ -181,6 +181,7 @@ builder.Services.AddSingleton(provider => new ServiceWindow(
 builder.Services.AddSingleton<IPlatformLifecycle>(provider => new WindowsLifecycle(
     provider.GetRequiredService<ServiceWindow>(),
     new ServiceTask(AppContext.BaseDirectory),
+    AppContext.BaseDirectory,
     provider.GetRequiredService<ILogger<WindowsLifecycle>>()));
 builder.Services.AddCapFrameXLifecycle(switches.TrayIcon);
 builder.Services.AddCapFrameXApi(new CapFrameXApiOptions { Token = token, Port = port });

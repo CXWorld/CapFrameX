@@ -118,13 +118,56 @@ public sealed class ServiceMenuTests : IAsyncLifetime
     }
 
     [Fact]
-    public void Open_is_the_main_line_and_grey_until_there_is_something_to_open()
+    public void Open_is_the_main_line_and_grey_where_there_is_no_window()
     {
         var open = Assert.Single(_menu.Items(), item => item.IsDefault);
 
         Assert.Equal("Open CapFrameX", open.Text);
         Assert.False(open.Enabled);
+
+        using var services = new ServiceCollection().AddSingleton(_capture).AddSingleton<IPlatformLifecycle>(new Lifecycle()).BuildServiceProvider();
+        Assert.False(MenuOf(services).Items().Single(item => item.IsDefault).Enabled);
     }
+
+    [Fact]
+    public async Task Open_opens_the_window_once_for_a_double_click_and_again_later()
+    {
+        var lifecycle = new Lifecycle { HasWindow = true };
+        await using var services = new ServiceCollection()
+            .AddSingleton(_capture).AddSingleton<IPlatformLifecycle>(lifecycle).AddSingleton<TimeProvider>(_time).BuildServiceProvider();
+        var menu = MenuOf(services);
+        var open = menu.Items().Single(item => item.IsDefault);
+        Assert.True(open.Enabled);
+
+        await Task.WhenAll(Enumerable.Range(0, 20).Select(_ => menu.ChooseAsync(open.Id)));
+        Assert.Equal(1, lifecycle.Opened);
+
+        _time.Advance(ServiceMenu.SameOpen - TimeSpan.FromMilliseconds(1));
+        await menu.ChooseAsync(open.Id);
+        Assert.Equal(1, lifecycle.Opened);
+
+        _time.Advance(TimeSpan.FromMilliseconds(1));
+        await Eventually.True(() => { menu.ChooseAsync(open.Id).Wait(); return lifecycle.Opened == 2; }, "it was not opened again");
+    }
+
+    [Fact]
+    public async Task A_window_that_could_not_be_opened_is_tried_again_at_the_next_click()
+    {
+        var lifecycle = new Lifecycle { HasWindow = true, Fails = true };
+        await using var services = new ServiceCollection()
+            .AddSingleton(_capture).AddSingleton<IPlatformLifecycle>(lifecycle).AddSingleton<TimeProvider>(_time).BuildServiceProvider();
+        var menu = MenuOf(services);
+
+        // It is in the log, and nobody's end.
+        await menu.ChooseAsync(ServiceMenu.Open);
+        Assert.Equal(0, lifecycle.Opened);
+
+        lifecycle.Fails = false;
+        _time.Advance(ServiceMenu.SameOpen);
+        await Eventually.True(() => { menu.ChooseAsync(ServiceMenu.Open).Wait(); return lifecycle.Opened == 1; }, "it was not tried again");
+    }
+
+    private ServiceMenu MenuOf(IServiceProvider services) => new(services, _selection, _lifetime, NullLogger<ServiceMenu>.Instance);
 
     [Fact]
     public async Task A_capture_is_started_and_stopped_as_the_hotkey_does()
@@ -198,6 +241,25 @@ public sealed class ServiceMenuTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Exit_tells_the_window_and_the_next_service_takes_that_back()
+    {
+        await using var services = new ServiceCollection().AddSingleton(_capture).AddSingleton<IAppPaths>(_folder).BuildServiceProvider();
+        var file = Path.Combine(_folder.RuntimeDirectory, ServiceExitFile.FileName);
+
+        await MenuOf(services).ChooseAsync(ServiceMenu.Exit);
+        Assert.True(File.Exists(file));
+        Assert.True(_lifetime.ApplicationStopping.IsCancellationRequested);
+
+        // A window that finds the new service must not find the end of the old one with it.
+        ServiceEndpointFile.Publish(_folder, 17337);
+        Assert.False(File.Exists(file));
+
+        // Neither the end of a service by itself nor that of the session is the user's.
+        ServiceEndpointFile.Revoke(_folder);
+        Assert.False(File.Exists(file));
+    }
+
+    [Fact]
     public async Task Exit_ends_the_service_as_the_API_does()
     {
         await _menu.ChooseAsync(Line("Exit").Id);
@@ -241,6 +303,22 @@ public sealed class ServiceMenuTests : IAsyncLifetime
         public PlatformAvailability Autostart => PlatformAvailability.Available;
 
         public bool StartsWithSystem => false;
+
+        public bool HasWindow { get; init; }
+
+        public int Opened;
+
+        public PlatformAvailability Window => HasWindow ? PlatformAvailability.Available : PlatformAvailability.Unavailable("There is none.");
+
+        public void OpenWindow()
+        {
+            if (Fails)
+            {
+                throw new InvalidOperationException("No Explorer runs the desktop.");
+            }
+
+            Interlocked.Increment(ref Opened);
+        }
 
         public void SetAutostart(bool enabled)
         {

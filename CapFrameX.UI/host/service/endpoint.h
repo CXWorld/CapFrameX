@@ -44,6 +44,9 @@ class RuntimeFolder final : public ServiceFiles {
 public:
     explicit RuntimeFolder(std::filesystem::path folder) : folder_(std::move(folder)) {}
     std::optional<Endpoint> Read() override;
+    // Whether the user has ended the service, by "Exit": it leaves a file then (ServiceExitFile), and not after an error or a logoff.
+    // Only one that is not older than the service that is there.
+    bool WasExited() const;
 
 private:
     std::filesystem::path folder_;

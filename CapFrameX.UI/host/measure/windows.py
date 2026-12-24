@@ -15,6 +15,7 @@ user32 = ctypes.WinDLL('user32', use_last_error=True)
 advapi32 = ctypes.WinDLL('advapi32', use_last_error=True)
 psapi = ctypes.WinDLL('psapi', use_last_error=True)
 ntdll = ctypes.WinDLL('ntdll')
+shell32 = ctypes.WinDLL('shell32')
 
 DESKTOP = 'cx-never-shown'
 _desktop = None
@@ -68,6 +69,7 @@ for function, result, *arguments in (
         (user32.GetDlgItem, wintypes.HWND, wintypes.HWND, ctypes.c_int),
         (user32.GetDlgCtrlID, ctypes.c_int, wintypes.HWND),
         (user32.GetWindow, wintypes.HWND, wintypes.HWND, wintypes.UINT),
+        (user32.IsWindowEnabled, wintypes.BOOL, wintypes.HWND),
         (user32.GetWindowTextW, ctypes.c_int, wintypes.HWND, wintypes.LPWSTR, ctypes.c_int),
         (user32.IsIconic, wintypes.BOOL, wintypes.HWND),
         (user32.IsZoomed, wintypes.BOOL, wintypes.HWND),
@@ -235,6 +237,9 @@ class Program:
             user32.PostMessageW(window, 0x112, 0xF120, 0)
         time.sleep(0.5)
 
+    def escape(self):
+        user32.PostMessageW(self.windows()[0], 0x100, 0x1B, 0x00010001)
+
     def on_top(self):
         """Above all other windows, without the keyboard: a covered one does less."""
         until = time.time() + 40
@@ -261,7 +266,7 @@ class Program:
             return name.value == '#32768' and user32.IsWindowVisible(window)
         return [window for window in self.windows(also_unseen=True) if is_menu(window)]
 
-    def state(self):
+    def state(self, thread_id=None):
         """Which of its windows holds the mouse, and whether one is being moved or sized (flag 2)."""
         state = GuiState()
         state.size = ctypes.sizeof(state)
@@ -270,7 +275,7 @@ class Program:
         def ask():
             # Of another desktop Windows says nothing, and that only by its answer.
             user32.SetThreadDesktop(never_shown())
-            asked.append(user32.GetGUIThreadInfo(user32.GetWindowThreadProcessId(self.windows()[0], ctypes.byref(wintypes.DWORD())), ctypes.byref(state)))
+            asked.append(user32.GetGUIThreadInfo(thread_id or user32.GetWindowThreadProcessId(self.windows()[0], ctypes.byref(wintypes.DWORD())), ctypes.byref(state)))
 
         thread = threading.Thread(target=ask)
         thread.start()
@@ -336,6 +341,42 @@ class Program:
 
     def type_into_menu(self, letter):
         user32.PostMessageW(self.windows()[0], 0x102, ord(letter), 1)
+
+    def lies_over(self, other):
+        """Whether its window lies over that of another program."""
+        order = []
+
+        def look(window, _):
+            order.append(window)
+            return True
+
+        user32.EnumDesktopWindows(never_shown() if self.hidden else None, EnumWindowsCallback(look), 0)
+        return order.index(self.windows()[0]) < order.index(other.windows()[0])
+
+    def stays_on_top(self):
+        """Whether it has the flag for lying over all others for good."""
+        return bool(user32.GetWindowLongW(self.windows()[0], -20) & 8)
+
+    def cover(self):
+        """Puts its window over all others, for once."""
+        for after in (-1, -2):
+            user32.SetWindowPos(self.windows()[0], after, 0, 0, 0, 0, 0x13)
+
+    def active(self):
+        """What takes the keys in it, as Windows has it: the window, or the title of a dialog, which has a thread of its own."""
+        window = self.windows()[0]
+        threads = {}
+        for one in self.windows(also_unseen=True):
+            if user32.IsWindowVisible(one) and user32.IsWindowEnabled(one):
+                threads.setdefault(user32.GetWindowThreadProcessId(one, ctypes.byref(wintypes.DWORD())), one)
+        titles = []
+        for thread in threads:
+            if active := self.state(thread).active:
+                name = ctypes.create_unicode_buffer(200)
+                user32.GetWindowTextW(active, name, 200)
+                titles.append('the window' if active == window else name.value)
+        # The window's own thread names it as long as it lives; one with a dialog says more.
+        return next((title for title in titles if title != 'the window'), titles[0] if titles else 'nothing')
 
     def place(self, to=None):
         """Where its window is, in pixels; or puts it there."""

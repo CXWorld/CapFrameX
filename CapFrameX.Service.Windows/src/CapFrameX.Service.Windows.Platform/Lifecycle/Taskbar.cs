@@ -54,6 +54,14 @@ internal sealed partial class Taskbar : ITaskbar
     }
 
     /// <inheritdoc />
+    public bool TakeClick(nint window)
+    {
+        SetForegroundWindow(window);
+
+        return AllowSetForegroundWindow(-1);
+    }
+
+    /// <inheritdoc />
     public int Open(nint window, IReadOnlyList<TrayMenuItem> items, int x, int y)
     {
         var menu = CreatePopupMenu();
@@ -160,6 +168,10 @@ internal sealed partial class Taskbar : ITaskbar
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool SetForegroundWindow(nint window);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool AllowSetForegroundWindow(int processId);
 
     [LibraryImport("user32.dll")]
     private static partial int GetSystemMetrics(int index);

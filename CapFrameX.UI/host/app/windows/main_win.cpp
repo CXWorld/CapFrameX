@@ -185,8 +185,11 @@ void ShowMenu(HWND window, const POINT* mouse = nullptr) {
         ClientToScreen(window, &corner);
         // To the right of the corner, also where the user has other menus open to the left (SM_MENUDROPALIGNMENT): this one would be beside the window.
         const auto at = mouse ? *mouse : corner;
+        // CEF goes on behind it, as behind the menu Chromium opens: or a second start would not be heard as long as it is open.
+        CefSetNestableTasksAllowed(true);
         command = TrackPopupMenu(menu, TPM_RETURNCMD | (mouse && GetSystemMetrics(SM_MENUDROPALIGNMENT) ? TPM_RIGHTALIGN : TPM_LEFTALIGN), at.x, at.y, 0, window, nullptr);
     }
+    CefSetNestableTasksAllowed(false);
     if (command != 0) PostMessageW(window, WM_SYSCOMMAND, static_cast<WPARAM>(command), 0);
 }
 
@@ -214,6 +217,25 @@ LRESULT CALLBACK Besides(HWND window, UINT message, WPARAM w, LPARAM l, UINT_PTR
         return DefSubclassProc(window, message, w, l);
     }
     return DefSubclassProc(window, message, w, l);
+}
+
+// Asked for by the user: started, started once more, or by the icon of the service. The menu of the window has had its time; and a dialog over the window is what
+// goes on, while the window itself takes nothing as long as that is open.
+host::Front Raise(CefWindowHandle window, bool onceMore) {
+    EndMenu();
+    // Not by GetLastActivePopup, which knows nothing of a dialog that runs on a thread of its own.
+    HWND first = window;
+    for (HWND over = window; over && !IsWindowEnabled(first) && (over = GetWindow(over, GW_ENABLEDPOPUP)) != nullptr && over != first;) first = over;
+    SetForegroundWindow(first);
+    DWORD owner = 0;
+    GetWindowThreadProcessId(GetForegroundWindow(), &owner);
+    if (owner == GetCurrentProcessId()) return host::Front::Yes;
+    // Windows lets nobody take the keyboard but whom the last click was for, and that word may be void by now: the window only blinks in the taskbar, somewhere
+    // behind the others. At its first start that is right, since that takes a while and the user may have gone on, with a game even. Asked for once more it is there
+    // at once, and may lie over them with all that is over it. It does not stay there when the user goes on elsewhere.
+    if (!onceMore) return host::Front::No;
+    for (const HWND after : {HWND_TOPMOST, HWND_NOTOPMOST}) SetWindowPos(window, after, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    return host::Front::OverTheOthers;
 }
 
 void Dress(CefWindowHandle window) {
@@ -317,6 +339,7 @@ CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE instance, LPWSTR, int, void* sandb
     settings.open = OpenLink;
 #endif
     settings.dress = Dress;
+    settings.raise = Raise;
     settings.placements = own / "CapFrameX.Window.txt";
     settings.ask = [config](const std::string& path) {
         const auto endpoint = config->Endpoint();
@@ -367,6 +390,7 @@ CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE instance, LPWSTR, int, void* sandb
         service::TaskStarter starter(installation.starter);
         return service::ServiceLink(files, starter, health, clock).Connect({}, tell);
     };
+    settings.exited = [installation = *installation] { return service::RuntimeFolder(installation.runtime).WasExited(); };
     settings.another = [installation = *installation](const std::optional<service::Endpoint>& known) {
         service::RuntimeFolder files(installation.runtime);
         service::TaskStarter starter(installation.starter);

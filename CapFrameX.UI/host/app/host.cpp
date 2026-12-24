@@ -78,6 +78,7 @@ public:
         if (host_->settings_.dress) host_->settings_.dress(window->GetWindowHandle());
         window->Show();
         view_->RequestFocus();
+        host_->ToTheFront(false);
         host_->Moved();
     }
     void OnWindowBoundsChanged(CefRefPtr<CefWindow>, const CefRect&) override { host_->Moved(); }
@@ -154,6 +155,14 @@ void Host::ComeForward() {
     if (window_->IsMinimized()) window_->Restore();
     window_->Activate();
     window_->BringToTop();
+    ToTheFront(true);
+}
+
+void Host::ToTheFront(bool onceMore) {
+    if (!settings_.raise) return;
+    const Front front = settings_.raise(window_->GetWindowHandle(), onceMore);
+    if (front == Front::OverTheOthers) settings_.say("window: over the others, but the keys stay elsewhere");
+    if (front == Front::No) settings_.say("window: not in front, the user has gone on elsewhere");
 }
 
 void Host::Look() {
@@ -182,9 +191,18 @@ void Host::Look() {
 // The service may end and be started again, by an update or from its icon, and has another token then, which the page cannot learn by itself.
 void Host::Watch() {
     for (;;) {
-        clock_.Sleep(std::chrono::seconds(2));
+        clock_.Sleep(std::chrono::seconds(1));
         if (clock_.Stopped()) return;
         if (searching_) continue;
+        // "Exit" is meant for all of CapFrameX. A service that is gone for another reason leaves the window, which says so and offers to start it.
+        if (attached_ && settings_.exited()) {
+            CefPostTask(TID_UI, base::BindOnce([](CefRefPtr<Host> self) {
+                if (!self->attached_.exchange(false) || !self->window_ || self->closing_) return;
+                self->settings_.say("service: ended by the user, and the window with it");
+                self->window_->Close();
+            }, CefRefPtr<Host>(this)));
+            continue;
+        }
         if (const auto another = settings_.another(settings_.config->Endpoint())) {
             CefPostTask(TID_UI, base::BindOnce([](CefRefPtr<Host> self, service::Endpoint endpoint) {
                 if (self->searching_) return;
@@ -198,6 +216,7 @@ void Host::Watch() {
 void Host::Use(const service::Endpoint& endpoint) {
     settings_.config->Set(endpoint);
     failure_.reset();
+    attached_ = true;
     if (!browser_) return;
     // The view the user is in is its address. What was not saved in it is in the service, or was lost with that.
     const auto frame = browser_->GetMainFrame();
@@ -210,6 +229,7 @@ void Host::Use(const service::Endpoint& endpoint) {
 void Host::Again() {
     if (searching_) return;
     failure_.reset();
+    attached_ = false;
     if (browser_) {
         const auto frame = browser_->GetMainFrame();
         const std::string now = frame->GetURL();

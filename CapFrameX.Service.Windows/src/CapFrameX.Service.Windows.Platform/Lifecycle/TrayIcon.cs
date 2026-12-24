@@ -133,6 +133,9 @@ internal sealed partial class TrayIcon : IDisposable
             case NinSelect or NinKeySelect:
                 if (_menu.Items().FirstOrDefault(item => item.IsDefault) is { Enabled: true } main)
                 {
+                    // At once, and at each click of a double one: the word for others is void with the next.
+                    _logger.LogInformation(
+                        "Tray icon clicked{Forward}.", _taskbar.TakeClick(_window.Handle) ? "" : ", but Windows lets nobody come to the front for it");
                     _menu.Choose(main.Id);
                 }
                 else

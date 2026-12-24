@@ -25,6 +25,9 @@ using FindAnother = std::function<std::optional<service::Endpoint>(const std::op
 // What came of something the user asked for.
 enum class Outcome { Done, Cancelled, Refused, Failed };
 
+// What became of bringing the window to the front.
+enum class Front { Yes, OverTheOthers, No };
+
 struct Settings {
     // The mode the start named, if it did.
     std::optional<Mode> mode;
@@ -32,6 +35,8 @@ struct Settings {
     std::filesystem::path placements;
     FindService find;
     FindAnother another;
+    // Whether the user has ended the service, by "Exit" of its icon. On a thread of its own as well.
+    std::function<bool()> exited;
     std::shared_ptr<PageConfig> config;
     // Opens an address of the web in the system's browser. Only given what is on the list of ExternalLink.
     std::function<void(const std::string&)> open;
@@ -50,6 +55,9 @@ struct Settings {
     std::function<std::optional<std::string>()> endOfLog;
     // Does what helps against a failure of the service.
     std::function<Outcome(service::Repair, CefWindowHandle)> repair;
+    // Brings the window to the front, and has it take the keyboard, or what is over it. Where the system keeps the keyboard elsewhere, it lies over the
+    // others all the same when it is asked for once more; not at its first start, when the user may have gone on with something else.
+    std::function<Front(CefWindowHandle, bool onceMore)> raise;
     // Gives a new window its icon.
     std::function<void(CefWindowHandle)> dress;
     // Says something for the log. Never given a token.
@@ -127,6 +135,7 @@ private:
     // The window's place.
     Area Opening();
     void Moved();
+    void ToTheFront(bool onceMore);
     void Keep();
     void SetLayout(Mode mode, Size wanted, std::optional<bool> remember);
 
@@ -167,6 +176,8 @@ private:
     bool logShown_ = false;
     std::string view_ = kHome;
     std::atomic<bool> searching_ = false;
+    // Whether the application has a service, or had one until just now.
+    std::atomic<bool> attached_ = false;
     std::atomic<bool> hasShown_ = false;
     std::atomic<bool> gone_ = false;
     bool closing_ = false;

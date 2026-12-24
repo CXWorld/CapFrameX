@@ -5,13 +5,15 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace CapFrameX.Service.Windows.Platform.Lifecycle;
 
-/// <summary>Started by the Task Scheduler, seen in the notification area.</summary>
+/// <summary>Started by the Task Scheduler, seen in the notification area, its window opened by the Explorer.</summary>
 /// <param name="window">The service's window, whose thread carries the icon.</param>
 /// <param name="task">The service's scheduled task.</param>
-/// <param name="logger">Records what becomes of both.</param>
+/// <param name="folder">The folder the service runs from: above it lies the program with the window.</param>
+/// <param name="logger">Records what becomes of it.</param>
 [SupportedOSPlatform("windows")]
-public sealed class WindowsLifecycle(ServiceWindow window, ServiceTask task, ILogger<WindowsLifecycle>? logger = null) : IPlatformLifecycle
+public sealed class WindowsLifecycle(ServiceWindow window, ServiceTask task, string folder, ILogger<WindowsLifecycle>? logger = null) : IPlatformLifecycle
 {
+    private readonly DesktopProgram _program = new(folder, new DesktopExplorer());
     private readonly ILogger _logger = logger ?? NullLogger<WindowsLifecycle>.Instance;
 
     /// <inheritdoc />
@@ -40,6 +42,16 @@ public sealed class WindowsLifecycle(ServiceWindow window, ServiceTask task, ILo
     {
         task.SetAtLogon(enabled);
         _logger.LogInformation("Autostart: {State}.", enabled ? "on" : "off");
+    }
+
+    /// <inheritdoc />
+    public PlatformAvailability Window => _program.Availability;
+
+    /// <inheritdoc />
+    public void OpenWindow()
+    {
+        _program.Open();
+        _logger.LogInformation("The Explorer was asked to open the window.");
     }
 
     /// <inheritdoc />

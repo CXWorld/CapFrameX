@@ -14,6 +14,7 @@
 #include <thread>
 
 #include "check.h"
+#include "folder.h"
 #include "loopback_health.h"
 #include "source.h"
 #include "windows/file_manager.h"
@@ -147,7 +148,7 @@ void Repairs() {
     CHECK(TaskSetUpBy(0) == TaskSetUp::Done && TaskSetUpBy(5) == TaskSetUp::Refused && TaskSetUpBy(1) == TaskSetUp::Failed && TaskSetUpBy(STILL_ACTIVE) == TaskSetUp::Failed);
     // Without the service's program there is nothing Windows could ask about.
     Installation none;
-    none.service = std::filesystem::temp_directory_path() / "cx-no-such-folder";
+    none.service = OwnPlace("cx-no-such-folder");
     none.runtime = none.service / "run";
     CHECK(SetUpTask(none, nullptr) == TaskSetUp::Failed && !FindLog(none));
 
@@ -165,7 +166,7 @@ void Repairs() {
         closesocket(taken);
     }
 
-    const auto folder = std::filesystem::temp_directory_path() / "cx-repairs-test";
+    const auto folder = OwnPlace("cx-repairs-test");
     std::filesystem::remove_all(folder);
     std::filesystem::create_directories(folder / "run");
     std::filesystem::create_directories(folder / "Logs");
@@ -232,7 +233,7 @@ void ReadsTheTaskScheduler() {
 }
 
 void KnowsWhereTheServiceWrites() {
-    const auto folder = std::filesystem::temp_directory_path() / "cx-installation-test";
+    const auto folder = OwnPlace("cx-installation-test");
     std::filesystem::remove_all(folder);
     std::filesystem::create_directories(folder / "service");
 
