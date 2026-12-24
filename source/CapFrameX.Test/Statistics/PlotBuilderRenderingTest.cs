@@ -44,6 +44,16 @@ namespace CapFrameX.Test.Statistics
         }
 
         [TestMethod]
+        public void ValueOfAClickedPoint_HasTwoDecimals()
+        {
+            var series = new LineSeries { Title = "Frametimes" };
+            string text = string.Format(CultureInfo.InvariantCulture, series.TrackerFormatString,
+                series.Title, "Recording time [s]", 12.345678, "Frametime [ms]", 82.78352299999982);
+
+            Assert.AreEqual("Frametimes\nRecording time [s]: 12.35\nFrametime [ms]: 82.78", text);
+        }
+
+        [TestMethod]
         public void AxisTitles_FollowTheLanguageOfEachBuild()
         {
             var context = CreateContext();

@@ -15,6 +15,8 @@ namespace CapFrameX.Statistics.PlotBuilder
             // Keep the raw data intact for zooming, tracking and exporting.
             Decimator = DecimateScreenPoints;
             MinimumSegmentLength = 0;
+            // The value box of a clicked point: title, then the values of both axes.
+            TrackerFormatString = "{0}\n{1}: {2:0.##}\n{3}: {4:0.##}";
         }
 
         public static void DecimateScreenPoints(List<ScreenPoint> input, List<ScreenPoint> output)
