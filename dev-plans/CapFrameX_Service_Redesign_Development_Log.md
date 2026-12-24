@@ -6637,6 +6637,17 @@ host stops waiting and ends the program as it is.
 **Verification.** `measure.py hidden Q17` with a part of its own for saving: another name, "Cancel", a file that another program holds, three endings that are refused, six ways to end with a dialog open, and one that will not go (a switch of the build for measuring). Unit tests of the page 380, CTest 5 of 5,
 28 browser tests of the host and of everything that saves.
 
+## 2026-12-24 - WP-H2: the owner's look, and the right click on the title bar
+
+**Scope.** `CapFrameX.UI/host/app/windows/main_win.cpp`, `measure/`. Plan: UI 6.2c Q13, Q17.
+
+**The look.** The build for users in a window, with a service of its own beside it. Folders and files in the Explorer, saving, the dialog for a folder and the places of the modes are as they should be. **The right click on the title bar did nothing.**
+
+**The cause.** Chromium takes the mouse at the press on the title bar, so the release arrives as `WM_RBUTTONUP` and not as `WM_NCRBUTTONUP`, which the host waited for. The check had sent the latter by itself, and so found what nobody gets. It sends what was seen to arrive now: the host before
+the correction opens nothing, the corrected one opens the menu, and does not where the button is released in the page.
+
+**Known gaps.** The right click, Move and Size on a real display; Windows' question for the task and another port; two displays; Linux.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:

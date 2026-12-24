@@ -67,6 +67,7 @@ for function, result, *arguments in (
         (user32.GetWindowTextW, ctypes.c_int, wintypes.HWND, wintypes.LPWSTR, ctypes.c_int),
         (user32.IsIconic, wintypes.BOOL, wintypes.HWND),
         (user32.IsZoomed, wintypes.BOOL, wintypes.HWND),
+        (user32.ClientToScreen, wintypes.BOOL, wintypes.HWND, ctypes.POINTER(wintypes.POINT)),
         (user32.SetWindowPos, wintypes.BOOL, wintypes.HWND, wintypes.HWND, *[ctypes.c_int] * 4, wintypes.UINT),
         (user32.GetWindowRect, wintypes.BOOL, wintypes.HWND, ctypes.POINTER(wintypes.RECT)),
         (user32.SetThreadDesktop, wintypes.BOOL, wintypes.HANDLE),
@@ -275,11 +276,14 @@ class Program:
         thread.start()
         thread.join()
 
-    def right_click_on_title(self, x=300, y=12):
-        window = self.windows()[0]
-        left, top, *_ = self.place()
-        for message in (0xA4, 0xA5):
-            user32.PostMessageW(window, message, 2, (top + y) << 16 | (left + x))
+    def right_click_on_title(self, x=300, y=12, released_at=12):
+        """As it arrives with a real mouse: Chromium takes that at the press, so the release is one within the window. Sent as one on the title bar it was found
+        to work, and did not for the first person who tried."""
+        window, corner = self.windows()[0], wintypes.POINT(0, 0)
+        user32.ClientToScreen(window, ctypes.byref(corner))
+        user32.PostMessageW(window, 0xA4, 2, (corner.y + y) << 16 | (corner.x + x))
+        time.sleep(0.2)
+        user32.PostMessageW(window, 0x205, 0, released_at << 16 | x)
 
     def menu_from_taskbar(self):
         left, top, *_ = self.place()

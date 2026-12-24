@@ -537,6 +537,9 @@ def q13(_):
             if opens:
                 program.type_into_menu(letter)
             say(f'  it opens: {opens}, beside the window: {beside}; {name} from it: {bool(opens and soon(there))}')
+        program.restore()
+        program.right_click_on_title(released_at=300)
+        say(f'  pressed on the title bar and released in the page: it opens: {bool(soon(program.menus))}')
         for name, ask in (('a right click on the title bar', program.right_click_on_title), ('the taskbar', program.menu_from_taskbar)):
             program.restore()
             ask()

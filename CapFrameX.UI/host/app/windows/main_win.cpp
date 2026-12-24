@@ -11,6 +11,7 @@
 #include <functional>
 #include <mutex>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include "../cef_app.h"
@@ -190,11 +191,21 @@ LRESULT CALLBACK Besides(HWND window, UINT message, WPARAM w, LPARAM l, UINT_PTR
         ShowMenu(window);
         return 0;
     }
-    // The other two ways to it: a right click on the title bar, which the page draws and names, and one from the taskbar.
-    if ((message == WM_NCRBUTTONUP && w == HTCAPTION) || message == kMenuFromTheTaskbar) {
-        const POINT mouse{static_cast<short>(LOWORD(l)), static_cast<short>(HIWORD(l))};
+    // The other two ways to it: from the taskbar, and by a right click on the title bar, which the page draws and names. At its press Chromium takes the mouse, so
+    // the release comes as one within the window and not as one on its bar.
+    POINT mouse{static_cast<short>(LOWORD(l)), static_cast<short>(HIWORD(l))};
+    if (message == kMenuFromTheTaskbar) {
         ShowMenu(window, &mouse);
         return 0;
+    }
+    static bool pressedOnTitle = false;
+    if (message == WM_NCRBUTTONDOWN) pressedOnTitle = w == HTCAPTION;
+    if (message == WM_RBUTTONUP && std::exchange(pressedOnTitle, false)) {
+        // Chromium lets go of the mouse with it, and looks for the menu that is not there.
+        const LRESULT answer = DefSubclassProc(window, message, w, l);
+        ClientToScreen(window, &mouse);
+        if (SendMessageW(window, WM_NCHITTEST, 0, MAKELPARAM(mouse.x, mouse.y)) == HTCAPTION) ShowMenu(window, &mouse);
+        return answer;
     }
     return DefSubclassProc(window, message, w, l);
 }
