@@ -262,6 +262,8 @@ namespace CapFrameX.View
             ("MaterialDesign.Brush.SnackBar.MouseOver", "#FFB9B9BD", "#FF464642"),
             ("MaterialDesign.Brush.CheckBox.Disabled", "#FF647076", "#FFBDBDBD"),
             ("MaterialDesign.Brush.ValidationError", "#f44336", "#F44336"),
+            // The library picks black for text on the brand blue, but the views use white on it.
+            ("MaterialDesign.Brush.Primary.Foreground", "#FFFFFFFF", "#FFFFFFFF"),
             // Not part of the 5.x obsolete-alias set, but still used by the views.
             ("MaterialDesignSelection", "#757575", "#FFDEDEDE"),
 
