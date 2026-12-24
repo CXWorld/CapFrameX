@@ -6643,10 +6643,13 @@ host stops waiting and ends the program as it is.
 
 **The look.** The build for users in a window, with a service of its own beside it. Folders and files in the Explorer, saving, the dialog for a folder and the places of the modes are as they should be. **The right click on the title bar did nothing.**
 
-**The cause.** Chromium takes the mouse at the press on the title bar, so the release arrives as `WM_RBUTTONUP` and not as `WM_NCRBUTTONUP`, which the host waited for. The check had sent the latter by itself, and so found what nobody gets. It sends what was seen to arrive now: the host before
-the correction opens nothing, the corrected one opens the menu, and does not where the button is released in the page.
+**The cause, found at the second try.** Over all of the host's window, its title bar as well, lies another one of Chromium's (`Chrome_RenderWidgetHostHWND`). The press goes there; then Chromium takes the mouse for the host's window, and only the release comes to that, as `WM_RBUTTONUP`. The first form
+waited for a release on the title bar, the second for a press that never came. Chromium knows of both halves and would open the menu by itself, if there were one: so the window has it (`WS_SYSMENU`) for as long as Chromium handles the release.
 
-**Known gaps.** The right click, Move and Size on a real display; Windows' question for the task and another port; two displays; Linux.
+**The check was wrong both times**: it sent the messages to the host's window and found them to work. It asks now which window lies on top at that place and which one holds the mouse, as Windows does. The build the owner had tried opens nothing in it, the corrected one opens the menu. Asked from the
+desktop that is never shown, Windows also says whether a window is being moved or sized: Move and Size begin and work.
+
+**Known gaps.** The right click on a real display; Windows' question for the task and another port; two displays; Linux.
 
 ## Documentation Rules For Future Steps
 

@@ -11,7 +11,6 @@
 #include <functional>
 #include <mutex>
 #include <thread>
-#include <utility>
 #include <vector>
 
 #include "../cef_app.h"
@@ -160,9 +159,21 @@ constexpr UINT kMenuFromTheTaskbar = 0x0313;
 
 // The menu every window has. CEF makes a window without a frame without it (no WS_SYSMENU). It gets one for as long as the menu is open, and is otherwise left as
 // CEF made it.
+class WithMenu {
+public:
+    explicit WithMenu(HWND window) : window_(window), style_(GetWindowLongPtrW(window, GWL_STYLE)) { SetWindowLongPtrW(window_, GWL_STYLE, style_ | WS_SYSMENU); }
+    // The rest of the style may have changed meanwhile, and the window may be gone.
+    ~WithMenu() { if (IsWindow(window_)) SetWindowLongPtrW(window_, GWL_STYLE, (GetWindowLongPtrW(window_, GWL_STYLE) & ~static_cast<LONG_PTR>(WS_SYSMENU)) | (style_ & WS_SYSMENU)); }
+    WithMenu(const WithMenu&) = delete;
+    WithMenu& operator=(const WithMenu&) = delete;
+
+private:
+    HWND window_;
+    LONG_PTR style_;
+};
+
 void ShowMenu(HWND window, const POINT* mouse = nullptr) {
-    const LONG_PTR style = GetWindowLongPtrW(window, GWL_STYLE);
-    SetWindowLongPtrW(window, GWL_STYLE, style | WS_SYSMENU);
+    const WithMenu lent(window);
     int command = 0;
     if (const HMENU menu = GetSystemMenu(window, FALSE)) {
         const bool maximised = IsZoomed(window) != FALSE;
@@ -176,7 +187,6 @@ void ShowMenu(HWND window, const POINT* mouse = nullptr) {
         const auto at = mouse ? *mouse : corner;
         command = TrackPopupMenu(menu, TPM_RETURNCMD | (mouse && GetSystemMetrics(SM_MENUDROPALIGNMENT) ? TPM_RIGHTALIGN : TPM_LEFTALIGN), at.x, at.y, 0, window, nullptr);
     }
-    SetWindowLongPtrW(window, GWL_STYLE, style);
     if (command != 0) PostMessageW(window, WM_SYSCOMMAND, static_cast<WPARAM>(command), 0);
 }
 
@@ -191,21 +201,17 @@ LRESULT CALLBACK Besides(HWND window, UINT message, WPARAM w, LPARAM l, UINT_PTR
         ShowMenu(window);
         return 0;
     }
-    // The other two ways to it: from the taskbar, and by a right click on the title bar, which the page draws and names. At its press Chromium takes the mouse, so
-    // the release comes as one within the window and not as one on its bar.
-    POINT mouse{static_cast<short>(LOWORD(l)), static_cast<short>(HIWORD(l))};
+    // The other two ways to it: from the taskbar,
     if (message == kMenuFromTheTaskbar) {
+        const POINT mouse{static_cast<short>(LOWORD(l)), static_cast<short>(HIWORD(l))};
         ShowMenu(window, &mouse);
         return 0;
     }
-    static bool pressedOnTitle = false;
-    if (message == WM_NCRBUTTONDOWN) pressedOnTitle = w == HTCAPTION;
-    if (message == WM_RBUTTONUP && std::exchange(pressedOnTitle, false)) {
-        // Chromium lets go of the mouse with it, and looks for the menu that is not there.
-        const LRESULT answer = DefSubclassProc(window, message, w, l);
-        ClientToScreen(window, &mouse);
-        if (SendMessageW(window, WM_NCHITTEST, 0, MAKELPARAM(mouse.x, mouse.y)) == HTCAPTION) ShowMenu(window, &mouse);
-        return answer;
+    // and by a right click on the title bar, which the page draws and names. The press goes to a window of Chromium's that lies over all of this one, and only
+    // the release comes here, since Chromium takes the mouse for this window. So it is Chromium that knows of both, and it opens the menu if there is one.
+    if (message == WM_RBUTTONUP) {
+        const WithMenu lent(window);
+        return DefSubclassProc(window, message, w, l);
     }
     return DefSubclassProc(window, message, w, l);
 }

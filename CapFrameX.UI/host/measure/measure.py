@@ -542,11 +542,20 @@ def q13(_):
         say(f'  pressed on the title bar and released in the page: it opens: {bool(soon(program.menus))}')
         for name, ask in (('a right click on the title bar', program.right_click_on_title), ('the taskbar', program.menu_from_taskbar)):
             program.restore()
-            ask()
+            how = ask()
             opens = bool(soon(program.menus))
             if opens:
                 program.type_into_menu('x' if name.startswith('a') else 'r')
-            say(f'  by {name}: it opens: {opens}; {"Maximise" if name.startswith("a") else "Restore"} from it: {bool(opens and soon(lambda: program.is_maximised() == name.startswith("a")))}')
+            say(f'  by {name}{f" ({how})" if how else ""}: it opens: {opens}; {"Maximise" if name.startswith("a") else "Restore"} from it: {bool(opens and soon(lambda: program.is_maximised() == name.startswith("a")))}')
+        program.restore()
+        for letter, name in (('m', 'Move'), ('s', 'Size')):
+            before = program.place()
+            opened(program)
+            program.type_into_menu(letter)
+            begins = bool(soon(lambda: program.state().flags & 2))
+            program.arrows_and_enter()
+            after = program.place()
+            say(f'  {name} from it: begins: {begins}, changed: {"the place" if after[:2] != before[:2] else "the size" if after[2:] != before[2:] else "nothing"}, over: {not program.state().flags & 2}')
     # Its loop is not CEF's, and a window that goes meanwhile must not leave the program in it.
     for name, close in (('Close from it', lambda program: program.type_into_menu('c')), ('closed from outside', Program.close), ('the end of the session', Program.end_of_session)):
         with host('menu-' + name.replace(' ', '-')) as program:
