@@ -5,6 +5,7 @@ using CapFrameX.Service.Contracts.Analysis;
 using CapFrameX.Service.Contracts.Bridge;
 using CapFrameX.Service.Contracts.Records;
 using CapFrameX.Service.Core.Bridge;
+using CapFrameX.Service.Core.Platform;
 using CapFrameX.Service.Data;
 using CapFrameX.Service.Data.Models;
 using CapFrameX.Service.Records;
@@ -74,17 +75,12 @@ public sealed class RecordImporter(
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(directory);
 
-        if (!Directory.Exists(directory))
+        if (!UserFiles.FolderExists(directory))
         {
             return new RecordImportResult(0, 0, 0, [$"'{directory}' does not exist."]);
         }
 
-        var files = Directory.EnumerateFiles(
-            directory,
-            "*" + RecordFileReader.Extension,
-            recursive ? SearchOption.AllDirectories : SearchOption.TopDirectoryOnly);
-
-        return await ImportAsync(files, cancellationToken);
+        return await ImportAsync(UserFiles.List(directory, "*" + RecordFileReader.Extension, recursive), cancellationToken);
     }
 
     /// <summary>Imports the named capture files.</summary>
@@ -154,7 +150,7 @@ public sealed class RecordImporter(
 
         try
         {
-            content = await File.ReadAllTextAsync(path, cancellationToken);
+            content = await UserFiles.ReadTextAsync(path, cancellationToken);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {

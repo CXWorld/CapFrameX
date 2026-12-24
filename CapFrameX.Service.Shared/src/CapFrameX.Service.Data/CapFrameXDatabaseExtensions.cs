@@ -30,7 +30,9 @@ public static class CapFrameXDatabaseExtensions
 
         var databasePath = DatabasePath(paths);
 
-        services.AddDbContext<CapFrameXDbContext>(options => options.UseSqlite($"Data Source={databasePath}"));
+        services.AddDbContext<CapFrameXDbContext>(options => options
+            .UseSqlite($"Data Source={databasePath}")
+            .AddInterceptors(UserFileInterceptor.Instance));
         services.AddScoped<ISuiteRepository, SuiteRepository>();
         services.AddScoped<ISessionRepository, SessionRepository>();
         services.AddScoped<ISessionRunRepository, SessionRunRepository>();

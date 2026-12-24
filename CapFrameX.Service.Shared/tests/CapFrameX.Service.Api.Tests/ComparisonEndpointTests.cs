@@ -21,7 +21,7 @@ public sealed class ComparisonEndpointTests(GuardedApiFactory factory)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "cfx-comparison-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = Path.Combine(factory.CaptureDirectory, "cfx-comparison-" + Guid.NewGuid().ToString("N"));
 
     public async Task InitializeAsync()
     {

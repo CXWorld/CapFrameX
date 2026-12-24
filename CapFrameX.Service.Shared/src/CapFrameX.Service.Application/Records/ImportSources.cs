@@ -48,16 +48,14 @@ public static class ImportSources
     /// <param name="directory">The folder to count.</param>
     public static int Count(string directory)
     {
-        if (string.IsNullOrWhiteSpace(directory) || !Directory.Exists(directory))
+        if (string.IsNullOrWhiteSpace(directory) || !UserFiles.FolderExists(directory))
         {
             return 0;
         }
 
         try
         {
-            return Directory
-                .EnumerateFiles(directory, "*" + RecordFileReader.Extension, SearchOption.AllDirectories)
-                .Count();
+            return UserFiles.List(directory, "*" + RecordFileReader.Extension, recursive: true).Count;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
@@ -69,7 +67,7 @@ public static class ImportSources
     {
         var directory = folder.Path;
 
-        if (string.IsNullOrWhiteSpace(directory) || !Path.IsPathRooted(directory) || !Directory.Exists(directory))
+        if (string.IsNullOrWhiteSpace(directory) || !Path.IsPathRooted(directory) || !UserFiles.FolderExists(directory))
         {
             return;
         }

@@ -77,6 +77,53 @@ public sealed class ProgramFolderTests
         Assert.Equal(named, OnTheWay(Installed + rule) is not null);
 
     [Theory]
+    [InlineData(null, false)]
+    [InlineData("portable/run/service.token", false)] // a file of the user's, which the service itself makes there
+    [InlineData("above", true)]
+    [InlineData("portable", true)]
+    [InlineData("portable/run", true)]
+    [InlineData("portable/Captures/2026", true)]
+    public void Folders_count_where_a_link_would_be_followed(string? open, bool named)
+    {
+        var root = Directory.CreateTempSubdirectory("CfxProgramFolder_");
+
+        try
+        {
+            var above = root.CreateSubdirectory("above");
+            var portable = above.CreateSubdirectory("portable");
+            portable.CreateSubdirectory("run");
+            portable.CreateSubdirectory("Captures/2026");
+            File.WriteAllText(Path.Combine(portable.FullName, "run", "service.token"), string.Empty);
+            var target = open is null ? string.Empty : open == "above" ? above.FullName : Path.GetFullPath(Path.Combine(above.FullName, open));
+
+            var found = ProgramFolder.WhoElseCanPutALink(
+                portable.FullName + '\\',
+                entry => Security(entry.FullName.TrimEnd('\\') == target ? Installed + "(A;OICI;0x1301bf;;;AU)" : Installed));
+
+            Assert.Equal(named, found is not null);
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void A_folder_of_the_users_is_one_where_he_can_put_a_link()
+    {
+        var root = Directory.CreateTempSubdirectory("CfxProgramFolder_");
+
+        try
+        {
+            Assert.NotNull(ProgramFolder.WhoElseCanPutALink(root.FullName));
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
+    }
+
+    [Theory]
     [InlineData(null, null)]
     [InlineData("root", null)] // the root of a second drive: "Modify" for everybody, and nobody can rename it
     [InlineData("above", "can replace folders in")]

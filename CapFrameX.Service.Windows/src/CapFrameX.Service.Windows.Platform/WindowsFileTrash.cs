@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using CapFrameX.Service.Core.Platform;
+using CapFrameX.Service.Windows.Platform.Files;
 
 namespace CapFrameX.Service.Windows.Platform;
 
@@ -12,6 +13,11 @@ namespace CapFrameX.Service.Windows.Platform;
 /// the user can restore it from Explorer. The shell API is the only one that does this; there is no
 /// managed equivalent outside the Visual Basic compatibility assembly, which would pull a whole
 /// framework in for one call.
+/// <para>
+/// The shell goes by names and does its work with the rights of the service, an administrator's. So what it is given has been made sure of
+/// first: the folder is held where it really is (<see cref="HeldFolder"/>), and the user himself may delete the file. Handing the shell
+/// the user's rights instead is no good: it loads what the user's own part of the registry names, into this process.
+/// </para>
 /// </remarks>
 [SupportedOSPlatform("windows")]
 public sealed class WindowsFileTrash : IFileTrash
@@ -33,16 +39,40 @@ public sealed class WindowsFileTrash : IFileTrash
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         cancellationToken.ThrowIfCancellationRequested();
 
-        if (!File.Exists(path))
+        if (!UserFiles.Exists(path))
         {
             return Task.FromResult(new TrashResult(TrashOutcome.NotFound));
+        }
+
+        try
+        {
+            using var held = HeldFolder.Hold(Path.GetDirectoryName(Path.GetFullPath(path))!);
+
+            return Task.FromResult(Recycle(Path.Combine(held.Folder, Path.GetFileName(path)), path));
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return Task.FromResult(new TrashResult(TrashOutcome.Failed, $"'{path}' cannot be removed: {exception.Message}"));
+        }
+    }
+
+    /// <summary>Recycles a file.</summary>
+    /// <param name="file">Where it really is, in a folder that is held.</param>
+    /// <param name="path">What it is called to the user.</param>
+    private static TrashResult Recycle(string file, string path)
+    {
+        using var mayBeDeleted = UserFiles.Access.Use(file, () => RealPath.OpenToDelete(file));
+
+        if (mayBeDeleted.IsInvalid)
+        {
+            return new TrashResult(TrashOutcome.Failed, $"'{path}' cannot be removed: it is open elsewhere, or you may not delete it.");
         }
 
         // The shell takes a list of paths terminated by a second null, not one string.
         var operation = new ShellFileOperation
         {
             Function = Delete,
-            From = Path.GetFullPath(path) + '\0' + '\0',
+            From = file + '\0' + '\0',
             Flags = AllowUndo | NoConfirmation | NoErrorUi | Silent | NoConfirmMakeDir,
         };
 
@@ -50,20 +80,18 @@ public sealed class WindowsFileTrash : IFileTrash
 
         if (code != 0)
         {
-            return Task.FromResult(new TrashResult(
-                TrashOutcome.Failed,
-                $"The shell refused to recycle '{path}' (0x{code:X})."));
+            return new TrashResult(TrashOutcome.Failed, $"The shell refused to recycle '{path}' (0x{code:X}).");
         }
 
         if (operation.Aborted)
         {
-            return Task.FromResult(new TrashResult(TrashOutcome.Failed, $"Recycling '{path}' was aborted."));
+            return new TrashResult(TrashOutcome.Failed, $"Recycling '{path}' was aborted.");
         }
 
         // A recycle bin that is switched off, or a file too large for it, makes the shell delete
         // outright - and it reports success for that. Saying it went to the trash would be a
         // promise the user cannot act on, but the file is gone either way.
-        return Task.FromResult(new TrashResult(TrashOutcome.MovedToTrash));
+        return new TrashResult(TrashOutcome.MovedToTrash);
     }
 
     /// <remarks>

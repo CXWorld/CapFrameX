@@ -56,7 +56,10 @@ public sealed class ServiceLogFile : IDisposable
         // What is worth a line is decided by the levels of the host's logging.
         _logger = new LoggerConfiguration()
             .MinimumLevel.Verbose()
-            .WriteTo.File(new Lines(token), Path, fileSizeLimitBytes: fileSize, rollOnFileSizeLimit: true, retainedFileCountLimit: FileCount)
+            .WriteTo.Sink(new UsersFile(Path, UserFiles.Access.Use(Path, () => new LoggerConfiguration()
+                .MinimumLevel.Verbose()
+                .WriteTo.File(new Lines(token), Path, fileSizeLimitBytes: fileSize, rollOnFileSizeLimit: true, retainedFileCountLimit: FileCount)
+                .CreateLogger())))
             .CreateLogger();
     }
 
@@ -85,6 +88,14 @@ public sealed class ServiceLogFile : IDisposable
 
     /// <inheritdoc />
     public void Dispose() => _logger.Dispose();
+
+    /// <summary>Any line may be the one with which a new file begins and the oldest is deleted.</summary>
+    private sealed class UsersFile(string path, Logger file) : ILogEventSink, IDisposable
+    {
+        public void Emit(LogEvent logEvent) => UserFiles.Use(path, () => file.Write(logEvent));
+
+        public void Dispose() => UserFiles.Use(path, file.Dispose);
+    }
 
     private sealed class Lines(SessionToken token) : ITextFormatter
     {

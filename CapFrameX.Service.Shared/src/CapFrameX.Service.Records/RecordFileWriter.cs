@@ -1,6 +1,6 @@
-using System.Text;
 using CapFrameX.Data.Session.Contracts;
 using CapFrameX.Service.Contracts.Records;
+using CapFrameX.Service.Core.Platform;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
@@ -43,7 +43,7 @@ public sealed class RecordFileWriter
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         ArgumentNullException.ThrowIfNull(edit);
 
-        var content = await File.ReadAllTextAsync(path, cancellationToken);
+        var content = await UserFiles.ReadTextAsync(path, cancellationToken);
         var capture = JsonConvert.DeserializeObject<JObject>(content, AsWritten);
 
         if (capture?.GetValue(nameof(ISession.Info), StringComparison.OrdinalIgnoreCase) is not JObject info)
@@ -95,9 +95,9 @@ public sealed class RecordFileWriter
 
         try
         {
-            await File.WriteAllTextAsync(temporary, content, new UTF8Encoding(false), cancellationToken);
+            await UserFiles.WriteTextAsync(temporary, content, cancellationToken);
 
-            File.Move(temporary, path, overwrite: true);
+            UserFiles.Move(temporary, path);
         }
         catch
         {
@@ -111,7 +111,7 @@ public sealed class RecordFileWriter
     {
         try
         {
-            File.Delete(path);
+            UserFiles.Delete(path);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {

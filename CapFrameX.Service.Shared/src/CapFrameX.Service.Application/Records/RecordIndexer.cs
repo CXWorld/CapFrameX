@@ -1,6 +1,7 @@
 using CapFrameX.Service.Contracts.Bridge;
 using CapFrameX.Service.Contracts.Records;
 using CapFrameX.Service.Core.Bridge;
+using CapFrameX.Service.Core.Platform;
 using CapFrameX.Service.Records;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -143,32 +144,18 @@ public sealed class RecordIndexer : BackgroundService
         }
     }
 
-    private FileSystemWatcher? Watch()
+    private IDisposable? Watch()
     {
         try
         {
             // The service owns this folder; creating it is what makes the watcher possible at all,
             // and it is where captures are about to be written anyway.
-            Directory.CreateDirectory(_options.CaptureDirectory);
-
-            var watcher = new FileSystemWatcher(_options.CaptureDirectory, "*" + RecordFileReader.Extension)
-            {
-                IncludeSubdirectories = true,
-                NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.Size,
-            };
-
-            watcher.Created += OnChanged;
-            watcher.Changed += OnChanged;
-            watcher.Deleted += OnChanged;
-            watcher.Renamed += OnChanged;
+            var folder = _options.CaptureDirectory;
+            UserFiles.CreateFolder(folder);
 
             // A full buffer drops events. The scan does not depend on which ones, so it is enough
             // to treat the overflow as a change like any other.
-            watcher.Error += OnError;
-
-            watcher.EnableRaisingEvents = true;
-
-            return watcher;
+            return UserFiles.Watch(folder, "*" + RecordFileReader.Extension, Signal, OnError);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
         {
@@ -180,11 +167,9 @@ public sealed class RecordIndexer : BackgroundService
         }
     }
 
-    private void OnChanged(object sender, FileSystemEventArgs e) => Signal();
-
-    private void OnError(object sender, ErrorEventArgs e)
+    private void OnError(Exception exception)
     {
-        _logger.LogWarning(e.GetException(), "Watching '{Directory}' reported an error.", _options.CaptureDirectory);
+        _logger.LogWarning(exception, "Watching '{Directory}' reported an error.", _options.CaptureDirectory);
         Signal();
     }
 

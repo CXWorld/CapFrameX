@@ -1,8 +1,7 @@
-using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Security.AccessControl;
 using System.Security.Principal;
-using Microsoft.Win32.SafeHandles;
+using CapFrameX.Service.Windows.Platform.Files;
 
 namespace CapFrameX.Service.Windows.Platform.Lifecycle;
 
@@ -22,7 +21,7 @@ namespace CapFrameX.Service.Windows.Platform.Lifecycle;
 /// </para>
 /// </remarks>
 [SupportedOSPlatform("windows")]
-internal static partial class ProgramFolder
+internal static class ProgramFolder
 {
     // On an object of the installation itself.
     private const FileSystemRights Change =
@@ -56,29 +55,35 @@ internal static partial class ProgramFolder
     /// <returns>Its path; <c>null</c> where it is not on a fixed drive of this PC.</returns>
     public static string? Locate(string folder)
     {
-        using var handle = CreateFile(folder, 0, 7, 0, 3, 0x02000000, 0);
+        var real = RealPath.Of(folder);
 
-        if (handle.IsInvalid)
+        // Else a share.
+        return real is { Length: > 2 } && real[1] == ':' && new DriveInfo(real[..3]).DriveType == DriveType.Fixed ? real : null;
+    }
+
+    /// <summary>
+    /// Who else can put a link into a folder or in its place, so that what an administrator writes there lands elsewhere.
+    /// </summary>
+    /// <remarks>
+    /// Less than <see cref="WhoElseCanChange(string)"/> asks: the files in it do not count. The service itself makes one that is the
+    /// user's, <c>service.token</c>, and nobody can make a folder or a link out of a file.
+    /// </remarks>
+    /// <param name="folder">The folder.</param>
+    /// <returns>The first finding, or that it is on no fixed drive; <c>null</c> where only administrators can.</returns>
+    public static string? WhoElseCanPutALink(string folder) => WhoElseCanPutALink(folder, directory => directory.GetAccessControl(Read));
+
+    /// <summary>The same with permissions from somewhere else, for a test: it cannot give anything to an administrator.</summary>
+    internal static string? WhoElseCanPutALink(string folder, Func<DirectoryInfo, FileSystemSecurity> permissions)
+    {
+        if (Locate(folder) is not { } real || !string.Equals(real, Path.TrimEndingDirectorySeparator(folder), StringComparison.OrdinalIgnoreCase))
         {
-            return null;
+            return $"'{folder}' is a link to another place, or on no fixed drive";
         }
 
-        var path = new char[1024];
-        var length = GetFinalPathNameByHandle(handle, ref path[0], (uint)path.Length, 0);
-
-        if (length == 0 || length >= path.Length)
-        {
-            return null;
-        }
-
-        const string prefix = @"\\?\";
-        var real = new string(path, 0, (int)length);
-
-        // Else a share, \\?\UNC\..., or a volume without a letter.
-        return real.StartsWith(prefix, StringComparison.Ordinal) && real.Length > 6 && real[5] == ':'
-            && new DriveInfo(real[4..7]).DriveType == DriveType.Fixed
-            ? real[4..]
-            : null;
+        return WhoElseCanChange(
+            real,
+            entry => permissions((DirectoryInfo)entry),
+            directory => directory.EnumerateDirectories("*", Everything));
     }
 
     /// <summary>Who else can change the program.</summary>
@@ -88,7 +93,13 @@ internal static partial class ProgramFolder
         WhoElseCanChange(folder, entry => entry is DirectoryInfo directory ? directory.GetAccessControl(Read) : ((FileInfo)entry).GetAccessControl(Read));
 
     /// <summary>The same with permissions from somewhere else, for a test: it cannot give anything to an administrator.</summary>
-    internal static string? WhoElseCanChange(string folder, Func<FileSystemInfo, FileSystemSecurity> permissions)
+    internal static string? WhoElseCanChange(string folder, Func<FileSystemInfo, FileSystemSecurity> permissions) =>
+        WhoElseCanChange(folder, permissions, directory => directory.EnumerateFileSystemInfos("*", Everything));
+
+    private static readonly EnumerationOptions Everything = new() { RecurseSubdirectories = true, AttributesToSkip = 0, IgnoreInaccessible = false };
+
+    private static string? WhoElseCanChange(
+        string folder, Func<FileSystemInfo, FileSystemSecurity> permissions, Func<DirectoryInfo, IEnumerable<FileSystemInfo>> below)
     {
         try
         {
@@ -107,7 +118,7 @@ internal static partial class ProgramFolder
                 return $"{owner} can change '{directory.FullName}'";
             }
 
-            foreach (var entry in directory.EnumerateFileSystemInfos("*", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = 0, IgnoreInaccessible = false }))
+            foreach (var entry in below(directory))
             {
                 if (entry.Attributes.HasFlag(FileAttributes.ReparsePoint))
                 {
@@ -176,10 +187,4 @@ internal static partial class ProgramFolder
             return account.Value;
         }
     }
-
-    [LibraryImport("kernel32.dll", EntryPoint = "CreateFileW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
-    private static partial SafeFileHandle CreateFile(string name, uint access, uint share, nint security, uint disposition, uint flags, nint template);
-
-    [LibraryImport("kernel32.dll", EntryPoint = "GetFinalPathNameByHandleW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
-    private static partial uint GetFinalPathNameByHandle(SafeFileHandle file, ref char path, uint length, uint flags);
 }

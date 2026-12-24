@@ -1,6 +1,7 @@
 using System.Text.Json;
 using CapFrameX.Service.Analysis;
 using CapFrameX.Service.Contracts.Analysis;
+using CapFrameX.Service.Core.Platform;
 using CapFrameX.Service.Data;
 using CapFrameX.Service.Data.Models;
 using CapFrameX.Service.Records;
@@ -201,14 +202,12 @@ public sealed class RecordIndex
             return false;
         }
 
-        var info = new FileInfo(path);
-
-        if (!info.Exists)
+        if (UserFiles.Look(path) is not { } info)
         {
             return false;
         }
 
-        var file = new RecordFile(path, info.Length, info.LastWriteTimeUtc);
+        var file = new RecordFile(path, info.Length, info.ModifiedUtc);
         var projection = await SummaryAsync(file, cancellationToken);
 
         if (projection is null)
@@ -222,11 +221,30 @@ public sealed class RecordIndex
         return true;
     }
 
+    /// <summary>Whether a file lies in the folder this index follows. The database says where a capture is, and it is a file of the user's.</summary>
+    /// <param name="path">The file.</param>
+    public bool Follows(string path)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+
+        var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(_options.CaptureDirectory));
+
+        for (var folder = Path.GetDirectoryName(Path.GetFullPath(path)); folder is not null; folder = Path.GetDirectoryName(folder))
+        {
+            if (_options.PathComparer.Equals(Path.TrimEndingDirectorySeparator(folder), root))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private List<RecordFile> OnDisk()
     {
         var directory = _options.CaptureDirectory;
 
-        if (!Directory.Exists(directory))
+        if (!UserFiles.FolderExists(directory))
         {
             // The folder appears when the user first captures. Until then there is nothing to
             // compare against - which is not the same as everything having been deleted, so the
@@ -236,25 +254,13 @@ public sealed class RecordIndex
 
         var files = new List<RecordFile>();
 
-        foreach (var path in Directory.EnumerateFiles(
-            directory,
-            "*" + RecordFileReader.Extension,
-            SearchOption.AllDirectories))
+        foreach (var path in UserFiles.List(directory, "*" + RecordFileReader.Extension, recursive: true))
         {
-            FileInfo info;
-
-            try
+            // Deleted between the listing and the look: it is simply not there.
+            if (UserFiles.Look(path) is { } info)
             {
-                info = new FileInfo(path);
-                _ = info.Length;
+                files.Add(new RecordFile(path, info.Length, info.ModifiedUtc));
             }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-            {
-                // Deleted or locked between the listing and the stat: it is simply not there.
-                continue;
-            }
-
-            files.Add(new RecordFile(path, info.Length, info.LastWriteTimeUtc));
         }
 
         return files;

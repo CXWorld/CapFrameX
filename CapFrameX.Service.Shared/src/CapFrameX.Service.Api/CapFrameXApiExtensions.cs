@@ -39,11 +39,9 @@ public static class CapFrameXApiExtensions
         services.AddCors(cors => cors.AddPolicy(
             CorsPolicyName,
             policy => policy
-                .WithOrigins(
-                    $"http://localhost:{options.FrontendDevPort}",
-                    $"http://127.0.0.1:{options.FrontendDevPort}",
-                    "app://capframex",
-                    "capframex://app")
+                .WithOrigins(options.FrontendDevPort is { } dev
+                    ? [$"http://localhost:{dev}", $"http://127.0.0.1:{dev}", .. AppOrigins]
+                    : AppOrigins)
                 .AllowAnyHeader()
                 .AllowAnyMethod()
                 // The page has another origin than the service, and reads no other header of its own.
@@ -87,12 +85,20 @@ public static class CapFrameXApiExtensions
     /// <remarks>
     /// The two the API itself reads. A host cannot leave them to a default: the shared core has no
     /// way to say which platform it runs on or where it was installed without asking the operating
-    /// system, which it does not do.
+    /// system, which it does not do. And with whose rights the user's files are touched: that one has a default, the service's own,
+    /// which on Windows are an administrator's.
     /// </remarks>
     private static void RequirePlatformPorts(IServiceProvider services)
     {
         Require<IPlatformInfo>(services);
         Require<IInstallation>(services);
+        Require<IUserFileAccess>(services);
+
+        if (!ReferenceEquals(services.GetRequiredService<IUserFileAccess>(), UserFiles.Access))
+        {
+            throw new InvalidOperationException(
+                $"The host registered an {nameof(IUserFileAccess)} and did not give it to {nameof(UserFiles)}, which has to be the first thing it does.");
+        }
     }
 
     private static void Require<TPort>(IServiceProvider services)
@@ -107,4 +113,6 @@ public static class CapFrameXApiExtensions
     }
 
     private const string CorsPolicyName = "CapFrameXFrontend";
+
+    private static readonly string[] AppOrigins = ["app://capframex", "capframex://app"];
 }

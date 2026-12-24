@@ -1,6 +1,8 @@
 using System.Runtime.Versioning;
 using System.Security.AccessControl;
 using System.Security.Principal;
+using System.Text;
+using CapFrameX.Service.Core.Platform;
 using CapFrameX.Service.Core.Security;
 
 namespace CapFrameX.Service.Windows.Platform;
@@ -25,18 +27,8 @@ public sealed class WindowsSecretFileWriter : ISecretFileWriter
         var user = WindowsIdentity.GetCurrent().User
             ?? throw new InvalidOperationException("The current identity has no user SID.");
 
-        // Create the file empty, harden it, then write - so the token never exists on disk under
-        // the permissions inherited from the directory.
-        var file = new FileInfo(path);
-
-        using (file.Create())
-        {
-        }
-
         var security = new FileSecurity();
 
-        // Changing the DACL needs WRITE_DAC, which a plain write handle does not carry; going
-        // through FileInfo opens the file with the right access.
         security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
         security.SetOwner(user);
         security.AddAccessRule(new FileSystemAccessRule(
@@ -44,8 +36,15 @@ public sealed class WindowsSecretFileWriter : ISecretFileWriter
             FileSystemRights.Read | FileSystemRights.Write | FileSystemRights.Delete,
             AccessControlType.Allow));
 
-        file.SetAccessControl(security);
+        // A new file that has the permissions from its first moment on, and written through what was opened then: neither is a file somebody
+        // else put there in between.
+        UserFiles.Use(path, () =>
+        {
+            File.Delete(path);
 
-        File.WriteAllText(path, content);
+            using var file = new FileInfo(path).Create(
+                FileMode.CreateNew, FileSystemRights.WriteData, FileShare.None, bufferSize: 4096, FileOptions.None, security);
+            file.Write(Encoding.UTF8.GetBytes(content));
+        });
     }
 }

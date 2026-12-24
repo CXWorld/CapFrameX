@@ -1,4 +1,3 @@
-using System.Text;
 using System.Text.Json;
 using CapFrameX.Service.Analysis;
 using CapFrameX.Service.Application.Records;
@@ -200,9 +199,9 @@ public sealed class SettingsStore(
 
         try
         {
-            if (File.Exists(Path))
+            if (UserFiles.Exists(Path))
             {
-                _settings = JsonSerializer.Deserialize<PersistedSettings>(File.ReadAllText(Path), _format) ?? Fresh(hotkeys?.DefaultCaptureGesture);
+                _settings = JsonSerializer.Deserialize<PersistedSettings>(UserFiles.ReadText(Path), _format) ?? Fresh(hotkeys?.DefaultCaptureGesture);
             }
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
@@ -238,17 +237,13 @@ public sealed class SettingsStore(
 
         try
         {
-            Directory.CreateDirectory(paths.ConfigurationDirectory);
+            UserFiles.CreateFolder(paths.ConfigurationDirectory);
 
             // Written beside the file and moved into place, so an interrupted write cannot leave
             // the user without their settings.
-            await File.WriteAllTextAsync(
-                temporary,
-                JsonSerializer.Serialize(settings, _format),
-                new UTF8Encoding(false),
-                cancellationToken);
+            await UserFiles.WriteTextAsync(temporary, JsonSerializer.Serialize(settings, _format), cancellationToken);
 
-            File.Move(temporary, Path, overwrite: true);
+            UserFiles.Move(temporary, Path);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {

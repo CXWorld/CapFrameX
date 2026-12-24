@@ -34,7 +34,8 @@ internal sealed class InGameRenderer : IInGameRenderer
     /// <summary>The folder of what the hook learned, beside the settings. 1.9 has a file of that name in the folder above.</summary>
     internal const string FolderName = "OverlayHook";
 
-    private readonly HookSwitches _switches = new();
+    private readonly HookSwitches _switches;
+    private readonly string? _hookProblem;
     private readonly BehaviorSubject<int> _targets = new(0);
     private readonly HookOverlayStatusService _manager = new();
     private readonly FrameRowFeed _frames;
@@ -57,16 +58,20 @@ internal sealed class InGameRenderer : IInGameRenderer
     /// <param name="look">Looks for the Vulkan layer in a process.</param>
     /// <param name="registrationProblem">What is wrong with the layer's registration on this PC, if anything.</param>
     /// <param name="time">The clock.</param>
+    /// <param name="hookProblem">Why the hook goes into no game, if it does not. Games with the Vulkan layer need none.</param>
     public InGameRenderer(
         string visibilityEvent,
         string? configurationFolder,
         LateEntry entry,
         Func<int, VulkanLayerSighting> look,
         Func<string?> registrationProblem,
-        TimeProvider time)
+        TimeProvider time,
+        string? hookProblem = null)
     {
         var folder = configurationFolder is null ? null : Path.Combine(configurationFolder, FolderName);
 
+        _switches = new HookSwitches(injects: hookProblem is null);
+        _hookProblem = hookProblem;
         _entry = entry;
         _look = look;
         _registrationProblem = registrationProblem;
@@ -164,6 +169,13 @@ internal sealed class InGameRenderer : IInGameRenderer
         if (_barred is not null)
         {
             return new HookOverlayStatus(EHookOverlayStatus.Blocked, _target, detail: _barred);
+        }
+
+        if (_hookProblem is not null)
+        {
+            return _look(_target) is { Activity.IsLayerLoaded: true } layer
+                ? VulkanLayerWords.Describe(_target, layer)
+                : new HookOverlayStatus(EHookOverlayStatus.Blocked, _target, detail: _hookProblem);
         }
 
         var status = _manager.Current;

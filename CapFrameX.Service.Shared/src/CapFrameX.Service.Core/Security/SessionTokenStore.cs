@@ -30,9 +30,9 @@ public sealed class SessionTokenStore(IAppPaths paths, ISecretFileWriter writer)
     {
         ArgumentNullException.ThrowIfNull(token);
 
-        Directory.CreateDirectory(_paths.RuntimeDirectory);
+        UserFiles.CreateFolder(_paths.RuntimeDirectory);
 
-        // Never File.WriteAllText: the token has to land with an ACL, or with mode 0600, that
+        // Never UserFiles.WriteText: the token has to land with an ACL, or with mode 0600, that
         // keeps other users out.
         _writer.Write(Path, token.Value);
     }
@@ -44,7 +44,7 @@ public sealed class SessionTokenStore(IAppPaths paths, ISecretFileWriter writer)
     {
         var path = Path;
 
-        if (!File.Exists(path))
+        if (!UserFiles.Exists(path))
         {
             return null;
         }
@@ -53,7 +53,7 @@ public sealed class SessionTokenStore(IAppPaths paths, ISecretFileWriter writer)
 
         try
         {
-            content = File.ReadAllText(path);
+            content = UserFiles.ReadText(path);
         }
         catch (IOException)
         {
@@ -72,7 +72,7 @@ public sealed class SessionTokenStore(IAppPaths paths, ISecretFileWriter writer)
     {
         try
         {
-            File.Delete(Path);
+            UserFiles.Delete(Path);
         }
         catch (DirectoryNotFoundException)
         {

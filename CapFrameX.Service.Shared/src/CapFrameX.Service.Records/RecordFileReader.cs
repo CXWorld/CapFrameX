@@ -1,5 +1,6 @@
 using CapFrameX.Data.Session.Classes;
 using CapFrameX.Data.Session.Contracts;
+using CapFrameX.Service.Core.Platform;
 using Newtonsoft.Json;
 
 namespace CapFrameX.Service.Records;
@@ -37,7 +38,7 @@ public sealed class RecordFileReader
 
         try
         {
-            content = await File.ReadAllTextAsync(path, cancellationToken);
+            content = await UserFiles.ReadTextAsync(path, cancellationToken);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {

@@ -1,4 +1,3 @@
-using System.Text;
 using System.Text.Json;
 using CapFrameX.Service.Core.Platform;
 using Microsoft.Extensions.Logging;
@@ -43,7 +42,7 @@ internal sealed class DraftStore(IAppPaths paths, ILogger logger)
 
         try
         {
-            foreach (var file in Directory.Exists(Folder) ? Directory.GetFiles(Folder, "*.json").Order(StringComparer.Ordinal) : Enumerable.Empty<string>())
+            foreach (var file in UserFiles.FolderExists(Folder) ? UserFiles.List(Folder, "*.json").Order(StringComparer.Ordinal) : Enumerable.Empty<string>())
             {
                 if (Read(file) is { } draft)
                 {
@@ -68,11 +67,11 @@ internal sealed class DraftStore(IAppPaths paths, ILogger logger)
 
         try
         {
-            Directory.CreateDirectory(Folder);
+            UserFiles.CreateFolder(Folder);
 
             // Moved into place, so that an end in the middle of it leaves the edits before this one.
-            File.WriteAllText(file + ".tmp", JsonSerializer.Serialize(draft, Format), new UTF8Encoding(false));
-            File.Move(file + ".tmp", file, overwrite: true);
+            UserFiles.WriteText(file + ".tmp", JsonSerializer.Serialize(draft, Format));
+            UserFiles.Move(file + ".tmp", file);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
@@ -88,9 +87,9 @@ internal sealed class DraftStore(IAppPaths paths, ILogger logger)
 
         try
         {
-            if (File.Exists(file))
+            if (UserFiles.Exists(file))
             {
-                File.Delete(file);
+                UserFiles.Delete(file);
             }
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
@@ -108,7 +107,7 @@ internal sealed class DraftStore(IAppPaths paths, ILogger logger)
     {
         try
         {
-            File.Move(file, file + AsideExtension, overwrite: true);
+            UserFiles.Move(file, file + AsideExtension);
 
             return file + AsideExtension;
         }
@@ -124,7 +123,7 @@ internal sealed class DraftStore(IAppPaths paths, ILogger logger)
     {
         try
         {
-            if (JsonSerializer.Deserialize<Draft>(File.ReadAllText(file), Format) is { Session.Length: > 0, Design.Length: > 0, Base: not null, Saved: not null, Revision: > 0 } draft)
+            if (JsonSerializer.Deserialize<Draft>(UserFiles.ReadText(file), Format) is { Session.Length: > 0, Design.Length: > 0, Base: not null, Saved: not null, Revision: > 0 } draft)
             {
                 return draft;
             }

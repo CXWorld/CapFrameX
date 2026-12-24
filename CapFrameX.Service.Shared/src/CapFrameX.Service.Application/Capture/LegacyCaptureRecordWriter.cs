@@ -72,8 +72,15 @@ public sealed class LegacyCaptureRecordWriter : ICaptureRecordWriter
     {
         var name = processName.Contains('?', StringComparison.Ordinal) ? string.Empty : processName;
 
+        // A program's name has none of these. But the name of an aggregate comes out of a capture file, which anybody may have written:
+        // "..\..\x" there would be a way out of the capture folder.
+        name = string.Concat(name.Select(letter => NotInAName.Contains(letter) || char.IsControl(letter) ? '_' : letter));
+
         return $"CapFrameX-{ExecutableName(name, executableExtension)}-{localTime.ToString("yyyy-MM-dd'T'HHmmss", CultureInfo.InvariantCulture)}.json";
     }
+
+    // What Windows does not take in a file name, on every platform: a capture is copied from one to the other.
+    private const string NotInAName = "\\/:*?\"<>|";
 
     /// <summary>A process name as its platform names the program: with the extension, once.</summary>
     /// <param name="processName">The name, with or without the extension.</param>
@@ -96,7 +103,7 @@ public sealed class LegacyCaptureRecordWriter : ICaptureRecordWriter
         var session = Build(request);
         var directory = _index.CaptureDirectory;
 
-        Directory.CreateDirectory(directory);
+        UserFiles.CreateFolder(directory);
 
         var path = FreePath(directory, FileName(request.ProcessName, _time.GetLocalNow().DateTime, _executableExtension));
         await _files.SaveAsync(path, session, cancellationToken);
@@ -252,7 +259,7 @@ public sealed class LegacyCaptureRecordWriter : ICaptureRecordWriter
         var path = Path.Combine(directory, fileName);
         var stem = Path.GetFileNameWithoutExtension(fileName);
 
-        for (var number = 2; File.Exists(path); number++)
+        for (var number = 2; UserFiles.Exists(path); number++)
         {
             path = Path.Combine(directory, $"{stem}-{number}.json");
         }

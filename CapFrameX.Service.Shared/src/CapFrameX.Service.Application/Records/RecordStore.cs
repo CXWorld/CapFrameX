@@ -131,6 +131,11 @@ public sealed class RecordStore(
 
         if (record.SourceFilePath is { Length: > 0 } path)
         {
+            if (!index.Follows(path))
+            {
+                return new RecordChange(RecordChangeStatus.NotRemovable, Elsewhere(path));
+            }
+
             var result = await trash.MoveAsync(path, cancellationToken);
 
             if (!result.IsRemoved)
@@ -172,6 +177,11 @@ public sealed class RecordStore(
                 $"Record '{id}' was recorded by the service and has no capture file."));
         }
 
-        return (path, null);
+        return index.Follows(path)
+            ? (path, null)
+            : (null, new RecordChange(RecordChangeStatus.NotWritable, Elsewhere(path)));
     }
+
+    // Until the next scan a record of the folder before this one, else a line somebody wrote into the database.
+    private static string Elsewhere(string path) => $"'{path}' is not in the capture folder.";
 }

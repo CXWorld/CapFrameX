@@ -1,4 +1,3 @@
-using System.Text;
 using System.Text.Json;
 using CapFrameX.Service.Core.Platform;
 using Microsoft.Extensions.Logging;
@@ -34,9 +33,9 @@ public sealed class OverlaySelection(IAppPaths paths, ILogger<OverlaySelection>?
     {
         try
         {
-            if (File.Exists(Location))
+            if (UserFiles.Exists(Location))
             {
-                return JsonSerializer.Deserialize<SelectedOverlay>(File.ReadAllText(Location), Format) ?? new SelectedOverlay(null);
+                return JsonSerializer.Deserialize<SelectedOverlay>(UserFiles.ReadText(Location), Format) ?? new SelectedOverlay(null);
             }
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
@@ -55,11 +54,11 @@ public sealed class OverlaySelection(IAppPaths paths, ILogger<OverlaySelection>?
 
         try
         {
-            Directory.CreateDirectory(paths.ConfigurationDirectory);
+            UserFiles.CreateFolder(paths.ConfigurationDirectory);
 
             var temporary = Location + ".tmp";
-            File.WriteAllText(temporary, JsonSerializer.Serialize(selected, Format), new UTF8Encoding(false));
-            File.Move(temporary, Location, overwrite: true);
+            UserFiles.WriteText(temporary, JsonSerializer.Serialize(selected, Format));
+            UserFiles.Move(temporary, Location);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {

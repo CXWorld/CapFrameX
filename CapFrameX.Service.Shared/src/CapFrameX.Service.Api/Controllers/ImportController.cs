@@ -60,17 +60,21 @@ public sealed class ImportController(
                 statusCode: StatusCodes.Status400BadRequest);
         }
 
-        var path = request.Path.Trim();
+        string path;
 
-        if (!Path.IsPathRooted(path))
+        try
+        {
+            path = UserFiles.Access.Read(request.Path.Trim());
+        }
+        catch (RefusedPathException exception)
         {
             return Problem(
                 title: "The request could not be read.",
-                detail: $"'{path}' is not an absolute path.",
+                detail: exception.Message,
                 statusCode: StatusCodes.Status400BadRequest);
         }
 
-        var result = System.IO.File.Exists(path)
+        var result = UserFiles.Exists(path)
             ? await importer.ImportAsync([path], cancellationToken)
             : await importer.ImportDirectoryAsync(path, request.Recursive, cancellationToken);
 
