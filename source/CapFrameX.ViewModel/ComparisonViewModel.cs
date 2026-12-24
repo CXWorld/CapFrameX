@@ -17,7 +17,6 @@ using LiveCharts.Defaults;
 using LiveCharts.Wpf;
 using Microsoft.Extensions.Logging;
 using OxyPlot;
-using OxyPlot.Annotations;
 using OxyPlot.Axes;
 using OxyPlot.Legends;
 using Prism.Commands;
@@ -41,7 +40,6 @@ using System.Windows.Media;
 using ComparisonCollection = System.Collections.ObjectModel
     .ObservableCollection<CapFrameX.ViewModel.ComparisonRecordInfoWrapper>;
 using DragDropEffects = System.Windows.DragDropEffects;
-using FontWeights = OxyPlot.FontWeights;
 using IDropTarget = GongSolutions.Wpf.DragDrop.IDropTarget;
 using Point = CapFrameX.Statistics.NetStandard.Point;
 
@@ -1124,29 +1122,7 @@ namespace CapFrameX.ViewModel
             });
 
             ComparisonDistributionModel.Annotations.Clear();
-            var refreshRates = new List<int> { 30, 60, 90, 120, 144, 240 };
-
-            foreach (var rate in refreshRates)
-            {
-
-                LineAnnotation Line = new LineAnnotation()
-                {
-                    StrokeThickness = 2,
-                    Color = OxyColors.Gray,
-                    Type = LineAnnotationType.Vertical,
-                    Text = rate + " Hz",
-                    FontWeight = FontWeights.Bold,
-                    FontSize = 10,
-                    TextColor = OxyColor.FromRgb(150, 150, 150),
-                    TextOrientation = AnnotationTextOrientation.Horizontal,
-                    TextHorizontalAlignment = OxyPlot.HorizontalAlignment.Left,
-                    TextVerticalAlignment = OxyPlot.VerticalAlignment.Middle,
-                    TextPadding = -40,
-                    TextMargin = 7,
-                    X = 1000.0 / rate
-                };
-                ComparisonDistributionModel.Annotations.Add(Line); ;
-            }
+            Statistics.PlotBuilder.RefreshRateLine.AddTo(ComparisonDistributionModel);
 
             UpdateComparisonMetricSourceLabels();
         }

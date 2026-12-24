@@ -24,7 +24,8 @@ paths:
   own took a quarter of the chart height in the smallest window.
 - **Distribution.** The distribution holds only bins with frames. `FrametimeDistributionLine` adds
   the empty ends of every gap, so the line falls to 0 % where no frame was, whatever the length of a
-  stall.
+  stall. `RefreshRateLine` draws the "Hz" lines of both distribution charts and leaves out a label
+  that would reach the next line or the edge.
 - **L-shape.** Four of the 14 percentiles lie between 99.5 and 99.95 %. `LineSeries.LabelPriority`
   (our addition to LiveCharts) hides a label that would cover a more important one;
   `DataViewModel.GetLShapeLabelPriority` has the order. "Copy quantiles" gives all values.

@@ -15,6 +15,7 @@ using CapFrameX.Data.Session.Classes;
 using CapFrameX.Data.Session.Contracts;
 using CapFrameX.EventAggregation.Messages;
 using CapFrameX.Statistics.NetStandard.Contracts;
+using CapFrameX.Statistics.PlotBuilder;
 using CapFrameX.Test.Localization;
 using CapFrameX.ViewModel;
 using Microsoft.Extensions.Logging;
@@ -77,8 +78,8 @@ namespace CapFrameX.Test.ViewModel
             using var subscriptions = new CxLangSubscriptions();
             var model = CreateViewModel(new EventAggregator(), Configuration(), NullLogger<ComparisonViewModel>.Instance);
 
-            var positions = model.ComparisonDistributionModel.Annotations.OfType<OxyPlot.Annotations.LineAnnotation>()
-                .ToDictionary(line => line.Text, line => line.X);
+            var positions = model.ComparisonDistributionModel.Annotations.OfType<RefreshRateLine>()
+                .ToDictionary(line => line.Label, line => line.X);
 
             Assert.AreEqual(16.667, positions["60 Hz"], 0.001);
             Assert.AreEqual(6.944, positions["144 Hz"], 0.001);
