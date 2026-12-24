@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Reflection;
 using System.Threading.Tasks;
@@ -14,6 +15,7 @@ using CapFrameX.Data.Session.Classes;
 using CapFrameX.Data.Session.Contracts;
 using CapFrameX.EventAggregation.Messages;
 using CapFrameX.Statistics.NetStandard.Contracts;
+using CapFrameX.Statistics.PlotBuilder;
 using CapFrameX.Test.Localization;
 using CapFrameX.ViewModel;
 using Microsoft.Extensions.Logging;
@@ -76,8 +78,8 @@ namespace CapFrameX.Test.ViewModel
             using var subscriptions = new CxLangSubscriptions();
             var model = CreateViewModel(new EventAggregator(), Configuration(), NullLogger<ComparisonViewModel>.Instance);
 
-            var positions = model.ComparisonDistributionModel.Annotations.OfType<OxyPlot.Annotations.LineAnnotation>()
-                .ToDictionary(line => line.Text, line => line.X);
+            var positions = model.ComparisonDistributionModel.Annotations.OfType<RefreshRateLine>()
+                .ToDictionary(line => line.Label, line => line.X);
 
             Assert.AreEqual(16.667, positions["60 Hz"], 0.001);
             Assert.AreEqual(6.944, positions["144 Hz"], 0.001);
@@ -111,6 +113,66 @@ namespace CapFrameX.Test.ViewModel
             }
         }
 
+        [TestMethod]
+        public void VarianceBars_StartAtZeroUntilTheirScaleIsAutomatic()
+        {
+            using var subscriptions = new CxLangSubscriptions();
+            var statistics = new Mock<IStatisticProvider>();
+            statistics.Setup(provider => provider.GetVariancePercentages(It.IsAny<IEnumerable<IList<double>>>()))
+                .Returns([0.4, 0.3, 0.2, 0.06, 0.04]);
+            var model = CreateViewModel(new EventAggregator(), Configuration(), NullLogger<ComparisonViewModel>.Instance, statistics.Object);
+            AddRecord(model);
+            typeof(ComparisonViewModel).GetMethod("AddToVarianceCharts", BindingFlags.NonPublic | BindingFlags.Instance)
+                .Invoke(model, [model.ComparisonRecords[0]]);
+
+            Assert.AreEqual(0, model.VarianceBarMinValue);
+
+            model.VarianceAutoScaling = true;
+            Assert.AreEqual(0.3, model.VarianceBarMinValue, 1e-9);
+        }
+
+        [TestMethod]
+        public void VarianceGroups_AreNamedAsRangesInTheSelectedLanguage()
+        {
+            using var subscriptions = new CxLangSubscriptions();
+            string language = CxLang.Instance.UiLanguage;
+            try
+            {
+                CxLang.Instance.SetUiLanguage("en");
+                var model = CreateViewModel(new EventAggregator(), Configuration(), NullLogger<ComparisonViewModel>.Instance);
+                string[] titles() => model.VarianceStatisticCollection.Cast<LiveCharts.Wpf.Series>().Select(series => series.Title).ToArray();
+
+                CollectionAssert.AreEqual(new[] { "< 2 ms", "2-4 ms", "4-8 ms", "8-12 ms", "> 12 ms" }, titles());
+
+                CxLang.Instance.SetUiLanguage("ru");
+                CollectionAssert.AreEqual(new[] { "< 2 мс", "2–4 мс", "4–8 мс", "8–12 мс", "> 12 мс" }, titles());
+            }
+            finally
+            {
+                CxLang.Instance.SetUiLanguage(language);
+            }
+        }
+
+        [TestMethod]
+        public void Charts_HaveADecimalPointOnEveryWindows()
+        {
+            using var subscriptions = new CxLangSubscriptions();
+            var culture = CultureInfo.CurrentCulture;
+            try
+            {
+                CultureInfo.CurrentCulture = new CultureInfo("es-ES");
+                var model = CreateViewModel(new EventAggregator(), Configuration(), NullLogger<ComparisonViewModel>.Instance);
+
+                Assert.AreEqual("12.5%", model.PercentageFormatter(0.125));
+                foreach (var plotModel in PlotModels(model, EChartTab.LineCharts).Concat(PlotModels(model, EChartTab.Distribution)))
+                    Assert.AreEqual(CultureInfo.InvariantCulture, plotModel.Culture);
+            }
+            finally
+            {
+                CultureInfo.CurrentCulture = culture;
+            }
+        }
+
         private static void AssertDrawn(ComparisonViewModel model, EChartTab tab)
         {
             foreach (var plotModel in PlotModels(model, tab))
@@ -129,12 +191,12 @@ namespace CapFrameX.Test.ViewModel
         }
 
         private static ComparisonViewModel CreateViewModel(IEventAggregator eventAggregator,
-            CapFrameXConfiguration configuration, ILogger<ComparisonViewModel> logger)
+            CapFrameXConfiguration configuration, ILogger<ComparisonViewModel> logger, IStatisticProvider statistics = null)
         {
             var frametimeAnalyzer = new Mock<IFrametimeAnalyzer>();
             frametimeAnalyzer.Setup(analyzer => analyzer.GetLShapeQuantiles(It.IsAny<ELShapeMetrics>()))
                 .Returns(new[] { 50d, 99d });
-            var model = new ComparisonViewModel(Mock.Of<IStatisticProvider>(), frametimeAnalyzer.Object,
+            var model = new ComparisonViewModel(statistics ?? Mock.Of<IStatisticProvider>(), frametimeAnalyzer.Object,
                 eventAggregator, configuration, null, logger);
             typeof(ComparisonViewModel).GetMethod("InitializePlotModels", BindingFlags.NonPublic | BindingFlags.Instance)
                 .Invoke(model, null);

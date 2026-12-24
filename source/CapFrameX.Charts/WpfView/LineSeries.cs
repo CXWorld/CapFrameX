@@ -110,6 +110,12 @@ namespace LiveCharts.Wpf
         #region Properties
 
         /// <summary>
+        /// Orders the data labels by importance, the smallest value first. When set, a label that would
+        /// cover a more important one is hidden.
+        /// </summary>
+        public Func<ChartPoint, double> LabelPriority { get; set; }
+
+        /// <summary>
         /// The point geometry size property
         /// </summary>
         public static readonly DependencyProperty PointGeometrySizeProperty = DependencyProperty.Register(
@@ -334,6 +340,21 @@ namespace LiveCharts.Wpf
                 Figure.Segments.Remove(inactive.Bottom);
                 Figure.Segments.Remove(inactive.Right);
                 Splitters.Remove(inactive);
+            }
+
+            if (LabelPriority != null) HideCoveringLabels();
+        }
+
+        private void HideCoveringLabels()
+        {
+            var shown = new List<Rect>();
+            foreach (var point in ActualValues.GetPoints(this).OrderBy(LabelPriority))
+            {
+                if (!(point.View is PointView view) || view.DataLabel == null) continue;
+
+                var isFree = !shown.Any(area => area.IntersectsWith(view.LabelArea));
+                view.DataLabel.SetCurrentValue(VisibilityProperty, isFree ? Visibility : Visibility.Hidden);
+                if (isFree) shown.Add(view.LabelArea);
             }
         }
 

@@ -20,8 +20,9 @@ Every page has to work in the work area of a 1080p display at 150 % scaling: 128
 the record list at its default 400, the data region is about 875x570 in a maximized window and
 860x560 in a restored one. Until 2026-11-14 the shell's minimum of 1488x768 laid every page out
 wider and taller than that screen, cutting off the right edge (settings cog, columns) and the
-status bar. The shell's minimum is now 1224x600 (record list 400 + splitter + data region 800 +
-frame), `FitRestoreBoundsToWorkArea` (`Shell.xaml.cs`) shrinks a saved or default window size to
+status bar. The shell's minimum is now 1224x660 (record list 400 + splitter + data region 800 +
+frame; at the former height of 600 the Analysis charts had almost no room, and more than 672 does
+not fit that screen), `FitRestoreBoundsToWorkArea` (`Shell.xaml.cs`) shrinks a saved or default window size to
 the work area of its monitor, and the record list may grow until the data region reaches 800
 (`AddValueConverter` offset -821). The pages follow these rules:
 

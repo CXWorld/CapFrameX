@@ -179,6 +179,7 @@ Files under `.claude/rules/`:
 - `app/remote-api.md`: `/api/osd`, `/ws/osd`, server lifetime, who may call the server and MCP
 - `app/hotkeys.md`: Keyboard hook, stalls, raw input witness
 - `app/localization.md`: Catalogs, tile designer languages, RTSS code page, metric name lengths
+- `app/charts.md`: Number format, colors, legend, L-shape labels, distribution and variances of the chart pages
 - `app/ui-layout.md`: Text field and tab styles, smallest display 1920x1080 at 150 %
 - `app/links-and-folders.md`: Links and folders open without the administrator rights of the app
 - `app/screenshots.md`: Path length of screenshot files

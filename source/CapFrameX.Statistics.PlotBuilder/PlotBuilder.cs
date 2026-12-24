@@ -9,6 +9,7 @@ using OxyPlot.Axes;
 using OxyPlot.Legends;
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 
 namespace CapFrameX.Statistics.PlotBuilder
@@ -20,6 +21,7 @@ namespace CapFrameX.Statistics.PlotBuilder
 
         public PlotModel PlotModel { get; protected set; } = new PlotModel
         {
+            Culture = CultureInfo.InvariantCulture,
             // Left margin NaN = automatic, so OxyPlot makes room for long tick labels (e.g. 20000 ms
             // spikes) instead of pushing the axis title out of the chart. The right side stays
             // reserved for the percentage axes.
@@ -34,9 +36,10 @@ namespace CapFrameX.Statistics.PlotBuilder
                     Key = EPlotAxis.YAXISPERCENTAGE.GetDescription(),
                     Position = AxisPosition.Right,
                     Title = "Percentage [%]",
+                    TitleClippingLength = 1.2,
                     FontSize = 13,
                     MajorGridlineStyle = LineStyle.None,
-                    MajorStep = 10,
+                    IntervalLength = 20,
                     MinorTickSize = 0,
                     MajorTickSize = 0,
                     Minimum = 0,
@@ -170,6 +173,7 @@ namespace CapFrameX.Statistics.PlotBuilder
                     Key = EPlotAxis.YAXISFRAMETIMES.GetDescription(),
                     Position = AxisPosition.Left,
                     Title = "Frametime [ms]",
+                    TitleClippingLength = 1.2,
                     FontSize = 13,
                     MajorGridlineStyle = LineStyle.Solid,
                     MajorGridlineThickness = 1,
@@ -233,13 +237,7 @@ namespace CapFrameX.Statistics.PlotBuilder
             _frametimesStatisticProvider = frametimeStatisticProvider;
             _axisTitles = AxisDefinitions.ToDictionary(axis => axis.Key, axis => axis.Value.Title);
 
-            PlotModel.Legends?.Add(new Legend()
-            {
-                LegendPlacement = LegendPlacement.Outside,
-                LegendPosition = LegendPosition.BottomCenter,
-                LegendOrientation = LegendOrientation.Horizontal,
-                LegendMaxHeight = 25
-            });
+            PlotModel.Legends?.Add(new BottomLegend());
         }
 
         protected void SetDisplayTimeChart(PlotModel plotModel, IList<Point> points)
@@ -325,7 +323,7 @@ namespace CapFrameX.Statistics.PlotBuilder
                 Title = Translate("PC latency"),
                 StrokeThickness = 1,
                 LegendStrokeThickness = 4,
-                Color = OxyColor.FromArgb(255, 128, 128, 128),
+                Color = Constants.PcLatencyColor,
                 YAxisKey = EPlotAxis.YAXISFRAMETIMES.GetDescription()
             };
 
@@ -350,7 +348,7 @@ namespace CapFrameX.Statistics.PlotBuilder
                 Title = Translate("Animation error"),
                 StrokeThickness = 1,
                 LegendStrokeThickness = 4,
-                Color = OxyColor.FromArgb(255, 255, 165, 0),
+                Color = Constants.AnimationErrorColor,
                 YAxisKey = EPlotAxis.YAXISFRAMETIMES.GetDescription()
             };
 
@@ -365,7 +363,7 @@ namespace CapFrameX.Statistics.PlotBuilder
                 Title = Translate("CPU-Busy times"),
                 StrokeThickness = 1,
                 LegendStrokeThickness = 4,
-                Color = OxyColor.FromArgb(255, 100, 149, 237),
+                Color = Constants.CpuActiveTimeColor,
                 YAxisKey = EPlotAxis.YAXISFRAMETIMES.GetDescription()
             };
 
@@ -398,7 +396,7 @@ namespace CapFrameX.Statistics.PlotBuilder
                     StrokeThickness = 2,
                     Color = OxyColors.Gray,
                     Type = LineAnnotationType.Vertical,
-                    Text = sceneNumber < sessionTimes.Count ? $"{Translate("Scene")} {sceneNumber}" + Environment.NewLine + $"({Math.Round(time, 2, MidpointRounding.AwayFromZero)}s)" : string.Empty,
+                    Text = sceneNumber < sessionTimes.Count ? $"{Translate("Scene")} {sceneNumber}" + Environment.NewLine + $"({Math.Round(time, 2, MidpointRounding.AwayFromZero).ToString(CultureInfo.InvariantCulture)} s)" : string.Empty,
                     FontWeight = FontWeights.Bold,
                     FontSize = 14,
                     TextColor = OxyColor.FromRgb(150, 150, 150),

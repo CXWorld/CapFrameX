@@ -6,6 +6,7 @@ using OxyPlot;
 using OxyPlot.Axes;
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Windows.Threading;
 using LineSeries = CapFrameX.Statistics.PlotBuilder.LineSeries;
@@ -27,26 +28,31 @@ namespace CapFrameX.PMD
 
         PlotModel _eps12VModel = new PlotModel
         {
+            Culture = CultureInfo.InvariantCulture,
             PlotMargins = new OxyThickness(50, 0, 20, 60),
         };
 
         PlotModel _pciExpressModel = new PlotModel
         {
+            Culture = CultureInfo.InvariantCulture,
             PlotMargins = new OxyThickness(50, 0, 20, 60),
         };
 
         PlotModel _cpuAnalysisModel = new PlotModel
         {
+            Culture = CultureInfo.InvariantCulture,
             PlotMargins = new OxyThickness(50, 0, 20, 60),
         };
 
         PlotModel _gpuAnalysisModel = new PlotModel
         {
+            Culture = CultureInfo.InvariantCulture,
             PlotMargins = new OxyThickness(50, 0, 20, 60),
         };
 
         PlotModel _performanceModel = new PlotModel
         {
+            Culture = CultureInfo.InvariantCulture,
             PlotMargins = new OxyThickness(50, 0, 20, 60),
         };
 

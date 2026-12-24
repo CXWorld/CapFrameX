@@ -1,6 +1,7 @@
 using CapFrameX.PMD;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using OxyPlot;
+using System.Globalization;
 
 namespace CapFrameX.Test.PMD
 {
@@ -31,6 +32,16 @@ namespace CapFrameX.Test.PMD
             Assert.AreEqual(300d, axis.Maximum);
             Assert.AreEqual(300d, axis.AbsoluteMaximum);
             Assert.IsTrue(axis.AbsoluteMaximum > axis.AbsoluteMinimum);
+        }
+
+        [TestMethod]
+        public void EveryChart_HasADecimalPointOnEveryWindows()
+        {
+            var manager = new PmdAnalysisChartManager();
+
+            foreach (var model in new[] { manager.Eps12VModel, manager.PciExpressModel, manager.CpuAnalysisModel,
+                manager.GpuAnalysisModel, manager.PerformanceModel })
+                Assert.AreEqual(CultureInfo.InvariantCulture, model.Culture);
         }
 
         [TestMethod]

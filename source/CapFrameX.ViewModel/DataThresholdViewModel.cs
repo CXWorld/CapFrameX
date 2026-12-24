@@ -21,11 +21,14 @@ namespace CapFrameX.ViewModel
         private SeriesCollection _fPSThresholdCollection;
         private SeriesCollection _fPSThresholdCollectionCopy;
 
+        internal static string GetShareLabel(double share)
+            => (100 * share).ToString("0.#", CultureInfo.InvariantCulture) + "%";
+
         /// <summary>
         /// https://docs.microsoft.com/en-us/dotnet/standard/base-types/standard-numeric-format-strings
         /// </summary>
         public Func<double, string> YAxisFormatter { get; } =
-            value => value.ToString("P", CultureInfo.InvariantCulture);
+            value => (100 * value).ToString("0.##", CultureInfo.InvariantCulture) + "%";
 
         /// <summary>
         /// https://docs.microsoft.com/en-us/dotnet/standard/base-types/standard-numeric-format-strings
@@ -183,7 +186,7 @@ namespace CapFrameX.ViewModel
                             Fill = new SolidColorBrush(Color.FromRgb(34, 151, 243)),
                             DataLabels = true,
                             LabelPoint = p => ThresholdShowAbsoluteValues ? (samples.Count* p.Y).ToString() :
-                                (100 * p.Y).ToString("N1", CultureInfo.InvariantCulture) + "%",
+                                GetShareLabel(p.Y),
                             MaxColumnWidth = 40
                         }
                     };
@@ -198,8 +201,8 @@ namespace CapFrameX.ViewModel
                             Values = thresholdTimesValues,
                             Fill = new SolidColorBrush(Color.FromRgb(34, 151, 243)),
                             DataLabels = true,
-                            LabelPoint = p => ThresholdShowAbsoluteValues ? ((samples.Sum()* p.Y) * 1E-03).ToString("N1", CultureInfo.InvariantCulture) + "s" :
-                                (100 * p.Y).ToString("N1", CultureInfo.InvariantCulture) + "%",
+                            LabelPoint = p => ThresholdShowAbsoluteValues ? ((samples.Sum()* p.Y) * 1E-03).ToString("N1", CultureInfo.InvariantCulture) + " s" :
+                                GetShareLabel(p.Y),
                             MaxColumnWidth = 40
                         }
                     };
@@ -219,7 +222,7 @@ namespace CapFrameX.ViewModel
                             Fill = new SolidColorBrush(Color.FromRgb(34, 151, 243)),
                             DataLabels = true,
                             LabelPoint = p => ThresholdShowAbsoluteValues ? (samples.Count* p.Y).ToString() :
-                                (100 * p.Y).ToString("N1", CultureInfo.InvariantCulture) + "%",
+                                GetShareLabel(p.Y),
                             MaxColumnWidth = 40
                         }
                     };
@@ -234,8 +237,8 @@ namespace CapFrameX.ViewModel
                             Values = thresholdTimesValues,
                             Fill = new SolidColorBrush(Color.FromRgb(34, 151, 243)),
                             DataLabels = true,
-                            LabelPoint = p => ThresholdShowAbsoluteValues ? ((samples.Sum()* p.Y) * 1E-03).ToString("N1", CultureInfo.InvariantCulture) + "s" :
-                                (100 * p.Y).ToString("N1", CultureInfo.InvariantCulture) + "%",
+                            LabelPoint = p => ThresholdShowAbsoluteValues ? ((samples.Sum()* p.Y) * 1E-03).ToString("N1", CultureInfo.InvariantCulture) + " s" :
+                                GetShareLabel(p.Y),
                             MaxColumnWidth = 40
                         }
                     };

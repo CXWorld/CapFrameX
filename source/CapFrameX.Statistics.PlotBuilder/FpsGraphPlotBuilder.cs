@@ -45,7 +45,7 @@ namespace CapFrameX.Statistics.PlotBuilder
 
                 SetRawFPS(plotModel, rawFpsPoints);
                 SetLoadCharts(plotModel, plotSettings, session);
-                SetFpsChart(plotModel, avgFpsPoints, rawFpsPoints, gpuActiveFpsPoints, average, 3, OxyColor.FromRgb(241, 125, 32), filterMode, plotSettings);
+                SetFpsChart(plotModel, avgFpsPoints, rawFpsPoints, gpuActiveFpsPoints, average, 3, Constants.FilteredFpsColor, filterMode, plotSettings);
 
                 yMin = rawFpsPoints.Min(pnt => pnt.Y);
                 yMax = rawFpsPoints.Max(pnt => pnt.Y);

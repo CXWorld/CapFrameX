@@ -3,7 +3,6 @@ using CapFrameX.Statistics.NetStandard;
 using CapFrameX.Statistics.NetStandard.Contracts;
 using CapFrameX.Statistics.PlotBuilder.Contracts;
 using OxyPlot;
-using OxyPlot.Annotations;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -41,32 +40,8 @@ namespace CapFrameX.Statistics.PlotBuilder
 
             SetAggregationSeparators(session, plotModel, plotSettings.ShowAggregationSeparators);
 
-            // draw refresh rate separators
             plotModel.Annotations.Clear();
-            var refreshRates = new List<int> { 30, 60, 90, 120, 144, 240 };
-
-            foreach (var rate in refreshRates)
-            {
-
-                LineAnnotation Line = new LineAnnotation()
-                {
-                    StrokeThickness = 2,
-                    Color = OxyColors.Gray,
-                    Type = LineAnnotationType.Vertical,
-                    Text = rate + " Hz",
-                    FontWeight = FontWeights.Bold,
-                    FontSize = 10,
-                    TextColor = OxyColor.FromRgb(150, 150, 150),
-                    TextOrientation = AnnotationTextOrientation.Horizontal,
-                    TextHorizontalAlignment = HorizontalAlignment.Left,
-                    TextVerticalAlignment = VerticalAlignment.Middle,
-                    TextPadding = -40,
-                    TextMargin = 5,
-                    X = 1000.0 / rate
-                };
-                plotModel.Annotations.Add(Line); ;
-            }
-
+            RefreshRateLine.AddTo(plotModel);
 
             onFinishAction?.Invoke(plotModel);
             plotModel.InvalidatePlot(true);
@@ -78,7 +53,7 @@ namespace CapFrameX.Statistics.PlotBuilder
                 return;
 
             int count = frametimeDistributionPoints.Count;
-            var distributionDataPoints = frametimeDistributionPoints.Select(pnt => new DataPoint(pnt.X, pnt.Y));
+            var distributionDataPoints = FrametimeDistributionLine.WithEmptyBins(frametimeDistributionPoints).Select(pnt => new DataPoint(pnt.X, pnt.Y));
 
             plotModel.Series.Clear();
 
