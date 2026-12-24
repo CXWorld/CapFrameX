@@ -99,13 +99,17 @@ public sealed class OverlayFoldersTests : IDisposable
     }
 
     [Theory]
-    [InlineData("CapFrameX")]
-    [InlineData(@"CapFrameX\hook")]
-    [InlineData(@"CapFrameX\hook\x64")]
-    [InlineData(@"CapFrameX\hook\x86")]
-    public void No_hook_goes_into_a_game_out_of_a_folder_that_is_a_link(string link)
+    [InlineData("CapFrameX", false)]
+    [InlineData("CapFrameX", true)]
+    [InlineData(@"CapFrameX\hook", false)]
+    [InlineData(@"CapFrameX\hook", true)]
+    [InlineData(@"CapFrameX\hook\x64", false)]
+    [InlineData(@"CapFrameX\hook\x64", true)]
+    [InlineData(@"CapFrameX\hook\x86", true)]
+    public void No_hook_goes_into_a_game_out_of_a_folder_that_is_a_link(string link, bool sameName)
     {
-        var elsewhere = _user.Folder("elsewhere");
+        // Also to one that is called the same.
+        var elsewhere = _user.Folder(sameName ? Path.Combine("elsewhere", link) : "elsewhere");
         Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(_local, link))!);
         _user.Link(Path.Combine(_local, link), elsewhere);
 

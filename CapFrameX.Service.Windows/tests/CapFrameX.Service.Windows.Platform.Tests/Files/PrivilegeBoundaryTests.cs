@@ -453,7 +453,9 @@ public sealed class PrivilegeBoundaryTests : IAsyncLifetime
 
         var response = await Send(HttpMethod.Post, "records/import", new { path = path.Replace("{pipe}", name) });
 
+        // Refused by its name: to ask whether there is such a file would open it already.
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Matches("names (a device|no folder or file of another PC)", await response.Content.ReadAsStringAsync());
         Assert.False(somebody.IsCompleted);
     }
 

@@ -6708,6 +6708,39 @@ the check notices. "Exit" as before. Q13 and Q17 as before. 176 tests of the pla
 
 **Known gaps.** Closed with its X and opened at once was not done by the icon in any run; without it, another session did it 18 times and had a window each time. Started again without a click, a dialog over the window may have to be clicked, since the window behind it may take the keyboard: without a display it did in one of three runs.
 
+## 2026-12-25 - W4: the service is an administrator and its user is not
+
+**Scope.** Shared: new `IUserFileAccess`, `UserFiles`, `UserFileInterceptor`; every place that touched a file; `LocalApiGuard`, `CapFrameXApiOptions`. Windows: new `Windows.Platform/Files` (`UserToken`, `WindowsUserFileAccess`, `HeldFolder`,
+`OverlayFolders`, `RealPath`), `WindowsFileTrash`, `WindowsSecretFileWriter`, `ServiceLogFile`, `ProgramFolder`, `InGameRenderer`, `Program.cs`. New: `dev-plans/CapFrameX_2.0_Route_Review.md`, `tools/Test-UserRights.ps1`. Plan: Windows 4 (rules 2, 3, 6, 9, 10), W4.
+
+**What was found.** Each was so in `8c560835`, and each has a test now.
+- *`PATCH /api/settings` made any folder the caller named*, as administrator: `C:\Windows\System32\x` as well. Rule 3 was in the plan and not in the code.
+- *A link in the place of a folder* had the service write and delete behind it: settings, designs, drafts, ignore list, log, port, token, captures. Nothing looked for one, and a look would not have helped (below).
+- *The database is the user's file.* Whoever writes a path into it and asks for the record to be deleted had an administrator move that file to the recycle bin, and with an edit write to it. "Only files the index knows" was no protection.
+- *The import read any file as administrator*, and its error names the letter the reader stumbled on. It opened pipes too: asking whether there is such a file does it already.
+- *The file of an aggregate is named after the process in its first capture*, unchecked. A capture from elsewhere with `..\..\x` there led out of the capture folder.
+- *Smaller:* the service listened at `[::1]` as well, against rule 6; the page of a developer's server on port 4200 counted as ours in every installation.
+
+**Decided: the user's rights instead of looking for links.** The table with what was weighed is in the plan. Looking first leaves the time between look and use, which `File.Move`, `Delete`, `CreateDirectory`, SQLite and the shell all have, breaks a capture folder behind
+the user's own link, and does nothing about the database. With his rights nothing can happen that he could not do himself, and he notices nothing. Two things on the way:
+- *Windows has a protection of its own for the whole process*, which no longer follows links that somebody made without administrator rights. It goes by the token, and one that was copied before stays free of it, so both would go together. Not used: programs that run from
+  behind such a link name their libraries by it, and the overlay reads the upscaler's version there.
+- *A folder in which a file is open cannot be replaced*, not even with POSIX semantics, and neither can those above it. That is how the folders are kept in which 1.9's overlay code writes, which is linked and not edited.
+
+**Tested without administrator rights** by playing it one step further down: the test is the service, and its user has a token of low integrity, to whom Windows gives only what is marked for him. Every test for "nothing happened there" also does the same with the service's own rights
+and sees it happen. Among them a race, two seconds long, in which a folder is swapped for a link while the settings are written: never a hit with the user's rights, always one with the service's.
+
+**Verification.** VERIFICATION
+
+**A mistake of my own on the way:** the new list of a folder's files left out folders that are closed to the user. The index would have taken their captures for deleted and dropped the records, from comparisons too. It fails now as it did before, and a test says so.
+
+**Known gaps.**
+- With real administrator rights nothing of this has run yet. `tools/Test-UserRights.ps1` does it with one prompt in about a minute, and `tools/Test-ServiceTask.ps1` covers the portable copy among the programs, which uses its own rights in its folder.
+- Shares, a second drive and OneDrive folders were not tried; that they work as before follows from how it is done. A capture folder the user himself cannot write to is refused now; before, the service could.
+- Links to files need Windows' developer mode, which is off on this PC. The service's own files are safe from them by the same means; the renderer's two are not (plan 4, "What stays").
+- On Linux nothing was run on a PC; the service there builds, and its tests pass on Windows.
+- Signatures of programs are not checked (rule 1).
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:

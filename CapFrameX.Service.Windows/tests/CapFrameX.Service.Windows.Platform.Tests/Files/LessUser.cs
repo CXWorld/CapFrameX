@@ -72,6 +72,37 @@ internal sealed class LessUser : IDisposable
         Assert.NotNull(new DirectoryInfo(link).LinkTarget);
     }
 
+    /// <summary>Makes a junction out of a folder that is there, without a new name anywhere.</summary>
+    /// <returns>Windows' error; 0 where it is one now, to be removed as the link it is.</returns>
+    public static int TurnIntoLink(string folder, string target)
+    {
+        const uint write = 0x40000000;
+        const uint setReparsePoint = 0x000900A4;
+
+        using var handle = CreateFile(folder, write, 7, 0, 3, 0x02200000, 0);
+        Assert.False(handle.IsInvalid);
+
+        var name = System.Text.Encoding.Unicode.GetBytes(@"\??\" + target);
+        var shown = System.Text.Encoding.Unicode.GetBytes(target);
+        using var data = new MemoryStream();
+        using var writer = new BinaryWriter(data);
+
+        // REPARSE_DATA_BUFFER of a mount point: both names, each with a zero behind it.
+        writer.Write(0xA0000003u);
+        writer.Write((ushort)(8 + name.Length + 2 + shown.Length + 2));
+        writer.Write((ushort)0);
+        writer.Write((ushort)0);
+        writer.Write((ushort)name.Length);
+        writer.Write((ushort)(name.Length + 2));
+        writer.Write((ushort)shown.Length);
+        writer.Write(name);
+        writer.Write((ushort)0);
+        writer.Write(shown);
+        writer.Write((ushort)0);
+
+        return DeviceIoControl(handle, setReparsePoint, data.ToArray(), (int)data.Length, 0, 0, out _, 0) ? 0 : Marshal.GetLastPInvokeError();
+    }
+
     /// <summary>Everything in a folder, with what is in it: two of the same mean that nothing happened there.</summary>
     public static string[] Contents(string folder) =>
     [
@@ -148,6 +179,13 @@ internal sealed class LessUser : IDisposable
 
     [DllImport("advapi32.dll", EntryPoint = "ConvertStringSecurityDescriptorToSecurityDescriptorW", SetLastError = true, CharSet = CharSet.Unicode)]
     private static extern bool ConvertStringSecurityDescriptorToSecurityDescriptor(string text, uint revision, out nint descriptor, nint size);
+
+    [DllImport("kernel32.dll", EntryPoint = "CreateFileW", SetLastError = true, CharSet = CharSet.Unicode)]
+    private static extern Microsoft.Win32.SafeHandles.SafeFileHandle CreateFile(string name, uint access, uint share, nint security, uint disposition, uint flags, nint template);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool DeviceIoControl(
+        Microsoft.Win32.SafeHandles.SafeFileHandle device, uint code, byte[] given, int givenLength, nint taken, int takenLength, out int length, nint overlapped);
 
     [DllImport("advapi32.dll")]
     private static extern bool GetSecurityDescriptorSacl(nint descriptor, out bool present, out nint list, out bool defaulted);

@@ -198,7 +198,9 @@ def build_service():
         for file, old, new in (
                 ('app.manifest', 'level="requireAdministrator"', 'level="asInvoker"'),
                 ('Program.cs', 'if (!privileges.IsElevated)', 'if (Environment.ProcessId == 0)'),
-                ('Program.cs', 'AddCapFrameXLifecycle(switches.TrayIcon)', 'AddCapFrameXLifecycle(false)')):
+                ('Program.cs', 'AddCapFrameXLifecycle(switches.TrayIcon)', 'AddCapFrameXLifecycle(false)'),
+                # A portable copy answers the pages of its own window alone; Edge has the page from PAGE_PORT.
+                ('Program.cs', 'CapFrameXApiOptions.DevPortOf(installation)', 'CapFrameXApiOptions.DefaultFrontendDevPort')):
             text = (project / file).read_text(encoding='utf-8')
             if text.count(old) != 1:
                 raise SystemExit(f'{file} of the service has changed: "{old}" is there {text.count(old)} times.')

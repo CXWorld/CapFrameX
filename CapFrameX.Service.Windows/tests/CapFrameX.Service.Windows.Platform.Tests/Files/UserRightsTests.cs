@@ -360,6 +360,9 @@ public sealed class UserRightsTests : IDisposable
                 Assert.True(Directory.Exists(folder));
             }
 
+            // Nor does it become a link where it is: it is not empty (ERROR_DIR_NOT_EMPTY).
+            Assert.Equal(145, LessUser.TurnIntoLink(folder, _user.Admins));
+
             // Others may use it.
             File.WriteAllText(Path.Combine(folder, "other.dll"), "x");
             File.Delete(Path.Combine(folder, "other.dll"));
@@ -367,7 +370,13 @@ public sealed class UserRightsTests : IDisposable
         }
 
         Assert.Empty(Directory.GetFileSystemEntries(folder));
+
+        // Afterwards it is a folder like others.
         Directory.Move(folder, folder + " aside");
+        Assert.Equal(0, LessUser.TurnIntoLink(folder + " aside", _user.Admins));
+        Assert.Equal(_user.Admins, new DirectoryInfo(folder + " aside").LinkTarget);
+        Directory.Delete(folder + " aside", recursive: false);
+        Assert.True(Directory.Exists(_user.Admins));
     }
 
     [Fact]
