@@ -206,6 +206,25 @@ public sealed class InGameRendererTests : IDisposable
     }
 
     [Fact]
+    public void Without_a_safe_folder_for_its_copies_no_hook_goes_out_and_the_layer_still_draws()
+    {
+        const string reason = "The folder is a link, so CapFrameX brings nothing into games.";
+
+        using var renderer = new InGameRenderer(
+            _published.Names.Visibility + "_Barred", null, new LateEntry(DateTime.UtcNow, DateTime.UtcNow), _ => _sighting, () => null, _time, reason);
+        renderer.SetVisible(true);
+        renderer.SetTarget(Game);
+
+        Assert.Equal((EHookOverlayStatus.Blocked, reason), (renderer.Status.State, renderer.Status.Detail));
+        Assert.Equal(0, renderer.ManagersTarget); // 1.9's manager, which injects, never hears of it
+
+        _sighting = VulkanLayerWordsTests.Presents(VulkanCompositeState.Compositing);
+        renderer.Refresh();
+
+        Assert.NotEqual(reason, renderer.Status.Detail);
+    }
+
+    [Fact]
     public void What_the_hook_learns_is_kept_beside_the_settings_and_not_in_version_1s_file()
     {
         var folder = Directory.CreateTempSubdirectory("CfxOverlayTest_");

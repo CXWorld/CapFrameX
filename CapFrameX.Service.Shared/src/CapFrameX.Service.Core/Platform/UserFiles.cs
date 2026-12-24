@@ -58,16 +58,20 @@ public static class UserFiles
             return file.Exists ? new UserFile(file.Length, file.LastWriteTimeUtc) : null;
         });
 
-    /// <summary>The files of a folder. Folders in it that cannot be read are left out.</summary>
+    /// <summary>The files of a folder.</summary>
     /// <param name="folder">The folder.</param>
     /// <param name="pattern">Which ones, such as <c>*.json</c>.</param>
     /// <param name="recursive">Whether to look into its folders too.</param>
+    /// <param name="withoutClosed">
+    /// Whether folders in it that the user may not read are left out. Else they are an error: whoever takes what is missing for deleted
+    /// must not take those for it.
+    /// </param>
     /// <returns>Their full paths. A list and no sequence: that one would go on reading with other rights.</returns>
-    public static IReadOnlyList<string> List(string folder, string pattern, bool recursive = false) =>
+    public static IReadOnlyList<string> List(string folder, string pattern, bool recursive = false, bool withoutClosed = false) =>
         Access.Use(folder, () => Directory.GetFiles(folder, pattern, new EnumerationOptions
         {
             RecurseSubdirectories = recursive,
-            IgnoreInaccessible = true,
+            IgnoreInaccessible = withoutClosed,
             AttributesToSkip = 0,
             MatchType = MatchType.Win32,
         }));

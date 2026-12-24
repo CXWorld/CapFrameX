@@ -1,0 +1,187 @@
+# CapFrameX 2.0: review of the routes
+
+The review rule 8 of the Windows service plan (section 4) asks for. First written on 2026-12-25 for W4, against `release/2.0.0` at `8c560835`.
+
+**The question asked of every route:** what does it let a program of the user have done that it could not do itself? Whoever has the token is such a program. On Windows it
+speaks to an administrator, on Linux to the user himself, so what is written here is about Windows. The routes are the same.
+
+**How it is kept.** `RouteReviewTests` compares this file with what the hosts serve. A route that is missing here fails it, and so does a field of a request that can
+name something: a text, an id, a list of them, a document, the number of a process. Numbers, dates and switches are not listed. Whoever adds one answers the question first, writes the
+row, and says in the commit what the answer was.
+
+The numbers in the last column are the rules of section 4:
+
+| Rule | In short | Enforced in |
+|---|---|---|
+| 1 | no path of a program, DLL, driver or script | no request has a field for one; `ServiceTask`, `PresentMonLauncher`, `DesktopProgram` and the hook take theirs from the program's folder |
+| 2 | files of the data folders only; a capture goes to the recycle bin, and only one the index knows | `IUserFileAccess.Read` (one way to write a path), `RecordIndex.Follows`, `RecordStore`, `WindowsFileTrash` |
+| 3 | no data folder in Windows, among programs or in another user's profile | `WindowsUserFileAccess.WhyNoDataFolder`, asked by `SettingsValidator` |
+| 4 | nothing general: no "run", no registry, no register or port of the hardware | there is no such route; the sensors' readers are asked by sensor |
+| 5 | only a process the service found itself | `CaptureProcessList.PinAsync` |
+| 6 | `127.0.0.1`, own `Host`, own `Origin`, the token | `LocalApiGuardMiddleware`, before every route |
+| 7 | the token's file | `SessionTokenStore`, `WindowsSecretFileWriter`; no route answers with it |
+| 9 | the user's files with the user's rights | `UserFiles`; a test finds code that goes past it |
+
+Rule 6 holds for all of them, tried on each one: without a token, with a wrong one, with a foreign `Host`, with a foreign `Origin` (`EveryRouteTests`). It is in the last column
+all the same, so that a row without it stands out.
+
+## The service itself
+
+| Route | What it has the service do | What it can name | Rules |
+|---|---|---|---|
+| `GET /api/Health` | says that it is there | - | 6 |
+| `GET /api/capabilities` | says what works on this PC, and why something does not | - | 6 |
+| `GET /api/app/version` | says its version | - | 6 |
+| `GET /api/app/paths` | says where its folders are; every program of the user can look them up | - | 6 |
+| `GET /api/app/autostart` | says whether it starts with Windows | - | 6 |
+| `PUT /api/app/autostart` | switches the trigger of its own scheduled task. The task's program is the one that asks, and it is refused where the user could replace that | yes or no | 1, 4, 6 |
+| `POST /api/app/shutdown` | ends the service in order: a running capture is written. Any program of the user may do that, as it may end the window. The next start needs no prompt | - | 6, 9 |
+| `GET /api/events` | sends its news. The token may stand in the address here, which no log keeps (`TokenRedaction`) | - | 6, 7 |
+| `GET /api/stream` | the same for live values, as a WebSocket. A message names a topic out of a fixed list; 64 KB at most | - | 4, 6, 7 |
+
+## Settings
+
+| Route | What it has the service do | What it can name | Rules |
+|---|---|---|---|
+| `GET /api/settings` | says them | - | 6 |
+| `GET /api/settings/defaults` | says what a new installation has | - | 6 |
+| `PATCH /api/settings` | changes them and writes the file. **The only route that chooses a folder**: where captures are written. The folder is made, and a file in it is tried, with the user's rights | the capture folder; else names out of fixed lists, hotkeys, ids of sensors and displays | 2, 3, 6, 9 |
+
+## Capture
+
+| Route | What it has the service do | What it can name | Rules |
+|---|---|---|---|
+| `GET /api/capture/state` | says how it stands | - | 6 |
+| `GET /api/capture/status` | the same, by its earlier name | - | 6 |
+| `GET /api/capture/processes` | starts PresentMon for half a minute and lists who shows pictures | - | 1, 4, 6 |
+| `PUT /api/capture/target` | makes one of the listed processes the target, which is also the one the overlay goes into | the number of a process; one that is not in the list is refused with 404 | 5, 6 |
+| `DELETE /api/capture/target` | lets the service choose again | - | 5, 6 |
+| `POST /api/capture/ignore` | leaves programs of a name alone. It takes away from what the service touches and adds nothing | a name, compared with those of the list and written into a file of its own | 5, 6, 9 |
+| `DELETE /api/capture/ignore/{name}` | takes a name off again. What the anti-cheat rules exclude stays excluded | the same | 5, 6, 9 |
+| `POST /api/capture/start` | captures the target and writes a file into the capture folder, named after the process and the time | - | 2, 5, 6, 9 |
+| `POST /api/capture/stop` | ends that | - | 6, 9 |
+| `GET /api/capture/history` | says the last runs | - | 6 |
+| `DELETE /api/capture/history` | forgets them. Their files stay | - | 6 |
+| `GET /api/capture/log` | says the lines of the capture view, not the log file | - | 6 |
+| `GET /api/capture/settings` | says them | - | 6 |
+| `PATCH /api/capture/settings` | changes them. The sound is one of three names, which stand for files that ship with the service | names out of fixed lists, hotkeys | 1, 6, 9 |
+
+## Records
+
+| Route | What it has the service do | What it can name | Rules |
+|---|---|---|---|
+| `GET /api/records` | searches the index | search texts, as parameters of the database's query | 6 |
+| `GET /api/records/games` | says the names of the games | - | 6 |
+| `GET /api/records/{id:guid}` | reads the capture of a record | an id of the index | 2, 6, 9 |
+| `GET /api/records/{id:guid}/analysis` | the same, and computes | an id, names of metrics | 2, 6, 9 |
+| `GET /api/records/{id:guid}/series` | the same | an id, names of curves | 2, 6, 9 |
+| `GET /api/records/{id:guid}/sensors` | the same | an id | 2, 6, 9 |
+| `PATCH /api/records/{id:guid}` | writes seven texts into the capture's file. The index says which file that is, and the index is a file the user can change: so it has to lie in the capture folder, and is written with the user's rights | an id, the texts | 2, 6, 9 |
+| `DELETE /api/records/{id:guid}` | moves the capture's file to the recycle bin. The same holds, and the user himself has to be allowed to delete it | an id | 2, 6, 9 |
+| `GET /api/records/import/sources` | reads where CapFrameX 1.x kept its captures and counts them | - | 2, 6, 9 |
+| `POST /api/records/import` | **reads any file or folder the caller names** and copies the captures in it into the database. It may lie anywhere, since that is what an import is for, and is read with the user's rights: what he could not read himself is not read, and no error tells of its contents | a path | 2, 6, 9 |
+| `POST /api/aggregation/preview` | reads the captures of up to a hundred records and computes | ids, names of metrics | 2, 6, 9 |
+| `POST /api/aggregation` | the same, and writes the result as a new capture into the capture folder. Its name comes out of the first capture, which anybody may have written: nothing in it can lead out of the folder | ids, names of metrics | 2, 6, 9 |
+| `POST /api/report` | reads the captures of up to a thousand records and computes | ids | 2, 6, 9 |
+| `GET /api/analysis/metrics` | says which metrics there are | - | 6 |
+
+## Comparisons
+
+They are lines of the database and no files.
+
+| Route | What it has the service do | What it can name | Rules |
+|---|---|---|---|
+| `GET /api/comparisons` | lists them | - | 6 |
+| `GET /api/comparisons/{id:guid}` | says one | an id | 6 |
+| `POST /api/comparisons` | saves one | a name and texts, ids of records, names of metrics | 6, 9 |
+| `PATCH /api/comparisons/{id:guid}` | changes one | the same | 6, 9 |
+| `POST /api/comparisons/{id:guid}/duplicate` | copies one | an id, a name | 6, 9 |
+| `DELETE /api/comparisons/{id:guid}` | deletes one. The records in it stay | an id | 6, 9 |
+
+## Sensors
+
+| Route | What it has the service do | What it can name | Rules |
+|---|---|---|---|
+| `GET /api/sensors` | finds the hardware, for which the signed driver that ships with the service may be installed and loaded, and lists its sensors | - | 1, 4, 6 |
+| `PATCH /api/sensors` | chooses which are logged, and how often they are read | ids of sensors, kept as names | 4, 6, 9 |
+| `POST /api/sensors/refresh` | finds the hardware again | - | 1, 4, 6 |
+| `POST /api/sensors/leases` | reads sensors for as long as somebody asks for them. An id that is none reads nothing; there is no way to name a register, a port or an address | ids of sensors | 4, 6 |
+| `PUT /api/sensors/leases/{id}` | goes on with that | an id the service gave out | 4, 6 |
+| `DELETE /api/sensors/leases/{id}` | ends it | the same | 4, 6 |
+| `GET /api/sensors/history` | says what was read in the last ten minutes at most | ids of sensors | 4, 6 |
+
+## Overlay
+
+A design is a document the caller writes. What becomes of it is under "What stays".
+
+| Route | What it has the service do | What it can name | Rules |
+|---|---|---|---|
+| `GET /api/overlay/ways` | says how the overlay can be shown, and on which displays | - | 6 |
+| `GET /api/overlay/presets` | lists the designs that ship with the service | - | 6 |
+| `GET /api/overlay/profiles` | lists the user's | - | 6, 9 |
+| `GET /api/overlay/profiles/{id}` | reads one; this is also the export, whose file the window writes | the name of a file in the folder's list, compared with it and never put into a path | 2, 6, 9 |
+| `POST /api/overlay/profiles` | writes a new one. Its file's name is made of letters and digits of the design's name | a document of 1 MB at most, a name, the id of one to copy or of a template | 2, 6, 9 |
+| `PATCH /api/overlay/profiles/{id}` | writes one anew | the same | 2, 6, 9 |
+| `DELETE /api/overlay/profiles/{id}` | deletes one, and its unsaved edits. Not into the recycle bin: it is no capture, and the rule is for those | an id of the list | 2, 6, 9 |
+| `POST /api/overlay/import` | says what fitting a design to this PC changes, and writes nothing | a document | 6 |
+| `GET /api/overlay/sources` | finds the hardware and says what a tile can show | - | 1, 4, 6 |
+| `GET /api/overlay/fonts` | lists the fonts of this PC | - | 6 |
+| `GET /api/overlay/state` | says how the overlay stands | - | 6 |
+| `POST /api/overlay/active` | shows a design in the target's window, for which **CapFrameX's own hook goes into that process**. The process is the capture's target (rule 5), the hook the one of the installation (rule 1), and the rules against anti-cheat programs hold | an id of the list | 1, 5, 6, 9 |
+| `POST /api/overlay/preview` | draws a design into a picture of limited size | a document or an id, values for its tiles, a colour | 6, 9 |
+| `POST /api/overlay/preview/layout` | the same, and says where the tiles are | the same | 6, 9 |
+| `GET /api/overlay/editor` | lists what is being edited | - | 6 |
+| `GET /api/overlay/editor/templates` | lists what a design can begin with | - | 6 |
+| `GET /api/overlay/editor/contents/{overlayId}` | reads the tiles of a design | an id of the lists | 2, 6, 9 |
+| `POST /api/overlay/editor` | opens one | an id of the list | 2, 6, 9 |
+| `GET /api/overlay/editor/{id}` | says how it stands | an id the service gave out | 6 |
+| `POST /api/overlay/editor/{id}/edit` | changes it, and keeps the unsaved edits in a file named after the profile | the same; tiles by their place in the design, texts, a picture as text | 6, 9 |
+| `POST /api/overlay/editor/{id}/undo` | takes an edit back | the same | 6, 9 |
+| `POST /api/overlay/editor/{id}/redo` | brings it back | the same | 6, 9 |
+| `POST /api/overlay/editor/{id}/snap` | computes where a tile lands | the same | 6 |
+| `POST /api/overlay/editor/{id}/save` | writes the design to its profile | the same | 2, 6, 9 |
+| `DELETE /api/overlay/editor/{id}` | closes it and deletes its unsaved edits | the same | 6, 9 |
+
+## What a client can put in
+
+Two of them are paths, one is the number of a process, and none is the name of a file.
+
+| Input | What it is | What becomes of it |
+|---|---|---|
+| `PathSettingsPatch.CaptureDirectory` | **a path**, of a folder | rules 2 and 3. Refused: relative ones, devices (`\\.\`, `\\?\`, `nul`, `com1`, with any extension), pipes, a second content of a file (`a:b`), names that end with a dot or a space, folders of Windows, programs and other users, also behind a link. `..` is resolved first. A share of another PC is taken |
+| `ImportRequest.Path` | **a path**, of a file or folder | rule 2, the same forms. It may lie anywhere the user can read |
+| `CaptureTargetRequest.ProcessId` | **the number of a process** | rule 5: only one of the list |
+| `Records.id`, `RecordSensors.id`, `Comparisons.id`, `AggregationRequest.RecordIds`, `ReportRequest.Ids`, `ComparisonSetItemRequest.RecordId`, `ComparisonOptionsDto.Baseline`, `ComparisonSettingsPatch.LastSetId` | an id of the database, a GUID | looked up. The path of the capture behind it comes out of the database and is held for the user's word, not for ours |
+| `Overlay.id`, `OverlayEditor.overlayId`, `OpenOverlayEditorRequest.ProfileId`, `OverlayActiveRequest.ProfileId`, `OverlayPreviewRequest.ProfileId`, `CreateOverlayProfileRequest.CopyOf` | the id of a design, which is the name of its file without `.json` | looked up in the list of the folder, letter by letter. Only a name that came out of the list is put into a path |
+| `CreateOverlayProfileRequest.Template`, `OverlayPreviewRequest.TemplateId` | the id of a template | looked up in a list of the program |
+| `OverlayEditor.id`, `OverlayPreviewRequest.EditorId`, `Sensors.id` | an id the service gave out | looked up in memory |
+| `UpdateOverlayProfileRequest.ExpectedRevision` | the state of a design the caller knows | compared |
+| `CreateOverlayProfileRequest.Design`, `UpdateOverlayProfileRequest.Design`, `OverlayImportRequest.Design`, `OverlayPreviewRequest.Design` | a document | 1 MB at most where it is kept; parsed here and by the overlay's renderer ("What stays") |
+| `OverlayNewTileDto.DataUri` | a picture as text | decoded here and by the renderer, with a limit for its size ("What stays"). No address and no path: nothing is fetched |
+| `OverlayPreviewRequest.Values`, `OverlayPreviewRequest.Background`, `OverlayEditOperation.Values` | values for tiles, a colour | checked against what a tile has |
+| `OverlayEditOperation.Op`, `OverlayNewTileDto.Kind`, `OverlaySnapRequest.Gesture` | a name out of a fixed list | refused if it is not in it |
+| `OverlayEditOperation.Path`, `OverlayEditOperation.Paths`, `OverlayEditOperation.Parent`, `OverlaySnapRequest.Path`, `OverlaySnapRequest.Paths`, `OverlaySnapRequest.Parent` | the place of a tile in the design, such as `3.1`. Not a path of a file | looked up in the design |
+| `OverlayEditOperation.Profile` | the id of a design to add | looked up like the others |
+| `OverlayNewTileDto.Key` | what a tile shows | kept; what is no reading of this PC stays empty |
+| `CreateOverlayProfileRequest.Name`, `UpdateOverlayProfileRequest.Name` | the name of a design | 100 characters, no slash; a new file is named after its letters and digits, never after a device |
+| `Capture.name`, `CaptureIgnoreRequest.Name` | the name of a program | compared, and kept in a list |
+| `CaptureSettingsPatch.HotkeySound` | one of three names | the file that ships with the service for it |
+| `CaptureSettingsPatch.Hotkey`, `CaptureSettingsPatch.ResetHistoryHotkey` | a combination of keys | parsed; it starts and stops captures and does nothing else |
+| `AggregationRequest.SecondMetric`, `AggregationRequest.ThirdMetric`, `AggregationRequest.RelatedMetric`, `AggregationSettingsPatch.SecondMetric`, `AggregationSettingsPatch.ThirdMetric`, `AggregationSettingsPatch.RelatedMetric`, `CaptureSettingsPatch.SecondMetric`, `CaptureSettingsPatch.ThirdMetric`, `CaptureSettingsPatch.RelatedMetric`, `CaptureSettingsPatch.OutlierHandling`, `AnalysisSettingsPatch.LShapeMetric`, `AnalysisSettingsPatch.Metrics`, `AnalysisSettingsPatch.OutlierMethod`, `Records.kinds`, `Records.lshape`, `Records.metrics`, `Records.outliers`, `Records.sort`, `ReportSettingsPatch.Columns`, `ComparisonOptionsDto.Metrics` | names out of fixed lists | refused if they are not in them |
+| `ComparisonOptionsDto.Curve`, `ComparisonOptionsDto.Sort`, `ComparisonOptionsDto.Tab`, `ComparisonOptionsDto.LabelFirst`, `ComparisonOptionsDto.LabelSecond` | words of the comparison view | kept for it, with a limit for their length; the service does nothing by them |
+| `AppearanceSettingsPatch.Theme`, `WindowSettingsPatch.Mode`, `OverlaySettingsPatch.Anchor`, `OverlaySettingsPatch.Delivery` | names out of fixed lists | the same |
+| `OverlaySettingsPatch.Display` | the id of a display | kept; one that is not there means the game's |
+| `SensorLeaseRequest.SensorIds`, `Sensors.ids`, `SensorSettingsPatch.Logged` | ids of sensors | compared with what the hardware has |
+| `Records.search`, `Records.game` | texts to look for | parameters of a query, never part of its text |
+| `RecordEdit.GameName`, `RecordEdit.Comment`, `RecordEdit.Processor`, `RecordEdit.Gpu`, `RecordEdit.SystemRam`, `RecordEdit.Motherboard`, `RecordEdit.ResolutionInfo` | texts | written into the capture as JSON. The name of the process, which gives an aggregate its file name, cannot be changed here; a file from elsewhere can have any |
+| `CreateComparisonSetRequest.Name`, `CreateComparisonSetRequest.Description`, `UpdateComparisonSetRequest.Name`, `UpdateComparisonSetRequest.Description`, `DuplicateComparisonSetRequest.Name`, `ComparisonSetItemRequest.Label`, `ComparisonSetItemRequest.Caption`, `OverlayGroupMemberChangeDto.Label` | texts | kept |
+
+## What stays
+
+What the review found and does not close. None of it is new with W4.
+
+- **Documents and pictures are parsed by an administrator.** A design goes through the renderer's own code (C++) and its pictures through Windows' decoders, a capture through a JSON
+  parser, and the database, which the user can change, through SQLite. An error in one of these that lets a document run code would run it as an administrator. Sizes are limited; that is
+  not the same. A renderer in a process without these rights would close it, and is a change of its own (Windows plan, section 4, "To evaluate").
+- **A program of the user can use up the service**: import a file of gigabytes, start and stop, end it. It could do the same to the PC.
+- **What the hook does in the target** is 1.9's: the review ends where the process is chosen and the DLL is the one of the installation.

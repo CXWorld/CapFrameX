@@ -399,6 +399,23 @@ public sealed class PrivilegeBoundaryTests : IAsyncLifetime
         }
     }
 
+    [Fact]
+    public async Task A_folder_that_is_closed_to_the_user_is_not_taken_for_an_empty_one()
+    {
+        // Its records would be gone from the index, and from every comparison they are in.
+        Capture(Captures);
+        var closed = Path.GetDirectoryName(Capture(Path.Combine(Captures, "closed"), "two.json"))!;
+        Assert.Equal(2, (await IndexAsync()).Length);
+        LessUser.HideFromUser(closed);
+
+        await Assert.ThrowsAnyAsync<UnauthorizedAccessException>(IndexAsync);
+        Assert.Equal(2, (await Get("records")).GetProperty("records").GetArrayLength());
+
+        // An import takes what it gets.
+        var import = await Send(HttpMethod.Post, "records/import", new { path = Captures });
+        Assert.Equal(1, (await import.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("total").GetInt32());
+    }
+
     [Theory]
     [InlineData(@"\\.\pipe\{pipe}")]
     [InlineData(@"\\?\pipe\{pipe}")]

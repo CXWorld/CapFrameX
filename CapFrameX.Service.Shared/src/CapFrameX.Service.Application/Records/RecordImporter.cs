@@ -80,7 +80,7 @@ public sealed class RecordImporter(
             return new RecordImportResult(0, 0, 0, [$"'{directory}' does not exist."]);
         }
 
-        return await ImportAsync(UserFiles.List(directory, "*" + RecordFileReader.Extension, recursive), cancellationToken);
+        return await ImportAsync(UserFiles.List(directory, "*" + RecordFileReader.Extension, recursive, withoutClosed: true), cancellationToken);
     }
 
     /// <summary>Imports the named capture files.</summary>

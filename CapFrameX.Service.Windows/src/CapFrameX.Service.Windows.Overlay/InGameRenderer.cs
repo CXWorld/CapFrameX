@@ -112,7 +112,7 @@ internal sealed class InGameRenderer : IInGameRenderer
         _missing = null;
         _dormantSince = null;
         _barred = processId != 0 ? _entry.Problem(processId) : null;
-        _targets.OnNext(_barred is null ? processId : 0);
+        _targets.OnNext(_barred is null && _hookProblem is null ? processId : 0);
         Refresh();
     }
 

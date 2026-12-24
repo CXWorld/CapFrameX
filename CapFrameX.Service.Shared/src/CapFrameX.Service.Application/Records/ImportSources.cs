@@ -55,7 +55,7 @@ public static class ImportSources
 
         try
         {
-            return UserFiles.List(directory, "*" + RecordFileReader.Extension, recursive: true).Count;
+            return UserFiles.List(directory, "*" + RecordFileReader.Extension, recursive: true, withoutClosed: true).Count;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
