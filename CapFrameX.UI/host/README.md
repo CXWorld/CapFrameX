@@ -41,7 +41,7 @@ The tests register nothing, start nothing and change nothing. They read one of W
 | `cef/` | the pinned CEF package and how to get it. The package itself (`cef/package/`) is never committed |
 | `tools/brand` | gives CEF's `bootstrap.exe` our icon and version: that is `CapFrameX.exe` |
 | `tools/service_status` | says how the service of a PC stands, as the host sees it. Not shipped |
-| `measure/` | answers the questions of the plan, 6.2b |
+| `measure/` | answers the questions of the plan, 6.2b. `page.mjs` looks into the page with Playwright, `bare.mjs` without: attached, Playwright takes over what the page saves |
 
 ## A new CEF
 

@@ -3,6 +3,9 @@
 #include <winsock2.h>
 #include <shellapi.h>
 
+#include <algorithm>
+#include <fstream>
+#include <iterator>
 #include <string>
 
 namespace cx::service {
@@ -82,6 +85,22 @@ std::optional<std::filesystem::path> FindLog(const Installation& installation) {
     const auto log = installation.runtime.parent_path() / "Logs" / kLog;
     std::error_code error;
     return std::filesystem::is_regular_file(log, error) ? std::optional(log) : std::nullopt;
+}
+
+std::optional<std::string> EndOfLog(const Installation& installation) {
+    constexpr std::streamoff most = 6000;
+    const auto log = FindLog(installation);
+    std::ifstream stream(log.value_or(std::filesystem::path()), std::ios::binary | std::ios::ate);
+    if (!log || !stream) return std::nullopt;
+    const std::streamoff size = stream.tellg();
+    stream.seekg(std::max<std::streamoff>(0, size - most));
+    std::string text(std::istreambuf_iterator<char>(stream), {});
+    // Not the rest of a line, which might begin in the middle of a letter.
+    if (size > most) text.erase(0, std::min(text.find('\n'), text.size() - 1) + 1);
+    const auto last = text.find_last_not_of("\r\n ");
+    if (last == std::string::npos) return std::nullopt;
+    text.erase(last + 1);
+    return text;
 }
 
 }  // namespace cx::service

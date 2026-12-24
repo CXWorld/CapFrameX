@@ -34,6 +34,20 @@ using Microsoft::WRL::ComPtr;
 // The thread that has the dialog open.
 std::atomic<DWORD> choosing = 0;
 
+std::optional<std::filesystem::path> Ask(IFileDialog& dialog, HWND window, FILEOPENDIALOGOPTIONS more) {
+    FILEOPENDIALOGOPTIONS options = 0;
+    ComPtr<IShellItem> chosen;
+    if (FAILED(dialog.GetOptions(&options)) || FAILED(dialog.SetOptions(options | more | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST | FOS_DONTADDTORECENT))) return std::nullopt;
+    choosing = GetCurrentThreadId();
+    const HRESULT shown = dialog.Show(window);
+    choosing = 0;
+    wchar_t* path = nullptr;
+    if (FAILED(shown) || FAILED(dialog.GetResult(&chosen)) || FAILED(chosen->GetDisplayName(SIGDN_FILESYSPATH, &path))) return std::nullopt;
+    const std::filesystem::path answer(path);
+    CoTaskMemFree(path);
+    return answer;
+}
+
 }  // namespace
 
 bool IsShowable(const std::filesystem::path& path, bool folder) {
@@ -68,21 +82,26 @@ bool ShowFolder(const std::filesystem::path& folder) {
 
 std::optional<std::filesystem::path> ChooseFolder(HWND window, const std::wstring& title, const std::filesystem::path& from) {
     const Com com;
-    ComPtr<IFileOpenDialog> dialog;
-    ComPtr<IShellItem> begin, chosen;
-    FILEOPENDIALOGOPTIONS options = 0;
-    if (FAILED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dialog))) || FAILED(dialog->GetOptions(&options)) ||
-        FAILED(dialog->SetOptions(options | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST | FOS_DONTADDTORECENT)) || FAILED(dialog->SetTitle(title.c_str())))
-        return std::nullopt;
+    ComPtr<IFileDialog> dialog;
+    ComPtr<IShellItem> begin;
+    if (FAILED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dialog))) || FAILED(dialog->SetTitle(title.c_str()))) return std::nullopt;
     if (IsShowable(from, true) && SUCCEEDED(SHCreateItemFromParsingName(from.c_str(), nullptr, IID_PPV_ARGS(&begin)))) dialog->SetFolder(begin.Get());
-    choosing = GetCurrentThreadId();
-    const HRESULT shown = dialog->Show(window);
-    choosing = 0;
-    wchar_t* path = nullptr;
-    if (FAILED(shown) || FAILED(dialog->GetResult(&chosen)) || FAILED(chosen->GetDisplayName(SIGDN_FILESYSPATH, &path))) return std::nullopt;
-    const std::filesystem::path folder(path);
-    CoTaskMemFree(path);
-    return folder;
+    return Ask(*dialog.Get(), window, FOS_PICKFOLDERS);
+}
+
+std::optional<std::filesystem::path> ChooseWhereToSave(HWND window, const std::wstring& name, const std::wstring& ending) {
+    const Com com;
+    ComPtr<IFileDialog> dialog;
+    ComPtr<IShellItem> documents;
+    std::wstring kind = ending, pattern = L"*." + ending;
+    CharUpperW(kind.data());
+    const COMDLG_FILTERSPEC types[]{{kind.c_str(), pattern.c_str()}};
+    if (FAILED(CoCreateInstance(CLSID_FileSaveDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dialog))) || FAILED(dialog->SetFileTypes(1, types)) || FAILED(dialog->SetDefaultExtension(ending.c_str())) ||
+        FAILED(dialog->SetFileName(name.c_str())))
+        return std::nullopt;
+    // Where nothing was saved before; after that Windows begins in the folder of the last time.
+    if (SUCCEEDED(SHGetKnownFolderItem(FOLDERID_Documents, KF_FLAG_DEFAULT, nullptr, IID_PPV_ARGS(&documents)))) dialog->SetDefaultFolder(documents.Get());
+    return Ask(*dialog.Get(), window, FOS_OVERWRITEPROMPT);
 }
 
 void EndChoosing() {

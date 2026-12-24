@@ -37,14 +37,17 @@ struct Settings {
     std::function<void(const std::string&)> open;
     // Answers the second start that it was heard.
     std::function<void()> heard;
-    // These four run on a thread of their own and may take their time.
+    // These run on a thread of their own and may take their time.
     // Asks the service, by a path of its API: what it answers, if it does.
     std::function<std::optional<std::string>(const std::string&)> ask;
     // Shows a file in its folder, or a folder, in the system's file manager.
     std::function<bool(const std::filesystem::path&, bool folder)> show;
-    // Has the user choose a folder, beginning at the given one; and ends that from another thread.
+    // Has the user say where a file goes, by its name and ending; or choose a folder, beginning at the given one. And ends either from another thread.
+    std::function<std::optional<std::filesystem::path>(CefWindowHandle, const std::filesystem::path& name, std::string_view ending)> saveAs;
     std::function<std::optional<std::filesystem::path>(CefWindowHandle, Purpose, const std::filesystem::path&)> choose;
     std::function<void()> endChoosing;
+    // The last lines of the service's log.
+    std::function<std::optional<std::string>()> endOfLog;
     // Does what helps against a failure of the service.
     std::function<Outcome(service::Repair, CefWindowHandle)> repair;
     // Gives a new window its icon.
@@ -149,6 +152,7 @@ private:
     std::chrono::steady_clock::time_point shownLast_{};
     // Why there is no service, as long as that is what the page says, and the view the user was in before.
     std::optional<service::Failure> failure_;
+    bool logShown_ = false;
     std::string view_ = kHome;
     std::atomic<bool> searching_ = false;
     std::atomic<bool> hasShown_ = false;

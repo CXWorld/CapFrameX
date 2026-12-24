@@ -11,7 +11,7 @@ inline constexpr std::string_view kStartHtml = R"(<!doctype html>
 <head><meta charset="utf-8"><title>CapFrameX</title><link rel="stylesheet" href="/host/start.css"><script src="/host/start.js" defer></script></head>
 <body>
 <header><span>CapFrameX</span><nav><button id="minimize" aria-label="Minimize">&#x2013;</button><button id="close" aria-label="Close">&#x2715;</button></nav></header>
-<main><img src="/icon.svg" alt="" width="56" height="56"><h1 id="title"></h1><p id="text"></p><p id="note" role="status"></p><div id="actions" hidden><button id="repair"></button><button id="retry">Try again</button></div><p id="code"></p></main>
+<main><img src="/icon.svg" alt="" width="56" height="56"><h1 id="title"></h1><p id="text"></p><p id="note" role="status"></p><pre id="log" tabindex="0" aria-label="The end of the service's log" hidden></pre><div id="actions" hidden><button id="repair"></button><button id="retry">Try again</button></div><p id="code"></p></main>
 </body>
 </html>
 )";
@@ -30,6 +30,7 @@ main button{margin:6px 4px 0;padding:6px 18px;border:1px solid light-dark(#00000
 main button:hover{background:light-dark(#f6f6f6,#37383e)}
 main #repair{border-color:transparent;background:#0067c0;color:#fff}
 main #repair:hover{background:#1a74c4}
+#log{box-sizing:border-box;width:min(860px,100%);max-height:38vh;margin:4px 0 0;padding:10px 12px;overflow:auto;border:1px solid light-dark(#0000001f,#ffffff1f);border-radius:4px;background:light-dark(#fff,#141517);text-align:left;font:11.5px/1.5 "Cascadia Mono",Consolas,monospace;white-space:pre-wrap;user-select:text}
 #note{opacity:1;font-weight:600}
 #note:empty{display:none}
 )";
@@ -40,13 +41,13 @@ const failures = {
   taskOfAnother: ['Another CapFrameX starts its service here', 'The scheduled task of this PC belongs to another installation. Set up here, it starts the service of this one from then on; Windows asks for administrator rights for that.'],
   taskDisabled: ['The CapFrameX service is switched off', 'Its scheduled task is disabled in the Task Scheduler of Windows. Set up anew it works again; Windows asks for administrator rights for that.'],
   taskRefused: ['Windows does not let CapFrameX start its service', 'Your account may not run the scheduled task. Set up anew it is yours; Windows asks for administrator rights for that.'],
-  schedulerUnavailable: ['The Task Scheduler of Windows does not answer', 'CapFrameX starts its service with it.'],
-  starterNotRun: ['The CapFrameX service could not be started', 'Files of the installation are missing. Repair the installation.'],
-  serviceMissing: ['The CapFrameX service is missing', 'Files of the installation are missing. Repair the installation.'],
-  serviceNotStartable: ['The CapFrameX service could not be started', 'Its program is damaged. Repair the installation.'],
+  schedulerUnavailable: ['The Task Scheduler of Windows does not answer', 'CapFrameX starts its service with it. Try again, and if that does not help, start the PC anew.'],
+  starterNotRun: ['The CapFrameX service could not be started', 'Files of CapFrameX are missing. Install it again over this one, which puts them back.'],
+  serviceMissing: ['The CapFrameX service is missing', 'Files of CapFrameX are missing. Install it again over this one, which puts them back.'],
+  serviceNotStartable: ['The CapFrameX service could not be started', 'Its program is damaged. Install CapFrameX again over this one, which replaces it.'],
   notElevated: ['The CapFrameX service has too few rights', 'Its scheduled task has to give it administrator rights. CapFrameX can set it up anew; Windows asks for them.'],
   portTaken: ['Another program uses the port of the CapFrameX service', 'End that program and try again, or let CapFrameX use another port from now on.'],
-  endedAtOnce: ['The CapFrameX service ended right after its start', 'Somebody may have closed it.'],
+  endedAtOnce: ['The CapFrameX service ended right after its start', 'Somebody may have closed it. Try again to start it once more.'],
   crashed: ['The CapFrameX service ended with an error', 'The end of its log says more.'],
   noAnswer: ['The CapFrameX service does not answer', 'It may still be starting. The end of its log says more.'],
 };
@@ -67,6 +68,14 @@ window.cxStart = (state, failure, repair, code, note) => {
   element('actions').hidden = state !== 'failed';
   element('repair').hidden = !repairs[repair];
   element('repair').textContent = repairs[repair] ?? '';
+  if (state !== 'failed' || !note) element('log').hidden = true;
+};
+window.cxLog = (text) => {
+  element('note').textContent = text ? '' : notes.noLog;
+  element('log').textContent = text;
+  element('log').hidden = !text;
+  element('log').scrollTop = element('log').scrollHeight;
+  if (text) element('repair').textContent = 'Show the file';
 };
 element('repair').addEventListener('click', () => window.cxHost?.service?.repair());
 element('retry').addEventListener('click', () => window.cxHost?.service?.retry());

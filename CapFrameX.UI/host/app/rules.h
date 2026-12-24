@@ -33,6 +33,10 @@ bool IsRecordId(std::string_view text);
 enum class Folder { Captures, Configuration, Data, Logs };
 std::optional<Folder> ParseFolder(std::string_view name);
 
+// The ending of a file the page may offer to save, by the name it gives it: those it makes, and nothing Windows would run. Nothing for another one, or for a
+// name that is more than a name.
+std::optional<std::string_view> SavableAs(std::string_view name);
+
 // What the user is asked to choose a folder for.
 enum class Purpose { Captures, Import };
 std::optional<Purpose> ParsePurpose(std::string_view name);

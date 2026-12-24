@@ -10,7 +10,7 @@ endforeach()
 
 foreach(test placement rules)
     add_executable(cx-${test}-test ${test}_test.cpp)
-    target_link_libraries(cx-${test}-test PRIVATE cx-host-rules)
+    target_link_libraries(cx-${test}-test PRIVATE cx-host-rules cx-service-link)
     add_test(NAME ${test} COMMAND cx-${test}-test)
 endforeach()
 

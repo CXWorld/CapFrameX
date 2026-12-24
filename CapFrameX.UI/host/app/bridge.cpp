@@ -1,5 +1,6 @@
 #include "bridge.h"
 
+#include <cmath>
 #include <map>
 #include <string>
 
@@ -21,7 +22,7 @@ public:
             if (arguments.empty() || !arguments[0]->IsObject()) return true;
             const auto layout = arguments[0];
             const auto mode = layout->GetValue("mode"), width = layout->GetValue("width"), height = layout->GetValue("height"), remember = layout->GetValue("remember");
-            const auto number = [](const CefRefPtr<CefV8Value>& value) { return value && (value->IsInt() || value->IsDouble()); };
+            const auto number = [](const CefRefPtr<CefV8Value>& value) { return value && (value->IsInt() || value->IsDouble()) && std::abs(value->GetDoubleValue()) < 100000; };
             if (!mode || !mode->IsString() || !number(width) || !number(height)) return true;
             const auto list = message->GetArgumentList();
             list->SetString(0, mode->GetStringValue());

@@ -59,6 +59,14 @@ std::optional<Folder> ParseFolder(std::string_view name) {
     return std::nullopt;
 }
 
+std::optional<std::string_view> SavableAs(std::string_view name) {
+    if (name.empty() || name.size() > 200 || name.front() == '.' || name.front() == ' ') return std::nullopt;
+    if (std::any_of(name.begin(), name.end(), [](char c) { return (c >= 0 && c < ' ') || std::string_view("/\\:*?\"<>|\x7f").find(c) != std::string_view::npos; })) return std::nullopt;
+    for (const std::string_view ending : {"csv", "json", "png"})
+        if (name.size() > ending.size() + 1 && name.ends_with(ending) && name[name.size() - ending.size() - 1] == '.') return ending;
+    return std::nullopt;
+}
+
 std::optional<Purpose> ParsePurpose(std::string_view name) {
     if (name == "captures") return Purpose::Captures;
     if (name == "import") return Purpose::Import;

@@ -221,10 +221,19 @@ void Host::Again() {
 
 void Host::Repair() {
     // Only what the page offers at this moment.
-    if (!failure_ || searching_ || !window_) return;
+    if (!failure_ || searching_ || !window_ || !browser_) return;
     const auto what = service::RepairFor(failure_->problem);
     if (what == service::Repair::Retry) return Again();
     if (what == service::Repair::RepairInstallation) return;
+    // First what it says, and with another click the file itself.
+    if (what == service::Repair::ShowLog && !logShown_) {
+        const auto lines = settings_.endOfLog();
+        const auto text = CefValue::Create();
+        text->SetString(lines.value_or(std::string()));
+        // A text from outside: it goes to the page as a string of JSON, and is only ever shown as text there.
+        logShown_ = lines.has_value();
+        return browser_->GetMainFrame()->ExecuteJavaScript("window.cxLog?.(" + CefWriteJSON(text, JSON_WRITER_DEFAULT).ToString() + ")", kStart, 0);
+    }
     Errand([this, what, window = window_->GetWindowHandle()] {
         const auto outcome = settings_.repair(what, window);
         CefPostTask(TID_UI, base::BindOnce([](CefRefPtr<Host> self, service::Repair done, Outcome came) {
@@ -289,6 +298,7 @@ void Host::Show(const char* state, const service::Connection* connection, const 
     shown_ = std::string("window.cxStart?.('") + state + "'";
     if (connection && connection->failure) {
         const auto failure = *connection->failure;
+        if (!failure_) logShown_ = false;
         failure_ = failure;
         const std::string problem(service::NameOf(failure.problem)), repair(service::NameOf(service::RepairFor(failure.problem)));
         settings_.say("service: " + problem + " (" + std::to_string(failure.code) + ")");
@@ -345,7 +355,7 @@ void Host::Keep() {
     if (!placements_.Save(settings_.placements)) settings_.say("the place of the window was not kept");
 }
 
-void Host::SetLayout(Mode mode, Size wanted, std::optional<bool> remember) {
+void Host::SetLayout(Mode mode, Size asked, std::optional<bool> remember) {
     const bool changed = remember && *remember != placements_.remember;
     if (changed) placements_.remember = *remember;
     if (mode == mode_) {
@@ -359,6 +369,7 @@ void Host::SetLayout(Mode mode, Size wanted, std::optional<bool> remember) {
     const auto display = window_->GetDisplay() ? window_->GetDisplay() : CefDisplay::GetPrimaryDisplay();
     const auto room = AreaOf(display->GetWorkArea());
     const auto place = placements_.remember ? placements_.Find(mode, {display->GetID()}) : std::nullopt;
+    const auto wanted = Limit(asked, mode, {room.width, room.height});
     const auto was = normal_;
     if (window_->IsMaximized()) window_->Restore();
     if (place) window_->SetBounds(RectOf(Fit(*place, room)));
@@ -454,8 +465,19 @@ bool Host::CanDownload(CefRefPtr<CefBrowser>, const CefString& address, const Ce
 }
 
 bool Host::OnBeforeDownload(CefRefPtr<CefBrowser>, CefRefPtr<CefDownloadItem>, const CefString& name, CefRefPtr<CefBeforeDownloadCallback> callback) {
-    // Where it goes says the user, in the dialog of the system.
-    callback->Continue(name, true);
+    // Where it goes says the user. A callback nobody calls is the end of the download.
+    const auto ending = SavableAs(std::string(name));
+    if (!ending || !window_) {
+        settings_.say("refused to save a file of another kind");
+        return true;
+    }
+    Errand([this, callback, ending = *ending, named = std::filesystem::path(name.ToString16()), window = window_->GetWindowHandle()] {
+        const auto path = settings_.saveAs(window, named, ending);
+        CefPostTask(TID_UI, base::BindOnce([](CefRefPtr<Host> self, CefRefPtr<CefBeforeDownloadCallback> goOn, std::optional<std::filesystem::path> to) {
+            self->busy_ = false;
+            if (to) goOn->Continue(to->u16string(), false);
+        }, CefRefPtr<Host>(this), callback, path));
+    });
     return true;
 }
 

@@ -6610,6 +6610,21 @@ repeated alone. The one that scrolls 5000 records had 55.2 fps where 58 are aske
 **Known gaps.** The owner has not seen any of it. Not tried, since each shows or changes something on this PC: a window of the Explorer, Windows' question for the task, the port as a variable of the user and the service's start on it. Two displays. In the mockup and not built: "Keep on top in Capture mode", the
 choice of the title bar. Linux.
 
+## 2026-12-24 - WP-H2, second piece: saving works, every failure has its page, the odd cases
+
+**Scope.** `CapFrameX.UI/host/`: `app/host`, `app/rules`, `app/start_page.h`, `app/windows/`, `service/windows/repairs`, `tests/`, `measure/` (new `bare.mjs`). Plan: UI 6.2, 6.2a, 6.2c Q13 and Q17. After a list of another session of what it will look at.
+
+**A fault from WP-H1.** Nothing could be saved: CEF's dialog for a file never came, neither an error. It was not seen before, since Playwright takes over the downloads of every page it is attached to; the test uses the bare protocol now. The host asks with Windows' own dialog, and takes only the
+three kinds of files the page makes.
+
+**Added.** A right click on the title bar and one from the taskbar open the window's menu. The end of the service's log is shown in the page, as the Windows plan 2.3 asks for; before it was only the file in the Explorer. Failures that only an installation can repair say what to do.
+
+**Verification.** CTest 5 of 5, now with the words and the button of every failure, endings of files, and the end of a log. `measure.py hidden Q13` and `Q17`, with six cases of places, four of dialogs that are open at the end, 13 pages, a script in the log, and ten kinds of misuse. The build for users compiles.
+
+**For the owner to decide.** A saved file has Windows' mark of the web (`ZoneId=3`), as every download of Chromium. Excel then opens a CSV in its protected view. 1.9 does not have that. It was left, since it also protects from a page that was taken over.
+
+**Known gaps.** As before: the Explorer's window, Windows' question, another port, two displays, Linux.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:

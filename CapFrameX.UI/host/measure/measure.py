@@ -537,6 +537,13 @@ def q13(_):
             if opens:
                 program.type_into_menu(letter)
             say(f'  it opens: {opens}, beside the window: {beside}; {name} from it: {bool(opens and soon(there))}')
+        for name, ask in (('a right click on the title bar', program.right_click_on_title), ('the taskbar', program.menu_from_taskbar)):
+            program.restore()
+            ask()
+            opens = bool(soon(program.menus))
+            if opens:
+                program.type_into_menu('x' if name.startswith('a') else 'r')
+            say(f'  by {name}: it opens: {opens}; {"Maximise" if name.startswith("a") else "Restore"} from it: {bool(opens and soon(lambda: program.is_maximised() == name.startswith("a")))}')
     # Its loop is not CEF's, and a window that goes meanwhile must not leave the program in it.
     for name, close in (('Close from it', lambda program: program.type_into_menu('c')), ('closed from outside', Program.close), ('the end of the session', Program.end_of_session)):
         with host('menu-' + name.replace(' ', '-')) as program:
@@ -604,6 +611,36 @@ def places():
         ready(program, port)
         say(f'  nor after a new start: {program.place()}')
 
+    # What may be in the file, whatever put it there: a display that is gone, one far outside, a tiny window, half a file, and one that was being written.
+    name = 'places-odd'
+    shutil.rmtree(folder(f'host-{name}'), ignore_errors=True)
+    file = folder(f'host-{name}') / 'CapFrameX.Window.txt'
+    with host(name, port=(port := debugging_port())) as program:
+        ready(program, port)
+        usual = program.place()
+    display = re.search(r'place full (-?\d+)', file.read_text()).group(1)
+    first_line = 'capframex-window 1\nmode full\nremember 1\n'
+    for what, text in (('a display that is gone', f'{first_line}place full 12345 -3000 40 1100 700 1\n'), ('a place outside', f'{first_line}place full {display} 9000 9000 1100 700 0\n'),
+                       ('a tiny window', f'{first_line}place full {display} 100 100 10 10 0\n'), ('half a file', f'{first_line}place full {display} 10'), ('no file of ours', '\x00' * 3000)):
+        file.write_text(text, newline='\n')
+        file.with_name(file.name + '.new').write_text('capframex-window 1\nplace full', newline='\n')
+        with host(name, port=(port := debugging_port())) as program:
+            ready(program, port)
+            place = program.place()
+            say(f'  {what}: {"as for the first time" if place == usual and not program.is_maximised() else place}')
+    file.write_text(f'{first_line}place full {display} 100 60 1200 700 0\n', newline='\n')
+    with host(name, port=(port := debugging_port())) as one, host(name) as other:
+        soon(lambda: one.windows() or other.windows(), 40)
+        time.sleep(4)
+        left = [program.place() for program in (one, other) if program.windows()]
+        say(f'  two starts at once: {len(left)} window, at {left}')
+        left_one = one if one.windows() else other
+        left_one.maximise()
+        soon(left_one.is_maximised)
+        left_one.end_of_session()
+        left_one.ended_within(20)
+    say(f'  the session ended with it maximised: {[line for line in file.read_text().splitlines() if line.startswith("place")]}')
+
 
 def files():
     shutil.rmtree(folder('host-files'), ignore_errors=True)
@@ -625,15 +662,88 @@ def files():
                 say(f'  a dialog, "{title}", a second one meanwhile: {second}; {"cancelled" if button == 2 else "agreed to"}: {answer.result()}')
                 soon(lambda: not program.dialog())
         # Nobody is left to answer it.
-        says(port, "void cxHost.files.chooseFolder('import')")
-        opens = bool(soon(program.dialog))
+    # A file the page made. Into a folder of ours, by its full name in the dialog.
+    def save(name, text='first'):
+        subprocess.run(['node', str(HERE / 'bare.mjs'), str(port), f"void Object.assign(document.createElement('a'), {{ href: URL.createObjectURL(new Blob(['{text}'])), download: '{name}' }}).click()"], timeout=30, check=True)
+
+    shutil.rmtree(folder('saved'), ignore_errors=True)
+    file = folder('saved') / 'capture one.csv'
+    with host('save', AS_SEEN, port=(port := debugging_port())) as program:
+        ready(program, port)
+        save('capture.csv')
+        title = soon(program.dialog)
         time.sleep(1.5)
-        begin = time.time()
-        program.close()
-        say(f'  closed while a dialog is open ({opens}): the program ends: {program.ended_within(20)}, after {time.time() - begin:.1f} s')
+        program.dialog(2)
+        soon(lambda: not program.dialog())
+        save('capture.csv')
+        soon(program.dialog)
+        time.sleep(1.5)
+        program.type_into_dialog(str(file.with_suffix('')))
+        program.dialog(1)
+        soon(file.exists)
+        time.sleep(1)
+        say(f'  the dialog "{title}" for a file: cancelled nothing is saved, then {[one.name for one in folder("saved").iterdir()]} with {file.read_text() if file.exists() else None!r}')
+        for name in ('tool.exe', 'page.html', 'link.csv.lnk'):
+            save(name)
+            time.sleep(1.5)
+            say(f'  a file {name}: a dialog comes: {bool(program.dialog())}')
+
+    # Each dialog has a loop of its own, as the menu had, and nobody is left to answer it.
+    for name, ask in (('a folder', lambda: says(port, "void cxHost.files.chooseFolder('import')")), ('a file to save', lambda: save('capture.csv'))):
+        for how, end in (('closed', Program.close), ('the session ends', Program.end_of_session)):
+            with host(f'dialog-{how[:3]}-{name[2:6]}', AS_SEEN, port=(port := debugging_port())) as program:
+                ready(program, port)
+                ask()
+                title = soon(program.dialog)
+                time.sleep(1.5)
+                begin = time.time()
+                end(program)
+                say(f'  {how} while the dialog "{title}" for {name} is open: the program ends: {program.ended_within(30)}, after {time.time() - begin:.1f} s')
 
 
 def repairs():
+    # A page for every failure, and nothing on it that does nothing.
+    empty = folder('no-service')
+    (empty / 'portable.json').write_text('{}')
+    shutil.rmtree(folder('host-pages'), ignore_errors=True)
+    port = debugging_port()
+    with Program([str(HOST), f'--cx-service={empty}', f'--cx-own={folder("host-pages")}', f'--remote-debugging-port={port}']) as program:
+        soon(program.windows, 40)
+        soon(lambda: says(port, 'code.textContent', 'start'), 20)
+        repair = {'registerTask': 'taskMissing taskOfAnother taskDisabled taskRefused notElevated', 'repairInstallation': 'starterNotRun serviceMissing serviceNotStartable', 'chooseAnotherPort': 'portTaken',
+                  'showLog': 'crashed noAnswer', 'retry': 'schedulerUnavailable endedAtOnce'}
+        for way, names in repair.items():
+            for name in names.split():
+                shown = says(port, f"cxStart('failed', '{name}', '{way}', 3, ''), [title.textContent, text.textContent, [...actions.children].filter((one) => !one.hidden).map((one) => one.textContent)]", 'start')
+                say(f'  {name}: {shown}')
+        attack = '<img src=x onerror=window.bad=1>\\n");window.bad=1;//'
+        says(port, f"cxLog({json.dumps(attack)})", 'start')
+        say(f'  a log with a script in it: run {says(port, "window.bad ?? null", "start")}, shown as it is {says(port, "log.textContent", "start") == json.loads(json.dumps(attack))}')
+
+    # A service that ends with an error: one of Windows' own programs does so where it is started without a word.
+    crashed = folder('crashed-service')
+    shutil.copy(Path(os.environ['SystemRoot']) / 'System32' / 'timeout.exe', crashed / 'CapFrameX.Service.Start.exe')
+    (crashed / 'portable.json').write_text('{}')
+    (crashed / 'Logs').mkdir(exist_ok=True)
+    for text, what in (('one\n<b>two</b>\n', 'with a log'), (None, 'without one')):
+        log = crashed / 'Logs' / 'CapFrameX.Service.log'
+        log.unlink(missing_ok=True)
+        if text:
+            log.write_text(text)
+        shutil.rmtree(folder('host-crashed'), ignore_errors=True)
+        port = debugging_port()
+        with Program([str(HOST), f'--cx-service={crashed}', f'--cx-own={folder("host-crashed")}', f'--remote-debugging-port={port}', '--cx-direct']) as program:
+            soon(program.windows, 40)
+            soon(lambda: says(port, 'code.textContent', 'start'), 20)
+            what_failed = says(port, 'code.textContent', 'start')
+            seen = "[log.hidden ? null : log.textContent, note.textContent, repair.textContent]"
+            says(port, 'repair.click()', 'start')
+            time.sleep(1)
+            first = says(port, seen, 'start')
+            says(port, 'repair.click()', 'start')
+            time.sleep(1.5)
+            say(f'  {what} ({what_failed}): {first}; clicked again: {handed_over("host-crashed")}')
+
     # No task on this PC, or one of another installation: both have the same repair. What it would do, this build only writes down.
     empty = folder('no-service')
     (empty / 'portable.json').write_text('{}')
@@ -650,6 +760,36 @@ def repairs():
             time.sleep(2)
             say(f'  without a service: {before}' if outcome == 'done' else f'  {outcome}: {says(port, "note.textContent", "start")!r}')
             say(f'    asked for: {handed_over(name)}')
+
+
+def misuse():
+    """What a script gets that has taken over the page: the bridge is all it has of the PC beside the service."""
+    shutil.rmtree(folder('host-misuse'), ignore_errors=True)
+    with host('misuse', AS_SEEN, port=(port := debugging_port())) as program:
+        ready(program, port)
+        before = program.place()
+        tried = {
+            'a folder a hundred times': "(async () => { const got = {}; for (let i = 0; i < 100; i++) { const one = await cxHost.files.openFolder('logs'); got[one] = (got[one] ?? 0) + 1; } return got; })()",
+            'all of them at once': "Promise.all(Array.from({ length: 200 }, () => cxHost.files.openFolder('data'))).then((all) => all.filter((one) => one === 'shown').length)",
+            'names that are none': "Promise.all(['..', 'C:\\\\', '\\\\\\\\server\\\\share', 'shell:startup', 'logs\\u0000', 'constructor', ''].map((one) => cxHost.files.openFolder(one)))",
+            'ids that are none': "Promise.all(['', '*', '..', '%2e%2e', '0f8fad5b-d9cb-469f-a165-70867728950e/../../app/paths', 'x'.repeat(1e6)].map((one) => cxHost.files.revealRecord(one)))",
+            'no text at all': "[() => cxHost.files.openFolder(), () => cxHost.files.openFolder({}), () => cxHost.files.revealRecord(1), () => cxHost.files.chooseFolder(null)].map((one) => { try { one(); return 'TAKEN'; } catch { return 'refused'; } })",
+            'a dialog for nothing': "Promise.all(['', 'x', 'C:\\\\'].map((one) => cxHost.files.chooseFolder(one)))",
+            'a repair where nothing failed': "(cxHost.service.repair(), cxHost.service.repair({}), 'asked')",
+            'windows of any size': "[NaN, Infinity, -1e308, 1e308, 2 ** 31, '5', null].map((one) => void cxHost.window.setLayout({ mode: 'full', layout: 'x', width: one, height: one })) && ['kiosk', '', null, 1].map((one) => void cxHost.window.setLayout({ mode: one, width: 500, height: 500 })) && 'asked'",
+            'the bridge of a frame': "(() => { const made = document.body.appendChild(document.createElement('iframe')); return String(made.contentWindow.cxHost); })()",
+            'another bridge in its place': "(() => { try { window.cxHost = 1; cxHost.files.openFolder = 1; delete window.cxHost; } catch {} return typeof cxHost.files.openFolder; })()",
+        }
+        for what, expression in tried.items():
+            say(f'  {what}: {says(port, expression)}')
+        says(port, "(cxHost.window.setLayout({ mode: 'capture', layout: 'x', width: 99999, height: 99999 }), 1)")
+        time.sleep(1)
+        large = program.place()
+        says(port, "(cxHost.window.setLayout({ mode: 'full', layout: 'x', width: 1, height: 1 }), 1)")
+        time.sleep(1)
+        say(f'  the window: {before}, as large as it gets {large}, as small {program.place()}; a dialog came: {bool(program.dialog())}')
+        given = handed_over('host-misuse')
+        say(f'  given to the file manager {len([one for one in given if "file manager" in one])} times, to Windows {len([one for one in given if "to Windows" in one])} times; the page is there: {ask_page(port, "state").get("connected")}')
 
 
 def comes_back(surroundings):
@@ -671,6 +811,7 @@ def q17(surroundings):
     places()
     files()
     repairs()
+    misuse()
     comes_back(surroundings)
 
 

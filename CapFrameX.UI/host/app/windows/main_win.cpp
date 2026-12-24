@@ -154,9 +154,12 @@ bool StartAgain() {
     return true;
 }
 
+// What the taskbar sends for the menu; it is in no header.
+constexpr UINT kMenuFromTheTaskbar = 0x0313;
+
 // The menu every window has. CEF makes a window without a frame without it (no WS_SYSMENU). It gets one for as long as the menu is open, and is otherwise left as
 // CEF made it.
-void ShowMenu(HWND window) {
+void ShowMenu(HWND window, const POINT* mouse = nullptr) {
     const LONG_PTR style = GetWindowLongPtrW(window, GWL_STYLE);
     SetWindowLongPtrW(window, GWL_STYLE, style | WS_SYSMENU);
     int command = 0;
@@ -169,7 +172,8 @@ void ShowMenu(HWND window) {
         POINT corner{};
         ClientToScreen(window, &corner);
         // To the right of the corner, also where the user has other menus open to the left (SM_MENUDROPALIGNMENT): this one would be beside the window.
-        command = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_LEFTALIGN, corner.x, corner.y, 0, window, nullptr);
+        const auto at = mouse ? *mouse : corner;
+        command = TrackPopupMenu(menu, TPM_RETURNCMD | (mouse && GetSystemMetrics(SM_MENUDROPALIGNMENT) ? TPM_RIGHTALIGN : TPM_LEFTALIGN), at.x, at.y, 0, window, nullptr);
     }
     SetWindowLongPtrW(window, GWL_STYLE, style);
     if (command != 0) PostMessageW(window, WM_SYSCOMMAND, static_cast<WPARAM>(command), 0);
@@ -184,6 +188,12 @@ LRESULT CALLBACK Besides(HWND window, UINT message, WPARAM w, LPARAM l, UINT_PTR
     if (message == WM_CLOSE) EndMenu();
     if (message == WM_SYSCHAR && w == L' ') {
         ShowMenu(window);
+        return 0;
+    }
+    // The other two ways to it: a right click on the title bar, which the page draws and names, and one from the taskbar.
+    if ((message == WM_NCRBUTTONUP && w == HTCAPTION) || message == kMenuFromTheTaskbar) {
+        const POINT mouse{static_cast<short>(LOWORD(l)), static_cast<short>(HIWORD(l))};
+        ShowMenu(window, &mouse);
         return 0;
     }
     return DefSubclassProc(window, message, w, l);
@@ -298,7 +308,9 @@ CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE instance, LPWSTR, int, void* sandb
     settings.choose = [](CefWindowHandle window, host::Purpose purpose, const std::filesystem::path& from) {
         return host::ChooseFolder(window, purpose == host::Purpose::Captures ? L"Choose the capture folder" : L"Choose a folder to import captures from", from);
     };
+    settings.saveAs = [](CefWindowHandle window, const std::filesystem::path& name, std::string_view ending) { return host::ChooseWhereToSave(window, name.wstring(), std::wstring(ending.begin(), ending.end())); };
     settings.endChoosing = host::EndChoosing;
+    settings.endOfLog = [installation = *installation] { return service::EndOfLog(installation); };
 #ifdef CX_HOST_MEASURE
     // Neither a window of the Explorer nor a question of Windows, and nothing is changed on the PC of whoever measures.
     settings.show = [log](const std::filesystem::path& path, bool folder) {

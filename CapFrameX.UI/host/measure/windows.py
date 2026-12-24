@@ -62,6 +62,7 @@ for function, result, *arguments in (
         (user32.GetClassNameW, ctypes.c_int, wintypes.HWND, wintypes.LPWSTR, ctypes.c_int),
         (user32.IsWindowVisible, wintypes.BOOL, wintypes.HWND),
         (user32.GetDlgItem, wintypes.HWND, wintypes.HWND, ctypes.c_int),
+        (user32.GetDlgCtrlID, ctypes.c_int, wintypes.HWND),
         (user32.GetWindowTextW, ctypes.c_int, wintypes.HWND, wintypes.LPWSTR, ctypes.c_int),
         (user32.IsIconic, wintypes.BOOL, wintypes.HWND),
         (user32.IsZoomed, wintypes.BOOL, wintypes.HWND),
@@ -218,6 +219,15 @@ class Program:
                 return ''.join(text)
         return ''
 
+    def maximise(self):
+        for window in self.windows()[:1]:
+            user32.PostMessageW(window, 0x112, 0xF030, 0)
+
+    def restore(self):
+        for window in self.windows()[:1]:
+            user32.PostMessageW(window, 0x112, 0xF120, 0)
+        time.sleep(0.5)
+
     def on_top(self):
         """Above all other windows, without the keyboard: a covered one does less."""
         until = time.time() + 40
@@ -264,6 +274,16 @@ class Program:
         thread.start()
         thread.join()
 
+    def right_click_on_title(self, x=300, y=12):
+        window = self.windows()[0]
+        left, top, *_ = self.place()
+        for message in (0xA4, 0xA5):
+            user32.PostMessageW(window, message, 2, (top + y) << 16 | (left + x))
+
+    def menu_from_taskbar(self):
+        left, top, *_ = self.place()
+        user32.PostMessageW(self.windows()[0], 0x313, 0, (top + 200) << 16 | (left + 200))
+
     def type_into_menu(self, letter):
         user32.PostMessageW(self.windows()[0], 0x102, ord(letter), 1)
 
@@ -286,6 +306,21 @@ class Program:
                     user32.PostMessageW(user32.GetDlgItem(window, press), 0xF5, 0, 0)
                 return name.value
         return ''
+
+    def type_into_dialog(self, text):
+        """Into the field with the name of a file."""
+        def field(child, _):
+            name = ctypes.create_unicode_buffer(100)
+            user32.GetClassNameW(child, name, 100)
+            if name.value == 'Edit' and user32.IsWindowVisible(child) and user32.GetDlgCtrlID(child) == 1001:
+                typed = ctypes.create_unicode_buffer(text)
+                user32.SendMessageTimeoutW(child, 0xC, 0, ctypes.addressof(typed), 2, 3000, None)
+            return True
+        for window in self.windows(also_unseen=True):
+            name = ctypes.create_unicode_buffer(100)
+            user32.GetClassNameW(window, name, 100)
+            if name.value == '#32770':
+                user32.EnumChildWindows(window, EnumWindowsCallback(field), 0)
 
     def is_beside(self, menu):
         """Whether a menu of it begins outside of its window."""

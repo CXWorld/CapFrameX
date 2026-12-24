@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <optional>
+#include <string>
 
 #include "installation.h"
 
@@ -29,5 +30,7 @@ bool ChoosePort(std::uint16_t port);
 
 // The service's log, or nothing where there is none.
 std::optional<std::filesystem::path> FindLog(const Installation& installation);
+// Its last lines, whole ones; nothing where there is none or it is empty.
+std::optional<std::string> EndOfLog(const Installation& installation);
 
 }  // namespace cx::service

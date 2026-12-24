@@ -5,6 +5,8 @@
 
 #include "check.h"
 #include "rules.h"
+#include "service_link.h"
+#include "start_page.h"
 
 using namespace cx::host;
 
@@ -59,10 +61,27 @@ int main() {
     CHECK(Limit({800, 600}, Mode::Full, {1920, 1080}) == (Size{1024, 640}) && Limit({9000, 9000}, Mode::Full, {1920, 1080}) == (Size{1920, 1080}));
     CHECK(Limit({-5, 0}, Mode::Capture, {1920, 1080}) == SmallestSize(Mode::Capture) && Limit({1280, 800}, Mode::Full, {800, 600}) == (Size{1024, 640}));
 
+    // Every failure has its words, and every repair a button, or words for what the program cannot do itself.
+    const std::string_view page = kStartJs;
+    for (int number = 0; number <= static_cast<int>(cx::service::Problem::NoAnswer); ++number) {
+        const auto problem = static_cast<cx::service::Problem>(number);
+        const std::string name(cx::service::NameOf(problem));
+        const auto begin = page.find("\n  " + name + ": ['");
+        CHECK_FOR(name.c_str(), begin != std::string_view::npos);
+        const auto words = page.substr(std::min(begin + 1, page.size()), page.find('\n', begin + 1) - begin);
+        const auto repair = cx::service::RepairFor(problem);
+        if (repair == cx::service::Repair::RepairInstallation) CHECK_FOR(name.c_str(), words.find("nstall ") != std::string_view::npos && words.find("again over this one") != std::string_view::npos);
+        else if (repair == cx::service::Repair::Retry) CHECK_FOR(name.c_str(), words.find("Try again") != std::string_view::npos);
+        else CHECK_FOR(name.c_str(), page.substr(page.find("const repairs"), 200).find(std::string(cx::service::NameOf(repair)) + ": '") != std::string_view::npos);
+    }
+
     CHECK(IsRecordId("0f8fad5b-d9cb-469f-a165-70867728950e") && IsRecordId("0F8FAD5B-D9CB-469F-A165-70867728950E"));
     for (const char* bad : {"", "record-1", "0f8fad5b-d9cb-469f-a165-70867728950", "0f8fad5b-d9cb-469f-a165-70867728950ee", "0f8fad5bd9cb469fa16570867728950e0000", "{f8fad5b-d9cb-469f-a165-70867728950}", "../../../api/app/shutdown/0000000000", "0f8fad5b-d9cb-469f-a165-70867728950\r", "0f8fad5b/d9cb/469f/a165/70867728950e"})
         CHECK_FOR(bad, !IsRecordId(bad));
     CHECK(ParseFolder("captures") == Folder::Captures && ParseFolder("logs") == Folder::Logs && ParseFolder("data") == Folder::Data && ParseFolder("configuration") == Folder::Configuration);
+    CHECK(SavableAs("capframex-report_2026-12-08_1530.csv") == "csv" && SavableAs("a.json") == "json" && SavableAs("Kingdom Come_ Deliverance II.png") == "png" && SavableAs("\xc3\xa4.csv") == "csv");
+    for (const char* bad : {"", ".csv", "a", "csv", "acsv", "a.exe", "a.csv.exe", "a.csv ", "a.csv.", "a.CSV.lnk", "a.bat", "a.html", "..\\a.csv", "../a.csv", "C:a.csv", "C:\\a.csv", "a.csv:b.png", "a\n.csv", "a|b.csv", " a.csv"}) CHECK_FOR(bad, !SavableAs(bad));
+    CHECK(!SavableAs(std::string(300, 'a') + ".csv"));
     CHECK(ParsePurpose("captures") == Purpose::Captures && ParsePurpose("import") == Purpose::Import);
     for (const char* bad : {"", "Captures", "logs ", "C:\\Windows", "..", "file:///C:/"}) CHECK_FOR(bad, !ParseFolder(bad) && !ParsePurpose(bad));
     return failures ? 1 : 0;

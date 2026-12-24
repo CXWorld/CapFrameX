@@ -17,10 +17,12 @@ bool IsShowable(const std::filesystem::path& path, bool folder);
 bool ShowFile(const std::filesystem::path& file);
 bool ShowFolder(const std::filesystem::path& folder);
 
-// What the user chose, beginning at `from` where there is that folder. Not CEF's own dialog: its button says "Upload", and it looks through everything in the
-// folder before it answers.
+// What the user chose, beginning at `from` where there is that folder. Not by CEF's own dialogs: for a folder the button says "Upload" and no answer comes, and
+// the one for a file to save does not come at all (seen with 160).
 std::optional<std::filesystem::path> ChooseFolder(HWND window, const std::wstring& title, const std::filesystem::path& from);
-// Has it end as by its "Cancel", from another thread. Once is not enough for one that is only coming up.
+// Where a file goes, which the user is asked for with this name; its ending without the dot. Windows asks before it replaces another.
+std::optional<std::filesystem::path> ChooseWhereToSave(HWND window, const std::wstring& name, const std::wstring& ending);
+// Has either end as by its "Cancel", from another thread. Once is not enough for one that is only coming up.
 void EndChoosing();
 
 }  // namespace cx::host

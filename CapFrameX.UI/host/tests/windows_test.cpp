@@ -182,7 +182,16 @@ void Repairs() {
     installation.runtime = folder / "run";
     CHECK(!FindLog(installation));
     std::ofstream(folder / "Logs" / "CapFrameX.Service.log") << "x";
-    CHECK(FindLog(installation) == folder / "Logs" / "CapFrameX.Service.log");
+    CHECK(FindLog(installation) == folder / "Logs" / "CapFrameX.Service.log" && EndOfLog(installation) == "x");
+    std::string lines;
+    for (int i = 0; i < 1000; ++i) lines += "line " + std::to_string(i) + "\r\n";
+    std::ofstream(folder / "Logs" / "CapFrameX.Service.log", std::ios::binary) << lines;
+    const auto end = EndOfLog(installation);
+    CHECK(end && end->starts_with("line ") && end->ends_with("line 999") && end->size() < 6000);
+    std::ofstream(folder / "Logs" / "CapFrameX.Service.log", std::ios::binary) << "\r\n";
+    CHECK(!EndOfLog(installation) && !EndOfLog(none));
+    std::ofstream(folder / "Logs" / "CapFrameX.Service.log", std::ios::binary) << std::string(9000, 'x');
+    CHECK(!EndOfLog(installation));
 
     // What the Explorer may be given, and nothing of it is.
     using cx::host::IsShowable;
