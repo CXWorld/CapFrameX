@@ -12,6 +12,26 @@ only prebuilts even when OSD sources are available.
 
 ## Build provenance
 
+### No reference to the game's queue in its threads (2026-12-24)
+
+The two hook DLLs (unsigned `RelWithDebInfo`, VS 2026/v145, new build folders) are builds of OSD commit `c212ed8`
+(`main`, the merge of `fix/d3d12-thread-queue-reference`). In a Direct3D 12 game the hook remembered the queue each
+game thread last submitted to, and only the end of that thread released it. After CapFrameX was closed, or after the
+game replaced its device, such a thread could hold the last reference to the device and destroy it while it ended;
+with an NVIDIA driver that call never returned, and the thread hung. The references are in one table now, which the
+hook empties when CapFrameX closes, and while it draws it drops the queues the game has released.
+
+Exports and imports are the same. The core and the Vulkan layers share none of the changed sources and stay at
+`83a2116`; Interop and Controls are unchanged. All 82 hook tests pass (41 per bitness). In CapFrameX.Test
+`verify-osd-host-restart` passes all six cases on x64 and x86; the former hook fails the four that close the game
+without CapFrameX. `-d3d12-native`, `-late-attach`, `-fsr-routing` and `-xess-routing` pass too (x64, Arc B390).
+Not run in a game yet, and not with DLSS frame generation.
+
+| Updated component | SHA-256 |
+| --- | --- |
+| native\cfx_osd_hook.dll | `81C203367680B0EC381461A3DD47A923DB2E76E3FE79A744A4C6D9291CB76D6E` |
+| native\x86\cfx_osd_hook.dll | `BDA481E5FEA0202F04060F782A86DC4CDC71057336EA12E58068403BA312BD03` |
+
 ### Text values with the weight of the numbers (2026-12-23)
 
 The five native DLLs (unsigned `RelWithDebInfo`, VS 2026/v145, new build folders) are builds of OSD commit `83a2116`
