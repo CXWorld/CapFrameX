@@ -30,6 +30,17 @@ public sealed class WindowsFileTrash : IFileTrash
     private const ushort Silent = 0x0004;
     private const ushort NoConfirmMakeDir = 0x0200;
 
+    private readonly Func<string, (int Code, bool Aborted)> _shell;
+
+    /// <summary>The recycle bin of this PC.</summary>
+    public WindowsFileTrash()
+        : this(AskShell)
+    {
+    }
+
+    /// <summary>The same with a shell of a test's own, which hears what it would be given.</summary>
+    internal WindowsFileTrash(Func<string, (int Code, bool Aborted)> shell) => _shell = shell;
+
     /// <inheritdoc />
     public bool IsSupported => true;
 
@@ -59,7 +70,7 @@ public sealed class WindowsFileTrash : IFileTrash
     /// <summary>Recycles a file.</summary>
     /// <param name="file">Where it really is, in a folder that is held.</param>
     /// <param name="path">What it is called to the user.</param>
-    private static TrashResult Recycle(string file, string path)
+    private TrashResult Recycle(string file, string path)
     {
         using var mayBeDeleted = UserFiles.Access.Use(file, () => RealPath.OpenToDelete(file));
 
@@ -68,22 +79,14 @@ public sealed class WindowsFileTrash : IFileTrash
             return new TrashResult(TrashOutcome.Failed, $"'{path}' cannot be removed: it is open elsewhere, or you may not delete it.");
         }
 
-        // The shell takes a list of paths terminated by a second null, not one string.
-        var operation = new ShellFileOperation
-        {
-            Function = Delete,
-            From = file + '\0' + '\0',
-            Flags = AllowUndo | NoConfirmation | NoErrorUi | Silent | NoConfirmMakeDir,
-        };
-
-        var code = SHFileOperationW(ref operation);
+        var (code, aborted) = _shell(file);
 
         if (code != 0)
         {
             return new TrashResult(TrashOutcome.Failed, $"The shell refused to recycle '{path}' (0x{code:X}).");
         }
 
-        if (operation.Aborted)
+        if (aborted)
         {
             return new TrashResult(TrashOutcome.Failed, $"Recycling '{path}' was aborted.");
         }
@@ -92,6 +95,19 @@ public sealed class WindowsFileTrash : IFileTrash
         // outright - and it reports success for that. Saying it went to the trash would be a
         // promise the user cannot act on, but the file is gone either way.
         return new TrashResult(TrashOutcome.MovedToTrash);
+    }
+
+    private static (int Code, bool Aborted) AskShell(string file)
+    {
+        // The shell takes a list of paths terminated by a second null, not one string.
+        var operation = new ShellFileOperation
+        {
+            Function = Delete,
+            From = file + '\0' + '\0',
+            Flags = AllowUndo | NoConfirmation | NoErrorUi | Silent | NoConfirmMakeDir,
+        };
+
+        return (SHFileOperationW(ref operation), operation.Aborted);
     }
 
     /// <remarks>

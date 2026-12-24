@@ -130,10 +130,11 @@ public sealed class WindowsUserFileAccess : IUserFileAccess
 
         if (full.StartsWith(@"\\", StringComparison.Ordinal))
         {
-            var share = full[2..].Split('\\', StringSplitOptions.RemoveEmptyEntries);
+            var share = full[2..].Split('\\');
 
-            // \\pc\pipe\x is a pipe: whoever made it hears who opens it.
-            if (share.Length < 2 || share[1].Equals("pipe", StringComparison.OrdinalIgnoreCase) || share[1].Equals("mailslot", StringComparison.OrdinalIgnoreCase))
+            // \\pc\pipe\x is a pipe: whoever made it hears who opens it. A semicolon before the PC names the driver that asks it, and the
+            // PC comes one further.
+            if (share.Length < 2 || share[0].Length == 0 || share[1].Length == 0 || share[0].Contains(';', StringComparison.Ordinal) || share[1].Equals("pipe", StringComparison.OrdinalIgnoreCase) || share[1].Equals("mailslot", StringComparison.OrdinalIgnoreCase))
             {
                 throw new RefusedPathException($"'{text}' names no folder or file of another PC.");
             }

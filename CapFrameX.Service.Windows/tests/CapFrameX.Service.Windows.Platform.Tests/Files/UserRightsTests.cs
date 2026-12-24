@@ -290,6 +290,47 @@ public sealed class UserRightsTests : IDisposable
     }
 
     [Fact]
+    public async Task The_shell_gets_the_real_place_of_a_file_in_a_folder_that_stays()
+    {
+        // It works with the service's rights and goes by names. Between the look and its work the user may do what he can.
+        var elsewhere = _user.Folder("Another drive");
+        await File.WriteAllTextAsync(Path.Combine(elsewhere, "there.txt"), "his");
+        var victim = Victim();
+        var link = _user.Link(Path.Combine(_user.Home, "Captures"), elsewhere);
+        string? given = null;
+
+        var result = await new WindowsFileTrash(file =>
+        {
+            given = file;
+
+            // The link leads to the administrators now, where a file has the same name.
+            Directory.Delete(link, recursive: false);
+            _user.Link(link, victim);
+            Assert.ThrowsAny<IOException>(() => Directory.Move(elsewhere, elsewhere + " aside"));
+
+            return (0, false);
+        }).MoveAsync(Path.Combine(link, "there.txt"));
+
+        Assert.Equal(TrashOutcome.MovedToTrash, result.Outcome);
+        Assert.Equal(Path.Combine(elsewhere, "there.txt"), given, ignoreCase: true);
+    }
+
+    [Fact]
+    public async Task A_file_the_user_may_not_delete_stays_where_he_may_write()
+    {
+        // An administrator's file in the user's folder.
+        var file = Path.Combine(_user.Folder("Captures"), "there.txt");
+        await File.WriteAllTextAsync(file, "of an administrator");
+        LessUser.HideFromUser(file);
+        UserFiles.WriteText(Path.Combine(_user.Home, "Captures", "his.txt"), "x");
+
+        var result = await new WindowsFileTrash(_ => throw new InvalidOperationException("The shell was asked.")).MoveAsync(file);
+
+        Assert.Equal(TrashOutcome.Failed, result.Outcome);
+        Assert.True(File.Exists(file));
+    }
+
+    [Fact]
     public async Task A_capture_behind_the_users_own_link_is_recycled()
     {
         var elsewhere = _user.Folder("Another drive");

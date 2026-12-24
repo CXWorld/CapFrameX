@@ -278,19 +278,42 @@ public sealed class PrivilegeBoundaryTests : IAsyncLifetime
 
         foreach (var name in new[] { victim, Path.Combine(Captures, "more", "victim.json"), Path.Combine(Captures, "..", "..", "Admins", "victim.json") })
         {
-            await using (var database = new SqliteConnection($"Data Source={Path.Combine(_user.Home, CapFrameXDatabaseExtensions.FileName)}"))
-            {
-                await database.OpenAsync();
-                await using var command = database.CreateCommand();
-                command.CommandText = "UPDATE Sessions SET SourceFilePath = $path";
-                command.Parameters.AddWithValue("$path", name);
-                Assert.Equal(1, await command.ExecuteNonQueryAsync());
-            }
-
+            await SayInTheDatabase(name);
             Assert.Equal(HttpStatusCode.Conflict, (await Send(HttpMethod.Patch, $"records/{id}", new { comment = "changed" })).StatusCode);
             Assert.Equal(HttpStatusCode.Conflict, (await Send(HttpMethod.Delete, $"records/{id}")).StatusCode);
             Assert.Equal(before, LessUser.Contents(_user.Admins));
         }
+    }
+
+    [Fact]
+    public async Task A_file_beside_the_captures_is_none()
+    {
+        // The user could delete these himself. By these routes only captures go, and they lie in one folder.
+        Capture(Captures);
+        var id = Assert.Single(await IndexAsync());
+
+        foreach (var name in new[] { Capture(Path.Combine(_user.Home, "Documents")), Capture(Captures + " of last year"), Path.Combine(Captures, "..", "Documents", "one.json") })
+        {
+            await SayInTheDatabase(name);
+
+            foreach (var response in new[] { await Send(HttpMethod.Patch, $"records/{id}", new { comment = "changed" }), await Send(HttpMethod.Delete, $"records/{id}") })
+            {
+                Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+                Assert.Contains("is not in the capture folder", await response.Content.ReadAsStringAsync());
+            }
+
+            Assert.DoesNotContain("changed", File.ReadAllText(name));
+        }
+    }
+
+    private async Task SayInTheDatabase(string capture)
+    {
+        await using var database = new SqliteConnection($"Data Source={Path.Combine(_user.Home, CapFrameXDatabaseExtensions.FileName)}");
+        await database.OpenAsync();
+        await using var command = database.CreateCommand();
+        command.CommandText = "UPDATE Sessions SET SourceFilePath = $path";
+        command.Parameters.AddWithValue("$path", capture);
+        Assert.Equal(1, await command.ExecuteNonQueryAsync());
     }
 
     [Fact]

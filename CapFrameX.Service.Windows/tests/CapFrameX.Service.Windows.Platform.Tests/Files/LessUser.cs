@@ -59,11 +59,17 @@ internal sealed class LessUser : IDisposable
     /// <summary>Makes a junction, which needs no rights, and remembers it: it is removed as the link it is.</summary>
     public string Link(string link, string target)
     {
-        Run("cmd.exe", $"/d /c mklink /J \"{link}\" \"{target}\"");
-        Assert.NotNull(new DirectoryInfo(link).LinkTarget);
+        Junction(link, target);
         _links.Add(link);
 
         return link;
+    }
+
+    /// <summary>Makes a junction. Whoever makes it removes it, as the link it is.</summary>
+    public static void Junction(string link, string target)
+    {
+        Run("cmd.exe", $"/d /c mklink /J \"{link}\" \"{target}\"");
+        Assert.NotNull(new DirectoryInfo(link).LinkTarget);
     }
 
     /// <summary>Everything in a folder, with what is in it: two of the same mean that nothing happened there.</summary>
@@ -73,6 +79,9 @@ internal sealed class LessUser : IDisposable
             .Order(StringComparer.Ordinal)
             .Select(entry => $"{entry} {File.GetLastWriteTimeUtc(entry):O} {(File.Exists(entry) ? Hash(entry) : "folder")}"),
     ];
+
+    /// <summary>Lets the user write to a file, wherever it lies.</summary>
+    public static void GiveToUser(string file) => Run("icacls.exe", $"\"{file}\" /setintegritylevel Low");
 
     /// <summary>Closes a file to the user altogether, as one is that only administrators may read.</summary>
     public static void HideFromUser(string file)
