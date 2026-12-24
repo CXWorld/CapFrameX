@@ -2,6 +2,8 @@
 paths:
   - "source/CapFrameX/App.xaml.cs"
   - "source/CapFrameX/Bootstrapper.cs"
+  - "source/CapFrameX/CapFrameXViewRegion.cs"
+  - "source/**/DeferredRegionViews*.cs"
   - "source/**/MainWindowReveal*.cs"
   - "source/**/SessionMarker*.cs"
   - "source/**/UnexpectedExitReport*.cs"
@@ -32,6 +34,14 @@ restored at that point: a minimized window is never drawn, so Windows animated i
 empty and black before its first frame came, 250 ms on a first start (light theme, at 0,0) and about
 100 ms otherwise. A start to the tray or minimized (`StartMinimized`) still shows it minimized,
 without a splash. Tests: `MainWindowRevealTest`.
+
+## Pages built after the window appeared
+
+`DeferredRegionViews` builds the pages of the tabs one per idle turn once the window is up. The region
+cannot open a page that does not exist yet: until 2026-12-24 a tab clicked in the first moments was
+marked as selected while the Info page stayed until a second click. The page of a clicked tab is built
+next and opened as soon as it is there, unless another tab was opened meanwhile. Tests:
+`DeferredRegionViewsTest`.
 
 ## Settings that cannot be saved, starts from a temporary folder
 

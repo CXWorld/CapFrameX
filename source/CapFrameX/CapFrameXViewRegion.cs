@@ -80,36 +80,23 @@ namespace CapFrameX
                 return;
             }
 
-            RegisterNextDeferred(dispatcher, regionName, viewTypes, 0);
-        }
-
-        private static void RegisterNextDeferred(Dispatcher dispatcher, string regionName,
-            IReadOnlyList<Type> viewTypes, int index)
-        {
-            if (index >= viewTypes.Count)
-            {
-                StartupPerformanceLogger.Mark("Deferred tab registration drained");
-                return;
-            }
-
-            dispatcher.BeginInvoke(new Action(() =>
-            {
-                try
+            new DeferredRegionViews(RegionManagerWrapper.Singleton.RegionManager.Regions[regionName], viewTypes,
+                viewType =>
                 {
-                    RegisterViewWithTiming(regionName, viewTypes[index]);
-                }
-                catch (Exception ex)
-                {
-                    // A tab that cannot be built must not take the remaining ones with it -
-                    // before deferring, this would have been a startup crash instead.
-                    Log.Logger.Error(ex, "Error while registering {viewName} with {regionName}.",
-                        viewTypes[index].Name, regionName);
-                }
-                finally
-                {
-                    RegisterNextDeferred(dispatcher, regionName, viewTypes, index + 1);
-                }
-            }), DispatcherPriority.ApplicationIdle);
+                    try
+                    {
+                        RegisterViewWithTiming(regionName, viewType);
+                    }
+                    catch (Exception ex)
+                    {
+                        // A tab that cannot be built must not take the remaining ones with it -
+                        // before deferring, this would have been a startup crash instead.
+                        Log.Logger.Error(ex, "Error while registering {viewName} with {regionName}.",
+                            viewType.Name, regionName);
+                    }
+                },
+                action => dispatcher.BeginInvoke(action, DispatcherPriority.ApplicationIdle),
+                () => StartupPerformanceLogger.Mark("Deferred tab registration drained")).Start();
         }
 
         private static void RegisterViewWithTiming(string regionName, Type viewType)
