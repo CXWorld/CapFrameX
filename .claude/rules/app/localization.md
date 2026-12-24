@@ -5,6 +5,8 @@ paths:
   - "source/CapFrameX.Test/Localization/**"
   - "external/CapFrameX.OSD-prebuilt/Localization/**"
   - "source/**/RtssTextFormatter*.cs"
+  - "source/CapFrameX.ViewModel/DataContext/ChartTexts.cs"
+  - "source/CapFrameX.Statistics.PlotBuilder/**"
 ---
 
 # Languages
@@ -43,3 +45,19 @@ short in every language: the metric selections of the Aggregation and Comparison
 characters. `zh.json` shows technical terms as "中文 (English)" elsewhere, but not in these names, and
 its GPU and CPU Active metrics start with "GPU 活动" and "CPU 活动" so they differ within the visible
 part.
+
+## Wording
+
+The same thing has the same text on every page of a language. In English:
+
+- Labels have a capital only in the first word. Exceptions are acronyms, product names and terms such
+  as GPU-Busy, Resizable BAR or Windows Game Mode, the present modes, which PresentMon names, and the
+  sensor names of the `overlay` section, whose keys are the names in the files of the users.
+- It is "frametime" and "display time". Headings that stand alone on a page are in capitals.
+- A colon has no space before it. Units of chart axes are in brackets, `[ms]`, those of table columns
+  and reports in parentheses, `(ms)`.
+
+`FrametimePlotBuilder`, `FpsGraphPlotBuilder` and `FrametimeDistributionPlotBuilder` name their texts
+in English, because the web service uses them as well; `ChartTexts` (`CapFrameX.ViewModel`)
+translates them for the Analysis page. A new text of a builder goes through `Translate` and needs an
+entry there; `ChartTextsTest` checks it.

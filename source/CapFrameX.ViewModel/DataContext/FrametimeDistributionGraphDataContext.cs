@@ -50,7 +50,10 @@ namespace CapFrameX.ViewModel.DataContext
 
             SavePlotAsSVG = new DelegateCommand(() => OnSavePlotAsImage("fps", "svg"));
             SavePlotAsPNG = new DelegateCommand(() => OnSavePlotAsImage("fps", "png"));
-            _frametimeDistributionPlotBuilder = new FrametimeDistributionPlotBuilder(appConfiguration, frametimesStatisticProvider);
+            _frametimeDistributionPlotBuilder = new FrametimeDistributionPlotBuilder(appConfiguration, frametimesStatisticProvider)
+            {
+                Translate = ChartTexts.Translate
+            };
         }
 
         public void BuildPlotmodel(IPlotSettings plotSettings, Action<PlotModel> onFinishAction = null)

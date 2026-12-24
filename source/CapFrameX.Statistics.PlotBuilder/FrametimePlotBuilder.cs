@@ -114,7 +114,7 @@ namespace CapFrameX.Statistics.PlotBuilder
 
             var frametimeSeries = new LineSeries
             {
-                Title = "Frame Times",
+                Title = Translate("Frametimes"),
                 StrokeThickness = 1.5,
                 LegendStrokeThickness = 4,
                 Color = Constants.FrametimeColor,
@@ -123,7 +123,7 @@ namespace CapFrameX.Statistics.PlotBuilder
 
             var GpuActiveTimeSeries = new LineSeries
             {
-                Title = "GPU-Busy Times",
+                Title = Translate("GPU-Busy times"),
                 StrokeThickness = 1.5,
                 LegendStrokeThickness = 4,
                 Color = Constants.GpuActiveTimeColor,
@@ -132,7 +132,7 @@ namespace CapFrameX.Statistics.PlotBuilder
 
             var CpuActiveTimeSeries = new LineSeries
             {
-                Title = "CPU-Busy Times",
+                Title = Translate("CPU-Busy times"),
                 StrokeThickness = 1.5,
                 LegendStrokeThickness = 4,
                 Color = OxyColor.FromArgb(255, 100, 149, 237),
@@ -141,7 +141,7 @@ namespace CapFrameX.Statistics.PlotBuilder
 
             var movingAverageSeries = new LineSeries
             {
-                Title = "Moving Average",
+                Title = Translate("Moving average"),
                 StrokeThickness = 3,
                 LegendStrokeThickness = 4,
                 Color = Constants.FrametimeMovingAverageColor,
@@ -150,7 +150,7 @@ namespace CapFrameX.Statistics.PlotBuilder
 
             var stutteringSeries = new LineSeries
             {
-                Title = "Stuttering",
+                Title = Translate("Stuttering"),
                 StrokeThickness = 2,
                 LegendStrokeThickness = 4,
                 LineStyle = LineStyle.Dash,
@@ -160,7 +160,7 @@ namespace CapFrameX.Statistics.PlotBuilder
 
             var lowFPSSeries = new LineSeries
             {
-                Title = "Low FPS",
+                Title = Translate("Low FPS"),
                 StrokeThickness = 3,
                 LegendStrokeThickness = 4,
                 LineStyle = LineStyle.LongDash,

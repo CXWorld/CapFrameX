@@ -350,11 +350,15 @@ namespace CapFrameX.ViewModel
             set
             {
                 _lShapeMetric = value;
-                LShapeYaxisLabel = value == ELShapeMetrics.Frametimes ? CxLang.T("DataViewModel_FrametimesMs") + Environment.NewLine + " " : "FPS" + Environment.NewLine + " ";
+                UpdateLShapeAxisLabel();
                 RaisePropertyChanged();
                 UpdateSecondaryCharts();
             }
         }
+
+        private void UpdateLShapeAxisLabel()
+            => LShapeYaxisLabel = (SelectedLShapeMetric == ELShapeMetrics.Frametimes
+                ? CxLang.T("DataViewModel_FrametimesMs") : "FPS") + Environment.NewLine + " ";
 
         public string LShapeYaxisLabel
         {
@@ -788,8 +792,17 @@ namespace CapFrameX.ViewModel
 
             CxLang.Instance.PropertyChanged += (_, e) =>
             {
-                if (e.PropertyName == nameof(CxLang.UiLanguage) && _session != null)
+                if (e.PropertyName != nameof(CxLang.UiLanguage))
+                    return;
+
+                UpdateLShapeAxisLabel();
+                if (_session != null)
+                {
                     UpdateSensorSessionReport();
+                    SetChartUpdateFlags();
+                    UpdateMainCharts();
+                    UpdateSecondaryCharts();
+                }
             };
         }
 

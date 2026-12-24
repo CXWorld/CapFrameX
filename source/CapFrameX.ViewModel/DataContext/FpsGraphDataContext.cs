@@ -69,7 +69,10 @@ namespace CapFrameX.ViewModel.DataContext
 
             SavePlotAsSVG = new DelegateCommand(() => OnSavePlotAsImage("fps", "svg"));
             SavePlotAsPNG = new DelegateCommand(() => OnSavePlotAsImage("fps", "png"));
-            _fpsPlotBuilder = new FpsGraphPlotBuilder(appConfiguration, frametimesStatisticProvider);
+            _fpsPlotBuilder = new FpsGraphPlotBuilder(appConfiguration, frametimesStatisticProvider)
+            {
+                Translate = ChartTexts.Translate
+            };
         }
 
         public void BuildPlotmodel(IPlotSettings plotSettings, Action<PlotModel> onFinishAction = null)

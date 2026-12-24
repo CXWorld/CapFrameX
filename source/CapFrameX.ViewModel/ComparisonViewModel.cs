@@ -986,10 +986,8 @@ namespace CapFrameX.ViewModel
                 DefaultFontSize = 13 * _legendFontSizeFactor
             };
 
-            ComparisonFrametimesModel.Legends.Add(new Legend()
+            ComparisonFrametimesModel.Legends.Add(new TopLegend()
             {
-                LegendPosition = LegendPosition.TopCenter,
-                LegendOrientation = LegendOrientation.Horizontal,
                 SeriesInvisibleTextColor = _appConfiguration.UseDarkMode ? OxyColors.White : OxyColors.Black
             });
 
@@ -1035,10 +1033,8 @@ namespace CapFrameX.ViewModel
                 DefaultFontSize = 13 * _legendFontSizeFactor
             };
 
-            ComparisonFpsModel.Legends.Add(new Legend()
+            ComparisonFpsModel.Legends.Add(new TopLegend()
             {
-                LegendPosition = LegendPosition.TopCenter,
-                LegendOrientation = LegendOrientation.Horizontal,
                 SeriesInvisibleTextColor = _appConfiguration.UseDarkMode ? OxyColors.White : OxyColors.Black
             });
 
@@ -1084,10 +1080,8 @@ namespace CapFrameX.ViewModel
                 DefaultFontSize = 13 * _legendFontSizeFactor
             };
 
-            ComparisonDistributionModel.Legends.Add(new Legend()
+            ComparisonDistributionModel.Legends.Add(new TopLegend()
             {
-                LegendPosition = LegendPosition.TopCenter,
-                LegendOrientation = LegendOrientation.Horizontal,
                 SeriesInvisibleTextColor = _appConfiguration.UseDarkMode ? OxyColors.White : OxyColors.Black
             });
 
@@ -1742,14 +1736,15 @@ namespace CapFrameX.ViewModel
                 if (!IsContextLegendActive)
                     return;
 
+                var legendTitles = GetLegendTitles();
                 var titlesByRecordId = new Dictionary<string, string>();
-                for (int i = 0; i < ComparisonRecords.Count && i < labels.Length; i++)
+                for (int i = 0; i < ComparisonRecords.Count && i < legendTitles.Length; i++)
                 {
                     if (ComparisonRecords[i].IsHideModeSelected)
                         continue;
 
                     titlesByRecordId[ComparisonRecords[i].WrappedRecordInfo.FileRecordInfo.Id]
-                        = labels[i].Context;
+                        = legendTitles[i];
                 }
 
                 ApplySeriesTitles(ComparisonFrametimesModel, titlesByRecordId);

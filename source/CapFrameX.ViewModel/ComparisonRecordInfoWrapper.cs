@@ -168,7 +168,7 @@ namespace CapFrameX.ViewModel
                 ? OxyColors.Transparent : OxyColor.FromArgb(color.A, color.R, color.G, color.B);
             var solidBrush = hideMode ? Brushes.Transparent : Color;
             var chartTitle = hideMode
-                ? string.Empty : _viewModel.GetChartLabel(WrappedRecordInfo).Context;
+                ? string.Empty : _viewModel.GetLegendTitle(this);
 
             // Every chart is updated on its own: they are built lazily per tab, so requiring all
             // of them to exist would silently skip the ones that do.

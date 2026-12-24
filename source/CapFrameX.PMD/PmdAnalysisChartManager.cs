@@ -105,6 +105,9 @@ namespace CapFrameX.PMD
             };
         }
 
+        private static string GetSeriesTitle(string deviceKey, string seriesKey)
+            => CxLang.T(deviceKey) + " " + CxLang.T(seriesKey);
+
         private void ApplyAxisTitles()
         {
             void Set(string key, string title)
@@ -120,6 +123,10 @@ namespace CapFrameX.PMD
             Set("Y_Axis_Performance", _showFrametimes ? CxLang.T("PmdChart_FrametimeMs") : "FPS");
             foreach (var series in PerformanceModel.Series)
                 series.Title = _showFrametimes ? CxLang.T("PmdView_Frametimes") : "FPS";
+            foreach (var series in CpuAnalysisModel.Series)
+                series.Title = GetSeriesTitle("PmdView_CPU", (string)series.Tag);
+            foreach (var series in GpuAnalysisModel.Series)
+                series.Title = GetSeriesTitle("PmdView_GPU", (string)series.Tag);
             Set("X_Axis_Time_CPU", CxLang.T("PmdChart_TimeS"));
             Set("X_Axis_Time_GPU", CxLang.T("PmdChart_TimeS"));
             Set("X_Axis_Time_CPU_Analysis", CxLang.T("PmdChart_TimeS"));
@@ -153,7 +160,7 @@ namespace CapFrameX.PMD
             {
                 var eps12VPowerSeries = new LineSeries
                 {
-                    Title = "CPU (Sum EPS 12V)",
+                    Title = CxLang.T("PmdView_CPUTotalPower") + " (EPS 12V)",
                     StrokeThickness = 1,
                     Color = UseDarkMode ? OxyColors.White : OxyColors.Black,
                     EdgeRenderingMode = EdgeRenderingMode.PreferSpeed
@@ -184,7 +191,7 @@ namespace CapFrameX.PMD
             {
                 var pciExpressPowerSeries = new LineSeries
                 {
-                    Title = "GPU (Sum PCI Express)",
+                    Title = CxLang.T("PmdView_GPUTotalPower") + " (PCI Express)",
                     StrokeThickness = 1,
                     Color = UseDarkMode ? OxyColors.White : OxyColors.Black,
                     EdgeRenderingMode = EdgeRenderingMode.PreferSpeed
@@ -466,7 +473,8 @@ namespace CapFrameX.PMD
 
                     var pmdCpuPowerSeries = new LineSeries
                     {
-                        Title = "CPU PMD Power",
+                        Title = GetSeriesTitle("PmdView_CPU", "PmdView_PMDPower"),
+                        Tag = "PmdView_PMDPower",
                         YAxisKey = "Y_Axis_Analysis_CPU_W",
                         StrokeThickness = 1,
                         LegendStrokeThickness = 4,
@@ -497,7 +505,8 @@ namespace CapFrameX.PMD
 
                     var avgPmdCpuPowerSeries = new LineSeries
                     {
-                        Title = "CPU Avg PMD Power",
+                        Title = GetSeriesTitle("PmdView_CPU", "PmdView_AvgPMDPower"),
+                        Tag = "PmdView_AvgPMDPower",
                         YAxisKey = "Y_Axis_Analysis_CPU_W",
                         StrokeThickness = 2,
                         LegendStrokeThickness = 4,
@@ -526,7 +535,8 @@ namespace CapFrameX.PMD
 
                     var sensorCpuPowerSeries = new LineSeries
                     {
-                        Title = "CPU Sensor Power",
+                        Title = GetSeriesTitle("PmdView_CPU", "PmdView_SensorPower"),
+                        Tag = "PmdView_SensorPower",
                         YAxisKey = "Y_Axis_Analysis_CPU_W",
                         StrokeThickness = 2,
                         LegendStrokeThickness = 4,
@@ -584,7 +594,8 @@ namespace CapFrameX.PMD
 
                     var pmdGpuPowerSeries = new LineSeries
                     {
-                        Title = "GPU PMD Power",
+                        Title = GetSeriesTitle("PmdView_GPU", "PmdView_PMDPower"),
+                        Tag = "PmdView_PMDPower",
                         YAxisKey = "Y_Axis_Analysis_GPU_W",
                         StrokeThickness = 1,
                         LegendStrokeThickness = 4,
@@ -613,7 +624,8 @@ namespace CapFrameX.PMD
 
                     var avgPmdGpuPowerSeries = new LineSeries
                     {
-                        Title = "GPU Avg PMD Power",
+                        Title = GetSeriesTitle("PmdView_GPU", "PmdView_AvgPMDPower"),
+                        Tag = "PmdView_AvgPMDPower",
                         YAxisKey = "Y_Axis_Analysis_GPU_W",
                         StrokeThickness = 2,
                         LegendStrokeThickness = 4,
@@ -642,7 +654,8 @@ namespace CapFrameX.PMD
 
                     var sensorGpuPowerSeries = new LineSeries
                     {
-                        Title = "GPU Sensor Power",
+                        Title = GetSeriesTitle("PmdView_GPU", "PmdView_SensorPower"),
+                        Tag = "PmdView_SensorPower",
                         YAxisKey = "Y_Axis_Analysis_GPU_W",
                         StrokeThickness = 2,
                         LegendStrokeThickness = 4,
