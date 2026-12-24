@@ -7,6 +7,7 @@ namespace CapFrameX.Service.Core.Platform;
 /// <remarks>
 /// The window cannot tell these apart by the service being gone, and what it has to do differs: after "Exit" it closes too, after everything else it
 /// stays, says so and offers to start the service again. The file has nothing in it, and goes when the next service says where it answers.
+/// Its time counts: one that is older than the port of a service (<see cref="ServiceEndpointFile"/>) is no news about that one.
 /// </remarks>
 public static class ServiceExitFile
 {
@@ -42,7 +43,7 @@ public static class ServiceExitFile
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            // At worst a window closes that should not.
+            // Somebody else has it open. The window goes by its time, so this service is not taken for one that was ended.
         }
     }
 }

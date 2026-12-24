@@ -293,6 +293,9 @@ authenticates "a program of this user", it cannot do more. So the defence is the
    host reads it and injects it into the page. Rotate on every start; never log it.
 8. A threat-model review of the route list is a release gate for every milestone that adds mutating
    endpoints.
+9. **Open, for W4: the service's own files.** The rules above are for paths that come from a client. The service also writes and deletes by itself, with administrator rights, in folders
+   the user's programs can change: `run` (`service.port`, `service.token`, `service.exit`), `Logs`, `Configuration`, the database. One of them can put a link in the place of such
+   a folder and have the service write or delete elsewhere. To be decided there: who owns these folders, and whether links on the way are refused, as `ProgramFolder` does for the program.
 
 Follow-up to evaluate (not for M0-M2): a named pipe with an ACL as transport for the host's
 requests instead of TCP, which removes the browser-reachable surface entirely.

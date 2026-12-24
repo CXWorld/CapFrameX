@@ -889,6 +889,19 @@ def exits(surroundings):
             surroundings.end_service()
             say(f'  "Exit", the window {what}: the program ends: {program.ended_within(20)}, {time.time() - begin:.1f} s after it')
         surroundings.start_service()
+    # The word of the service before, which the next one cannot remove since somebody else reads the file.
+    surroundings.end_service()
+    held = windows.Held(SERVICE / 'run' / 'service.exit')
+    surroundings.start_service()
+    held.let_go()
+    with host('exits-old', AS_SEEN, port=(port := debugging_port())) as program:
+        ready(program, port)
+        time.sleep(4)
+        say(f'  an old "Exit" that is still there ({(SERVICE / "run" / "service.exit").exists()}): the window stays: {bool(program.windows())}')
+        begin = time.time()
+        surroundings.end_service()
+        say(f'  and a new one ends it: {program.ended_within(20)}, {time.time() - begin:.1f} s after it')
+    surroundings.start_service()
     with host('exits-not', AS_SEEN, port=(port := debugging_port())) as program:
         ready(program, port)
         surroundings.kill_service()

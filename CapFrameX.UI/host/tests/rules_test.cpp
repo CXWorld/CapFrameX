@@ -4,6 +4,7 @@
 #include <string>
 
 #include "check.h"
+#include "folder.h"
 #include "rules.h"
 #include "service_link.h"
 #include "start_page.h"
@@ -29,7 +30,7 @@ int main() {
         CHECK_FOR(bad, !ExternalLink(bad));
     CHECK(!ExternalLink(std::string_view("https://www.capframex.com/\0token", 32)));
 
-    const auto root = std::filesystem::temp_directory_path() / "cx-rules-test";
+    const auto root = OwnPlace("cx-rules-test");
     std::filesystem::remove_all(root);
     std::filesystem::create_directories(root / "ui" / "media");
     for (const char* file : {"secret.html", "ui/index.html", "ui/main-1.js", "ui/media/a.woff2", "ui/tool.exe"}) std::ofstream(root / file) << file;

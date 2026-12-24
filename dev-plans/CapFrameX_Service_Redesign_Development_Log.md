@@ -6682,6 +6682,9 @@ icon's "Exit" and the API's shutdown, removed by the next service before it can 
 **Corrected.** The entry before this one lets `Q15` look as if it had shown the window coming to the front. It had printed the opposite, "over it False", in most states, which was taken for a trait of the desktop that is never shown and not written down. It is one: Windows lets no program come forward that nobody has
 clicked for. The check says only what it can now, and what takes the keys it asks Windows instead of repeating the host's own rule. That the window comes to the front is shown by the owner's run.
 
+**A fault found by the check of another session**, and its correction taken over: where the next service cannot remove `service.exit`, because somebody else has it open, every window closed a second after it had opened. It counts by its time now, against that of the port. Also: the tests of the
+host have folders of their own for each run, since two at once broke each other; and what the service with administrator rights writes in folders of the user is an open point of W4 (Windows plan 4).
+
 **Known gaps.** The last two steps of the run: the window closed and opened again at once by the icon, and "Exit" with the elevated service.
 
 ## Documentation Rules For Future Steps
