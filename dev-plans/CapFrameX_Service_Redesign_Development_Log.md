@@ -6679,6 +6679,9 @@ icon's "Exit" and the API's shutdown, removed by the next service before it can 
 
 **Verification.** `measure.py hidden Q15`: the window closes 0.8 to 1.2 s after an "Exit", as it is, minimised, with its menu and with a dialog open; it stays where the service is killed, and with the next one. Tests of the service for both ways to end it, and that one without the token leaves nothing.
 
+**Corrected.** The entry before this one lets `Q15` look as if it had shown the window coming to the front. It had printed the opposite, "over it False", in most states, which was taken for a trait of the desktop that is never shown and not written down. It is one: Windows lets no program come forward that nobody has
+clicked for. The check says only what it can now, and what takes the keys it asks Windows instead of repeating the host's own rule. That the window comes to the front is shown by the owner's run.
+
 **Known gaps.** The last two steps of the run: the window closed and opened again at once by the icon, and "Exit" with the elevated service.
 
 ## Documentation Rules For Future Steps

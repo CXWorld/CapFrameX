@@ -902,24 +902,21 @@ def exits(surroundings):
 
 
 def q15(surroundings):
-    say('Q15 Started again, as by the icon of the service: the window comes forward from wherever it was')
+    say('Q15 Started again, as by the icon of the service: the first one hears it in every state. Whether it comes to the front no desktop without a user can show: icon.py')
     shutil.rmtree(folder('host-again'), ignore_errors=True)
-    with host('again', AS_SEEN, port=(port := debugging_port())) as program, host('cover', AS_SEEN) as cover:
+    with host('again', AS_SEEN, port=(port := debugging_port())) as program:
         ready(program, port)
-        soon(cover.windows, 40)
-        time.sleep(1)
+        heard = folder('host-again') / 'Logs' / 'CapFrameX.Desktop.log'
 
         def again(what):
-            cover.raise_()
-            time.sleep(0.3)
-            under = not program.lies_over(cover)
+            before = heard.read_text().count('started a second time')
             begin = time.time()
             with host('again', AS_SEEN) as second:
                 ended = second.ended_within(20)
                 took = time.time() - begin
                 code = second.exit_code()
             time.sleep(0.5)
-            say(f'  {what}: before it under another one {under}; the second start ends {ended} with {code} after {took:.1f} s; over it {program.lies_over(cover)}, minimised {program.is_minimised()}, maximised {program.is_maximised()}, active: {program.active()}')
+            say(f'  {what}: the second start ends {ended} with {code} after {took:.1f} s, heard {heard.read_text().count("started a second time") - before} time(s); minimised {program.is_minimised()}, maximised {program.is_maximised()}, {program.place()[2:]}; takes the keys: {program.active()}')
 
         again('as it is')
         program.minimise()
