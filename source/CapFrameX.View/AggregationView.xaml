@@ -105,6 +105,12 @@
         </DataGrid>
                 </Grid>
 		
+                <!--Records of another game or app are not added-->
+                <DockPanel Margin="0 8 0 0" Visibility="{Binding ShowLeftOutText, Converter={StaticResource TrueToVisibleConverter}}">
+                    <materialDesign:PackIcon Kind="AlertCircleOutline" Width="18" Height="18" Margin="0 0 8 0" VerticalAlignment="Top" Foreground="Orange"/>
+                    <TextBlock Text="{Binding LeftOutText}" TextWrapping="Wrap" Foreground="{DynamicResource MaterialDesign.Brush.Foreground}"/>
+                </DockPanel>
+
 		<!--Result Line-->
         <TextBox Margin="0 8 0 0" Padding="0 0 0 -2" Visibility="{Binding ShowResultString, Converter={StaticResource TrueToVisibleConverter}}" IsReadOnly="True" BorderThickness="0"
 				 VerticalAlignment="Top" HorizontalAlignment="Center" FontSize="16" Text="{Binding AggregationResultString}" Foreground="{DynamicResource MaterialDesign.Brush.Foreground}"/>

@@ -194,6 +194,7 @@
     // AGGREGATION VIEW - Merging and averaging multiple benchmark sessions
     // =========================================================================
     "AggregationViewModel_ErrorWhileCalculatingResult": "Error while calculating result. Please try again.",
+    "AggregationViewModel_LeftOut01": "Not added: {0}. The table holds records of {1}, and only records of the same game or app can be aggregated.",
     "AggregationView_Aggregate": "Aggregate",
     "AggregationView_AggregateAllEntries": "Aggregate all entries",
     "AggregationView_AggregateExcludingOutliers": "Aggregate excluding outliers",
@@ -650,10 +651,10 @@
     // =========================================================================
     // RECORD LIST (CONTROL VIEW) - Capture folders, record list and record details
     // =========================================================================
-    "ControlViewModel_SearchIn01Items": "Search in \"{0}\" ({1} items)",
     "ControlViewModel_DeleteFolderQuestion01": "Move the folder “{0}” with everything in it to the recycle bin?\n\nFiles in it: {1}",
     "ControlViewModel_DeleteRecordQuestion0": "Move the recording file “{0}” to the recycle bin?",
     "ControlViewModel_DeleteRecordsQuestion0": "Move {0} recording files to the recycle bin?",
+    "ControlViewModel_SearchIn01Items": "Search in \"{0}\" ({1} items)",
     "ControlView_Aggregated": "Aggregated",
     "ControlView_Aggregated2": "Aggregated",
     "ControlView_ApplyTheDescriptionsToThe": "Apply the descriptions to the selected record(s). Enter inside a field saves as well.",

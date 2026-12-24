@@ -192,6 +192,7 @@
     // AGGREGATION VIEW - Merging and averaging multiple benchmark sessions
     // =========================================================================
     "AggregationViewModel_ErrorWhileCalculatingResult": "计算结果时出错。请重试。",
+    "AggregationViewModel_LeftOut01": "未添加：{0}。表中已有 {1} 的记录，只能汇总 (Aggregation) 同一游戏或应用的记录。",
     "AggregationView_Aggregate": "汇总",
     "AggregationView_AggregateAllEntries": "汇总所有条目",
     "AggregationView_AggregateExcludingOutliers": "汇总 (Aggregation) 时排除离群值 (Outlier)",
@@ -648,10 +649,10 @@
     // =========================================================================
     // RECORD LIST (CONTROL VIEW) - Capture folders, record list and record details
     // =========================================================================
-    "ControlViewModel_SearchIn01Items": "在 \"{0}\" 中搜索 ({1} 项)",
     "ControlViewModel_DeleteFolderQuestion01": "要将文件夹“{0}”及其中的所有内容移到回收站吗？\n\n其中的文件数：{1}",
     "ControlViewModel_DeleteRecordQuestion0": "要将记录文件“{0}”移到回收站吗？",
     "ControlViewModel_DeleteRecordsQuestion0": "要将 {0} 个记录文件移到回收站吗？",
+    "ControlViewModel_SearchIn01Items": "在 \"{0}\" 中搜索 ({1} 项)",
     "ControlView_Aggregated": "已汇总",
     "ControlView_Aggregated2": "已汇总",
     "ControlView_ApplyTheDescriptionsToThe": "将描述应用到所选记录。在输入框中按 Enter 也会保存。",

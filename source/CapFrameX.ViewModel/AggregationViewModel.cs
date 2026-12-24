@@ -203,6 +203,22 @@ namespace CapFrameX.ViewModel
         public ObservableCollection<IAggregationEntry> AggregationEntries { get; private set; }
             = new ObservableCollection<IAggregationEntry>();
 
+        // Kept as a key (LocalizedText) so the text follows a UI language change.
+        private LocalizedText _leftOutText;
+
+        /// <summary>Names the records left out because they belong to another game or app.</summary>
+        public string LeftOutText => _leftOutText?.Resolve() ?? string.Empty;
+        public bool ShowLeftOutText => _leftOutText != null;
+
+        private void SetLeftOutRecords(IEnumerable<IFileRecordInfo> recordInfos)
+        {
+            string games = string.Join(", ", recordInfos.Select(recordInfo => recordInfo.GameName).Distinct());
+            _leftOutText = games.Length == 0 || _records.Count == 0 ? null
+                : new LocalizedText("AggregationViewModel_LeftOut01", games, _records[0].RecordInfo.GameName);
+            RaisePropertyChanged(nameof(LeftOutText));
+            RaisePropertyChanged(nameof(ShowLeftOutText));
+        }
+
         // The last drop; tests wait for it.
         internal Task PendingDrop { get; private set; } = Task.CompletedTask;
 
@@ -223,6 +239,12 @@ namespace CapFrameX.ViewModel
 
             AggregationEntries.CollectionChanged += new NotifyCollectionChangedEventHandler
                 ((sender, eventArg) => OnAggregationEntriesChanged());
+
+            CxLang.Instance.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(CxLang.UiLanguage))
+                    RaisePropertyChanged(nameof(LeftOutText));
+            };
         }
 
         public void RemoveAggregationEntry(IAggregationEntry entry)
@@ -231,6 +253,7 @@ namespace CapFrameX.ViewModel
             if (index >= 0)
                 _records.RemoveAt(index);
             AggregationEntries.Remove(entry);
+            SetLeftOutRecords([]);
         }
 
         private void OnAggregationEntriesChanged()
@@ -282,7 +305,8 @@ namespace CapFrameX.ViewModel
             if (recordInfo == null) return;
 
             session = session ?? _recordManager.LoadData(recordInfo.FullPath);
-            AddAggregationRecord(AggregatedRecord.From(recordInfo, session));
+            bool isAdded = AddAggregationRecord(AggregatedRecord.From(recordInfo, session));
+            SetLeftOutRecords(isAdded ? [] : [recordInfo]);
         }
 
         /// <summary>
@@ -293,8 +317,12 @@ namespace CapFrameX.ViewModel
         {
             // Records of another process would be rejected after parsing them.
             string processName = _records.FirstOrDefault()?.RecordInfo.ProcessName;
+            var leftOut = new List<IFileRecordInfo>();
             if (processName != null)
+            {
+                leftOut.AddRange(recordInfos.Where(recordInfo => recordInfo.ProcessName != processName));
                 recordInfos = recordInfos.Where(recordInfo => recordInfo.ProcessName == processName).ToList();
+            }
 
             var records = await RecordBatchLoader.LoadAsync(recordInfos,
                 recordInfo => AggregatedRecord.From(recordInfo, _recordManager.LoadData(recordInfo.FullPath)), _logger);
@@ -303,27 +331,33 @@ namespace CapFrameX.ViewModel
             try
             {
                 foreach (var record in records)
-                    AddAggregationRecord(record);
+                {
+                    if (!AddAggregationRecord(record))
+                        leftOut.Add(record.RecordInfo);
+                }
             }
             finally
             {
                 _supressCollectionChanged = false;
             }
             OnAggregationEntriesChanged();
+            SetLeftOutRecords(leftOut);
         }
 
+        // Returns false for a record of another process, which is left out.
         // A record without frames is left out: every record in the list needs its entry, since
         // outlier flags and the written aggregate map entries to records by position.
-        private void AddAggregationRecord(AggregatedRecord record)
+        private bool AddAggregationRecord(AggregatedRecord record)
         {
             if (record == null)
-                return;
+                return true;
 
             if (_records.Any(existing => existing.RecordInfo.ProcessName != record.RecordInfo.ProcessName))
-                return;
+                return false;
 
             _records.Add(record);
             AggregationEntries.Add(CreateEntry(record));
+            return true;
         }
 
         private void UpdateAggregationEntries()
@@ -363,6 +397,7 @@ namespace CapFrameX.ViewModel
         {
             AggregationEntries.Clear();
             _records.Clear();
+            SetLeftOutRecords([]);
             AggregationResultString = string.Empty;
             ShowResultString = false;
         }
