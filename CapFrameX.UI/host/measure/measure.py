@@ -200,7 +200,9 @@ def build_service():
                 ('Program.cs', 'if (!privileges.IsElevated)', 'if (Environment.ProcessId == 0)'),
                 ('Program.cs', 'AddCapFrameXLifecycle(switches.TrayIcon)', 'AddCapFrameXLifecycle(false)'),
                 # A portable copy answers the pages of its own window alone; Edge has the page from PAGE_PORT.
-                ('Program.cs', 'CapFrameXApiOptions.DevPortOf(installation)', 'CapFrameXApiOptions.DefaultFrontendDevPort')):
+                ('Program.cs', 'CapFrameXApiOptions.DevPortOf(installation)', 'CapFrameXApiOptions.DefaultFrontendDevPort'),
+                # It holds the folders of the hook's copies beside itself, too.
+                ('../CapFrameX.Service.Windows.Platform/Files/OverlayFolders.cs', 'Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)', 'Path.Combine(paths.DataDirectory, "Local")')):
             text = (project / file).read_text(encoding='utf-8')
             if text.count(old) != 1:
                 raise SystemExit(f'{file} of the service has changed: "{old}" is there {text.count(old)} times.')
