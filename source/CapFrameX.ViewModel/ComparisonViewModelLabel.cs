@@ -28,6 +28,35 @@ namespace CapFrameX.ViewModel
             ComparisonDistributionModel.InvalidatePlot(true);
         }
 
+		internal string GetLegendTitle(ComparisonRecordInfoWrapper record)
+		{
+			int index = ComparisonRecords.IndexOf(record);
+			return index < 0 ? GetChartLabel(record.WrappedRecordInfo).Context : GetLegendTitles()[index];
+		}
+
+		private string[] GetLegendTitles()
+			=> CreateLegendTitles(ComparisonRecords.Select(record =>
+			{
+				var info = record.WrappedRecordInfo;
+				var label = GetChartLabel(info);
+				return (label.Context, label.GameName, $"{info.FileRecordInfo.CreationDate} {info.FileRecordInfo.CreationTime}");
+			}).ToArray());
+
+		/// <summary>
+		/// Records with the same label, such as two runs on one PC, get the game as an additional
+		/// line, or the time of the capture when the games do not tell them apart either.
+		/// </summary>
+		internal static string[] CreateLegendTitles((string Context, string Game, string Time)[] records)
+			=> records.Select(record =>
+			{
+				var sameLabel = records.Where(other => other.Context == record.Context).ToArray();
+				if (sameLabel.Length == 1 || string.IsNullOrWhiteSpace(record.Context))
+					return record.Context;
+
+				bool gamesDiffer = sameLabel.Select(other => other.Game).Distinct().Count() == sameLabel.Length;
+				return record.Context + Environment.NewLine + (gamesDiffer ? record.Game : record.Time);
+			}).ToArray();
+
 		private string[] GetLabelForContext(ComparisonRecordInfo record, EComparisonContext context)
 		{
 			switch(context)

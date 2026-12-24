@@ -8,6 +8,7 @@ paths:
   - "source/**/TrimmedTextToolTip.cs"
   - "source/**/WidthToColumnsConverter*.cs"
   - "source/**/AddValueConverter.cs"
+  - "source/**/TopLegend*.cs"
 ---
 
 # Page layout and styles
@@ -50,6 +51,12 @@ natural height (the settings UI pins all of them to 40-45px) drifts off its base
 ComboBox by different amounts. **Use the `Cx*` keys, not the `MaterialDesign*` ones**, whenever a
 view sets a text field style explicitly or bases a local style on one; anything that just relies on
 the implicit style is already covered.
+
+## Chart legend of the Comparison page
+
+`TopLegend` (`CapFrameX.ViewModel`) draws the legend above the chart. If it needs more than a third
+of the height (many records, small window), it lies on the chart as before 1.9.4: an OxyPlot legend
+outside the plot area otherwise takes the whole height and the chart disappears.
 
 ## Tab headers
 
