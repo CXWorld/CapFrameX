@@ -3,8 +3,10 @@ using CapFrameX.Data;
 using Microsoft.Extensions.Logging;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Moq;
+using NAudio.Wave;
 using System;
 using System.IO;
+using System.Threading;
 
 namespace CapFrameX.Test.Data
 {
@@ -61,6 +63,40 @@ namespace CapFrameX.Test.Data
 
             Assert.IsTrue(File.Exists(SoundManager.GetSoundFilePath(SoundMode.Voice, Sound.NoProcess)));
             Assert.IsTrue(File.Exists(SoundManager.GetSoundFilePath(SoundMode.Voice, Sound.MoreThanOneProcess)));
+        }
+
+        /// <summary>
+        /// Captures start and stop on a thread without a synchronization context, where NAudio
+        /// raises PlaybackStopped on its playback thread. Since NAudio 3.4 Dispose waits for that
+        /// thread, so a handler waiting for the caller of PlaySound would block both forever.
+        /// </summary>
+        [TestMethod]
+        public void ASoundReplacesAPlayingOneWithoutBlocking()
+        {
+            if (WaveOut.DeviceCount == 0)
+                Assert.Inconclusive("No audio output device.");
+
+            var logger = new Mock<ILogger<SoundManager>>();
+            var configuration = new Mock<IAppConfiguration>();
+            configuration.SetupAllProperties();
+            configuration.Object.HotkeySoundMode = nameof(SoundMode.Voice);
+            configuration.Object.VoiceSoundLevel = 0;
+            var soundManager = new SoundManager(configuration.Object, logger.Object);
+
+            var worker = new Thread(() =>
+            {
+                for (int i = 0; i < 5; i++)
+                {
+                    soundManager.PlaySound(Sound.CaptureStarted);
+                    soundManager.PlaySound(Sound.CaptureStopped);
+                }
+            })
+            { IsBackground = true };
+            worker.Start();
+
+            Assert.IsTrue(worker.Join(TimeSpan.FromSeconds(20)), "PlaySound did not return.");
+            logger.Verify(log => log.Log(LogLevel.Error, It.IsAny<EventId>(), It.IsAny<It.IsAnyType>(),
+                It.IsAny<Exception>(), It.IsAny<Func<It.IsAnyType, Exception, string>>()), Times.Never);
         }
     }
 }

@@ -172,11 +172,10 @@
                         </TabControl>
                     </materialDesign:DialogHost>
                     <Grid Grid.Row="1" Margin="5 0 5 0" Visibility="{Binding IsChecked, Converter={StaticResource FalseToCollapsedConverter}, ElementName=RangeSliderActiveToggleButton}" Background="{DynamicResource MaterialDesign.Brush.TextBox.FilledBackground}">
-                        <controls:CustomRangeSlider Margin="40 10 40 30" LowerValue="{Binding FirstSeconds}" UpperValue="{Binding LastSeconds}" Panel.ZIndex="1"
+                        <controls:CustomRangeSlider Margin="40 10 40 30" LowerValue="{Binding FirstSeconds, UpdateSourceTrigger=Explicit}" UpperValue="{Binding LastSeconds, UpdateSourceTrigger=Explicit}" Panel.ZIndex="1"
                                      Maximum="{Binding MaxRecordingTime}"
 									 TickPlacement="BottomRight" TickFrequency="2.5"                                     
                                      MinRange="0.1"
-                                     MinRangeWidth="0"
                                      TrackColor="OrangeRed"
 									 Style="{StaticResource CustomRangeSlider}"
                                      Thumb.DragCompleted="RangeSlider_DragCompleted"/>

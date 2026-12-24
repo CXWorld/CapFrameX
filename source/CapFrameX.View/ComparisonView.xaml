@@ -241,7 +241,7 @@
 						</Grid>
 						<Grid Grid.Row="2" Margin="0 5 0 0"  Visibility="{Binding ElementName=RangeSliderActiveToggleButton, Path=IsChecked, Converter={StaticResource TrueToVisibleConverter}}"
                               Background="{DynamicResource MaterialDesign.Brush.TextBox.FilledBackground}">
-							<controls:CustomRangeSlider Margin="45 10 10 30" LowerValue="{Binding FirstSeconds}" UpperValue="{Binding LastSeconds}" 
+							<controls:CustomRangeSlider Margin="45 10 10 30" LowerValue="{Binding FirstSeconds, UpdateSourceTrigger=Explicit}" UpperValue="{Binding LastSeconds, UpdateSourceTrigger=Explicit}" 
                                 Maximum="{Binding MaxRecordingTime}"                                    
 							    TickPlacement="BottomRight" TickFrequency="2.5"
                                 MinRange="{Binding MinRangeSliderRange}"
@@ -371,7 +371,7 @@
 						</controls:PlotViewCustomZoom>
 						<Grid Grid.Row="2" Margin="0 5 0 0"  Visibility="{Binding ElementName=RangeSliderActiveToggleButton, Path=IsChecked, Converter={StaticResource TrueToVisibleConverter}}"
                               Background="{DynamicResource MaterialDesign.Brush.TextBox.FilledBackground}">
-							<controls:CustomRangeSlider Margin="45 10 10 30" LowerValue="{Binding FirstSeconds}" UpperValue="{Binding LastSeconds}" 
+							<controls:CustomRangeSlider Margin="45 10 10 30" LowerValue="{Binding FirstSeconds, UpdateSourceTrigger=Explicit}" UpperValue="{Binding LastSeconds, UpdateSourceTrigger=Explicit}" 
                                                  Maximum="{Binding MaxRecordingTime}"                                    
 									             TickPlacement="BottomRight" TickFrequency="2.5"
                                                  MinRange="{Binding MinRangeSliderRange}"
