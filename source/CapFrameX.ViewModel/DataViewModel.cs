@@ -1984,6 +1984,7 @@ namespace CapFrameX.ViewModel
                         PointGeometrySize = 5,
                         PointGeometry = DefaultGeometries.Square,
                         DataLabels = true,
+                        LabelPriority = point => GetLShapeLabelPriority(point.X),
                         LabelPoint = point => point.X.ToString(CultureInfo.InvariantCulture) + "%, " +
                             Math.Round(point.Y, 1).ToString(CultureInfo.InvariantCulture) + unit
                     }
@@ -1991,6 +1992,16 @@ namespace CapFrameX.ViewModel
 
                 ResetLShapeChart.OnNext(default);
             }));
+        }
+
+        /// <summary>
+        /// The percentiles most looked at keep their label where the chart has no room for all of them.
+        /// </summary>
+        internal static int GetLShapeLabelPriority(double percentile)
+        {
+            double[] first = [99, 99.9, 95, 90, 99.5];
+            int index = Array.FindIndex(first, value => Math.Abs(value - Math.Max(percentile, 100 - percentile)) < 0.001);
+            return index < 0 ? first.Length : index;
         }
 
         private void ResetData()

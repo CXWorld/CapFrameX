@@ -19,6 +19,7 @@
 //SOFTWARE.
 
 using System;
+using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Shapes;
 using LiveCharts.Charts;
@@ -33,6 +34,9 @@ namespace LiveCharts.Wpf.Points
         public ContentControl DataLabel { get; set; }
         public bool IsNew { get; set; }
         public CoreRectangle ValidArea { get; internal set; }
+
+        /// <summary>Where the data label ends up, also while an animation still moves it there.</summary>
+        internal Rect LabelArea { get; set; }
 
         public virtual void DrawOrMove(ChartPoint previousDrawn, ChartPoint current, int index, ChartCore chart)
         {
