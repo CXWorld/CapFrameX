@@ -809,7 +809,7 @@
     "DataView_StatisticParameterSettings2": "Параметры статистики:",
     "DataView_Stuttering": "Заикания",
     "DataView_StutteringFactor": "Множитель заиканий",
-    "DataView_TimeDifferencesBetweenTwoConsecutive": "Разница времени между двумя\nсоседними значениями времени кадра",
+    "DataView_TimeDifferencesBetweenTwoConsecutive": "Разница между соседними\nзначениями времени кадра",
     "DataView_Times": "Время",
     "DataView_Times2": "Время",
     "DataView_ToggleBetweenAbsoluteAndRelative": "Переключить абсолютные и относительные значения",

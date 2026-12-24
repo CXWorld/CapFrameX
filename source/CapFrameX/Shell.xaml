@@ -10,7 +10,7 @@
         xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
 		mc:Ignorable="d"
         Title="{loc:Tr Shell_CapFrameX}"
-        Height="768" Width="1488" MinHeight="600" MinWidth="1224" Icon="Icons/cx_icon_BUC.ico"
+        Height="768" Width="1488" MinHeight="660" MinWidth="1224" Icon="Icons/cx_icon_BUC.ico"
         Background="{DynamicResource MaterialDesign.Brush.Background}"
         FontFamily="{materialDesign:MaterialDesignFont}">
     <Window.Resources>

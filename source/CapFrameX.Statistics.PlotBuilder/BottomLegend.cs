@@ -17,6 +17,7 @@ namespace CapFrameX.Statistics.PlotBuilder
             LegendPlacement = LegendPlacement.Outside;
             LegendPosition = LegendPosition.BottomCenter;
             LegendOrientation = LegendOrientation.Horizontal;
+            LegendItemSpacing = 12;
         }
 
         public override OxySize GetLegendSize(IRenderContext rc, OxySize availableLegendArea)

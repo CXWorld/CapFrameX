@@ -19,7 +19,10 @@ paths:
   with every graph and requires a distance of 9 in OKLab between any two of them. The colors were
   chosen for the dark and the light theme.
 - **Legend.** `BottomLegend` takes as many rows as it needs. It stays clear of the scale selection in
-  the lower left corner, whose longest text is the German one.
+  the lower left corner, whose longest text is the German one. Every row takes height from the chart,
+  which is about 120 pixels high in the smallest window at 150 %: keep the space between the entries small.
+- **Axes.** An axis with a fixed `MajorStep` writes its values over each other in a low chart. The
+  percentage axis has an `IntervalLength` instead.
 - **GPU-Busy deviation** stands beside the tabs: over the chart it covered the lines, and a row of its
   own took a quarter of the chart height in the smallest window.
 - **Distribution.** The distribution holds only bins with frames. `FrametimeDistributionLine` adds

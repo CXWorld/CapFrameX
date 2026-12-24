@@ -6,7 +6,9 @@ using CapFrameX.Statistics.PlotBuilder.Contracts;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Moq;
 using OxyPlot;
+using OxyPlot.Axes;
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Text.RegularExpressions;
@@ -21,24 +23,46 @@ namespace CapFrameX.Test.Statistics
     public class AnalysisChartLegibilityTest
     {
         [TestMethod]
-        [DataRow(700)]
-        [DataRow(1500)]
-        public void TheLegendNamesEveryGraph(int width)
+        [DataRow(700, 3)]
+        [DataRow(1500, 1)]
+        public void TheLegendNamesEveryGraph(int width, int expectedRows)
         {
             var model = BuildFrametimeGraph();
 
             string svg = SvgExporter.ExportToString(model, width, 400, false);
 
+            var rows = new HashSet<double>();
             foreach (var series in model.Series)
             {
                 var text = Regex.Match(svg, @"translate\([\d.]+,([\d.]+)\)""[^>]*>" + Regex.Escape(series.Title) + "</text>");
                 Assert.IsTrue(text.Success, $"{series.Title} is not in the legend.");
                 double y = Number(text.Groups[1]);
                 Assert.IsTrue(y < 395, $"{series.Title} stands at {y}, below the visible chart.");
+                rows.Add(y);
             }
+            Assert.AreEqual(expectedRows, rows.Count, "Rows of the legend");
             var legend = model.Legends[0].LegendArea;
             Assert.IsTrue(legend.Left >= 120,
                 $"The legend starts at {legend.Left}, on the scale selection in the corner.");
+        }
+
+        [TestMethod]
+        [DataRow(200)]
+        [DataRow(400)]
+        public void PercentagesDoNotCoverEachOther(int height)
+        {
+            var model = BuildFrametimeGraph();
+
+            string svg = SvgExporter.ExportToString(model, 700, height, false);
+
+            var axis = model.Axes.Single(value => value.Position == AxisPosition.Right);
+            var labels = Regex.Matches(svg, @"translate\(([\d.]+),([\d.]+)\)""[^>]*>\d+</text>")
+                .Select(text => (X: Number(text.Groups[1]), Y: Number(text.Groups[2])))
+                .Where(text => text.X > model.PlotArea.Right)
+                .Select(text => text.Y).Order().ToArray();
+            Assert.IsTrue(labels.Length >= 2, "The axis needs values.");
+            double distance = labels.Zip(labels.Skip(1), (upper, lower) => lower - upper).Min();
+            Assert.IsTrue(distance >= axis.FontSize * 1.2, $"The values stand {distance:F1} apart.");
         }
 
         [TestMethod]
