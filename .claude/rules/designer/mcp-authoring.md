@@ -41,6 +41,8 @@ unrelated edits.
   write (the store's stale-writer check would otherwise fail the user's next save). After a write the
   designer reloads on the changed profile (`OverlayDesignerControl.ReloadLibraryAsync`, a no-op while
   it has edits), and `IOverlayDesignService.RefreshProfiles` lets an active design update on screen.
+  It parses the library (13 MB with every starter) only when the hash of the file changed: the Overlay
+  page calls it on every visit, which took about 0.8 s until 2026-12-24.
 - **Binding**: semantic keys and template roles bind to this machine's sources through
   `BindPresetSources`, as when the editor applies a template; `groupKey` set to an
   `OsdSourceGroup` key fills a group's members, and a key that ends in a CPU core type

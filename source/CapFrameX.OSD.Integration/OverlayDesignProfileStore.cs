@@ -69,6 +69,12 @@ namespace CapFrameX.OSD.Integration
         public string RecoveryWarning => _recoveryWarning?.Resolve();
         public string StarterInitializationWarning => _starterInitializationWarning?.Resolve();
 
+        /// <summary>The hash of the library file these profiles stand for; null for one that needs another look.</summary>
+        internal string LoadedFileHash => _recovered || _starterInitializationWarning != null ? null : _expectedFileHash;
+
+        internal static string ReadFileHash(string configurationFolder)
+            => Hash(ReadBytes(Path.Combine(Path.GetFullPath(configurationFolder), "OverlayDesigns", "profiles.json")));
+
         internal bool EnsureStarterProfiles(IReadOnlyList<OverlayDesignStarterProfile> starters, int catalogVersion)
         {
             lock (_gate)

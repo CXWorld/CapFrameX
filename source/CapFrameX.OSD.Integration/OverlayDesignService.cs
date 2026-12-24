@@ -23,6 +23,8 @@ namespace CapFrameX.OSD.Integration
         private Func<string> _statusBeforeRuntimeError;
         private readonly IDisposable _configurationSubscription;
         private bool _updatingConfiguration;
+        // The library file _profiles and _current were read from; null when they have to be read again.
+        private string _loadedFileHash;
 
         public OverlayDesignService(string configurationFolder, IAppConfiguration configuration)
             : this(configurationFolder, configuration, null)
@@ -62,38 +64,20 @@ namespace CapFrameX.OSD.Integration
                 if (!CanActivate) ClearActiveDesign();
                 try
                 {
-                    var store = Open();
-                    _profiles = Array.AsReadOnly(store.Profiles.Select(OverlayDesignStarterCatalog.Describe).ToArray());
-                    string selected = _configuration.ActiveOverlayDesignProfileId;
-                    var active = store.Profiles.FirstOrDefault(profile => profile.Id == selected);
-                    // Recovery can return an older backup from before the current profile
-                    // existed. This is not an intentional deletion: retain a scene that was
-                    // already validated in this process while the user repairs the library.
-                    bool retainValidated = active == null && store.RecoveryWarning != null
-                        && _current != null && _current.ProfileId == selected;
-                    if (!retainValidated)
-                        _current = active == null ? null : OverlayRuntimeDesign.Parse(active.Id, active.Name, active.DesignJson);
-                    if (_current != null)
-                        RememberProfile(_current.ProfileId);
-                    else if (string.IsNullOrEmpty(_configuration.LastOverlayDesignProfileId)
-                        && store.Profiles.Any(profile => profile.Id == configuredProfileId))
-                        // Preserve an older installation's selection even if RTSS cleared its active ID.
-                        RememberProfile(configuredProfileId);
-                    if (active == null && !string.IsNullOrEmpty(selected) && !retainValidated)
+                    if (!IsLibraryChanged())
                     {
-                        SetActiveProfileId(null);
-                        _status = () => CxLang.T("OverlayDesignStatus_Deleted");
+                        _status = CurrentModeStatus;
+                        _runtimeError = false;
+                        _statusBeforeRuntimeError = null;
                     }
                     else
                     {
-                        _status = CurrentModeStatus;
+                        LoadLibrary(configuredProfileId);
                     }
-                    AppendLibraryWarnings(store);
-                    _runtimeError = false;
-                    _statusBeforeRuntimeError = null;
                 }
                 catch (Exception error)
                 {
+                    _loadedFileHash = null;
                     // Preserve the last fully validated design and the files. On initial load
                     // there is no such snapshot, so the classic overlay stays active.
                     _status = _current == null
@@ -105,6 +89,49 @@ namespace CapFrameX.OSD.Integration
                 }
             }
             Changed?.Invoke(this, EventArgs.Empty);
+        }
+
+        // The library holds every design and takes a while to read, and the Overlay page asks for it on every visit.
+        private bool IsLibraryChanged()
+        {
+            string selected = _configuration.ActiveOverlayDesignProfileId;
+            bool isSelectionLoaded = string.IsNullOrEmpty(selected) ? _current == null : _current?.ProfileId == selected;
+            return _loadedFileHash == null || !isSelectionLoaded
+                || OverlayDesignProfileStore.ReadFileHash(_configurationFolder) != _loadedFileHash;
+        }
+
+        private void LoadLibrary(string configuredProfileId)
+        {
+            var store = Open();
+            _profiles = Array.AsReadOnly(store.Profiles.Select(OverlayDesignStarterCatalog.Describe).ToArray());
+            string selected = _configuration.ActiveOverlayDesignProfileId;
+            var active = store.Profiles.FirstOrDefault(profile => profile.Id == selected);
+            // Recovery can return an older backup from before the current profile
+            // existed. This is not an intentional deletion: retain a scene that was
+            // already validated in this process while the user repairs the library.
+            bool retainValidated = active == null && store.RecoveryWarning != null
+                && _current != null && _current.ProfileId == selected;
+            if (!retainValidated)
+                _current = active == null ? null : OverlayRuntimeDesign.Parse(active.Id, active.Name, active.DesignJson);
+            if (_current != null)
+                RememberProfile(_current.ProfileId);
+            else if (string.IsNullOrEmpty(_configuration.LastOverlayDesignProfileId)
+                && store.Profiles.Any(profile => profile.Id == configuredProfileId))
+                // Preserve an older installation's selection even if RTSS cleared its active ID.
+                RememberProfile(configuredProfileId);
+            if (active == null && !string.IsNullOrEmpty(selected) && !retainValidated)
+            {
+                SetActiveProfileId(null);
+                _status = () => CxLang.T("OverlayDesignStatus_Deleted");
+            }
+            else
+            {
+                _status = CurrentModeStatus;
+            }
+            AppendLibraryWarnings(store);
+            _runtimeError = false;
+            _statusBeforeRuntimeError = null;
+            _loadedFileHash = store.LoadedFileHash;
         }
 
         public void Activate(string profileId)
@@ -124,6 +151,7 @@ namespace CapFrameX.OSD.Integration
                 AppendLibraryWarnings(store);
                 _runtimeError = false;
                 _statusBeforeRuntimeError = null;
+                _loadedFileHash = store.LoadedFileHash;
             }
             // Explicitly using a saved design also shows the overlay. Publish this setting
             // outside the service lock: its synchronous listeners acquire renderer locks.
@@ -150,6 +178,7 @@ namespace CapFrameX.OSD.Integration
                 // Deletion never installs starters or refreshes an unrelated active design.
                 var store = new OverlayDesignProfileStore(_configurationFolder, OverlayRuntimeDesign.Canonicalize);
                 store.Delete(profileId);
+                _loadedFileHash = null;
                 _profiles = Array.AsReadOnly(store.Profiles.Select(OverlayDesignStarterCatalog.Describe).ToArray());
                 if (_current?.ProfileId == profileId || _configuration.ActiveOverlayDesignProfileId == profileId)
                 {
