@@ -41,11 +41,12 @@ namespace CapFrameX.ViewModel
         private readonly IRecordManager _recordManager;
         private readonly ApplicationState _applicationState;
         private ISession _session;
-        private ISession _previousSession;
         private int _selectedSensorEntryIndex;
         private SensorEntryWrapper _selectedSensorEntry;
         private bool _saveButtonIsEnable;
         private bool _isActive;
+        // A record was selected while another page was shown.
+        private bool _isReportOutdated;
         private bool _aggregateButtonIsEnable = true;
         // Kept as keys (LocalizedText) so the texts follow a UI language change.
         private LocalizedText _aggregationButtonText = new LocalizedText("SensorViewModel_EvaluateMultipleEntries");
@@ -296,6 +297,7 @@ namespace CapFrameX.ViewModel
         private void UpdateSensorSessionReport(ISession session)
         {
             SensorReportItems.Clear();
+            _isReportOutdated = !_isActive;
 
             if (RecordInfo == null || !_isActive)
                 return;
@@ -435,14 +437,13 @@ namespace CapFrameX.ViewModel
 
         public void OnNavigatedFrom(NavigationContext navigationContext)
         {
-            _previousSession = _session;
             _isActive = false;
         }
 
         public void OnNavigatedTo(NavigationContext navigationContext)
         {
             _isActive = true;
-            if (_session?.Hash != _previousSession?.Hash)
+            if (_isReportOutdated)
                 UpdateSensorSessionReport(_session);
         }
     }
