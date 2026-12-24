@@ -834,7 +834,7 @@ never shown** and with the PC in use, except where it says "with a window": that
 | Q14 | **No trace** in command lines, 175 files of the browser, and logs, also after a renderer had crashed. No dump is written. The page comes back by itself | once |
 | Q15 | A second start ends (24) and brings the first window to the front. One from the service's icon is open | once, with a window |
 | Q13 | **Yes to nine of eleven, by the owner:** dragging, double click, maximised beside the taskbar, all edges and corners with the smallest size, snap layouts, Win + arrows, shadow and corners, sharpness, taskbar. **No to Alt + Space**: CEF makes a window without a frame without a system menu. The host gives it one now; Maximise, Restore, Minimise and Close work from it, tried without a display and not yet seen by the owner. **Not tried: a second display** with another scaling | the owner's eyes, 2026-12-24; the menu by `measure.py hidden Q13` |
-| Q16 | open: the owner's answer | - |
+| Q16 | **It says so and ends**: "The window of CapFrameX needs no administrator rights. Please start it without them." No window, no process of the browser, no file of its own | once, by the owner, one prompt |
 
 **What speaks for CEF.** Where the page stands still it is the same to the pixel. It starts faster than Edge with the same page, passes the same chart gates, also without a GPU, and needs less memory, clearly so in the two small modes. What a script in the page tried to get out is refused, the sandbox
 is on, and the token is nowhere to be found. It ends in every way it can end. The same code is meant for Linux.
@@ -952,7 +952,7 @@ platforms before any capture work starts.
 | B1 | In `CapFrameX.Service.Shared`: `Service.Api` as library, host wiring in both composition roots, token auth, problem-details, `Service.Api.Tests` | all endpoints covered; unauthenticated request -> 401 |
 | B4 | OpenAPI -> TypeScript generation + CI drift check | hand-written DTOs deleted |
 | X1 | CI matrix Windows + Ubuntu for UI and service, `.gitattributes`, service solution builds on Linux (6.5), `IAppPaths` | every M0 acceptance above holds on **both** runners |
-| H1 | CEF host spike on both platforms (6.2) - parallel track, not on the M0 critical path. **Windows: prototype built and measured 2026-12-23 (6.2c)**; the owner's look at the window is done but for a second display (Q13); the start as administrator (Q16) and Linux are open | measurements logged; go/no-go for the native CEF host |
+| H1 | CEF host spike on both platforms (6.2) - parallel track, not on the M0 critical path. **Windows: prototype built and measured 2026-12-23 (6.2c)**; the owner's look at the window is done but for a second display (Q13); that and Linux are open | measurements logged; go/no-go for the native CEF host |
 
 ### M1 - Analysis on real data (read-only vertical slice)
 | WP | Deliverable | Acceptance |
