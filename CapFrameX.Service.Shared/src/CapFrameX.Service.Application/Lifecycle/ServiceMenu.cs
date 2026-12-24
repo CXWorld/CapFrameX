@@ -168,6 +168,12 @@ internal sealed class ServiceMenu(
 
     private string? End()
     {
+        // The window goes with it.
+        if (services.GetService<IAppPaths>() is { } paths)
+        {
+            ServiceExitFile.Leave(paths);
+        }
+
         lifetime.StopApplication();
 
         return null;

@@ -381,6 +381,7 @@ CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE instance, LPWSTR, int, void* sandb
         service::TaskStarter starter(installation.starter);
         return service::ServiceLink(files, starter, health, clock).Connect({}, tell);
     };
+    settings.exited = [installation = *installation] { return service::RuntimeFolder(installation.runtime).WasExited(); };
     settings.another = [installation = *installation](const std::optional<service::Endpoint>& known) {
         service::RuntimeFolder files(installation.runtime);
         service::TaskStarter starter(installation.starter);

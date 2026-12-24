@@ -49,6 +49,7 @@ int main() {
     std::filesystem::remove_all(folder);
 
     CHECK(Source("Platform/ServiceEndpointFile.cs").find("FileName = \"service.port\"") != std::string::npos);
+    CHECK(Source("Platform/ServiceExitFile.cs").find("FileName = \"service.exit\"") != std::string::npos);
     CHECK(Source("Security/SessionTokenStore.cs").find("FileName = \"service.token\"") != std::string::npos);
     return failures ? 1 : 0;
 }

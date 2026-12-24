@@ -136,6 +136,10 @@ class Surroundings:
         for file in ('service.port', 'service.token'):
             shutil.copy(SERVICE / 'run' / file, run / file)
 
+    def kill_service(self):
+        """As an error would: nobody has ended it, so the window stays."""
+        self.service.end()
+
     def end_service(self):
         try:
             ask_service('app/shutdown', 'POST')
@@ -490,7 +494,7 @@ def q11(surroundings):
     with host('service-again', port=port):
         ask_page(port, 'waits', 'Service connected')
         ask_page(port, 'view', '/settings')
-        surroundings.end_service()
+        surroundings.kill_service()
         lost = ask_page(port, 'waits', 'Service offline')
         with concurrent.futures.ThreadPoolExecutor(1) as pool:
             found = pool.submit(ask_page, port, 'waits', 'Service connected')
@@ -860,7 +864,7 @@ def comes_back(surroundings):
     with host('comes-back', port=(port := debugging_port())) as program:
         ready(program, port)
         ask_page(port, 'view', '/settings/about')
-        surroundings.end_service()
+        surroundings.kill_service()
         ask_page(port, 'waits', 'Service offline')
         # What "Start" beside it does.
         says(port, 'cxHost.service.retry()')
@@ -870,7 +874,34 @@ def comes_back(surroundings):
         say(f'  the service is gone and started from the page: {failed!r}; it comes back by itself: in the view {found["view"]}')
 
 
-def q15(_):
+def exits(surroundings):
+    # By the user, wherever the window is: it goes too. And each time after that a service is there again for the next.
+    def page(port, expression):
+        says(port, expression)
+
+    for what, before in (('as it is', None), ('minimised', lambda program, port: (program.minimise(), soon(program.is_minimised))), ('with its menu open', lambda program, port: (program.alt_space(), soon(program.menus))),
+                         ('with a dialog open', lambda program, port: (page(port, "void cxHost.files.chooseFolder('import')"), soon(program.dialog), time.sleep(1)))):
+        with host('exits', AS_SEEN, port=(port := debugging_port())) as program:
+            ready(program, port)
+            if before:
+                before(program, port)
+            begin = time.time()
+            surroundings.end_service()
+            say(f'  "Exit", the window {what}: the program ends: {program.ended_within(20)}, {time.time() - begin:.1f} s after it')
+        surroundings.start_service()
+    with host('exits-not', AS_SEEN, port=(port := debugging_port())) as program:
+        ready(program, port)
+        surroundings.kill_service()
+        ask_page(port, 'waits', 'Service offline')
+        time.sleep(3)
+        say(f'  a service that is killed: the window stays: {bool(program.windows())}')
+        surroundings.start_service()
+        ask_page(port, 'waits', 'Service connected')
+        time.sleep(3)
+        say(f'  and with the next one: {bool(program.windows())}')
+
+
+def q15(surroundings):
     say('Q15 Started again, as by the icon of the service: the window comes forward from wherever it was')
     shutil.rmtree(folder('host-again'), ignore_errors=True)
     with host('again', AS_SEEN, port=(port := debugging_port())) as program, host('cover', AS_SEEN) as cover:
@@ -923,6 +954,7 @@ def q15(_):
         for one in many:
             one.end()
         say(f'  eight at once: all end {all(ended)} with {codes}; windows of it: {len(program.windows())}')
+    exits(surroundings)
 
 
 def q17(surroundings):

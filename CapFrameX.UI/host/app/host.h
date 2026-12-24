@@ -32,6 +32,8 @@ struct Settings {
     std::filesystem::path placements;
     FindService find;
     FindAnother another;
+    // Whether the user has ended the service, by "Exit" of its icon. On a thread of its own as well.
+    std::function<bool()> exited;
     std::shared_ptr<PageConfig> config;
     // Opens an address of the web in the system's browser. Only given what is on the list of ExternalLink.
     std::function<void(const std::string&)> open;
@@ -169,6 +171,8 @@ private:
     bool logShown_ = false;
     std::string view_ = kHome;
     std::atomic<bool> searching_ = false;
+    // Whether the application has a service, or had one until just now.
+    std::atomic<bool> attached_ = false;
     std::atomic<bool> hasShown_ = false;
     std::atomic<bool> gone_ = false;
     bool closing_ = false;

@@ -241,6 +241,25 @@ public sealed class ServiceMenuTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Exit_tells_the_window_and_the_next_service_takes_that_back()
+    {
+        await using var services = new ServiceCollection().AddSingleton(_capture).AddSingleton<IAppPaths>(_folder).BuildServiceProvider();
+        var file = Path.Combine(_folder.RuntimeDirectory, ServiceExitFile.FileName);
+
+        await MenuOf(services).ChooseAsync(ServiceMenu.Exit);
+        Assert.True(File.Exists(file));
+        Assert.True(_lifetime.ApplicationStopping.IsCancellationRequested);
+
+        // A window that finds the new service must not find the end of the old one with it.
+        ServiceEndpointFile.Publish(_folder, 17337);
+        Assert.False(File.Exists(file));
+
+        // Neither the end of a service by itself nor that of the session is the user's.
+        ServiceEndpointFile.Revoke(_folder);
+        Assert.False(File.Exists(file));
+    }
+
+    [Fact]
     public async Task Exit_ends_the_service_as_the_API_does()
     {
         await _menu.ChooseAsync(Line("Exit").Id);
