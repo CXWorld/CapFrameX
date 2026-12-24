@@ -171,6 +171,7 @@ Files under `.claude/rules/`:
 - `capture/rtss-interface.md`: RTSS frame times in captures, bounds of its shared memory
 - `capture/frameview-import.md`: Sensor columns of FrameView logs
 - `capture/record-list-folders.md`: Capture root, observed folder, folder tree
+- `capture/record-list-grouping.md`: Groups by game, selection in collapsed groups, edits
 
 **Application**
 - `app/startup-and-exit.md`: Main window reveal, unsaved settings, session marker, autostart
