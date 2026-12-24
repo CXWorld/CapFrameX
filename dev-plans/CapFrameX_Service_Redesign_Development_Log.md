@@ -6375,6 +6375,200 @@ the service ended in order after another 0.2 s, and the task's last result is 0.
 
 **Known gaps.** No real logoff and logon was tried. The API and the settings page still refuse an empty hotkey ("is not a hotkey"), so none can be chosen in the settings file only.
 
+## 2026-12-23 - A script for a real logoff and logon
+
+**Scope.** New `CapFrameX.Service.Windows/tools/Test-ServiceLogon.ps1`, for what `Test-ServiceTask.ps1` leaves out: it would end the session it runs in. No code of the service changed.
+
+**What it does.** With one prompt it makes the copy only administrators can change, registers the service's task with the start at logon, starts the service by it and captures the cube that 1.9 ships as its test program, without an end. Then the owner signs out and in again; the script never does that. A second task
+of the test, at the same logon and without the twenty seconds of the service's, looks for windows, reads what the log and the capture say of the logoff, waits for the service, and puts everything back, itself included. Who does not sign out gets everything put back by Ctrl+C, by closing the window or after fifteen minutes.
+
+**Decisions.**
+- *The second task runs as administrator*, so that nothing asks after the logon and the clean-up needs nobody. The script it runs lies in the protected copy. It is there from the prompt to the logon or the abort. It gets the variables of the user, as the service's task did before the starter: for a test of minutes, and for nothing that is shipped.
+- *An error in the service's log fails the run, a warning is passed on.* The first dry run failed for "Sensor values begin 2.5 s into the capture", which is right and no fault.
+- *The end of the session is no reason to put things back.* Both halves ask Windows whether the session ends, and the elevated one waits for ten quiet seconds besides.
+
+**Verification**, without rights, without a task and on a desktop of Windows that is never shown, with a copy of the service that asks for no rights and shows no icon:
+
+| | |
+|---|---|
+| Both halves, the end of the session said by `WM_ENDSESSION` | the capture of the cube was running and was written, 369 frames over 6.1 s of the 6.3 s it ran; the service ended 1.8 s after the message, PresentMon before it; the second half found all of it, saw the service start, and removed the copy |
+| The window closed during the capture | after ten quiet seconds the elevated half ended the service and removed the copy, 13 s in all; the cube stays open |
+| The judgement on logs, captures and windows that are wrong in one thing each | fourteen wrong ones, each said for what it is; five right ones pass |
+
+**Known gaps.** The run on a PC: whether Windows really gives the service its time at a logoff, whether the capture survives it, whether the start at logon works and shows no window. `-Remove` was not run, only what it calls. The dry run called Windows' own `Register-ScheduledTask` once by mistake, which refused it for lack of
+rights; there was no task afterwards. Both dry runs asked for PresentMon's trace session by the name without the port and so could not have found one; corrected the same day, and not run again since.
+
+## 2026-12-23 - The desktop host: the plan brought up to date, and the part that needs no browser
+
+**Scope.** UI plan 5.1, 6.2, new 6.2a (design, security) and 6.2b (what the prototype has to answer, which decides D1), D1, D6 and the risks; Windows plan 2.3 and W3. New `CapFrameX.UI/host/`: finding the service, running its task, waiting, and one name with one repair action for each
+failure. No CEF was fetched, no window was opened, `src-tauri/` is as it was.
+
+**What of the plan did not hold any more.**
+- *The host starts no child process and makes no token.* On Windows it runs the task and reads port and token; closing the window does not end the service.
+- *CEF's sandbox needs another kind of program.* Since CEF 138 ours is a DLL that CEF's `bootstrap.exe` loads, renamed to `CapFrameX.exe`. This changes the build, the signing and the version resources (6.2a).
+- *156, the version first looked at, is out of maintenance on 2027-01-04.* Proposal: ship LTS branches only.
+- *Chromium wants a permission for requests to 127.0.0.1* from public pages. What a page of `app://` counts as is not written anywhere: Q11.
+- *Five seconds are not enough for the first start.* 5.6 and 5.7 s were measured, 2.7 s and less after that. The host says after 5 s that it takes longer and gives up after 30.
+- *The tray icon and the start at logon are the service's*, and "reveal a record" takes the record's id and not a path from the page.
+
+**Decisions.**
+- *The service is asked before the task.* It may run without its task: after "End" in the Task Scheduler, or started by hand.
+- *The task has to be of this installation.* A portable copy has a runtime folder of its own. Its host would run the installed service's task and wait for port and token where nobody writes them.
+- *The last result counts only once the run has begun*, and when it was read twice. Before that it is the reason of the run before, which may be a port that was taken yesterday.
+- *A socket instead of WinHTTP.* WinHTTP waited for an answer until the other side closed (4.0 s with a limit of 0.5 s, also with the option that is there for it). A program that takes the connection and says nothing would have held up the start. The socket has one deadline, no proxy, no
+  redirect and no cookies, and is the same code on Linux.
+- *The token has a type that cannot be printed*, and only the characters the service uses come through, since the text ends up in a script of the page.
+
+**Verification.**
+
+| | |
+|---|---|
+| Tests by CTest, Release and Debug | 3 programs: port and token; the order of things against a PC whose time, task and service are played; the request against servers of the test, the Task Scheduler with one of Windows' own tasks, the folders |
+| 40 planted faults, in a copy | 38 are found. One of the other two was a check that did nothing, since a file that is cut is no token any more; it is gone. The last: "path not found" counts as a missing task beside "file not found", and Windows only ever said the second here |
+| Against the real service, in a copy that asks for no rights, its starter run directly instead of by the task | first start 5.68 s, then attached in 0.01 s; port taken: `portTaken` after 0.7 s, with files of a killed service beside it as well; those files alone: a new start, 2.7 s; no service beside the starter: `serviceMissing`; a damaged one: `serviceNotStartable` |
+| What the service makes of the page's origin, asked as a browser asks: request, preflight, event stream, WebSocket | `app://capframex` gets all four, with its CORS header. `null`, which a scheme that is not registered as standard would send, `file://`, another host and one with a port get 403 |
+| On this PC, where the task is not registered | `taskMissing`, repair `registerTask`, after 0.01 s |
+
+**Known gaps.** The task itself was not run by this code, only read: that needs the owner's PC with a registered task. Nothing was built on Linux. Which origin CEF really sends, and whether it asks for a permission, only the prototype says. The repair actions are named, not built. The
+documents of CEF were read on its master branch, not on the tag of a version. A portable copy that can have no task is an open question (6.2a).
+
+## 2026-12-23 - The desktop host: the prototype on Windows, and what it answers
+
+**Scope.** WP-H1 on Windows. New in `CapFrameX.UI/host/`: `cef/` (the pinned package and its fetch script), `app/` (the window), `tools/brand`, `measure/`. In the UI `angular.json` (no inlined critical styles) and `e2e/gate-page.ts`, by which the two chart gates run in a program that is open already.
+Plan: UI 6.2a (corrected), 6.2b, new 6.2c with all answers and what speaks against CEF, H1. The owner approved the download of the one file of `cef/pin.json` ("Ja, herunterladen"); its SHA-1 is that of CEF's index. `src-tauri/` is as it was, and D1 is open.
+
+**What it does.** The application's production build in a window without a frame, with the real service behind it. While there is none, a page of the host names the reason and what repairs it.
+
+**Found on the way.**
+- *Chromium asks for a permission before our page reaches the service*, with every request, and holds the question back while the window is minimised. With a handler that says yes the page worked, until the window was minimised: then no request came through. It is a default of the host's browser now.
+- *Chromium talks to Google by itself* within half a minute: the time, a connection to the search, whether its assistant may be offered. The usual switches did not end it. The browser of the host can look up no name and ask no proxy now, so nothing leaves the PC.
+- *Angular's inlined styles need a script in the page*, which the page's policy forbids: the styles would never have come. They are not inlined any more; the page is on this PC.
+- *Where the browser's files are held by somebody else, CEF stands still for ever*, without a window or with one that cannot be closed. Seen once right after a kill, and whenever the files are held on purpose. After 20 s without a page the program says so and ends.
+- *The bootstrap has an installer in it* that can fetch a CEF for several programs. It needs a configuration; ours has none, and the host does not run with a CEF from elsewhere.
+- *A new profile of Edge signs in with the Windows account by itself* and begins to synchronise. What was measured before that was seen is not used. (That a guest does not was wrong, see the next entry.)
+
+**Verification.** Plan 6.2c has the numbers. Beside them: the rules of the window (`rules_test`) with 23 planted faults, all found, six of them only after the tests had learned it or the rule had gone; the fetch script against a server of its own, nine tests; the file of the browser held on purpose, message and exit code 13.
+A build as for users, started with fifteen switches somebody could try (`--no-sandbox`, `--remote-debugging-port`, `--proxy-server`, `--renderer-cmd-prefix`, those of the measuring build and others): none had an effect, no port was open, the sandbox was on; a second start ended after 0.1 s
+and left the window to the first. The browser tests of the page after the change of its build: 346 passed, 7 skipped, and one failed for eight slow
+frames where five are allowed, with the PC at 89 % load; it passed three times of three when run again.
+
+**Known gaps.** No window was on a display: how it starts, moves, scales and snaps for a user, the frame rates and the processor time are the run of `measure.py visible`, about nine minutes with one prompt. The task of the service was not run, since none is registered. That the bootstrap refuses a foreign DLL needs signed files. Nothing on Linux. The PC was busy with other work
+during the measurements, which the times have in them. Of the bridge there are the window's calls only; dialogs, "reveal", remembered sizes and the repair actions are WP-H2.
+
+## 2026-12-23 - The desktop host: what a second look at the prototype found
+
+**Scope.** `CapFrameX.UI/host/` (links, WebRTC, a service that is started again, the end of the program, the measuring tool), `playwright.config.ts`. Plan: UI 6.2a, 6.2b, 6.2c corrected.
+
+**Corrected.**
+- *Links.* Every `https` address went to the system's browser with a gesture of the user, and a script has only to wait for one: `window.open` with the token behind the address, also 1.5 s after the click, a link, a form in spite of
+  `form-action 'none'`. The host has a list of three whole addresses now. **The entry before this one was wrong**: of its 21 ways two were not refused but handed to the default browser of the PC (`https://www.capframex.com/` and `https://example.com/`,
+  with nothing of the page in them). The measuring build opens nothing any more and writes down what it would.
+- *WebRTC* needs no name and is asked by no policy. The page does not have it any more, in no frame. Looked at only by whether it is there: nothing was opened that the firewall could ask about.
+- *A service that is started again* has a new token. The page said "Service offline" for ever; now the host sees the other one and loads the page with it, in the same view.
+- *The end.* A second start while the first one ended could be without a window: called while the window closed, or in a moment in which Chromium takes the call and forgets it (once in twelve). And whoever closed the window before
+  the page was there would have been told after 20 s that it could not be opened, as long as the program was still ending.
+- *Edge signs in as a guest as well*, and in every profile Playwright makes; `--allow-browser-signin=false` and `--bwsi` do not help either. `--disable-features=msImplicitSignin` does. A second list of features replaces the first,
+  so `playwright.config.ts` repeats Playwright's own, which it reads from the installed package and refuses to go on without.
+
+**Found on the way.** Beside programs that compute, Chromium's own low priorities show: a minimised page stands still, and ending takes seconds to half a minute. The first guess, the disk, was wrong (2 ms a write); the threads
+of the ending processes were seen ready to run with a priority of 1 to 5. Edge behaves alike.
+
+**Verification.** CTest 4 of 4, with new cases for the list, the service that comes back and a search that is called off. The old rule for links, WebRTC and a host that does not look for the service were put back on purpose: the measurement
+named nine addresses, WebRTC in four places and the missing service. 18 second starts at different moments of the end, all with a window (too few: see the next entry). The browser tests through Edge, in three parts beside each other: 347 of the project `chromium` passed, 7 skipped, none failed; the 7 of `kit` were not run;
+their profiles were looked at 279 times over up to 7.7 minutes, and no one was signed in. Memory was taken eight times for each mode in place of once
+(plan 6.2c, Q2). Eight faults planted in the new rules and the search for the service: all found, one of them only after the tests had learned it.
+
+**Known gaps.** That UDP stays closed for a renderer somebody has taken over was not tried. The chart gates, the start and the processor time need a PC at rest. A second start on a busy PC may take many seconds until its window comes, and nothing says so meanwhile.
+
+## 2026-12-23 - The desktop host: a second start that gave up without a word
+
+**Scope.** `CapFrameX.UI/host/app/windows/main_win.cpp`, the measuring tool (Q7). Plan: UI 6.2a ("The start"), 6.2c Q7 corrected.
+
+**What was wrong.** While the first one ends, its message window may be gone and the browser's files still held. CEF then does not start and says 21, "profile in use". Only 24, "the other one was notified", was looked at, so the second start ended without a window,
+a message or a line in the log. Found by the second look at the prototype, 5 times in 46 starts on the busy PC; the 18 starts of the entry before were too few to see it. Seen here once in 24.
+
+**Now.** Both are tried again: a new process each time, since CEF starts only once in one, after a pause that grows from a quarter of a second to two, for a minute in all. The time of the first try goes along in the environment. After that a message
+says that another CapFrameX is still ending or its files are in use. Every other end without a browser has a message and a line with its code as well.
+
+**Verification.** Nothing left to luck: the browser's lock held for 20 s, a window 1 s after it is free; held for good, the message after 77 s; a first one that does not hear, a window after its end; one that never hears, the message after 63 s.
+All four are part of `measure.py hidden Q7`. CEF waits 5 to 10 s for the lock by itself before it says 21; the 21 that comes at once is only met in the race. For that the 36 starts of the second look, taken twice, at 83 % load: 38 windows, 34 that came before the close and had
+the first one come forward, none without. Five of the windows came after a 21, three after a 24. CTest 4 of 4; the build for users compiles and has none of the measuring switches. `kit` through Edge: 7 of 7.
+
+**Known gaps.** Until the window or the message comes nothing is to be seen, on a busy PC for many seconds.
+
+## 2026-12-24 - The desktop host: the run with a window, what needs nobody
+
+**Scope.** No code. Plan: UI 6.2c Q1, Q3, Q6, Q8, Q15, H1.
+
+**The run.** `measure.py visible` on the owner's display, 2026-12-23 23:09, with his word and the PC at 7 % load; another session had suspended its computing for it. Host to the first chart 0.42 s, Edge 0.52 s (ten starts each). Both chart gates passed in the host, in Edge, and in the host
+without a GPU. A second start brings the first window to the front. **One mark is missed:** at rest the visible host takes 1.7 % of one core where 1 was wanted (Edge 2.9, minimised 0.7). What it does there was not looked into.
+
+**Known gaps.** The eleven questions about the window (Q13) and the start as administrator (Q16) wait for the owner. A restart of the PC, the start of the service with it, and Linux.
+
+## 2026-12-24 - The desktop host: the owner's answers, and Alt + Space
+
+**Scope.** `CapFrameX.UI/host/app/windows/main_win.cpp`, `measure/`. Plan: UI 6.2a, 6.2c Q1, Q13, Q16, H1.
+
+**The answers.** Nine times yes, a second display not tried, and one no: Alt + Space did not open the window's menu. Started as administrator, the host says that it needs no such rights, and nothing else comes: no window, no process of the browser, no file.
+
+**The cause.** CEF makes a window without a frame without `WS_SYSMENU`, so there is no menu to open. An accelerator of CEF (`SetAccelerator`) does not help, it is never called for these two keys: they arrive at the window as `WM_SYSCHAR`. The host answers that now
+(`ShowMenu`): the window gets the style, and with it the menu, for as long as the menu is open.
+
+**Verification.** `measure.py hidden Q13`, new, presses the keys on the desktop that is never shown: the host before the change opens nothing, four times of four; after it the menu opens four times of four, and Maximise, Restore, Minimise and Close do what they say. CTest 4 of 4.
+On the display of the owner the menu opens now, by his word, the same morning.
+
+**Seen beside it.** The owner closed the window, and it was started again at 09:20: 11 s passed from the start of the process to the first line in its log, where the run of the evening had its first chart after 0.4 s. It was the first start after a night, and the PC was at 100 % load. The cause was not looked into.
+
+**Known gaps.** A second display, Move and Size from the menu, that slow start, a restart of the PC, the start of the service with it, and Linux.
+
+## 2026-12-24 - The desktop host: what it does at rest
+
+**Scope.** `CapFrameX.UI/host/app/cef_app.cpp`, `measure/measure.py`, `host/README.md`. Plan: UI 6.2c Q3.
+
+**The question.** The run with a window had found 1.7 % of one core at rest, where 1 was wanted.
+
+**The answer.** That was not rest. The tool looked from 15 to 45 s after the start, although the plan says 60 s, and Chromium goes on working for itself for about 45. By thread, a minute after the start: 0.5 % in Analysis, spread over many threads, none of them above 0.1. In 20 s
+that page changes nothing and asks for nothing but the health of the service, four times. Our own watch for another service takes less than 0.1: that is all the main process's threads without a name take together.
+
+**Changed.** `disable-stack-profiler`: Chromium looks at its own threads for a statistic of Google's that is never sent from here. Two hosts with it and two without at the same time, 15 to 45 s: 3.2 and 2.5 % against 1.4 and 1.4; later there is no difference. The finished host, three
+times: 1.1 to 1.2 %, then 0.5. `measure.py visible` looks a minute after the start now, and for a minute.
+
+**Found beside it.** Capture takes 3.6 % of one core all the time, without a capture as well: a request a second, three numbers and a line drawn anew, and with them the GPU process and the compositor. It is what the view is for, but it is the one that is open beside a game. The overlay view asks
+for about eight pictures a second while its preview plays, and rests while it is hidden; Capture does not rest. Nothing of that was changed.
+
+**Verification.** All of it on the desktop that is never shown, with the PC at 100 % load by programs of low priority, and with windows that cover each other counted as visible (`--disable-backgrounding-occluded-windows`). CTest 4 of 4.
+
+**Known gaps.** The number with a window on a quiet PC. What Capture costs beside a game. The gaps of the entry before this one, but for the load at rest.
+
+## 2026-12-24 - The desktop host: the menu corrected, load and memory on a quiet PC
+
+**Scope.** `CapFrameX.UI/host/app/windows/main_win.cpp`, `measure/`. Plan: UI 6.2c Q2, Q3, Q13. Three statements of the entries before this one are corrected.
+
+**The menu, two faults** found by a second look of another session. It opened beside the window: this PC has menus open to the left (`SM_MENUDROPALIGNMENT`), and an ordinary window does not follow that for this one. And a window that was closed from outside or by the end of the session
+while its menu was open went, but the program stayed, for more than 75 s: the menu has a loop of its own, in which nothing of CEF's goes on. `WM_CLOSE` ends the menu now. `measure.py hidden Q13` looks for both: the host before the correction fails, the corrected one ends after 0.1 s in all
+three ways, and its menu begins at the window's corner.
+
+**At rest, not 0.5 % for certain.** That number was taken with the PC at 100 % load. On the quiet PC two runs of two sessions say 0.4 to 1.2 % of one core for Analysis and 1.9 to 3.2 for Capture, from the second minute on: about the mark, not clearly under it. Nor does the early
+look explain the 1.7 % of the run with a window as a whole: without a display the same host took 0.9 % in that time. What a window costs that is really shown is open.
+
+**Memory, the first answer was too good.** The tool starts twelve windows on a desktop that is never shown, and they lay on top of each other. A covered one gives back 25 to 80 MB. Counted as seen (`--disable-backgrounding-occluded-windows`), eight starts each: host 159, 132 and 122 MB for Full, Capture and
+Overlay, Edge 207, 190 and 198. The host stays below Edge every time, and the numbers vary by a few MB instead of by half.
+
+**Verification.** CTest 4 of 4. The rest as said above.
+
+**Known gaps.** Processor time with a window on a quiet PC. Move and Size from the menu, and a right click on the title bar, which opens nothing on the desktop that is never shown, where an ordinary window opens nothing either. A second display, the slow start of the morning, a restart of the PC, the start
+of the service with it, and Linux.
+
+## 2026-12-24 - D1 is decided: CEF
+
+**Scope.** No code. Plan: UI P3, 6.1, 6.2, 6.2b, 6.2c, H1, D1; service architecture plan, the folders.
+
+**Decision.** The owner takes CEF for the desktop program: "Ja, CEF", to the question whether to take it or to have Linux measured first, with what speaks for and against it. It rests on the prototype of Windows (UI plan 6.2c): go for H1 on Windows.
+
+**Not decided with it.** `src-tauri/` stays until WP-H3. The CEF package for Linux is not approved and not downloaded. The start of WP-H2, W2 or W3 was not part of it either.
+
+**Known gaps.** Linux, all of it. On Windows those of the entry before this one, and that a foreign DLL is refused, for which the files have to be signed (Q10).
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:

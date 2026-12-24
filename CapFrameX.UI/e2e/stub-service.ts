@@ -1,5 +1,7 @@
 import { Page } from '@playwright/test';
 
+import { serviceAddress } from './service';
+
 /**
  * A service that answers from this file.
  *
@@ -154,11 +156,14 @@ export async function stubService(page: Page, options: StubOptions = {}): Promis
   // What the host leaves on the window before any page script. The dev host writes its own
   // afterwards, so this one is made to stay - and configurable, so a test that stubs the same
   // page again for another desktop replaces it.
-  await page.addInitScript((desktop) => {
-    const globals = { apiBaseUrl: location.origin, token: 'stub', desktop };
+  //
+  // In the desktop host (`gate-page.ts`) the answers have to come from the address of its service: Playwright does not get between a page
+  // and a scheme of the program's own, and the host lets the page ask nobody else.
+  await page.addInitScript(({ desktop, address }) => {
+    const globals = { apiBaseUrl: address ?? location.origin, token: 'stub', desktop };
 
     Object.defineProperty(window, '__CX__', { configurable: true, get: () => globals, set: () => undefined });
-  }, options.desktop ?? {});
+  }, { desktop: options.desktop ?? {}, address: process.env['CX_E2E_CDP_BASE'] ? serviceAddress() : null });
 
   await page.route('**/api/**', async (route) => {
     const request = route.request();

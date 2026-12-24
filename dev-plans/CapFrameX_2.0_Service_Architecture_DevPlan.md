@@ -133,8 +133,8 @@ Migration of what exists today:
   the overlay beside the capture layer (OSD plan, section 5; measured together on 2026-12-18);
   `capframex-linux/src/app` (Avalonia) is salvaged and deleted (Linux plan, section 2); its two plan
   documents move to `dev-plans/archive/`. The `capframex-linux/` folder disappears.
-- `CapFrameX.UI/src-tauri/` is removed once the CEF host in `CapFrameX.UI/host/` is accepted (UI
-  plan WP-H3).
+- `CapFrameX.UI/src-tauri/` is removed once the CEF host in `CapFrameX.UI/host/` is accepted on both
+  platforms (UI plan WP-H3). CEF is decided (D1, 2026-12-24); Linux has not been measured yet.
 - Do all moves **after** the `release/1.9.1` merge, as mechanical commits without content changes
   (`git mv`), one per target folder, so history stays followable.
 - CI: the Windows runner builds `CapFrameX.Service.Windows.sln` + UI; the Ubuntu runner builds

@@ -180,8 +180,12 @@ parent of the service.
   leases nothing and creates nothing. "Open" is grey until W3 brings something to open. The log has every click on the icon and what came of it, so that
   "nobody clicked", "no menu came" and "nothing was chosen" can be told apart.
 - Host start sequence: check `GET /api/health` -> if absent, run the task -> poll health with
-  backoff (budget 5 s) -> on failure show a diagnostic page: task missing / task disabled / exit
-  code "not elevated" / port in use, each with a repair action.
+  backoff -> on failure show a diagnostic page: task missing / task disabled / exit
+  code "not elevated" / port in use, each with a repair action. **Built 2026-12-23** without a window
+  (`CapFrameX.UI/host/service`, UI plan 6.2a, with the name and the repair of every failure). The budget of 5 s this plan had is too short:
+  the first start took 5.6 and 5.7 s, those after it 2.7 s and less. After 5 s the user hears that it takes longer, after 30 s it is a failure.
+  Before it runs the task the host makes sure that it starts **this** installation: a portable copy has a runtime folder of its own and would
+  wait there for the service of another.
 - **What the host reads (W3).** `IRegisteredTask` of `\CapFrameX Service`: `State` is 4 (running) as long as the service runs; then `LastTaskResult` is
   its exit code. No administrator rights are needed for either (0 and 3 seen that way on a PC, 2026-12-23). The names are in `ServiceExitCode`.
 
@@ -195,9 +199,9 @@ parent of the service.
   | 100 | the starter found no service beside it | repair: the installation |
   | 101 | Windows could not start the service's file | repair: the installation |
   | 102 | the task ran without administrator rights (error 740) | repair: registers the task anew |
-  | 0x41301, 0x41303 | the Task Scheduler's own: running, never run | waits, or runs it |
+  | 0x41301, 0x41303, 0x41325 | the Task Scheduler's own: running, never run, queued | waits, or runs it |
   | 0x41306 | somebody ended the task. The service goes on (2.2, "The job") | asks the service first, as always; runs the task only where nothing answers |
-  | 0x8007.... | the Task Scheduler did not find the starter, or could not start it | repair: the installation |
+  | 0x8007...., 0x8004.... | the Task Scheduler did not find the starter, or could not start it | repair: the installation |
 - Exit: UI "Exit" asks the service to stop via API (`POST /api/app/shutdown`), which stops capture,
   terminates PresentMon, releases the OSD/hook, disposes PawnIO, then exits. Closing the window only
   closes the host.
@@ -313,9 +317,9 @@ specifics:
 
 | WP | Deliverable | Acceptance |
 |---|---|---|
-| W1 | **Built 2026-12-23** and run on a PC by its task, the icon's menu and its Exit included (`tools/Test-ServiceTask.ps1`). Open: a real logoff and logon with the start at logon. `CapFrameX.Service.Windows` host as console application: manifest, elevation self-check, single instance, log file, tray + hotkey message loop, shutdown endpoint, session end, autostart as a setting; headless start via the task and its starter | starts elevated via the task without UAC and **without any visible window** (logon and on demand, Windows Terminal as default terminal included); unelevated start exits with the documented code |
+| W1 | **Built 2026-12-23** and run on a PC by its task, the icon's menu and its Exit included (`tools/Test-ServiceTask.ps1`). Open: a real logoff and logon with the start at logon (`tools/Test-ServiceLogon.ps1`, not run yet). `CapFrameX.Service.Windows` host as console application: manifest, elevation self-check, single instance, log file, tray + hotkey message loop, shutdown endpoint, session end, autostart as a setting; headless start via the task and its starter | starts elevated via the task without UAC and **without any visible window** (logon and on demand, Windows Terminal as default terminal included); unelevated start exits with the documented code |
 | W2 | Installer: scheduled-task registration replaces `ServiceInstall`; brings the starter, which is built and signed with the release (`installer/README.md`); uninstall removes the task; upgrade from a build that installed the Windows service removes that service | clean install, upgrade and uninstall verified on Windows 11 |
-| W3 | Host <-> service start sequence and diagnostic page (2.3) | every failure mode in 2.3 reproduced and shown with its repair action |
+| W3 | Host <-> service start sequence and diagnostic page (2.3). The sequence is built and tested without a window and without the task; the page comes with the host (UI plan WP-H1) | every failure mode in 2.3 reproduced and shown with its repair action |
 | W4 | Privilege-boundary rules of section 4 in `Service.Api` + tests (path canonicalisation, Host/Origin, token) | negative tests green; route review signed off |
 | W5 | `Windows.Platform` ports | conformance suite green with real Windows ports |
 | W6 | `Windows.Capture` re-based on merged 1.9.1 PresentMon integration, `IFrameSource` | integration tests against `vkcube` (the 1.9.1 `Integration` category, elevated) pass; metric capability flags correct |

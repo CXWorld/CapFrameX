@@ -44,6 +44,10 @@ has to bring these as well:
   ```
 - **To be signed** in a release: `CapFrameX.Service.Start.exe` and `CapFrameX.Service.Windows.exe` with the service's own libraries, `cfx_osd_core.dll`, the
   hooks (`hook\`), the Vulkan layers (`vulkan\`), `CapFrameX.IGCL.dll`, `CapFrameX.ADLX.dll`, `CapFrameX.Hwinfo.dll` and PresentMon.
+- **The desktop program** (UI plan 6.2a): `CapFrameX.exe`, which is CEF's `bootstrap.exe` renamed and with our icon and version, and `CapFrameX.dll`, the host. Both
+  are to be signed, with the same certificate. The bootstrap of the package we use is not signed, nor are CEF's libraries (`libcef.dll`, `chrome_elf.dll`,
+  `vk_swiftshader.dll`, `vulkan-1.dll`); `d3dcompiler_47.dll` has Microsoft's signature. *Open:* whether we sign those libraries as well, or take the ones of CEF's `_signed` package. The bootstrap
+  is signed by us in any case, since a signature does not outlive the change of icon and version. The host adds 368 MB to an installation and 146 MB to the installer.
 - **The end of a running service** before an update or the removal: `POST /api/app/shutdown`. Ending the task is not enough, the service goes on.
 - **The folder's permissions**, where the user chooses one on a second drive: everybody may change files there, and the task is not registered then.
 - **The Visual C++ runtime** for `CapFrameX.IGCL.dll`, `CapFrameX.ADLX.dll` and `MonoPosixHelper.dll`. The starter has its own inside it.

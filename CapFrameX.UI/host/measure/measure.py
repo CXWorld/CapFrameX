@@ -1,0 +1,713 @@
+"""Answers the questions of the UI plan, 6.2b, about the desktop host. For the prototype, and again for every new CEF.
+
+    python measure.py service            builds the service the measurements use: the real one, without the need for administrator rights
+    python measure.py hidden [Q2 Q7 ..]  what needs no window: runs on a desktop of Windows that is never shown
+    python measure.py visible            what needs one, with somebody at the PC (about eleven minutes; see README.md)
+
+Needs a host built with -DCX_HOST_MEASURE=ON in ../build, the page's production build, Node, and Edge beside it. Edge would sign in with the Windows account of
+whoever measures, in every new profile, as a guest too, and begin to synchronise: msImplicitSignin is what keeps it from that, and it is counted. Nothing is installed or registered, and what is started here ends here.
+"""
+import collections
+import concurrent.futures
+import ctypes
+import json
+import os
+import random
+import re
+import shutil
+import statistics
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.request
+import uuid
+from pathlib import Path
+
+import windows
+from windows import Program
+
+HERE = Path(__file__).resolve().parent
+UI = HERE.parent.parent
+REPOSITORY = UI.parent
+BUILD = HERE.parent / 'build'
+HOST = BUILD / 'stage' / 'Release' / 'CapFrameX.exe'
+WORK = BUILD / 'measure'
+SERVICE = WORK / 'service'
+EDGE = Path(os.environ.get('ProgramFiles(x86)', r'C:\Program Files (x86)')) / 'Microsoft/Edge/Application/msedge.exe'
+
+# A port of its own: the service of an installed CapFrameX is left alone.
+SERVICE_PORT = 17431
+# The page in Edge comes from tools/dev-host.mjs, on the one port the service takes a page from beside the host's.
+PAGE_PORT = 4200
+
+# Windows that lie on top of each other, as on the desktop that is never shown: a covered one gives back memory and processor time. With it all count as seen.
+AS_SEEN = '--disable-backgrounding-occluded-windows'
+
+_next_port = 20000 + int(time.time() * 10) % 20000
+
+
+def say(text=''):
+    print(text, flush=True)
+
+
+def debugging_port():
+    """Another one for every start: that of a program that has just ended may still be taken."""
+    global _next_port
+    _next_port += 1
+    return _next_port
+
+
+def ask_service(path, method='GET'):
+    token = (SERVICE / 'run' / 'service.token').read_text().strip()
+    request = urllib.request.Request(f'http://127.0.0.1:{SERVICE_PORT}/api/{path}', method=method, headers={'X-CapFrameX-Token': token})
+    with urllib.request.urlopen(request, timeout=20) as answer:
+        text = answer.read()
+    return json.loads(text) if text else None
+
+
+def ask_page(port, what, *parameters, seconds=60, environment=None):
+    done = subprocess.run(['node', str(HERE / 'page.mjs'), str(port), what, *map(str, parameters)], capture_output=True, text=True, timeout=seconds, env=environment)
+    lines = done.stdout.strip().splitlines()
+    return json.loads(lines[-1]) if lines else {'error': done.stderr[-300:]}
+
+
+def folder(name):
+    path = WORK / 'runs' / name
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def host(name, *more, port=None, hidden=True):
+    """Every start that follows another one needs a name of its own: the browser's files belong to the first until that is gone, and it takes its time."""
+    debugging = [f'--remote-debugging-port={port}'] if port else []
+    return Program([str(HOST), f'--cx-service={SERVICE}', f'--cx-own={folder("host-" + name)}', *debugging, *more], hidden=hidden)
+
+
+def edge(name, query='', *more, port=None, size=(1280, 800), hidden=True):
+    debugging = [f'--remote-debugging-port={port}'] if port else []
+    return Program([str(EDGE), f'--app=http://localhost:{PAGE_PORT}/{query}', '--guest', '--disable-sync', '--disable-features=msImplicitSignin', '--no-first-run', '--edge-skip-compat-layer-relaunch', '--no-default-browser-check',
+                    f'--user-data-dir={folder("edge-" + name)}', f'--window-size={size[0]},{size[1]}', *debugging, *more], hidden=hidden)
+
+
+def accounts(folder):
+    """How many accounts the profiles of an Edge know. Only the number."""
+    count = 0
+    for path in folder.glob('*/Preferences'):
+        try:
+            count += len(json.loads(path.read_text(encoding='utf-8')).get('account_info', []))
+        except (OSError, ValueError):
+            pass
+    return count
+
+
+def middle(values):
+    values = sorted(values)
+    return f'median {statistics.median(values):.0f}, best {values[0]:.0f}, worst {values[-1]:.0f} ({len(values)} times)'
+
+
+class Surroundings:
+    """The service and, for Edge, the server of the page: there as long as it is measured."""
+
+    def __enter__(self):
+        for needed, how in ((HOST, 'cmake -S CapFrameX.UI/host -B CapFrameX.UI/host/build -DCX_HOST_MEASURE=ON, and build Release'),
+                            (SERVICE / 'CapFrameX.Service.Start.exe', 'python measure.py service')):
+            if not needed.exists():
+                raise SystemExit(f'There is no {needed}. Make it with: {how}')
+        self.local = WORK / 'local'
+        self.environment = dict(os.environ, LOCALAPPDATA=str(self.local))
+        self.start_service()
+        self.page = Program(['node', str(UI / 'tools' / 'dev-host.mjs')], self.environment)
+        time.sleep(1)
+        return self
+
+    def start_service(self):
+        self.service = Program([str(SERVICE / 'CapFrameX.Service.Start.exe')], dict(os.environ, CAPFRAMEX_SERVICE_PORT=str(SERVICE_PORT)))
+        for _ in range(300):
+            try:
+                if ask_service('records?take=1')['total'] >= len(CAPTURES):
+                    break
+            except (OSError, ValueError):
+                pass
+            time.sleep(0.2)
+        # What dev-host.mjs and the browser tests read, without the files of an installed CapFrameX.
+        run = self.local / 'CapFrameX' / 'run'
+        run.mkdir(parents=True, exist_ok=True)
+        for file in ('service.port', 'service.token'):
+            shutil.copy(SERVICE / 'run' / file, run / file)
+
+    def end_service(self):
+        try:
+            ask_service('app/shutdown', 'POST')
+        except OSError:
+            pass
+        self.service.ended_within(5)
+        self.service.end()
+
+    def __exit__(self, *_):
+        self.page.end()
+        self.end_service()
+        # Nothing of Edge's is kept, and nobody should have been signed in.
+        folders = list((WORK / 'runs').glob('edge-*'))
+        signed_in = sum(accounts(path) for path in folders)
+        if signed_in:
+            say(f'  EDGE SIGNED IN {signed_in} times: what keeps it from that has changed. Its folders are deleted; look into this before the next run.')
+        for path in folders:
+            shutil.rmtree(path, ignore_errors=True)
+
+
+# ----------------------------------------------------------------------------------------------------------------------------------------
+# The service: the real one, from the sources as they are committed, with three places changed.
+
+CAPTURES = [('Alpha', 6000, 8.3), ('Bravo', 4000, 11), ('Charlie', 12000, 5), ('Delta', 3000, 16.6), ('Echo', 9000, 6.9), ('Foxtrot', 120000, 4.2), ('Golf', 7000, 9.5), ('Hotel', 5000, 14)]
+
+
+def make_captures(into):
+    """Made up, one of them as large as the largest real ones."""
+    dice = random.Random(1)
+    into.mkdir()
+    for index, (game, count, average) in enumerate(CAPTURES):
+        at, starts, frames = 0.0, [], []
+        for _ in range(count):
+            frame = max(1.0, dice.gauss(average, average * 0.08)) * (3 if dice.random() < 0.003 else 1)
+            starts.append(round(at, 6))
+            frames.append(round(frame, 4))
+            at += frame / 1000
+        most = [round(frame * 0.97, 4) for frame in frames]
+        data = {'TimeInSeconds': starts, 'MsBetweenPresents': frames, 'MsInPresentAPI': [0.1] * count, 'MsBetweenDisplayChange': frames, 'MsUntilRenderComplete': most, 'MsUntilDisplayed': frames,
+                'QPCTime': starts, 'PresentMode': [1] * count, 'AllowsTearing': [0] * count, 'SyncInterval': [0] * count, 'Dropped': [False] * count, 'GpuActive': most, 'CpuActive': most}
+        info = {'AppVersion': '2.0.0', 'Id': str(uuid.UUID(int=dice.getrandbits(128))), 'Processor': 'Processor', 'GameName': game, 'ProcessName': f'{game}.exe', 'GPU': 'Graphics card',
+                'CreationDate': f'2026-12-{10 + index}T12:00:00Z', 'Motherboard': 'Board', 'OS': 'Windows', 'SystemRam': '32 GB', 'Comment': '', 'ApiInfo': 'Made up'}
+        record = {'Hash': f'{dice.getrandbits(128):032x}', 'Info': info, 'Runs': [{'Hash': f'{dice.getrandbits(128):032x}', 'PresentMonRuntime': 'DXGI', 'CaptureData': data, 'SampleTime': 0}]}
+        (into / f'CapFrameX-{game}.exe-2026-12-{10 + index}T120000.json').write_text(json.dumps(record))
+
+
+def build_service():
+    source = Path(tempfile.mkdtemp(prefix='cx-measure-'))
+    try:
+        say('Taking the committed sources ...')
+        archive = source / 'source.tar'
+        subprocess.run(['git', 'archive', '-o', str(archive), 'HEAD', 'CapFrameX.Service.Windows', 'CapFrameX.Service.Shared', 'external', 'overlay-templates', 'version', 'source'], cwd=REPOSITORY, check=True)
+        subprocess.run([Path(os.environ['SystemRoot']) / 'System32' / 'tar.exe', '-xf', str(archive), '-C', str(source)], check=True)
+
+        project = source / 'CapFrameX.Service.Windows/src/CapFrameX.Service.Windows'
+        for file, old, new in (
+                ('app.manifest', 'level="requireAdministrator"', 'level="asInvoker"'),
+                ('Program.cs', 'if (!privileges.IsElevated)', 'if (Environment.ProcessId == 0)'),
+                ('Program.cs', 'AddCapFrameXLifecycle(switches.TrayIcon)', 'AddCapFrameXLifecycle(false)')):
+            text = (project / file).read_text(encoding='utf-8')
+            if text.count(old) != 1:
+                raise SystemExit(f'{file} of the service has changed: "{old}" is there {text.count(old)} times.')
+            (project / file).write_text(text.replace(old, new), encoding='utf-8')
+
+        starter = 'CapFrameX.Service.Windows/native/CapFrameX.Service.Start/x64/Release/CapFrameX.Service.Start.exe'
+        if not (REPOSITORY / starter).exists():
+            raise SystemExit('Build CapFrameX.Service.Windows/native/CapFrameX.Service.Start with msbuild first.')
+        (source / starter).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(REPOSITORY / starter, source / starter)
+
+        say('Building the service ...')
+        subprocess.run(['dotnet', 'build', str(project), '-c', 'Release', '-v', 'q', '-nologo', '-clp:ErrorsOnly'], check=True)
+        if SERVICE.exists():
+            shutil.rmtree(SERVICE)
+        shutil.copytree(project / 'bin/Release/net11.0-windows', SERVICE)
+    finally:
+        shutil.rmtree(source, ignore_errors=True)
+
+    # Beside its program and not in the user's folders; without hotkeys and sounds.
+    (SERVICE / 'portable.json').write_text('{}')
+    (SERVICE / 'Configuration').mkdir()
+    (SERVICE / 'Configuration' / 'ServiceSettings.json').write_text('{ "capture": { "hotkey": "", "resetHistoryHotkey": "", "hotkeySound": "none" } }')
+    make_captures(SERVICE / 'Captures')
+    say(f'It is in {SERVICE}')
+
+
+# ----------------------------------------------------------------------------------------------------------------------------------------
+# The questions.
+
+def starts(times, hidden):
+    """From the start of the process to the page, its first picture and its first chart; host and Edge in turn."""
+    results = {'host': [], 'edge': []}
+    lost = collections.Counter()
+    for turn in range(times):
+        for who in ('host', 'edge') if turn % 2 else ('edge', 'host'):
+            port = debugging_port()
+            with (host if who == 'host' else edge)('start', port=port, hidden=hidden) as program:
+                answer = ask_page(port, 'start', windows.times(program.pid)[0] * 1000)
+                program.ended_within(6)
+            if 'chart' in answer:
+                results[who].append(answer)
+            else:
+                lost[who] += 1
+            time.sleep(0.5)
+    for who, answers in results.items():
+        for what in ('page', 'paint', 'chart'):
+            say(f'  {who:5}{what:6} ms after the start: {middle([answer[what] for answer in answers])}')
+        if lost[who]:
+            say(f'  {who:5}{lost[who]} starts without an answer')
+
+
+def q1(_):
+    say('Q1  From the start to the first view, by the page\'s own clock')
+    starts(14, hidden=True)
+
+
+def q2(_, rounds=4):
+    say(f'Q2  Memory a minute after the start, MB: median (least to most) of {2 * rounds} starts. Host and Edge in all three modes at the same time, two of each')
+    taken = collections.defaultdict(list)
+    for turn in range(rounds):
+        running = []
+        try:
+            for copy in (0, 1):
+                for mode, size in (('full', (1280, 800)), ('capture', (420, 640)), ('overlay', (480, 640))):
+                    for who in ('host', 'edge') if (turn + copy) % 2 else ('edge', 'host'):
+                        name = f'memory-{mode}-{copy}'
+                        program = host(name, f'--mode={mode}', AS_SEEN) if who == 'host' else edge(name, f'?cx-mode={mode}', AS_SEEN, size=size)
+                        running.append((mode, who, program, time.time()))
+            for mode, who, program, begin in running:
+                time.sleep(max(0, begin + 60 - time.time()))
+                taken[mode, who].append(program.memory())
+            ours = [(mode, program) for mode, who, program, _ in running if who == 'host']
+            for _, program in ours:
+                program.minimise()
+            time.sleep(15)
+            for mode, program in ours:
+                taken[mode, 'host, minimised'].append(program.memory())
+        finally:
+            for _, _, program, _ in running:
+                program.close()
+            until = time.time() + 20
+            for _, _, program, _ in running:
+                program.ended_within(max(0, until - time.time()))
+                program.end()
+
+    def spread(values):
+        return f'{statistics.median(values):4.0f} ({min(values)} to {max(values)})'
+
+    for (mode, who), values in sorted(taken.items()):
+        own, private = zip(*values)
+        say(f'  {mode:8}{who:16} private working set {spread(own):18} private bytes {spread(private):18} each {list(own)}')
+
+
+def q4(_):
+    files = [path for path in HOST.parent.rglob('*') if path.is_file()]
+    say(f'Q4  On disk: {sum(path.stat().st_size for path in files) / 1e6:.0f} MB in {len(files)} files, {(HOST.parent / "libcef.dll").stat().st_size / 1e6:.0f} of it libcef.dll')
+
+
+def q5(_):
+    say('Q5  Pictures of three views, two themes and four scalings: how many pixels differ from Edge\'s (needs Pillow and numpy)')
+    import numpy
+    from PIL import Image
+    pictures = folder('pictures')
+    ports = debugging_port(), debugging_port()
+    with host('pictures', port=ports[0]), edge('pictures', '?cx-desktop=windows&cx-titlebar=custom', port=ports[1]):
+        time.sleep(3)
+        for port, name in zip(ports, ('host', 'edge')):
+            ask_page(port, 'pictures', pictures, name, seconds=120)
+    for path in sorted(pictures.glob('*-host.png')):
+        ours, other = (numpy.asarray(Image.open(file).convert('RGB')).astype(int) for file in (path, path.with_name(path.name.replace('-host', '-edge'))))
+        differ = numpy.abs(ours - other).max(axis=2) > 2
+        say(f'  {path.stem[:-5]:20} {100 * differ.mean():7.4f} %')
+    say('  Settings stand still and have to be equal; the other two live.')
+
+
+def q7(_):
+    say('Q7  Every way it ends: how long that takes, the exit code, and which processes are left two seconds later and half a minute later')
+
+    def ending(action, before=1.0, name='end'):
+        with host(name) as program:
+            for _ in range(200):
+                if program.windows() and len(program.tree()) >= 6:
+                    break
+                time.sleep(0.05)
+            time.sleep(before)
+            family = program.tree()
+            action(program)
+            begin = time.perf_counter()
+            ended = program.ended_within(15)
+            took = time.perf_counter() - begin
+            time.sleep(2)
+            left = [pid for pid in family if pid in windows.processes()]
+            until = time.time() + 28
+            while time.time() < until and any(pid in windows.processes() for pid in left):
+                time.sleep(0.5)
+            return took if ended else 15.0, program.exit_code(), len(left), sum(pid in windows.processes() for pid in left)
+
+    def after_a_crash(program):
+        memory = {pid: windows.times(pid)[1] for pid, kind in program.kinds().items() if kind == 'renderer'}
+        windows.kill(max(memory, key=memory.get))
+        time.sleep(2)
+        program.close()
+
+    # Five at a time, each ten times with the same folder.
+    with concurrent.futures.ThreadPoolExecutor(5) as pool:
+        closed = [one for ten in pool.map(lambda number: [ending(Program.close, name=f'end-{number}') for _ in range(10)], range(5)) for one in ten]
+    took, codes, soon, late = zip(*closed)
+    say(f'  closed by its window: {middle([1000 * seconds for seconds in took])} ms, exit codes {sorted(set(codes))}, left {sum(soon)}, {sum(late)}')
+    # With a new folder for the browser, as after an installation, and before the page is there. And started again while it still ends.
+    def first_start(number, again):
+        name = f'first-{number}'
+        shutil.rmtree(folder(f'host-{name}'), ignore_errors=True)
+        with host(name) as program:
+            while not program.windows():
+                time.sleep(0.02)
+            program.close()
+            begin = time.perf_counter()
+            if not again:
+                program.ended_within(40)
+                return time.perf_counter() - begin
+            time.sleep(0.3)
+            # In the job of the first: the window may belong to that one, started anew, or to the second.
+            with host(name) as second:
+                while time.perf_counter() - begin < 40 and not (program.windows() or second.windows()):
+                    time.sleep(0.05)
+                return time.perf_counter() - begin
+
+    for what, again in (('closed at its first start as soon as it was there', False), ('and started again 0.3 s later, until there is a window', True)):
+        with concurrent.futures.ThreadPoolExecutor(4) as pool:
+            took = list(pool.map(lambda number: first_start(number, again), range(12)))
+        say(f'  {what}: {middle([1000 * seconds for seconds in took])} ms')
+    # Started again in the moment between the click on "close" and the end, which is some 70 ms and here two seconds.
+    port = debugging_port()
+    with host('again', port=port) as program:
+        ask_page(port, 'state')
+        ask_page(port, 'dawdle')
+        old = program.windows()
+        program.close()
+        time.sleep(0.5)
+        begin = time.perf_counter()
+        with host('again') as second:
+            ended = second.ended_within(15) and second.exit_code() == 24
+            while time.perf_counter() - begin < 40 and not (program.windows() and program.windows() != old):
+                time.sleep(0.05)
+            took = 1000 * (time.perf_counter() - begin)
+            say(f'  started again while the window still closes: the second start ends: {ended}; a new window after {took:.0f} ms, with the page: {ask_page(port, "state").get("connected")}')
+    # In some moments of its end the first one takes the call of the second and forgets it (code 24), in others it takes none and still has the browser's files (21).
+    # Neither is left to luck: a first one that never answers, and the browser's lock held by this script.
+    def in_the_way(name, seconds, deaf):
+        shutil.rmtree(folder(f'host-{name}'), ignore_errors=True)
+        lock = None if deaf else windows.Held(folder(f'host-{name}') / 'Browser' / 'lockfile')
+        first = host(name, '--cx-deaf') if deaf else None
+        try:
+            while first and not first.windows():
+                time.sleep(0.02)
+            time.sleep(1)
+            with host(name) as second:
+                begin = time.perf_counter()
+                freed = None
+                while time.perf_counter() - begin < 110 and not second.windows() and not second.message():
+                    if freed is None and time.perf_counter() - begin > seconds:
+                        first.close() if first else lock.let_go()
+                        freed = time.perf_counter()
+                    time.sleep(0.05)
+                took = time.perf_counter() - (freed or begin)
+                text = (folder(f'host-{name}') / 'Logs' / 'CapFrameX.Desktop.log').read_text(encoding='utf-8')
+                tries = {code: text.count(f'still ending (code {code})') for code in (21, 24)}
+                found = 'a window' if second.windows() else f'the message "{second.message()}"' if second.message() else 'NEITHER A WINDOW NOR A MESSAGE'
+                return f'{found} after {took:.0f} s, tries by code {tries}'
+        finally:
+            if first:
+                first.close()
+                first.ended_within(20)
+                first.end()
+            if lock:
+                lock.let_go()
+
+    ways = (('the files held for 20 s, from then on', 'held', 20, False), ('the files held for good', 'held-on', 1000, False),
+            ('a first one that does not hear, from its closing after 8 s', 'deaf', 8, True), ('a first one that never hears', 'deaf-on', 1000, True))
+    with concurrent.futures.ThreadPoolExecutor(4) as pool:
+        for (what, *_), answer in zip(ways, pool.map(lambda way: in_the_way(*way[1:]), ways)):
+            say(f'  {what}: {answer}')
+    for name, action, before in (('closed at once', Program.close, 0), ('end of the session', Program.end_of_session, 1), ('main process killed', lambda program: windows.kill(program.pid), 1),
+                                 ('closed after its page\'s process was killed', after_a_crash, 1)):
+        took, code, soon, late = ending(action, before, 'end-' + name.replace("'", ''))
+        say(f'  {name}: {1000 * took:.0f} ms, exit code {code}, left {soon}, {late}')
+
+
+def q8(_):
+    say('Q8  Without a GPU process')
+    port = debugging_port()
+    with host('gpu', port=port) as program:
+        say(f'  as it is: {ask_page(port, "state")}')
+        for times in range(1, 9):
+            for pid, kind in program.kinds().items():
+                if kind == 'gpu-process':
+                    windows.kill(pid)
+            if program.ended_within(2):
+                say(f'  killed {times} times: the program ends, exit code {program.exit_code():#x}')
+                break
+            state = ask_page(port, 'state')
+            say(f'  killed {times} times: the page is there: {state.get("connected")}, a frame takes {state.get("frame", 0):.1f} ms')
+    port = debugging_port()
+    with host('gpu-none', '--disable-gpu', port=port):
+        say(f'  without one from the start: {ask_page(port, "state")}')
+
+
+def q9(_):
+    say('Q9  What the sandbox leaves each process')
+    with host('sandbox') as program:
+        time.sleep(4)
+        for pid, kind in program.kinds().items():
+            say(f'  {kind:16} {windows.rights(pid)}')
+
+
+def q10(_):
+    say('Q10 Another program\'s files beside the bootstrap (that a foreign DLL is refused by its signature needs signed files)')
+    for name, arguments in (('--module with a path', ['--module=' + os.path.join(os.environ['SystemRoot'], 'System32', 'version')]), ('--module with a name', ['--module=libcef'])):
+        with host('bootstrap', *arguments) as program:
+            time.sleep(3)
+            say(f'  {name}: our own host runs: {bool(program.windows())}')
+    configuration = HOST.parent / 'installer.json'
+    configuration.write_text('{"enable_explicit_modes": true, "cdn_urls": ["http://127.0.0.1:9/"]}')
+    try:
+        with host('bootstrap') as program:
+            time.sleep(3)
+            say(f'  a configuration for CEF\'s installer beside it: our own host runs: {bool(program.windows())}')
+    finally:
+        configuration.unlink()
+
+
+def q11(surroundings):
+    say('Q11 The page and the service: a request (median of 200, ms), events and a socket; then from a minimised window')
+    port = debugging_port()
+    with host('service', port=port):
+        say(f'  origin {ask_page(port, "state").get("origin")}: {ask_page(port, "service")}')
+    # Minimised it gets the lowest priority of Windows from Chromium, and nothing at all where other programs want every core: that is another question.
+    port = debugging_port()
+    with host('service-minimised', '--disable-renderer-backgrounding', port=port):
+        say(f'  minimised: {ask_page(port, "minimised")}')
+        say('    and what a script in the page gets when it tries to get out:')
+    port = debugging_port()
+    shutil.rmtree(folder('host-service-escape'), ignore_errors=True)
+    with host('service-escape', port=port):
+        for what, result in ask_page(port, 'escape', seconds=90).items():
+            say(f'    {what:38} {result}')
+        # This build writes down what it would open.
+        given = re.findall(r"to the system's browser: (.*)", (folder('host-service-escape') / 'Logs' / 'CapFrameX.Desktop.log').read_text(encoding='utf-8'))
+        welcome = 'https://www.capframex.com/support'
+        say(f'    {"by the system\'s browser":38} {[f"OUT: {address}" for address in given if address != welcome] or "refused"}; a link of the list is opened: {welcome in given}')
+    port = debugging_port()
+    with host('service-again', port=port):
+        ask_page(port, 'waits', 'Service connected')
+        ask_page(port, 'view', '/settings')
+        surroundings.end_service()
+        lost = ask_page(port, 'waits', 'Service offline')
+        with concurrent.futures.ThreadPoolExecutor(1) as pool:
+            found = pool.submit(ask_page, port, 'waits', 'Service connected')
+            begin = time.time()
+            surroundings.start_service()
+            answers = time.time() - begin
+        found = found.result()
+        say(f'  the service ended, and the page said so after {lost["after"]} ms; started again it answered after {1000 * answers:.0f} ms, and the page had it after {found["after"]} ms, in the view {found["view"]}')
+
+
+def q12(_, seconds=600):
+    say(f'Q12 Whom it talks to in {seconds / 60:.0f} minutes at rest, by Chromium\'s own record')
+    record = folder('network') / 'host.json'
+    others = set()
+    with host('network', f'--log-net-log={record}') as program:
+        until = time.time() + seconds
+        while time.time() < until:
+            family = set(program.tree())
+            for line in subprocess.run(['netstat', '-ano'], capture_output=True, text=True).stdout.splitlines():
+                parts = line.split()
+                if len(parts) >= 4 and parts[0] == 'TCP' and parts[-1].isdigit() and int(parts[-1]) in family and not parts[2].startswith(('127.', '0.0.0.0', '[::]', '[::1]')):
+                    others.add(parts[2])
+            time.sleep(2)
+        program.close()
+        program.ended_within(8)
+    text = record.read_text(encoding='utf-8', errors='replace')
+    asked = collections.Counter(re.sub(r'^(\w+://[^/"]+).*', r'\1', address) for address in re.findall(r'"url":"([^"]+)"', text))
+    say(f'  connections to elsewhere: {sorted(others) or "none"}')
+    say(f'  tried and refused before anything left the PC: { {address: count for address, count in asked.items() if "127.0.0.1" not in address} or "nothing"}')
+
+
+def q13(_):
+    say('Q13 The menu of the window, by Alt + Space; the rest of it is to be looked at')
+
+    def soon(what):
+        until = time.time() + 5
+        while not what() and time.time() < until:
+            time.sleep(0.05)
+        return bool(what())
+
+    def opened(program):
+        time.sleep(4)
+        program.alt_space()
+        return soon(program.menus)
+
+    with host('menu') as program:
+        for name, letter, there in (('Maximise', 'x', program.is_maximised), ('Restore', 'r', lambda: not program.is_maximised()), ('Minimise', 'n', program.is_minimised)):
+            opens = opened(program)
+            beside = opens and program.is_beside(program.menus()[0])
+            if opens:
+                program.type_into_menu(letter)
+            say(f'  it opens: {opens}, beside the window: {beside}; {name} from it: {opens and soon(there)}')
+    # Its loop is not CEF's, and a window that goes meanwhile must not leave the program in it.
+    for name, close in (('Close from it', lambda program: program.type_into_menu('c')), ('closed from outside', Program.close), ('the end of the session', Program.end_of_session)):
+        with host('menu-' + name.replace(' ', '-')) as program:
+            opens = opened(program)
+            if opens:
+                close(program)
+            begin = time.time()
+            ended = opens and program.ended_within(20)
+            say(f'  it opens: {opens}; {name}: the program ends: {ended}{f", after {time.time() - begin:.1f} s" if ended else ""}')
+
+
+def q14(_):
+    say('Q14 The token, looked for where it must not be')
+    token = (SERVICE / 'run' / 'service.token').read_text().strip()
+    port = debugging_port()
+    shutil.rmtree(folder('host-trace'), ignore_errors=True)
+    with host('trace', port=port) as program:
+        time.sleep(3)
+        say(f'  in a command line: {any(token in windows.command_line(pid) for pid in program.tree())}')
+        say(f'  after its page\'s process crashed, the page is back: {ask_page(port, "crash").get("connected")}')
+        program.close()
+        program.ended_within(8)
+    files = [path for path in folder('host-trace').rglob('*') if path.is_file()]
+    found = [path.name for path in files if any(text in path.read_bytes() for text in (token.encode(), token.encode('utf-16-le')))]
+    say(f'  in {len(files)} files of the browser and the logs: {found or "none"}; crash dumps: {[path.name for path in files if path.suffix == ".dmp"] or "none"}')
+
+
+# ----------------------------------------------------------------------------------------------------------------------------------------
+# With somebody at the PC.
+
+def gates(surroundings, name, program, port, base=None):
+    environment = dict(surroundings.environment, CX_E2E_CDP=str(port), CX_E2E_KIT='0', **({'CX_E2E_CDP_BASE': base} if base else {}))
+    environment.pop('CX_E2E_PORT', None)
+    ask_page(port, 'state')
+    # The tests have limits of their own, five minutes together.
+    done = subprocess.run(['node', str(UI / 'node_modules/@playwright/test/cli.js'), 'test', 'chart-gate', 'comparison-gate', '--project=chromium'], cwd=UI, env=environment,
+                          capture_output=True, text=True, encoding='utf-8', timeout=400)
+    for line in done.stdout.splitlines():
+        if re.match(r'^(first paint|drag:|zoom:|pan:)', line.strip()):
+            say(f'  {name}: {line.strip()}')
+    passed = re.search(r'(\d+) passed', done.stdout)
+    say(f'  {name}: {passed.group(1) if passed else 0} of 2 gates passed')
+    if not passed or passed.group(1) != '2':
+        (WORK / f'gates-{name}.txt').write_text(done.stdout + done.stderr, encoding='utf-8')
+        say(f'    what the tests said is in {WORK / f"gates-{name}.txt"}')
+
+
+def question(text):
+    while True:
+        answer = input(f'  {text}  [y = yes, n = no, - = cannot be tried] ').strip().lower()
+        if answer[:1] in ('y', 'n', '-', 'j'):
+            return {'y': 'yes', 'j': 'yes', 'n': 'NO', '-': 'not tried'}[answer[:1]]
+
+
+LOOKS = [
+    'Dragging the title bar moves the window',
+    'A double click on the title bar maximises it, and another one brings it back',
+    'Maximised, the taskbar stays free and nothing of the page is cut off at the edges',
+    'It can be made larger and smaller at all four edges and at the corners, and not smaller than about 1024 x 640',
+    'The mouse on its maximise button shows the snap layouts of Windows 11',
+    'Win + left, right, up and down put it where other windows go',
+    'Alt + Space opens the window\'s menu',
+    'It has a shadow and round corners as other windows do',
+    'Text and lines are sharp',
+    'Pulled to a second display with another scaling, it is as large as before and sharp there too',
+    'The icon in the taskbar is that of CapFrameX, and minimising and bringing back works from there',
+]
+
+
+def visible(surroundings):
+    say('\nWindows open and close by themselves now, for about seven minutes. Please leave mouse and keyboard alone until it says so.\n')
+    time.sleep(3)
+
+    say('Q1  From the start to the first view, with the window on the screen')
+    starts(10, hidden=False)
+
+    say('Q6  The chart gates of the browser tests, in the window on the screen')
+    for name, start, base in (('host', host, 'app://capframex/'), ('edge', edge, None)):
+        port = debugging_port()
+        with start('gates', port=port, hidden=False) as program:
+            gates(surroundings, name, program, port, base)
+
+    say('Q8  The same without a GPU')
+    port = debugging_port()
+    with host('gates', '--disable-gpu', port=port, hidden=False) as program:
+        gates(surroundings, 'without a GPU', program, port, 'app://capframex/')
+
+    say('Q3  Processor time at rest, in per cent of one core')
+    port = debugging_port()
+    with host('rest', port=port, hidden=False) as ours, edge('rest', hidden=False) as other:
+        # Chromium goes on working for more than half a minute after its window is there.
+        time.sleep(60)
+        before = ours.processor_time(), other.processor_time()
+        time.sleep(60)
+        say(f'  visible: host {(ours.processor_time() - before[0]) / 0.6:.2f}, edge {(other.processor_time() - before[1]) / 0.6:.2f}')
+        ask_page(port, 'minimise')
+        time.sleep(5)
+        before = ours.processor_time()
+        time.sleep(30)
+        say(f'  minimised: host {(ours.processor_time() - before) / 0.3:.2f}')
+
+        say('Q15 Started a second time')
+        with host('rest', hidden=False) as second:
+            ended = second.ended_within(10)
+            time.sleep(1)
+            say(f'  the second one ends: {ended}, exit code {second.exit_code()}; the first one is in front: {windows.in_front() == ours.pid}')
+
+    say('\nNow you. The window that opens is the host; try each of these in it and answer here.\n')
+    answers = {}
+    with host('looks', hidden=False):
+        time.sleep(2)
+        for look in LOOKS:
+            answers[look] = question(look + '?')
+    say('Q13 The window')
+    for look, answer in answers.items():
+        say(f'  {answer:10} {look}')
+
+    say(f'\nLast: the program started as administrator. Windows asks once; please agree. Expected is a message that it needs no such rights, and nothing else.')
+    input('  Enter to start it ... ')
+    ctypes.windll.shell32.ShellExecuteW(None, 'runas', str(HOST), f'"--cx-service={SERVICE}" "--cx-own={folder("host-admin")}"', None, 1)
+    say(f'Q16 Started as administrator it says so and ends: {question("Did only that message come?")}')
+
+
+HIDDEN = {'Q1': q1, 'Q2': q2, 'Q4': q4, 'Q5': q5, 'Q7': q7, 'Q8': q8, 'Q9': q9, 'Q10': q10, 'Q11': q11, 'Q12': q12, 'Q13': q13, 'Q14': q14}
+
+
+class Copy:
+    """Everything that is said goes into a file as well."""
+
+    def __init__(self, path):
+        self.screen, self.file = sys.stdout, open(path, 'w', encoding='utf-8')
+
+    def write(self, text):
+        self.screen.write(text)
+        self.file.write(text)
+
+    def flush(self):
+        self.screen.flush()
+        self.file.flush()
+
+
+def main():
+    what, *wanted = sys.argv[1:] or ['']
+    if what == 'service':
+        return build_service()
+    if what not in ('hidden', 'visible') or any(name not in HIDDEN for name in wanted):
+        raise SystemExit(__doc__)
+    WORK.mkdir(parents=True, exist_ok=True)
+    result = WORK / time.strftime(f'{what}-%Y-%m-%d-%H%M%S.txt')
+    sys.stdout = Copy(result)
+    begin = time.time()
+    busy = windows.load(3)
+    say(f'The PC is busy to {busy:.0f} % with other things.')
+    if what == 'visible' and busy > 15:
+        say('Times and frame rates say little then. Better end what keeps it busy first.')
+        if question('Go on all the same?') != 'yes':
+            return
+    with Surroundings() as surroundings:
+        if what == 'visible':
+            visible(surroundings)
+        else:
+            for name in wanted or HIDDEN:
+                HIDDEN[name](surroundings)
+    say(f'\n{(time.time() - begin) / 60:.1f} minutes. All of it is in {result}')
+
+
+if __name__ == '__main__':
+    main()

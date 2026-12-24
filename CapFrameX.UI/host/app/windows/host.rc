@@ -1,0 +1,32 @@
+// Icon and version of the desktop program. cx-brand gives the bootstrap the same ones.
+#include <winresrc.h>
+
+1 ICON "..\\..\\..\\..\\source\\CapFrameX\\Icons\\cx_icon_BUC.ico"
+
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION 2,0,0,0
+PRODUCTVERSION 2,0,0,0
+FILEFLAGSMASK VS_FFI_FILEFLAGSMASK
+FILEFLAGS 0
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_APP
+FILESUBTYPE VFT2_UNKNOWN
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904b0"
+        BEGIN
+            VALUE "CompanyName", "CapFrameX"
+            VALUE "FileDescription", "CapFrameX"
+            VALUE "FileVersion", "2.0.0.0"
+            VALUE "InternalName", "CapFrameX"
+            VALUE "OriginalFilename", "CapFrameX.dll"
+            VALUE "ProductName", "CapFrameX"
+            VALUE "ProductVersion", "2.0.0"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+END
