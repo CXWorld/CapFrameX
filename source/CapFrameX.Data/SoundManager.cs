@@ -5,6 +5,7 @@ using NAudio.Wave;
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Threading;
 
 namespace CapFrameX.Data
 {
@@ -30,7 +31,7 @@ namespace CapFrameX.Data
         private readonly IAppConfiguration _configuration;
         private readonly ILogger<SoundManager> _logger;
 
-        /// <summary>Guarded by <see cref="_playbackLock"/>.</summary>
+        /// <summary>Whoever takes a device out of this field (interlocked) disposes it.</summary>
         private WaveOut _activeDevice;
 
         public SoundMode SoundMode
@@ -140,17 +141,18 @@ namespace CapFrameX.Data
                         audioFile.Position = 0;
                         outputDevice.Init(audioFile);
                         outputDevice.Volume = (float)currentVolume;
+                        // Before Play, so that PlaybackStopped always finds the device.
+                        Volatile.Write(ref _activeDevice, outputDevice);
                         outputDevice.Play();
                     }
                     catch
                     {
                         // Nothing is playing, so nothing will raise PlaybackStopped to release it.
                         // Without this, an unavailable audio device leaks one handle per press.
+                        Interlocked.CompareExchange(ref _activeDevice, null, outputDevice);
                         DisposeDevice(outputDevice);
                         throw;
                     }
-
-                    _activeDevice = outputDevice;
                 }
             }
             catch (Exception ex)
@@ -159,25 +161,21 @@ namespace CapFrameX.Data
             }
         }
 
+        /// <summary>
+        /// Must not take <see cref="_playbackLock"/>: it can run on NAudio's playback thread, and
+        /// <see cref="PlaySound"/> waits for that thread under the lock when it disposes the device.
+        /// </summary>
         private void OnPlaybackStopped(WaveOut device)
         {
-            lock (_playbackLock)
-            {
-                // A newer sound has already taken over and disposed this device.
-                if (!ReferenceEquals(_activeDevice, device))
-                    return;
-
-                _activeDevice = null;
-            }
-
-            DisposeDevice(device);
+            // Otherwise a newer sound has already taken over and disposed this device.
+            if (ReferenceEquals(Interlocked.CompareExchange(ref _activeDevice, null, device), device))
+                DisposeDevice(device);
         }
 
         /// <summary>Caller holds <see cref="_playbackLock"/>.</summary>
         private void DisposeActiveDevice()
         {
-            var device = _activeDevice;
-            _activeDevice = null;
+            var device = Interlocked.Exchange(ref _activeDevice, null);
 
             if (device != null)
                 DisposeDevice(device);
