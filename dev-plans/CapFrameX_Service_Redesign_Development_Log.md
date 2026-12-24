@@ -6667,6 +6667,20 @@ new: seven states and eight starts at once. `Q13` as before, and with the page c
 
 **Known gaps.** By the icon itself, with the elevated service: that takes a prompt of Windows and somebody who clicks, and is prepared as `measure/icon.py`. The Explorer ended or restarted: only by the code's way, since it was not taken from anybody. Linux has no window yet, and "Open" is grey there.
 
+## 2026-12-24 - The icon with the owner, and "Exit" for all of CapFrameX
+
+**Scope.** The service: new `ServiceExitFile`, `ServiceMenu`, `AppController`, `ServiceEndpointFile`. The host: `app/host`, `service/endpoint`, `measure/`. Plans: UI 6.2a, 6.2c Q15; Windows W3.
+
+**The run** (`icon.py`, one prompt): the first five of seven steps are as they should be. The Explorer started the program; service high, window medium, its children low and untrusted; in front after 0.9 s and at once later, by a click, a double click (the log has the second one refused) and the menu;
+with a dialog open that was in front.
+
+**What the owner found:** "Exit" of the icon ended the service and left the window, which then said "Service offline". It is meant for all of CapFrameX. The window cannot tell an "Exit" from an error by the service being gone, so the service says it: a file without content in the runtime folder, left by the
+icon's "Exit" and the API's shutdown, removed by the next service before it can be found. An error, a kill, a logoff and a restart by the system leave none, and the window stays with "Start".
+
+**Verification.** `measure.py hidden Q15`: the window closes 0.8 to 1.2 s after an "Exit", as it is, minimised, with its menu and with a dialog open; it stays where the service is killed, and with the next one. Tests of the service for both ways to end it, and that one without the token leaves nothing.
+
+**Known gaps.** The last two steps of the run: the window closed and opened again at once by the icon, and "Exit" with the elevated service.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:

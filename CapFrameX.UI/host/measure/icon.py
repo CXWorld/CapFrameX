@@ -1,6 +1,7 @@
 """The window by the icon of the service, on a real desktop (UI plan 6.2b, Q15; Windows service plan 2.3).
 
     python icon.py            with somebody at the PC: one prompt of Windows and seven things to click, about three minutes
+    python icon.py end        only the first and the last two of them
 
 What no test can do: the service with administrator rights, its icon beside the clock, and a window that really comes to the front. The person only clicks; what comes
 of it this looks at by itself, and it goes on with the next step then. The program with the window is the build for users (build/user, -DCX_HOST_MEASURE=OFF, target
@@ -115,7 +116,15 @@ def prepare():
     make_captures(PLACE / 'service/Captures')
 
 
-def run():
+def by_hand(what):
+    """What the person does. Not done, it is not counted against the program."""
+    found = until(what)
+    if not found:
+        raise SystemExit(f'   nobody did that within {PATIENCE} s, so this ends here')
+    return found
+
+
+def run(all_of_it):
     say('Windows asks once whether the CapFrameX service may have administrator rights. Please agree.')
     if shell32.ShellExecuteW(None, 'runas', str(PLACE / 'service/CapFrameX.Service.Windows.exe'), None, str(PLACE / 'service'), 0) <= 32:
         raise SystemExit('Windows did not start it: the prompt was answered with "No", or nobody answered.')
@@ -123,9 +132,7 @@ def run():
         raise SystemExit(f'The service does not answer. Its log is in {PLACE / "service/Logs"}')
 
     step(1, 'Click ONCE on the CapFrameX icon beside the clock. It may be behind the little arrow there.')
-    first = until(hosts)
-    if not first:
-        raise SystemExit('No window came. The service says: ' + '; '.join(log()))
+    first = by_hand(hosts)
     program = Running(first[0])
     until(program.windows, 30)
     front = comes_to_the_front(program)
@@ -135,46 +142,50 @@ def run():
     say(f'   started by {name_of(parent)} ({path_of(parent)}), and not by the service')
     say(f'   rights: {json.dumps({kind: windows.rights(pid) for pid, kind in program.kinds().items()})}; the service has: {[windows.rights(pid) for pid in windows.processes() if path_of(pid) == str(PLACE / "service/CapFrameX.Service.Windows.exe")]}')
 
+    if all_of_it:
+        in_every_state(program)
+
+    step(6, 'Close CapFrameX with its X, and click on the icon AT ONCE.')
+    by_hand(lambda: not program.windows())
+    begin = time.time()
+    again = by_hand(lambda: next((one for one in map(Running, hosts()) if one.windows()), None))
+    say(f'   a window is there {time.time() - begin:.1f} s after the other had gone, in front: {comes_to_the_front(again)}')
+
+    step(7, 'RIGHT click on the icon and choose "Exit". CapFrameX is to close too, by itself.')
+    by_hand(lambda: not answers())
+    begin = time.time()
+    say(f'   the service has ended; the window has {"closed" if until(lambda: not again.windows(), 10) else "NOT closed"}, {time.time() - begin:.1f} s after that')
+
+
+def in_every_state(program):
     step(2, 'Minimise that window, and click once on the icon.')
-    until(program.is_minimised)
+    by_hand(program.is_minimised)
     say('   it is minimised')
-    until(lambda: not program.is_minimised())
+    by_hand(lambda: not program.is_minimised())
     say(f'   it is back, in front: {comes_to_the_front(program)}; still one window: {hosts() == [program.pid]}')
 
     step(3, 'Click on another window that covers CapFrameX, and then DOUBLE click on the icon.')
-    until(lambda: name_of(windows.in_front()) not in ('CapFrameX.exe', 'explorer.exe', '') and windows.in_front() != program.pid)
+    by_hand(lambda: name_of(windows.in_front()) not in ('CapFrameX.exe', 'explorer.exe', '') and windows.in_front() != program.pid)
     say(f'   another one is in front')
     say(f'   in front again: {"yes" if until(lambda: windows.in_front() == program.pid) else "NO"}')
     time.sleep(2)
     say(f'   still one window: {hosts() == [program.pid]}')
 
     step(4, 'Click on the other window again, then RIGHT click on the icon and choose "Open CapFrameX".')
-    until(lambda: name_of(windows.in_front()) not in ('CapFrameX.exe', 'explorer.exe', '') and windows.in_front() != program.pid)
+    by_hand(lambda: name_of(windows.in_front()) not in ('CapFrameX.exe', 'explorer.exe', '') and windows.in_front() != program.pid)
     say(f'   in front again: {"yes" if until(lambda: windows.in_front() == program.pid) else "NO"}')
 
     step(5, 'In CapFrameX: Settings, "Paths and storage", "Browse...". Leave the dialog open, click on the other window, and then once on the icon.')
-    until(program.dialog)
-    until(lambda: name_of(windows.in_front()) not in ('CapFrameX.exe', 'explorer.exe', '') and windows.in_front() != program.pid)
+    by_hand(program.dialog)
+    by_hand(lambda: name_of(windows.in_front()) not in ('CapFrameX.exe', 'explorer.exe', '') and windows.in_front() != program.pid)
 
     def dialog_in_front():
         title = ctypes.create_unicode_buffer(200)
         user32.GetWindowTextW(user32.GetForegroundWindow(), title, 200)
         return windows.in_front() == program.pid and title.value == program.dialog()
     say(f'   the dialog is in front, and not the window behind it: {"yes" if until(dialog_in_front) else "NO"}')
-
-    step(6, 'Cancel the dialog, close CapFrameX with its X, and click on the icon AT ONCE.')
-    until(lambda: not program.windows())
-    begin = time.time()
-    again = until(lambda: next((one for one in map(Running, hosts()) if one.windows()), None))
-    say(f'   a window is there {time.time() - begin:.1f} s after the other had gone, in front: {comes_to_the_front(again) if again else "NO"}')
-
-    step(7, 'RIGHT click on the icon and choose "Exit".')
-    until(lambda: not answers())
-    say('   the service has ended')
-    time.sleep(1)
-    for pid in hosts():
-        Running(pid).close()
-    say('   and the window was closed by this')
+    say('   Please cancel the dialog now.')
+    by_hand(lambda: not program.dialog())
 
 
 def main():
@@ -183,7 +194,7 @@ def main():
     prepare()
     sys.stdout = Copy(result)
     try:
-        run()
+        run(sys.argv[1:] != ['end'])
     finally:
         end_service()
         for pid in hosts():
