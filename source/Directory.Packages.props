@@ -20,7 +20,7 @@
     <PackageVersion Include="Hardcodet.NotifyIcon.Wpf" Version="2.0.1" />
     <PackageVersion Include="HidSharp" Version="2.6.4" />
     <PackageVersion Include="Jot" Version="2.1.17" />
-    <PackageVersion Include="MahApps.Metro" Version="2.4.11" />
+    <PackageVersion Include="MahApps.Metro" Version="3.0.0" />
     <!-- Pinned to 5.2.1: MaterialDesignThemes 5.4.0 causes rendering errors in the UI. Keep Colors on the Themes version. -->
     <PackageVersion Include="MaterialDesignColors" Version="5.2.1" />
     <PackageVersion Include="MaterialDesignThemes" Version="5.2.1" />
@@ -59,11 +59,11 @@
     <PackageVersion Include="Prism.Wpf" Version="9.0.537" />
     <PackageVersion Include="SerialPortStream" Version="2.4.2" />
     <PackageVersion Include="Serilog" Version="4.4.2" />
-    <PackageVersion Include="Serilog.AspNetCore" Version="10.0.0" />
-    <PackageVersion Include="Serilog.Extensions.Logging" Version="10.0.0" />
+    <PackageVersion Include="Serilog.AspNetCore" Version="11.0.1" />
+    <PackageVersion Include="Serilog.Extensions.Logging" Version="11.0.1" />
     <PackageVersion Include="Serilog.Formatting.Compact" Version="3.1.0" />
     <PackageVersion Include="Serilog.Sinks.Console" Version="6.1.2" />
-    <PackageVersion Include="Serilog.Sinks.File" Version="7.0.0" />
+    <PackageVersion Include="Serilog.Sinks.File" Version="8.0.0" />
     <PackageVersion Include="SharpVectors.Wpf" Version="1.8.6" />
     <PackageVersion Include="Squidex.ClientLibrary" Version="4.2.0" />
     <PackageVersion Include="System.Diagnostics.PerformanceCounter" Version="11.0.1" />

@@ -1,6 +1,7 @@
 ---
 paths:
   - "source/CapFrameX.View/**/*.xaml"
+  - "source/CapFrameX.View/Controls/CustomRangeSlider.cs"
   - "source/CapFrameX/**/*.xaml"
   - "source/CapFrameX.MVVM/**/*.xaml"
   - "source/CapFrameX/Shell.xaml.cs"
@@ -63,3 +64,15 @@ once the localization removed the fixed `TabItem` widths. A header is as wide as
 `TrimmedTextToolTip` (`CapFrameX.View/Controls`) shows the full text as the tool tip, but only while
 it is cut off. **Do not give a `TabItem` a `Width` or `MinWidth` to make a translation fit.** Tab
 content starts at the left edge of the headers.
+
+## Range slider (MahApps 3)
+
+`CustomRangeSlider` (Analysis, Comparison) is the only use of MahApps. Since 3.0:
+
+- Single dictionaries such as `Styles/Controls.Slider.xaml` cannot be merged anymore. The build does
+  not notice, the page fails when it opens. `Styles/Controls.xaml` holds everything, including implicit
+  styles for the other controls of a page, so `CustomRangeSliderStyle.xaml` merges none of it.
+- `MinRangeWidth` has no effect on the layout. A template that still binds it moves the thumb.
+- A dragged value is written before it is limited to `MinRange`, and a two-way binding hands the
+  unlimited one on. Bind `LowerValue` and `UpperValue` with `UpdateSourceTrigger=Explicit`; the
+  control updates the sources itself (`CustomRangeSliderTest`).
