@@ -6649,7 +6649,9 @@ waited for a release on the title bar, the second for a press that never came. C
 **The check was wrong both times**: it sent the messages to the host's window and found them to work. It asks now which window lies on top at that place and which one holds the mouse, as Windows does. The build the owner had tried opens nothing in it, the corrected one opens the menu. Asked from the
 desktop that is never shown, Windows also says whether a window is being moved or sized: Move and Size begin and work.
 
-**Known gaps.** The right click on a real display; Windows' question for the task and another port; two displays; Linux.
+The owner's word the same day, with a real mouse: it opens.
+
+**Known gaps.** Windows' question for the task and another port; two displays; Linux.
 
 ## Documentation Rules For Future Steps
 
