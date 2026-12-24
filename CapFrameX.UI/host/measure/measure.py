@@ -565,6 +565,16 @@ def q13(_):
             begin = time.time()
             ended = opens and program.ended_within(20)
             say(f'  it opens: {opens}; {name}: the program ends: {ended}{f", after {time.time() - begin:.1f} s" if ended else ""}')
+    # CEF goes on behind it, so the page can close the window as well.
+    for name, ask in (('Alt + Space', Program.alt_space), ('a right click', Program.right_click_on_title)):
+        with host('menu-page', AS_SEEN, port=(port := debugging_port())) as program:
+            soon(program.windows, 40)
+            time.sleep(4)
+            says(port, '(setTimeout(() => cxHost.window.close(), 3000), 1)', 'start' if says_start(port) else '')
+            ask(program)
+            opens = bool(soon(program.menus))
+            begin = time.time()
+            say(f'  by {name}: it opens: {opens}; the page closes the window: the program ends: {program.ended_within(20)}, after {time.time() - begin:.1f} s')
 
 
 def soon(what, seconds=8):
@@ -572,6 +582,11 @@ def soon(what, seconds=8):
     while not (found := what()) and time.time() < until:
         time.sleep(0.05)
     return found
+
+
+def says_start(port):
+    """Whether it is the host's own page that is there: without a service nothing else comes."""
+    return urllib.request.urlopen(f'http://127.0.0.1:{port}/json/list', timeout=10).read().find(b'app://capframex/host') >= 0
 
 
 def handed_over(name):
@@ -855,6 +870,61 @@ def comes_back(surroundings):
         say(f'  the service is gone and started from the page: {failed!r}; it comes back by itself: in the view {found["view"]}')
 
 
+def q15(_):
+    say('Q15 Started again, as by the icon of the service: the window comes forward from wherever it was')
+    shutil.rmtree(folder('host-again'), ignore_errors=True)
+    with host('again', AS_SEEN, port=(port := debugging_port())) as program, host('cover', AS_SEEN) as cover:
+        ready(program, port)
+        soon(cover.windows, 40)
+        time.sleep(1)
+
+        def again(what):
+            cover.raise_()
+            time.sleep(0.3)
+            under = not program.lies_over(cover)
+            begin = time.time()
+            with host('again', AS_SEEN) as second:
+                ended = second.ended_within(20)
+                took = time.time() - begin
+                code = second.exit_code()
+            time.sleep(0.5)
+            say(f'  {what}: before it under another one {under}; the second start ends {ended} with {code} after {took:.1f} s; over it {program.lies_over(cover)}, minimised {program.is_minimised()}, maximised {program.is_maximised()}, active: {program.active()}')
+
+        again('as it is')
+        program.minimise()
+        soon(program.is_minimised)
+        again('minimised')
+        program.maximise()
+        soon(program.is_maximised)
+        again('maximised')
+        program.minimise()
+        soon(program.is_minimised)
+        again('minimised after that')
+        says(port, "(cxHost.window.setLayout({ mode: 'capture', layout: 'x', width: 420, height: 640 }), 1)")
+        time.sleep(1)
+        again('in the mode for captures')
+        program.alt_space()
+        soon(program.menus)
+        again(f'with its menu open ({bool(program.menus())})')
+        if program.menus():
+            say('    the menu is still open, and the page stands still behind it')
+            program.escape()
+            soon(lambda: not program.menus())
+            time.sleep(2)
+        says(port, "void cxHost.files.chooseFolder('import')")
+        soon(program.dialog)
+        time.sleep(1)
+        again('with a dialog open')
+        program.dialog(2)
+        soon(lambda: not program.dialog())
+        many = [host('again', AS_SEEN) for _ in range(8)]
+        ended = [one.ended_within(30) for one in many]
+        codes = [one.exit_code() for one in many]
+        for one in many:
+            one.end()
+        say(f'  eight at once: all end {all(ended)} with {codes}; windows of it: {len(program.windows())}')
+
+
 def q17(surroundings):
     say('Q17 What the page may ask of the window: its place, the folders, a repair of the service')
     places()
@@ -985,7 +1055,7 @@ def visible(surroundings):
     say(f'Q16 Started as administrator it says so and ends: {question("Did only that message come?")}')
 
 
-HIDDEN = {'Q1': q1, 'Q2': q2, 'Q4': q4, 'Q5': q5, 'Q7': q7, 'Q8': q8, 'Q9': q9, 'Q10': q10, 'Q11': q11, 'Q12': q12, 'Q13': q13, 'Q14': q14, 'Q17': q17}
+HIDDEN = {'Q1': q1, 'Q2': q2, 'Q4': q4, 'Q5': q5, 'Q7': q7, 'Q8': q8, 'Q9': q9, 'Q10': q10, 'Q11': q11, 'Q12': q12, 'Q13': q13, 'Q14': q14, 'Q15': q15, 'Q17': q17}
 
 
 class Copy:

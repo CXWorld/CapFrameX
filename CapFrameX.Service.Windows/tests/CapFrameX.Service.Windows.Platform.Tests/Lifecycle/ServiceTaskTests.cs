@@ -222,7 +222,7 @@ public sealed class ServiceTaskTests : IDisposable
         Assert.Contains("The service is not running.", Assert.Throws<InvalidOperationException>(() => task.Register()).Message);
 
         using var window = new ServiceWindow(() => { });
-        Assert.False(new WindowsLifecycle(window, task).StartsWithSystem);
+        Assert.False(new WindowsLifecycle(window, task, AppContext.BaseDirectory).StartsWithSystem);
     }
 
     [Theory]

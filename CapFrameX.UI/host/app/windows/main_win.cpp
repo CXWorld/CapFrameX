@@ -185,8 +185,11 @@ void ShowMenu(HWND window, const POINT* mouse = nullptr) {
         ClientToScreen(window, &corner);
         // To the right of the corner, also where the user has other menus open to the left (SM_MENUDROPALIGNMENT): this one would be beside the window.
         const auto at = mouse ? *mouse : corner;
+        // CEF goes on behind it, as behind the menu Chromium opens: or a second start would not be heard as long as it is open.
+        CefSetNestableTasksAllowed(true);
         command = TrackPopupMenu(menu, TPM_RETURNCMD | (mouse && GetSystemMetrics(SM_MENUDROPALIGNMENT) ? TPM_RIGHTALIGN : TPM_LEFTALIGN), at.x, at.y, 0, window, nullptr);
     }
+    CefSetNestableTasksAllowed(false);
     if (command != 0) PostMessageW(window, WM_SYSCOMMAND, static_cast<WPARAM>(command), 0);
 }
 
@@ -214,6 +217,16 @@ LRESULT CALLBACK Besides(HWND window, UINT message, WPARAM w, LPARAM l, UINT_PTR
         return DefSubclassProc(window, message, w, l);
     }
     return DefSubclassProc(window, message, w, l);
+}
+
+// Asked for once more, by a second start or the icon of the service. The menu of the window has had its time; and a dialog over the window is what goes on, while
+// the window itself takes nothing as long as that is open.
+void Raise(CefWindowHandle window) {
+    EndMenu();
+    // Not by GetLastActivePopup, which knows nothing of a dialog that runs on a thread of its own.
+    HWND first = window;
+    for (HWND over = window; over && !IsWindowEnabled(first) && (over = GetWindow(over, GW_ENABLEDPOPUP)) != nullptr && over != first;) first = over;
+    if (first != window) SetForegroundWindow(first);
 }
 
 void Dress(CefWindowHandle window) {
@@ -317,6 +330,7 @@ CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE instance, LPWSTR, int, void* sandb
     settings.open = OpenLink;
 #endif
     settings.dress = Dress;
+    settings.raise = Raise;
     settings.placements = own / "CapFrameX.Window.txt";
     settings.ask = [config](const std::string& path) {
         const auto endpoint = config->Endpoint();

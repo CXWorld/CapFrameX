@@ -64,6 +64,9 @@ python CapFrameX.UI/host/measure/measure.py visible       # about thirteen minut
 Edge runs beside it. It signs in with the Windows account in every new profile, as a guest as well, unless it is told not to (`msImplicitSignin`): the tool does that and counts. **Never start an Edge for a test without it.**
 This build opens no links: it writes them into its log.
 
+`icon.py` is for the icon of the service: the real one, with administrator rights, and the build for users. It needs somebody who agrees to one prompt of Windows and clicks seven times;
+what comes of each it finds out by itself.
+
 `visible`, step by step. Nothing is installed or registered, and everything it starts ends with it, also by Ctrl+C.
 
 | | Who | What happens | Expected |

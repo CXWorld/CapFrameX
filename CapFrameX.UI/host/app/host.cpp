@@ -154,6 +154,7 @@ void Host::ComeForward() {
     if (window_->IsMinimized()) window_->Restore();
     window_->Activate();
     window_->BringToTop();
+    if (settings_.raise) settings_.raise(window_->GetWindowHandle());
 }
 
 void Host::Look() {

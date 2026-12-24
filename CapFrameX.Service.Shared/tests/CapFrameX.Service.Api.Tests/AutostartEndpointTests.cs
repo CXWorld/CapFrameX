@@ -122,6 +122,10 @@ public sealed class AutostartEndpointTests
             StartsWithSystem = enabled;
         }
 
+        public PlatformAvailability Window => PlatformAvailability.Unavailable("Not here.");
+
+        public void OpenWindow() => throw new InvalidOperationException(Window.Reason);
+
         public IDisposable? ShowTrayIcon(TrayMenu menu) => null;
     }
 }

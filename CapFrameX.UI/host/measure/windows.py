@@ -15,6 +15,7 @@ user32 = ctypes.WinDLL('user32', use_last_error=True)
 advapi32 = ctypes.WinDLL('advapi32', use_last_error=True)
 psapi = ctypes.WinDLL('psapi', use_last_error=True)
 ntdll = ctypes.WinDLL('ntdll')
+shell32 = ctypes.WinDLL('shell32')
 
 DESKTOP = 'cx-never-shown'
 _desktop = None
@@ -68,6 +69,7 @@ for function, result, *arguments in (
         (user32.GetDlgItem, wintypes.HWND, wintypes.HWND, ctypes.c_int),
         (user32.GetDlgCtrlID, ctypes.c_int, wintypes.HWND),
         (user32.GetWindow, wintypes.HWND, wintypes.HWND, wintypes.UINT),
+        (user32.IsWindowEnabled, wintypes.BOOL, wintypes.HWND),
         (user32.GetWindowTextW, ctypes.c_int, wintypes.HWND, wintypes.LPWSTR, ctypes.c_int),
         (user32.IsIconic, wintypes.BOOL, wintypes.HWND),
         (user32.IsZoomed, wintypes.BOOL, wintypes.HWND),
@@ -235,6 +237,12 @@ class Program:
             user32.PostMessageW(window, 0x112, 0xF120, 0)
         time.sleep(0.5)
 
+    def escape(self):
+        user32.PostMessageW(self.windows()[0], 0x100, 0x1B, 0x00010001)
+
+    def raise_(self):
+        user32.SetWindowPos(self.windows()[0], None, 0, 0, 0, 0, 0x13)
+
     def on_top(self):
         """Above all other windows, without the keyboard: a covered one does less."""
         until = time.time() + 40
@@ -336,6 +344,26 @@ class Program:
 
     def type_into_menu(self, letter):
         user32.PostMessageW(self.windows()[0], 0x102, ord(letter), 1)
+
+    def lies_over(self, other):
+        """Whether its window, and what belongs to that, lies over the window of another program."""
+        order = []
+
+        def look(window, _):
+            order.append(window)
+            return True
+
+        user32.EnumDesktopWindows(never_shown() if self.hidden else None, EnumWindowsCallback(look), 0)
+        return order.index(self.windows()[0]) < order.index(other.windows()[0])
+
+    def active(self):
+        """What is to take the keyboard when it comes forward: the window, or the title of a dialog over it."""
+        window = self.windows()[0]
+        if not user32.IsWindowEnabled(window):
+            window = user32.GetWindow(window, 6)
+        name = ctypes.create_unicode_buffer(200)
+        user32.GetWindowTextW(window, name, 200)
+        return 'the window' if window == self.windows()[0] else name.value
 
     def place(self, to=None):
         """Where its window is, in pixels; or puts it there."""

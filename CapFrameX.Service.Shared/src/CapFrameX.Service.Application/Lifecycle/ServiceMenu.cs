@@ -17,10 +17,18 @@ namespace CapFrameX.Service.Application.Lifecycle;
 /// Opening the menu reads what is known and asks for nothing. It takes no lease, so it starts no PresentMon, and it does not
 /// create the overlay where no design is active. Without a watched process there is therefore nothing to capture, and the line
 /// is grey, as the hotkey does nothing then.
+/// <para>"Open" is the main line, so a click on the icon itself does the same (on Windows: <c>TrayIcon</c>).</para>
 /// </remarks>
 internal sealed class ServiceMenu(
     IServiceProvider services, OverlaySelection selection, IHostApplicationLifetime lifetime, ILogger<ServiceMenu> logger)
 {
+    /// <summary>
+    /// How long a second "Open" is the same one. A double click is two clicks on the icon, and the window needs a moment to be seen.
+    /// </summary>
+    internal static readonly TimeSpan SameOpen = TimeSpan.FromSeconds(1);
+
+    private int _opening;
+
     /// <summary>The lines' names, which are not shown.</summary>
     internal const string Open = "open", StartCapture = "capture.start", StopCapture = "capture.stop", ShowOverlay = "overlay.show",
         HideOverlay = "overlay.hide", Exit = "exit";
@@ -45,6 +53,8 @@ internal sealed class ServiceMenu(
     /// <summary>The menu for a platform's icon.</summary>
     public TrayMenu Menu => new(Items, Tip, id => _ = ChooseAsync(id));
 
+    private IPlatformLifecycle? Lifecycle => services.GetService<IPlatformLifecycle>();
+
     private CaptureOrchestrator Capture => services.GetRequiredService<CaptureOrchestrator>();
 
     /// <summary>The overlay, where a design is active; without one it is not even created.</summary>
@@ -60,8 +70,7 @@ internal sealed class ServiceMenu(
 
         return
         [
-            // There is nothing to open until the desktop host exists (Windows service plan, W3).
-            new TrayMenuItem(Open, Texts.Open, Enabled: false, IsDefault: true),
+            new TrayMenuItem(Open, Texts.Open, Enabled: Lifecycle is { Window.IsAvailable: true }, IsDefault: true),
             TrayMenuItem.Divider,
             capture.State switch
             {
@@ -109,6 +118,7 @@ internal sealed class ServiceMenu(
 
             var problem = id switch
             {
+                Open => OpenWindow(),
                 StartCapture => (await Capture.StartAsync()).Problem,
                 StopCapture => (await Capture.StopAsync()).Problem,
                 ShowOverlay => await ShowAsync(true),
@@ -126,6 +136,31 @@ internal sealed class ServiceMenu(
         {
             logger.LogWarning(exception, "Tray: {Command} failed.", id);
         }
+    }
+
+    private string? OpenWindow()
+    {
+        if (Lifecycle is not { } lifecycle)
+        {
+            return "there is no window on this platform.";
+        }
+
+        if (Interlocked.Exchange(ref _opening, 1) != 0)
+        {
+            return "it is being opened already.";
+        }
+
+        try
+        {
+            lifecycle.OpenWindow();
+        }
+        finally
+        {
+            _ = Task.Delay(SameOpen, services.GetService<TimeProvider>() ?? TimeProvider.System)
+                .ContinueWith(_ => Volatile.Write(ref _opening, 0), TaskScheduler.Default);
+        }
+
+        return null;
     }
 
     private async Task<string?> ShowAsync(bool visible) =>

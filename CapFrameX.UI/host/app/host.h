@@ -50,6 +50,8 @@ struct Settings {
     std::function<std::optional<std::string>()> endOfLog;
     // Does what helps against a failure of the service.
     std::function<Outcome(service::Repair, CefWindowHandle)> repair;
+    // Has what is over the window, or the window itself, take the keyboard: the user has asked for it once more.
+    std::function<void(CefWindowHandle)> raise;
     // Gives a new window its icon.
     std::function<void(CefWindowHandle)> dress;
     // Says something for the log. Never given a token.

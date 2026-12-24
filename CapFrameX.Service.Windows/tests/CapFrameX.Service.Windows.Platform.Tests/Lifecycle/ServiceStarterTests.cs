@@ -23,6 +23,13 @@ public sealed class StarterTheoryAttribute : TheoryAttribute
     public StarterTheoryAttribute() => Skip = ServiceStarterTests.Missing;
 }
 
+/// <summary>A test that also needs the desktop's Explorer: a build server may run without one.</summary>
+public sealed class ExplorerTheoryAttribute : TheoryAttribute
+{
+    /// <summary>Skips without the starter or the Explorer.</summary>
+    public ExplorerTheoryAttribute() => Skip = ServiceStarterTests.Missing ?? (ServiceStarterTests.GetShellWindow() == 0 ? "No Explorer runs the desktop." : null);
+}
+
 /// <summary>
 /// The program the scheduled task runs, with a stand-in where the service is: what the stand-in is started with, whatever the caller's
 /// variables say, and what the task hears of its end. All of it without administrator rights; no task and no variable is registered.
@@ -56,7 +63,9 @@ public sealed class ServiceStarterTests : IDisposable
         ["APPDATA"] = Evil, ["LOCALAPPDATA"] = Evil, ["TEMP"] = Evil, ["TMP"] = Evil, ["__COMPAT_LAYER"] = "EVIL", ["AnythingElse"] = "evil",
     };
 
-    private readonly DirectoryInfo _folder = Directory.CreateTempSubdirectory("Cfx Service Starter_");
+    // Not in the folder for temporary files: a terminal that is an app of the Store may have one of its own there, which the Explorer does not see.
+    private readonly DirectoryInfo _folder =
+        Directory.CreateDirectory(Path.Combine(AppContext.BaseDirectory, "Cfx & Söhne_" + Path.GetRandomFileName()));
     private readonly List<Process> _started = [];
 
     public ServiceStarterTests()
@@ -190,6 +199,69 @@ public sealed class ServiceStarterTests : IDisposable
         var got = new Dictionary<string, string>(Heard().Environment, StringComparer.OrdinalIgnoreCase);
         Assert.All(poison, variable => Assert.Equal(variable.Value, got[variable.Key]));
     }
+
+    /// <summary>
+    /// The Explorer of this desktop starts it, as it starts the program with the window: the starter plays that here, since it shows none. Not in a
+    /// folder with a semicolon: .NET runs nothing there, so no service either.
+    /// </summary>
+    [ExplorerTheory]
+    [InlineData("plain")]
+    [InlineData("Cfx & Söhne")]
+    [InlineData("a, b")]
+    [InlineData("100 %temp% %")]
+    [InlineData("(x) 'y' ^z")]
+    [InlineData("!#~{}[]=")]
+    [InlineData("日本語 ёжик 🎮")]
+    [InlineData("-x \u2013 .y")]
+    public async Task The_desktops_Explorer_starts_a_program_wherever_it_lies(string folder)
+    {
+        var place = _folder.CreateSubdirectory(folder);
+
+        foreach (var file in _folder.GetFiles())
+        {
+            file.CopyTo(Path.Combine(place.FullName, file.Name));
+        }
+
+        var program = Path.Combine(place.FullName, DesktopProgram.Files[0]);
+        File.Copy(Starter, program);
+        File.WriteAllText(Path.Combine(place.FullName, "do.txt"), "wait");
+
+        new DesktopExplorer().Start(program);
+
+        var words = Path.Combine(place.FullName, "said.json");
+        await ServiceWindowTests.Until(() => File.Exists(words));
+        using var service = Process.GetProcessById(JsonSerializer.Deserialize<Said>(File.ReadAllText(words))!.Pid);
+
+        try
+        {
+            using var started = Process.GetProcessById(ParentOf(service));
+            using var explorer = Process.GetProcessById(ParentOf(started));
+
+            // Not this process, whose rights it would have.
+            Assert.Equal(program, started.MainModule!.FileName);
+            Assert.Equal(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), explorer.MainModule!.FileName, ignoreCase: true);
+            Assert.NotEqual(Environment.ProcessId, explorer.Id);
+        }
+        finally
+        {
+            File.WriteAllText(Path.Combine(place.FullName, "go.txt"), string.Empty);
+            service.WaitForExit(10_000);
+        }
+    }
+
+    private static int ParentOf(Process process)
+    {
+        var information = new nint[6];
+        Assert.Equal(0, NtQueryInformationProcess(process.Handle, 0, information, information.Length * nint.Size, out _));
+
+        return (int)information[5];
+    }
+
+    [DllImport("ntdll.dll")]
+    private static extern int NtQueryInformationProcess(nint process, int what, [Out] nint[] information, int size, out int written);
+
+    [DllImport("user32.dll")]
+    internal static extern nint GetShellWindow();
 
     [StarterFact]
     public void A_variable_does_not_say_where_the_runtime_is()

@@ -6653,6 +6653,20 @@ The owner's word the same day, with a real mouse: it opens.
 
 **Known gaps.** Windows' question for the task and another port; two displays; Linux.
 
+## 2026-12-24 - "Open CapFrameX" by the service's icon
+
+**Scope.** The service: `IPlatformLifecycle.Window` and `OpenWindow`, `ServiceMenu`; Windows: new `DesktopProgram`, `DesktopExplorer`. The host: `app/host`, `app/windows/main_win.cpp`, `measure/` (Q13, Q15, new `icon.py`). Plans: Windows 2.3 and W3, UI 6.2a and 6.2c Q15.
+
+**How.** The service has administrator rights and the window must not have them, so the Explorer of the desktop starts it, asked as 1.9's `LinkLauncher` asks it. The program is found from the service's own folder and nothing else. A left click on the icon opens, as with 1.9; the way for that was there
+and only waited for a line that is not grey.
+
+**In the host**, found by starting it a second time in every state: behind the window's menu CEF stood still, so a second start was not heard before that was closed; it goes on now, and the menu ends. And with a dialog open the window took the keyboard, though it takes no key then; now what lies on top gets it.
+
+**Verification.** 13 new tests of the program's place, two of the menu, and eight in which the real Explorer starts a stand-in without a window, from folders with `&`, umlauts, commas, percent signs and other scripts. A folder with a semicolon is no question: .NET runs nothing there, the service neither. `measure.py hidden Q15`,
+new: seven states and eight starts at once. `Q13` as before, and with the page closing the window behind its menu.
+
+**Known gaps.** By the icon itself, with the elevated service: that takes a prompt of Windows and somebody who clicks, and is prepared as `measure/icon.py`. The Explorer ended or restarted: only by the code's way, since it was not taken from anybody. Linux has no window yet, and "Open" is grey there.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:
