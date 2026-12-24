@@ -756,7 +756,7 @@ Left out are `dxcompiler.dll` (WebGPU only) and every locale but `en-US`, which 
   for a new page, and would not have it. `window.cxHost` comes that way, since there is no secret in it.
 - The page's styles are not inlined any more (`inlineCritical` in `angular.json`): what Angular writes for that is a script in the page, which the policy below forbids.
 - The window has no frame; the drag region of the page's title bar reaches it through `OnDraggableRegionsChanged` -> `SetDraggableRegions`.
-  Snap layouts, the system menu and the edges are Q13.
+  Snap layouts and edges come with CEF's window, the system menu does not: `ShowMenu` in `main_win.cpp` (Q13).
 
 **Security.** The window talks to a service with administrator rights: who runs script in the page can do whatever the API can.
 
@@ -819,7 +819,7 @@ never shown** and with the PC in use, except where it says "with a window": that
 
 | # | Answer | Taken |
 |---|---|---|
-| Q1 | **Host 0.42 s, Edge 0.52 s** to the first chart (median; worst 0.85 and 0.88). To the page 0.19 and 0.23 s, to the first picture 0.32 and 0.47 s. On the busy PC, without a display, it was 1.0 and 1.2 s. Both marks are met with the service running; a restart of the PC and the start of the service with it are open | **with a window, the PC at 7 % load:** ten starts each, in turn, by the page's clock; before that 14 each at 88 % |
+| Q1 | **Host 0.42 s, Edge 0.52 s** to the first chart (median; worst 0.85 and 0.88). To the page 0.19 and 0.23 s, to the first picture 0.32 and 0.47 s. On the busy PC, without a display, it was 1.0 and 1.2 s. Both marks are met with the service running; a restart of the PC and the start of the service with it are open. **One start took 11 s until the program wrote its first line**: the first after a night, with the PC at 100 % load. Why was not looked into | **with a window, the PC at 7 % load:** ten starts each, in turn, by the page's clock; before that 14 each at 88 % |
 | Q2 | **Host 150 MB (124 to 189), Edge 195 (160 to 250)** for Full; Capture 88 (71 to 119) against 160 (147 to 199); Overlay 100 (77 to 116) against 188 (147 to 200): median, least and most of the private working set. Private bytes 218, 153, 165 against 260, 238, 254. One start says little: the same program varies by half. For Full the two overlap, for the small windows they do not. Minimised nothing is given back. 1.9 was not measured: it needs administrator rights and a window | eight starts each, host and Edge at the same time, a minute after the start |
 | Q3 | **1.7 % of one core, more than the mark of 1**; Edge 2.9. Minimised 0.7. The window of the questions, left open for an hour, took 0.3 % on average and had 157 MB at the end, so nothing grows; whether it was covered or the display off meanwhile is not known | with a window: thirty seconds each, fifteen after the start |
 | Q4 | **368 MB installed** in 67 files, 310 of it `libcef.dll`; **146 MB packed** as WiX packs (LZX), 133 with xz. The whole installer of 1.9.3 has 68 MB | - |
@@ -833,7 +833,8 @@ never shown** and with the PC in use, except where it says "with a window": that
 | Q12 | **Nobody**, since the wall: no connection but those to the service. One thing Chromium still tries, whether Google's assistant may be offered, and gets no address for it. Before the wall: `www.google.com`, `clients2.google.com` and a connection to Google within 35 s | ten minutes at rest, by Chromium's own record and by the connections of its processes |
 | Q14 | **No trace** in command lines, 175 files of the browser, and logs, also after a renderer had crashed. No dump is written. The page comes back by itself | once |
 | Q15 | A second start ends (24) and brings the first window to the front. One from the service's icon is open | once, with a window |
-| Q13, Q16 | open: the owner's answers | - |
+| Q13 | **Yes to nine of eleven, by the owner:** dragging, double click, maximised beside the taskbar, all edges and corners with the smallest size, snap layouts, Win + arrows, shadow and corners, sharpness, taskbar. **No to Alt + Space**: CEF makes a window without a frame without a system menu. The host gives it one now; Maximise, Restore, Minimise and Close work from it, tried without a display and not yet seen by the owner. **Not tried: a second display** with another scaling | the owner's eyes, 2026-12-24; the menu by `measure.py hidden Q13` |
+| Q16 | open: the owner's answer | - |
 
 **What speaks for CEF.** Where the page stands still it is the same to the pixel. It starts faster than Edge with the same page, passes the same chart gates, also without a GPU, and needs less memory, clearly so in the two small modes. What a script in the page tried to get out is refused, the sandbox
 is on, and the token is nowhere to be found. It ends in every way it can end. The same code is meant for Linux.
@@ -951,7 +952,7 @@ platforms before any capture work starts.
 | B1 | In `CapFrameX.Service.Shared`: `Service.Api` as library, host wiring in both composition roots, token auth, problem-details, `Service.Api.Tests` | all endpoints covered; unauthenticated request -> 401 |
 | B4 | OpenAPI -> TypeScript generation + CI drift check | hand-written DTOs deleted |
 | X1 | CI matrix Windows + Ubuntu for UI and service, `.gitattributes`, service solution builds on Linux (6.5), `IAppPaths` | every M0 acceptance above holds on **both** runners |
-| H1 | CEF host spike on both platforms (6.2) - parallel track, not on the M0 critical path. **Windows: prototype built and measured 2026-12-23 (6.2c)**; the owner's look at the window (Q13, Q16) and Linux are open | measurements logged; go/no-go for the native CEF host |
+| H1 | CEF host spike on both platforms (6.2) - parallel track, not on the M0 critical path. **Windows: prototype built and measured 2026-12-23 (6.2c)**; the owner's look at the window is done but for a second display (Q13); the start as administrator (Q16) and Linux are open | measurements logged; go/no-go for the native CEF host |
 
 ### M1 - Analysis on real data (read-only vertical slice)
 | WP | Deliverable | Acceptance |

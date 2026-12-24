@@ -6,6 +6,7 @@ measurement, whatever happens to that.
 import ctypes
 import re
 import subprocess
+import threading
 import time
 from ctypes import wintypes
 
@@ -61,6 +62,10 @@ for function, result, *arguments in (
         (user32.GetClassNameW, ctypes.c_int, wintypes.HWND, wintypes.LPWSTR, ctypes.c_int),
         (user32.IsWindowVisible, wintypes.BOOL, wintypes.HWND),
         (user32.IsIconic, wintypes.BOOL, wintypes.HWND),
+        (user32.IsZoomed, wintypes.BOOL, wintypes.HWND),
+        (user32.SetThreadDesktop, wintypes.BOOL, wintypes.HANDLE),
+        (user32.AttachThreadInput, wintypes.BOOL, wintypes.DWORD, wintypes.DWORD, wintypes.BOOL),
+        (kernel32.GetCurrentThreadId, wintypes.DWORD),
         (kernel32.OpenProcess, wintypes.HANDLE, wintypes.DWORD, wintypes.BOOL, wintypes.DWORD),
         (kernel32.CloseHandle, wintypes.BOOL, wintypes.HANDLE),
         (kernel32.CreateFileW, wintypes.HANDLE, wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE),
@@ -218,6 +223,43 @@ class Program:
         """As its button does; a page that gets no processor time is not needed for it."""
         for window in self.windows()[:1]:
             user32.PostMessageW(window, 0x112, 0xF020, 0)
+
+    def menus(self):
+        """The menus of Windows it has open."""
+        def is_menu(window):
+            name = ctypes.create_unicode_buffer(100)
+            user32.GetClassNameW(window, name, 100)
+            return name.value == '#32768' and user32.IsWindowVisible(window)
+        return [window for window in self.windows(also_unseen=True) if is_menu(window)]
+
+    def alt_space(self):
+        """The two keys, for a program on the desktop that is never shown: nobody types there, so Alt is held in the program's own state of the keys."""
+        def press():
+            user32.SetThreadDesktop(never_shown())
+            window = self.windows()[0]
+            own, its = kernel32.GetCurrentThreadId(), user32.GetWindowThreadProcessId(window, ctypes.byref(wintypes.DWORD()))
+            held = (ctypes.c_ubyte * 256)()
+            held[0x12] = held[0xA4] = 0x80
+            user32.AttachThreadInput(own, its, True)
+            for key, more in ((0x12, 0x20380001), (0x20, 0x20390001)):
+                user32.SetKeyboardState(held)
+                user32.PostMessageW(window, 0x104, key, more)
+                time.sleep(0.3)
+            user32.SetKeyboardState((ctypes.c_ubyte * 256)())
+            user32.AttachThreadInput(own, its, False)
+        # A thread of its own, since one with a window cannot change its desktop, and this one keeps it.
+        thread = threading.Thread(target=press)
+        thread.start()
+        thread.join()
+
+    def type_into_menu(self, letter):
+        user32.PostMessageW(self.windows()[0], 0x102, ord(letter), 1)
+
+    def is_minimised(self):
+        return any(user32.IsIconic(window) for window in self.windows())
+
+    def is_maximised(self):
+        return any(user32.IsZoomed(window) for window in self.windows())
 
     def end_of_session(self):
         for message, flag in ((0x11, 0), (0x16, 1)):

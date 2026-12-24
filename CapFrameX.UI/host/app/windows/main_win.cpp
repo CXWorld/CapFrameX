@@ -138,15 +138,40 @@ bool StartAgain() {
     return true;
 }
 
-// CEF's window says nothing at the end of the session, and Windows would end the program in the middle of what it writes. Closed as by its
-// button, it needs a third of a second of the five Windows gives.
-LRESULT CALLBACK AtTheEnd(HWND window, UINT message, WPARAM w, LPARAM l, UINT_PTR, DWORD_PTR) {
+// The menu every window has. CEF makes a window without a frame without it (no WS_SYSMENU). It gets one for as long as the menu is open, and is otherwise left as
+// CEF made it.
+void ShowMenu(HWND window) {
+    const LONG_PTR style = GetWindowLongPtrW(window, GWL_STYLE);
+    SetWindowLongPtrW(window, GWL_STYLE, style | WS_SYSMENU);
+    int command = 0;
+    if (const HMENU menu = GetSystemMenu(window, FALSE)) {
+        const bool maximised = IsZoomed(window) != FALSE;
+        for (const auto& [item, there] : {std::pair{SC_RESTORE, maximised}, std::pair{SC_MOVE, !maximised}, std::pair{SC_SIZE, !maximised}, std::pair{SC_MINIMIZE, true},
+                                          std::pair{SC_MAXIMIZE, !maximised}, std::pair{SC_CLOSE, true}})
+            EnableMenuItem(menu, item, MF_BYCOMMAND | (there ? MF_ENABLED : MF_GRAYED));
+        SetMenuDefaultItem(menu, SC_CLOSE, FALSE);
+        POINT corner{};
+        ClientToScreen(window, &corner);
+        command = TrackPopupMenu(menu, TPM_RETURNCMD | (GetSystemMetrics(SM_MENUDROPALIGNMENT) ? TPM_RIGHTALIGN : TPM_LEFTALIGN), corner.x, corner.y, 0, window, nullptr);
+    }
+    SetWindowLongPtrW(window, GWL_STYLE, style);
+    if (command != 0) PostMessageW(window, WM_SYSCOMMAND, static_cast<WPARAM>(command), 0);
+}
+
+// What CEF's window leaves out. It says nothing at the end of the session, and Windows would end the program in the middle of what it writes. Closed as by
+// its button, it needs a third of a second of the five Windows gives. And nothing comes of Alt + Space: that arrives here as a character, while an accelerator
+// of CEF never hears of it.
+LRESULT CALLBACK Besides(HWND window, UINT message, WPARAM w, LPARAM l, UINT_PTR, DWORD_PTR) {
     if (message == WM_ENDSESSION && w != FALSE) PostMessageW(window, WM_CLOSE, 0, 0);
+    if (message == WM_SYSCHAR && w == L' ') {
+        ShowMenu(window);
+        return 0;
+    }
     return DefSubclassProc(window, message, w, l);
 }
 
 void Dress(CefWindowHandle window) {
-    SetWindowSubclass(window, AtTheEnd, 1, 0);
+    SetWindowSubclass(window, Besides, 1, 0);
     const auto module = reinterpret_cast<HINSTANCE>(&__ImageBase);
     for (const auto& [kind, metric] : {std::pair{ICON_BIG, SM_CXICON}, std::pair{ICON_SMALL, SM_CXSMICON}}) {
         const int size = GetSystemMetricsForDpi(metric, GetDpiForWindow(window));

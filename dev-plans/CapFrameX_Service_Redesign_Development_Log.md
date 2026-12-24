@@ -6505,6 +6505,22 @@ without a GPU. A second start brings the first window to the front. **One mark i
 
 **Known gaps.** The eleven questions about the window (Q13) and the start as administrator (Q16) wait for the owner. A restart of the PC, the start of the service with it, and Linux.
 
+## 2026-12-24 - The desktop host: the owner's answers, and Alt + Space
+
+**Scope.** `CapFrameX.UI/host/app/windows/main_win.cpp`, `measure/`. Plan: UI 6.2a, 6.2c Q1, Q13, H1.
+
+**The answers.** Nine times yes, a second display not tried, and one no: Alt + Space did not open the window's menu.
+
+**The cause.** CEF makes a window without a frame without `WS_SYSMENU`, so there is no menu to open. An accelerator of CEF (`SetAccelerator`) does not help, it is never called for these two keys: they arrive at the window as `WM_SYSCHAR`. The host answers that now
+(`ShowMenu`): the window gets the style, and with it the menu, for as long as the menu is open.
+
+**Verification.** `measure.py hidden Q13`, new, presses the keys on the desktop that is never shown: the host before the change opens nothing, four times of four; after it the menu opens four times of four, and Maximise, Restore, Minimise and Close do what they say. CTest 4 of 4.
+On the display of the owner it was not tried again.
+
+**Seen beside it.** The owner closed the window, and it was started again at 09:20: 11 s passed from the start of the process to the first line in its log, where the run of the evening had its first chart after 0.4 s. It was the first start after a night, and the PC was at 100 % load. The cause was not looked into.
+
+**Known gaps.** The start as administrator (Q16), a second display, the menu on a real display, that slow start, a restart of the PC, the start of the service with it, and Linux.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:

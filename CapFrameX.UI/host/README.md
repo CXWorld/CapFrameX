@@ -71,5 +71,5 @@ This build opens no links: it writes them into its log.
 | 2 | | the two chart gates of the browser tests run in the host, in Edge, and in the host without a GPU | 2 of 2 passed in host and Edge: first paint under 150 ms, 50 fps and more |
 | 3 | | host and Edge stand still for 45 s, then the host minimised for 35 s | the host needs about 1 % of one core or less |
 | 4 | | the host is started a second time | the second one ends, the first one comes to the front |
-| 5 | you, 3 minutes | the host stays open; the script asks eleven questions about its window | yes to each. The snap layouts and Alt + Space are the ones in doubt |
+| 5 | you, 3 minutes | the host stays open; the script asks eleven questions about its window | yes to each. Alt + Space is tried by `hidden Q13` as well |
 | 6 | you, 1 minute | the host is started as administrator: **one prompt of Windows** | a message that it needs no such rights, and no window |

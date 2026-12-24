@@ -519,6 +519,32 @@ def q12(_, seconds=600):
     say(f'  tried and refused before anything left the PC: { {address: count for address, count in asked.items() if "127.0.0.1" not in address} or "nothing"}')
 
 
+def q13(_):
+    say('Q13 The menu of the window, by Alt + Space; the rest of it is to be looked at')
+
+    def soon(what):
+        until = time.time() + 5
+        while not what() and time.time() < until:
+            time.sleep(0.05)
+        return bool(what())
+
+    with host('menu') as program:
+        time.sleep(4)
+        for name, letter, there in (('Maximise', 'x', program.is_maximised), ('Restore', 'r', lambda: not program.is_maximised()), ('Minimise', 'n', program.is_minimised)):
+            program.alt_space()
+            opens = soon(program.menus)
+            if opens:
+                program.type_into_menu(letter)
+            say(f'  it opens: {opens}; {name} from it: {opens and soon(there)}')
+    with host('menu-close') as program:
+        time.sleep(4)
+        program.alt_space()
+        opens = soon(program.menus)
+        if opens:
+            program.type_into_menu('c')
+        say(f'  it opens: {opens}; Close from it: {opens and soon(lambda: not program.windows())}')
+
+
 def q14(_):
     say('Q14 The token, looked for where it must not be')
     token = (SERVICE / 'run' / 'service.token').read_text().strip()
@@ -630,7 +656,7 @@ def visible(surroundings):
     say(f'Q16 Started as administrator it says so and ends: {question("Did only that message come?")}')
 
 
-HIDDEN = {'Q1': q1, 'Q2': q2, 'Q4': q4, 'Q5': q5, 'Q7': q7, 'Q8': q8, 'Q9': q9, 'Q10': q10, 'Q11': q11, 'Q12': q12, 'Q14': q14}
+HIDDEN = {'Q1': q1, 'Q2': q2, 'Q4': q4, 'Q5': q5, 'Q7': q7, 'Q8': q8, 'Q9': q9, 'Q10': q10, 'Q11': q11, 'Q12': q12, 'Q13': q13, 'Q14': q14}
 
 
 class Copy:
