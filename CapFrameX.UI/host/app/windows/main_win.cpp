@@ -152,7 +152,8 @@ void ShowMenu(HWND window) {
         SetMenuDefaultItem(menu, SC_CLOSE, FALSE);
         POINT corner{};
         ClientToScreen(window, &corner);
-        command = TrackPopupMenu(menu, TPM_RETURNCMD | (GetSystemMetrics(SM_MENUDROPALIGNMENT) ? TPM_RIGHTALIGN : TPM_LEFTALIGN), corner.x, corner.y, 0, window, nullptr);
+        // To the right of the corner, also where the user has other menus open to the left (SM_MENUDROPALIGNMENT): this one would be beside the window.
+        command = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_LEFTALIGN, corner.x, corner.y, 0, window, nullptr);
     }
     SetWindowLongPtrW(window, GWL_STYLE, style);
     if (command != 0) PostMessageW(window, WM_SYSCOMMAND, static_cast<WPARAM>(command), 0);
@@ -163,6 +164,8 @@ void ShowMenu(HWND window) {
 // of CEF never hears of it.
 LRESULT CALLBACK Besides(HWND window, UINT message, WPARAM w, LPARAM l, UINT_PTR, DWORD_PTR) {
     if (message == WM_ENDSESSION && w != FALSE) PostMessageW(window, WM_CLOSE, 0, 0);
+    // The menu has a loop of its own and outlives its window: nothing of CEF's would go on, and the program never end.
+    if (message == WM_CLOSE) EndMenu();
     if (message == WM_SYSCHAR && w == L' ') {
         ShowMenu(window);
         return 0;

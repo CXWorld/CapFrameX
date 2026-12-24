@@ -41,6 +41,9 @@ SERVICE_PORT = 17431
 # The page in Edge comes from tools/dev-host.mjs, on the one port the service takes a page from beside the host's.
 PAGE_PORT = 4200
 
+# Windows that lie on top of each other, as on the desktop that is never shown: a covered one gives back memory and processor time. With it all count as seen.
+AS_SEEN = '--disable-backgrounding-occluded-windows'
+
 _next_port = 20000 + int(time.time() * 10) % 20000
 
 
@@ -259,7 +262,7 @@ def q2(_, rounds=4):
                 for mode, size in (('full', (1280, 800)), ('capture', (420, 640)), ('overlay', (480, 640))):
                     for who in ('host', 'edge') if (turn + copy) % 2 else ('edge', 'host'):
                         name = f'memory-{mode}-{copy}'
-                        program = host(name, f'--mode={mode}') if who == 'host' else edge(name, f'?cx-mode={mode}', size=size)
+                        program = host(name, f'--mode={mode}', AS_SEEN) if who == 'host' else edge(name, f'?cx-mode={mode}', AS_SEEN, size=size)
                         running.append((mode, who, program, time.time()))
             for mode, who, program, begin in running:
                 time.sleep(max(0, begin + 60 - time.time()))
@@ -528,21 +531,27 @@ def q13(_):
             time.sleep(0.05)
         return bool(what())
 
-    with host('menu') as program:
-        time.sleep(4)
-        for name, letter, there in (('Maximise', 'x', program.is_maximised), ('Restore', 'r', lambda: not program.is_maximised()), ('Minimise', 'n', program.is_minimised)):
-            program.alt_space()
-            opens = soon(program.menus)
-            if opens:
-                program.type_into_menu(letter)
-            say(f'  it opens: {opens}; {name} from it: {opens and soon(there)}')
-    with host('menu-close') as program:
+    def opened(program):
         time.sleep(4)
         program.alt_space()
-        opens = soon(program.menus)
-        if opens:
-            program.type_into_menu('c')
-        say(f'  it opens: {opens}; Close from it: {opens and soon(lambda: not program.windows())}')
+        return soon(program.menus)
+
+    with host('menu') as program:
+        for name, letter, there in (('Maximise', 'x', program.is_maximised), ('Restore', 'r', lambda: not program.is_maximised()), ('Minimise', 'n', program.is_minimised)):
+            opens = opened(program)
+            beside = opens and program.is_beside(program.menus()[0])
+            if opens:
+                program.type_into_menu(letter)
+            say(f'  it opens: {opens}, beside the window: {beside}; {name} from it: {opens and soon(there)}')
+    # Its loop is not CEF's, and a window that goes meanwhile must not leave the program in it.
+    for name, close in (('Close from it', lambda program: program.type_into_menu('c')), ('closed from outside', Program.close), ('the end of the session', Program.end_of_session)):
+        with host('menu-' + name.replace(' ', '-')) as program:
+            opens = opened(program)
+            if opens:
+                close(program)
+            begin = time.time()
+            ended = opens and program.ended_within(20)
+            say(f'  it opens: {opens}; {name}: the program ends: {ended}{f", after {time.time() - begin:.1f} s" if ended else ""}')
 
 
 def q14(_):

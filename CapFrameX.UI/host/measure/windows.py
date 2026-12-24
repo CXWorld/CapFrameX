@@ -63,6 +63,7 @@ for function, result, *arguments in (
         (user32.IsWindowVisible, wintypes.BOOL, wintypes.HWND),
         (user32.IsIconic, wintypes.BOOL, wintypes.HWND),
         (user32.IsZoomed, wintypes.BOOL, wintypes.HWND),
+        (user32.GetWindowRect, wintypes.BOOL, wintypes.HWND, ctypes.POINTER(wintypes.RECT)),
         (user32.SetThreadDesktop, wintypes.BOOL, wintypes.HANDLE),
         (user32.AttachThreadInput, wintypes.BOOL, wintypes.DWORD, wintypes.DWORD, wintypes.BOOL),
         (kernel32.GetCurrentThreadId, wintypes.DWORD),
@@ -254,6 +255,13 @@ class Program:
 
     def type_into_menu(self, letter):
         user32.PostMessageW(self.windows()[0], 0x102, ord(letter), 1)
+
+    def is_beside(self, menu):
+        """Whether a menu of it begins outside of its window."""
+        its, own = wintypes.RECT(), wintypes.RECT()
+        user32.GetWindowRect(menu, ctypes.byref(its))
+        user32.GetWindowRect(self.windows()[0], ctypes.byref(own))
+        return not (own.left <= its.left < own.right and own.top <= its.top < own.bottom)
 
     def is_minimised(self):
         return any(user32.IsIconic(window) for window in self.windows())
