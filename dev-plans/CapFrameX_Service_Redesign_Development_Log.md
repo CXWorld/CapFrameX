@@ -6515,11 +6515,11 @@ without a GPU. A second start brings the first window to the front. **One mark i
 (`ShowMenu`): the window gets the style, and with it the menu, for as long as the menu is open.
 
 **Verification.** `measure.py hidden Q13`, new, presses the keys on the desktop that is never shown: the host before the change opens nothing, four times of four; after it the menu opens four times of four, and Maximise, Restore, Minimise and Close do what they say. CTest 4 of 4.
-On the display of the owner it was not tried again.
+On the display of the owner the menu opens now, by his word, the same morning.
 
 **Seen beside it.** The owner closed the window, and it was started again at 09:20: 11 s passed from the start of the process to the first line in its log, where the run of the evening had its first chart after 0.4 s. It was the first start after a night, and the PC was at 100 % load. The cause was not looked into.
 
-**Known gaps.** A second display, the menu on a real display, that slow start, a restart of the PC, the start of the service with it, and Linux.
+**Known gaps.** A second display, Move and Size from the menu, that slow start, a restart of the PC, the start of the service with it, and Linux.
 
 ## Documentation Rules For Future Steps
 
