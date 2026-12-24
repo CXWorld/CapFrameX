@@ -21,6 +21,7 @@ import {
   viewChild,
 } from '@angular/core';
 
+import { HostFiles } from '../core/host/host-files';
 import { SearchRequest } from '../core/shell/search-request';
 import { Icon } from '../ui/icon/icon';
 import { RecordCard } from '../ui/record-card/record-card';
@@ -293,6 +294,9 @@ const GROUPINGS: readonly SegmentedOption[] = [
       @if (!store.loading()) {
         <span>{{ footnote() }}</span>
       }
+      @if (files.available) {
+        <button type="button" class="cx-link" (click)="files.open('captures')">Open folder</button>
+      }
     </footer>
 
     <ng-template #cardMenu let-id>
@@ -303,6 +307,9 @@ const GROUPINGS: readonly SegmentedOption[] = [
         <button type="button" class="cx-menu-item" cdkMenuItem (cdkMenuItemTriggered)="edit(id)">
           Edit info…<kbd>F2</kbd>
         </button>
+        @if (files.available && !multiple()) {
+          <button type="button" class="cx-menu-item" cdkMenuItem (cdkMenuItemTriggered)="files.reveal(id)">Show file in folder</button>
+        }
         <hr class="cx-menu-separator" />
         <button type="button" class="cx-menu-item" cdkMenuItem (cdkMenuItemTriggered)="remove(id)">
           Delete…<kbd>Del</kbd>
@@ -611,6 +618,7 @@ const GROUPINGS: readonly SegmentedOption[] = [
 })
 export class RecordLibrary {
   protected readonly store = inject(RecordLibraryStore);
+  protected readonly files = inject(HostFiles);
 
   private readonly editor = inject(RecordEditor);
 
@@ -658,10 +666,10 @@ export class RecordLibrary {
   /**
    * The footer: how many captures match, and how many are chosen in a list that chooses several.
    *
-   * The mockup also gives their size and an "Open folder" link. The size is left out because the
+   * The mockup also gives their size. It is left out because the
    * service cannot say it cheaply: a capture it found in its folder has a file size in the index,
    * an imported one is stored as text in the database and has none, and summing that text would
-   * read every capture. Opening a folder is the desktop host's to do, and there is no host yet.
+   * read every capture.
    */
   protected readonly footnote = computed(() => {
     const total = this.store.total();

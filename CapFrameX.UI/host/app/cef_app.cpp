@@ -58,4 +58,10 @@ void App::OnContextCreated(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame, Cef
     if (frame->IsMain() && IsOwnPage(std::string(frame->GetURL()))) bridge::Install(context);
 }
 
+bool App::OnProcessMessageReceived(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, CefProcessId source, CefRefPtr<CefProcessMessage> message) {
+    if (source != PID_BROWSER || message->GetName() != bridge::kAnswer) return false;
+    bridge::Answer(message);
+    return true;
+}
+
 }  // namespace cx::host

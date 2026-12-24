@@ -3,7 +3,7 @@
 #include <string_view>
 
 // The page for the time before the service answers, and for when it does not. It needs nothing but the host. What it shows is named by
-// cxStart(state, failure, repair, code); the names are those of cx::service.
+// cxStart(state, failure, repair, code, note); the names are those of cx::service, and the note says what came of a repair.
 namespace cx::host {
 
 inline constexpr std::string_view kStartHtml = R"(<!doctype html>
@@ -11,7 +11,7 @@ inline constexpr std::string_view kStartHtml = R"(<!doctype html>
 <head><meta charset="utf-8"><title>CapFrameX</title><link rel="stylesheet" href="/host/start.css"><script src="/host/start.js" defer></script></head>
 <body>
 <header><span>CapFrameX</span><nav><button id="minimize" aria-label="Minimize">&#x2013;</button><button id="close" aria-label="Close">&#x2715;</button></nav></header>
-<main><img src="/icon.svg" alt="" width="56" height="56"><h1 id="title"></h1><p id="text"></p><button id="retry" hidden>Try again</button><p id="code"></p></main>
+<main><img src="/icon.svg" alt="" width="56" height="56"><h1 id="title"></h1><p id="text"></p><p id="note" role="status"></p><div id="actions" hidden><button id="repair"></button><button id="retry">Try again</button></div><p id="code"></p></main>
 </body>
 </html>
 )";
@@ -26,33 +26,49 @@ main{flex:1;display:flex;flex-direction:column;align-items:center;justify-conten
 h1{font-size:18px;font-weight:600;margin:8px 0 0}
 p{margin:0;max-width:440px;line-height:1.5;opacity:.8}
 #code{font-size:12px;opacity:.55}
-main button{margin-top:6px;padding:6px 18px;font:inherit}
+main button{margin:6px 4px 0;padding:6px 18px;border:1px solid light-dark(#0000002e,#ffffff2e);border-radius:4px;background:light-dark(#fff,#2d2e33);color:inherit;font:inherit}
+main button:hover{background:light-dark(#f6f6f6,#37383e)}
+main #repair{border-color:transparent;background:#0067c0;color:#fff}
+main #repair:hover{background:#1a74c4}
+#note{opacity:1;font-weight:600}
+#note:empty{display:none}
 )";
 
 inline constexpr std::string_view kStartJs = R"('use strict';
 const failures = {
-  taskMissing: ['CapFrameX is not set up to start its service', 'Its scheduled task is missing. Repair the installation to set it up again.'],
-  taskOfAnother: ['Another CapFrameX starts its service here', 'The scheduled task of this PC belongs to another installation.'],
-  taskDisabled: ['The CapFrameX service is switched off', 'Its scheduled task is disabled in the Task Scheduler of Windows.'],
-  taskRefused: ['Windows does not let CapFrameX start its service', 'Your account may not run the scheduled task.'],
+  taskMissing: ['CapFrameX is not set up to start its service', 'Its scheduled task is missing. CapFrameX can set it up; Windows asks for administrator rights for that.'],
+  taskOfAnother: ['Another CapFrameX starts its service here', 'The scheduled task of this PC belongs to another installation. Set up here, it starts the service of this one from then on; Windows asks for administrator rights for that.'],
+  taskDisabled: ['The CapFrameX service is switched off', 'Its scheduled task is disabled in the Task Scheduler of Windows. Set up anew it works again; Windows asks for administrator rights for that.'],
+  taskRefused: ['Windows does not let CapFrameX start its service', 'Your account may not run the scheduled task. Set up anew it is yours; Windows asks for administrator rights for that.'],
   schedulerUnavailable: ['The Task Scheduler of Windows does not answer', 'CapFrameX starts its service with it.'],
   starterNotRun: ['The CapFrameX service could not be started', 'Files of the installation are missing. Repair the installation.'],
   serviceMissing: ['The CapFrameX service is missing', 'Files of the installation are missing. Repair the installation.'],
   serviceNotStartable: ['The CapFrameX service could not be started', 'Its program is damaged. Repair the installation.'],
-  notElevated: ['The CapFrameX service has too few rights', 'It needs administrator rights. Repair the installation to set up its task again.'],
-  portTaken: ['Another program uses the port of the CapFrameX service', 'End that program, or give CapFrameX another port.'],
+  notElevated: ['The CapFrameX service has too few rights', 'Its scheduled task has to give it administrator rights. CapFrameX can set it up anew; Windows asks for them.'],
+  portTaken: ['Another program uses the port of the CapFrameX service', 'End that program and try again, or let CapFrameX use another port from now on.'],
   endedAtOnce: ['The CapFrameX service ended right after its start', 'Somebody may have closed it.'],
   crashed: ['The CapFrameX service ended with an error', 'The end of its log says more.'],
   noAnswer: ['The CapFrameX service does not answer', 'It may still be starting. The end of its log says more.'],
 };
+const repairs = { registerTask: 'Set up the service', chooseAnotherPort: 'Use another port', showLog: 'Show the log' };
+const notes = {
+  cancelled: 'Windows was not given the permission, so nothing changed.',
+  refused: 'The service cannot be set up from here: this copy of CapFrameX lies where other programs could change it, or a part of it is missing. Install CapFrameX instead.',
+  failed: 'That did not work, and nothing changed.',
+  noLog: 'There is no log yet.',
+};
 const element = (id) => document.getElementById(id);
-window.cxStart = (state, failure, repair, code) => {
+window.cxStart = (state, failure, repair, code, note) => {
   const [title, text] = state === 'failed' ? (failures[failure] ?? failures.noAnswer) : state === 'slow' ? ['Starting CapFrameX', 'This takes longer than usual.'] : ['Starting CapFrameX', ''];
   element('title').textContent = title;
   element('text').textContent = text;
   element('code').textContent = state === 'failed' ? `${failure}, ${repair}${code ? `, 0x${code.toString(16)}` : ''}` : '';
-  element('retry').hidden = state !== 'failed';
+  element('note').textContent = notes[note] ?? '';
+  element('actions').hidden = state !== 'failed';
+  element('repair').hidden = !repairs[repair];
+  element('repair').textContent = repairs[repair] ?? '';
 };
+element('repair').addEventListener('click', () => window.cxHost?.service?.repair());
 element('retry').addEventListener('click', () => window.cxHost?.service?.retry());
 element('close').addEventListener('click', () => window.cxHost?.window?.close());
 element('minimize').addEventListener('click', () => window.cxHost?.window?.minimize());

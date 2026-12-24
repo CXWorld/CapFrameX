@@ -260,7 +260,7 @@ export async function answerSettingsSections(
           sections[name]['columns'] = [...SECTION_DEFAULTS.report.columns];
         }
 
-        Object.assign(sections[name] ?? {}, fields);
+        Object.assign(sections[name] ?? (base as unknown as Record<string, Record<string, unknown>>)[name] ?? {}, fields);
       }
     }
 

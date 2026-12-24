@@ -54,7 +54,7 @@ export class FakeSettings {
   }
 
   /** What the service says the app mode is. */
-  remember(mode: string): void {
-    this.settings.set({ window: { mode } } as AppSettingsDto);
+  remember(mode: string, rememberPlacement?: boolean): void {
+    this.settings.set({ window: { mode, rememberPlacement } } as AppSettingsDto);
   }
 }

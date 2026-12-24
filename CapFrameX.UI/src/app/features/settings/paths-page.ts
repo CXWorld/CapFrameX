@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 
+import { HostFiles } from '../../core/host/host-files';
 import { Card } from '../../ui/card/card';
 import { SETTINGS_PAGE_STYLES } from './settings-pages';
 import { SettingsPageHeader } from './settings-page-header';
@@ -9,7 +10,8 @@ import { SettingsStore } from './settings-store';
  * Paths and storage: the folder the service watches, and importing captures from elsewhere.
  *
  * A path is the service's to resolve and check (UI plan 6.3): what is typed is sent as it is, and
- * the field shows what the service made of it.
+ * the field shows what the service made of it. The desktop host can ask for one with the dialog of
+ * the system; what comes of that takes the same way.
  */
 @Component({
   selector: 'cx-paths-page',
@@ -32,6 +34,10 @@ import { SettingsStore } from './settings-store';
               (change)="saveDirectory($event)"
               aria-label="Capture folder"
             />
+            @if (files.available) {
+              <button type="button" class="cx-button" (click)="chooseDirectory()">Browse…</button>
+              <button type="button" class="cx-button" (click)="files.open('captures')">Open folder</button>
+            }
           </div>
         </cx-card>
 
@@ -71,6 +77,9 @@ import { SettingsStore } from './settings-store';
               placeholder="Folder holding capture files"
               aria-label="Folder to import from"
             />
+            @if (files.available) {
+              <button type="button" class="cx-button" (click)="chooseSource()">Browse…</button>
+            }
             <button
               type="button"
               class="cx-button primary"
@@ -150,10 +159,24 @@ import { SettingsStore } from './settings-store';
 })
 export class PathsPage {
   protected readonly store = inject(SettingsStore);
+  protected readonly files = inject(HostFiles);
   protected readonly folder = signal('');
 
   protected importFrom(path: string): void {
     void this.store.import(path);
+  }
+
+  protected async chooseSource(): Promise<void> {
+    this.folder.set((await this.files.choose('import')) ?? this.folder());
+  }
+
+  /** A folder the service refuses is named by the error surface, as every refused change is. */
+  protected async chooseDirectory(): Promise<void> {
+    const captureDirectory = await this.files.choose('captures');
+
+    if (captureDirectory) {
+      await this.store.save({ paths: { captureDirectory } }).catch(() => undefined);
+    }
   }
 
   protected async saveDirectory(event: Event): Promise<void> {

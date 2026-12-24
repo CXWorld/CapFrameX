@@ -72,6 +72,31 @@ public sealed class WindowSettingsTests
     }
 
     [Fact]
+    public void The_window_opens_where_it_was_left_until_the_user_says_otherwise()
+    {
+        var current = new PersistedSettings { Window = { Mode = AppModes.Capture } };
+
+        var off = SettingsValidator.Validate(current, new AppSettingsPatch(Window: new WindowSettingsPatch(RememberPlacement: false))).Result!;
+        var after = SettingsValidator.Validate(off, new AppSettingsPatch(Window: new WindowSettingsPatch(AppModes.Overlay))).Result!;
+
+        Assert.True(current.Window.Describe().RememberPlacement);
+        Assert.False(off.Window.Describe().RememberPlacement);
+        Assert.Equal(AppModes.Capture, off.Window.Mode);
+        Assert.False(after.Window.RememberPlacement);
+        Assert.False(SettingsValidator.Copy(after).Window.RememberPlacement);
+    }
+
+    [Fact]
+    public void A_window_section_from_before_the_setting_remembers()
+    {
+        var read = JsonSerializer.Deserialize<PersistedSettings>(
+            """{ "window": { "mode": "capture" } }""",
+            new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
+
+        Assert.True(read.Window.Describe().RememberPlacement);
+    }
+
+    [Fact]
     public void A_settings_file_from_before_the_section_opens_in_the_full_window()
     {
         var read = JsonSerializer.Deserialize<PersistedSettings>(

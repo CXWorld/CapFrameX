@@ -61,6 +61,8 @@ for function, result, *arguments in (
         (user32.GetWindowThreadProcessId, wintypes.DWORD, wintypes.HWND, ctypes.POINTER(wintypes.DWORD)),
         (user32.GetClassNameW, ctypes.c_int, wintypes.HWND, wintypes.LPWSTR, ctypes.c_int),
         (user32.IsWindowVisible, wintypes.BOOL, wintypes.HWND),
+        (user32.GetDlgItem, wintypes.HWND, wintypes.HWND, ctypes.c_int),
+        (user32.GetWindowTextW, ctypes.c_int, wintypes.HWND, wintypes.LPWSTR, ctypes.c_int),
         (user32.IsIconic, wintypes.BOOL, wintypes.HWND),
         (user32.IsZoomed, wintypes.BOOL, wintypes.HWND),
         (user32.SetWindowPos, wintypes.BOOL, wintypes.HWND, wintypes.HWND, *[ctypes.c_int] * 4, wintypes.UINT),
@@ -264,6 +266,26 @@ class Program:
 
     def type_into_menu(self, letter):
         user32.PostMessageW(self.windows()[0], 0x102, ord(letter), 1)
+
+    def place(self, to=None):
+        """Where its window is, in pixels; or puts it there."""
+        window, own = self.windows()[0], wintypes.RECT()
+        if to:
+            user32.SetWindowPos(window, None, *to, 0x14)
+        user32.GetWindowRect(window, ctypes.byref(own))
+        return own.left, own.top, own.right - own.left, own.bottom - own.top
+
+    def dialog(self, press=None):
+        """The title of a dialog it has open, if there is one; and presses one of its buttons, 1 for OK and 2 for Cancel."""
+        for window in self.windows(also_unseen=True):
+            name = ctypes.create_unicode_buffer(200)
+            user32.GetClassNameW(window, name, 200)
+            if name.value == '#32770' and user32.IsWindowVisible(window):
+                user32.GetWindowTextW(window, name, 200)
+                if press:
+                    user32.PostMessageW(user32.GetDlgItem(window, press), 0xF5, 0, 0)
+                return name.value
+        return ''
 
     def is_beside(self, menu):
         """Whether a menu of it begins outside of its window."""

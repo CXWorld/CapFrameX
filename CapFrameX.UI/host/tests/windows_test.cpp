@@ -1,5 +1,6 @@
 // The parts that talk to Windows: the request to a server the test plays, the Task Scheduler with what every Windows has, the folders
-// of an installation. Nothing is registered, started or changed.
+// of an installation, the repairs up to where they would change something. Nothing is registered, started, opened or changed: the user's variables
+// are played by a file of their own.
 #include <winsock2.h>
 #include <windows.h>
 #include <objbase.h>
@@ -14,7 +15,10 @@
 
 #include "check.h"
 #include "loopback_health.h"
+#include "source.h"
+#include "windows/file_manager.h"
 #include "windows/installation.h"
+#include "windows/repairs.h"
 #include "windows/task_starter.h"
 
 using namespace cx::service;
@@ -121,6 +125,81 @@ void BelievesNobodyElse() {
     CHECK(!health.Answers(Endpoint{closed, *Token::Parse(kToken)}));
 }
 
+void AsksItMore() {
+    const std::string body = "{\"source\":{\"filePath\":\"C:\\\\a.json\"}}";
+    Server service(Http("200 OK", body));
+    CHECK(AskService(service.At(), "/api/app/paths") == body);
+    const auto asked = service.Asked();
+    // By 1.0 the answer comes in one piece.
+    CHECK(asked.starts_with("GET /api/app/paths HTTP/1.0\r\n") && asked.find("\r\nX-CapFrameX-Token: " + kToken + "\r\n") != std::string::npos);
+
+    Server large(Http("200 OK", std::string(500000, 'x')));
+    CHECK(AskService(large.At(), "/")->size() == 500000);
+    for (const auto& answer : {Http("404 Not Found", body), Http("401 Unauthorized", body), Http("200 OK", std::string(2000000, 'x')), std::string("HTTP/1.1 200 OK\r\n"), std::string()}) {
+        Server other(answer);
+        CHECK(!AskService(other.At(), "/"));
+    }
+    Server slow(Http("200 OK", body), 1000);
+    CHECK(!AskService(slow.At(), "/", std::chrono::milliseconds(200)));
+}
+
+void Repairs() {
+    CHECK(TaskSetUpBy(0) == TaskSetUp::Done && TaskSetUpBy(5) == TaskSetUp::Refused && TaskSetUpBy(1) == TaskSetUp::Failed && TaskSetUpBy(STILL_ACTIVE) == TaskSetUp::Failed);
+    // Without the service's program there is nothing Windows could ask about.
+    Installation none;
+    none.service = std::filesystem::temp_directory_path() / "cx-no-such-folder";
+    none.runtime = none.service / "run";
+    CHECK(SetUpTask(none, nullptr) == TaskSetUp::Failed && !FindLog(none));
+
+    const auto port = FindFreePort();
+    CHECK(port && *port > 17337);
+    if (port) {
+        const SOCKET taken = socket(AF_INET, SOCK_STREAM, 0);
+        sockaddr_in address{};
+        address.sin_family = AF_INET;
+        address.sin_port = htons(*port);
+        address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+        CHECK(bind(taken, reinterpret_cast<sockaddr*>(&address), sizeof(address)) == 0);
+        const auto next = FindFreePort();
+        CHECK(next && *next > *port);
+        closesocket(taken);
+    }
+
+    const auto folder = std::filesystem::temp_directory_path() / "cx-repairs-test";
+    std::filesystem::remove_all(folder);
+    std::filesystem::create_directories(folder / "run");
+    std::filesystem::create_directories(folder / "Logs");
+    HKEY variables = nullptr;
+    // A registry of one file that nobody else sees.
+    CHECK(RegLoadAppKeyW((folder / "variables").c_str(), &variables, KEY_ALL_ACCESS, 0, 0) == ERROR_SUCCESS);
+    CHECK(ChoosePort(17339, variables));
+    wchar_t text[16]{};
+    DWORD size = sizeof(text);
+    CHECK(RegGetValueW(variables, nullptr, L"CAPFRAMEX_SERVICE_PORT", RRF_RT_REG_SZ, nullptr, text, &size) == ERROR_SUCCESS && std::wstring(text) == L"17339");
+    RegCloseKey(variables);
+
+    Installation installation;
+    installation.runtime = folder / "run";
+    CHECK(!FindLog(installation));
+    std::ofstream(folder / "Logs" / "CapFrameX.Service.log") << "x";
+    CHECK(FindLog(installation) == folder / "Logs" / "CapFrameX.Service.log");
+
+    // What the Explorer may be given, and nothing of it is.
+    using cx::host::IsShowable;
+    CHECK(IsShowable(folder, true) && !IsShowable(folder, false) && IsShowable(folder / "Logs" / "CapFrameX.Service.log", false) && !IsShowable(folder / "none", false));
+    for (const wchar_t* bad : {L"", L"Logs", L"C:", L"C:Logs", L"\\\\?\\C:\\Windows", L"\\\\.\\C:\\Windows", L"::{20D04FE0-3AEA-1069-A2D8-08002B30309D}", L"shell:startup", L"https://www.capframex.com/", L"file:///C:/Windows"})
+        CHECK(!IsShowable(bad, true) && !cx::host::ShowFolder(bad) && !cx::host::ShowFile(bad));
+    std::filesystem::remove_all(folder);
+
+    // The names and numbers are the service's.
+    const std::string windows = "/../../../CapFrameX.Service.Windows/src/CapFrameX.Service.Windows.Platform/";
+    CHECK(Source("Platform/ServiceExitCode.cs").find("AutostartRefused = 5;") != std::string::npos);
+    CHECK(Source(windows + "ServiceLogFile.cs").find("FileName = \"CapFrameX.Service.log\"") != std::string::npos);
+    CHECK(Source(windows + "Lifecycle/ServiceSwitches.cs").find("RegisterTaskSwitch = \"--register-task\"") != std::string::npos);
+    const auto options = Source("/../CapFrameX.Service.Api/CapFrameXApiOptions.cs");
+    CHECK(options.find("DefaultPort = 17337;") != std::string::npos && options.find("PortVariable = \"CAPFRAMEX_SERVICE_PORT\"") != std::string::npos);
+}
+
 void ReadsTheTaskScheduler() {
     // The clock's own task, which every Windows has. Its program is written with a variable, and so compared as text.
     const std::wstring clock = L"Microsoft\\Windows\\Time Synchronization\\SynchronizeTime";
@@ -170,6 +249,8 @@ int main() {
     if (WSAStartup(MAKEWORD(2, 2), &data) != 0) return 1;
     AsksTheService();
     BelievesNobodyElse();
+    AsksItMore();
+    Repairs();
     ReadsTheTaskScheduler();
     KnowsWhereTheServiceWrites();
     WSACleanup();

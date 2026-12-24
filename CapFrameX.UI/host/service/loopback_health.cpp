@@ -71,14 +71,14 @@ public:
     }
 
     // Until the other side closes, as the request asks it to.
-    bool Receive(std::string& text) {
+    bool Receive(std::string& text, std::size_t longest) {
         for (;;) {
             char part[2048];
             const auto read = recv(socket_, part, sizeof(part), 0);
             if (read == 0) return true;
             if (read > 0) text.append(part, static_cast<std::size_t>(read));
             else if (!Busy() || !Wait(false)) return false;
-            if (text.size() > kLongest || Steady::now() >= until_) return false;
+            if (text.size() > longest || Steady::now() >= until_) return false;
         }
     }
 
@@ -103,22 +103,37 @@ private:
     Socket socket_;
 };
 
-}  // namespace
-
-bool LoopbackHealth::Answers(const Endpoint& endpoint) {
+// Everything it says, its head included. By HTTP 1.0 it may not cut its answer into pieces.
+std::optional<std::string> Get(const Endpoint& endpoint, const std::string& path, const char* version, std::chrono::milliseconds deadline, std::size_t longest) {
     const Sockets sockets;
-    if (!sockets.ready) return false;
+    if (!sockets.ready) return std::nullopt;
 
-    Call call(Steady::now() + deadline_);
+    Call call(Steady::now() + deadline);
     std::string answer;
     if (!call.Open(endpoint.port) ||
-        !call.Send("GET /api/health HTTP/1.1\r\nHost: 127.0.0.1:" + std::to_string(endpoint.port) + "\r\nX-CapFrameX-Token: " + endpoint.token.Reveal() +
+        !call.Send("GET " + path + " HTTP/" + version + "\r\nHost: 127.0.0.1:" + std::to_string(endpoint.port) + "\r\nX-CapFrameX-Token: " + endpoint.token.Reveal() +
                          "\r\nAccept: application/json\r\nConnection: close\r\n\r\n") ||
-        !call.Receive(answer))
-        return false;
+        !call.Receive(answer, longest) || !answer.starts_with("HTTP/1.1 200 "))
+        return std::nullopt;
+    return answer;
+}
+
+}  // namespace
+
+std::optional<std::string> AskService(const Endpoint& endpoint, const std::string& path, std::chrono::milliseconds deadline) {
+    auto answer = Get(endpoint, path, "1.0", deadline, 1 << 20);
+    const auto head = answer ? answer->find("\r\n\r\n") : std::string::npos;
+    if (head == std::string::npos) return std::nullopt;
+    return answer->substr(head + 4);
+}
+
+bool LoopbackHealth::Answers(const Endpoint& endpoint) {
+    const auto found = Get(endpoint, "/api/health", "1.1", deadline_, kLongest);
+    if (!found) return false;
+    const auto& answer = *found;
 
     // Any server may say 200. The name is that of HealthController.
-    return answer.starts_with("HTTP/1.1 200 ") && answer.find("\"CapFrameX.Service\"") != std::string::npos && answer.find("\"Healthy\"") != std::string::npos;
+    return answer.find("\"CapFrameX.Service\"") != std::string::npos && answer.find("\"Healthy\"") != std::string::npos;
 }
 
 }  // namespace cx::service

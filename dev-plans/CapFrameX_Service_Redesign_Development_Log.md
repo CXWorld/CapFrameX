@@ -6590,6 +6590,26 @@ From 15 to 45 s the shown host took 0.99, where the run of the evening before ha
 
 **Known gaps.** One run, one minute. Those of the entries before: a second display, Move and Size from the menu, a right click on the title bar, the slow start of the morning, a restart of the PC, the start of the service with it, a foreign DLL, and Linux.
 
+## 2026-12-24 - WP-H2: the bridge between the page and the window, on Windows
+
+**Scope.** `CapFrameX.UI/host/`: new `app/placement`, `app/windows/file_manager`, `service/windows/repairs`; `app/host`, `app/bridge`, `app/start_page.h`, `service/loopback_health`, `tests/`, `measure/`. The page: `core/host/`, the settings (Appearance, Paths, About), the record
+library, the menu of the app modes, the status bar; `e2e/host.spec.ts`. The service: `window.rememberPlacement` in `/api/settings`. Plan: UI 6.2, 6.2a, 6.2b Q17, 6.2c.
+
+**What it does now.**
+- *The window's place.* Per mode and display, also maximised, kept by the host in `CapFrameX.Window.txt` beside its logs. The setting "Remember size and position" is the service's, as every setting; the page hands it on. A place that is not on the screen as a whole is moved there.
+- *Folders and files.* The page names a folder by its word and a record by its id; the host asks the service for the path and shows it in the Explorer. A folder is chosen in the dialog of Windows, and the page gets that one path. In a browser tab none of it is offered.
+- *The service.* Each failure of the start has the button for its repair, and the page says what came of it. A service that is lost while the window is open is started by "Start" beside "Service offline"; after that the user is in the same view again. "Exit CapFrameX" ends the service and the window.
+
+**Decisions.** Messages of the host's own instead of CEF's router. **Not CEF's dialog for a folder**: its button says "Upload", and no answer came after a choice. A repair is never named by the page. A build for measuring writes down what it would give to the Explorer and to Windows and does neither; the build for
+users has none of its switches.
+
+**Verification.** CTest 5 of 5, two of them with new cases: 14 damaged lines of the file with the places, paths the Explorer must not get, the names and numbers of the service's sources; the user's variables are played by a registry of one file. The page: 378 unit tests. The service: 42 tests of the settings.
+`measure.py hidden Q17`, new: 6.2c. The 27 ways out of the page are refused as before, and the window's menu works. Browser tests through Edge: 354 passed, 7 skipped, nine of them new (`host.spec.ts`); two that measure frame rates failed with the PC at 97 % load by another program. The one of the report passed when
+repeated alone. The one that scrolls 5000 records had 55.2 fps where 58 are asked, **and so had the page from before this change**, one after the other: the browser was given no more on this PC that morning. The check found a place that CEF's values are gone with what they are in, and the dialog above; both would have looked like "nothing happens".
+
+**Known gaps.** The owner has not seen any of it. Not tried, since each shows or changes something on this PC: a window of the Explorer, Windows' question for the task, the port as a variable of the user and the service's start on it. Two displays. In the mockup and not built: "Keep on top in Capture mode", the
+choice of the title bar. Linux.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:

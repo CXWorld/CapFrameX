@@ -58,5 +58,12 @@ int main() {
     CHECK(SmallestSize(Mode::Full) == (Size{1024, 640}));
     CHECK(Limit({800, 600}, Mode::Full, {1920, 1080}) == (Size{1024, 640}) && Limit({9000, 9000}, Mode::Full, {1920, 1080}) == (Size{1920, 1080}));
     CHECK(Limit({-5, 0}, Mode::Capture, {1920, 1080}) == SmallestSize(Mode::Capture) && Limit({1280, 800}, Mode::Full, {800, 600}) == (Size{1024, 640}));
+
+    CHECK(IsRecordId("0f8fad5b-d9cb-469f-a165-70867728950e") && IsRecordId("0F8FAD5B-D9CB-469F-A165-70867728950E"));
+    for (const char* bad : {"", "record-1", "0f8fad5b-d9cb-469f-a165-70867728950", "0f8fad5b-d9cb-469f-a165-70867728950ee", "0f8fad5bd9cb469fa16570867728950e0000", "{f8fad5b-d9cb-469f-a165-70867728950}", "../../../api/app/shutdown/0000000000", "0f8fad5b-d9cb-469f-a165-70867728950\r", "0f8fad5b/d9cb/469f/a165/70867728950e"})
+        CHECK_FOR(bad, !IsRecordId(bad));
+    CHECK(ParseFolder("captures") == Folder::Captures && ParseFolder("logs") == Folder::Logs && ParseFolder("data") == Folder::Data && ParseFolder("configuration") == Folder::Configuration);
+    CHECK(ParsePurpose("captures") == Purpose::Captures && ParsePurpose("import") == Purpose::Import);
+    for (const char* bad : {"", "Captures", "logs ", "C:\\Windows", "..", "file:///C:/"}) CHECK_FOR(bad, !ParseFolder(bad) && !ParsePurpose(bad));
     return failures ? 1 : 0;
 }

@@ -29,14 +29,15 @@ The tests register nothing, start nothing and change nothing. They read one of W
 
 | | |
 |---|---|
-| `service/` | finding and starting the service: `service_link` is the order of things, without an operating system in it; `endpoint` reads port and token; `loopback_health` asks `GET /api/health`; `windows/` has the scheduled task and the folders |
+| `service/` | finding and starting the service: `service_link` is the order of things, without an operating system in it; `endpoint` reads port and token; `loopback_health` asks `GET /api/health` and whatever else the host has to know; `windows/` has the scheduled task, the folders and the repairs |
 | `app/rules` | what the page may load and ask for, **the list of links that are opened**, the policy of its headers, the sizes of the window. No browser in it, so all of it is tested |
+| `app/placement` | where the window of each mode was on each display: `CapFrameX.Window.txt` beside the logs. No browser in it either |
 | `app/page_scheme` | answers `app://capframex/` from the page's build, and hands it address and token of the service as its first script |
 | `app/host` | the window without a frame, and everything the page is refused |
 | `app/cef_app` | CEF's switches, the wall around its network, the one permission |
-| `app/bridge` | `window.cxHost` in the page |
+| `app/bridge` | `window.cxHost` in the page: **no call takes a path, a program or an address** |
 | `app/start_page.h` | the page for the time before the service answers, and for when it does not |
-| `app/windows/` | the entry point that CEF's bootstrap calls |
+| `app/windows/` | the entry point that CEF's bootstrap calls; `file_manager` shows files and folders and has the user choose one |
 | `cef/` | the pinned CEF package and how to get it. The package itself (`cef/package/`) is never committed |
 | `tools/brand` | gives CEF's `bootstrap.exe` our icon and version: that is `CapFrameX.exe` |
 | `tools/service_status` | says how the service of a PC stands, as the host sees it. Not shipped |

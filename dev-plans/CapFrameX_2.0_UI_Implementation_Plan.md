@@ -622,19 +622,20 @@ CefSharp, the architecture plan's first preference, is Windows-only and therefor
   and ends no service when its window closes. Linux: one Mesa/AMD machine, one NVIDIA machine, X11 and
   Wayland sessions. The numbers answer section 15 of the architecture plan as well.
 - **WP-H2 (host bridge):** one interface, two implementations, exposed to the page as
-  `window.cxHost` through the CEF message router; under `ng serve` a browser stub implements the
-  same TypeScript interface (`core/host/`).
+  `window.cxHost` (`app/bridge`; messages of the host's own instead of CEF's router, since a dozen fixed calls need none). Without a host, in a browser tab,
+  the page offers none of it (`core/host/`); the browser tests play one. **Windows: built 2026-12-24**, tried by Q17; Linux is open.
 
   | Bridge call | Windows | Linux |
   |---|---|---|
   | window minimise / maximise / close, title-bar drag region | CEF Views | CEF Views; under Wayland not before CEF's issue 4273 is closed (6.2a) |
-  | window layout of an app mode (`cxHost.window.setLayout({ mode, layout, width, height })`, 4a): resize, or restore the size the user left that mode's window at; the Full window never smaller than 1024x640, which is what the views are laid out down to (4a) | CEF Views | CEF Views |
+  | window layout of an app mode (`cxHost.window.setLayout({ mode, layout, width, height })`, 4a): resize, or restore the place the user left that mode's window at on this display (`remember`, the setting `window.rememberPlacement`); the Full window never smaller than 1024x640, which is what the views are laid out down to (4a) | CEF Views | CEF Views |
   | save file | no call: the page's download, which the host answers with a native dialog | the same (GTK / portal) |
-  | open folder | native dialog; the page gets what the user chose | the same (GTK / portal) |
-  | reveal a record in the file manager, by the record's **id** | the host asks the service for its path -> `SHOpenFolderAndSelectItems` | the same -> `org.freedesktop.FileManager1.ShowItems` over D-Bus, fallback `xdg-open` on the folder |
+  | choose a folder, for the captures or to import from (`files.chooseFolder`) | `IFileOpenDialog`; the page gets what the user chose. Not CEF's own dialog: its button says "Upload", and no answer came after a choice | the same (GTK / portal) |
+  | show a folder of CapFrameX by its **name** - captures, configuration, data, logs (`files.openFolder`) | the host asks the service for its path -> the Explorer | the same -> `xdg-open` |
+  | reveal a record in the file manager, by the record's **id** (`files.revealRecord`) | the host asks the service for its path -> `SHOpenFolderAndSelectItems` | the same -> `org.freedesktop.FileManager1.ShowItems` over D-Bus, fallback `xdg-open` on the folder |
   | open external URL, `https` only | `ShellExecute` | `xdg-open` |
   | single instance + activate | CEF's own, by its cache folder (`OnAlreadyRunningAppRelaunch`) | the same |
-  | the service: its state, its failure and the repair of it | 6.2a, "The service" | as the Linux plan has it |
+  | the service: its state, its failure and the repair of it (`service.retry`, `service.repair`; the page never says which repair) | 6.2a, "The service" | as the Linux plan has it |
 
   Tray icon and start at logon are the **service's** on both platforms (Windows plan 2.3, Linux plan 5) and no calls of
   the bridge.
@@ -689,6 +690,7 @@ What only the prototype can say is marked with the number of its question in 6.2
 | `cef/pin.json` | version, file name, size and hashes of the one CEF package per platform. The packages themselves are never committed |
 | `cef/fetch.mjs` | fetches exactly that file from `cef-builds.spotifycdn.com` by HTTPS into a git-ignored folder. No parameter for another address, version or file, no redirect; stops at the size of the pin; compares the SHA-1 of CEF's index and a SHA-256 of our own; unpacks only then. Node, because whoever builds the page has it on both platforms |
 | `app/` | the host itself: start, window, scheme, permissions, bridge |
+| `app/placement`, `app/rules` | where the windows were, and what the page may ask for: no browser in either, so all of it is tested |
 | `app/windows/`, `app/linux/` | what differs: entry point, dialogs, file manager, desktop report |
 | `tests/` | everything that needs no browser, by CTest |
 
@@ -736,9 +738,11 @@ Left out are `dxcompiler.dll` (WebGPU only) and every locale but `en-US`, which 
 
   4 (another service of this user runs) and 0x41306 (somebody ended the task) are no failures by themselves: that service may answer, so it is waited for.
 - *The window's end is not the service's.* Closing it leaves the service running, for the hotkeys and the overlay. "Exit" in the
-  application's menu asks it to end (`POST /api/app/shutdown`) and closes the window.
+  application's menu asks it to end (`POST /api/app/shutdown`) and closes the window. Built 2026-12-24, in the menu of the app modes.
+- *A repair is one click of the user*, on the button of the failure that stands: the host does what belongs to that and nothing else. `registerTask` ends with 5 where the service refuses its folder; the page says so. `chooseAnotherPort` takes the first free one after 17337.
+  `showLog` shows the file in the Explorer and does not open it. From the application a lost service is started by "Start" beside "Service offline": the host's own page comes, and then the view the user was in.
 - *The service goes away or comes back* while the window is open: the page notices by its streams and says "Service offline". The host looks into the runtime folder every two seconds; where another
-  port or token answers, it loads the page again with them, in the view it was in. Edits that were not saved are in the service, not in the page. The host does not start a service that was there and has ended: somebody may have ended it.
+  port or token answers, it loads the page again with them, in the view it was in. Edits that were not saved are in the service, not in the page. By itself the host does not start a service that was there and has ended: somebody may have ended it.
 - *"Open CapFrameX" in the tray* is a program with administrator rights starting one without. It has to go through Explorer, as 1.9 opens
   its links and folders, or the browser would run as administrator (Q15).
 - *Open:* a portable copy in a folder anybody can write to gets no task (Windows plan 2.2), so `registerTask` is refused there. Proposal: the host
@@ -770,7 +774,7 @@ Left out are `dxcompiler.dll` (WebGPU only) and every locale but `en-US`, which 
 | No door for debugging | `remote_debugging_port` 0, `command_line_args_disabled` on, no developer tools in the menu or by key. Only a build with `CX_HOST_MEASURE` has them, and that says so in its title and is never signed |
 | The command line | only `--mode=full\|capture\|overlay` is read, from a second start as well. The bootstrap's own `--module` is Q10 |
 | The token | from the file to the main frame and into the header of a request. Its type in C++ cannot be printed. Never on a command line, in a log or in a message of an error; no crash dumps, which would have it: whether CEF writes any without a `crash_reporter.cfg`, its documents do not say (Q14) |
-| The bridge takes no path and no program | the calls of 6.2 and no others, by name. Only from the main frame of `app://capframex/`; each with its own check: a mode from a list, sizes within limits, a record by its id |
+| The bridge takes no path and no program | the calls of 6.2 and no others, by name. Only from the main frame of `app://capframex/`; each with its own check: a mode, a folder or a purpose from a list, sizes within limits, a record by its id, a repair only while its failure stands. One question at a time, the file manager once a second at most. What the service names is shown only if it is a file or folder by a full path, and never run |
 | Nothing to the outside | no name but `127.0.0.1` is looked up and no proxy asked; beside that no component updates, spelling dictionaries, sign-in, safe browsing or field trials (Q12). `RTCPeerConnection` is taken from every frame before its first script, and `webrtc.ip_handling_policy` is `disable_non_proxied_udp` |
 | Not as administrator | the host runs with the user's rights; started with more it says so (Q16) |
 
@@ -804,6 +808,7 @@ as usual but its frames are not displayed.
 | Q14 | Does the token leave a trace? | searched for in the command lines of all processes, the cache folder, the logs, and after a renderer was made to crash | no | no |
 | Q15 | A second start, and one by the service | brings the first window to the front; the one from the service has the user's rights only | **yes** | yes |
 | Q16 | Started as administrator | goes on with the user's rights, or says so and ends | yes, one prompt | one of the two |
+| Q17 | Does the bridge do what the page asks, and only that (WP-H2)? | the window's place per mode, after a new start, maximised, and with the setting off; the folders, a record, unknown and foreign names; the dialog agreed to, cancelled, twice, and open while the window closes; each repair up to where Windows would be asked; the service gone and back | what the Explorer and Windows' question do | yes |
 
 **The rule for the decision**, for Windows applied in 6.2c. Q7, Q9, Q11, Q12 and Q14 have to be answered as marked: without them the shell is not safe or not clean, whatever the numbers say. Q6 has to
 meet its mark, since D5 rests on it. Q1 and Q2 are weighed: a shell that costs more than Edge itself does something wrong that can be found.
@@ -835,6 +840,7 @@ never shown** and with the PC in use, except where it says "with a window": that
 | Q15 | A second start ends (24) and brings the first window to the front. One from the service's icon is open | once, with a window |
 | Q13 | **Yes to ten of eleven, by the owner:** dragging, double click, maximised beside the taskbar, all edges and corners with the smallest size, snap layouts, Win + arrows, shadow and corners, sharpness, taskbar. **Alt + Space only at the second look**: CEF makes a window without a frame without a system menu. The host gives it one now, and it opens for the owner as well. In its first form it opened beside the window where Windows opens menus to the left, as here, and a window closed from outside while it was open left the program running; both are corrected. That Maximise, Restore, Minimise and Close work from it was tried without a display, Move and Size were not. **Not tried: a second display** with another scaling | the owner's eyes, 2026-12-24; the menu by `measure.py hidden Q13` |
 | Q16 | **It says so and ends**: "The window of CapFrameX needs no administrator rights. Please start it without them." No window, no process of the browser, no file of its own | once, by the owner, one prompt |
+| Q17 | **Yes, as far as it can be tried without a window.** Each mode comes back where it was, after a new start as well, maximised with its place under that; with the setting off it does not. Folders and a record by its id are given to the Explorer; an unknown id, a path in the place of one, and a second question meanwhile are not. The folder dialog answers with the choice, or with nothing when cancelled; closed while it is open, the program ends as fast as without it (0.5 to 0.9 s, three times each). A lost service is started from the page, and the user is in the same view again. **Not tried:** the Explorer's window, Windows' question for the task, the variable for another port | `measure.py hidden Q17`, 2026-12-24 |
 
 **What speaks for CEF.** Where the page stands still it is the same to the pixel. It starts faster than Edge with the same page, passes the same chart gates, also without a GPU, and needs less memory, by a quarter to two fifths. What a script in the page tried to get out is refused, the sandbox
 is on, and the token is nowhere to be found. It ends in every way it can end. The same code is meant for Linux.

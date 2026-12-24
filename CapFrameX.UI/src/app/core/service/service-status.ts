@@ -29,11 +29,14 @@ export class ServiceStatus {
       ),
       takeUntilDestroyed(),
     ),
-    { initialValue: null },
+    { initialValue: undefined },
   );
 
   /** Whether the last question was answered. */
   readonly online = computed(() => this.health()?.status === 'Healthy');
+
+  /** Whether it was asked and did not answer: not so before the first answer, when nobody knows yet. */
+  readonly gone = computed(() => this.health() === null);
 
   /** What to put in the status bar. */
   readonly description = computed(() => (this.online() ? 'Service connected' : 'Service offline'));

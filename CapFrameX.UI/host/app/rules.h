@@ -26,6 +26,17 @@ bool MayLoad(std::string_view address, std::uint16_t servicePort);
 // page asks for only chooses: a script in it could put the service's token behind any address, and into the path of our own as well.
 std::optional<std::string_view> ExternalLink(std::string_view address);
 
+// Whether a text is the id of a record, as the service writes one: it goes into a path of the service's API.
+bool IsRecordId(std::string_view text);
+
+// The folders of CapFrameX the page may have shown, by name: which ones they are, only the service says.
+enum class Folder { Captures, Configuration, Data, Logs };
+std::optional<Folder> ParseFolder(std::string_view name);
+
+// What the user is asked to choose a folder for.
+enum class Purpose { Captures, Import };
+std::optional<Purpose> ParsePurpose(std::string_view name);
+
 // A file of the page and what it is.
 struct PageFile {
     std::filesystem::path path;

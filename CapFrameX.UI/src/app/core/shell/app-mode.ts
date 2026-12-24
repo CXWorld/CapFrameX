@@ -49,8 +49,15 @@ export class AppMode {
   readonly compact = computed(() => this.profile().windowLayout === 'compact');
 
   constructor() {
+    const remember = computed(() => {
+      const section = this.settings.settings()?.window;
+
+      return section ? (section.rememberPlacement ?? true) : undefined;
+    });
+
     effect(() => {
       const profile = this.profile();
+      const known = remember();
 
       this.document.documentElement.setAttribute(AppMode.LayoutAttribute, profile.windowLayout);
 
@@ -60,6 +67,7 @@ export class AppMode {
           layout: profile.windowLayout,
           width: profile.windowSize.width,
           height: profile.windowSize.height,
+          ...(known === undefined ? {} : { remember: known }),
         }),
       );
     });

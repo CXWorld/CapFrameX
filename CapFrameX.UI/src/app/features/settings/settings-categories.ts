@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { RouterLink, RouterLinkActive } from '@angular/router';
 
+import { HostFiles } from '../../core/host/host-files';
 import { Icon } from '../../ui/icon/icon';
 import { SearchField } from '../../ui/search-field/search-field';
 import { SETTINGS_PAGES, pageMatches } from './settings-pages';
@@ -39,6 +40,9 @@ import { SettingsStore } from './settings-store';
     <footer>
       @if (store.paths(); as paths) {
         <span class="folder" [attr.title]="paths.configurationDirectory">{{ paths.configurationDirectory }}</span>
+        @if (files.available) {
+          <button type="button" class="cx-link" (click)="files.open('configuration')">Open folder</button>
+        }
       }
     </footer>
   `,
@@ -117,7 +121,9 @@ import { SettingsStore } from './settings-store';
     }
 
     footer {
+      display: flex;
       flex: none;
+      gap: var(--cx-space-3);
       min-height: 33px;
       margin: 0 calc(-1 * var(--cx-space-4));
       padding: var(--cx-space-3) var(--cx-space-7) 9px;
@@ -128,7 +134,8 @@ import { SettingsStore } from './settings-store';
     }
 
     .folder {
-      display: block;
+      flex: 1;
+      min-width: 0;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
@@ -138,6 +145,7 @@ import { SettingsStore } from './settings-store';
 })
 export class SettingsCategories {
   protected readonly store = inject(SettingsStore);
+  protected readonly files = inject(HostFiles);
   protected readonly query = signal('');
   protected readonly shown = computed(() => SETTINGS_PAGES.filter((page) => pageMatches(page, this.query())));
 }

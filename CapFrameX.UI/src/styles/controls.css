@@ -28,6 +28,22 @@
   background: var(--cx-button-bg-hover);
 }
 
+/* An action beside a text, as the mockups' "Open folder". */
+.cx-link {
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--cx-text-accent);
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.cx-link:hover {
+  text-decoration: underline;
+}
+
 .cx-button.primary {
   border-color: var(--cx-button-primary-border);
   background: var(--cx-button-primary-bg);

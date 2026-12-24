@@ -525,12 +525,6 @@ def q12(_, seconds=600):
 def q13(_):
     say('Q13 The menu of the window, by Alt + Space; the rest of it is to be looked at')
 
-    def soon(what):
-        until = time.time() + 5
-        while not what() and time.time() < until:
-            time.sleep(0.05)
-        return bool(what())
-
     def opened(program):
         time.sleep(4)
         program.alt_space()
@@ -538,20 +532,146 @@ def q13(_):
 
     with host('menu') as program:
         for name, letter, there in (('Maximise', 'x', program.is_maximised), ('Restore', 'r', lambda: not program.is_maximised()), ('Minimise', 'n', program.is_minimised)):
-            opens = opened(program)
+            opens = bool(opened(program))
             beside = opens and program.is_beside(program.menus()[0])
             if opens:
                 program.type_into_menu(letter)
-            say(f'  it opens: {opens}, beside the window: {beside}; {name} from it: {opens and soon(there)}')
+            say(f'  it opens: {opens}, beside the window: {beside}; {name} from it: {bool(opens and soon(there))}')
     # Its loop is not CEF's, and a window that goes meanwhile must not leave the program in it.
     for name, close in (('Close from it', lambda program: program.type_into_menu('c')), ('closed from outside', Program.close), ('the end of the session', Program.end_of_session)):
         with host('menu-' + name.replace(' ', '-')) as program:
-            opens = opened(program)
+            opens = bool(opened(program))
             if opens:
                 close(program)
             begin = time.time()
             ended = opens and program.ended_within(20)
             say(f'  it opens: {opens}; {name}: the program ends: {ended}{f", after {time.time() - begin:.1f} s" if ended else ""}')
+
+
+def soon(what, seconds=8):
+    until = time.time() + seconds
+    while not (found := what()) and time.time() < until:
+        time.sleep(0.05)
+    return found
+
+
+def handed_over(name):
+    return re.findall(r'^\S+ \S+ (to .*?)\r?$', (folder(name) / 'Logs' / 'CapFrameX.Desktop.log').read_text(encoding='utf-8'), re.M)
+
+
+def says(port, expression, of=''):
+    return ask_page(port, 'says', expression, of)
+
+
+def ready(program, port):
+    soon(program.windows, 40)
+    ask_page(port, 'waits', 'Service connected')
+    time.sleep(0.5)
+
+
+def places():
+    def layout(port, mode, more=''):
+        size = {'full': (1280, 800), 'capture': (420, 640)}[mode]
+        says(port, f"cxHost.window.setLayout({{ mode: '{mode}', layout: 'x', width: {size[0]}, height: {size[1]}{more} }})")
+        time.sleep(0.8)
+
+    shutil.rmtree(folder('host-places'), ignore_errors=True)
+    first, second = (100, 60, 1200, 700), (300, 80, 500, 720)
+    with host('places', port=(port := debugging_port())) as program:
+        ready(program, port)
+        begin = program.place()
+        program.place(first)
+        layout(port, 'capture')
+        small = program.place()
+        program.place(second)
+        layout(port, 'full')
+        back = program.place()
+        layout(port, 'capture')
+        say(f'  a mode comes back where it was left: {back == first and program.place() == second}; for the first time: {begin}, then {small}')
+        layout(port, 'full')
+        says(port, 'cxHost.window.toggleMaximize()')
+        soon(program.is_maximised)
+    with host('places', port=(port := debugging_port())) as program:
+        ready(program, port)
+        large = program.is_maximised()
+        says(port, 'cxHost.window.toggleMaximize()')
+        soon(lambda: not program.is_maximised())
+        time.sleep(0.5)
+        say(f'  after a new start: maximised as it was {large}, and under that {program.place() == first}')
+        layout(port, 'capture', ', remember: false')
+        say(f'  not where it was once the user wants that no more: {program.place() != second}')
+    with host('places', port=(port := debugging_port())) as program:
+        ready(program, port)
+        say(f'  nor after a new start: {program.place()}')
+
+
+def files():
+    shutil.rmtree(folder('host-files'), ignore_errors=True)
+    record = ask_service('records?take=1')['records'][0]['id']
+    with host('files', port=(port := debugging_port())) as program:
+        ready(program, port)
+        for what in ("openFolder('captures')", "openFolder('logs')", f"revealRecord('{record}')", "revealRecord('0f8fad5b-d9cb-469f-a165-70867728950e')", "revealRecord('../app/paths')", "openFolder('C:\\\\Windows')"):
+            time.sleep(1.1)
+            say(f'  {what}: {says(port, "cxHost.files." + what)}')
+        say(f'  twice at once: {says(port, "Promise.all([cxHost.files.openFolder(`data`), cxHost.files.openFolder(`data`)])")}')
+        say(f'  given to the file manager: {handed_over("host-files")}')
+        for purpose, button in (('captures', 2), ('captures', 1), ('import', 2)):
+            with concurrent.futures.ThreadPoolExecutor(1) as pool:
+                answer = pool.submit(says, port, f"cxHost.files.chooseFolder('{purpose}')")
+                title = soon(program.dialog)
+                time.sleep(1.5)
+                second = says(port, "cxHost.files.chooseFolder('import')")
+                program.dialog(button)
+                say(f'  a dialog, "{title}", a second one meanwhile: {second}; {"cancelled" if button == 2 else "agreed to"}: {answer.result()}')
+                soon(lambda: not program.dialog())
+        # Nobody is left to answer it.
+        says(port, "void cxHost.files.chooseFolder('import')")
+        opens = bool(soon(program.dialog))
+        time.sleep(1.5)
+        begin = time.time()
+        program.close()
+        say(f'  closed while a dialog is open ({opens}): the program ends: {program.ended_within(20)}, after {time.time() - begin:.1f} s')
+
+
+def repairs():
+    # No task on this PC, or one of another installation: both have the same repair. What it would do, this build only writes down.
+    empty = folder('no-service')
+    (empty / 'portable.json').write_text('{}')
+    for outcome in ('done', 'cancelled', 'refused'):
+        name = f'host-repair-{outcome}'
+        shutil.rmtree(folder(name), ignore_errors=True)
+        port = debugging_port()
+        with Program([str(HOST), f'--cx-service={empty}', f'--cx-own={folder(name)}', f'--remote-debugging-port={port}', f'--cx-repair={outcome}']) as program:
+            soon(program.windows, 40)
+            seen = "[title, text, note, code].map((one) => one.textContent).concat(actions.hidden ? [] : [...actions.children].filter((one) => !one.hidden).map((one) => `[${one.textContent}]`))"
+            soon(lambda: says(port, 'title.textContent', 'start') not in ('', 'Starting CapFrameX'), 20)
+            before = says(port, seen, 'start')
+            says(port, 'repair.click()', 'start')
+            time.sleep(2)
+            say(f'  without a service: {before}' if outcome == 'done' else f'  {outcome}: {says(port, "note.textContent", "start")!r}')
+            say(f'    asked for: {handed_over(name)}')
+
+
+def comes_back(surroundings):
+    with host('comes-back', port=(port := debugging_port())) as program:
+        ready(program, port)
+        ask_page(port, 'view', '/settings/about')
+        surroundings.end_service()
+        ask_page(port, 'waits', 'Service offline')
+        # What "Start" beside it does.
+        says(port, 'cxHost.service.retry()')
+        failed = soon(lambda: says(port, 'code.textContent', 'start'), 20)
+        surroundings.start_service()
+        found = ask_page(port, 'waits', 'Service connected')
+        say(f'  the service is gone and started from the page: {failed!r}; it comes back by itself: in the view {found["view"]}')
+
+
+def q17(surroundings):
+    say('Q17 What the page may ask of the window: its place, the folders, a repair of the service')
+    places()
+    files()
+    repairs()
+    comes_back(surroundings)
 
 
 def q14(_):
@@ -674,7 +794,7 @@ def visible(surroundings):
     say(f'Q16 Started as administrator it says so and ends: {question("Did only that message come?")}')
 
 
-HIDDEN = {'Q1': q1, 'Q2': q2, 'Q4': q4, 'Q5': q5, 'Q7': q7, 'Q8': q8, 'Q9': q9, 'Q10': q10, 'Q11': q11, 'Q12': q12, 'Q13': q13, 'Q14': q14}
+HIDDEN = {'Q1': q1, 'Q2': q2, 'Q4': q4, 'Q5': q5, 'Q7': q7, 'Q8': q8, 'Q9': q9, 'Q10': q10, 'Q11': q11, 'Q12': q12, 'Q13': q13, 'Q14': q14, 'Q17': q17}
 
 
 class Copy:

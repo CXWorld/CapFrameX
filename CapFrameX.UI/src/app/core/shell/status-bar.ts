@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 
+import { HostWindow } from '../host/host-window';
 import { Skin } from '../host/skin';
 import { ErrorSurface } from '../http/error-surface';
 import { Icon } from '../../ui/icon/icon';
@@ -33,6 +34,9 @@ import { AppMode } from './app-mode';
       <span class="dot" aria-hidden="true"></span>
       {{ status.description() }}
     </span>
+    @if (status.gone() && window.present) {
+      <button type="button" class="cx-link start" title="Look for the service and start it" (click)="window.startService()">Start</button>
+    }
 
     <span class="spacer"></span>
 
@@ -80,6 +84,7 @@ import { AppMode } from './app-mode';
     }
 
     :host(.floating) .service,
+    :host(.floating) .start,
     :host(.floating) .spacer,
     :host(.floating) .mode {
       display: none;
@@ -109,6 +114,10 @@ import { AppMode } from './app-mode';
 
     .service.online .dot {
       background: var(--cx-good);
+    }
+
+    button.start {
+      color: var(--cx-text-accent);
     }
 
     .spacer {
@@ -143,7 +152,9 @@ import { AppMode } from './app-mode';
     }
 
     .title {
+      flex: none;
       font-weight: var(--cx-weight-medium);
+      white-space: nowrap;
     }
 
     .detail {
@@ -166,6 +177,7 @@ import { AppMode } from './app-mode';
 export class StatusBar {
   protected readonly skin = inject(Skin);
   protected readonly status = inject(ServiceStatus);
+  protected readonly window = inject(HostWindow);
   protected readonly errors = inject(ErrorSurface);
   protected readonly mode = inject(AppMode);
 }
