@@ -45,8 +45,8 @@ class Running(windows.Program):
         return family
 
 
-def name_of(pid):
-    name = windows.processes().get(pid, (0, ''))[1]
+def name_of(pid, every=None):
+    name = (every or windows.processes()).get(pid, (0, ''))[1]
     return name.decode(errors='replace') if isinstance(name, bytes) else name
 
 
@@ -57,9 +57,9 @@ def path_of(pid):
 
 
 def hosts():
-    """The programs with the window, without what they start."""
-    ours = str(PLACE / 'CapFrameX.exe').lower()
-    return [pid for pid in windows.processes() if name_of(pid) == 'CapFrameX.exe' and path_of(pid).lower() == ours and '--type=' not in windows.command_line(pid)]
+    """The programs with the window, without what they start. By one list of all programs: with a new one for each it took 6 s, and the person was elsewhere by then."""
+    ours, every = str(PLACE / 'CapFrameX.exe').lower(), windows.processes()
+    return [pid for pid in every if name_of(pid, every) == 'CapFrameX.exe' and path_of(pid).lower() == ours and '--type=' not in windows.command_line(pid)]
 
 
 def until(what, seconds=PATIENCE):
@@ -214,8 +214,8 @@ def only_the_front():
         program = program or by_hand(lambda: next((one for one in map(Running, hosts()) if one.windows()), None))
         took = until(lambda: windows.in_front() == program.pid and (wanted is None or wanted()), 5) and time.time() - begin
         time.sleep(2)
-        still = windows.in_front() == program.pid
-        say(f'   in front: {f"after {took:.1f} s" if took else "NO"}, two seconds later {"still" if still else "NOT"}; over the other window: {lies_over(program.windows()[0], front.other)}; windows: {len(hosts())}')
+        there = program.windows()
+        say(f'   in front: {f"after {took:.1f} s" if took else "NO"}, two seconds later {"still" if windows.in_front() == program.pid else "NOT"}; over the other window: {lies_over(there[0], front.other) if there else "it has been closed"}; windows: {len(hosts())}')
         say(f'   in front from the click on: {front.since(begin)}')
         return program
 

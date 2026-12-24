@@ -6687,23 +6687,24 @@ host have folders of their own for each run, since two at once broke each other;
 
 **Known gaps.** The last two steps of the run: the window closed and opened again at once by the icon, and "Exit" with the elevated service.
 
-## 2026-12-24 - The second run with the icon: "Exit" is right, the window stayed behind
+## 2026-12-24 - The second and the third run with the icon: "Exit", and the window in front
 
 **Scope.** The service: `ITaskbar.TakeClick`, `TrayIcon`, `DesktopExplorer`. The host: `Raise` in `app/windows/main_win.cpp`, `Host::ToTheFront`. `measure/`: Q15, `icon.py front`. Plans: UI 6.2c Q15, Windows W3.
 
-**The run** (`icon.py end`). "Exit" of the icon closed the window by itself, 0.7 s after it, by the logs of both and by the owner's word. But at the first step the window was not in front within five seconds. The service's log has two clicks 50 ms apart there and eight more in the ten seconds
-after it, so it seems to have stayed behind. Closed and opened again at once was not done.
+**The second run** (`icon.py end`): "Exit" of the icon closed the window by itself, 0.7 s after it, by the logs of both and by the owner's word. For the first click the script said that the window was not in front, and the change below was made for that.
 
-**Why it stayed behind is not known for certain.** In the run before, with the same code, it came to the front each time. What is known: Windows lets only that program come to the front that the last click was for, or one it names; the service named the others only after it had found the Explorer, 0.2 s
-after the click, and did not look whether Windows took its word. The script did not write down who was in front instead.
+**That finding does not hold.** The script asked for a new list of all programs for each program and so took 6 s to find the window's; only then did it look for five seconds who was in front, when the person had long gone on. Found in the third run, where it said "NO" while what it had written down has the window in
+front from 1.4 to 9.3 s after the click. Whether the window ever stayed behind in the second run is therefore not known. It takes one list now.
 
-**Changed.** The service takes the click at once, at every click, and its log says where Windows does not take its word. The window comes forward by itself at its first start too, not only at a second one. Where Windows refuses, it lays itself over the others without the keyboard, and the log says so. So a window
-that takes long to start lies over what the user has gone on with meanwhile.
+**Changed all the same, and kept.** The service takes the click at once, at every click, not 0.2 s later when it has found the Explorer, and its log says where Windows does not take its word. The window comes forward by itself at its first start too. Where Windows refuses, it lays itself over the others without
+the keyboard, and the log says so; so one that takes long to start may lie over what the user has gone on with. That has not been needed at any click yet.
 
-**Verification.** `measure.py hidden Q15`, with a second program whose window covers it: over it again in all seven states, before that in one of seven; "Exit" as before. 176 tests of the platform project, the host's five. Not seen by a click yet: `icon.py front`, five things to click, writes down which
-program is in front from the click on.
+**The third run** (`icon.py front`, with these changes), by what the script wrote down and both logs: in front 1.4 s after the click that started it, and after 0.2 s at a double one from behind another window (the second click refused as one of the same); with a dialog open 0.1 s, and the dialog had the keyboard.
+Windows took the service's word at all of the clicks and refused the window at none. The owner says that it came to the front each time. "Exit" closed the window again, 0.5 s after it. The owner was ahead of the script, which ended with an error of its own when the window was gone; that is corrected.
 
-**Known gaps.** That run. Started again without a click, a dialog over the window may have to be clicked, since the window behind it takes the keyboard.
+**Verification.** `measure.py hidden Q15`, with a second program whose window covers it: over it again in all seven states, before that in one of seven; "Exit" as before. Q13 and Q17 as before. 176 tests of the platform project, the host's five.
+
+**Known gaps.** Closed with its X and opened at once was not done by the icon in any run; without it, another session did it 18 times and had a window each time. Started again without a click, a dialog over the window may have to be clicked, since the window behind it takes the keyboard.
 
 ## Documentation Rules For Future Steps
 
