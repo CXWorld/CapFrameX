@@ -98,8 +98,8 @@ namespace CapFrameX.Test.Statistics
             var xAxis = builder.PlotModel.GetAxisOrDefault(EPlotAxis.XAXISFRAMETIMES.GetDescription(), null);
             var yAxis = builder.PlotModel.GetAxisOrDefault(EPlotAxis.YAXISDISTRIBUTION.GetDescription(), null);
             var series = GetSeries(builder, "Frametime distribution");
-            Assert.AreEqual(2, series.Points.Count);
-            Assert.AreEqual(22728.1, series.Points[1].X, 1e-9);
+            Assert.AreEqual(4, series.Points.Count);
+            Assert.AreEqual(22728.1, series.Points[3].X, 1e-9);
             Assert.AreEqual(9.1, xAxis.Minimum, 1e-9);
             Assert.AreEqual(11.1, xAxis.Maximum, 1e-9);
             Assert.AreEqual(series.Points[0].Y * 1.2, yAxis.Maximum, 1e-9);

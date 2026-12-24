@@ -78,7 +78,7 @@ namespace CapFrameX.Statistics.PlotBuilder
                 return;
 
             int count = frametimeDistributionPoints.Count;
-            var distributionDataPoints = frametimeDistributionPoints.Select(pnt => new DataPoint(pnt.X, pnt.Y));
+            var distributionDataPoints = FrametimeDistributionLine.WithEmptyBins(frametimeDistributionPoints).Select(pnt => new DataPoint(pnt.X, pnt.Y));
 
             plotModel.Series.Clear();
 

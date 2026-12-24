@@ -2211,7 +2211,7 @@ namespace CapFrameX.ViewModel
             double endTime = LastSeconds;
             var session = wrappedComparisonInfo.WrappedRecordInfo.Session;
 
-            IEnumerable<Point> distributionPoints = null;
+            IList<Point> distributionPoints = null;
 
 
             distributionPoints = _useDisplayChangeSamplesForComparison
@@ -2236,7 +2236,7 @@ namespace CapFrameX.ViewModel
 
             };
 
-            distributionSeries.Points.AddRange(distributionPoints.Select(pnt => new DataPoint(pnt.X, pnt.Y)));
+            distributionSeries.Points.AddRange(FrametimeDistributionLine.WithEmptyBins(distributionPoints).Select(pnt => new DataPoint(pnt.X, pnt.Y)));
             ComparisonDistributionModel.Series.Add(distributionSeries);
         }
 
