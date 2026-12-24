@@ -113,6 +113,46 @@ namespace CapFrameX.Test.ViewModel
         }
 
         [TestMethod]
+        public void VarianceBars_StartAtZeroUntilTheirScaleIsAutomatic()
+        {
+            using var subscriptions = new CxLangSubscriptions();
+            var statistics = new Mock<IStatisticProvider>();
+            statistics.Setup(provider => provider.GetVariancePercentages(It.IsAny<IEnumerable<IList<double>>>()))
+                .Returns([0.4, 0.3, 0.2, 0.06, 0.04]);
+            var model = CreateViewModel(new EventAggregator(), Configuration(), NullLogger<ComparisonViewModel>.Instance, statistics.Object);
+            AddRecord(model);
+            typeof(ComparisonViewModel).GetMethod("AddToVarianceCharts", BindingFlags.NonPublic | BindingFlags.Instance)
+                .Invoke(model, [model.ComparisonRecords[0]]);
+
+            Assert.AreEqual(0, model.VarianceBarMinValue);
+
+            model.VarianceAutoScaling = true;
+            Assert.AreEqual(0.3, model.VarianceBarMinValue, 1e-9);
+        }
+
+        [TestMethod]
+        public void VarianceGroups_AreNamedAsRangesInTheSelectedLanguage()
+        {
+            using var subscriptions = new CxLangSubscriptions();
+            string language = CxLang.Instance.UiLanguage;
+            try
+            {
+                CxLang.Instance.SetUiLanguage("en");
+                var model = CreateViewModel(new EventAggregator(), Configuration(), NullLogger<ComparisonViewModel>.Instance);
+                string[] titles() => model.VarianceStatisticCollection.Cast<LiveCharts.Wpf.Series>().Select(series => series.Title).ToArray();
+
+                CollectionAssert.AreEqual(new[] { "< 2 ms", "2-4 ms", "4-8 ms", "8-12 ms", "> 12 ms" }, titles());
+
+                CxLang.Instance.SetUiLanguage("ru");
+                CollectionAssert.AreEqual(new[] { "< 2 мс", "2–4 мс", "4–8 мс", "8–12 мс", "> 12 мс" }, titles());
+            }
+            finally
+            {
+                CxLang.Instance.SetUiLanguage(language);
+            }
+        }
+
+        [TestMethod]
         public void Charts_HaveADecimalPointOnEveryWindows()
         {
             using var subscriptions = new CxLangSubscriptions();

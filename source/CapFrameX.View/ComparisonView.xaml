@@ -621,12 +621,13 @@
 				</StackPanel.Style>
 			</StackPanel>
 
-            <StackPanel Margin="10 5 5 5" Orientation="Horizontal">
+            <StackPanel Margin="10 5 5 5" Orientation="Horizontal"
+                        Visibility="{Binding IsBarChartTabActive, Converter={StaticResource TrueToCollapsedConverter}}">
                 <TextBlock VerticalAlignment="Center" HorizontalAlignment="Center" Foreground="{DynamicResource MaterialDesign.Brush.Foreground}" Text="{loc:Tr ComparisonView_FurtherSettings}"/>
                 <materialDesign:PopupBox Foreground="{DynamicResource MaterialDesign.Brush.Foreground}" StaysOpen="True" ToolTipService.ShowDuration="25000" PlacementMode="TopAndAlignCentres">
                     <materialDesign:Card Width="Auto" Margin="0 0 0 -10">
                         <StackPanel Orientation="Horizontal" Margin="10">
-                            <ComboBox Margin="10 0 20 10" Width="80" Height="40"
+                            <ComboBox Margin="10 0 20 10" Width="80" Height="40" Visibility="{Binding ColorPickerVisibility, Converter={StaticResource TrueToVisibleConverter}}"
 						  materialDesign:HintAssist.Hint="{loc:Tr ComparisonView_LegendSize}" materialDesign:HintAssist.HintOpacity=".8" materialDesign:HintAssist.IsFloating="True"
 						  ItemsSource="{Binding LegendFontSizeItemsSource}" SelectedItem="{Binding LegendFontSizeFactor}" Foreground="{DynamicResource MaterialDesign.Brush.Foreground}" >
                             </ComboBox>
@@ -653,7 +654,7 @@
 
                             </StackPanel>
 
-                            <StackPanel Grid.Column="5" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="20 10 10 0" Orientation="Horizontal" Visibility="{Binding ColorPickerVisibility, Converter={StaticResource FalseToHiddenConverter}}">
+                            <StackPanel Grid.Column="5" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="20 10 10 0" Orientation="Horizontal" Visibility="{Binding ColorPickerVisibility, Converter={StaticResource TrueToVisibleConverter}}">
                                 <TextBlock Text="{loc:Tr ComparisonView_ColorOrder}" VerticalAlignment="Center" Foreground="{DynamicResource MaterialDesign.Brush.Foreground}"/>
                                 <materialDesign:PopupBox  Foreground="{DynamicResource MaterialDesign.Brush.Foreground}" StaysOpen="True" ToolTipService.ShowDuration="25000" PlacementMode="LeftAndAlignBottomEdges"
                                ToolTip="{loc:Tr ComparisonView_ChangeTheOrderInWhich}" Closed="ColorPickerPopup_Closed">
@@ -688,19 +689,6 @@
                         </StackPanel>
                     </materialDesign:Card>
                 </materialDesign:PopupBox>
-                <StackPanel.Style>
-                    <Style>
-                        <Style.Triggers>
-                            <MultiDataTrigger>
-                                <MultiDataTrigger.Conditions>
-                                    <Condition Binding="{Binding Path=IsLineChartTabActive}" Value="false"/>
-                                    <Condition Binding="{Binding Path=IsDistributionTabActive}" Value="false"/>
-                                </MultiDataTrigger.Conditions>
-                                <Setter Property="ItemsControl.Visibility" Value="Collapsed"/>
-                            </MultiDataTrigger>
-                        </Style.Triggers>
-                    </Style>
-                </StackPanel.Style>
             </StackPanel>
             <TextBlock Margin="10 5 10 5" MaxWidth="320"
                        HorizontalAlignment="Right" VerticalAlignment="Center"

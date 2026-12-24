@@ -6,6 +6,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Threading.Tasks;
+using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Markup;
 using System.Windows.Threading;
@@ -225,6 +226,47 @@ namespace CapFrameX.Test.Localization
         }
 
         // Read the real XAML declarations so missing or mismatched tags in a view also fail the test.
+        // "Further settings" used to be hidden on the Variances tab, so its "Auto scale" could not be reached.
+        [TestMethod]
+        [DataRow(EChartTab.LineCharts, true, true, false)]
+        [DataRow(EChartTab.Distribution, true, true, false)]
+        [DataRow(EChartTab.Variances, true, false, true)]
+        public void ComparisonFurtherSettings_ShowWhatTheTabUses(EChartTab tab, bool menu, bool legendSize, bool autoScale)
+        {
+            using var subscriptions = new CxLangSubscriptions();
+            var model = new ComparisonViewModel(Mock.Of<IStatisticProvider>(), Mock.Of<IFrametimeAnalyzer>(),
+                new EventAggregator(), Configuration(), null, Mock.Of<ILogger<ComparisonViewModel>>());
+            typeof(ComparisonViewModel).GetMethod("InitializePlotModels", BindingFlags.NonPublic | BindingFlags.Instance)
+                .Invoke(model, null);
+            model.SelectedChartItem = new TabItem { Tag = tab };
+
+            var document = LoadView("ComparisonView.xaml");
+            XElement find(string text) => document.Descendants().Single(element => element.Attributes().Any(a => a.Value.Contains(text)));
+            var expected = new (XElement Element, bool Visible)[]
+            {
+                (find("ComparisonView_FurtherSettings}").Parent, menu),
+                (find("ComparisonView_LegendSize}"), legendSize),
+                (find("ComparisonView_AutoScale}").Parent, autoScale)
+            };
+
+            foreach (var (element, visible) in expected)
+                Assert.AreEqual(visible ? Visibility.Visible : Visibility.Collapsed, VisibilityOf(document, element, model), $"{element.Name.LocalName} on {tab}");
+        }
+
+        // Loads only what decides about the visibility: the binding or style of the element and the converters of the view.
+        private static Visibility VisibilityOf(XDocument document, XElement element, object model)
+        {
+            XNamespace wpf = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
+            var declaration = new XElement(wpf + "Grid", document.Root.Attributes().Where(a => a.IsNamespaceDeclaration),
+                new XElement(wpf + "Grid.Resources", document.Descendants().Where(e => e.Name.LocalName == "BoolToVisibilityConverter")),
+                new XElement(element.Name, element.Attributes("Visibility"), element.Elements(element.Name + ".Style")));
+            var grid = (Grid)XamlReader.Parse(declaration.ToString());
+            grid.DataContext = model;
+            grid.Measure(new Size(100, 100));
+            grid.Dispatcher.Invoke(() => { }, DispatcherPriority.Loaded);
+            return grid.Children[0].Visibility;
+        }
+
         private static List<TabItem> ReadTabs(string view)
         {
             var document = LoadView(view);

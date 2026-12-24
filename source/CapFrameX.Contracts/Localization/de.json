@@ -736,10 +736,8 @@
     "DataViewModel_NoSensorDataToCopy": "Diese Aufnahme enthält keine Sensordaten zum Kopieren.",
     "DataViewModel_OutlierCleaned0": "{0} (ohne Ausreißer)",
     "DataViewModel_RemoveOutliersIsOnlyASimulation": "„Ausreißer entfernen“ simuliert nur, wie die Metriken ohne Ausreißer aussehen würden.\nDas ist keine abschließende Bewertung des Benchmark-Durchlaufs.",
-    "DataViewModel_Smooth01": "Flüssig:  {0}s ({1}%)",
-    "DataViewModel_Stuttering01": "Stuttering:  {0}s ({1}%)",
-    "DataViewModel_VarianceAbove01": "> {0}ms ({1}%)",
-    "DataViewModel_VarianceBelow01": "< {0}ms ({1}%)",
+    "DataViewModel_Smooth01": "Flüssig:  {0} s ({1}%)",
+    "DataViewModel_Stuttering01": "Stuttering:  {0} s ({1}%)",
     "DataView_01Percentile": "0.1%-Perzentil",
     "DataView_02Percentile": "0.2%-Perzentil",
     "DataView_1Percentile": "1%-Perzentil",
@@ -1864,6 +1862,9 @@
     "UpdateViewModel_Update": "UPDATE",
     // {0}: channel name, {1}: version string (e.g. 1.9.2)
     "UpdateViewModel_VersionAvailable": "{0}-Version {1} ist verfügbar.",
+    "VarianceRange_Above0": "> {0} ms",
+    "VarianceRange_Below0": "< {0} ms",
+    "VarianceRange_Between01": "{0}-{1} ms",
     "VulkanLayerRegistrationProbe_LayerDllIsMissing": "Layer-DLL fehlt",
     // {0}: registry path of the missing layer manifest
     "VulkanLayerRegistrationProbe_LeftoverRegistration0": "Verwaiste Registrierung ohne Manifest: {0}",

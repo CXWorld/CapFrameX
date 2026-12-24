@@ -105,7 +105,7 @@ namespace CapFrameX.ViewModel
         private int _barMinValue;
         private double _legendFontSizeFactor = 1.0;
         private double _varianceBarMinValue;
-        private bool _varianceAutoScaling = true;
+        private bool _varianceAutoScaling;
         private bool _showCustomTitle;
         private string _selectedChartView = "Frametimes";
         private EFilterMode _selectedFilterMode;
@@ -927,6 +927,7 @@ namespace CapFrameX.ViewModel
                     RefreshSortMetricNames();
                     RaisePropertyChanged(nameof(ComparisonMetricSourceDescription));
                     UpdateComparisonMetricSourceLabels();
+                    UpdateVarianceTitles();
                     ComparisonFrametimesModel?.InvalidatePlot(false);
                     ComparisonFpsModel?.InvalidatePlot(false);
                     ComparisonDistributionModel?.InvalidatePlot(false);
@@ -1268,13 +1269,22 @@ namespace CapFrameX.ViewModel
             }
         }
 
+        private void UpdateVarianceTitles()
+        {
+            var names = VarianceRanges.Names;
+            for (int i = 0; i < names.Length; i++)
+                ((StackedRowSeries)VarianceStatisticCollection[i]).Title = names[i];
+        }
+
         private void SetVarianceSeries()
         {
+            var ranges = VarianceRanges.Names;
+
             VarianceStatisticCollection = new SeriesCollection
                 {
                     new StackedRowSeries
                     {
-                        Title = $"< 2ms",
+                        Title = ranges[0],
                         Values = new ChartValues<double>(),
                         DataLabels = false,
                         Fill = new SolidColorBrush(Color.FromRgb(34, 151, 243)), // blue
@@ -1286,7 +1296,7 @@ namespace CapFrameX.ViewModel
 
                     new StackedRowSeries
                     {
-                        Title = $"< 4ms",
+                        Title = ranges[1],
                         Values = new ChartValues<double>(),
                         DataLabels = false,
                         Fill = new SolidColorBrush(Color.FromRgb(15, 120, 180)), // dark blue
@@ -1298,7 +1308,7 @@ namespace CapFrameX.ViewModel
 
                     new StackedRowSeries
                     {
-                        Title = $"< 8ms",
+                        Title = ranges[2],
                         Values = new ChartValues<double>(),
                         DataLabels = false,
                         Fill = new SolidColorBrush(Color.FromRgb(255, 180, 0)), // yellow
@@ -1310,7 +1320,7 @@ namespace CapFrameX.ViewModel
 
                     new StackedRowSeries
                     {
-                        Title = $"< 12ms",
+                        Title = ranges[3],
                         Values = new ChartValues<double>(),
                         DataLabels = false,
                         Fill = new SolidColorBrush(Color.FromRgb(241, 125, 32)), // orange
@@ -1322,7 +1332,7 @@ namespace CapFrameX.ViewModel
 
                     new StackedRowSeries
                     {
-                        Title = $"> 12ms",
+                        Title = ranges[4],
                         Values = new ChartValues<double>(),
                         DataLabels = false,
                         Fill = new SolidColorBrush(Color.FromRgb(200, 0, 0)), // red

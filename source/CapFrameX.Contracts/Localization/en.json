@@ -736,10 +736,8 @@
     "DataViewModel_NoSensorDataToCopy": "This record has no sensor data to copy.",
     "DataViewModel_OutlierCleaned0": "{0} (outlier-cleaned)",
     "DataViewModel_RemoveOutliersIsOnlyASimulation": "Remove outliers is only a function to simulate how the parameters would be like if there were no outliers.\nThis doesn't qualify as a conclusive evaluation of the benchmark run.",
-    "DataViewModel_Smooth01": "Smooth:  {0}s ({1}%)",
-    "DataViewModel_Stuttering01": "Stuttering:  {0}s ({1}%)",
-    "DataViewModel_VarianceAbove01": "> {0}ms ({1}%)",
-    "DataViewModel_VarianceBelow01": "< {0}ms ({1}%)",
+    "DataViewModel_Smooth01": "Smooth:  {0} s ({1}%)",
+    "DataViewModel_Stuttering01": "Stuttering:  {0} s ({1}%)",
     "DataView_01Percentile": "0.1% percentile",
     "DataView_02Percentile": "0.2% percentile",
     "DataView_1Percentile": "1% percentile",
@@ -1864,6 +1862,9 @@
     "UpdateViewModel_Update": "UPDATE",
     // {0}: channel name, {1}: version string (e.g. 1.9.2)
     "UpdateViewModel_VersionAvailable": "{0} version {1} is available.",
+    "VarianceRange_Above0": "> {0} ms",
+    "VarianceRange_Below0": "< {0} ms",
+    "VarianceRange_Between01": "{0}-{1} ms",
     "VulkanLayerRegistrationProbe_LayerDllIsMissing": "layer DLL is missing",
     // {0}: registry path of the missing layer manifest
     "VulkanLayerRegistrationProbe_LeftoverRegistration0": "Leftover registration without manifest: {0}",
