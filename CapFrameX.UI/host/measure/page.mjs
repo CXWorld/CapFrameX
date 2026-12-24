@@ -25,10 +25,10 @@ async function attach(to = port) {
   }
 }
 
-/** The page with the application in it, and not the host's own for the time before. */
-async function application(context) {
+/** The page with the application in it, and not the host's own for the time before; or that one. */
+async function application(context, own = false) {
   for (let tries = 0; tries < 300; tries++) {
-    const page = context.pages().find((candidate) => /^(app:\/\/capframex\/(?!host)|http:\/\/localhost:4200)/.test(candidate.url()));
+    const page = context.pages().find((candidate) => (own ? /^app:\/\/capframex\/host/ : /^(app:\/\/capframex\/(?!host)|http:\/\/localhost:4200)/).test(candidate.url()));
 
     if (page) return page;
     await pause(30);
@@ -288,6 +288,11 @@ const commands = {
     return 'done';
   },
 
+  /** What an expression comes to, in the application or in the host's own page. */
+  async says(page, _, expression) {
+    return page.evaluate(expression);
+  },
+
   async minimise(page) {
     await page.evaluate(() => window.cxHost.window.minimize());
 
@@ -297,7 +302,7 @@ const commands = {
 
 try {
   const { browser, context } = await attach();
-  const page = await application(context);
+  const page = await application(context, what === 'says' && parameters[1] === 'start');
 
   console.log(JSON.stringify((await commands[what](page, context, ...parameters)) ?? null));
 

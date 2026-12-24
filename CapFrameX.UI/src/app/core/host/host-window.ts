@@ -4,8 +4,8 @@ import { DOCUMENT, Injectable, inject } from '@angular/core';
  * How the window should be laid out for an app mode (UI plan 4a).
  *
  * The size is the one the mode is designed for. A host that remembers what the user made of the
- * window for that mode ("Remember size and position", per display) restores that instead; one that
- * cannot resize - a browser tab - ignores the call.
+ * window for that mode ("Remember size and position", per display) restores that instead, if
+ * `remember` says so; one that cannot resize - a browser tab - ignores the call.
  */
 export interface HostWindowLayout {
   /** The mode, as the shell names it. */
@@ -17,6 +17,9 @@ export interface HostWindowLayout {
   /** The size the mode asks for, in CSS pixels. */
   readonly width: number;
   readonly height: number;
+
+  /** The user's setting. Left out as long as the service has not said it: the host goes by what it heard last. */
+  readonly remember?: boolean;
 }
 
 /** What the desktop host exposes for the window itself. */
@@ -29,9 +32,28 @@ export interface CxHostWindow {
   setLayout?(layout: HostWindowLayout): void;
 }
 
+/**
+ * What it exposes for folders and files. An answer is `shown`, `missing` or `failed`; a chosen folder is its path; what came of
+ * the file the page saves next is `saved:` and its name, `cancelled` or `failed`.
+ */
+export interface CxHostFiles {
+  chooseFolder?(purpose: string): Promise<string | null>;
+  openFolder?(folder: string): Promise<string | null>;
+  revealRecord?(id: string): Promise<string | null>;
+  saved?(name: string): Promise<string | null>;
+}
+
+/** And for the service it found or started. `ready` and `repair` are for the host's own page, before there is a service. */
+export interface CxHostService {
+  /** Looks for the service once more and starts it. The host shows how that goes and loads the page anew. */
+  retry?(): void;
+}
+
 /** The host bridge, as far as the page uses it. */
 export interface CxHostBridge {
   readonly window?: CxHostWindow;
+  readonly files?: CxHostFiles;
+  readonly service?: CxHostService;
 }
 
 declare global {
@@ -50,6 +72,9 @@ declare global {
 export class HostWindow {
   private readonly document = inject(DOCUMENT);
 
+  /** Whether there is a window of our own: a browser tab is none. */
+  readonly present = this.host() !== undefined;
+
   minimize(): void {
     this.host()?.minimize?.();
   }
@@ -60,6 +85,11 @@ export class HostWindow {
 
   close(): void {
     this.host()?.close?.();
+  }
+
+  /** Has the host look for the service once more, and start it. */
+  startService(): void {
+    this.document.defaultView?.cxHost?.service?.retry?.();
   }
 
   /** Asks the host to lay the window out for an app mode. */

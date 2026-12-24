@@ -46,6 +46,10 @@ class MemoryCounters(ctypes.Structure):
         'peak', 'working_set', 'peak_paged', 'paged', 'peak_nonpaged', 'nonpaged', 'pagefile', 'peak_pagefile', 'private', 'private_working_set', 'shared_commit'))]
 
 
+class GuiState(ctypes.Structure):
+    _fields_ = [('size', wintypes.DWORD), ('flags', wintypes.DWORD), *((name, wintypes.HWND) for name in ('active', 'focus', 'capture', 'menu', 'moved', 'caret')), ('rect', wintypes.RECT)]
+
+
 class UnicodeString(ctypes.Structure):
     _fields_ = [('length', wintypes.USHORT), ('capacity', wintypes.USHORT), ('text', ctypes.c_void_p)]
 
@@ -61,8 +65,15 @@ for function, result, *arguments in (
         (user32.GetWindowThreadProcessId, wintypes.DWORD, wintypes.HWND, ctypes.POINTER(wintypes.DWORD)),
         (user32.GetClassNameW, ctypes.c_int, wintypes.HWND, wintypes.LPWSTR, ctypes.c_int),
         (user32.IsWindowVisible, wintypes.BOOL, wintypes.HWND),
+        (user32.GetDlgItem, wintypes.HWND, wintypes.HWND, ctypes.c_int),
+        (user32.GetDlgCtrlID, ctypes.c_int, wintypes.HWND),
+        (user32.GetWindow, wintypes.HWND, wintypes.HWND, wintypes.UINT),
+        (user32.GetWindowTextW, ctypes.c_int, wintypes.HWND, wintypes.LPWSTR, ctypes.c_int),
         (user32.IsIconic, wintypes.BOOL, wintypes.HWND),
         (user32.IsZoomed, wintypes.BOOL, wintypes.HWND),
+        (user32.GetGUIThreadInfo, wintypes.BOOL, wintypes.DWORD, ctypes.POINTER(GuiState)),
+        (user32.ClientToScreen, wintypes.BOOL, wintypes.HWND, ctypes.POINTER(wintypes.POINT)),
+        (user32.SetWindowPos, wintypes.BOOL, wintypes.HWND, wintypes.HWND, *[ctypes.c_int] * 4, wintypes.UINT),
         (user32.GetWindowRect, wintypes.BOOL, wintypes.HWND, ctypes.POINTER(wintypes.RECT)),
         (user32.SetThreadDesktop, wintypes.BOOL, wintypes.HANDLE),
         (user32.AttachThreadInput, wintypes.BOOL, wintypes.DWORD, wintypes.DWORD, wintypes.BOOL),
@@ -215,6 +226,23 @@ class Program:
                 return ''.join(text)
         return ''
 
+    def maximise(self):
+        for window in self.windows()[:1]:
+            user32.PostMessageW(window, 0x112, 0xF030, 0)
+
+    def restore(self):
+        for window in self.windows()[:1]:
+            user32.PostMessageW(window, 0x112, 0xF120, 0)
+        time.sleep(0.5)
+
+    def on_top(self):
+        """Above all other windows, without the keyboard: a covered one does less."""
+        until = time.time() + 40
+        while not self.windows() and time.time() < until:
+            time.sleep(0.05)
+        for window in self.windows():
+            user32.SetWindowPos(window, -1, 0, 0, 0, 0, 0x13)
+
     def close(self):
         """As its button does."""
         for window in self.windows()[:1]:
@@ -232,6 +260,24 @@ class Program:
             user32.GetClassNameW(window, name, 100)
             return name.value == '#32768' and user32.IsWindowVisible(window)
         return [window for window in self.windows(also_unseen=True) if is_menu(window)]
+
+    def state(self):
+        """Which of its windows holds the mouse, and whether one is being moved or sized (flag 2)."""
+        state = GuiState()
+        state.size = ctypes.sizeof(state)
+        asked = []
+
+        def ask():
+            # Of another desktop Windows says nothing, and that only by its answer.
+            user32.SetThreadDesktop(never_shown())
+            asked.append(user32.GetGUIThreadInfo(user32.GetWindowThreadProcessId(self.windows()[0], ctypes.byref(wintypes.DWORD())), ctypes.byref(state)))
+
+        thread = threading.Thread(target=ask)
+        thread.start()
+        thread.join()
+        if not asked or not asked[0]:
+            raise ctypes.WinError(ctypes.get_last_error())
+        return state
 
     def alt_space(self):
         """The two keys, for a program on the desktop that is never shown: nobody types there, so Alt is held in the program's own state of the keys."""
@@ -253,8 +299,100 @@ class Program:
         thread.start()
         thread.join()
 
+    def arrows_and_enter(self):
+        """What the user does after "Move" and "Size" of the menu."""
+        for key, more in ((0x27, 0x01000001), (0x27, 0x01000001), (0x28, 0x01000001), (0x0D, 0x001C0001)):
+            user32.PostMessageW(self.windows()[0], 0x100, key, more)
+            time.sleep(0.15)
+        time.sleep(0.5)
+
+    def right_click_on_title(self, x=300, y=12, released_at=12):
+        """As it arrives with a real mouse: the press at the window that lies on top there, and the release at the one that holds the mouse by then. Sent to the
+        program's own window both of them were found to work, twice, and did not for the first person who tried."""
+        window, corner, over = self.windows()[0], wintypes.POINT(0, 0), []
+        user32.ClientToScreen(window, ctypes.byref(corner))
+        press = (corner.y + y) << 16 | (corner.x + x)
+
+        def look(child, _):
+            # From the top down; one that calls itself transparent, or is a picture only, gets nothing.
+            answer = ctypes.c_size_t()
+            user32.SendMessageTimeoutW(child, 0x84, 0, press, 2, 2000, ctypes.byref(answer))
+            if user32.IsWindowVisible(child) and answer.value == 2:
+                over.append(child)
+            return True
+
+        user32.EnumChildWindows(window, EnumWindowsCallback(look), 0)
+        user32.PostMessageW(over[0] if over else window, 0xA4, 2, press)
+        time.sleep(0.3)
+        state = self.state()
+        holder = state.capture or (over[0] if over else window)
+        within = released_at << 16 | x
+        user32.PostMessageW(holder, 0x205 if state.capture else 0xA5, 0 if state.capture else 2, within if state.capture else (corner.y + released_at) << 16 | (corner.x + x))
+        return {'pressed on': 'another window over it' if over else 'the window', 'released at': 'the window, which holds the mouse' if state.capture == window else 'the one over it, which holds the mouse' if state.capture else 'the same, since nobody holds the mouse'}
+
+    def menu_from_taskbar(self):
+        left, top, *_ = self.place()
+        user32.PostMessageW(self.windows()[0], 0x313, 0, (top + 200) << 16 | (left + 200))
+
     def type_into_menu(self, letter):
         user32.PostMessageW(self.windows()[0], 0x102, ord(letter), 1)
+
+    def place(self, to=None):
+        """Where its window is, in pixels; or puts it there."""
+        window, own = self.windows()[0], wintypes.RECT()
+        if to:
+            user32.SetWindowPos(window, None, *to, 0x14)
+        user32.GetWindowRect(window, ctypes.byref(own))
+        return own.left, own.top, own.right - own.left, own.bottom - own.top
+
+    def dialog(self, press=None):
+        """The title of a dialog it has open, if there is one; and presses one of its buttons, 1 for OK and 2 for Cancel."""
+        for window in self.windows(also_unseen=True):
+            name = ctypes.create_unicode_buffer(200)
+            user32.GetClassNameW(window, name, 200)
+            if name.value == '#32770' and user32.IsWindowVisible(window):
+                user32.GetWindowTextW(window, name, 200)
+                if press:
+                    user32.PostMessageW(user32.GetDlgItem(window, press), 0xF5, 0, 0)
+                return name.value
+        return ''
+
+    def dialogs(self):
+        """The titles of all it has open."""
+        titles = []
+        for window in self.windows(also_unseen=True):
+            name = ctypes.create_unicode_buffer(200)
+            user32.GetClassNameW(window, name, 200)
+            if name.value == '#32770' and user32.IsWindowVisible(window):
+                user32.GetWindowTextW(window, name, 200)
+                titles.append(name.value)
+        return titles
+
+    def answer(self, button):
+        """A question over a dialog: 6 is its "Yes"."""
+        for window in self.windows(also_unseen=True):
+            name = ctypes.create_unicode_buffer(200)
+            user32.GetClassNameW(window, name, 200)
+            owner = user32.GetWindow(window, 4)
+            if name.value == '#32770' and owner:
+                user32.GetClassNameW(owner, name, 200)
+                if name.value == '#32770':
+                    user32.PostMessageW(window, 0x466, button, 0)
+
+    def type_into_dialog(self, text):
+        """Into the field with the name of a file."""
+        def field(child, _):
+            name = ctypes.create_unicode_buffer(100)
+            user32.GetClassNameW(child, name, 100)
+            if name.value == 'Edit' and user32.IsWindowVisible(child) and user32.GetDlgCtrlID(child) == 1001:
+                typed = ctypes.create_unicode_buffer(text)
+                user32.SendMessageTimeoutW(child, 0xC, 0, ctypes.addressof(typed), 2, 3000, None)
+            return True
+        for window in self.windows(also_unseen=True):
+            name = ctypes.create_unicode_buffer(100)
+            user32.GetClassNameW(window, name, 100)
+            if name.value == '#32770':
+                user32.EnumChildWindows(window, EnumWindowsCallback(field), 0)
 
     def is_beside(self, menu):
         """Whether a menu of it begins outside of its window."""

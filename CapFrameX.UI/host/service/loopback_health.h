@@ -16,4 +16,8 @@ private:
     std::chrono::milliseconds deadline_;
 };
 
+// GET of the service, as above: what it answered, or nothing where that was not 200, took longer or is longer than a megabyte. The path is the host's
+// own and never a text from the page.
+std::optional<std::string> AskService(const Endpoint& endpoint, const std::string& path, std::chrono::milliseconds deadline = std::chrono::milliseconds(3000));
+
 }  // namespace cx::service

@@ -6569,6 +6569,90 @@ of the service with it, and Linux.
 
 **Known gaps.** Linux, all of it. On Windows those of the entry before this one, and that a foreign DLL is refused, for which the files have to be signed (Q10).
 
+## 2026-12-24 - The desktop host: at rest, with a window
+
+**Scope.** `measure/`, `host/README.md`. Plan: UI 6.2c Q3 and the decision.
+
+**The run.** A host that is shown, with nothing on top of it, beside the same host on the desktop that is never shown, then Edge, shown; the owner had left the PC alone for it. 60 to 120 s after the start, in per cent of one core, by Windows' account and by the cycles of the threads:
+
+| | account | cycles |
+|---|---|---|
+| Host, shown | 1.33 | 0.83 |
+| Host, never shown | 1.22 | 0.54 |
+| Host, minimised | 0.47 | 0.45 |
+| Edge, shown | 7.60 | 5.48 |
+
+From 15 to 45 s the shown host took 0.99, where the run of the evening before had 1.7 for it. The account counts in steps of a clock tick, so at these amounts the cycles are the finer number. Either way it is about the mark of 1 and a sixth of Edge. No thread stands out: the most is 0.18, of the GPU process.
+
+**The tool, corrected.** It opened Edge on top of the host and measured both at once; a covered window does less. Edge comes first now, then the host, each above all others.
+
+**Verification.** The run was made with a script of its own that does the same; the changed part of `measure.py visible` was compiled, not run. The PC was at 19 to 32 % load meanwhile, not as quiet as wished.
+
+**Known gaps.** One run, one minute. Those of the entries before: a second display, Move and Size from the menu, a right click on the title bar, the slow start of the morning, a restart of the PC, the start of the service with it, a foreign DLL, and Linux.
+
+## 2026-12-24 - WP-H2: the bridge between the page and the window, on Windows
+
+**Scope.** `CapFrameX.UI/host/`: new `app/placement`, `app/windows/file_manager`, `service/windows/repairs`; `app/host`, `app/bridge`, `app/start_page.h`, `service/loopback_health`, `tests/`, `measure/`. The page: `core/host/`, the settings (Appearance, Paths, About), the record
+library, the menu of the app modes, the status bar; `e2e/host.spec.ts`. The service: `window.rememberPlacement` in `/api/settings`. Plan: UI 6.2, 6.2a, 6.2b Q17, 6.2c.
+
+**What it does now.**
+- *The window's place.* Per mode and display, also maximised, kept by the host in `CapFrameX.Window.txt` beside its logs. The setting "Remember size and position" is the service's, as every setting; the page hands it on. A place that is not on the screen as a whole is moved there.
+- *Folders and files.* The page names a folder by its word and a record by its id; the host asks the service for the path and shows it in the Explorer. A folder is chosen in the dialog of Windows, and the page gets that one path. In a browser tab none of it is offered.
+- *The service.* Each failure of the start has the button for its repair, and the page says what came of it. A service that is lost while the window is open is started by "Start" beside "Service offline"; after that the user is in the same view again. "Exit CapFrameX" ends the service and the window.
+
+**Decisions.** Messages of the host's own instead of CEF's router. **Not CEF's dialog for a folder**: its button says "Upload", and no answer came after a choice. A repair is never named by the page. A build for measuring writes down what it would give to the Explorer and to Windows and does neither; the build for
+users has none of its switches.
+
+**Verification.** CTest 5 of 5, two of them with new cases: 14 damaged lines of the file with the places, paths the Explorer must not get, the names and numbers of the service's sources; the user's variables are played by a registry of one file. The page: 378 unit tests. The service: 42 tests of the settings.
+`measure.py hidden Q17`, new: 6.2c. The 27 ways out of the page are refused as before, and the window's menu works. Browser tests through Edge: 354 passed, 7 skipped, nine of them new (`host.spec.ts`); two that measure frame rates failed with the PC at 97 % load by another program. The one of the report passed when
+repeated alone. The one that scrolls 5000 records had 55.2 fps where 58 are asked, **and so had the page from before this change**, one after the other: the browser was given no more on this PC that morning. The check found a place that CEF's values are gone with what they are in, and the dialog above; both would have looked like "nothing happens".
+
+**Known gaps.** The owner has not seen any of it. Not tried, since each shows or changes something on this PC: a window of the Explorer, Windows' question for the task, the port as a variable of the user and the service's start on it. Two displays. In the mockup and not built: "Keep on top in Capture mode", the
+choice of the title bar. Linux.
+
+## 2026-12-24 - WP-H2, second piece: saving works, every failure has its page, the odd cases
+
+**Scope.** `CapFrameX.UI/host/`: `app/host`, `app/rules`, `app/start_page.h`, `app/windows/`, `service/windows/repairs`, `tests/`, `measure/` (new `bare.mjs`). Plan: UI 6.2, 6.2a, 6.2c Q13 and Q17. After a list of another session of what it will look at.
+
+**A fault from WP-H1.** Nothing could be saved: CEF's dialog for a file never came, neither an error. It was not seen before, since Playwright takes over the downloads of every page it is attached to; the test uses the bare protocol now. The host asks with Windows' own dialog, and takes only the
+three kinds of files the page makes.
+
+**Added.** A right click on the title bar and one from the taskbar open the window's menu. The end of the service's log is shown in the page, as the Windows plan 2.3 asks for; before it was only the file in the Explorer. Failures that only an installation can repair say what to do.
+
+**Verification.** CTest 5 of 5, now with the words and the button of every failure, endings of files, and the end of a log. `measure.py hidden Q13` and `Q17`, with six cases of places, four of dialogs that are open at the end, 13 pages, a script in the log, and ten kinds of misuse. The build for users compiles.
+
+**For the owner to decide.** A saved file has Windows' mark of the web (`ZoneId=3`), as every download of Chromium. Excel then opens a CSV in its protected view. 1.9 does not have that. It was left, since it also protects from a page that was taken over.
+
+**Known gaps.** As before: the Explorer's window, Windows' question, another port, two displays, Linux.
+
+## 2026-12-24 - WP-H2, third piece: the question whether to replace a file, and what "Saved" means
+
+**Scope.** `CapFrameX.UI/host/` (`app/host`, `app/bridge`, `app/windows/`, `measure/`), `core/host/save-file.ts` and the five places of the page that save. Plan: UI 6.2, 6.2a, 6.2c Q17. Both faults were found by the check of another session, which also gave the way out of the first.
+
+**The program did not end** while Windows asked whether to replace a file: that is a task dialog with "Yes" and "No" and without "Cancel", so what ends every other dialog did nothing there. It gets its "No" now, and the old file stays. And whatever else Windows may ask: after 10 s the
+host stops waiting and ends the program as it is.
+
+**The page said "Saved"** as soon as the dialog was open, and after "Cancel" as well. It asks the host now (`files.saved`) and says the name the file has got, nothing after "Cancel", and that it was not saved where writing failed. In a browser tab it is a download as before.
+
+**Verification.** `measure.py hidden Q17` with a part of its own for saving: another name, "Cancel", a file that another program holds, three endings that are refused, six ways to end with a dialog open, and one that will not go (a switch of the build for measuring). Unit tests of the page 380, CTest 5 of 5,
+28 browser tests of the host and of everything that saves.
+
+## 2026-12-24 - WP-H2: the owner's look, and the right click on the title bar
+
+**Scope.** `CapFrameX.UI/host/app/windows/main_win.cpp`, `measure/`. Plan: UI 6.2c Q13, Q17.
+
+**The look.** The build for users in a window, with a service of its own beside it. Folders and files in the Explorer, saving, the dialog for a folder and the places of the modes are as they should be. **The right click on the title bar did nothing.**
+
+**The cause, found at the second try.** Over all of the host's window, its title bar as well, lies another one of Chromium's (`Chrome_RenderWidgetHostHWND`). The press goes there; then Chromium takes the mouse for the host's window, and only the release comes to that, as `WM_RBUTTONUP`. The first form
+waited for a release on the title bar, the second for a press that never came. Chromium knows of both halves and would open the menu by itself, if there were one: so the window has it (`WS_SYSMENU`) for as long as Chromium handles the release.
+
+**The check was wrong both times**: it sent the messages to the host's window and found them to work. It asks now which window lies on top at that place and which one holds the mouse, as Windows does. The build the owner had tried opens nothing in it, the corrected one opens the menu. Asked from the
+desktop that is never shown, Windows also says whether a window is being moved or sized: Move and Size begin and work.
+
+The owner's word the same day, with a real mouse: it opens.
+
+**Known gaps.** Windows' question for the task and another port; two displays; Linux.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:

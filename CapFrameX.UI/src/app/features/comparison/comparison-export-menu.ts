@@ -1,7 +1,7 @@
 import { CdkMenu, CdkMenuItem, CdkMenuTrigger } from '@angular/cdk/menu';
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, input, signal } from '@angular/core';
 
-import { saveFile } from '../../core/host/save-file';
+import { saveFile, wordsFor } from '../../core/host/save-file';
 import { Icon } from '../../ui/icon/icon';
 import { ComparisonChart } from './comparison-chart';
 import { ComparisonData } from './comparison-data';
@@ -116,12 +116,12 @@ export class ComparisonExportMenu {
     const picture = await chart?.picture();
 
     if (chart && picture) {
-      this.save(picture, chart.heading(), 'png');
+      await this.save(picture, chart.heading(), 'png');
     }
   }
 
-  protected csv(): void {
-    this.save(new Blob([comparisonCsv(this.table())], { type: 'text/csv' }), null, 'csv');
+  protected async csv(): Promise<void> {
+    await this.save(new Blob([comparisonCsv(this.table())], { type: 'text/csv' }), null, 'csv');
   }
 
   protected async copy(): Promise<void> {
@@ -135,11 +135,8 @@ export class ComparisonExportMenu {
     }
   }
 
-  private save(file: Blob, part: string | null, extension: string): void {
-    const name = comparisonFileName(this.title(), part, new Date(), extension);
-
-    saveFile(file, name);
-    this.say(`Saved ${name}`);
+  private async save(file: Blob, part: string | null, extension: string): Promise<void> {
+    this.say(wordsFor(await saveFile(file, comparisonFileName(this.title(), part, new Date(), extension))));
   }
 
   private say(message: string): void {

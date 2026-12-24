@@ -1,8 +1,12 @@
 import { CdkMenu, CdkMenuGroup, CdkMenuItem, CdkMenuItemRadio, CdkMenuTrigger } from '@angular/cdk/menu';
 import { ConnectedPosition } from '@angular/cdk/overlay';
+import { HttpClient } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, inject, input } from '@angular/core';
+import { catchError, of, timeout } from 'rxjs';
 
 import { Icon } from '../../ui/icon/icon';
+import { HostWindow } from '../host/host-window';
+import { silently } from '../http/silent';
 import { AppMode } from './app-mode';
 import { APP_MODES } from './app-modes';
 import { RailState } from './rail-state';
@@ -95,6 +99,14 @@ const UNDER_THE_HEADER: ConnectedPosition[] = [
             </button>
           }
         </div>
+
+        @if (window.present) {
+          <hr class="cx-menu-separator" />
+          <button type="button" class="cx-menu-item" cdkMenuItem [attr.title]="leaving" (cdkMenuItemTriggered)="exit()">
+            <cx-icon name="power" [size]="15" />
+            Exit CapFrameX
+          </button>
+        }
       </div>
     </ng-template>
   `,
@@ -136,10 +148,27 @@ export class ModeSwitch {
   protected readonly besideTheRail = BESIDE_THE_RAIL;
   protected readonly underTheHeader = UNDER_THE_HEADER;
 
+  protected readonly window = inject(HostWindow);
+  private readonly http = inject(HttpClient);
+
+  /** What "Exit" ends beside the window, which closing it does not. */
+  protected readonly leaving = 'Ends the service as well: no hotkeys, no capture and no overlay until CapFrameX is started again.';
+
   /** Where it sits: at the foot of the rail, or as the main menu of a compact header. */
   readonly variant = input<'rail' | 'menu'>('rail');
 
   protected choose(id: (typeof APP_MODES)[number]['id']): void {
     void this.mode.choose(id);
+  }
+
+  /** The window goes either way: a service that does not answer is not there to be ended. */
+  protected exit(): void {
+    this.http
+      .post('/api/app/shutdown', null, { context: silently() })
+      .pipe(
+        timeout(3000),
+        catchError(() => of(null)),
+      )
+      .subscribe(() => this.window.close());
   }
 }

@@ -15,9 +15,11 @@
 
 #include "../cef_app.h"
 #include "../rules.h"
+#include "file_manager.h"
 #include "cef_sandbox_win.h"
 #include "loopback_health.h"
 #include "windows/installation.h"
+#include "windows/repairs.h"
 #include "windows/task_starter.h"
 #ifdef CX_HOST_MEASURE
 #include "measure.h"
@@ -72,18 +74,15 @@ std::vector<std::wstring> Arguments() {
 }
 
 // The one parameter there is.
-host::Mode ModeAskedFor(const std::vector<std::wstring>& arguments, bool& asked) {
+std::optional<host::Mode> ModeAskedFor(const std::vector<std::wstring>& arguments) {
     constexpr std::wstring_view name = L"--mode=";
     for (const auto& argument : arguments) {
         if (!argument.starts_with(name)) continue;
         std::string mode;
         for (const wchar_t c : std::wstring_view(argument).substr(name.size())) mode += c < 0x80 ? static_cast<char>(c) : '?';
-        if (const auto known = host::ParseMode(mode)) {
-            asked = true;
-            return *known;
-        }
+        if (const auto known = host::ParseMode(mode)) return known;
     }
-    return host::Mode::Full;
+    return std::nullopt;
 }
 
 #ifndef CX_HOST_MEASURE
@@ -91,6 +90,23 @@ void OpenLink(const std::string& address) {
     // One of the list in rules.cpp, so there is nothing in it a shell could take for something else.
     const std::wstring wide(address.begin(), address.end());
     ShellExecuteW(nullptr, L"open", wide.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+}
+
+host::Outcome RepairBy(service::Repair what, const service::Installation& installation, HWND window) {
+    if (what == service::Repair::RegisterTask) {
+        switch (service::SetUpTask(installation, window)) {
+            case service::TaskSetUp::Done: return host::Outcome::Done;
+            case service::TaskSetUp::Cancelled: return host::Outcome::Cancelled;
+            case service::TaskSetUp::Refused: return host::Outcome::Refused;
+            case service::TaskSetUp::Failed: return host::Outcome::Failed;
+        }
+    }
+    if (what == service::Repair::ChooseAnotherPort) {
+        const auto port = service::FindFreePort();
+        return port && service::ChoosePort(*port) ? host::Outcome::Done : host::Outcome::Failed;
+    }
+    const auto log = service::FindLog(installation);
+    return log && host::ShowFile(*log) ? host::Outcome::Done : host::Outcome::Failed;
 }
 #endif
 
@@ -138,11 +154,26 @@ bool StartAgain() {
     return true;
 }
 
+// What the taskbar sends for the menu; it is in no header.
+constexpr UINT kMenuFromTheTaskbar = 0x0313;
+
 // The menu every window has. CEF makes a window without a frame without it (no WS_SYSMENU). It gets one for as long as the menu is open, and is otherwise left as
 // CEF made it.
-void ShowMenu(HWND window) {
-    const LONG_PTR style = GetWindowLongPtrW(window, GWL_STYLE);
-    SetWindowLongPtrW(window, GWL_STYLE, style | WS_SYSMENU);
+class WithMenu {
+public:
+    explicit WithMenu(HWND window) : window_(window), style_(GetWindowLongPtrW(window, GWL_STYLE)) { SetWindowLongPtrW(window_, GWL_STYLE, style_ | WS_SYSMENU); }
+    // The rest of the style may have changed meanwhile, and the window may be gone.
+    ~WithMenu() { if (IsWindow(window_)) SetWindowLongPtrW(window_, GWL_STYLE, (GetWindowLongPtrW(window_, GWL_STYLE) & ~static_cast<LONG_PTR>(WS_SYSMENU)) | (style_ & WS_SYSMENU)); }
+    WithMenu(const WithMenu&) = delete;
+    WithMenu& operator=(const WithMenu&) = delete;
+
+private:
+    HWND window_;
+    LONG_PTR style_;
+};
+
+void ShowMenu(HWND window, const POINT* mouse = nullptr) {
+    const WithMenu lent(window);
     int command = 0;
     if (const HMENU menu = GetSystemMenu(window, FALSE)) {
         const bool maximised = IsZoomed(window) != FALSE;
@@ -153,9 +184,9 @@ void ShowMenu(HWND window) {
         POINT corner{};
         ClientToScreen(window, &corner);
         // To the right of the corner, also where the user has other menus open to the left (SM_MENUDROPALIGNMENT): this one would be beside the window.
-        command = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_LEFTALIGN, corner.x, corner.y, 0, window, nullptr);
+        const auto at = mouse ? *mouse : corner;
+        command = TrackPopupMenu(menu, TPM_RETURNCMD | (mouse && GetSystemMetrics(SM_MENUDROPALIGNMENT) ? TPM_RIGHTALIGN : TPM_LEFTALIGN), at.x, at.y, 0, window, nullptr);
     }
-    SetWindowLongPtrW(window, GWL_STYLE, style);
     if (command != 0) PostMessageW(window, WM_SYSCOMMAND, static_cast<WPARAM>(command), 0);
 }
 
@@ -169,6 +200,18 @@ LRESULT CALLBACK Besides(HWND window, UINT message, WPARAM w, LPARAM l, UINT_PTR
     if (message == WM_SYSCHAR && w == L' ') {
         ShowMenu(window);
         return 0;
+    }
+    // The other two ways to it: from the taskbar,
+    if (message == kMenuFromTheTaskbar) {
+        const POINT mouse{static_cast<short>(LOWORD(l)), static_cast<short>(HIWORD(l))};
+        ShowMenu(window, &mouse);
+        return 0;
+    }
+    // and by a right click on the title bar, which the page draws and names. The press goes to a window of Chromium's that lies over all of this one, and only
+    // the release comes here, since Chromium takes the mouse for this window. So it is Chromium that knows of both, and it opens the menu if there is one.
+    if (message == WM_RBUTTONUP) {
+        const WithMenu lent(window);
+        return DefSubclassProc(window, message, w, l);
     }
     return DefSubclassProc(window, message, w, l);
 }
@@ -248,10 +291,9 @@ CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE instance, LPWSTR, int, void* sandb
     const auto folder = OwnFolder();
     auto installation = service::Installation::Of(folder);
     auto config = std::make_shared<host::PageConfig>();
-    bool asked = false;
     host::Settings settings;
-    settings.mode = ModeAskedFor(given, asked);
-    if (asked) config->mode = host::NameOf(settings.mode);
+    settings.mode = ModeAskedFor(given);
+    if (settings.mode) config->mode = host::NameOf(*settings.mode);
     settings.config = config;
     if (!installation) return Complain(L"Windows does not say where the files of this user are.", kNoFolders);
 
@@ -275,6 +317,35 @@ CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE instance, LPWSTR, int, void* sandb
     settings.open = OpenLink;
 #endif
     settings.dress = Dress;
+    settings.placements = own / "CapFrameX.Window.txt";
+    settings.ask = [config](const std::string& path) {
+        const auto endpoint = config->Endpoint();
+        return endpoint ? service::AskService(*endpoint, path) : std::nullopt;
+    };
+    settings.choose = [](CefWindowHandle window, host::Purpose purpose, const std::filesystem::path& from) {
+        return host::ChooseFolder(window, purpose == host::Purpose::Captures ? L"Choose the capture folder" : L"Choose a folder to import captures from", from);
+    };
+    settings.saveAs = [](CefWindowHandle window, const std::filesystem::path& name, std::string_view ending) { return host::ChooseWhereToSave(window, name.wstring(), std::wstring(ending.begin(), ending.end())); };
+    settings.endChoosing = host::EndChoosing;
+#ifdef CX_HOST_MEASURE
+    if (measure.stubborn) settings.endChoosing = [] {};
+#endif
+    settings.endOfLog = [installation = *installation] { return service::EndOfLog(installation); };
+#ifdef CX_HOST_MEASURE
+    // Neither a window of the Explorer nor a question of Windows, and nothing is changed on the PC of whoever measures.
+    settings.show = [log](const std::filesystem::path& path, bool folder) {
+        const auto name = path.filename().u8string();
+        log->Say("to the file manager: " + std::string(name.begin(), name.end()));
+        return host::IsShowable(path, folder);
+    };
+    settings.repair = [log, outcome = measure.repair](service::Repair what, CefWindowHandle) {
+        log->Say("to Windows: " + std::string(service::NameOf(what)));
+        return outcome;
+    };
+#else
+    settings.show = [](const std::filesystem::path& path, bool folder) { return folder ? host::ShowFolder(path) : host::ShowFile(path); };
+    settings.repair = [installation = *installation](service::Repair what, CefWindowHandle window) { return RepairBy(what, installation, window); };
+#endif
     const auto heard = std::make_shared<Heard>(own);
     settings.heard = [heard] { heard->Say(); };
 #ifdef CX_HOST_MEASURE
@@ -325,8 +396,12 @@ CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE instance, LPWSTR, int, void* sandb
 
     WatchForThePage(window, log);
     CefRunMessageLoop();
-    window->End();
+    const bool atRest = window->End();
     CefShutdown();
+    if (!atRest) {
+        log->Say("ended with a question of Windows still open");
+        TerminateProcess(GetCurrentProcess(), 0);
+    }
     log->Say("ended");
     return 0;
 }

@@ -73,6 +73,22 @@ describe('AppMode', () => {
     expect(mode.current()).toBe('capture');
   });
 
+  it('tells the host whether the window comes back where it was, once the service has said it', async () => {
+    const { mode } = start();
+    await TestBed.tick();
+
+    expect(layouts.at(-1)).not.toHaveProperty('remember');
+
+    settings.remember('full');
+    await TestBed.tick();
+    expect(layouts.at(-1)).toMatchObject({ mode: 'full', remember: true });
+
+    settings.remember('capture', false);
+    await TestBed.tick();
+    expect(mode.current()).toBe('capture');
+    expect(layouts.at(-1)).toMatchObject({ mode: 'capture', remember: false });
+  });
+
   it('ignores a mode it has no profile for', () => {
     const { mode } = start('kiosk');
 

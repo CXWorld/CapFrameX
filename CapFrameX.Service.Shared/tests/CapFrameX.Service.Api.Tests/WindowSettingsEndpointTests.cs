@@ -28,6 +28,7 @@ public sealed class WindowSettingsEndpointTests(GuardedApiFactory factory)
         var settings = await client.GetFromJsonAsync<AppSettingsDto>("/api/settings", Json);
 
         Assert.Equal(AppModes.Full, settings!.Window.Mode);
+        Assert.True(settings.Window.RememberPlacement);
     }
 
     [Fact]

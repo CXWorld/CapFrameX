@@ -11,6 +11,7 @@
 #include <string_view>
 #include <vector>
 
+#include "../host.h"
 #include "service_link.h"
 
 namespace cx::host {
@@ -20,6 +21,8 @@ struct Measure {
     std::filesystem::path own;            // --cx-own=<folder>: logs and the browser's files
     bool direct = false;                  // --cx-direct: the starter is run by this program instead of by the task
     bool deaf = false;                    // --cx-deaf: does not answer a second start, as a program that ends
+    bool stubborn = false;                // --cx-stubborn: ends no dialog, as if Windows asked something nobody thought of
+    Outcome repair = Outcome::Done;       // --cx-repair=cancelled|refused|failed: what comes of a repair, which this build only writes down
 
     explicit Measure(const std::vector<std::wstring>& arguments) {
         for (const std::wstring_view argument : arguments) {
@@ -27,6 +30,10 @@ struct Measure {
             if (argument.starts_with(L"--cx-own=")) own = argument.substr(9);
             if (argument == L"--cx-direct") direct = true;
             if (argument == L"--cx-deaf") deaf = true;
+            if (argument == L"--cx-stubborn") stubborn = true;
+            if (argument == L"--cx-repair=cancelled") repair = Outcome::Cancelled;
+            if (argument == L"--cx-repair=refused") repair = Outcome::Refused;
+            if (argument == L"--cx-repair=failed") repair = Outcome::Failed;
         }
     }
 };

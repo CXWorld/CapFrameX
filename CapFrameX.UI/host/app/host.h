@@ -10,6 +10,7 @@
 #include "include/cef_client.h"
 #include "include/views/cef_window.h"
 #include "page_scheme.h"
+#include "placement.h"
 #include "rules.h"
 #include "service_link.h"
 
@@ -21,8 +22,14 @@ using FindService = std::function<service::Connection(service::Clock&, const std
 // The service that answers now, if it is another than the known one.
 using FindAnother = std::function<std::optional<service::Endpoint>(const std::optional<service::Endpoint>&)>;
 
+// What came of something the user asked for.
+enum class Outcome { Done, Cancelled, Refused, Failed };
+
 struct Settings {
-    Mode mode = Mode::Full;
+    // The mode the start named, if it did.
+    std::optional<Mode> mode;
+    // Where the places of the windows are kept.
+    std::filesystem::path placements;
     FindService find;
     FindAnother another;
     std::shared_ptr<PageConfig> config;
@@ -30,6 +37,19 @@ struct Settings {
     std::function<void(const std::string&)> open;
     // Answers the second start that it was heard.
     std::function<void()> heard;
+    // These run on a thread of their own and may take their time.
+    // Asks the service, by a path of its API: what it answers, if it does.
+    std::function<std::optional<std::string>(const std::string&)> ask;
+    // Shows a file in its folder, or a folder, in the system's file manager.
+    std::function<bool(const std::filesystem::path&, bool folder)> show;
+    // Has the user say where a file goes, by its name and ending; or choose a folder, beginning at the given one. And ends either from another thread.
+    std::function<std::optional<std::filesystem::path>(CefWindowHandle, const std::filesystem::path& name, std::string_view ending)> saveAs;
+    std::function<std::optional<std::filesystem::path>(CefWindowHandle, Purpose, const std::filesystem::path&)> choose;
+    std::function<void()> endChoosing;
+    // The last lines of the service's log.
+    std::function<std::optional<std::string>()> endOfLog;
+    // Does what helps against a failure of the service.
+    std::function<Outcome(service::Repair, CefWindowHandle)> repair;
     // Gives a new window its icon.
     std::function<void(CefWindowHandle)> dress;
     // Says something for the log. Never given a token.
@@ -47,7 +67,7 @@ class Host final : public CefClient,
                    public CefDownloadHandler,
                    public CefDisplayHandler {
 public:
-    explicit Host(Settings settings) : settings_(std::move(settings)) {}
+    explicit Host(Settings settings);
 
     // The window, and the search for the service.
     void Begin();
@@ -55,8 +75,9 @@ public:
     bool StillOpening() const { return !hasShown_ && !gone_; }
     // Somebody started the program again.
     void ComeForward();
-    // After the last message and before CEF is shut down: ends the threads.
-    void End();
+    // After the last message and before CEF is shut down: ends the threads. False where one of them does not come to its end: then nothing of this may be taken
+    // down, and the program has to be ended as it is.
+    bool End();
     void Say(const std::string& what) { settings_.say(what); }
 
     CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override { return this; }
@@ -90,6 +111,7 @@ public:
     void OnBeforeContextMenu(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, CefRefPtr<CefContextMenuParams> parameters, CefRefPtr<CefMenuModel> menu) override;
     bool CanDownload(CefRefPtr<CefBrowser>, const CefString& address, const CefString&) override;
     bool OnBeforeDownload(CefRefPtr<CefBrowser>, CefRefPtr<CefDownloadItem>, const CefString& name, CefRefPtr<CefBeforeDownloadCallback> callback) override;
+    void OnDownloadUpdated(CefRefPtr<CefBrowser>, CefRefPtr<CefDownloadItem> item, CefRefPtr<CefDownloadItemCallback>) override;
     void OnAddressChange(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame, const CefString& address) override;
     bool OnConsoleMessage(CefRefPtr<CefBrowser>, cef_log_severity_t level, const CefString& message, const CefString& source, int line) override;
 
@@ -100,16 +122,50 @@ private:
     void Look();
     void Watch();
     void Use(const service::Endpoint& endpoint);
-    void Show(const char* state, const service::Connection* connection);
-    void SetLayout(Mode mode, Size wanted);
+    void Show(const char* state, const service::Connection* connection, const char* note = "");
+
+    // The window's place.
+    Area Opening();
+    void Moved();
+    void Keep();
+    void SetLayout(Mode mode, Size wanted, std::optional<bool> remember);
+
+    // What the page asks for and waits for, one at a time.
+    void Question(const std::string& name, CefRefPtr<CefFrame> frame, int number, const std::string& about);
+    bool Errand(std::function<void()> work);
+    // Tells the page what came of the file it wanted to save, if it asked.
+    void Tell(const std::string& what);
+    void Again();
+    void Repair();
     void Follow(const CefString& address, bool byUser);
 
     Settings settings_;
+    Mode mode_;
+    Placements placements_;
+    // The window as it is when it is neither maximised nor minimised.
+    Area normal_{};
+    bool opensMaximised_ = false;
     CefRefPtr<CefWindow> window_;
     CefRefPtr<CefBrowser> browser_;
     service::SteadyClock clock_;
     std::thread search_;
     std::thread watch_;
+    std::thread errand_;
+    bool busy_ = false;
+    std::atomic<bool> working_ = false;
+    std::chrono::steady_clock::time_point shownLast_{};
+    // The file that is being saved, from the question of the page or from the start of the download, whichever comes first.
+    struct Saving {
+        CefRefPtr<CefFrame> frame;
+        int number = 0;
+        std::uint32_t download = 0;
+        std::filesystem::path name;
+    };
+    std::optional<Saving> saving_;
+    // Why there is no service, as long as that is what the page says, and the view the user was in before.
+    std::optional<service::Failure> failure_;
+    bool logShown_ = false;
+    std::string view_ = kHome;
     std::atomic<bool> searching_ = false;
     std::atomic<bool> hasShown_ = false;
     std::atomic<bool> gone_ = false;

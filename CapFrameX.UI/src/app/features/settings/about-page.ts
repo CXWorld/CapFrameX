@@ -1,5 +1,6 @@
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 
+import { HostFiles, HostFolder } from '../../core/host/host-files';
 import { Card } from '../../ui/card/card';
 import { SettingRow } from '../../ui/setting-row/setting-row';
 import { SETTINGS_PAGE_STYLES } from './settings-pages';
@@ -9,8 +10,8 @@ import { SettingsStore } from './settings-store';
 /**
  * About: the service's version and where it keeps its files.
  *
- * The folders are text to read and copy. Opening one in the file manager is a call to the desktop
- * host (UI plan 6.2), which does not exist yet.
+ * The folders are text to read and copy, and where there is a desktop host it opens them in the
+ * file manager.
  */
 @Component({
   selector: 'cx-about-page',
@@ -36,15 +37,16 @@ import { SettingsStore } from './settings-store';
       <cx-card heading="Folders">
         @if (store.paths(); as paths) {
           <dl>
-            <dt>Configuration</dt>
-            <dd>{{ paths.configurationDirectory }}</dd>
-            <dt>Data</dt>
-            <dd>{{ paths.dataDirectory }}</dd>
-            <dt>Logs</dt>
-            <dd>{{ paths.logDirectory }}</dd>
-            @if (store.settings(); as settings) {
-              <dt>Captures</dt>
-              <dd>{{ settings.paths.captureDirectory }}</dd>
+            @for (folder of folders(); track folder.name) {
+              <dt>{{ folder.label }}</dt>
+              <dd>
+                <span>{{ folder.path }}</span>
+                @if (files.available) {
+                  <button type="button" class="cx-link" [attr.aria-label]="'Open the folder: ' + folder.label" (click)="files.open(folder.name)">
+                    Open
+                  </button>
+                }
+              </dd>
             }
           </dl>
           @if (paths.isPortable) {
@@ -78,10 +80,18 @@ import { SettingsStore } from './settings-store';
     }
 
     dd {
+      display: flex;
+      gap: var(--cx-space-4);
+      align-items: baseline;
+      justify-content: space-between;
       margin: 0;
+    }
+
+    dd span {
       word-break: break-all;
       user-select: text;
     }
+
 
     .missing,
     .note {
@@ -97,4 +107,21 @@ import { SettingsStore } from './settings-store';
 })
 export class AboutPage {
   protected readonly store = inject(SettingsStore);
+  protected readonly files = inject(HostFiles);
+
+  protected readonly folders = computed<readonly { name: HostFolder; label: string; path: string }[]>(() => {
+    const paths = this.store.paths();
+    const captures = this.store.settings()?.paths.captureDirectory;
+
+    return [
+      ...(paths
+        ? ([
+            { name: 'configuration', label: 'Configuration', path: paths.configurationDirectory },
+            { name: 'data', label: 'Data', path: paths.dataDirectory },
+            { name: 'logs', label: 'Logs', path: paths.logDirectory },
+          ] as const)
+        : []),
+      ...(captures === undefined ? [] : [{ name: 'captures', label: 'Captures', path: captures } as const]),
+    ];
+  });
 }

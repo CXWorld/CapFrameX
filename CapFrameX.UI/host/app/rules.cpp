@@ -44,6 +44,35 @@ std::optional<std::string_view> ExternalLink(std::string_view address) {
     return link == kLinks.end() ? std::nullopt : std::optional(*link);
 }
 
+bool IsRecordId(std::string_view text) {
+    constexpr std::string_view form = "00000000-0000-0000-0000-000000000000";
+    return text.size() == form.size() && std::equal(text.begin(), text.end(), form.begin(), [](char c, char as) {
+        return as == '-' ? c == '-' : (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+    });
+}
+
+std::optional<Folder> ParseFolder(std::string_view name) {
+    if (name == "captures") return Folder::Captures;
+    if (name == "configuration") return Folder::Configuration;
+    if (name == "data") return Folder::Data;
+    if (name == "logs") return Folder::Logs;
+    return std::nullopt;
+}
+
+std::optional<std::string_view> SavableAs(std::string_view name) {
+    if (name.empty() || name.size() > 200 || name.front() == '.' || name.front() == ' ') return std::nullopt;
+    if (std::any_of(name.begin(), name.end(), [](char c) { return (c >= 0 && c < ' ') || std::string_view("/\\:*?\"<>|\x7f").find(c) != std::string_view::npos; })) return std::nullopt;
+    for (const std::string_view ending : {"csv", "json", "png"})
+        if (name.size() > ending.size() + 1 && name.ends_with(ending) && name[name.size() - ending.size() - 1] == '.') return ending;
+    return std::nullopt;
+}
+
+std::optional<Purpose> ParsePurpose(std::string_view name) {
+    if (name == "captures") return Purpose::Captures;
+    if (name == "import") return Purpose::Import;
+    return std::nullopt;
+}
+
 std::optional<PageFile> FindPageFile(const std::filesystem::path& root, std::string_view path) {
     if (!path.starts_with('/')) return std::nullopt;
     std::filesystem::path file = root;

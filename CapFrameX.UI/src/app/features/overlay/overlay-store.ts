@@ -5,7 +5,7 @@ import { Router } from '@angular/router';
 import { Observable, Subscription, firstValueFrom } from 'rxjs';
 
 import { BridgeConnection, BridgeEvents } from '../../core/bridge/bridge-events';
-import { saveFile } from '../../core/host/save-file';
+import { saveFile, wordsFor } from '../../core/host/save-file';
 import { describeError } from '../../core/http/problem-details';
 import { Capabilities } from '../../core/service/capabilities';
 import { AppSettings } from '../../core/settings/app-settings';
@@ -324,9 +324,19 @@ export class OverlayStore {
 
   /** Saves a design of the user's to a file CapFrameX 1.x's designer imports. */
   async export(entry: OverlayEntry): Promise<void> {
-    await this.command(this.client.profile(entry.id), (profile) =>
-      saveFile(new Blob([JSON.stringify(profile.design, null, 2)], { type: 'application/json' }), `${fileName(entry.name)}.json`),
-    );
+    let file: Blob | null = null;
+
+    await this.command(this.client.profile(entry.id), (profile) => {
+      file = new Blob([JSON.stringify(profile.design, null, 2)], { type: 'application/json' });
+    });
+
+    if (file) {
+      const saved = await saveFile(file, `${fileName(entry.name)}.json`);
+
+      if (saved.outcome === 'failed') {
+        this.problem.set(`${wordsFor(saved)}.`);
+      }
+    }
   }
 
   /**

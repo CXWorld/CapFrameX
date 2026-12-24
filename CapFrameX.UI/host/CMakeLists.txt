@@ -24,16 +24,20 @@ target_include_directories(cx-service-link PUBLIC service)
 
 if(WIN32)
     target_sources(cx-service-link PRIVATE
-        service/windows/installation.cpp service/windows/task_starter.cpp)
-    target_link_libraries(cx-service-link PUBLIC ole32 oleaut32 shell32 taskschd ws2_32)
+        service/windows/installation.cpp service/windows/repairs.cpp service/windows/task_starter.cpp)
+    target_link_libraries(cx-service-link PUBLIC advapi32 ole32 oleaut32 shell32 taskschd user32 ws2_32)
 
     add_executable(cx-service-status tools/service_status.cpp)
     target_link_libraries(cx-service-status PRIVATE cx-service-link)
 endif()
 
 # What the window lets the page do; needs no browser.
-add_library(cx-host-rules STATIC app/rules.cpp)
+add_library(cx-host-rules STATIC app/placement.cpp app/rules.cpp)
 target_include_directories(cx-host-rules PUBLIC app)
+if(WIN32)
+    target_sources(cx-host-rules PRIVATE app/windows/file_manager.cpp)
+    target_link_libraries(cx-host-rules PUBLIC ole32 shell32)
+endif()
 
 # The window itself, where the CEF package of the pin is there (node cef/fetch.mjs).
 file(READ cef/pin.json CX_CEF_PIN)

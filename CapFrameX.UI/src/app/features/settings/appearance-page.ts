@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 
 import { DesktopKind } from '../../core/host/desktop';
+import { HostWindow } from '../../core/host/host-window';
 import { Skin } from '../../core/host/skin';
 import { AppMode } from '../../core/shell/app-mode';
 import { APP_MODES } from '../../core/shell/app-modes';
@@ -23,7 +24,7 @@ const ADAPTING: Record<DesktopKind, string> = {
 };
 
 /**
- * Appearance: the theme, whether the interface adapts to the desktop, the app mode, and what the
+ * Appearance: the theme, whether the interface adapts to the desktop, the app mode, the window, and what the
  * system does for CapFrameX - so far, whether it starts it.
  *
  * The accent colour and the interface scale of the mockup are not here: neither is a setting yet,
@@ -61,6 +62,18 @@ const ADAPTING: Record<DesktopKind, string> = {
           </cx-setting-row>
         </cx-card>
 
+        @if (window.present) {
+          <cx-card heading="Window">
+            <cx-setting-row name="Remember size and position" hint="Per display, also in the compact modes.">
+              <cx-switch
+                label="Remember size and position"
+                [checked]="settings.window?.rememberPlacement ?? true"
+                (checkedChange)="saveRemember($event)"
+              />
+            </cx-setting-row>
+          </cx-card>
+        }
+
         @if (store.autostart(); as autostart) {
           <cx-card heading="System integration">
             <cx-setting-row name="Start with the system" [hint]="autostart.available ? starting : (autostart.reason ?? starting)">
@@ -83,6 +96,9 @@ export class AppearancePage {
   protected readonly mode = inject(AppMode);
   protected readonly modes: readonly SegmentedOption[] = APP_MODES.map((mode) => ({ id: mode.id, label: mode.label }));
 
+  /** The window this page is in, where it has one of its own. */
+  protected readonly window = inject(HostWindow);
+
   /** What starting with the system does, where it can be chosen. */
   protected readonly starting =
     'The CapFrameX service starts with your login, in the background and without a window. Hotkeys, capture and overlay work at once.';
@@ -96,6 +112,10 @@ export class AppearancePage {
 
   protected saveAdapt(adaptToDesktop: boolean): void {
     void this.store.save({ appearance: { adaptToDesktop } });
+  }
+
+  protected saveRemember(rememberPlacement: boolean): void {
+    void this.store.save({ window: { rememberPlacement } });
   }
 
   protected chooseMode(mode: string): void {
@@ -115,7 +135,12 @@ export class AppearancePage {
 
     const { theme, adaptToDesktop } = defaults.appearance;
 
-    await this.store.save({ appearance: { theme, adaptToDesktop } });
+    const rememberPlacement = defaults.window?.rememberPlacement;
+
+    await this.store.save({
+      appearance: { theme, adaptToDesktop },
+      ...(rememberPlacement === undefined ? {} : { window: { rememberPlacement } }),
+    });
 
     // Through the mode rather than the patch, so a mode the host named at start gives way too.
     const mode = defaults.window?.mode as AppModeName | undefined;

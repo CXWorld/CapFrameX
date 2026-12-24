@@ -29,18 +29,19 @@ The tests register nothing, start nothing and change nothing. They read one of W
 
 | | |
 |---|---|
-| `service/` | finding and starting the service: `service_link` is the order of things, without an operating system in it; `endpoint` reads port and token; `loopback_health` asks `GET /api/health`; `windows/` has the scheduled task and the folders |
+| `service/` | finding and starting the service: `service_link` is the order of things, without an operating system in it; `endpoint` reads port and token; `loopback_health` asks `GET /api/health` and whatever else the host has to know; `windows/` has the scheduled task, the folders and the repairs |
 | `app/rules` | what the page may load and ask for, **the list of links that are opened**, the policy of its headers, the sizes of the window. No browser in it, so all of it is tested |
+| `app/placement` | where the window of each mode was on each display: `CapFrameX.Window.txt` beside the logs. No browser in it either |
 | `app/page_scheme` | answers `app://capframex/` from the page's build, and hands it address and token of the service as its first script |
 | `app/host` | the window without a frame, and everything the page is refused |
 | `app/cef_app` | CEF's switches, the wall around its network, the one permission |
-| `app/bridge` | `window.cxHost` in the page |
+| `app/bridge` | `window.cxHost` in the page: **no call takes a path, a program or an address** |
 | `app/start_page.h` | the page for the time before the service answers, and for when it does not |
-| `app/windows/` | the entry point that CEF's bootstrap calls |
+| `app/windows/` | the entry point that CEF's bootstrap calls; `file_manager` shows files and folders and has the user choose one |
 | `cef/` | the pinned CEF package and how to get it. The package itself (`cef/package/`) is never committed |
 | `tools/brand` | gives CEF's `bootstrap.exe` our icon and version: that is `CapFrameX.exe` |
 | `tools/service_status` | says how the service of a PC stands, as the host sees it. Not shipped |
-| `measure/` | answers the questions of the plan, 6.2b |
+| `measure/` | answers the questions of the plan, 6.2b. `page.mjs` looks into the page with Playwright, `bare.mjs` without: attached, Playwright takes over what the page saves |
 
 ## A new CEF
 
@@ -57,7 +58,7 @@ cmake -S CapFrameX.UI/host -B CapFrameX.UI/host/build -DCX_HOST_MEASURE=ON
 cmake --build CapFrameX.UI/host/build --config Release
 python CapFrameX.UI/host/measure/measure.py service       # the service from the committed sources, without the need for administrator rights
 python CapFrameX.UI/host/measure/measure.py hidden        # about 35 minutes on a quiet PC, nothing to be seen
-python CapFrameX.UI/host/measure/measure.py visible       # about eleven minutes, with somebody at the PC
+python CapFrameX.UI/host/measure/measure.py visible       # about thirteen minutes, with somebody at the PC
 ```
 
 Edge runs beside it. It signs in with the Windows account in every new profile, as a guest as well, unless it is told not to (`msImplicitSignin`): the tool does that and counts. **Never start an Edge for a test without it.**
@@ -67,9 +68,9 @@ This build opens no links: it writes them into its log.
 
 | | Who | What happens | Expected |
 |---|---|---|---|
-| 1 | nobody touches the PC, about 7 minutes. Nothing else keeps it busy; the script looks and says so | host and Edge open and close ten times each | the host's first chart within 2 s, and not half a second after Edge's |
+| 1 | nobody touches the PC, about 9 minutes. Nothing else keeps it busy; the script looks and says so | host and Edge open and close ten times each | the host's first chart within 2 s, and not half a second after Edge's |
 | 2 | | the two chart gates of the browser tests run in the host, in Edge, and in the host without a GPU | 2 of 2 passed in host and Edge: first paint under 150 ms, 50 fps and more |
-| 3 | | host and Edge stand still for two minutes, of which the second counts, then the host minimised for 35 s | the host needs 1 % of one core or less |
+| 3 | | Edge and then the host stand still for two minutes each, of which the second counts, then the host minimised for 35 s | the host needs about 1 % of one core or less |
 | 4 | | the host is started a second time | the second one ends, the first one comes to the front |
 | 5 | you, 3 minutes | the host stays open; the script asks eleven questions about its window | yes to each. Alt + Space is tried by `hidden Q13` as well |
 | 6 | you, 1 minute | the host is started as administrator: **one prompt of Windows** | a message that it needs no such rights, and no window |

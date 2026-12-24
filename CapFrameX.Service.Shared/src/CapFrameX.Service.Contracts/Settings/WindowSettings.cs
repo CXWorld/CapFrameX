@@ -6,11 +6,16 @@ namespace CapFrameX.Service.Contracts.Settings;
 /// start opens with, and the host and the frontend both have to find it there.
 /// </remarks>
 /// <param name="Mode">The app mode the window was last switched to; one of <see cref="AppModes"/>.</param>
-public sealed record WindowSettingsDto(string Mode);
+/// <param name="RememberPlacement">
+/// Whether the desktop program opens the window of each mode where the user left it, on each display. The places
+/// themselves are that program's: they mean nothing to anybody else.
+/// </param>
+public sealed record WindowSettingsDto(string Mode, bool RememberPlacement = true);
 
 /// <summary>Changes to how the frontend's window is laid out.</summary>
 /// <param name="Mode">One of <see cref="AppModes"/>.</param>
-public sealed record WindowSettingsPatch(string? Mode = null);
+/// <param name="RememberPlacement">Whether the window opens where the user left it.</param>
+public sealed record WindowSettingsPatch(string? Mode = null, bool? RememberPlacement = null);
 
 /// <summary>
 /// The app modes: reduced interfaces over the same application (UI plan 4a, issue 396).
