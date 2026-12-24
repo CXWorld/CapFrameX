@@ -6730,13 +6730,32 @@ the user's own link, and does nothing about the database. With his rights nothin
 **Tested without administrator rights** by playing it one step further down: the test is the service, and its user has a token of low integrity, to whom Windows gives only what is marked for him. Every test for "nothing happened there" also does the same with the service's own rights
 and sees it happen. Among them a race, two seconds long, in which a folder is swapped for a link while the settings are written: never a hit with the user's rights, always one with the service's.
 
-**Verification.** VERIFICATION
+**Verification.** All test projects of the services on Windows, Release: 2,835 passed, 30 skipped. 248 of those that passed are new, and so are 5 of the skipped, which need administrator rights. Both services build.
+
+| What was tried | With what | Result |
+|---|---|---|
+| Every route (78) without a token, with an empty, a wrong, a longer one and one in another case, with a foreign `Host`, port and address, with foreign origins, the token in the address | `EveryRouteTests`, 15 kinds of stranger | 401 or 403 from each, nothing changed, the service goes on |
+| The WebSocket the same way; what a browser asks before a request | the same | refused; no foreign page is told that it may |
+| A route or a field that is not in the review | `RouteReviewTests` | fails |
+| Paths: relative, `..`, `\\?\`, `\\.\`, device names, pipes, streams, dots and spaces at the end, addresses without a PC | `ClientPathTests`, and by the routes `PrivilegeBoundaryTests` | refused, or read as the one path they mean |
+| A capture folder in Windows, among programs, in another profile, also behind a link | the same | refused, no folder made |
+| A link in the middle of the way and as its last part, for each of ten things done to files; swapped while it is used | `UserRightsTests` | nothing happens behind it; the user's own link works |
+| Settings, designs, drafts, captures, `run`, log and database behind a link to a closed folder, by all requests that write | `PrivilegeBoundaryTests`, `UserDatabaseTests` | that folder is as it was |
+| A capture's path written into the database: a closed file, one behind a link, one of the user's own beside the captures | the same | neither changed nor deleted |
+| The number of a process the service did not find: this one, the system's, none | `FoundProcessesTests` | 404; neither capture nor overlay hears of it |
+| Code that goes past `UserFiles` | `SharedCoreBoundaryTests`, `FileUseTests` | fails |
+
+*Planted faults*, 37 in copies: 35 are found. One is not because a second check stands behind it (a process that is not in the list never becomes the target). The other is a token that keeps the administrators' group, which only a run with administrator rights can show: `ElevatedTests`.
+Four of the 35 were found only after tests had been added for them.
+
+*The program itself*, in a copy that asks for no rights and shows no icon: answers, saves, draws a preview, refuses folders, holds its five folders and lets go of them, ends with 0. *The window of the desktop host* against it, on the desktop that is never shown: Q13, Q15 and "Exit" as before.
+One part of Q13 failed while the PC was busy with the faults, and not when it was repeated alone.
 
 **A mistake of my own on the way:** the new list of a folder's files left out folders that are closed to the user. The index would have taken their captures for deleted and dropped the records, from comparisons too. It fails now as it did before, and a test says so.
 
 **Known gaps.**
 - With real administrator rights nothing of this has run yet. `tools/Test-UserRights.ps1` does it with one prompt in about a minute, and `tools/Test-ServiceTask.ps1` covers the portable copy among the programs, which uses its own rights in its folder.
-- Shares, a second drive and OneDrive folders were not tried; that they work as before follows from how it is done. A capture folder the user himself cannot write to is refused now; before, the service could.
+- Shares, a second drive and OneDrive folders were not tried. Nothing in it asks where a folder lies. A capture folder the user himself cannot write to is refused now; before, the service could.
 - Links to files need Windows' developer mode, which is off on this PC. The service's own files are safe from them by the same means; the renderer's two are not (plan 4, "What stays").
 - On Linux nothing was run on a PC; the service there builds, and its tests pass on Windows.
 - Signatures of programs are not checked (rule 1).

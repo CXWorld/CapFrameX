@@ -16,7 +16,7 @@ namespace CapFrameX.Service.Windows.Platform;
 /// <para>
 /// The shell goes by names and does its work with the rights of the service, an administrator's. So what it is given has been made sure of
 /// first: the folder is held where it really is (<see cref="HeldFolder"/>), and the user himself may delete the file. Handing the shell
-/// the user's rights instead is no good: it loads what the user's own part of the registry names, into this process.
+/// the user's rights instead is no good: it might load what the user's own part of the registry names, into this process.
 /// </para>
 /// </remarks>
 [SupportedOSPlatform("windows")]

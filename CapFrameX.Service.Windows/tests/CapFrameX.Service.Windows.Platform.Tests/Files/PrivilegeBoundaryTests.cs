@@ -56,7 +56,15 @@ public sealed class PrivilegeBoundaryTests : IAsyncLifetime
         builder.Services.AddSingleton<IAppPaths>(paths);
         builder.Services.AddSingleton<IUserFileAccess>(_user.Access);
         builder.Services.AddSingleton<ILegacyCaptureLocator>(new CapFrameX1CaptureLocator(Path.Combine(_user.Home, "AppSettings.json"), _user.Home));
-        builder.Services.AddSingleton<IFileTrash>(new WindowsFileTrash());
+
+        // With everything before the shell. What it would recycle is deleted, as the service would do it: these tests run often, and the recycle
+        // bin is that of whoever runs them.
+        builder.Services.AddSingleton<IFileTrash>(new WindowsFileTrash(file =>
+        {
+            File.Delete(file);
+
+            return (0, false);
+        }));
         builder.Services.AddCapFrameXDatabase(paths);
         builder.Services.AddCapFrameXRecordIndex(paths);
         builder.Services.AddCapFrameXAnalysis();
