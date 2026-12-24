@@ -32,6 +32,13 @@
 			<!--Tighter than the MDIX default so all six Powenetics metric boxes fit a maximized 1080p window.-->
 			<Style x:Key="PmdMetricGroupBox" TargetType="{x:Type GroupBox}" BasedOn="{StaticResource MaterialDesignGroupBox}">
 				<Setter Property="Padding" Value="9 3"/>
+				<Setter Property="HeaderTemplate">
+					<Setter.Value>
+						<DataTemplate>
+							<TextBlock Text="{Binding}" Foreground="White"/>
+						</DataTemplate>
+					</Setter.Value>
+				</Setter>
 			</Style>
 			<Style TargetType="{x:Type TabControl}" BasedOn="{StaticResource CxTabControl}" />
 			<Style TargetType="{x:Type TabItem}" BasedOn="{StaticResource CxTabHeaderItem}" />

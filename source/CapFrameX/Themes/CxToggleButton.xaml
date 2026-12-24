@@ -78,8 +78,8 @@
                                    Height="10"
                                    HorizontalAlignment="Center"
                                    VerticalAlignment="Center"
-                                   Fill="{Binding RelativeSource={RelativeSource TemplatedParent}, Path=(materialDesign:ToggleButtonAssist.SwitchTrackOffBackground)}"
-                                   Opacity="0.26"
+                                   Fill="{DynamicResource MaterialDesign.Brush.Foreground}"
+                                   Opacity="0.35"
                                    RadiusX="5"
                                    RadiusY="5" />
 
@@ -132,6 +132,7 @@
                             <Setter Property="Foreground" Value="White" />
                             <Setter TargetName="Thumb" Property="Fill" Value="{DynamicResource MaterialDesign.Brush.Primary}" />
                             <Setter TargetName="Track" Property="Fill" Value="{DynamicResource MaterialDesign.Brush.Primary}" />
+                            <Setter TargetName="Track" Property="Opacity" Value="0.5" />
                         </Trigger>
                         <MultiTrigger>
                             <MultiTrigger.Conditions>
@@ -162,11 +163,8 @@
                         </MultiTrigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter TargetName="Thumb" Property="Fill" Value="#BDBDBD" />
-                            <Setter TargetName="Track" Property="Fill">
-                                <Setter.Value>
-                                    <SolidColorBrush Color="Black" Opacity="0.12" />
-                                </Setter.Value>
-                            </Setter>
+                            <Setter TargetName="Track" Property="Fill" Value="{DynamicResource MaterialDesign.Brush.Foreground}" />
+                            <Setter TargetName="Track" Property="Opacity" Value="0.15" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
