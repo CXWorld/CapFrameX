@@ -65,7 +65,7 @@ namespace CapFrameX.Test.Statistics
             var model = context.BuildFrametimeGraph(showDisplayTimes: false);
 
             var expected = context.Reference.GetFrametimePointsTimeWindow(0, Context.End, context.Options.Object);
-            AssertPoints(expected, Series(model, "Frame Times"));
+            AssertPoints(expected, Series(model, "Frametimes"));
             Assert.AreEqual(expected.Count, Series(model, "Moving Average").Points.Count);
         }
 

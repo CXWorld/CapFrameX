@@ -114,7 +114,7 @@ namespace CapFrameX.Statistics.PlotBuilder
 
             var frametimeSeries = new LineSeries
             {
-                Title = "Frame Times",
+                Title = "Frametimes",
                 StrokeThickness = 1.5,
                 LegendStrokeThickness = 4,
                 Color = Constants.FrametimeColor,
