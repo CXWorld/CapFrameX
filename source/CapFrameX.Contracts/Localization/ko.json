@@ -650,6 +650,9 @@
     // RECORD LIST (CONTROL VIEW) - Capture folders, record list and record details
     // =========================================================================
     "ControlViewModel_SearchIn01Items": "\"{0}\"에서 검색({1}개 항목)",
+    "ControlViewModel_DeleteFolderQuestion01": "“{0}” 폴더와 그 안의 모든 내용을 휴지통으로 이동하시겠습니까?\n\n폴더 안의 파일: {1}",
+    "ControlViewModel_DeleteRecordQuestion0": "“{0}” 기록 파일을 휴지통으로 이동하시겠습니까?",
+    "ControlViewModel_DeleteRecordsQuestion0": "기록 파일 {0}개를 휴지통으로 이동하시겠습니까?",
     "ControlView_Aggregated": "집계됨",
     "ControlView_Aggregated2": "집계됨",
     "ControlView_ApplyTheDescriptionsToThe": "선택한 기록에 설명을 적용합니다. 입력란에서 Enter를 눌러도 저장됩니다.",

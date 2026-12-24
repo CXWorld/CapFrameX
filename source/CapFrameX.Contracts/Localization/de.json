@@ -651,6 +651,9 @@
     // RECORD LIST (CONTROL VIEW) - Capture folders, record list and record details
     // =========================================================================
     "ControlViewModel_SearchIn01Items": "In „{0}“ suchen ({1} Einträge)",
+    "ControlViewModel_DeleteFolderQuestion01": "Den Ordner „{0}“ mit seinem gesamten Inhalt in den Papierkorb verschieben?\n\nDateien darin: {1}",
+    "ControlViewModel_DeleteRecordQuestion0": "Die Aufnahmedatei „{0}“ in den Papierkorb verschieben?",
+    "ControlViewModel_DeleteRecordsQuestion0": "{0} Aufnahmedateien in den Papierkorb verschieben?",
     "ControlView_Aggregated": "Aggregiert",
     "ControlView_Aggregated2": "Aggregiert",
     "ControlView_ApplyTheDescriptionsToThe": "Beschreibungen auf die ausgewählten Aufnahmen anwenden. Enter in einem Feld speichert ebenfalls.",

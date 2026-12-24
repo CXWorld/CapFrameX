@@ -26,6 +26,7 @@ using System.Reactive.Linq;
 using System.Reactive.Subjects;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Windows;
 using System.Windows.Input;
 
 namespace CapFrameX.ViewModel
@@ -493,6 +494,10 @@ namespace CapFrameX.ViewModel
             catch (Exception ex) { _logger.LogError(ex, "Error while creating subfolder."); }
         }
 
+        /// <summary>Asks before files go to the recycle bin (title, question); replaced by tests.</summary>
+        internal Func<string, string, bool> ConfirmDeletion { get; set; } = (title, question)
+            => MessageBox.Show(question, title, MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes;
+
         private void OnDeleteFolder()
         {
             if (_appConfiguration.ObservedDirectory.IsNullOrEmpty())
@@ -501,6 +506,11 @@ namespace CapFrameX.ViewModel
             try
             {
                 var resolvedObservedDirectory = ResolveDocumentsPath(_appConfiguration.ObservedDirectory);
+                int fileCount = Directory.EnumerateFiles(resolvedObservedDirectory, "*", System.IO.SearchOption.AllDirectories).Count();
+                if (!ConfirmDeletion(CxLang.T("ControlView_DeleteFolder"),
+                    CxLang.Format("ControlViewModel_DeleteFolderQuestion01", Path.GetFileName(resolvedObservedDirectory), fileCount)))
+                    return;
+
                 var parentFolder = Directory.GetParent(resolvedObservedDirectory);
                 FileSystem.DeleteDirectory(resolvedObservedDirectory, UIOption.OnlyErrorDialogs, RecycleOption.SendToRecycleBin);
 
@@ -712,19 +722,21 @@ namespace CapFrameX.ViewModel
             if (!RecordInfoList.Any())
                 return;
 
+            var records = _selectedRecordings?.Count > 1 ? _selectedRecordings.ToArray() : new[] { SelectedRecordInfo };
+            if (records[0] == null)
+                return;
+
+            string question = records.Length > 1
+                ? CxLang.Format("ControlViewModel_DeleteRecordsQuestion0", records.Length)
+                : CxLang.Format("ControlViewModel_DeleteRecordQuestion0",
+                    $"{records[0].GameName}, {records[0].CreationDate} {records[0].CreationTime}");
+            if (!ConfirmDeletion(CxLang.T("ControlView_DeleteRecordingFileS"), question))
+                return;
+
             try
             {
-                if (_selectedRecordings?.Count > 1)
-                {
-                    foreach (var item in _selectedRecordings)
-                    {
-                        FileSystem.DeleteFile(item.FullPath, UIOption.OnlyErrorDialogs, RecycleOption.SendToRecycleBin);
-                    }
-                }
-                else
-                {
-                    FileSystem.DeleteFile(SelectedRecordInfo.FullPath, UIOption.OnlyErrorDialogs, RecycleOption.SendToRecycleBin);
-                }
+                foreach (var record in records)
+                    FileSystem.DeleteFile(record.FullPath, UIOption.OnlyErrorDialogs, RecycleOption.SendToRecycleBin);
 
                 SelectedRecordInfo = null;
                 _selectedRecordings = null;
