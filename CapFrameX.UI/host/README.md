@@ -57,7 +57,7 @@ cmake -S CapFrameX.UI/host -B CapFrameX.UI/host/build -DCX_HOST_MEASURE=ON
 cmake --build CapFrameX.UI/host/build --config Release
 python CapFrameX.UI/host/measure/measure.py service       # the service from the committed sources, without the need for administrator rights
 python CapFrameX.UI/host/measure/measure.py hidden        # about 35 minutes on a quiet PC, nothing to be seen
-python CapFrameX.UI/host/measure/measure.py visible       # about nine minutes, with somebody at the PC
+python CapFrameX.UI/host/measure/measure.py visible       # about eleven minutes, with somebody at the PC
 ```
 
 Edge runs beside it. It signs in with the Windows account in every new profile, as a guest as well, unless it is told not to (`msImplicitSignin`): the tool does that and counts. **Never start an Edge for a test without it.**
@@ -67,9 +67,9 @@ This build opens no links: it writes them into its log.
 
 | | Who | What happens | Expected |
 |---|---|---|---|
-| 1 | nobody touches the PC, about 5 minutes. Nothing else keeps it busy; the script looks and says so | host and Edge open and close ten times each | the host's first chart within 2 s, and not half a second after Edge's |
+| 1 | nobody touches the PC, about 7 minutes. Nothing else keeps it busy; the script looks and says so | host and Edge open and close ten times each | the host's first chart within 2 s, and not half a second after Edge's |
 | 2 | | the two chart gates of the browser tests run in the host, in Edge, and in the host without a GPU | 2 of 2 passed in host and Edge: first paint under 150 ms, 50 fps and more |
-| 3 | | host and Edge stand still for 45 s, then the host minimised for 35 s | the host needs about 1 % of one core or less |
+| 3 | | host and Edge stand still for two minutes, of which the second counts, then the host minimised for 35 s | the host needs 1 % of one core or less |
 | 4 | | the host is started a second time | the second one ends, the first one comes to the front |
 | 5 | you, 3 minutes | the host stays open; the script asks eleven questions about its window | yes to each. Alt + Space is tried by `hidden Q13` as well |
 | 6 | you, 1 minute | the host is started as administrator: **one prompt of Windows** | a message that it needs no such rights, and no window |

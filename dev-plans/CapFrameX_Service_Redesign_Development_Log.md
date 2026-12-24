@@ -6521,6 +6521,25 @@ On the display of the owner the menu opens now, by his word, the same morning.
 
 **Known gaps.** A second display, Move and Size from the menu, that slow start, a restart of the PC, the start of the service with it, and Linux.
 
+## 2026-12-24 - The desktop host: what it does at rest
+
+**Scope.** `CapFrameX.UI/host/app/cef_app.cpp`, `measure/measure.py`, `host/README.md`. Plan: UI 6.2c Q3.
+
+**The question.** The run with a window had found 1.7 % of one core at rest, where 1 was wanted.
+
+**The answer.** That was not rest. The tool looked from 15 to 45 s after the start, although the plan says 60 s, and Chromium goes on working for itself for about 45. By thread, a minute after the start: 0.5 % in Analysis, spread over many threads, none of them above 0.1. In 20 s
+that page changes nothing and asks for nothing but the health of the service, four times. Our own watch for another service takes less than 0.1: that is all the main process's threads without a name take together.
+
+**Changed.** `disable-stack-profiler`: Chromium looks at its own threads for a statistic of Google's that is never sent from here. Two hosts with it and two without at the same time, 15 to 45 s: 3.2 and 2.5 % against 1.4 and 1.4; later there is no difference. The finished host, three
+times: 1.1 to 1.2 %, then 0.5. `measure.py visible` looks a minute after the start now, and for a minute.
+
+**Found beside it.** Capture takes 3.6 % of one core all the time, without a capture as well: a request a second, three numbers and a line drawn anew, and with them the GPU process and the compositor. It is what the view is for, but it is the one that is open beside a game. The overlay view asks
+for about eight pictures a second while its preview plays, and rests while it is hidden; Capture does not rest. Nothing of that was changed.
+
+**Verification.** All of it on the desktop that is never shown, with the PC at 100 % load by programs of low priority, and with windows that cover each other counted as visible (`--disable-backgrounding-occluded-windows`). CTest 4 of 4.
+
+**Known gaps.** The number with a window on a quiet PC. What Capture costs beside a game. The gaps of the entry before this one, but for the load at rest.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:

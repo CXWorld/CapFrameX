@@ -16,6 +16,8 @@ void App::OnBeforeCommandLineProcessing(const CefString& type, CefRefPtr<CefComm
     for (const char* off : {"disable-background-networking", "disable-component-update", "disable-domain-reliability", "disable-sync", "disable-default-apps", "disable-extensions", "no-pings",
                             "no-first-run", "no-default-browser-check", "no-service-autorun", "disable-client-side-phishing-detection"})
         line->AppendSwitch(off);
+    // Chromium looks at its own threads for a statistic of Google's, which nobody sends from here. That was half of what the window took from 15 to 45 s after its start.
+    line->AppendSwitch("disable-stack-profiler");
     line->AppendSwitchWithValue("disable-features", "NetworkTimeServiceQuerying,PreconnectToSearch,OptimizationHints,Translate,MediaRouter,AutofillServerCommunication,CertificateTransparencyComponentUpdater,InterestFeedContentSuggestions");
 }
 
