@@ -307,13 +307,32 @@ namespace CapFrameX.Test.Integration
             var probe = new HookProbeStatusView(observing: true, stageNumber: 2, stageCount: 3,
                 stageName: "generic D3D12", remainingMs: 4200);
 
-            HookOverlayStatus status = HookOverlayStatusEvaluator.WithProbe(initializing, in probe);
+            HookOverlayStatus status = HookOverlayStatusEvaluator.WithProbe(initializing, in probe, overlayActive: true);
 
             Assert.AreEqual(EHookOverlayStatus.Probing, status.State);
             StringAssert.Contains(status.Detail, "stage 2/3: generic D3D12 (5 s left)");
             Assert.AreEqual("Probing", HookOverlayStatusLabel.ForState(EHookOverlayStatus.Probing));
             Assert.AreEqual("Restart game",
                 HookOverlayStatusLabel.ForState(EHookOverlayStatus.RestartPending));
+        }
+
+        // Hiding the overlay makes a verified stage confirm itself again once it is shown. Until then
+        // the status is the one the user chose, as it is for a Vulkan game. With the overlay on, a hook
+        // that draws nothing yet reports the same native state, and that is a stage under observation.
+        [TestMethod]
+        [DataRow(false, EHookOverlayStatus.Hidden)]
+        [DataRow(true, EHookOverlayStatus.Probing)]
+        public void WithProbe_HiddenIsTheAnswerOnlyWhileTheOverlayIsOff(bool overlayActive, EHookOverlayStatus expected)
+        {
+            NativeHookStatusSnapshot native = ReadySnapshot();
+            native.Flags &= ~NativeHookStatusFlags.Visible;
+            HookOverlayStatus hidden = HookOverlayStatusEvaluator.EvaluateNative(
+                42, "DXGI", native, Now);
+            var probe = new HookProbeStatusView(true, 1, 1, "vendor-aware", 15000);
+
+            HookOverlayStatus status = HookOverlayStatusEvaluator.WithProbe(hidden, in probe, overlayActive);
+
+            Assert.AreEqual(expected, status.State);
         }
 
         [TestMethod]
@@ -324,12 +343,12 @@ namespace CapFrameX.Test.Integration
             var probe = new HookProbeStatusView(true, 1, 2, "vendor-aware", 1000);
             var idle = new HookProbeStatusView(false, 1, 2, "vendor-aware", 1000);
 
-            Assert.AreSame(active, HookOverlayStatusEvaluator.WithProbe(active, in probe));
+            Assert.AreSame(active, HookOverlayStatusEvaluator.WithProbe(active, in probe, overlayActive: true));
             NativeHookStatusSnapshot native = ReadySnapshot();
             native.Flags &= ~NativeHookStatusFlags.Rendered;
             HookOverlayStatus initializing = HookOverlayStatusEvaluator.EvaluateNative(
                 42, "DXGI", native, Now);
-            Assert.AreSame(initializing, HookOverlayStatusEvaluator.WithProbe(initializing, in idle));
+            Assert.AreSame(initializing, HookOverlayStatusEvaluator.WithProbe(initializing, in idle, overlayActive: true));
         }
 
         [TestMethod]

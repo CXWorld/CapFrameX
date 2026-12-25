@@ -2653,7 +2653,7 @@ namespace CapFrameX.OSD.Integration
                             new HookProbeStatusView(session.Observing && session.ProbingEnabled,
                                 session.StageNumber, session.StageCount,
                                 stage?.DisplayName ?? "none",
-                                session.RemainingBudgetMs(nowTickMs)));
+                                session.RemainingBudgetMs(nowTickMs)), _appConfiguration.IsOverlayActive);
                     }
                     bool vulkanProbeOk = VulkanActivityProbe.TryRead(pid,
                         out VulkanActivitySnapshot vulkan, out string vulkanProbeError);
