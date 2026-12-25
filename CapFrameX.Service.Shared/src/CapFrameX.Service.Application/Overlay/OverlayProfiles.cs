@@ -97,7 +97,13 @@ public sealed class OverlayProfiles(
     private readonly Lock _gate = new();
     private Dictionary<string, Entry> _entries = new(StringComparer.Ordinal);
 
-    private sealed record Entry(long Length, DateTime ModifiedUtc, OverlayProfileSummaryDto? Profile);
+    /// <summary>
+    /// How old a file has to be when it is read, for its size and time to tell of the next change. The clock of the file system has ticks
+    /// of up to two seconds, and a write within the same one leaves the time as it was.
+    /// </summary>
+    private static readonly TimeSpan Settled = TimeSpan.FromSeconds(2);
+
+    private sealed record Entry(long Length, DateTime ModifiedUtc, bool IsSettled, OverlayProfileSummaryDto? Profile);
 
     /// <summary>Where the files are.</summary>
     public string Folder => Path.Combine(paths.ConfigurationDirectory, FolderName);
@@ -232,7 +238,8 @@ public sealed class OverlayProfiles(
                     return OverlayProfileOutcome.NotFound;
                 }
 
-                if (request.ExpectedRevision is { } expected && expected != profile.Revision)
+                // The file itself is asked and not the list, which goes by its size and time.
+                if (request.ExpectedRevision is { } expected && expected != Revision(UserFiles.ReadBytes(FileOf(id))))
                 {
                     return new OverlayProfileOutcome(
                         OverlayProfileStatus.Conflict,
@@ -412,8 +419,6 @@ public sealed class OverlayProfiles(
         {
             UserFiles.WriteText(temporary, text);
             UserFiles.Move(temporary, file);
-
-            // Two writes may fall into one tick of the file system's clock.
             _entries.Remove(id);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
@@ -480,7 +485,7 @@ public sealed class OverlayProfiles(
 
                 var id = Path.GetFileNameWithoutExtension(path);
 
-                entries[id] = _entries.TryGetValue(id, out var known) && known.Length == file.Length && known.ModifiedUtc == file.ModifiedUtc
+                entries[id] = _entries.TryGetValue(id, out var known) && known.IsSettled && known.Length == file.Length && known.ModifiedUtc == file.ModifiedUtc
                     ? known
                     : Read(id, path, file);
             }
@@ -496,6 +501,7 @@ public sealed class OverlayProfiles(
     private Entry Read(string id, string path, UserFile file)
     {
         OverlayProfileSummaryDto? profile = null;
+        var isSettled = DateTime.UtcNow - file.ModifiedUtc > Settled;
 
         try
         {
@@ -514,7 +520,7 @@ public sealed class OverlayProfiles(
             _logger.LogWarning("Overlay: '{File}' is no design that can be read: {Reason}", path, exception.Message);
         }
 
-        return new Entry(file.Length, file.ModifiedUtc, profile);
+        return new Entry(file.Length, file.ModifiedUtc, isSettled, profile);
     }
 
     /// <summary>An editor may have put a byte order mark before the text.</summary>

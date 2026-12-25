@@ -185,6 +185,22 @@ public sealed partial class OverlayEditorTests
     }
 
     [WithEditorFact]
+    public async Task Saving_over_a_change_from_outside_works_also_where_the_files_time_does_not_show_it()
+    {
+        // As long as before and within one tick of the file system's clock: nothing but its contents tells that it was changed.
+        var id = Save(Canvas());
+        var file = Path.Combine(_profiles.Folder, id + ".json");
+        var session = await EditAsync(Editor, (await Editor.OpenAsync(id)).Value!, "edited");
+        var time = File.GetLastWriteTimeUtc(file);
+
+        File.WriteAllText(file, File.ReadAllText(file).Replace("\"marginX\": 24", "\"marginX\": 31", StringComparison.Ordinal));
+        File.SetLastWriteTimeUtc(file, time);
+
+        Assert.Equal(OverlayEditorStatus.Conflict, (await Editor.SaveAsync(session.Id, new SaveOverlayEditorRequest(session.Revision))).Status);
+        Assert.Equal(OverlayEditorStatus.Ok, (await Editor.SaveAsync(session.Id, new SaveOverlayEditorRequest(session.Revision, Overwrite: true))).Status);
+    }
+
+    [WithEditorFact]
     public async Task Edits_the_editor_does_not_open_are_put_aside()
     {
         var id = Save(Canvas());
