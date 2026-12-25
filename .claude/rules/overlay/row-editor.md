@@ -97,11 +97,15 @@ The x of a selected row and Delete remove all of them. On the right they share n
 both sizes and "Small unit"; a setting that differs shows as "mixed", and an edit writes only the touched
 one. Name and limits need a single row, as limits depend on the reading.
 
-## Profile switch
+## Saving and switching profiles
+
+One dialog (`EProfileDialog`) asks before a switch and before "Save copy to" replaces another profile, and
+says when a profile was not saved; the changes then stay on the page. The fields write when they lose the
+focus, so "Save" is enabled while one is being changed (`IsEditingField`): the click writes the field first.
 
 `SelectProfileCommand` (the buttons 1, 2, 3) asks before it drops unsaved changes: save, discard or
 cancel. `ConfigSwitchCommand`, which the hotkey "Switch config" uses, never asks, because nobody could
-answer in a game; unsaved changes are lost there as before. Loading a profile clears undo and redo.
+answer in a game; unsaved changes are lost there as before, and an open question closes. Loading a profile clears undo and redo.
 
 ## Checking the page
 

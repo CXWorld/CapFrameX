@@ -375,7 +375,7 @@ namespace CapFrameX.Overlay
         public void ResetPendingChanges()
             => _profileChangeTracker.ResetPendingChanges();
 
-        public async Task SaveOverlayEntriesToJson(int targetConfig)
+        public async Task<bool> SaveOverlayEntriesToJson(int targetConfig)
         {
             try
             {
@@ -408,10 +408,13 @@ namespace CapFrameX.Overlay
                     _profileChangeTracker.ResetPendingChanges();
                     Interlocked.Increment(ref _storageRevision);
                 }
+
+                return true;
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Unable to save overlay profile {profile}.", targetConfig + 1);
+                return false;
             }
         }
 

@@ -181,17 +181,26 @@
 		<!--Both dialogs belong to the profile and its actions, which every tab of the row overlay shows.-->
 		<materialDesign:DialogHost Grid.Row="1" IsOpen="{Binding ResetOverlayConfigContentIsOpen}" DialogContent="{Binding ResetOverlayConfigContent}"
 								   CloseOnClickAway="True">
-		<materialDesign:DialogHost x:Name="ProfileSwitchDialogHost" IsOpen="{Binding IsProfileSwitchDialogOpen, Mode=TwoWay}" CloseOnClickAway="True">
+		<materialDesign:DialogHost x:Name="ProfileDialogHost" IsOpen="{Binding IsProfileDialogOpen, Mode=TwoWay}" CloseOnClickAway="True">
 			<materialDesign:DialogHost.DialogContent>
 				<StackPanel Width="440" Margin="24,20">
-					<TextBlock Text="{Binding ProfileSwitchTitle}" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" />
-					<TextBlock Text="{Binding ProfileSwitchMessage}" Margin="0,12,0,0" TextWrapping="Wrap" />
+					<TextBlock Text="{Binding ProfileDialogTitle}" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" />
+					<TextBlock Text="{Binding ProfileDialogMessage}" Margin="0,12,0,0" TextWrapping="Wrap" />
 					<WrapPanel HorizontalAlignment="Right" Margin="0,22,0,0">
 						<Button Content="{loc:Tr OverlayRows_SwitchDiscard}" Command="{Binding DiscardAndSwitchProfileCommand}"
+								Visibility="{Binding IsSwitchProfileQuestion, Converter={StaticResource TrueToVisibleConverter}}"
 								Style="{StaticResource MaterialDesignFlatButton}" Padding="10,0" />
-						<Button Content="{loc:Tr OverlayDesigns_Cancel}" Command="{Binding CancelProfileSwitchCommand}" IsCancel="True"
+						<Button Content="{loc:Tr OverlayDesigns_Cancel}" Command="{Binding CancelProfileDialogCommand}" IsCancel="True"
+								Visibility="{Binding IsSaveFailedMessage, Converter={StaticResource FalseToVisibleConverter}}"
 								Style="{StaticResource MaterialDesignFlatButton}" Padding="10,0" Margin="8,0,0,0" />
 						<Button Content="{loc:Tr OverlayRows_SwitchSave}" Command="{Binding SaveAndSwitchProfileCommand}" IsDefault="True"
+								Visibility="{Binding IsSwitchProfileQuestion, Converter={StaticResource TrueToVisibleConverter}}"
+								Padding="14,0" Margin="8,0,0,0" />
+						<Button Content="{loc:Tr OverlayRows_Replace}" Command="{Binding ReplaceProfileCommand}"
+								Visibility="{Binding IsReplaceProfileQuestion, Converter={StaticResource TrueToVisibleConverter}}"
+								Padding="14,0" Margin="8,0,0,0" />
+						<Button Content="{loc:Tr MessageDialog_Close}" Command="{Binding CancelProfileDialogCommand}" IsDefault="True" IsCancel="True"
+								Visibility="{Binding IsSaveFailedMessage, Converter={StaticResource TrueToVisibleConverter}}"
 								Padding="14,0" Margin="8,0,0,0" />
 					</WrapPanel>
 				</StackPanel>

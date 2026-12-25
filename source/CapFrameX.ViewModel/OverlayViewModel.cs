@@ -54,7 +54,9 @@ namespace CapFrameX.ViewModel
         private ResetOverlayConfigDialog _resetOverlayConfigContent;
         private bool _resetOverlayConfigContentIsOpen;
         private string _hookLearnedProfileText = CxLang.T("OverlayViewModel_NoLearnedCompatibilityProfiles");
-        private bool _isProfileSwitchDialogOpen;
+        private EProfileDialog _profileDialog;
+        private bool _isProfileDialogOpen;
+        private bool _isEditingField;
         private int _requestedProfile;
         // What the file of the active profile holds, as far as the page knows, and the revision it belongs to.
         private OverlayProfileSnapshot _storedProfile;
@@ -359,6 +361,7 @@ namespace CapFrameX.ViewModel
             {
                 _saveButtonIsEnable = value;
                 RaisePropertyChanged();
+                RaisePropertyChanged(nameof(CanSaveProfile));
             }
         }
         public bool AutoDisableOverlay
@@ -870,7 +873,10 @@ namespace CapFrameX.ViewModel
 
         public ICommand DiscardAndSwitchProfileCommand { get; }
 
-        public ICommand CancelProfileSwitchCommand { get; }
+        public ICommand CancelProfileDialogCommand { get; }
+
+        /// <summary>Saves the copy that "Save copy to" asked about.</summary>
+        public ICommand ReplaceProfileCommand { get; }
 
         public ICommand SaveConfigCommand { get; }
 
@@ -947,11 +953,18 @@ namespace CapFrameX.ViewModel
         /// <summary>The rows of the overlay as the page shows and edits them.</summary>
         public OverlayRowEditor RowEditor { get; }
 
-        public bool IsProfileSwitchDialogOpen
+        /// <summary>A question or message about the profiles; closing it answers a question with "Cancel".</summary>
+        public bool IsProfileDialogOpen
         {
-            get => _isProfileSwitchDialogOpen;
-            set => SetProperty(ref _isProfileSwitchDialogOpen, value);
+            get => _isProfileDialogOpen;
+            set => SetProperty(ref _isProfileDialogOpen, value);
         }
+
+        public bool IsSwitchProfileQuestion => _profileDialog == EProfileDialog.Switch;
+
+        public bool IsReplaceProfileQuestion => _profileDialog == EProfileDialog.Replace;
+
+        public bool IsSaveFailedMessage => _profileDialog == EProfileDialog.SaveFailed;
 
         public string ProfileName1 => CxLang.Format("OverlayRows_ProfileName", 1);
 
@@ -959,10 +972,36 @@ namespace CapFrameX.ViewModel
 
         public string ProfileName3 => CxLang.Format("OverlayRows_ProfileName", 3);
 
-        public string ProfileSwitchTitle => CxLang.Format("OverlayRows_SwitchTitle",
-            _appConfiguration.OverlayEntryConfigurationFile + 1);
+        public string ProfileDialogTitle => _profileDialog switch
+        {
+            EProfileDialog.Replace => CxLang.Format("OverlayRows_ReplaceTitle", _requestedProfile + 1),
+            EProfileDialog.SaveFailed => CxLang.Format("OverlayRows_SaveFailedTitle", _requestedProfile + 1),
+            _ => CxLang.Format("OverlayRows_SwitchTitle", _appConfiguration.OverlayEntryConfigurationFile + 1)
+        };
 
-        public string ProfileSwitchMessage => CxLang.Format("OverlayRows_SwitchMessage", _requestedProfile + 1);
+        public string ProfileDialogMessage => _profileDialog switch
+        {
+            EProfileDialog.Replace => CxLang.Format("OverlayRows_ReplaceMessage", _requestedProfile + 1,
+                _appConfiguration.OverlayEntryConfigurationFile + 1),
+            EProfileDialog.SaveFailed => CxLang.T("OverlayRows_SaveFailedMessage"),
+            _ => CxLang.Format("OverlayRows_SwitchMessage", _requestedProfile + 1)
+        };
+
+        /// <summary>
+        /// Whether a text field of the page is being changed. It writes to the entry only when it is left,
+        /// which a click on "Save" does, so the button must not wait for it.
+        /// </summary>
+        public bool IsEditingField
+        {
+            get => _isEditingField;
+            set
+            {
+                if (SetProperty(ref _isEditingField, value))
+                    RaisePropertyChanged(nameof(CanSaveProfile));
+            }
+        }
+
+        public bool CanSaveProfile => SaveButtonIsEnable || IsEditingField;
 
         public OverlayViewModel(IOverlayService overlayService, IOverlayEntryProvider overlayEntryProvider, IAppConfiguration appConfiguration,
             IPathService pathService, ISensorService sensorService, IRTSSService rTSSService, IThreadAffinityController threadAffinityController,
@@ -1021,7 +1060,12 @@ namespace CapFrameX.ViewModel
             // switch from a worker thread, hence the dispatcher.
             _configSubject
                 .ObserveOnDispatcher()
-                .Subscribe(_ => DiscardTemplateRevertState());
+                .Subscribe(_ =>
+                {
+                    DiscardTemplateRevertState();
+                    // A question belongs to the profile that was active; the hotkey switches without one.
+                    IsProfileDialogOpen = false;
+                });
 
             // The provider gates renderer-dependent items in place. A renderer change must not use
             // the profile-switch path: that reloads JSON and discards unsaved item edits.
@@ -1056,24 +1100,17 @@ namespace CapFrameX.ViewModel
             SelectProfileCommand = new DelegateCommand<object>(OnSelectProfile);
             SaveAndSwitchProfileCommand = new DelegateCommand(async () => await OnSaveAndSwitchProfile());
             DiscardAndSwitchProfileCommand = new DelegateCommand(() => SwitchProfile(_requestedProfile));
-            CancelProfileSwitchCommand = new DelegateCommand(() => IsProfileSwitchDialogOpen = false);
+            CancelProfileDialogCommand = new DelegateCommand(() => IsProfileDialogOpen = false);
+            ReplaceProfileCommand = new DelegateCommand(async () => await OnReplaceProfile());
 
             SaveConfigCommand = new DelegateCommand<object>(
                async (object targetConfig) =>
                {
                    int index = Convert.ToInt32(targetConfig);
-                   if (index == 3)
-                   {
-                       SaveButtonIsEnable = false;
-                       await SaveProfile(_appConfiguration.OverlayEntryConfigurationFile);
-                       SaveButtonIsEnable = _overlayEntryProvider.HasPendingChanges;
-                   }
+                   if (index == 3 || index == _appConfiguration.OverlayEntryConfigurationFile)
+                       await SaveActiveProfile();
                    else
-                   {
-                       await SaveProfile(index);
-                       if (index == _appConfiguration.OverlayEntryConfigurationFile)
-                           SaveButtonIsEnable = _overlayEntryProvider.HasPendingChanges;
-                   }
+                       ShowProfileDialog(EProfileDialog.Replace, index);
                });
 
             OpenResetDialogCommand = new DelegateCommand(() => ResetOverlayConfigContentIsOpen = true);
@@ -1205,16 +1242,50 @@ namespace CapFrameX.ViewModel
             SaveButtonIsEnable = _overlayEntryProvider.HasPendingChanges;
         }
 
-        private async Task SaveProfile(int index)
+        private async Task<bool> SaveProfile(int index)
         {
             var saved = OverlayProfileSnapshot.Take(OverlayEntries);
             int revision = _overlayEntryProvider.StorageRevision;
-            await _overlayEntryProvider.SaveOverlayEntriesToJson(index);
-            // It counts for the active profile only, and not after a failed save.
-            if (_overlayEntryProvider.StorageRevision != revision + 1)
-                return;
-            _storedProfile = saved;
-            _storedRevision = revision + 1;
+            if (!await _overlayEntryProvider.SaveOverlayEntriesToJson(index))
+            {
+                ShowProfileDialog(EProfileDialog.SaveFailed, index);
+                return false;
+            }
+
+            // It counts for the active profile only.
+            if (_overlayEntryProvider.StorageRevision == revision + 1)
+            {
+                _storedProfile = saved;
+                _storedRevision = revision + 1;
+            }
+
+            return true;
+        }
+
+        private async Task<bool> SaveActiveProfile()
+        {
+            SaveButtonIsEnable = false;
+            bool saved = await SaveProfile(_appConfiguration.OverlayEntryConfigurationFile);
+            SaveButtonIsEnable = _overlayEntryProvider.HasPendingChanges;
+            return saved;
+        }
+
+        private async Task OnReplaceProfile()
+        {
+            IsProfileDialogOpen = false;
+            await SaveProfile(_requestedProfile);
+        }
+
+        private void ShowProfileDialog(EProfileDialog dialog, int profile)
+        {
+            _profileDialog = dialog;
+            _requestedProfile = profile;
+            RaisePropertyChanged(nameof(IsSwitchProfileQuestion));
+            RaisePropertyChanged(nameof(IsReplaceProfileQuestion));
+            RaisePropertyChanged(nameof(IsSaveFailedMessage));
+            RaisePropertyChanged(nameof(ProfileDialogTitle));
+            RaisePropertyChanged(nameof(ProfileDialogMessage));
+            IsProfileDialogOpen = true;
         }
 
         // Undo and redo can lead back to what the file holds; then there is nothing to save. A client that
@@ -1352,8 +1423,7 @@ namespace CapFrameX.ViewModel
                 // The defaults are saved at once, so there is nothing to undo.
                 RowEditor.Reset();
 
-                await SaveProfile(_appConfiguration.OverlayEntryConfigurationFile);
-                SaveButtonIsEnable = _overlayEntryProvider.HasPendingChanges;
+                await SaveActiveProfile();
                 ResetOverlayConfigContentIsOpen = false;
             }
             finally
@@ -1568,35 +1638,31 @@ namespace CapFrameX.ViewModel
         {
             int index = Convert.ToInt32(profile);
             // A click on the active profile keeps it: loading it again would drop the changes.
-            if (IsProfileSwitchDialogOpen || index == _appConfiguration.OverlayEntryConfigurationFile)
+            if (IsProfileDialogOpen || index == _appConfiguration.OverlayEntryConfigurationFile)
                 return;
 
-            _requestedProfile = index;
-            if (!_overlayEntryProvider.HasPendingChanges)
-            {
+            if (_overlayEntryProvider.HasPendingChanges)
+                ShowProfileDialog(EProfileDialog.Switch, index);
+            else
                 SwitchProfile(index);
-                return;
-            }
-
-            RaisePropertyChanged(nameof(ProfileSwitchTitle));
-            RaisePropertyChanged(nameof(ProfileSwitchMessage));
-            IsProfileSwitchDialogOpen = true;
         }
 
         private async Task OnSaveAndSwitchProfile()
         {
-            await SaveProfile(_appConfiguration.OverlayEntryConfigurationFile);
-            SaveButtonIsEnable = _overlayEntryProvider.HasPendingChanges;
-            // The provider logs a failed save and keeps the changes pending; so does the page.
+            int requested = _requestedProfile;
+            if (!await SaveActiveProfile())
+                return;
+
+            // An edit made meanwhile is not in the file.
             if (_overlayEntryProvider.HasPendingChanges)
-                IsProfileSwitchDialogOpen = false;
+                IsProfileDialogOpen = false;
             else
-                SwitchProfile(_requestedProfile);
+                SwitchProfile(requested);
         }
 
         private void SwitchProfile(int index)
         {
-            IsProfileSwitchDialogOpen = false;
+            IsProfileDialogOpen = false;
             _appConfiguration.OverlayEntryConfigurationFile = index;
             RaiseProfileProperties();
             ConfigSwitchCommand.Execute(index);

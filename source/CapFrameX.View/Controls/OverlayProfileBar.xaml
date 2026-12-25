@@ -103,7 +103,7 @@
                 Command="{Binding RowEditor.RedoCommand}" ToolTip="{loc:Tr OverlayRows_Redo}" AutomationProperties.Name="{loc:Tr OverlayRows_Redo}">
             <materialDesign:PackIcon Kind="Redo" Width="18" Height="18" />
         </Button>
-        <Button Style="{StaticResource OverlayRowPrimaryButton}" Command="{Binding SaveConfigCommand}" CommandParameter="3" IsEnabled="{Binding SaveButtonIsEnable}"
+        <Button Style="{StaticResource OverlayRowPrimaryButton}" Command="{Binding SaveConfigCommand}" CommandParameter="3" IsEnabled="{Binding CanSaveProfile}"
                 ToolTip="{loc:Tr OverlayView_SaveSelectionToCurrentConfig}" AutomationProperties.Name="{loc:Tr OverlayRows_Save}">
             <StackPanel Orientation="Horizontal">
                 <materialDesign:PackIcon Kind="ContentSave" Width="15" Height="15" Margin="0,0,6,0" VerticalAlignment="Center" />

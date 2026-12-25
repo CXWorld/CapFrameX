@@ -180,9 +180,8 @@ namespace CapFrameX.Mcp.Tools
                 _overlayService.RequestRefresh();
             }
 
-            bool persisted = persist && changed.Count > 0;
-            if (persisted)
-                await _overlayEntryProvider.SaveOverlayEntriesToJson(_config.OverlayEntryConfigurationFile)
+            bool persisted = persist && changed.Count > 0
+                && await _overlayEntryProvider.SaveOverlayEntriesToJson(_config.OverlayEntryConfigurationFile)
                     .ConfigureAwait(false);
 
             Log.Logger.Information(

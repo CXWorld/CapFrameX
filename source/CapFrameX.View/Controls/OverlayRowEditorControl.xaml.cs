@@ -4,6 +4,8 @@ using System;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Threading;
 
@@ -23,6 +25,8 @@ namespace CapFrameX.View.Controls
             Unloaded += (_, _) => _valueTimer.Stop();
             Loaded += (_, _) => UpdateValueTimer();
             DataContextChanged += OnDataContextChanged;
+            AddHandler(TextBoxBase.TextChangedEvent, new TextChangedEventHandler(OnFieldTextChanged));
+            AddHandler(LostFocusEvent, new RoutedEventHandler(OnFieldLostFocus));
         }
 
         private OverlayRowEditor Editor => (DataContext as OverlayViewModel)?.RowEditor;
@@ -159,6 +163,20 @@ namespace CapFrameX.View.Controls
         {
             if (e.Key == Key.Enter)
                 RowList.Focus();
+        }
+
+        // "Save" has to be usable while such a field has the focus: the click on it writes the field first.
+        private void OnFieldTextChanged(object sender, TextChangedEventArgs e)
+        {
+            if (DataContext is OverlayViewModel model && e.OriginalSource is TextBox { IsKeyboardFocused: true } field
+                && field.GetBindingExpression(TextBox.TextProperty)?.ParentBinding.UpdateSourceTrigger == UpdateSourceTrigger.LostFocus)
+                model.IsEditingField = true;
+        }
+
+        private void OnFieldLostFocus(object sender, RoutedEventArgs e)
+        {
+            if (DataContext is OverlayViewModel model)
+                model.IsEditingField = false;
         }
 
         private void OnNumberPreviewTextInput(object sender, TextCompositionEventArgs e)
