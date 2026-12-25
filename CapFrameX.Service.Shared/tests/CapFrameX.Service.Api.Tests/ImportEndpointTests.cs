@@ -373,6 +373,9 @@ public sealed class ImportEndpointTests(GuardedApiFactory factory)
         using var client = factory.CreateCaller();
         var id = Assert.Single((await client.GetFromJsonAsync<RecordsListResponse>("/api/records", Json))!.Records).Id;
 
+        // Opened before, so that a copy of it is kept.
+        Assert.Null((await client.GetFromJsonAsync<RecordDetailDto>($"/api/records/{id}", Json))!.Info.Comment);
+
         var response = await client.PatchAsJsonAsync($"/api/records/{id}", new RecordEdit(Comment: "new driver"), Json);
 
         var detail = await response.Content.ReadFromJsonAsync<RecordDetailDto>(Json);

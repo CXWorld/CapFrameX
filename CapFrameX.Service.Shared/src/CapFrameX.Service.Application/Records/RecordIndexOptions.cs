@@ -88,4 +88,10 @@ public sealed class RecordIndexOptions
     /// Scanning on the first event would read a half-written file and index the failure.
     /// </remarks>
     public TimeSpan SettleDelay { get; init; } = TimeSpan.FromSeconds(2);
+
+    /// <summary>
+    /// How often the frontend hears of a scan that takes long. On the first start a folder of a thousand captures takes minutes, and
+    /// the list is to fill up meanwhile.
+    /// </summary>
+    public TimeSpan TellEvery { get; init; } = TimeSpan.FromSeconds(3);
 }

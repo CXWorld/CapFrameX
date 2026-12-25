@@ -152,6 +152,30 @@ public sealed class RecordIndexerTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_long_scan_is_told_of_while_it_runs()
+    {
+        // On the first start the list fills up; nobody waits for the last of a thousand captures to see the first.
+        for (var index = 0; index < 5; index++)
+        {
+            Write($"{index}", CaptureFixture.Capture());
+        }
+
+        var options = new RecordIndexOptions { CaptureDirectory = _captures, TellEvery = TimeSpan.Zero };
+        using var indexer = Start(options);
+        Assert.True(await WaitForRecordsAsync(5));
+
+        // The last one is stored a moment before it is told.
+        for (var tries = 0; tries < 200 && Told().Count < 5; tries++)
+        {
+            await Task.Delay(25);
+        }
+
+        Assert.Equal([1, 1, 1, 1, 1], Told().Select(told => told.Added));
+
+        List<RecordsChangedDto> Told() => [.. _events.Published.Select(sent => sent.Payload).OfType<RecordsChangedDto>()];
+    }
+
+    [Fact]
     public async Task A_scan_that_changed_nothing_is_not_announced()
     {
         // The frontend reloads the list on this event, so a file the index cannot use has to stay
@@ -166,11 +190,11 @@ public sealed class RecordIndexerTests : IAsyncLifetime
         Assert.Empty(_events.Published);
     }
 
-    private RecordIndexer Start()
+    private RecordIndexer Start(RecordIndexOptions? options = null)
     {
         var indexer = new RecordIndexer(
             _provider.GetRequiredService<IServiceScopeFactory>(),
-            _provider.GetRequiredService<RecordIndexOptions>(),
+            options ?? _provider.GetRequiredService<RecordIndexOptions>(),
             _events,
             NullLogger<RecordIndexer>.Instance);
 

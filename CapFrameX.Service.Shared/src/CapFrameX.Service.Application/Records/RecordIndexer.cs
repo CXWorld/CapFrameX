@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using CapFrameX.Service.Contracts.Bridge;
 using CapFrameX.Service.Contracts.Records;
 using CapFrameX.Service.Core.Bridge;
@@ -123,13 +124,28 @@ public sealed class RecordIndexer : BackgroundService
             using var scope = _scopes.CreateScope();
             var index = scope.ServiceProvider.GetRequiredService<RecordIndex>();
 
-            var result = await index.ScanAsync(stoppingToken);
+            var told = default(RecordIndexResult);
+            var sinceTold = Stopwatch.StartNew();
 
-            if (!result.IsEmpty)
+            Tell(await index.ScanAsync(stoppingToken, soFar =>
             {
-                _events.Publish(
-                    BridgeEventTypes.RecordsChanged,
-                    new RecordsChangedDto(result.Added, result.Updated, result.Removed));
+                if (sinceTold.Elapsed >= _options.TellEvery)
+                {
+                    Tell(soFar);
+                }
+            }));
+
+            void Tell(RecordIndexResult soFar)
+            {
+                var news = new RecordsChangedDto(soFar.Added - told.Added, soFar.Updated - told.Updated, soFar.Removed - told.Removed);
+
+                if (news is not { Added: 0, Updated: 0, Removed: 0 })
+                {
+                    _events.Publish(BridgeEventTypes.RecordsChanged, news);
+                }
+
+                told = soFar;
+                sinceTold.Restart();
             }
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)

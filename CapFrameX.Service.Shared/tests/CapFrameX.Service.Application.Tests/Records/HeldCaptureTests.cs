@@ -1,9 +1,11 @@
 using CapFrameX.Data.Session.Contracts;
 using CapFrameX.Service.Application.Records;
 using CapFrameX.Service.Contracts.Records;
+using CapFrameX.Service.Contracts.Settings;
 using CapFrameX.Service.Data;
 using CapFrameX.Service.Records;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Newtonsoft.Json;
 using Session = CapFrameX.Service.Data.Models.Session;
 
@@ -377,6 +379,37 @@ public sealed class HeldCaptureTests : IAsyncLifetime
         Assert.Equal(("corrected", RecordIndexPlanner.CurrentIndexVersion), (record.GameName, record.IndexVersion));
         Assert.True(record.AverageFps > 1);
         Assert.Equal(default, await _library.ScanAsync());
+    }
+
+    [Fact]
+    public async Task The_numbers_of_the_list_follow_the_rounding_also_where_there_is_no_file()
+    {
+        var path = _library.Write("one");
+        await _library.ImportAsync(path);
+        File.Delete(path);
+        await _library.Settings.ApplyAsync(new AppSettingsPatch(Analysis: new AnalysisSettingsPatch(FpsValuesRoundingDigits: 0)));
+
+        await _library.ScanAsync();
+
+        var average = (await _library.TheRecordAsync()).AverageFps!.Value;
+        Assert.Equal(Math.Round(average), average);
+    }
+
+    [Fact]
+    public async Task An_import_keeps_nothing_of_a_capture_in_memory()
+    {
+        // Each is megabytes, and there may be thousands.
+        await _library.WithAsync<CapFrameXDbContext, bool>(async context =>
+        {
+            var importer = ActivatorUtilities.CreateInstance<RecordImporter>(_library.Services, context);
+
+            await importer.ImportFileAsync(_library.Write("one"));
+            Assert.Empty(context.ChangeTracker.Entries());
+            await importer.ImportFileAsync(_library.Write("notes", "{}"));
+            Assert.Empty(context.ChangeTracker.Entries());
+
+            return true;
+        });
     }
 
     [Fact]
