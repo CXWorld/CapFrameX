@@ -185,9 +185,22 @@ public sealed class AnalysisServiceTests
 
         var analysis = Analyze(session, new AnalysisRequest());
 
-        var expected = session.GetFrametimeDistributionPoints(0, end, Settings);
-        Assert.Equal(expected.Count, analysis.Distribution.Count);
-        Assert.Equal(expected.Select(point => point.Y), analysis.Distribution.Select(point => point.Y));
+        var expected = FrametimeDistributionLine.WithEmptyBins(session.GetFrametimeDistributionPoints(0, end, Settings));
+        Assert.Equal(expected.Select(point => (point.X, point.Y)), analysis.Distribution.Select(point => (point.X, point.Y)));
+    }
+
+    [Fact]
+    public void The_distribution_shows_no_frames_where_there_are_none()
+    {
+        // Frames of 10 ms and two hitches of 50 ms: a chart joins the points by a line, which must not climb across the 40 ms between them.
+        // A point stands at the end of its tenth of a millisecond.
+        double[] frametimes = [.. Enumerable.Repeat(10d, 50), 50d, 50d];
+
+        var line = Analyze(Captures.Of(Captures.Run(frametimes)), new AnalysisRequest()).Distribution;
+
+        Assert.Equal([10.1, 10.2, 50d, 50.1], line.Select(point => Math.Round(point.X, 1)));
+        Assert.Equal([true, false, false, true], line.Select(point => point.Y > 0));
+        Assert.Equal(100, line.Sum(point => point.Y), 6);
     }
 
     [Fact]

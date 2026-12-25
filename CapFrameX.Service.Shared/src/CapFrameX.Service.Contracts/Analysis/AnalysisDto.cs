@@ -117,7 +117,9 @@ public sealed record AnalysisThresholdsDto(
 /// <param name="FramePacing">How evenly the frames arrived.</param>
 /// <param name="PcLatency">Latency, or <c>null</c> where the capture does not carry it.</param>
 /// <param name="LShape">Frame rate against percentile, the curve CapFrameX calls the L-shape.</param>
-/// <param name="Distribution">How the frame times are distributed.</param>
+/// <param name="Distribution">
+/// How the frame times are distributed: the line through the bins, which lies on zero across a gap no frame falls into.
+/// </param>
 /// <param name="Window">What stretch of the capture this covers.</param>
 /// <param name="Thresholds">What it was told to assume.</param>
 /// <param name="Percentiles">

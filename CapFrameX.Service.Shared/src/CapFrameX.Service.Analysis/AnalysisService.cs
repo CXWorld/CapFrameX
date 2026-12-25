@@ -49,7 +49,8 @@ public sealed class AnalysisService
             FramePacing: Pacing(points, frametimes),
             PcLatency: Latency(scoped, start, end),
             LShape: LShape(frametimes, request.LShapeMetric),
-            Distribution: Points(scoped.GetFrametimeDistributionPoints(start, end, _settings, request.OutlierMethod)),
+            Distribution: Points(FrametimeDistributionLine.WithEmptyBins(
+                scoped.GetFrametimeDistributionPoints(start, end, _settings, request.OutlierMethod))),
             Window: new AnalysisWindowDto(start, end, frametimes.Length, request.Run),
             Thresholds: new AnalysisThresholdsDto(
                 _settings.StutteringFactor,
