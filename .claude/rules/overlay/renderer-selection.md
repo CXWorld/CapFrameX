@@ -41,7 +41,8 @@ RTSS" off): the entry feed, the capture timer, the countdowns and the capture st
 auto-hide ("Auto hide while capture", `AutoDisableOverlay`) hides every renderer through
 `IsOverlayActive`; RTSS' global OSD switch (`OnOSDOff`/`OnOSDOn`, which also hides other RTSS
 clients) is only toggled when RTSS renders at the start, and given back at the stop even after a
-renderer switch. Tests: `CaptureManagerTest` (`AutoDisableOverlay_*`), `OverlayProfileRefreshTest`.
+renderer switch. What the start switched off, the stop switches on again, also when "Auto-disable" was
+unticked in between; before 2026-12-25 the overlay then stayed off. Tests: `CaptureManagerTest` (`AutoDisableOverlay_*`), `OverlayProfileRefreshTest`.
 
 A hide costs the game nothing in any CapFrameX renderer. The in-game hook and the Vulkan layer keep
 their OSD instance and GPU resources through it and only stop drawing (OSD repo CLAUDE.md, "Hide and
