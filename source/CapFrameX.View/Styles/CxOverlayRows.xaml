@@ -253,6 +253,8 @@
             <Setter.Value>
                 <Style TargetType="ToggleButton">
                     <Setter Property="Cursor" Value="Hand" />
+                    <!--Screen readers see the button only, not the picker around it.-->
+                    <Setter Property="AutomationProperties.Name" Value="{Binding ToolTip, RelativeSource={RelativeSource AncestorType={x:Type ctrls:CXColorPicker}}}" />
                     <Setter Property="Template">
                         <Setter.Value>
                             <ControlTemplate TargetType="ToggleButton">

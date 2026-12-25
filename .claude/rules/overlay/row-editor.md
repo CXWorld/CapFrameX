@@ -94,6 +94,11 @@ only as `GroupSeparators` of the row below.
   that file. A setting of an entry that is added to the profile file belongs into `OverlayEntryState`, or
   undo and this comparison miss it.
 
+- The names of values wrap on the right side instead of ending in an ellipsis: those of drives and of the GPU
+  memory differ at the end only. The rows on the left keep their height and show the full name as tool tip.
+- `CXColorPicker` is unknown to screen readers. Its button takes the name from the tool tip of the picker
+  (`OverlayRowSwatch`), so a swatch needs a tool tip that says what it colors.
+
 ## Several selected rows
 
 Ctrl and Shift select as in the file lists of Windows, rows that are apart included; empty lines do not

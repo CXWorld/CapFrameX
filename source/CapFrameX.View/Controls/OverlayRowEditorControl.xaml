@@ -275,8 +275,13 @@
                         <Setter TargetName="Label" Property="FontSize" Value="12" />
                         <Setter TargetName="Label" Property="FontWeight" Value="Normal" />
                     </DataTrigger>
+                    <!--The names of long values differ at the end only, so they take a second line.-->
                     <DataTrigger Binding="{Binding IsValue}" Value="True">
-                        <Setter TargetName="Line" Property="Height" Value="24" />
+                        <Setter TargetName="Line" Property="Height" Value="Auto" />
+                        <Setter TargetName="Line" Property="MinHeight" Value="24" />
+                        <Setter TargetName="Label" Property="Margin" Value="0,3" />
+                        <Setter TargetName="Label" Property="TextWrapping" Value="Wrap" />
+                        <Setter TargetName="Label" Property="TextTrimming" Value="None" />
                         <Setter TargetName="Expander" Property="Kind" Value="DragVertical" />
                         <Setter TargetName="Expander" Property="Opacity" Value="0.45" />
                         <Setter TargetName="ValueButton" Property="Visibility" Value="Visible" />
@@ -395,7 +400,7 @@
                                     <TextBlock Style="{StaticResource OverlayRowLabel}" Text="{loc:Tr OverlayRows_ValueColor}" />
                                 </DockPanel>
                                 <Separator Style="{StaticResource OverlayRowSeparator}" />
-                                <DockPanel Height="32" ToolTip="{loc:Tr OverlayView_PercentageFormatHint}">
+                                <DockPanel Height="32" ToolTip="{loc:Tr OverlayRows_NameSizeHint}">
                                     <TextBlock DockPanel.Dock="Right" Style="{StaticResource OverlayRowLabel}" Margin="4,0,0,0" Text="%" />
                                     <TextBox DockPanel.Dock="Right" Style="{StaticResource OverlayRowTextBox}" Width="60" TextAlignment="Right"
                                              Text="{Binding RowEditor.SelectionNameSize, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="{loc:Tr OverlayRows_NameSize}"
@@ -403,7 +408,7 @@
                                              materialDesign:HintAssist.Hint="{loc:Tr OverlayRows_Mixed}" materialDesign:HintAssist.IsFloating="False" />
                                     <TextBlock Style="{StaticResource OverlayRowLabel}" Text="{loc:Tr OverlayRows_NameSize}" />
                                 </DockPanel>
-                                <DockPanel Height="32" ToolTip="{loc:Tr OverlayView_PercentageFormatHint}">
+                                <DockPanel Height="32" ToolTip="{loc:Tr OverlayRows_ValueSizeHint}">
                                     <TextBlock DockPanel.Dock="Right" Style="{StaticResource OverlayRowLabel}" Margin="4,0,0,0" Text="%" />
                                     <TextBox DockPanel.Dock="Right" Style="{StaticResource OverlayRowTextBox}" Width="60" TextAlignment="Right"
                                              Text="{Binding RowEditor.SelectionValueSize, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="{loc:Tr OverlayRows_ValueSize}"
@@ -434,13 +439,16 @@
                                 <StackPanel Visibility="{Binding RowEditor.SelectedRow.HasLabel, Converter={StaticResource TrueToVisibleConverter}}">
                                     <TextBlock Style="{StaticResource OverlayRowSection}" Text="{loc:Tr OverlayRows_Row}" />
                                     <DockPanel Height="32">
-                                        <ctrls:CXColorPicker DockPanel.Dock="Right" Style="{StaticResource OverlayRowSwatch}" ToolTip="{loc:Tr OverlayRows_Color}"
-                                                             SelectedColor="{Binding RowEditor.SelectedRow.Color, Converter={StaticResource StringColorConverter}, Mode=TwoWay}" />
                                         <TextBlock Style="{StaticResource OverlayRowLabel}" MinWidth="52" Margin="0,0,10,0" Text="{loc:Tr OverlayRows_Name}" />
-                                        <TextBox x:Name="RowName" Style="{StaticResource OverlayRowTextBox}" Margin="0,0,10,0"
+                                        <TextBox x:Name="RowName" Style="{StaticResource OverlayRowTextBox}"
                                                  Text="{Binding RowEditor.SelectedRow.Name, UpdateSourceTrigger=LostFocus}"
                                                  AutomationProperties.Name="{loc:Tr OverlayRows_Name}" PreviewKeyDown="OnFieldPreviewKeyDown"
                                                  materialDesign:HintAssist.Hint="{loc:Tr OverlayRows_NoLabel}" materialDesign:HintAssist.IsFloating="False" />
+                                    </DockPanel>
+                                    <DockPanel Height="32">
+                                        <ctrls:CXColorPicker DockPanel.Dock="Right" Style="{StaticResource OverlayRowSwatch}" ToolTip="{loc:Tr OverlayRows_NameColor}"
+                                                             SelectedColor="{Binding RowEditor.SelectedRow.Color, Converter={StaticResource StringColorConverter}, Mode=TwoWay}" />
+                                        <TextBlock Style="{StaticResource OverlayRowLabel}" Text="{loc:Tr OverlayRows_NameColor}" />
                                     </DockPanel>
                                     <Separator Style="{StaticResource OverlayRowSeparator}" />
                                 </StackPanel>
@@ -454,7 +462,7 @@
                                     </ItemsControl.ItemsPanel>
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate DataType="{x:Type rows:OverlayValueItem}">
-                                            <Border x:Name="Surface" Height="22" Margin="0,0,6,4" CornerRadius="4"
+                                            <Border x:Name="Surface" MinHeight="22" Margin="0,0,6,4" CornerRadius="4"
                                                     Background="{DynamicResource MaterialDesign.Brush.TextBox.HoverBackground}">
                                                 <DockPanel>
                                                     <Button x:Name="RemoveValue" DockPanel.Dock="Right" Style="{StaticResource OverlayRowIconButton}" Width="20" Height="20" Margin="-4,0,1,0"
@@ -466,8 +474,7 @@
                                                     <Button Style="{StaticResource OverlayRowChipButton}" AutomationProperties.Name="{Binding Label}"
                                                             Command="{Binding DataContext.RowEditor.SelectValueCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                             CommandParameter="{Binding}">
-                                                        <TextBlock Text="{Binding Label}" FontSize="11.5" TextTrimming="CharacterEllipsis"
-                                                                   ToolTip="{Binding Label}" ctrls:TrimmedTextToolTip.IsEnabled="True" />
+                                                        <TextBlock Margin="0,3" Text="{Binding Label}" FontSize="11.5" TextWrapping="Wrap" />
                                                     </Button>
                                                 </DockPanel>
                                             </Border>
@@ -484,9 +491,9 @@
 
                                 <StackPanel IsEnabled="{Binding OverlayItemsOptionsEnabled}">
                                     <DockPanel Height="32">
-                                        <ctrls:CXColorPicker DockPanel.Dock="Right" Style="{StaticResource OverlayRowSwatch}" ToolTip="{loc:Tr OverlayRows_Color}"
+                                        <ctrls:CXColorPicker DockPanel.Dock="Right" Style="{StaticResource OverlayRowSwatch}" ToolTip="{loc:Tr OverlayRows_ValueColor}"
                                                              SelectedColor="{Binding SelectedOverlayEntry.Color, Converter={StaticResource StringColorConverter}, Mode=TwoWay}" />
-                                        <TextBlock Style="{StaticResource OverlayRowLabel}" Text="{loc:Tr OverlayRows_Color}" />
+                                        <TextBlock Style="{StaticResource OverlayRowLabel}" Text="{loc:Tr OverlayRows_ValueColor}" />
                                     </DockPanel>
                                     <!--Limits exist for numeric entries only.-->
                                     <StackPanel Visibility="{Binding SelectedOverlayEntry.IsNumeric, Converter={StaticResource TrueToVisibleConverter}, FallbackValue=Collapsed}">
@@ -522,14 +529,14 @@
                                                 <ColumnDefinition Width="8" />
                                                 <ColumnDefinition />
                                             </Grid.ColumnDefinitions>
-                                            <DockPanel ToolTip="{loc:Tr OverlayView_PercentageFormatHint}">
+                                            <DockPanel ToolTip="{loc:Tr OverlayRows_NameSizeHint}">
                                                 <TextBlock DockPanel.Dock="Right" Style="{StaticResource OverlayRowLabel}" Margin="4,0,0,0" Text="%" />
                                                 <TextBox DockPanel.Dock="Right" Style="{StaticResource OverlayRowTextBox}" Width="32" TextAlignment="Right"
                                                          Text="{Binding RowEditor.SelectedRow.FontSize, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="{loc:Tr OverlayRows_NameSize}"
                                                          PreviewKeyDown="OnFieldPreviewKeyDown" PreviewTextInput="OnNumberPreviewTextInput" />
                                                 <TextBlock Style="{StaticResource OverlayRowLabel}" Text="{loc:Tr OverlayRows_NameSize}" />
                                             </DockPanel>
-                                            <DockPanel Grid.Column="2" ToolTip="{loc:Tr OverlayView_PercentageFormatHint}">
+                                            <DockPanel Grid.Column="2" ToolTip="{loc:Tr OverlayRows_ValueSizeHint}">
                                                 <TextBlock DockPanel.Dock="Right" Style="{StaticResource OverlayRowLabel}" Margin="4,0,0,0" Text="%" />
                                                 <TextBox DockPanel.Dock="Right" Style="{StaticResource OverlayRowTextBox}" Width="32" TextAlignment="Right"
                                                          Text="{Binding SelectedOverlayEntry.ValueFontSize, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="{loc:Tr OverlayRows_ValueSize}"
