@@ -36,6 +36,7 @@ only as `GroupSeparators` of the row below.
   all") are the ten groups of the former "Group control". The search takes every word on its own and in any
   order. It also looks at the unit, the category and the sensor type, which is the second to last part of the
   identifier, in English and in the languages of the interface and the overlay ("cpu temp", "gpu takt").
+  A search without a result says so in a live region, which needs its event raised (code-behind).
 - `OverlayProfileBar` stands beside the tabs (`TabHeaderPanel.Trailing`), also on the OSD options, since
   "Small units" changes the profile, too. It is hidden while a tile overlay is active.
 
@@ -125,4 +126,4 @@ of Windows is missing.
 
 Tests: `OverlayRowOperationsTest`, `OverlayProfileHistoryTest`, `OverlayRowEditorTest`, `OverlayValueCatalogTest`,
 `OverlayViewModelSaveButtonTest` (profile switch, saving and loading, order from another client),
-`ReadableColorConverterTest`.
+`ReadableColorConverterTest`, `OverlayRowEditorControlTest` (the control itself, right side).

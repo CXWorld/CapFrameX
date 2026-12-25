@@ -3,6 +3,7 @@ using CapFrameX.ViewModel.OverlayRows;
 using System;
 using System.Linq;
 using System.Windows;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
@@ -153,6 +154,13 @@ namespace CapFrameX.View.Controls
 
         private void OnAddValueClick(object sender, RoutedEventArgs e)
             => Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(() => CatalogSearch.Focus()));
+
+        // A screen reader does not notice a text that appears; the event of a live region makes it read it.
+        private void OnNothingFoundVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
+        {
+            if (e.NewValue is true)
+                UIElementAutomationPeer.CreatePeerForElement((UIElement)sender)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+        }
 
         private void OnCopyStyleClick(object sender, RoutedEventArgs e) => CopyStylePopup.IsOpen = true;
 

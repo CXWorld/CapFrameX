@@ -160,6 +160,8 @@ namespace CapFrameX.ViewModel.OverlayRows
             }
         }
 
+        public bool IsSearchEmpty => IsSearching && Items.Count == 0;
+
         public void SetEntries(IEnumerable<IOverlayEntry> entries)
         {
             // Entries of the application share one sort key; their own order in the profile changes

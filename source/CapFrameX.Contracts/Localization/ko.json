@@ -1226,6 +1226,7 @@
     "OverlayRows_NameSize": "이름 크기",
     "OverlayRows_NoLabel": "레이블 없음",
     "OverlayRows_NotAvailable": "현재 렌더러 또는 설정에서는 사용할 수 없습니다.",
+    "OverlayRows_NothingFound": "값을 찾을 수 없습니다. 다른 단어를 입력하거나 검색어를 지우세요.",
     "OverlayRows_NothingShown": "오버레이가 비어 있습니다. 오른쪽에서 값을 추가하세요.",
     "OverlayRows_Profile": "프로필",
     "OverlayRows_ProfileName": "프로필 {0}",

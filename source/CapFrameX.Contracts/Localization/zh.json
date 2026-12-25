@@ -1225,6 +1225,7 @@
     "OverlayRows_NameSize": "名称字号",
     "OverlayRows_NoLabel": "无标签",
     "OverlayRows_NotAvailable": "当前渲染器或设置下不可用。",
+    "OverlayRows_NothingFound": "未找到数值。请换一个词，或清空搜索。",
     "OverlayRows_NothingShown": "叠加层为空。请从右侧添加数值。",
     "OverlayRows_Profile": "配置文件",
     "OverlayRows_ProfileName": "配置文件 {0}",

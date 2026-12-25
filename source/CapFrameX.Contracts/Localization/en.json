@@ -1227,6 +1227,7 @@
     "OverlayRows_NameSize": "Name size",
     "OverlayRows_NoLabel": "No label",
     "OverlayRows_NotAvailable": "Not available with the current renderer or settings.",
+    "OverlayRows_NothingFound": "No values found. Try another word or clear the search.",
     "OverlayRows_NothingShown": "The overlay is empty. Add values from the right.",
     "OverlayRows_Profile": "Profile",
     "OverlayRows_ProfileName": "Profile {0}",

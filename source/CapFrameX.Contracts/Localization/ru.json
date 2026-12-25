@@ -1097,6 +1097,7 @@
     "OverlayRows_NameSize": "Размер имени",
     "OverlayRows_NoLabel": "Без подписи",
     "OverlayRows_NotAvailable": "Недоступно с текущим рендерером или настройками.",
+    "OverlayRows_NothingFound": "Значения не найдены. Введите другое слово или очистите поиск.",
     "OverlayRows_NothingShown": "Оверлей пуст. Добавьте значения справа.",
     "OverlayRows_Profile": "Профиль",
     "OverlayRows_ProfileName": "Профиль {0}",

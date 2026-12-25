@@ -606,11 +606,17 @@
                         <TextBox x:Name="CatalogSearch" DockPanel.Dock="Top" Style="{StaticResource OverlayRowTextBox}" Height="28" Margin="0,0,12,6"
                                  Text="{Binding RowEditor.CatalogSearchText, UpdateSourceTrigger=PropertyChanged}"
                                  materialDesign:HintAssist.Hint="{loc:Tr OverlayView_Search}" materialDesign:HintAssist.IsFloating="False"
-                                 materialDesign:TextFieldAssist.HasClearButton="True" ToolTip="{loc:Tr OverlayRows_SearchHint}" />
-                        <ListBox x:Name="CatalogList" Style="{StaticResource OverlayRowList}" ItemContainerStyle="{StaticResource OverlayCatalogListItem}"
-                                 ItemsSource="{Binding RowEditor.CatalogItems}" AutomationProperties.Name="{loc:Tr OverlayRows_AddValues}"
-                                 dragdrop:DragDrop.IsDragSource="True" dragdrop:DragDrop.DragHandler="{Binding RowEditor.DragHandler}"
-                                 dragdrop:DragDrop.DragAdornerTemplate="{StaticResource DragLabel}" />
+                                 materialDesign:TextFieldAssist.HasClearButton="True" ToolTip="{loc:Tr OverlayRows_SearchHint}" AutomationProperties.Name="{loc:Tr OverlayView_Search}" />
+                        <Grid>
+                            <ListBox x:Name="CatalogList" Style="{StaticResource OverlayRowList}" ItemContainerStyle="{StaticResource OverlayCatalogListItem}"
+                                     ItemsSource="{Binding RowEditor.CatalogItems}" AutomationProperties.Name="{loc:Tr OverlayRows_AddValues}"
+                                     dragdrop:DragDrop.IsDragSource="True" dragdrop:DragDrop.DragHandler="{Binding RowEditor.DragHandler}"
+                                     dragdrop:DragDrop.DragAdornerTemplate="{StaticResource DragLabel}" />
+                            <TextBlock Margin="12,40,24,0" TextWrapping="Wrap" TextAlignment="Center" Text="{loc:Tr OverlayRows_NothingFound}"
+                                       Foreground="{DynamicResource MaterialDesign.Brush.ForegroundLight}"
+                                       Visibility="{Binding RowEditor.IsCatalogSearchEmpty, Converter={StaticResource TrueToVisibleConverter}, FallbackValue=Collapsed}"
+                                       AutomationProperties.LiveSetting="Polite" IsVisibleChanged="OnNothingFoundVisibleChanged" />
+                        </Grid>
                     </DockPanel>
                 </Grid>
             </DockPanel>

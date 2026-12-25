@@ -172,8 +172,12 @@ namespace CapFrameX.ViewModel.OverlayRows
             {
                 _catalog.SearchText = value;
                 RaisePropertyChanged();
+                RaisePropertyChanged(nameof(IsCatalogSearchEmpty));
             }
         }
+
+        /// <summary>The search finds nothing, which the page says instead of showing an empty list.</summary>
+        public bool IsCatalogSearchEmpty => _catalog.IsSearchEmpty;
 
         /// <summary>The selected rows from top to bottom.</summary>
         public IReadOnlyList<OverlayRowItem> SelectedRows => _selection.Rows;
@@ -634,6 +638,7 @@ namespace CapFrameX.ViewModel.OverlayRows
             int selectedIndex = SelectedRows.Count == 0 ? -1 : Items.IndexOf(SelectedRows[0]);
             Synchronize(Items, items);
             _catalog.SetEntries(_entries);
+            RaisePropertyChanged(nameof(IsCatalogSearchEmpty));
             RaisePropertyChanged(nameof(Summary));
             RaisePropertyChanged(nameof(HasRows));
 

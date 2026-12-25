@@ -497,6 +497,32 @@ namespace CapFrameX.Test.ViewModel.OverlayRows
         }
 
         [TestMethod]
+        public void Catalog_SaysWhenTheSearchFindsNothing()
+        {
+            var editor = Create("A:a, B:b", out var entries);
+            // What the page knows: it reads the property only when it is reported.
+            bool shown = false;
+            editor.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(OverlayRowEditor.IsCatalogSearchEmpty))
+                    shown = editor.IsCatalogSearchEmpty;
+            };
+
+            editor.CatalogSearchText = "b";
+            Assert.IsFalse(shown);
+            entries.RemoveAt(1);
+            Pump();
+            Assert.IsTrue(shown, "the value is gone while its name is still searched");
+
+            editor.CatalogSearchText = "a";
+            Assert.IsFalse(shown);
+            editor.CatalogSearchText = "xyz";
+            Assert.IsTrue(shown);
+            editor.CatalogSearchText = " ";
+            Assert.IsFalse(shown);
+        }
+
+        [TestMethod]
         public void AnEntryTwiceInTheProfile_IsEditedLikeAnyOther()
         {
             var editor = Create("A:a, B:b, _, C:c a, (D:b)", out var entries);
