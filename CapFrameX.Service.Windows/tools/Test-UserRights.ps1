@@ -20,6 +20,7 @@ Of the build that is tried. Both have to be built: the service, and CapFrameX.Se
 
 .PARAMETER Rehearsal
 Without the prompt, to check this script itself: the tests are skipped then and Windows does not start the service, and both has to be said.
+What it makes of a real run it shows with reports that are made up: a good one, and some with one thing wrong each.
 #>
 param(
     [string]$Configuration = 'Release',
@@ -38,6 +39,9 @@ if ($Elevated) {
     $ErrorActionPreference = 'Continue'
     $report = [ordered]@{ administrator = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole('Administrators') }
     $copy = "$Elevated\Copy"
+
+    # Where the service must refuse to put captures. With this run's own name, so that a folder that is there was made by it.
+    $closed = [ordered]@{ windows = "$env:SystemRoot\Temp\$(Split-Path $Elevated -Leaf)"; programs = "$env:ProgramFiles\$(Split-Path $Elevated -Leaf)" }
 
     try {
         $said = & dotnet test $tests --nologo --filter 'FullyQualifiedName~ElevatedTests' --logger 'console;verbosity=normal' 2>&1 | ForEach-Object { "$_" }
@@ -70,10 +74,10 @@ if ($Elevated) {
                 design      = Ask 'Post' 'overlay/profiles' @{ name = 'Tried'; copyOf = 'Capture-Session' }
                 ignored     = Ask 'Post' 'capture/ignore' @{ name = 'nobody.exe' }
                 records     = Ask 'Get' 'records'
-                windows     = Ask 'Patch' 'settings' @{ paths = @{ captureDirectory = "$env:SystemRoot\Temp\CapFrameX" } }
-                programs    = Ask 'Patch' 'settings' @{ paths = @{ captureDirectory = "$env:ProgramFiles\CapFrameX Captures" } }
+                windows     = Ask 'Patch' 'settings' @{ paths = @{ captureDirectory = $closed.windows } }
+                programs    = Ask 'Patch' 'settings' @{ paths = @{ captureDirectory = $closed.programs } }
             }
-            $report.created = @("$env:SystemRoot\Temp\CapFrameX", "$env:ProgramFiles\CapFrameX Captures" | Where-Object { Test-Path $_ })
+            $report.created = @($closed.Values | Where-Object { Test-Path -LiteralPath $_ })
             $report.made = @(Get-ChildItem -LiteralPath $copy -Recurse -Force -File | Where-Object { $_.CreationTime -gt $service.StartTime } | ForEach-Object {
                     [ordered]@{ file = $_.FullName.Substring($copy.Length + 1); owner = (Get-Acl -LiteralPath $_.FullName).Owner } })
             $report.end = Ask 'Post' 'app/shutdown'
@@ -83,6 +87,7 @@ if ($Elevated) {
     catch { $report.error = "$_" }
     finally {
         if ($service -and -not $service.HasExited) { $service.Kill() }
+        foreach ($made in $closed.Values) { if (Test-Path -LiteralPath $made) { try { [IO.Directory]::Delete($made) } catch { $report.left = "$made could not be removed: $_" } } }
         $report | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath "$Elevated\report.tmp" -Encoding utf8
         Move-Item -LiteralPath "$Elevated\report.tmp" -Destination "$Elevated\report.json" -Force
     }
@@ -94,6 +99,30 @@ $failures = New-Object Collections.Generic.List[string]
 function Check([string]$what, [bool]$good, [string]$detail = '') {
     Write-Host ('  {0,-6} {1}{2}' -f $(if ($good) { 'ok' } else { 'FAILED' }), $what, $(if ($detail) { " - $detail" })) -ForegroundColor $(if ($good) { 'Green' } else { 'Red' })
     if (-not $good) { $failures.Add("$what $detail") }
+}
+
+# What a run with the rights has to have shown, one line each.
+function Read-Report($report) {
+    function Say([string]$what, [bool]$good, [string]$detail = '') { [pscustomobject]@{ what = $what; good = $good; detail = $detail } }
+
+    if ($report.error) { Say 'the administrator''s half' $false $report.error }
+
+    Say 'it was an administrator' $report.administrator
+    Say 'the tests ran' (@($report.tests).Count -ge 5) "$(@($report.tests).Count) of them"
+    foreach ($test in $report.tests) { Say ($test -replace '^\w+ ', '' -replace '_', ' ') ($test -match '^Passed') }
+
+    foreach ($asked in 'health', 'setting', 'design', 'ignored', 'records') { Say "the service answers: $asked" ($report.answers.$asked -in 200, 201) "$($report.answers.$asked)" }
+    foreach ($asked in 'windows', 'programs') { Say "no captures into: $asked" ($report.answers.$asked -eq 400) "$($report.answers.$asked)" }
+    Say 'and no folder was made there' (-not @($report.created).Count) ("$($report.created) $($report.left)".Trim())
+
+    # As it was while the service ran: token and port go with it.
+    $made = @($report.made)
+    foreach ($file in 'Logs\CapFrameX.Service.log', 'capframex.db', 'run\service.port', 'run\service.token', 'Configuration\ServiceSettings.json', 'Configuration\OverlayProfiles\Tried.json') {
+        Say "it wrote $file" ([bool]($made | Where-Object { $_.file -eq $file }) -or (Test-Path -LiteralPath "$copy\$file" -PathType Leaf))
+    }
+    $others = @($made | Where-Object { $_.owner -ne $me -and $_.file -notmatch '^Configuration\\OverlayHook\\' })
+    Say 'and all of it is the user''s' ($made.Count -gt 5 -and -not $others.Count) ($(if ($others.Count) { ($others | ForEach-Object { "$($_.file): $($_.owner)" }) -join '; ' } else { "$($made.Count) files" }))
+    Say 'it ended by itself' ($report.service -eq 'ended with 0') $report.service
 }
 
 foreach ($needed in "$build\CapFrameX.Service.Windows.exe", $tests) { if (-not (Test-Path -LiteralPath $needed)) { throw "Not built: $needed" } }
@@ -121,28 +150,39 @@ try {
     if ($Rehearsal) {
         Check 'without the rights the tests are skipped' (@($report.tests).Count -ge 5 -and -not @($report.tests | Where-Object { $_ -notmatch '^Skipped' }).Count) "$(@($report.tests).Count) of them"
         Check 'and Windows does not start the service' ([bool]$report.error -and -not $report.service) $report.error
-        return
+
+        $files = 'Logs\CapFrameX.Service.log', 'capframex.db', 'run\service.port', 'run\service.token', 'Configuration\ServiceSettings.json', 'Configuration\OverlayProfiles\Tried.json', 'capframex.db-wal'
+        $madeUp = [ordered]@{
+            'a good one'                      = { }
+            'no administrator'                = { $run.administrator = $false }
+            'a test that failed'              = { $run.tests[2] = 'Failed C [1 ms]' }
+            'too few tests'                   = { $run.tests = @('Passed A [1 ms]') }
+            'a route that does not answer'    = { $run.answers.design = 500 }
+            'captures in a folder of Windows' = { $run.answers.windows = 200 }
+            'a folder that was made there'    = { $run.created = @('C:\there') }
+            'a token that was not written'    = { $run.made = @($run.made | Where-Object { $_.file -ne 'run\service.token' }) }
+            'a file of the administrators'    = { $run.made[1].owner = 'BUILTIN\Administrators' }
+            'a service that did not end'      = { $run.service = 'did not end and was stopped' }
+            'an error'                        = { $run | Add-Member error 'something' }
+        }
+        foreach ($name in $madeUp.Keys) {
+            $run = [ordered]@{
+                administrator = $true
+                tests         = @('A', 'B', 'C', 'D', 'E' | ForEach-Object { "Passed $_ [1 ms]" })
+                answers       = [ordered]@{ health = 200; setting = 200; design = 201; ignored = 200; records = 200; windows = 400; programs = 400 }
+                created       = @()
+                made          = @($files | ForEach-Object { [ordered]@{ file = $_; owner = $me } })
+                service       = 'ended with 0'
+            } | ConvertTo-Json -Depth 5 | ConvertFrom-Json
+            . $madeUp[$name]
+            $said = @(Read-Report $run | Where-Object { -not $_.good })
+            Check "made up, $name" ($said.Count -eq [int]($name -ne 'a good one')) (($said | ForEach-Object { $_.what }) -join '; ')
+        }
     }
-
-    if ($report.error) { Check 'the administrator''s half' $false $report.error }
-
-    Check 'it was an administrator' $report.administrator
-    Check 'the tests ran' (@($report.tests).Count -ge 5) "$(@($report.tests).Count) of them"
-    foreach ($test in $report.tests) { Check ($test -replace '^\w+ ', '' -replace '_', ' ') ($test -match '^Passed') }
-    foreach ($line in $report.errors) { Write-Host "         $line" }
-
-    foreach ($asked in 'health', 'setting', 'design', 'ignored', 'records') { Check "the service answers: $asked" ($report.answers.$asked -in 200, 201) "$($report.answers.$asked)" }
-    foreach ($asked in 'windows', 'programs') { Check "no captures into: $asked" ($report.answers.$asked -eq 400) "$($report.answers.$asked)" }
-    Check 'and no folder was made there' (-not @($report.created).Count) "$($report.created)"
-
-    # .held files go with the service.
-    $made = @($report.made)
-    foreach ($file in 'Logs\CapFrameX.Service.log', 'capframex.db', 'run\service.port', 'run\service.token', 'Configuration\ServiceSettings.json', 'Configuration\OverlayProfiles\Tried.json') {
-        Check "it wrote $file" (Test-Path -LiteralPath "$copy\$file" -PathType Leaf) -or [bool]($made | Where-Object { $_.file -eq $file })
+    else {
+        foreach ($said in Read-Report $report) { Check $said.what $said.good $said.detail }
+        foreach ($line in $report.errors) { Write-Host "         $line" }
     }
-    $others = @($made | Where-Object { $_.owner -ne $me -and $_.file -notmatch '^Configuration\\OverlayHook\\' })
-    Check 'and all of it is the user''s' ($made.Count -gt 5 -and -not $others.Count) ($(if ($others.Count) { ($others | ForEach-Object { "$($_.file): $($_.owner)" }) -join '; ' } else { "$($made.Count) files" }))
-    Check 'it ended by itself' ($report.service -eq 'ended with 0') $report.service
 }
 finally {
     if (Test-Path -LiteralPath $notes) { Remove-Item -LiteralPath $notes -Recurse -Force -ErrorAction SilentlyContinue }

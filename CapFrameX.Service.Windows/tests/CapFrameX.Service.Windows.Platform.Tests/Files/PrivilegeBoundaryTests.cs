@@ -406,9 +406,9 @@ public sealed class PrivilegeBoundaryTests : IAsyncLifetime
     [InlineData(@"{home}\..\Admins\Captures")]
     [InlineData(@"{home}\link\Captures")]
     [InlineData(@"{home}\link")]
-    [InlineData(@"{windows}\Temp\CapFrameX")]
-    [InlineData(@"{programs}\CapFrameX Captures")]
-    [InlineData(@"{users}\somebody\Captures")]
+    [InlineData(@"{windows}\Temp\{new}")]
+    [InlineData(@"{programs}\{new}")]
+    [InlineData(@"{users}\{new}\Captures")]
     [InlineData(@"\\?\{admins}\Captures")]
     [InlineData(@"\\.\{admins}\Captures")]
     [InlineData(@"\\localhost\pipe\x")]
@@ -425,7 +425,8 @@ public sealed class PrivilegeBoundaryTests : IAsyncLifetime
         var folder = wanted.Replace("{admins}", _user.Admins).Replace("{others}", _user.Others).Replace("{home}", _user.Home)
             .Replace("{windows}", Environment.GetFolderPath(Environment.SpecialFolder.Windows))
             .Replace("{programs}", Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles))
-            .Replace("{users}", Path.GetDirectoryName(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)));
+            .Replace("{users}", Path.GetDirectoryName(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)))
+            .Replace("{new}", $"CapFrameX test {Guid.NewGuid():N}");
         var before = (await Get("settings")).GetProperty("paths").GetProperty("captureDirectory").GetString();
         var there = Directory.GetFileSystemEntries(_user.Home).Order().ToArray();
 
@@ -437,6 +438,7 @@ public sealed class PrivilegeBoundaryTests : IAsyncLifetime
         Assert.Empty(Directory.GetFileSystemEntries(_user.Admins));
         Assert.Empty(Directory.GetFileSystemEntries(_user.Others));
         Assert.Equal(there, Directory.GetFileSystemEntries(_user.Home).Order());
+        Assert.False(wanted.Contains("{new}", StringComparison.Ordinal) && Directory.Exists(folder), folder);
     }
 
     [Fact]

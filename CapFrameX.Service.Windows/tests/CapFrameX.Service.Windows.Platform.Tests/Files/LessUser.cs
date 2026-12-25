@@ -21,6 +21,8 @@ public sealed class UserRightsCollection
 /// The test itself is the service, with the rights of an ordinary program. Its user is somebody of low integrity, to whom Windows gives only what
 /// is marked for him: <see cref="Home"/>. <see cref="Admins"/> is an ordinary folder, which is as closed to him as Windows' own is to
 /// an ordinary program. All of it lies in a folder of its own below the temporary one.
+/// The real folder of Windows is closed by its name too, as it is in the service: everybody may make a folder in its "Temp", so there a
+/// service that kept its rights would leave one on the PC the tests run on.
 /// </remarks>
 internal sealed class LessUser : IDisposable
 {
@@ -38,7 +40,11 @@ internal sealed class LessUser : IDisposable
             UserToken.Create(UserToken.Low),
             ownFolder is null ? null : Path.Combine(_root.FullName, ownFolder),
             [Home],
-            [(Admins, "belongs to Windows"), (Others, "belongs to another user")]);
+            [
+                (Admins, "belongs to Windows"),
+                (Environment.GetFolderPath(Environment.SpecialFolder.Windows), "belongs to Windows"),
+                (Others, "belongs to another user"),
+            ]);
         UserFiles.UseAccess(Access);
     }
 
