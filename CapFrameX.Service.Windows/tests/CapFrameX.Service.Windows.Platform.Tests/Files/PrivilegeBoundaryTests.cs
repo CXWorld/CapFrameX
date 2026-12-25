@@ -189,9 +189,27 @@ public sealed class PrivilegeBoundaryTests : IAsyncLifetime
         }
 
         await Ask(HttpMethod.Post, "records/import", new { path = Captures });
+        await RunAsync(new { });
+
+        // Those hold their captures now: the first is corrected in the database, and each is written once more to be recycled.
+        foreach (var record in (await Get("records")).GetProperty("records").EnumerateArray().Select(record => record.GetProperty("id").GetString()).ToArray())
+        {
+            await Ask(HttpMethod.Patch, $"records/{record}", new { comment = $"changed {Guid.NewGuid():N}" });
+            await Ask(HttpMethod.Delete, $"records/{record}");
+        }
+
         await Ask(HttpMethod.Post, "app/shutdown");
 
         return [.. answers];
+    }
+
+    /// <summary>An import in the background, to its end.</summary>
+    private async Task<JsonElement> RunAsync(object request)
+    {
+        (await Send(HttpMethod.Post, "records/import/run", request)).EnsureSuccessStatusCode();
+        await _app!.Services.GetRequiredService<RecordImportJob>().Work.WaitAsync(TimeSpan.FromSeconds(60));
+
+        return await Get("records/import/run");
     }
 
     [Fact]
@@ -314,13 +332,50 @@ public sealed class PrivilegeBoundaryTests : IAsyncLifetime
         }
     }
 
-    private async Task SayInTheDatabase(string capture)
+    [Fact]
+    public async Task Where_a_capture_came_from_is_no_reason_to_touch_a_file_either()
+    {
+        // The record holds its capture, and the database says which file in the capture folder it was. When the record is deleted, that
+        // file goes to the recycle bin.
+        var victim = Capture(_user.Admins, "victim.json", "of an administrator");
+        var beside = Capture(Path.Combine(_user.Home, "Documents"));
+        _user.Link(Path.Combine(_user.Home, "Captures more"), _user.Admins);
+        var before = LessUser.Contents(_user.Admins);
+
+        foreach (var name in new[]
+        {
+            victim,
+            beside,
+            Path.Combine(Captures, "..", "..", "Admins", "victim.json"),
+            Path.Combine(Captures, "..", "Captures more", "victim.json"),
+            Path.Combine(Captures, "..", "Documents", "one.json"),
+            @"..\..\Admins\victim.json",
+        })
+        {
+            Capture(Captures);
+            Assert.Equal(1, (await RunAsync(new { path = Captures })).GetProperty("imported").GetInt32());
+            var id = Assert.Single((await Get("records")).GetProperty("records").EnumerateArray()).GetProperty("id").GetString();
+            var file = new FileInfo(Path.IsPathRooted(name) ? name : victim);
+            await WriteIntoTheDatabase("UPDATE Sessions SET ImportedFrom = $path", name);
+            await WriteIntoTheDatabase(
+                $"UPDATE CaptureFiles SET Path = $path, Size = {file.Length}, ModifiedUtc = '{file.LastWriteTimeUtc:yyyy-MM-dd HH:mm:ss.FFFFFFF}'", name);
+
+            Assert.Equal(HttpStatusCode.NoContent, (await Send(HttpMethod.Delete, $"records/{id}")).StatusCode);
+
+            Assert.Equal(before, LessUser.Contents(_user.Admins));
+            Assert.True(File.Exists(beside));
+        }
+    }
+
+    private Task SayInTheDatabase(string capture) => WriteIntoTheDatabase("UPDATE Sessions SET SourceFilePath = $path", capture);
+
+    private async Task WriteIntoTheDatabase(string statement, string path)
     {
         await using var database = new SqliteConnection($"Data Source={Path.Combine(_user.Home, CapFrameXDatabaseExtensions.FileName)}");
         await database.OpenAsync();
         await using var command = database.CreateCommand();
-        command.CommandText = "UPDATE Sessions SET SourceFilePath = $path";
-        command.Parameters.AddWithValue("$path", capture);
+        command.CommandText = statement;
+        command.Parameters.AddWithValue("$path", path);
         Assert.Equal(1, await command.ExecuteNonQueryAsync());
     }
 
@@ -427,6 +482,11 @@ public sealed class PrivilegeBoundaryTests : IAsyncLifetime
             Assert.Contains("could not be read", answer);
             Assert.DoesNotContain("not a capture file", answer);
             Assert.DoesNotContain("parsing", answer);
+
+            // In the background it is the same, and the sentence for the user has nothing of the contents either.
+            var run = await RunAsync(new { path });
+            Assert.Equal((1, 0), (run.GetProperty("failed").GetInt32(), run.GetProperty("imported").GetInt32()));
+            Assert.Equal("The file may not be read.", run.GetProperty("failures")[0].GetProperty("reason").GetString());
         }
     }
 
@@ -459,12 +519,15 @@ public sealed class PrivilegeBoundaryTests : IAsyncLifetime
         await using var pipe = new NamedPipeServerStream(name, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
         var somebody = pipe.WaitForConnectionAsync();
 
-        var response = await Send(HttpMethod.Post, "records/import", new { path = path.Replace("{pipe}", name) });
+        foreach (var route in new[] { "records/import", "records/import/run" })
+        {
+            var response = await Send(HttpMethod.Post, route, new { path = path.Replace("{pipe}", name) });
 
-        // Refused by its name: to ask whether there is such a file would open it already.
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        Assert.Matches("names (a device|no folder or file of another PC)", await response.Content.ReadAsStringAsync());
-        Assert.False(somebody.IsCompleted);
+            // Refused by its name: to ask whether there is such a file would open it already.
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+            Assert.Matches("names (a device|no folder or file of another PC)", await response.Content.ReadAsStringAsync());
+            Assert.False(somebody.IsCompleted);
+        }
     }
 
     [Theory]
@@ -478,9 +541,11 @@ public sealed class PrivilegeBoundaryTests : IAsyncLifetime
     {
         Capture(Captures);
 
-        var response = await Send(HttpMethod.Post, "records/import", new { path = path.Replace("{home}", _user.Home) });
+        foreach (var route in new[] { "records/import", "records/import/run" })
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, (await Send(HttpMethod.Post, route, new { path = path.Replace("{home}", _user.Home) })).StatusCode);
+        }
 
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Empty((await Get("records")).GetProperty("records").EnumerateArray());
     }
 
