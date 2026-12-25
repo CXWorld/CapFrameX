@@ -43,6 +43,8 @@ namespace CapFrameX.ViewModel
         // The records in table order, with the samples their metrics are computed from, so a
         // metric change or the aggregate does not parse every file again.
         private readonly List<AggregatedRecord> _records = new List<AggregatedRecord>();
+        // The records the result line was computed from; null without a result.
+        private List<AggregatedRecord> _resultRecords;
         private bool _showResultString;
         private string _aggregationResultString = string.Empty;
         private bool _supressCollectionChanged;
@@ -270,6 +272,7 @@ namespace CapFrameX.ViewModel
             if (index >= 0)
                 _records.RemoveAt(index);
             AggregationEntries.Remove(entry);
+            ClearResult();
             SetLeftOutRecords([]);
         }
 
@@ -379,6 +382,7 @@ namespace CapFrameX.ViewModel
 
             _records.Add(record);
             AggregationEntries.Add(CreateEntry(record));
+            ClearResult();
             return true;
         }
 
@@ -394,6 +398,9 @@ namespace CapFrameX.ViewModel
                 AggregationEntries.Add(CreateEntry(record));
             _supressCollectionChanged = false;
             OnAggregationEntriesChanged();
+
+            if (_resultRecords != null)
+                UpdateResult();
         }
 
         private AggregationEntry CreateEntry(AggregatedRecord record)
@@ -420,6 +427,12 @@ namespace CapFrameX.ViewModel
             AggregationEntries.Clear();
             _records.Clear();
             SetLeftOutRecords([]);
+            ClearResult();
+        }
+
+        private void ClearResult()
+        {
+            _resultRecords = null;
             AggregationResultString = string.Empty;
             ShowResultString = false;
         }
@@ -435,22 +448,23 @@ namespace CapFrameX.ViewModel
             try
             {
                 var leftOutFlags = getLeftOutFlags();
-                var resultRecords = _records.Where((x, i) => !leftOutFlags[i]).ToList();
-                UpdateResult(resultRecords);
-                WriteAggregatedFileAsync(resultRecords.Select(record => record.RecordInfo).ToList());
+                _resultRecords = _records.Where((x, i) => !leftOutFlags[i]).ToList();
+                UpdateResult();
+                WriteAggregatedFileAsync(_resultRecords.Select(record => record.RecordInfo).ToList());
             }
             catch
             {
+                _resultRecords = null;
                 AggregationEntries.Clear();
                 AggregationResultString = CxLang.T("AggregationViewModel_ErrorWhileCalculatingResult");
                 ShowResultString = true;
             }
         }
 
-        private void UpdateResult(List<AggregatedRecord> records)
+        private void UpdateResult()
         {
             var resultString = _statisticProvider
-                .GetMetricAnalysis(MetricSamples.Concat(records.Select(record => record.Samples).ToList()),
+                .GetMetricAnalysis(MetricSamples.Concat(_resultRecords.Select(record => record.Samples).ToList()),
                     _appConfiguration.UseDisplayChangeMetrics,
                     _appConfiguration.SecondMetricAggregation,
                     _appConfiguration.ThirdMetricAggregation).ResultString;

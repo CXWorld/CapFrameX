@@ -14,7 +14,7 @@ namespace CapFrameX.Test.ViewModel
 {
     /// <summary>
     /// The numbers of the Aggregation page, computed by the real statistics: every metric takes its
-    /// own samples.
+    /// own samples, and the result line always belongs to the table above it.
     /// </summary>
     [STATestClass]
     public class AggregationMetricsTest
@@ -101,6 +101,57 @@ namespace CapFrameX.Test.ViewModel
             context.Model.AggregateIncludeCommand.Execute(null);
 
             StringAssert.Contains(context.Model.AggregationResultString, expected);
+        }
+
+        [TestMethod]
+        public void Result_FollowsAMetricSelectedLater()
+        {
+            var context = new Context();
+            context.Model.SelectedSecondMetric = EMetric.P1;
+            context.AddBoth();
+            context.Model.AggregateIncludeCommand.Execute(null);
+            StringAssert.Contains(context.Model.AggregationResultString, "P1=");
+
+            context.Model.SelectedSecondMetric = EMetric.Max;
+
+            Assert.IsFalse(context.Model.AggregationResultString.Contains("P1="), context.Model.AggregationResultString);
+            StringAssert.Contains(context.Model.AggregationResultString, "Max=100.00 FPS");
+            Assert.IsTrue(context.Model.ShowResultString);
+        }
+
+        [TestMethod]
+        public void ResultWithoutOutliers_StaysWithoutThemWhenTheMetricChanges()
+        {
+            var context = new Context();
+            context.Model.SelectedSecondMetric = EMetric.P1;
+            context.Add(SlowFrame);
+            context.Add(SlowFrame);
+            context.Add(FastFrame);
+            context.Model.AggregateExcludeCommand.Execute(null);
+            StringAssert.Contains(context.Model.AggregationResultString, "P1=50.00 FPS");
+
+            context.Model.SelectedSecondMetric = EMetric.Max;
+
+            StringAssert.Contains(context.Model.AggregationResultString, "Max=50.00 FPS",
+                "The aggregated file does not contain the outlier either.");
+        }
+
+        [TestMethod]
+        [DataRow(true)]
+        [DataRow(false)]
+        public void Result_IsRemovedWhenTheTableHasOtherRecords(bool add)
+        {
+            var context = new Context();
+            context.AddBoth();
+            context.Model.AggregateIncludeCommand.Execute(null);
+            Assert.IsTrue(context.Model.ShowResultString);
+
+            if (add)
+                context.Add(SlowFrame);
+            else
+                context.Model.RemoveAggregationEntry(context.Model.AggregationEntries[0]);
+
+            Assert.IsFalse(context.Model.ShowResultString, "The result belongs to other records than the table.");
         }
 
         private sealed class Context
