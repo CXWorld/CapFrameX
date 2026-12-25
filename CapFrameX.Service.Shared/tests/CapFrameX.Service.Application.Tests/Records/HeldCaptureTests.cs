@@ -261,7 +261,8 @@ public sealed class HeldCaptureTests : IAsyncLifetime
         await _library.ScanAsync();
         File.WriteAllText(own, CaptureFixture.Capture("two"));
 
-        await _library.ImportAsync(_library.Write("copy", content, _library.Elsewhere));
+        // The record has become "two", so "one" is a new one.
+        Assert.Equal(RecordImportStatus.Added, (await _library.ImportAsync(_library.Write("copy", content, _library.Elsewhere))).Status);
 
         var records = await _library.RecordsAsync();
         Assert.Equal(["one", "two"], records.Select(record => record.GameName).Order());

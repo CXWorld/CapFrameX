@@ -1,5 +1,7 @@
 import { DOCUMENT, Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
-import { CanMatchFn, RedirectFunction, Router, Routes } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { CanMatchFn, NavigationEnd, RedirectFunction, Router, Routes } from '@angular/router';
+import { filter } from 'rxjs';
 
 import { AppModeName } from '../../data-access/window-settings';
 import { HostWindow } from '../host/host-window';
@@ -72,6 +74,15 @@ export class AppMode {
       );
     });
 
+    // The service may answer before the first view is there. The router was on its way to a view of the mode before then, and arrives
+    // at one that this mode hides.
+    this.router.events
+      .pipe(
+        filter((event) => event instanceof NavigationEnd),
+        takeUntilDestroyed(),
+      )
+      .subscribe(() => this.leaveHidden());
+
     // What the service remembers, at start and whenever another window changes it.
     effect(() => {
       const mode = this.settings.settings()?.window?.mode;
@@ -131,9 +142,13 @@ export class AppMode {
     }
 
     this.apply(profile.id);
+    this.leaveHidden();
+  }
 
+  /** Opens the mode's own view where the open one is not among its views. */
+  private leaveHidden(): void {
     if (!this.allows(this.router.url)) {
-      void this.router.navigateByUrl(profile.startRoute);
+      void this.router.navigateByUrl(this.profile().startRoute);
     }
   }
 

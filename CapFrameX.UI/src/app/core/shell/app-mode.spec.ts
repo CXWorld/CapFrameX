@@ -14,6 +14,10 @@ describe('AppMode', () => {
   let settings: FakeSettings;
   let layouts: HostWindowLayout[];
 
+  /** When a view is there: at once, unless a test holds it up. */
+  let arrival: Promise<boolean>;
+  let onTheWay: string[];
+
   function start(startMode: string | null = null): { mode: AppMode; router: Router } {
     TestBed.configureTestingModule({
       providers: [
@@ -21,7 +25,7 @@ describe('AppMode', () => {
         provideRouter(
           withAppModes([
             { path: '', pathMatch: 'full', redirectTo: toModeStart },
-            ...VIEWS.map((path) => ({ path, children: [] })),
+            ...VIEWS.map((path) => ({ path, children: [], canActivate: [() => (onTheWay.push(path), arrival)] })),
             { path: 'dev/kit', children: [] },
             { path: '**', redirectTo: toModeStart },
           ]),
@@ -37,6 +41,8 @@ describe('AppMode', () => {
   beforeEach(() => {
     settings = new FakeSettings();
     layouts = [];
+    arrival = Promise.resolve(true);
+    onTheWay = [];
     localStorage.clear();
     window.cxHost = { window: { setLayout: (layout) => layouts.push(layout) } };
   });
@@ -106,6 +112,24 @@ describe('AppMode', () => {
     expect(mode.current()).toBe('overlay');
     expect(router.url).toBe('/overlay');
     expect(localStorage.getItem(AppMode.StorageKey)).toBe('overlay');
+  });
+
+  it('opens the view of the mode also where the service is quicker than the first view', async () => {
+    let arrive: (there: boolean) => void = () => undefined;
+    arrival = new Promise((resolve) => (arrive = resolve));
+    const { mode, router } = start();
+    const first = router.navigateByUrl('/');
+    await vi.waitFor(() => expect(onTheWay).toEqual(['analysis']));
+
+    settings.remember('capture');
+    await TestBed.tick();
+    expect(mode.current()).toBe('capture');
+
+    arrive(true);
+    await first;
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(router.url).toBe('/capture');
   });
 
   it('starts the next time in the mode it saw last, before the service answers', () => {
