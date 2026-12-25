@@ -74,10 +74,18 @@ only as `GroupSeparators` of the row below.
 - gong-wpf-dragdrop 4 reports `RelativeInsertPosition.TargetItemCenter` for tree view items only. The drop
   handler reads the zone from the position of the mouse: a quarter of the height at both edges drops
   between rows, the middle joins the row. Tests with a mocked `InsertPosition` do not notice.
+- The profile bar stands beside the tabs (`TabHeaderPanel.Trailing`), where WPF reports nothing to screen
+  readers. `TrailingTabControl` does; it needs its style by name, as an implicit one is for `TabControl` only.
+  List items get their name for screen readers from `ToString`.
 - The entries do not report new readings. The control reads them once a second while it is visible.
 - Overlay colors are made for a dark panel. `ReadableColorConverter` moves names and values towards black
   or white until they reach 3:1 on the page; the swatches show the real color.
 - Undo merges only the reports of a color picker into one step. Two clicks on an arrow are two steps.
+- Undo and redo back to what the profile file holds leave nothing to save (`OnUndoOrRedo`): the page
+  remembers the state at a load and at its own saves. After a save by another client
+  (`IOverlayEntryProvider.StorageRevision` moved on) the changes stay marked, as the page does not know
+  that file. A setting of an entry that is added to the profile file belongs into `OverlayEntryState`, or
+  undo and this comparison miss it.
 
 ## Several selected rows
 
