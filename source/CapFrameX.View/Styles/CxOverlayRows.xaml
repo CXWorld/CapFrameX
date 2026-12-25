@@ -7,6 +7,7 @@
         a window of 1224x660. MDIX's own styles are made for twice that height.-->
     <ResourceDictionary.MergedDictionaries>
         <ResourceDictionary Source="CxTextFields.xaml" />
+        <ResourceDictionary Source="CxMenus.xaml" />
         <ResourceDictionary Source="pack://application:,,,/MaterialDesignThemes.Wpf;component/Themes/MaterialDesignTheme.Button.xaml" />
     </ResourceDictionary.MergedDictionaries>
 

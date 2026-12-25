@@ -19,6 +19,7 @@
 		<ResourceDictionary>
 			<ResourceDictionary.MergedDictionaries>
 				<ResourceDictionary Source="Styles/CxTabHeaders.xaml" />
+				<ResourceDictionary Source="Styles/CxMenus.xaml" />
 			</ResourceDictionary.MergedDictionaries>
 			<mvvm:BoolToVisibilityConverter x:Key="FalseToVisibleConverter" TrueValue="Collapsed" FalseValue="Visible"/>
 			<mvvm:BoolToVisibilityConverter x:Key="FalseToCollapsedConverter" TrueValue="Visible" FalseValue="Collapsed"/>
@@ -292,7 +293,7 @@
                                             <EventSetter Event="PreviewMouseRightButtonDown" Handler="OnSavedTileProfileRightButtonDown" />
                                             <Setter Property="ContextMenu">
                                                 <Setter.Value>
-                                                    <ContextMenu DataContext="{Binding PlacementTarget.Tag, RelativeSource={RelativeSource Self}}">
+                                                    <ContextMenu Style="{StaticResource CxContextMenu}" DataContext="{Binding PlacementTarget.Tag, RelativeSource={RelativeSource Self}}">
                                                         <MenuItem Header="{loc:Tr OverlayDesigns_Edit}" Command="{Binding EditSavedDesignCommand}"
                                                                   CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
                                                         <MenuItem Header="{loc:Tr OverlayDesigns_Show}" Command="{Binding ShowSavedDesignCommand}"

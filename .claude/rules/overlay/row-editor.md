@@ -131,6 +131,14 @@ cancel. `ConfigSwitchCommand`, which the hotkey "Switch config" uses, never asks
 answer in a game; unsaved changes are lost there as before, and an open question closes. Loading a
 profile clears undo and redo.
 
+## Menus and popups
+
+They use `CxContextMenu` and `CxFloatingSurface` (`Styles/CxMenus.xaml`) with the colors `Cx.Brush.Floating.*`
+(`ColorbarView.BrandPalette`). MDIX draws a menu in the color of the cards and without a line, so in the dark
+theme it cannot be told from the page. The two menus of the profile bar end with their button
+(`OverlayProfileBar.PlaceMenu`), since they would leave the window otherwise. An opened submenu needs
+`OnSubmenuItemLoaded`: MDIX moves it up by a fixed 16 px. Photos of the window alone do not show it.
+
 ## Checking the page
 
 It renders without the app: a temporary `[STATestClass]` test creates an `Application` with the

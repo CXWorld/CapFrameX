@@ -1208,6 +1208,8 @@
     "OverlayRows_CopyToSensorType": "Gleicher Sensortyp",
     "OverlayRows_CopyToSensorType0": "Gleicher Sensortyp: {0}",
     "OverlayRows_CopyToValues": "Alle Werte",
+    "OverlayRows_CopyWhat": "Was übertragen wird",
+    "OverlayRows_CopyWhere": "Übertragen auf",
     "OverlayRows_DragHint": "Zwischen Zeilen ziehen: verschieben. Auf eine Zeile ziehen: zusammenlegen. Rechtsklick: Menü.",
     "OverlayRows_DragRows": "{0} Zeilen",
     "OverlayRows_EmptyLine": "Leerzeile",

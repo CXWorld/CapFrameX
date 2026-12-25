@@ -110,13 +110,13 @@
                 <TextBlock Text="{loc:Tr OverlayRows_Save}" VerticalAlignment="Center" />
             </StackPanel>
         </Button>
-        <Button Style="{StaticResource OverlayRowOutlinedButton}" Margin="8,0,0,0" Click="OnOpenMenu" AutomationProperties.Name="{loc:Tr OverlayRows_Template}">
+        <Button x:Name="TemplateButton" Style="{StaticResource OverlayRowOutlinedButton}" Margin="8,0,0,0" Click="OnOpenMenu" AutomationProperties.Name="{loc:Tr OverlayRows_Template}">
             <StackPanel Orientation="Horizontal">
                 <TextBlock Text="{loc:Tr OverlayRows_Template}" VerticalAlignment="Center" />
                 <materialDesign:PackIcon Kind="ChevronDown" Width="15" Height="15" Margin="6,0,0,0" VerticalAlignment="Center" />
             </StackPanel>
             <Button.ContextMenu>
-                <ContextMenu>
+                <ContextMenu Style="{StaticResource CxContextMenu}">
                     <MenuItem Command="{Binding ApplyOverlayTemplateCommand}" CommandParameter="{x:Static overlay:EOverlayTemplate.Basic}"
                               Header="{loc:LanguageBinding {Binding Source={x:Static overlay:EOverlayTemplate.Basic}, Converter={StaticResource EnumDescriptionConverter}}}">
                         <MenuItem.Icon>
@@ -144,12 +144,12 @@
                 </ContextMenu>
             </Button.ContextMenu>
         </Button>
-        <Button Style="{StaticResource OverlayRowIconButton}" Width="26" Height="26" Margin="4,0,0,0" Foreground="{DynamicResource MaterialDesign.Brush.Foreground}" Click="OnOpenMenu"
+        <Button x:Name="MoreButton" Style="{StaticResource OverlayRowIconButton}" Width="26" Height="26" Margin="4,0,0,0" Foreground="{DynamicResource MaterialDesign.Brush.Foreground}" Click="OnOpenMenu"
                 ToolTip="{loc:Tr OverlayRows_MoreActions}" AutomationProperties.Name="{loc:Tr OverlayRows_MoreActions}">
             <materialDesign:PackIcon Kind="DotsVertical" Width="19" Height="19" />
             <Button.ContextMenu>
-                <ContextMenu>
-                    <MenuItem Header="{loc:Tr OverlayRows_SaveCopy}" ToolTip="{loc:Tr OverlayView_SaveSelectionToOtherConfigs}">
+                <ContextMenu Style="{StaticResource CxContextMenu}">
+                    <MenuItem Header="{loc:Tr OverlayRows_SaveCopy}" ToolTip="{loc:Tr OverlayView_SaveSelectionToOtherConfigs}" Loaded="OnSubmenuItemLoaded">
                         <MenuItem.Icon>
                             <materialDesign:PackIcon Kind="ContentCopy" />
                         </MenuItem.Icon>

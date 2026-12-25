@@ -370,7 +370,7 @@
                              dragdrop:DragDrop.DragAdornerTemplate="{StaticResource DragLabel}"
                              dragdrop:DragDrop.SelectDroppedItems="False">
                         <ListBox.ContextMenu>
-                            <ContextMenu DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
+                            <ContextMenu Style="{StaticResource CxContextMenu}" DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
                                 <MenuItem Command="{Binding RowEditor.MoveUpCommand}" Header="{loc:Tr OverlayRows_MoveUp}" InputGestureText="Alt+&#x2191;">
                                     <MenuItem.Icon>
                                         <materialDesign:PackIcon Kind="ArrowUp" />
@@ -621,17 +621,19 @@
                                             <materialDesign:PackIcon Kind="ChevronDown" Width="16" Height="16" Margin="6,0,0,0" VerticalAlignment="Center" />
                                         </StackPanel>
                                     </Button>
-                                    <Popup x:Name="CopyStylePopup" PlacementTarget="{Binding ElementName=CopyStyleButton}" Placement="Top" VerticalOffset="4"
-                                           StaysOpen="False" AllowsTransparency="True" Width="{Binding ActualWidth, ElementName=CopyStyleButton}">
-                                        <materialDesign:Card Margin="4" UniformCornerRadius="4" Background="{DynamicResource MaterialDesign.Brush.TextBox.FilledBackground}"
-                                                             Foreground="{DynamicResource MaterialDesign.Brush.Foreground}">
+                                    <Popup x:Name="CopyStylePopup" PlacementTarget="{Binding ElementName=CopyStyleButton}" Placement="Top"
+                                           VerticalOffset="-4" StaysOpen="False" AllowsTransparency="True">
+                                        <Border Style="{StaticResource CxFloatingSurface}" Width="{Binding ActualWidth, ElementName=CopyStyleButton}"
+                                                TextElement.Foreground="{DynamicResource MaterialDesign.Brush.Foreground}">
                                             <StackPanel Margin="0,8,0,4">
+                                                <TextBlock Style="{StaticResource OverlayRowSection}" Margin="12,0,12,6" Text="{loc:Tr OverlayRows_CopyWhat}" />
                                                 <WrapPanel Margin="12,0,12,6">
                                                     <CheckBox Margin="0,0,14,2" FontSize="12.5" IsChecked="{Binding Checkboxes.Colors}" Content="{loc:Tr OverlayView_Colors}" />
                                                     <CheckBox Margin="0,0,14,2" FontSize="12.5" IsChecked="{Binding Checkboxes.Limits}" Content="{loc:Tr OverlayView_Limits}" />
                                                     <CheckBox Margin="0,0,0,2" FontSize="12.5" IsChecked="{Binding Checkboxes.Format}" Content="{loc:Tr OverlayView_Format}" />
                                                 </WrapPanel>
-                                                <Border Height="1" Margin="0,0,0,4" Background="{DynamicResource MaterialDesign.Brush.TextBox.HoverBackground}" />
+                                                <Border Height="1" Margin="0,0,0,8" Background="{DynamicResource MaterialDesign.Brush.TextBox.HoverBackground}" />
+                                                <TextBlock Style="{StaticResource OverlayRowSection}" Margin="12,0,12,2" Text="{loc:Tr OverlayRows_CopyWhere}" />
                                                 <Button Style="{StaticResource OverlayRowMenuButton}" Content="{loc:Tr OverlayRows_CopyToRow}" ToolTip="{loc:Tr OverlayView_SetSelectedOptionsForAll}"
                                                         Command="{Binding SetFormatForGroupNameCommand}" IsEnabled="{Binding SetGroupButtonEnabled}" Click="OnCopyStyleTargetClick" />
                                                 <Button Style="{StaticResource OverlayRowMenuButton}" Content="{Binding CopyToSensorTypeText}" ToolTip="{loc:Tr OverlayView_SetSelectedOptionsForAll2}"
@@ -641,7 +643,7 @@
                                                 <Button Style="{StaticResource OverlayRowMenuButton}" Content="{loc:Tr OverlayRows_CopyToValues}" ToolTip="{loc:Tr OverlayView_SetSelectedOptionsForAll4}"
                                                         Command="{Binding SetFormatForAllValuesCommand}" Click="OnCopyStyleTargetClick" />
                                             </StackPanel>
-                                        </materialDesign:Card>
+                                        </Border>
                                     </Popup>
                                 </StackPanel>
                             </StackPanel>

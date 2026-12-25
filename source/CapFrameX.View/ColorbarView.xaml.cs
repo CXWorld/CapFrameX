@@ -270,6 +270,10 @@ namespace CapFrameX.View
             // Outlined actions use strong contrast in dark mode and brand blue in light mode.
             ("Cx.Brush.OutlinedAction.Foreground", "#FFFFFFFF", "#FF0271F9"),
 
+            // Menus and popups above the cards (templates in Styles/CxMenus.xaml)
+            ("Cx.Brush.Floating.Background", "#3F3F45", "#FFFFFF"),
+            ("Cx.Brush.Floating.Border", "#6E6E76", "#B4B4BA"),
+
             // Rounded scrollbar restyle (templates in CapFrameX/Themes/CxScrollBar.xaml)
             ("Cx.Brush.ScrollBar.Thumb", "#5A5A60", "#C4C4CA"),
             ("Cx.Brush.ScrollBar.ThumbHover", "#8A8A92", "#9B9BA2"),

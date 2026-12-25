@@ -1206,6 +1206,8 @@
     "OverlayRows_CopyToSensorType": "相同传感器类型",
     "OverlayRows_CopyToSensorType0": "相同传感器类型：{0}",
     "OverlayRows_CopyToValues": "所有数值",
+    "OverlayRows_CopyWhat": "复制内容",
+    "OverlayRows_CopyWhere": "复制到",
     "OverlayRows_DragHint": "拖到行之间可移动，拖到行上可合并。右键单击可打开菜单。",
     "OverlayRows_DragRows": "{0} 行",
     "OverlayRows_EmptyLine": "空行",

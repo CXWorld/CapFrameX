@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO.Packaging;
 using System.Linq;
+using System.Reflection;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Automation.Peers;
@@ -13,6 +14,7 @@ using System.Windows.Threading;
 using CapFrameX.Contracts.Localization;
 using CapFrameX.Contracts.Overlay;
 using CapFrameX.Overlay;
+using CapFrameX.View;
 using CapFrameX.View.Controls;
 using CapFrameX.ViewModel.OverlayRows;
 using MaterialDesignThemes.Wpf;
@@ -127,6 +129,128 @@ namespace CapFrameX.Test.View
             var summary = Find(control, CxLang.T("OverlayRows_MoreOptionsSummary"));
             Assert.IsFalse(TrimmedTextToolTip.IsTrimmed(summary), $"{summary.Text}: {summary.ActualWidth}");
         }
+
+        [TestMethod]
+        public void CopyStylePopup_StandsOutAndIsAsWideAsItsButton()
+        {
+            var control = Create(out _);
+            Brush background = new SolidColorBrush(Colors.Navy), line = new SolidColorBrush(Colors.Silver);
+            control.Resources["Cx.Brush.Floating.Background"] = background;
+            control.Resources["Cx.Brush.Floating.Border"] = line;
+            Layout(control);
+
+            var popup = (Popup)control.FindName("CopyStylePopup");
+            var surface = (Border)popup.Child;
+            Assert.AreEqual(background, surface.Background);
+            Assert.AreEqual(line, surface.BorderBrush);
+            Assert.AreEqual(new Thickness(1), surface.BorderThickness);
+            Assert.AreEqual(((Button)control.FindName("CopyStyleButton")).ActualWidth, surface.Width);
+            // WPF leaves out the margin of the child when it places a popup: no offset puts both edges on the button's.
+            Assert.AreEqual(0, popup.HorizontalOffset);
+            Assert.IsLessThan(0, popup.VerticalOffset, "above the button, not on it");
+        }
+
+        [TestMethod]
+        public void CopyStylePopup_SaysWhatIsCopiedAndWhere()
+        {
+            var control = Create(out _);
+            Layout(control);
+
+            var texts = Logical(((Popup)control.FindName("CopyStylePopup")).Child).OfType<TextBlock>().Select(text => text.Text);
+            Assert.AreEqual("What to copy, Copy to", string.Join(", ", texts));
+        }
+
+        [TestMethod]
+        public void Menus_StandOutFromThePage()
+        {
+            _ = PackUriHelper.UriSchemePack;
+            var menus = Logical(new OverlayProfileBar()).OfType<Button>().Select(button => button.ContextMenu).Where(menu => menu != null)
+                .Append(((ListBox)Create(out _).FindName("RowList")).ContextMenu).ToList();
+            Assert.HasCount(3, menus);
+
+            foreach (var menu in menus)
+            {
+                Brush background = new SolidColorBrush(Colors.Navy), line = new SolidColorBrush(Colors.Silver);
+                menu.Resources["Cx.Brush.Floating.Background"] = background;
+                menu.Resources["Cx.Brush.Floating.Border"] = line;
+                menu.ApplyTemplate();
+
+                Assert.IsTrue(Visuals(menu).OfType<Border>().Any(border => border.Background == background && border.BorderBrush == line
+                    && border.BorderThickness == new Thickness(1)));
+            }
+        }
+
+        // Both buttons stand at the right end of the page: a menu that starts at their left edge leaves the window.
+        [TestMethod]
+        public void MenusOfTheProfileBar_EndWithTheirButtonAndStandCloseBelowIt()
+        {
+            foreach (var button in MenuButtons())
+            {
+                var menu = button.ContextMenu;
+                menu.ApplyTemplate();
+                Assert.AreEqual(PlacementMode.Custom, menu.Placement);
+                double scale = VisualTreeHelper.GetDpi(button).DpiScaleX;
+                double shadow = Visuals(menu).OfType<Border>().First().Margin.Right * scale;
+                Size menuSize = new(260, 200), buttonSize = new(100, 26);
+
+                var position = menu.CustomPopupPlacementCallback(menuSize, buttonSize, new Point()).Single().Point;
+
+                Assert.AreEqual(buttonSize.Width, position.X + menuSize.Width - shadow, 0.01);
+                Assert.AreEqual(buttonSize.Height + 4 * scale, position.Y + shadow, 0.01);
+            }
+        }
+
+        [TestMethod]
+        public void TheSubmenu_StartsLevelWithItsMenuAndLooksLikeIt()
+        {
+            var menu = MenuButtons().Select(button => button.ContextMenu).Single(menu => menu.Items.OfType<MenuItem>().Any(item => item.HasItems));
+            var item = menu.Items.OfType<MenuItem>().Single(item => item.HasItems);
+            Assert.AreEqual(item, menu.Items[0]);
+            Brush background = new SolidColorBrush(Colors.Navy), line = new SolidColorBrush(Colors.Silver);
+            menu.Resources["Cx.Brush.Floating.Background"] = background;
+            menu.Resources["Cx.Brush.Floating.Border"] = line;
+            menu.Measure(new Size(800, 600));
+            item.ApplyTemplate();
+            item.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
+
+            var popup = (Popup)item.Template.FindName("PART_Popup", item);
+            var surface = (Border)popup.Child;
+            Assert.AreEqual(line, surface.BorderBrush);
+            Assert.AreEqual(background, surface.Background);
+            double above = Visuals(menu).OfType<Border>().First().BorderThickness.Top + Visuals(menu).OfType<ItemsPresenter>().Single().Margin.Top;
+            Assert.AreEqual(-above, popup.VerticalOffset);
+            Assert.AreEqual(Visuals(menu).OfType<ItemsPresenter>().Single().Margin, MenuAssist.GetMenuItemsPresenterMargin(surface));
+        }
+
+        private static List<Button> MenuButtons()
+        {
+            _ = PackUriHelper.UriSchemePack;
+            var buttons = Logical(new OverlayProfileBar()).OfType<Button>().Where(button => button.ContextMenu != null).ToList();
+            Assert.HasCount(2, buttons);
+            return buttons;
+        }
+
+        [TestMethod]
+        [DataRow(true)]
+        [DataRow(false)]
+        public void MenuColors_DifferFromTheCardsInBothThemes(bool isDark)
+        {
+            var palette = ((string Key, string Dark, string Light)[])typeof(ColorbarView)
+                .GetField("BrandPalette", BindingFlags.NonPublic | BindingFlags.Static).GetValue(null);
+            Color Get(string key)
+            {
+                var entry = palette.SingleOrDefault(brush => brush.Key == key);
+                Assert.IsNotNull(entry.Key, key);
+                return (Color)ColorConverter.ConvertFromString(isDark ? entry.Dark : entry.Light);
+            }
+
+            var card = Get("MaterialDesign.Brush.TextBox.FilledBackground");
+            Assert.IsGreaterThanOrEqualTo(15, Get("Cx.Brush.Floating.Background").R - card.R);
+            Assert.IsGreaterThanOrEqualTo(40, Math.Abs(Get("Cx.Brush.Floating.Border").R - card.R));
+        }
+
+        private static IEnumerable<DependencyObject> Logical(DependencyObject root)
+            => LogicalTreeHelper.GetChildren(root).OfType<DependencyObject>().SelectMany(Logical).Prepend(root);
 
         private static void AssertWrapped(TextBlock text)
         {
