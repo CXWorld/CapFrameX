@@ -99,6 +99,12 @@ public enum OverlayWay
 
     /// <summary>A window above the game, whatever the game is.</summary>
     HookFree,
+
+    /// <summary>
+    /// Another program that is in the game shows the readings of the design as rows of text: RTSS. Where it is missing nothing takes its place, since
+    /// whoever chose it may not want CapFrameX in his games.
+    /// </summary>
+    Rtss,
 }
 
 /// <summary>A display of this PC.</summary>

@@ -155,4 +155,7 @@ public static class OverlayDeliveryPaths
 
     /// <summary>A window above the game; nothing of CapFrameX is in it (Windows).</summary>
     public const string HookFree = "hookFree";
+
+    /// <summary>RTSS, which shows the readings of a design as rows of text (Windows).</summary>
+    public const string Rtss = "rtss";
 }

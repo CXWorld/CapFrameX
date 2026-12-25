@@ -21,6 +21,7 @@ namespace CapFrameX.Service.Contracts.Overlay;
 /// What this PC reads now in place of the sample: its sensors, and the frames of the capture target. <paramref name="Stress"/>
 /// and <paramref name="Time"/> mean nothing then. The answer names the game in the header <see cref="OverlayPreviewHeaders.Game"/>.
 /// </param>
+/// <param name="Rows">The design as the rows of text RTSS gets of it, and not as it is drawn elsewhere.</param>
 /// <param name="Values">Readings the caller knows better, by the design's key: a number, a text, or null for none.</param>
 public sealed record OverlayPreviewRequest(
     string? ProfileId = null,
@@ -35,6 +36,7 @@ public sealed record OverlayPreviewRequest(
     bool Stress = false,
     double Time = 0,
     bool Live = false,
+    bool Rows = false,
     IReadOnlyDictionary<string, JsonElement>? Values = null);
 
 /// <summary>What the answer with a picture says beside it.</summary>

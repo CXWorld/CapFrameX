@@ -65,11 +65,22 @@ public sealed class OverlaySettingsTests
         PersistedOverlaySettings.Apply(new OverlaySettingsPatch(Display: ""), kept, errors);
         Assert.Equal(("off", null), (kept.Describe().Delivery, kept.Describe().Display));
 
-        (_, errors) = Apply(new OverlaySettingsPatch(Delivery: "rtss", Display: new string('x', 201)));
-        Assert.Equal(["'rtss' is not a value of delivery. Known values: inGame, hookFree, off.", "display has to be at most 200 characters long."], errors);
+        (_, errors) = Apply(new OverlaySettingsPatch(Delivery: "layer", Display: new string('x', 201)));
+        Assert.Equal(["'layer' is not a value of delivery. Known values: inGame, hookFree, rtss, off.", "display has to be at most 200 characters long."], errors);
 
         // A file somebody changed by hand.
         Assert.Equal(OverlaySettingValues.InGame, new PersistedOverlaySettings { Delivery = "?" }.Describe().Delivery);
+    }
+
+    [Fact]
+    public void Every_way_of_the_settings_is_one_of_the_backends()
+    {
+        var ways = OverlaySettingValues.Deliveries.Where(delivery => delivery != OverlaySettingValues.SwitchedOff)
+            .Select(delivery => StoredOverlaySettings.Read(new OverlaySettingsDto(100, false, OverlaySettingValues.TopLeft, 0, 0, delivery)).Way);
+
+        Assert.Equal(Enum.GetValues<OverlayWay>(), ways);
+        Assert.Null(StoredOverlaySettings.WayOf(OverlaySettingValues.SwitchedOff));
+        Assert.Equal(OverlayWay.Rtss, StoredOverlaySettings.WayOf(" RTSS "));
     }
 
     [Fact]

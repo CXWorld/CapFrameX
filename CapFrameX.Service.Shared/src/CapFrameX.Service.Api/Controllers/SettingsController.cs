@@ -57,13 +57,13 @@ public sealed class SettingsController(SettingsStore settings) : ControllerBase
         }
 
         // Which ways an overlay has is up to the host, which the settings themselves do not know.
-        if (string.Equals(patch.Overlay?.Delivery?.Trim(), OverlaySettingValues.HookFree, StringComparison.OrdinalIgnoreCase)
+        if (StoredOverlaySettings.WayOf(patch.Overlay?.Delivery) is { } way and not OverlayWay.InGame
             && HttpContext.RequestServices.GetService<IOverlayBackend>() is { } overlay
-            && !overlay.Ways.Contains(OverlayWay.HookFree))
+            && !overlay.Ways.Contains(way))
         {
             return Problem(
                 title: "The settings were not changed.",
-                detail: "CapFrameX has no window above the game on this system.",
+                detail: way is OverlayWay.Rtss ? "RTSS is not installed on this PC." : "CapFrameX has no window above the game on this system.",
                 statusCode: StatusCodes.Status400BadRequest);
         }
 

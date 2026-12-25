@@ -785,6 +785,9 @@ public sealed class OverlayCoordinator : IAsyncDisposable
             _ when !availability.IsAvailable => (OverlayStates.Waiting, availability.Reason),
             _ when !_visible => (OverlayStates.Hidden, null),
             _ when HiddenByCapture() => (OverlayStates.Hidden, "Hidden while the capture records."),
+
+            // What would fail in any game is to be known before there is one.
+            (_, null) when delivery.Delivery is OverlayDelivery.Failed => (OverlayStates.Failed, delivery.Detail),
             (_, null) => (OverlayStates.Waiting, _capture.Status.UnavailableReason ?? "No game is presenting."),
             _ => (Name(delivery.Delivery), delivery.Detail),
         };

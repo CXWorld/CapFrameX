@@ -170,9 +170,19 @@ public sealed class StoredOverlaySettings : IOverlaySettings
             settings.MarginX,
             settings.MarginY,
             settings.ScaleWithResolution,
-            settings.Delivery == OverlaySettingValues.HookFree ? OverlayWay.HookFree : OverlayWay.InGame,
+            WayOf(settings.Delivery) ?? OverlayWay.InGame,
             settings.Display);
     }
+
+    /// <summary>The way a delivery of the settings stands for; <c>null</c> for one that is none.</summary>
+    /// <param name="delivery">One of <see cref="OverlaySettingValues.Deliveries"/>.</param>
+    public static OverlayWay? WayOf(string? delivery) => delivery?.Trim().ToUpperInvariant() switch
+    {
+        "INGAME" => OverlayWay.InGame,
+        "HOOKFREE" => OverlayWay.HookFree,
+        "RTSS" => OverlayWay.Rtss,
+        _ => null,
+    };
 
     /// <summary>What there is to choose from with a backend.</summary>
     /// <param name="backend">The host's overlay.</param>
@@ -180,7 +190,12 @@ public sealed class StoredOverlaySettings : IOverlaySettings
     {
         ArgumentNullException.ThrowIfNull(backend);
 
-        string[] ways = [.. backend.Ways.Select(way => way is OverlayWay.HookFree ? OverlaySettingValues.HookFree : OverlaySettingValues.InGame)];
+        string[] ways = [.. backend.Ways.Select(way => way switch
+        {
+            OverlayWay.HookFree => OverlaySettingValues.HookFree,
+            OverlayWay.Rtss => OverlaySettingValues.Rtss,
+            _ => OverlaySettingValues.InGame,
+        })];
 
         return new OverlayWaysResponse(
             ways.Length == 0 ? [] : [.. ways, OverlaySettingValues.SwitchedOff],

@@ -71,11 +71,14 @@ public static class OverlaySettingValues
     /// <summary>A window above the game, whatever the game is.</summary>
     public const string HookFree = "hookFree";
 
+    /// <summary>RTSS shows the readings of the design as rows of text (Windows).</summary>
+    public const string Rtss = "rtss";
+
     /// <summary>No overlay at all; the active design stays chosen.</summary>
     public const string SwitchedOff = "off";
 
     /// <summary>All of them.</summary>
-    public static IReadOnlyList<string> Deliveries { get; } = [InGame, HookFree, SwitchedOff];
+    public static IReadOnlyList<string> Deliveries { get; } = [InGame, HookFree, Rtss, SwitchedOff];
 
     /// <summary>The longest name of a display.</summary>
     public const int MaximumDisplayLength = 200;
