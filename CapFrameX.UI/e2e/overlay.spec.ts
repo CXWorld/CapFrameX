@@ -573,6 +573,35 @@ test.describe('where it is drawn', () => {
     ]);
   });
 
+  test('by RTSS it is rows of text, and so is the preview', async ({ page }) => {
+    const overlay = await open(page, {
+      ways: { ...windows, deliveries: ['inGame', 'hookFree', 'rtss', 'off'] },
+      state: { profileId: 'Capture-Session', profileName: 'Capture Session', visible: true, state: 'unreachable', deliveryPath: 'rtss', detail: 'RTSS is running, but not in this game.' },
+    });
+
+    await expect(ways(page).getByRole('radio')).toHaveText(['In the game', 'Window above', 'RTSS', 'Off']);
+    await expectWhole(ways(page));
+    await expect(page.locator('cx-overlay-status')).toContainText('RTSS is running, but not in this game.');
+    await expect.poll(() => overlay.previews.length).toBeGreaterThan(1);
+    expect(overlay.previews.some((preview) => 'rows' in preview)).toBe(false);
+
+    await ways(page).getByRole('radio', { name: 'RTSS' }).click();
+    await expect(page.locator('cx-overlay-way p')).toContainText('rows of text, like the preview');
+    await expect(display(page)).toHaveCount(0); // RTSS draws in the game
+    await expect(page.getByRole('img', { name: /^Preview of .* as rows of text/ })).toBeVisible();
+    await expect(page.locator('cx-overlay-stage .size')).toHaveText('In the game as large as the font of RTSS');
+
+    // The large picture and the small screen; the list goes on showing the designs.
+    overlay.previews.length = 0;
+    await expect.poll(() => overlay.previews.filter((preview) => preview['rows'] === true).length).toBeGreaterThan(1);
+
+    await ways(page).getByRole('radio', { name: 'In the game' }).click();
+    await expect(page.getByRole('img', { name: /^Preview of .* as rows of text/ })).toHaveCount(0);
+    overlay.previews.length = 0;
+    await expect.poll(() => overlay.previews.length).toBeGreaterThan(1);
+    expect(overlay.previews.at(-1)).not.toHaveProperty('rows');
+  });
+
   test('switched off, the active design stays, and nothing can be shown', async ({ page }) => {
     await open(page, {
       ways: windows,

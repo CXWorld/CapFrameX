@@ -76,8 +76,10 @@ export interface SegmentedOption {
       display: flex;
     }
 
+    /* The width is shared out, so the space beside a label is only what it needs at least. */
     :host(.stretch) button {
       flex: 1;
+      padding: 0 var(--cx-space-2);
     }
 
     button.active {

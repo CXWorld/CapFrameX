@@ -92,6 +92,9 @@ export interface OverlayPreviewRequest {
 
   /** What this PC reads now, with the frames of the game that runs, in place of the sample. */
   live?: boolean;
+
+  /** The design as the rows of text RTSS gets of it. */
+  rows?: boolean;
 }
 
 /** A picture of a design. */
@@ -146,8 +149,8 @@ export interface OverlayPreviewLayoutDto {
 /** Where the overlay sits. */
 export type OverlayAnchorName = 'topLeft' | 'topRight' | 'bottomLeft' | 'bottomRight' | 'topCenter';
 
-/** The ways of the overlay to the screen: drawn in the game, a window above it, or none at all. */
-export type OverlayDeliveryName = 'inGame' | 'hookFree' | 'off';
+/** The ways of the overlay to the screen: drawn in the game, a window above it, rows of text by RTSS, or none at all. */
+export type OverlayDeliveryName = 'inGame' | 'hookFree' | 'rtss' | 'off';
 
 /** Size and place of the overlay, whichever design it shows, and its way: the overlay section of the settings. */
 export interface OverlaySettingsDto {

@@ -16,7 +16,7 @@ const STATES: Readonly<Record<OverlayStateName, { readonly label: string; readon
 };
 
 /** The ways into a game (`OverlayDeliveryPaths` of the service). */
-const PATHS: Readonly<Record<string, string>> = { vulkanLayer: 'Vulkan layer', hook: 'DXGI hook', hookFree: 'Window above the game' };
+const PATHS: Readonly<Record<string, string>> = { vulkanLayer: 'Vulkan layer', hook: 'DXGI hook', hookFree: 'Window above the game', rtss: 'RTSS' };
 
 /**
  * What became of the overlay in the game: in which, how it gets there, how large the game's

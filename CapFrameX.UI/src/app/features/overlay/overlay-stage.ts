@@ -65,6 +65,7 @@ interface Scene {
   readonly zoomPercent: number;
   readonly box: Size;
   readonly density: number;
+  readonly rows: boolean;
 }
 
 /**
@@ -89,7 +90,7 @@ interface Scene {
   host: { class: 'cx-overlay-stage' },
   template: `
     <div #box class="box" [attr.data-backdrop]="backdrop()">
-      <canvas #canvas role="img" [class.gone]="problem() !== null" [attr.aria-label]="'Preview of ' + entry().name + (live() ? ' with the readings of this PC' : ' with sample readings')"></canvas>
+      <canvas #canvas role="img" [class.gone]="problem() !== null" [attr.aria-label]="'Preview of ' + entry().name + (rows() ? ' as rows of text' : '') + (live() ? ' with the readings of this PC' : ' with sample readings')"></canvas>
       @if (problem(); as problem) {
         <p class="problem" role="status">{{ problem }}</p>
       }
@@ -208,6 +209,9 @@ export class OverlayStage {
   /** The overlay's size in percent. */
   readonly zoomPercent = input.required<number>();
 
+  /** Whether the overlay is what RTSS makes of the design: then the preview is that, too. */
+  readonly rows = input(false);
+
   /** The design as it is being edited; without one the saved design is shown. */
   readonly edited = input<EditedDesign | null>(null);
 
@@ -254,18 +258,22 @@ export class OverlayStage {
       const design = edited ? { editorId: edited.id } : { profileId: entry.id };
 
       return measured && this.capabilities.available('overlay.preview')
-        ? { design, revision: edited ? String(edited.revision) : entry.revision, zoomPercent: this.zoomPercent(), box: measured, density: measured.density }
+        ? { design, revision: edited ? String(edited.revision) : entry.revision, zoomPercent: this.zoomPercent(), box: measured, density: measured.density, rows: this.rows() }
         : null;
     },
     { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) },
   );
 
-  /** "360 × 680 px, shown at 72 %": the size in a game as high as 1080 lines, and how much of it fits here. */
+  /** "360 × 680 px, shown at 72 %": the size in a game as high as 1080 lines, and how much of it fits here. That of rows of text only RTSS knows. */
   protected readonly size = computed(() => {
     const layout = this.layout();
 
     if (!layout) {
       return '';
+    }
+
+    if (this.rows()) {
+      return 'In the game as large as the font of RTSS';
     }
 
     const pixels = `${whole(layout.panel.width / layout.scale)} × ${whole(layout.panel.height / layout.scale)} px`;
@@ -356,14 +364,15 @@ export class OverlayStage {
   private open(scene: Scene): void {
     const room = pictureFor(scene.box, scene.density);
     const zoomPercent = zoomOf(scene.zoomPercent);
+    const kind = scene.rows ? { rows: true } : {};
 
     this.picture = null;
-    this.request = this.client.layout({ ...scene.design, zoomPercent, ...room }).subscribe({
+    this.request = this.client.layout({ ...scene.design, ...kind, zoomPercent, ...room }).subscribe({
       next: (layout) => {
         this.request = null;
         this.layout.set(layout);
         this.problem.set(null);
-        this.picture = { ...scene.design, zoomPercent, ...sidesFor(layout, room) };
+        this.picture = { ...scene.design, ...kind, zoomPercent, ...sidesFor(layout, room) };
         this.draw();
       },
       error: (failure: unknown) => this.fail(failure),
