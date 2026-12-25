@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
@@ -37,9 +38,13 @@ public sealed record RecordText(string? Info, IReadOnlyList<RecordRunParts> Runs
 /// </remarks>
 public static class RecordFileParts
 {
-    private static readonly JsonDocumentOptions Lenient = new() { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip };
+    private static readonly JsonReaderOptions Lenient = new() { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip };
 
     /// <summary>Reads the payloads out of a capture file's text.</summary>
+    /// <remarks>
+    /// By going through it once and cutting the parts out. A document of it would be simpler to read here, but takes its memory from the pool every
+    /// thread keeps some of: an import of a few hundred captures left hundreds of megabytes there.
+    /// </remarks>
     /// <param name="content">The text of a file that <see cref="RecordFileReader"/> took for a capture.</param>
     public static RecordText Read(string content)
     {
@@ -47,9 +52,7 @@ public static class RecordFileParts
 
         try
         {
-            using var document = JsonDocument.Parse(content, Lenient);
-
-            return Read(document.RootElement);
+            return Cut(Encoding.UTF8.GetBytes(content));
         }
         catch (JsonException)
         {
@@ -57,57 +60,98 @@ public static class RecordFileParts
             // not the first choice: a long capture has millions of them.
             var read = JsonConvert.DeserializeObject<JToken>(content, new JsonSerializerSettings { DateParseHandling = DateParseHandling.None });
 
-            using var strict = JsonDocument.Parse(read?.ToString(Formatting.None) ?? "null");
-
-            return Read(strict.RootElement);
+            return Cut(Encoding.UTF8.GetBytes(read?.ToString(Formatting.None) ?? "null"));
         }
     }
 
-    private static RecordText Read(JsonElement root)
+    private static RecordText Cut(byte[] text)
     {
-        var parts = new List<RecordRunParts>();
+        var reader = new Utf8JsonReader(text, Lenient);
+        var runs = new List<RecordRunParts>();
+        string? info = null;
 
-        if (Property(root, "Runs") is { ValueKind: JsonValueKind.Array } runs)
+        if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject)
         {
-            foreach (var run in runs.EnumerateArray())
+            return new RecordText(null, runs);
+        }
+
+        while (reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
+        {
+            var name = reader.GetString();
+            reader.Read();
+
+            if (Is(name, "Info"))
             {
-                parts.Add(new RecordRunParts(
-                    CaptureData: Text(run, "CaptureData"),
-                    SensorData: Text(run, "SensorData2") ?? Text(run, "SensorData"),
-                    RtssFrameTimes: Text(run, "RTSSFrameTimes"),
-                    PmdGpuPower: Text(run, "PmdGpuPower"),
-                    PmdCpuPower: Text(run, "PmdCpuPower"),
-                    PmdSystemPower: Text(run, "PmdSystemPower")));
+                info = Part(ref reader, text);
+            }
+            else if (Is(name, "Runs") && reader.TokenType == JsonTokenType.StartArray)
+            {
+                runs.Clear();
+
+                while (reader.Read() && reader.TokenType != JsonTokenType.EndArray)
+                {
+                    runs.Add(Run(ref reader, text));
+                }
+            }
+            else
+            {
+                reader.Skip();
             }
         }
 
-        return new RecordText(Text(root, "Info"), parts);
+        return new RecordText(info, runs);
     }
 
-    private static string? Text(JsonElement parent, string name) =>
-        Property(parent, name) is { ValueKind: not JsonValueKind.Null } value ? value.GetRawText() : null;
-
-    /// <summary>As the model finds it: under its name, else under the same in other letters.</summary>
-    private static JsonElement? Property(JsonElement parent, string name)
+    private static RecordRunParts Run(ref Utf8JsonReader reader, byte[] text)
     {
-        if (parent.ValueKind != JsonValueKind.Object)
+        var parts = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+
+        if (reader.TokenType == JsonTokenType.StartObject)
+        {
+            while (reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
+            {
+                var name = reader.GetString()!;
+                reader.Read();
+
+                if (Kept.Contains(name))
+                {
+                    parts[name] = Part(ref reader, text);
+                }
+                else
+                {
+                    reader.Skip();
+                }
+            }
+        }
+
+        return new RecordRunParts(
+            CaptureData: parts.GetValueOrDefault("CaptureData"),
+            SensorData: parts.GetValueOrDefault("SensorData2") ?? parts.GetValueOrDefault("SensorData"),
+            RtssFrameTimes: parts.GetValueOrDefault("RTSSFrameTimes"),
+            PmdGpuPower: parts.GetValueOrDefault("PmdGpuPower"),
+            PmdCpuPower: parts.GetValueOrDefault("PmdCpuPower"),
+            PmdSystemPower: parts.GetValueOrDefault("PmdSystemPower"));
+    }
+
+    // Named in any case, as the model reads them.
+    private static readonly HashSet<string> Kept = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "CaptureData", "SensorData2", "SensorData", "RTSSFrameTimes", "PmdGpuPower", "PmdCpuPower", "PmdSystemPower",
+    };
+
+    private static bool Is(string? name, string wanted) => string.Equals(name, wanted, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The value the reader is at, letter by letter; the reader is at its end afterwards.</summary>
+    private static string? Part(ref Utf8JsonReader reader, byte[] text)
+    {
+        if (reader.TokenType == JsonTokenType.Null)
         {
             return null;
         }
 
-        if (parent.TryGetProperty(name, out var value))
-        {
-            return value;
-        }
+        var start = (int)reader.TokenStartIndex;
+        reader.Skip();
 
-        foreach (var property in parent.EnumerateObject())
-        {
-            if (string.Equals(property.Name, name, StringComparison.OrdinalIgnoreCase))
-            {
-                return property.Value;
-            }
-        }
-
-        return null;
+        return Encoding.UTF8.GetString(text, start, (int)reader.BytesConsumed - start);
     }
 }

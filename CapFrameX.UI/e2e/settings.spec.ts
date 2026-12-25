@@ -514,7 +514,7 @@ test.describe('settings: importing captures', () => {
       finish(imports);
       await expect(card.getByRole('status')).toContainText('312 imported · 4 in the database already · 2 failed');
       await expect(card.getByRole('list', { name: 'Files that could not be imported' }).getByRole('listitem')).toHaveCount(2);
-      await expect(card).toContainText('Every capture CapFrameX knows of is in the database.');
+      await expect(card).toContainText('CapFrameX knows of no other captures to import.');
       await expectNoSidewaysScroll(page);
       await expectNoViolations(page, testInfo, 'settings-paths');
       await picture(page, testInfo, `settings-paths-${look.desktop}-3-finished`);

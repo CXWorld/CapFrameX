@@ -88,7 +88,7 @@ import { SettingsStore } from './settings-store';
               </button>
             </div>
           } @else if (import.settled() && !import.running()) {
-            <p class="lead">Every capture CapFrameX knows of is in the database. To import others, name their folder.</p>
+            <p class="lead">CapFrameX knows of no other captures to import. To import some from elsewhere, name their folder.</p>
           }
 
           <div class="row">
