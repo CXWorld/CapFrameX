@@ -39,6 +39,15 @@ public static class ServiceExitCode
     /// <summary>The database is from a later version, which this one must not write into. It was left as it is.</summary>
     public const int DatabaseNewer = 7;
 
+    /// <summary>An update changes the form of the database and could not make the copy it makes before. Nothing was changed; the log says why.</summary>
+    public const int DatabaseNotCopied = 8;
+
+    /// <summary>An update could not change the form of the database. The log says where the copy from before is, and how to go back to it.</summary>
+    public const int DatabaseNotChanged = 9;
+
+    /// <summary>As <see cref="DatabaseNewer"/>, and beside it lies a copy that this version can work with. The log says which and how.</summary>
+    public const int DatabaseNewerWithCopy = 10;
+
     /// <summary>
     /// The starter of the scheduled task found no service beside it. This and the two below are not the service's: the task ends with
     /// them where the service never ran, and with the service's own code everywhere else. Windows only.

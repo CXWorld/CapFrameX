@@ -18,7 +18,7 @@ namespace cx::host {
 
 // Both run on threads of their own.
 // Looks for the service, or starts it, and says how that went. Gives up when the clock is stopped.
-using FindService = std::function<service::Connection(service::Clock&, const std::function<void(service::Progress)>&)>;
+using FindService = std::function<service::Connection(service::Clock&, const service::Tell&)>;
 // The service that answers now, if it is another than the known one.
 using FindAnother = std::function<std::optional<service::Endpoint>(const std::optional<service::Endpoint>&)>;
 
@@ -130,7 +130,7 @@ private:
     void Look();
     void Watch();
     void Use(const service::Endpoint& endpoint);
-    void Show(const char* state, const service::Connection* connection, const char* note = "");
+    void Show(const char* state, const service::Connection* connection, const char* note = "", std::uint32_t number = 0);
 
     // The window's place.
     Area Opening();

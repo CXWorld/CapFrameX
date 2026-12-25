@@ -12,6 +12,7 @@ using CapFrameX.Service.Application.Settings;
 using CapFrameX.Service.Core.Platform;
 using CapFrameX.Service.Core.Security;
 using CapFrameX.Service.Data;
+using CapFrameX.Service.Data.Models;
 using CapFrameX.Service.OverlayEditor;
 using CapFrameX.Service.Windows.Platform.Files;
 using Microsoft.AspNetCore.Builder;
@@ -289,6 +290,46 @@ public sealed class PrivilegeBoundaryTests : IAsyncLifetime
         SqliteConnection.ClearAllPools();
         Directory.Delete(_user.Home, recursive: false);
         Directory.Move(aside, _user.Home);
+    }
+
+    [Theory]
+    [InlineData(".tmp")]
+    [InlineData(".tmp-journal")]
+    [InlineData("")]
+    public async Task A_link_in_the_place_of_the_copy_of_the_database_leads_nowhere(string end)
+    {
+        await _app!.DisposeAsync();
+        _client.Dispose();
+        var database = Path.Combine(_user.Home, CapFrameXDatabaseExtensions.FileName);
+
+        await using (var context = CapFrameXDbContextFactory.Create(database))
+        {
+            context.Suites.Add(new Suite { Id = Guid.NewGuid(), Name = "of the user" });
+            await context.SaveChangesAsync();
+            await context.Database.MigrateAsync(context.Database.GetMigrations().SkipLast(1).Last());
+        }
+
+        SqliteConnection.ClearAllPools();
+        var version = typeof(CapFrameXDbContext).Assembly.GetName().Version;
+        var name = $"capframex-copy-{version}-{DateTime.Now:yyyy-MM-dd}.db";
+        File.WriteAllText(Path.Combine(_user.Admins, "victim"), "of an administrator");
+        var before = LessUser.Contents(_user.Admins);
+        _user.Link(Path.Combine(_user.Home, name + end), _user.Admins);
+
+        if (end.Length == 0)
+        {
+            // Another name is as good.
+            await StartAsync();
+            Assert.True(File.Exists(Path.Combine(_user.Home, name.Replace(".db", "-2.db"))));
+        }
+        else
+        {
+            Assert.Equal(ServiceExitCode.DatabaseNotCopied, (await Assert.ThrowsAsync<DatabaseUnusableException>(StartAsync)).ExitCode);
+        }
+
+        Assert.Equal(before, LessUser.Contents(_user.Admins));
+        SqliteConnection.ClearAllPools();
+        Directory.Delete(Path.Combine(_user.Home, name + end), recursive: false);
     }
 
     [Fact]

@@ -1,4 +1,6 @@
 // Finding and starting the service, against a PC whose time, task and service the test plays.
+#include <algorithm>
+#include <functional>
 #include <map>
 #include <regex>
 #include <set>
@@ -27,18 +29,21 @@ struct Pc final : ServiceFiles, ServiceStarter, HealthProbe, Clock {
     std::uint64_t runBefore = 7, runAfter = 8;
     bool ranJustNow = false;
     std::map<int, LauncherState> odd;         // what a certain look says instead
+    std::function<std::optional<Work>(Ms)> says;  // what the service says that it is at
 
     // What was done to it.
     Ms now = 0ms;
     std::optional<Ms> startedAt;
     int looks = 0, starts = 0;
     std::vector<std::pair<Ms, Progress>> told;
+    std::vector<std::uint32_t> numbers;
 
     Ms Since() const { return now - startedAt.value_or(0ms); }
     std::optional<Endpoint> Read() override {
         if (Since() < filesAt) return std::nullopt;
         return Endpoint{static_cast<std::uint16_t>(Since() >= answersAt ? 17400 : 17399), *Token::Parse("AbCdEfGhIjKlMnOpQrStUvWxYz")};
     }
+    std::optional<Work> Working() override { return says ? says(now) : std::nullopt; }
     bool Answers(const Endpoint& endpoint) override { return endpoint.port == 17400; }
     LauncherState Look() override {
         const auto at = odd.find(looks++);
@@ -57,7 +62,7 @@ struct Pc final : ServiceFiles, ServiceStarter, HealthProbe, Clock {
     void Sleep(Ms time) override { now += time; }
 
     Connection Connect() {
-        return ServiceLink(*this, *this, *this, *this).Connect({}, [this](Progress progress) { told.emplace_back(now, progress); });
+        return ServiceLink(*this, *this, *this, *this).Connect({}, [this](Progress progress, std::uint32_t number) { told.emplace_back(now, progress); numbers.push_back(number); });
     }
 };
 
@@ -149,6 +154,60 @@ void GivesUp() {
     CHECK(pc.now >= 30000ms && pc.now < 31000ms && pc.starts == 1);
 }
 
+void WaitsWhileTheDatabaseIsCopiedAndChanged() {
+    // A large one: two minutes for the copy, one more for the change, and a moment until it answers.
+    Pc pc;
+    pc.answersAt = 190000ms;
+    pc.says = [](Ms now) -> std::optional<Work> {
+        if (now < 1000ms || now > 180000ms) return std::nullopt;
+        // Written anew, it is empty for a moment.
+        if (now % 7000ms < 200ms) return std::nullopt;
+        return now < 120000ms ? Work{Step::Copying, static_cast<std::uint32_t>(now / 1200ms)} : Work{Step::Changing, static_cast<std::uint32_t>(now.count())};
+    };
+    const auto connection = pc.Connect();
+    CHECK(connection.endpoint && !connection.failure && pc.now >= 190000ms && pc.now < 191000ms);
+    CHECK(pc.told[1].second == Progress::CopyingDatabase && pc.told[1].first < 2000ms && pc.numbers[1] < 2);
+    CHECK(pc.told.back().second == Progress::StillStarting && pc.told.back().first > 180000ms);
+    int copying = 0, changing = 0, slow = 0;
+    for (std::size_t i = 1; i < pc.told.size(); i++) {
+        copying += pc.told[i].second == Progress::CopyingDatabase;
+        changing += pc.told[i].second == Progress::ChangingDatabase;
+        slow += pc.told[i].second == Progress::StillStarting;
+        CHECK(pc.told[i].second != Progress::CopyingDatabase || pc.numbers[i] >= pc.numbers[i - 1]);
+    }
+    CHECK(copying > 90 && changing > 90 && slow == 1);
+}
+
+void OneThatHangsInTheMiddleIsGivenUp() {
+    Pc pc;
+    pc.says = [](Ms now) -> std::optional<Work> { return now < 1000ms ? std::nullopt : std::optional(Work{Step::Copying, static_cast<std::uint32_t>(std::min(now, 40000ms) / 1000ms)}); };
+    const auto connection = pc.Connect();
+    CHECK(connection.failure && connection.failure->problem == Problem::NoAnswer && pc.now >= 69000ms && pc.now < 72000ms);
+}
+
+void WhatAKilledServiceSaidIsNoNews() {
+    // It is there from the beginning, and goes with the next service.
+    for (const Ms goes : {kNever, 2000ms}) {
+        Pc pc;
+        pc.says = [goes](Ms now) -> std::optional<Work> { return now < goes ? std::optional(Work{Step::Copying, 40}) : std::nullopt; };
+        const auto connection = pc.Connect();
+        CHECK(connection.failure && connection.failure->problem == Problem::NoAnswer && pc.now < 31000ms);
+        CHECK(pc.told.size() == 2 && pc.told[1].second == Progress::StillStarting && pc.told[1].first >= 5000ms);
+    }
+}
+
+void SaysHowMuchRoomTheCopyNeeds() {
+    for (const std::uint32_t code : {8u, 9u}) {
+        Pc pc;
+        pc.runsTo = 1500ms;
+        pc.endsWith = code;
+        pc.says = [](Ms now) -> std::optional<Work> { return now < 1200ms ? std::nullopt : std::optional(Work{Step::Needs, 1234}); };
+        const auto connection = pc.Connect();
+        CHECK(connection.failure && connection.failure->code == code && connection.failure->needs == (code == 8 ? 1234u : 0u));
+        CHECK(pc.told.size() == 1);
+    }
+}
+
 void NamesWhyItCannotStart() {
     const std::map<Launcher, Problem> expected{{Launcher::Missing, Problem::TaskMissing}, {Launcher::OfAnother, Problem::TaskOfAnother}, {Launcher::Disabled, Problem::TaskDisabled},
                                                {Launcher::Refused, Problem::TaskRefused}, {Launcher::Unavailable, Problem::SchedulerUnavailable}};
@@ -169,7 +228,7 @@ void NamesWhyItCannotStart() {
 
 void NamesWhatItEndedWith() {
     const std::map<std::uint32_t, Problem> expected{
-        {0, Problem::EndedAtOnce}, {1, Problem::Crashed}, {2, Problem::NotElevated}, {3, Problem::PortTaken}, {5, Problem::Crashed}, {6, Problem::DatabaseUnusable}, {7, Problem::DatabaseNewer},
+        {0, Problem::EndedAtOnce}, {1, Problem::Crashed}, {2, Problem::NotElevated}, {3, Problem::PortTaken}, {5, Problem::Crashed}, {6, Problem::DatabaseUnusable}, {7, Problem::DatabaseNewer}, {8, Problem::DatabaseNotCopied}, {9, Problem::DatabaseNotChanged}, {10, Problem::DatabaseNewerCopied},
         {100, Problem::ServiceMissing}, {101, Problem::ServiceNotStartable}, {102, Problem::NotElevated},
         {0xE0434352, Problem::Crashed}, {0xC0000005, Problem::Crashed}, {0x80070002, Problem::StarterNotRun}, {0x80041301, Problem::StarterNotRun}};
     for (const auto& [code, problem] : expected) {
@@ -259,7 +318,7 @@ void NamesAreFixedAndEachHasARepair() {
 
 // The numbers are those of ServiceExitCode, and it has none this side does not know.
 void KnowsTheServicesExitCodes() {
-    const std::map<std::string, std::uint32_t> known{{"Ok", 0}, {"Failed", 1}, {"NotElevated", 2}, {"PortInUse", 3}, {"AlreadyRunning", 4}, {"AutostartRefused", 5}, {"DatabaseUnusable", 6}, {"DatabaseNewer", 7},
+    const std::map<std::string, std::uint32_t> known{{"Ok", 0}, {"Failed", 1}, {"NotElevated", 2}, {"PortInUse", 3}, {"AlreadyRunning", 4}, {"AutostartRefused", 5}, {"DatabaseUnusable", 6}, {"DatabaseNewer", 7}, {"DatabaseNotCopied", 8}, {"DatabaseNotChanged", 9}, {"DatabaseNewerWithCopy", 10},
                                                      {"StarterFoundNoService", 100}, {"StarterCouldNotStart", 101}, {"StarterNotElevated", 102}};
     const auto source = Source("Platform/ServiceExitCode.cs");
     std::map<std::string, std::uint32_t> found;
@@ -277,6 +336,10 @@ int main() {
     Starts();
     SaysThatItTakesLonger();
     GivesUp();
+    WaitsWhileTheDatabaseIsCopiedAndChanged();
+    OneThatHangsInTheMiddleIsGivenUp();
+    WhatAKilledServiceSaidIsNoNews();
+    SaysHowMuchRoomTheCopyNeeds();
     NamesWhyItCannotStart();
     NamesWhatItEndedWith();
     DoesNotTakeTheRunBeforeForItsOwn();

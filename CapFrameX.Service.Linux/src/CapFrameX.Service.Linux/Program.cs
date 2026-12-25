@@ -182,6 +182,7 @@ app.Lifetime.ApplicationStopped.Register(() => ServiceEndpointFile.Revoke(paths)
 
 // A terminal that is closed waits for the same end as every other way to it.
 var end = new ServiceEnd(app.Lifetime.StopApplication);
+var stopping = app.Lifetime.ApplicationStopping;
 
 try
 {
@@ -193,6 +194,11 @@ catch (DatabaseUnusableException exception)
     Console.Error.WriteLine($"CapFrameX service: {exception.Message}");
 
     return exception.ExitCode;
+}
+catch (OperationCanceledException exception) when (stopping.IsCancellationRequested)
+{
+    // Told to end before it was up: a database that is copied and changed for an update takes a while.
+    Console.Error.WriteLine($"CapFrameX service: ended before it was up. {exception.Message}");
 }
 finally
 {

@@ -6930,7 +6930,7 @@ task whether to start with Windows, only to keep 1.x' wish out, so an update of 
 
 Nothing in the service deletes a database or puts another one in its place, and neither does the setup.
 
-**Recommended, not built.** (1) A copy of the database before its form is changed by an update: it is the only copy now, and the first such update comes after the release. (2) A word to the user where the database is gone although there are settings from before. (3) Packing: decided and built, next entry.
+**Recommended, not built.** (1) A copy of the database before its form is changed by an update: decided and built, see "A copy of the database before an update changes its form". (2) A word to the user where the database is gone although there are settings from before. (3) Packing: decided and built, next entry.
 
 **Verification.** All tests of the services, Release: 2,982 passed, 30 skipped as before; both services build. The page: 409 unit tests, 396 browser tests, 6 skipped, which need a running service; the chart and comparison gates were not run. The desktop program: its five test programs.
 Planted faults, 17 in a copy: each is found, one only as a test without an end, which has one now.
@@ -6975,6 +6975,41 @@ and is 24 MB instead of 74; opening it takes 2.5 s, of which 0.2 are unpacking.
 nine found; the tenth took away a check that another one makes already, and it is gone.
 
 **Linux.** Neither PC answered, so nothing ran there. The service builds for `linux-x64` with the runtime in it. The native library of that runtime (11.0.1) offers every function of Zstandard the managed one calls and needs only `libc` and `libm`. `PackedTextTests` reads a part that was packed on Windows and knows no operating system; it is there for the next run on a Linux PC.
+
+## 2026-12-25 - A copy of the database before an update changes its form
+
+**The decision** (the owner, 2026-12-25): "Ja, sichern", to "Soll 2.0 die Datenbank sichern, bevor ein Update ihren Aufbau ändert?" with "2.0 legt vor so einer Änderung eine Kopie der Datenbank an. Das kostet kurz Zeit und vorübergehend so viel Platz, wie die Datenbank groß ist". What it does is in UI plan 4b, the exit codes and what the
+window waits for in Windows service plan 2.3.
+
+**What Entity Framework leaves behind** (tried with three migrations of a test's own):
+
+| | The database |
+|---|---|
+| the second of two pending steps fails | the first is through and stays, with its entry in the history. Each step is a transaction of its own |
+| the service is killed in the middle of a step | that step is rolled back; those before it stay; **the row in `__EFMigrationsLock` stays as well, and every later start waits for it without an end** |
+
+The second line was a fault from before this: a service that was ended in the middle of a change, by a logoff or a crash, would never have started again. The row goes now before the change begins. Nobody else can hold it, since there is one service for a folder (`ServiceInstance`).
+
+**Built.** `DatabaseCopies` (the copy, its name, whose it is), `DatabaseStamp` (two numbers in the head of the file), `SqlWatch` (a long statement says that it goes on, and can be ended), `ServiceProgressFile`, exit codes 8 to 10, and in the desktop program the waiting and the words.
+
+**Decided on the way.**
+- *SQLite's backup interface and not `VACUUM INTO`.* It copies page by page, so it can say how far it is and stop at once. It copies a damaged page as it is, where `VACUUM` would fail: an update is no reason not to start with a database that worked.
+- *A mark in the file, and not only its name.* It says that the service made it, and whether the change is through. By that a copy from before the first of two steps is not replaced by one of the state in between, and a database the user puts aside under such a name is never touched.
+- *The database says which version worked with it last* (`user_version`, 20005015 for 2.0.5.15), written at the first start of each version. Nothing said so before, so the first copies of databases from today have no version in their name.
+- *A database that is found damaged keeps its copy.* 14 days say little by themselves, so SQLite looks through it before the copy goes (1.6 s for 1 GB).
+- *At most one*, as the owner was told, also where a second update comes within the 14 days. The copy is then from before the second one.
+- *Not all steps in one transaction*, which would leave nothing behind when one fails. Entity Framework refuses that where a step rebuilds a table on SQLite, as `AddRecordSource` does (tried), so it would hold for some updates and not for others.
+
+**Measured** (own copy of the service, a database of 1 GB from the version before, a laptop): ready after 10.7 s, 14.8 s in the first of four runs; without a change 2.4 s. 7.5 s of it are the copy, 0.4 s the change. 50 MB of memory at the peak. The longest silence between two words was 1 s, and the window gives up after 30.
+
+- *Killed at 41 %:* what was there of the copy is gone after the next start, which makes a whole one; all 1,024 captures are there.
+- *The end of the session* at 20, 40 and 60 %, told to the service's window as Windows tells it: answered after 0.16 to 0.17 s, exit code 0, no part of a copy left. The next start does all of it.
+- *The desktop program on the desktop that is never shown:* counts from 5 to 99 % and shows the application. It shows 8, 9 and 10 in its words, and the end of the log with the name of the copy.
+
+**Verification.** Services and setup, Release: 3,076 passed, 30 skipped as before. The five test programs of the desktop program. Nothing of the page changed, so its tests did not run again. Planted faults: 32 in the service and 15 in the desktop program. One in the service is not found and is none: an error of the copy is told twice, by its step and by its end. Two others made a test of ours wait without an end; both tests have one now. One showed that no test had a real database of the user's under such a name; there is one now.
+
+**Not checked.** A drive that is really full: there is a test with a file that may not grow, and one with a made-up number for the free room. The service as an administrator: the rights are tried with the user the tests make up, links in the place of the copy included. A setup that updates an installed 2.0. Linux: neither PC answered; the tests, one for the permissions of
+the copy among them, are there for the next run.
 
 ## Documentation Rules For Future Steps
 

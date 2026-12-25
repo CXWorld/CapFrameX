@@ -193,6 +193,8 @@ parent of the service.
   code "not elevated" / port in use, each with a repair action. **Built 2026-12-23** without a window
   (`CapFrameX.UI/host/service`, UI plan 6.2a, with the name and the repair of every failure). The budget of 5 s this plan had is too short:
   the first start took 5.6 and 5.7 s, those after it 2.7 s and less. After 5 s the user hears that it takes longer, after 30 s it is a failure.
+  **Not while the service says that it goes on (2026-12-25).** Before it answers it may have to copy and change a large database (UI plan 4b). It says how far it is in `run\service.progress`, a word and a number (`ServiceProgressFile`); as long as that changes, the
+  30 s begin anew and the window shows it. What a service that was killed left there does not change.
   Before it runs the task the host makes sure that it starts **this** installation: a portable copy has a runtime folder of its own and would
   wait there for the service of another.
 - **What the host reads (W3).** `IRegisteredTask` of `\CapFrameX Service`: `State` is 4 (running) as long as the service runs; then `LastTaskResult` is
@@ -204,6 +206,9 @@ parent of the service.
   | 1, or 0xE0434352 and the like | an error nobody handled | shows the end of the service's log |
   | 6 | the database is damaged, or cannot be opened. It is the only place the captures are in: the service leaves it as it is and starts with no other | says so, and shows the end of the log, which names the file |
   | 7 | the database is from a later version of CapFrameX | says so; the later version has to be installed again |
+  | 8 | an update changes the form of the database and could not make the copy it makes before (below). Nothing was changed | says so and how much room it takes, where that is the reason; shows the end of the log |
+  | 9 | an update could not change the form of the database. The copy from before is there | says so, and shows the end of the log, which names the copy and what to do with it |
+  | 10 | as 7, and beside the database lies a copy this version can work with | says so, and shows the end of the log, which names it |
   | 2 | the service ran without administrator rights | repair: registers the task anew |
   | 3 | the port is taken | says so, and offers another one |
   | 4 | another service of this user runs | attaches to it: port and token are in the runtime folder |

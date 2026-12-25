@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
 namespace CapFrameX.Service.Api.Tests;
@@ -104,6 +105,34 @@ public sealed class UnusableDatabaseTests : IAsyncLifetime
         Assert.Equal("of the user", (await now.Suites.SingleAsync()).Name);
     }
 
+    [Fact]
+    public async Task One_that_is_copied_for_an_update_does_not_hold_up_the_end_of_the_service()
+    {
+        await ExecuteAsync("CREATE TABLE Big (Data BLOB)");
+        await ExecuteAsync("INSERT INTO Big VALUES (zeroblob(60000000))");
+
+        await using (var context = CapFrameXDbContextFactory.Create(Database))
+        {
+            await context.Database.MigrateAsync(context.Database.GetMigrations().SkipLast(1).Last());
+        }
+
+        SqliteConnection.ClearAllPools();
+        var progress = Path.Combine(_root, ServiceProgressFile.FileName);
+
+        // As at a logoff: somebody else says that it is over, while the host still starts.
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => StartAsync(lifetime => _ = Task.Run(() =>
+        {
+            SpinWait.SpinUntil(() => File.Exists(progress), TimeSpan.FromSeconds(20));
+            lifetime.StopApplication();
+        })));
+
+        SqliteConnection.ClearAllPools();
+        Assert.Empty(Directory.GetFiles(_root, "capframex-copy-*"));
+
+        Assert.Null(await StartAsync());
+        Assert.Single(Directory.GetFiles(_root, "capframex-copy-*"));
+    }
+
     private async Task StaysAsync(int code, string message)
     {
         SqliteConnection.ClearAllPools();
@@ -121,13 +150,14 @@ public sealed class UnusableDatabaseTests : IAsyncLifetime
     }
 
     /// <summary>Starts a host with the database as both services register it.</summary>
-    private async Task<DatabaseUnusableException?> StartAsync()
+    private async Task<DatabaseUnusableException?> StartAsync(Action<IHostApplicationLifetime>? begun = null)
     {
         var builder = WebApplication.CreateSlimBuilder();
         builder.Logging.ClearProviders();
         builder.WebHost.ConfigureKestrel(options => options.Listen(System.Net.IPAddress.Loopback, 0));
         builder.Services.AddCapFrameXDatabase(new Paths(_root));
         await using var app = builder.Build();
+        begun?.Invoke(app.Lifetime);
 
         try
         {
