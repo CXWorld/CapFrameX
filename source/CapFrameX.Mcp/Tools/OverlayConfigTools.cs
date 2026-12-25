@@ -169,6 +169,7 @@ namespace CapFrameX.Mcp.Tools
             if (orderIndex.HasValue && orderIndex.Value != currentOrderIndex)
             {
                 _overlayEntryProvider.MoveEntry(currentOrderIndex, orderIndex.Value);
+                _overlayEntryProvider.PublishEntryOrder();
                 resultingOrderIndex = orderIndex.Value;
                 changed.Add(nameof(OverlayEntryInfo.OrderIndex));
             }

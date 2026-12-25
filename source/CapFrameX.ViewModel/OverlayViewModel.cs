@@ -11,8 +11,8 @@ using CapFrameX.MVVM.Dialogs;
 using CapFrameX.Overlay;
 using CapFrameX.PresentMonInterface;
 using CapFrameX.Statistics.NetStandard.Contracts;
+using CapFrameX.ViewModel.OverlayRows;
 using CapFrameX.ViewModel.SubModels;
-using GongSolutions.Wpf.DragDrop;
 using Microsoft.Extensions.Logging;
 using Prism.Commands;
 using Prism.Mvvm;
@@ -20,7 +20,6 @@ using Prism.Navigation.Regions;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
-using System.ComponentModel;
 using System.Diagnostics;
 using System.Linq;
 using Microsoft.Win32;
@@ -28,12 +27,11 @@ using System.Reactive.Linq;
 using System.Reactive.Subjects;
 using System.Threading.Tasks;
 using System.Windows;
-using System.Windows.Data;
 using System.Windows.Input;
 
 namespace CapFrameX.ViewModel
 {
-    public partial class OverlayViewModel : BindableBase, INavigationAware, IDropTarget
+    public partial class OverlayViewModel : BindableBase, INavigationAware
     {
         private readonly IOverlayService _overlayService;
         private readonly IOverlayEntryProvider _overlayEntryProvider;
@@ -46,7 +44,6 @@ namespace CapFrameX.ViewModel
         private readonly IOverlayTemplateService _overlayTemplateService;
         private readonly IHookLearnedProfileService _hookLearnedProfiles;
         private readonly IHookOverlayStatusService _hookOverlayStatus;
-        private int _selectedOverlayEntryIndex = -1;
         private IOverlayEntry _selectedOverlayEntry;
         private IOverlayEntryFormatChange _checkboxes = new OverlayEntryFormatChange();
         private bool _setSensorTypeButtonEnabled;
@@ -57,10 +54,8 @@ namespace CapFrameX.ViewModel
         private ResetOverlayConfigDialog _resetOverlayConfigContent;
         private bool _resetOverlayConfigContentIsOpen;
         private string _hookLearnedProfileText = CxLang.T("OverlayViewModel_NoLearnedCompatibilityProfiles");
-        private string _filterText = string.Empty;
-        private EOverlayEntryType? _selectedEntryTypeFilter;
-        private ICollectionView _overlayEntriesView;
-        private readonly object _overlayEntriesViewLock = new object();
+        private bool _isProfileSwitchDialogOpen;
+        private int _requestedProfile;
         private IReadOnlyList<HookFreeDisplayItem> _hookFreeDisplayItemsSource =
             Array.Empty<HookFreeDisplayItem>();
         private bool _displaySettingsChangedSubscribed;
@@ -258,31 +253,18 @@ namespace CapFrameX.ViewModel
             }
         }
 
-        public int SelectedOverlayEntryIndex
-        {
-            get { return _selectedOverlayEntryIndex; }
-            set
-            {
-                _selectedOverlayEntryIndex = value;
-                OverlayItemsOptionsEnabled = _selectedOverlayEntryIndex > -1 ? true : false;
-                RaisePropertyChanged();
-
-            }
-        }
-
         public IOverlayEntry SelectedOverlayEntry
         {
             get { return _selectedOverlayEntry; }
             set
             {
-                if (value != null && value.Identifier == "RunHistory")
-                    OverlayItemsOptionsEnabled = false;
-
+                // The run history brings its own labels and colors for every run.
+                OverlayItemsOptionsEnabled = value != null && value.Identifier != "RunHistory";
                 _selectedOverlayEntry = value;
                 RaisePropertyChanged();
-                RaisePropertyChanged(nameof(SelectedOverlayItemName));
                 RaisePropertyChanged(nameof(SelectedOverlayItemGroupName));
                 RaisePropertyChanged(nameof(SelectedOverlayItemSensorType));
+                RaisePropertyChanged(nameof(CopyToSensorTypeText));
                 DetermineMultipleGroupEntries(_selectedOverlayEntry);
                 DetermineMultipleSensorTypeEntries(_selectedOverlayEntry);
             }
@@ -335,7 +317,7 @@ namespace CapFrameX.ViewModel
             {
                 if (value)
                     _appConfiguration.OverlayEntryConfigurationFile = 0;
-                RaisePropertyChanged();
+                RaiseProfileProperties();
             }
         }
 
@@ -349,7 +331,7 @@ namespace CapFrameX.ViewModel
             {
                 if (value)
                     _appConfiguration.OverlayEntryConfigurationFile = 1;
-                RaisePropertyChanged();
+                RaiseProfileProperties();
             }
         }
 
@@ -363,7 +345,7 @@ namespace CapFrameX.ViewModel
             {
                 if (value)
                     _appConfiguration.OverlayEntryConfigurationFile = 2;
-                RaisePropertyChanged();
+                RaiseProfileProperties();
             }
         }
 
@@ -862,50 +844,6 @@ namespace CapFrameX.ViewModel
             }
         }
 
-        public string FilterText
-        {
-            get => _filterText;
-            set
-            {
-                _filterText = value;
-                RaisePropertyChanged();
-                RaisePropertyChanged(nameof(HasActiveFilter));
-                RefreshOverlayEntriesView();
-            }
-        }
-
-        public EOverlayEntryType? SelectedEntryTypeFilter
-        {
-            get => _selectedEntryTypeFilter;
-            set
-            {
-                _selectedEntryTypeFilter = value;
-                RaisePropertyChanged();
-                RaisePropertyChanged(nameof(HasActiveFilter));
-                RefreshOverlayEntriesView();
-            }
-        }
-
-        public ICollectionView OverlayEntriesView
-        {
-            get => _overlayEntriesView;
-            private set
-            {
-                _overlayEntriesView = value;
-                RaisePropertyChanged();
-            }
-        }
-
-        public Array EntryTypeFilterItems => new object[] { null }
-            .Concat(Enum.GetValues(typeof(EOverlayEntryType)).Cast<object>())
-            .ToArray();
-
-        public bool HasActiveFilter
-            => !string.IsNullOrWhiteSpace(_filterText) || _selectedEntryTypeFilter.HasValue;
-
-        public string SelectedOverlayItemName
-            => SelectedOverlayEntry?.Description;
-
         public string SelectedOverlayItemGroupName
            => SelectedOverlayEntry?.GroupName;
 
@@ -913,9 +851,23 @@ namespace CapFrameX.ViewModel
           => SelectedOverlayEntry == null ? null
           : _sensorService.GetSensorTypeString(SelectedOverlayEntry.OverlayEntryType, SelectedOverlayEntry.StableIdentifier);
 
+        public string CopyToSensorTypeText => string.IsNullOrEmpty(SelectedOverlayItemSensorType)
+            ? CxLang.T("OverlayRows_CopyToSensorType")
+            : CxLang.Format("OverlayRows_CopyToSensorType0", SelectedOverlayItemSensorType);
+
         private bool HasSelectedOverlayEntry() => SelectedOverlayEntry != null;
 
+        /// <summary>Loads a profile and drops unsaved changes; the hotkey uses the same path in a game.</summary>
         public ICommand ConfigSwitchCommand { get; }
+
+        /// <summary>Switches the profile from the page: unsaved changes are asked about first.</summary>
+        public DelegateCommand<object> SelectProfileCommand { get; }
+
+        public ICommand SaveAndSwitchProfileCommand { get; }
+
+        public ICommand DiscardAndSwitchProfileCommand { get; }
+
+        public ICommand CancelProfileSwitchCommand { get; }
 
         public ICommand SaveConfigCommand { get; }
 
@@ -945,10 +897,9 @@ namespace CapFrameX.ViewModel
 
         public ICommand SortByEntryTypeCommand { get; }
 
-        public ICommand ClearFilterCommand { get; }
-
         public ICommand LaunchOverlayPreviewAppCommand { get; }
 
+        /// <summary>Applies the template given as parameter, or the selected one.</summary>
         public ICommand ApplyOverlayTemplateCommand { get; }
 
         public DelegateCommand RevertOverlayTemplateCommand { get; }
@@ -990,9 +941,25 @@ namespace CapFrameX.ViewModel
         public ObservableCollection<IOverlayEntry> OverlayEntries { get; private set; }
             = new ObservableCollection<IOverlayEntry>();
 
-        public OverlayGroupControl OverlaySubModelGroupControl { get; }
+        /// <summary>The rows of the overlay as the page shows and edits them.</summary>
+        public OverlayRowEditor RowEditor { get; }
 
-        public OverlayGroupSeparating OverlaySubModelGroupSeparating { get; }
+        public bool IsProfileSwitchDialogOpen
+        {
+            get => _isProfileSwitchDialogOpen;
+            set => SetProperty(ref _isProfileSwitchDialogOpen, value);
+        }
+
+        public string ProfileName1 => CxLang.Format("OverlayRows_ProfileName", 1);
+
+        public string ProfileName2 => CxLang.Format("OverlayRows_ProfileName", 2);
+
+        public string ProfileName3 => CxLang.Format("OverlayRows_ProfileName", 3);
+
+        public string ProfileSwitchTitle => CxLang.Format("OverlayRows_SwitchTitle",
+            _appConfiguration.OverlayEntryConfigurationFile + 1);
+
+        public string ProfileSwitchMessage => CxLang.Format("OverlayRows_SwitchMessage", _requestedProfile + 1);
 
         public OverlayViewModel(IOverlayService overlayService, IOverlayEntryProvider overlayEntryProvider, IAppConfiguration appConfiguration,
             IPathService pathService, ISensorService sensorService, IRTSSService rTSSService, IThreadAffinityController threadAffinityController,
@@ -1017,15 +984,15 @@ namespace CapFrameX.ViewModel
             ExtendedOsdLogging = new ExtendedOsdLoggingViewModel(new ExtendedOsdLoggingController());
             RefreshHookFreeDisplayItems();
 
-            // Define submodels
-            OverlaySubModelGroupControl = new OverlayGroupControl(this);
-            OverlaySubModelGroupSeparating = new OverlayGroupSeparating(this);
+            RowEditor = new OverlayRowEditor(OverlayEntries, ApplyEntryOrder);
+            RowEditor.SelectedEntryChanged += entry => SelectedOverlayEntry = entry;
+            RowEditor.Refreshed += OnRowsRefreshed;
 
             OverlayEntries.CollectionChanged += (_, _) => RaisePropertyChanged(nameof(SmallUnits));
 
             _overlayEntryProvider.OverlayEntriesChanged
                 ?.ObserveOnDispatcher()
-                .Subscribe(ApplyReloadedOverlayEntries);
+                .Subscribe(ApplyChangedOverlayEntries);
 
             ResetOverlayConfigContent = new ResetOverlayConfigDialog();
 
@@ -1082,6 +1049,11 @@ namespace CapFrameX.ViewModel
                     RaisePropertyChanged(nameof(HookFreeMpoWarning));
             };
 
+            SelectProfileCommand = new DelegateCommand<object>(OnSelectProfile);
+            SaveAndSwitchProfileCommand = new DelegateCommand(async () => await OnSaveAndSwitchProfile());
+            DiscardAndSwitchProfileCommand = new DelegateCommand(() => SwitchProfile(_requestedProfile));
+            CancelProfileSwitchCommand = new DelegateCommand(() => IsProfileSwitchDialogOpen = false);
+
             SaveConfigCommand = new DelegateCommand<object>(
                async (object targetConfig) =>
                {
@@ -1119,6 +1091,11 @@ namespace CapFrameX.ViewModel
                     RaisePropertyChanged(nameof(InGameOverlayDescription));
                     RaisePropertyChanged(nameof(DeleteDesignMessage));
                     RaisePropertyChanged(nameof(DesignStatus));
+                    RaisePropertyChanged(nameof(CopyToSensorTypeText));
+                    RaisePropertyChanged(nameof(ProfileName1));
+                    RaisePropertyChanged(nameof(ProfileName2));
+                    RaisePropertyChanged(nameof(ProfileName3));
+                    RowEditor.RefreshTexts();
                     RefreshHookLearnedProfileText();
                 }
             };
@@ -1137,7 +1114,11 @@ namespace CapFrameX.ViewModel
                 .ObservesProperty(() => SelectedOverlayEntry);
 
             ResetColorAndLimitDefaultsCommand = new DelegateCommand(
-                () => _overlayEntryProvider.ResetColorAndLimits(SelectedOverlayEntry),
+                () =>
+                {
+                    _overlayEntryProvider.ResetColorAndLimits(SelectedOverlayEntry);
+                    RowEditor.AlignRowStyle(SelectedOverlayEntry);
+                },
                 HasSelectedOverlayEntry)
                 .ObservesProperty(() => SelectedOverlayEntry);
 
@@ -1156,9 +1137,8 @@ namespace CapFrameX.ViewModel
 
             OpenConfigFolderCommand = new DelegateCommand(OnOpenConfigFolder);
             SortByEntryTypeCommand = new DelegateCommand(OnSortByEntryType);
-            ClearFilterCommand = new DelegateCommand(OnClearFilter);
             LaunchOverlayPreviewAppCommand = new DelegateCommand(() => overlayPreviewApp?.Start());
-            ApplyOverlayTemplateCommand = new DelegateCommand(OnApplyOverlayTemplate);
+            ApplyOverlayTemplateCommand = new DelegateCommand<object>(OnApplyOverlayTemplate);
             // Without an applied template there is nothing to revert to; the stored state would be
             // empty and the revert would clear the whole list.
             RevertOverlayTemplateCommand = new DelegateCommand(OnRevertOverlayTemplate,
@@ -1189,38 +1169,66 @@ namespace CapFrameX.ViewModel
                     entry.RefreshLocalization();
                 }
             }
-            OverlayEntriesView?.Refresh();
+            RowEditor.RefreshTexts();
+        }
+
+        // The provider reports a new order (an MCP client moved an entry) and a changed list (a display was
+        // connected) alike. The first keeps the entries, so selection and undo steps stay.
+        private void ApplyChangedOverlayEntries(IOverlayEntry[] entries)
+        {
+            if (entries.Length == OverlayEntries.Count && !entries.Except(OverlayEntries).Any())
+            {
+                OverlayEntryReorder.ApplyOrder(OverlayEntries, entries, moveMirror: null);
+                SaveButtonIsEnable = _overlayEntryProvider.HasPendingChanges;
+                return;
+            }
+
+            ApplyReloadedOverlayEntries(entries);
         }
 
         // Shared refresh path after the provider re-read its entry list (profile switch or display
-        // topology change): rebind the view collection and re-apply formats.
+        // topology change): show the entries and re-apply formats.
         private void ApplyReloadedOverlayEntries(IOverlayEntry[] entries)
         {
-            entries.ForEach(entry => entry.UpdateGroupName = OverlaySubModelGroupSeparating.UpdateGroupName);
-            OverlaySubModelGroupSeparating.SetOverlayEntries(entries);
-
             OverlayEntries.Clear();
             OverlayEntries.AddRange(entries);
-            SetupOverlayEntriesView();
             _overlayEntryProvider.UpdateOverlayEntryFormats();
+            RowEditor.Reset();
 
-            SetSaveButtonIsEnableAction();
+            AttachEntryCallbacks();
             SaveButtonIsEnable = _overlayEntryProvider.HasPendingChanges;
         }
 
-        private void SetSaveButtonIsEnableAction()
+        // ObservableCollection.Move raises item-level move notifications; the list keeps its items.
+        private void ApplyEntryOrder(IReadOnlyList<IOverlayEntry> order)
         {
-            OverlayEntries.ForEach(entry => entry.PropertyChangedAction = SetSaveButtonIsEnable);
-            OverlaySubModelGroupSeparating.OverlayGroupNameSeparatorEntries.ForEach(entry => entry.PropertyChangedAction = SetSaveButtonIsEnable);
+            OverlayEntryReorder.ApplyOrder(OverlayEntries, order, _overlayEntryProvider.MoveEntry);
+            SetSaveButtonIsEnable();
         }
 
         // Every path that swaps in new entry objects (template apply and revert, reset to defaults)
         // has to hook them up again: without PropertyChangedAction an edit no longer enables the
-        // save button, without UpdateGroupName a renamed group no longer reaches the separator list.
+        // save button, without UpdateGroupName a renamed entry keeps the empty lines of its old group.
         internal void AttachEntryCallbacks()
         {
-            OverlayEntries.ForEach(entry => entry.UpdateGroupName = OverlaySubModelGroupSeparating.UpdateGroupName);
-            SetSaveButtonIsEnableAction();
+            foreach (var entry in OverlayEntries)
+            {
+                entry.PropertyChangedAction = SetSaveButtonIsEnable;
+                entry.UpdateGroupName = _ => JoinGroupSeparators(entry);
+            }
+        }
+
+        // The empty lines belong to the group: an entry that gets the name of another one takes over its
+        // number. MCP renames entries from its own thread; this happens on that thread, so a number the
+        // same call sets afterwards is not overwritten.
+        private void JoinGroupSeparators(IOverlayEntry renamed)
+        {
+            if (string.IsNullOrWhiteSpace(renamed.GroupName))
+                return;
+
+            var member = OverlayEntries.ToArray().FirstOrDefault(entry => entry != renamed && entry.GroupName == renamed.GroupName);
+            if (member != null && member.GroupSeparators != renamed.GroupSeparators)
+                renamed.GroupSeparators = member.GroupSeparators;
         }
 
         private void SetSaveButtonIsEnable()
@@ -1304,14 +1312,13 @@ namespace CapFrameX.ViewModel
             {
                 var overlayEntries = await _overlayEntryProvider.GetDefaultOverlayEntries();
 
-                OverlaySubModelGroupSeparating.SetOverlayEntries(overlayEntries);
                 OverlayEntries.ForEach(entry => entry.Dispose());
                 OverlayEntries.Clear();
                 OverlayEntries.AddRange(overlayEntries);
-                SetupOverlayEntriesView();
                 AttachEntryCallbacks();
-                OverlayItemsOptionsEnabled = false;
                 _overlayEntryProvider.UpdateOverlayEntryFormats();
+                // The defaults are saved at once, so there is nothing to undo.
+                RowEditor.Reset();
 
                 await _overlayEntryProvider.SaveOverlayEntriesToJson(_appConfiguration.OverlayEntryConfigurationFile);
                 SaveButtonIsEnable = _overlayEntryProvider.HasPendingChanges;
@@ -1418,8 +1425,11 @@ namespace CapFrameX.ViewModel
             catch { }
         }
 
-        private void OnApplyOverlayTemplate()
+        private void OnApplyOverlayTemplate(object template)
         {
+            if (template is EOverlayTemplate selected)
+                SelectedOverlayTemplate = selected;
+
             // An empty list (entries not loaded yet) would be stored as the revert state and pushed
             // to the provider, wiping its entries.
             if (!OverlayEntries.Any())
@@ -1445,9 +1455,6 @@ namespace CapFrameX.ViewModel
             // Update OverlayEntryProvider accordingly
             _overlayEntryProvider.UpdateOverlayEntries(sortedEntries);
 
-            // Setup view, refresh Separators list, and notify overlay
-            SetupOverlayEntriesView();
-            OverlaySubModelGroupSeparating.SetOverlayEntries(sortedEntries);
             AttachEntryCallbacks();
 
             SetSaveButtonIsEnable();
@@ -1475,9 +1482,6 @@ namespace CapFrameX.ViewModel
             // Update OverlayEntryProvider accordingly
             _overlayEntryProvider.UpdateOverlayEntries(OverlayEntries);
 
-            // Setup view, refresh Separators list, and notify overlay
-            SetupOverlayEntriesView();
-            OverlaySubModelGroupSeparating.SetOverlayEntries(OverlayEntries);
             AttachEntryCallbacks();
 
             SetSaveButtonIsEnable();
@@ -1523,76 +1527,55 @@ namespace CapFrameX.ViewModel
 
             OverlayEntries.Clear();
             OverlayEntries.AddRange(sortedEntries);
-            SetupOverlayEntriesView();
             SetSaveButtonIsEnable();
         }
 
-        private void SetupOverlayEntriesView()
+        private void OnSelectProfile(object profile)
         {
-            lock (_overlayEntriesViewLock)
+            int index = Convert.ToInt32(profile);
+            // A click on the active profile keeps it: loading it again would drop the changes.
+            if (IsProfileSwitchDialogOpen || index == _appConfiguration.OverlayEntryConfigurationFile)
+                return;
+
+            _requestedProfile = index;
+            if (!_overlayEntryProvider.HasPendingChanges)
             {
-                OverlayEntriesView = CollectionViewSource.GetDefaultView(OverlayEntries);
-                OverlayEntriesView.Filter = FilterOverlayEntry;
-            }
-        }
-
-        private void RefreshOverlayEntriesView()
-        {
-            lock (_overlayEntriesViewLock)
-            {
-                if (OverlayEntriesView == null)
-                    return;
-
-                if (OverlayEntriesView is IEditableCollectionView editableView)
-                {
-                    if (editableView.IsAddingNew)
-                        editableView.CommitNew();
-                    if (editableView.IsEditingItem)
-                    {
-                        if (editableView.CanCancelEdit)
-                            editableView.CancelEdit();
-                        else
-                            editableView.CommitEdit();
-                    }
-                }
-
-                OverlayEntriesView.Refresh();
-            }
-        }
-
-        private void OnClearFilter()
-        {
-            FilterText = string.Empty;
-            SelectedEntryTypeFilter = null;
-        }
-
-        private bool FilterOverlayEntry(object item)
-        {
-            if (!(item is IOverlayEntry entry))
-                return false;
-
-            // Filter by entry type
-            if (_selectedEntryTypeFilter.HasValue && entry.OverlayEntryType != _selectedEntryTypeFilter.Value)
-                return false;
-
-            // Filter by search text across all columns
-            if (!string.IsNullOrWhiteSpace(_filterText))
-            {
-                var searchText = _filterText.Trim();
-                bool matchesDescription = entry.Description?.IndexOf(searchText, StringComparison.OrdinalIgnoreCase) >= 0
-                    || CxLang.Instance.TranslateOverlayDescription(entry)?.IndexOf(searchText, StringComparison.OrdinalIgnoreCase) >= 0;
-                bool matchesGroupName = entry.GroupName?.IndexOf(searchText, StringComparison.OrdinalIgnoreCase) >= 0
-                    || CxLang.Instance.TranslateOverlay(entry.GroupName)?.IndexOf(searchText, StringComparison.OrdinalIgnoreCase) >= 0;
-                bool matchesStableId = entry.StableIdentifier?.IndexOf(searchText, StringComparison.OrdinalIgnoreCase) >= 0;
-
-                if (!matchesDescription && !matchesGroupName && !matchesStableId)
-                    return false;
+                SwitchProfile(index);
+                return;
             }
 
-            return true;
+            RaisePropertyChanged(nameof(ProfileSwitchTitle));
+            RaisePropertyChanged(nameof(ProfileSwitchMessage));
+            IsProfileSwitchDialogOpen = true;
         }
 
-        public void UpdateGroupNameEnable()
+        private async Task OnSaveAndSwitchProfile()
+        {
+            await _overlayEntryProvider.SaveOverlayEntriesToJson(_appConfiguration.OverlayEntryConfigurationFile);
+            SaveButtonIsEnable = _overlayEntryProvider.HasPendingChanges;
+            // The provider logs a failed save and keeps the changes pending; so does the page.
+            if (_overlayEntryProvider.HasPendingChanges)
+                IsProfileSwitchDialogOpen = false;
+            else
+                SwitchProfile(_requestedProfile);
+        }
+
+        private void SwitchProfile(int index)
+        {
+            IsProfileSwitchDialogOpen = false;
+            _appConfiguration.OverlayEntryConfigurationFile = index;
+            RaiseProfileProperties();
+            ConfigSwitchCommand.Execute(index);
+        }
+
+        private void RaiseProfileProperties()
+        {
+            RaisePropertyChanged(nameof(IsConfig0Checked));
+            RaisePropertyChanged(nameof(IsConfig1Checked));
+            RaisePropertyChanged(nameof(IsConfig2Checked));
+        }
+
+        private void OnRowsRefreshed()
         {
             RaisePropertyChanged(nameof(SelectedOverlayItemGroupName));
             DetermineMultipleGroupEntries(_selectedOverlayEntry);
@@ -1603,8 +1586,9 @@ namespace CapFrameX.ViewModel
             if (selectedEntry == null)
                 return;
 
-            SetGroupButtonEnabled =
-                OverlayEntries.Count(entry => entry.GroupName == selectedEntry.GroupName) > 1;
+            // Entries without a group name have nothing in common.
+            SetGroupButtonEnabled = !string.IsNullOrEmpty(selectedEntry.GroupName)
+                && OverlayEntries.Count(entry => entry.GroupName == selectedEntry.GroupName) > 1;
         }
 
         public void DetermineMultipleSensorTypeEntries(IOverlayEntry selectedEntry)
@@ -1696,46 +1680,5 @@ namespace CapFrameX.ViewModel
             // A topology change can move the display to another adapter or mode.
             UpdateHookFreeMpo(selectedDeviceName);
         }
-
-        void IDropTarget.Drop(IDropInfo dropInfo)
-        {
-            if (HasActiveFilter || dropInfo == null)
-                return;
-
-            if (!(dropInfo.VisualTarget is FrameworkElement frameworkElement)
-                || frameworkElement.Name != "OverlayItemDataGrid")
-                return;
-
-            var draggedEntries = OverlayEntryReorder.GetDraggedItems<IOverlayEntry>(dropInfo.Data);
-            if (draggedEntries.Count == 0)
-                return;
-
-            var reorderedEntries = OverlayEntryReorder.CreateOrder(
-                OverlayEntries,
-                draggedEntries,
-                dropInfo.InsertIndex);
-
-            // ObservableCollection.Move raises item-level move notifications. Keeping the
-            // collection and view instances alive preserves both the viewport and selection.
-            OverlayEntryReorder.ApplyOrder(
-                OverlayEntries,
-                reorderedEntries,
-                _overlayEntryProvider.MoveEntry);
-
-            SetSaveButtonIsEnable();
-        }
-
-        void IDropTarget.DragOver(IDropInfo dropInfo)
-        {
-            if (dropInfo != null
-                && !HasActiveFilter
-                && OverlayEntryReorder.GetDraggedItems<IOverlayEntry>(dropInfo.Data).Count > 0)
-            {
-                // standard behavior
-                dropInfo.DropTargetAdorner = DropTargetAdorners.Insert;
-                dropInfo.Effects = DragDropEffects.Move;
-            }
-        }
-
     }
 }

@@ -531,6 +531,7 @@ namespace CapFrameX.Test.Mcp
             Assert.IsFalse(outputEntry.ShowOnOverlay);
             Assert.AreEqual("Frame Time", outputEntry.GroupName);
             provider.Verify(service => service.MoveEntry(0, 1), Times.Once);
+            provider.Verify(service => service.PublishEntryOrder(), Times.Once, "the overlay page would show the old order");
             provider.Verify(service => service.SaveOverlayEntriesToJson(2), Times.Once);
             overlayService.Verify(service => service.RequestRefresh(), Times.Once);
         }

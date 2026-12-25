@@ -24,6 +24,8 @@ namespace CapFrameX.ViewModel
         public IReadOnlyList<OverlayDesignInfo> SavedDesigns => _designService?.Profiles ?? Array.Empty<OverlayDesignInfo>();
         public string DesignStatus => _designActionError == null ? _designService?.Status ?? string.Empty
             : OverlayDesignText.ExceptionMessage(_designActionError);
+        // "Row overlay · In-game" repeats what the page shows; only a message is worth a line.
+        public bool ShowDesignStatus => _designActionError != null || _designService?.HasStatusMessage == true;
         public bool HasActiveDesign => _designService?.IsEnabled == true;
         public bool IsTileOverlayAvailable => OverlayModeHook || OverlayModeHookFree;
         // The tile profile the overlay shows right now, whatever the list has selected: the active profile
@@ -192,6 +194,7 @@ namespace CapFrameX.ViewModel
                 ?? SavedDesigns.FirstOrDefault(profile => profile.Id == _appConfiguration.LastOverlayDesignProfileId)
                 ?? SavedDesigns.FirstOrDefault();
             RaisePropertyChanged(nameof(DesignStatus));
+            RaisePropertyChanged(nameof(ShowDesignStatus));
             RaisePropertyChanged(nameof(IsOverlayActive));
             RaisePropertyChanged(nameof(HasActiveDesign));
             RaisePropertyChanged(nameof(HasSavedDesigns));

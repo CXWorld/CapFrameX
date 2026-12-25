@@ -1,0 +1,185 @@
+<UserControl x:Class="CapFrameX.View.Controls.OverlayProfileBar"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:loc="clr-namespace:CapFrameX.MVVM.Localization;assembly=CapFrameX.MVVM"
+             xmlns:mvvm="clr-namespace:CapFrameX.MVVM.Converter;assembly=CapFrameX.MVVM"
+             xmlns:overlay="clr-namespace:CapFrameX.Contracts.Overlay;assembly=CapFrameX.Contracts"
+             xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
+             Foreground="{DynamicResource MaterialDesign.Brush.Foreground}">
+    <!--The row profile and what can be done with it. It stands beside the tabs, since the OSD options
+        change the profile, too ("Small units").-->
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="../Styles/CxOverlayRows.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+            <mvvm:EnumDescriptionConverter x:Key="EnumDescriptionConverter" />
+            <Style x:Key="ProfileButton" TargetType="Button" BasedOn="{StaticResource OverlayRowFlatButton}">
+                <Setter Property="Width" Value="28" />
+                <Setter Property="Height" Value="25" />
+                <Setter Property="FontSize" Value="12.5" />
+                <Setter Property="Foreground" Value="{DynamicResource MaterialDesign.Brush.Foreground}" />
+                <Setter Property="Command" Value="{Binding SelectProfileCommand}" />
+                <Setter Property="ContentTemplate">
+                    <Setter.Value>
+                        <!--The dot marks unsaved changes of the active profile.-->
+                        <DataTemplate>
+                            <Grid>
+                                <TextBlock Text="{Binding}" />
+                                <Ellipse Width="5" Height="5" Margin="0,-5,-8,0" HorizontalAlignment="Right" VerticalAlignment="Top" Fill="#FFA500">
+                                    <Ellipse.Style>
+                                        <Style TargetType="Ellipse">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                            <Style.Triggers>
+                                                <MultiDataTrigger>
+                                                    <MultiDataTrigger.Conditions>
+                                                        <Condition Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=Button}}" Value="active" />
+                                                        <Condition Binding="{Binding DataContext.SaveButtonIsEnable, RelativeSource={RelativeSource AncestorType=Button}}" Value="True" />
+                                                    </MultiDataTrigger.Conditions>
+                                                    <Setter Property="Visibility" Value="Visible" />
+                                                </MultiDataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Ellipse.Style>
+                                </Ellipse>
+                            </Grid>
+                        </DataTemplate>
+                    </Setter.Value>
+                </Setter>
+                <Style.Triggers>
+                    <Trigger Property="Tag" Value="active">
+                        <Setter Property="Background" Value="#610271F9" />
+                        <Setter Property="FontWeight" Value="SemiBold" />
+                    </Trigger>
+                </Style.Triggers>
+            </Style>
+        </ResourceDictionary>
+    </UserControl.Resources>
+    <StackPanel Orientation="Horizontal" Height="26">
+        <TextBlock Margin="0,0,8,0" FontSize="12.5" VerticalAlignment="Center" Text="{loc:Tr OverlayRows_Profile}"
+                   Foreground="{DynamicResource MaterialDesign.Brush.ForegroundLight}" />
+        <Border CornerRadius="4" Background="{DynamicResource MaterialDesign.Brush.TextBox.HoverBackground}">
+            <StackPanel Orientation="Horizontal">
+                <Button Content="1" CommandParameter="0" AutomationProperties.Name="{Binding ProfileName1}" ToolTip="{Binding ProfileName1}">
+                    <Button.Style>
+                        <Style TargetType="Button" BasedOn="{StaticResource ProfileButton}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsConfig0Checked}" Value="True">
+                                    <Setter Property="Tag" Value="active" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
+                </Button>
+                <Button Content="2" CommandParameter="1" AutomationProperties.Name="{Binding ProfileName2}" ToolTip="{Binding ProfileName2}">
+                    <Button.Style>
+                        <Style TargetType="Button" BasedOn="{StaticResource ProfileButton}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsConfig1Checked}" Value="True">
+                                    <Setter Property="Tag" Value="active" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
+                </Button>
+                <Button Content="3" CommandParameter="2" AutomationProperties.Name="{Binding ProfileName3}" ToolTip="{Binding ProfileName3}">
+                    <Button.Style>
+                        <Style TargetType="Button" BasedOn="{StaticResource ProfileButton}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsConfig2Checked}" Value="True">
+                                    <Setter Property="Tag" Value="active" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
+                </Button>
+            </StackPanel>
+        </Border>
+        <Button Style="{StaticResource OverlayRowIconButton}" Width="26" Height="26" Margin="8,0,0,0" Foreground="{DynamicResource MaterialDesign.Brush.Foreground}"
+                Command="{Binding RowEditor.UndoCommand}" ToolTip="{loc:Tr OverlayRows_Undo}" AutomationProperties.Name="{loc:Tr OverlayRows_Undo}">
+            <materialDesign:PackIcon Kind="Undo" Width="18" Height="18" />
+        </Button>
+        <Button Style="{StaticResource OverlayRowIconButton}" Width="26" Height="26" Margin="2,0,8,0" Foreground="{DynamicResource MaterialDesign.Brush.Foreground}"
+                Command="{Binding RowEditor.RedoCommand}" ToolTip="{loc:Tr OverlayRows_Redo}" AutomationProperties.Name="{loc:Tr OverlayRows_Redo}">
+            <materialDesign:PackIcon Kind="Redo" Width="18" Height="18" />
+        </Button>
+        <Button Style="{StaticResource OverlayRowPrimaryButton}" Command="{Binding SaveConfigCommand}" CommandParameter="3" IsEnabled="{Binding SaveButtonIsEnable}"
+                ToolTip="{loc:Tr OverlayView_SaveSelectionToCurrentConfig}">
+            <StackPanel Orientation="Horizontal">
+                <materialDesign:PackIcon Kind="ContentSave" Width="15" Height="15" Margin="0,0,6,0" VerticalAlignment="Center" />
+                <TextBlock Text="{loc:Tr OverlayRows_Save}" VerticalAlignment="Center" />
+            </StackPanel>
+        </Button>
+        <Button Style="{StaticResource OverlayRowOutlinedButton}" Margin="8,0,0,0" Click="OnOpenMenu">
+            <StackPanel Orientation="Horizontal">
+                <TextBlock Text="{loc:Tr OverlayRows_Template}" VerticalAlignment="Center" />
+                <materialDesign:PackIcon Kind="ChevronDown" Width="15" Height="15" Margin="6,0,0,0" VerticalAlignment="Center" />
+            </StackPanel>
+            <Button.ContextMenu>
+                <ContextMenu>
+                    <MenuItem Command="{Binding ApplyOverlayTemplateCommand}" CommandParameter="{x:Static overlay:EOverlayTemplate.Basic}"
+                              Header="{loc:LanguageBinding {Binding Source={x:Static overlay:EOverlayTemplate.Basic}, Converter={StaticResource EnumDescriptionConverter}}}">
+                        <MenuItem.Icon>
+                            <materialDesign:PackIcon Kind="TextBoxOutline" />
+                        </MenuItem.Icon>
+                    </MenuItem>
+                    <MenuItem Command="{Binding ApplyOverlayTemplateCommand}" CommandParameter="{x:Static overlay:EOverlayTemplate.Detailed}"
+                              Header="{loc:LanguageBinding {Binding Source={x:Static overlay:EOverlayTemplate.Detailed}, Converter={StaticResource EnumDescriptionConverter}}}">
+                        <MenuItem.Icon>
+                            <materialDesign:PackIcon Kind="TextBoxOutline" />
+                        </MenuItem.Icon>
+                    </MenuItem>
+                    <MenuItem Command="{Binding ApplyOverlayTemplateCommand}" CommandParameter="{x:Static overlay:EOverlayTemplate.Enthusiast}"
+                              Header="{loc:LanguageBinding {Binding Source={x:Static overlay:EOverlayTemplate.Enthusiast}, Converter={StaticResource EnumDescriptionConverter}}}">
+                        <MenuItem.Icon>
+                            <materialDesign:PackIcon Kind="TextBoxOutline" />
+                        </MenuItem.Icon>
+                    </MenuItem>
+                    <Separator />
+                    <MenuItem Command="{Binding RevertOverlayTemplateCommand}" Header="{loc:Tr OverlayView_RevertToLastAppliedTemplate}">
+                        <MenuItem.Icon>
+                            <materialDesign:PackIcon Kind="BackupRestore" />
+                        </MenuItem.Icon>
+                    </MenuItem>
+                </ContextMenu>
+            </Button.ContextMenu>
+        </Button>
+        <Button Style="{StaticResource OverlayRowIconButton}" Width="26" Height="26" Margin="4,0,0,0" Foreground="{DynamicResource MaterialDesign.Brush.Foreground}" Click="OnOpenMenu"
+                ToolTip="{loc:Tr OverlayRows_MoreActions}" AutomationProperties.Name="{loc:Tr OverlayRows_MoreActions}">
+            <materialDesign:PackIcon Kind="DotsVertical" Width="19" Height="19" />
+            <Button.ContextMenu>
+                <ContextMenu>
+                    <MenuItem Header="{loc:Tr OverlayRows_SaveCopy}" ToolTip="{loc:Tr OverlayView_SaveSelectionToOtherConfigs}">
+                        <MenuItem.Icon>
+                            <materialDesign:PackIcon Kind="ContentCopy" />
+                        </MenuItem.Icon>
+                        <MenuItem Header="{Binding ProfileName1}" Command="{Binding SaveConfigCommand}" CommandParameter="0" />
+                        <MenuItem Header="{Binding ProfileName2}" Command="{Binding SaveConfigCommand}" CommandParameter="1" />
+                        <MenuItem Header="{Binding ProfileName3}" Command="{Binding SaveConfigCommand}" CommandParameter="2" />
+                    </MenuItem>
+                    <MenuItem Command="{Binding SortByEntryTypeCommand}" Header="{loc:Tr OverlayView_SortEntriesByType}">
+                        <MenuItem.Icon>
+                            <materialDesign:PackIcon Kind="Sort" />
+                        </MenuItem.Icon>
+                    </MenuItem>
+                    <MenuItem Command="{Binding SetToMinOsdCommand}" Header="{loc:Tr OverlayRows_MinimumOverlay}" ToolTip="{loc:Tr OverlayView_SetOSDItemsToMinimum}">
+                        <MenuItem.Icon>
+                            <materialDesign:PackIcon Kind="FlipToFront" />
+                        </MenuItem.Icon>
+                    </MenuItem>
+                    <Separator />
+                    <MenuItem Command="{Binding OpenConfigFolderCommand}" Header="{loc:Tr OverlayView_OpenConfigurationFolder}">
+                        <MenuItem.Icon>
+                            <materialDesign:PackIcon Kind="FolderOutline" />
+                        </MenuItem.Icon>
+                    </MenuItem>
+                    <MenuItem Command="{Binding OpenResetDialogCommand}" Header="{loc:Tr OverlayView_ResetToDefaults}">
+                        <MenuItem.Icon>
+                            <materialDesign:PackIcon Kind="Restore" />
+                        </MenuItem.Icon>
+                    </MenuItem>
+                </ContextMenu>
+            </Button.ContextMenu>
+        </Button>
+    </StackPanel>
+</UserControl>

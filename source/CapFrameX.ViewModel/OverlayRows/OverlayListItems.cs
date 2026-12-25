@@ -1,0 +1,188 @@
+using CapFrameX.Contracts.Localization;
+using CapFrameX.Contracts.Overlay;
+using Prism.Mvvm;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Globalization;
+using System.Linq;
+
+namespace CapFrameX.ViewModel.OverlayRows
+{
+    /// <summary>An item of the list "In overlay": a row, or one of the empty lines above it.</summary>
+    public abstract class OverlayListItem : BindableBase
+    {
+        public abstract bool IsRow { get; }
+    }
+
+    /// <summary>
+    /// The placeholder of an empty line. Its text is for the list only; the overlay shows a gap. It
+    /// cannot be selected, the arrows of the row below add and remove it.
+    /// </summary>
+    public sealed class OverlayEmptyLineItem : OverlayListItem
+    {
+        public override bool IsRow => false;
+    }
+
+    /// <summary>A row of the overlay with its values.</summary>
+    public sealed class OverlayRowItem : OverlayListItem
+    {
+        private readonly OverlayRowEditor _editor;
+        private bool _isSelected;
+        private bool _isDropTarget;
+        private bool _isDropAtEnd;
+        private bool _isFirst;
+
+        internal OverlayRowItem(OverlayRowEditor editor) => _editor = editor;
+
+        internal OverlayRow Row { get; private set; }
+
+        public override bool IsRow => true;
+
+        public ObservableCollection<OverlayValueItem> Values { get; } = new();
+
+        /// <summary>The label as the overlay shows it.</summary>
+        public string Label => CxLang.Instance.TranslateOverlayLabel(Row.Name);
+
+        /// <summary>The run history brings a label for each run and has none to edit.</summary>
+        public bool HasLabel => !Row.IsRunHistory;
+
+        /// <summary>The stored group name. Setting the name of another row joins that row.</summary>
+        public string Name
+        {
+            get => Row.Name.Trim();
+            set => _editor.RenameRow(this, value);
+        }
+
+        public string Color
+        {
+            get => Row.Head.GroupColor;
+            set => _editor.SetRowStyle(this, entry => entry.GroupColor != value, entry => entry.GroupColor = value);
+        }
+
+        public int FontSize
+        {
+            get => Row.Head.GroupFontSize;
+            set => _editor.SetRowStyle(this, entry => entry.GroupFontSize != value, entry => entry.GroupFontSize = value);
+        }
+
+        public bool IsAvailable => Values.Any(value => value.IsAvailable);
+
+        /// <summary>Nothing is above the first row, so there an empty line would separate nothing.</summary>
+        public bool CanAddEmptyLine => !_isFirst;
+
+        public bool CanRemoveEmptyLine => Row.EmptyLines > 0;
+
+        public bool IsSelected
+        {
+            get => _isSelected;
+            internal set => SetProperty(ref _isSelected, value);
+        }
+
+        /// <summary>A dragged value or row would join this row.</summary>
+        public bool IsDropTarget
+        {
+            get => _isDropTarget;
+            internal set => SetProperty(ref _isDropTarget, value);
+        }
+
+        /// <summary>… behind its last value. In front of another one, that value shows the place.</summary>
+        public bool IsDropAtEnd
+        {
+            get => _isDropAtEnd;
+            internal set => SetProperty(ref _isDropAtEnd, value);
+        }
+
+        internal void Update(OverlayRow row, bool isFirst, IReadOnlyList<OverlayValueItem> values)
+        {
+            Row = row;
+            _isFirst = isFirst;
+            OverlayRowEditor.Synchronize(Values, values);
+            // Row is a new object every time; the bindings compare the values themselves.
+            RaisePropertyChanged(string.Empty);
+        }
+    }
+
+    /// <summary>One value of a row, or a graph without its value.</summary>
+    public sealed class OverlayValueItem : BindableBase
+    {
+        private readonly OverlayRowEditor _editor;
+        private bool _isSelected;
+        private bool _isInsertBefore;
+        private string _valueText;
+
+        internal OverlayValueItem(OverlayRowEditor editor, IOverlayEntry entry)
+        {
+            _editor = editor;
+            Entry = entry;
+        }
+
+        public IOverlayEntry Entry { get; }
+
+        public string Label => CxLang.Instance.TranslateOverlayDescription(Entry);
+
+        public string Color => Entry.Color;
+
+        /// <summary>The current reading. Empty for texts such as the CPU name, whose label says enough.</summary>
+        public string ValueText
+        {
+            get => _valueText;
+            private set => SetProperty(ref _valueText, value);
+        }
+
+        public bool HasGraph => Entry.ShowGraph && Entry.ShowGraphIsEnabled;
+
+        public bool HasLimit => Entry.IsNumeric
+            && (!string.IsNullOrEmpty(Entry.UpperLimitValue) || !string.IsNullOrEmpty(Entry.LowerLimitValue));
+
+        /// <summary>False for a value the current renderer or a disabled option does not provide.</summary>
+        public bool IsAvailable => Entry.IsEntryEnabled;
+
+        /// <summary>The run history has no format of its own.</summary>
+        public bool HasOptions => Entry.Identifier != OverlayRow.RunHistoryIdentifier;
+
+        public bool CanShowGraph => Entry.ShowGraphIsEnabled;
+
+        /// <summary>0: value only, 1: value and graph, 2: graph only.</summary>
+        public int GraphMode
+        {
+            get => !HasGraph ? 0 : Entry.ShowOnOverlay ? 1 : 2;
+            set => _editor.SetGraphMode(this, value);
+        }
+
+        public bool IsSelected
+        {
+            get => _isSelected;
+            internal set => SetProperty(ref _isSelected, value);
+        }
+
+        /// <summary>A dragged value would be inserted in front of this one.</summary>
+        public bool IsInsertBefore
+        {
+            get => _isInsertBefore;
+            internal set => SetProperty(ref _isInsertBefore, value);
+        }
+
+        internal void Refresh()
+        {
+            RefreshValue();
+            RaisePropertyChanged(string.Empty);
+        }
+
+        internal void RefreshValue() => ValueText = FormatValue(Entry);
+
+        internal static string FormatValue(IOverlayEntry entry)
+        {
+            if (!entry.IsNumeric)
+                return string.Empty;
+
+            string text = System.Convert.ToString(entry.Value, CultureInfo.InvariantCulture);
+            if (!double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double value) || !double.IsFinite(value))
+                return "–";
+
+            // The alignment and digits of the RTSS format, e.g. "{0,5:F1}".
+            return string.IsNullOrEmpty(entry.ValueAlignmentAndDigits)
+                ? value.ToString("0.#", CultureInfo.InvariantCulture)
+                : string.Format(CultureInfo.InvariantCulture, entry.ValueAlignmentAndDigits, value).Trim();
+        }
+    }
+}

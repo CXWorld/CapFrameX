@@ -16,6 +16,12 @@ namespace CapFrameX.Contracts.Overlay
 
 		void MoveEntry(int sourceIndex, int targetIndex);
 
+		/// <summary>
+		/// Reports the current entries through <see cref="OverlayEntriesChanged"/> after a client other
+		/// than the overlay page moved some, so the page follows.
+		/// </summary>
+		void PublishEntryOrder();
+
 		void MarkPendingChanges();
 
 		void ResetColorAndLimits(IOverlayEntry selectedEntry);

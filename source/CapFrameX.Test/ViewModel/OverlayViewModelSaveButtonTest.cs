@@ -10,6 +10,7 @@ using CapFrameX.Overlay;
 using CapFrameX.PresentMonInterface;
 using CapFrameX.Test.Mocks;
 using CapFrameX.ViewModel;
+using CapFrameX.ViewModel.OverlayRows;
 using Microsoft.Extensions.Logging;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Moq;
@@ -184,23 +185,184 @@ namespace CapFrameX.Test.ViewModel
         }
 
         [TestMethod]
-        public void GroupRenameAfterTemplate_UpdatesSeparatorList()
+        public void GroupRenameAfterTemplate_JoinsTheRowWithItsEmptyLines()
         {
+            // As an MCP client renames an entry: the row it joins keeps its empty lines.
             var viewModel = CreateViewModel();
             viewModel.ApplyOverlayTemplateCommand.Execute(null);
+            PumpFor(TimeSpan.FromMilliseconds(50));
+            var rows = viewModel.RowEditor.Rows.Where(row => !row.IsRunHistory && row.Name.Length > 0).ToList();
+            var target = rows.Last(row => row.EmptyLines > 0);
+            var entry = rows.First(row => row.Name != target.Name && row.EmptyLines == 0).Entries[0];
 
-            var entry = viewModel.OverlayEntries.First(candidate => !string.IsNullOrWhiteSpace(candidate.GroupName));
-            entry.GroupName = "Renamed group";
+            Task.Run(() => entry.GroupName = target.Name).Wait();
+            PumpFor(TimeSpan.FromMilliseconds(50));
 
-            Assert.IsTrue(viewModel.OverlaySubModelGroupSeparating.OverlayGroupNameSeparatorEntries
-                .Any(separator => separator.GroupName == "Renamed group"),
-                "a renamed group on a templated entry did not reach the separator list");
+            Assert.AreEqual(target.EmptyLines, entry.GroupSeparators, "a renamed entry kept the empty lines of its old group");
+            Assert.IsTrue(viewModel.RowEditor.Rows.Single(row => row.Name == target.Name).Entries.Contains(entry));
         }
 
-        private static void Save(OverlayViewModel viewModel)
+        [TestMethod]
+        public void SelectProfile_WithoutChanges_SwitchesAtOnce()
+        {
+            var viewModel = CreateViewModel();
+            // The displays of this machine are new to the profile, which counts as a change.
+            Save(viewModel);
+            var before = viewModel.OverlayEntries.ToArray();
+
+            viewModel.SelectProfileCommand.Execute("1");
+
+            Assert.IsFalse(viewModel.IsProfileSwitchDialogOpen);
+            Assert.IsTrue(viewModel.IsConfig1Checked);
+            PumpUntil(() => viewModel.OverlayEntries.Any() && !viewModel.OverlayEntries.SequenceEqual(before), "the profile was never shown");
+        }
+
+        [TestMethod]
+        public void SelectProfile_WithChanges_AsksFirst()
+        {
+            var viewModel = CreateViewModel();
+            var before = viewModel.OverlayEntries.ToArray();
+            Toggle(viewModel.OverlayEntries.First());
+
+            viewModel.SelectProfileCommand.Execute("1");
+            Assert.IsTrue(viewModel.IsProfileSwitchDialogOpen);
+            Assert.IsTrue(viewModel.IsConfig0Checked, "the profile stays until the question is answered");
+
+            viewModel.CancelProfileSwitchCommand.Execute(null);
+            PumpFor(TimeSpan.FromMilliseconds(200));
+            Assert.IsFalse(viewModel.IsProfileSwitchDialogOpen);
+            CollectionAssert.AreEqual(before, viewModel.OverlayEntries.ToArray());
+            Assert.IsTrue(viewModel.SaveButtonIsEnable, "the changes are still there to save");
+        }
+
+        [TestMethod]
+        [DataRow(true, DisplayName = "Save and switch")]
+        [DataRow(false, DisplayName = "Discard changes")]
+        public void SelectProfile_SavesOrDiscardsTheChanges(bool save)
+        {
+            var viewModel = CreateViewModel();
+            var edited = viewModel.OverlayEntries.First();
+            bool shown = !edited.ShowOnOverlay;
+            Toggle(edited);
+            viewModel.SelectProfileCommand.Execute("1");
+
+            (save ? viewModel.SaveAndSwitchProfileCommand : viewModel.DiscardAndSwitchProfileCommand).Execute(null);
+            PumpUntil(() => viewModel.IsConfig1Checked && viewModel.OverlayEntries.Any() && !viewModel.OverlayEntries.Contains(edited),
+                "the second profile was never shown");
+            PumpFor(TimeSpan.FromMilliseconds(300));
+            Assert.IsFalse(viewModel.IsProfileSwitchDialogOpen);
+            Assert.IsFalse(viewModel.SaveButtonIsEnable);
+            Assert.IsFalse(viewModel.RowEditor.UndoCommand.CanExecute(), "the steps of the first profile do not belong to the second");
+
+            _provider.SwitchConfigurationTo(0).Wait();
+            var stored = _provider.GetOverlayEntries(false).Result.Single(entry => entry.Identifier == edited.Identifier);
+            Assert.AreEqual(save ? shown : !shown, stored.ShowOnOverlay);
+        }
+
+        [TestMethod]
+        public void SelectProfile_TheActiveOne_KeepsTheChanges()
+        {
+            var viewModel = CreateViewModel();
+            Toggle(viewModel.OverlayEntries.First());
+
+            viewModel.SelectProfileCommand.Execute("0");
+            PumpFor(TimeSpan.FromMilliseconds(200));
+
+            Assert.IsFalse(viewModel.IsProfileSwitchDialogOpen);
+            Assert.IsTrue(viewModel.SaveButtonIsEnable);
+        }
+
+        [TestMethod]
+        public void TheProfileHotkey_SwitchesWithoutAQuestion()
+        {
+            // It is pressed in a game, where nobody could answer.
+            var viewModel = CreateViewModel();
+            var before = viewModel.OverlayEntries.ToArray();
+            Toggle(viewModel.OverlayEntries.First());
+            var raised = new System.Collections.Generic.List<string>();
+            viewModel.PropertyChanged += (_, e) => raised.Add(e.PropertyName);
+
+            Task.Run(() =>
+            {
+                viewModel.IsConfig1Checked = true;
+                viewModel.ConfigSwitchCommand.Execute("1");
+            }).Wait();
+            CollectionAssert.Contains(raised, nameof(OverlayViewModel.IsConfig0Checked), "the button of the former profile has to give way");
+
+            PumpUntil(() => viewModel.OverlayEntries.Any() && !viewModel.OverlayEntries.SequenceEqual(before), "the profile was never shown");
+            Assert.IsFalse(viewModel.IsProfileSwitchDialogOpen);
+        }
+
+        [TestMethod]
+        public void RowEdits_SurviveSavingAndLoading()
+        {
+            var viewModel = CreateViewModel();
+            viewModel.ApplyOverlayTemplateCommand.Execute(EOverlayTemplate.Enthusiast);
+            PumpFor(TimeSpan.FromMilliseconds(50));
+            var editor = viewModel.RowEditor;
+            var rows = editor.Items.OfType<OverlayRowItem>().ToList();
+            Assert.IsTrue(rows.Count > 6, "the template shows too few rows for this test");
+            editor.AddEmptyLineCommand.Execute(rows[2]);
+            editor.AddEmptyLineCommand.Execute(rows[2]);
+            editor.MoveRow(rows[1], new OverlayRowPosition(5, 0));
+            editor.AddToRow(rows[4].Row.Entries, rows[3], 1);
+            editor.RemoveRowCommand.Execute(rows[0]);
+            string expected = Describe(viewModel);
+            var hidden = viewModel.OverlayEntries.Where(entry => !entry.ShowOnOverlay).Select(entry => entry.Identifier).ToList();
+            Save(viewModel);
+
+            _provider.SwitchConfigurationTo(0).Wait();
+            viewModel = CreateViewModel();
+
+            Assert.AreEqual(expected, Describe(viewModel));
+            CollectionAssert.AreEqual(hidden, viewModel.OverlayEntries.Where(entry => !entry.ShowOnOverlay).Select(entry => entry.Identifier).ToList());
+        }
+
+        [TestMethod]
+        public void Undo_TakesBackATemplateAndEnablesSave()
+        {
+            var viewModel = CreateViewModel();
+            string before = Describe(viewModel);
+            viewModel.ApplyOverlayTemplateCommand.Execute(EOverlayTemplate.Detailed);
+            PumpFor(TimeSpan.FromMilliseconds(50));
+            Assert.AreNotEqual(before, Describe(viewModel));
+            Save(viewModel);
+
+            viewModel.RowEditor.UndoCommand.Execute();
+
+            Assert.AreEqual(before, Describe(viewModel));
+            Assert.IsTrue(viewModel.SaveButtonIsEnable, "the saved profile differs again");
+            CollectionAssert.AreEqual(viewModel.OverlayEntries.ToArray(), _provider.GetOverlayEntries(false).Result,
+                "the overlay has to show the same order as the page");
+        }
+
+        [TestMethod]
+        public void AnEntryMovedByAnotherClient_MovesInTheList()
+        {
+            var viewModel = CreateViewModel();
+            var expected = viewModel.OverlayEntries.ToList();
+            var moved = expected[3];
+            expected.RemoveAt(3);
+            expected.Insert(0, moved);
+
+            Task.Run(() =>
+            {
+                _provider.MoveEntry(3, 0);
+                _provider.PublishEntryOrder();
+            }).Wait();
+            PumpFor(TimeSpan.FromMilliseconds(100));
+
+            CollectionAssert.AreEqual(expected, viewModel.OverlayEntries.ToList());
+            Assert.IsTrue(viewModel.RowEditor.UndoCommand.CanExecute());
+        }
+
+        private static string Describe(OverlayViewModel viewModel) => string.Join(" | ", viewModel.RowEditor.Rows.Select(row =>
+            $"{row.EmptyLines} {row.Name}: {string.Join(" ", row.Entries.Select(entry => entry.Identifier))}"));
+
+        private void Save(OverlayViewModel viewModel)
         {
             viewModel.SaveConfigCommand.Execute("3");
-            PumpUntil(() => !viewModel.SaveButtonIsEnable, "saving did not reset the save button");
+            PumpUntil(() => !viewModel.SaveButtonIsEnable && !_provider.HasPendingChanges, "saving did not reset the save button");
         }
 
         private static void Toggle(IOverlayEntry entry) => entry.ShowOnOverlay = !entry.ShowOnOverlay;

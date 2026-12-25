@@ -354,6 +354,19 @@ namespace CapFrameX.Overlay
             MarkPendingChanges();
         }
 
+        public void PublishEntryOrder()
+        {
+            IOverlayEntry[] entries;
+            lock (_overlayEntriesGate)
+            {
+                if (_overlayEntries == null)
+                    return;
+                entries = _overlayEntries.ToArray();
+            }
+
+            _overlayEntriesChanged.OnNext(entries);
+        }
+
         public void MarkPendingChanges()
             => _profileChangeTracker.MarkPendingChanges();
 
