@@ -86,6 +86,28 @@
 					    DialogContent="{Binding MessageDialogContent}"
 					    CloseOnClickAway="True">
 						<TabControl x:Name="GraphTab" Grid.Row="0" SelectedItem="{Binding SelectedChartItem}" FocusVisualStyle="{x:Null}">
+							<!--Beside the tabs, where it covers no line and takes no height from the chart.-->
+							<controls:TabHeaderPanel.Trailing>
+								<StackPanel Margin="10 1 10 0" Orientation="Horizontal">
+									<StackPanel.Style>
+										<Style TargetType="{x:Type StackPanel}">
+											<Setter Property="Visibility" Value="Collapsed"/>
+											<Style.Triggers>
+												<MultiDataTrigger>
+													<MultiDataTrigger.Conditions>
+														<Condition Binding="{Binding ShowGpuActiveChart}" Value="True"/>
+														<Condition Binding="{Binding SelectedIndex, RelativeSource={RelativeSource AncestorType={x:Type TabControl}}}" Value="0"/>
+													</MultiDataTrigger.Conditions>
+													<Setter Property="Visibility" Value="Visible"/>
+												</MultiDataTrigger>
+											</Style.Triggers>
+										</Style>
+									</StackPanel.Style>
+									<TextBlock Text="{loc:Tr DataView_GPUBusyDeviation}" FontSize="16"/>
+									<TextBlock Text="{Binding GpuActiveDeviationPercentage}" FontSize="16" Margin="5 0 0 0"/>
+									<TextBlock Text="%" FontSize="16"/>
+								</StackPanel>
+							</controls:TabHeaderPanel.Trailing>
 							<TabItem Tag="{x:Static chart:EChartTab.Frametimes}" Header="{loc:Tr DataView_FrameTimes}">
                                 <Grid Margin="{StaticResource CxTabContentMargin}">
                                     <Grid Margin="0 0 0 0" Panel.ZIndex="1" HorizontalAlignment="Left" VerticalAlignment="Bottom">
@@ -99,12 +121,6 @@
                                             </ComboBox.ItemTemplate>
                                         </ComboBox>
                                     </Grid>
-                                    <!--Beside the tabs, where it covers no line and takes no height from the chart.-->
-                                    <StackPanel Margin="0 -32 10 0" Orientation="Horizontal" Panel.ZIndex="1" HorizontalAlignment="Right" VerticalAlignment="Top" Visibility="{Binding ShowGpuActiveChart, Converter={StaticResource TrueToVisibleConverter}}">
-                                        <TextBlock Text="{loc:Tr DataView_GPUBusyDeviation}" FontSize="16"></TextBlock>
-                                        <TextBlock Text="{Binding GpuActiveDeviationPercentage}" FontSize="16" Margin="5 0 0 0"></TextBlock>
-                                        <TextBlock Text="%" FontSize="16"></TextBlock>
-                                    </StackPanel>
                                     <controls:FrametimeGraphControl DataContext="{Binding FrametimeGraphDataContext}" Background="{DynamicResource MaterialDesign.Brush.Card.Background}"/>
                                 </Grid>
                             </TabItem>

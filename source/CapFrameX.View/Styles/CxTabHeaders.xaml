@@ -4,12 +4,31 @@
                     xmlns:ctrls="clr-namespace:CapFrameX.View.Controls">
     <Thickness x:Key="CxTabContentMargin">0,8,0,0</Thickness>
 
-    <!--Tabs line up on the left above the content, each as wide as its header. MDIX's default
-        (HorizontalContentAlignment Stretch) hosts them in a uniform grid across the whole control.-->
+    <!--Tabs line up on the left above the content, each as wide as its header. MDIX's template
+        hosts them in a scroll viewer without a scroll bar, where tabs beyond the right edge are
+        out of reach; here they shrink instead (TabHeaderPanel).-->
     <Style x:Key="CxTabControl"
            TargetType="{x:Type TabControl}"
            BasedOn="{StaticResource MaterialDesignTabControl}">
-        <Setter Property="HorizontalContentAlignment" Value="Left" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type TabControl}">
+                    <DockPanel KeyboardNavigation.TabNavigation="Local">
+                        <DockPanel DockPanel.Dock="Top" Panel.ZIndex="1">
+                            <ContentPresenter DockPanel.Dock="Right"
+                                              Content="{Binding Path=(ctrls:TabHeaderPanel.Trailing), RelativeSource={RelativeSource TemplatedParent}}" />
+                            <ctrls:TabHeaderPanel Focusable="False"
+                                                  IsItemsHost="True"
+                                                  KeyboardNavigation.TabIndex="1" />
+                        </DockPanel>
+                        <ContentPresenter x:Name="PART_SelectedContentHost"
+                                          ContentSource="SelectedContent"
+                                          Focusable="False"
+                                          SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}" />
+                    </DockPanel>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
     </Style>
 
     <DataTemplate x:Key="CxTabHeaderTemplate">
