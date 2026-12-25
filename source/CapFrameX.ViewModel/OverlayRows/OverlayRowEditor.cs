@@ -57,6 +57,7 @@ namespace CapFrameX.ViewModel.OverlayRows
         private int _refreshPending;
         private bool _isEditing;
         private bool _isMoreOptionsOpen;
+        private bool _isValuePicked;
 
         /// <param name="entries">All entries of the profile in their order.</param>
         /// <param name="applyOrder">Gives the entries a new order, here and at the provider.</param>
@@ -73,8 +74,8 @@ namespace CapFrameX.ViewModel.OverlayRows
             RemoveEmptyLineCommand = new DelegateCommand<OverlayRowItem>(row => ChangeEmptyLines(row, -1));
             RemoveRowCommand = new DelegateCommand<OverlayRowItem>(row => HideRows(row));
             RemoveSelectedRowsCommand = new DelegateCommand(() => HideRows(SelectedRows.FirstOrDefault()));
-            RemoveValueCommand = new DelegateCommand<OverlayValueItem>(value => Hide(value == null ? null : new[] { value.Entry }));
-            SelectValueCommand = new DelegateCommand<OverlayValueItem>(value => SelectEntry(value?.Entry, showSettings: true));
+            RemoveValueCommand = new DelegateCommand<OverlayValueItem>(RemoveValue);
+            SelectValueCommand = new DelegateCommand<OverlayValueItem>(value => SelectEntry(value?.Entry, pick: true, showSettings: true));
             ShowAddValuesCommand = new DelegateCommand(() => SelectedPane = 1);
             ToggleCatalogValueCommand = new DelegateCommand<OverlayCatalogItem>(ToggleCatalogValue);
             ToggleCatalogFamilyCommand = new DelegateCommand<OverlayCatalogItem>(ToggleCatalogFamily);
@@ -260,7 +261,7 @@ namespace CapFrameX.ViewModel.OverlayRows
             => Edit(entries => OverlayRowOperations.MoveBlock(entries, member.Row, listIndex));
 
         internal void AddToRow(IReadOnlyList<IOverlayEntry> values, OverlayRowItem target, int valueIndex)
-            => Edit(entries => OverlayRowOperations.AddToRow(entries, values, target.Row, valueIndex), values[0]);
+            => Edit(entries => OverlayRowOperations.AddToRow(entries, values, target.Row, valueIndex), values[0], pick: values.Count == 1);
 
         internal void AddAsRow(IReadOnlyList<IOverlayEntry> values, int listIndex)
             => Edit(entries => OverlayRowOperations.AddAsRow(entries, values, listIndex), values[0]);
@@ -320,10 +321,10 @@ namespace CapFrameX.ViewModel.OverlayRows
         public void Release(OverlayValueItem value = null)
         {
             _pressedBlock = null;
-            if (_selection.Release())
-                ApplySelection();
-            if (value != null && _selectedRow != null && _selectedRow.Values.Contains(value))
-                ApplySelection(value.Entry);
+            _selection.Release();
+            bool pick = value != null && _selectedRow != null && _selectedRow.Values.Contains(value);
+            _isValuePicked = false;
+            ApplySelection(pick ? value.Entry : null, pick);
         }
 
         /// <summary>The mouse button goes down on the handle of a block: its rows are selected and dragged as one.</summary>
@@ -347,14 +348,25 @@ namespace CapFrameX.ViewModel.OverlayRows
         public void SelectNeighbour(int direction, bool extend)
         {
             var row = _selection.Step(direction, extend);
+            _isValuePicked = false;
             ApplySelection();
             if (row != null)
                 RevealRequested?.Invoke(row);
         }
 
+        /// <summary>Removes the picked value, or the selected rows when none is.</summary>
+        public void RemoveSelection()
+        {
+            if (_isValuePicked)
+                RemoveValue(_selectedValue);
+            else
+                RemoveSelectedRowsCommand.Execute();
+        }
+
         public void SelectAll()
         {
             _selection.Select(Items.OfType<OverlayRowItem>());
+            _isValuePicked = false;
             ApplySelection();
         }
 
@@ -386,7 +398,7 @@ namespace CapFrameX.ViewModel.OverlayRows
         }
 
         /// <summary>Selects the value and its row alone; <paramref name="showSettings"/> also opens them on the right.</summary>
-        internal void SelectEntry(IOverlayEntry entry, bool showSettings = false)
+        internal void SelectEntry(IOverlayEntry entry, bool pick, bool showSettings = false)
         {
             var row = Items.OfType<OverlayRowItem>().FirstOrDefault(item => item.Row.Entries.Contains(entry));
             if (row == null)
@@ -394,13 +406,13 @@ namespace CapFrameX.ViewModel.OverlayRows
             if (showSettings)
                 SelectedPane = 0;
             _selection.Select(new[] { row });
-            ApplySelection(entry);
+            ApplySelection(entry, pick);
             RevealRequested?.Invoke(row);
         }
 
         // Shows the selection on the rows and on the right. Without a value the one selected before
-        // stays, or the first of the row is taken.
-        private void ApplySelection(IOverlayEntry entry = null)
+        // stays, or the first of the row is taken. That one is not picked: nobody pointed at it.
+        private void ApplySelection(IOverlayEntry entry = null, bool pick = false)
         {
             var selected = _selection.Rows;
             foreach (var item in Items.OfType<OverlayRowItem>())
@@ -413,12 +425,13 @@ namespace CapFrameX.ViewModel.OverlayRows
             var value = row == null ? null
                 : row.Values.FirstOrDefault(candidate => candidate.Entry == (entry ?? _selectedValue?.Entry)) ?? row.Values[0];
             bool changed = _selectedValue != value;
-            if (changed)
+            if (changed && _selectedValue != null)
+                _selectedValue.IsSelected = _selectedValue.IsPicked = false;
+            _isValuePicked = value != null && (pick || (_isValuePicked && !changed));
+            if (value != null)
             {
-                if (_selectedValue != null)
-                    _selectedValue.IsSelected = false;
-                if (value != null)
-                    value.IsSelected = true;
+                value.IsSelected = true;
+                value.IsPicked = _isValuePicked;
             }
 
             _selectedRow = row;
@@ -499,6 +512,21 @@ namespace CapFrameX.ViewModel.OverlayRows
                 Hide((row.IsSelected ? SelectedRows : new[] { row }).SelectMany(item => item.Row.Entries).ToList());
         }
 
+        // The next value takes the place of the selected one, so that Delete can go on with it.
+        private void RemoveValue(OverlayValueItem value)
+        {
+            if (value == null)
+                return;
+            OverlayValueItem neighbour = null;
+            if (value == _selectedValue)
+            {
+                int index = _selectedRow.Values.IndexOf(value);
+                neighbour = _selectedRow.Values.ElementAtOrDefault(index + 1) ?? _selectedRow.Values.ElementAtOrDefault(index - 1);
+            }
+
+            Edit(entries => OverlayRowOperations.HideEntries(entries, new[] { value.Entry }), neighbour?.Entry, pick: _isValuePicked);
+        }
+
         private void Hide(IReadOnlyList<IOverlayEntry> values)
         {
             if (values != null && values.Count > 0)
@@ -513,7 +541,7 @@ namespace CapFrameX.ViewModel.OverlayRows
             if (OverlayRow.IsInOverlay(entry))
                 Hide(item.Entries);
             else
-                Edit(entries => OverlayRowOperations.ShowEntry(entries, entry), entry);
+                Edit(entries => OverlayRowOperations.ShowEntry(entries, entry), entry, pick: true);
         }
 
         private void ToggleCatalogFamily(OverlayCatalogItem item)
@@ -546,9 +574,9 @@ namespace CapFrameX.ViewModel.OverlayRows
         }
 
         // Runs an edit as one step: the entries report every property on the way. The selection stays,
-        // unless an entry to select is given.
+        // unless an entry to select is given. That one is picked only by an edit of a single value.
         private void Edit(Func<IReadOnlyList<IOverlayEntry>, IReadOnlyList<IOverlayEntry>> operation, IOverlayEntry select = null,
-            bool record = true)
+            bool record = true, bool pick = false)
         {
             if (record)
                 Record();
@@ -566,7 +594,7 @@ namespace CapFrameX.ViewModel.OverlayRows
 
             Refresh(record);
             if (select != null)
-                SelectEntry(select);
+                SelectEntry(select, pick);
         }
 
         private void Record()

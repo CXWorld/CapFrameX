@@ -9,6 +9,7 @@ paths:
   - "source/CapFrameX.View/Styles/CxOverlayRows.xaml"
   - "source/CapFrameX.MVVM/Converter/ReadableColorConverter.cs"
   - "source/CapFrameX.Test/ViewModel/OverlayRows/**"
+  - "source/CapFrameX.Test/View/OverlayRowListTest.cs"
   - "source/CapFrameX.Test/ViewModel/OverlayViewModelSaveButtonTest.cs"
 ---
 
@@ -66,6 +67,10 @@ only as `GroupSeparators` of the row below.
   switches both off.
 - Hidden entries keep their place in the list, so a value added again appears near its neighbours. It
   joins the row of its stored group name, or becomes a row without empty lines.
+- Delete removes what is blue in the list. The right side needs a value as soon as one row is selected
+  (`IsSelected`), but in the list a value is blue only after the user clicked, dropped or added that value
+  itself (`IsPicked`): Delete then removes it alone and picks its neighbour. After a click on the name, with
+  the keys or with several rows, no value is blue and Delete removes the rows.
 - The run history draws one row per run with labels of its own. It never shares a row and has no format.
 - An entry the current renderer does not provide (`IsEntryEnabled` false) stays in the list, dimmed.
 
@@ -130,5 +135,6 @@ the drag handler, and raise the drag events with a `DragEventArgs` made by refle
 of Windows is missing.
 
 Tests: `OverlayRowOperationsTest`, `OverlayProfileHistoryTest`, `OverlayRowEditorTest`, `OverlayValueCatalogTest`,
+`OverlayRowListTest` (mouse and keys on the control, in a window that is never shown),
 `OverlayViewModelSaveButtonTest` (profile switch, saving and loading, order from another client),
 `ReadableColorConverterTest`, `OverlayRowEditorControlTest` (the control itself, right side).

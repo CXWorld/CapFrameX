@@ -140,6 +140,7 @@ namespace CapFrameX.ViewModel.OverlayRows
     {
         private readonly OverlayRowEditor _editor;
         private bool _isSelected;
+        private bool _isPicked;
         private bool _isInsertBefore;
         private bool _isInsertAfter;
         private string _valueText;
@@ -186,10 +187,18 @@ namespace CapFrameX.ViewModel.OverlayRows
             set => _editor.SetGraphMode(this, value);
         }
 
+        /// <summary>The right side shows the settings of this value. A selected row always has one.</summary>
         public bool IsSelected
         {
             get => _isSelected;
             internal set => SetProperty(ref _isSelected, value);
+        }
+
+        /// <summary>The user pointed at this value and not at its row, so Delete removes it alone.</summary>
+        public bool IsPicked
+        {
+            get => _isPicked;
+            internal set => SetProperty(ref _isPicked, value);
         }
 
         /// <summary>A dragged value would be inserted in front of this one.</summary>

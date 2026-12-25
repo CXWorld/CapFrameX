@@ -163,7 +163,7 @@ namespace CapFrameX.Test.View
             };
             editor = new OverlayRowEditor(entries, _ => { });
             editor.Reset();
-            editor.SelectEntry(entries[0]);
+            editor.SelectEntry(entries[0], pick: true);
             return new OverlayRowEditorControl { DataContext = new Model { RowEditor = editor }, FontFamily = AppFont };
         }
 

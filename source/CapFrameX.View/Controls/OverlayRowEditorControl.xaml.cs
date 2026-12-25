@@ -116,7 +116,7 @@ namespace CapFrameX.View.Controls
             switch (e.Key)
             {
                 case Key.Delete when Keyboard.Modifiers == ModifierKeys.None:
-                    editor.RemoveSelectedRowsCommand.Execute();
+                    editor.RemoveSelection();
                     break;
                 case Key.Up when shift || Keyboard.Modifiers == ModifierKeys.None:
                     editor.SelectNeighbour(-1, shift);

@@ -143,10 +143,96 @@ namespace CapFrameX.Test.ViewModel.OverlayRows
             editor.SelectNeighbour(-1, extend: true);
             Assert.AreEqual("B C", Selected(editor));
 
-            editor.RemoveSelectedRowsCommand.Execute();
+            editor.RemoveSelection();
             Assert.AreEqual("A _ D", Items(editor));
             editor.SelectAll();
             Assert.AreEqual("A D", Selected(editor));
+        }
+
+        [TestMethod]
+        public void Delete_RemovesTheClickedValueAndSelectsItsNeighbour()
+        {
+            var editor = Create("A:a1 a2 a3, B:b");
+            Click(editor, "A", value: 1);
+            Assert.AreEqual("a2", Picked(editor));
+
+            editor.RemoveSelection();
+            Assert.AreEqual("A:a1 a3, B:b", Values(editor));
+            Assert.AreEqual("a3", Picked(editor));
+            editor.RemoveSelection();
+            Assert.AreEqual("A:a1, B:b", Values(editor));
+            Assert.AreEqual("a1", Picked(editor), "nothing is behind the last value");
+            editor.RemoveSelection();
+            Assert.AreEqual("B:b", Values(editor), "a row without values is gone");
+
+            editor.UndoCommand.Execute();
+            editor.UndoCommand.Execute();
+            Assert.AreEqual("A:a1 a3, B:b", Values(editor), "one step for each value");
+        }
+
+        [TestMethod]
+        public void Delete_RemovesTheRowWhenNoValueWasClicked()
+        {
+            var editor = Create("A:a1 a2, B:b1 b2, C:c1 c2, D:d1 d2");
+            Click(editor, "A");
+            Assert.AreEqual("a1", editor.SelectedValue.Entry.Identifier, "the settings on the right need a value");
+            Assert.AreEqual("", Picked(editor));
+            editor.RemoveSelection();
+            Assert.AreEqual("B:b1 b2, C:c1 c2, D:d1 d2", Values(editor));
+
+            Click(editor, "B", value: 1);
+            Click(editor, "B");
+            Assert.AreEqual("", Picked(editor), "a click on the name means the row again");
+            Click(editor, "B", value: 1);
+            Click(editor, "C", control: true);
+            Assert.AreEqual("", Picked(editor));
+            editor.RemoveSelection();
+            Assert.AreEqual("D:d1 d2", Values(editor));
+        }
+
+        [TestMethod]
+        public void KeysAndEditsOfTheRow_PickNoValue()
+        {
+            var editor = Create("A:a1 a2, B:b1 b2");
+            Click(editor, "B", value: 1);
+            editor.SelectNeighbour(1, extend: false);
+            Assert.AreEqual("", Picked(editor));
+            editor.AddEmptyLineCommand.Execute(Row(editor, "B"));
+            editor.SelectedRow.Name = "C";
+            editor.SelectedValue.GraphMode = 1;
+            Assert.AreEqual("", Picked(editor));
+
+            Click(editor, "A", value: 0);
+            editor.SelectedRow.Name = "D";
+            Assert.AreEqual("a1", Picked(editor), "nor do they take the choice away");
+        }
+
+        [TestMethod]
+        public void AValueThatIsChosenDroppedOrAdded_IsPicked()
+        {
+            var editor = Create("A:a1 a2, B:b1, (B:b2)");
+            editor.SelectValueCommand.Execute(Row(editor, "A").Values[1]);
+            Assert.AreEqual("a2", Picked(editor));
+
+            Press(editor, "A");
+            Drag(editor, Row(editor, "A").Values[0], Row(editor, "B"), 1, y: 12);
+            Assert.AreEqual("a1", Picked(editor));
+
+            editor.CatalogSearchText = "b2";
+            Toggle(editor, "b2");
+            Assert.AreEqual("b2", Picked(editor));
+        }
+
+        [TestMethod]
+        public void RemovingTheSelectedValueOnTheRight_SelectsItsNeighbour()
+        {
+            var editor = Create("A:a1 a2 a3");
+            Click(editor, "A", value: 1);
+            editor.RemoveValueCommand.Execute(editor.SelectedValue);
+            Assert.AreEqual("a3", editor.SelectedValue.Entry.Identifier);
+
+            editor.RemoveValueCommand.Execute(Row(editor, "A").Values[0]);
+            Assert.AreEqual("a3", editor.SelectedValue.Entry.Identifier, "another value leaves the selected one alone");
         }
 
         [TestMethod]
@@ -689,6 +775,13 @@ namespace CapFrameX.Test.ViewModel.OverlayRows
             CollectionAssert.AreEqual(editor.SelectedRows.ToList(), editor.Items.OfType<OverlayRowItem>().Where(row => row.IsSelected).ToList());
             return string.Join(" ", editor.SelectedRows.Select(row => row.Name));
         }
+
+        // The highlighted value, which Delete removes alone.
+        private static string Picked(OverlayRowEditor editor) => string.Join(" ", editor.Items.OfType<OverlayRowItem>()
+            .SelectMany(row => row.Values).Where(value => value.IsPicked).Select(value => value.Entry.Identifier));
+
+        private static string Values(OverlayRowEditor editor)
+            => OverlayRowProfile.Rows(editor.Items.OfType<OverlayRowItem>().SelectMany(row => row.Row.Entries));
 
         private static void Press(OverlayRowEditor editor, string name) => editor.Press(Row(editor, name));
 

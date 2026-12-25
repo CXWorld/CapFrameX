@@ -80,7 +80,7 @@
                     <DataTrigger Binding="{Binding IsAvailable}" Value="False">
                         <Setter TargetName="Chip" Property="Opacity" Value="0.45" />
                     </DataTrigger>
-                    <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                    <DataTrigger Binding="{Binding IsPicked}" Value="True">
                         <Setter TargetName="Chip" Property="Background" Value="{DynamicResource MaterialDesign.Brush.Primary}" />
                         <Setter TargetName="Chip" Property="TextElement.Foreground" Value="White" />
                         <Setter TargetName="ValueText" Property="Foreground" Value="White" />
