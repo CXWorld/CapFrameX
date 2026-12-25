@@ -537,7 +537,7 @@
 										   TextWrapping="Wrap"/>
 											</ToolTip>
 										</materialDesign:PopupBox.ToolTip>
-										<materialDesign:Card Width="220" Margin="0 0 0 -10">
+										<materialDesign:Card MinWidth="220" Margin="0 0 0 -10">
 											<StackPanel>
 												<Grid Margin="8 8 8 8">
 													<Grid.Resources>
@@ -564,9 +564,9 @@
 														<RowDefinition Height="*" />
 													</Grid.RowDefinitions>
 													<Grid.ColumnDefinitions>
-														<ColumnDefinition Width="3*"/>
-														<ColumnDefinition Width="1*"/>
-														<ColumnDefinition Width="1*"/>
+														<ColumnDefinition Width="*"/>
+														<ColumnDefinition Width="41"/>
+														<ColumnDefinition Width="41"/>
 													</Grid.ColumnDefinitions>
 													<TextBlock Margin="5" Grid.Row="0" Grid.Column="0" Text="{loc:Tr OverlayView_CaptureItems}" VerticalAlignment="Center"/>
 													<Button Margin="5" Grid.Row="0" Grid.Column="1" Command="{Binding Path=OverlaySubModelGroupControl.CheckCaptureItems}" Style="{StaticResource MaterialDesignFloatingActionMiniButton}"  
@@ -698,7 +698,7 @@
 			<Grid>
 				<Grid.RowDefinitions>
 					<RowDefinition Height="120"></RowDefinition>
-					<RowDefinition Height="200"></RowDefinition>
+					<RowDefinition Height="220"></RowDefinition>
 					<RowDefinition Height="320"></RowDefinition>
 					<RowDefinition Height="1*"></RowDefinition>
 				</Grid.RowDefinitions>
@@ -775,7 +775,10 @@
 								<ColumnDefinition Width="48"/>
 								<ColumnDefinition Width="34"/>
 							</Grid.ColumnDefinitions>
-							<TextBlock Grid.Row="0" Grid.ColumnSpan="3" VerticalAlignment="Center" HorizontalAlignment="Center" Text="{loc:Tr OverlayView_ColorsAndLimits}" FontSize="16"/>
+							<!--Keeps clear of the reset button on its right and stays centered.-->
+							<Viewbox Grid.Row="0" Grid.ColumnSpan="3" Margin="30 0" StretchDirection="DownOnly">
+								<TextBlock Text="{loc:Tr OverlayView_ColorsAndLimits}" FontSize="16"/>
+							</Viewbox>
 							<Button Grid.Row="0" Grid.Column="2" Width="20" Height="20" Style="{StaticResource MaterialDesignFloatingActionMiniSecondaryButton}"
 								ToolTip="{loc:Tr OverlayView_ResetToDefaults2}" Command="{Binding ResetColorAndLimitDefaultsCommand}"
 								materialDesign:RippleAssist.Feedback="#DD000000">
