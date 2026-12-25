@@ -8,7 +8,7 @@ namespace CapFrameX.Service.Capture.Tests;
 /// </summary>
 internal static class PresentMonTestConfiguration
 {
-    private const string PresentMonAppName = "CX-PresentMon-2.6.1-x64";
+    private const string PresentMonAppName = "CX-PresentMon-2.6.2-x64";
 
     /// <summary>A session of this test run's own: a test must never end the PresentMon of a CapFrameX that is in use.</summary>
     public static string SessionName { get; } = "CfxCaptureTest-" + Guid.NewGuid().ToString("N");

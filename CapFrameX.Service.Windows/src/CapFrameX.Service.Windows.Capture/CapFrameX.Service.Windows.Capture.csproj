@@ -16,7 +16,7 @@
 
   <ItemGroup>
     <!-- The build CapFrameX 1.9 ships, described in the README beside it. -->
-    <Content Include="..\..\..\source\CapFrameX.PresentMonInterface\PresentMon\CX-PresentMon-2.6.1-x64.exe" Link="PresentMon\CX-PresentMon-2.6.1-x64.exe">
+    <Content Include="..\..\..\source\CapFrameX.PresentMonInterface\PresentMon\CX-PresentMon-2.6.2-x64.exe" Link="PresentMon\CX-PresentMon-2.6.2-x64.exe">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
     <!-- PresentMon is redistributed, so its license has to travel with the binary. -->
