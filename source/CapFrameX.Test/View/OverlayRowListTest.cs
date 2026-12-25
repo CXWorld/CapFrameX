@@ -132,6 +132,28 @@ namespace CapFrameX.Test.View
             Assert.AreSame(_editor.JoinRowAboveCommand, items[2].Command);
         }
 
+        [TestMethod]
+        [DataRow("%  ", 9.0, 10.0, 100.0)]
+        [DataRow("MHz", 800.0, 1111.0, 4500.0)]
+        public void NewReadings_DoNotMoveTheNextValue(string unit, params double[] readings)
+        {
+            Show("A:a1 a2");
+            var entry = _editor.Items.OfType<OverlayRowItem>().Single().Values[0].Entry;
+            entry.ValueUnitFormat = unit;
+            entry.ValueAlignmentAndDigits = "{0,5:F0}";
+            var places = new List<double>();
+            foreach (double reading in readings)
+            {
+                entry.Value = reading;
+                _editor.RefreshValues();
+                Pump();
+                Assert.IsTrue(Find<TextBlock>(_list).Any(text => text.Text == $"{reading}" && text.IsVisible));
+                places.Add(Bounds(Chip("a2")).X);
+            }
+
+            Assert.AreEqual(1, places.Distinct().Count(), string.Join(" ", places));
+        }
+
         // 780x480 is what the smallest window of 1224x660 leaves for the page.
         [TestMethod]
         public void TheHint_FitsInEveryLanguage()

@@ -70,15 +70,18 @@
                                                      Margin="3,0,-2,0" VerticalAlignment="Center" Visibility="{Binding HasLimit, Converter={StaticResource TrueToVisibleConverter}}" />
                             <materialDesign:PackIcon DockPanel.Dock="Right" Kind="ChartLineVariant" Width="13" Height="13"
                                                      Margin="3,0,-2,0" VerticalAlignment="Center" Visibility="{Binding HasGraph, Converter={StaticResource TrueToVisibleConverter}}" />
-                            <TextBlock x:Name="ValueText" DockPanel.Dock="Right" Margin="5,0,0,0" FontSize="11.5" FontWeight="SemiBold"
-                                       VerticalAlignment="Center" Text="{Binding ValueText}">
-                                <TextBlock.Foreground>
-                                    <MultiBinding Converter="{StaticResource ReadableColorConverter}">
-                                        <Binding Path="Color" />
-                                        <Binding Path="Background" RelativeSource="{RelativeSource AncestorType=ListBox}" />
-                                    </MultiBinding>
-                                </TextBlock.Foreground>
-                            </TextBlock>
+                            <Grid x:Name="Value" DockPanel.Dock="Right" Margin="5,0,0,0" VerticalAlignment="Center" TextElement.FontSize="11.5" TextElement.FontWeight="SemiBold">
+                                <!--Invisible: it keeps the room, so that the next values stay where they are.-->
+                                <TextBlock Text="{Binding ReservedText}" Visibility="Hidden" />
+                                <TextBlock x:Name="ValueText" HorizontalAlignment="Right" Text="{Binding ValueText}">
+                                    <TextBlock.Foreground>
+                                        <MultiBinding Converter="{StaticResource ReadableColorConverter}">
+                                            <Binding Path="Color" />
+                                            <Binding Path="Background" RelativeSource="{RelativeSource AncestorType=ListBox}" />
+                                        </MultiBinding>
+                                    </TextBlock.Foreground>
+                                </TextBlock>
+                            </Grid>
                             <TextBlock x:Name="LabelText" FontSize="11.5" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                                        Text="{Binding Label}" />
                         </DockPanel>
@@ -90,7 +93,7 @@
                 </Grid>
                 <DataTemplate.Triggers>
                     <Trigger SourceName="ValueText" Property="Text" Value="">
-                        <Setter TargetName="ValueText" Property="Visibility" Value="Collapsed" />
+                        <Setter TargetName="Value" Property="Visibility" Value="Collapsed" />
                     </Trigger>
                     <DataTrigger Binding="{Binding IsAvailable}" Value="False">
                         <Setter TargetName="Chip" Property="Opacity" Value="0.45" />

@@ -94,7 +94,10 @@ only as `GroupSeparators` of the row below.
 - The profile bar stands beside the tabs (`TabHeaderPanel.Trailing`), where WPF reports nothing to screen
   readers. `TrailingTabControl` does; it needs its style by name, as an implicit one is for `TabControl` only.
   List items get their name for screen readers from `ToString`.
-- The entries do not report new readings. The control reads them once a second while it is visible.
+- The entries do not report new readings. The control reads them once a second while it is visible. The
+  reading in a value of the list stands to the right in a room for its usual digits (`ReservedText`: three,
+  four for MHz, RPM, MB and MT/s, two for V, and those behind the point), which only grows. Otherwise every
+  change from 99 to 100 would move the values behind it.
 - Overlay colors are made for a dark panel. `ReadableColorConverter` moves names and values towards black
   or white until they reach 3:1 on the page; the swatches show the real color.
 - Undo merges only the reports of a color picker into one step. Two clicks on an arrow are two steps.

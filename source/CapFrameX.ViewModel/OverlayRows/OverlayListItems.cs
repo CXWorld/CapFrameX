@@ -144,6 +144,7 @@ namespace CapFrameX.ViewModel.OverlayRows
         private bool _isInsertBefore;
         private bool _isInsertAfter;
         private string _valueText;
+        private string _reservedText = string.Empty;
 
         internal OverlayValueItem(OverlayRowEditor editor, IOverlayEntry entry)
         {
@@ -165,6 +166,16 @@ namespace CapFrameX.ViewModel.OverlayRows
         {
             get => _valueText;
             private set => SetProperty(ref _valueText, value);
+        }
+
+        /// <summary>
+        /// Zeros in the widest form the reading had or usually has, to keep its room: the values behind it
+        /// must not move with every new digit.
+        /// </summary>
+        public string ReservedText
+        {
+            get => _reservedText;
+            private set => SetProperty(ref _reservedText, value);
         }
 
         public bool HasGraph => Entry.ShowGraph && Entry.ShowGraphIsEnabled;
@@ -221,7 +232,24 @@ namespace CapFrameX.ViewModel.OverlayRows
             RaisePropertyChanged(string.Empty);
         }
 
-        internal void RefreshValue() => ValueText = FormatValue(Entry);
+        internal void RefreshValue()
+        {
+            ValueText = FormatValue(Entry);
+            string zeros = string.Concat(ValueText.Select(character => char.IsAsciiDigit(character) ? '0' : character));
+            ReservedText = zeros.Length == 0 ? string.Empty
+                : new[] { ReservedText, GetUsualRoom(Entry), zeros }.MaxBy(text => text.Length);
+        }
+
+        private static string GetUsualRoom(IOverlayEntry entry)
+        {
+            int digits = entry.ValueUnitFormat?.Trim() switch
+            {
+                "MHz" or "RPM" or "MB" or "MT/s" => 4,
+                "V" => 2,
+                _ => 3
+            };
+            return new string('0', digits - 1) + Format(entry, 0);
+        }
 
         internal static string FormatValue(IOverlayEntry entry)
         {
@@ -232,10 +260,13 @@ namespace CapFrameX.ViewModel.OverlayRows
             if (!double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double value) || !double.IsFinite(value))
                 return "–";
 
-            // The alignment and digits of the RTSS format, e.g. "{0,5:F1}".
-            return string.IsNullOrEmpty(entry.ValueAlignmentAndDigits)
+            return Format(entry, value);
+        }
+
+        // The alignment and digits of the RTSS format, e.g. "{0,5:F1}".
+        private static string Format(IOverlayEntry entry, double value)
+            => string.IsNullOrEmpty(entry.ValueAlignmentAndDigits)
                 ? value.ToString("0.#", CultureInfo.InvariantCulture)
                 : string.Format(CultureInfo.InvariantCulture, entry.ValueAlignmentAndDigits, value).Trim();
-        }
     }
 }

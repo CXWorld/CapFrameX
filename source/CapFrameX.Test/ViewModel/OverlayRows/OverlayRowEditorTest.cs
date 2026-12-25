@@ -874,6 +874,33 @@ namespace CapFrameX.Test.ViewModel.OverlayRows
             Assert.AreEqual(string.Empty, OverlayValueItem.FormatValue(entry));
         }
 
+        [TestMethod]
+        [DataRow("{0,5:F0}", "%  ", 9.0, "000")]
+        [DataRow("{0,5:F0}", "MHz", 800.0, "0000")]
+        [DataRow("{0,5:F1}", "ms ", 7.1, "000.0")]
+        [DataRow("{0,5:F3}", "V  ", 1.05, "00.000")]
+        [DataRow(null, null, 71.5, "00.0")]
+        [DataRow("{0,5:F0}", "°C ", null, "000")]
+        [DataRow("{0,5:F0}", "FPS", 12345.0, "00000")]
+        public void AValue_ReservesTheRoomOfItsUsualReadings(string format, string unit, object reading, string expected)
+        {
+            var editor = Create("A:a", out var entries);
+            entries[0].ValueAlignmentAndDigits = format;
+            entries[0].ValueUnitFormat = unit;
+            entries[0].Value = reading;
+            editor.RefreshValues();
+            var value = Row(editor, "A").Values[0];
+            Assert.AreEqual(expected, value.ReservedText);
+
+            entries[0].Value = 1.0;
+            editor.RefreshValues();
+            Assert.AreEqual(expected, value.ReservedText, "it never gets narrower");
+
+            entries[0].IsNumeric = false;
+            editor.RefreshValues();
+            Assert.AreEqual(string.Empty, value.ReservedText, "a text has no reading");
+        }
+
         private static OverlayRowItem Row(OverlayRowEditor editor, string name)
             => editor.Items.OfType<OverlayRowItem>().Single(row => row.Name == name);
 
