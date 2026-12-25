@@ -1332,6 +1332,8 @@
     "OverlayView_MinimumBufferingUsedToSmooth": "Minimale Pufferung, um stoßweise eintreffende Frame-Daten von PresentMon zu glätten. Erhöhe den Wert, wenn Diagramme zwischen Aktualisierungen stocken; höhere Werte erhöhen die Latenz. Gilt für den Renderer ohne Hook und für den Ingame-Renderer mit PresentMon-Frametimes.",
     "OverlayView_OSDOptions": "OSD-Optionen",
     "OverlayView_OSDUpdatePeriod": "Aktualisierungsintervall des OSD",
+    "OverlayView_OnlyWithCapFrameX": "Nur mit den CapFrameX-Renderern",
+    "OverlayView_OnlyWithRtss": "Nur mit RTSS",
     "OverlayView_OpenConfigurationFolder": "Konfigurationsordner öffnen",
     "OverlayView_OpenOSDLogFolder": "OSD-Log-Ordner öffnen",
     "OverlayView_OpenTheFolderContainingThe": "Öffnet den Ordner mit den OSD-Logdateien",

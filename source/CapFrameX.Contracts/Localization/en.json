@@ -1332,6 +1332,8 @@
     "OverlayView_MinimumBufferingUsedToSmooth": "Minimum buffering used to smooth bursty PresentMon frame data. Increase it if graphs pause between updates; higher values add latency. Applies to the hook-free renderer, and to the in-game renderer with PresentMon frametimes.",
     "OverlayView_OSDOptions": "OSD options",
     "OverlayView_OSDUpdatePeriod": "OSD update period",
+    "OverlayView_OnlyWithCapFrameX": "Only with the CapFrameX renderers",
+    "OverlayView_OnlyWithRtss": "Only with RTSS",
     "OverlayView_OpenConfigurationFolder": "Open configuration folder",
     "OverlayView_OpenOSDLogFolder": "Open OSD log folder",
     "OverlayView_OpenTheFolderContainingThe": "Open the folder containing the OSD log files",

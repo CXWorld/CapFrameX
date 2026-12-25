@@ -1330,6 +1330,8 @@
     "OverlayView_MinimumBufferingUsedToSmooth": "用于平滑突发性 PresentMon 帧数据的最小缓冲。如果曲线图在更新之间停顿，请增大此值；值越高延迟越大。适用于无 Hook 渲染器，以及使用 PresentMon 帧时间的游戏内渲染器。",
     "OverlayView_OSDOptions": "OSD 选项",
     "OverlayView_OSDUpdatePeriod": "OSD 更新周期",
+    "OverlayView_OnlyWithCapFrameX": "仅适用于 CapFrameX 渲染器",
+    "OverlayView_OnlyWithRtss": "仅适用于 RTSS",
     "OverlayView_OpenConfigurationFolder": "打开配置文件夹",
     "OverlayView_OpenOSDLogFolder": "打开 OSD 日志文件夹",
     "OverlayView_OpenTheFolderContainingThe": "打开包含 OSD 日志文件的文件夹",

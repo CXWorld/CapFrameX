@@ -1331,6 +1331,8 @@
     "OverlayView_MinimumBufferingUsedToSmooth": "불규칙하게 전달되는 PresentMon 프레임 데이터를 부드럽게 표시하기 위한 최소 버퍼링입니다. 업데이트 사이에 그래프가 멈추면 값을 높이세요. 값이 높을수록 지연이 증가합니다. 후킹 없는 렌더러와 PresentMon 프레임 시간을 사용하는 게임 내 렌더러에 적용됩니다.",
     "OverlayView_OSDOptions": "OSD 옵션",
     "OverlayView_OSDUpdatePeriod": "OSD 업데이트 주기",
+    "OverlayView_OnlyWithCapFrameX": "CapFrameX 렌더러에서만 적용",
+    "OverlayView_OnlyWithRtss": "RTSS에서만 적용",
     "OverlayView_OpenConfigurationFolder": "설정 폴더 열기",
     "OverlayView_OpenOSDLogFolder": "OSD 로그 폴더 열기",
     "OverlayView_OpenTheFolderContainingThe": "OSD 로그 파일이 있는 폴더를 엽니다.",
