@@ -753,7 +753,8 @@ namespace CapFrameX.Overlay
 
                 bool exactMatchHandled = false;
 
-                if (sensorById.TryGetValue(configEntry.Identifier, out var sensorEntry))
+                if (sensorById.TryGetValue(configEntry.Identifier, out var sensorEntry)
+                    && !matchedSensorIds.Contains(configEntry.Identifier))
                 {
                     // Sensor with matching ID exists in current hardware
                     bool descriptionMatches = configEntry.Description == sensorEntry.Description;
