@@ -33,7 +33,9 @@ only as `GroupSeparators` of the row below.
   report from any thread; many reports lead to one refresh on the dispatcher. Every edit of its own runs
   through `Edit`, which makes it one undo step.
 - `OverlayValueCatalog` lists every value by category, shown or not. Its families ("Add all", "Remove
-  all") are the ten groups of the former "Group control".
+  all") are the ten groups of the former "Group control". The search takes every word on its own and in any
+  order. It also looks at the unit, the category and the sensor type, which is the second to last part of the
+  identifier, in English and in the languages of the interface and the overlay ("cpu temp", "gpu takt").
 - `OverlayProfileBar` stands beside the tabs (`TabHeaderPanel.Trailing`), also on the OSD options, since
   "Small units" changes the profile, too. It is hidden while a tile overlay is active.
 
@@ -119,6 +121,6 @@ Dragging can be tested there with the handlers of the library: raise `Mouse.Prev
 the drag handler, and raise the drag events with a `DragEventArgs` made by reflection. Only the modal loop
 of Windows is missing.
 
-Tests: `OverlayRowOperationsTest`, `OverlayProfileHistoryTest`, `OverlayRowEditorTest`,
+Tests: `OverlayRowOperationsTest`, `OverlayProfileHistoryTest`, `OverlayRowEditorTest`, `OverlayValueCatalogTest`,
 `OverlayViewModelSaveButtonTest` (profile switch, saving and loading, order from another client),
 `ReadableColorConverterTest`.

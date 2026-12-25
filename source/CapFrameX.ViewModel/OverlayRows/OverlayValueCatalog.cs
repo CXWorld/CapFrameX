@@ -261,12 +261,22 @@ namespace CapFrameX.ViewModel.OverlayRows
             if (!IsSearching)
                 return true;
 
-            string search = _searchText.Trim();
-            return new[]
+            string category = GetCategoryName(CategoryOf(entry));
+            string sensorType = GetSensorType(entry);
+            var texts = new[]
             {
                 entry.Description, CxLang.Instance.TranslateOverlayDescription(entry), entry.GroupName,
-                CxLang.Instance.TranslateOverlay(entry.GroupName), entry.StableIdentifier
-            }.Any(text => text?.Contains(search, StringComparison.OrdinalIgnoreCase) == true);
+                CxLang.Instance.TranslateOverlay(entry.GroupName), entry.StableIdentifier, entry.ValueUnitFormat,
+                category, CxLang.Instance.TranslateOverlay(category),
+                sensorType, CxLang.Instance.TranslateOverlay(sensorType), CxLang.Instance.TranslateUiText(sensorType)
+            };
+            return _searchText.Split((char[])null, StringSplitOptions.RemoveEmptyEntries)
+                .All(word => texts.Any(text => text?.Contains(word, StringComparison.OrdinalIgnoreCase) == true));
         }
+
+        // "temperature" of "/amdcpu/0/temperature/2". The stable identifier may be missing, and in it the
+        // name of the hardware can contain a slash, too.
+        private static string GetSensorType(IOverlayEntry entry)
+            => entry.Identifier?.Split('/') is { Length: > 2 } parts ? parts[^2] : null;
     }
 }

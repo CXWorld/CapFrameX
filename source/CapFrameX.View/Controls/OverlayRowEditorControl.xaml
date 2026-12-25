@@ -606,7 +606,7 @@
                         <TextBox x:Name="CatalogSearch" DockPanel.Dock="Top" Style="{StaticResource OverlayRowTextBox}" Height="28" Margin="0,0,12,6"
                                  Text="{Binding RowEditor.CatalogSearchText, UpdateSourceTrigger=PropertyChanged}"
                                  materialDesign:HintAssist.Hint="{loc:Tr OverlayView_Search}" materialDesign:HintAssist.IsFloating="False"
-                                 materialDesign:TextFieldAssist.HasClearButton="True" ToolTip="{loc:Tr OverlayView_SearchInDescriptionGroupName}" />
+                                 materialDesign:TextFieldAssist.HasClearButton="True" ToolTip="{loc:Tr OverlayRows_SearchHint}" />
                         <ListBox x:Name="CatalogList" Style="{StaticResource OverlayRowList}" ItemContainerStyle="{StaticResource OverlayCatalogListItem}"
                                  ItemsSource="{Binding RowEditor.CatalogItems}" AutomationProperties.Name="{loc:Tr OverlayRows_AddValues}"
                                  dragdrop:DragDrop.IsDragSource="True" dragdrop:DragDrop.DragHandler="{Binding RowEditor.DragHandler}"
