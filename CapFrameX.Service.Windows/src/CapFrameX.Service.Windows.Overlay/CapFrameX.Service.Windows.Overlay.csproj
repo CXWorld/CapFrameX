@@ -8,6 +8,8 @@
     <!-- The linked files are written without nullable annotations; the files of this project switch them on. -->
     <Nullable>disable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
+    <!-- For the memory of RTSS, whose lock is one bit that two programs set. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <!-- CA1416: 1.9's assemblies are Windows assemblies as a whole. -->
     <NoWarn>$(NoWarn);CA1416</NoWarn>
   </PropertyGroup>
@@ -90,6 +92,8 @@
     <ProjectReference Include="..\..\..\source\CapFrameX.Extensions.NetStandard\CapFrameX.Extensions.NetStandard.csproj" />
     <ProjectReference Include="..\..\..\CapFrameX.Service.Shared\src\CapFrameX.Service.Contracts\CapFrameX.Service.Contracts.csproj" />
     <ProjectReference Include="..\..\..\CapFrameX.Service.Shared\src\CapFrameX.Service.Core\CapFrameX.Service.Core.csproj" />
+    <!-- RTSS draws no design: the rows it gets instead are made there, for the preview as well. -->
+    <ProjectReference Include="..\..\..\CapFrameX.Service.Shared\src\CapFrameX.Service.Application\CapFrameX.Service.Application.csproj" />
   </ItemGroup>
 
   <!-- CapFrameX's Vulkan layer, in the folders 1.9 has it in: the manifests are alike, and the folder decides which DLL a

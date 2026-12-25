@@ -1,6 +1,9 @@
 using CapFrameX.Contracts.Overlay;
 using CapFrameX.Service.Contracts.Frames;
+using CapFrameX.Service.Contracts.Overlay;
 using CapFrameX.Service.Core.Platform;
+using CapFrameX.Service.Windows.Overlay.Rtss;
+using CapFrameX.Service.Windows.Overlay.Tests.Rtss;
 using Microsoft.Extensions.Time.Testing;
 
 namespace CapFrameX.Service.Windows.Overlay.Tests;
@@ -19,6 +22,8 @@ public sealed class WindowsOverlayBackendTests : IAsyncDisposable
     private readonly WindowsOverlayBackend _backend;
     private readonly List<FakeWindow> _windows = [];
     private readonly FakeDisplays _displays = new();
+    private readonly FakeRtss _rtss = new();
+    private readonly FakeRtssServer _rtssServer = new();
     private OverlayOptions _options = new();
     private bool _windowsComeAtOnce = true;
     private bool _legacyRuns;
@@ -34,7 +39,11 @@ public sealed class WindowsOverlayBackendTests : IAsyncDisposable
 
     private FakeWindow Window => _windows[^1];
 
-    public async ValueTask DisposeAsync() => await _backend.DisposeAsync();
+    public async ValueTask DisposeAsync()
+    {
+        await _backend.DisposeAsync();
+        _rtss.Dispose();
+    }
 
     private WindowsOverlayBackend Create() => new(
         _published.Names,
@@ -53,7 +62,9 @@ public sealed class WindowsOverlayBackendTests : IAsyncDisposable
         },
         _policy,
         () => _legacyRuns,
-        _time);
+        _time,
+        createRtss: changed => new RtssRenderer(_rtss.Open(), _rtssServer.Server, changed, _time, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance),
+        hasRtss: () => _rtssServer.Installed is not null);
 
     /// <summary>In the order of <c>OverlayCoordinator.ApplyAsync</c>.</summary>
     private async Task ShowAsync(string scene = Scene, string values = """{"fps":60}""", int target = Game)
@@ -69,6 +80,109 @@ public sealed class WindowsOverlayBackendTests : IAsyncDisposable
     {
         _options = new OverlayOptions(Way: way, Display: display);
         await _backend.SetOptionsAsync(_options);
+    }
+
+    private const string Rows = """{"version":1,"root":{"type":"panel","children":[{"type":"metric","key":"fps","label":"FPS"}]}}""";
+
+    private const string OurPlace = "CapFrameX 2.0 (1000)";
+
+    [Fact]
+    public async Task Rtss_shows_the_readings_and_nothing_of_ours_is_in_the_game()
+    {
+        await ShowAsync(Rows);
+        Assert.True(Renderer.Switches[^1].Visible);
+        _rtss.AddGame(0, Game, 2560, 1440);
+
+        await ChooseAsync(OverlayWay.Rtss);
+
+        Assert.Equal(OurPlace, _rtss.Owner(1));
+        Assert.Contains("60", _rtss.TextOf(1));
+        Assert.Equal(new OverlayBackendState(OverlayDelivery.Drawing, OverlayDeliveryPaths.Rtss, null, 2560, 1440), _backend.State);
+        Assert.True(Renderer.Disposed);
+        Assert.False(_published.AnythingExists);
+        Assert.Empty(_windows);
+
+        // Another refresh, another number.
+        await _backend.PublishValuesAsync("""{"fps":61}""");
+        Assert.Contains("61", _rtss.TextOf(1));
+    }
+
+    [Theory]
+    [InlineData(OverlayWay.InGame)]
+    [InlineData(OverlayWay.HookFree)]
+    public async Task After_a_change_to_another_way_nothing_is_left_in_rtss(OverlayWay way)
+    {
+        _options = new OverlayOptions(Way: OverlayWay.Rtss);
+        await ShowAsync(Rows);
+        Assert.Equal(OurPlace, _rtss.Owner(1));
+
+        await ChooseAsync(way);
+
+        Assert.Equal((string.Empty, string.Empty), (_rtss.Owner(1), _rtss.TextOf(1)));
+        await _backend.PublishValuesAsync("""{"fps":61}""");
+        Assert.Equal(string.Empty, _rtss.Owner(1));
+    }
+
+    [Fact]
+    public async Task Hidden_without_a_game_and_at_the_end_nothing_is_left_in_rtss()
+    {
+        _options = new OverlayOptions(Way: OverlayWay.Rtss);
+        await ShowAsync(Rows);
+
+        await _backend.SetVisibleAsync(false);
+        await _backend.PublishValuesAsync("""{"fps":61}""");
+        Assert.Equal((string.Empty, OverlayDelivery.Hidden), (_rtss.Owner(1), _backend.State.Delivery));
+
+        await _backend.SetVisibleAsync(true);
+        Assert.Equal(OurPlace, _rtss.Owner(1));
+
+        await _backend.SetTargetAsync(null);
+        await _backend.PublishValuesAsync("""{"fps":62}""");
+        Assert.Equal((string.Empty, OverlayDelivery.Waiting), (_rtss.Owner(1), _backend.State.Delivery));
+
+        await _backend.SetTargetAsync(NextGame);
+        Assert.Equal(OurPlace, _rtss.Owner(1));
+
+        await _backend.ApplyAsync(null);
+        Assert.Equal((string.Empty, OverlayBackendState.Off), (_rtss.Owner(1), _backend.State));
+
+        await ShowAsync(Rows);
+        Assert.Equal(OurPlace, _rtss.Owner(1));
+        await _backend.DisposeAsync();
+        Assert.Equal(string.Empty, _rtss.Owner(1));
+    }
+
+    [Fact]
+    public async Task Rtss_is_left_to_version_one_as_well()
+    {
+        _options = new OverlayOptions(Way: OverlayWay.Rtss);
+        await ShowAsync(Rows);
+
+        _legacyRuns = true;
+        await _backend.PublishValuesAsync("""{"fps":61}""");
+
+        Assert.Equal(string.Empty, _rtss.Owner(1));
+        Assert.Contains("1.x is running", _backend.State.Detail);
+    }
+
+    [Fact]
+    public async Task Rtss_is_offered_where_it_is_and_where_it_was_chosen()
+    {
+        Assert.Equal([OverlayWay.InGame, OverlayWay.HookFree, OverlayWay.Rtss], _backend.Ways);
+
+        _rtssServer.Installed = null;
+        Assert.Equal([OverlayWay.InGame, OverlayWay.HookFree], _backend.Ways);
+
+        // Whoever chose it sees that it is missing, also without a game, and gets nothing else in its place.
+        _rtss.Sign(0);
+        _options = new OverlayOptions(Way: OverlayWay.Rtss);
+        await ShowAsync(Rows, target: 0);
+        Assert.Contains(OverlayWay.Rtss, _backend.Ways);
+        Assert.Equal((OverlayDelivery.Failed, OverlayDeliveryPaths.Rtss), (_backend.State.Delivery, _backend.State.Path));
+        Assert.Contains("not installed", _backend.State.Detail);
+        await _backend.SetTargetAsync(Game);
+        Assert.Empty(_renderers);
+        Assert.Empty(_windows);
     }
 
     [Fact]

@@ -14,6 +14,7 @@ using CapFrameX.OSD.Integration;
 using CapFrameX.Service.Contracts.Frames;
 using CapFrameX.Service.Contracts.Overlay;
 using CapFrameX.Service.Core.Platform;
+using CapFrameX.Service.Windows.Overlay.Rtss;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -48,6 +49,8 @@ public sealed class WindowsOverlayBackend : IOverlayBackend
     private readonly OverlayChannelNames _names;
     private readonly Func<IInGameRenderer> _createRenderer;
     private readonly Func<int, Action, HookFreeRenderer> _createWindow;
+    private readonly Func<Action, RtssRenderer> _createRtss;
+    private readonly Func<bool> _hasRtss;
     private readonly GameTechnology _technology = new();
     private readonly IOverlayTargetPolicy _policy;
     private readonly Func<bool> _legacyRuns;
@@ -70,6 +73,7 @@ public sealed class WindowsOverlayBackend : IOverlayBackend
     private volatile IInGameRenderer? _renderer;
     private volatile FrameRing? _ring;
     private volatile HookFreeRenderer? _window;
+    private volatile RtssRenderer? _rtss;
     private ITimer? _watch;
     private bool _shown;
     private bool _legacy;
@@ -87,7 +91,11 @@ public sealed class WindowsOverlayBackend : IOverlayBackend
     /// <param name="loggers">Receive the log lines of the backend and those of 1.x's files in it.</param>
     /// <param name="time">The clock; the system clock by default.</param>
     /// <param name="hookProblem">Why the hook goes into no game, if it does not.</param>
-    public WindowsOverlayBackend(string? configurationFolder, ILoggerFactory loggers, TimeProvider? time = null, string? hookProblem = null)
+    /// <param name="whoElseCanChange">
+    /// Who but an administrator can change a folder; <c>null</c> for nobody. RTSS is only started where that is so, and without this never.
+    /// </param>
+    public WindowsOverlayBackend(
+        string? configurationFolder, ILoggerFactory loggers, TimeProvider? time = null, string? hookProblem = null, Func<string, string?>? whoElseCanChange = null)
         : this(
             OverlayChannelNames.Live,
             () => new InGameRenderer(
@@ -108,9 +116,19 @@ public sealed class WindowsOverlayBackend : IOverlayBackend
             new OverlayTargetPolicy(),
             static () => LegacyApplication.IsRunning(),
             time,
-            loggers.CreateLogger<WindowsOverlayBackend>())
+            loggers.CreateLogger<WindowsOverlayBackend>(),
+            ready => new RtssRenderer(
+                new RtssMemory(RtssMemory.LiveName, Environment.ProcessId),
+                RtssServer.OfThisPc(whoElseCanChange ?? (static folder => $"nobody has looked who can change '{folder}'")),
+                ready,
+                time ?? TimeProvider.System,
+                loggers.CreateLogger<RtssRenderer>()),
+            static () => RtssInstallation.Find() is not null)
     {
         HostLogSink.Connect(loggers);
+
+        // The one thing before a design is shown: a service that was killed left its text in RTSS, where it would stand until RTSS ends.
+        new RtssMemory(RtssMemory.LiveName, Environment.ProcessId).ClearAbandoned(IsProcessRunning);
     }
 
     /// <summary>The same with names, renderer, rules and neighbours of a test's own.</summary>
@@ -121,13 +139,17 @@ public sealed class WindowsOverlayBackend : IOverlayBackend
         IOverlayTargetPolicy policy,
         Func<bool> legacyRuns,
         TimeProvider? time = null,
-        ILogger? logger = null)
+        ILogger? logger = null,
+        Func<Action, RtssRenderer>? createRtss = null,
+        Func<bool>? hasRtss = null)
     {
         _names = names;
         _createRenderer = createRenderer;
         _createWindow = createWindow;
         _policy = policy;
         _legacyRuns = legacyRuns;
+        _createRtss = createRtss ?? (static _ => throw new InvalidOperationException("There is no RTSS here."));
+        _hasRtss = hasRtss ?? (static () => false);
         _time = time ?? TimeProvider.System;
         _logger = logger ?? NullLogger.Instance;
 
@@ -146,7 +168,21 @@ public sealed class WindowsOverlayBackend : IOverlayBackend
         : PlatformAvailability.Available;
 
     /// <inheritdoc />
-    public IReadOnlyList<OverlayWay> Ways { get; } = [OverlayWay.InGame, OverlayWay.HookFree];
+    public IReadOnlyList<OverlayWay> Ways
+    {
+        get
+        {
+            bool isChosen;
+
+            lock (_gate)
+            {
+                isChosen = _options.Way is OverlayWay.Rtss;
+            }
+
+            // Installed or removed while the service runs, too. One that is chosen stays to be seen, with the reason in the state.
+            return isChosen || _hasRtss() ? [OverlayWay.InGame, OverlayWay.HookFree, OverlayWay.Rtss] : [OverlayWay.InGame, OverlayWay.HookFree];
+        }
+    }
 
     /// <inheritdoc />
     public IReadOnlyList<OverlayDisplay> Displays => PcDisplays.All();
@@ -313,6 +349,7 @@ public sealed class WindowsOverlayBackend : IOverlayBackend
         _renderer?.OnFrame(frame);
         _ring?.Add(frame);
         _window?.OnFrame(frame);
+        _rtss?.OnFrame(frame);
     }
 
     /// <summary>Refuses what the channel cannot carry or the renderer could not begin to read.</summary>
@@ -366,6 +403,7 @@ public sealed class WindowsOverlayBackend : IOverlayBackend
             {
                 _renderer?.Refresh();
                 _window?.Refresh(_options);
+                _rtss?.Refresh();
 
                 // What kind of game it is shows in its pictures, a moment after it became the target.
                 if (TakesWindow() != _window is not null)
@@ -405,6 +443,18 @@ public sealed class WindowsOverlayBackend : IOverlayBackend
 
         // A window above a game has nothing in it, so the game need not be examined for that.
         _verdict = _target != 0 && _options.Way is OverlayWay.InGame ? _policy.Check(_target) : new TargetVerdict(true);
+
+        if (_options.Way is OverlayWay.Rtss)
+        {
+            WithdrawFromGame();
+            CloseInGame();
+            CloseWindow();
+            BringRtss();
+
+            return;
+        }
+
+        CloseRtss();
 
         if (_options.Way is OverlayWay.HookFree)
         {
@@ -501,6 +551,48 @@ public sealed class WindowsOverlayBackend : IOverlayBackend
         _shown = _visible;
     }
 
+    /// <summary>Gives the design to RTSS, which is started for it before there is a game. Under the lock.</summary>
+    private void BringRtss()
+    {
+        _rtss ??= _createRtss(OnWindowReady);
+        _rtss.Follow(_target);
+
+        if (_visible)
+        {
+            _rtss.Show(new OverlayPicture(_scene!, _sceneRevision, _series, _values, _valuesRevision, _options));
+        }
+        else
+        {
+            _rtss.Hide();
+        }
+
+        _shown = _visible;
+    }
+
+    private void CloseRtss()
+    {
+        _rtss?.Dispose();
+        _rtss = null;
+    }
+
+    private static bool IsProcessRunning(int processId)
+    {
+        try
+        {
+            using var process = Process.GetProcessById(processId);
+
+            return !process.HasExited;
+        }
+        catch (ArgumentException)
+        {
+            return false;
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or Win32Exception)
+        {
+            return true;
+        }
+    }
+
     private void OnWindowReady() => _ = Change(refresh: false, throwDisposed: false, Bring);
 
     private void CloseWindow()
@@ -522,7 +614,7 @@ public sealed class WindowsOverlayBackend : IOverlayBackend
     /// </summary>
     private void StandAside()
     {
-        if (_renderer is null && _channels is null && _window is null)
+        if (_renderer is null && _channels is null && _window is null && _rtss is null)
         {
             return;
         }
@@ -553,6 +645,7 @@ public sealed class WindowsOverlayBackend : IOverlayBackend
     {
         CloseInGame();
         CloseWindow();
+        CloseRtss();
         _shown = false;
     }
 
@@ -630,6 +723,12 @@ public sealed class WindowsOverlayBackend : IOverlayBackend
         if (!_visible)
         {
             return new OverlayBackendState(OverlayDelivery.Hidden);
+        }
+
+        // That RTSS is missing is to be known before there is a game.
+        if (_rtss is { State: var rtss } && (_target != 0 || rtss.Delivery is OverlayDelivery.Failed))
+        {
+            return new OverlayBackendState(rtss.Delivery, OverlayDeliveryPaths.Rtss, rtss.Detail, rtss.Game.Width, rtss.Game.Height);
         }
 
         if (_target == 0)
