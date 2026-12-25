@@ -2,6 +2,9 @@
 
 namespace CapFrameX.Data
 {
+	/// <summary>What a record says about the power draw, measured by the sensors or by a PMD.</summary>
+	public readonly record struct ReportPowerValues(double CpuPower, double GpuPower, double CpuFpsPerWatt, double GpuFpsPerWatt);
+
 	public class ReportInfo
 	{
 		[DisplayName("Game Name")]
@@ -87,5 +90,24 @@ namespace CapFrameX.Data
 		public double GpuTemp { get; set; }
 		[DisplayName("Comment")]
 		public string CustomComment { get; set; }
+		[Browsable(false)]
+		public ReportPowerValues SensorPower { get; set; }
+		/// <summary>NaN or 0 for what the PMD did not measure.</summary>
+		[Browsable(false)]
+		public ReportPowerValues PmdPower { get; set; }
+
+		/// <summary>A copy of the row with the power values of the PMD, where it has some, or of the sensors.</summary>
+		public ReportInfo WithPowerValues(bool usePmdValues)
+		{
+			bool cpuPmd = usePmdValues && PmdPower.CpuPower > 0;
+			bool gpuPmd = usePmdValues && PmdPower.GpuPower > 0;
+
+			var row = (ReportInfo)MemberwiseClone();
+			(row.CpuPower, row.CpuFpsPerWatt) = cpuPmd
+				? (PmdPower.CpuPower, PmdPower.CpuFpsPerWatt) : (SensorPower.CpuPower, SensorPower.CpuFpsPerWatt);
+			(row.GpuPower, row.GpuFpsPerWatt) = gpuPmd
+				? (PmdPower.GpuPower, PmdPower.GpuFpsPerWatt) : (SensorPower.GpuPower, SensorPower.GpuFpsPerWatt);
+			return row;
+		}
     }
 }
