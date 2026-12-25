@@ -501,7 +501,7 @@ namespace CapFrameX.ViewModel
                 {
                     Key = "yAxis",
                     Position = OxyPlot.Axes.AxisPosition.Left,
-                    Title = CxLang.T("SynchronizationViewModel_FrametimeUntilDisplayedTimeMs"),
+                    Title = CxLang.T("SynchronizationViewModel_TimeMs"),
                     FontSize = 13,
                     AxisTitleDistance = 10,
                     Minimum = yMin - (yMax - yMin) / 6,
@@ -815,7 +815,7 @@ namespace CapFrameX.ViewModel
                 {
                     Key = "yAxis",
                     Position = OxyPlot.Axes.AxisPosition.Left,
-                    Title = CxLang.T("SynchronizationViewModel_FrametimeInputLagMs"),
+                    Title = CxLang.T("SynchronizationViewModel_TimeMs"),
                     FontSize = 13,
                     AxisTitleDistance = 10,
                     Minimum = yMin - (yMax - yMin) / 6,
