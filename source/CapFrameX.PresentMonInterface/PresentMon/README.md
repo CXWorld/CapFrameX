@@ -1,26 +1,29 @@
 # Bundled PresentMon
 
-CapFrameX bundles its own build of the x64 console executable, `CX-PresentMon-2.6.1-x64.exe`:
+CapFrameX bundles its own build of the x64 console executable, `CX-PresentMon-2.6.2-x64.exe`:
 Intel's PresentMon `main` of December 4, 2026 (commit `9f01bdf5`, version 2.6.1) plus the
-animation error fix of part 7 with the time bound of part 9, and the diagnostic log of
-part 1. Intel's `main` contains the fixes of parts 1 to 5 and 8 (without that log) and
-Intel's own changes since v2.6.0 (parts 6 and 9).
+animation error fix of part 7 with the time bound of part 9, the PC latency changes of
+part 10, and the diagnostic log of part 1. Intel's `main` contains the fixes of parts 1 to 5
+and 8 (without that log) and Intel's own changes since v2.6.0 (parts 6 and 9).
 `CaptureServiceConfiguration.PresentMonAppName` names the file, and CapFrameX shows the
 version taken from that name.
 
 - Source: branch `cfx/bugfixes` of [CXPresentMon](https://github.com/DevTechProfile/CXPresentMon),
-  based on `a23fce56` with the local SMA10 and Frame Warp changes.
-  `--help` prints "PresentMon 2.6.1 (CapFrameX build, based on Intel
+  revision `656796bd`.
+  `--help` prints "PresentMon 2.6.2 (CapFrameX build, based on Intel
   PresentMon main 2026-12-04, includes 2.6.1)".
-- SHA-256: `77eff1b081df8b6452cf6f34075157c12e7b4feba73b6ace66a87c5554ca860d`
-  (unsigned local build).
+- SHA-256: `49f468113c5f23da62cba79a7d9dff37e93702287e0389723641e51b43100a12` (build of
+  December 25, 2026, signed; unsigned it was `640a295e…`).
 - With PC latency tracking enabled, CapFrameX requests `--write_frame_warp`.
   `MsPCLatency` combines the mean of the last ten distinct PCL input samples
   with the current frame's simulation-to-display time. The appended
   `PCLFrameWarpDetected` is 1 for observed warp markers, 0 for a matched
   frame without warp markers and NA for an unmatched frame. Missing markers
   cannot establish whether the game setting was disabled.
-- Previous revision `02c46e05`, SHA-256 `bd067335bec8457f65d9ccdef89b57979b5fd2154524d57c9be29ffca2082acc` (build of
+- It replaces `CX-PresentMon-2.6.1-x64.exe` of December 21, 2026, SHA-256
+  `77eff1b081df8b6452cf6f34075157c12e7b4feba73b6ace66a87c5554ca860d` (unsigned, based on `a23fce56`
+  with the SMA10 and Frame Warp changes).
+- The build before that was revision `02c46e05`, SHA-256 `bd067335bec8457f65d9ccdef89b57979b5fd2154524d57c9be29ffca2082acc` (build of
   December 7, 2026, signed on December 12; unsigned it was `090d7461…`).
 - The December 7 build replaced the build of November 14, 2026 (SHA-256 `8b3de613…`, signed), which had part 7
   without the time bound. It was documented as revision `4300683b` of `cfx/main`, a commit
@@ -33,7 +36,7 @@ version taken from that name.
   and diagnostic log of `cfx/bugfixes`: it was built from `cfx/bugfixes` merged with Intel's
   `main`. With Intel's change of part 6 it wrote no animation error at all when PC latency
   tracking was on and the game used frame generation that PresentMon does not type (part 7).
-- The December 7 build was signed by "Open Source Developer Mark Daniel Fangmeyer"
+- The builds of December 7 and December 25 were signed by "Open Source Developer Mark Daniel Fangmeyer"
   (Certum, RFC 3161 timestamp). The
   unsigned build of October 31 (SHA-256 `ce7da452…`) was quarantined by Microsoft Defender as
   `Trojan:Win32/Bearfoos.B!ml`, a machine-learning detection; the signed builds were not.
@@ -203,6 +206,26 @@ shifted. Such a frame is now held only if it is displayed within 250 ms of the t
 frame; frame generation never spans more. Otherwise it starts a new timeline, as before part 7.
 Frames held before a longer pause are written without animation error, and the timeline
 restarts at the frame after the pause.
+
+## Changes, part 10 (PC latency after DLSS frame generation is turned off)
+
+With DLSS frame generation on, `MsPCLatency` was right. When it was turned off in the game, the
+value counted up in real time until frame generation was turned on again or PresentMon was
+restarted. Reported for Monster Hunter Wilds as
+[CapFrameX#528](https://github.com/CXWorld/CapFrameX/issues/528).
+
+DLSS frame generation marks its presents with `OutOfBandPresentStart`. The first of these markers
+made PresentMon match the presents of the process only by them, for as long as the game ran.
+Without frame generation the game no longer sends them, so no present found its PC latency data,
+and `MsPCLatency` was calculated from the last known simulation start.
+
+- An out-of-band marker now counts only for presents that start within 500 ms after one. Later
+  presents are matched by the ordinary `PresentStart` again.
+- A displayed frame without its own simulation start, such as a generated frame, uses the previous
+  one only up to 250 ms before its display. After that `MsPCLatency` is NA.
+
+For about half a second after the change `MsPCLatency` can still rise to about 250 ms plus the
+input part, or be NA.
 
 ## Capture compatibility
 
@@ -378,3 +401,22 @@ diagnostic log of part 1. Release x64, MSVC 14.44, CMake console build
 
 These checks cover recorded traces, tests and a short live run on the desktop, not a game
 session.
+
+## Build of December 25, 2026
+
+Version 2.6.2: `cfx/bugfixes` at `656796bd`, which is `1b007cec` plus part 10. Release x64,
+MSVC 14.44, CMake console build (`PMON_BUILD_SCOPE=CONSOLE`).
+
+- Unit tests of metrics, swap chains, frame type deferral and PC latency: all 223 passed,
+  including four new tests for part 10. Three of them fail without the fix, the fourth checks the
+  matching while frame generation is on.
+- PresentMonTests: 45 of 46 `console.gold` tests passed. `test_case_14` differs only in
+  `MsPCLatency`, and it does so without part 10 as well: its reference dates from before the
+  mean of the last ten input samples (`1b007cec`).
+- Replays of 18 ETLs with CapFrameX's arguments and PC latency, compared with the 2.6.1 build it
+  replaces: all CSVs identical. Only one of the traces has PC latency data, with XeSS-FG.
+- Simulated markers, frame generation on and then off for 6 s: 25 ms at the end, 5,961 ms without
+  the fix.
+- `signtool verify /pa` succeeded on the signed executable (Certum timestamp).
+
+Not checked: a game session, and a trace of a game with DLSS frame generation.
