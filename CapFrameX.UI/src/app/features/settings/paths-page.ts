@@ -1,6 +1,9 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 
 import { HostFiles } from '../../core/host/host-files';
+import { ImportProgress } from '../../library/import-progress';
+import { ImportRun } from '../../library/import-run';
+import { captures, fileSize } from '../../library/import-wording';
 import { Card } from '../../ui/card/card';
 import { SETTINGS_PAGE_STYLES } from './settings-pages';
 import { SettingsPageHeader } from './settings-page-header';
@@ -16,7 +19,7 @@ import { SettingsStore } from './settings-store';
 @Component({
   selector: 'cx-paths-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Card, SettingsPageHeader],
+  imports: [Card, ImportProgress, SettingsPageHeader],
   host: { class: 'cx-settings-page' },
   template: `
     <cx-settings-page-header pageId="paths" (resetPage)="resetFolder()" />
@@ -43,31 +46,49 @@ import { SettingsStore } from './settings-store';
 
         <cx-card heading="Import">
           <p class="lead">
-            Captures are read into the database, so a record opens whether or not the file it came
-            from is still there.
+            An import copies captures into the database, so a record opens whether or not the file it came from is still
+            there. The files stay as they are.
           </p>
 
-          @if (store.sources().length > 0) {
+          @if (import.running() || import.ended()) {
+            <div class="run">
+              <cx-import-progress />
+              @if (import.running()) {
+                <button type="button" class="cx-button" (click)="import.stop()">Stop</button>
+              } @else {
+                <button type="button" class="cx-button" (click)="import.dismiss()">Close</button>
+              }
+            </div>
+          }
+
+          @if (import.sources().length > 0) {
             <ul class="sources">
-              @for (source of store.sources(); track source.path) {
+              @for (source of import.sources(); track source.path) {
                 <li>
-                  <div>
-                    <p class="path">{{ source.path }}</p>
-                    <p class="origin">{{ source.origin }} · {{ source.captureCount }} captures</p>
-                  </div>
-                  <button
-                    type="button"
-                    class="cx-button"
-                    [disabled]="store.importing()"
-                    (click)="importFrom(source.path)"
-                  >
-                    Import
-                  </button>
+                  <p class="path">{{ source.path }}</p>
+                  <p class="origin">{{ source.origin }} · {{ captures(source.captureCount) }} · {{ size(source.bytes) }}</p>
                 </li>
               }
             </ul>
-          } @else {
-            <p class="lead">Nothing to suggest. Name a folder below.</p>
+            <div class="row all">
+              <p class="origin">
+                @if (import.tooLarge()) {
+                  That is more than the {{ size(import.freeBytes() ?? 0) }} left on the drive of the database.
+                } @else {
+                  These captures are only files so far.
+                }
+              </p>
+              <button
+                type="button"
+                class="cx-button primary"
+                [disabled]="import.running() || import.tooLarge()"
+                (click)="import.start()"
+              >
+                Import {{ captures(import.captureCount()) }}
+              </button>
+            </div>
+          } @else if (import.settled() && !import.running()) {
+            <p class="lead">Every capture CapFrameX knows of is in the database. To import others, name their folder.</p>
           }
 
           <div class="row">
@@ -80,21 +101,13 @@ import { SettingsStore } from './settings-store';
             @if (files.available) {
               <button type="button" class="cx-button" (click)="chooseSource()">Browse…</button>
             }
-            <button
-              type="button"
-              class="cx-button primary"
-              [disabled]="store.importing() || !folder()"
-              (click)="importFrom(folder())"
-            >
-              {{ store.importing() ? 'Importing…' : 'Import folder' }}
+            <button type="button" class="cx-button" [disabled]="import.running() || !folder().trim()" (click)="importFolder()">
+              Import folder
             </button>
           </div>
 
-          @if (store.lastImport(); as result) {
-            <p class="result" role="status">
-              {{ result.imported }} imported, {{ result.alreadyKnown }} already known,
-              {{ result.failed }} unreadable.
-            </p>
+          @if (import.refusal(); as refusal) {
+            <p class="refusal" role="alert">{{ refusal }}</p>
           }
         </cx-card>
       </div>
@@ -124,16 +137,12 @@ import { SettingsStore } from './settings-store';
       display: flex;
       flex-direction: column;
       gap: var(--cx-space-2);
-      margin: 0 0 var(--cx-space-4);
+      margin: 0;
       padding: 0;
       list-style: none;
     }
 
     .sources li {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: var(--cx-space-4);
       padding: var(--cx-space-3) var(--cx-space-4);
       border: 1px solid var(--cx-line);
       border-radius: var(--cx-radius);
@@ -145,14 +154,37 @@ import { SettingsStore } from './settings-store';
       word-break: break-all;
     }
 
-    .origin,
-    .result {
+    .origin {
       color: var(--cx-text-muted);
       font-size: var(--cx-text-11);
     }
 
-    .result {
+    .sources {
+      margin-bottom: var(--cx-space-3);
+    }
+
+    .all {
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: var(--cx-space-5);
+    }
+
+    .run {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: var(--cx-space-3);
+      margin-bottom: var(--cx-space-5);
+    }
+
+    .run cx-import-progress {
+      width: 100%;
+    }
+
+    .refusal {
       margin-top: var(--cx-space-3);
+      color: var(--cx-alert-text);
+      font-size: var(--cx-text-12);
     }
   `,
   ],
@@ -160,10 +192,17 @@ import { SettingsStore } from './settings-store';
 export class PathsPage {
   protected readonly store = inject(SettingsStore);
   protected readonly files = inject(HostFiles);
+  protected readonly import = inject(ImportRun);
   protected readonly folder = signal('');
+  protected readonly captures = captures;
+  protected readonly size = fileSize;
 
-  protected importFrom(path: string): void {
-    void this.store.import(path);
+  constructor() {
+    this.import.watch();
+  }
+
+  protected importFolder(): void {
+    void this.import.start(this.folder().trim());
   }
 
   protected async chooseSource(): Promise<void> {

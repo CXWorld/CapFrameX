@@ -28,6 +28,8 @@ import { RecordCard } from '../ui/record-card/record-card';
 import { SearchField } from '../ui/search-field/search-field';
 import { Segmented, SegmentedOption } from '../ui/segmented/segmented';
 import { ImportOffer } from './import-offer';
+import { ImportProgress } from './import-progress';
+import { ImportRun } from './import-run';
 import { RecordEditor } from './record-editor';
 import { LIBRARY_SORTS, RecordLibraryStore } from './record-library-store';
 import { LibraryGrouping, LibraryRow, RECORD_GAP, RECORD_ROW_HEIGHT, buildRows, rowHeight } from './record-rows';
@@ -101,6 +103,7 @@ const GROUPINGS: readonly SegmentedOption[] = [
     CdkVirtualForOf,
     CdkVirtualScrollViewport,
     Icon,
+    ImportProgress,
     RecordCard,
     RowHeights,
     SearchField,
@@ -139,7 +142,7 @@ const GROUPINGS: readonly SegmentedOption[] = [
         <cx-icon name="filter" [size]="16" />
       </button>
 
-      @if (offer.sources().length > 0 && !offer.shown() && !offer.importing()) {
+      @if (offer.reopenable()) {
         <button
           type="button"
           class="cx-icon-button"
@@ -189,8 +192,10 @@ const GROUPINGS: readonly SegmentedOption[] = [
 
     @if (offer.shown()) {
       <section class="offer" aria-labelledby="cx-import-offer">
-        <p id="cx-import-offer" class="offer-title">Captures from CapFrameX 1.x</p>
-        <p>CapFrameX 1.x kept captures here. Import them into the library?</p>
+        <p id="cx-import-offer" class="offer-title">
+          {{ offer.fromEarlier() ? 'Captures from CapFrameX 1.x' : 'Captures that are only files' }}
+        </p>
+        <p>Import them into the database? Their files stay as they are.</p>
         <ul>
           @for (source of offer.sources(); track source.path) {
             <li [title]="source.path">
@@ -199,29 +204,26 @@ const GROUPINGS: readonly SegmentedOption[] = [
             </li>
           }
         </ul>
+        @if (import.refusal(); as refusal) {
+          <p class="offer-error" role="alert">{{ refusal }}</p>
+        }
         <div class="offer-actions">
           <button type="button" class="cx-button primary" (click)="offer.accept()">Import</button>
           <button type="button" class="cx-button ghost" (click)="offer.decline()">Not now</button>
         </div>
       </section>
-    } @else if (offer.importing()) {
-      <section class="offer" role="status">
-        <p class="offer-title">Importing captures…</p>
-      </section>
-    } @else if (offer.result(); as result) {
-      <section class="offer" role="status" aria-labelledby="cx-import-result">
-        <p id="cx-import-result" class="offer-title">Import finished</p>
-        <p>
-          {{ result.imported }} imported · {{ result.alreadyKnown }} already in the library ·
-          {{ result.failed }} failed
-        </p>
-        @if (result.errors.length > 0) {
-          <p class="offer-error" [title]="result.errors.join('
-')">{{ result.errors[0] }}</p>
+    } @else if (offer.importing() || offer.ended()) {
+      <section class="offer" aria-label="Import">
+        <cx-import-progress [brief]="true" />
+        @if (offer.importing()) {
+          <div class="offer-actions">
+            <button type="button" class="cx-button" (click)="import.stop()">Stop</button>
+          </div>
+        } @else {
+          <button type="button" class="cx-icon-button close" aria-label="Close" (click)="offer.dismiss()">
+            <cx-icon name="x" [size]="14" />
+          </button>
         }
-        <button type="button" class="cx-icon-button close" aria-label="Close" (click)="offer.dismiss()">
-          <cx-icon name="x" [size]="14" />
-        </button>
       </section>
     }
 
@@ -622,8 +624,9 @@ export class RecordLibrary {
 
   private readonly editor = inject(RecordEditor);
 
-  /** The first import, offered here once. */
+  /** The import, offered here to whoever was not asked at the first start, and shown while it runs. */
   protected readonly offer = inject(ImportOffer);
+  protected readonly import = inject(ImportRun);
 
   /** One record opens, or several are chosen; see the comment above. */
   readonly selection = input<'single' | 'multiple'>('single');

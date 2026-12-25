@@ -3,20 +3,34 @@ import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 
 import { silently } from '../core/http/silent';
-import { ImportResultDto } from './contracts';
+import { ImportRunDto } from './import-contracts';
 
 /**
- * Importing captures that exist elsewhere into the library.
+ * The import of captures into the database, which runs in the service.
  *
- * Silent, because the record list's offer says in place what an import did and what failed.
- * The suggestions themselves are read as a resource where they are shown.
+ * Silent, because whoever starts one says in place what came of it.
  */
 @Injectable({ providedIn: 'root' })
 export class ImportClient {
   private readonly http = inject(HttpClient);
 
-  /** Imports every capture in a folder and the folders below it. */
-  importFolder(path: string): Observable<ImportResultDto> {
-    return this.http.post<ImportResultDto>('/api/records/import', { path, recursive: true }, { context: silently() });
+  /** How far it is, or what came of the last one. */
+  run(): Observable<ImportRunDto> {
+    return this.http.get<ImportRunDto>('/api/records/import/run', { context: silently() });
+  }
+
+  /** Starts one: of a folder the user named, or of everything the service suggests, which the page then does not name. */
+  start(path?: string): Observable<ImportRunDto> {
+    return this.http.post<ImportRunDto>('/api/records/import/run', path === undefined ? {} : { path }, { context: silently() });
+  }
+
+  /** Stops it. What was imported stays. */
+  cancel(): Observable<ImportRunDto> {
+    return this.http.post<ImportRunDto>('/api/records/import/run/cancel', {}, { context: silently() });
+  }
+
+  /** Forgets what came of it. */
+  dismiss(): Observable<ImportRunDto> {
+    return this.http.delete<ImportRunDto>('/api/records/import/run', { context: silently() });
   }
 }

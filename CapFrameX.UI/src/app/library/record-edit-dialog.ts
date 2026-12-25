@@ -45,8 +45,8 @@ const EMPTY: Fields = { gameName: '', comment: '', processor: '', gpu: '', syste
  * "Edit info": what a capture recorded about itself, corrected by hand.
  *
  * The game, the comment, and the processor, graphics card and memory as the user wants them named
- * - 1.x's custom CPU, GPU and RAM strings. The service writes them into the capture file, so they
- * travel with it and CapFrameX 1.x reads them too. Only what changed is sent; an emptied field
+ * - 1.x's custom CPU, GPU and RAM strings. The service writes them where the capture is: into its file, so they
+ * travel with it and CapFrameX 1.x reads them too, or into the database. Only what changed is sent; an emptied field
  * clears the value.
  *
  * Delete is here as well, behind a confirmation: it is where 1.x had it, beside the record's info.
@@ -97,7 +97,13 @@ const EMPTY: Fields = { gameName: '', comment: '', processor: '', gpu: '', syste
             <input name="systemRam" [value]="fields().systemRam" (input)="set('systemRam', $event)" />
           </label>
 
-          <p class="note">Saved into the capture file, so it goes wherever the file goes.</p>
+          <p class="note">
+            {{
+              detail()?.source?.inDatabase
+                ? 'Saved in the database, with the capture. The file it came from stays as it is.'
+                : 'Saved into the capture file, so it goes wherever the file goes.'
+            }}
+          </p>
         }
 
         @if (error(); as error) {
@@ -138,7 +144,7 @@ export class RecordEditDialog {
   private readonly injector = inject(Injector);
   private readonly first = viewChild<ElementRef<HTMLInputElement>>('first');
 
-  private readonly detail = signal<RecordDetailDto | null>(null);
+  protected readonly detail = signal<RecordDetailDto | null>(null);
   private readonly original = signal<Fields>(EMPTY);
 
   protected readonly fields = signal<Fields>(EMPTY);

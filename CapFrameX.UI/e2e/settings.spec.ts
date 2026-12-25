@@ -1,6 +1,7 @@
 import { Page, TestInfo, expect, test } from '@playwright/test';
 
 import { expectNoViolations } from './axe';
+import { EARLIER, advance, finish, importFixture, stubImport } from './import-stub';
 import { LOOKS, Look, expectNoSidewaysScroll, nameOf, stubOptionsOf } from './narrow';
 import {
   ABOUT,
@@ -479,4 +480,83 @@ test.describe('settings', () => {
       });
     }
   }
+});
+
+test.describe('settings: importing captures', () => {
+  const PATHS = '/settings/paths';
+
+  async function openPaths(page: Page, imports = importFixture(), look: Look = LOOKS[0]) {
+    await stubService(page, stubOptionsOf(look));
+    await answerCapabilities(page);
+    await answerSettingsPages(page);
+    await stubImport(page, imports);
+    await page.goto(PATHS);
+
+    return { imports, card: page.locator('cx-card', { hasText: 'Import' }).last() };
+  }
+
+  for (const look of LOOKS) {
+    test(`${nameOf(look)}: what is only a file comes in at one click, with how far it is and what came of it`, async ({ page }, testInfo) => {
+      await page.setViewportSize({ width: 1280, height: 800 });
+      const { card, imports } = await openPaths(page, importFixture({ offered: true }), look);
+
+      await expect(card.getByRole('listitem')).toHaveText([/Captures\s*CapFrameX 1.x captures · 306 captures · 483 MB/, /Benchmarks\s*CapFrameX 1.x observed folder · 12 captures · 19 MB/]);
+      await picture(page, testInfo, `settings-paths-${look.desktop}-1-offer`);
+      await card.getByRole('button', { name: 'Import 318 captures' }).click();
+
+      await expect(card).toContainText('0 of 318');
+      expect(imports.starts).toEqual([{}]);
+      await expect(card.getByRole('button', { name: 'Import 318 captures' })).toBeDisabled();
+      advance(imports, 200);
+      await expect(card).toContainText('200 of 318');
+      await picture(page, testInfo, `settings-paths-${look.desktop}-2-importing`);
+
+      finish(imports);
+      await expect(card.getByRole('status')).toContainText('312 imported · 4 in the database already · 2 failed');
+      await expect(card.getByRole('list', { name: 'Files that could not be imported' }).getByRole('listitem')).toHaveCount(2);
+      await expect(card).toContainText('Every capture CapFrameX knows of is in the database.');
+      await expectNoSidewaysScroll(page);
+      await expectNoViolations(page, testInfo, 'settings-paths');
+      await picture(page, testInfo, `settings-paths-${look.desktop}-3-finished`);
+
+      await card.getByRole('button', { name: 'Close' }).click();
+      await expect(card.getByRole('status')).toHaveCount(0);
+    });
+  }
+
+  test('a folder the user names is imported the same way, and stopped', async ({ page }) => {
+    const { card, imports } = await openPaths(page, importFixture({ sources: [EARLIER[1]], offered: true }));
+
+    await expect(card.getByRole('button', { name: 'Import folder' })).toBeDisabled();
+    await card.getByRole('textbox', { name: 'Folder to import from' }).fill(' E:\\old captures ');
+    await card.getByRole('button', { name: 'Import folder' }).click();
+
+    await expect(card).toContainText('0 of 12');
+    expect(imports.starts).toEqual([{ path: 'E:\\old captures' }]);
+    await card.getByRole('button', { name: 'Stop' }).click();
+    await expect(card.getByRole('status')).toContainText('Import stopped');
+  });
+
+  test('a folder that is not there is said so where it was typed', async ({ page }) => {
+    const { card } = await openPaths(page);
+
+    await page.route('**/api/records/import/run', (route) =>
+      route.fulfill({
+        status: 400,
+        contentType: 'application/problem+json',
+        body: JSON.stringify({ title: 'Nothing could be imported.', detail: "'E:\\old' does not exist.", status: 400 }),
+      }),
+    );
+    await card.getByRole('textbox', { name: 'Folder to import from' }).fill('E:\\old');
+    await card.getByRole('button', { name: 'Import folder' }).click();
+
+    await expect(card.getByRole('alert')).toHaveText("Nothing could be imported. 'E:\\old' does not exist.");
+  });
+
+  test('more than the drive has room for is not offered', async ({ page }) => {
+    const { card } = await openPaths(page, importFixture({ freeBytes: 100_000_000 }));
+
+    await expect(card).toContainText('That is more than the 95 MB left on the drive of the database.');
+    await expect(card.getByRole('button', { name: 'Import 318 captures' })).toBeDisabled();
+  });
 });

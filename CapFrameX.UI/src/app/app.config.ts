@@ -15,6 +15,7 @@ import { AppSettings } from './core/settings/app-settings';
 import { AppMode, withAppModes } from './core/shell/app-mode';
 import { WindowTitle } from './core/shell/window-title';
 import { Theme } from './core/theme/theme';
+import { Welcome } from './features/welcome/welcome';
 import { routes } from './app.routes';
 
 export const appConfig: ApplicationConfig = {
@@ -44,6 +45,9 @@ export const appConfig: ApplicationConfig = {
       inject(Skin);
       inject(AppSettings);
       inject(AppMode);
+
+      // Somebody who starts CapFrameX for the first time is asked two things, whichever window that is.
+      inject(Welcome);
     }),
   ],
 };
