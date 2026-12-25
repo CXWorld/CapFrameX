@@ -1208,7 +1208,7 @@
     "OverlayRows_CopyToSensorType": "Same sensor type",
     "OverlayRows_CopyToSensorType0": "Same sensor type: {0}",
     "OverlayRows_CopyToValues": "All values",
-    "OverlayRows_DragHint": "Drag to reorder or merge",
+    "OverlayRows_DragHint": "Drag between rows to move, onto a row to join. Right-click for a menu.",
     "OverlayRows_DragRows": "{0} rows",
     "OverlayRows_EmptyLine": "Empty line",
     "OverlayRows_GraphNone": "None",

@@ -336,20 +336,21 @@
                     <TextBlock Text="{loc:Tr OverlayRows_InOverlay}" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
                     <TextBlock Margin="10,2,10,0" VerticalAlignment="Center" FontSize="11"
                                Foreground="{DynamicResource MaterialDesign.Brush.ForegroundLight}" Text="{Binding RowEditor.Summary}" />
-                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,2,0,0">
-                        <materialDesign:PackIcon Kind="SwapVertical" Width="14" Height="14" VerticalAlignment="Center" Margin="0,0,4,0"
-                                                 Foreground="{DynamicResource MaterialDesign.Brush.ForegroundLight}" />
-                        <TextBlock FontSize="11" VerticalAlignment="Center" Text="{loc:Tr OverlayRows_DragHint}"
-                                   Foreground="{DynamicResource MaterialDesign.Brush.ForegroundLight}" />
-                    </StackPanel>
                 </DockPanel>
-                <Button x:Name="AddValueButton" AutomationProperties.Name="{loc:Tr OverlayRows_AddValue}" DockPanel.Dock="Bottom" Height="26" Margin="2,4,0,0" Padding="12,0,16,0" HorizontalAlignment="Left"
-                        Style="{StaticResource OverlayRowPrimaryButton}" Command="{Binding RowEditor.ShowAddValuesCommand}" Click="OnAddValueClick">
-                    <StackPanel Orientation="Horizontal">
-                        <materialDesign:PackIcon Kind="Plus" Width="17" Height="17" Margin="0,0,6,0" VerticalAlignment="Center" />
-                        <TextBlock Text="{loc:Tr OverlayRows_AddValue}" VerticalAlignment="Center" />
-                    </StackPanel>
-                </Button>
+                <DockPanel DockPanel.Dock="Bottom" Height="26" Margin="2,4,8,0">
+                    <Button x:Name="AddValueButton" AutomationProperties.Name="{loc:Tr OverlayRows_AddValue}" DockPanel.Dock="Left" Height="26" Padding="12,0,16,0"
+                            Style="{StaticResource OverlayRowPrimaryButton}" Command="{Binding RowEditor.ShowAddValuesCommand}" Click="OnAddValueClick">
+                        <StackPanel Orientation="Horizontal">
+                            <materialDesign:PackIcon Kind="Plus" Width="17" Height="17" Margin="0,0,6,0" VerticalAlignment="Center" />
+                            <TextBlock Text="{loc:Tr OverlayRows_AddValue}" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <!--Two lines, as high as the button: the translations do not fit into one, nor into the header.-->
+                    <materialDesign:PackIcon Kind="SwapVertical" Width="14" Height="14" VerticalAlignment="Center" Margin="12,0,6,0"
+                                             Foreground="{DynamicResource MaterialDesign.Brush.ForegroundLight}" />
+                    <TextBlock FontSize="11" VerticalAlignment="Center" TextWrapping="Wrap" LineHeight="13" LineStackingStrategy="BlockLineHeight"
+                               Text="{loc:Tr OverlayRows_DragHint}" Foreground="{DynamicResource MaterialDesign.Brush.ForegroundLight}" />
+                </DockPanel>
                 <Grid>
                     <TextBlock Margin="24" TextWrapping="Wrap" TextAlignment="Center" VerticalAlignment="Center"
                                Foreground="{DynamicResource MaterialDesign.Brush.ForegroundLight}" Text="{loc:Tr OverlayRows_NothingShown}"

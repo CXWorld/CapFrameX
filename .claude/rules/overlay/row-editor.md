@@ -125,7 +125,8 @@ focus, so "Save" is enabled while one is being changed (`IsEditingField`): the c
 
 `SelectProfileCommand` (the buttons 1, 2, 3) asks before it drops unsaved changes: save, discard or
 cancel. `ConfigSwitchCommand`, which the hotkey "Switch config" uses, never asks, because nobody could
-answer in a game; unsaved changes are lost there as before, and an open question closes. Loading a profile clears undo and redo.
+answer in a game; unsaved changes are lost there as before, and an open question closes. Loading a
+profile clears undo and redo.
 
 ## Checking the page
 
@@ -138,6 +139,10 @@ Dragging can be tested there with the handlers of the library: raise `Mouse.Prev
 `Mouse.MouseDownEvent` on an element, take the `IDragInfo` from the static field of gong's `DragDrop`, call
 the drag handler, and raise the drag events with a `DragEventArgs` made by reflection. Only the modal loop
 of Windows is missing.
+
+What the mouse does with a row stands beside "Add value", in two lines. All of it in one line, or in the
+header beside the summary, does not fit the smallest window; `OverlayRowListTest` lays it out there in every
+language.
 
 Tests: `OverlayRowOperationsTest`, `OverlayProfileHistoryTest`, `OverlayRowEditorTest`, `OverlayValueCatalogTest`,
 `OverlayRowListTest` (mouse and keys on the control, in a window that is never shown),

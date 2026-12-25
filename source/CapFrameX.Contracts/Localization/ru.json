@@ -1078,7 +1078,7 @@
     "OverlayRows_CopyToSensorType": "Тот же тип датчика",
     "OverlayRows_CopyToSensorType0": "Тот же тип датчика: {0}",
     "OverlayRows_CopyToValues": "Все значения",
-    "OverlayRows_DragHint": "Тяните: порядок, слияние",
+    "OverlayRows_DragHint": "Тяните между строк — переместить, на строку — объединить. Правый клик — меню.",
     "OverlayRows_DragRows": "Строк: {0}",
     "OverlayRows_EmptyLine": "Пустая строка",
     "OverlayRows_GraphNone": "Нет",

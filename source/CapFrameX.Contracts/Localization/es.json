@@ -1207,7 +1207,7 @@
     "OverlayRows_CopyToSensorType": "Mismo tipo de sensor",
     "OverlayRows_CopyToSensorType0": "Mismo tipo de sensor: {0}",
     "OverlayRows_CopyToValues": "Todos los valores",
-    "OverlayRows_DragHint": "Arrastrar: ordenar o unir",
+    "OverlayRows_DragHint": "Arrastrar entre filas: mover. Arrastrar sobre una fila: unir. Clic derecho: menú.",
     "OverlayRows_DragRows": "{0} filas",
     "OverlayRows_EmptyLine": "Línea vacía",
     "OverlayRows_GraphNone": "Ninguno",

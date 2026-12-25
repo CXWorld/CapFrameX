@@ -10,6 +10,7 @@ using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using System.Windows.Automation.Provider;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -22,6 +23,7 @@ using CapFrameX.Contracts.RTSS;
 using CapFrameX.Contracts.Sensor;
 using CapFrameX.Hardware.Controller;
 using CapFrameX.PresentMonInterface;
+using CapFrameX.Test.Localization;
 using CapFrameX.Test.ViewModel.OverlayRows;
 using CapFrameX.View.Controls;
 using CapFrameX.ViewModel;
@@ -40,8 +42,15 @@ namespace CapFrameX.Test.View
         private ListBox _list;
         private OverlayRowEditor _editor;
 
+        private CxLangSubscriptions _languageSubscriptions;
+
         [TestCleanup]
-        public void Cleanup() => _window?.Dispose();
+        public void Cleanup()
+        {
+            _window?.Dispose();
+            _languageSubscriptions?.Dispose();
+            CxLang.Instance.SetUiLanguage("en");
+        }
 
         [TestMethod]
         public void Delete_RemovesWhatWasClicked()
@@ -123,6 +132,29 @@ namespace CapFrameX.Test.View
             Assert.AreSame(_editor.JoinRowAboveCommand, items[2].Command);
         }
 
+        // 780x480 is what the smallest window of 1224x660 leaves for the page.
+        [TestMethod]
+        public void TheHint_FitsInEveryLanguage()
+        {
+            foreach (string language in CxLang.Instance.Languages.Select(option => option.Code))
+            {
+                CxLang.Instance.SetUiLanguage(language);
+                Show("A:a, B:b");
+                string text = CxLang.T("OverlayRows_DragHint");
+                var hint = Find<TextBlock>(_control).Single(element => element.Text == text);
+                hint.Measure(new Size(hint.TextWrapping == TextWrapping.Wrap ? hint.ActualWidth : double.PositiveInfinity, double.PositiveInfinity));
+
+                Assert.IsTrue(hint.DesiredSize.Width <= hint.ActualWidth + 1, $"{language}: cut off at the side");
+                Assert.IsTrue(hint.DesiredSize.Height <= 26.5, $"{language}: {hint.DesiredSize.Height} high");
+                Assert.IsTrue(Bounds(hint).Right <= Bounds(_list).Right, $"{language}: ends outside of the list");
+                foreach (var other in Find<TextBlock>(_control).Where(element => element != hint && element.IsVisible))
+                    Assert.IsFalse(Bounds(hint).IntersectsWith(Bounds(other)), $"{language}: covers \"{other.Text}\"");
+                Cleanup();
+            }
+        }
+
+        private Rect Bounds(FrameworkElement element) => new(element.TranslatePoint(new Point(), _control), element.RenderSize);
+
         private static bool OpensMenu(UIElement element)
         {
             // The arguments have no public constructor; WPF raises the event before it opens the menu.
@@ -134,6 +166,7 @@ namespace CapFrameX.Test.View
 
         private void Show(string profile)
         {
+            _languageSubscriptions = new CxLangSubscriptions();
             var entries = OverlayRowProfile.Parse(profile).ToArray();
             var configuration = new Mock<IAppConfiguration>();
             configuration.SetupAllProperties();
@@ -145,8 +178,10 @@ namespace CapFrameX.Test.View
                 Mock.Of<ISensorService>(), Mock.Of<IRTSSService>(), Mock.Of<IThreadAffinityController>(), Mock.Of<IOnlineMetricService>(),
                 Mock.Of<IOverlayTemplateService>(), hookLearnedProfileService: null, hookOverlayStatusService: null);
             _editor = model.RowEditor;
-            _control = new OverlayRowEditorControl { DataContext = model };
-            _window = new HwndSource(new HwndSourceParameters("CxTest") { Width = 780, Height = 480, WindowStyle = 0 }) { RootVisual = _control };
+            _control = new OverlayRowEditorControl { DataContext = model, Width = 780, Height = 480 };
+            // The font of the app's window.
+            TextElement.SetFontFamily(_control, new FontFamily(new Uri("pack://application:,,,/"), "MaterialDesignThemes.Wpf;component/Resources/Roboto/#Roboto"));
+            _window = new HwndSource(new HwndSourceParameters("CxTest") { Width = 2000, Height = 2000, WindowStyle = 0 }) { RootVisual = _control };
             _list = (ListBox)_control.FindName("RowList");
             Pump();
         }

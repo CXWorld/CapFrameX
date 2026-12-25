@@ -1207,7 +1207,7 @@
     "OverlayRows_CopyToSensorType": "같은 센서 유형",
     "OverlayRows_CopyToSensorType0": "같은 센서 유형: {0}",
     "OverlayRows_CopyToValues": "모든 값",
-    "OverlayRows_DragHint": "끌어서 정렬 또는 병합",
+    "OverlayRows_DragHint": "행 사이로 끌면 이동, 행 위로 끌면 병합됩니다. 마우스 오른쪽 단추: 메뉴.",
     "OverlayRows_DragRows": "행 {0}개",
     "OverlayRows_EmptyLine": "빈 줄",
     "OverlayRows_GraphNone": "없음",
