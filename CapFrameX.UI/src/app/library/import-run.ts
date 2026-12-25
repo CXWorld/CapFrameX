@@ -1,5 +1,5 @@
 import { HttpErrorResponse, httpResource } from '@angular/common/http';
-import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
+import { DestroyRef, Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Observable, filter, firstValueFrom } from 'rxjs';
 
@@ -50,6 +50,9 @@ export class ImportRun {
   /** The last answer about what there is to import: kept while it is asked again, so that nothing flickers. */
   private readonly answer = computed(() => (this.suggestions.hasValue() ? this.suggestions.value() : null));
 
+  /** Whether something changed while the service was being asked. A resource takes no second request until it has its answer. */
+  private readonly outdated = signal(false);
+
   /** How far it is, or what came of the last one. */
   readonly run = signal<ImportRunDto>(NO_IMPORT);
 
@@ -93,6 +96,21 @@ export class ImportRun {
         takeUntilDestroyed(),
       )
       .subscribe((event) => this.take(event.payload as ImportRunDto));
+
+    // The first start asks while the service still reads the folder: which files are copies of one capture it only knows then. An
+    // import has it asked again at its end.
+    this.bridge.events
+      .pipe(
+        filter((event) => event.type === 'records.changed' && !this.running()),
+        takeUntilDestroyed(),
+      )
+      .subscribe(() => this.count());
+
+    effect(() => {
+      if (this.outdated() && !this.suggestions.isLoading()) {
+        untracked(() => this.count());
+      }
+    });
 
     inject(DestroyRef).onDestroy(() => this.stopAsking());
   }
@@ -166,8 +184,13 @@ export class ImportRun {
     if (ran) {
       // The service tells the list of new records itself; asking now has it right when the result is read.
       this.library.refresh();
-      this.suggestions.reload();
+      this.count();
     }
+  }
+
+  /** Asks again what there is to import: at once, or when the answer to the last question is there, which may be from before the change. */
+  private count(): void {
+    this.outdated.set(!this.suggestions.reload() && this.suggestions.isLoading());
   }
 
   private askSoon(): void {

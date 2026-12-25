@@ -8,7 +8,7 @@ namespace CapFrameX.Service.Application.Records;
 /// <summary>A folder worth offering to import from.</summary>
 /// <param name="Path">The folder.</param>
 /// <param name="Origin">Where the suggestion came from, so the user can tell them apart.</param>
-/// <param name="Files">The capture files in it and its subfolders whose captures are not in the database.</param>
+/// <param name="Files">The capture files in it and its subfolders whose captures are not in the database, one for each as far as is known.</param>
 public sealed record ImportSource(string Path, string Origin, IReadOnlyList<RecordFile> Files)
 {
     /// <summary>How many there are.</summary>
@@ -33,6 +33,10 @@ public sealed record ImportSource(string Path, string Origin, IReadOnlyList<Reco
 /// <para>
 /// The folder the service watches is one of them. CapFrameX 1.x keeps its captures in the same place unless told otherwise, and there
 /// the scan makes records that point at the files. An import has these take their captures in.
+/// </para>
+/// <para>
+/// A capture that lies there twice, as one downloaded from the cloud does, is offered once, with its record's own file: the list shows
+/// it once, and the question beside it must not speak of more. Copies the scan has not come to yet are not known as such.
 /// </para>
 /// </remarks>
 /// <param name="context">The service database.</param>
@@ -60,24 +64,29 @@ public sealed class ImportSources(CapFrameXDbContext context, RecordIndexOptions
 
         var pointedAt = await context.Sessions
             .Where(record => record.SourceFilePath != null)
-            .Select(record => record.SourceFilePath!)
+            .Select(record => new { record.Id, Path = record.SourceFilePath! })
             .ToListAsync(cancellationToken);
 
         var files = known.DistinctBy(entry => entry.File.Path, options.PathComparer).ToDictionary(entry => entry.File.Path, options.PathComparer);
         var held = new HashSet<string>(origins, options.PathComparer);
-        held.ExceptWith(pointedAt);
+        held.ExceptWith(pointedAt.Select(record => record.Path));
+        var own = pointedAt.ToDictionary(record => record.Id, record => record.Path);
 
         return Suggest(
             [.. locators.SelectMany(locator => locator.Locate()), new LegacyCaptureFolder(options.CaptureDirectory, WatchedOrigin)],
             file => files.TryGetValue(file.Path, out var entry) && entry.File.StillHolds(file.Size, file.ModifiedUtc)
-                ? entry.IsHeld || entry.File.SessionId is null
+                ? entry.IsHeld || entry.File.SessionId is not { } record || HasItsOwn(record, file.Path)
                 : held.Contains(file.Path),
             options.PathComparer);
+
+        // Where that is gone, the copy is what there is to import.
+        bool HasItsOwn(Guid record, string copy) =>
+            own.TryGetValue(record, out var path) && !options.PathComparer.Equals(path, copy) && UserFiles.Exists(path);
     }
 
     /// <summary>The folders worth offering, each holding at least one capture to import.</summary>
     /// <param name="folders">Where captures are, the one to be named first at the beginning.</param>
-    /// <param name="settled">Whether there is nothing to import from a file: its capture is in the database, or it is no capture.</param>
+    /// <param name="settled">Whether there is nothing to import from a file: its capture is in the database or comes from another file, or it is no capture.</param>
     /// <param name="pathComparer">How the platform tells two paths apart; case counts when none is given.</param>
     public static IReadOnlyList<ImportSource> Suggest(
         IEnumerable<LegacyCaptureFolder> folders,

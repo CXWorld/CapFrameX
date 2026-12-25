@@ -42,6 +42,48 @@ public sealed class RecordImportJobTests
     }
 
     [Fact]
+    public async Task A_capture_that_is_there_twice_is_offered_once_as_the_list_shows_it()
+    {
+        // As in the folder of somebody who has downloaded his own captures from the cloud.
+        await using var library = await Library.CreateAsync();
+        var cloud = Path.Combine(library.CaptureDirectory, "Cloud");
+        var own = new[] { "one", "two", "three" }.Select(name => library.Write(name)).ToArray();
+        library.Write("another name", File.ReadAllText(own[0]) + "\n", cloud);
+        library.Write("yet another", File.ReadAllText(own[1]), cloud);
+        Assert.Equal(5, Assert.Single(await library.SourcesAsync()).CaptureCount);
+
+        await library.ScanAsync();
+
+        Assert.Equal(3, (await library.RecordsAsync()).Count);
+        var offered = Assert.Single(await library.SourcesAsync());
+        Assert.Equal((3, own.Sum(file => new FileInfo(file).Length)), (offered.CaptureCount, offered.Bytes));
+
+        var run = await RunAsync(library);
+
+        Assert.Equal((3, 3, 0, 0), (run.Total, run.Imported, run.AlreadyKnown, run.Failed));
+        Assert.Equal(own.Order(), (await library.RecordsAsync()).Select(record => record.ImportedFrom).Order());
+        Assert.Empty(await library.SourcesAsync());
+        Assert.Equal(default, await library.ScanAsync());
+    }
+
+    [Fact]
+    public async Task A_copy_is_offered_where_the_file_of_its_record_is_gone()
+    {
+        await using var library = await Library.CreateAsync();
+        var own = library.Write("a own");
+        var copy = library.Write("b copy", File.ReadAllText(own));
+        await library.ScanAsync();
+        Assert.Equal(own, (await library.TheRecordAsync()).SourceFilePath);
+
+        // Deleted a moment ago, and the scan does not know yet.
+        File.Delete(own);
+
+        Assert.Equal(copy, Assert.Single(Assert.Single(await library.SourcesAsync()).Files).Path);
+        Assert.Equal(1, (await RunAsync(library)).Imported);
+        Assert.True(StoredRecordFactory.HasCapture((await library.TheRecordAsync()).Runs));
+    }
+
+    [Fact]
     public async Task What_could_not_be_read_is_named_with_its_reason_and_not_offered_again()
     {
         await using var library = await Library.CreateAsync();

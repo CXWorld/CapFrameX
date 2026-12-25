@@ -139,7 +139,8 @@ public sealed class RecordIndexer : BackgroundService
             {
                 var news = new RecordsChangedDto(soFar.Added - told.Added, soFar.Updated - told.Updated, soFar.Removed - told.Removed);
 
-                if (news is not { Added: 0, Updated: 0, Removed: 0 })
+                // A copy is no news for the list, but for how many captures there are to import (ImportSources).
+                if (news is not { Added: 0, Updated: 0, Removed: 0 } || soFar.Duplicates != told.Duplicates)
                 {
                     _events.Publish(BridgeEventTypes.RecordsChanged, news);
                 }

@@ -21,8 +21,8 @@ class FakeEventSource {
     // Nothing to close.
   }
 
-  send(run: ImportRunDto): void {
-    this.onmessage?.({ data: JSON.stringify({ type: 'import.changed', version: 1, sequence: 1, timestamp: '', payload: run }), lastEventId: '' });
+  send(payload: unknown, type = 'import.changed'): void {
+    this.onmessage?.({ data: JSON.stringify({ type, version: 1, sequence: 1, timestamp: '', payload }), lastEventId: '' });
   }
 }
 
@@ -89,6 +89,56 @@ describe('ImportRun', () => {
     await watch();
 
     expect([run.settled(), run.captureCount(), run.bytes(), run.tooLarge()]).toEqual([true, 25, 3500, false]);
+  });
+
+  it('counts again when the service has read the folder: only then it knows the copies', async () => {
+    await watch();
+
+    FakeEventSource.last!.send({ added: 9, updated: 0, removed: 0 }, 'records.changed');
+    TestBed.tick();
+
+    // Until the answer comes the page shows the old one, and never none.
+    expect([run.settled(), run.captureCount()]).toEqual([true, 25]);
+    http.expectOne('/api/records/import/sources').flush({ ...SOURCES, sources: [{ ...SOURCES.sources[0], captureCount: 17 }] });
+    await vi.advanceTimersByTimeAsync(0);
+    TestBed.tick();
+
+    expect([run.settled(), run.captureCount()]).toEqual([true, 17]);
+  });
+
+  it('counts once more when something changed while it was being counted', async () => {
+    await watch();
+    const answer = (captureCount: number) => ({ ...SOURCES, sources: [{ ...SOURCES.sources[0], captureCount }] });
+    const settle = async () => {
+      await vi.advanceTimersByTimeAsync(0);
+      TestBed.tick();
+    };
+
+    FakeEventSource.last!.send({ added: 5, updated: 0, removed: 0 }, 'records.changed');
+    TestBed.tick();
+    const request = http.expectOne('/api/records/import/sources');
+
+    // The service has counted, and goes on reading the folder. This is the last it says of it.
+    FakeEventSource.last!.send({ added: 0, updated: 0, removed: 0 }, 'records.changed');
+    FakeEventSource.last!.send({ added: 0, updated: 0, removed: 0 }, 'records.changed');
+    TestBed.tick();
+    request.flush(answer(17));
+    await settle();
+
+    http.expectOne('/api/records/import/sources').flush(answer(12));
+    await settle();
+    expect(run.captureCount()).toBe(12);
+
+    http.expectNone('/api/records/import/sources');
+  });
+
+  it('leaves it at that while an import runs, which has it counted at its end', async () => {
+    await watch(RUNNING);
+
+    FakeEventSource.last!.send({ added: 3, updated: 0, removed: 0 }, 'records.changed');
+    TestBed.tick();
+
+    http.expectNone('/api/records/import/sources');
   });
 
   it('knows that a drive is too small, and nothing where the service does not say', async () => {

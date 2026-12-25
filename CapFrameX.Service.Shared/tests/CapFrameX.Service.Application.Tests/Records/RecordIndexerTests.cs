@@ -179,6 +179,23 @@ public sealed class RecordIndexerTests : IAsyncLifetime
         Assert.Empty(_events.Published);
     }
 
+    [Fact]
+    public async Task A_copy_is_told_too_once()
+    {
+        // The list stays as it is, but there is one file less to offer for the import (ImportSources).
+        var content = CaptureFixture.Capture();
+        Write("one", content);
+        using var indexer = Start();
+        await ToldAsync(1);
+
+        Write("two", content);
+        var told = await ToldAsync(2);
+        Write("three", CaptureFixture.Capture("Another"));
+
+        Assert.Equal(new RecordsChangedDto(0, 0, 0), told[1]);
+        Assert.Equal(new RecordsChangedDto(1, 0, 0), (await ToldAsync(3))[2]);
+    }
+
     private RecordIndexer Start(RecordIndexOptions? options = null)
     {
         var indexer = new RecordIndexer(
