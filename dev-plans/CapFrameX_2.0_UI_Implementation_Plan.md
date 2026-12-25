@@ -467,7 +467,7 @@ identical apart from the platform modules. Nothing in this section may use an OS
 ### 5.2 Record library (WP-B2)
 **D3 was reversed on 2026-09-20: an imported record carries its capture.** The original decision
 had the legacy files stay the source of truth with SQLite as an index over them. Imported records
-now hold their frames in `CaptureDataJson`, so a record opens whether or not the file it came from
+now hold their frames in `SessionRuns` (then `CaptureDataJson`, now `CaptureData`), so a record opens whether or not the file it came from
 still exists, has been moved, or sits on a drive nobody plugged in. The cost is storage - the
 running user's 306 captures are 483 MB of JSON - and it was taken knowingly.
 
@@ -475,7 +475,10 @@ running user's 306 captures are 483 MB of JSON - and it was taken knowingly.
 saved captures too. What follows from it:
 
 - **What is stored is what the file would have had** (`CaptureRecorder`): id, runs, sensors, machine and hash, as the text 1.x would write, letter by letter. So it is the same as an imported capture to everything that reads one. How a held capture lies in the
-  database only `StoredRecordFactory` and `RecordFileParts` know; packing it, should that come, is a matter of these two.
+  database only `StoredRecordFactory` and `RecordFileParts` know.
+- **Its measurements are packed (the owner, 2026-12-25: "Ja, packen").** What `SessionRuns` holds of a run - frames, sensors, RTSS and PMD - is Zstandard, which .NET 11 has built in, with a checksum (`PackedText`). His condition before that: "Die Metadaten müssen schnell geladen werden
+  können." So nothing of `Sessions` is packed, the sparkline and `InfoJson` included, and a test sees to it that the list, its search and its filters ask nothing of `SessionRuns`. The exported file is the same, letter by letter. A database from before has the text itself in some rows; it is read as it
+  is and stays so, since 2.0 is not out and only developers and testers have one. A part that cannot be unpacked is a damaged capture: the list goes on showing it, and opening or exporting it says which part it is.
 - **It is in the list at once.** Before, the list waited for the folder to be quiet for two seconds, and read the file.
 - **No capture is lost to the database.** Where it does not take one - the drive is full, another program holds it for more than two seconds, it is damaged - the capture is written as a file into the capture folder, and the message of the capture view says so and why. The next scan
   that can finds it there, and the import offers to take it in.

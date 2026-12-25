@@ -291,9 +291,19 @@ public sealed class RecordIndex
         }
 
         var runs = stored.Runs.OrderBy(run => run.RunIndex).ToArray();
-        var row = StoredRecordFactory.HasCapture(runs)
-            ? RecordRow.Of(StoredRecordFactory.Rebuild(stored, runs), stored.ImportedFrom ?? stored.Id.ToString(), _analysis, _options.SparklinePoints)
-            : null;
+        RecordRow? row = null;
+
+        try
+        {
+            row = StoredRecordFactory.HasCapture(runs)
+                ? RecordRow.Of(StoredRecordFactory.Rebuild(stored, runs), stored.ImportedFrom ?? stored.Id.ToString(), _analysis, _options.SparklinePoints)
+                : null;
+        }
+        catch (DamagedCaptureException exception)
+        {
+            // The list goes on with what it has: the numbers were computed when the capture was whole.
+            _logger.LogWarning(exception, "Record index: record '{Id}' cannot be computed anew.", id);
+        }
 
         using var turn = await _gate.EnterAsync(cancellationToken);
 

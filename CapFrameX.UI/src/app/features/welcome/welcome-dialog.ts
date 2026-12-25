@@ -146,9 +146,9 @@ export function openWelcome(injector: Injector): DialogRef<unknown, WelcomeDialo
                   <span class="name">Yes, into the database</span>
                   <span id="cx-welcome-yes" class="about">
                     @if (import.tooLarge()) {
-                      They need {{ size(import.bytes()) }}, and only {{ size(import.freeBytes() ?? 0) }} are free on its drive.
+                      They need about {{ size(import.databaseBytes()) }}, and only {{ size(import.freeBytes() ?? 0) }} are free on its drive.
                     } @else {
-                      Takes about {{ size(import.bytes()) }} there. Your files stay as they are, where they are.
+                      Takes about {{ size(import.databaseBytes()) }} there. Your files stay as they are, where they are.
                     }
                   </span>
                 </label>

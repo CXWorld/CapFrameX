@@ -79,7 +79,16 @@ public sealed class RecordExporter(CapFrameXDbContext context, ILogger<RecordExp
 
         if (StoredRecordFactory.HasCapture(runs))
         {
-            text = StoredRecordFactory.ToFile(record, runs);
+            try
+            {
+                text = StoredRecordFactory.ToFile(record, runs);
+            }
+            catch (DamagedCaptureException exception)
+            {
+                logger.LogWarning(exception, "Record '{Id}' could not be exported.", id);
+
+                return (new RecordLoad(RecordLoadStatus.Unreadable, null, $"{NameOf(record)}: {exception.Message}"), null);
+            }
         }
         else if (record.SourceFilePath is { Length: > 0 } path)
         {

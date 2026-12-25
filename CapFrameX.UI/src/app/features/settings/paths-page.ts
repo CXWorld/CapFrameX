@@ -74,7 +74,7 @@ import { SettingsStore } from './settings-store';
             <div class="row all">
               <p class="origin">
                 @if (import.tooLarge()) {
-                  That is more than the {{ size(import.freeBytes() ?? 0) }} left on the drive of the database.
+                  In the database they need about {{ size(import.databaseBytes()) }}, and only {{ size(import.freeBytes() ?? 0) }} are free on its drive.
                 } @else {
                   These captures are only files so far.
                 }

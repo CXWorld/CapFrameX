@@ -107,6 +107,48 @@ public sealed class SchemaMigrationTests : IDisposable
     }
 
     [Fact]
+    public async Task Captures_from_before_the_packing_are_read_and_not_copied()
+    {
+        const string frames = "{\"MsBetweenPresents\":[16.6,16.7],\"Name\":\"\u5e27\"}";
+        var (suite, session, run) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+
+        await using (var before = Context())
+        {
+            await before.Database.MigrateAsync("20261225081032_HoldCaptures");
+            await before.Database.ExecuteSqlAsync($"INSERT INTO Suites (Id, Name, Type, CreatedAt, UpdatedAt) VALUES ({suite}, 'x', 0, '2026-12-25', '2026-12-25')");
+            await before.Database.ExecuteSqlAsync($"INSERT INTO Sessions (Id, SuiteId, CreatedAt, GameName, ProcessName, Processor, Gpu, Os, UpdatedAt, IndexVersion, HasPcLatency, HasDisplayChange) VALUES ({session}, {suite}, '2026-12-25', 'Game', 'Game', '', '', '', '2026-12-25', 3, 0, 0)");
+            await before.Database.ExecuteSqlAsync($"INSERT INTO SessionRuns (Id, SessionId, RunIndex, CreatedAt, SampleTime, CaptureDataJson, SensorDataJson) VALUES ({run}, {session}, 0, '2026-12-25', 0, {frames}, '')");
+            await before.Database.MigrateAsync();
+        }
+
+        await using var context = Context();
+        var stored = await context.SessionRuns.SingleAsync();
+
+        Assert.Equal(frames, PackedText.Unpack(stored.CaptureData));
+        Assert.Null(PackedText.Unpack(stored.SensorData));
+        Assert.Null(stored.RtssFrameTimes);
+        Assert.Equal("text", await context.Database.SqlQuery<string>($"SELECT typeof(CaptureData) AS Value FROM SessionRuns").SingleAsync());
+
+        // Asked in SQL it is there, and what is empty is not.
+        Assert.Equal(1, await context.SessionRuns.CountAsync(row => row.CaptureData != null && row.CaptureData.Length > 0));
+        Assert.Equal(0, await context.SessionRuns.CountAsync(row => row.SensorData != null && row.SensorData.Length > 0));
+        Assert.Equal(0, await context.SessionRuns.CountAsync(row => row.RtssFrameTimes != null && row.RtssFrameTimes.Length > 0));
+    }
+
+    [Fact]
+    public async Task What_is_packed_is_kept_as_bytes()
+    {
+        await using var context = Context();
+        await context.Database.MigrateAsync();
+        var suite = new Suite { Id = Guid.NewGuid(), Name = "x" };
+        context.Suites.Add(suite);
+        context.Sessions.Add(new Session { Id = Guid.NewGuid(), SuiteId = suite.Id, Runs = [new SessionRun { Id = Guid.NewGuid(), CaptureData = PackedText.Pack("[1.5]") }] });
+        await context.SaveChangesAsync();
+
+        Assert.Equal("blob", await context.Database.SqlQuery<string>($"SELECT typeof(CaptureData) AS Value FROM SessionRuns").SingleAsync());
+    }
+
+    [Fact]
     public async Task A_session_cannot_exist_without_a_suite()
     {
         // The schema makes Suite ownership mandatory, so importing a capture file means creating

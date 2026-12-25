@@ -251,7 +251,7 @@ public sealed class RecordImporter(
         }
 
         var capture = read.Session!;
-        var text = RecordFileParts.Read(content!);
+        var packed = StoredRecordFactory.Pack(RecordFileParts.Read(content!), capture);
         Session? elsewhere = null;
 
         using (await gate.EnterAsync(cancellationToken))
@@ -269,7 +269,7 @@ public sealed class RecordImporter(
             {
                 record = new Session { Id = Guid.NewGuid(), SuiteId = await SuiteIdAsync(cancellationToken) };
                 row.WriteTo(record);
-                Hold(record, path, file, text, capture);
+                Hold(record, path, file, packed);
                 context.Sessions.Add(record);
                 await context.RememberAsync(path, file, record.Id, cancellationToken);
                 await context.SaveChangesAsync(cancellationToken);
@@ -280,7 +280,7 @@ public sealed class RecordImporter(
             if (record.SourceFilePath is null)
             {
                 // Imported before the database kept all of it; the rest is still in the file.
-                record.InfoJson ??= text.Info;
+                record.InfoJson ??= packed.Info;
                 await context.RememberAsync(path, file, record.Id, cancellationToken);
                 await context.SaveChangesAsync(cancellationToken);
 
@@ -302,7 +302,7 @@ public sealed class RecordImporter(
                 }
 
                 await context.SessionRuns.Where(run => run.SessionId == record.Id).ExecuteDeleteAsync(cancellationToken);
-                Hold(record, path, file, text, capture);
+                Hold(record, path, file, packed);
                 context.SessionRuns.AddRange(record.Runs);
                 await context.RememberAsync(path, file, record.Id, cancellationToken);
                 await context.SaveChangesAsync(cancellationToken);
@@ -355,7 +355,7 @@ public sealed class RecordImporter(
     }
 
     /// <summary>Puts the capture into the record, which from then on needs no file.</summary>
-    private static void Hold(Session record, string path, UserFile file, RecordText text, ISession capture)
+    private static void Hold(Session record, string path, UserFile file, PackedCapture capture)
     {
         // Where the capture is known from stays the file the record pointed at.
         record.ImportedFrom = record.SourceFilePath ?? path;
@@ -363,7 +363,7 @@ public sealed class RecordImporter(
         record.SourceFileSize = file.Length;
         record.SourceModifiedUtc = file.ModifiedUtc;
         record.UpdatedAt = DateTime.UtcNow;
-        StoredRecordFactory.Hold(record, text, capture);
+        StoredRecordFactory.Hold(record, capture);
     }
 
     private async Task<Guid> SuiteIdAsync(CancellationToken cancellationToken)

@@ -120,7 +120,7 @@ public sealed class RealCaptureImportTests : IAsyncLifetime
             var fromFile = reader.Parse(await File.ReadAllTextAsync(record.ImportedFrom!), record.ImportedFrom!);
 
             Assert.Equal(fromFile.Session!.Runs.Count, record.Runs.Count);
-            Assert.All(record.Runs, run => Assert.False(string.IsNullOrEmpty(run.CaptureDataJson)));
+            Assert.All(record.Runs, run => Assert.False(string.IsNullOrEmpty(PackedText.Unpack(run.CaptureData))));
 
             // The order is part of the capture: the statistics read the runs as one sequence.
             Assert.Equal(
@@ -139,7 +139,7 @@ public sealed class RealCaptureImportTests : IAsyncLifetime
         await using var context = Context();
         var runs = await context.SessionRuns.ToListAsync();
 
-        Assert.Contains(runs, run => !string.IsNullOrEmpty(run.SensorDataJson));
+        Assert.Contains(runs, run => !string.IsNullOrEmpty(PackedText.Unpack(run.SensorData)));
     }
 
     [RealCapturesFact]

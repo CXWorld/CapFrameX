@@ -75,13 +75,14 @@ export class ImportRun {
 
   readonly captureCount = computed(() => this.sources().reduce((sum, source) => sum + source.captureCount, 0));
 
-  readonly bytes = computed(() => this.sources().reduce((sum, source) => sum + source.bytes, 0));
+  /** About how much they take in the database, which is less than their files do. */
+  readonly databaseBytes = computed(() => this.sources().reduce((sum, source) => sum + source.databaseBytes, 0));
 
   /** Whether the drive of the database has no room for them, as far as is known. */
   readonly tooLarge = computed(() => {
     const free = this.answer()?.freeBytes ?? null;
 
-    return free !== null && free < this.bytes();
+    return free !== null && free < this.databaseBytes();
   });
 
   /** What is free there, where it is known. */

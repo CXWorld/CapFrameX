@@ -20,6 +20,7 @@ export interface StubImportSource {
   origin: string;
   captureCount: number;
   bytes: number;
+  databaseBytes: number;
   listed: boolean;
 }
 
@@ -44,9 +45,10 @@ export const EARLIER: StubImportSource[] = [
     origin: 'CapFrameX 1.x captures',
     captureCount: 306,
     bytes: 506_500_000,
+    databaseBytes: 168_800_000,
     listed: true,
   },
-  { path: 'D:\\Benchmarks', origin: 'CapFrameX 1.x observed folder', captureCount: 12, bytes: 19_900_000, listed: false },
+  { path: 'D:\\Benchmarks', origin: 'CapFrameX 1.x observed folder', captureCount: 12, bytes: 19_900_000, databaseBytes: 6_600_000, listed: false },
 ];
 
 const FAILURES = [

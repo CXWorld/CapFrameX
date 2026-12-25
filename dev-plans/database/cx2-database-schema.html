@@ -243,18 +243,18 @@ code{font-family:"IBM Plex Mono",ui-monospace,Consolas,monospace;font-size:13px}
         <text class="ty" x="1226" y="200">TEXT(50)</text>
         <text class="col req" x="944" y="215">SampleTime</text>
         <text class="ty" x="1226" y="215">REAL</text>
-        <text class="grp" x="944" y="233">payload &middot; JSON</text>
-        <text class="col" x="944" y="250">CaptureDataJson</text>
+        <text class="grp" x="944" y="233">payload &middot; JSON, packed</text>
+        <text class="col" x="944" y="250">CaptureData</text>
         <text class="ty" x="1226" y="250">TEXT</text>
-        <text class="col" x="944" y="265">SensorDataJson</text>
+        <text class="col" x="944" y="265">SensorData</text>
         <text class="ty" x="1226" y="265">TEXT</text>
-        <text class="col" x="944" y="280">RtssFrameTimesJson</text>
+        <text class="col" x="944" y="280">RtssFrameTimes</text>
         <text class="ty" x="1226" y="280">TEXT</text>
-        <text class="col" x="944" y="295">PmdGpuPowerJson</text>
+        <text class="col" x="944" y="295">PmdGpuPower</text>
         <text class="ty" x="1226" y="295">TEXT</text>
-        <text class="col" x="944" y="310">PmdCpuPowerJson</text>
+        <text class="col" x="944" y="310">PmdCpuPower</text>
         <text class="ty" x="1226" y="310">TEXT</text>
-        <text class="col" x="944" y="325">PmdSystemPowerJson</text>
+        <text class="col" x="944" y="325">PmdSystemPower</text>
         <text class="ty" x="1226" y="325">TEXT</text>
         <text class="grp" x="944" y="343">frame rate</text>
         <text class="col" x="944" y="360">MaxFps</text>
@@ -357,7 +357,7 @@ code{font-family:"IBM Plex Mono",ui-monospace,Consolas,monospace;font-size:13px}
 
         <rect class="b" x="678" y="190" width="554" height="54" rx="3"/>
         <text class="t" x="694" y="213">SessionRuns rows</text>
-        <text class="m" x="694" y="232">CaptureDataJson &middot; SensorDataJson &middot; metrics per run</text>
+        <text class="m" x="694" y="232">CaptureData &middot; SensorData &middot; metrics per run</text>
 
         <text class="s" x="678" y="270">the row is the record</text>
         <text class="s" x="678" y="290">nothing outside the database has to survive for it to be readable</text>
@@ -450,13 +450,13 @@ code{font-family:"IBM Plex Mono",ui-monospace,Consolas,monospace;font-size:13px}
       <tr><td><code>CreatedAt</code></td><td><code>DateTime</code></td><td><code>TEXT</code></td><td>&mdash;</td><td></td></tr>
       <tr><td><code>PresentMonRuntime</code></td><td><code>string?</code></td><td><code>TEXT(50)</code></td><td>null</td><td>DXGI, D3D9, &hellip;</td></tr>
       <tr><td><code>SampleTime</code></td><td><code>double</code></td><td><code>REAL</code></td><td>&mdash;</td><td>Length of the run in seconds.</td></tr>
-      <tr class="grouprow"><th colspan="5">payload &middot; JSON</th></tr>
-      <tr><td><code>CaptureDataJson</code></td><td><code>string?</code></td><td><code>TEXT</code></td><td>null</td><td>Frame arrays, as the imported file held them. Empty for a record the folder scan maintains &mdash; that one points at its file instead.</td></tr>
-      <tr><td><code>SensorDataJson</code></td><td><code>string?</code></td><td><code>TEXT</code></td><td>null</td><td>CPU and GPU temperatures, clocks, usage, power.</td></tr>
-      <tr><td><code>RtssFrameTimesJson</code></td><td><code>string?</code></td><td><code>TEXT</code></td><td>null</td><td></td></tr>
-      <tr><td><code>PmdGpuPowerJson</code></td><td><code>string?</code></td><td><code>TEXT</code></td><td>null</td><td></td></tr>
-      <tr><td><code>PmdCpuPowerJson</code></td><td><code>string?</code></td><td><code>TEXT</code></td><td>null</td><td></td></tr>
-      <tr><td><code>PmdSystemPowerJson</code></td><td><code>string?</code></td><td><code>TEXT</code></td><td>null</td><td></td></tr>
+      <tr class="grouprow"><th colspan="5">payload &middot; JSON, packed</th></tr>
+      <tr><td><code>CaptureData</code></td><td><code>byte[]?</code></td><td><code>TEXT</code></td><td>null</td><td>Frame arrays, as the capture file has them, packed with Zstandard like all of these. Empty for a record the folder scan maintains &mdash; that one points at its file instead.</td></tr>
+      <tr><td><code>SensorData</code></td><td><code>byte[]?</code></td><td><code>TEXT</code></td><td>null</td><td>CPU and GPU temperatures, clocks, usage, power.</td></tr>
+      <tr><td><code>RtssFrameTimes</code></td><td><code>byte[]?</code></td><td><code>TEXT</code></td><td>null</td><td></td></tr>
+      <tr><td><code>PmdGpuPower</code></td><td><code>byte[]?</code></td><td><code>TEXT</code></td><td>null</td><td></td></tr>
+      <tr><td><code>PmdCpuPower</code></td><td><code>byte[]?</code></td><td><code>TEXT</code></td><td>null</td><td></td></tr>
+      <tr><td><code>PmdSystemPower</code></td><td><code>byte[]?</code></td><td><code>TEXT</code></td><td>null</td><td></td></tr>
       <tr class="grouprow"><th colspan="5">frame rate</th></tr>
       <tr><td><code>MaxFps</code></td><td><code>double?</code></td><td><code>REAL</code></td><td>null</td><td></td></tr>
       <tr><td><code>P99Fps</code></td><td><code>double?</code></td><td><code>REAL</code></td><td>null</td><td></td></tr>

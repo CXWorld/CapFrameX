@@ -187,7 +187,7 @@ Three of them are paths, one is the number of a process, and none is the name of
 What the review found and does not close. None of it is new with W4.
 
 - **Documents and pictures are parsed by an administrator.** A design goes through the renderer's own code (C++) and its pictures through Windows' decoders, a capture through a JSON
-  parser, and the database, which the user can change, through SQLite. An error in one of these that lets a document run code would run it as an administrator. Sizes are limited; that is
+  parser, and the database, which the user can change, through SQLite and what is packed in it through .NET's Zstandard. An error in one of these that lets a document run code would run it as an administrator. Sizes are limited; that is
   not the same. A renderer in a process without these rights would close it, and is a change of its own (Windows plan, section 4, "To evaluate").
 - **A program of the user can use up the service**: import a file of gigabytes, start and stop, end it. It could do the same to the PC.
 - **What the hook does in the target** is 1.9's: the review ends where the process is chosen and the DLL is the one of the installation.

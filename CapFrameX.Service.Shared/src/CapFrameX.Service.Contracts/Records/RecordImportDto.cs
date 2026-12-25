@@ -4,12 +4,13 @@ namespace CapFrameX.Service.Contracts.Records;
 /// <param name="Path">The folder.</param>
 /// <param name="Origin">Where the suggestion came from, so the user can tell them apart.</param>
 /// <param name="CaptureCount">How many captures in it and its subfolders are not in the database yet.</param>
-/// <param name="Bytes">How large their files are together, which is about what they take in the database.</param>
+/// <param name="Bytes">How large their files are together.</param>
+/// <param name="DatabaseBytes">About how much they take in the database, where they are packed.</param>
 /// <param name="Listed">
 /// Whether they are in the record list already, because the service watches the folder. Then an import changes where the captures are
 /// kept, and not which ones there are.
 /// </param>
-public sealed record ImportSourceDto(string Path, string Origin, int CaptureCount, long Bytes, bool Listed = false);
+public sealed record ImportSourceDto(string Path, string Origin, int CaptureCount, long Bytes, long DatabaseBytes, bool Listed = false);
 
 /// <summary>What an import could offer.</summary>
 /// <param name="Sources">Folders worth importing from, each holding at least one capture that is not in the database.</param>

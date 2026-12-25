@@ -129,8 +129,8 @@ var run = await runRepo.CreateAsync(new SessionRun
     Id = Guid.NewGuid(),
     SessionId = session.Id,
     SampleTime = 120.0,
-    CaptureDataJson = "{\"frames\": [...]}",
-    SensorDataJson = "{\"sensors\": [...]}",
+    CaptureData = PackedText.Pack("{\"MsBetweenPresents\": [...]}"),
+    SensorData = PackedText.Pack("{\"CPU Total\": {...}}"),
     AverageFps = 144.5,
     P1Fps = 120.0,
     P99Fps = 160.0,
@@ -311,12 +311,17 @@ Large arrays (frame timings, sensor data) are stored as JSON to avoid:
 
 ### Stored as JSON
 
-- `CaptureDataJson` - Frame timing arrays (TimeInSeconds, MsBetweenPresents, etc.)
-- `SensorDataJson` - Hardware monitoring data (CPU/GPU temps, clocks, usage)
-- `RtssFrameTimesJson` - RTSS frame times (optional)
-- `PmdGpuPowerJson` - PMD GPU power data (optional)
-- `PmdCpuPowerJson` - PMD CPU power data (optional)
-- `PmdSystemPowerJson` - PMD system power data (optional)
+Packed with Zstandard and with a checksum (`PackedText`, the only place that packs and unpacks); real captures take a little more than a quarter of their text.
+A database from before 2026-12-25 may have the text itself in some rows, which is read as it is. In SQL only whether there is something can be asked (`IS NOT NULL`, `length`).
+
+- `CaptureData` - Frame timing arrays (TimeInSeconds, MsBetweenPresents, etc.)
+- `SensorData` - Hardware monitoring data (CPU/GPU temps, clocks, usage)
+- `RtssFrameTimes` - RTSS frame times (optional)
+- `PmdGpuPower` - PMD GPU power data (optional)
+- `PmdCpuPower` - PMD CPU power data (optional)
+- `PmdSystemPower` - PMD system power data (optional)
+
+What the record list, its search and its filters read is in `Sessions` and not packed, `SparklineJson` and `InfoJson` included. A test sees to it that the list asks nothing of `SessionRuns`.
 
 ### Pre-computed Metrics
 

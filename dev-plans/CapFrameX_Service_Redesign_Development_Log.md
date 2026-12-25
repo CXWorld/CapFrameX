@@ -6930,7 +6930,7 @@ task whether to start with Windows, only to keep 1.x' wish out, so an update of 
 
 Nothing in the service deletes a database or puts another one in its place, and neither does the setup.
 
-**Recommended, not built.** (1) A copy of the database before its form is changed by an update: it is the only copy now, and the first such update comes after the release. (2) A word to the user where the database is gone although there are settings from before. (3) Packing, about which the owner is asked.
+**Recommended, not built.** (1) A copy of the database before its form is changed by an update: it is the only copy now, and the first such update comes after the release. (2) A word to the user where the database is gone although there are settings from before. (3) Packing: decided and built, next entry.
 
 **Verification.** All tests of the services, Release: 2,982 passed, 30 skipped as before; both services build. The page: 409 unit tests, 396 browser tests, 6 skipped, which need a running service; the chart and comparison gates were not run. The desktop program: its five test programs.
 Planted faults, 17 in a copy: each is found, one only as a test without an end, which has one now.
@@ -6951,6 +6951,30 @@ Planted faults, 17 in a copy: each is found, one only as a test without an end, 
 The next capture can begin when this one is stored, which takes as long as the file took. The memory it needs for that is about the same too.
 
 **Known gaps.** On Linux nothing was run on a PC; the service there builds, and the shared tests pass on Windows. The desktop program's new page for a database in trouble was not seen in its window, only its words and codes are tested. `Test-ServiceLogon.ps1` looks into the database now and has not run since.
+
+## 2026-12-25 - The measurements in the database are packed
+
+**The decision** (the owner, 2026-12-25): to "Soll die Datenbank die Messdaten gepackt speichern" the answer was "Ja, packen", after the condition "Die Metadaten müssen schnell geladen werden können."
+
+**Built.** `PackedText` packs what `SessionRuns` holds of a run with Zstandard, which .NET 11 has built in, and is the one place that does. `StoredRecordFactory` calls it. The columns lost the "Json" of their names (migration `PackCaptures`) and hold bytes. Nothing of `Sessions` is packed.
+
+**Decided on the way.**
+- *A checksum for each part*, four bytes. Of 1,500 turned bits in a packed capture 1,046 gave other numbers and no error without it, and none with it.
+- *Level 1 and not the default, 3.* For columns of numbers it is the better one: frames of the owner's captures 25.5 % at 160 MB/s against 26.6 % at 95.
+- *Captures from before stay as they are* and are read by their first letter. To convert them would copy every capture once; 2.0 is not out, and only developers and testers have such a database. Whoever wants his small imports his captures anew into an empty one.
+- *The columns are still declared as text.* SQLite keeps bytes in them as they are, and another declaration would have had the whole table copied. The migration takes no time that could be measured (200 captures, 222 MB: starts between 1.6 and 2.8 s with and without it). A version from before finds a migration it does not
+  know and ends with 7, instead of taking packed captures for empty ones.
+- *A damaged capture* stays in the list with everything it shows. Opening, exporting and aggregating say which part of which run cannot be read. Deleting it works, and what can be read of it is in the file for the trash. The scan goes on, and keeps its numbers.
+- *What an import takes* is said by the packed size, a third of the files, in the first start, the settings and the check of the drive.
+- *Not read straight out of the stream.* Tried: no faster, and a fifth less memory for an hour of a game, nothing for twenty seconds.
+
+**Measured** (made-up captures, own service copy): 200 captures of 221 MB are 73 MB in the database, before 222. Imported in 25.6 s against 24.4, processor 73 s against 65, peak 418 MB against 358. The list of 200 answers in 31 ms against 28, both with the way over HTTP. An hour at 200 frames a second is stored 2.6 s after its end, where the file took 3.3 in the same run,
+and is 24 MB instead of 74; opening it takes 2.5 s, of which 0.2 are unpacking.
+
+**Verification.** Services, Release: 3,004 passed, 30 skipped as before; both build. Page: 409 unit tests; the browser tests of the first start, the settings and the list (85), the others not again. A database of 200 captures from the version before, opened with this one: the 200 exported files are the same as from the packed one. Planted faults: ten,
+nine found; the tenth took away a check that another one makes already, and it is gone.
+
+**Linux.** Neither PC answered, so nothing ran there. The service builds for `linux-x64` with the runtime in it. The native library of that runtime (11.0.1) offers every function of Zstandard the managed one calls and needs only `libc` and `libm`. `PackedTextTests` reads a part that was packed on Windows and knows no operating system; it is there for the next run on a Linux PC.
 
 ## Documentation Rules For Future Steps
 

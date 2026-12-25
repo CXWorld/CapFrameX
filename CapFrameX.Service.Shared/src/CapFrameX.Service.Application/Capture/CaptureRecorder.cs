@@ -69,7 +69,7 @@ public sealed class CaptureRecorder(
         {
             // What the list shows is computed meanwhile: at the end of the session every second counts.
             var row = Task.Run(() => RecordRow.Of(capture, capture.Info.ProcessName, analysis, options.SparklinePoints), CancellationToken.None);
-            StoredRecordFactory.Hold(record, RecordFileParts.Of(capture), capture);
+            StoredRecordFactory.Hold(record, StoredRecordFactory.Pack(RecordFileParts.Of(capture), capture));
             (await row).WriteTo(record);
             isWhole = true;
 

@@ -202,7 +202,7 @@ public sealed class ServiceHostTests : IAsyncLifetime
         // The database is what is left of the service.
         Assert.Empty(Directory.GetFiles(Path.Combine(_root.FullName, "Captures")));
         await using var context = CapFrameXDbContextFactory.Create(Path.Combine(_root.FullName, CapFrameXDatabaseExtensions.FileName));
-        using var data = JsonDocument.Parse(Assert.Single(context.SessionRuns.Select(run => run.CaptureDataJson).ToList())!);
+        using var data = JsonDocument.Parse(PackedText.Unpack(Assert.Single(context.SessionRuns.Select(run => run.CaptureData).ToList()))!);
         var times = data.RootElement.GetProperty("TimeInSeconds");
         Assert.InRange(times[times.GetArrayLength() - 1].GetDouble(), 1.8, 2.6);
     }

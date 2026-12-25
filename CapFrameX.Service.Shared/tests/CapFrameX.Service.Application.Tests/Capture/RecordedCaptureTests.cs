@@ -67,8 +67,8 @@ public sealed class RecordedCaptureTests
     }
 
     private static string Columns<T>(T row, params string[] apart) => string.Join('\n', typeof(T).GetProperties()
-        .Where(column => column.Name != "Id" && (column.PropertyType.IsValueType || column.PropertyType == typeof(string)) && !apart.Contains(column.Name))
-        .Select(column => $"{column.Name}: {column.GetValue(row)}"));
+        .Where(column => column.Name != "Id" && (column.PropertyType.IsValueType || column.PropertyType == typeof(string) || column.PropertyType == typeof(byte[])) && !apart.Contains(column.Name))
+        .Select(column => $"{column.Name}: {(column.GetValue(row) is byte[] part ? PackedText.Unpack(part) : column.GetValue(row))}"));
 
     [Fact]
     public async Task An_export_is_the_file_1x_would_have_written()

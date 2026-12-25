@@ -74,8 +74,8 @@ public sealed class RecordImporterTests : IAsyncLifetime
 
         await using var context = Context();
         var run = Assert.Single(await context.SessionRuns.ToListAsync());
-        Assert.False(string.IsNullOrEmpty(run.CaptureDataJson));
-        Assert.Contains("MsBetweenPresents", run.CaptureDataJson!, StringComparison.Ordinal);
+        Assert.True(StoredRecordFactory.HasCapture([run]));
+        Assert.Contains("MsBetweenPresents", PackedText.Unpack(run.CaptureData)!, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -118,7 +118,7 @@ public sealed class RecordImporterTests : IAsyncLifetime
         var record = await context.Sessions.Include(session => session.Runs).SingleAsync();
         Assert.Equal(2, record.Runs.Count);
         Assert.Equal(2, record.RunCount);
-        Assert.All(record.Runs, run => Assert.False(string.IsNullOrEmpty(run.CaptureDataJson)));
+        Assert.All(record.Runs, run => Assert.True(StoredRecordFactory.HasCapture([run])));
     }
 
     [Fact]

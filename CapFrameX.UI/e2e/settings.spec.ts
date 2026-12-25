@@ -571,7 +571,7 @@ test.describe('settings: importing captures', () => {
   test('more than the drive has room for is not offered', async ({ page }) => {
     const { card } = await openPaths(page, importFixture({ freeBytes: 100_000_000 }));
 
-    await expect(card).toContainText('That is more than the 95 MB left on the drive of the database.');
+    await expect(card).toContainText('In the database they need about 167 MB, and only 95 MB are free on its drive.');
     await expect(card.getByRole('button', { name: 'Import 318 captures' })).toBeDisabled();
   });
 });
