@@ -171,6 +171,8 @@ builder.Services.AddSingleton(installation);
 builder.Services.AddSingleton<IPrivilegeInfo>(privileges);
 // CapFrameX 1.x is a Windows application; its capture folders are what a first import offers.
 builder.Services.AddSingleton<ILegacyCaptureLocator>(new CapFrameX1CaptureLocator());
+// And what it leaves in the user's folders is tidied up once it is gone, which its setup and ours do not do.
+builder.Services.AddHostedService(provider => new CapFrameX1Leftovers(installation, provider.GetRequiredService<ILogger<CapFrameX1Leftovers>>()));
 builder.Services.AddSingleton<ISecretFileWriter, WindowsSecretFileWriter>();
 builder.Services.AddSingleton(tokenStore);
 builder.Services.AddCapFrameXDatabase(paths);

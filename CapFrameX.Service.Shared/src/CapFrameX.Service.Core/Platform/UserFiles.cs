@@ -111,6 +111,11 @@ public static class UserFiles
     /// <param name="path">The file.</param>
     public static void Delete(string path) => Use(path, () => File.Delete(path));
 
+    /// <summary>Deletes a folder that is empty.</summary>
+    /// <param name="folder">The folder.</param>
+    /// <exception cref="IOException">There is something in it, or it is not there.</exception>
+    public static void DeleteEmptyFolder(string folder) => Use(folder, () => Directory.Delete(folder, recursive: false));
+
     /// <summary>Creates a folder and those above it; one that is there is no error.</summary>
     /// <param name="folder">The folder.</param>
     public static void CreateFolder(string folder) => Use(folder, () => Directory.CreateDirectory(folder));
