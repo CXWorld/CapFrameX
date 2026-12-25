@@ -69,7 +69,7 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
-        <Border x:Name="OverlayModeBar" Style="{StaticResource SectionCard}" Margin="10,10,10,0" Padding="14,9"
+        <Border x:Name="OverlayModeBar" Style="{StaticResource SectionCard}" Margin="10,10,10,0" Padding="14,9,14,4"
                 KeyboardNavigation.TabNavigation="Local"
                 IsEnabled="{Binding IsDeleteDesignDialogOpen, Converter={StaticResource InvertBoolConverter}}">
             <StackPanel>
@@ -148,6 +148,10 @@
                         </StackPanel>
                     </WrapPanel>
                 </DockPanel>
+                <!--Keeps its place while it is empty, so the page does not move when the overlay is switched.-->
+                <TextBlock x:Name="OverlayNotVisibleLine" Text="{Binding OverlayNotVisibleReason}" Height="16" Margin="0,3,0,0" FontSize="12"
+                           Foreground="{DynamicResource MaterialDesign.Brush.ForegroundLight}" TextTrimming="CharacterEllipsis"
+                           ToolTip="{Binding OverlayNotVisibleReason}" ctrls:TrimmedTextToolTip.IsEnabled="True" />
                 <!--Only for messages: which overlay and renderer are in use shows elsewhere on the page.-->
                 <Border BorderThickness="0,1,0,0" BorderBrush="{DynamicResource MaterialDesignDivider}" Margin="0,8,0,0" Padding="0,8,0,0">
                     <Border.Style>

@@ -64,6 +64,8 @@ namespace CapFrameX.ViewModel
         private IReadOnlyList<HookFreeDisplayItem> _hookFreeDisplayItemsSource =
             Array.Empty<HookFreeDisplayItem>();
         private bool _displaySettingsChangedSubscribed;
+        private readonly CaptureManager _captureManager;
+        private bool _isRtssMissing;
         private IReadOnlyList<string> _osdFontFamilies;
         private readonly ILogger<OverlayViewModel> _logger;
         private MpoSupportInfo _hookFreeMpo;
@@ -107,6 +109,7 @@ namespace CapFrameX.ViewModel
                 // A refused activation still raises the change, so the toggle springs back.
                 OverlayActivation.TrySet(_appConfiguration, _overlayService, IsRTSSInstalled, value);
                 RaisePropertyChanged();
+                RaisePropertyChanged(nameof(OverlayNotVisibleReason));
             }
         }
 
@@ -122,6 +125,27 @@ namespace CapFrameX.ViewModel
         public string OverlayToggleToolTip => OverlayModeOff
             ? CxLang.T("OverlayView_OverlayRendererIsOff")
             : CxLang.T("OverlayView_ShowOrHideTheOverlay");
+
+        // Why the overlay cannot be seen right now, empty while nothing known stands in its way.
+        public string OverlayNotVisibleReason
+        {
+            get
+            {
+                if (OverlayModeOff)
+                    return CxLang.T("OverlayView_NotVisibleRendererOff");
+                if (OverlayModeRtss && !IsRTSSInstalled)
+                    return CxLang.T("OverlayView_NotVisibleRtssNotInstalled");
+                if (!IsOverlayActive)
+                    return _captureManager?.OSDAutoDisabled == true
+                        ? CxLang.T("OverlayView_NotVisibleCapture")
+                        : CxLang.T("OverlayView_NotVisibleSwitchedOff");
+                if (ShowRtssHiddenHint)
+                    return CxLang.T("OverlayView_DisableHideOSDOnRTSS");
+                if (OverlayModeRtss && _isRtssMissing)
+                    return CxLang.T("OverlayView_NotVisibleRtssNotRunning");
+                return string.Empty;
+            }
+        }
 
         //public bool ToggleGlobalRTSSOSD
         //{
@@ -831,6 +855,7 @@ namespace CapFrameX.ViewModel
             RaisePropertyChanged(nameof(OverlayModeOff));
             RaisePropertyChanged(nameof(CanSwitchOverlay));
             RaisePropertyChanged(nameof(OverlayToggleToolTip));
+            RaisePropertyChanged(nameof(OverlayNotVisibleReason));
             RaisePropertyChanged(nameof(CanConfigureHookFreeOptions));
             RaisePropertyChanged(nameof(EnableHookOverlay));
             RaisePropertyChanged(nameof(EnableHookFreeOverlay));
@@ -1008,7 +1033,8 @@ namespace CapFrameX.ViewModel
             IOnlineMetricService onlineMetricService, IOverlayTemplateService overlayTemplateService,
             IHookLearnedProfileService hookLearnedProfileService, IHookOverlayStatusService hookOverlayStatusService,
             IOverlayDesignService overlayDesignService = null, Prism.Events.IEventAggregator eventAggregator = null,
-            ILogger<OverlayViewModel> logger = null, OverlayPreviewApp overlayPreviewApp = null)
+            ILogger<OverlayViewModel> logger = null, OverlayPreviewApp overlayPreviewApp = null,
+            CaptureManager captureManager = null)
         {
             _logger = logger;
             _overlayService = overlayService;
@@ -1022,6 +1048,7 @@ namespace CapFrameX.ViewModel
             _onlineMetricService = onlineMetricService;
             _hookLearnedProfiles = hookLearnedProfileService ?? NullHookLearnedProfileService.Instance;
             _hookOverlayStatus = hookOverlayStatusService;
+            _captureManager = captureManager;
             InitializeDesigns(overlayDesignService, eventAggregator);
             ExtendedOsdLogging = new ExtendedOsdLoggingViewModel(new ExtendedOsdLoggingController());
             RefreshHookFreeDisplayItems();
@@ -1082,14 +1109,31 @@ namespace CapFrameX.ViewModel
             // and by remote clients; the toggles on this page have to follow all of them.
             _overlayService.IsOverlayActiveStream
                 ?.ObserveOnDispatcher()
-                .Subscribe(_ => RaisePropertyChanged(nameof(IsOverlayActive)));
+                .Subscribe(_ =>
+                {
+                    RaisePropertyChanged(nameof(IsOverlayActive));
+                    RaisePropertyChanged(nameof(OverlayNotVisibleReason));
+                });
+
+            _rTSSService.IsMissingStream
+                ?.DistinctUntilChanged()
+                .ObserveOnDispatcher()
+                .Subscribe(isMissing =>
+                {
+                    _isRtssMissing = isMissing;
+                    RaisePropertyChanged(nameof(OverlayNotVisibleReason));
+                });
 
             // Keep the "RTSS output is hidden" hint (ShowRtssHiddenHint) in sync when the user
             // toggles "Hide OSD on RTSS" from the other settings view.
             _appConfiguration.OnValueChanged
                 .Where(x => x.key == nameof(IAppConfiguration.HideOverlay))
                 .ObserveOnDispatcher()
-                .Subscribe(_ => RaisePropertyChanged(nameof(ShowRtssHiddenHint)));
+                .Subscribe(_ =>
+                {
+                    RaisePropertyChanged(nameof(ShowRtssHiddenHint));
+                    RaisePropertyChanged(nameof(OverlayNotVisibleReason));
+                });
 
             CxLang.Instance.PropertyChanged += (_, e) =>
             {
@@ -1130,6 +1174,7 @@ namespace CapFrameX.ViewModel
                 if (e.PropertyName == nameof(CxLang.UiLanguage))
                 {
                     RaisePropertyChanged(nameof(InGameOverlayDescription));
+                    RaisePropertyChanged(nameof(OverlayNotVisibleReason));
                     RaisePropertyChanged(nameof(DeleteDesignMessage));
                     RaisePropertyChanged(nameof(DesignStatus));
                     RaisePropertyChanged(nameof(CopyToSensorTypeText));

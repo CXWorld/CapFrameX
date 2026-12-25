@@ -29,6 +29,11 @@ namespace CapFrameX.RTSSIntegration
 
         public ISubject<int> ProcessCountStream => _processCountStream;
 
+        private readonly ReplaySubject<bool> _isMissingStream = new ReplaySubject<bool>(1);
+        private RTSSLaunchDecision? _lastDecision;
+
+        public IObservable<bool> IsMissingStream => _isMissingStream;
+
         private volatile int _previewProcessId;
 
         public int PreviewProcessId
@@ -111,7 +116,11 @@ namespace CapFrameX.RTSSIntegration
                 bool presentsWithVulkan = gameIsRunning &&
                     (VulkanPresentationProbe?.Invoke(gameProcessId) ?? false);
 
-                switch (DecideLaunch(_isRTSSInstalled, isRTSSRunning, gameIsRunning, presentsWithVulkan))
+                var decision = DecideLaunch(_isRTSSInstalled, isRTSSRunning, gameIsRunning, presentsWithVulkan);
+                _isMissingStream.OnNext(IsMissing(decision, _lastDecision));
+                _lastDecision = decision;
+
+                switch (decision)
                 {
                     case RTSSLaunchDecision.NotInstalled:
                         LogLaunchState("not-installed", () => _logger.LogWarning(
@@ -200,6 +209,11 @@ namespace CapFrameX.RTSSIntegration
                 return RTSSLaunchDecision.DeferredVulkanGameRunning;
             return RTSSLaunchDecision.Launch;
         }
+
+        // A start takes a moment: only a second one in a row says that the first did not work.
+        internal static bool IsMissing(RTSSLaunchDecision decision, RTSSLaunchDecision? previous)
+            => decision == RTSSLaunchDecision.DeferredVulkanGameRunning
+                || (decision == RTSSLaunchDecision.Launch && previous == RTSSLaunchDecision.Launch);
 
         // Called on every overlay tick, so only log when the decision actually changes.
         private void LogLaunchState(string state, Action log)

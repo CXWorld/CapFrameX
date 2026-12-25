@@ -109,6 +109,16 @@ renderer that does not use it; nothing is hidden, so nothing moves. The hook-fre
 the in-game renderer, since the hook-free window may stand in for it. The position hotkey only carries the
 line: a disabled box could not be cleared while its hotkey still acts. Test: `OverlayRendererOptionsTest`.
 
+## Why the overlay is not visible
+
+A line in the header of the Overlay page (`OverlayViewModel.OverlayNotVisibleReason`) says why the overlay cannot
+be seen, and only what CapFrameX knows for sure: renderer off, RTSS not installed, hidden by a capture
+(`CaptureManager.OSDAutoDisabled`), switched off, "Hide OSD on RTSS", RTSS not running. It is empty otherwise, and
+its place is always reserved, so the page does not move. That RTSS does not run comes from the checks of the RTSS
+feed (`IRTSSService.IsMissingStream`), which start RTSS themselves: it counts as missing while a Vulkan game holds
+the start back, or when it still does not run after a start. Tests: `OverlayNotVisibleReasonTest`,
+`RtssRunningCheckTest`.
+
 ## Overlay preview
 
 "Preview" on the Overlay page starts vkcube (`OverlayPreviewApp`, CapFrameX.Overlay). RTSS draws into every
