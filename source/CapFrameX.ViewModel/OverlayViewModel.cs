@@ -1376,6 +1376,8 @@ namespace CapFrameX.ViewModel
                         break;
                     default:
                         entry.ShowOnOverlay = false;
+                        // A graph left on would stay in the overlay without its value.
+                        entry.ShowGraph = false;
                         break;
                 }
             }

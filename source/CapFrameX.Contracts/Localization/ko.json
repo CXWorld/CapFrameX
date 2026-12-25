@@ -1362,7 +1362,7 @@
     "OverlayView_Search": "검색...",
     "OverlayView_SearchInDescriptionGroupName": "설명, 그룹 이름 및 식별자에서 검색",
     "OverlayView_SendFutureSessionProfilesGame": "향후 세션의 프로필, 게임/런타임 버전 및 해시, Windows, GPU/드라이버, 렌더링 진행 상황, 게임 창 상태, 대체 렌더링/FG 진단 정보를 분석을 위해 CapFrameX로 전송합니다. 보고서는 임의의 ID를 사용하며 창 제목, 경로, 계정 정보 또는 원시 로그는 포함하지 않습니다. 끄면 업로드가 중단되고 미전송 보고서가 삭제됩니다. 이미 제출한 보고서는 유지됩니다.",
-    "OverlayView_SetOSDItemsToMinimum": "OSD 항목을 최소화합니다. 프레임 레이트와 프레임 시간만 표시합니다.",
+    "OverlayView_SetOSDItemsToMinimum": "프레임 레이트, 프레임 시간, 캡처 타이머만 표시합니다.",
     "OverlayView_SetSelectedOptionsForAll": "이 그룹 이름을 사용하는 모든 항목에 선택한 옵션 적용",
     "OverlayView_SetSelectedOptionsForAll2": "이 센서 유형을 사용하는 모든 항목에 선택한 옵션 적용",
     "OverlayView_SetSelectedOptionsForAll3": "모든 항목 그룹에 선택한 옵션 적용",

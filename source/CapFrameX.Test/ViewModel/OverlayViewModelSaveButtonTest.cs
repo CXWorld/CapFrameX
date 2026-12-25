@@ -353,6 +353,19 @@ namespace CapFrameX.Test.ViewModel
         }
 
         [TestMethod]
+        public void MinimumOverlay_LeavesNoGraphBehind()
+        {
+            var viewModel = CreateViewModel();
+            foreach (var entry in viewModel.OverlayEntries.Where(entry => entry.ShowGraphIsEnabled))
+                entry.ShowGraph = true;
+
+            viewModel.SetToMinOsdCommand.Execute(null);
+
+            CollectionAssert.AreEquivalent(new[] { "CaptureTimer", "Framerate", "Frametime" },
+                viewModel.OverlayEntries.Where(OverlayRow.IsInOverlay).Select(entry => entry.Identifier).ToList());
+        }
+
+        [TestMethod]
         public void Undo_TakesBackATemplateAndEnablesSave()
         {
             var viewModel = CreateViewModel();

@@ -1362,7 +1362,7 @@
     "OverlayView_Search": "Buscar...",
     "OverlayView_SearchInDescriptionGroupName": "Buscar en descripción, nombre del grupo e identificador",
     "OverlayView_SendFutureSessionProfilesGame": "Envía a CapFrameX, para su análisis, los perfiles de sesiones futuras, las versiones y hashes del juego y del runtime, Windows, GPU/controlador, el progreso de renderizado, el estado de la ventana del juego y el diagnóstico de fallback/FG. Los informes usan un ID aleatorio; no incluyen títulos de ventana, rutas, datos de cuenta ni logs en bruto. Desactivarlo detiene los envíos y borra los informes no enviados; los ya enviados se conservan.",
-    "OverlayView_SetOSDItemsToMinimum": "Reduce los elementos del OSD al mínimo. Solo se muestran la tasa de fotogramas y el frametime.",
+    "OverlayView_SetOSDItemsToMinimum": "Muestra solo la tasa de fotogramas, el frametime y el temporizador de captura.",
     "OverlayView_SetSelectedOptionsForAll": "Aplica las opciones seleccionadas a todas las entradas con este nombre de grupo",
     "OverlayView_SetSelectedOptionsForAll2": "Aplica las opciones seleccionadas a todas las entradas con este tipo de sensor",
     "OverlayView_SetSelectedOptionsForAll3": "Aplica las opciones seleccionadas a todos los grupos de entradas",

@@ -1361,7 +1361,7 @@
     "OverlayView_Search": "搜索...",
     "OverlayView_SearchInDescriptionGroupName": "在描述、分组名称和标识符中搜索",
     "OverlayView_SendFutureSessionProfilesGame": "将今后会话的配置文件、游戏/运行时版本和哈希值、Windows、GPU/驱动、渲染进度、游戏窗口状态以及回退/帧生成 (Frame Generation) 诊断信息发送给 CapFrameX 用于分析。报告使用随机 ID；不包含窗口标题、路径、账户信息或原始日志。关闭后将停止上传并删除未发送的报告；已提交的报告会保留。",
-    "OverlayView_SetOSDItemsToMinimum": "将 OSD 项目设为最简。仅显示帧率和帧时间 (Frametime)。",
+    "OverlayView_SetOSDItemsToMinimum": "仅显示帧率、帧时间 (Frametime) 和捕获计时器。",
     "OverlayView_SetSelectedOptionsForAll": "为该分组名称下的所有条目应用所选选项",
     "OverlayView_SetSelectedOptionsForAll2": "为该传感器类型的所有条目应用所选选项",
     "OverlayView_SetSelectedOptionsForAll3": "为所有条目分组应用所选选项",
