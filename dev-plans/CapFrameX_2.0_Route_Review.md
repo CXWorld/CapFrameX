@@ -133,7 +133,7 @@ A design is a document the caller writes. What becomes of it is under "What stay
 | `GET /api/overlay/sources` | finds the hardware and says what a tile can show | - | 1, 4, 6 |
 | `GET /api/overlay/fonts` | lists the fonts of this PC | - | 6 |
 | `GET /api/overlay/state` | says how the overlay stands | - | 6 |
-| `POST /api/overlay/active` | shows a design in the target's window, for which **CapFrameX's own hook goes into that process**. The process is the capture's target (rule 5), the hook the one of the installation (rule 1), and the rules against anti-cheat programs hold | an id of the list | 1, 5, 6, 9 |
+| `POST /api/overlay/active` | shows a design in the target's window, for which **CapFrameX's own hook goes into that process**. The process is the capture's target (rule 5), the hook the one of the installation (rule 1), and the rules against anti-cheat programs hold. Where RTSS is the chosen way, nothing goes into it, and **RTSS is started where it does not run**: the program the registry of the machine names, and only if nobody but an administrator can change its folder (rule 1) | an id of the list | 1, 5, 6, 9 |
 | `POST /api/overlay/preview` | draws a design into a picture of limited size | a document or an id, values for its tiles, a colour | 6, 9 |
 | `POST /api/overlay/preview/layout` | the same, and says where the tiles are | the same | 6, 9 |
 | `GET /api/overlay/editor` | lists what is being edited | - | 6 |
@@ -185,6 +185,8 @@ Three of them are paths, one is the number of a process, and none is the name of
 ## What stays
 
 What the review found and does not close. None of it is new with W4.
+
+- **RTSS shows the texts of anybody.** Its memory is open to every program of the user, so another one can change ours there, or read it: readings and names of hardware. The service writes nothing else into it and believes nothing it reads there (Windows plan, W9.7).
 
 - **Documents and pictures are parsed by an administrator.** A design goes through the renderer's own code (C++) and its pictures through Windows' decoders, a capture through a JSON
   parser, and the database, which the user can change, through SQLite and what is packed in it through .NET's Zstandard. An error in one of these that lets a document run code would run it as an administrator. Sizes are limited; that is

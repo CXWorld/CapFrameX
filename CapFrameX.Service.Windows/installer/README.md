@@ -55,7 +55,7 @@ and since 1.9.2 not on an update). And `ServiceSettings.json` in the same folder
 - **.NET is inside** (the service is published self-contained, 178 MB): users of 1.x have the runtime for desktop programs, but not the one with the web server. The Visual C++ runtime lies beside the wrappers of the vendors' libraries.
 - **A folder of his own is not remembered**, as in 1.9: whoever chose one has to name it again at an update, or CapFrameX moves to Program Files.
 - **No choice of a service or a task**: `installation.json` beside the service says who installed it, `CapFrameX.Service.Start.exe` is what the task runs.
-- **Not in it**: BENCHLAB's service and the provider for RTSS' overlay editor, which the former package had. 2.0 has no PMD and no RTSS yet.
+- **Not in it**: BENCHLAB's service and the provider for RTSS' overlay editor, which the former package had. 2.0 has no PMD yet. RTSS is a way of its overlay, and the user's to install.
 
 ## Trials
 

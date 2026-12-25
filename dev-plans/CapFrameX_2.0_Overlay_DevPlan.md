@@ -12,7 +12,7 @@ Last updated: 2026-09-20
 > **Render target:** the CapFrameX OSD core (`cfx_osd_core`, repo `CXWorld/CapFrameX.OSD`), which
 > already drives all three delivery paths - hook-free DirectComposition window, DXGI hook
 > (D3D11/D3D12), Vulkan implicit layer - from one JSON widget tree. **Not** RTSS OverlayEditor:
-> CapFrameX does not ship `.ovl` layouts, and the RTSS text path stays what it is today.
+> CapFrameX does not ship `.ovl` layouts. RTSS is a fourth way since 2026-12-25 (the owner): it gets a design as rows of text (Windows service plan, W9.7).
 >
 > **Platforms:** design, template schema, presets, editor **and the renderer code base**
 > (`CapFrameX.OSD/shared`: scene model, widgets, Vulkan compositor) are shared between Windows and
@@ -241,8 +241,8 @@ route, so each widget needs the same fallback treatment the existing ones have (
 - A machine without an overlay opens the view all the same: designs, preview and options do not need one, and it says why there is none.
 - The compact window of the Overlay mode has the list and the switches, without the preview (the layout F11 is still to be drawn).
 
-- **Where it is drawn** (W9.6): in the game, in a window above it, or not at all, with the display for the window. The service says what there is on this PC
-  (`GET /api/overlay/ways`), so Linux offers no window.
+- **Where it is drawn** (W9.6, W9.7): in the game, in a window above it, by RTSS, or not at all, with the display for the window. The service says what there is on this PC
+  (`GET /api/overlay/ways`), so Linux offers no window, and RTSS is offered where it is installed. By RTSS a design is rows of text, and so are the preview and the small screen; the list goes on showing the designs.
 
 **Left out, and open:** classic rows, hotkeys, the overlay's language.
 
