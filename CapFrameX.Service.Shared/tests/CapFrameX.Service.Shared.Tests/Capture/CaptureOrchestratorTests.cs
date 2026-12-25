@@ -204,7 +204,7 @@ public sealed class CaptureOrchestratorTests : IAsyncLifetime
         var run = Assert.Single(_history.Snapshot().Runs);
         Assert.Equal(2.0, run.DurationSeconds, 2);
         Assert.Equal(100, run.Average, 0);
-        Assert.Equal("record-1.json", run.FileName);
+        Assert.Null(run.FileName);
 
         var written = Assert.Single(_writer.Requests);
         Assert.Equal("Game", written.ProcessName);
@@ -323,13 +323,30 @@ public sealed class CaptureOrchestratorTests : IAsyncLifetime
         _time.Advance(CaptureOrchestrator.GatherLateFrames);
         await _capture.Work;
 
-        Assert.StartsWith("No run was written", _capture.Status.Message);
+        Assert.StartsWith("No run was saved", _capture.Status.Message);
         Assert.Empty(_writer.Requests);
         Assert.Contains(_capture.Log, entry => entry.Level == "warning");
     }
 
     [Fact]
-    public async Task Saving_the_aggregation_only_writes_one_record_for_the_whole_history()
+    public async Task A_capture_the_database_does_not_take_says_that_it_is_a_file_and_why()
+    {
+        _writer.Problem = "The drive the database is on is full.";
+        _settings.Set(new CaptureSettingsPatch(CaptureTimeSeconds: 1));
+        await ArmAsync();
+        await PresentAsync(TimeSpan.FromSeconds(0.5));
+        await _capture.StartAsync();
+        await PresentAsync(TimeSpan.FromSeconds(1));
+        await PresentAsync(CaptureOrchestrator.GatherLateFrames);
+        await _capture.Work;
+
+        Assert.Matches("^Run 1 saved as a file in the capture folder · 1[.]0 s · 10. frames[.] The drive the database is on is full[.]$", _capture.Status.Message);
+        Assert.Contains(_capture.Log, entry => entry.Level == "warning" && entry.Text == _capture.Status.Message);
+        Assert.Equal("record-1.json", Assert.Single(_history.Snapshot().Runs).FileName);
+    }
+
+    [Fact]
+    public async Task Saving_the_aggregation_only_stores_one_record_for_the_whole_history()
     {
         _settings.Set(new CaptureSettingsPatch(CaptureTimeSeconds: 1, HistoryRuns: 2, Aggregate: true, SaveAggregationOnly: true));
         await ArmAsync();
@@ -345,7 +362,7 @@ public sealed class CaptureOrchestratorTests : IAsyncLifetime
 
         var written = Assert.Single(_writer.Requests);
         Assert.Equal(2, written.Runs.Count);
-        Assert.Equal("record-1.json", _history.Snapshot().AggregatedFileName);
+        Assert.Null(_history.Snapshot().AggregatedFileName);
     }
 
     [Fact]

@@ -14,7 +14,7 @@ namespace CapFrameX.Service.Contracts.Capture;
 /// fewer than two runs. A run is an outlier exactly when this exceeds the outlier percentage.
 /// </param>
 /// <param name="Outlier">Whether the outlier analysis flagged it.</param>
-/// <param name="FileName">The record it was written to; <c>null</c> when it was not written on its own.</param>
+/// <param name="FileName">The file in the capture folder it was written to, because the database did not take it; else <c>null</c>.</param>
 public sealed record CaptureRunDto(
     int Index,
     DateTimeOffset CapturedAt,
@@ -48,7 +48,7 @@ public sealed record CaptureResultDto(double Average, double Second, double Thir
 /// <param name="Runs">The runs, oldest first.</param>
 /// <param name="ResultSoFar">The completed runs taken together, outliers left out; <c>null</c> without runs.</param>
 /// <param name="Aggregated">The aggregated result, once a complete history passed the outlier analysis.</param>
-/// <param name="AggregatedFileName">The record the aggregation was written to.</param>
+/// <param name="AggregatedFileName">The same for the aggregation.</param>
 public sealed record CaptureHistoryDto(
     bool Enabled,
     int Slots,

@@ -46,7 +46,7 @@ public sealed class LegacyCaptureRecordWriterTests : IDisposable
         var captures = Path.Combine(_folder, "one", "two", "three");
         var writer = new LegacyCaptureRecordWriter(new RecordIndexOptions { CaptureDirectory = captures }, new RecordFileWriter(), platform: new Programs(".exe"));
 
-        var path = await writer.WriteAsync(new CaptureRecordRequest(processName, "A Game", [Run(200, 10)], DateTimeOffset.UtcNow));
+        var path = await writer.SaveAsync(new CaptureRecordRequest(processName, "A Game", [Run(200, 10)], DateTimeOffset.UtcNow));
 
         Assert.Equal(captures, Path.GetDirectoryName(Path.GetFullPath(path!)));
         Assert.Equal([path], Directory.GetFiles(_folder, "*", SearchOption.AllDirectories));
@@ -58,7 +58,7 @@ public sealed class LegacyCaptureRecordWriterTests : IDisposable
     {
         var writer = new LegacyCaptureRecordWriter(new RecordIndexOptions { CaptureDirectory = _folder }, new RecordFileWriter(), platform: new Programs(".exe"));
 
-        var path = await writer.WriteAsync(new CaptureRecordRequest("Game", "A Game", [Run(200, 10)], DateTimeOffset.UtcNow));
+        var path = await writer.SaveAsync(new CaptureRecordRequest("Game", "A Game", [Run(200, 10)], DateTimeOffset.UtcNow));
 
         Assert.NotNull(path);
         Assert.Matches(@"CapFrameX-Game\.exe-\d{4}-\d{2}-\d{2}T\d{6}\.json$", Path.GetFileName(path));
@@ -70,7 +70,7 @@ public sealed class LegacyCaptureRecordWriterTests : IDisposable
         Assert.Equal(200, Assert.Single(session.Runs).CaptureData.MsBetweenPresents.Length);
 
         // A second capture within the same second does not overwrite the first.
-        var second = await writer.WriteAsync(new CaptureRecordRequest("Game", null, [Run(100, 10)], DateTimeOffset.UtcNow));
+        var second = await writer.SaveAsync(new CaptureRecordRequest("Game", null, [Run(100, 10)], DateTimeOffset.UtcNow));
         Assert.NotEqual(path, second);
     }
 
@@ -93,7 +93,7 @@ public sealed class LegacyCaptureRecordWriterTests : IDisposable
             var run = CaptureSessionBuilder.BuildRun(
                 [.. frames.Select((detected, index) => new FrameSample { TimeInSeconds = index / 100d, MsBetweenPresents = 10, FrameWarpDetected = detected })],
                 source);
-            var path = await writer.WriteAsync(new CaptureRecordRequest("Game", null, [run], DateTimeOffset.UtcNow));
+            var path = await writer.SaveAsync(new CaptureRecordRequest("Game", null, [run], DateTimeOffset.UtcNow));
 
             return (await new RecordFileReader().ReadAsync(path!)).Session!;
         }
@@ -113,7 +113,7 @@ public sealed class LegacyCaptureRecordWriterTests : IDisposable
             new RecordFileWriter(),
             platform: new Programs(extension));
 
-        var path = await writer.WriteAsync(new CaptureRecordRequest(reported, null, [Run(50, 10)], DateTimeOffset.UtcNow));
+        var path = await writer.SaveAsync(new CaptureRecordRequest(reported, null, [Run(50, 10)], DateTimeOffset.UtcNow));
 
         Assert.StartsWith($"CapFrameX-{recorded}-", Path.GetFileName(path), StringComparison.Ordinal);
         Assert.Equal(recorded, (await new RecordFileReader().ReadAsync(path!)).Session!.Info.ProcessName);

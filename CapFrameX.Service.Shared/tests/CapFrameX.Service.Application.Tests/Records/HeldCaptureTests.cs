@@ -1,4 +1,5 @@
 using CapFrameX.Data.Session.Contracts;
+using CapFrameX.Service.Application.Capture;
 using CapFrameX.Service.Application.Records;
 using CapFrameX.Service.Contracts.Records;
 using CapFrameX.Service.Contracts.Settings;
@@ -546,7 +547,7 @@ public sealed class HeldCaptureTests : IAsyncLifetime
     [InlineData("a:b", "a_b.json")]
     [InlineData("Doom: Eternal?", "Doom_ Eternal_.json")]
     public void The_name_of_a_file_that_is_written_again_leads_nowhere(string origin, string name) =>
-        Assert.Equal(name, Capture.LegacyCaptureRecordWriter.FileNameOf(origin));
+        Assert.Equal(name, LegacyCaptureRecordWriter.FileNameOf(origin));
 
     [Fact]
     public async Task The_comment_is_in_the_list_whether_a_record_points_or_holds()

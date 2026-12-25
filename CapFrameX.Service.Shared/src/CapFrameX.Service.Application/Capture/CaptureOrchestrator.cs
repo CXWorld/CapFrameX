@@ -33,7 +33,7 @@ public sealed record CaptureCommandResult(bool Accepted, string? Problem, Captur
 /// A capture is cut by the frames' own clock, not by when they arrived: the start is the moment of
 /// the request (after the delay), and the stop waits <see cref="GatherLateFrames"/> for the frames
 /// that were still under way, as 1.x does. <see cref="CaptureWindow"/> then cuts them, the run goes
-/// into the <see cref="RunHistory"/> and is written by the <see cref="ICaptureRecordWriter"/>.
+/// into the <see cref="RunHistory"/> and is stored by the <see cref="ICaptureRecordWriter"/>.
 /// </para>
 /// <para>
 /// The frames of a target can end: the game exits, or the frame source is gone
@@ -304,7 +304,7 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
     }
 
     /// <summary>
-    /// The service ends: takes no new capture, stops the one that runs as a hotkey would, and returns when it is written.
+    /// The service ends: takes no new capture, stops the one that runs as a hotkey would, and returns when it is stored.
     /// </summary>
     public async Task CloseAsync()
     {
@@ -467,7 +467,7 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
     {
         _state = CaptureStates.Capturing;
 
-        // Now, because a game that ends with the capture is not in the list any more when the record is written.
+        // Now, because a game that ends with the capture is not in the list any more when the record is made.
         var process = _processes.Current.Processes.FirstOrDefault(process => process.ProcessId == _captureTarget?.ProcessId);
         _captureGpu = (process?.GpuName, process?.GpuDriver);
         _startTimestamp = _time.GetTimestamp();
@@ -624,11 +624,11 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
         }
 
         string message;
-        var level = "info";
+        string level;
 
         try
         {
-            message = await FinishAsync(frames, target, new CaptureWindowRequest(startSeconds, elapsedSeconds, definedSeconds), sensorLog);
+            (message, level) = await FinishAsync(frames, target, new CaptureWindowRequest(startSeconds, elapsedSeconds, definedSeconds), sensorLog);
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
@@ -654,7 +654,7 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
             _state = _subscription is null ? CaptureStates.Idle : CaptureStates.Armed;
             _message = message;
             _processes.HoldTarget(false);
-            AddLog(message, message.StartsWith("No ", StringComparison.Ordinal) ? "warning" : level);
+            AddLog(message, level);
 
             // The target may have changed while the capture held the old one.
             // One whose frames ended is left to the next refresh of the list, which knows whether it still runs.
@@ -689,7 +689,8 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
         await Task.WhenAny(late, gathered, Task.Delay(GatherAtTheEnd, _time));
     }
 
-    private async Task<string> FinishAsync(
+    /// <returns>What became of the capture, and whether that is as it should be: "info", or "warning".</returns>
+    private async Task<(string Message, string Level)> FinishAsync(
         List<FrameSample> frames,
         CaptureTargetDto? target,
         CaptureWindowRequest request,
@@ -702,7 +703,7 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
         {
             _logger.LogWarning("Capture produced no run: {Error}", cut.Error);
 
-            return "No run was written: " + (cut.Error ?? "the capture had no target.");
+            return ("No run was saved: " + (cut.Error ?? "the capture had no target."), "warning");
         }
 
         if (cut.DroppedSwapChainFrames > 0)
@@ -729,24 +730,27 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
 
         var machine = _system is null ? null : await _system.DescribeAsync(gpu.Name, gpu.Driver);
         var writeSingle = !(settings.UseRunHistory && settings.Aggregate && settings.SaveAggregationOnly);
-        string? written = null;
+        StoredCapture? stored = null;
+        string? problem = null;
 
         if (writeSingle)
         {
-            written = await _writer.WriteAsync(new CaptureRecordRequest(target.ProcessName, gameName, [run], captured.CapturedAt, Machine: machine));
+            stored = await _writer.WriteAsync(new CaptureRecordRequest(target.ProcessName, gameName, [run], captured.CapturedAt, Machine: machine));
+            problem = stored?.Problem;
 
-            if (written is not null && outcome.Index > 0)
+            if (stored?.FilePath is { } file && outcome.Index > 0)
             {
-                _history.SetFileName(outcome.Index, Path.GetFileName(written));
+                _history.SetFileName(outcome.Index, Path.GetFileName(file));
             }
         }
 
         if (outcome.AggregatedRuns is { } aggregated)
         {
-            var file = await _writer.WriteAsync(new CaptureRecordRequest(
+            var together = await _writer.WriteAsync(new CaptureRecordRequest(
                 target.ProcessName, gameName, [.. aggregated.Select(entry => entry.Run)], captured.CapturedAt, Machine: machine));
+            problem ??= together?.Problem;
 
-            if (file is not null)
+            if (together?.FilePath is { } file)
             {
                 _history.SetAggregatedFileName(Path.GetFileName(file));
             }
@@ -766,9 +770,14 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
 
         var label = outcome.Index > 0 ? $"Run {outcome.Index}" : "Capture";
 
-        return written is not null
-            ? $"{label} saved · {summary}"
-            : writeSingle ? $"{label} recorded but not written · {summary}" : $"{label} recorded · {summary}";
+        if (problem is not null)
+        {
+            return ($"{label} saved as a file in the capture folder · {summary}. {problem}", "warning");
+        }
+
+        return stored is not null
+            ? ($"{label} saved · {summary}", "info")
+            : writeSingle ? ($"{label} recorded but not saved · {summary}", "warning") : ($"{label} recorded · {summary}", "info");
     }
 
     private void OnTargetChanged(CaptureTargetDto? target)

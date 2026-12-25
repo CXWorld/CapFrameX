@@ -6,6 +6,7 @@ using CapFrameX.Service.Core.Platform;
 using CapFrameX.Service.Core.Security;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Net.Http.Headers;
 
 namespace CapFrameX.Service.Api;
 
@@ -44,8 +45,8 @@ public static class CapFrameXApiExtensions
                     : AppOrigins)
                 .AllowAnyHeader()
                 .AllowAnyMethod()
-                // The page has another origin than the service, and reads no other header of its own.
-                .WithExposedHeaders(OverlayPreviewHeaders.Game)));
+                // The page has another origin than the service, and reads no other headers: what an export is called is in the second.
+                .WithExposedHeaders(OverlayPreviewHeaders.Game, HeaderNames.ContentDisposition)));
 
         services.AddSingleton<BridgeEventStream>();
         // One stream, two ways in: controllers take it directly, background work through the

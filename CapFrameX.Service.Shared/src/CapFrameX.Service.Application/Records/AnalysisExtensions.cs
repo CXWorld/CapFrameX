@@ -39,6 +39,7 @@ public static class AnalysisExtensions
         services.AddScoped<RecordLibrary>();
         services.AddScoped<RecordAnalyzer>();
         services.AddScoped<RecordStore>();
+        services.AddScoped<RecordExporter>();
         services.AddScoped<RecordImporter>();
         services.AddScoped<ImportSources>();
         services.TryAddSingleton(provider => new RecordImportJob(

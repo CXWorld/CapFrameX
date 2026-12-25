@@ -14,10 +14,11 @@ using Newtonsoft.Json;
 namespace CapFrameX.Service.Application.Capture;
 
 /// <summary>
-/// Writes a finished capture as a CapFrameX record: the JSON format of 1.x, into the capture folder
-/// the record index watches.
+/// Makes a CapFrameX record of a finished capture: the JSON format of 1.x, and its file where one is wanted.
 /// </summary>
 /// <remarks>
+/// A capture goes into the database (<see cref="CaptureRecorder"/>), in this format. As a file it is written into the capture folder only
+/// where the database does not take it, and elsewhere by an export.
 /// <list type="bullet">
 /// <item>The model is 1.x's own (<c>CapFrameX.Data.Session</c>) and the writer the one that saves
 /// edits (<see cref="RecordFileWriter"/>), so 1.9.x opens a 2.0 capture as one of its own, and the
@@ -36,7 +37,7 @@ namespace CapFrameX.Service.Application.Capture;
 /// (<see cref="CaptureRecordRequest.System"/>), which 1.x copies from the first one.</item>
 /// </list>
 /// </remarks>
-public sealed class LegacyCaptureRecordWriter : ICaptureRecordWriter
+public sealed class LegacyCaptureRecordWriter
 {
     private readonly RecordIndexOptions _index;
     private readonly RecordFileWriter _files;
@@ -106,29 +107,25 @@ public sealed class LegacyCaptureRecordWriter : ICaptureRecordWriter
             ? processName
             : processName + executableExtension;
 
-    /// <inheritdoc />
-    public async Task<string?> WriteAsync(CaptureRecordRequest request, CancellationToken cancellationToken = default)
+    /// <summary>A record as 1.x writes it into its file.</summary>
+    /// <param name="session">What <see cref="Build"/> made.</param>
+    public static string Text(ISession session) => JsonConvert.SerializeObject(session);
+
+    /// <summary>Writes a record into the capture folder, under 1.x's name, and has the index look there.</summary>
+    /// <param name="processName">The process it was captured from.</param>
+    /// <param name="text">The record as the text of its file.</param>
+    /// <param name="cancellationToken">Cancels the write.</param>
+    /// <returns>The file.</returns>
+    public async Task<string> WriteAsync(string processName, string text, CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(request);
-
-        if (request.Runs.Count == 0)
-        {
-            return null;
-        }
-
-        var session = Build(request);
         var directory = _index.CaptureDirectory;
 
         UserFiles.CreateFolder(directory);
 
-        var path = FreePath(directory, FileName(request.ProcessName, _time.GetLocalNow().DateTime, _executableExtension));
-        await _files.SaveAsync(path, session, cancellationToken);
+        var path = FreePath(directory, FileName(processName, _time.GetLocalNow().DateTime, _executableExtension));
+        await _files.SaveAsync(path, text, cancellationToken);
 
-        _logger.LogInformation(
-            "Capture written to '{Path}': {Runs} run(s), {Frames} frames.",
-            path,
-            session.Runs.Count,
-            session.Runs.Sum(run => run.CaptureData.MsBetweenPresents.Length));
+        _logger.LogInformation("Capture written to '{Path}'.", path);
 
         // The watcher sees the new file too; this makes sure the list does not wait for it.
         _index.Invalidate();
@@ -136,7 +133,7 @@ public sealed class LegacyCaptureRecordWriter : ICaptureRecordWriter
         return path;
     }
 
-    /// <summary>The record as it is written.</summary>
+    /// <summary>The record as it is stored.</summary>
     /// <param name="request">What was captured.</param>
     public Session Build(CaptureRecordRequest request)
     {

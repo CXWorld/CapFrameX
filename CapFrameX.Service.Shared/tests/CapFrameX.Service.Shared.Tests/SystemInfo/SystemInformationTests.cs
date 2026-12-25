@@ -163,7 +163,7 @@ public sealed class SystemInformationTests
             },
             Cpu, gpu);
 
-        var path = await CaptureAsync(system, writer);
+        var path = await CaptureAsync(system, new FilesOnly(writer));
 
         var info = (await new RecordFileReader().ReadAsync(path!)).Session!.Info;
         Assert.Equal("AMD Ryzen 7 9800X3D", info.Processor);
@@ -237,8 +237,13 @@ public sealed class SystemInformationTests
     {
         public string? Path { get; private set; }
 
-        public async Task<string?> WriteAsync(CaptureRecordRequest request, CancellationToken cancellationToken = default) =>
-            Path = await inner.WriteAsync(request, cancellationToken);
+        public async Task<StoredCapture?> WriteAsync(CaptureRecordRequest request, CancellationToken cancellationToken = default)
+        {
+            var stored = await inner.WriteAsync(request, cancellationToken);
+            Path = stored?.FilePath;
+
+            return stored;
+        }
     }
 
     private sealed class Provider(params SystemDescription[] parts) : ISystemInfoProvider

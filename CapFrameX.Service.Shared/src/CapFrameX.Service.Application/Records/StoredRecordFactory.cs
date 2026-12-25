@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Linq.Expressions;
 using CapFrameX.Data.Session.Classes;
 using CapFrameX.Data.Session.Contracts;
 using CapFrameX.Data.Session.Converters;
@@ -13,10 +14,10 @@ using StoredSession = CapFrameX.Service.Data.Models.Session;
 namespace CapFrameX.Service.Application.Records;
 
 /// <summary>
-/// Rebuilds a capture from what the database holds.
+/// How the database holds a capture: puts one in, and rebuilds it.
 /// </summary>
 /// <remarks>
-/// A record that holds its capture has no file to be read, so whoever works with captures gets it from here instead. The result is
+/// Nothing else knows in which form it lies there. A record that holds its capture has no file to be read, so whoever works with captures gets it from here instead. The result is
 /// the same model a file produces, with everything in it, which is why the statistics, the sensors, the aggregation and the report
 /// need to know nothing about where a record came from.
 /// </remarks>
@@ -30,6 +31,47 @@ public static class StoredRecordFactory
     };
 
     private static readonly JsonSerializerSettings AsWritten = new() { DateParseHandling = DateParseHandling.None };
+
+    /// <summary>The same as <see cref="HasCapture"/>, as a question to the database.</summary>
+    public static Expression<Func<StoredRun, bool>> IsHeld { get; } = run => run.CaptureDataJson != null && run.CaptureDataJson != "";
+
+    /// <summary>Puts a capture into a record that has none.</summary>
+    /// <param name="record">The record.</param>
+    /// <param name="text">The capture as the text of its file, taken apart: what is stored.</param>
+    /// <param name="capture">The same as the model reads it, for what the runs are told apart by.</param>
+    public static void Hold(StoredSession record, RecordText text, ISession capture)
+    {
+        ArgumentNullException.ThrowIfNull(record);
+        ArgumentNullException.ThrowIfNull(text);
+        ArgumentNullException.ThrowIfNull(capture);
+
+        record.InfoJson = text.Info;
+
+        var runs = capture.Runs ?? [];
+
+        for (var index = 0; index < runs.Count; index++)
+        {
+            var run = runs[index];
+            var payload = index < text.Runs.Count ? text.Runs[index] : null;
+
+            record.Runs.Add(new StoredRun
+            {
+                Id = Guid.NewGuid(),
+                SessionId = record.Id,
+                RunIndex = index,
+                Hash = run?.Hash,
+                CreatedAt = record.CreatedAt,
+                PresentMonRuntime = run?.PresentMonRuntime,
+                SampleTime = run?.SampleTime ?? 0,
+                CaptureDataJson = payload?.CaptureData,
+                SensorDataJson = payload?.SensorData,
+                RtssFrameTimesJson = payload?.RtssFrameTimes,
+                PmdGpuPowerJson = payload?.PmdGpuPower,
+                PmdCpuPowerJson = payload?.PmdCpuPower,
+                PmdSystemPowerJson = payload?.PmdSystemPower,
+            });
+        }
+    }
 
     /// <summary>Whether a record carries its capture rather than pointing at one.</summary>
     /// <param name="runs">The record's runs.</param>

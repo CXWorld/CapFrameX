@@ -143,7 +143,9 @@ public sealed class ServiceHostTests : IAsyncLifetime
             .First(entry => entry.GetProperty("id").GetString() == "capture").GetProperty("state").GetString());
         Assert.Contains("saved", back.GetProperty("message").GetString());
         Assert.Contains("It ended early: PresentMon ended", back.GetProperty("message").GetString());
-        Assert.Single(Directory.GetFiles(Path.Combine(_root.FullName, "Captures"), "*.json", SearchOption.AllDirectories));
+        await using var context = CapFrameXDbContextFactory.Create(Path.Combine(_root.FullName, CapFrameXDatabaseExtensions.FileName));
+        Assert.Single(context.Sessions);
+        Assert.Empty(Directory.GetFiles(Path.Combine(_root.FullName, "Captures")));
     }
 
     [Fact]
@@ -178,7 +180,7 @@ public sealed class ServiceHostTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task A_capture_that_runs_when_the_service_ends_is_written_and_nothing_is_left()
+    public async Task A_capture_that_runs_when_the_service_ends_is_stored_and_nothing_is_left()
     {
         // Windows gives a program five seconds at the end of the session, for all of this.
         await Reaches("armed", "the capture never armed");
@@ -197,9 +199,11 @@ public sealed class ServiceHostTests : IAsyncLifetime
         Assert.Empty(_installation.Running);
         Assert.Equal(0, _hotkeys.Registered);
 
-        var file = Assert.Single(Directory.GetFiles(Path.Combine(_root.FullName, "Captures"), "*.json", SearchOption.AllDirectories));
-        using var record = JsonDocument.Parse(await File.ReadAllTextAsync(file));
-        var times = record.RootElement.GetProperty("Runs")[0].GetProperty("CaptureData").GetProperty("TimeInSeconds");
+        // The database is what is left of the service.
+        Assert.Empty(Directory.GetFiles(Path.Combine(_root.FullName, "Captures")));
+        await using var context = CapFrameXDbContextFactory.Create(Path.Combine(_root.FullName, CapFrameXDatabaseExtensions.FileName));
+        using var data = JsonDocument.Parse(Assert.Single(context.SessionRuns.Select(run => run.CaptureDataJson).ToList())!);
+        var times = data.RootElement.GetProperty("TimeInSeconds");
         Assert.InRange(times[times.GetArrayLength() - 1].GetDouble(), 1.8, 2.6);
     }
 

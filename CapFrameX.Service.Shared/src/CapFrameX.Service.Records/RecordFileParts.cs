@@ -1,7 +1,9 @@
 using System.Text;
 using System.Text.Json;
+using CapFrameX.Data.Session.Contracts;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
+using Newtonsoft.Json.Serialization;
 using JsonException = System.Text.Json.JsonException;
 
 namespace CapFrameX.Service.Records;
@@ -62,6 +64,51 @@ public static class RecordFileParts
 
             return Cut(Encoding.UTF8.GetBytes(read?.ToString(Formatting.None) ?? "null"));
         }
+    }
+
+    /// <summary>The same parts of a capture that has no file: what <see cref="Read"/> would find in the one 1.x would write.</summary>
+    /// <remarks>
+    /// Without the way over the text of that file. An hour of a game is seventy megabytes of numbers, and at the end of the session Windows
+    /// gives the service five seconds to put them away. So the columns are written side by side, on half of the processor and no more than
+    /// four threads: the game may still be running.
+    /// </remarks>
+    /// <param name="capture">The capture.</param>
+    public static RecordText Of(ISession capture)
+    {
+        ArgumentNullException.ThrowIfNull(capture);
+
+        return new RecordText(
+            Text(capture.Info),
+            [.. (capture.Runs ?? []).Select(run => new RecordRunParts(
+                CaptureData: Columns(run.CaptureData),
+                SensorData: Text(run.SensorData2) ?? Text(run.SensorData),
+                RtssFrameTimes: Text(run.RTSSFrameTimes),
+                PmdGpuPower: Text(run.PmdGpuPower),
+                PmdCpuPower: Text(run.PmdCpuPower),
+                PmdSystemPower: Text(run.PmdSystemPower)))]);
+    }
+
+    private static readonly DefaultContractResolver Contracts = new();
+
+    private static string? Text(object? part) => part is null ? null : JsonConvert.SerializeObject(part);
+
+    private static string? Columns(ISessionCaptureData? data)
+    {
+        if (data is null)
+        {
+            return null;
+        }
+
+        var columns = ((JsonObjectContract)Contracts.ResolveContract(data.GetType())).Properties.Where(column => !column.Ignored && column.Readable).ToArray();
+        var texts = new string[columns.Length];
+
+        Parallel.For(
+            0,
+            columns.Length,
+            new ParallelOptions { MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount / 2, 1, 4) },
+            index => texts[index] = JsonConvert.SerializeObject(columns[index].ValueProvider!.GetValue(data)));
+
+        return "{" + string.Join(',', columns.Select((column, index) => $"\"{column.PropertyName}\":{texts[index]}")) + "}";
     }
 
     private static RecordText Cut(byte[] text)

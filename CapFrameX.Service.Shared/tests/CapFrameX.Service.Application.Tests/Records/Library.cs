@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using CapFrameX.Service.Application.Aggregation;
 using CapFrameX.Service.Application.Records;
 using CapFrameX.Service.Application.Settings;
 using CapFrameX.Service.Core.Bridge;
@@ -34,6 +35,7 @@ internal sealed class Library : IAsyncDisposable, IAppPaths, ILegacyCaptureLocat
         services.AddCapFrameXDatabase(this);
         services.AddCapFrameXRecordIndex(this);
         services.AddCapFrameXAnalysis();
+        services.AddCapFrameXAggregation();
         services.Replace(ServiceDescriptor.Singleton(new RecordIndexOptions
         {
             CaptureDirectory = CaptureDirectory,

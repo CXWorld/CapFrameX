@@ -4,9 +4,7 @@ using CapFrameX.Service.Application.Capture;
 using CapFrameX.Service.Application.Records;
 using CapFrameX.Service.Application.Settings;
 using CapFrameX.Service.Contracts.Aggregation;
-using CapFrameX.Service.Contracts.Bridge;
 using CapFrameX.Service.Contracts.Records;
-using CapFrameX.Service.Core.Bridge;
 using CapFrameX.Service.Data;
 using CapFrameX.Statistics.NetStandard.Contracts;
 using Microsoft.EntityFrameworkCore;
@@ -35,7 +33,7 @@ public enum AggregationSaveStatus
     /// <summary>A record of exactly these runs is in the library already.</summary>
     AlreadySaved,
 
-    /// <summary>The file could not be written.</summary>
+    /// <summary>It could neither be stored in the database nor written as a file.</summary>
     WriteFailed,
 }
 
@@ -68,29 +66,25 @@ public sealed record AggregationSaveOutcome(
 /// (<see cref="RunComparison"/>, which the capture's run history asks too). With some outliers,
 /// but not only outliers, 1.x offers the result with and without them; otherwise every run is
 /// aggregated.</item>
-/// <item>The result is the metrics over the frames of the runs taken together. Saving writes those
-/// runs, every run of every record, into a new record in the capture folder in 1.x's format, with
-/// the system of the first record, and indexes it at once so the library lists it.</item>
+/// <item>The result is the metrics over the frames of the runs taken together. Saving stores those
+/// runs, every run of every record, as a new record in the database, with the system of the first
+/// record, as every capture is stored (<see cref="CaptureRecorder"/>).</item>
 /// </list>
 /// Nothing here changes a record that exists; a preview writes nothing at all.
 /// </remarks>
 /// <param name="context">The service database, for the index rows.</param>
 /// <param name="analyzer">Reads the capture behind a record.</param>
-/// <param name="index">Indexes the new record.</param>
 /// <param name="settings">The aggregation and analysis settings.</param>
 /// <param name="analysis">The analysis options, which set the rounding.</param>
-/// <param name="writer">Writes the record in 1.x's format.</param>
-/// <param name="events">Tells the frontend the library changed.</param>
+/// <param name="recorder">Stores the record.</param>
 /// <param name="time">The clock of the new record.</param>
 /// <param name="logger">Records what was written.</param>
 public sealed class AggregationService(
     CapFrameXDbContext context,
     RecordAnalyzer analyzer,
-    RecordIndex index,
     SettingsStore settings,
     AnalysisSettings analysis,
-    LegacyCaptureRecordWriter writer,
-    IBridgeEventPublisher events,
+    CaptureRecorder recorder,
     TimeProvider time,
     ILogger<AggregationService>? logger = null)
 {
@@ -153,11 +147,11 @@ public sealed class AggregationService(
         }
 
         var first = chosen[0].Session!.Info;
-        string? path;
+        StoredCapture? stored;
 
         try
         {
-            path = await writer.WriteAsync(
+            stored = await recorder.WriteAsync(
                 new CaptureRecordRequest(
                     ProcessName: WithoutExtension(first.ProcessName),
                     GameName: string.IsNullOrWhiteSpace(first.GameName) ? null : first.GameName,
@@ -174,62 +168,39 @@ public sealed class AggregationService(
             return new AggregationSaveOutcome(
                 AggregationSaveStatus.WriteFailed,
                 [],
-                $"The new record could not be written into the capture folder: {exception.Message}",
+                $"The new record could be stored neither in the database nor as a file in the capture folder: {exception.Message}",
                 null,
                 null);
         }
 
-        if (path is null)
+        if (stored is null)
         {
-            return new AggregationSaveOutcome(AggregationSaveStatus.WriteFailed, [], "There was nothing to write.", null, null);
+            return new AggregationSaveOutcome(AggregationSaveStatus.WriteFailed, [], "There was nothing to save.", null, null);
         }
 
         _logger.LogInformation(
-            "Aggregated {Records} records of {Process} into '{Path}'{Outliers}.",
+            "Aggregated {Records} records of {Process} into '{Record}'{Outliers}.",
             chosen.Count,
             first.ProcessName,
-            path,
+            stored.RecordId?.ToString() ?? stored.FilePath,
             leaveOutliersOut ? ", without the outliers" : string.Empty);
 
-        var record = await IndexAsync(identity, cancellationToken);
+        // One that has become a file is found by the next scan, if the database takes that much.
+        var record = stored.RecordId is { } id
+            ? await context.Sessions.AsNoTracking().FirstOrDefaultAsync(row => row.Id == id, cancellationToken)
+            : null;
 
         return new AggregationSaveOutcome(
             AggregationSaveStatus.Saved,
             [],
             null,
-            new AggregationSavedDto(Path.GetFileName(path), record, result, !leaveOutliersOut && chosen.Any(run => run.Outlier)),
+            new AggregationSavedDto(
+                record is null ? null : RecordProjection.Summary(record),
+                result,
+                !leaveOutliersOut && chosen.Any(run => run.Outlier),
+                stored.FilePath is null ? null : Path.GetFileName(stored.FilePath),
+                stored.Problem),
             null);
-    }
-
-    /// <summary>
-    /// Takes the new file into the index now, so the answer can name the record the library lists.
-    /// </summary>
-    /// <remarks>
-    /// The folder watcher would find it as well, a couple of seconds later, and then find nothing to
-    /// do. Should a scan of its own be running at this moment and this one fail on it, the record is
-    /// still written: the answer leaves the record out and the watcher's scan lists it.
-    /// </remarks>
-    private async Task<RecordSummaryDto?> IndexAsync(string identity, CancellationToken cancellationToken)
-    {
-        try
-        {
-            var scan = await index.ScanAsync(cancellationToken);
-
-            if (!scan.IsEmpty)
-            {
-                events.Publish(BridgeEventTypes.RecordsChanged, new RecordsChangedDto(scan.Added, scan.Updated, scan.Removed));
-            }
-        }
-        catch (Exception exception) when (exception is DbUpdateException or InvalidOperationException or IOException)
-        {
-            _logger.LogWarning(exception, "The new aggregate was written but not indexed at once; the folder watcher will.");
-        }
-
-        var row = await context.Sessions
-            .AsNoTracking()
-            .FirstOrDefaultAsync(record => record.Hash == identity, cancellationToken);
-
-        return row is null ? null : RecordProjection.Summary(row);
     }
 
     private async Task<(IReadOnlyList<string> Errors, Plan? Plan)> PlanAsync(AggregationRequest request, CancellationToken cancellationToken)

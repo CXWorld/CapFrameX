@@ -493,6 +493,32 @@ public sealed class PrivilegeBoundaryTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task An_export_gives_out_nothing_the_user_could_not_read()
+    {
+        const string secret = "Zecret";
+        Capture(Captures);
+        var id = Assert.Single(await IndexAsync());
+        var hidden = Path.Combine(Captures, "hidden.json");
+        File.WriteAllText(hidden, secret);
+        LessUser.HideFromUser(hidden);
+
+        // Which file the capture is says the database, and that is the user's own file.
+        await SayInTheDatabase(hidden);
+
+        var one = await Send(HttpMethod.Get, $"records/{id}/file");
+        Assert.Equal(HttpStatusCode.Conflict, one.StatusCode);
+        Assert.DoesNotContain(secret, await one.Content.ReadAsStringAsync());
+
+        var all = await Send(HttpMethod.Post, "records/export", new { });
+        Assert.Equal(HttpStatusCode.OK, all.StatusCode);
+        using var archive = new System.IO.Compression.ZipArchive(await all.Content.ReadAsStreamAsync());
+        Assert.Equal(["Not exported.txt"], archive.Entries.Select(entry => entry.FullName));
+        using var list = new StreamReader(archive.Entries[0].Open());
+        Assert.DoesNotContain(secret, await list.ReadToEndAsync());
+        Assert.Equal("CapFrameX export: 0 of 1", archive.Comment);
+    }
+
+    [Fact]
     public async Task A_folder_that_is_closed_to_the_user_is_not_taken_for_an_empty_one()
     {
         // Its records would be gone from the index, and from every comparison they are in.

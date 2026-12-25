@@ -1,9 +1,9 @@
 namespace CapFrameX.Service.Application.Capture;
 
-/// <summary>A record writer that writes nothing, for a host that registered none.</summary>
+/// <summary>A record writer that stores nothing, for a host that registered none.</summary>
 public sealed class NoCaptureRecordWriter : ICaptureRecordWriter
 {
     /// <inheritdoc />
-    public Task<string?> WriteAsync(CaptureRecordRequest request, CancellationToken cancellationToken = default) =>
-        Task.FromResult<string?>(null);
+    public Task<StoredCapture?> WriteAsync(CaptureRecordRequest request, CancellationToken cancellationToken = default) =>
+        Task.FromResult<StoredCapture?>(null);
 }

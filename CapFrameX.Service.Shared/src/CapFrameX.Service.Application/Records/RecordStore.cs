@@ -285,7 +285,7 @@ public sealed class RecordStore(
         }
 
         var folder = options.CaptureDirectory;
-        var path = LegacyCaptureRecordWriter.FreePath(folder, LegacyCaptureRecordWriter.FileNameOf(record.ImportedFrom ?? record.GameName));
+        var path = LegacyCaptureRecordWriter.FreePath(folder, RecordExporter.NameOf(record));
 
         UserFiles.CreateFolder(folder);
 
@@ -298,7 +298,7 @@ public sealed class RecordStore(
     }
 
     private Task<bool> HoldsCaptureAsync(Guid id, CancellationToken cancellationToken) =>
-        context.SessionRuns.AnyAsync(run => run.SessionId == id && run.CaptureDataJson != null && run.CaptureDataJson != "", cancellationToken);
+        context.SessionRuns.Where(run => run.SessionId == id).AnyAsync(StoredRecordFactory.IsHeld, cancellationToken);
 
     private static RecordChange NotIndexed(Guid id) => new(RecordChangeStatus.NotIndexed, $"No record with id '{id}' is indexed.");
 

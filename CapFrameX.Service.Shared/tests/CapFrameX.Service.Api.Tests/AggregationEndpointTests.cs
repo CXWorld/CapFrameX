@@ -238,7 +238,7 @@ public sealed class AggregationEndpointTests(AggregationApiFactory factory)
     }
 
     [Fact]
-    public async Task Saving_without_the_outliers_writes_a_record_the_library_lists_and_analysis_reads()
+    public async Task Saving_without_the_outliers_makes_a_record_the_library_lists_and_analysis_reads()
     {
         var paths = WriteSession();
         var ids = await IndexAsync(paths);
@@ -249,8 +249,8 @@ public sealed class AggregationEndpointTests(AggregationApiFactory factory)
 
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         var saved = (await response.Content.ReadFromJsonAsync<AggregationSavedDto>(Json))!;
-        var local = factory.Time.GetLocalNow().DateTime;
-        Assert.Equal($"CapFrameX-Cyberpunk2077.exe-{local:yyyy-MM-dd'T'HHmmss}.json", saved.FileName);
+        Assert.Equal((null, null), (saved.FileName, saved.Problem));
+        Assert.Equal(4, Directory.GetFiles(factory.CaptureDirectory).Length);
         Assert.False(saved.IncludesOutliers);
         Assert.Equal(preview.WithoutOutliers, saved.Result);
         Assert.NotNull(saved.Record);
@@ -271,7 +271,7 @@ public sealed class AggregationEndpointTests(AggregationApiFactory factory)
     }
 
     [Fact]
-    public async Task The_written_record_is_1x_s_the_runs_chained_and_the_system_of_the_first_capture()
+    public async Task The_new_record_is_1x_s_the_runs_chained_and_the_system_of_the_first_capture()
     {
         var first = AggregationCaptures.Write(factory.CaptureDirectory, "a", seed: 1, frameMs: 7.06, runs: 2, processor: "Core Ultra 9 285K", sensors: true);
         var second = AggregationCaptures.Write(factory.CaptureDirectory, "b", seed: 2, frameMs: 7.08, processor: "Ryzen 7 9800X3D", sensors: true);
@@ -282,7 +282,10 @@ public sealed class AggregationEndpointTests(AggregationApiFactory factory)
 
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         var saved = (await response.Content.ReadFromJsonAsync<AggregationSavedDto>(Json))!;
-        var written = (await new RecordFileReader().ReadAsync(Path.Combine(factory.CaptureDirectory, saved.FileName))).Session!;
+        var export = await client.GetAsync($"/api/records/{saved.Record!.Id}/file");
+        var local = factory.Time.GetUtcNow().LocalDateTime;
+        Assert.Equal($"CapFrameX-Cyberpunk2077.exe-{local:yyyy-MM-dd'T'HHmmss}.json", export.Content.Headers.ContentDisposition?.FileName);
+        var written = new RecordFileReader().Parse(await export.Content.ReadAsStringAsync()).Session!;
         var sources = new[] { await ReadAsync(first), await ReadAsync(second) };
         var sourceRuns = sources.SelectMany(source => source.Runs).ToList();
 
@@ -333,7 +336,7 @@ public sealed class AggregationEndpointTests(AggregationApiFactory factory)
     }
 
     [Fact]
-    public async Task Saving_with_the_outliers_writes_every_run()
+    public async Task Saving_with_the_outliers_keeps_every_run()
     {
         var ids = await IndexAsync(WriteSession());
         using var client = factory.CreateCaller();
@@ -363,7 +366,7 @@ public sealed class AggregationEndpointTests(AggregationApiFactory factory)
         using var problem = JsonDocument.Parse(await again.Content.ReadAsStringAsync());
         Assert.Equal(saved.Record!.Id.ToString(), problem.RootElement.GetProperty("recordId").GetString());
         Assert.StartsWith("These runs are saved already, as", problem.RootElement.GetProperty("detail").GetString());
-        Assert.Equal(5, Directory.GetFiles(factory.CaptureDirectory).Length);
+        Assert.Equal(5, (await client.GetFromJsonAsync<RecordsListResponse>("/api/records", Json))!.Total);
     }
 
     [Fact]

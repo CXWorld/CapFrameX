@@ -91,15 +91,14 @@ public sealed record AggregationResultDto(
     double DurationSeconds);
 
 /// <summary>What saving the aggregate did.</summary>
-/// <param name="FileName">The file it was written to, in the capture folder.</param>
-/// <param name="Record">
-/// The new record as the library lists it; null when the index has not taken it up yet, which it
-/// does on its own a moment later.
-/// </param>
+/// <param name="Record">The new record as the library lists it; null when it is a file the index has not taken up yet.</param>
 /// <param name="Result">The metrics of what was written.</param>
 /// <param name="IncludesOutliers">Whether outliers were written into it.</param>
+/// <param name="FileName">The file in the capture folder it was written to, because the database did not take it; else null.</param>
+/// <param name="Problem">Why it did not, in a sentence for the user.</param>
 public sealed record AggregationSavedDto(
-    string FileName,
     RecordSummaryDto? Record,
     AggregationResultDto Result,
-    bool IncludesOutliers);
+    bool IncludesOutliers,
+    string? FileName = null,
+    string? Problem = null);

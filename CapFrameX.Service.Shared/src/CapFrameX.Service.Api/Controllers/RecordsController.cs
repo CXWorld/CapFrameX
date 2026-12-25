@@ -1,14 +1,17 @@
+using System.Globalization;
+using System.Text;
 using CapFrameX.Service.Analysis;
 using CapFrameX.Service.Application.Records;
 using CapFrameX.Service.Application.Settings;
 using CapFrameX.Service.Contracts.Analysis;
 using CapFrameX.Service.Contracts.Records;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Net.Http.Headers;
 
 namespace CapFrameX.Service.Api.Controllers;
 
 /// <summary>
-/// The captures the service has indexed.
+/// The captures the service knows.
 /// </summary>
 /// <remarks>
 /// Served from the index rather than from the capture folder: the list has to appear at once even
@@ -18,6 +21,7 @@ namespace CapFrameX.Service.Api.Controllers;
 /// <param name="library">Reads the list.</param>
 /// <param name="analyzer">Reads and analyses the capture behind a record.</param>
 /// <param name="store">Changes a record, or removes it.</param>
+/// <param name="exporter">Gives captures out as files.</param>
 /// <param name="settings">Supplies the analysis options the user configured.</param>
 [ApiController]
 [Route("api/records")]
@@ -25,6 +29,7 @@ public sealed class RecordsController(
     RecordLibrary library,
     RecordAnalyzer analyzer,
     RecordStore store,
+    RecordExporter exporter,
     SettingsStore settings) : ControllerBase
 {
     /// <summary>Lists the indexed captures, newest first.</summary>
@@ -90,8 +95,7 @@ public sealed class RecordsController(
 
     /// <summary>Corrects what a capture recorded about itself.</summary>
     /// <remarks>
-    /// The change is written into the capture file, so it survives being copied elsewhere and
-    /// CapFrameX 1.x sees it too. A field left out of the body is left alone.
+    /// The change is written where the capture is: into the database, or into its file. A field left out of the body is left alone.
     /// </remarks>
     /// <param name="id">Identity of the record.</param>
     /// <param name="edit">What to change.</param>
@@ -134,6 +138,47 @@ public sealed class RecordsController(
         var change = await store.DeleteAsync(id, cancellationToken);
 
         return change.IsSuccess ? NoContent() : Refused(change);
+    }
+
+    /// <summary>One capture as a file of CapFrameX 1.x, with the user's corrections.</summary>
+    /// <param name="id">Identity of the record.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    [HttpGet("{id:guid}/file")]
+    public async Task<IActionResult> Export(Guid id, CancellationToken cancellationToken)
+    {
+        var (load, capture) = await exporter.ReadAsync(id, cancellationToken);
+
+        return capture is null ? Failed(load) : File(Encoding.UTF8.GetBytes(capture.Text), "application/json", capture.Name);
+    }
+
+    /// <summary>Several captures, or all of them, as files of CapFrameX 1.x in a ZIP archive.</summary>
+    /// <remarks>
+    /// Sent while it is made, so nothing of it is kept on this PC. One that is whole ends with a comment that says how many captures are
+    /// in it (<see cref="ExportedArchive.Comment"/>); a list in it names those that could not be read.
+    /// </remarks>
+    /// <param name="request">Which.</param>
+    /// <param name="cancellationToken">Gives up.</param>
+    [HttpPost("export")]
+    public async Task<IActionResult> Export([FromBody] RecordExportRequest request, CancellationToken cancellationToken)
+    {
+        var ids = await exporter.FindAsync(request?.Ids, cancellationToken);
+
+        if (ids.Count == 0)
+        {
+            return Problem(
+                title: "There is nothing to export.",
+                detail: request?.Ids is null ? "There are no captures yet." : "None of these captures is there any more.",
+                statusCode: StatusCodes.Status404NotFound);
+        }
+
+        Response.ContentType = "application/zip";
+        Response.Headers.ContentDisposition = new ContentDispositionHeaderValue("attachment")
+        {
+            FileName = string.Create(CultureInfo.InvariantCulture, $"CapFrameX-captures-{DateTime.Now:yyyy-MM-dd'T'HHmmss}.zip"),
+        }.ToString();
+        await exporter.WriteAsync(ids, Response.Body, cancellationToken);
+
+        return new EmptyResult();
     }
 
     /// <summary>Analyses one indexed capture.</summary>
