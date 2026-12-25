@@ -349,7 +349,7 @@
 					<!-- Independent sections keep future options local to their topic. Three columns from about
 					     1400 px (a maximized 1080p window), two in narrower windows, one below that; each card
 					     names its column for both layouts so the columns stay balanced. -->
-					<ctrls:OsdColumnsPanel Margin="0 0 14 20" HorizontalAlignment="Left" ColumnWidth="444" Spacing="12">
+					<ctrls:OsdColumnsPanel Margin="0 0 8 20" ColumnWidth="444" Spacing="12">
 							<Border ctrls:OsdColumnsPanel.ThreeColumnIndex="0" ctrls:OsdColumnsPanel.TwoColumnIndex="0" Style="{StaticResource OsdOptionsCard}">
 								<StackPanel>
 									<TextBlock Style="{StaticResource OsdOptionsSectionHeader}" Text="{loc:Tr OverlayView_General}"/>
