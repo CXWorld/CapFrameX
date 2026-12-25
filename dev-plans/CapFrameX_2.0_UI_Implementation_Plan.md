@@ -416,6 +416,8 @@ of its own.
 - **The mode.** The three of `APP_MODES`, Full chosen beforehand, saved as `window.mode`; the window follows what the service then says.
   A window that was started with `--mode` keeps its mode, and the page says that the choice counts from the next start.
 - **The captures.** Each folder with how many captures and how much they take, "yes" chosen beforehand, the "no" always in sight beside it.
+  A capture that lies there twice counts once, as in the list; which files are copies the service knows when it has read the folder, and the page
+  asks again then.
   "Yes" shows how far it is; the import can be left to itself or stopped, and says in the end how many came, how many were there already,
   and which failed and why. "Not now" copies nothing. Later it is in Settings, Paths and storage. Where nothing is found, which is
   the rule on Linux, there is one question. Where the drive has no room, there is no "yes".
@@ -618,7 +620,7 @@ POST   /api/records/import  { path, recursive }  -> ImportResultDto { imported, 
 
 `sources` reads CapFrameX 1.x's `AppSettings.json`, to suggest where to look - the whole of
 the legacy relationship, and only a suggestion - and names the watched folder as well. It counts the captures that are not in the database
-yet. `settings.import.offered` remembers that the
+yet, a capture that is there under two names once. In a folder the service does not watch it cannot know before the import, and counts files. `settings.import.offered` remembers that the
 import was offered, so somebody who declined is not asked again at every start.
 
 The import in the background (2026-12-25) is the service's and not the window's: `import.changed` says how far it is. It stores one file at a time, waits while a

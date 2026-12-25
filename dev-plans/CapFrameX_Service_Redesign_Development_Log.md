@@ -6851,6 +6851,29 @@ failure. Planted faults, 8 in a copy: each is found, one only after a test had b
 
 **Known gaps.** Not tried after a real setup, where 1.x has just been removed. On this PC, where 1.9 is installed, Windows' answer was compared with the list of programs, and nothing would be removed.
 
+## 2026-12-25 - After the first run with administrator rights, and captures that are there twice
+
+**The run.** `tools/Test-UserRights.ps1` ran with administrator rights on the owner's PC, with the state `6c2f1769` and the setup beside it. The service did everything it should. The script said "failed" three times, and each was its own fault:
+- *Token and port.* A condition without brackets around the whole of it: PowerShell took its first half for the answer and the second for further arguments. Nobody had seen it, because the rehearsal never came to that part. It does now, with reports that are made up: a good one, and ten with one
+  thing wrong each. With the old line put back, all eleven fail. The rehearsal also ends with 1 now when something in it failed.
+- *A folder in `C:\Windows\Temp`.* It was older than the run. The script asks for folders with the run's own name now, so that one that is there was made by it, and removes it.
+
+**Where that folder came from.** From the faults that were planted on the night of W4, in a copy: "files with administrator rights, as before" ran from 00:15:32 to 00:16:08, and the folder is from 00:15:42. `The_captures_go_into_no_folder_that_is_not_the_users` asks for that very path. The code as it is made no such
+folder; a service that keeps its rights does, since everybody may make one there. Shown by the same fault and test with another name. The tests' user is refused in Windows' folder by its name as well now, as in the service, so that no fault alone leaves anything there; with the fault planted again 26 tests fail and no
+folder is left. The empty folder was removed.
+
+**Twelve captures in the question, nine in the list.** The question counted files, the list captures: three were in the folder `Cloud` a second time. The import stores each once; it said "9 imported, 3 in the database already". Now a file is not offered whose capture belongs to a record with a file of its own that is there. Then the
+question, the progress and the result say nine. The page asks again when the service has read the folder, since it knows the copies only then, and the scan says so when it finds one. In a folder the service does not watch, copies are found by the import.
+
+**A capture that was in the folder and in no list.** Found on the way, and from this day's work on the import: the service remembers a copy as a file of the record that has its capture. When the file of that record was overwritten with another capture, the record became that one, and the copy was still taken for its
+own. The same where a file was moved aside for another one between two scans. Three tests failed; such copies are forgotten now, and a scan deals with changed files before new ones.
+
+**Verification.** All tests of the services, Release: 2,948 passed, 30 skipped as before; both services build. The page: 401 unit tests, and the 82 browser tests of the first start, the list and the settings. Planted faults: two for the folder, six for the records and three in the page, all found.
+The page in Edge against the real service in a copy of its own, with 120 made-up captures of which 80 were there twice, opened while the service still read them: the question went from 200 to 120, where the list was. The first try stopped at 128: the last word of the scan came while the page was still waiting for an answer, and an Angular
+resource takes no second request then. It asks once more now when it has the answer. A copy of the owner's folder in a temporary one: 12 files, 9 in the list, 9 in the question, 9 of 9 imported; his folder is as it was.
+
+**Known gaps.** The corrected script has not run with administrator rights, only its rehearsal. Other places of the page reload a resource on an event in the same way and can miss the last of two that come close together (`core/settings/app-settings.ts`, the games of the record list); seen by reading, not tried, not changed.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:
