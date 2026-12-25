@@ -49,6 +49,7 @@ and since 1.9.2 not on an update). And `ServiceSettings.json` in the same folder
 
 - **It replaces 1.x** (the owner, 2026-12-25): package and setup have the identity of 1.9's (`UpgradeCode`), so Windows removes package and entry of 1.x. A PC may have the setup of one version and the package of a later one; both go.
   The way back is the setup of 1.9, which removes 2.0 in the same way. 1.9 does not read 2.0's database, where its captures are: whoever goes back exports them first (Settings, Paths and storage).
+  The way back to an earlier 2.x: an update that changes the form of the database leaves a copy from before beside it for at least 14 days (`capframex-copy-<version>-<date>.db`). The earlier version does not start with the changed database, and says so and how to use the copy. What was captured since is not in it.
 - **Everything in one folder, `C:\Program Files\CapFrameX`** (the owner, 2026-12-25). `%LOCALAPPDATA%\Programs` was considered and dropped: the task starts the service as administrator without a prompt, and in a folder of the user's any program
   could put itself in its place. The service alone in Program Files would have been safe as well, but would have spread one program over two places.
 - **.NET is inside** (the service is published self-contained, 178 MB): users of 1.x have the runtime for desktop programs, but not the one with the web server. The Visual C++ runtime lies beside the wrappers of the vendors' libraries.

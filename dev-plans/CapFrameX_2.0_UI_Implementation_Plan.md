@@ -485,6 +485,15 @@ saved captures too. What follows from it:
 - **Files come out by an export** (5.4): one capture, several, or all of them as an archive. The file is the one 1.x would have written, with the user's corrections, under 1.x's name for it.
 - **Whoever goes back to 1.9 has to export his captures of 2.0 first**: 1.9 reads files and knows nothing of the database. The settings say it where the export is.
 - **The database is the only copy.** It is never replaced or deleted by the service. One that is damaged, or that cannot be opened, ends the start, and so does one of a later version; the desktop program says which it is (Windows service plan 2.3).
+- **An update that changes its form copies it before (the owner, 2026-12-25: "Ja, sichern").** What was put to him: "2.0 legt vor so einer Änderung eine Kopie der Datenbank an. Das kostet kurz Zeit und vorübergehend so viel Platz, wie die Datenbank groß ist". In the shared code
+  (`DatabaseMigrationService`, `DatabaseCopies`), so for Linux too.
+  - *When.* Something is in the database and migrations are pending. Not at a first start, not without a change.
+  - *What.* `capframex-copy-<version that worked with it>-<date>.db` beside the database, page by page through SQLite, so what is still in the WAL is in it. It has the name with `.tmp` behind it until it has the same tables and as many rows as the original. What broke off is cleared away at the next start.
+  - *Without a copy no change.* Then the service ends with 8 and says how much room it takes (its size and 32 MB).
+  - *Whose a file is* says a number in its head (SQLite's `application_id`), not only its name: only a file that has it is ever replaced or deleted. The version is in the head too (`user_version`), of every database, so it needs no table.
+  - *If a step fails*, those before it are through and stay: each is a transaction of its own. The service ends with 9, puts nothing back, and tries the rest at every start. The copy from before the first step stays the one, and the log says what to do with it. Where not even one step is through, the next start
+    makes a new one, since the version from before can have worked with the database meanwhile.
+  - *It goes* at a start 14 days or more after the change is through, a minute after that start, and only if SQLite finds the database whole (`quick_check`). There is one at most: that of the next change takes its place once it is whole.
 
 The folder scan stays for the capture directory, so both shapes exist side by side:
 a record either carries its capture (captured by 2.0, or imported) or points at one
