@@ -189,7 +189,7 @@
 										<DataTemplate x:Key="FpsChartContent">
 											<Grid>
 												<Grid Margin="0 0 50 0" Panel.ZIndex="1" HorizontalAlignment="Left" VerticalAlignment="Bottom">
-													<ComboBox  Width="100" Height="40" VerticalAlignment="Center" HorizontalAlignment="Left" Margin="150 0 0 15" materialDesign:HintAssist.Hint="{loc:Tr ComparisonView_FilterMode}"
+													<ComboBox  Width="100" Height="40" VerticalAlignment="Center" HorizontalAlignment="Left" Margin="165 0 0 15" materialDesign:HintAssist.Hint="{loc:Tr ComparisonView_FilterMode}"
 										                      materialDesign:HintAssist.IsFloating="True" MaxDropDownHeight="240"
                                                               SelectedItem="{Binding SelectedFilterMode}" SelectedIndex="1" ItemsSource="{Binding FilterModes}">
 														<ComboBox.ItemTemplate>
@@ -248,35 +248,41 @@
                                 TrackColor="Gray"
 							    Style="{StaticResource CustomRangeSlider}"
                                 Thumb.DragCompleted="RangeSlider_DragCompleted"/>
-							<StackPanel HorizontalAlignment="Left" VerticalAlignment="Bottom" Orientation="Horizontal" Margin="0 0 10 0" Height="25">
-								<TextBlock Text="{loc:Tr ComparisonView_RealTimeUpdate}" Margin="40 5 3 0" Foreground="{DynamicResource MaterialDesign.Brush.Foreground}" />
-								<CheckBox IsChecked="{Binding ComparisonRangeSliderRealTime, Mode=TwoWay}" Foreground="{DynamicResource MaterialDesign.Brush.Foreground}"/>
-							</StackPanel>
-							<StackPanel HorizontalAlignment="Center" VerticalAlignment="Bottom" Orientation="Horizontal" Margin="0 0 10 5" Height="22">
-								<TextBlock Text="{loc:Tr ComparisonView_Range}" Margin="0 5 5 0"/>
-								<TextBox x:Name="FirsSecondsTextbox" Background="{DynamicResource MaterialDesign.Brush.TextBox.FilledBackground}" Grid.Row="1" materialDesign:HintAssist.Hint="{loc:Tr ComparisonView_StartS}" HorizontalAlignment="Center" Width="45"
-                                    ToolTip="{loc:Tr ComparisonView_RangeSliderStartPoint}" PreviewKeyDown="FirstSecondsTextBox_PreviewKeyDown" PreviewTextInput="NumberValidationTextBox" TextAlignment="Center">
-									<TextBox.Text>
-										<Binding Path="FirstSeconds"
-                                            StringFormat="F2"
-								            Mode="TwoWay"
-								            UpdateSourceTrigger="LostFocus">
-										</Binding>
-									</TextBox.Text>
-								</TextBox>
-								<TextBlock Text="-" Margin="3 3 3 0"/>
-								<TextBox x:Name="LastSecondsTextbox" Background="{DynamicResource MaterialDesign.Brush.TextBox.FilledBackground}" Grid.Row="1" materialDesign:HintAssist.Hint="{loc:Tr ComparisonView_EndS}" HorizontalAlignment="Center" Width="45"
-                                        ToolTip="{loc:Tr ComparisonView_RangeSliderEndPoint}" PreviewKeyDown="LastSecondsTextBox_PreviewKeyDown" PreviewTextInput="NumberValidationTextBox" TextAlignment="Center">
-									<TextBox.Text>
-										<Binding Path="LastSeconds"
-                                                 StringFormat="F2"
-								                 Mode="TwoWay"
-								                 UpdateSourceTrigger="LostFocus">
-										</Binding>
-									</TextBox.Text>
-								</TextBox>
-								<TextBlock Text="{Binding RemainingRecordingTime}" Margin="10 0 0 0" VerticalAlignment="Center" FontSize="14"></TextBlock>
-							</StackPanel>
+							<Grid VerticalAlignment="Bottom">
+								<Grid.ColumnDefinitions>
+									<ColumnDefinition Width="Auto"/>
+									<ColumnDefinition Width="*"/>
+								</Grid.ColumnDefinitions>
+								<StackPanel VerticalAlignment="Bottom" Orientation="Horizontal" Margin="0 0 10 0" Height="25">
+									<TextBlock Text="{loc:Tr ComparisonView_RealTimeUpdate}" Margin="40 5 3 0" Foreground="{DynamicResource MaterialDesign.Brush.Foreground}" />
+									<CheckBox IsChecked="{Binding ComparisonRangeSliderRealTime, Mode=TwoWay}" Foreground="{DynamicResource MaterialDesign.Brush.Foreground}"/>
+								</StackPanel>
+								<StackPanel Grid.Column="1" HorizontalAlignment="Center" VerticalAlignment="Bottom" Orientation="Horizontal" Margin="0 0 10 5" Height="22">
+									<TextBlock Text="{loc:Tr ComparisonView_Range}" Margin="0 5 5 0"/>
+									<TextBox x:Name="FirsSecondsTextbox" Background="{DynamicResource MaterialDesign.Brush.TextBox.FilledBackground}" Grid.Row="1" materialDesign:HintAssist.Hint="{loc:Tr ComparisonView_StartS}" HorizontalAlignment="Center" Width="45"
+	                                    ToolTip="{loc:Tr ComparisonView_RangeSliderStartPoint}" PreviewKeyDown="FirstSecondsTextBox_PreviewKeyDown" PreviewTextInput="NumberValidationTextBox" TextAlignment="Center">
+										<TextBox.Text>
+											<Binding Path="FirstSeconds"
+	                                            StringFormat="F2"
+									            Mode="TwoWay"
+									            UpdateSourceTrigger="LostFocus">
+											</Binding>
+										</TextBox.Text>
+									</TextBox>
+									<TextBlock Text="-" Margin="3 3 3 0"/>
+									<TextBox x:Name="LastSecondsTextbox" Background="{DynamicResource MaterialDesign.Brush.TextBox.FilledBackground}" Grid.Row="1" materialDesign:HintAssist.Hint="{loc:Tr ComparisonView_EndS}" HorizontalAlignment="Center" Width="45"
+	                                        ToolTip="{loc:Tr ComparisonView_RangeSliderEndPoint}" PreviewKeyDown="LastSecondsTextBox_PreviewKeyDown" PreviewTextInput="NumberValidationTextBox" TextAlignment="Center">
+										<TextBox.Text>
+											<Binding Path="LastSeconds"
+	                                                 StringFormat="F2"
+									                 Mode="TwoWay"
+									                 UpdateSourceTrigger="LostFocus">
+											</Binding>
+										</TextBox.Text>
+									</TextBox>
+									<TextBlock Text="{Binding RemainingRecordingTime}" Margin="10 0 0 0" VerticalAlignment="Center" FontSize="14"></TextBlock>
+								</StackPanel>
+							</Grid>
 						</Grid>
 						<Grid Grid.Row="3" Margin="0 5 0 0" Background="Transparent">
 							<lvc:CartesianChart Foreground="{DynamicResource MaterialDesign.Brush.Foreground}" MouseDoubleClick="ResetLShapeChart_MouseDoubleClick" Series="{Binding ComparisonLShapeCollection}" Zoom="Y"
@@ -311,6 +317,7 @@
                                  Text="{loc:Tr ComparisonView_TypeYourTitleHere3}" Height="30" MinWidth="50" 
                                  FontSize="18" PreviewKeyDown="CustomTitle_PreviewKeyDown" />
 						<TextBlock Margin="0 5 0 0" DockPanel.Dock="Top" HorizontalAlignment="Center" FontSize="16" Text="{loc:Tr ComparisonView_TimeDifferencesBetweenTwoConsecutive}"
+                                   TextWrapping="Wrap" TextAlignment="Center"
                                    Visibility="{Binding HasComparisonItems, Converter={StaticResource TrueToVisibleConverter}}"></TextBlock>
 						<ScrollViewer VerticalScrollBarVisibility="Auto">
 							<lvc:CartesianChart VerticalAlignment="Top" MaxWidth="1050" Margin="20" Height="{Binding VarianceChartHeight}"  Hoverable="False" Series="{Binding VarianceStatisticCollection}" 
@@ -378,35 +385,41 @@
                                                  TrackColor="Gray"
 									             Style="{StaticResource CustomRangeSlider}"
                                                  Thumb.DragCompleted="RangeSlider_DragCompleted"/>
-							<StackPanel HorizontalAlignment="Left" VerticalAlignment="Bottom" Orientation="Horizontal" Margin="0 0 10 0" Height="25">
-								<TextBlock Text="{loc:Tr ComparisonView_RealTimeUpdate2}" Margin="40 5 3 0" Foreground="{DynamicResource MaterialDesign.Brush.Foreground}" />
-								<CheckBox IsChecked="{Binding ComparisonRangeSliderRealTime, Mode=TwoWay}" Foreground="{DynamicResource MaterialDesign.Brush.Foreground}"/>
-							</StackPanel>
-							<StackPanel HorizontalAlignment="Center" VerticalAlignment="Bottom" Orientation="Horizontal" Margin="0 0 10 5" Height="22">
-								<TextBlock Text="{loc:Tr ComparisonView_Range2}" Margin="0 5 5 0"/>
-								<TextBox Background="{DynamicResource MaterialDesign.Brush.TextBox.FilledBackground}" Grid.Row="1" materialDesign:HintAssist.Hint="{loc:Tr ComparisonView_StartS2}" HorizontalAlignment="Center" Width="45"
-                                         ToolTip="{loc:Tr ComparisonView_RangeSliderStartPoint2}" PreviewKeyDown="FirstSecondsTextBox_PreviewKeyDown" PreviewTextInput="NumberValidationTextBox" TextAlignment="Center">
-									<TextBox.Text>
-										<Binding Path="FirstSeconds"
-                                                 StringFormat="F2"
-								                 Mode="TwoWay"
-								                 UpdateSourceTrigger="LostFocus">
-										</Binding>
-									</TextBox.Text>
-								</TextBox>
-								<TextBlock Text="-" Margin="3 3 3 0"/>
-								<TextBox  Background="{DynamicResource MaterialDesign.Brush.TextBox.FilledBackground}" Grid.Row="1" materialDesign:HintAssist.Hint="{loc:Tr ComparisonView_EndS2}" HorizontalAlignment="Center" Width="45"
-                                        ToolTip="{loc:Tr ComparisonView_RangeSliderEndPoint2}" PreviewKeyDown="LastSecondsTextBox_PreviewKeyDown" PreviewTextInput="NumberValidationTextBox" TextAlignment="Center">
-									<TextBox.Text>
-										<Binding Path="LastSeconds"
-                                                 StringFormat="F2"
-								                 Mode="TwoWay"
-								                 UpdateSourceTrigger="LostFocus">
-										</Binding>
-									</TextBox.Text>
-								</TextBox>
-								<TextBlock Text="{Binding RemainingRecordingTime}" Margin="10 0 0 0" VerticalAlignment="Center" FontSize="14"></TextBlock>
-							</StackPanel>
+							<Grid VerticalAlignment="Bottom">
+								<Grid.ColumnDefinitions>
+									<ColumnDefinition Width="Auto"/>
+									<ColumnDefinition Width="*"/>
+								</Grid.ColumnDefinitions>
+								<StackPanel VerticalAlignment="Bottom" Orientation="Horizontal" Margin="0 0 10 0" Height="25">
+									<TextBlock Text="{loc:Tr ComparisonView_RealTimeUpdate2}" Margin="40 5 3 0" Foreground="{DynamicResource MaterialDesign.Brush.Foreground}" />
+									<CheckBox IsChecked="{Binding ComparisonRangeSliderRealTime, Mode=TwoWay}" Foreground="{DynamicResource MaterialDesign.Brush.Foreground}"/>
+								</StackPanel>
+								<StackPanel Grid.Column="1" HorizontalAlignment="Center" VerticalAlignment="Bottom" Orientation="Horizontal" Margin="0 0 10 5" Height="22">
+									<TextBlock Text="{loc:Tr ComparisonView_Range2}" Margin="0 5 5 0"/>
+									<TextBox Background="{DynamicResource MaterialDesign.Brush.TextBox.FilledBackground}" Grid.Row="1" materialDesign:HintAssist.Hint="{loc:Tr ComparisonView_StartS2}" HorizontalAlignment="Center" Width="45"
+	                                         ToolTip="{loc:Tr ComparisonView_RangeSliderStartPoint2}" PreviewKeyDown="FirstSecondsTextBox_PreviewKeyDown" PreviewTextInput="NumberValidationTextBox" TextAlignment="Center">
+										<TextBox.Text>
+											<Binding Path="FirstSeconds"
+	                                                 StringFormat="F2"
+									                 Mode="TwoWay"
+									                 UpdateSourceTrigger="LostFocus">
+											</Binding>
+										</TextBox.Text>
+									</TextBox>
+									<TextBlock Text="-" Margin="3 3 3 0"/>
+									<TextBox  Background="{DynamicResource MaterialDesign.Brush.TextBox.FilledBackground}" Grid.Row="1" materialDesign:HintAssist.Hint="{loc:Tr ComparisonView_EndS2}" HorizontalAlignment="Center" Width="45"
+	                                        ToolTip="{loc:Tr ComparisonView_RangeSliderEndPoint2}" PreviewKeyDown="LastSecondsTextBox_PreviewKeyDown" PreviewTextInput="NumberValidationTextBox" TextAlignment="Center">
+										<TextBox.Text>
+											<Binding Path="LastSeconds"
+	                                                 StringFormat="F2"
+									                 Mode="TwoWay"
+									                 UpdateSourceTrigger="LostFocus">
+											</Binding>
+										</TextBox.Text>
+									</TextBox>
+									<TextBlock Text="{Binding RemainingRecordingTime}" Margin="10 0 0 0" VerticalAlignment="Center" FontSize="14"></TextBlock>
+								</StackPanel>
+							</Grid>
 						</Grid>
 					</Grid>
 				</TabItem>
