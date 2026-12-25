@@ -1268,6 +1268,7 @@
     "OverlayRows_ValueColor": "数值颜色",
     "OverlayRows_ValueSize": "数值字号",
     "OverlayRows_ValueSizeHint": "数值的大小（百分比）。100 为正常大小。\n仅在 RTSS 中：较小的文字位于行的上部，加负号（-50）则位于下部。",
+    "OverlayView_ActiveRenderer": "渲染器：{0}",
     "OverlayView_AddsDisplayTimesOffUses": "添加显示时间 (Displaytime)。关闭时使用 Hook 的本地帧时间 (Frametime)；包含显示时间图表的磁贴设计仍会使用 PresentMon。",
     "OverlayView_AdjustThePlacementAndBackground": "调整 CapFrameX 叠加层内容的位置和背景。",
     "OverlayView_AlwaysLearnsCompatibilitySettingsFor": "始终为每个游戏学习兼容性设置。",

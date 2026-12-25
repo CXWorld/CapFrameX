@@ -9,10 +9,12 @@ using CapFrameX.Overlay;
 using CapFrameX.PresentMonInterface;
 using CapFrameX.Test.Mocks;
 using CapFrameX.ViewModel;
+using CapFrameX.ViewModel.OverlayRows;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Moq;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Reactive.Subjects;
 using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
@@ -25,7 +27,7 @@ namespace CapFrameX.Test.ViewModel
 {
     /// <summary>
     /// The line in the header of the Overlay page: why the overlay cannot be seen right now. It gives only
-    /// reasons CapFrameX knows for sure, and nothing while none is known.
+    /// reasons CapFrameX knows for sure, and names the renderer while none is known.
     /// </summary>
     [STATestClass]
     [DoNotParallelize]
@@ -34,6 +36,7 @@ namespace CapFrameX.Test.ViewModel
         private readonly Mock<IAppConfiguration> _configuration = new Mock<IAppConfiguration>();
         private readonly Subject<(string key, object value)> _configurationChanges = new Subject<(string key, object value)>();
         private readonly BehaviorSubject<bool> _overlayActive = new BehaviorSubject<bool>(true);
+        private readonly Mock<IOverlayService> _overlay = new Mock<IOverlayService>();
         private readonly Mock<IRTSSService> _rtss = new Mock<IRTSSService>();
         private readonly Subject<bool> _rtssMissing = new Subject<bool>();
         private readonly CaptureManager _captureManager = (CaptureManager)RuntimeHelpers.GetUninitializedObject(typeof(CaptureManager));
@@ -123,6 +126,48 @@ namespace CapFrameX.Test.ViewModel
             Assert.AreEqual(string.Empty, viewModel.OverlayNotVisibleReason);
         }
 
+        [TestMethod]
+        [DataRow(EOverlayRenderer.InGame, "OverlayView_CapFrameXInGame")]
+        [DataRow(EOverlayRenderer.HookFree, "OverlayView_CapFrameXHookFree")]
+        [DataRow(EOverlayRenderer.Rtss, "OverlayView_RTSS")]
+        public void AVisibleOverlayNamesItsRenderer(EOverlayRenderer renderer, string key)
+        {
+            string line = CreateViewModel(renderer).OverlayStatusLine;
+            Assert.AreEqual(string.Format(CxLang.T("OverlayView_ActiveRenderer"), CxLang.T(key)), line);
+            StringAssert.Contains(line, CxLang.T(key), "The text is missing in the catalog.");
+        }
+
+        [TestMethod]
+        public void TheReasonStandsInPlaceOfTheRenderer()
+        {
+            var viewModel = CreateViewModel(EOverlayRenderer.HookFree);
+
+            viewModel.IsOverlayActive = false;
+            Assert.AreEqual(viewModel.OverlayNotVisibleReason, viewModel.OverlayStatusLine);
+            CollectionAssert.Contains(_raised, nameof(OverlayViewModel.OverlayStatusLine));
+
+            viewModel.IsOverlayActive = true;
+            _raised.Clear();
+            viewModel.OverlayModeRtss = true;
+            StringAssert.Contains(viewModel.OverlayStatusLine, "RTSS");
+            CollectionAssert.Contains(_raised, nameof(OverlayViewModel.OverlayStatusLine));
+        }
+
+        [TestMethod]
+        public void TheRowsShowTheReadingsOfTheOverlay()
+        {
+            var entry = new OverlayEntryWrapper("Framerate") { GroupName = "A", ShowOnOverlay = true, ShowOnOverlayIsEnabled = true, IsNumeric = true, Value = 0.0 };
+            var copy = entry.Clone();
+            copy.Value = 60.0;
+            _overlay.SetupGet(service => service.CurrentOverlayEntries).Returns(new[] { copy });
+            var viewModel = CreateViewModel(EOverlayRenderer.HookFree);
+
+            viewModel.OverlayEntries.Add(entry);
+            Pump();
+
+            Assert.AreEqual("60", viewModel.RowEditor.Items.OfType<OverlayRowItem>().Single().Values[0].ValueText);
+        }
+
         // The preview starts either way: the overlay can be switched on while its window is open.
         [TestMethod]
         public void ThePreviewButtonSaysThatTheOverlayWillBeMissing()
@@ -190,12 +235,11 @@ namespace CapFrameX.Test.ViewModel
             _configuration.SetupGet(config => config.OnValueChanged).Returns(_configurationChanges);
             _rtss.Setup(service => service.IsRTSSInstalled()).Returns(isRtssInstalled);
             _rtss.SetupGet(service => service.IsMissingStream).Returns(_rtssMissing);
-            var overlay = new Mock<IOverlayService>();
-            overlay.SetupGet(service => service.IsOverlayActiveStream).Returns(_overlayActive);
+            _overlay.SetupGet(service => service.IsOverlayActiveStream).Returns(_overlayActive);
             var provider = new Mock<IOverlayEntryProvider>();
             provider.Setup(p => p.GetOverlayEntries(false)).Returns(() => Task.FromResult(Array.Empty<IOverlayEntry>()));
 
-            var viewModel = new OverlayViewModel(overlay.Object, provider.Object, _configuration.Object,
+            var viewModel = new OverlayViewModel(_overlay.Object, provider.Object, _configuration.Object,
                 Mock.Of<IPathService>(), Mock.Of<ISensorService>(), _rtss.Object, Mock.Of<IThreadAffinityController>(),
                 Mock.Of<IOnlineMetricService>(), new OverlayTemplateService(Mock.Of<ISensorService>()),
                 hookLearnedProfileService: null, hookOverlayStatusService: null, captureManager: _captureManager);

@@ -147,6 +147,11 @@ namespace CapFrameX.ViewModel
             }
         }
 
+        // Below the switches: why the overlay cannot be seen, or else which renderer shows it.
+        public string OverlayStatusLine => OverlayNotVisibleReason.Length > 0 ? OverlayNotVisibleReason
+            : string.Format(CxLang.T("OverlayView_ActiveRenderer"), CxLang.T(OverlayModeRtss ? "OverlayView_RTSS"
+                : OverlayModeHook ? "OverlayView_CapFrameXInGame" : "OverlayView_CapFrameXHookFree"));
+
         // Without the reason, the preview's empty window looks like an overlay that does not work.
         public string OverlayPreviewToolTip => OverlayNotVisibleReason.Length == 0
             ? CxLang.T("OverlayView_LaunchPreviewApp")
@@ -155,6 +160,7 @@ namespace CapFrameX.ViewModel
         private void RaiseOverlayNotVisibleReason()
         {
             RaisePropertyChanged(nameof(OverlayNotVisibleReason));
+            RaisePropertyChanged(nameof(OverlayStatusLine));
             RaisePropertyChanged(nameof(OverlayPreviewToolTip));
         }
 

@@ -1269,6 +1269,7 @@
     "OverlayRows_ValueColor": "값 색상",
     "OverlayRows_ValueSize": "값 크기",
     "OverlayRows_ValueSizeHint": "값의 크기(%)입니다. 100이 보통 크기입니다.\nRTSS에서만: 작은 글자는 줄의 위쪽에 표시되고, 빼기 기호(-50)를 붙이면 아래쪽에 표시됩니다.",
+    "OverlayView_ActiveRenderer": "렌더러: {0}",
     "OverlayView_AddsDisplayTimesOffUses": "화면 표시 간격을 추가합니다. 끄면 후킹에서 측정한 로컬 프레임 시간을 사용합니다. 화면 표시 간격 차트가 있는 타일 디자인은 항상 PresentMon을 사용합니다.",
     "OverlayView_AdjustThePlacementAndBackground": "CapFrameX 오버레이 콘텐츠의 위치와 배경을 조정합니다.",
     "OverlayView_AlwaysLearnsCompatibilitySettingsFor": "게임별 호환성 설정을 항상 학습합니다.",

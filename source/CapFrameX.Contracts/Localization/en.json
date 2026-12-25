@@ -1270,6 +1270,7 @@
     "OverlayRows_ValueColor": "Value color",
     "OverlayRows_ValueSize": "Value size",
     "OverlayRows_ValueSizeHint": "How large the value is, in percent. 100 is the normal size.\nOnly in RTSS: a smaller text stands at the top of the line, with a minus sign (-50) at the bottom.",
+    "OverlayView_ActiveRenderer": "Renderer: {0}",
     "OverlayView_AddsDisplayTimesOffUses": "Adds display times. Off uses the hook's local frametimes; tile designs with a display-time chart use PresentMon anyway.",
     "OverlayView_AdjustThePlacementAndBackground": "Adjust the placement and background of CapFrameX overlay content.",
     "OverlayView_AlwaysLearnsCompatibilitySettingsFor": "Always learns compatibility settings for each game.",

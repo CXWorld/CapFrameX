@@ -1269,6 +1269,7 @@
     "OverlayRows_ValueColor": "Color del valor",
     "OverlayRows_ValueSize": "Tam. valor",
     "OverlayRows_ValueSizeHint": "Tamaño del valor, en porcentaje. 100 es el tamaño normal.\nSolo en RTSS: un texto más pequeño queda arriba en la línea; con signo menos (-50), abajo.",
+    "OverlayView_ActiveRenderer": "Renderizador: {0}",
     "OverlayView_AddsDisplayTimesOffUses": "Añade los tiempos de pantalla. Desactivado usa los frametimes locales del hook; los diseños de mosaicos con un gráfico de tiempos de pantalla usan PresentMon de todos modos.",
     "OverlayView_AdjustThePlacementAndBackground": "Ajusta la posición y el fondo del contenido del overlay de CapFrameX.",
     "OverlayView_AlwaysLearnsCompatibilitySettingsFor": "Aprende siempre la configuración de compatibilidad de cada juego.",

@@ -1140,6 +1140,7 @@
     "OverlayRows_ValueColor": "Цвет значения",
     "OverlayRows_ValueSize": "Размер значения",
     "OverlayRows_ValueSizeHint": "Размер значения в процентах. 100 — обычный размер.\nТолько в RTSS: уменьшенный текст стоит у верхнего края строки, со знаком минус (-50) — у нижнего.",
+    "OverlayView_ActiveRenderer": "Рендерер: {0}",
     "OverlayView_AddsDisplayTimesOffUses": "Добавляет время отображения. Если выключено, используются локальные времена кадров внедрения; плиточные дизайны с графиком времени отображения всё равно используют PresentMon.",
     "OverlayView_AdjustThePlacementAndBackground": "Положение и фон содержимого оверлея CapFrameX.",
     "OverlayView_AlwaysLearnsCompatibilitySettingsFor": "Всегда запоминает параметры совместимости для каждой игры.",
