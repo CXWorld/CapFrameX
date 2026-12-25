@@ -194,6 +194,7 @@
     // AGGREGATION VIEW - Merging and averaging multiple benchmark sessions
     // =========================================================================
     "AggregationViewModel_ErrorWhileCalculatingResult": "Fehler bei der Berechnung des Ergebnisses. Bitte versuche es erneut.",
+    "AggregationViewModel_OutlierToolTip01": "Ausreißer: mehr als {0}% vom Median aller Einträge entfernt ({1})",
     "AggregationViewModel_LeftOut01": "Nicht hinzugefügt: {0}. Die Tabelle enthält Aufnahmen von {1}, und nur Aufnahmen desselben Spiels oder derselben App lassen sich aggregieren.",
     "AggregationView_Aggregate": "Aggregieren",
     "AggregationView_AggregateAllEntries": "Alle Einträge aggregieren",

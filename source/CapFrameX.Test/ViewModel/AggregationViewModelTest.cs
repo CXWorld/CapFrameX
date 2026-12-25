@@ -33,6 +33,26 @@ namespace CapFrameX.Test.ViewModel
     public class AggregationViewModelTest
     {
         [TestMethod]
+        public void OutlierToolTip_NamesTheMetricAndThePercentageInUse()
+        {
+            var context = new AggregationContext();
+            context.Model.SelectedSecondMetric = EMetric.P1;
+            context.Model.SelectedRelatedMetric = "Second";
+            context.Model.SelectedOutlierPercentage = 3;
+            Assert.AreEqual("Outlier: more than 3% away from the median of all entries (1% percentile)", context.Model.OutlierToolTip);
+
+            var changes = new List<string>();
+            context.Model.PropertyChanged += (_, e) => changes.Add(e.PropertyName);
+            context.Model.SelectedOutlierPercentage = 7;
+
+            CollectionAssert.Contains(changes, nameof(AggregationViewModel.OutlierToolTip), "A tooltip in use kept the old percentage.");
+            Assert.AreEqual("Outlier: more than 7% away from the median of all entries (1% percentile)", context.Model.OutlierToolTip);
+
+            context.Model.SelectedRelatedMetric = "Average";
+            Assert.AreEqual("Outlier: more than 7% away from the median of all entries (Average)", context.Model.OutlierToolTip);
+        }
+
+        [TestMethod]
         public void EntriesRebuiltForAnotherMetric_KeepTheirRecords()
         {
             var context = new AggregationContext();
@@ -42,6 +62,21 @@ namespace CapFrameX.Test.ViewModel
             context.Model.SelectedSecondMetric = EMetric.P5;
 
             CollectionAssert.AreEqual(records, context.Model.AggregationEntries.Select(entry => entry.FileRecordInfo).ToArray());
+        }
+
+        [TestMethod]
+        public void SingleEntryLeft_IsNoLongerMarkedAsAnOutlier()
+        {
+            // Regression: one entry is not analyzed, and it kept the mark of the last analysis.
+            var context = new AggregationContext { OutlierFlags = [true, false] };
+            var flags = new List<bool[]>();
+            using var subscription = context.Model.OutlierFlagStream.Subscribe(flags.Add);
+            context.Drop(context.Records(2));
+            CollectionAssert.AreEqual(new[] { true, false }, flags.Last());
+
+            context.Model.RemoveAggregationEntry(context.Model.AggregationEntries[1]);
+
+            CollectionAssert.AreEqual(new[] { false }, flags.Last());
         }
 
         [TestMethod]

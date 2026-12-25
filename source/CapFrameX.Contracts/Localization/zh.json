@@ -192,6 +192,7 @@
     // AGGREGATION VIEW - Merging and averaging multiple benchmark sessions
     // =========================================================================
     "AggregationViewModel_ErrorWhileCalculatingResult": "计算结果时出错。请重试。",
+    "AggregationViewModel_OutlierToolTip01": "离群值 (Outlier)：与所有条目的中位数相差超过 {0}%（{1}）",
     "AggregationViewModel_LeftOut01": "未添加：{0}。表中已有 {1} 的记录，只能汇总 (Aggregation) 同一游戏或应用的记录。",
     "AggregationView_Aggregate": "汇总",
     "AggregationView_AggregateAllEntries": "汇总所有条目",

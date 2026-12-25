@@ -182,6 +182,7 @@
     "OverlayDesigns_Shown": "Показывается в оверлее",
     "OverlayDesigns_ShownBadge": "В оверлее",
     "AggregationViewModel_ErrorWhileCalculatingResult": "Ошибка при расчёте результата. Попробуйте ещё раз.",
+    "AggregationViewModel_OutlierToolTip01": "Выброс: отклонение от медианы всех записей больше {0}% ({1})",
     "AggregationViewModel_LeftOut01": "Не добавлено: {0}. В таблице записи {1}, а агрегировать можно только записи одной игры или одного приложения.",
     "AggregationView_Aggregate": "Сводка",
     "AggregationView_AggregateAllEntries": "Агрегировать все записи",

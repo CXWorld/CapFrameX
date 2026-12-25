@@ -194,6 +194,7 @@
     // AGGREGATION VIEW - Merging and averaging multiple benchmark sessions
     // =========================================================================
     "AggregationViewModel_ErrorWhileCalculatingResult": "Error al calcular el resultado. Inténtalo de nuevo.",
+    "AggregationViewModel_OutlierToolTip01": "Valor atípico: se aleja más de un {0}% de la mediana de todas las entradas ({1})",
     "AggregationViewModel_LeftOut01": "No añadido: {0}. La tabla contiene registros de {1} y solo se pueden agregar registros del mismo juego o aplicación.",
     "AggregationView_Aggregate": "Agregar",
     "AggregationView_AggregateAllEntries": "Agregar todas las entradas",

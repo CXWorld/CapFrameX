@@ -194,6 +194,7 @@
     // AGGREGATION VIEW - Merging and averaging multiple benchmark sessions
     // =========================================================================
     "AggregationViewModel_ErrorWhileCalculatingResult": "Error while calculating result. Please try again.",
+    "AggregationViewModel_OutlierToolTip01": "Outlier: more than {0}% away from the median of all entries ({1})",
     "AggregationViewModel_LeftOut01": "Not added: {0}. The table holds records of {1}, and only records of the same game or app can be aggregated.",
     "AggregationView_Aggregate": "Aggregate",
     "AggregationView_AggregateAllEntries": "Aggregate all entries",
