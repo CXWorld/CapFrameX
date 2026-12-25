@@ -1,6 +1,7 @@
 import { Dialog } from '@angular/cdk/dialog';
 import { ChangeDetectionStrategy, Component, ElementRef, computed, inject, output, signal, viewChild } from '@angular/core';
 
+import { hasWords } from '../../../core/search';
 import { OverlayNewTileDto, OverlaySourceDto, OverlaySourceGroupDto } from '../../../data-access/overlay-editor-client';
 import { Icon } from '../../../ui/icon/icon';
 import { SearchField } from '../../../ui/search-field/search-field';
@@ -116,16 +117,10 @@ const capitalized = (name: string) => name.charAt(0).toUpperCase() + name.slice(
 
 /** The sections with what a search finds: every word, in whatever order, in the name, the section or the unit. */
 export function matching(sections: readonly PaletteSection[], search: string): readonly PaletteSection[] {
-  const words = search.toLowerCase().split(/\s+/).filter(Boolean);
-
   return sections
     .map((section) => ({
       ...section,
-      items: section.items.filter((item) => {
-        const text = `${item.name} ${section.title} ${item.words ?? item.note ?? ''}`.toLowerCase();
-
-        return words.every((word) => text.includes(word));
-      }),
+      items: section.items.filter((item) => hasWords(`${item.name} ${section.title} ${item.words ?? item.note ?? ''}`, search)),
     }))
     .filter(({ items }) => items.length > 0);
 }

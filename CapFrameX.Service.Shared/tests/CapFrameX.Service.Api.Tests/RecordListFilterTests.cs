@@ -172,6 +172,25 @@ public sealed class RecordListFilterTests(GuardedApiFactory factory)
         Assert.Equal("RT Overdrive, DLSS Quality", Assert.Single(page.Records).Comment);
     }
 
+    [Theory]
+    [InlineData("cyberpunk dlss", 1)]
+    [InlineData("  DLSS   77 ", 1)]
+    [InlineData("cyberpunk", 2)]
+    [InlineData("dlss witcher", 0)]
+    [InlineData("100% dlss", 0)]
+    public async Task The_search_takes_every_word_on_its_own(string search, int found)
+    {
+        // The game is in one column and what the user wrote in another.
+        await SeedAsync(
+            Row("Cyberpunk 2077", Monday, comment: "RT Overdrive, DLSS Quality"),
+            Row("Cyberpunk 2077", Monday.AddDays(1), comment: "native"),
+            Row("The Witcher 3", Monday.AddDays(2), comment: "native"));
+
+        var page = await ListAsync($"?search={Uri.EscapeDataString(search)}");
+
+        Assert.Equal(found, page.Total);
+    }
+
     [Fact]
     public async Task Sorting_by_a_metric_puts_the_fastest_first()
     {

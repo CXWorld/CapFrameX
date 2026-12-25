@@ -7,6 +7,7 @@ import { Observable, Subscription, firstValueFrom } from 'rxjs';
 import { BridgeConnection, BridgeEvents } from '../../core/bridge/bridge-events';
 import { saveFile, wordsFor } from '../../core/host/save-file';
 import { describeError } from '../../core/http/problem-details';
+import { hasWords } from '../../core/search';
 import { Capabilities } from '../../core/service/capabilities';
 import { AppSettings } from '../../core/settings/app-settings';
 import { OverlayClient } from '../../data-access/overlay-client';
@@ -387,9 +388,7 @@ export class OverlayStore {
   }
 
   private matching(entries: readonly OverlayEntry[]): readonly OverlayEntry[] {
-    const text = this.filter().trim().toLowerCase();
-
-    return text ? entries.filter((entry) => entry.name.toLowerCase().includes(text)) : entries;
+    return entries.filter((entry) => hasWords(entry.name, this.filter()));
   }
 
   private connect(): void {

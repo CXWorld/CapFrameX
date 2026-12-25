@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 
+import { hasWords } from '../../../core/search';
 import { OverlayReadingDto, OverlaySourceDto } from '../../../data-access/overlay-editor-client';
 import { ChoiceGroup, ListPicker } from './list-picker';
 
@@ -26,13 +27,12 @@ export function noteOf(source: OverlaySourceDto, sources: readonly OverlaySource
  * @param everything Whether the single sensors are listed without a search as well.
  */
 export function offered(sources: readonly OverlaySourceDto[], search: string, everything: boolean): readonly SourceGroup[] {
-  const words = search.toLowerCase().split(/\s+/).filter(Boolean);
   const groups = new Map<string, OverlaySourceDto[]>();
 
   for (const source of sources) {
-    const text = `${source.name} ${source.category} ${source.device ?? ''} ${source.unit}`.toLowerCase();
+    const text = `${source.name} ${source.category} ${source.device ?? ''} ${source.unit}`;
 
-    if (words.every((word) => text.includes(word)) && (source.device === null || everything || words.length > 0)) {
+    if (hasWords(text, search) && (source.device === null || everything || search.trim() !== '')) {
       const title = source.device ?? source.category;
 
       groups.set(title, [...(groups.get(title) ?? []), source]);

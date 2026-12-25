@@ -1,3 +1,5 @@
+import { hasWords } from '../../core/search';
+
 /** One page of the settings, as its category in the list. */
 export interface SettingsPage {
   /** Its address under `/settings`. */
@@ -124,9 +126,7 @@ export const SETTINGS_PAGES: readonly SettingsPage[] = [
 
 /** Whether a page has something the search asks for. */
 export function pageMatches(page: SettingsPage, query: string): boolean {
-  const wanted = query.trim().toLowerCase();
-
-  return !wanted || [page.label, ...page.keywords].some((text) => text.toLowerCase().includes(wanted));
+  return hasWords([page.label, ...page.keywords].join(' '), query);
 }
 
 /** The page of that id, if there is one. */

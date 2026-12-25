@@ -3,6 +3,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { firstValueFrom, forkJoin } from 'rxjs';
 
+import { hasWords } from '../../../core/search';
 import { OverlayClient } from '../../../data-access/overlay-client';
 import { OverlayPreviewBoundsDto } from '../../../data-access/overlay-contracts';
 import { OverlayContentsDto, OverlayEditorClient } from '../../../data-access/overlay-editor-client';
@@ -293,11 +294,7 @@ export class OtherOverlayDialog {
 
   protected readonly search = signal('');
   private readonly others = computed(() => [...this.overlays.own().filter(({ id }) => id !== this.options.profileId), ...this.overlays.shipped()]);
-  protected readonly shown = computed<readonly OverlayEntry[]>(() => {
-    const words = this.search().toLowerCase().split(/\s+/).filter(Boolean);
-
-    return this.others().filter(({ name }) => words.every((word) => name.toLowerCase().includes(word)));
-  });
+  protected readonly shown = computed<readonly OverlayEntry[]>(() => this.others().filter(({ name }) => hasWords(name, this.search())));
 
   protected readonly chosen = signal(this.others()[0]?.id ?? null);
   protected readonly focusable = computed(() => (this.shown().find(({ id }) => id === this.chosen()) ?? this.shown()[0])?.id);
