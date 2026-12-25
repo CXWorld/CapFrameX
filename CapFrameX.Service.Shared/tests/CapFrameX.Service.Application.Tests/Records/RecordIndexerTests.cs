@@ -145,10 +145,7 @@ public sealed class RecordIndexerTests : IAsyncLifetime
         Write("announced", CaptureFixture.Capture("Announced"));
         Assert.True(await WaitForRecordsAsync(2));
 
-        var published = Assert.Single(
-            _events.Published.Where(e => e.Type == BridgeEventTypes.RecordsChanged).Skip(1));
-        var payload = Assert.IsType<RecordsChangedDto>(published.Payload);
-        Assert.Equal(1, payload.Added);
+        Assert.Equal([1, 1], (await ToldAsync(2)).Select(told => told.Added));
     }
 
     [Fact]
@@ -164,15 +161,7 @@ public sealed class RecordIndexerTests : IAsyncLifetime
         using var indexer = Start(options);
         Assert.True(await WaitForRecordsAsync(5));
 
-        // The last one is stored a moment before it is told.
-        for (var tries = 0; tries < 200 && Told().Count < 5; tries++)
-        {
-            await Task.Delay(25);
-        }
-
-        Assert.Equal([1, 1, 1, 1, 1], Told().Select(told => told.Added));
-
-        List<RecordsChangedDto> Told() => [.. _events.Published.Select(sent => sent.Payload).OfType<RecordsChangedDto>()];
+        Assert.Equal([1, 1, 1, 1, 1], (await ToldAsync(5)).Select(told => told.Added));
     }
 
     [Fact]
@@ -225,6 +214,24 @@ public sealed class RecordIndexerTests : IAsyncLifetime
         }
 
         return false;
+    }
+
+    /// <summary>What the frontend was told, once it is so much: a record is stored a moment before.</summary>
+    private async Task<List<RecordsChangedDto>> ToldAsync(int expected)
+    {
+        var deadline = DateTime.UtcNow + Ceiling;
+
+        while (true)
+        {
+            var told = _events.Published.Where(sent => sent.Type == BridgeEventTypes.RecordsChanged).Select(sent => (RecordsChangedDto)sent.Payload).ToList();
+
+            if (told.Count >= expected || DateTime.UtcNow > deadline)
+            {
+                return told;
+            }
+
+            await Task.Delay(25);
+        }
     }
 
     private string Write(string name, string content)
