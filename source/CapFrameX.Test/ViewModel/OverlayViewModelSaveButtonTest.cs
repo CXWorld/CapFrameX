@@ -319,6 +319,29 @@ namespace CapFrameX.Test.ViewModel
         }
 
         [TestMethod]
+        public void EntriesWithoutAGroupName_KeepTheirOwnEmptyLinesAfterLoading()
+        {
+            // Such an entry is a row of its own, so its empty lines are not those of the others.
+            var viewModel = CreateViewModel();
+            viewModel.ApplyOverlayTemplateCommand.Execute(EOverlayTemplate.Enthusiast);
+            PumpFor(TimeSpan.FromMilliseconds(50));
+            var entries = viewModel.OverlayEntries.Where(entry => entry.ShowOnOverlay).Take(3).ToList();
+            foreach (var entry in entries)
+            {
+                entry.GroupName = string.Empty;
+                entry.GroupSeparators = 0;
+            }
+            entries[2].GroupSeparators = 1;
+            PumpFor(TimeSpan.FromMilliseconds(50));
+            string expected = Describe(viewModel);
+            Save(viewModel);
+
+            _provider.SwitchConfigurationTo(0).Wait();
+
+            Assert.AreEqual(expected, Describe(CreateViewModel()));
+        }
+
+        [TestMethod]
         public void Undo_TakesBackATemplateAndEnablesSave()
         {
             var viewModel = CreateViewModel();

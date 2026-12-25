@@ -209,7 +209,8 @@ namespace CapFrameX.ViewModel.OverlayRows
 
         /// <summary>
         /// Renames a row. The name of another row joins that row, as entries with one group name share a
-        /// row. A row of several values keeps them together without a label, too.
+        /// row. A row without a label gets a name of spaces of its own: it keeps several values together,
+        /// and RTSS would draw all rows with an empty name in one line.
         /// </summary>
         public static List<IOverlayEntry> RenameRow(IReadOnlyList<IOverlayEntry> entries, OverlayRow row, string name)
         {
@@ -223,10 +224,9 @@ namespace CapFrameX.ViewModel.OverlayRows
 
             row = rows[index];
             if (string.IsNullOrWhiteSpace(name))
-                name = row.Entries.Count > 1 ? GetFreeBlankName(entries) : string.Empty;
+                name = GetFreeBlankName(entries);
 
-            var target = name.Length == 0 ? null
-                : rows.FirstOrDefault(candidate => candidate != row && candidate.Name == name);
+            var target = rows.FirstOrDefault(candidate => candidate != row && candidate.Name == name);
             if (target != null && CanAddToRow(row.Entries, target))
                 return AddToRow(entries, row.Entries, target, target.Entries.Count);
 

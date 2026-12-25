@@ -333,6 +333,19 @@ namespace CapFrameX.Test.ViewModel.OverlayRows
         }
 
         [TestMethod]
+        public void RenameRow_ToNothing_GivesEveryRowANameOfItsOwn()
+        {
+            // RTSS draws all entries without a group name in one line.
+            var entries = Parse("A:a, B:b, C:c");
+
+            foreach (string name in new[] { "A", "B", "C" })
+                entries = OverlayRowOperations.RenameRow(entries, Row(entries, name), "");
+
+            Assert.IsTrue(entries.All(entry => entry.GroupName.Length > 0 && string.IsNullOrWhiteSpace(entry.GroupName)));
+            Assert.AreEqual(3, entries.Select(entry => entry.GroupName).Distinct().Count());
+        }
+
+        [TestMethod]
         public void SetEmptyLines_CoversHiddenEntriesOfTheGroup()
         {
             // Loading a profile gives every entry of a group the largest number in it.

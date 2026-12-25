@@ -915,7 +915,9 @@ namespace CapFrameX.Overlay
             // check separators
             var separatorDict = new Dictionary<string, int>();
 
-            foreach (var entry in configOverlayEntries)
+            // Entries without a group name are rows of their own, each with its own empty lines.
+            var groupedEntries = configOverlayEntries.Where(entry => !string.IsNullOrEmpty(entry.GroupName)).ToList();
+            foreach (var entry in groupedEntries)
             {
                 if (!separatorDict.ContainsKey(entry.GroupName))
                     separatorDict.Add(entry.GroupName, entry.GroupSeparators);
@@ -923,7 +925,7 @@ namespace CapFrameX.Overlay
                     separatorDict[entry.GroupName] = Math.Max(entry.GroupSeparators, separatorDict[entry.GroupName]);
             }
 
-            foreach (var entry in configOverlayEntries)
+            foreach (var entry in groupedEntries)
             {
                 entry.GroupSeparators = separatorDict[entry.GroupName];
             }

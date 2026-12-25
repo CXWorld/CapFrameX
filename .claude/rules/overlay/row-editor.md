@@ -40,11 +40,13 @@ only as `GroupSeparators` of the row below.
 ## Rules of the rows
 
 - Rows merge as in the CapFrameX renderers: by the exact group name, an empty one never, one of spaces
-  does. A row without a label that gets a second value therefore gets a free name of spaces.
+  does. A row without a label therefore gets a free name of spaces, also with a single value: RTSS draws
+  all entries with an empty name in one line.
 - RTSS merges by the formatted name, color and size included. A value that joins a row takes over
   `GroupColor` and `GroupFontSize`, and the page sets both for the whole row; otherwise RTSS draws two rows.
 - The number of empty lines belongs to the group name: loading a profile gives every entry of a group the
-  largest one, hidden entries included. `SetEmptyLines` writes all of them.
+  largest one, hidden entries included. `SetEmptyLines` writes all of them. Entries with an empty name, as
+  in older profiles, keep a number each.
 - Empty lines are fixed lines (owner, 2026-12-25: "bleiben alle Leerzeilen erhalten", none is added).
   Only the arrows add or remove them, on the clicked row. A row that moves away or is removed leaves its
   empty lines to the next row, which adds them to its own; it arrives without any, and the place of the
