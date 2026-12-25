@@ -139,6 +139,14 @@ program, so it always worked there; the CapFrameX renderers need three things fo
   renderer the preview's window is moved to the same corner (`GetWindowPosition`, the display's edges, not
   its work area), also when the renderer, the corner or the display changes while it is open.
 
+With RTSS as the renderer an open preview does not hold back the start of RTSS, as a Vulkan game does
+(`RTSSService.IsGame`): until 2026-12-25 a switch to RTSS with the preview open started nothing before the cube was
+closed. RTSS draws into a cube that already runs, too: its layer stays registered while RTSS is not running.
+
+Vulkan programs draw with the *registered* layer, the preview included, whichever build started them. On a PC with an
+older installation a newer build therefore shows the overlay of the older layer there: "Small unit" does nothing with
+the layer of 1.9.3 (version 2). Compare the "Vulkan layer" tile of the Info page with the build's manifest first.
+
 Opening the preview never switches the overlay on: it is a setting of the user, and the hotkey or the switch can
 show it while the cube runs. The button's tool tip gives the reason the overlay will be missing.
 

@@ -47,6 +47,17 @@ namespace CapFrameX.Test.Overlay
         }
 
         [TestMethod]
+        public void TheOverlayPreview_DoesNotHoldRtssBack()
+        {
+            // Switched to RTSS with the preview open, RTSS did not start: the cube counted as a running Vulkan game.
+            Assert.IsFalse(RTSSService.IsGame(targetProcessId: 4711, previewProcessId: 4711));
+
+            Assert.IsTrue(RTSSService.IsGame(targetProcessId: 4711, previewProcessId: 0), "no preview is open");
+            Assert.IsTrue(RTSSService.IsGame(targetProcessId: 4711, previewProcessId: 4712), "the game is the target although a preview is open");
+            Assert.IsFalse(RTSSService.IsGame(targetProcessId: 0, previewProcessId: 0), "no target");
+        }
+
+        [TestMethod]
         public void RtssIsMissing_WhenItIsNotStartedOrAStartDidNotWork()
         {
             var deferred = RTSSService.RTSSLaunchDecision.DeferredVulkanGameRunning;
