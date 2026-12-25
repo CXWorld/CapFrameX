@@ -268,7 +268,8 @@
                                 </TextBlock.Style>
                             </TextBlock>
                             <ToggleButton x:Name="FrametimeStatisticToggleButton" VerticalAlignment="Center" Margin="5 0 5 0"
-									  IsChecked="{Binding UseFrametimeStatisticParameters}"/>
+									  IsChecked="{Binding UseFrametimeStatisticParameters}"
+									  ToolTip="{loc:Tr DataView_ShowMetricsAsFpsOrMs}"/>
                             <TextBlock VerticalAlignment="Center" Foreground="{DynamicResource MaterialDesign.Brush.Foreground}" Text="{loc:Tr DataView_Ms}">
                                 <TextBlock.Style>
                                     <Style TargetType="{x:Type TextBlock}">
@@ -926,12 +927,13 @@
                 </StackPanel>
                 <StackPanel  Margin="24 6 0 6" VerticalAlignment="Center" Orientation="Horizontal">
                     <TextBlock VerticalAlignment="Center" Foreground="{DynamicResource MaterialDesign.Brush.Foreground}"><Run Text="{loc:Tr DataView_RemoveOutliers}"/></TextBlock>
-                    <ToggleButton Margin="10 0 0 0" VerticalAlignment="Center" IsChecked="{Binding RemoveOutliers}"/>
+                    <ToggleButton Margin="10 0 0 0" VerticalAlignment="Center" IsChecked="{Binding RemoveOutliers}"
+								  ToolTip="{loc:Tr DataView_ShowResultsWithoutOutliers}"/>
                 </StackPanel>
                 <StackPanel Margin="24 6 10 6" VerticalAlignment="Center" Orientation="Horizontal">
                     <TextBlock VerticalAlignment="Center" Foreground="{DynamicResource MaterialDesign.Brush.Foreground}"><Run Text="{loc:Tr DataView_RangeSlider}"/></TextBlock>
                     <ToggleButton x:Name="RangeSliderActiveToggleButton" VerticalAlignment="Center" Margin="10 0 0 0"
-									  IsChecked="{Binding IsRangeSliderActive}"/>
+									  IsChecked="{Binding IsRangeSliderActive}" ToolTip="{loc:Tr DataView_SelectATimeRange}"/>
                 </StackPanel>
             </ToolBar>
             </Border>

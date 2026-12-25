@@ -574,7 +574,7 @@
 					Visibility="{Binding IsBarChartTabActive, Converter={StaticResource TrueToVisibleConverter}}">
 				</ComboBox>
 				<ToggleButton Margin="5 0 0 0" Foreground="{DynamicResource MaterialDesign.Brush.Foreground}" BorderThickness="1" Background="Transparent"
-					Style="{StaticResource CxActionSecondaryToggleButton}" IsChecked="{Binding IsSortModeAscending}"
+					Style="{StaticResource CxActionSecondaryToggleButton}" IsChecked="{Binding IsSortModeAscending}" ToolTip="{loc:Tr ComparisonView_SortDirection}"
 					Visibility="{Binding IsLineChartTabActive, Converter={StaticResource TrueToCollapsedConverter}}">
 					<ToggleButton.Content>
 						<materialDesign:PackIcon Kind="SortDescending" RenderTransformOrigin=".5,.5">
