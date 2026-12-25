@@ -22,6 +22,7 @@ namespace CapFrameX.View.Controls
             IsVisibleChanged += (_, _) => UpdateValueTimer();
             Unloaded += (_, _) => _valueTimer.Stop();
             Loaded += (_, _) => UpdateValueTimer();
+            DataContextChanged += OnDataContextChanged;
         }
 
         private OverlayRowEditor Editor => (DataContext as OverlayViewModel)?.RowEditor;
@@ -50,26 +51,81 @@ namespace CapFrameX.View.Controls
             base.OnPreviewKeyDown(e);
         }
 
-        // Adding a value or an edit from outside may select a row that is out of sight.
-        private void OnRowSelectionChanged(object sender, SelectionChangedEventArgs e)
+        private void OnDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
         {
-            if (RowList.SelectedItem is object item)
-                Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() => RowList.ScrollIntoView(item)));
+            if (e.OldValue is OverlayViewModel former)
+                former.RowEditor.RevealRequested -= OnRevealRequested;
+            if (e.NewValue is OverlayViewModel model)
+                model.RowEditor.RevealRequested += OnRevealRequested;
         }
 
-        // The mouse button went down on the row, which selected its first value; coming up on a value
-        // without a drag in between selects that one.
-        private void OnValueMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+        // Adding a value or an undo may select a row that is out of sight.
+        private void OnRevealRequested(OverlayListItem item)
+            => Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() => RowList.ScrollIntoView(item)));
+
+        // The focus first: a name being edited belongs to the row selected so far.
+        private void OnRowMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
         {
-            if (sender is FrameworkElement { DataContext: OverlayValueItem value })
-                Editor?.SelectValueCommand.Execute(value);
+            RowList.Focus();
+            if (sender is FrameworkElement { DataContext: OverlayRowItem row })
+                Editor?.Press(row, Keyboard.Modifiers.HasFlag(ModifierKeys.Control), Keyboard.Modifiers.HasFlag(ModifierKeys.Shift));
+            e.Handled = true;
         }
 
-        // A click on the row that is selected already changes no selection, but means its settings, too.
         private void OnRowMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
         {
-            if (e.OriginalSource is FrameworkElement { DataContext: OverlayRowItem { IsSelected: true } } && !IsInButton(e.OriginalSource))
-                Editor.SelectedPane = 0;
+            var value = (e.OriginalSource as FrameworkElement)?.DataContext as OverlayValueItem;
+            Editor?.Release(Keyboard.Modifiers == ModifierKeys.None ? value : null);
+            e.Handled = true;
+        }
+
+        private void OnBlockMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            RowList.Focus();
+            if (sender is FrameworkElement { DataContext: OverlayRowItem row })
+                Editor?.PressBlock(row);
+            e.Handled = true;
+        }
+
+        private void OnBlockMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+        {
+            Editor?.Release();
+            e.Handled = true;
+        }
+
+        private void OnRowListMouseMove(object sender, MouseEventArgs e)
+        {
+            var container = e.OriginalSource is DependencyObject source ? ItemsControl.ContainerFromElement(RowList, source) as FrameworkElement : null;
+            Editor?.HoverBlock(container?.DataContext as OverlayRowItem);
+        }
+
+        private void OnRowListMouseLeave(object sender, MouseEventArgs e) => Editor?.HoverBlock(null);
+
+        private void OnRowListPreviewKeyDown(object sender, KeyEventArgs e)
+        {
+            if (Editor is not OverlayRowEditor editor || e.OriginalSource is TextBox)
+                return;
+
+            bool shift = Keyboard.Modifiers == ModifierKeys.Shift;
+            e.Handled = true;
+            switch (e.Key)
+            {
+                case Key.Delete when Keyboard.Modifiers == ModifierKeys.None:
+                    editor.RemoveSelectedRowsCommand.Execute();
+                    break;
+                case Key.Up when shift || Keyboard.Modifiers == ModifierKeys.None:
+                    editor.SelectNeighbour(-1, shift);
+                    break;
+                case Key.Down when shift || Keyboard.Modifiers == ModifierKeys.None:
+                    editor.SelectNeighbour(1, shift);
+                    break;
+                case Key.A when Keyboard.Modifiers == ModifierKeys.Control:
+                    editor.SelectAll();
+                    break;
+                default:
+                    e.Handled = false;
+                    break;
+            }
         }
 
         private void OnCatalogMouseLeftButtonUp(object sender, MouseButtonEventArgs e)

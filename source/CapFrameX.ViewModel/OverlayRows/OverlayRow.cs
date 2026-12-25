@@ -66,26 +66,26 @@ namespace CapFrameX.ViewModel.OverlayRows
 
             return rows.Select(row => new OverlayRow(row)).ToList();
         }
-    }
 
-    /// <summary>
-    /// A place between rows: in front of the row with the index <see cref="RowIndex"/> (the number of
-    /// rows for the end), with <see cref="EmptyLinesAbove"/> of that row's empty lines staying above.
-    /// </summary>
-    internal readonly record struct OverlayRowPosition(int RowIndex, int EmptyLinesAbove)
-    {
-        /// <summary>The place an insert index means in the list that shows empty lines as items.</summary>
-        public static OverlayRowPosition FromListIndex(IReadOnlyList<OverlayRow> rows, int listIndex)
+        /// <summary>
+        /// Rows and empty lines as one list, the way the page shows them; null is an empty line. An
+        /// index in it is what a drop reports.
+        /// </summary>
+        public static List<OverlayRow> GetLines(IEnumerable<OverlayRow> rows)
+            => rows.SelectMany(row => Enumerable.Repeat<OverlayRow>(null, row.EmptyLines).Append(row)).ToList();
+
+        /// <summary>The blocks of a profile: rows without an empty line between them.</summary>
+        public static List<List<OverlayRow>> GetBlocks(IEnumerable<OverlayRow> rows)
         {
-            int start = 0;
-            for (int i = 0; i < rows.Count; i++)
+            var blocks = new List<List<OverlayRow>>();
+            foreach (var row in rows)
             {
-                if (listIndex <= start + rows[i].EmptyLines)
-                    return new OverlayRowPosition(i, Math.Max(0, listIndex - start));
-                start += rows[i].EmptyLines + 1;
+                if (blocks.Count == 0 || row.EmptyLines > 0)
+                    blocks.Add(new List<OverlayRow>());
+                blocks[^1].Add(row);
             }
 
-            return new OverlayRowPosition(rows.Count, 0);
+            return blocks;
         }
     }
 }

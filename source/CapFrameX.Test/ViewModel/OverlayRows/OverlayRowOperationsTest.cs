@@ -46,60 +46,89 @@ namespace CapFrameX.Test.ViewModel.OverlayRows
             Assert.AreEqual("A:a1", Rows(entries), "an entry that cannot draw a graph leaves nothing");
         }
 
-        // Index in the list with empty lines as items -> row index and empty lines that stay above.
         [TestMethod]
-        [DataRow(0, 0, 0)]
-        [DataRow(1, 1, 0)] // directly below A
-        [DataRow(2, 1, 1)]
-        [DataRow(3, 1, 2)] // directly above B
-        [DataRow(4, 2, 0)]
-        [DataRow(5, 3, 0)]
-        [DataRow(99, 3, 0)]
-        public void Position_CountsEmptyLines(int listIndex, int row, int above)
+        public void Blocks_AreTheRowsBetweenEmptyLines()
         {
-            var rows = OverlayRow.GetRows(Parse("A:a, _, _, B:b, C:c"));
+            var blocks = OverlayRow.GetBlocks(OverlayRow.GetRows(Parse("A:a, B:b, _, C:c, _, _, D:d, E:e")));
 
-            Assert.AreEqual(new OverlayRowPosition(row, above), OverlayRowPosition.FromListIndex(rows, listIndex));
+            Assert.AreEqual("A B | C | D E", string.Join(" | ", blocks.Select(block => string.Join(" ", block.Select(row => row.Name)))));
         }
 
-        // The position is an index in the list with empty lines as items, as a drop reports it.
+        // The number is an index in the list with empty lines as items, as a drop reports it.
         [TestMethod]
         [DataRow("A:a, B:b, C:c", "A", 3, "B:b, C:c, A:a")]
         [DataRow("A:a, B:b, C:c", "C", 0, "C:c, A:a, B:b")]
         [DataRow("A:a, B:b, C:c", "B", 1, "A:a, B:b, C:c", DisplayName = "in front of itself")]
         [DataRow("A:a, B:b, C:c", "B", 2, "A:a, B:b, C:c", DisplayName = "behind itself")]
         [DataRow("A:a, _, B:b, C:c, D:d", "B", 4, "A:a, _, C:c, B:b, D:d", DisplayName = "the empty line stays")]
-        [DataRow("A:a, _, B:b, _, C:c, D:d", "B", 6, "A:a, _, C:c, D:d, B:b", DisplayName = "two gaps become one")]
-        [DataRow("A:a, _, B:b, _, _, C:c, D:d", "B", 7, "A:a, _, _, C:c, D:d, B:b", DisplayName = "the larger gap counts")]
+        [DataRow("A:a, _, B:b, _, C:c, D:d", "B", 6, "A:a, _, _, C:c, D:d, B:b", DisplayName = "two gaps add up")]
+        [DataRow("A:a, _, B:b, _, _, C:c, D:d", "B", 7, "A:a, _, _, _, C:c, D:d, B:b", DisplayName = "one and two are three")]
         [DataRow("A:a, _, B:b, C:c", "B", 1, "A:a, B:b, _, C:c", DisplayName = "above its own empty line")]
-        [DataRow("A:a, _, B:b, _, C:c", "B", 1, "A:a, B:b, _, C:c", DisplayName = "above its own empty line, next to another")]
+        [DataRow("A:a, _, B:b, _, C:c", "B", 1, "A:a, B:b, _, _, C:c", DisplayName = "above its own empty line, next to another")]
         [DataRow("A:a, B:b, _, C:c", "B", 3, "A:a, _, B:b, C:c", DisplayName = "below the next empty line")]
-        [DataRow("A:a, _, _, B:b, C:c", "C", 2, "A:a, _, C:c, _, B:b", DisplayName = "between two empty lines")]
-        [DataRow("A:a, _, B:b, C:c", "C", 1, "A:a, C:c, _, B:b", DisplayName = "above an empty line")]
-        [DataRow("A:a, _, B:b, C:c", "C", 2, "A:a, _, C:c, B:b", DisplayName = "below an empty line")]
-        [DataRow("A:a, _, B:b, C:c", "A", 4, "B:b, C:c, A:a", DisplayName = "no empty line at the top")]
-        [DataRow("A:a, B:b, _, C:c", "C", 0, "C:c, A:a, B:b", DisplayName = "no empty line at the bottom")]
+        [DataRow("A:a, _, B:b, _, C:c", "B", 4, "A:a, _, _, B:b, C:c", DisplayName = "below the next empty line, with its own")]
+        [DataRow("A:a, _, _, B:b, C:c", "C", 2, "A:a, _, C:c, _, B:b", DisplayName = "between two empty lines they are shared out")]
+        [DataRow("A:a, _, B:b, C:c", "C", 1, "A:a, C:c, _, B:b", DisplayName = "above an empty line the row below keeps it")]
+        [DataRow("A:a, _, B:b, C:c", "C", 2, "A:a, _, C:c, B:b", DisplayName = "below an empty line the moved row gets it")]
+        [DataRow("A:a, _, B:b, C:c", "A", 4, "_, B:b, C:c, A:a", DisplayName = "the first row leaves the empty line, too")]
+        [DataRow("_, A:a, B:b", "B", 1, "_, B:b, A:a", DisplayName = "below an empty line at the top")]
+        [DataRow("_, A:a, B:b", "B", 0, "B:b, _, A:a", DisplayName = "above an empty line at the top")]
+        [DataRow("A:a, B:b, _, C:c", "C", 0, "C:c, A:a, B:b", DisplayName = "no row is left to store the empty line")]
+        [DataRow("A:a, _, _, B:b", "B", 1, "A:a, B:b", DisplayName = "the last row above its own empty lines")]
         [DataRow("A:a1 a2, B:b, A:a3", "B", 0, "B:b, A:a1 a2 a3")]
         [DataRow("A:a1, B:b, A:a2, C:c", "A", 3, "B:b, C:c, A:a1 a2", DisplayName = "a scattered row moves as one")]
-        public void MoveRow(string profile, string name, int listIndex, string expected)
+        [DataRow("A:a, B:b, C:c, D:d, E:e", "B D", 0, "B:b, D:d, A:a, C:c, E:e", DisplayName = "rows that are apart arrive together")]
+        [DataRow("A:a, B:b, C:c, D:d, E:e", "D A", 3, "B:b, C:c, A:a, D:d, E:e", DisplayName = "in their order, not that of the clicks")]
+        [DataRow("A:a, _, B:b, C:c, _, D:d, E:e", "B D", 7, "A:a, _, C:c, _, E:e, B:b, D:d", DisplayName = "each leaves its empty line")]
+        [DataRow("A:a, _, B:b, _, C:c, D:d", "B C", 0, "B:b, C:c, A:a, _, _, D:d", DisplayName = "neighbours leave all of theirs")]
+        [DataRow("A:a, _, B:b, C:c, D:d", "B D", 4, "A:a, _, C:c, B:b, D:d", DisplayName = "in the middle of themselves")]
+        [DataRow("A:a, B:b", "A B", 1, "A:a, B:b", DisplayName = "all rows")]
+        public void MoveRows(string profile, string names, int listIndex, string expected)
         {
             var entries = Parse(profile);
 
-            var order = OverlayRowOperations.MoveRow(entries, Row(entries, name),
-                OverlayRowPosition.FromListIndex(OverlayRow.GetRows(entries), listIndex));
+            var order = OverlayRowOperations.MoveRows(entries, names.Split(' ').Select(name => Row(entries, name)), listIndex);
+
+            Assert.AreEqual(expected, Rows(order));
+            CollectionAssert.AreEquivalent(entries, order);
+        }
+
+        // A block is dragged by any of its rows; the name is one of them.
+        [TestMethod]
+        [DataRow("G:g, _, C:c, _, R:r", "C", 0, "C:c, _, G:g, _, R:r", DisplayName = "up: the blocks change places, the gaps stay")]
+        [DataRow("G:g1, H:h, _, C:c, D:d, _, R:r", "D", 0, "C:c, D:d, _, G:g1, H:h, _, R:r", DisplayName = "up, several rows")]
+        [DataRow("G:g, _, C:c, D:d, _, R:r", "G", 5, "C:c, D:d, _, G:g, _, R:r", DisplayName = "down, below the gap")]
+        [DataRow("G:g, _, C:c, D:d, _, R:r", "G", 4, "C:c, D:d, _, G:g, _, R:r", DisplayName = "down, above the gap")]
+        [DataRow("G:g, _, C:c, _, R:r", "G", 5, "C:c, _, R:r, _, G:g", DisplayName = "to the end")]
+        [DataRow("G:g, _, C:c, _, R:r", "R", 0, "R:r, _, G:g, _, C:c", DisplayName = "to the beginning")]
+        [DataRow("G:g, _, C:c, _, _, R:r", "R", 0, "R:r, _, G:g, _, _, C:c", DisplayName = "two empty lines in front")]
+        [DataRow("G:g, _, _, C:c, _, R:r", "C", 0, "C:c, _, _, G:g, _, R:r", DisplayName = "two empty lines in front, up")]
+        [DataRow("G:g, _, C:c, _, _, R:r", "G", 5, "C:c, _, G:g, _, _, R:r", DisplayName = "between two empty lines is between two blocks")]
+        [DataRow("_, G:g, _, C:c", "C", 0, "_, C:c, _, G:g", DisplayName = "an empty line at the top stays")]
+        [DataRow("G:g, _, C:c, _, R:r", "C", 1, "G:g, _, C:c, _, R:r", DisplayName = "its own place, above")]
+        [DataRow("G:g, _, C:c, _, R:r", "C", 4, "G:g, _, C:c, _, R:r", DisplayName = "its own place, below")]
+        [DataRow("G:g, _, C:c, D:d, _, R:r", "C", 3, "G:g, _, C:c, D:d, _, R:r", DisplayName = "inside itself")]
+        [DataRow("G:g, H:h, _, C:c, D:d, _, R:r", "C", 1, "G:g, C:c, D:d, H:h, _, _, R:r", DisplayName = "into another block, up")]
+        [DataRow("G:g, H:h, _, C:c, D:d, _, R:r", "H", 4, "_, C:c, G:g, H:h, D:d, _, R:r", DisplayName = "into another block, down")]
+        [DataRow("G:g, H:h, _, C:c, D:d", "C", 1, "G:g, C:c, D:d, H:h", DisplayName = "the last block into another one")]
+        public void MoveBlock(string profile, string member, int listIndex, string expected)
+        {
+            var entries = Parse(profile);
+
+            var order = OverlayRowOperations.MoveBlock(entries, Row(entries, member), listIndex);
 
             Assert.AreEqual(expected, Rows(order));
             CollectionAssert.AreEquivalent(entries, order);
         }
 
         [TestMethod]
-        public void MoveRow_LeavesHiddenEntriesAndTheirSettingsAlone()
+        public void MoveRows_LeavesHiddenEntriesAndTheirSettingsAlone()
         {
             var entries = Parse("A:a, (X:h1), B:b, (Y:h2), C:c");
             Entry(entries, "h1").Color = "FF123456";
             Entry(entries, "h2").GroupSeparators = 2;
 
-            var order = OverlayRowOperations.MoveRow(entries, Row(entries, "A"), new OverlayRowPosition(3, 0));
+            var order = OverlayRowOperations.MoveRows(entries, new[] { Row(entries, "A") }, 3);
 
             Assert.AreEqual("h1 b h2 c a", Order(order));
             Assert.AreEqual("FF123456", Entry(order, "h1").Color);
@@ -115,8 +144,9 @@ namespace CapFrameX.Test.ViewModel.OverlayRows
         [DataRow("A:a1 a2, B:b1, A:a3", "a1", "B", 1, "A:a2 a3, B:b1 a1", DisplayName = "a row stays when its first value leaves")]
         [DataRow("A:a1, B:b1, A:a2", "a1", "B", 1, "A:a2, B:b1 a1", DisplayName = "a scattered row stays, too")]
         [DataRow("A:a1, _, B:b1, C:c", "b1", "C", 1, "A:a1, _, C:c b1", DisplayName = "a joined row leaves its empty line")]
-        [DataRow("A:a1, _, B:b1, _, _, C:c", "b1", "C", 1, "A:a1, _, _, C:c b1", DisplayName = "the larger gap counts")]
-        [DataRow("A:a1, _, B:b1", "a1", "B", 1, "B:b1 a1", DisplayName = "no empty line at the top")]
+        [DataRow("A:a1, _, B:b1, _, _, C:c", "b1", "C", 1, "A:a1, _, _, _, C:c b1", DisplayName = "the gaps add up")]
+        [DataRow("A:a1, _, B:b1", "a1", "B", 1, "_, B:b1 a1", DisplayName = "the first row leaves the empty line, too")]
+        [DataRow("A:a1, _, B:b1", "b1", "A", 1, "A:a1 b1", DisplayName = "no row is left to store the empty line")]
         [DataRow("A:a1 a2 a3", "a3", "A", 0, "A:a3 a1 a2", DisplayName = "values change places")]
         [DataRow("A:a1 a2 a3", "a1", "A", 3, "A:a2 a3 a1", DisplayName = "values change places to the end")]
         [DataRow("A:a1, B:b1, A:a2", "a1", "A", 2, "A:a2 a1, B:b1", DisplayName = "the first of a scattered row to its end")]
@@ -184,14 +214,14 @@ namespace CapFrameX.Test.ViewModel.OverlayRows
         [DataRow("A:a1 a2, _, B:b", "a2", 2, "A:a1, _, a2:a2, B:b", DisplayName = "below an empty line")]
         [DataRow("A:a1 a2, _, B:b", "a2", 1, "A:a1, a2:a2, _, B:b", DisplayName = "above an empty line")]
         [DataRow("A:a, _, B:b, C:c", "b", 4, "A:a, _, C:c, B:b", DisplayName = "the only value moves its row")]
+        [DataRow("A:a1 a2, _, _, B:b", "a2", 2, "A:a1, _, a2:a2, _, B:b", DisplayName = "between two empty lines")]
         [DataRow("A:a, (X:h), B:b", "h", 1, "A:a, X:h, B:b", DisplayName = "a hidden value keeps a free name")]
         [DataRow("A:a, (A:h), B:b", "h", 2, "A:a, B:b, h:h", DisplayName = "a hidden value whose name is taken")]
         public void AddAsRow(string profile, string value, int listIndex, string expected)
         {
             var entries = Parse(profile);
 
-            var order = OverlayRowOperations.AddAsRow(entries, new[] { Entry(entries, value) },
-                OverlayRowPosition.FromListIndex(OverlayRow.GetRows(entries), listIndex));
+            var order = OverlayRowOperations.AddAsRow(entries, new[] { Entry(entries, value) }, listIndex);
 
             Assert.AreEqual(expected, Rows(order));
             CollectionAssert.AreEquivalent(entries, order);
@@ -206,12 +236,12 @@ namespace CapFrameX.Test.ViewModel.OverlayRows
             degrees.Description = "CPU Package (°C)";
             var entries = new List<IOverlayEntry> { watts, degrees };
 
-            OverlayRowOperations.AddAsRow(entries, new[] { degrees }, new OverlayRowPosition(1, 0));
+            OverlayRowOperations.AddAsRow(entries, new[] { degrees }, 1);
             Assert.AreEqual("CPU Package (°C)", degrees.GroupName, "the short name belongs to the row left behind");
 
             watts.GroupName = "Power";
             degrees.GroupName = "Power";
-            OverlayRowOperations.AddAsRow(entries, new[] { degrees }, new OverlayRowPosition(1, 0));
+            OverlayRowOperations.AddAsRow(entries, new[] { degrees }, 1);
             Assert.AreEqual("CPU Package", degrees.GroupName);
         }
 
@@ -220,7 +250,7 @@ namespace CapFrameX.Test.ViewModel.OverlayRows
         {
             var entries = Parse("(A:a), (B:b), (C:c)");
 
-            var order = OverlayRowOperations.AddAsRow(entries, new[] { entries[1] }, new OverlayRowPosition(0, 0));
+            var order = OverlayRowOperations.AddAsRow(entries, new[] { entries[1] }, 0);
 
             Assert.AreEqual("B:b", Rows(order));
             Assert.AreEqual("a b c", Order(order));
@@ -249,12 +279,14 @@ namespace CapFrameX.Test.ViewModel.OverlayRows
 
         [TestMethod]
         [DataRow("A:a, _, B:b, C:c", "b", "A:a, _, C:c", DisplayName = "the empty line stays")]
-        [DataRow("A:a, _, B:b, _, _, C:c", "b", "A:a, _, _, C:c", DisplayName = "the larger gap counts")]
-        [DataRow("A:a, _, B:b", "b", "A:a", DisplayName = "no empty line at the bottom")]
-        [DataRow("A:a, _, B:b", "a", "B:b", DisplayName = "no empty line at the top")]
+        [DataRow("A:a, _, B:b, _, C:c", "b", "A:a, _, _, C:c", DisplayName = "two gaps add up")]
+        [DataRow("A:a, _, B:b, _, _, C:c", "b", "A:a, _, _, _, C:c", DisplayName = "one and two are three")]
+        [DataRow("A:a, _, B:b", "b", "A:a", DisplayName = "no row is left to store the empty line")]
+        [DataRow("A:a, _, B:b", "a", "_, B:b", DisplayName = "the first row leaves the empty line, too")]
         [DataRow("A:a, _, B:b1 b2, C:c", "b1", "A:a, _, B:b2, C:c", DisplayName = "the row keeps its other value")]
         [DataRow("A:a1, B:b, A:a2", "a1", "A:a2, B:b", DisplayName = "a scattered row keeps its place")]
-        [DataRow("A:a, _, B:b, _, _, C:c, D:d", "b c", "A:a, _, _, D:d", DisplayName = "two rows at once")]
+        [DataRow("A:a, _, B:b, _, _, C:c, D:d", "b c", "A:a, _, _, _, D:d", DisplayName = "two rows at once")]
+        [DataRow("A:a, B:b, _, C:c, D:d, E:e", "b d", "A:a, _, C:c, E:e", DisplayName = "two rows that are apart")]
         public void HideEntries(string profile, string values, string expected)
         {
             var entries = Parse(profile);
@@ -277,7 +309,7 @@ namespace CapFrameX.Test.ViewModel.OverlayRows
 
         [TestMethod]
         [DataRow("A:a, _, B:b, C:c", "B", "X", "A:a, _, X:b, C:c")]
-        [DataRow("A:a, _, B:b, C:c", "B", "C", "A:a, _, C:c b", DisplayName = "the name of another row joins it")]
+        [DataRow("A:a, _, B:b, _, C:c", "B", "C", "A:a, _, _, C:c b", DisplayName = "the name of another row joins it")]
         [DataRow("A:a, B:b1 b2", "B", "A", "A:a b1 b2")]
         [DataRow("A:a, _, B:b, (X:h)", "B", "X", "A:a, _, X:b")]
         public void RenameRow(string profile, string name, string newName, string expected)
@@ -311,8 +343,77 @@ namespace CapFrameX.Test.ViewModel.OverlayRows
             Assert.AreEqual(0, entries.Max(entry => entry.GroupSeparators));
         }
 
+        /// <summary>
+        /// The list as the user sees it, moved by hand: lines are taken out and put in somewhere else.
+        /// Whatever the operations do with separators and entry order, the page has to show the same.
+        /// </summary>
         [TestMethod]
-        public void RandomEdits_NeverLoseAnEntryOrLeaveAnEmptyLineAtTheTop()
+        public void RandomMoves_KeepEveryEmptyLineAtItsPlace()
+        {
+            var random = new Random(20261225);
+            for (int i = 0; i < 4000; i++)
+            {
+                var parts = new List<string>();
+                int count = random.Next(2, 9);
+                for (int row = 0; row < count; row++)
+                {
+                    parts.AddRange(Enumerable.Repeat("_", Math.Max(0, random.Next(5) - 2)));
+                    parts.Add($"{(char)('A' + row)}:{(char)('a' + row)}{(random.Next(3) == 0 ? $" {(char)('a' + row)}2" : "")}");
+                    if (random.Next(4) == 0)
+                        parts.Add($"(H{row}:h{row})");
+                }
+
+                string profile = string.Join(", ", parts);
+                var lines = parts.Where(part => part[0] != '(').ToList();
+                var moved = lines.Where(line => line != "_" && random.Next(3) == 0).ToList();
+                if (moved.Count == 0)
+                    continue;
+                int index = random.Next(lines.Count + 1);
+                var entries = Parse(profile);
+
+                var order = OverlayRowOperations.MoveRows(entries, moved.Select(line => Row(entries, line[..1])), index);
+
+                var expected = lines.Take(index).Except(moved, line => line == "_").Concat(moved)
+                    .Concat(lines.Skip(index).Except(moved, line => line == "_")).ToList();
+                int lost = expected.Count;
+                while (expected[^1] == "_")
+                    expected.RemoveAt(expected.Count - 1);
+                lost -= expected.Count;
+                string message = $"{profile}, moved {string.Join(" ", moved)} to {index}";
+                Assert.AreEqual(string.Join(", ", expected), Rows(order), message);
+                Assert.AreEqual(lines.Count(line => line == "_"), CountEmptyLines(order) + lost, message);
+                CollectionAssert.AreEquivalent(entries, order, message);
+            }
+        }
+
+        [TestMethod]
+        public void RandomBlockMoves_KeepTheNumberOfEmptyLines()
+        {
+            var random = new Random(4);
+            for (int i = 0; i < 4000; i++)
+            {
+                var lines = Enumerable.Range(0, random.Next(2, 10)).SelectMany(row => Enumerable.Repeat("_", row == 0 ? 0 : Math.Max(0, random.Next(4) - 1))
+                    .Append($"{(char)('A' + row)}:{(char)('a' + row)}")).ToList();
+                var entries = Parse(string.Join(", ", lines));
+                var rows = OverlayRow.GetRows(entries);
+                var member = rows[random.Next(rows.Count)];
+                var block = OverlayRow.GetBlocks(rows).Single(candidate => candidate.Contains(member));
+                bool isLast = block.Contains(rows[^1]);
+                int index = random.Next(lines.Count + 1);
+
+                var order = OverlayRowOperations.MoveBlock(entries, member, index);
+
+                string message = $"{string.Join(", ", lines)}, block of {member.Name} to {index}: {Rows(order)}";
+                int before = lines.Count(line => line == "_"), after = CountEmptyLines(order);
+                bool intoBlock = index > 0 && index < lines.Count && lines[index] != "_" && lines[index - 1] != "_";
+                Assert.IsTrue(before == after || (isLast && intoBlock && after < before), message);
+                // The rows of the block stay together and in their order.
+                StringAssert.Contains(Rows(order), string.Join(", ", block.Select(row => Rows(row.Entries).TrimStart('_', ',', ' '))), message);
+            }
+        }
+
+        [TestMethod]
+        public void RandomEdits_KeepEntriesAndGroupsConsistent()
         {
             var random = new Random(20261225);
             var entries = Parse("A:a1 a2, (A:h1), _, B:b, C:c1, _, _, D:d1 d2, (E:h2), C:c2, F:f, (B:h3), _, G:g");
@@ -320,28 +421,27 @@ namespace CapFrameX.Test.ViewModel.OverlayRows
             for (int i = 0; i < 3000; i++)
             {
                 var rows = OverlayRow.GetRows(entries);
-                int items = rows.Sum(row => row.EmptyLines + 1);
                 var value = entries[random.Next(entries.Count)];
                 var row = rows.Count == 0 ? null : rows[random.Next(rows.Count)];
                 string before = Rows(entries);
-                int action = rows.Count < 3 ? 5 : random.Next(6);
-                var position = OverlayRowPosition.FromListIndex(rows, random.Next(items + 1));
-                int gapsBefore = rows.Sum(candidate => candidate.EmptyLines);
+                int emptyLines = CountEmptyLines(entries);
+                int index = random.Next(OverlayRow.GetLines(rows).Count + 1);
+                int action = rows.Count < 3 ? 6 : random.Next(7);
                 entries = action switch
                 {
-                    0 => OverlayRowOperations.MoveRow(entries, row, position),
-                    1 => OverlayRowOperations.AddToRow(entries, new[] { value }, row, random.Next(3)),
-                    2 => OverlayRowOperations.AddAsRow(entries, new[] { value }, position),
-                    3 => OverlayRowOperations.HideEntries(entries, new[] { value }),
-                    4 => OverlayRowOperations.RenameRow(entries, row, "ABCDEFGHIJ"[random.Next(10)].ToString()),
+                    0 => OverlayRowOperations.MoveRows(entries, rows.Where(_ => random.Next(3) == 0), index),
+                    1 => OverlayRowOperations.MoveBlock(entries, row, index),
+                    2 => OverlayRowOperations.AddToRow(entries, new[] { value }, row, random.Next(3)),
+                    3 => OverlayRowOperations.AddAsRow(entries, new[] { value }, index),
+                    4 => OverlayRowOperations.HideEntries(entries, new[] { value }),
+                    5 => OverlayRowOperations.RenameRow(entries, row, "ABCDEFGHIJ"[random.Next(10)].ToString()),
                     _ => OverlayRowOperations.ShowEntry(entries, value)
                 };
 
-                string message = $"step {i}, action {action}, value {value.Identifier}, row {row?.Name}, {position}: {before} -> {Rows(entries)}";
+                string message = $"step {i}, action {action}, value {value.Identifier}, row {row?.Name}, index {index}: {before} -> {Rows(entries)}";
                 var after = OverlayRow.GetRows(entries);
                 CollectionAssert.AreEquivalent(all, entries, message);
-                Assert.IsTrue(after.Count == 0 || after[0].EmptyLines == 0, message);
-                Assert.IsTrue(after.Sum(candidate => candidate.EmptyLines) <= gapsBefore, "an edit added an empty line, " + message);
+                Assert.IsTrue(CountEmptyLines(entries) <= emptyLines, "an edit added an empty line, " + message);
                 foreach (var shown in after)
                     Assert.AreEqual(1, shown.Entries.Select(entry => entry.GroupSeparators).Distinct().Count(), message);
                 // Loading takes the largest number of a group, hidden entries included.
@@ -351,5 +451,14 @@ namespace CapFrameX.Test.ViewModel.OverlayRows
                     OverlayRowOperations.SetEmptyLines(entries, after[1], random.Next(3));
             }
         }
+
+        private static int CountEmptyLines(IEnumerable<IOverlayEntry> entries) => OverlayRow.GetRows(entries).Sum(row => row.EmptyLines);
+    }
+
+    internal static class LineExtensions
+    {
+        // Unlike LINQ's Except this keeps repeated lines, here the empty ones.
+        public static IEnumerable<string> Except(this IEnumerable<string> lines, ICollection<string> removed, Func<string, bool> keep)
+            => lines.Where(line => keep(line) || !removed.Contains(line));
     }
 }

@@ -304,7 +304,7 @@ namespace CapFrameX.Test.ViewModel
             Assert.IsTrue(rows.Count > 6, "the template shows too few rows for this test");
             editor.AddEmptyLineCommand.Execute(rows[2]);
             editor.AddEmptyLineCommand.Execute(rows[2]);
-            editor.MoveRow(rows[1], new OverlayRowPosition(5, 0));
+            editor.MoveRows(new[] { rows[1], rows[3] }, 8);
             editor.AddToRow(rows[4].Row.Entries, rows[3], 1);
             editor.RemoveRowCommand.Execute(rows[0]);
             string expected = Describe(viewModel);

@@ -6,6 +6,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Globalization;
 using System.Linq;
 using System.Threading;
 using System.Windows.Threading;
@@ -13,7 +14,7 @@ using System.Windows.Threading;
 namespace CapFrameX.ViewModel.OverlayRows
 {
     /// <summary>
-    /// The row overlay as the overlay page edits it: the rows with their empty lines, the selected row
+    /// The row overlay as the overlay page edits it: the rows with their empty lines, the selected rows
     /// and value, the catalog of all values, undo and redo. It works on the entry list of
     /// <see cref="OverlayViewModel"/> and follows every change of it, so edits by an MCP client, a
     /// template or a profile switch show up here without anyone telling it.
@@ -34,15 +35,24 @@ namespace CapFrameX.ViewModel.OverlayRows
             nameof(IOverlayEntry.LowerLimitColor), "LocalizedDescription", AnyProperty
         };
 
+        private static readonly string[] SelectionProperties =
+        {
+            nameof(SelectedRows), nameof(SelectedRow), nameof(SelectedValue), nameof(HasSelection), nameof(IsMultiSelection),
+            nameof(SelectionText), nameof(SelectionNameColor), nameof(SelectionValueColor), nameof(SelectionNameSize),
+            nameof(SelectionValueSize), nameof(SelectionSmallUnit), nameof(IsNameColorMixed), nameof(IsValueColorMixed)
+        };
+
         private readonly ObservableCollection<IOverlayEntry> _entries;
         private readonly Action<IReadOnlyList<IOverlayEntry>> _applyOrder;
         private readonly Dispatcher _dispatcher = Dispatcher.CurrentDispatcher;
         private readonly OverlayProfileHistory _history = new();
         private readonly OverlayValueCatalog _catalog = new();
+        private readonly OverlayRowSelection _selection;
         private readonly List<INotifyPropertyChanged> _watched = new();
         private Dictionary<IOverlayEntry, OverlayValueItem> _values = new();
         private OverlayRowItem _selectedRow;
         private OverlayValueItem _selectedValue;
+        private OverlayRowItem _pressedBlock;
         private int _selectedPane;
         private int _refreshPending;
         private bool _isEditing;
@@ -55,11 +65,14 @@ namespace CapFrameX.ViewModel.OverlayRows
             _entries = entries;
             _applyOrder = applyOrder;
             _entries.CollectionChanged += (_, _) => ScheduleRefresh();
+            _selection = new OverlayRowSelection(() => Items.OfType<OverlayRowItem>().ToList());
             DropHandler = new OverlayRowDropHandler(this);
+            DragHandler = new OverlayRowDragHandler(this);
 
             AddEmptyLineCommand = new DelegateCommand<OverlayRowItem>(row => ChangeEmptyLines(row, 1));
             RemoveEmptyLineCommand = new DelegateCommand<OverlayRowItem>(row => ChangeEmptyLines(row, -1));
-            RemoveRowCommand = new DelegateCommand<OverlayRowItem>(row => Hide(row?.Row.Entries));
+            RemoveRowCommand = new DelegateCommand<OverlayRowItem>(row => HideRows(row));
+            RemoveSelectedRowsCommand = new DelegateCommand(() => HideRows(SelectedRows.FirstOrDefault()));
             RemoveValueCommand = new DelegateCommand<OverlayValueItem>(value => Hide(value == null ? null : new[] { value.Entry }));
             SelectValueCommand = new DelegateCommand<OverlayValueItem>(value => SelectEntry(value?.Entry, showSettings: true));
             ShowAddValuesCommand = new DelegateCommand(() => SelectedPane = 1);
@@ -73,6 +86,9 @@ namespace CapFrameX.ViewModel.OverlayRows
         /// <summary>Raised when another value is selected, or none.</summary>
         public event Action<IOverlayEntry> SelectedEntryChanged;
 
+        /// <summary>Raised when the page itself selected a row, which may be out of sight.</summary>
+        public event Action<OverlayListItem> RevealRequested;
+
         /// <summary>Raised after the rows were read again, whatever changed them.</summary>
         public event Action Refreshed;
 
@@ -83,11 +99,16 @@ namespace CapFrameX.ViewModel.OverlayRows
 
         public OverlayRowDropHandler DropHandler { get; }
 
+        public OverlayRowDragHandler DragHandler { get; }
+
         public DelegateCommand<OverlayRowItem> AddEmptyLineCommand { get; }
 
         public DelegateCommand<OverlayRowItem> RemoveEmptyLineCommand { get; }
 
+        /// <summary>Removes a row. One of several selected rows stands for all of them.</summary>
         public DelegateCommand<OverlayRowItem> RemoveRowCommand { get; }
+
+        public DelegateCommand RemoveSelectedRowsCommand { get; }
 
         public DelegateCommand<OverlayValueItem> RemoveValueCommand { get; }
 
@@ -151,21 +172,59 @@ namespace CapFrameX.ViewModel.OverlayRows
             }
         }
 
-        /// <summary>The selected row. Set by the list, so a click on a row also opens its settings.</summary>
-        public OverlayListItem SelectedItem
-        {
-            get => _selectedRow;
-            set
-            {
-                // The list reports "nothing selected" while its items are rearranged.
-                if (value is OverlayRowItem row && row != _selectedRow)
-                    SelectEntry(row.Row.Entries[0], showSettings: true);
-            }
-        }
+        /// <summary>The selected rows from top to bottom.</summary>
+        public IReadOnlyList<OverlayRowItem> SelectedRows => _selection.Rows;
 
+        /// <summary>The selected row, or null while none or several are selected.</summary>
         public OverlayRowItem SelectedRow => _selectedRow;
 
         public OverlayValueItem SelectedValue => _selectedValue;
+
+        public bool HasSelection => SelectedRows.Count > 0;
+
+        public bool IsMultiSelection => SelectedRows.Count > 1;
+
+        /// <summary>"3 rows selected".</summary>
+        public string SelectionText => CxLang.Format("OverlayRows_RowsSelected", SelectedRows.Count);
+
+        // What several selected rows have in common. Null or empty stands for different settings; an edit
+        // sets only the property that was touched, for all of them.
+
+        public string SelectionNameColor
+        {
+            get => GetCommon(entry => entry.GroupColor);
+            set => SetForSelection(value, entry => entry.GroupColor, (entry, color) => entry.GroupColor = color);
+        }
+
+        public string SelectionValueColor
+        {
+            get => GetCommon(entry => entry.Color);
+            set => SetForSelection(value, entry => entry.Color, (entry, color) => entry.Color = color);
+        }
+
+        public string SelectionNameSize
+        {
+            get => GetCommon(entry => entry.GroupFontSize.ToString(CultureInfo.InvariantCulture));
+            set => SetSizeForSelection(value, entry => entry.GroupFontSize, (entry, size) => entry.GroupFontSize = size);
+        }
+
+        public string SelectionValueSize
+        {
+            get => GetCommon(entry => entry.ValueFontSize.ToString(CultureInfo.InvariantCulture));
+            set => SetSizeForSelection(value, entry => entry.ValueFontSize, (entry, size) => entry.ValueFontSize = size);
+        }
+
+        /// <summary>Null while the rows differ. A click on the check box then checks all.</summary>
+        public bool? SelectionSmallUnit
+        {
+            get => GetCommon(entry => entry.UnitSuperscript ? "1" : "0") is string common ? common == "1" : null;
+            set => SetForSelection(SelectionSmallUnit == null || value == true, entry => entry.UnitSuperscript,
+                (entry, small) => entry.UnitSuperscript = small);
+        }
+
+        public bool IsNameColorMixed => IsMultiSelection && SelectionNameColor == null;
+
+        public bool IsValueColorMixed => IsMultiSelection && SelectionValueColor == null;
 
         internal IReadOnlyList<OverlayRow> Rows => Items.OfType<OverlayRowItem>().Select(item => item.Row).ToList();
 
@@ -187,14 +246,17 @@ namespace CapFrameX.ViewModel.OverlayRows
         /// <summary>The names in the list and in the catalog, after a change of a language.</summary>
         public void RefreshTexts() => ScheduleRefresh();
 
-        internal void MoveRow(OverlayRowItem row, OverlayRowPosition position)
-            => Edit(entries => OverlayRowOperations.MoveRow(entries, row.Row, position), row.Row.Entries[0]);
+        internal void MoveRows(IReadOnlyList<OverlayRowItem> rows, int listIndex)
+            => Edit(entries => OverlayRowOperations.MoveRows(entries, rows.Select(row => row.Row), listIndex));
+
+        internal void MoveBlock(OverlayRowItem member, int listIndex)
+            => Edit(entries => OverlayRowOperations.MoveBlock(entries, member.Row, listIndex));
 
         internal void AddToRow(IReadOnlyList<IOverlayEntry> values, OverlayRowItem target, int valueIndex)
             => Edit(entries => OverlayRowOperations.AddToRow(entries, values, target.Row, valueIndex), values[0]);
 
-        internal void AddAsRow(IReadOnlyList<IOverlayEntry> values, OverlayRowPosition position)
-            => Edit(entries => OverlayRowOperations.AddAsRow(entries, values, position), values[0]);
+        internal void AddAsRow(IReadOnlyList<IOverlayEntry> values, int listIndex)
+            => Edit(entries => OverlayRowOperations.AddAsRow(entries, values, listIndex), values[0]);
 
         internal void RenameRow(OverlayRowItem row, string name)
             => Edit(entries => OverlayRowOperations.RenameRow(entries, row.Row, name), _selectedValue?.Entry);
@@ -205,7 +267,7 @@ namespace CapFrameX.ViewModel.OverlayRows
                 foreach (var entry in row.Row.Entries.Where(differs))
                     set(entry);
                 return entries;
-            }, _selectedValue?.Entry);
+            });
 
         internal void SetGraphMode(OverlayValueItem value, int mode)
         {
@@ -238,40 +300,157 @@ namespace CapFrameX.ViewModel.OverlayRows
                 entry.GroupColor = source.GroupColor;
         }
 
-        /// <summary>Selects the value and its row; <paramref name="showSettings"/> also opens them on the right.</summary>
+        /// <summary>The mouse button goes down on a row, or on one of its values.</summary>
+        public void Press(OverlayRowItem row, bool control = false, bool shift = false)
+        {
+            _pressedBlock = null;
+            _selection.Press(row, control, shift);
+            ApplySelection();
+            SelectedPane = 0;
+        }
+
+        /// <summary>The button comes up again without a drag in between, on a value or beside them.</summary>
+        public void Release(OverlayValueItem value = null)
+        {
+            _pressedBlock = null;
+            if (_selection.Release())
+                ApplySelection();
+            if (value != null && _selectedRow != null && _selectedRow.Values.Contains(value))
+                ApplySelection(value.Entry);
+        }
+
+        /// <summary>The mouse button goes down on the handle of a block: its rows are selected and dragged as one.</summary>
+        public void PressBlock(OverlayRowItem member)
+        {
+            _selection.Select(GetBlock(member));
+            ApplySelection();
+            SelectedPane = 0;
+            _pressedBlock = member;
+        }
+
+        /// <summary>Shows the handle of the block below the mouse.</summary>
+        public void HoverBlock(OverlayRowItem member)
+        {
+            var block = member == null ? new List<OverlayRowItem>() : GetBlock(member);
+            foreach (var row in Items.OfType<OverlayRowItem>())
+                row.IsBlockHot = block.Contains(row);
+        }
+
+        /// <summary>Selects with the keyboard: the row above or below, or up to there.</summary>
+        public void SelectNeighbour(int direction, bool extend)
+        {
+            var row = _selection.Step(direction, extend);
+            ApplySelection();
+            if (row != null)
+                RevealRequested?.Invoke(row);
+        }
+
+        public void SelectAll()
+        {
+            _selection.Select(Items.OfType<OverlayRowItem>());
+            ApplySelection();
+        }
+
+        /// <summary>What a drag that begins on an item of the list or the catalog moves, or null.</summary>
+        internal OverlayRowDrag BeginDrag(object item)
+        {
+            _selection.CancelRelease();
+            var drag = item switch
+            {
+                OverlayRowItem when _pressedBlock != null => OverlayRowDrag.ForBlock(GetBlock(_pressedBlock)),
+                OverlayRowItem { IsSelected: true } => OverlayRowDrag.ForRows(SelectedRows),
+                OverlayRowItem row => OverlayRowDrag.ForRows(new[] { row }),
+                OverlayValueItem value => OverlayRowDrag.ForValue(value.Entry, value.Label),
+                OverlayCatalogItem { IsValue: true, CanToggle: true } value => OverlayRowDrag.ForValue(value.Entries[0], value.Label),
+                _ => null
+            };
+            foreach (var row in drag?.Rows ?? Array.Empty<OverlayRowItem>())
+                row.IsDragged = true;
+            return drag;
+        }
+
+        /// <summary>The drag is over: dropped, or cancelled with Esc.</summary>
+        internal void EndDrag()
+        {
+            _pressedBlock = null;
+            DropHandler.ClearMarks();
+            foreach (var row in Items.OfType<OverlayRowItem>())
+                row.IsDragged = false;
+        }
+
+        /// <summary>Selects the value and its row alone; <paramref name="showSettings"/> also opens them on the right.</summary>
         internal void SelectEntry(IOverlayEntry entry, bool showSettings = false)
         {
-            var row = entry == null ? null
-                : Items.OfType<OverlayRowItem>().FirstOrDefault(item => item.Row.Entries.Contains(entry));
-            var value = row == null ? null : _values[entry];
-            if (showSettings && row != null)
+            var row = Items.OfType<OverlayRowItem>().FirstOrDefault(item => item.Row.Entries.Contains(entry));
+            if (row == null)
+                return;
+            if (showSettings)
                 SelectedPane = 0;
+            _selection.Select(new[] { row });
+            ApplySelection(entry);
+            RevealRequested?.Invoke(row);
+        }
 
-            bool changed = _selectedValue != value;
-            if (_selectedRow != row)
+        // Shows the selection on the rows and on the right. Without a value the one selected before
+        // stays, or the first of the row is taken.
+        private void ApplySelection(IOverlayEntry entry = null)
+        {
+            var selected = _selection.Rows;
+            foreach (var item in Items.OfType<OverlayRowItem>())
             {
-                if (_selectedRow != null)
-                    _selectedRow.IsSelected = false;
-                _selectedRow = row;
-                if (row != null)
-                    row.IsSelected = true;
-                RaisePropertyChanged(nameof(SelectedRow));
+                item.IsSelected = _selection.Contains(item);
+                item.IsOnlySelected = item.IsSelected && selected.Count == 1;
             }
 
+            var row = selected.Count == 1 ? selected[0] : null;
+            var value = row == null ? null
+                : row.Values.FirstOrDefault(candidate => candidate.Entry == (entry ?? _selectedValue?.Entry)) ?? row.Values[0];
+            bool changed = _selectedValue != value;
             if (changed)
             {
                 if (_selectedValue != null)
                     _selectedValue.IsSelected = false;
-                _selectedValue = value;
                 if (value != null)
                     value.IsSelected = true;
-                RaisePropertyChanged(nameof(SelectedValue));
             }
 
-            // Also without a change: the list drops its selection when it rebuilds an item.
-            RaisePropertyChanged(nameof(SelectedItem));
+            _selectedRow = row;
+            _selectedValue = value;
+            foreach (string property in SelectionProperties)
+                RaisePropertyChanged(property);
             if (changed)
                 SelectedEntryChanged?.Invoke(value?.Entry);
+        }
+
+        private List<OverlayRowItem> GetBlock(OverlayRowItem member)
+        {
+            var rows = Items.OfType<OverlayRowItem>().ToList();
+            return OverlayRow.GetBlocks(rows.Select(row => row.Row)).Select(block => rows.Where(row => block.Contains(row.Row)).ToList())
+                .FirstOrDefault(block => block.Contains(member)) ?? new List<OverlayRowItem>();
+        }
+
+        private IEnumerable<IOverlayEntry> GetStyledEntries()
+            => SelectedRows.Where(row => !row.Row.IsRunHistory).SelectMany(row => row.Row.Entries);
+
+        private string GetCommon(Func<IOverlayEntry, string> read)
+        {
+            var values = GetStyledEntries().Select(read).Distinct().Take(2).ToList();
+            return values.Count == 1 ? values[0] : null;
+        }
+
+        private void SetForSelection<T>(T value, Func<IOverlayEntry, T> read, Action<IOverlayEntry, T> write)
+            => Edit(entries =>
+            {
+                foreach (var entry in GetStyledEntries().Where(entry => !Equals(read(entry), value)))
+                    write(entry, value);
+                return entries;
+            });
+
+        // An empty field means "different" and changes nothing.
+        private void SetSizeForSelection(string value, Func<IOverlayEntry, int> read, Action<IOverlayEntry, int> write)
+        {
+            if (int.TryParse(value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int size))
+                SetForSelection(size, read, write);
         }
 
         /// <summary>Makes a collection equal to a list with single moves, inserts and removals, which keep scroll position and focus.</summary>
@@ -304,15 +483,19 @@ namespace CapFrameX.ViewModel.OverlayRows
             {
                 OverlayRowOperations.SetEmptyLines(entries, row.Row, row.Row.EmptyLines + change);
                 return entries;
-            }, row == _selectedRow ? _selectedValue?.Entry : row.Row.Entries[0]);
+            }, IsMultiSelection || row.IsSelected ? null : row.Row.Entries[0]);
+        }
+
+        private void HideRows(OverlayRowItem row)
+        {
+            if (row != null)
+                Hide((row.IsSelected ? SelectedRows : new[] { row }).SelectMany(item => item.Row.Entries).ToList());
         }
 
         private void Hide(IReadOnlyList<IOverlayEntry> values)
         {
-            if (values == null || values.Count == 0)
-                return;
-            var selected = _selectedValue != null && !values.Contains(_selectedValue.Entry) ? _selectedValue.Entry : null;
-            Edit(entries => OverlayRowOperations.HideEntries(entries, values), selected);
+            if (values != null && values.Count > 0)
+                Edit(entries => OverlayRowOperations.HideEntries(entries, values));
         }
 
         private void ToggleCatalogValue(OverlayCatalogItem item)
@@ -354,8 +537,10 @@ namespace CapFrameX.ViewModel.OverlayRows
             RaiseHistoryChanged();
         }
 
-        // Runs an edit as one step: the entries report every property on the way.
-        private void Edit(Func<IReadOnlyList<IOverlayEntry>, IReadOnlyList<IOverlayEntry>> operation, IOverlayEntry select, bool record = true)
+        // Runs an edit as one step: the entries report every property on the way. The selection stays,
+        // unless an entry to select is given.
+        private void Edit(Func<IReadOnlyList<IOverlayEntry>, IReadOnlyList<IOverlayEntry>> operation, IOverlayEntry select = null,
+            bool record = true)
         {
             if (record)
                 Record();
@@ -416,31 +601,44 @@ namespace CapFrameX.ViewModel.OverlayRows
 
             var placeholders = new Queue<OverlayListItem>(Items.Where(item => !item.IsRow));
             var items = new List<OverlayListItem>();
-            foreach (var row in rows)
+            // A row that gives or takes a value stays the same item: first the ones that kept their name.
+            var known = new Dictionary<OverlayRow, OverlayRowItem>();
+            foreach (bool sameName in new[] { true, false })
             {
-                var item = formerRows.FirstOrDefault(candidate => candidate.Row.Entries.Contains(row.Entries[0]))
-                    ?? formerRows.FirstOrDefault(candidate => candidate.Row.Entries.Any(row.Entries.Contains))
-                    ?? new OverlayRowItem(this);
-                formerRows.Remove(item);
-                item.Update(row, row == rows[0], row.Entries.Select(entry => _values[entry]).ToList());
+                foreach (var row in rows.Where(row => !known.ContainsKey(row)))
+                {
+                    var former = formerRows.FirstOrDefault(candidate => (!sameName || candidate.KnownName == row.Name)
+                        && candidate.Row.Entries.Any(row.Entries.Contains));
+                    if (former == null)
+                        continue;
+                    formerRows.Remove(former);
+                    known.Add(row, former);
+                }
+            }
+
+            for (int i = 0; i < rows.Count; i++)
+            {
+                var row = rows[i];
+                var item = known.GetValueOrDefault(row) ?? new OverlayRowItem(this);
+                item.Update(row, row == rows[0], row == rows[^1] || rows[i + 1].EmptyLines > 0,
+                    row.Entries.Select(entry => _values[entry]).ToList());
                 items.AddRange(Enumerable.Range(0, row.EmptyLines)
                     .Select(_ => placeholders.Count > 0 ? placeholders.Dequeue() : new OverlayEmptyLineItem()));
                 items.Add(item);
             }
 
-            int selectedIndex = _selectedRow == null ? -1 : Items.IndexOf(_selectedRow);
+            int selectedIndex = SelectedRows.Count == 0 ? -1 : Items.IndexOf(SelectedRows[0]);
             Synchronize(Items, items);
             _catalog.SetEntries(_entries);
             RaisePropertyChanged(nameof(Summary));
             RaisePropertyChanged(nameof(HasRows));
 
-            // A removed row hands the selection to the one that took its place.
-            var selected = _selectedValue != null && _values.ContainsKey(_selectedValue.Entry) ? _selectedValue.Entry
-                : _selectedRow != null && Items.Contains(_selectedRow) ? _selectedRow.Row.Entries[0]
-                : selectedIndex < 0 ? null
-                : (Items.Skip(selectedIndex).OfType<OverlayRowItem>().FirstOrDefault()
-                    ?? Items.OfType<OverlayRowItem>().LastOrDefault())?.Row.Entries[0];
-            SelectEntry(selected);
+            // Removed rows hand the selection to the one that took their place.
+            _selection.RemoveMissing();
+            if (SelectedRows.Count == 0 && selectedIndex >= 0)
+                _selection.Select(new[] { Items.Skip(selectedIndex).OfType<OverlayRowItem>().FirstOrDefault()
+                    ?? Items.OfType<OverlayRowItem>().LastOrDefault() });
+            ApplySelection();
             if (record)
                 Record();
             Refreshed?.Invoke();

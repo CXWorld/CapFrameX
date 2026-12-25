@@ -201,6 +201,15 @@
         </Style.Triggers>
     </Style>
 
+    <!--Stands for the different settings of several rows.-->
+    <Style x:Key="OverlayRowMixed" TargetType="TextBlock">
+        <Setter Property="Margin" Value="8,0" />
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="FontStyle" Value="Italic" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Foreground" Value="{DynamicResource MaterialDesign.Brush.ForegroundLight}" />
+    </Style>
+
     <Style x:Key="OverlayRowSeparator" TargetType="Separator">
         <Setter Property="Margin" Value="0,8" />
         <Setter Property="Template">
@@ -233,8 +242,8 @@
 
     <!--A plain square of the color; a click opens the palette.-->
     <Style x:Key="OverlayRowSwatch" TargetType="{x:Type ctrls:CXColorPicker}">
-        <Setter Property="Width" Value="19" />
-        <Setter Property="Height" Value="19" />
+        <Setter Property="Width" Value="20" />
+        <Setter Property="Height" Value="20" />
         <Setter Property="VerticalAlignment" Value="Center" />
         <Setter Property="Background" Value="{DynamicResource MaterialDesign.Brush.TextBox.FilledBackground}" />
         <Setter Property="UsingAlphaChannel" Value="True" />
@@ -248,7 +257,8 @@
                         <Setter.Value>
                             <ControlTemplate TargetType="ToggleButton">
                                 <!--The toolkit's own content has a frame and margins, which this size cuts off.-->
-                                <Border BorderThickness="1" CornerRadius="2" SnapsToDevicePixels="True"
+                                <Border Width="18" Height="18" HorizontalAlignment="Right" VerticalAlignment="Top"
+                                        BorderThickness="1" CornerRadius="2" SnapsToDevicePixels="True"
                                         BorderBrush="{DynamicResource MaterialDesign.Brush.ForegroundLight}"
                                         Background="{Binding SelectedColor, RelativeSource={RelativeSource AncestorType={x:Type ctrls:CXColorPicker}}, Converter={StaticResource SwatchBrushConverter}}" />
                             </ControlTemplate>
@@ -307,8 +317,8 @@
         <Setter Property="Height" Value="24" />
         <Setter Property="HorizontalContentAlignment" Value="Stretch" />
         <Setter Property="FocusVisualStyle" Value="{x:Null}" />
-        <!--Not focusable is not selectable; a disabled item would not take a drop.-->
-        <Setter Property="Focusable" Value="{Binding IsRow}" />
+        <!--The editor selects the rows, so that several of them can be dragged; the list itself has the focus.-->
+        <Setter Property="Focusable" Value="False" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ListBoxItem">

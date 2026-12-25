@@ -100,10 +100,11 @@ namespace CapFrameX.ViewModel.OverlayRows
         }
 
         /// <summary>
-        /// What was changed between two snapshots, or null if more than one kind of property or the
-        /// order changed. Two steps with the same answer belong to one action, such as dragging a color.
+        /// Which color of which entries was changed between two snapshots, or null for any other
+        /// difference. Two steps with the same answer belong to one action: a color picker reports every
+        /// position of the mouse. Two clicks on an arrow are two actions, however fast.
         /// </summary>
-        public string DescribeSingleChange(OverlayProfileSnapshot other)
+        public string DescribeColorChange(OverlayProfileSnapshot other)
         {
             if (_states.Length != other._states.Length)
                 return null;
@@ -116,7 +117,7 @@ namespace CapFrameX.ViewModel.OverlayRows
                     return null;
                 foreach (string difference in _states[i].Differences(other._states[i]))
                 {
-                    if (property != null && property != difference)
+                    if (!difference.EndsWith("Color", StringComparison.Ordinal) || (property != null && property != difference))
                         return null;
                     property = difference;
                     changed.Add(_states[i].Identifier + "#" + _states[i].Occurrence);
@@ -152,7 +153,7 @@ namespace CapFrameX.ViewModel.OverlayRows
     internal sealed class OverlayProfileHistory
     {
         private const int MaximumSteps = 100;
-        // A color picker reports every position of the mouse; those within this time are one step.
+        // The reports of a color picker within this time are one step.
         private static readonly TimeSpan OneAction = TimeSpan.FromSeconds(1);
 
         private readonly LinkedList<OverlayProfileSnapshot> _undo = new();
@@ -192,7 +193,7 @@ namespace CapFrameX.ViewModel.OverlayRows
             if (_current.Equals(current))
                 return;
 
-            string change = _current.DescribeSingleChange(current);
+            string change = _current.DescribeColorChange(current);
             bool sameAction = change != null && change == _lastChange && nowUtc - _lastChangeUtc < OneAction && _undo.Count > 0;
             if (!sameAction)
             {

@@ -11,47 +11,68 @@ namespace CapFrameX.ViewModel.OverlayRows
     /// order of the entries, so files and renderers know nothing of them. Every method changes the
     /// entries' properties and returns the order the list has to take; hidden entries keep their place.
     /// <para>
-    /// Empty lines separate blocks and belong to their place, not to the row below: when that row moves
-    /// away or is removed, the next row takes them over. Where two gaps meet, the larger one counts. No
-    /// edit leaves empty lines above the first row.
+    /// Empty lines behave like rows of their own that stay where they are; only the arrows of a row add
+    /// or remove them. A row that moves away or is removed leaves its empty lines behind and takes along
+    /// none; where it is dropped decides which ones are above it there. Their number changes in one case
+    /// only: no row is left to store the ones below the last row.
     /// </para>
     /// </summary>
     internal static class OverlayRowOperations
     {
-        /// <summary>Moves a row to another place, or lets it cross the empty lines around it.</summary>
-        public static List<IOverlayEntry> MoveRow(IReadOnlyList<IOverlayEntry> entries, OverlayRow row, OverlayRowPosition position)
+        /// <summary>
+        /// Moves rows to an index of the list with empty lines (<see cref="OverlayRow.GetLines"/>). They
+        /// arrive one below the other in their order, also when they were apart.
+        /// </summary>
+        public static List<IOverlayEntry> MoveRows(IReadOnlyList<IOverlayEntry> entries, IEnumerable<OverlayRow> moved, int listIndex)
         {
             var order = entries.ToList();
             var rows = OverlayRow.GetRows(entries);
-            int source = IndexOf(rows, row);
-            if (source < 0)
+            var selected = moved.Select(row => IndexOf(rows, row)).Where(index => index >= 0).Distinct().Order()
+                .Select(index => rows[index]).ToList();
+            if (selected.Count == 0)
                 return order;
 
-            position = Clamp(rows, position);
-            int above = rows[source].EmptyLines;
-            var next = source + 1 < rows.Count ? rows[source + 1] : null;
-            if ((position.RowIndex == source && position.EmptyLinesAbove == above)
-                || (position.RowIndex == source + 1 && position.EmptyLinesAbove == 0))
+            var lines = OverlayRow.GetLines(rows);
+            listIndex = Math.Clamp(listIndex, 0, lines.Count);
+            listIndex -= lines.Take(listIndex).Count(selected.Contains);
+            lines.RemoveAll(selected.Contains);
+            lines.InsertRange(listIndex, selected);
+            Place(order, rows, lines, selected);
+            SetLines(order, lines);
+            return order;
+        }
+
+        /// <summary>
+        /// Moves the block of a row. Between two blocks the blocks change their order and the gaps stay
+        /// as they are, first gap, second gap and so on: moved as single rows, the block would stick to
+        /// its new neighbour and leave its gap where it was. Inside another block its rows join that one.
+        /// </summary>
+        public static List<IOverlayEntry> MoveBlock(IReadOnlyList<IOverlayEntry> entries, OverlayRow member, int listIndex)
+        {
+            var order = entries.ToList();
+            var rows = OverlayRow.GetRows(entries);
+            int row = IndexOf(rows, member);
+            if (row < 0)
                 return order;
 
-            if (position.RowIndex == source)
-            {
-                SetEmptyLines(order, rows[source], source == 0 ? 0 : position.EmptyLinesAbove);
-                if (next != null)
-                    SetEmptyLines(order, next, Math.Max(above - position.EmptyLinesAbove, next.EmptyLines));
-                return order;
-            }
+            var blocks = OverlayRow.GetBlocks(rows);
+            var block = blocks.Single(candidate => candidate.Contains(rows[row]));
+            var lines = OverlayRow.GetLines(rows);
+            listIndex = Math.Clamp(listIndex, 0, lines.Count);
+            if (listIndex > 0 && listIndex < lines.Count && lines[listIndex - 1] != null && lines[listIndex] != null)
+                return block.Contains(lines[listIndex]) ? order : MoveRows(entries, block, listIndex);
 
-            if (position.RowIndex == source + 1 && next != null)
-            {
-                SetEmptyLines(order, rows[source], source == 0 ? 0 : Math.Max(above, position.EmptyLinesAbove));
-                SetEmptyLines(order, next, next.EmptyLines - position.EmptyLinesAbove);
+            int source = blocks.IndexOf(block);
+            int target = blocks.Count(candidate => lines.IndexOf(candidate[0]) < listIndex);
+            if (target == source || target == source + 1)
                 return order;
-            }
 
-            HandOverEmptyLines(order, rows, source);
-            SetEmptyLines(order, rows[source], position.RowIndex == 0 ? 0 : position.EmptyLinesAbove);
-            InsertAt(order, rows, position, rows[source].Entries);
+            var gaps = blocks.Select(candidate => candidate[0].EmptyLines).ToList();
+            blocks.RemoveAt(source);
+            blocks.Insert(target > source ? target - 1 : target, block);
+            lines = blocks.SelectMany((candidate, i) => Enumerable.Repeat<OverlayRow>(null, gaps[i]).Concat(candidate)).ToList();
+            Place(order, rows, lines, block);
+            SetLines(order, lines);
             return order;
         }
 
@@ -88,7 +109,7 @@ namespace CapFrameX.ViewModel.OverlayRows
                     entry.GroupName = name;
             }
 
-            TakeFromRows(order, rows, added, exceptRow: targetIndex);
+            var lines = TakeOut(order, rows, added, target);
             foreach (var entry in added)
             {
                 Show(entry);
@@ -98,17 +119,15 @@ namespace CapFrameX.ViewModel.OverlayRows
             }
 
             Gather(order, target.Entries[0], sequence);
-            // Read again: the row may have taken over the empty lines of one that is gone now.
-            SetEmptyLines(order, name, new OverlayRow(target.Entries).EmptyLines);
+            SetLines(order, lines);
             return order;
         }
 
         /// <summary>
-        /// Gives the values a row of their own at a place between rows. Hidden values are shown. A name
-        /// that is taken by the values left behind or by another row is replaced by a free one.
+        /// Gives the values a row of their own at an index of the list with empty lines. Hidden values are
+        /// shown. A name that is taken by the values left behind or by another row is replaced by a free one.
         /// </summary>
-        public static List<IOverlayEntry> AddAsRow(IReadOnlyList<IOverlayEntry> entries, IReadOnlyList<IOverlayEntry> values,
-            OverlayRowPosition position)
+        public static List<IOverlayEntry> AddAsRow(IReadOnlyList<IOverlayEntry> entries, IReadOnlyList<IOverlayEntry> values, int listIndex)
         {
             var rows = OverlayRow.GetRows(entries);
             var added = values.Distinct().ToList();
@@ -117,20 +136,20 @@ namespace CapFrameX.ViewModel.OverlayRows
 
             var whole = rows.FirstOrDefault(row => row.Entries.Count == added.Count && row.Entries.All(added.Contains));
             if (whole != null)
-                return MoveRow(entries, whole, position);
+                return MoveRows(entries, new[] { whole }, listIndex);
 
             var order = entries.ToList();
-            position = Clamp(rows, position);
             string name = added[0].GroupName ?? string.Empty;
             bool taken = rows.SelectMany(row => row.Entries).Except(added)
                 .Any(entry => !string.IsNullOrEmpty(name) && entry.GroupName == name);
             if (taken || (name.Length == 0 && added.Count > 1))
                 name = name.Length == 0 ? GetFreeBlankName(entries) : GetFreeName(entries, added);
 
-            // The row at the place may lose its first value to the new row; its place stays.
-            var remaining = position.RowIndex < rows.Count
-                ? rows[position.RowIndex].Entries.Except(added).ToList() : new List<IOverlayEntry>();
-            TakeFromRows(order, rows, added, exceptRow: -1);
+            var former = OverlayRow.GetLines(rows);
+            listIndex = Math.Clamp(listIndex, 0, former.Count);
+            listIndex -= former.Take(listIndex).Count(row => row != null && row.Entries.All(added.Contains));
+            var lines = TakeOut(order, rows, added, target: null);
+            var remaining = lines.OfType<OverlayRow>().ToList();
             foreach (var entry in added)
             {
                 Show(entry);
@@ -139,15 +158,10 @@ namespace CapFrameX.ViewModel.OverlayRows
                 CopyLabelStyle(added[0], entry);
             }
 
-            if (remaining.Count > 0)
-                InsertBefore(order, remaining[0], added);
-            else
-                InsertAt(order, rows, new OverlayRowPosition(position.RowIndex + 1, 0), added);
-
-            int emptyLines = position.RowIndex == 0 ? 0 : position.EmptyLinesAbove;
-            SetEmptyLinesOfNewRow(order, added, name, emptyLines);
-            if (emptyLines > 0 && remaining.Count > 0)
-                SetEmptyLines(order, new OverlayRow(remaining), rows[position.RowIndex].EmptyLines - emptyLines);
+            var created = new OverlayRow(added);
+            lines.Insert(listIndex, created);
+            Place(order, remaining, lines, new[] { created });
+            SetLines(order, lines);
             return order;
         }
 
@@ -170,16 +184,16 @@ namespace CapFrameX.ViewModel.OverlayRows
             }
 
             Show(entry);
-            SetEmptyLinesOfNewRow(order, new[] { entry }, entry.GroupName, 0);
+            SetEmptyLines(order, new OverlayRow(new[] { entry }), 0);
             return order;
         }
 
-        /// <summary>Hides values. A row without values is gone, its empty lines go to the next row.</summary>
+        /// <summary>Hides values. A row without values is gone, its empty lines stay where they are.</summary>
         public static List<IOverlayEntry> HideEntries(IReadOnlyList<IOverlayEntry> entries, IEnumerable<IOverlayEntry> values)
         {
             var order = entries.ToList();
             var hidden = values.Where(OverlayRow.IsInOverlay).Distinct().ToList();
-            TakeFromRows(order, OverlayRow.GetRows(entries), hidden, exceptRow: -1);
+            var lines = TakeOut(order, OverlayRow.GetRows(entries), hidden, target: null);
             foreach (var entry in hidden)
             {
                 if (entry.ShowOnOverlay)
@@ -189,6 +203,7 @@ namespace CapFrameX.ViewModel.OverlayRows
                     entry.ShowGraph = false;
             }
 
+            SetLines(order, lines);
             return order;
         }
 
@@ -219,7 +234,7 @@ namespace CapFrameX.ViewModel.OverlayRows
                 entry.GroupName = name;
             // Hidden entries may have the new name already; a profile is loaded with the largest number
             // of empty lines of a group.
-            SetEmptyLines(order, name, row.EmptyLines);
+            SetEmptyLines(order, row, row.EmptyLines);
             return order;
         }
 
@@ -229,41 +244,88 @@ namespace CapFrameX.ViewModel.OverlayRows
         /// </summary>
         public static void SetEmptyLines(IReadOnlyList<IOverlayEntry> entries, OverlayRow row, int count)
         {
-            if (string.IsNullOrEmpty(row.Name) || row.IsRunHistory)
-            {
-                foreach (var entry in row.Entries)
-                    SetEmptyLines(entry, count);
-                return;
-            }
-
-            SetEmptyLines(entries, row.Name, count);
+            bool isGroup = !string.IsNullOrEmpty(row.Name) && !row.IsRunHistory;
+            // The setter clears a pending format change when the value stays the same.
+            foreach (var entry in entries.Where(entry => row.Entries.Contains(entry) || (isGroup && entry.GroupName == row.Name))
+                .Where(entry => entry.GroupSeparators != count).ToList())
+                entry.GroupSeparators = Math.Max(0, count);
         }
 
         public static bool CanAddToRow(IEnumerable<IOverlayEntry> values, OverlayRow target)
             => !target.IsRunHistory && values.All(value => value.Identifier != OverlayRow.RunHistoryIdentifier);
 
-        private static void SetEmptyLines(IReadOnlyList<IOverlayEntry> entries, string name, int count)
+        // Stores the empty lines of the list in the rows below them.
+        private static void SetLines(IReadOnlyList<IOverlayEntry> order, IEnumerable<OverlayRow> lines)
         {
-            if (string.IsNullOrEmpty(name))
+            int emptyLines = 0;
+            foreach (var row in lines)
+            {
+                if (row == null)
+                {
+                    emptyLines++;
+                    continue;
+                }
+
+                SetEmptyLines(order, row, emptyLines);
+                emptyLines = 0;
+            }
+        }
+
+        /// <summary>
+        /// The lines without the given values. A row that keeps some stays where it begins now, one that
+        /// keeps none is gone and leaves its empty lines. The target of the values stays as it is.
+        /// </summary>
+        private static List<OverlayRow> TakeOut(List<IOverlayEntry> order, IReadOnlyList<OverlayRow> rows,
+            IReadOnlyCollection<IOverlayEntry> values, OverlayRow target)
+        {
+            var lines = OverlayRow.GetLines(rows);
+            foreach (var row in rows.Where(row => row != target && row.Entries.Any(values.Contains)))
+            {
+                int index = lines.IndexOf(row);
+                var remaining = row.Entries.Except(values).ToList();
+                if (remaining.Count == 0)
+                {
+                    // Nor may a hidden entry of the group bring them back later.
+                    SetEmptyLines(order, row, 0);
+                    lines.RemoveAt(index);
+                    continue;
+                }
+
+                if (values.Contains(row.Entries[0]))
+                    Gather(order, row.Entries[0], remaining);
+                lines[index] = new OverlayRow(remaining);
+            }
+
+            return lines;
+        }
+
+        // Puts the entries of moved rows in front of the row that follows them in the new lines, or behind
+        // everything that is shown. The others, and with them the hidden entries, keep their places.
+        private static void Place(List<IOverlayEntry> order, IReadOnlyList<OverlayRow> former, IReadOnlyList<OverlayRow> lines,
+            IReadOnlyCollection<OverlayRow> moved)
+        {
+            var rows = lines.OfType<OverlayRow>().ToList();
+            if (rows.SequenceEqual(former))
                 return;
-            foreach (var entry in entries.Where(entry => entry.GroupName == name))
-                SetEmptyLines(entry, count);
+
+            var values = moved.SelectMany(row => row.Entries).ToList();
+            var next = rows.SkipWhile(row => !moved.Contains(row)).FirstOrDefault(row => !moved.Contains(row));
+            var last = next != null ? null : rows.Where(row => !moved.Contains(row)).SelectMany(row => row.Entries)
+                .OrderBy(order.IndexOf).LastOrDefault();
+            // The first value of an empty overlay stays where the profile keeps it.
+            if (next == null && last == null)
+                return;
+            order.RemoveAll(values.Contains);
+            order.InsertRange(next != null ? order.IndexOf(next.Entries[0]) : order.IndexOf(last) + 1, values);
         }
 
-        private static void SetEmptyLinesOfNewRow(IReadOnlyList<IOverlayEntry> entries, IReadOnlyList<IOverlayEntry> added,
-            string name, int count)
+        // Puts the values of a row next to each other, at the place of the entry the row begins with.
+        private static void Gather(List<IOverlayEntry> order, IOverlayEntry place, IReadOnlyList<IOverlayEntry> values)
         {
-            foreach (var entry in added)
-                SetEmptyLines(entry, count);
-            SetEmptyLines(entries, name, count);
-        }
-
-        // The setters clear a pending format change when the value stays the same, so they are only
-        // called with a new one.
-        private static void SetEmptyLines(IOverlayEntry entry, int count)
-        {
-            if (entry.GroupSeparators != Math.Max(0, count))
-                entry.GroupSeparators = Math.Max(0, count);
+            int index = order.IndexOf(place);
+            index -= order.Take(index).Count(values.Contains);
+            order.RemoveAll(values.Contains);
+            order.InsertRange(index, values);
         }
 
         private static void CopyLabelStyle(IOverlayEntry source, IOverlayEntry target)
@@ -280,83 +342,7 @@ namespace CapFrameX.ViewModel.OverlayRows
                 entry.ShowOnOverlay = true;
         }
 
-        /// <summary>
-        /// Prepares the rows that lose the given values: a row that keeps some stays where it begins now,
-        /// one that keeps none hands its empty lines to the next row.
-        /// </summary>
-        private static void TakeFromRows(List<IOverlayEntry> order, IReadOnlyList<OverlayRow> rows,
-            IReadOnlyCollection<IOverlayEntry> values, int exceptRow)
-        {
-            var gone = Enumerable.Range(0, rows.Count)
-                .Where(i => i != exceptRow && rows[i].Entries.All(values.Contains)).ToHashSet();
-            var emptyLines = rows.Select(row => row.EmptyLines).ToArray();
-            bool first = true;
-            int carried = 0;
-            for (int i = 0; i < rows.Count; i++)
-            {
-                if (gone.Contains(i))
-                {
-                    carried = Math.Max(carried, emptyLines[i]);
-                    SetEmptyLines(order, rows[i], 0);
-                    continue;
-                }
-
-                if (first && i > 0)
-                    SetEmptyLines(order, rows[i], 0);
-                else if (!first && carried > emptyLines[i])
-                    SetEmptyLines(order, rows[i], carried);
-                first = false;
-                carried = 0;
-
-                if (i != exceptRow && values.Contains(rows[i].Entries[0]))
-                    Gather(order, rows[i].Entries[0], rows[i].Entries.Except(values).ToList());
-            }
-        }
-
-        private static void HandOverEmptyLines(List<IOverlayEntry> order, IReadOnlyList<OverlayRow> rows, int source)
-        {
-            if (source + 1 >= rows.Count)
-                return;
-            SetEmptyLines(order, rows[source + 1],
-                source == 0 ? 0 : Math.Max(rows[source].EmptyLines, rows[source + 1].EmptyLines));
-        }
-
-        // Puts values in front of the row at the position, or behind everything that is shown.
-        private static void InsertAt(List<IOverlayEntry> order, IReadOnlyList<OverlayRow> rows, OverlayRowPosition position,
-            IReadOnlyList<IOverlayEntry> values)
-        {
-            var target = rows.Skip(position.RowIndex).SelectMany(row => row.Entries).FirstOrDefault(entry => !values.Contains(entry));
-            if (target != null)
-            {
-                if (position.RowIndex > 0 && position.EmptyLinesAbove > 0)
-                    SetEmptyLines(order, rows[position.RowIndex], rows[position.RowIndex].EmptyLines - position.EmptyLinesAbove);
-                InsertBefore(order, target, values);
-                return;
-            }
-
-            // The first value of an empty overlay stays where the profile keeps it.
-            var last = order.LastOrDefault(entry => OverlayRow.IsInOverlay(entry) && !values.Contains(entry));
-            if (last == null)
-                return;
-            order.RemoveAll(values.Contains);
-            order.InsertRange(order.IndexOf(last) + 1, values);
-        }
-
-        private static void InsertBefore(List<IOverlayEntry> order, IOverlayEntry target, IReadOnlyList<IOverlayEntry> values)
-        {
-            order.RemoveAll(values.Contains);
-            order.InsertRange(order.IndexOf(target), values);
-        }
-
-        // Puts the values of a row next to each other, at the place of the entry the row begins with.
-        private static void Gather(List<IOverlayEntry> order, IOverlayEntry place, IReadOnlyList<IOverlayEntry> values)
-        {
-            int index = order.IndexOf(place);
-            index -= order.Take(index).Count(values.Contains);
-            order.RemoveAll(values.Contains);
-            order.InsertRange(index, values);
-        }
-
+        // Rows are read anew for every edit, so the same row is another object.
         private static int IndexOf(IReadOnlyList<OverlayRow> rows, OverlayRow row)
         {
             for (int i = 0; row != null && i < rows.Count; i++)
@@ -366,13 +352,6 @@ namespace CapFrameX.ViewModel.OverlayRows
             }
 
             return -1;
-        }
-
-        private static OverlayRowPosition Clamp(IReadOnlyList<OverlayRow> rows, OverlayRowPosition position)
-        {
-            int index = Math.Clamp(position.RowIndex, 0, rows.Count);
-            return new OverlayRowPosition(index,
-                index == rows.Count ? 0 : Math.Clamp(position.EmptyLinesAbove, 0, rows[index].EmptyLines));
         }
 
         private static string GetFreeName(IReadOnlyList<IOverlayEntry> entries, IReadOnlyList<IOverlayEntry> added)

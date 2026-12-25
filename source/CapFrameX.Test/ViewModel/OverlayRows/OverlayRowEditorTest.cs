@@ -62,22 +62,85 @@ namespace CapFrameX.Test.ViewModel.OverlayRows
             editor.SelectedEntryChanged += entry => selected.Add(entry?.Identifier);
             editor.SelectedPane = 1;
 
-            editor.SelectedItem = editor.Items[0];
+            Click(editor, "A");
             Assert.AreEqual("a1", editor.SelectedValue.Entry.Identifier);
             Assert.AreEqual(0, editor.SelectedPane);
 
-            editor.SelectValueCommand.Execute(editor.SelectedRow.Values[1]);
-            editor.SelectedItem = null; // what a list reports while its items move
+            Click(editor, "A", value: 1);
             Assert.AreEqual("a2", editor.SelectedValue.Entry.Identifier);
             CollectionAssert.AreEqual(new[] { "a1", "a2" }, selected);
-            Assert.AreEqual(1, editor.Items.OfType<OverlayRowItem>().Count(row => row.IsSelected));
+            Assert.AreEqual("A", Selected(editor));
+        }
+
+        [TestMethod]
+        public void Selection_FollowsClicksWithControlAndShift()
+        {
+            var editor = Create("A:a, _, B:b, C:c, _, D:d, E:e");
+
+            Click(editor, "A");
+            Click(editor, "D", control: true);
+            Assert.AreEqual("A D", Selected(editor), "rows that are apart");
+            Click(editor, "B", control: true);
+            Click(editor, "A", control: true);
+            Assert.AreEqual("B D", Selected(editor), "a second click takes a row out again");
+
+            Click(editor, "B");
+            Click(editor, "D", shift: true);
+            Assert.AreEqual("B C D", Selected(editor), "a range, across the empty line");
+            Click(editor, "A", shift: true);
+            Assert.AreEqual("A B", Selected(editor), "Shift starts at the row clicked last");
+            Click(editor, "E", control: true);
+            Click(editor, "D", control: true, shift: true);
+            Assert.AreEqual("A B D E", Selected(editor), "Control keeps the rest");
+
+            Click(editor, "C");
+            Assert.AreEqual("C", Selected(editor));
+        }
+
+        [TestMethod]
+        public void PressingASelectedRow_KeepsTheSelectionUntilTheButtonComesUp()
+        {
+            var editor = Create("A:a, B:b, C:c");
+            Click(editor, "A");
+            Click(editor, "C", control: true);
+
+            editor.Press(Row(editor, "C"));
+            Assert.AreEqual("A C", Selected(editor), "otherwise the selection could not be dragged");
+            editor.Release();
+            Assert.AreEqual("C", Selected(editor));
+
+            Click(editor, "A", control: true);
+            editor.Press(Row(editor, "A"));
+            editor.BeginDrag(Row(editor, "A"));
+            editor.EndDrag();
+            editor.Release();
+            Assert.AreEqual("A C", Selected(editor), "a drag is no click");
+        }
+
+        [TestMethod]
+        public void Keyboard_SelectsNeighboursAndRemoves()
+        {
+            var editor = Create("A:a, _, B:b, C:c, D:d");
+            editor.SelectNeighbour(1, extend: false);
+            Assert.AreEqual("A", Selected(editor));
+            editor.SelectNeighbour(1, extend: false);
+            editor.SelectNeighbour(1, extend: true);
+            editor.SelectNeighbour(1, extend: true);
+            Assert.AreEqual("B C D", Selected(editor));
+            editor.SelectNeighbour(-1, extend: true);
+            Assert.AreEqual("B C", Selected(editor));
+
+            editor.RemoveSelectedRowsCommand.Execute();
+            Assert.AreEqual("A _ D", Items(editor));
+            editor.SelectAll();
+            Assert.AreEqual("A D", Selected(editor));
         }
 
         [TestMethod]
         public void RemovingTheSelectedRow_SelectsTheNextOne()
         {
             var editor = Create("A:a, _, B:b, C:c");
-            editor.SelectedItem = editor.Items[2];
+            Click(editor, "B");
 
             editor.RemoveRowCommand.Execute(editor.SelectedRow);
             Assert.AreEqual("A _ C", Items(editor));
@@ -90,14 +153,165 @@ namespace CapFrameX.Test.ViewModel.OverlayRows
             editor.RemoveRowCommand.Execute(editor.SelectedRow);
             Assert.IsNull(editor.SelectedRow);
             Assert.IsNull(editor.SelectedValue);
+            Assert.IsFalse(editor.HasSelection);
             Assert.IsFalse(editor.HasRows);
+        }
+
+        [TestMethod]
+        public void SeveralRowsThatAreApart_AreDraggedRemovedAndUndoneTogether()
+        {
+            var editor = Create("A:a, _, B:b, C:c, _, D:d, E:e");
+            editor.Reset();
+            Click(editor, "D");
+            Click(editor, "B", control: true);
+
+            Drag(editor, Row(editor, "D"), Row(editor, "A"), 0, y: 2);
+            Assert.AreEqual("B D A _ C _ E", Items(editor));
+            Assert.AreEqual("B D", Selected(editor), "the moved rows stay selected");
+            editor.UndoCommand.Execute();
+            Assert.AreEqual("A _ B C _ D E", Items(editor), "one step, however many rows");
+            Assert.AreEqual("B D", Selected(editor));
+            Assert.IsFalse(editor.UndoCommand.CanExecute());
+
+            editor.RemoveRowCommand.Execute(Row(editor, "B"));
+            Assert.AreEqual("A _ C _ E", Items(editor), "one of the selected rows stands for all");
+            editor.UndoCommand.Execute();
+            Assert.AreEqual("A _ B C _ D E", Items(editor));
+        }
+
+        [TestMethod]
+        public void RemovingOrDraggingAnotherRow_LeavesTheSelectionAlone()
+        {
+            var editor = Create("A:a, B:b, C:c, D:d");
+            Click(editor, "A");
+            Click(editor, "C", control: true);
+
+            editor.RemoveRowCommand.Execute(Row(editor, "B"));
+            Assert.AreEqual("A C D", Items(editor));
+            Assert.AreEqual("A C", Selected(editor));
+
+            Press(editor, "D");
+            Drag(editor, Row(editor, "D"), Row(editor, "A"), 0, y: 2);
+            Assert.AreEqual("D A C", Items(editor), "only the row below the mouse");
+        }
+
+        [TestMethod]
+        public void SeveralRows_ShareColorsAndSizes_AndOnlyTheTouchedPropertyChanges()
+        {
+            var editor = Create("A:a, B:b1 b2, C:c", out var entries);
+            entries[0].Color = "FF000001";
+            entries[1].Color = "FF000002";
+            entries[2].ValueFontSize = 80;
+            entries[1].UnitSuperscript = true;
+            Pump();
+            editor.Reset();
+            var others = OverlayProfileSnapshot.Take(entries);
+            Click(editor, "A");
+            Click(editor, "B", control: true);
+
+            Assert.IsTrue(editor.IsMultiSelection);
+            Assert.IsNull(editor.SelectedRow);
+            Assert.IsNull(editor.SelectedValue, "a limit belongs to one value");
+            Assert.IsTrue(editor.IsValueColorMixed && editor.IsNameColorMixed);
+            Assert.IsNull(editor.SelectionValueSize);
+            Assert.AreEqual("100", editor.SelectionNameSize);
+            Assert.IsNull(editor.SelectionSmallUnit);
+
+            editor.SelectionValueColor = "FF112233";
+            Assert.IsTrue(entries.Take(3).All(entry => entry.Color == "FF112233"));
+            Assert.IsFalse(editor.IsValueColorMixed);
+            Assert.IsTrue(editor.IsNameColorMixed, "the other settings keep their differences");
+            Assert.AreEqual(80, entries[2].ValueFontSize);
+            Assert.AreNotEqual("FF112233", entries[3].Color);
+
+            editor.UndoCommand.Execute();
+            Assert.IsTrue(others.Equals(OverlayProfileSnapshot.Take(entries)), "one step for all rows");
+
+            editor.SelectionNameSize = "70";
+            editor.SelectionValueSize = "";
+            editor.SelectionSmallUnit = false; // what a check box makes of "different"
+            Assert.IsTrue(entries.Take(3).All(entry => entry.GroupFontSize == 70 && entry.UnitSuperscript));
+            Assert.AreEqual(80, entries[2].ValueFontSize, "an empty field changes nothing");
+            Assert.AreEqual(100, entries[3].GroupFontSize);
+        }
+
+        [TestMethod]
+        public void Arrows_ActOnTheClickedRowOnly()
+        {
+            var editor = Create("A:a, B:b, C:c, D:d");
+            Click(editor, "B");
+            Click(editor, "C", control: true);
+
+            editor.AddEmptyLineCommand.Execute(Row(editor, "C"));
+            Assert.AreEqual("A B _ C D", Items(editor));
+            editor.AddEmptyLineCommand.Execute(Row(editor, "D"));
+            Assert.AreEqual("A B _ C _ D", Items(editor));
+            Assert.AreEqual("B C", Selected(editor));
+        }
+
+        [TestMethod]
+        public void ABlock_IsSelectedByItsHandleAndDraggedAsOne()
+        {
+            var editor = Create("A:a, _, B:b, C:c, _, D:d");
+            editor.Reset();
+            CollectionAssert.AreEqual(new[] { "A", "B", "D" }, editor.Items.OfType<OverlayRowItem>().Where(row => row.IsFirstInBlock).Select(row => row.Name).ToArray());
+            CollectionAssert.AreEqual(new[] { "A", "C", "D" }, editor.Items.OfType<OverlayRowItem>().Where(row => row.IsLastInBlock).Select(row => row.Name).ToArray());
+            editor.HoverBlock(Row(editor, "C"));
+            Assert.AreEqual("B C", string.Join(" ", editor.Items.OfType<OverlayRowItem>().Where(row => row.IsBlockHot).Select(row => row.Name)));
+            editor.HoverBlock(null);
+            Assert.IsFalse(editor.Items.OfType<OverlayRowItem>().Any(row => row.IsBlockHot));
+
+            editor.PressBlock(Row(editor, "C"));
+            Assert.AreEqual("B C", Selected(editor));
+            Drag(editor, Row(editor, "C"), Row(editor, "A"), 0, y: 2);
+            Assert.AreEqual("B C _ A _ D", Items(editor));
+            editor.UndoCommand.Execute();
+            Assert.AreEqual("A _ B C _ D", Items(editor));
+            Assert.IsFalse(editor.UndoCommand.CanExecute());
+
+            // The same rows, dragged by one of them, follow the rule of the rows.
+            Click(editor, "B");
+            Click(editor, "C", shift: true);
+            Press(editor, "C");
+            Drag(editor, Row(editor, "C"), Row(editor, "A"), 0, y: 2);
+            Assert.AreEqual("B C A _ _ D", Items(editor));
+        }
+
+        [TestMethod]
+        public void SeveralRowsAndBlocks_NeverJoinARow()
+        {
+            var editor = Create("A:a, B:b, C:c, _, D:d");
+            Click(editor, "A");
+            Click(editor, "B", control: true);
+            Drag(editor, Row(editor, "A"), Row(editor, "C"), 3, y: 14);
+            Assert.AreEqual("C A B _ D", Items(editor));
+
+            editor.PressBlock(Row(editor, "D"));
+            Drag(editor, Row(editor, "D"), Row(editor, "C"), 1, y: 14);
+            Assert.AreEqual("C D A B", Items(editor));
+        }
+
+        [TestMethod]
+        public void TheMouse_ShowsWhatIsDragged()
+        {
+            var editor = Create("A:a, B:b, C:c");
+            Assert.AreEqual("A", editor.BeginDrag(Row(editor, "A")).Text);
+            Assert.AreEqual("b", editor.BeginDrag(Row(editor, "B").Values[0]).Text);
+            editor.SelectAll();
+            Assert.AreEqual("3 rows", editor.BeginDrag(Row(editor, "B")).Text);
+            Assert.IsTrue(editor.Items.OfType<OverlayRowItem>().All(row => row.IsDragged));
+
+            // Esc ends in the same call as a drop.
+            editor.DragHandler.DragCancelled();
+            Assert.IsFalse(editor.Items.OfType<OverlayRowItem>().Any(row => row.IsDragged));
+            Assert.AreEqual("A B C", Items(editor));
         }
 
         [TestMethod]
         public void RowProperties_ApplyToEveryValueOfTheRow()
         {
             var editor = Create("A:a1 a2, B:b", out var entries);
-            editor.SelectedItem = editor.Items[0];
+            Click(editor, "A");
 
             editor.SelectedRow.Color = "FF112233";
             editor.SelectedRow.FontSize = 80;
@@ -132,8 +346,8 @@ namespace CapFrameX.Test.ViewModel.OverlayRows
             Assert.IsFalse(editor.UndoCommand.CanExecute());
 
             editor.RemoveRowCommand.Execute((OverlayRowItem)editor.Items[2]);
-            editor.MoveRow((OverlayRowItem)editor.Items[0], new OverlayRowPosition(2, 0));
-            Assert.AreEqual("C A", Items(editor));
+            editor.MoveRows(new[] { (OverlayRowItem)editor.Items[0] }, 3);
+            Assert.AreEqual("_ C A", Items(editor));
 
             editor.UndoCommand.Execute();
             Assert.AreEqual("A _ C", Items(editor));
@@ -144,8 +358,21 @@ namespace CapFrameX.Test.ViewModel.OverlayRows
 
             editor.RedoCommand.Execute();
             editor.RedoCommand.Execute();
-            Assert.AreEqual("C A", Items(editor));
+            Assert.AreEqual("_ C A", Items(editor));
             Assert.IsFalse(editor.RedoCommand.CanExecute());
+        }
+
+        [TestMethod]
+        public void TwoClicksOnAnArrow_AreTwoSteps()
+        {
+            var editor = Create("A:a, B:b");
+            editor.Reset();
+            editor.AddEmptyLineCommand.Execute(Row(editor, "B"));
+            editor.AddEmptyLineCommand.Execute(Row(editor, "B"));
+            Assert.AreEqual("A _ _ B", Items(editor), "the first empty line stays, another one is added");
+
+            editor.UndoCommand.Execute();
+            Assert.AreEqual("A _ B", Items(editor));
         }
 
         [TestMethod]
@@ -197,7 +424,7 @@ namespace CapFrameX.Test.ViewModel.OverlayRows
             Toggle(editor, "x");
             Assert.AreEqual("A _ B X", Items(editor));
             Toggle(editor, "a");
-            Assert.AreEqual("B X", Items(editor));
+            Assert.AreEqual("_ B X", Items(editor), "the empty line stays");
         }
 
         [TestMethod]
@@ -279,7 +506,8 @@ namespace CapFrameX.Test.ViewModel.OverlayRows
             var editor = Create("A:a, _, B:b, C:c1 c2");
             var row = editor.Items.OfType<OverlayRowItem>().Single(item => item.Name == "B");
 
-            Drop(editor, row, editor.Items[3], insertIndex, y);
+            Click(editor, "B");
+            Drag(editor, row, editor.Items[3], insertIndex, y);
 
             Assert.AreEqual(expected, Items(editor));
             Assert.AreEqual(values, string.Join(" ", editor.SelectedRow.Values.Select(value => value.Entry.Identifier)));
@@ -297,7 +525,7 @@ namespace CapFrameX.Test.ViewModel.OverlayRows
             foreach (var value in target.Values)
                 panel.Children.Add(new Border { Width = 60, Height = 24, DataContext = value });
 
-            ((IDropTarget)editor.DropHandler).Drop(DropInfo(((OverlayRowItem)editor.Items[0]).Values[0], target, 1, new Point(x, 12), panel).Object);
+            ((IDropTarget)editor.DropHandler).Drop(DropInfo(editor.BeginDrag(((OverlayRowItem)editor.Items[0]).Values[0]), target, 1, new Point(x, 12), panel).Object);
 
             Assert.AreEqual(expected, string.Join(" ", editor.SelectedRow.Values.Select(value => value.Entry.Identifier)));
         }
@@ -307,7 +535,7 @@ namespace CapFrameX.Test.ViewModel.OverlayRows
         {
             var editor = Create("A:a, B:b");
             var target = (OverlayRowItem)editor.Items[1];
-            var info = DropInfo(((OverlayRowItem)editor.Items[0]).Values[0], target, 2, new Point(100, 12), new Border { DataContext = target.Values[0], Width = 20, HorizontalAlignment = HorizontalAlignment.Left });
+            var info = DropInfo(editor.BeginDrag(((OverlayRowItem)editor.Items[0]).Values[0]), target, 2, new Point(100, 12), new Border { DataContext = target.Values[0], Width = 20, HorizontalAlignment = HorizontalAlignment.Left });
 
             ((IDropTarget)editor.DropHandler).DragOver(info.Object);
             Assert.IsTrue(target.IsDropTarget && target.IsDropAtEnd);
@@ -325,7 +553,7 @@ namespace CapFrameX.Test.ViewModel.OverlayRows
             editor.CatalogSearchText = "c";
             var value = editor.CatalogItems.Single(item => item.IsValue);
 
-            Drop(editor, value, editor.Items[0], 1, 22);
+            Drag(editor, value, editor.Items[0], 1, 22);
 
             Assert.AreEqual("A C B", Items(editor));
         }
@@ -334,7 +562,7 @@ namespace CapFrameX.Test.ViewModel.OverlayRows
         public void EmptyLinesAndHeaders_CannotBeDragged()
         {
             var editor = Create("A:a, _, B:b");
-            bool CanDrag(object item) => new OverlayRowDragHandler().CanStartDrag(Mock.Of<IDragInfo>(info => info.SourceItem == item));
+            bool CanDrag(object item) => editor.DragHandler.CanStartDrag(Mock.Of<IDragInfo>(info => info.SourceItem == item));
 
             Assert.IsTrue(CanDrag(editor.Items[0]));
             Assert.IsFalse(CanDrag(editor.Items[1]));
@@ -357,10 +585,30 @@ namespace CapFrameX.Test.ViewModel.OverlayRows
             Assert.AreEqual(string.Empty, OverlayValueItem.FormatValue(entry));
         }
 
-        private static void Drop(OverlayRowEditor editor, object data, OverlayListItem target, int insertIndex, double y)
+        private static OverlayRowItem Row(OverlayRowEditor editor, string name)
+            => editor.Items.OfType<OverlayRowItem>().Single(row => row.Name == name);
+
+        private static string Selected(OverlayRowEditor editor)
         {
+            CollectionAssert.AreEqual(editor.SelectedRows.ToList(), editor.Items.OfType<OverlayRowItem>().Where(row => row.IsSelected).ToList());
+            return string.Join(" ", editor.SelectedRows.Select(row => row.Name));
+        }
+
+        private static void Press(OverlayRowEditor editor, string name) => editor.Press(Row(editor, name));
+
+        private static void Click(OverlayRowEditor editor, string name, bool control = false, bool shift = false, int value = -1)
+        {
+            editor.Press(Row(editor, name), control, shift);
+            editor.Release(value < 0 ? null : Row(editor, name).Values[value]);
+        }
+
+        // From the start of the drag to its end; the insert index is what the library makes of the mouse.
+        private static void Drag(OverlayRowEditor editor, object item, OverlayListItem target, int insertIndex, double y)
+        {
+            object data = editor.BeginDrag(item);
             var values = new Border { DataContext = (target as OverlayRowItem)?.Values[0] };
             ((IDropTarget)editor.DropHandler).Drop(DropInfo(data, target, insertIndex, new Point(1, y), values).Object);
+            editor.EndDrag();
         }
 
         // The item is a real element of 200x24, as the handler reads the place of the mouse and the values.

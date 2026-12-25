@@ -31,10 +31,16 @@ namespace CapFrameX.ViewModel.OverlayRows
         private bool _isDropTarget;
         private bool _isDropAtEnd;
         private bool _isFirst;
+        private bool _isBlockHot;
+        private bool _isDragged;
+        private bool _isOnlySelected;
 
         internal OverlayRowItem(OverlayRowEditor editor) => _editor = editor;
 
         internal OverlayRow Row { get; private set; }
+
+        /// <summary>The group name when the rows were read last; that of <see cref="Row"/> follows its entries.</summary>
+        internal string KnownName { get; private set; }
 
         public override bool IsRow => true;
 
@@ -67,7 +73,10 @@ namespace CapFrameX.ViewModel.OverlayRows
 
         public bool IsAvailable => Values.Any(value => value.IsAvailable);
 
-        /// <summary>Nothing is above the first row, so there an empty line would separate nothing.</summary>
+        /// <summary>
+        /// Nothing is above the first row, so there an empty line would separate nothing, and the
+        /// CapFrameX renderers would not draw it. One left there by a row that moved away can be removed.
+        /// </summary>
         public bool CanAddEmptyLine => !_isFirst;
 
         public bool CanRemoveEmptyLine => Row.EmptyLines > 0;
@@ -76,6 +85,12 @@ namespace CapFrameX.ViewModel.OverlayRows
         {
             get => _isSelected;
             internal set => SetProperty(ref _isSelected, value);
+        }
+
+        public bool IsOnlySelected
+        {
+            get => _isOnlySelected;
+            internal set => SetProperty(ref _isOnlySelected, value);
         }
 
         /// <summary>A dragged value or row would join this row.</summary>
@@ -92,10 +107,30 @@ namespace CapFrameX.ViewModel.OverlayRows
             internal set => SetProperty(ref _isDropAtEnd, value);
         }
 
-        internal void Update(OverlayRow row, bool isFirst, IReadOnlyList<OverlayValueItem> values)
+        /// <summary>The first row of a block, which are the rows between two empty lines.</summary>
+        public bool IsFirstInBlock => _isFirst || Row.EmptyLines > 0;
+
+        public bool IsLastInBlock { get; private set; }
+
+        /// <summary>The mouse is over the block, which shows its handle.</summary>
+        public bool IsBlockHot
+        {
+            get => _isBlockHot;
+            internal set => SetProperty(ref _isBlockHot, value);
+        }
+
+        public bool IsDragged
+        {
+            get => _isDragged;
+            internal set => SetProperty(ref _isDragged, value);
+        }
+
+        internal void Update(OverlayRow row, bool isFirst, bool isLastInBlock, IReadOnlyList<OverlayValueItem> values)
         {
             Row = row;
+            KnownName = row.Name;
             _isFirst = isFirst;
+            IsLastInBlock = isLastInBlock;
             OverlayRowEditor.Synchronize(Values, values);
             // Row is a new object every time; the bindings compare the values themselves.
             RaisePropertyChanged(string.Empty);
