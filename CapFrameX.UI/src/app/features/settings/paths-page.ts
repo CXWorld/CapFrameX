@@ -4,13 +4,14 @@ import { HostFiles } from '../../core/host/host-files';
 import { ImportProgress } from '../../library/import-progress';
 import { ImportRun } from '../../library/import-run';
 import { captures, fileSize } from '../../library/import-wording';
+import { RecordExport } from '../../library/record-export';
 import { Card } from '../../ui/card/card';
 import { SETTINGS_PAGE_STYLES } from './settings-pages';
 import { SettingsPageHeader } from './settings-page-header';
 import { SettingsStore } from './settings-store';
 
 /**
- * Paths and storage: the folder the service watches, and importing captures from elsewhere.
+ * Paths and storage: the folder the service watches, importing captures from elsewhere, and getting them out again.
  *
  * A path is the service's to resolve and check (UI plan 6.3): what is typed is sent as it is, and
  * the field shows what the service made of it. The desktop host can ask for one with the dialog of
@@ -28,8 +29,8 @@ import { SettingsStore } from './settings-store';
       <div class="cards">
         <cx-card heading="Capture folder">
           <p class="lead">
-            Where the service watches for new captures, with its subfolders. Empty: the folder this
-            platform keeps captures in.
+            New captures go into the database. Capture files that lie in this folder, or in one below it, are in the list as well
+            and can be imported. Empty: the folder this platform keeps captures in.
           </p>
           <div class="row">
             <input
@@ -73,7 +74,7 @@ import { SettingsStore } from './settings-store';
             <div class="row all">
               <p class="origin">
                 @if (import.tooLarge()) {
-                  That is more than the {{ size(import.freeBytes() ?? 0) }} left on the drive of the database.
+                  In the database they need about {{ size(import.databaseBytes()) }}, and only {{ size(import.freeBytes() ?? 0) }} are free on its drive.
                 } @else {
                   These captures are only files so far.
                 }
@@ -109,6 +110,19 @@ import { SettingsStore } from './settings-store';
           @if (import.refusal(); as refusal) {
             <p class="refusal" role="alert">{{ refusal }}</p>
           }
+        </cx-card>
+
+        <cx-card heading="Export">
+          <p class="lead">
+            As files, captures can be copied, passed on and opened with CapFrameX 1.9. Whoever goes back to 1.9 exports them first:
+            it does not see what is in the database of 2.0. The archive holds one file for each capture.
+          </p>
+          <div class="row export">
+            <button type="button" class="cx-button" [disabled]="exports.running()" (click)="exports.several(null, 'settings')">
+              Export all captures…
+            </button>
+            <p class="origin" role="status">{{ exports.messageIn('settings') }}</p>
+          </div>
         </cx-card>
       </div>
     }
@@ -169,6 +183,15 @@ import { SettingsStore } from './settings-store';
       margin-bottom: var(--cx-space-5);
     }
 
+    .export {
+      align-items: center;
+    }
+
+    .export p {
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+
     .run {
       display: flex;
       flex-direction: column;
@@ -193,6 +216,7 @@ export class PathsPage {
   protected readonly store = inject(SettingsStore);
   protected readonly files = inject(HostFiles);
   protected readonly import = inject(ImportRun);
+  protected readonly exports = inject(RecordExport);
   protected readonly folder = signal('');
   protected readonly captures = captures;
   protected readonly size = fileSize;

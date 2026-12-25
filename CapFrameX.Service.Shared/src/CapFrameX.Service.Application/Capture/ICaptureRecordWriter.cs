@@ -3,7 +3,7 @@ using CapFrameX.Service.Core.Platform;
 
 namespace CapFrameX.Service.Application.Capture;
 
-/// <summary>What a finished capture asks to be written.</summary>
+/// <summary>What a finished capture asks to be stored.</summary>
 /// <param name="ProcessName">The executable it recorded, without extension.</param>
 /// <param name="GameName">The game's name, when CapFrameX knows one.</param>
 /// <param name="Runs">The runs: one for a capture, several for an aggregated history.</param>
@@ -24,12 +24,18 @@ public sealed record CaptureRecordRequest(
     ISessionInfo? System = null,
     SystemDescription? Machine = null);
 
-/// <summary>Writes a finished capture as a record the library and CapFrameX 1.x read.</summary>
+/// <summary>Where a finished capture is now.</summary>
+/// <param name="RecordId">The record that holds it; <c>null</c> where the database did not take it.</param>
+/// <param name="FilePath">The file it was written to instead, in the capture folder. The next scan finds it there.</param>
+/// <param name="Problem">Why it is a file, in a sentence for the user.</param>
+public sealed record StoredCapture(Guid? RecordId, string? FilePath = null, string? Problem = null);
+
+/// <summary>Stores a finished capture as a record of the library.</summary>
 public interface ICaptureRecordWriter
 {
-    /// <summary>Writes the record.</summary>
-    /// <param name="request">What to write.</param>
-    /// <param name="cancellationToken">Cancels the write.</param>
-    /// <returns>The file it was written to, or <c>null</c> where nothing was written.</returns>
-    Task<string?> WriteAsync(CaptureRecordRequest request, CancellationToken cancellationToken = default);
+    /// <summary>Stores it.</summary>
+    /// <param name="request">What to store.</param>
+    /// <param name="cancellationToken">Gives up, and nothing is stored.</param>
+    /// <returns>Where it is, or <c>null</c> where there was nothing to store.</returns>
+    Task<StoredCapture?> WriteAsync(CaptureRecordRequest request, CancellationToken cancellationToken = default);
 }

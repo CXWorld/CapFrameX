@@ -5,6 +5,7 @@ import { firstValueFrom } from 'rxjs';
 
 import { saveFile, wordsFor } from '../../core/host/save-file';
 import { AnalysisSeriesDto } from '../../data-access/analysis-contracts';
+import { RecordExport } from '../../library/record-export';
 import { Icon } from '../../ui/icon/icon';
 import { Chart } from '../../visualization/chart';
 import { ExportScope, exportFileName, recordJson, seriesCsv, statisticsText } from './analysis-export';
@@ -16,8 +17,8 @@ import { MetricStore } from './metric-store';
 const EXPORT_KINDS = ['frametimes', 'displaychange', 'pclatency'];
 
 /**
- * The header's Export menu: the chart as a picture, the run as CSV, the record as JSON, the
- * statistics to the clipboard.
+ * The header's Export menu: the chart as a picture, the run as CSV, the record as JSON, the capture as the file CapFrameX keeps
+ * one in, the statistics to the clipboard.
  *
  * Everything in it is what the view shows, laid out for another program (`analysis-export.ts`);
  * the frames for the two files are asked for when one is chosen, because the chart's tab may not
@@ -36,7 +37,7 @@ const EXPORT_KINDS = ['frametimes', 'displaychange', 'pclatency'];
       <cx-icon name="chevron-down" [size]="14" />
     </button>
 
-    <span class="status" role="status">{{ status() }}</span>
+    <span class="status" role="status">{{ status() || exports.messageIn('analysis') }}</span>
 
     <ng-template #menu>
       <div class="cx-menu" cdkMenu>
@@ -45,6 +46,7 @@ const EXPORT_KINDS = ['frametimes', 'displaychange', 'pclatency'];
         </button>
         <button type="button" class="cx-menu-item" cdkMenuItem (cdkMenuItemTriggered)="csv()">Run as CSV</button>
         <button type="button" class="cx-menu-item" cdkMenuItem (cdkMenuItemTriggered)="json()">Record as JSON</button>
+        <button type="button" class="cx-menu-item" cdkMenuItem (cdkMenuItemTriggered)="capture()">Capture file for CapFrameX</button>
         <hr class="cx-menu-separator" />
         <button type="button" class="cx-menu-item" cdkMenuItem (cdkMenuItemTriggered)="copy()">Copy statistics</button>
       </div>
@@ -75,6 +77,7 @@ export class ExportMenu {
   private readonly store = inject(AnalysisStore);
   private readonly metrics = inject(MetricStore);
   private readonly http = inject(HttpClient);
+  protected readonly exports = inject(RecordExport);
 
   /** What the last export did, for a moment, and for a screen reader. */
   protected readonly status = signal('');
@@ -109,6 +112,15 @@ export class ExportMenu {
 
     if (detail && series) {
       await this.save(new Blob([recordJson(detail, this.store.analysis(), series, this.scope())], { type: 'application/json' }), 'json');
+    }
+  }
+
+  /** The whole capture, whatever part of it is on screen. */
+  protected async capture(): Promise<void> {
+    const detail = this.store.detail();
+
+    if (detail) {
+      await this.exports.one(detail.summary.id, 'analysis');
     }
   }
 

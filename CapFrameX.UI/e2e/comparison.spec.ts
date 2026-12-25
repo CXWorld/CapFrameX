@@ -688,7 +688,7 @@ test.describe('comparison, the set from before a restart', () => {
 test.describe('comparison export', () => {
   /** Chooses an entry of the Export menu and waits for the file it hands to the browser. */
   async function exportFile(page: Page, entry: string): Promise<{ download: Download; content: Buffer }> {
-    await page.getByRole('button', { name: 'Export' }).click();
+    await page.getByRole('button', { name: 'Export', exact: true }).click();
 
     const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('menuitem', { name: entry }).click()]);
 
@@ -699,7 +699,7 @@ test.describe('comparison export', () => {
     await comparisonService(page, { desktop: { desktop: 'windows' } });
     await open(page);
 
-    await expect(page.getByRole('button', { name: 'Export' })).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Export', exact: true })).toBeDisabled();
   });
 
   test('the table is saved as CSV: every capture in the order on screen, with its differences to the baseline', async ({ page }) => {
@@ -751,7 +751,7 @@ test.describe('comparison export', () => {
     await expect(page.locator('cx-record-library h2 .count')).toHaveText('4 selected');
     await expect.poll(async () => (await lastDraw(page))?.series).toBe(4);
 
-    await page.getByRole('button', { name: 'Export' }).click();
+    await page.getByRole('button', { name: 'Export', exact: true }).click();
     await expect(page.getByRole('menuitem')).toHaveText(['Chart as PNG', 'Table as CSV', 'Copy table']);
     await picture(page, testInfo, 'comparison-export-menu');
     await page.keyboard.press('Escape');
@@ -787,7 +787,7 @@ test.describe('comparison export', () => {
     await choose(page, 'cmp-1', 'cmp-2');
     await page.getByRole('tab', { name: 'Table' }).click();
 
-    await page.getByRole('button', { name: 'Export' }).click();
+    await page.getByRole('button', { name: 'Export', exact: true }).click();
     await expect(page.getByRole('menuitem', { name: 'Chart as PNG' })).toBeDisabled();
     await expect(page.getByRole('menuitem', { name: 'Table as CSV' })).toBeEnabled();
   });
@@ -798,7 +798,7 @@ test.describe('comparison export', () => {
     await open(page);
     await choose(page, 'cmp-1', 'cmp-2');
 
-    await page.getByRole('button', { name: 'Export' }).click();
+    await page.getByRole('button', { name: 'Export', exact: true }).click();
     await page.getByRole('menuitem', { name: 'Copy table' }).click();
     await expect(page.locator('cx-comparison-export .status')).toHaveText('Copied 2 captures');
 

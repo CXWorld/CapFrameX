@@ -405,8 +405,8 @@ public sealed class RecordIndexTests : IAsyncLifetime
 
         await using var context = Context();
         var suite = Assert.Single(await context.Suites.ToListAsync());
-        Assert.Equal(RecordIndex.DefaultSuiteId, suite.Id);
-        Assert.Equal(RecordIndex.DefaultSuiteName, suite.Name);
+        Assert.Equal(CaptureSuite.Id, suite.Id);
+        Assert.Equal(CaptureSuite.Name, suite.Name);
         Assert.Equal(2, await context.Sessions.CountAsync(s => s.SuiteId == suite.Id));
     }
 

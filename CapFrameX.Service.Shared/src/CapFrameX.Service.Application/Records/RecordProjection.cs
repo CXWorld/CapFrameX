@@ -36,7 +36,8 @@ public static class RecordProjection
             AverageFps: record.AverageFps,
             P1Fps: record.P1Fps,
             P99Fps: record.P99Fps,
-            Comment: NullIfBlank(record.Comment));
+            Comment: NullIfBlank(record.Comment),
+            InDatabase: record.SourceFilePath is null);
     }
 
     /// <summary>Where the capture behind a record lives.</summary>
@@ -61,12 +62,11 @@ public static class RecordProjection
     /// <remarks>
     /// The file name, because that is what the user named it and what they will look for. An
     /// imported record keeps the name of the file it came from even though that file is no longer
-    /// what it reads; a session the service recorded itself has neither, so it falls back to the
-    /// game.
+    /// what it reads; a capture of this service has the one it is exported under.
     /// </remarks>
     private static string Name(Session record)
     {
-        var origin = record.SourceFilePath ?? record.ImportedFrom;
+        var origin = record.SourceFilePath ?? record.ImportedFrom ?? (NullIfBlank(record.ProcessName) is null ? null : RecordExporter.NameOf(record));
         var fileName = origin is null ? null : Path.GetFileNameWithoutExtension(origin);
 
         return NullIfBlank(fileName) ?? NullIfBlank(record.GameName) ?? record.Id.ToString();

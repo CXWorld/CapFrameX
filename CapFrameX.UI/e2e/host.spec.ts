@@ -11,7 +11,7 @@ import { stubService } from './stub-service';
  * is Q17 of `host/measure/measure.py`.
  */
 
-const MISSING = 'This capture has no file any more; it is in the database.';
+const MISSING = 'The file of this capture is not there any more.';
 
 async function openSettings(page: Page, path: string) {
   await page.setViewportSize({ width: 1280, height: 800 });
@@ -93,10 +93,36 @@ test.describe('the desktop host', () => {
     await page.getByRole('menuitem', { name: 'Show file in folder' }).click();
 
     await expect(page.getByText(MISSING)).toBeVisible();
-    await page.getByRole('button', { name: 'Open folder' }).click();
-    expect((await calls()).filter((call) => !call.startsWith('setLayout'))).toEqual([`revealRecord "${records[1].id}"`, 'openFolder "captures"']);
+
+    // One in the database has no file to show; it can be made one.
+    await page.locator(`cx-record-card[data-record-id="${records[2].id}"]`).click({ button: 'right' });
+    await expect(page.getByRole('menuitem', { name: 'Export as file…' })).toBeVisible();
+    await expect(page.getByRole('menuitem', { name: 'Show file in folder' })).toHaveCount(0);
     await look(page, testInfo, 'host-library');
+    expect((await calls()).filter((call) => !call.startsWith('setLayout'))).toEqual([`revealRecord "${records[1].id}"`]);
   });
+
+  for (const [came, words] of [
+    ['saved:mine.zip', 'Saved mine.zip'],
+    ['cancelled', '40 captures'],
+    ['failed', 'CapFrameX-captures-2026-12-25T160000.zip was not saved'],
+  ] as const) {
+    test(`all captures go where the user says, and the list says what came of it: ${came}`, async ({ page }) => {
+      await page.setViewportSize({ width: 1280, height: 800 });
+      const calls = await stubHost(page, { saved: came });
+
+      await stubService(page, { desktop: { desktop: 'windows', titleBar: 'custom' } });
+      const { exports } = await stubLibrary(page, 40);
+      await page.goto('/analysis');
+      await page.getByRole('button', { name: 'Export all…' }).click();
+
+      await expect.poll(async () => (await calls()).at(-1)).toBe('saved "CapFrameX-captures-2026-12-25T160000.zip"');
+      await expect(page.getByRole('button', { name: 'Export all…' })).toBeDisabled();
+      await expect(page.locator('cx-record-library footer')).toContainText(words);
+      await expect(page.getByRole('button', { name: 'Export all…' })).toBeEnabled();
+      expect(exports).toEqual(['all']);
+    });
+  }
 
   for (const [came, words] of [
     ['saved:mine.csv', 'Saved mine.csv'],
@@ -108,7 +134,7 @@ test.describe('the desktop host', () => {
 
       await stubService(page, { desktop: { desktop: 'windows', titleBar: 'custom' } });
       await page.goto('/analysis');
-      await page.getByRole('button', { name: 'Export' }).click();
+      await page.getByRole('button', { name: 'Export', exact: true }).click();
       await page.getByRole('menuitem', { name: 'Run as CSV' }).click();
       await expect.poll(async () => (await calls()).at(-1)).toBe('saved "Cyberpunk-2077"');
 

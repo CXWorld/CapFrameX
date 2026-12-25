@@ -49,39 +49,26 @@ public class SessionRun
     /// </summary>
     public double SampleTime { get; set; }
 
-    // Capture Data - stored as JSON to handle large arrays efficiently
-    /// <summary>
-    /// Frame timing data as JSON (TimeInSeconds, MsBetweenPresents, etc.)
-    /// Contains arrays: TimeInSeconds[], MsBetweenPresents[], MsBetweenDisplayChange[],
-    /// Dropped[], MsInPresentApi[], MsUntilRenderComplete[], MsUntilDisplayed[], etc.
-    /// </summary>
-    public string? CaptureDataJson { get; set; }
+    // The measurements, each as the JSON the capture file has for it, packed (PackedText). A database from before the packing has the
+    // text itself in some rows.
 
-    /// <summary>
-    /// Hardware sensor data as JSON (CPU/GPU temps, clocks, usage, power)
-    /// Dictionary-based format from SessionSensorData2
-    /// </summary>
-    public string? SensorDataJson { get; set; }
+    /// <summary>The columns of the frames: TimeInSeconds, MsBetweenPresents, MsBetweenDisplayChange and so on.</summary>
+    public byte[]? CaptureData { get; set; }
 
-    /// <summary>
-    /// RTSS frame times as JSON array (if available)
-    /// </summary>
-    public string? RtssFrameTimesJson { get; set; }
+    /// <summary>What the sensors said: temperatures, clocks, loads, power.</summary>
+    public byte[]? SensorData { get; set; }
 
-    /// <summary>
-    /// PMD GPU power data as JSON array (if available)
-    /// </summary>
-    public string? PmdGpuPowerJson { get; set; }
+    /// <summary>RTSS' frame times, where the capture has them.</summary>
+    public byte[]? RtssFrameTimes { get; set; }
 
-    /// <summary>
-    /// PMD CPU power data as JSON array (if available)
-    /// </summary>
-    public string? PmdCpuPowerJson { get; set; }
+    /// <summary>Power of the graphics card by a measuring device.</summary>
+    public byte[]? PmdGpuPower { get; set; }
 
-    /// <summary>
-    /// PMD system power data as JSON array (if available)
-    /// </summary>
-    public string? PmdSystemPowerJson { get; set; }
+    /// <summary>Power of the processor by a measuring device.</summary>
+    public byte[]? PmdCpuPower { get; set; }
+
+    /// <summary>Power of the whole PC by a measuring device.</summary>
+    public byte[]? PmdSystemPower { get; set; }
 
     // Pre-computed metrics for fast queries
     /// <summary>

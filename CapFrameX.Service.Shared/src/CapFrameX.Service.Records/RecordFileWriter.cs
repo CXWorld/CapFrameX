@@ -74,14 +74,14 @@ public sealed class RecordFileWriter
     /// </summary>
     /// <remarks>For a file that exists already, use <see cref="EditAsync"/>.</remarks>
     /// <param name="path">Where the capture will live.</param>
-    /// <param name="session">The capture to write.</param>
+    /// <param name="text">The capture, as the text of a file.</param>
     /// <param name="cancellationToken">Cancels the write.</param>
-    public async Task SaveAsync(string path, ISession session, CancellationToken cancellationToken = default)
+    public async Task SaveAsync(string path, string text, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
-        ArgumentNullException.ThrowIfNull(session);
+        ArgumentException.ThrowIfNullOrEmpty(text);
 
-        await WriteAsync(path, JsonConvert.SerializeObject(session), cancellationToken);
+        await WriteAsync(path, text, cancellationToken);
     }
 
     /// <summary>

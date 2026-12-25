@@ -121,7 +121,7 @@ public sealed class RecordFileWriterTests : IDisposable
         // A leftover file in the capture folder is a record the user did not make.
         var path = Write(RecordFixtures.Capture);
 
-        await _writer.SaveAsync(path, Parse(RecordFixtures.Capture));
+        await _writer.SaveAsync(path, RecordFixtures.Capture);
 
         Assert.Equal([path], Directory.GetFiles(_root));
     }
@@ -146,7 +146,7 @@ public sealed class RecordFileWriterTests : IDisposable
     {
         var missing = Path.Combine(_root, "no-such-folder", "capture.json");
 
-        await Assert.ThrowsAnyAsync<IOException>(() => _writer.SaveAsync(missing, Parse(RecordFixtures.Capture)));
+        await Assert.ThrowsAnyAsync<IOException>(() => _writer.SaveAsync(missing, RecordFixtures.Capture));
 
         Assert.Empty(Directory.GetFiles(_root));
     }

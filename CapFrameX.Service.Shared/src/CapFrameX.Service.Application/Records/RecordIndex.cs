@@ -24,15 +24,6 @@ namespace CapFrameX.Service.Application.Records;
 /// </remarks>
 public sealed class RecordIndex
 {
-    /// <summary>Name of the suite that holds captures found in the folder.</summary>
-    public const string DefaultSuiteName = "Captures";
-
-    /// <summary>
-    /// Identity of that suite. Fixed rather than generated so a rebuilt index does not leave a
-    /// second one behind.
-    /// </summary>
-    public static readonly Guid DefaultSuiteId = new("b6f0f5c0-6a58-4a2f-9c3d-0a7f1c2e4d10");
-
     private readonly CapFrameXDbContext _context;
     private readonly RecordFileReader _reader;
     private readonly AnalysisService _analysis;
@@ -223,7 +214,7 @@ public sealed class RecordIndex
             return Found.Duplicate;
         }
 
-        var record = new Session { Id = Guid.NewGuid(), SuiteId = await SuiteIdAsync(cancellationToken) };
+        var record = new Session { Id = Guid.NewGuid(), SuiteId = await CaptureSuite.IdAsync(_context, cancellationToken) };
         row.WriteTo(record);
         PointAt(record, file);
         _context.Sessions.Add(record);
@@ -300,9 +291,19 @@ public sealed class RecordIndex
         }
 
         var runs = stored.Runs.OrderBy(run => run.RunIndex).ToArray();
-        var row = StoredRecordFactory.HasCapture(runs)
-            ? RecordRow.Of(StoredRecordFactory.Rebuild(stored, runs), stored.ImportedFrom ?? stored.Id.ToString(), _analysis, _options.SparklinePoints)
-            : null;
+        RecordRow? row = null;
+
+        try
+        {
+            row = StoredRecordFactory.HasCapture(runs)
+                ? RecordRow.Of(StoredRecordFactory.Rebuild(stored, runs), stored.ImportedFrom ?? stored.Id.ToString(), _analysis, _options.SparklinePoints)
+                : null;
+        }
+        catch (DamagedCaptureException exception)
+        {
+            // The list goes on with what it has: the numbers were computed when the capture was whole.
+            _logger.LogWarning(exception, "Record index: record '{Id}' cannot be computed anew.", id);
+        }
 
         using var turn = await _gate.EnterAsync(cancellationToken);
 
@@ -462,29 +463,5 @@ public sealed class RecordIndex
         record.SourceFilePath = file.Path;
         record.SourceFileSize = file.Size;
         record.SourceModifiedUtc = file.ModifiedUtc;
-    }
-
-    private async Task<Guid> SuiteIdAsync(CancellationToken cancellationToken)
-    {
-        var known = await _context.Suites.FindAsync([DefaultSuiteId], cancellationToken);
-
-        if (known is not null)
-        {
-            return known.Id;
-        }
-
-        var now = DateTime.UtcNow;
-
-        _context.Suites.Add(new Suite
-        {
-            Id = DefaultSuiteId,
-            Name = DefaultSuiteName,
-            Description = "Captures found in the capture folder.",
-            Type = SuiteType.Miscellaneous,
-            CreatedAt = now,
-            UpdatedAt = now,
-        });
-
-        return DefaultSuiteId;
     }
 }

@@ -184,7 +184,7 @@ public sealed class RecordImportJob(
             progress.Total = files.Count;
             progress.TotalBytes = files.Sum(file => file.Size);
 
-            if (WhyTooFull(progress.TotalBytes) is { } full)
+            if (WhyTooFull(StoredRecordFactory.SizeInDatabase(progress.TotalBytes)) is { } full)
             {
                 Report(progress, ImportRunStates.Failed, full);
 

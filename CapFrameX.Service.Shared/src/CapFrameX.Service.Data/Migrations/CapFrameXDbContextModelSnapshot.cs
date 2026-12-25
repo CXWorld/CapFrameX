@@ -15,7 +15,7 @@ partial class CapFrameXDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261225081032_HoldCaptures";
+    public override string LastMigrationId => "20261225151208_PackCaptures";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -318,7 +318,7 @@ partial class CapFrameXDbContextModelSnapshot : ModelSnapshot
                 b.Property<double?>("AvgGpuUsage")
                     .HasColumnType("REAL");
 
-                b.Property<string>("CaptureDataJson")
+                b.Property<byte[]>("CaptureData")
                     .HasColumnType("TEXT");
 
                 b.Property<DateTime>("CreatedAt")
@@ -352,20 +352,20 @@ partial class CapFrameXDbContextModelSnapshot : ModelSnapshot
                 b.Property<double?>("P99Fps")
                     .HasColumnType("REAL");
 
-                b.Property<string>("PmdCpuPowerJson")
+                b.Property<byte[]>("PmdCpuPower")
                     .HasColumnType("TEXT");
 
-                b.Property<string>("PmdGpuPowerJson")
+                b.Property<byte[]>("PmdGpuPower")
                     .HasColumnType("TEXT");
 
-                b.Property<string>("PmdSystemPowerJson")
+                b.Property<byte[]>("PmdSystemPower")
                     .HasColumnType("TEXT");
 
                 b.Property<string>("PresentMonRuntime")
                     .HasMaxLength(50)
                     .HasColumnType("TEXT");
 
-                b.Property<string>("RtssFrameTimesJson")
+                b.Property<byte[]>("RtssFrameTimes")
                     .HasColumnType("TEXT");
 
                 b.Property<int>("RunIndex")
@@ -374,7 +374,7 @@ partial class CapFrameXDbContextModelSnapshot : ModelSnapshot
                 b.Property<double>("SampleTime")
                     .HasColumnType("REAL");
 
-                b.Property<string>("SensorDataJson")
+                b.Property<byte[]>("SensorData")
                     .HasColumnType("TEXT");
 
                 b.Property<Guid>("SessionId")

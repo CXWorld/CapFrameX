@@ -285,20 +285,21 @@ public sealed class RecordStore(
         }
 
         var folder = options.CaptureDirectory;
-        var path = LegacyCaptureRecordWriter.FreePath(folder, LegacyCaptureRecordWriter.FileNameOf(record.ImportedFrom ?? record.GameName));
+        var path = LegacyCaptureRecordWriter.FreePath(folder, RecordExporter.NameOf(record));
 
         UserFiles.CreateFolder(folder);
 
         // Not under its own name until it is whole, and gone again before the watcher has let the folder settle.
         var temporary = path + RecordFileWriter.TemporaryExtension;
-        await UserFiles.WriteTextAsync(temporary, StoredRecordFactory.ToFile(record, runs), cancellationToken);
+        // Of a damaged capture what can be read of it: the user wants it gone, and there will be nothing else of it.
+        await UserFiles.WriteTextAsync(temporary, StoredRecordFactory.ToFile(record, runs, withoutDamaged: true), cancellationToken);
         UserFiles.Move(temporary, path);
 
         return path;
     }
 
     private Task<bool> HoldsCaptureAsync(Guid id, CancellationToken cancellationToken) =>
-        context.SessionRuns.AnyAsync(run => run.SessionId == id && run.CaptureDataJson != null && run.CaptureDataJson != "", cancellationToken);
+        context.SessionRuns.Where(run => run.SessionId == id).AnyAsync(StoredRecordFactory.IsHeld, cancellationToken);
 
     private static RecordChange NotIndexed(Guid id) => new(RecordChangeStatus.NotIndexed, $"No record with id '{id}' is indexed.");
 

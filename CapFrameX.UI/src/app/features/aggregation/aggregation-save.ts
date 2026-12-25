@@ -13,9 +13,8 @@ interface Fact {
 /**
  * What "Save as new record" writes, and what the last save did.
  *
- * The record goes into the capture folder in CapFrameX 1.x's format, so 1.x opens it too, and the
- * library lists it as soon as the service has indexed it - which it does before it answers. The
- * card then offers to open it in Analysis.
+ * The record goes into the database, and the library lists it before the service answers. The card then offers to open it in
+ * Analysis. Where the database does not take it, the service writes a file, and the card says which and why.
  */
 @Component({
   selector: 'cx-aggregation-save',
@@ -29,8 +28,8 @@ interface Fact {
     </div>
 
     <p class="about">
-      Written into the capture folder in the format of CapFrameX 1.x: the runs that count, one after the other,
-      and the system of the first capture.
+      Saved in the database, as every capture is: the runs that count, one after the other, and the system of the
+      first capture.
     </p>
 
     @if (facts().length > 0) {
@@ -50,6 +49,7 @@ interface Fact {
       @if (store.saved(); as saved) {
         <p class="what"><i class="dot"></i>Saved at {{ time(saved.at) }} · {{ saved.message }}</p>
         @if (saved.fileName) {
+          <p class="file">{{ saved.problem }} So it is a file in the capture folder:</p>
           <p class="file" [attr.title]="saved.fileName">{{ saved.fileName }}</p>
         }
         @if (saved.recordId; as id) {
@@ -58,7 +58,7 @@ interface Fact {
             <cx-icon name="arrow-up-right" [size]="13" />
           </a>
         } @else {
-          <p class="file">The library lists it as soon as the service has indexed it.</p>
+          <p class="file">The library lists it as soon as the service has read it.</p>
         }
       }
     </div>

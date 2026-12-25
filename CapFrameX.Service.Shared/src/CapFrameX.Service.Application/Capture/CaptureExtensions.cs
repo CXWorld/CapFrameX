@@ -15,8 +15,8 @@ namespace CapFrameX.Service.Application.Capture;
 public static class CaptureExtensions
 {
     /// <summary>
-    /// Registers the capture lifecycle, which writes its records into the folder of the record index
-    /// (so the host registers that too). A host registers its <see cref="IFrameSource"/> first - the
+    /// Registers the capture lifecycle, which stores its records in the database of the record index
+    /// (so the host registers that and the analysis too). A host registers its <see cref="IFrameSource"/> first - the
     /// Windows host PresentMon, a host without one an <see cref="UnavailableFrameSource"/> with its
     /// reason; without either the capture reports itself unavailable.
     /// </summary>
@@ -33,7 +33,9 @@ public static class CaptureExtensions
         services.TryAddSingleton<DemandRegistry>(provider => new DemandRegistry(provider.GetRequiredService<TimeProvider>()));
         services.TryAddSingleton<IFrameSource>(new UnavailableFrameSource("This service has no frame source."));
         services.TryAddSingleton<RecordFileWriter>();
-        services.TryAddSingleton<ICaptureRecordWriter, LegacyCaptureRecordWriter>();
+        services.TryAddSingleton<LegacyCaptureRecordWriter>();
+        services.TryAddSingleton<CaptureRecorder>();
+        services.TryAddSingleton<ICaptureRecordWriter>(provider => provider.GetRequiredService<CaptureRecorder>());
         services.TryAddSingleton(_ => ProcessCatalog.LoadEmbedded());
         services.TryAddSingleton<CaptureIgnoreList>();
         services.TryAddSingleton<ICaptureSettings, StoredCaptureSettings>();
@@ -58,7 +60,7 @@ public static class CaptureExtensions
         services.TryAddSingleton<CaptureHotkeys>();
         services.AddHostedService(provider => provider.GetRequiredService<CaptureHotkeys>());
 
-        // A capture that runs when the service ends is written.
+        // A capture that runs when the service ends is stored.
         services.AddHostedService<CaptureClosing>();
 
         return services;

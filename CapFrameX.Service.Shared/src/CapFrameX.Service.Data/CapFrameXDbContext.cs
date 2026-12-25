@@ -109,12 +109,14 @@ public class CapFrameXDbContext : DbContext
 
             // JSON columns for large data arrays. Optional on purpose: a record that lives as a
             // capture file on disk is indexed, not copied, so its runs carry no frame data here.
-            entity.Property(e => e.CaptureDataJson);
-            entity.Property(e => e.SensorDataJson);
-            entity.Property(e => e.RtssFrameTimesJson);
-            entity.Property(e => e.PmdGpuPowerJson);
-            entity.Property(e => e.PmdCpuPowerJson);
-            entity.Property(e => e.PmdSystemPowerJson);
+            // Packed, so bytes. SQLite keeps bytes in a column of text as they are, and to call the columns otherwise would
+            // copy the whole table: all captures there are, once more on the drive.
+            entity.Property(e => e.CaptureData).HasColumnType("TEXT");
+            entity.Property(e => e.SensorData).HasColumnType("TEXT");
+            entity.Property(e => e.RtssFrameTimes).HasColumnType("TEXT");
+            entity.Property(e => e.PmdGpuPower).HasColumnType("TEXT");
+            entity.Property(e => e.PmdCpuPower).HasColumnType("TEXT");
+            entity.Property(e => e.PmdSystemPower).HasColumnType("TEXT");
 
             // Indexes for metric queries (REST API filtering/sorting)
             entity.HasIndex(e => e.SessionId);

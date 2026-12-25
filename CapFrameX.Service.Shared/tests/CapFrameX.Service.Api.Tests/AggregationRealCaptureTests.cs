@@ -95,15 +95,13 @@ public sealed class AggregationRealCaptureTests(AggregationApiFactory factory)
         var saved = await client.PostAsJsonAsync("/api/aggregation", new AggregationRequest(ids, IncludeOutliers: true), Json);
         Assert.Equal(HttpStatusCode.Created, saved.StatusCode);
         var result = (await saved.Content.ReadFromJsonAsync<AggregationSavedDto>(Json))!;
-        var written = (await new RecordFileReader().ReadAsync(Path.Combine(factory.CaptureDirectory, result.FileName))).Session!;
+        var written = new RecordFileReader().Parse(await client.GetStringAsync($"/api/records/{result.Record!.Id}/file")).Session!;
         var runs = sessions.SelectMany(session => session.Runs).ToList();
 
         Assert.Equal(runs.Count, written.Runs.Count);
         Assert.Equal(all, written.Runs.SelectMany(run => run.CaptureData.MsBetweenPresents));
         Assert.Equal(sessions[0].Info.Processor, written.Info.Processor);
         Assert.Equal(sessions[0].Info.GPU, written.Info.GPU);
-        Assert.NotNull(result.Record);
-
         // 1.x's NormalizeStartTimesOfSessionRuns.
         var start = 0d;
         var times = new List<double>();

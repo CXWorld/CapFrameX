@@ -33,6 +33,12 @@ public static class ServiceExitCode
     /// <summary>The start with the system was not set up, for a reason that lies in the installation; the output says which.</summary>
     public const int AutostartRefused = 5;
 
+    /// <summary>The database cannot be opened, or is damaged. It was left as it is; the log says which file it is.</summary>
+    public const int DatabaseUnusable = 6;
+
+    /// <summary>The database is from a later version, which this one must not write into. It was left as it is.</summary>
+    public const int DatabaseNewer = 7;
+
     /// <summary>
     /// The starter of the scheduled task found no service beside it. This and the two below are not the service's: the task ends with
     /// them where the service never ran, and with the service's own code everywhere else. Windows only.

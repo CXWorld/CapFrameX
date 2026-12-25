@@ -475,7 +475,7 @@ test.describe('analysis, a narrow window', () => {
 test.describe('analysis export', () => {
   /** Chooses an entry of the Export menu and waits for the file it hands to the browser. */
   async function exportFile(page: Page, entry: string): Promise<{ download: Download; content: Buffer }> {
-    await page.getByRole('button', { name: 'Export' }).click();
+    await page.getByRole('button', { name: 'Export', exact: true }).click();
 
     const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('menuitem', { name: entry }).click()]);
 
@@ -486,8 +486,8 @@ test.describe('analysis export', () => {
     await analysisService(page, { desktop: { desktop: 'windows' } });
     await open(page);
 
-    await page.getByRole('button', { name: 'Export' }).click();
-    await expect(page.getByRole('menuitem')).toHaveText(['Chart as PNG', 'Run as CSV', 'Record as JSON', 'Copy statistics']);
+    await page.getByRole('button', { name: 'Export', exact: true }).click();
+    await expect(page.getByRole('menuitem')).toHaveText(['Chart as PNG', 'Run as CSV', 'Record as JSON', 'Capture file for CapFrameX', 'Copy statistics']);
     await picture(page, testInfo, 'analysis-export-menu');
     await page.keyboard.press('Escape');
 
@@ -536,7 +536,7 @@ test.describe('analysis export', () => {
     await analysisService(page, { desktop: { desktop: 'windows' } });
     await open(page);
 
-    await page.getByRole('button', { name: 'Export' }).click();
+    await page.getByRole('button', { name: 'Export', exact: true }).click();
     await page.getByRole('menuitem', { name: 'Copy statistics' }).click();
 
     await expect(page.locator('cx-export-menu .status')).toHaveText('Statistics copied');

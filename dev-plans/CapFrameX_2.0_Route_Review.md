@@ -35,7 +35,7 @@ all the same, so that a row without it stands out.
 | `GET /api/app/paths` | says where its folders are; every program of the user can look them up | - | 6 |
 | `GET /api/app/autostart` | says whether it starts with Windows | - | 6 |
 | `PUT /api/app/autostart` | switches the trigger of its own scheduled task. The task's program is the one that asks, and it is refused where the user could replace that | yes or no | 1, 4, 6 |
-| `POST /api/app/shutdown` | ends the service in order: a running capture is written. Any program of the user may do that, as it may end the window. The next start needs no prompt | - | 6, 9 |
+| `POST /api/app/shutdown` | ends the service in order: a running capture is stored. Any program of the user may do that, as it may end the window. The next start needs no prompt | - | 6, 9 |
 | `GET /api/events` | sends its news. The token may stand in the address here, which no log keeps (`TokenRedaction`) | - | 6, 7 |
 | `GET /api/stream` | the same for live values, as a WebSocket. A message names a topic out of a fixed list; 64 KB at most | - | 4, 6, 7 |
 
@@ -45,7 +45,7 @@ all the same, so that a row without it stands out.
 |---|---|---|---|
 | `GET /api/settings` | says them | - | 6 |
 | `GET /api/settings/defaults` | says what a new installation has | - | 6 |
-| `PATCH /api/settings` | changes them and writes the file. **The only route that chooses a folder**: where captures are written. The folder is made, and a file in it is tried, with the user's rights | the capture folder; else names out of fixed lists, hotkeys, ids of sensors and displays | 2, 3, 6, 9 |
+| `PATCH /api/settings` | changes them and writes the file. **The only route that chooses a folder**: the one whose files are found, and where a capture is written the database does not take. The folder is made, and a file in it is tried, with the user's rights | the capture folder; else names out of fixed lists, hotkeys, ids of sensors and displays | 2, 3, 6, 9 |
 
 ## Capture
 
@@ -58,10 +58,10 @@ all the same, so that a row without it stands out.
 | `DELETE /api/capture/target` | lets the service choose again | - | 5, 6 |
 | `POST /api/capture/ignore` | leaves programs of a name alone. It takes away from what the service touches and adds nothing | a name, compared with those of the list and written into a file of its own | 5, 6, 9 |
 | `DELETE /api/capture/ignore/{name}` | takes a name off again. What the anti-cheat rules exclude stays excluded | the same | 5, 6, 9 |
-| `POST /api/capture/start` | captures the target and writes a file into the capture folder, named after the process and the time | - | 2, 5, 6, 9 |
+| `POST /api/capture/start` | captures the target and stores it in the database. Only where that does not take it, a file goes into the capture folder, named after the process and the time | - | 2, 5, 6, 9 |
 | `POST /api/capture/stop` | ends that | - | 6, 9 |
 | `GET /api/capture/history` | says the last runs | - | 6 |
-| `DELETE /api/capture/history` | forgets them. Their files stay | - | 6 |
+| `DELETE /api/capture/history` | forgets them. Their records stay | - | 6 |
 | `GET /api/capture/log` | says the lines of the capture view, not the log file | - | 6 |
 | `GET /api/capture/settings` | says them | - | 6 |
 | `PATCH /api/capture/settings` | changes them. The sound is one of three names, which stand for files that ship with the service | names out of fixed lists, hotkeys | 1, 6, 9 |
@@ -77,7 +77,9 @@ all the same, so that a row without it stands out.
 | `GET /api/records/{id:guid}/series` | the same | an id, names of curves | 2, 6, 9 |
 | `GET /api/records/{id:guid}/sensors` | the same | an id | 2, 6, 9 |
 | `PATCH /api/records/{id:guid}` | writes seven texts into the capture's file. The index says which file that is, and the index is a file the user can change: so it has to lie in the capture folder, and is written with the user's rights. Of a capture that is in the database it writes them there | an id, the texts | 2, 6, 9 |
-| `DELETE /api/records/{id:guid}` | moves the capture's file to the recycle bin. The same holds, and the user himself has to be allowed to delete it. A capture that is only in the database is written into the capture folder for that first, under the last part of the name it came with, and over no other file | an id | 2, 6, 9 |
+| `DELETE /api/records/{id:guid}` | moves the capture's file to the recycle bin. The same holds, and the user himself has to be allowed to delete it. A capture that is only in the database is written into the capture folder for that first, under the last part of the name it came with, or the one 1.x would have given it, and over no other file | an id | 2, 6, 9 |
+| `GET /api/records/{id:guid}/file` | gives out the capture as a file of 1.x: put together from the database, or the text of the file the index names, read with the user's rights. It writes nothing; the window saves it where the user says | an id | 2, 6, 9 |
+| `POST /api/records/export` | the same for several captures or all, as a ZIP archive that is made while it is sent. **No path is asked for**: writing them into a folder would have been a second route that names one. The names in the archive are made by the service and lead nowhere; what could not be read is in a list, without its contents | ids | 2, 6, 9 |
 | `GET /api/records/import/sources` | reads where CapFrameX 1.x kept its captures and counts them, and those in the capture folder; says what is free on the drive of the database | - | 2, 6, 9 |
 | `GET /api/records/import/run` | says how far the import in the background is, and which files it could not use | - | 6 |
 | `POST /api/records/import/run` | starts one: without a path of all that the route above counts, which is how the first start asks; with one like `POST /api/records/import` below. One at a time, and only while the drive has room for it | a path | 2, 6, 9 |
@@ -85,7 +87,7 @@ all the same, so that a row without it stands out.
 | `DELETE /api/records/import/run` | forgets what came of it | - | 6 |
 | `POST /api/records/import` | **reads any file or folder the caller names** and copies the captures in it into the database. It may lie anywhere, since that is what an import is for, and is read with the user's rights: what he could not read himself is not read, and no error tells of its contents | a path | 2, 6, 9 |
 | `POST /api/aggregation/preview` | reads the captures of up to a hundred records and computes | ids, names of metrics | 2, 6, 9 |
-| `POST /api/aggregation` | the same, and writes the result as a new capture into the capture folder. Its name comes out of the first capture, which anybody may have written: nothing in it can lead out of the folder | ids, names of metrics | 2, 6, 9 |
+| `POST /api/aggregation` | the same, and stores the result as a new capture in the database, or like a capture as a file. The name of that comes out of the first capture, which anybody may have written: nothing in it can lead out of the folder | ids, names of metrics | 2, 6, 9 |
 | `POST /api/report` | reads the captures of up to a thousand records and computes | ids | 2, 6, 9 |
 | `GET /api/analysis/metrics` | says which metrics there are | - | 6 |
 
@@ -155,7 +157,7 @@ Three of them are paths, one is the number of a process, and none is the name of
 | `PathSettingsPatch.CaptureDirectory` | **a path**, of a folder | rules 2 and 3. Refused: relative ones, devices (`\\.\`, `\\?\`, `nul`, `com1`, with any extension), pipes, a second content of a file (`a:b`), names that end with a dot or a space, folders of Windows, programs and other users, also behind a link. `..` is resolved first. A share of another PC is taken |
 | `ImportRequest.Path`, `ImportRunRequest.Path` | **a path**, of a file or folder | rule 2, the same forms. It may lie anywhere the user can read |
 | `CaptureTargetRequest.ProcessId` | **the number of a process** | rule 5: only one of the list |
-| `Records.id`, `RecordSensors.id`, `Comparisons.id`, `AggregationRequest.RecordIds`, `ReportRequest.Ids`, `ComparisonSetItemRequest.RecordId`, `ComparisonOptionsDto.Baseline`, `ComparisonSettingsPatch.LastSetId` | an id of the database, a GUID | looked up. The path of the capture behind it comes out of the database and is held for the user's word, not for ours |
+| `Records.id`, `RecordSensors.id`, `Comparisons.id`, `AggregationRequest.RecordIds`, `ReportRequest.Ids`, `RecordExportRequest.Ids`, `ComparisonSetItemRequest.RecordId`, `ComparisonOptionsDto.Baseline`, `ComparisonSettingsPatch.LastSetId` | an id of the database, a GUID | looked up. The path of the capture behind it comes out of the database and is held for the user's word, not for ours |
 | `Overlay.id`, `OverlayEditor.overlayId`, `OpenOverlayEditorRequest.ProfileId`, `OverlayActiveRequest.ProfileId`, `OverlayPreviewRequest.ProfileId`, `CreateOverlayProfileRequest.CopyOf` | the id of a design, which is the name of its file without `.json` | looked up in the list of the folder, letter by letter. Only a name that came out of the list is put into a path |
 | `CreateOverlayProfileRequest.Template`, `OverlayPreviewRequest.TemplateId` | the id of a template | looked up in a list of the program |
 | `OverlayEditor.id`, `OverlayPreviewRequest.EditorId`, `Sensors.id` | an id the service gave out | looked up in memory |
@@ -185,7 +187,7 @@ Three of them are paths, one is the number of a process, and none is the name of
 What the review found and does not close. None of it is new with W4.
 
 - **Documents and pictures are parsed by an administrator.** A design goes through the renderer's own code (C++) and its pictures through Windows' decoders, a capture through a JSON
-  parser, and the database, which the user can change, through SQLite. An error in one of these that lets a document run code would run it as an administrator. Sizes are limited; that is
+  parser, and the database, which the user can change, through SQLite and what is packed in it through .NET's Zstandard. An error in one of these that lets a document run code would run it as an administrator. Sizes are limited; that is
   not the same. A renderer in a process without these rights would close it, and is a change of its own (Windows plan, section 4, "To evaluate").
 - **A program of the user can use up the service**: import a file of gigabytes, start and stop, end it. It could do the same to the PC.
 - **What the hook does in the target** is 1.9's: the review ends where the process is chosen and the DLL is the one of the installation.

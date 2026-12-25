@@ -6,8 +6,8 @@ import { ImportRunDto, ImportSourceDto } from '../data-access/import-contracts';
 import { ImportOffer } from './import-offer';
 import { ImportRun } from './import-run';
 
-const LISTED: ImportSourceDto = { path: 'C:/captures', origin: 'CapFrameX 1.x captures', captureCount: 20, bytes: 1, listed: true };
-const NEW: ImportSourceDto = { path: 'E:/more', origin: 'CapFrameX 1.x observed folder', captureCount: 5, bytes: 1, listed: false };
+const LISTED: ImportSourceDto = { path: 'C:/captures', origin: 'CapFrameX 1.x captures', captureCount: 20, bytes: 3, databaseBytes: 1, listed: true };
+const NEW: ImportSourceDto = { path: 'E:/more', origin: 'CapFrameX 1.x observed folder', captureCount: 5, bytes: 3, databaseBytes: 1, listed: false };
 
 describe('ImportOffer', () => {
   const sources = signal<ImportSourceDto[]>([]);

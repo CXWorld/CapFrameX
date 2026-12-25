@@ -241,13 +241,18 @@ internal sealed class RecordingWriter : ICaptureRecordWriter
     private readonly Lock _gate = new();
     private readonly List<CaptureRecordRequest> _requests = [];
 
-    public Task<string?> WriteAsync(CaptureRecordRequest request, CancellationToken cancellationToken = default)
+    /// <summary>Why the database takes nothing; then every capture is a file.</summary>
+    public string? Problem { get; set; }
+
+    public Task<StoredCapture?> WriteAsync(CaptureRecordRequest request, CancellationToken cancellationToken = default)
     {
         lock (_gate)
         {
             _requests.Add(request);
 
-            return Task.FromResult<string?>($"C:/Captures/record-{_requests.Count}.json");
+            return Task.FromResult<StoredCapture?>(Problem is null
+                ? new StoredCapture(Guid.NewGuid())
+                : new StoredCapture(null, $"C:/Captures/record-{_requests.Count}.json", Problem));
         }
     }
 
@@ -291,4 +296,18 @@ internal static class Activities
         string? presentMode = "Composed: Flip",
         bool generated = false) =>
         new(idleSeconds, presentsPerSecond, gpuBusy, presentMode, presentMode, generated, []);
+}
+
+internal static class RecordFiles
+{
+    /// <summary>A capture as the file of 1.x: what an export gives out, and what is written where the database takes nothing.</summary>
+    public static Task<string> SaveAsync(this LegacyCaptureRecordWriter writer, CaptureRecordRequest request) =>
+        writer.WriteAsync(request.ProcessName, LegacyCaptureRecordWriter.Text(writer.Build(request)));
+}
+
+/// <summary>Has every capture written as a file, which a test can read.</summary>
+internal sealed class FilesOnly(LegacyCaptureRecordWriter files) : ICaptureRecordWriter
+{
+    public async Task<StoredCapture?> WriteAsync(CaptureRecordRequest request, CancellationToken cancellationToken = default) =>
+        new(null, await files.SaveAsync(request));
 }

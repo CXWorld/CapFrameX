@@ -6822,7 +6822,7 @@ page says how much. It begins only if the drive has room for all, and 256 MB mor
 *All tests*, Release: the services 2,919 passed, 30 skipped (as before: administrator rights, hardware); the frontend's own 398; the browser tests 390 passed, 6 skipped, which need a running service. After the last change, in `AppMode`, the ten browser test files it can reach
 were run again, the kit's among them (138 passed). The chart and comparison gates were not run: they need the owner's service.
 
-**How the service keeps its own captures today, which is a question for the owner.** As a file of 1.x's format in the capture folder and a line in the database that points at it. So after a "yes" the old captures are in the database and the new ones are not, until somebody
+**How the service keeps its own captures today, which is a question for the owner.** (Answered the same day: in the database only. See the entry "Captures in the database, and out of it as files".) As a file of 1.x's format in the capture folder and a line in the database that points at it. So after a "yes" the old captures are in the database and the new ones are not, until somebody
 presses "Import" in the settings. That does not fit "we have a database now". Three ways: leave it; write the file and take it in at once, so that every capture is in the database and the file is the copy to pass on (twice the space); write no file at all, and offer one when
 it is wanted. Recommended is the second: the way is built, and nobody loses the files he shares or opens with 1.9.
 
@@ -6896,6 +6896,85 @@ captures were as before. It found one fault: a folder outside Program Files stay
 task whether to start with Windows, only to keep 1.x' wish out, so an update of a trial always lost it, and the script expected the permissions written in another way. The script now updates in a folder of its own as well, since that folder is removed and made again there. The second run, twenty minutes later with the corrections, had nothing to complain about: all 65 checks, in a chosen folder and in Program Files.
 
 **Known gaps.** The replacement of a real 1.9 has not been tried yet. A folder the user chose is not remembered for an update, as in 1.9. Not signed. No update from within the application. What 1.x leaves in the user's folders (packages of updates, the index of its records) the service tidies up, which only the replacement of a real 1.9 can show.
+
+## 2026-12-25 - Captures in the database, and out of it as files
+
+**The decision** (the owner, 2026-12-25): "Nur Datenbank." What was put to him: "Es entstehen keine Dateien mehr. Wer eine braucht, exportiert sie." It holds for Windows and Linux. What follows from it is in the UI plan, 5.2 and 5.4.
+
+**Built.**
+- `CaptureRecorder` stores a finished capture, and an aggregate, as a record that holds it. `ICaptureRecordWriter` answers with the record, or with a file and the reason. `StoredRecordFactory` is the one place that knows how a held capture lies in the database, and `RecordFileParts` the one that makes its text:
+  packing would touch these two.
+- `RecordExporter` with `GET /api/records/{id}/file` and `POST /api/records/export`. The page: the menu of a card, the line below the list, the Export menu of the analysis, Settings.
+- `DatabaseMigrationService` ends the start of the service at a database that is damaged, that cannot be opened, or that is from a later version, each with an exit code of its own (6, 7) and words in the desktop program.
+- The texts: the capture folder in the settings, the note of the edit dialog, the empty list, the aggregate, the run history. "Show file in folder" is only there for a record that is a file.
+
+**Decided on the way.**
+- *An archive and no folder* for several captures. Writing into a folder would have been a second route that takes a path. The archive is not packed as tightly as it could be: of real captures the fastest way leaves 40 % at 200 MB a second, the next one 26 % at 46.
+- *The archive says at its end whether it is whole.* Its answer has begun long before the last capture is read, so a failure cannot stand in its head. The page saves none without that line.
+- *Two seconds* is what the recorder waits for somebody else who uses the database. Windows gives the service five at the end of the session, for everything.
+- *The columns of a capture are written side by side*, on up to four threads. The first version took 4.7 s for an hour at 200 frames a second, where the file had taken 2.7 s; at the end of a session that would have lost the capture. The text is the same, letter by letter, and a test compares them.
+- *What the file was called stays the name of the record*, in the list and for an export, though there is none.
+- *"Open folder" below the list became "Export all"*: the captures are not in that folder any more. The settings have it beside the folder.
+- *Where both the database and the folder are full, the capture is lost*, as it was before. It stays in the memory of the run history until the service ends, but nobody can save it from there. Not built.
+
+**What a database in trouble did, tried with one of every kind** (before / now):
+
+| The database | Before | Now |
+|---|---|---|
+| no database, its beginning gone, its first page damaged, cut in half | the service ended with 1, "ended with an error"; the file unchanged | ends with 6: "CapFrameX cannot open its database"; the file unchanged; the log names it |
+| from a later version | **used as if it were its own** | ends with 7, and says so; nothing written |
+| another program has it for itself | as the first line | as the first line |
+| damaged further in | starts; what lies there fails when it is read | the same. A look at all of it at each start would cost seconds. A capture that is refused becomes a file |
+| only to be read | starts | starts; captures become files, with the reason |
+| gone, or an empty file | **a new, empty one is made** | the same: from the outside it is a first start. See below |
+
+Nothing in the service deletes a database or puts another one in its place, and neither does the setup.
+
+**Recommended, not built.** (1) A copy of the database before its form is changed by an update: it is the only copy now, and the first such update comes after the release. (2) A word to the user where the database is gone although there are settings from before. (3) Packing: decided and built, next entry.
+
+**Verification.** All tests of the services, Release: 2,982 passed, 30 skipped as before; both services build. The page: 409 unit tests, 396 browser tests, 6 skipped, which need a running service; the chart and comparison gates were not run. The desktop program: its five test programs.
+Planted faults, 17 in a copy: each is found, one only as a test without an end, which has one now.
+- *A real service in a copy of its own, the page in Edge without a window:* 200 made-up captures (221 MB) taken in and exported with "Export all": an archive of 110 MB after 3.1 s; none of the 200 differs from the file it came from. The service went from 138 to 387 MB at its peak.
+- *The desktop program on the desktop that is never shown*, with the same service: its save dialog, cancelled (nothing is left) and with a name of the user's (the archive is whole).
+- *The service's program* with a database from a later version and with a damaged one: ends with 7 and 6, the file unchanged; with the whole one again it has its 200 records.
+- The owner's own captures were only read, and are as they were.
+
+**Measured**, from the end of a capture (without the 2.5 s it waits for late frames) at 200 frames a second with 40 sensors:
+
+| Capture | As a file | written | in the list | In the database: stored and in the list |
+|---|---|---|---|---|
+| 20 s | 0.4 MB | 0.02 s | 2.1 s | 0.02 s |
+| 5 min | 6 MB | 0.2 s | 2.5 s | 0.2 s |
+| 30 min | 37 MB | 1.2 s | 4.9 s | 1.5 s |
+| 60 min | 74 MB | 2.7 s | 8.1 s | 2.7 s |
+
+The next capture can begin when this one is stored, which takes as long as the file took. The memory it needs for that is about the same too.
+
+**Known gaps.** On Linux nothing was run on a PC; the service there builds, and the shared tests pass on Windows. The desktop program's new page for a database in trouble was not seen in its window, only its words and codes are tested. `Test-ServiceLogon.ps1` looks into the database now and has not run since.
+
+## 2026-12-25 - The measurements in the database are packed
+
+**The decision** (the owner, 2026-12-25): to "Soll die Datenbank die Messdaten gepackt speichern" the answer was "Ja, packen", after the condition "Die Metadaten müssen schnell geladen werden können."
+
+**Built.** `PackedText` packs what `SessionRuns` holds of a run with Zstandard, which .NET 11 has built in, and is the one place that does. `StoredRecordFactory` calls it. The columns lost the "Json" of their names (migration `PackCaptures`) and hold bytes. Nothing of `Sessions` is packed.
+
+**Decided on the way.**
+- *A checksum for each part*, four bytes. Of 1,500 turned bits in a packed capture 1,046 gave other numbers and no error without it, and none with it.
+- *Level 1 and not the default, 3.* For columns of numbers it is the better one: frames of the owner's captures 25.5 % at 160 MB/s against 26.6 % at 95.
+- *Captures from before stay as they are* and are read by their first letter. To convert them would copy every capture once; 2.0 is not out, and only developers and testers have such a database. Whoever wants his small imports his captures anew into an empty one.
+- *The columns are still declared as text.* SQLite keeps bytes in them as they are, and another declaration would have had the whole table copied. The migration takes no time that could be measured (200 captures, 222 MB: starts between 1.6 and 2.8 s with and without it). A version from before finds a migration it does not
+  know and ends with 7, instead of taking packed captures for empty ones.
+- *A damaged capture* stays in the list with everything it shows. Opening, exporting and aggregating say which part of which run cannot be read. Deleting it works, and what can be read of it is in the file for the trash. The scan goes on, and keeps its numbers.
+- *What an import takes* is said by the packed size, a third of the files, in the first start, the settings and the check of the drive.
+- *Not read straight out of the stream.* Tried: no faster, and a fifth less memory for an hour of a game, nothing for twenty seconds.
+
+**Measured** (made-up captures, own service copy): 200 captures of 221 MB are 73 MB in the database, before 222. Imported in 25.6 s against 24.4, processor 73 s against 65, peak 418 MB against 358. The list of 200 answers in 31 ms against 28, both with the way over HTTP. An hour at 200 frames a second is stored 2.6 s after its end, where the file took 3.3 in the same run,
+and is 24 MB instead of 74; opening it takes 2.5 s, of which 0.2 are unpacking.
+
+**Verification.** Services, Release: 3,004 passed, 30 skipped as before; both build. Page: 409 unit tests; the browser tests of the first start, the settings and the list (85), the others not again. A database of 200 captures from the version before, opened with this one: the 200 exported files are the same as from the packed one. Planted faults: ten,
+nine found; the tenth took away a check that another one makes already, and it is gone.
+
+**Linux.** Neither PC answered, so nothing ran there. The service builds for `linux-x64` with the runtime in it. The native library of that runtime (11.0.1) offers every function of Zstandard the managed one calls and needs only `libc` and `libm`. `PackedTextTests` reads a part that was packed on Windows and knows no operating system; it is there for the next run on a Linux PC.
 
 ## Documentation Rules For Future Steps
 

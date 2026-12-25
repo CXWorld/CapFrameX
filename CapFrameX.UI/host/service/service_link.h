@@ -26,6 +26,8 @@ enum class Problem {
     ServiceNotStartable,  // Windows could not start the service's file
     NotElevated,          // it ran without the administrator rights it needs
     PortTaken,            // something else listens where it wants to
+    DatabaseUnusable,     // its database is damaged or cannot be opened, and it does not begin with another one by itself
+    DatabaseNewer,        // its database is a later version's
     EndedAtOnce,          // it ended in order right after its start
     Crashed,              // it ended with an error nobody handled
     NoAnswer,             // it runs, or should, and does not answer

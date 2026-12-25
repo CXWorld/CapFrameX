@@ -92,13 +92,13 @@ RUNS = [
         ("PresentMonRuntime", "string?", "TEXT(50)", False, "", "DXGI, D3D9, &hellip;"),
         ("SampleTime", "double", "REAL", True, "", "Length of the run in seconds."),
     ]),
-    ("payload &middot; JSON", [
-        ("CaptureDataJson", "string?", "TEXT", False, "", "Frame arrays, as the imported file held them. Empty for a record the folder scan maintains &mdash; that one points at its file instead."),
-        ("SensorDataJson", "string?", "TEXT", False, "", "CPU and GPU temperatures, clocks, usage, power."),
-        ("RtssFrameTimesJson", "string?", "TEXT", False, "", ""),
-        ("PmdGpuPowerJson", "string?", "TEXT", False, "", ""),
-        ("PmdCpuPowerJson", "string?", "TEXT", False, "", ""),
-        ("PmdSystemPowerJson", "string?", "TEXT", False, "", ""),
+    ("payload &middot; JSON, packed", [
+        ("CaptureData", "byte[]?", "TEXT", False, "", "Frame arrays, as the capture file has them, packed with Zstandard like all of these. Empty for a record the folder scan maintains &mdash; that one points at its file instead."),
+        ("SensorData", "byte[]?", "TEXT", False, "", "CPU and GPU temperatures, clocks, usage, power."),
+        ("RtssFrameTimes", "byte[]?", "TEXT", False, "", ""),
+        ("PmdGpuPower", "byte[]?", "TEXT", False, "", ""),
+        ("PmdCpuPower", "byte[]?", "TEXT", False, "", ""),
+        ("PmdSystemPower", "byte[]?", "TEXT", False, "", ""),
     ]),
     ("frame rate", [
         ("MaxFps", "double?", "REAL", False, "", ""),
@@ -293,7 +293,7 @@ SHAPES_SVG = """<svg viewBox="0 0 1280 330" role="img" aria-label="Two shapes a 
 
         <rect class="b" x="678" y="190" width="554" height="54" rx="3"/>
         <text class="t" x="694" y="213">SessionRuns rows</text>
-        <text class="m" x="694" y="232">CaptureDataJson &middot; SensorDataJson &middot; metrics per run</text>
+        <text class="m" x="694" y="232">CaptureData &middot; SensorData &middot; metrics per run</text>
 
         <text class="s" x="678" y="270">the row is the record</text>
         <text class="s" x="678" y="290">nothing outside the database has to survive for it to be readable</text>

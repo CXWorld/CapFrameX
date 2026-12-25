@@ -4,7 +4,7 @@ namespace CapFrameX.Service.Contracts.Records;
 /// One capture as the record list shows it.
 /// </summary>
 /// <param name="Id">Identity of the indexed record.</param>
-/// <param name="Name">Display name, taken from the file name.</param>
+/// <param name="Name">What its file is called, or would be: that is how an export names it.</param>
 /// <param name="GameName">Game as the capture recorded it.</param>
 /// <param name="ProcessName">Executable name without extension.</param>
 /// <param name="CreatedAt">When the capture was taken.</param>
@@ -23,6 +23,7 @@ namespace CapFrameX.Service.Contracts.Records;
 /// What the user noted about the capture - settings, scene, driver. The list shows it beside the
 /// time, because it is what tells two captures of one game apart.
 /// </param>
+/// <param name="InDatabase">Whether the capture is in the database. One that is not is a file in the capture folder.</param>
 public sealed record RecordSummaryDto(
     Guid Id,
     string Name,
@@ -40,4 +41,5 @@ public sealed record RecordSummaryDto(
     double? AverageFps,
     double? P1Fps,
     double? P99Fps,
-    string? Comment = null);
+    string? Comment = null,
+    bool InDatabase = false);

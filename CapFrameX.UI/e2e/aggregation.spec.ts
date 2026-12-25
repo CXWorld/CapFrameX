@@ -189,7 +189,7 @@ test.describe('aggregation', () => {
     await expect(page.getByLabel('Second metric').locator('option')).toHaveText(['None', 'P5', 'P1', 'P0.2', 'P0.1', '1% low']);
   });
 
-  test('saving writes a new record, names it, and opens it in Analysis', async ({ page }) => {
+  test('saving makes a new record, and opens it in Analysis', async ({ page }) => {
     const service = await open(page);
 
     await choose(page, 'agg-1', 'agg-2', 'agg-3', 'agg-4');
@@ -201,7 +201,7 @@ test.describe('aggregation', () => {
     const saved = page.locator('cx-aggregation-save .saved');
 
     await expect(saved).toContainText('3 runs aggregated');
-    await expect(saved).toContainText('CapFrameX-Cyberpunk2077.exe-2026-11-20T151204.json');
+    await expect(saved).not.toContainText('file');
     expect(service.saves).toEqual([{ recordIds: ['agg-1', 'agg-2', 'agg-3', 'agg-4'], includeOutliers: false }]);
 
     // The same runs again: the service names the record that holds them.

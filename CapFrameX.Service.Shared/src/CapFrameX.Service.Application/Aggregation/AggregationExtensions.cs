@@ -13,9 +13,8 @@ public static class AggregationExtensions
     /// uses.
     /// </summary>
     /// <remarks>
-    /// The record writer is registered as itself, not as the capture's writer: an aggregate is
-    /// always written in 1.x's format, whatever writer a host gives the capture, and on a host that
-    /// cannot capture at all.
+    /// The recorder is registered as itself, not as the capture's writer: an aggregate goes into the
+    /// database, whatever writer a host gives the capture, and on a host that cannot capture at all.
     /// </remarks>
     /// <param name="services">The host's service collection.</param>
     public static IServiceCollection AddCapFrameXAggregation(this IServiceCollection services)
@@ -25,6 +24,7 @@ public static class AggregationExtensions
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddSingleton<RecordFileWriter>();
         services.TryAddSingleton<LegacyCaptureRecordWriter>();
+        services.TryAddSingleton<CaptureRecorder>();
         services.AddScoped<AggregationService>();
 
         return services;

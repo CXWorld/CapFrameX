@@ -99,9 +99,11 @@ const EMPTY: Fields = { gameName: '', comment: '', processor: '', gpu: '', syste
 
           <p class="note">
             {{
-              detail()?.source?.inDatabase
-                ? 'Saved in the database, with the capture. The file it came from stays as it is.'
-                : 'Saved into the capture file, so it goes wherever the file goes.'
+              !detail()?.source?.inDatabase
+                ? 'Saved into the capture file, so it goes wherever the file goes.'
+                : detail()?.source?.filePath
+                  ? 'Saved in the database, with the capture. The file it came from stays as it is.'
+                  : 'Saved in the database, with the capture.'
             }}
           </p>
         }

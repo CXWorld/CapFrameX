@@ -285,7 +285,6 @@ export async function stubAggregation(page: Page): Promise<AggregationService> {
 
       return json(
         {
-          fileName: 'CapFrameX-Cyberpunk2077.exe-2026-11-20T151204.json',
           record: saved,
           result,
           includesOutliers: !!body.includeOutliers && answer.outliers > 0,

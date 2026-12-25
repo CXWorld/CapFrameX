@@ -192,9 +192,9 @@ public sealed class RunHistory
         return outcome;
     }
 
-    /// <summary>Notes the record a run was written to.</summary>
+    /// <summary>Notes the file a run was written to, which is where the database did not take it.</summary>
     /// <param name="index">The run's place, 1-based.</param>
-    /// <param name="fileName">The record's file name.</param>
+    /// <param name="fileName">The file's name.</param>
     public void SetFileName(int index, string fileName)
     {
         CaptureHistoryDto snapshot;
@@ -213,8 +213,8 @@ public sealed class RunHistory
         Changed?.Invoke(snapshot);
     }
 
-    /// <summary>Notes the record the aggregation was written to.</summary>
-    /// <param name="fileName">The record's file name.</param>
+    /// <summary>The same for the aggregation.</summary>
+    /// <param name="fileName">The file's name.</param>
     public void SetAggregatedFileName(string fileName)
     {
         CaptureHistoryDto snapshot;

@@ -212,7 +212,7 @@ const HANDLINGS: readonly SegmentedOption[] = [
           <cx-setting-row name="Aggregate the runs" hint="A complete history is joined into one record.">
             <cx-switch label="Aggregate the runs" [checked]="capture.aggregate" (checkedChange)="save({ aggregate: $event })" />
           </cx-setting-row>
-          <cx-setting-row name="Save the aggregated record only" hint="The runs themselves are not written.">
+          <cx-setting-row name="Save the aggregated record only" hint="The runs themselves are not saved.">
             <cx-switch
               label="Save the aggregated record only"
               [checked]="capture.saveAggregationOnly"

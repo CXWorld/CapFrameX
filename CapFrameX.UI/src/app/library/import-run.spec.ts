@@ -28,8 +28,8 @@ class FakeEventSource {
 
 const SOURCES: ImportSourcesResponse = {
   sources: [
-    { path: 'C:/captures', origin: 'CapFrameX 1.x captures', captureCount: 20, bytes: 3000, listed: true },
-    { path: 'E:/more', origin: 'CapFrameX 1.x observed folder', captureCount: 5, bytes: 500, listed: false },
+    { path: 'C:/captures', origin: 'CapFrameX 1.x captures', captureCount: 20, bytes: 9000, databaseBytes: 3000, listed: true },
+    { path: 'E:/more', origin: 'CapFrameX 1.x observed folder', captureCount: 5, bytes: 1500, databaseBytes: 500, listed: false },
   ],
   offered: false,
   freeBytes: 4000,
@@ -88,7 +88,8 @@ describe('ImportRun', () => {
   it('adds up what there is, and says whether it fits', async () => {
     await watch();
 
-    expect([run.settled(), run.captureCount(), run.bytes(), run.tooLarge()]).toEqual([true, 25, 3500, false]);
+    // Packed they fit, and that is how they come into the database.
+    expect([run.settled(), run.captureCount(), run.databaseBytes(), run.tooLarge()]).toEqual([true, 25, 3500, false]);
   });
 
   it('counts again when the service has read the folder: only then it knows the copies', async () => {

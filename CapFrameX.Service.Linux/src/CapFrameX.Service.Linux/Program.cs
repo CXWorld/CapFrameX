@@ -187,6 +187,13 @@ try
 {
     await app.RunAsync();
 }
+catch (DatabaseUnusableException exception)
+{
+    // It is the only place the captures are in, and is left as it is.
+    Console.Error.WriteLine($"CapFrameX service: {exception.Message}");
+
+    return exception.ExitCode;
+}
 finally
 {
     tokenStore.Revoke();

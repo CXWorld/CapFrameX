@@ -202,6 +202,8 @@ parent of the service.
   |---|---|---|
   | 0 | ended as asked | - |
   | 1, or 0xE0434352 and the like | an error nobody handled | shows the end of the service's log |
+  | 6 | the database is damaged, or cannot be opened. It is the only place the captures are in: the service leaves it as it is and starts with no other | says so, and shows the end of the log, which names the file |
+  | 7 | the database is from a later version of CapFrameX | says so; the later version has to be installed again |
   | 2 | the service ran without administrator rights | repair: registers the task anew |
   | 3 | the port is taken | says so, and offers another one |
   | 4 | another service of this user runs | attaches to it: port and token are in the runtime folder |

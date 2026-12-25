@@ -8,6 +8,9 @@ export interface ImportSourceDto {
   captureCount: number;
   bytes: number;
 
+  /** About how much they take in the database, where they are packed. */
+  databaseBytes: number;
+
   /** Whether they are in the list already, because the service watches the folder. */
   listed: boolean;
 }

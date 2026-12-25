@@ -1,4 +1,4 @@
-import { Page, expect, test } from '@playwright/test';
+import { Page, TestInfo, expect, test } from '@playwright/test';
 
 import { advance, finish, importFixture, stubImport } from './import-stub';
 import { stubLibrary } from './library-stub';
@@ -13,6 +13,13 @@ import { stubService } from './stub-service';
 
 /** The size the acceptance of work package F5 names. */
 const LIBRARY_SIZE = 5000;
+
+async function picture(page: Page, testInfo: TestInfo, name: string): Promise<void> {
+  const path = testInfo.outputPath(`${name}.png`);
+
+  await page.screenshot({ path });
+  await testInfo.attach(name, { path, contentType: 'image/png' });
+}
 
 test.describe('record library', () => {
   test.use({ viewport: { width: 1280, height: 800 } });
@@ -32,7 +39,7 @@ test.describe('record library', () => {
     await expect(page.locator('cx-record-library .count')).toHaveText(String(LIBRARY_SIZE));
 
     // The footer counts them too; it gives no size, which the service cannot say cheaply.
-    await expect(page.locator('cx-record-library footer')).toHaveText(`${LIBRARY_SIZE.toLocaleString('en-US')} captures`);
+    await expect(page.locator('cx-record-library footer')).toContainText(`${LIBRARY_SIZE.toLocaleString('en-US')} captures`);
 
     // Only what is in view is in the page, whatever the library holds.
     const rendered = await list.getByRole('option').count();
@@ -244,6 +251,7 @@ test.describe('record library: editing and deleting', () => {
 
     // Nothing changed, nothing to save.
     await expect(dialog.getByRole('button', { name: 'Save' })).toBeDisabled();
+    await expect(dialog.locator('.note')).toHaveText('Saved in the database, with the capture.');
 
     await dialog.getByLabel('Comment').fill('RT Overdrive, DLSS Quality');
     await dialog.getByLabel('Graphics card').fill('RTX 5090 (undervolted)');
@@ -371,6 +379,51 @@ test.describe('record library: editing and deleting', () => {
     await expect(dialog).toBeHidden();
     expect(library.deleted).toEqual([target.id]);
     await expect(page.locator(`cx-record-card[data-record-id="${target.id}"]`)).toHaveCount(0);
+  });
+});
+
+test.describe('record library: captures as files', () => {
+  test.use({ viewport: { width: 1280, height: 800 } });
+
+  test('one capture from its menu and all of them from below the list, as downloads', async ({ page }, testInfo) => {
+    await stubService(page);
+    const library = await stubLibrary(page, 40);
+    await page.goto('/analysis');
+    await page.locator(`cx-record-card[data-record-id="${library.records[2].id}"]`).click({ button: 'right' });
+
+    const [one] = await Promise.all([page.waitForEvent('download'), page.getByRole('menuitem', { name: 'Export as file…' }).click()]);
+    expect(one.suggestedFilename()).toBe('CapFrameX-Game.exe-2026-12-08T161002.json');
+    const footer = page.locator('cx-record-library footer');
+    await expect(footer.getByRole('status')).toHaveText('Saved CapFrameX-Game.exe-2026-12-08T161002.json');
+    await picture(page, testInfo, 'library-export');
+
+    const [all] = await Promise.all([page.waitForEvent('download'), footer.getByRole('button', { name: 'Export all…' }).click()]);
+    expect(all.suggestedFilename()).toBe('CapFrameX-captures-2026-12-25T160000.zip');
+    expect(library.exports).toEqual([library.records[2].id, 'all']);
+
+    // All means all: a list that shows a part of them does not offer it.
+    await page.getByRole('searchbox', { name: 'Search captures' }).fill('Doom');
+    await expect(footer.getByRole('button', { name: 'Export all…' })).toHaveCount(0);
+  });
+
+  test('those that are chosen, from the menu of one of them; one that is not chosen goes alone', async ({ page }) => {
+    await stubService(page);
+    const library = await stubLibrary(page, 40);
+    const card = (index: number) => page.locator(`cx-record-card[data-record-id="${library.records[index].id}"]`);
+    await page.goto('/aggregation');
+
+    for (const index of [0, 2, 3]) {
+      await card(index).click({ modifiers: ['ControlOrMeta'] });
+    }
+
+    await card(2).click({ button: 'right' });
+    await Promise.all([page.waitForEvent('download'), page.getByRole('menuitem', { name: 'Export 3 captures…' }).click()]);
+    await card(1).click({ button: 'right' });
+    await Promise.all([page.waitForEvent('download'), page.getByRole('menuitem', { name: 'Export as file…' }).click()]);
+    await Promise.all([page.waitForEvent('download'), page.locator('cx-record-library footer').getByRole('button', { name: 'Export 3…' }).click()]);
+
+    const chosen = [0, 2, 3].map((index) => library.records[index].id);
+    expect(library.exports).toEqual([chosen, library.records[1].id, chosen]);
   });
 });
 

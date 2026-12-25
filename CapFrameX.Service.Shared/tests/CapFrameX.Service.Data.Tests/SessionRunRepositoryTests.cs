@@ -57,8 +57,8 @@ public class SessionRunRepositoryTests : IDisposable
             Id = Guid.NewGuid(),
             SessionId = _sessionId,
             SampleTime = 60.0,
-            CaptureDataJson = "{\"frames\": []}",
-            SensorDataJson = "{\"sensors\": []}",
+            CaptureData = PackedText.Pack("{\"frames\": []}"),
+            SensorData = PackedText.Pack("{\"sensors\": []}"),
             AverageFps = 144.5,
             P1Fps = 120.0,
             P99Fps = 160.0

@@ -1,7 +1,9 @@
 using System.Globalization;
+using System.Linq.Expressions;
 using CapFrameX.Data.Session.Classes;
 using CapFrameX.Data.Session.Contracts;
 using CapFrameX.Data.Session.Converters;
+using CapFrameX.Service.Data;
 using CapFrameX.Service.Records;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
@@ -12,11 +14,21 @@ using StoredSession = CapFrameX.Service.Data.Models.Session;
 
 namespace CapFrameX.Service.Application.Records;
 
+/// <summary>A capture that a record holds is there and cannot be read. The message is for the user.</summary>
+/// <param name="message">Which part of it.</param>
+/// <param name="inner">What was wrong with it.</param>
+public sealed class DamagedCaptureException(string message, Exception inner) : Exception(message, inner);
+
+/// <summary>A capture as the database holds it (<see cref="StoredRecordFactory.Pack"/>), before it is in a record.</summary>
+/// <param name="Info">What it says about itself, which is not packed.</param>
+/// <param name="Runs">Its runs.</param>
+public sealed record PackedCapture(string? Info, IReadOnlyList<StoredRun> Runs);
+
 /// <summary>
-/// Rebuilds a capture from what the database holds.
+/// How the database holds a capture: puts one in, and rebuilds it.
 /// </summary>
 /// <remarks>
-/// A record that holds its capture has no file to be read, so whoever works with captures gets it from here instead. The result is
+/// Nothing else knows in which form it lies there: its measurements are packed (<see cref="PackedText"/>). A record that holds its capture has no file to be read, so whoever works with captures gets it from here instead. The result is
 /// the same model a file produces, with everything in it, which is why the statistics, the sensors, the aggregation and the report
 /// need to know nothing about where a record came from.
 /// </remarks>
@@ -31,18 +43,75 @@ public static class StoredRecordFactory
 
     private static readonly JsonSerializerSettings AsWritten = new() { DateParseHandling = DateParseHandling.None };
 
+    /// <summary>The same as <see cref="HasCapture"/>, as a question to the database.</summary>
+    public static Expression<Func<StoredRun, bool>> IsHeld { get; } = run => run.CaptureData != null && run.CaptureData.Length > 0;
+
+    /// <summary>
+    /// About what captures take in the database. Packed, real ones take a little more than a quarter of their files.
+    /// </summary>
+    /// <param name="bytes">How large their files are.</param>
+    public static long SizeInDatabase(long bytes) => bytes / 3;
+
+    /// <summary>Packs a capture for the database. This is the slow part, for which nobody needs the <see cref="RecordGate"/>.</summary>
+    /// <param name="text">The capture as the text of its file, taken apart: what is stored.</param>
+    /// <param name="capture">The same as the model reads it, for what the runs are told apart by.</param>
+    public static PackedCapture Pack(RecordText text, ISession capture)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        ArgumentNullException.ThrowIfNull(capture);
+
+        return new PackedCapture(text.Info, [.. (capture.Runs ?? []).Select((run, index) =>
+        {
+            var parts = index < text.Runs.Count ? text.Runs[index] : null;
+
+            return new StoredRun
+            {
+                Id = Guid.NewGuid(),
+                RunIndex = index,
+                Hash = run?.Hash,
+                PresentMonRuntime = run?.PresentMonRuntime,
+                SampleTime = run?.SampleTime ?? 0,
+                CaptureData = PackedText.Pack(parts?.CaptureData),
+                SensorData = PackedText.Pack(parts?.SensorData),
+                RtssFrameTimes = PackedText.Pack(parts?.RtssFrameTimes),
+                PmdGpuPower = PackedText.Pack(parts?.PmdGpuPower),
+                PmdCpuPower = PackedText.Pack(parts?.PmdCpuPower),
+                PmdSystemPower = PackedText.Pack(parts?.PmdSystemPower),
+            };
+        })]);
+    }
+
+    /// <summary>Puts a capture into a record that has none.</summary>
+    /// <param name="record">The record.</param>
+    /// <param name="capture">The capture; into one record only.</param>
+    public static void Hold(StoredSession record, PackedCapture capture)
+    {
+        ArgumentNullException.ThrowIfNull(record);
+        ArgumentNullException.ThrowIfNull(capture);
+
+        record.InfoJson = capture.Info;
+
+        foreach (var run in capture.Runs)
+        {
+            run.SessionId = record.Id;
+            run.CreatedAt = record.CreatedAt;
+            record.Runs.Add(run);
+        }
+    }
+
     /// <summary>Whether a record carries its capture rather than pointing at one.</summary>
     /// <param name="runs">The record's runs.</param>
     public static bool HasCapture(IEnumerable<StoredRun> runs)
     {
         ArgumentNullException.ThrowIfNull(runs);
 
-        return runs.Any(run => !string.IsNullOrEmpty(run.CaptureDataJson));
+        return runs.Any(run => run.CaptureData is { Length: > 0 });
     }
 
     /// <summary>Builds the capture a record holds.</summary>
     /// <param name="record">The indexed row.</param>
     /// <param name="runs">Its runs, in the order they were recorded.</param>
+    /// <exception cref="DamagedCaptureException">A part of it cannot be unpacked.</exception>
     public static ISession Rebuild(StoredSession record, IReadOnlyList<StoredRun> runs)
     {
         ArgumentNullException.ThrowIfNull(record);
@@ -57,25 +126,26 @@ public static class StoredRecordFactory
 
         foreach (var run in runs)
         {
+            var parts = Unpack(run);
             var rebuilt = new LegacyRun
             {
                 Hash = run.Hash,
                 PresentMonRuntime = run.PresentMonRuntime,
                 SampleTime = (int)Math.Round(run.SampleTime),
-                CaptureData = Part<SessionCaptureData>(run.CaptureDataJson),
-                RTSSFrameTimes = Part<float[]>(run.RtssFrameTimesJson),
-                PmdGpuPower = Part<float[]>(run.PmdGpuPowerJson),
-                PmdCpuPower = Part<float[]>(run.PmdCpuPowerJson),
-                PmdSystemPower = Part<float[]>(run.PmdSystemPowerJson),
+                CaptureData = Part<SessionCaptureData>(parts.CaptureData),
+                RTSSFrameTimes = Part<float[]>(parts.RtssFrameTimes),
+                PmdGpuPower = Part<float[]>(parts.PmdGpuPower),
+                PmdCpuPower = Part<float[]>(parts.PmdCpuPower),
+                PmdSystemPower = Part<float[]>(parts.PmdSystemPower),
             };
 
-            if (AreNamedReadings(run.SensorDataJson))
+            if (AreNamedReadings(parts.SensorData))
             {
-                rebuilt.SensorData2 = Part<SessionSensorData2>(run.SensorDataJson, Sensors);
+                rebuilt.SensorData2 = Part<SessionSensorData2>(parts.SensorData, Sensors);
             }
             else
             {
-                rebuilt.SensorData = Part<SessionSensorData>(run.SensorDataJson);
+                rebuilt.SensorData = Part<SessionSensorData>(parts.SensorData);
             }
 
             session.Runs.Add(rebuilt);
@@ -89,7 +159,9 @@ public static class StoredRecordFactory
     /// </summary>
     /// <param name="record">The indexed row.</param>
     /// <param name="runs">Its runs, in the order they were recorded.</param>
-    public static string ToFile(StoredSession record, IReadOnlyList<StoredRun> runs)
+    /// <param name="withoutDamaged">Leaves out a part that cannot be unpacked, for a capture nobody will have but in this file.</param>
+    /// <exception cref="DamagedCaptureException">A part of it cannot be unpacked.</exception>
+    public static string ToFile(StoredSession record, IReadOnlyList<StoredRun> runs, bool withoutDamaged = false)
     {
         ArgumentNullException.ThrowIfNull(record);
         ArgumentNullException.ThrowIfNull(runs);
@@ -105,16 +177,18 @@ public static class StoredRecordFactory
 
         foreach (var run in runs)
         {
+            var parts = Unpack(run, withoutDamaged);
+
             json.WriteStartObject();
             Value("Hash", run.Hash);
             Value("PresentMonRuntime", run.PresentMonRuntime);
             Value("SampleTime", (int)Math.Round(run.SampleTime));
-            Raw("CaptureData", run.CaptureDataJson);
-            Raw(AreNamedReadings(run.SensorDataJson) ? "SensorData2" : "SensorData", run.SensorDataJson);
-            Raw("RTSSFrameTimes", run.RtssFrameTimesJson);
-            Raw("PmdGpuPower", run.PmdGpuPowerJson);
-            Raw("PmdCpuPower", run.PmdCpuPowerJson);
-            Raw("PmdSystemPower", run.PmdSystemPowerJson);
+            Raw("CaptureData", parts.CaptureData);
+            Raw(AreNamedReadings(parts.SensorData) ? "SensorData2" : "SensorData", parts.SensorData);
+            Raw("RTSSFrameTimes", parts.RtssFrameTimes);
+            Raw("PmdGpuPower", parts.PmdGpuPower);
+            Raw("PmdCpuPower", parts.PmdCpuPower);
+            Raw("PmdSystemPower", parts.PmdSystemPower);
             json.WriteEndObject();
         }
 
@@ -222,6 +296,34 @@ public static class StoredRecordFactory
             ResolutionInfo = record.ResolutionInfo,
             CreationDate = record.CreatedAt,
         };
+
+    /// <summary>The parts of a run as the text they were in the capture file.</summary>
+    private static RecordRunParts Unpack(StoredRun run, bool withoutDamaged = false)
+    {
+        return new RecordRunParts(
+            Text(run.CaptureData, "frames"),
+            Text(run.SensorData, "sensor readings"),
+            Text(run.RtssFrameTimes, "RTSS frame times"),
+            Text(run.PmdGpuPower, "power readings"),
+            Text(run.PmdCpuPower, "power readings"),
+            Text(run.PmdSystemPower, "power readings"));
+
+        string? Text(byte[]? part, string what)
+        {
+            try
+            {
+                return PackedText.Unpack(part);
+            }
+            catch (InvalidDataException) when (withoutDamaged)
+            {
+                return null;
+            }
+            catch (InvalidDataException exception)
+            {
+                throw new DamagedCaptureException($"The capture is damaged in the database: the {what} of run {run.RunIndex + 1} cannot be read.", exception);
+            }
+        }
+    }
 
     private static T? Part<T>(string? json, JsonSerializerSettings? settings = null)
         where T : class

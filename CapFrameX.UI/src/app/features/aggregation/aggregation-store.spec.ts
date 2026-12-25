@@ -167,17 +167,32 @@ describe('AggregationStore', () => {
 
     expect(request.request.body).toEqual({ recordIds: ['a', 'b'], includeOutliers: false });
     request.flush(
-      { fileName: 'CapFrameX-Cyberpunk2077.exe-x.json', record: { id: 'new' }, result: preview().withoutOutliers, includesOutliers: false },
+      { record: { id: 'new' }, result: preview().withoutOutliers, includesOutliers: false },
       { status: 201, statusText: 'Created' },
     );
     await saving;
 
-    expect(store.saved()).toMatchObject({ recordId: 'new', fileName: 'CapFrameX-Cyberpunk2077.exe-x.json', message: '3 runs aggregated' });
+    expect(store.saved()).toMatchObject({ recordId: 'new', fileName: null, problem: null, message: '3 runs aggregated' });
 
     await store.openInAnalysis('new');
 
     expect(library.opened).toEqual(['new']);
     expect(navigated).toEqual(['/analysis']);
+  });
+
+  it('says that the record is a file, and why, where the database did not take it', async () => {
+    library.selectedIds.set(['a', 'b']);
+    await settle();
+    http.expectOne('/api/aggregation/preview').flush(preview());
+
+    const saving = store.save();
+    http.expectOne('/api/aggregation').flush(
+      { record: null, result: preview().withoutOutliers, includesOutliers: false, fileName: 'CapFrameX-Game.exe-x.json', problem: 'The drive the database is on is full.' },
+      { status: 201, statusText: 'Created' },
+    );
+    await saving;
+
+    expect(store.saved()).toMatchObject({ recordId: null, fileName: 'CapFrameX-Game.exe-x.json', problem: 'The drive the database is on is full.' });
   });
 
   it('names the record that holds runs saved before, and puts any other refusal in the service\'s words', async () => {

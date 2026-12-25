@@ -67,7 +67,7 @@ test.describe('the first start', () => {
 
     await expect(dialog.getByRole('listitem')).toHaveText([/Documents\\CapFrameX\\Captures\s*306 captures · 483 MB/, /D:\\Benchmarks\s*12 captures · 19 MB/]);
     await expect(dialog.getByRole('radio', { name: 'Yes, into the database' })).toBeChecked();
-    await expect(dialog.getByRole('radio', { name: 'Yes, into the database' })).toHaveAccessibleDescription(/Takes about 502 MB there. Your files stay as they are/);
+    await expect(dialog.getByRole('radio', { name: 'Yes, into the database' })).toHaveAccessibleDescription(/Takes about 167 MB there. Your files stay as they are/);
     await expect(dialog.getByRole('radio', { name: 'Not now' })).toHaveAccessibleDescription(/You can do it later in Settings, Paths and storage/);
     await expect(dialog.getByRole('button', { name: 'Import and start' })).toBeEnabled();
 
@@ -230,11 +230,11 @@ test.describe('the first start', () => {
   });
 
   test('a drive without room for them is no "yes"', async ({ page }) => {
-    const { dialog } = await start(page, { imports: found({ freeBytes: 200_000_000 }) });
+    const { dialog } = await start(page, { imports: found({ freeBytes: 100_000_000 }) });
 
     await expect(dialog.getByRole('radio', { name: 'Yes, into the database' })).toBeDisabled();
     await expect(dialog.getByRole('radio', { name: 'Not now' })).toBeChecked();
-    await expect(dialog).toContainText('They need 502 MB, and only 191 MB are free on its drive.');
+    await expect(dialog).toContainText('They need about 167 MB, and only 95 MB are free on its drive.');
     await expect(dialog.getByRole('button', { name: 'Start', exact: true })).toBeEnabled();
   });
 

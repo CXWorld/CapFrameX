@@ -43,7 +43,12 @@ public sealed class ImportController(
 
         return Ok(new ImportSourcesResponse(
             [.. found.Select(source => new ImportSourceDto(
-                source.Path, source.Origin, source.CaptureCount, source.Bytes, source.Files.All(file => index.Follows(file.Path))))],
+                source.Path,
+                source.Origin,
+                source.CaptureCount,
+                source.Bytes,
+                StoredRecordFactory.SizeInDatabase(source.Bytes),
+                source.Files.All(file => index.Follows(file.Path))))],
             current.Import.Offered || current.Welcome is { Answered: false },
             UserFiles.FreeSpace(paths.DataDirectory)));
     }

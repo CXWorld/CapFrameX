@@ -47,6 +47,8 @@ const failures = {
   serviceNotStartable: ['The CapFrameX service could not be started', 'Its program is damaged. Install CapFrameX again over this one, which replaces it.'],
   notElevated: ['The CapFrameX service has too few rights', 'Its scheduled task has to give it administrator rights. CapFrameX can set it up anew; Windows asks for them.'],
   portTaken: ['Another program uses the port of the CapFrameX service', 'End that program and try again, or let CapFrameX use another port from now on.'],
+  databaseUnusable: ['CapFrameX cannot open its database', 'The file is damaged, or another program has it open. Your captures are in it, so CapFrameX has left it as it is. The end of the log says which file it is.'],
+  databaseNewer: ['The database is from a later version of CapFrameX', 'This version must not write into it, and has left it as it is. Install the later version again over this one to go on with your captures.'],
   endedAtOnce: ['The CapFrameX service ended right after its start', 'Somebody may have closed it. Try again to start it once more.'],
   crashed: ['The CapFrameX service ended with an error', 'The end of its log says more.'],
   noAnswer: ['The CapFrameX service does not answer', 'It may still be starting. The end of its log says more.'],

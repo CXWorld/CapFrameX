@@ -14,9 +14,7 @@ public sealed record ImportSource(string Path, string Origin, IReadOnlyList<Reco
     /// <summary>How many there are.</summary>
     public int CaptureCount => Files.Count;
 
-    /// <summary>
-    /// How large they are together. In the database a capture takes about as much: it is kept as the text it was in its file.
-    /// </summary>
+    /// <summary>How large they are together. In the database they take less (<see cref="StoredRecordFactory.SizeInDatabase"/>).</summary>
     public long Bytes => Files.Sum(file => file.Size);
 }
 

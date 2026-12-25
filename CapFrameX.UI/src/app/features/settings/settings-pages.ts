@@ -110,8 +110,8 @@ export const SETTINGS_PAGES: readonly SettingsPage[] = [
     id: 'paths',
     label: 'Paths and storage',
     icon: 'folder',
-    description: 'Where the service watches for captures, and bringing in captures from elsewhere.',
-    keywords: ['Capture folder', 'Captures', 'Import', 'Folder'],
+    description: 'The folder whose capture files are in the list, bringing captures in, and getting them out as files.',
+    keywords: ['Capture folder', 'Captures', 'Import', 'Export', 'Files', 'Database', 'Folder'],
   },
   {
     id: 'about',

@@ -169,7 +169,7 @@ void NamesWhyItCannotStart() {
 
 void NamesWhatItEndedWith() {
     const std::map<std::uint32_t, Problem> expected{
-        {0, Problem::EndedAtOnce}, {1, Problem::Crashed}, {2, Problem::NotElevated}, {3, Problem::PortTaken}, {5, Problem::Crashed},
+        {0, Problem::EndedAtOnce}, {1, Problem::Crashed}, {2, Problem::NotElevated}, {3, Problem::PortTaken}, {5, Problem::Crashed}, {6, Problem::DatabaseUnusable}, {7, Problem::DatabaseNewer},
         {100, Problem::ServiceMissing}, {101, Problem::ServiceNotStartable}, {102, Problem::NotElevated},
         {0xE0434352, Problem::Crashed}, {0xC0000005, Problem::Crashed}, {0x80070002, Problem::StarterNotRun}, {0x80041301, Problem::StarterNotRun}};
     for (const auto& [code, problem] : expected) {
@@ -259,7 +259,7 @@ void NamesAreFixedAndEachHasARepair() {
 
 // The numbers are those of ServiceExitCode, and it has none this side does not know.
 void KnowsTheServicesExitCodes() {
-    const std::map<std::string, std::uint32_t> known{{"Ok", 0}, {"Failed", 1}, {"NotElevated", 2}, {"PortInUse", 3}, {"AlreadyRunning", 4}, {"AutostartRefused", 5},
+    const std::map<std::string, std::uint32_t> known{{"Ok", 0}, {"Failed", 1}, {"NotElevated", 2}, {"PortInUse", 3}, {"AlreadyRunning", 4}, {"AutostartRefused", 5}, {"DatabaseUnusable", 6}, {"DatabaseNewer", 7},
                                                      {"StarterFoundNoService", 100}, {"StarterCouldNotStart", 101}, {"StarterNotElevated", 102}};
     const auto source = Source("Platform/ServiceExitCode.cs");
     std::map<std::string, std::uint32_t> found;

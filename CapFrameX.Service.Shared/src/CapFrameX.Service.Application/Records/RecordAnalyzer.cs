@@ -98,7 +98,17 @@ public sealed class RecordAnalyzer(
             return new RecordLoad(RecordLoadStatus.Ok, cached, null);
         }
 
-        var session = StoredRecordFactory.Rebuild(record, runs);
+        ISession session;
+
+        try
+        {
+            session = StoredRecordFactory.Rebuild(record, runs);
+        }
+        catch (DamagedCaptureException exception)
+        {
+            return new RecordLoad(RecordLoadStatus.Unreadable, null, exception.Message);
+        }
+
         cache.Set(key, session);
 
         return new RecordLoad(RecordLoadStatus.Ok, session, null);

@@ -34,12 +34,12 @@ public sealed class AggregationController(AggregationService aggregation) : Cont
     }
 
     /// <summary>
-    /// Writes the aggregate as a new record in the capture folder, in the format of CapFrameX 1.x.
+    /// Stores the aggregate as a new record in the database.
     /// </summary>
     /// <remarks>
     /// Answers 201 with the new record as the library lists it, 409 with the reason when the records
     /// cannot be aggregated or are aggregated already (then with the record that holds them as
-    /// <c>recordId</c>), 500 when the file cannot be written.
+    /// <c>recordId</c>), 500 when it can neither be stored nor be written as a file.
     /// </remarks>
     /// <param name="request">The records, the options, and whether outliers are written too.</param>
     /// <param name="cancellationToken">Cancels the reads and the write.</param>

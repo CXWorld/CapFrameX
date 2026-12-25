@@ -229,7 +229,7 @@ public sealed class CaptureSensorLoggingTests : IAsyncLifetime
         _time.Advance(CaptureOrchestrator.GatherLateFrames);
         await capture.Work;
 
-        Assert.StartsWith("No run was written", capture.Status.Message);
+        Assert.StartsWith("No run was saved", capture.Status.Message);
         Assert.Equal((1, 1), (log.Starts, log.Stops));
         Assert.Null(Assert.Single(log.Windows));
     }

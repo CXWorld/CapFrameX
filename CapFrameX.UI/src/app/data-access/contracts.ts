@@ -67,6 +67,9 @@ export interface RecordSummaryDto {
   p1Fps?: number | null;
   p99Fps?: number | null;
   comment?: string | null;
+
+  /** Whether the capture is in the database. One that is not is a file in the capture folder. */
+  inDatabase?: boolean;
 }
 
 export interface RecordsListResponse {

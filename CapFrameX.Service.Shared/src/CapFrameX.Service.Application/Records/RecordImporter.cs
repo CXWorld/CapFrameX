@@ -7,7 +7,6 @@ using CapFrameX.Service.Core.Platform;
 using CapFrameX.Service.Data;
 using CapFrameX.Service.Data.Models;
 using CapFrameX.Service.Records;
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
@@ -192,11 +191,11 @@ public sealed class RecordImporter(
         {
             return await ImportFileAsync(path, into: null, cancellationToken);
         }
-        catch (Exception exception) when (Cause(exception) is { } cause)
+        catch (Exception exception) when (DatabaseProblem.Cause(exception) is { } cause)
         {
-            if (WhyNothingMore(cause) is { } message)
+            if (DatabaseProblem.Of(exception) is { Lasts: true } problem)
             {
-                throw new ImportStoppedException(message, exception);
+                throw new ImportStoppedException(problem.Message, exception);
             }
 
             logger.LogWarning(exception, "Importing '{Path}' failed.", path);
@@ -252,7 +251,7 @@ public sealed class RecordImporter(
         }
 
         var capture = read.Session!;
-        var text = RecordFileParts.Read(content!);
+        var packed = StoredRecordFactory.Pack(RecordFileParts.Read(content!), capture);
         Session? elsewhere = null;
 
         using (await gate.EnterAsync(cancellationToken))
@@ -270,7 +269,7 @@ public sealed class RecordImporter(
             {
                 record = new Session { Id = Guid.NewGuid(), SuiteId = await SuiteIdAsync(cancellationToken) };
                 row.WriteTo(record);
-                Hold(record, path, file, text, capture);
+                Hold(record, path, file, packed);
                 context.Sessions.Add(record);
                 await context.RememberAsync(path, file, record.Id, cancellationToken);
                 await context.SaveChangesAsync(cancellationToken);
@@ -281,7 +280,7 @@ public sealed class RecordImporter(
             if (record.SourceFilePath is null)
             {
                 // Imported before the database kept all of it; the rest is still in the file.
-                record.InfoJson ??= text.Info;
+                record.InfoJson ??= packed.Info;
                 await context.RememberAsync(path, file, record.Id, cancellationToken);
                 await context.SaveChangesAsync(cancellationToken);
 
@@ -303,7 +302,7 @@ public sealed class RecordImporter(
                 }
 
                 await context.SessionRuns.Where(run => run.SessionId == record.Id).ExecuteDeleteAsync(cancellationToken);
-                Hold(record, path, file, text, capture);
+                Hold(record, path, file, packed);
                 context.SessionRuns.AddRange(record.Runs);
                 await context.RememberAsync(path, file, record.Id, cancellationToken);
                 await context.SaveChangesAsync(cancellationToken);
@@ -356,40 +355,15 @@ public sealed class RecordImporter(
     }
 
     /// <summary>Puts the capture into the record, which from then on needs no file.</summary>
-    private static void Hold(Session record, string path, UserFile file, RecordText text, ISession capture)
+    private static void Hold(Session record, string path, UserFile file, PackedCapture capture)
     {
         // Where the capture is known from stays the file the record pointed at.
         record.ImportedFrom = record.SourceFilePath ?? path;
         record.SourceFilePath = null;
         record.SourceFileSize = file.Length;
         record.SourceModifiedUtc = file.ModifiedUtc;
-        record.InfoJson = text.Info;
         record.UpdatedAt = DateTime.UtcNow;
-
-        var runs = capture.Runs ?? [];
-
-        for (var index = 0; index < runs.Count; index++)
-        {
-            var run = runs[index];
-            var payload = index < text.Runs.Count ? text.Runs[index] : null;
-
-            record.Runs.Add(new SessionRun
-            {
-                Id = Guid.NewGuid(),
-                SessionId = record.Id,
-                RunIndex = index,
-                Hash = run?.Hash,
-                CreatedAt = record.CreatedAt,
-                PresentMonRuntime = run?.PresentMonRuntime,
-                SampleTime = run?.SampleTime ?? 0,
-                CaptureDataJson = payload?.CaptureData,
-                SensorDataJson = payload?.SensorData,
-                RtssFrameTimesJson = payload?.RtssFrameTimes,
-                PmdGpuPowerJson = payload?.PmdGpuPower,
-                PmdCpuPowerJson = payload?.PmdCpuPower,
-                PmdSystemPowerJson = payload?.PmdSystemPower,
-            });
-        }
+        StoredRecordFactory.Hold(record, capture);
     }
 
     private async Task<Guid> SuiteIdAsync(CancellationToken cancellationToken)
@@ -413,24 +387,4 @@ public sealed class RecordImporter(
 
         return SuiteId;
     }
-
-    private static SqliteException? Cause(Exception exception) =>
-        exception as SqliteException ?? (exception as DbUpdateException)?.InnerException as SqliteException;
-
-    /// <summary>What the database says where the next file would fare no better.</summary>
-    private static string? WhyNothingMore(SqliteException cause) => cause.SqliteErrorCode switch
-    {
-        SqliteFull => "The drive the database is on is full.",
-        SqliteReadOnly or SqliteCannotOpen => "The database cannot be written.",
-        SqliteInputOutput or SqliteCorrupt or SqliteNoDatabase => "The database is damaged, or its drive does not answer.",
-        _ => null,
-    };
-
-    // SQLite's result codes, which the provider does not name.
-    private const int SqliteReadOnly = 8;
-    private const int SqliteInputOutput = 10;
-    private const int SqliteCorrupt = 11;
-    private const int SqliteFull = 13;
-    private const int SqliteCannotOpen = 14;
-    private const int SqliteNoDatabase = 26;
 }
