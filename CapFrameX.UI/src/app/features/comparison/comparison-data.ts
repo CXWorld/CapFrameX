@@ -7,7 +7,7 @@ import { RecordDetailDto, RecordSummaryDto } from '../../data-access/contracts';
 import { RecordEditor } from '../../library/record-editor';
 import { RecordLibraryStore } from '../../library/record-library-store';
 import { ChartWindow } from '../../visualization/chart-window';
-import { contextValue, formatDate, formatFrames, labelOf } from './comparison-labels';
+import { contextValue, distinctNames, formatDate, formatFrames, labelOf } from './comparison-labels';
 import { analysisAddress, detailAddress, round, seriesAddress } from './comparison-requests';
 import { sortEntries } from './comparison-sort';
 import { ComparisonState } from './comparison-state';
@@ -48,6 +48,9 @@ export interface ComparisonEntry {
 
   /** What it is called in this comparison. */
   readonly label: string;
+
+  /** What it is called where nothing but the name tells it from the others, as in a legend: the label, and more where another has the same. */
+  readonly name: string;
 
   /** The game it is of. */
   readonly game: string;
@@ -153,6 +156,13 @@ export class ComparisonData {
 
     const games = records.map((record) => readDetail(record.id)?.info.gameName || record.gameName || record.name);
     const severalGames = new Set(games).size > 1;
+    const labelled = records.map((listed, order) => {
+      const detail = readDetail(listed.id);
+      const summary = detail?.summary ?? listed;
+
+      return { label: labelOf(summary, detail, choice, custom.get(listed.id)), game: games[order], createdAt: summary.createdAt };
+    });
+    const names = distinctNames(labelled);
 
     return records.map((listed, order) => {
       const detail = readDetail(listed.id);
@@ -170,7 +180,8 @@ export class ComparisonData {
         color: `var(--cx-${colorToken})`,
         summary,
         detail,
-        label: labelOf(summary, detail, choice, custom.get(listed.id)),
+        label: labelled[order].label,
+        name: names[order],
         game: games[order],
         meta: [severalGames ? games[order] : null, formatDate(summary.createdAt), formatFrames(summary.frameCount)]
           .filter((part) => !!part)

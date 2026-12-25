@@ -1,5 +1,5 @@
 import { RecordDetailDto, RecordSummaryDto } from '../../data-access/contracts';
-import { DEFAULT_LABEL, contextValue, formatDateTime, isLabelContext, labelOf } from './comparison-labels';
+import { DEFAULT_LABEL, contextValue, distinctNames, formatDateTime, isLabelContext, labelOf } from './comparison-labels';
 
 const SUMMARY: RecordSummaryDto = {
   id: 'r1',
@@ -32,6 +32,33 @@ const DETAIL: RecordDetailDto = {
   chips: [],
   source: { indexVersion: 2 },
 };
+
+describe('distinctNames', () => {
+  const capture = (label: string, game: string, createdAt: string) => ({ label, game, createdAt });
+  const first = '2026-10-26T18:18:05Z';
+
+  it('leaves a label alone that no other capture has', () => {
+    expect(distinctNames([capture('8P + 16E', 'A', first), capture('8P + 0E', 'A', first)])).toEqual(['8P + 16E', '8P + 0E']);
+  });
+
+  it('adds the game where that tells them apart, and the time where it does not', () => {
+    expect(distinctNames([capture('stock', 'A', first), capture('stock', 'B', first), capture('oc', 'A', first)])).toEqual(['stock · A', 'stock · B', 'oc']);
+
+    const later = '2026-10-27T18:18:05Z';
+    expect(distinctNames([capture('stock', 'A', first), capture('stock', 'A', later)])).toEqual([
+      `stock · ${formatDateTime(first)}`,
+      `stock · ${formatDateTime(later)}`,
+    ]);
+  });
+
+  it('goes down to the second within a minute, and counts where even that is the same', () => {
+    const names = distinctNames([capture('stock', 'A', first), capture('stock', 'A', '2026-10-26T18:18:40Z')]);
+    expect(names[0]).toMatch(/^stock · \d\d:18:05$/);
+    expect(names[1]).toMatch(/^stock · \d\d:18:40$/);
+
+    expect(distinctNames([capture('stock', 'A', first), capture('oc', 'A', first), capture('stock', 'A', first)])).toEqual(['stock · 1', 'oc', 'stock · 2']);
+  });
+});
 
 describe('comparison labels', () => {
   it('reads every fact 1.x can name a capture by, from the detail where it has it', () => {

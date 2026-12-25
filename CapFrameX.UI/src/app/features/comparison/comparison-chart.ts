@@ -36,7 +36,7 @@ const HEADINGS: Record<ComparisonChartKind, string> = {
       <h4>{{ heading() }}</h4>
       <ul class="legend" aria-label="Legend">
         @for (entry of data.charted(); track entry.id) {
-          <li><i [style.background]="entry.color" aria-hidden="true"></i>{{ entry.label }}</li>
+          <li><i [style.background]="entry.color" aria-hidden="true"></i>{{ entry.name }}</li>
         }
         @if (hidden() > 0) {
           <li class="more">+{{ hidden() }} in the table</li>
@@ -254,7 +254,7 @@ export class ComparisonChart {
     const fps = this.state.curve() === 'fps';
 
     return this.data.curves().map((curve) => ({
-      label: curve.entry.label,
+      label: curve.entry.name,
       color: curve.entry.colorToken,
       x: curve.time,
       y: fps ? curve.fps : curve.frametimes,
@@ -269,7 +269,7 @@ export class ComparisonChart {
         ? []
         : [
             {
-              label: entry.label,
+              label: entry.name,
               color: entry.colorToken,
               x: Float64Array.from(points, (point) => point.x),
               y: Float64Array.from(points, (point) => point.y),

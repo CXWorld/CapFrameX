@@ -106,6 +106,45 @@ export function labelOf(
   return parts.length > 0 ? parts.join(' · ') : formatDateTime(summary.createdAt);
 }
 
+/** What tells captures with the same label apart. */
+export interface LabelledCapture {
+  readonly label: string;
+  readonly game: string;
+  readonly createdAt: string;
+}
+
+/**
+ * The names of captures where only the name tells one from another, as in a legend.
+ *
+ * Captures of one PC easily have the same label: the same comment, or none and the same processor. As in 1.x those get the
+ * game beside it, or, where that is the same too, the time they were taken; to the second where the minute is not enough.
+ */
+export function distinctNames(captures: readonly LabelledCapture[]): readonly string[] {
+  return captures.map((capture, at) => {
+    const alike = captures.filter(({ label }) => label === capture.label);
+
+    if (alike.length === 1) {
+      return capture.label;
+    }
+
+    const tells = [
+      ({ game }: LabelledCapture) => game,
+      ({ createdAt }: LabelledCapture) => formatDateTime(createdAt),
+      ({ createdAt }: LabelledCapture) => formatTimeToTheSecond(createdAt),
+    ].find((tell) => new Set(alike.map(tell)).size === alike.length);
+
+    // Twice the same capture at the same second, such as one that was copied: a number is all there is left.
+    return `${capture.label} · ${tells ? tells(capture) : captures.slice(0, at + 1).filter(({ label }) => label === capture.label).length}`;
+  });
+}
+
+/** "20:18:31". */
+function formatTimeToTheSecond(iso: string): string {
+  const when = new Date(iso);
+
+  return Number.isNaN(when.getTime()) ? '' : when.toLocaleTimeString('en-GB');
+}
+
 /** "26 Oct 2026, 20:18". */
 export function formatDateTime(iso: string): string {
   const when = new Date(iso);

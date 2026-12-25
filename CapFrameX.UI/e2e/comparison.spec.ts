@@ -133,6 +133,30 @@ test.describe('comparison', () => {
     await expect(page.getByRole('button', { name: /^Label: GPU, GPU driver/ })).toBeFocused();
   });
 
+  for (const { others, names } of [
+    { others: ['cmp-8'], names: ['Core Ultra 9 285K · Cyberpunk 2077', 'Core Ultra 9 285K · Doom: The Dark Ages'] },
+    { others: ['cmp-2'], names: [/^Core Ultra 9 285K · 26 Oct 2026, \d\d:\d\d$/, /^Core Ultra 9 285K · 26 Oct 2026, \d\d:\d\d$/] },
+  ]) {
+    test(`captures with the same label have a name of their own in the legend: ${others[0]}`, async ({ page }) => {
+      await comparisonService(page, { desktop: { desktop: 'windows' } });
+      await open(page);
+      await choose(page, 'cmp-1', ...others);
+
+      const legend = page.getByRole('list', { name: 'Legend' }).getByRole('listitem');
+      await expect(legend.first()).toHaveText('8P + 16E');
+
+      await page.getByRole('button', { name: /^Label: Comment/ }).click();
+      await page.getByRole('menu').getByRole('menuitemradio', { name: 'CPU', exact: true }).first().click();
+      await page.keyboard.press('Escape');
+
+      // The rows say game and date below the label; a legend has nothing but the name, and neither has the baseline.
+      await expect(rows(page).locator('b')).toHaveText(['Core Ultra 9 285K', 'Core Ultra 9 285K']);
+      await expect(legend).toHaveText(names);
+      expect(new Set(await legend.allTextContents()).size).toBe(2);
+      await expect(page.getByRole('button', { name: /^Baseline: Core Ultra 9 285K · / })).toBeVisible();
+    });
+  }
+
   test('a capture can be named for the comparison, taken out, and every capture cleared', async ({ page }) => {
     await comparisonService(page, { desktop: { desktop: 'windows' } });
     await open(page);
