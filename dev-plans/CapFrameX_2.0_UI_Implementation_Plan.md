@@ -424,6 +424,10 @@ of its own.
 - **For the setup:** no parameter for the first start. But `%APPDATA%\CapFrameX\Configuration\AppSettings.json` of 1.x has to be there still when the
   question is asked: it names the folders 1.x was told to use. Without it only 1.x's usual folder is found, which is the one 2.0 watches.
 
+- **What 1.x leaves in the user's folders** is tidied up by the service and not by the setup, with the user's rights: the packages of its updates (`%APPDATA%\CapFrameX\Updates`) and the index of its records (`Configuration\RecordInfoIndex.json`),
+  by their names. Without a question, since both are of no use to anybody without a 1.x and come back with one. Only where a setup has installed 2.0 (`installation.json`), and only once Windows Installer knows of no package of ours with a version before 2.0.
+  1.x's settings, overlay designs and sensor settings stay, for the way back to 1.9. *For later:* the packages of 2.0's own updates must not go into that folder, and the package's version has to go on beginning with the version's first number.
+
 Whoever was not asked - a user of 2.0 from before the page, or one whose import ended with the service - gets the offer in the
 record list, as before.
 

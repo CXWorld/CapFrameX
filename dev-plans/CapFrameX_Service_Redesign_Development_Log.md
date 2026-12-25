@@ -6833,6 +6833,24 @@ it is wanted. Recommended is the second: the way is built, and nobody loses the 
 - 1.x's `AppSettings.json` has to outlive the setup, or folders the user had chosen are not found.
 - `dev-plans/database` does not show the new table; it has not shown those of the comparison sets either.
 
+## 2026-12-25 - Tidying up after 1.x, and a test that failed now and then
+
+**Tidying up** (`CapFrameX1Leftovers`). The setup removes 1.x and touches no file of the user's, so the service removes the two things that are of no use any more. What, when and why only these is in the UI plan, 4b. Decided on the way:
+- *With every start and not once.* It is a look at two names where there is nothing, and somebody may go back to 1.9 and return.
+- *A folder of updates that is a link is left alone.* The user's rights would keep the service out of others' folders behind it, but not out of his own.
+- *Where Windows does not clearly say that there is no 1.x, there may be one*, and everything stays.
+- *A file that is open waits for the next start:* the setup of 2.0 itself, where 1.9 has fetched it.
+- *On a PC with 2.0 installed and a 1.9 out of Visual Studio* that 1.9 loses its index with each start of 2.0, and reads its captures once more. Accepted.
+
+**The test** `Edits_come_back_when_the_design_became_one_the_editor_does_not_open` failed once in four runs under load on the PC of the check. It does not wait for anything. It had found a fault: the list of the profiles recognised a file by its size and time, and what somebody else writes within the same tick
+of the file system's clock, as long as before, has both as they were. The editor then said "changed meanwhile", as it should, and "save it all the same" was refused as well, each time, until something else changed the file. Made to happen by a test that sets the file's time back, with the same
+line failing. Mended in two places: a file is remembered only once it is older than two seconds, and an update compares with the file and not with the list. That it was this and nothing else in the failed run is likely and not proven: its message was not at hand.
+
+**Verification.** All tests of the services, Release: 2,942 passed, 30 skipped as before; both services build. New: `CapFrameX1LeftoversTests` (21), in folders of their own, with fewer rights than the service and links among them. The overlay's tests ran 36 times, twelve at a time, without a
+failure. Planted faults, 8 in a copy: each is found, one only after a test had been added for it. The page was not changed.
+
+**Known gaps.** Not tried after a real setup, where 1.x has just been removed. On this PC, where 1.9 is installed, Windows' answer was compared with the list of programs, and nothing would be removed.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:
