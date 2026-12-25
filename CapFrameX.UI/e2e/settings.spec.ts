@@ -2,6 +2,7 @@ import { Page, TestInfo, expect, test } from '@playwright/test';
 
 import { expectNoViolations } from './axe';
 import { EARLIER, advance, finish, importFixture, stubImport } from './import-stub';
+import { stubLibrary } from './library-stub';
 import { LOOKS, Look, expectNoSidewaysScroll, nameOf, stubOptionsOf } from './narrow';
 import {
   ABOUT,
@@ -551,6 +552,20 @@ test.describe('settings: importing captures', () => {
     await card.getByRole('button', { name: 'Import folder' }).click();
 
     await expect(card.getByRole('alert')).toHaveText("Nothing could be imported. 'E:\\old' does not exist.");
+  });
+
+  test('captures get out again as files, and the page says what came of it', async ({ page }, testInfo) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await openPaths(page, importFixture({ sources: [], offered: true }));
+    const { exports } = await stubLibrary(page, 40);
+    const card = page.locator('cx-card', { hasText: 'Export all captures' });
+
+    const [archive] = await Promise.all([page.waitForEvent('download'), card.getByRole('button', { name: 'Export all captures…' }).click()]);
+
+    expect([archive.suggestedFilename(), exports]).toEqual(['CapFrameX-captures-2026-12-25T160000.zip', ['all']]);
+    await expect(card.getByRole('status')).toHaveText('Saved CapFrameX-captures-2026-12-25T160000.zip');
+    await expectNoViolations(page, testInfo, 'settings-export');
+    await picture(page, testInfo, 'settings-export');
   });
 
   test('more than the drive has room for is not offered', async ({ page }) => {

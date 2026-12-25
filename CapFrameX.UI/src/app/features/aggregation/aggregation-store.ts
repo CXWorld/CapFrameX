@@ -36,8 +36,11 @@ export interface SavedNotice {
   /** The record to open; null while the index has not taken it up. */
   readonly recordId: string | null;
 
-  /** The file in the capture folder; null when nothing new was written. */
+  /** The file in the capture folder, where the database did not take the record; else null. */
   readonly fileName: string | null;
+
+  /** Why it did not. */
+  readonly problem?: string | null;
 
   /** What happened, in a sentence. */
   readonly message: string;
@@ -154,7 +157,7 @@ export class AggregationStore {
     this.choice.clear();
   }
 
-  /** Writes the aggregate as a new record. */
+  /** Saves the aggregate as a new record. */
   async save(): Promise<void> {
     if (this.saving() || this.saveBlocked() !== null) {
       return;
@@ -174,7 +177,8 @@ export class AggregationStore {
       this.saved.set({
         at: new Date(),
         recordId: saved.record?.id ?? null,
-        fileName: saved.fileName,
+        fileName: saved.fileName ?? null,
+        problem: saved.problem ?? null,
         message: `${runs} runs aggregated${saved.includesOutliers ? ', outliers included' : ''}`,
         result: saved.result,
       });

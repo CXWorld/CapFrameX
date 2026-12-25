@@ -80,8 +80,8 @@ int main() {
     for (const char* bad : {"", "record-1", "0f8fad5b-d9cb-469f-a165-70867728950", "0f8fad5b-d9cb-469f-a165-70867728950ee", "0f8fad5bd9cb469fa16570867728950e0000", "{f8fad5b-d9cb-469f-a165-70867728950}", "../../../api/app/shutdown/0000000000", "0f8fad5b-d9cb-469f-a165-70867728950\r", "0f8fad5b/d9cb/469f/a165/70867728950e"})
         CHECK_FOR(bad, !IsRecordId(bad));
     CHECK(ParseFolder("captures") == Folder::Captures && ParseFolder("logs") == Folder::Logs && ParseFolder("data") == Folder::Data && ParseFolder("configuration") == Folder::Configuration);
-    CHECK(SavableAs("capframex-report_2026-12-08_1530.csv") == "csv" && SavableAs("a.json") == "json" && SavableAs("Kingdom Come_ Deliverance II.png") == "png" && SavableAs("\xc3\xa4.csv") == "csv");
-    for (const char* bad : {"", ".csv", "a", "csv", "acsv", "a.exe", "a.csv.exe", "a.csv ", "a.csv.", "a.CSV.lnk", "a.bat", "a.html", "..\\a.csv", "../a.csv", "C:a.csv", "C:\\a.csv", "a.csv:b.png", "a\n.csv", "a|b.csv", " a.csv"}) CHECK_FOR(bad, !SavableAs(bad));
+    CHECK(SavableAs("capframex-report_2026-12-08_1530.csv") == "csv" && SavableAs("a.json") == "json" && SavableAs("CapFrameX-captures-2026-12-25T160000.zip") == "zip" && SavableAs("Kingdom Come_ Deliverance II.png") == "png" && SavableAs("\xc3\xa4.csv") == "csv");
+    for (const char* bad : {"", ".csv", "a", "csv", "acsv", "a.exe", "a.csv.exe", "a.csv ", "a.csv.", "a.CSV.lnk", "a.bat", "a.html", "a.zip.exe", "..\\a.csv", "../a.csv", "C:a.csv", "C:\\a.csv", "a.csv:b.png", "a\n.csv", "a|b.csv", " a.csv"}) CHECK_FOR(bad, !SavableAs(bad));
     CHECK(!SavableAs(std::string(300, 'a') + ".csv"));
     CHECK(ParsePurpose("captures") == Purpose::Captures && ParsePurpose("import") == Purpose::Import);
     for (const char* bad : {"", "Captures", "logs ", "C:\\Windows", "..", "file:///C:/"}) CHECK_FOR(bad, !ParseFolder(bad) && !ParsePurpose(bad));

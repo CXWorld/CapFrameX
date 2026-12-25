@@ -37,6 +37,7 @@ export interface StubRecord {
   averageFps: number;
   p1Fps: number;
   p99Fps: number;
+  inDatabase?: boolean;
 }
 
 /** What the stubbed library saw, for the tests to check. */
@@ -49,6 +50,9 @@ export interface Library {
 
   /** The records the page deleted. */
   readonly deleted: string[];
+
+  /** What it asked for as files: a record, several by their ids, or all. */
+  readonly exports: (string | string[])[];
 }
 
 /** Frame times that wander and jitter like a capture's, the same for the same index every run. */
@@ -102,6 +106,8 @@ function record(index: number, now: number): StubRecord {
     averageFps,
     p1Fps: averageFps * 0.7,
     p99Fps: averageFps * 1.25,
+    // Every fourth is a file so far.
+    inDatabase: index % 4 !== 1,
   };
 }
 
@@ -134,7 +140,28 @@ export async function stubLibrary(page: Page, size: number): Promise<Library> {
     listRequests: [],
     edits: [],
     deleted: [],
+    exports: [],
   };
+
+  await page.route(
+    (url) => /^\/api\/records\/(record-\d+\/file|export)$/.test(url.pathname),
+    async (route) => {
+      const id = /record-\d+/.exec(route.request().url())?.[0];
+      const ids = (route.request().postDataJSON() as { ids?: string[] } | null)?.ids;
+      const headers = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Expose-Headers': 'Content-Disposition' };
+
+      library.exports.push(id ?? ids ?? 'all');
+
+      return id
+        ? route.fulfill({ status: 200, contentType: 'application/json', body: '{}', headers: { ...headers, 'Content-Disposition': 'attachment; filename=CapFrameX-Game.exe-2026-12-08T161002.json' } })
+        : route.fulfill({
+            status: 200,
+            contentType: 'application/zip',
+            body: `PK…CapFrameX export: ${ids?.length ?? size} of ${ids?.length ?? size}`,
+            headers: { ...headers, 'Content-Disposition': 'attachment; filename=CapFrameX-captures-2026-12-25T160000.zip' },
+          });
+    },
+  );
 
   await page.route(
     (url) => url.pathname === '/api/records/games',

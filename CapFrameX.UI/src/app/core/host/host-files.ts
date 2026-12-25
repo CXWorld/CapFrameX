@@ -39,7 +39,7 @@ export class HostFiles {
     this.tell(
       await this.host()?.revealRecord?.(record),
       'The file was not shown.',
-      'This capture has no file any more; it is in the database.',
+      'The file of this capture is not there any more.',
     );
   }
 

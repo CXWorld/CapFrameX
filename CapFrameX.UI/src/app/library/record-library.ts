@@ -31,6 +31,7 @@ import { ImportOffer } from './import-offer';
 import { ImportProgress } from './import-progress';
 import { ImportRun } from './import-run';
 import { RecordEditor } from './record-editor';
+import { RecordExport } from './record-export';
 import { LIBRARY_SORTS, RecordLibraryStore } from './record-library-store';
 import { LibraryGrouping, LibraryRow, RECORD_GAP, RECORD_ROW_HEIGHT, buildRows, rowHeight } from './record-rows';
 import { RowHeights } from './row-heights';
@@ -239,7 +240,7 @@ const GROUPINGS: readonly SegmentedOption[] = [
         } @else if (store.game()) {
           No captures of {{ store.game() }}.
         } @else {
-          No captures yet. Import some from the settings view.
+          No captures yet. What you capture is listed here. Older ones can be imported in Settings, Paths and storage.
         }
       </p>
     } @else {
@@ -293,11 +294,17 @@ const GROUPINGS: readonly SegmentedOption[] = [
     }
 
     <footer>
-      @if (!store.loading()) {
+      <span class="said" role="status" [title]="exports.messageIn('list')">{{ exports.messageIn('list') }}</span>
+      @if (!store.loading() && !exports.messageIn('list')) {
         <span>{{ footnote() }}</span>
       }
-      @if (files.available) {
-        <button type="button" class="cx-link" (click)="files.open('captures')">Open folder</button>
+      @if (multiple() && chosenIds().length > 0) {
+        <button type="button" class="cx-link" [disabled]="exports.running()" (click)="exports.several(chosenIds(), 'list')">
+          Export {{ chosenIds().length }}…
+        </button>
+      } @else if (store.total() > 0 && !store.search() && !store.game()) {
+        <!-- All there are, which a list that shows a part of them must not seem to mean. -->
+        <button type="button" class="cx-link" [disabled]="exports.running()" (click)="exports.several(null, 'list')">Export all…</button>
       }
     </footer>
 
@@ -309,7 +316,18 @@ const GROUPINGS: readonly SegmentedOption[] = [
         <button type="button" class="cx-menu-item" cdkMenuItem (cdkMenuItemTriggered)="edit(id)">
           Edit info…<kbd>F2</kbd>
         </button>
-        @if (files.available && !multiple()) {
+        @if (exported(id); as chosen) {
+          <button
+            type="button"
+            class="cx-menu-item"
+            cdkMenuItem
+            [cdkMenuItemDisabled]="exports.running()"
+            (cdkMenuItemTriggered)="exports.several(chosen, 'list')"
+          >
+            {{ chosen.length === 1 ? 'Export as file…' : 'Export ' + chosen.length + ' captures…' }}
+          </button>
+        }
+        @if (files.available && !multiple() && isFile(id)) {
           <button type="button" class="cx-menu-item" cdkMenuItem (cdkMenuItemTriggered)="files.reveal(id)">Show file in folder</button>
         }
         <hr class="cx-menu-separator" />
@@ -587,7 +605,7 @@ const GROUPINGS: readonly SegmentedOption[] = [
     }
 
     /* The count under the list, as wide as the pane, as the mockup draws it. Neither the size of the
-       captures nor "Open folder": see footnote. */
+       captures nor "Export all": see footnote. */
     footer {
       display: flex;
       flex: none;
@@ -606,6 +624,20 @@ const GROUPINGS: readonly SegmentedOption[] = [
       border-top: 0;
     }
 
+    footer .cx-link {
+      flex: none;
+    }
+
+    .said {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .said:empty {
+      display: none;
+    }
+
     .cx-menu-item kbd {
       margin-left: auto;
       padding-left: var(--cx-space-4);
@@ -621,6 +653,7 @@ const GROUPINGS: readonly SegmentedOption[] = [
 export class RecordLibrary {
   protected readonly store = inject(RecordLibraryStore);
   protected readonly files = inject(HostFiles);
+  protected readonly exports = inject(RecordExport);
 
   private readonly editor = inject(RecordEditor);
 
@@ -764,6 +797,18 @@ export class RecordLibrary {
   /** The element id of a record's card, for `aria-activedescendant`. */
   protected optionId(id: string): string {
     return `cx-record-${id}`;
+  }
+
+  /** What the menu of a card exports: the captures that are chosen, if this is one of them, else this one. */
+  protected exported(id: string): readonly string[] {
+    const chosen = this.multiple() ? this.chosenIds() : [];
+
+    return chosen.includes(id) ? chosen : [id];
+  }
+
+  /** Whether a record points at its file. One in the database has none, or one it only came from. */
+  protected isFile(id: string): boolean {
+    return this.store.records().find((record) => record.id === id)?.inDatabase === false;
   }
 
   protected colorOf(id: string): string | null {

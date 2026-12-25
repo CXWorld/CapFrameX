@@ -91,13 +91,16 @@ export interface AggregationResultDto {
   readonly durationSeconds: number;
 }
 
-/** What saving wrote. */
+/** What saving did. */
 export interface AggregationSavedDto {
-  /** The file in the capture folder. */
-  readonly fileName: string;
-
-  /** The new record as the library lists it; null until the index has taken it up. */
+  /** The new record as the library lists it; null where it is a file the index has not taken up yet. */
   readonly record?: RecordSummaryDto | null;
   readonly result: AggregationResultDto;
   readonly includesOutliers: boolean;
+
+  /** The file in the capture folder it was written to, because the database did not take it. */
+  readonly fileName?: string | null;
+
+  /** Why it did not, in a sentence. */
+  readonly problem?: string | null;
 }
