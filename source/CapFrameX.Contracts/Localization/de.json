@@ -1236,6 +1236,7 @@
     "OverlayRows_RemoveEmptyLine": "Leerzeile darüber entfernen",
     "OverlayRows_RemoveFromOverlay": "Aus dem Overlay entfernen",
     "OverlayRows_RemoveRow": "Zeile aus dem Overlay entfernen",
+    "OverlayRows_RemoveThisEmptyLine": "Diese Leerzeile entfernen",
     "OverlayRows_RemoveValue": "Wert aus dem Overlay entfernen",
     "OverlayRows_Replace": "Ersetzen",
     "OverlayRows_ReplaceMessage": "Alles in Profil {0} wird durch eine Kopie von Profil {1} ersetzt. Das lässt sich nicht rückgängig machen.",

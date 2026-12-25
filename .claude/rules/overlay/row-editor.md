@@ -52,7 +52,9 @@ only as `GroupSeparators` of the row below.
   largest one, hidden entries included. `SetEmptyLines` writes all of them. Entries with an empty name, as
   in older profiles, keep a number each.
 - Empty lines are fixed lines (owner, 2026-12-25: "bleiben alle Leerzeilen erhalten", none is added).
-  Only the arrows add or remove them, on the clicked row. A row that moves away or is removed leaves its
+  Only the user adds or removes them: with the arrows, on the clicked row, or with the x of the empty line.
+  An empty line cannot be selected; a click on it clears the selection, so that Delete never goes on with a
+  row selected before. A row that moves away or is removed leaves its
   empty lines to the next row, which adds them to its own; it arrives without any, and the place of the
   drop decides which ones are above it there. The number changes in one case: no row is left to store the
   ones below the last row.

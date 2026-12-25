@@ -1236,6 +1236,7 @@
     "OverlayRows_RemoveEmptyLine": "Remove empty line above",
     "OverlayRows_RemoveFromOverlay": "Remove from overlay",
     "OverlayRows_RemoveRow": "Remove row from overlay",
+    "OverlayRows_RemoveThisEmptyLine": "Remove this empty line",
     "OverlayRows_RemoveValue": "Remove value from overlay",
     "OverlayRows_Replace": "Replace",
     "OverlayRows_ReplaceMessage": "Everything in profile {0} is replaced by a copy of profile {1}. This cannot be undone.",

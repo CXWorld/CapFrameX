@@ -72,6 +72,7 @@ namespace CapFrameX.ViewModel.OverlayRows
 
             AddEmptyLineCommand = new DelegateCommand<OverlayRowItem>(row => ChangeEmptyLines(row, 1));
             RemoveEmptyLineCommand = new DelegateCommand<OverlayRowItem>(row => ChangeEmptyLines(row, -1));
+            RemoveThisEmptyLineCommand = new DelegateCommand<OverlayEmptyLineItem>(RemoveEmptyLine);
             RemoveRowCommand = new DelegateCommand<OverlayRowItem>(row => HideRows(row));
             RemoveSelectedRowsCommand = new DelegateCommand(() => HideRows(SelectedRows.FirstOrDefault()));
             RemoveValueCommand = new DelegateCommand<OverlayValueItem>(RemoveValue);
@@ -108,6 +109,9 @@ namespace CapFrameX.ViewModel.OverlayRows
         public DelegateCommand<OverlayRowItem> AddEmptyLineCommand { get; }
 
         public DelegateCommand<OverlayRowItem> RemoveEmptyLineCommand { get; }
+
+        /// <summary>Removes the empty line itself, where <see cref="RemoveEmptyLineCommand"/> goes by the row below.</summary>
+        public DelegateCommand<OverlayEmptyLineItem> RemoveThisEmptyLineCommand { get; }
 
         /// <summary>Removes a row. One of several selected rows stands for all of them.</summary>
         public DelegateCommand<OverlayRowItem> RemoveRowCommand { get; }
@@ -363,6 +367,13 @@ namespace CapFrameX.ViewModel.OverlayRows
                 RemoveSelectedRowsCommand.Execute();
         }
 
+        /// <summary>An empty line was clicked: Delete must not go on with the row selected before.</summary>
+        public void ClearSelection()
+        {
+            _selection.Select(Array.Empty<OverlayRowItem>());
+            ApplySelection();
+        }
+
         public void SelectAll()
         {
             _selection.Select(Items.OfType<OverlayRowItem>());
@@ -499,12 +510,25 @@ namespace CapFrameX.ViewModel.OverlayRows
         {
             if (row == null || (change > 0 ? !row.CanAddEmptyLine : !row.CanRemoveEmptyLine))
                 return;
-            Edit(entries =>
-            {
-                OverlayRowOperations.SetEmptyLines(entries, row.Row, row.Row.EmptyLines + change);
-                return entries;
-            }, IsMultiSelection || row.IsSelected ? null : row.Row.Entries[0]);
+            SetEmptyLines(row, row.Row.EmptyLines + change, IsMultiSelection || row.IsSelected ? null : row.Row.Entries[0]);
         }
+
+        private void RemoveEmptyLine(OverlayEmptyLineItem line)
+        {
+            int index = Items.IndexOf(line);
+            if (index < 0)
+                return;
+            ClearSelection();
+            var row = Items.Skip(index).OfType<OverlayRowItem>().First();
+            SetEmptyLines(row, row.Row.EmptyLines - 1);
+        }
+
+        private void SetEmptyLines(OverlayRowItem row, int count, IOverlayEntry select = null)
+            => Edit(entries =>
+            {
+                OverlayRowOperations.SetEmptyLines(entries, row.Row, count);
+                return entries;
+            }, select);
 
         private void HideRows(OverlayRowItem row)
         {

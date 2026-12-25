@@ -35,13 +35,28 @@
             </DataTemplate>
 
             <DataTemplate DataType="{x:Type rows:OverlayEmptyLineItem}">
-                <Grid Height="19" Margin="26,0,3,0" VerticalAlignment="Center">
+                <Grid Height="19" Margin="26,0,3,0" VerticalAlignment="Center" Background="Transparent" MouseLeftButtonDown="OnEmptyLineMouseLeftButtonDown">
                     <Rectangle RadiusX="4" RadiusY="4" StrokeThickness="1" StrokeDashArray="3 2" SnapsToDevicePixels="True"
                                Stroke="{DynamicResource MaterialDesign.Brush.ForegroundLight}" Opacity="0.7" />
                     <TextBlock Margin="8,0" VerticalAlignment="Center" FontSize="12" FontStyle="Italic"
                                Foreground="{DynamicResource MaterialDesign.Brush.Foreground}" Opacity="0.7"
                                Text="{loc:Tr OverlayRows_EmptyLine}" />
+                    <!--Not hidden but transparent, so that the Tab key reaches it.-->
+                    <Button x:Name="RemoveLine" Style="{StaticResource OverlayRowIconButton}" Width="18" Height="19" HorizontalAlignment="Right" Opacity="0"
+                            ToolTip="{loc:Tr OverlayRows_RemoveThisEmptyLine}" AutomationProperties.Name="{loc:Tr OverlayRows_RemoveThisEmptyLine}"
+                            Command="{Binding DataContext.RowEditor.RemoveThisEmptyLineCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
+                            CommandParameter="{Binding}" Click="OnRemoveEmptyLineClick">
+                        <materialDesign:PackIcon Kind="Close" Width="15" Height="15" />
+                    </Button>
                 </Grid>
+                <DataTemplate.Triggers>
+                    <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                        <Setter TargetName="RemoveLine" Property="Opacity" Value="1" />
+                    </DataTrigger>
+                    <Trigger SourceName="RemoveLine" Property="IsKeyboardFocused" Value="True">
+                        <Setter TargetName="RemoveLine" Property="Opacity" Value="1" />
+                    </Trigger>
+                </DataTemplate.Triggers>
             </DataTemplate>
 
             <DataTemplate x:Key="ValueChip" DataType="{x:Type rows:OverlayValueItem}">

@@ -84,6 +84,16 @@ namespace CapFrameX.View.Controls
             e.Handled = true;
         }
 
+        private void OnEmptyLineMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            RowList.Focus();
+            Editor?.ClearSelection();
+            e.Handled = true;
+        }
+
+        // The button goes away with its line, and Ctrl+Z needs the focus on the page.
+        private void OnRemoveEmptyLineClick(object sender, RoutedEventArgs e) => RowList.Focus();
+
         private void OnBlockMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
         {
             RowList.Focus();

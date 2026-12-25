@@ -68,6 +68,24 @@ namespace CapFrameX.Test.ViewModel.OverlayRows
         }
 
         [TestMethod]
+        public void AnEmptyLine_IsRemovedByItself()
+        {
+            var editor = Create("A:a, _, _, B:b, _, C:c");
+            Click(editor, "A");
+            editor.RemoveSelection();
+            Assert.AreEqual("_ _ B _ C", Items(editor));
+
+            editor.RemoveThisEmptyLineCommand.Execute((OverlayEmptyLineItem)editor.Items[1]);
+            Assert.AreEqual("_ B _ C", Items(editor));
+            editor.RemoveThisEmptyLineCommand.Execute((OverlayEmptyLineItem)editor.Items[2]);
+            Assert.AreEqual("_ B C", Items(editor));
+            Assert.AreEqual("", Selected(editor), "Delete must not go on with a row the user did not click");
+
+            editor.UndoCommand.Execute();
+            Assert.AreEqual("_ B _ C", Items(editor));
+        }
+
+        [TestMethod]
         public void SelectingARow_SelectsItsFirstValueAndOpensItsSettings()
         {
             var editor = Create("A:a1 a2, B:b");

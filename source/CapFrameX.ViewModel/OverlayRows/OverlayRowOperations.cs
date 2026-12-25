@@ -11,10 +11,10 @@ namespace CapFrameX.ViewModel.OverlayRows
     /// order of the entries, so files and renderers know nothing of them. Every method changes the
     /// entries' properties and returns the order the list has to take; hidden entries keep their place.
     /// <para>
-    /// Empty lines behave like rows of their own that stay where they are; only the arrows of a row add
-    /// or remove them. A row that moves away or is removed leaves its empty lines behind and takes along
-    /// none; where it is dropped decides which ones are above it there. Their number changes in one case
-    /// only: no row is left to store the ones below the last row.
+    /// Empty lines behave like rows of their own that stay where they are; only the user adds or removes
+    /// them, with the arrows of a row or the x of an empty line. A row that moves away or is removed leaves
+    /// its empty lines behind and takes along none; where it is dropped decides which ones are above it
+    /// there. Their number changes in one case only: no row is left to store the ones below the last row.
     /// </para>
     /// </summary>
     internal static class OverlayRowOperations

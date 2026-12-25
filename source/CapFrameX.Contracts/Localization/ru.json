@@ -1106,6 +1106,7 @@
     "OverlayRows_RemoveEmptyLine": "Убрать пустую строку выше",
     "OverlayRows_RemoveFromOverlay": "Убрать из оверлея",
     "OverlayRows_RemoveRow": "Убрать строку из оверлея",
+    "OverlayRows_RemoveThisEmptyLine": "Убрать эту пустую строку",
     "OverlayRows_RemoveValue": "Убрать значение из оверлея",
     "OverlayRows_Replace": "Заменить",
     "OverlayRows_ReplaceMessage": "Всё содержимое профиля {0} будет заменено копией профиля {1}. Это нельзя отменить.",

@@ -1234,6 +1234,7 @@
     "OverlayRows_RemoveEmptyLine": "移除上方空行",
     "OverlayRows_RemoveFromOverlay": "从叠加层移除",
     "OverlayRows_RemoveRow": "从叠加层移除此行",
+    "OverlayRows_RemoveThisEmptyLine": "移除此空行",
     "OverlayRows_RemoveValue": "从叠加层移除此数值",
     "OverlayRows_Replace": "替换",
     "OverlayRows_ReplaceMessage": "配置文件 {0} 的全部内容将替换为配置文件 {1} 的副本。此操作无法撤销。",

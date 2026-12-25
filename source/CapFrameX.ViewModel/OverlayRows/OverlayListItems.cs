@@ -16,7 +16,7 @@ namespace CapFrameX.ViewModel.OverlayRows
 
     /// <summary>
     /// The placeholder of an empty line. Its text is for the list only; the overlay shows a gap. It
-    /// cannot be selected, the arrows of the row below add and remove it.
+    /// cannot be selected. Its own button removes it, and so do the arrows of the row below.
     /// </summary>
     public sealed class OverlayEmptyLineItem : OverlayListItem
     {

@@ -1235,6 +1235,7 @@
     "OverlayRows_RemoveEmptyLine": "Quitar línea vacía encima",
     "OverlayRows_RemoveFromOverlay": "Quitar del overlay",
     "OverlayRows_RemoveRow": "Quitar la fila del overlay",
+    "OverlayRows_RemoveThisEmptyLine": "Quitar esta línea vacía",
     "OverlayRows_RemoveValue": "Quitar el valor del overlay",
     "OverlayRows_Replace": "Reemplazar",
     "OverlayRows_ReplaceMessage": "Todo el contenido del perfil {0} se reemplaza por una copia del perfil {1}. No se puede deshacer.",

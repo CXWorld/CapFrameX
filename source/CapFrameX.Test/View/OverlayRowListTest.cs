@@ -5,6 +5,9 @@ using System.Reactive.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
@@ -12,6 +15,7 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using CapFrameX.Contracts.Configuration;
 using CapFrameX.Contracts.Data;
+using CapFrameX.Contracts.Localization;
 using CapFrameX.Contracts.Overlay;
 using CapFrameX.Contracts.RTSS;
 using CapFrameX.Contracts.Sensor;
@@ -49,6 +53,30 @@ namespace CapFrameX.Test.View
             Click(Label("B"));
             Press(Key.Delete);
             Assert.AreEqual("A:a1", Rows());
+        }
+
+        [TestMethod]
+        public void AnEmptyLine_IsClickedAndRemoved()
+        {
+            Show("A:a, _, B:b");
+            Click(Label("B"));
+            var line = _editor.Items[1];
+            var text = Find<TextBlock>(_list).Single(element => element.DataContext == line);
+
+            Click(text);
+            Assert.IsFalse(_editor.HasSelection);
+            Press(Key.Delete);
+            Assert.AreEqual("A:a, _, B:b", Rows(), "Delete must not remove the row selected before");
+
+            Click(Label("B"));
+            var remove = Find<Button>(_list).Single(button => button.DataContext == line);
+            Assert.AreEqual(CxLang.T("OverlayRows_RemoveThisEmptyLine"), AutomationProperties.GetName(remove));
+            Assert.IsTrue(remove.IsVisible && remove.Focusable, "there for the keyboard, too");
+            ((IInvokeProvider)new ButtonAutomationPeer(remove)).Invoke();
+            Pump();
+            Assert.AreEqual("A:a, B:b", Rows());
+            Press(Key.Delete);
+            Assert.AreEqual("A:a, B:b", Rows());
         }
 
         private void Show(string profile)

@@ -1235,6 +1235,7 @@
     "OverlayRows_RemoveEmptyLine": "위의 빈 줄 제거",
     "OverlayRows_RemoveFromOverlay": "오버레이에서 제거",
     "OverlayRows_RemoveRow": "오버레이에서 행 제거",
+    "OverlayRows_RemoveThisEmptyLine": "이 빈 줄 제거",
     "OverlayRows_RemoveValue": "오버레이에서 값 제거",
     "OverlayRows_Replace": "바꾸기",
     "OverlayRows_ReplaceMessage": "프로필 {0}의 모든 내용이 프로필 {1}의 사본으로 바뀝니다. 이 작업은 실행 취소할 수 없습니다.",
