@@ -1,0 +1,28 @@
+<Project>
+  <Import Project="..\Setup.props" />
+  <PropertyGroup>
+    <BaseIntermediateOutputPath>$(CfxBuild)obj\Package\</BaseIntermediateOutputPath>
+  </PropertyGroup>
+  <Import Project="Sdk.props" Sdk="WixToolset.Sdk" Version="6.0.2" />
+
+  <PropertyGroup>
+    <OutputType>Package</OutputType>
+    <OutputName>CapFrameX</OutputName>
+    <Platforms>x64</Platforms>
+    <Platform>x64</Platform>
+    <InstallerPlatform>x64</InstallerPlatform>
+    <OutputPath>$(CfxBuild)bin\Package\</OutputPath>
+    <!-- 57: a shortcut for everybody with a mark for the user, as in 1.9. 61: a downgrade is meant to be possible, back to 1.9 as well. -->
+    <SuppressIces>ICE57;ICE61</SuppressIces>
+    <CfxCompression>high</CfxCompression>
+    <CfxCompression Condition="'$(CfxTrial)' == 'true'">low</CfxCompression>
+    <DefineConstants>$(DefineConstants);Compression=$(CfxCompression);Version=$(CfxVersion);MsiVersion=$(CfxMsiVersion);Payload=$(CfxPayload);Trial=$(CfxTrial);Actions=$(CfxBuild)bin\Actions\x64\$(Configuration)\net472\CapFrameX.Setup.Actions.CA.dll;Icon=$(RepoRoot)source\CapFrameX\Icons\cx_icon_BUC.ico</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Built first, but not taken from here: its place is known, and WiX would want a project it can look into. -->
+    <ProjectReference Include="..\Actions\CapFrameX.Setup.Actions.csproj" ReferenceOutputAssembly="false" DoNotHarvest="true" />
+  </ItemGroup>
+
+  <Import Project="Sdk.targets" Sdk="WixToolset.Sdk" Version="6.0.2" />
+</Project>

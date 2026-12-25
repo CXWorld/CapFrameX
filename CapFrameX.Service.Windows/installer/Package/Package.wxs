@@ -1,0 +1,164 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <!-- CapFrameX 2.0: the desktop program with CEF, the page and the service (Windows service plan 2.2 and 6, UI plan 6.2a).
+
+       It is the successor of 1.x and not a second product: it has the identity of 1.9's package, so Windows Installer removes that one with
+       it (decided 2026-12-25). What that leaves behind is in "The steps" below.
+
+       The trial build has an identity, a name and a folder of its own and registers no Vulkan layer. It is for trying setup and removal on a
+       PC that has CapFrameX, and never for users. -->
+  <?if $(var.Trial) = "true" ?>
+    <?define Name = "CapFrameX Setup Trial" ?>
+    <?define Folder = "CapFrameX Setup Trial" ?>
+    <?define UpgradeCode = "51091DA1-C1BB-4D08-B65C-8C37144D09BA" ?>
+  <?else?>
+    <?define Name = "CapFrameX" ?>
+    <?define Folder = "CapFrameX" ?>
+    <?define UpgradeCode = "05dc3ab5-bc82-4feb-8624-61c39d0ac204" ?>
+  <?endif?>
+
+  <Package Name="$(var.Name) $(var.Version)" Language="1033" Version="$(var.MsiVersion)" Manufacturer="DevTechProfile"
+           UpgradeCode="$(var.UpgradeCode)" Scope="perMachine">
+
+    <!-- In one transaction with the installation: if that fails, the version before is back. A downgrade is possible, as in 1.9. -->
+    <MajorUpgrade AllowDowngrades="yes" Schedule="afterInstallInitialize" />
+
+    <!-- The version before may have newer files of the same name (its libraries, or CapFrameX.exe on the way back to 1.9). Windows
+         Installer decides before their removal and would leave them out, and then they would be gone. As in 1.9's package. -->
+    <SetProperty Id="REINSTALLMODE" Value="amus" After="FindRelatedProducts" Sequence="both" Condition="WIX_UPGRADE_DETECTED AND NOT Installed" />
+
+    <?if $(var.Trial) != "true" ?>
+    <!-- The package of the service as it was meant before 2.0, a Windows service. Only developers ever had it. -->
+    <Upgrade Id="8F5B4C2D-9E3A-4B1F-A6D7-2C8E9F0A1B3D">
+      <UpgradeVersion Minimum="0.0.0" IncludeMinimum="yes" Property="CFXFORMERSERVICE" />
+    </Upgrade>
+    <?endif?>
+
+    <!-- High takes three minutes and saves the user a download half as large again; a trial wants to be built quickly. -->
+    <MediaTemplate EmbedCab="yes" CompressionLevel="$(var.Compression)" />
+    <Icon Id="CapFrameX.ico" SourceFile="$(var.Icon)" />
+    <Property Id="ARPPRODUCTICON" Value="CapFrameX.ico" />
+    <Property Id="ARPNOMODIFY" Value="1" />
+
+    <!-- From LookAround to the later steps. -->
+    <Property Id="CFXEARLIERFOLDERS" />
+    <Property Id="CFXAUTOSTART" />
+    <Property Id="CFXOWNPERMISSIONS" />
+    <?if $(var.Trial) = "true" ?>
+    <Property Id="CFXTRIAL" Value="1" />
+    <?endif?>
+
+    <Feature Id="Main" Title="CapFrameX">
+      <ComponentGroupRef Id="Program" />
+      <ComponentRef Id="StartMenu" />
+      <ComponentRef Id="Desktop" />
+      <?if $(var.Trial) != "true" ?>
+      <ComponentRef Id="VulkanLayer" />
+      <ComponentRef Id="VulkanLayerX86" />
+      <?endif?>
+    </Feature>
+
+    <!-- The steps. A deferred one knows nothing but what the property of its name says. -->
+    <SetProperty Id="OwnFolder" Value="folder=[INSTALLFOLDER]" Before="OwnFolder" Sequence="execute" />
+    <SetProperty Id="RemoveServiceTask" Value="folder=[INSTALLFOLDER]" Before="RemoveServiceTask" Sequence="execute" />
+    <?if $(var.Trial) != "true" ?>
+    <SetProperty Id="RemoveEarlierAutostart" Value="folder=[INSTALLFOLDER];earlier=[CFXEARLIERFOLDERS]" Before="RemoveEarlierAutostart" Sequence="execute" />
+    <?endif?>
+
+    <InstallExecuteSequence>
+      <!-- Before anything is changed. Also where this version is removed for another: the setup of 1.x does not know the service. -->
+      <Custom Action="LookAround" After="CostFinalize" />
+      <Custom Action="CheckFolder" After="LookAround" Condition="NOT Installed" />
+      <Custom Action="EndCapFrameX" Before="InstallValidate" />
+
+      <Custom Action="OwnFolder" Before="CreateFolders" Condition="CFXOWNPERMISSIONS AND NOT REMOVE" />
+
+      <!-- With the service goes its task, also when another version comes: that one registers its own, and 1.x has none of this name.
+           Whether it starts with Windows has been read before. -->
+      <Custom Action="RemoveServiceTask" Before="RemoveFiles" Condition="REMOVE=&quot;ALL&quot;" />
+
+      <?if $(var.Trial) != "true" ?>
+      <!-- Always, so that there is at most one afterwards, and before WriteRegistryValues, or it would remove the one just written. -->
+      <Custom Action="RemoveLayers" Before="WriteRegistryValues" />
+
+      <!-- Only when all went well. If not, 1.x is there again and wants to start with Windows as before. -->
+      <Custom Action="RemoveEarlierAutostart" Before="InstallFinalize" Condition="NOT REMOVE" />
+      <Custom Action="RemoveEarlierOfUser" After="InstallFinalize" Condition="NOT REMOVE" />
+      <Custom Action="RegisterServiceTask" After="RemoveEarlierOfUser" Condition="NOT REMOVE" />
+      <?else?>
+      <Custom Action="RegisterServiceTask" After="InstallFinalize" Condition="NOT REMOVE" />
+      <?endif?>
+    </InstallExecuteSequence>
+  </Package>
+
+  <Fragment>
+    <Binary Id="Actions" SourceFile="$(var.Actions)" />
+    <CustomAction Id="LookAround" BinaryRef="Actions" DllEntry="LookAround" Execute="immediate" Return="check" />
+    <CustomAction Id="CheckFolder" BinaryRef="Actions" DllEntry="CheckFolder" Execute="immediate" Return="check" />
+    <CustomAction Id="EndCapFrameX" BinaryRef="Actions" DllEntry="EndCapFrameX" Execute="immediate" Return="check" />
+    <CustomAction Id="OwnFolder" BinaryRef="Actions" DllEntry="OwnFolder" Execute="deferred" Impersonate="no" Return="check" />
+    <CustomAction Id="RemoveServiceTask" BinaryRef="Actions" DllEntry="RemoveServiceTask" Execute="deferred" Impersonate="no" Return="check" />
+    <CustomAction Id="RemoveLayers" BinaryRef="Actions" DllEntry="RemoveLayers" Execute="deferred" Impersonate="no" Return="check" />
+    <CustomAction Id="RemoveEarlierAutostart" BinaryRef="Actions" DllEntry="RemoveEarlierAutostart" Execute="commit" Impersonate="no" Return="check" />
+    <!-- After the end, in the process of whoever called the setup: as the user, with the rights he gave it. -->
+    <CustomAction Id="RemoveEarlierOfUser" BinaryRef="Actions" DllEntry="RemoveEarlierOfUser" Execute="immediate" Return="check" />
+    <CustomAction Id="RegisterServiceTask" BinaryRef="Actions" DllEntry="RegisterServiceTask" Execute="immediate" Return="check" />
+  </Fragment>
+
+  <Fragment>
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="$(var.Folder)">
+        <Directory Id="SERVICEFOLDER" Name="service" />
+      </Directory>
+    </StandardDirectory>
+  </Fragment>
+
+  <Fragment>
+    <!-- Everything Build-Setup.ps1 has put together, and nothing else: it says there what is left out. -->
+    <ComponentGroup Id="Program" Directory="INSTALLFOLDER">
+      <Files Include="$(var.Payload)\**" />
+    </ComponentGroup>
+  </Fragment>
+
+  <Fragment>
+    <StandardDirectory Id="ProgramMenuFolder">
+      <!-- 1.x has a folder with one entry there; a single program needs none. -->
+      <Component Id="StartMenu" Guid="37BF56DF-875B-4C93-8EB6-27E1B19B80E7">
+        <Shortcut Id="StartMenuShortcut" Name="$(var.Name)" Description="Frametime capture, analysis and overlay" Target="[INSTALLFOLDER]CapFrameX.exe"
+                  WorkingDirectory="INSTALLFOLDER" Icon="CapFrameX.ico">
+          <!-- What the window calls itself (main_win.cpp), so that it and a pinned shortcut are one button of the taskbar. -->
+          <ShortcutProperty Key="System.AppUserModel.ID" Value="CapFrameX.Desktop" />
+        </Shortcut>
+        <RegistryValue Root="HKLM" Key="Software\$(var.Folder)" Name="InstallDir" Type="string" Value="[INSTALLFOLDER]" />
+        <!-- Windows Installer removes a folder by itself only where it has made it, and one with permissions of its own is made by OwnFolder.
+             Only when it is empty. -->
+        <RemoveFolder Id="InstallFolder" Directory="INSTALLFOLDER" On="uninstall" />
+        <RegistryValue Root="HKCU" Key="Software\$(var.Folder)" Name="StartMenu" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </StandardDirectory>
+
+    <StandardDirectory Id="DesktopFolder">
+      <Component Id="Desktop" Guid="3EA970A2-78F2-4CB3-9FB9-FBEC4458597D">
+        <Shortcut Id="DesktopShortcut" Name="$(var.Name)" Description="Frametime capture, analysis and overlay" Target="[INSTALLFOLDER]CapFrameX.exe"
+                  WorkingDirectory="INSTALLFOLDER" Icon="CapFrameX.ico">
+          <ShortcutProperty Key="System.AppUserModel.ID" Value="CapFrameX.Desktop" />
+        </Shortcut>
+        <RegistryValue Root="HKCU" Key="Software\$(var.Folder)" Name="Desktop" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </StandardDirectory>
+  </Fragment>
+
+  <?if $(var.Trial) != "true" ?>
+  <Fragment>
+    <!-- The Vulkan layer, by which the overlay gets into Vulkan games. One registration per bitness, each in the view of the registry that
+         the games of that bitness read: the loader goes by the name inside the manifest, and one it cannot load hides the right one. -->
+    <Component Id="VulkanLayer" Directory="INSTALLFOLDER" Guid="9305B63B-3E03-4EE6-9EC5-1929805C93BF" Bitness="always64">
+      <RegistryValue Root="HKLM" Key="SOFTWARE\Khronos\Vulkan\ImplicitLayers" Name="[SERVICEFOLDER]vulkan\cfx_osd_vklayer.json" Type="integer" Value="0" KeyPath="yes" />
+    </Component>
+    <!-- Not in the folder of the program: that is a 64-bit one, and this component is not (ICE80). -->
+    <Component Id="VulkanLayerX86" Directory="TARGETDIR" Guid="C07C4D3E-BD2E-43CE-B2B6-6C4DFE3309F4" Bitness="always32">
+      <RegistryValue Root="HKLM" Key="SOFTWARE\Khronos\Vulkan\ImplicitLayers" Name="[SERVICEFOLDER]vulkan\x86\cfx_osd_vklayer.json" Type="integer" Value="0" KeyPath="yes" />
+    </Component>
+  </Fragment>
+  <?endif?>
+</Wix>

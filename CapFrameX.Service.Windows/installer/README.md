@@ -1,75 +1,76 @@
-# CapFrameX Service Installer
+# The setup of CapFrameX 2.0 for Windows
 
-This WiX installer package installs the CapFrameX Service as a Windows service.
+One file, `CapFrameXSetup-<version>.exe`, that installs the desktop program, the page and the service, and takes CapFrameX 1.x away. Nothing is downloaded while it runs.
 
-## Features
+## Build
 
-- **Service Installation**: Installs CapFrameX Service as a Windows service that starts automatically
-- **.NET 11 Runtime Check**: Validates that .NET 11 runtime is installed before installation
-- **Complete Deployment**: Includes all necessary binaries (service DLLs and native hardware monitoring DLLs)
-- **Data Folders**: Creates application data folders for database and logs with proper permissions
-- **Automatic Service Recovery**: Configures the service to automatically restart on failure
+```powershell
+.\Build-Setup.ps1                     # everything; about six minutes, three of them for packing
+.\Build-Setup.ps1 -Stage Payload      # only build\payload: the files as they lie on a user's PC
+.\Build-Setup.ps1 -Stage Setup        # only the setup, out of build\payload as it is
+```
 
-## Prerequisites
+It needs Visual Studio 2026 with C++, the .NET 11 SDK, `npm ci` in `CapFrameX.UI` and the CEF package (`node CapFrameX.UI/host/cef/fetch.mjs`). The result is in `build\setup\bin\Bundle`.
+The version is in `version\Version-2.0.txt`; `CapFrameX.UI/host/app/windows/host.rc` has it a second time, and the script says so where the two differ.
 
-- WiX Toolset v6.0 or later
-- .NET 11 SDK
-- Visual Studio 2022 or MSBuild
+## What is where
 
-## Building the Installer
+| | |
+|---|---|
+| `Build-Setup.ps1` | puts the payload together, looks whether anything is missing in it or too much, and builds the rest |
+| `Package/` | the MSI: files, shortcuts, the Vulkan layer, and when each step runs |
+| `Actions/` | the steps Windows Installer has no table for. Tests: `tests/CapFrameX.Setup.Actions.Tests` |
+| `Bundle/` | the setup around it with its window. WiX' own (Burn), with the look of 1.9 |
+| `Test-Setup.ps1` | installs, updates and removes trials on a real PC |
 
-1. Build the CapFrameX.Service.Api project in Release configuration:
-   ```bash
-   dotnet build src\CapFrameX.Service.Api\CapFrameX.Service.Api.csproj -c Release
-   ```
+## What it does
 
-2. Build the native C++ DLLs (ADLX, Hwinfo, IGCL) in Release|x64 configuration
+| Step | When | As | |
+|---|---|---|---|
+| `LookAround` | first | user | where 1.x is, and whether it starts with Windows |
+| `CheckFolder` | then | user | refuses a folder that somebody else could replace: the service in it runs as administrator |
+| `EndCapFrameX` | before anything is changed | user | asks the service by its API, and 1.x by its window. Where 1.x has a question of its own (an overlay that is not saved), the setup asks to close it. Only a silent setup ends it |
+| removal of the version before | in one transaction with the installation | system | if the installation fails, 1.x is there again |
+| `OwnFolder` | before the files | system | in a folder outside Program Files: only administrators may change it |
+| `RemoveLayers` | before the registry is written | system | every registration of our Vulkan layer. A second one can hide the right one |
+| `RemoveEarlierAutostart` | only when all went well | system | the task of 1.x. It would start 2.0's desktop program, which has the same name, as administrator |
+| `RemoveEarlierOfUser` | after the end | user | our layers in the user's registry, and the four logging variables of 1.x |
+| `RegisterServiceTask` | last | user | `--register-task`, and `--autostart=on` where 1.x started with Windows. If it fails, the installation stands: the desktop program says so at its start and offers to repair it |
+| `RemoveServiceTask` | with the files | system | on removal, also for an update: the next version registers its own |
 
-3. Build the installer project:
-   ```bash
-   dotnet build src\CapFrameX.Service.Installer\CapFrameX.Service.Installer.wixproj -c Release
-   ```
+**The user's files are not touched**, neither at the installation nor at the removal: an administrator that deletes in a user's folder can be led elsewhere by a link in it. Captures, settings and the database stay.
+What 1.x leaves in them and nobody needs any more, the packages of its updates and the index of its records, the service tidies up with the user's rights, once Windows Installer knows of no package with our `UpgradeCode` and a version before 2.0
+(UI plan 4b). So the package's version has to go on beginning with the version's first number. The setup sets up no folder of the user's either; the service makes its own.
 
-The installer MSI will be created in the `bin\Release\` directory.
+The first start relies on two of them. `%APPDATA%\CapFrameX\Configuration\AppSettings.json` of 1.x has to stay: it alone says which folders 1.x kept its captures in. The removal of 1.x does not touch it either (1.8.6 to 1.9.4 delete `*.json` directly in `%APPDATA%\CapFrameX`,
+and since 1.9.2 not on an update). And `ServiceSettings.json` in the same folder must not be made here: a user without one is a new one, who is asked.
 
-## For the installer of 2.0 (work package W2)
+## Decisions
 
-This package is the former one, which installs a Windows service. The installer of 2.0 (`dev-plans/CapFrameX_2.0_Windows_Service_DevPlan.md`, 2.2)
-has to bring these as well:
+- **It replaces 1.x** (the owner, 2026-12-25): package and setup have the identity of 1.9's (`UpgradeCode`), so Windows removes package and entry of 1.x. A PC may have the setup of one version and the package of a later one; both go.
+  The way back is the setup of 1.9, which removes 2.0 in the same way.
+- **Everything in one folder, `C:\Program Files\CapFrameX`** (the owner, 2026-12-25). `%LOCALAPPDATA%\Programs` was considered and dropped: the task starts the service as administrator without a prompt, and in a folder of the user's any program
+  could put itself in its place. The service alone in Program Files would have been safe as well, but would have spread one program over two places.
+- **.NET is inside** (the service is published self-contained, 178 MB): users of 1.x have the runtime for desktop programs, but not the one with the web server. The Visual C++ runtime lies beside the wrappers of the vendors' libraries.
+- **A folder of his own is not remembered**, as in 1.9: whoever chose one has to name it again at an update, or CapFrameX moves to Program Files.
+- **No choice of a service or a task**: `installation.json` beside the service says who installed it, `CapFrameX.Service.Start.exe` is what the task runs.
+- **Not in it**: BENCHLAB's service and the provider for RTSS' overlay editor, which the former package had. 2.0 has no PMD and no RTSS yet.
 
-- **`CapFrameX.Service.Start.exe`**, the program the scheduled task runs. It lies beside `CapFrameX.Service.Windows.exe`, and
-  `CapFrameX.Service.Windows.exe --register-task` refuses without it. Build it before the service:
-  ```bash
-  msbuild CapFrameX.Service.Windows\native\CapFrameX.Service.Start\CapFrameX.Service.Start.vcxproj /p:Configuration=Release /p:Platform=x64
-  ```
-- **To be signed** in a release: `CapFrameX.Service.Start.exe` and `CapFrameX.Service.Windows.exe` with the service's own libraries, `cfx_osd_core.dll`, the
-  hooks (`hook\`), the Vulkan layers (`vulkan\`), `CapFrameX.IGCL.dll`, `CapFrameX.ADLX.dll`, `CapFrameX.Hwinfo.dll` and PresentMon.
-- **The desktop program** (UI plan 6.2a): `CapFrameX.exe`, which is CEF's `bootstrap.exe` renamed and with our icon and version, and `CapFrameX.dll`, the host. Both
-  are to be signed, with the same certificate. The bootstrap of the package we use is not signed, nor are CEF's libraries (`libcef.dll`, `chrome_elf.dll`,
-  `vk_swiftshader.dll`, `vulkan-1.dll`); `d3dcompiler_47.dll` has Microsoft's signature. *Open:* whether we sign those libraries as well, or take the ones of CEF's `_signed` package. The bootstrap
-  is signed by us in any case, since a signature does not outlive the change of icon and version. The host adds 368 MB to an installation and 146 MB to the installer.
-- **The end of a running service** before an update or the removal: `POST /api/app/shutdown`. Ending the task is not enough, the service goes on.
-- **The folder's permissions**, where the user chooses one on a second drive: everybody may change files there, and the task is not registered then.
-- **The Visual C++ runtime** for `CapFrameX.IGCL.dll`, `CapFrameX.ADLX.dll` and `MonoPosixHelper.dll`. The starter has its own inside it.
+## Trials
 
-## Installation Locations
+`Build-Setup.ps1 -Stage Setup -Trial` builds a setup of another name, folder and identity. It leaves 1.x and its Vulkan layer alone, and the script looks into the finished package whether it is the right one:
+the first trial had the real package in it, since MSBuild does not notice other constants, and would have replaced the installed CapFrameX. `Test-Setup.ps1` looks again before it starts anything.
 
-- **Service Binaries**: `C:\Program Files\CapFrameX Service\`
-- **Database**: `C:\ProgramData\CapFrameX\Service\Database\`
-- **Logs**: `C:\ProgramData\CapFrameX\Service\Logs\`
+```powershell
+.\Build-Setup.ps1 -Stage Setup -Trial                          # copy it away before the next one
+.\Build-Setup.ps1 -Stage Setup -Trial -TrialVersion 2.0.0.1
+.\Test-Setup.ps1 -First <first.exe> -Second <second.exe>       # one prompt, about three minutes; -Rehearsal looks only
+```
 
-## Service Details
+## Before a release
 
-- **Service Name**: CapFrameXService
-- **Display Name**: CapFrameX Service
-- **Description**: CapFrameX background service for frame capture and hardware monitoring
-- **Account**: LocalSystem
-- **Startup Type**: Automatic
-
-## Upgrading
-
-The installer supports major upgrades. Installing a newer version will automatically uninstall the previous version while preserving data in ProgramData.
-
-## Uninstallation
-
-The service will be stopped and removed during uninstallation. The installer will also clean up the program files, but application data (database and logs) will be preserved.
+- **Signing** (`scripts/RELEASE_SIGNING.md`). After `-Stage Payload`: everything in `build\payload` that is not signed. `CapFrameX.exe` is CEF's bootstrap with our icon and needs our signature in any case, the same as `CapFrameX.dll`.
+  *Open:* CEF's libraries (`libcef.dll`, `chrome_elf.dll`, `vk_swiftshader.dll`, `vulkan-1.dll`) are not signed in the package we use: sign them as well, or take those of CEF's `_signed` package. Then the steps' own DLL before it is packed into the
+  `.CA.dll`, the `.CA.dll`, the MSI, Burn's engine and the setup. The script has no switch for these yet.
+- **A stable CEF** instead of the beta (UI plan 6.2a).
+- **Updates by CapFrameX itself** do not exist in 2.0 yet. The setup can be run silently (`/quiet`), and then starts nothing at the end.

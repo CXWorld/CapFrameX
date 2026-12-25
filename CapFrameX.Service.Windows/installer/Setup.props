@@ -1,0 +1,22 @@
+<Project>
+  <!-- The version of CapFrameX 2.0 and how Windows Installer writes it: three parts, the last one patch and revision together, as
+       version/Version.props does it for 1.9. A file of its own, since both lines are in this repository. -->
+  <PropertyGroup>
+    <RepoRoot>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\..'))\</RepoRoot>
+    <CfxVersion Condition="'$(CfxVersion)' == ''">$([System.IO.File]::ReadAllText('$(RepoRoot)version\Version-2.0.txt').Trim())</CfxVersion>
+    <CfxMsiBuild>$([MSBuild]::Add($([MSBuild]::Multiply($([System.Version]::Parse('$(CfxVersion)').Build), 1000)), $([System.Version]::Parse('$(CfxVersion)').Revision)))</CfxMsiBuild>
+    <CfxMsiVersion>$([System.Version]::Parse('$(CfxVersion)').Major).$([System.Version]::Parse('$(CfxVersion)').Minor).$(CfxMsiBuild)</CfxMsiVersion>
+
+    <!-- What Build-Setup.ps1 puts together and where the results go. -->
+    <CfxWork Condition="'$(CfxWork)' == ''">$(MSBuildThisFileDirectory)build\</CfxWork>
+    <CfxPayload>$(CfxWork)payload</CfxPayload>
+
+    <!-- A setup of another name, folder and identity, to try setup and removal beside an installed CapFrameX. Never for users. -->
+    <CfxTrial Condition="'$(CfxTrial)' == ''">false</CfxTrial>
+
+    <!-- Each with folders of its own. MSBuild does not see that a package was built with other constants and takes the one that is there: so the
+         real package once got into a setup for a trial. -->
+    <CfxBuild>$(CfxWork)setup\</CfxBuild>
+    <CfxBuild Condition="'$(CfxTrial)' == 'true'">$(CfxWork)trial\</CfxBuild>
+  </PropertyGroup>
+</Project>
