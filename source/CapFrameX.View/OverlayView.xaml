@@ -404,7 +404,7 @@
 										<StackPanel>
 											<TextBlock FontWeight="SemiBold" Text="{loc:Tr OverlayView_CustomPosition}"/>
 											<TextBlock Style="{StaticResource OsdOptionsDescription}"
-													   Text="{loc:Tr OverlayView_ManuallyPositionTheCapFrameXOverlay}"/>
+													   Text="{loc:Tr OverlayView_CustomPositionDescription}"/>
 										</StackPanel>
 									</DockPanel>
 
@@ -429,7 +429,7 @@
 
 									<TextBlock Margin="0 8 0 0" FontWeight="SemiBold" Text="{loc:Tr OverlayView_BackgroundOpacity}"/>
 									<TextBlock Style="{StaticResource OsdOptionsDescription}"
-											   Text="{loc:Tr OverlayView_AppliesToTheHookFree}"/>
+											   Text="{loc:Tr OverlayView_BackgroundOpacityDescription}"/>
 									<Grid Margin="0 8 0 0">
 										<Grid.ColumnDefinitions>
 											<ColumnDefinition Width="*"/>
