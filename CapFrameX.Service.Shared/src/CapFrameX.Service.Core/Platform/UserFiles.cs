@@ -102,6 +102,32 @@ public static class UserFiles
     public static Task WriteTextAsync(string path, string text, CancellationToken cancellationToken = default) =>
         UseAsync(path, () => File.WriteAllTextAsync(path, text, Text, cancellationToken));
 
+    /// <summary>Creates an empty file that whoever may read another one may read, and nobody else.</summary>
+    /// <param name="path">The file. There must be none, nor a link of that name.</param>
+    /// <param name="model">The other one.</param>
+    public static void CreateLike(string path, string model) => Use(path, () =>
+    {
+        var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write };
+
+#pragma warning disable CA1416 // Where a file has no such permissions, it has them from its folder like the other one, and there is nothing to do.
+        try
+        {
+            options.UnixCreateMode = File.GetUnixFileMode(model);
+        }
+        catch (PlatformNotSupportedException)
+        {
+        }
+
+        using var created = new FileStream(path, options);
+
+        // What the process takes away from every new file is given to this one.
+        if (options.UnixCreateMode is { } mode)
+        {
+            File.SetUnixFileMode(created.SafeFileHandle, mode);
+        }
+#pragma warning restore CA1416
+    });
+
     /// <summary>Moves a file, over one of the new name.</summary>
     /// <param name="from">The file.</param>
     /// <param name="to">Its new name.</param>

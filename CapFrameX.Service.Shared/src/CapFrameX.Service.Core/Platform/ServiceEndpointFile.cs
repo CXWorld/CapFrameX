@@ -37,6 +37,7 @@ public static class ServiceEndpointFile
 
         // Before anybody can find this service: that the one before it was ended is no news about this one.
         ServiceExitFile.Clear(paths);
+        ServiceProgressFile.Clear(paths);
         UserFiles.WriteText(PathFor(paths), port.ToString(System.Globalization.CultureInfo.InvariantCulture));
     }
 

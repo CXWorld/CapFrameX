@@ -250,6 +250,7 @@ app.Lifetime.ApplicationStopped.Register(() => ServiceEndpointFile.Revoke(paths)
 end = new ServiceEnd(app.Lifetime.StopApplication);
 app.Services.GetRequiredService<ServiceWindow>();
 ServiceWindow.HearOfTheEndFirst();
+var stopping = app.Lifetime.ApplicationStopping;
 
 try
 {
@@ -264,6 +265,13 @@ catch (DatabaseUnusableException exception)
     Console.Error.WriteLine($"CapFrameX service: {exception.Message}");
 
     return exception.ExitCode;
+}
+catch (OperationCanceledException exception) when (stopping.IsCancellationRequested)
+{
+    // Told to end before it was up: a database that is copied and changed for an update takes a while.
+    log.Write(LogLevel.Information, $"Ended before it was up. {exception.Message}");
+
+    return ServiceExitCode.Ok;
 }
 catch (Exception exception)
 {

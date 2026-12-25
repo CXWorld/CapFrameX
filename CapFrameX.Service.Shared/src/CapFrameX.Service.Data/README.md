@@ -71,6 +71,8 @@ All repositories support:
 
 Custom paths supported via `CapFrameXDbContextFactory.Create(customPath)`.
 
+Before the service changes the form of a database with something in it, it makes a copy beside it, `capframex-copy-<version>-<date>.db` (`DatabaseCopies`), and deletes it 14 days or more after the change.
+
 ## Usage
 
 ### Creating the Database

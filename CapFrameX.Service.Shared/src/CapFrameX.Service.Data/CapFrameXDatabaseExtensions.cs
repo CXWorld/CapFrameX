@@ -2,6 +2,7 @@ using CapFrameX.Service.Core.Platform;
 using CapFrameX.Service.Data.Repositories;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace CapFrameX.Service.Data;
 
@@ -36,7 +37,8 @@ public static class CapFrameXDatabaseExtensions
         services.AddScoped<ISuiteRepository, SuiteRepository>();
         services.AddScoped<ISessionRepository, SessionRepository>();
         services.AddScoped<ISessionRunRepository, SessionRunRepository>();
-        services.AddHostedService<DatabaseMigrationService>();
+        services.AddHostedService(provider => new DatabaseMigrationService(
+            provider, provider.GetRequiredService<ILogger<DatabaseMigrationService>>(), paths, provider.GetService<TimeProvider>()));
 
         return services;
     }

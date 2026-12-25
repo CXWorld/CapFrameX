@@ -11,6 +11,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="CapFrameX.Service.Data.Tests" />
+    <InternalsVisibleTo Include="CapFrameX.Service.Api.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\CapFrameX.Service.Core\CapFrameX.Service.Core.csproj" />
   </ItemGroup>
 
