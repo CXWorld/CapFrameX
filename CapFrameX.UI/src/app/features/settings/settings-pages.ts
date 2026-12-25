@@ -18,8 +18,8 @@ export interface SettingsPage {
 /**
  * The categories, in the order of the mockup.
  *
- * Only categories with settings that exist are listed: General, Overlay, Hotkeys, Account and
- * cloud and Updates come with the work that gives them something to set. Until Hotkeys has more
+ * Only categories with settings that exist are listed: General, Overlay, Hotkeys and Account and
+ * cloud come with the work that gives them something to set. Until Hotkeys has more
  * than the capture's two, they are on the Capture page. Aggregation and Report are not in the
  * mockup's list; they stand after Analysis, named as their views are, because each view keeps
  * settings of its own. A new page is an entry here, a component and a route in
@@ -114,6 +114,13 @@ export const SETTINGS_PAGES: readonly SettingsPage[] = [
     icon: 'folder',
     description: 'The folder whose capture files are in the list, bringing captures in, and getting them out as files.',
     keywords: ['Capture folder', 'Captures', 'Import', 'Export', 'Files', 'Database', 'Folder'],
+  },
+  {
+    id: 'updates',
+    label: 'Updates',
+    icon: 'download',
+    description: 'Newer versions of CapFrameX, and what is new in them.',
+    keywords: ['Update', 'Version', 'Check for updates', 'Automatic', 'Look by itself', 'Beta', 'Offer betas', 'Older version', 'Download', 'Install'],
   },
   {
     id: 'about',

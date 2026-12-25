@@ -71,6 +71,7 @@ test.describe('settings', () => {
       'Report',
       'Sensors',
       'Paths and storage',
+      'Updates',
       'About',
     ]);
     await expect(categories.first()).toHaveAttribute('aria-current', 'page');

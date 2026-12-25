@@ -264,6 +264,9 @@ export interface AppSettingsDto {
 
   /** What the service remembers about the first start. Not there in a service from before the page for it. */
   welcome?: { answered: boolean } | null;
+
+  /** Whether the service looks for updates, and for which. Not there in a service from before it did. */
+  updates?: import('./updates').UpdateSettingsDto | null;
 }
 
 export interface AppSettingsPatch {
@@ -279,6 +282,7 @@ export interface AppSettingsPatch {
   overlay?: import('./overlay-contracts').OverlaySettingsPatch;
   comparison?: import('./comparison-contracts').ComparisonSettingsPatch;
   welcome?: { answered?: boolean };
+  updates?: Partial<import('./updates').UpdateSettingsDto>;
 }
 
 export interface ImportResultDto {
