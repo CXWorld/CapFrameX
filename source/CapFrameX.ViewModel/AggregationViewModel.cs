@@ -116,6 +116,22 @@ namespace CapFrameX.ViewModel
             }
         }
 
+        /// <summary>Why a row is marked red, with the metric and the percentage in use.</summary>
+        public string OutlierToolTip
+        {
+            get
+            {
+                var metric = SelectedRelatedMetric switch
+                {
+                    "Second" => SelectedSecondMetric,
+                    "Third" => SelectedThirdMetric,
+                    _ => EMetric.Average
+                };
+
+                return CxLang.Format("AggregationViewModel_OutlierToolTip01", SelectedOutlierPercentage, CxLang.TranslateEnum(metric));
+            }
+        }
+
         public bool ShowHelpText
         {
             get
@@ -261,6 +277,7 @@ namespace CapFrameX.ViewModel
             ShowHelpText = !AggregationEntries.Any();
             EnableClearButton = AggregationEntries.Any();
 
+            RaisePropertyChanged(nameof(OutlierToolTip));
 
             // Outlier analysis
             if (AggregationEntries.Count >= 2 && !_supressCollectionChanged)
@@ -283,6 +300,10 @@ namespace CapFrameX.ViewModel
             {
                 EnableAggregationButton = false;
                 ShowIncludeExcludeButtons = false;
+
+                // A single entry left over from an analysis must not stay marked.
+                if (!_supressCollectionChanged)
+                    OutlierFlagStream.OnNext(new bool[AggregationEntries.Count]);
             }
 
 

@@ -112,6 +112,8 @@ namespace CapFrameX.ViewModel
             return new ComparisonRecordInfoWrapper(WrappedRecordInfo, _viewModel)
             {
                 FrametimeGraphColor = FrametimeGraphColor,
+                // The field: the setter would redraw the charts the copy is not part of yet.
+                _isHideModeSelected = IsHideModeSelected,
             };
         }
 

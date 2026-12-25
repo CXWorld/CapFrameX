@@ -8,7 +8,7 @@ paths:
 
 # Record list grouped by game
 
-`RecordListGroupByGame` (off by default, column options of the record list) groups the list by game
+`RecordListGroupByGame` (off by default, list options of the record list) groups the list by game
 name. `RecordGroups` is the converter of the group description and gives every game one `RecordGroup`,
 so the headers bind to `Name.IsExpanded` and the state survives sorting, another folder and a restart
 (`RecordListCollapsedGames`). A search starts with every group expanded; what is collapsed during it

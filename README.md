@@ -746,12 +746,12 @@ The toolbar now shows you the options to activate the range slider and the conte
 ## Chart control
 | Action | Gesture |
 | --- | --- |
-Pan | Right mouse button, arrow keys(+ Ctrl = slow pan) |
-Pan(X-axis) | Shift + right mouse button |
-Pan(Y-axis) | Ctrl + right mouse button  |
+Pan | Right mouse button, arrow keys (+ Ctrl = slow pan) |
+Pan (X-axis) | Shift + right mouse button |
+Pan (Y-axis) | Ctrl + right mouse button  |
 Zoom | Mouse wheel |
-Zoom(X-axis) | Shift + mouse wheel |
-Zoom(Y-axis) | Ctrl + mouse wheel |
+Zoom (X-axis) | Shift + mouse wheel |
+Zoom (Y-axis) | Ctrl + mouse wheel |
 Zoom by rectangle | Middle mouse button |
 Reset | Left or middle mouse button double-click, ‘A’, Home |
 Show ‘tracker’ | Left mouse button |

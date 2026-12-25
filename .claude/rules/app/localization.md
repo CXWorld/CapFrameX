@@ -56,6 +56,9 @@ The same thing has the same text on every page of a language. In English:
 - It is "frametime" and "display time". Headings that stand alone on a page are in capitals.
 - A colon has no space before it. Units of chart axes are in brackets, `[ms]`, those of table columns
   and reports in parentheses, `(ms)`.
+- How busy the CPU, a thread or the GPU is, is its "load", as the sensors name it. "Usage" stays for
+  memory and for what CapFrameX itself takes. A percentile is "1% percentile"; the help of the metrics
+  explains it with P1.
 
 `FrametimePlotBuilder`, `FpsGraphPlotBuilder` and `FrametimeDistributionPlotBuilder` name their texts
 in English, because the web service uses them as well; `ChartTexts` (`CapFrameX.ViewModel`)

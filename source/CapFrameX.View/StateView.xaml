@@ -22,6 +22,8 @@
             <mvvm:BoolToVisibilityConverter x:Key="FalseToCollapsedConverter" FalseValue="Collapsed" TrueValue="Visible"/>
             <mvvm:BoolToVisibilityConverter x:Key="TrueToCollapsedConverter" FalseValue="Visible" TrueValue="Collapsed"/>
             <mvvm:ModeColorConverter x:Key="ModeColorConverter" ActiveColor="LimeGreen" InactiveColor="OrangeRed"/>
+            <!-- Off is a setting here, not a fault: orange, as on the Info page. -->
+            <mvvm:ModeColorConverter x:Key="SettingColorConverter" ActiveColor="LimeGreen" InactiveColor="Orange"/>
             <mvvm:ModeColorConverter x:Key="ModeColorConverterReverse" ActiveColor="OrangeRed" InactiveColor="LimeGreen"/>
             <mvvm:ModeDescriptionConverter x:Key="ModeDescriptionConverter" Seperator="|"/>
             <Style TargetType="ToolTip">
@@ -120,19 +122,19 @@
                         <StackPanel Margin="5" Orientation="Horizontal" Visibility="{Binding IsResizableBarHardwareStatusValid, Converter={StaticResource FalseToCollapsedConverter}}">
                             <TextBlock Margin="0 0 5 0" VerticalAlignment="Center" Foreground="{DynamicResource MaterialDesign.Brush.Foreground}" Text="{loc:Tr StateView_ResizableBarHW}"/>
                             <TextBlock Width="Auto" VerticalAlignment="Center" Text="{loc:LanguageBinding {Binding IsResizableBarHardwareEnabled, Converter={StaticResource ModeDescriptionConverter}, ConverterParameter=StateView_On|StateView_Off}}"
-                           FontWeight="Bold" Foreground="{Binding IsResizableBarHardwareEnabled, Converter={StaticResource ModeColorConverter}}"></TextBlock>
+                           FontWeight="Bold" Foreground="{Binding IsResizableBarHardwareEnabled, Converter={StaticResource SettingColorConverter}}"></TextBlock>
                             <TextBlock Visibility="{Binding IsResizableBarHardwareStatusValid, Converter={StaticResource FalseToCollapsedConverter}}" Text="{Binding Path=ResizableBarHardwareSize, StringFormat=' (\{0\} MiB)'}" Foreground="{DynamicResource MaterialDesign.Brush.Foreground}" ></TextBlock>
                         </StackPanel>
                         <StackPanel Margin="5" Orientation="Horizontal" Visibility="{Binding IsResizableBarD3DStatusValid, Converter={StaticResource FalseToCollapsedConverter}}">
                             <TextBlock Margin="0 0 5 0" VerticalAlignment="Center" Foreground="{DynamicResource MaterialDesign.Brush.Foreground}" Text="{loc:Tr StateView_ResizableBarD3D}"/>
                             <TextBlock Width="Auto" VerticalAlignment="Center" Text="{loc:LanguageBinding {Binding IsResizableBarD3DEnabled, Converter={StaticResource ModeDescriptionConverter}, ConverterParameter=StateView_On|StateView_Off}}"
-                           FontWeight="Bold" Foreground="{Binding IsResizableBarD3DEnabled, Converter={StaticResource ModeColorConverter}}"></TextBlock>
+                           FontWeight="Bold" Foreground="{Binding IsResizableBarD3DEnabled, Converter={StaticResource SettingColorConverter}}"></TextBlock>
                             <TextBlock Visibility="{Binding IsResizableBarD3DStatusValid, Converter={StaticResource FalseToCollapsedConverter}}" Text="{Binding Path=ResizableBarD3DSize, StringFormat=' (\{0\} MiB)'}" Foreground="{DynamicResource MaterialDesign.Brush.Foreground}" ></TextBlock>
                         </StackPanel>
                         <StackPanel Margin="5" Orientation="Horizontal" Visibility="{Binding IsResizableBarVulkanStatusValid, Converter={StaticResource FalseToCollapsedConverter}}">
                             <TextBlock Margin="0 0 5 0" VerticalAlignment="Center" Foreground="{DynamicResource MaterialDesign.Brush.Foreground}" Text="{loc:Tr StateView_ResizableBarVulkan}"/>
                             <TextBlock Width="Auto" VerticalAlignment="Center" Text="{loc:LanguageBinding {Binding IsResizableBarVulkanEnabled, Converter={StaticResource ModeDescriptionConverter}, ConverterParameter=StateView_On|StateView_Off}}"
-                           FontWeight="Bold" Foreground="{Binding IsResizableBarVulkanEnabled, Converter={StaticResource ModeColorConverter}}"></TextBlock>
+                           FontWeight="Bold" Foreground="{Binding IsResizableBarVulkanEnabled, Converter={StaticResource SettingColorConverter}}"></TextBlock>
                             <TextBlock Visibility="{Binding IsResizableBarVulkanStatusValid, Converter={StaticResource FalseToCollapsedConverter}}" Text="{Binding Path=ResizableBarVulkanSize, StringFormat=' (\{0\} MiB)'}" Foreground="{DynamicResource MaterialDesign.Brush.Foreground}" ></TextBlock>
                         </StackPanel>
                     </StackPanel>
@@ -141,11 +143,11 @@
 
             <TextBlock Margin="15 0 5 0" Visibility="{Binding IsGameModeStatusValid, Converter={StaticResource FalseToCollapsedConverter}}" VerticalAlignment="Center" Foreground="{DynamicResource MaterialDesign.Brush.Foreground}" Text="{loc:Tr StateView_WinGameMode}"/>
             <TextBlock Width="Auto" Visibility="{Binding IsGameModeStatusValid, Converter={StaticResource FalseToCollapsedConverter}}" VerticalAlignment="Center" Text="{loc:LanguageBinding {Binding IsGameModeEnabled, Converter={StaticResource ModeDescriptionConverter}, ConverterParameter=StateView_On|StateView_Off}}"
-                       FontWeight="Bold" Foreground="{Binding IsGameModeEnabled, Converter={StaticResource ModeColorConverter}}"></TextBlock>
+                       FontWeight="Bold" Foreground="{Binding IsGameModeEnabled, Converter={StaticResource SettingColorConverter}}"></TextBlock>
 
             <TextBlock Margin="20 0 5 0" Visibility="{Binding IsHAGSStatusValid, Converter={StaticResource FalseToCollapsedConverter}}" VerticalAlignment="Center" Foreground="{DynamicResource MaterialDesign.Brush.Foreground}" >HAGS:</TextBlock>
             <TextBlock Width="Auto" Visibility="{Binding IsHAGSStatusValid, Converter={StaticResource FalseToCollapsedConverter}}" VerticalAlignment="Center" Text="{loc:LanguageBinding {Binding IsHAGSEnabled, Converter={StaticResource ModeDescriptionConverter}, ConverterParameter=StateView_On|StateView_Off}}"
-                       FontWeight="Bold" Foreground="{Binding IsHAGSEnabled, Converter={StaticResource ModeColorConverter}}"></TextBlock>
+                       FontWeight="Bold" Foreground="{Binding IsHAGSEnabled, Converter={StaticResource SettingColorConverter}}"></TextBlock>
         </StackPanel>
         <StackPanel HorizontalAlignment="Right" Grid.Column="1" Margin="0 0 10 0" Orientation="Horizontal">
             <TextBlock Margin="0 0 6 0" VerticalAlignment="Center" FontWeight="Bold"

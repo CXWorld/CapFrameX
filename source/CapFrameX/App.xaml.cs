@@ -648,7 +648,7 @@ namespace CapFrameX
             SplashScreenHost.Close();
 
             if (MessageBox.Show(
-                CxLang.TOrDefault("Appxaml_AnUnexpectedErrorOccuredDo", "An unexpected Error occured. Do you want to upload the CapFrameX Log for further analysis?"),
+                CxLang.TOrDefault("Appxaml_AnUnexpectedErrorOccuredDo", "An unexpected error occurred. Do you want to upload the CapFrameX Log for further analysis?"),
                 CxLang.TOrDefault("Appxaml_FatalError", "Fatal Error"),
                 MessageBoxButton.YesNo) == MessageBoxResult.Yes)
             {

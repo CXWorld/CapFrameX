@@ -333,7 +333,7 @@ namespace CapFrameX.ViewModel
             }
         }
 
-        public string ObservedDirectory { get; private set; }
+        public string ObservedDirectory => ResolveDocumentsPath(_appConfiguration.ObservedDirectory);
 
         public bool DirectoryIsEmpty => !DirectoryLoading && !RecordInfoList.Any();
 
@@ -466,7 +466,7 @@ namespace CapFrameX.ViewModel
                 if (e.PropertyName == nameof(CxLang.UiLanguage))
                 {
                     RaisePropertyChanged(nameof(SearchBarText));
-                    RaisePropertyChanged(nameof(RootDirectory));
+                    RaisePropertyChanged(nameof(ObservedDirectory));
                 }
             };
 
@@ -592,6 +592,7 @@ namespace CapFrameX.ViewModel
                 {
                     HasValidSource = directory?.Exists ?? false;
                     RaisePropertyChanged(nameof(HasValidSource));
+                    RaisePropertyChanged(nameof(ObservedDirectory));
                 });
 
             _recordObserver.DirectoryFilesStream

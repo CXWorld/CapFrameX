@@ -74,6 +74,26 @@ namespace CapFrameX.Test.ViewModel
         }
 
         [TestMethod]
+        public void HiddenComparisonRecord_StaysHiddenWhenTheListIsSortedOrGrows()
+        {
+            // Regression: sorting and adding rebuild the list, and the rebuilt records were all shown.
+            using var subscriptions = new CxLangSubscriptions();
+            var model = _files.CreateComparison();
+            Drop(model, _files.Record("valid", "A", RecordFiles.Constant(8, 3)), _files.Record("valid", "B", RecordFiles.Constant(16, 3)));
+            model.ComparisonRecords.Single(record => record.WrappedRecordInfo.Game == "A").IsHideModeSelected = true;
+
+            model.IsSortModeAscending = !model.IsSortModeAscending;
+            CollectionAssert.AreEqual(new[] { "A" }, HiddenGames(model), "Sorted");
+
+            Drop(model, _files.Record("valid", "C", RecordFiles.Constant(11, 3)));
+            CollectionAssert.AreEqual(new[] { "A" }, HiddenGames(model), "Record added");
+        }
+
+        private static string[] HiddenGames(ComparisonViewModel model)
+            => model.ComparisonRecords.Where(record => record.IsHideModeSelected)
+                .Select(record => record.WrappedRecordInfo.Game).ToArray();
+
+        [TestMethod]
         public void ComparisonDrop_RecordsAlreadyInTheList_AreAddedOnceAndReported()
         {
             using var subscriptions = new CxLangSubscriptions();

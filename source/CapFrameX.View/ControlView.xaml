@@ -140,11 +140,11 @@
                             IsHitTestVisible="{Binding IsOpen, ElementName=FolderPopup, Converter={StaticResource InvertBoolConverter}}"
                             Style="{StaticResource MaterialDesignFlatButton}"
                             Foreground="{DynamicResource MaterialDesign.Brush.Foreground}"
-                            ToolTip="{Binding DataContext.RootDirectory, ElementName=ControlViewControl}" ToolTipService.ShowDuration="25000">
+                            ToolTip="{Binding DataContext.ObservedDirectory, ElementName=ControlViewControl}" ToolTipService.ShowDuration="25000">
                             <StackPanel Orientation="Horizontal">
                                 <materialDesign:PackIcon Kind="FolderOutline" Width="18" Height="18" VerticalAlignment="Center"/>
                                 <TextBlock Margin="8 0 4 0" VerticalAlignment="Center" MaxWidth="180" TextTrimming="CharacterEllipsis"
-                                    Text="{Binding DataContext.RootDirectory, ElementName=ControlViewControl, Converter={StaticResource PathLeafConverter}}"/>
+                                    Text="{Binding DataContext.ObservedDirectory, ElementName=ControlViewControl, Converter={StaticResource PathLeafConverter}}"/>
                                 <materialDesign:PackIcon Kind="ChevronDown" Width="16" Height="16" VerticalAlignment="Center" Opacity="0.7"/>
                             </StackPanel>
                         </Button>

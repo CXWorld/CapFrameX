@@ -35,6 +35,7 @@ namespace CapFrameX.Test.ViewModel
         private readonly Subject<FileInfo> _created = new Subject<FileInfo>();
         private readonly Subject<FileInfo> _changed = new Subject<FileInfo>();
         private readonly BehaviorSubject<IEnumerable<FileInfo>> _listing;
+        private readonly BehaviorSubject<DirectoryInfo> _observing;
 
         /// <param name="listing">The files of the first listing; all record files of the folder by default.</param>
         /// <param name="batchWindowOnClock">Whether the batch window of the list runs on <see cref="Clock"/>.</param>
@@ -49,8 +50,8 @@ namespace CapFrameX.Test.ViewModel
             Observer.SetupGet(value => value.FileDeletedStream).Returns(new Subject<FileInfo>());
             Observer.SetupGet(value => value.FileChangedStream).Returns(_changed);
             Observer.SetupGet(value => value.DirectoryFilesStream).Returns(_listing);
-            Observer.SetupGet(value => value.ObservingDirectoryStream)
-                .Returns(new BehaviorSubject<DirectoryInfo>(new DirectoryInfo(folder)));
+            _observing = new BehaviorSubject<DirectoryInfo>(new DirectoryInfo(folder));
+            Observer.SetupGet(value => value.ObservingDirectoryStream).Returns(_observing);
 
             Events.GetEvent<PubSubEvent<ViewMessages.UpdateSession>>()
                 .Subscribe(LoadedSessions.Add, ThreadOption.PublisherThread, true);
@@ -114,6 +115,15 @@ namespace CapFrameX.Test.ViewModel
         /// <summary>Keeps every other reader out of the file until disposed.</summary>
         public static IDisposable BlockReading(string path)
             => new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None);
+
+        /// <summary>Observes another folder like the observer does: the setting first, then the stream.</summary>
+        public void Observe(string folder)
+        {
+            Configuration.ObservedDirectory = folder;
+            _observing.OnNext(new DirectoryInfo(folder));
+            // Below the priority of the posted notification, so that one has run.
+            Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.Background);
+        }
 
         /// <summary>Selects the records like the list does and waits for the first one to load.</summary>
         public ISession SelectAndLoad(params IFileRecordInfo[] records)

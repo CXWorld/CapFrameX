@@ -156,6 +156,11 @@ namespace CapFrameX.ViewModel
         public string HagsStatusColor { get => _hagsStatusColor; set => SetProperty(ref _hagsStatusColor, value); }
         public string GameModeStatusColor { get => _gameModeStatusColor; set => SetProperty(ref _gameModeStatusColor, value); }
 
+        public string ResizableBarStatusText => IsResizableBarPartial
+            ? CxLang.T("StateViewModelSystemStatus_Partial") : GetStatusText(ResizableBarStatus);
+        public string HagsStatusText => GetStatusText(_systemInfo.HardwareAcceleratedGPUSchedulingStatus);
+        public string GameModeStatusText => GetStatusText(_systemInfo.GameModeStatus);
+
         public SoftwareComponentStatus PawnIoStatus { get => _pawnIoStatus; set => SetProperty(ref _pawnIoStatus, value); }
         public SoftwareComponentStatus PresentMonStatus { get => _presentMonStatus; set => SetProperty(ref _presentMonStatus, value); }
         public SoftwareComponentStatus RtssStatus { get => _rtssStatus; set => SetProperty(ref _rtssStatus, value); }
@@ -627,15 +632,23 @@ namespace CapFrameX.ViewModel
 
         private void UpdateSystemStatus()
         {
-            ResizableBarStatusColor = GetStatusColor(ResizableBarStatus);
+            ResizableBarStatusColor = IsResizableBarPartial ? StatusOrange : GetStatusColor(ResizableBarStatus);
             HagsStatusColor = GetStatusColor(_systemInfo.HardwareAcceleratedGPUSchedulingStatus);
             GameModeStatusColor = GetStatusColor(_systemInfo.GameModeStatus);
+            RaisePropertyChanged(nameof(ResizableBarStatusText));
+            RaisePropertyChanged(nameof(HagsStatusText));
+            RaisePropertyChanged(nameof(GameModeStatusText));
 
             SecureBootStatus = PlatformSecurityStatus.ForSecureBoot(_systemInfo.SecureBootStatus);
             TestSigningStatus = PlatformSecurityStatus.ForTestSigning(_systemInfo.TestSigningStatus);
             VbsStatus = PlatformSecurityStatus.ForVirtualizationBasedSecurity(_systemInfo.VirtualizationBasedSecurityStatus);
             MemoryIntegrityStatus = PlatformSecurityStatus.ForMemoryIntegrity(_systemInfo.MemoryIntegrityStatus);
         }
+
+        // As in the status bar: Direct3D and Vulkan disagree.
+        private bool IsResizableBarPartial
+            => (_systemInfo.ResizableBarD3DStatus == ESystemInfoTertiaryStatus.Enabled)
+                != (_systemInfo.ResizableBarVulkanStatus == ESystemInfoTertiaryStatus.Enabled);
 
         private ESystemInfoTertiaryStatus ResizableBarStatus
             => _systemInfo.ResizableBarD3DStatus != ESystemInfoTertiaryStatus.Error
@@ -707,6 +720,14 @@ namespace CapFrameX.ViewModel
 
         internal static string DescribeComponent(SoftwareComponentStatus status)
             => status.Version == SoftwareComponentStatus.NoValue ? status.State : $"{status.Version} ({status.State})";
+
+        private static string GetStatusText(ESystemInfoTertiaryStatus status)
+            => status switch
+            {
+                ESystemInfoTertiaryStatus.Enabled => CxLang.T("StateViewModelSystemStatus_On"),
+                ESystemInfoTertiaryStatus.Disabled => CxLang.T("StateViewModelSystemStatus_Off"),
+                _ => CxLang.T("InfoViewModel_Unknown")
+            };
 
         private static string GetStatusColor(ESystemInfoTertiaryStatus status)
         {
