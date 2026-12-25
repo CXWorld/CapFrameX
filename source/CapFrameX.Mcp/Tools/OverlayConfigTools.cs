@@ -46,7 +46,7 @@ namespace CapFrameX.Mcp.Tools
             }
 
             result.EntryCount = result.Entries.Count;
-            result.ShownCount = result.Entries.Count(e => e.ShowOnOverlay);
+            result.ShownCount = result.Entries.Count(e => e.IsEntryEnabled && e.ShowOnOverlay);
             return result;
         }
 

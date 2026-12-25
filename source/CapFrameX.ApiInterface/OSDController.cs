@@ -35,7 +35,7 @@ namespace CapFrameX.ApiInterface
         public static string[] GetEntries(IOverlayService overlayService, bool showAll)
         {
             return overlayService.CurrentOverlayEntries
-                .Where(e => showAll || e.ShowOnOverlay)
+                .Where(e => showAll || (e.IsEntryEnabled && e.ShowOnOverlay))
                 .GroupBy(e => e.GroupName)
                 .Select(g => $"{g.Key}  {string.Join(" ", g.Select(FormatEntry))}")
                 .ToArray();

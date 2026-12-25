@@ -391,25 +391,29 @@ namespace CapFrameX.PresentMonInterface
             if (Volatile.Read(ref _telemetryConsumers) > 0) return true;
             try
             {
-                return (_overlayEntryCore.GetRealtimeMetricEntry("OnlineAverage")?.ShowOnOverlay ?? false)
-                    || (_overlayEntryCore.GetRealtimeMetricEntry("OnlineP1")?.ShowOnOverlay ?? false)
-                    || (_overlayEntryCore.GetRealtimeMetricEntry("OnlineP0dot1")?.ShowOnOverlay ?? false)
-                    || (_overlayEntryCore.GetRealtimeMetricEntry("OnlineP0dot2")?.ShowOnOverlay ?? false)
-                    || (_overlayEntryCore.GetRealtimeMetricEntry("Online1PercentLow")?.ShowOnOverlay ?? false)
-                    || (_overlayEntryCore.GetRealtimeMetricEntry("Online0dot1PercentLow")?.ShowOnOverlay ?? false)
-                    || (_overlayEntryCore.GetRealtimeMetricEntry("Online0dot2PercentLow")?.ShowOnOverlay ?? false)
-                    || (_overlayEntryCore.GetRealtimeMetricEntry("OnlineStutteringPercentage")?.ShowOnOverlay ?? false)
-                    || (_overlayEntryCore.GetRealtimeMetricEntry("OnlineGpuActiveTimeAverage")?.ShowOnOverlay ?? false)
-                    || (_overlayEntryCore.GetRealtimeMetricEntry("OnlineCpuActiveTimeAverage")?.ShowOnOverlay ?? false)
-                    || (_overlayEntryCore.GetRealtimeMetricEntry("OnlineFrameTimeAverage")?.ShowOnOverlay ?? false)
-                    || (_overlayEntryCore.GetRealtimeMetricEntry("OnlineGpuActiveTimePercentageDeviation")?.ShowOnOverlay ?? false)
-                    || (_overlayEntryCore.GetRealtimeMetricEntry("OnlinePcLatency")?.ShowOnOverlay ?? false)
-                    || (_overlayEntryCore.GetRealtimeMetricEntry("OnlineAnimationError")?.ShowOnOverlay ?? false)
-                    || (_overlayEntryCore.GetRealtimeMetricEntry("OnlinePresentMode")?.ShowOnOverlay ?? false)
-                    || (_overlayEntryCore.GetRealtimeMetricEntry("OnlineFrameWarp")?.ShowOnOverlay ?? false);
+                return IsShown("OnlineAverage")
+                    || IsShown("OnlineP1")
+                    || IsShown("OnlineP0dot1")
+                    || IsShown("OnlineP0dot2")
+                    || IsShown("Online1PercentLow")
+                    || IsShown("Online0dot1PercentLow")
+                    || IsShown("Online0dot2PercentLow")
+                    || IsShown("OnlineStutteringPercentage")
+                    || IsShown("OnlineGpuActiveTimeAverage")
+                    || IsShown("OnlineCpuActiveTimeAverage")
+                    || IsShown("OnlineFrameTimeAverage")
+                    || IsShown("OnlineGpuActiveTimePercentageDeviation")
+                    || IsShown("OnlinePcLatency")
+                    || IsShown("OnlineAnimationError")
+                    || IsShown("OnlinePresentMode")
+                    || IsShown("OnlineFrameWarp");
             }
             catch { return true; }
         }
+
+        // An entry whose feature is switched off keeps the user's choice in ShowOnOverlay.
+        private bool IsShown(string identifier)
+            => _overlayEntryCore.GetRealtimeMetricEntry(identifier) is { IsEntryEnabled: true, ShowOnOverlay: true };
 
         private bool EvaluatePmdMetrics()
         {

@@ -31,6 +31,7 @@ namespace CapFrameX.Test.Overlay
     public class FrameWarpEntryTest
     {
         private const string FrameWarp = "OnlineFrameWarp";
+        private const string PcLatency = "OnlinePcLatency";
 
         private string _testConfigFolder;
         private MockSensorService _mockSensorService;
@@ -125,20 +126,66 @@ namespace CapFrameX.Test.Overlay
             _onlineMetricServiceMock.Verify(m => m.GetOnlineFrameWarpDetected(), Times.Never);
         }
 
+        // Switching PC latency tracking changes what the entries can show, not the profile.
         [TestMethod]
-        public async Task SwitchingPcLatencyTracking_SwitchesTheEntry()
+        [DataRow(FrameWarp, true)]
+        [DataRow(FrameWarp, false)]
+        [DataRow(PcLatency, true)]
+        [DataRow(PcLatency, false)]
+        public async Task SwitchingPcLatencyTracking_KeepsTheUsersChoiceAndTheProfile(string identifier, bool shown)
         {
             var provider = CreateProvider();
             await provider.GetOverlayEntries();
-            var frameWarp = provider.GetOverlayEntry(FrameWarp);
-            frameWarp.ShowOnOverlay = true;
+            var entry = provider.GetOverlayEntry(identifier);
+            entry.ShowOnOverlay = shown;
+            int profileEdits = 0;
+            entry.PropertyChangedAction = () => profileEdits++;
 
             _configurationChanges.OnNext((nameof(IAppConfiguration.UsePcLatency), false));
-            Assert.IsFalse(frameWarp.ShowOnOverlay);
-            Assert.IsFalse(frameWarp.ShowOnOverlayIsEnabled);
+            Assert.IsFalse(entry.IsEntryEnabled, "No renderer may show a value that is not measured.");
+            Assert.IsFalse(entry.ShowOnOverlayIsEnabled);
+            Assert.AreEqual(shown, entry.ShowOnOverlay);
 
             _configurationChanges.OnNext((nameof(IAppConfiguration.UsePcLatency), true));
-            Assert.IsTrue(frameWarp.ShowOnOverlayIsEnabled);
+            Assert.IsTrue(entry.IsEntryEnabled);
+            Assert.IsTrue(entry.ShowOnOverlayIsEnabled);
+            Assert.AreEqual(shown, entry.ShowOnOverlay);
+            Assert.AreEqual(0, profileEdits, "The user edited nothing.");
+        }
+
+        [TestMethod]
+        [DataRow(FrameWarp)]
+        [DataRow(PcLatency)]
+        public async Task ProfileLoadedWhilePcLatencyTrackingIsOff_KeepsTheUsersChoice(string identifier)
+        {
+            var savedEntries = OverlayUtils.GetOverlayEntryDefaults(_appConfigMock.Object).ToList();
+            savedEntries.Single(entry => entry.Identifier == identifier).ShowOnOverlay = true;
+            File.WriteAllText(
+                Path.Combine(_testConfigFolder, "OverlayEntryConfiguration_0.json"),
+                JsonConvert.SerializeObject(new OverlayEntryPersistence { OverlayEntries = savedEntries }));
+            _appConfigMock.Setup(x => x.UsePcLatency).Returns(false);
+
+            var provider = CreateProvider();
+            var loaded = (await provider.GetOverlayEntries(updateFormats: false)).Single(entry => entry.Identifier == identifier);
+
+            Assert.IsFalse(loaded.IsEntryEnabled);
+            Assert.IsTrue(loaded.ShowOnOverlay, "Starting with tracking off took the value out of the profile.");
+        }
+
+        [TestMethod]
+        public async Task EntriesWithoutPcLatencyTracking_AreNotRead()
+        {
+            var provider = CreateProvider();
+            await provider.GetOverlayEntries();
+            provider.GetOverlayEntry(FrameWarp).ShowOnOverlay = true;
+            provider.GetOverlayEntry(PcLatency).ShowOnOverlay = true;
+            _configurationChanges.OnNext((nameof(IAppConfiguration.UsePcLatency), false));
+            _onlineMetricServiceMock.Invocations.Clear();
+
+            await provider.GetOverlayEntries();
+
+            _onlineMetricServiceMock.Verify(m => m.GetOnlineFrameWarpDetected(), Times.Never);
+            _onlineMetricServiceMock.Verify(m => m.GetOnlinePcLatencyAverageValue(), Times.Never);
         }
 
         [TestMethod]
