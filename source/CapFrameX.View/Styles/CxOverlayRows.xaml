@@ -270,6 +270,8 @@
     </Style>
 
     <Style x:Key="OverlayRowList" TargetType="ListBox">
+        <!--Rows are selected by the editor, not by the list, so typing must not move the focus.-->
+        <Setter Property="IsTextSearchEnabled" Value="False" />
         <!--The card's color: item texts read it to keep their distance to it.-->
         <Setter Property="Background" Value="{DynamicResource MaterialDesign.Brush.TextBox.FilledBackground}" />
         <Setter Property="Foreground" Value="{DynamicResource MaterialDesign.Brush.Foreground}" />

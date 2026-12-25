@@ -30,6 +30,19 @@ namespace CapFrameX.Test.ViewModel.OverlayRows
         }
 
         [TestMethod]
+        public void Items_HaveANameForScreenReaders()
+        {
+            // UI Automation takes ToString of an item, which is the name of the class by default.
+            var editor = Create("A:a, _, B:b");
+            var row = (OverlayRowItem)editor.Items[0];
+
+            Assert.AreEqual(row.Label, row.ToString());
+            Assert.AreEqual(row.Values[0].Label, row.Values[0].ToString());
+            foreach (object item in editor.Items.Cast<object>().Concat(editor.CatalogItems))
+                Assert.IsFalse(item.ToString().Contains("CapFrameX.ViewModel"), item.ToString());
+        }
+
+        [TestMethod]
         public void Arrows_AddAndRemoveEmptyLinesAboveTheRow()
         {
             var editor = Create("A:a, B:b, C:c", out var entries);

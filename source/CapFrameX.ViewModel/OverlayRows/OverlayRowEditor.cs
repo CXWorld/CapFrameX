@@ -92,6 +92,9 @@ namespace CapFrameX.ViewModel.OverlayRows
         /// <summary>Raised after the rows were read again, whatever changed them.</summary>
         public event Action Refreshed;
 
+        /// <summary>Raised after undo or redo.</summary>
+        public event Action Restored;
+
         /// <summary>Rows and empty lines, from top to bottom as in the overlay.</summary>
         public ObservableCollection<OverlayListItem> Items { get; } = new();
 
@@ -535,6 +538,7 @@ namespace CapFrameX.ViewModel.OverlayRows
             Edit(entries => snapshot.Restore(entries), _selectedValue?.Entry, record: false);
             _history.Replace(OverlayProfileSnapshot.Take(_entries));
             RaiseHistoryChanged();
+            Restored?.Invoke();
         }
 
         // Runs an edit as one step: the entries report every property on the way. The selection stays,

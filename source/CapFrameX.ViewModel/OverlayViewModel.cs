@@ -56,6 +56,9 @@ namespace CapFrameX.ViewModel
         private string _hookLearnedProfileText = CxLang.T("OverlayViewModel_NoLearnedCompatibilityProfiles");
         private bool _isProfileSwitchDialogOpen;
         private int _requestedProfile;
+        // What the file of the active profile holds, as far as the page knows, and the revision it belongs to.
+        private OverlayProfileSnapshot _storedProfile;
+        private int _storedRevision;
         private IReadOnlyList<HookFreeDisplayItem> _hookFreeDisplayItemsSource =
             Array.Empty<HookFreeDisplayItem>();
         private bool _displaySettingsChangedSubscribed;
@@ -987,6 +990,7 @@ namespace CapFrameX.ViewModel
             RowEditor = new OverlayRowEditor(OverlayEntries, ApplyEntryOrder);
             RowEditor.SelectedEntryChanged += entry => SelectedOverlayEntry = entry;
             RowEditor.Refreshed += OnRowsRefreshed;
+            RowEditor.Restored += OnUndoOrRedo;
 
             OverlayEntries.CollectionChanged += (_, _) => RaisePropertyChanged(nameof(SmallUnits));
 
@@ -1061,12 +1065,12 @@ namespace CapFrameX.ViewModel
                    if (index == 3)
                    {
                        SaveButtonIsEnable = false;
-                       await _overlayEntryProvider.SaveOverlayEntriesToJson(_appConfiguration.OverlayEntryConfigurationFile);
+                       await SaveProfile(_appConfiguration.OverlayEntryConfigurationFile);
                        SaveButtonIsEnable = _overlayEntryProvider.HasPendingChanges;
                    }
                    else
                    {
-                       await _overlayEntryProvider.SaveOverlayEntriesToJson(index);
+                       await SaveProfile(index);
                        if (index == _appConfiguration.OverlayEntryConfigurationFile)
                            SaveButtonIsEnable = _overlayEntryProvider.HasPendingChanges;
                    }
@@ -1196,6 +1200,34 @@ namespace CapFrameX.ViewModel
             RowEditor.Reset();
 
             AttachEntryCallbacks();
+            _storedRevision = _overlayEntryProvider.StorageRevision;
+            _storedProfile = _overlayEntryProvider.HasPendingChanges ? null : OverlayProfileSnapshot.Take(OverlayEntries);
+            SaveButtonIsEnable = _overlayEntryProvider.HasPendingChanges;
+        }
+
+        private async Task SaveProfile(int index)
+        {
+            var saved = OverlayProfileSnapshot.Take(OverlayEntries);
+            int revision = _overlayEntryProvider.StorageRevision;
+            await _overlayEntryProvider.SaveOverlayEntriesToJson(index);
+            // It counts for the active profile only, and not after a failed save.
+            if (_overlayEntryProvider.StorageRevision != revision + 1)
+                return;
+            _storedProfile = saved;
+            _storedRevision = revision + 1;
+        }
+
+        // Undo and redo can lead back to what the file holds; then there is nothing to save. A client that
+        // saved since, such as MCP, wrote a state the page does not know: the changes stay marked.
+        private void OnUndoOrRedo()
+        {
+            if (_storedProfile == null || _storedRevision != _overlayEntryProvider.StorageRevision)
+                return;
+
+            // First the mark, then the comparison: an edit by another thread meanwhile sets the mark again.
+            _overlayEntryProvider.ResetPendingChanges();
+            if (!_storedProfile.Equals(OverlayProfileSnapshot.Take(OverlayEntries)))
+                _overlayEntryProvider.MarkPendingChanges();
             SaveButtonIsEnable = _overlayEntryProvider.HasPendingChanges;
         }
 
@@ -1320,7 +1352,7 @@ namespace CapFrameX.ViewModel
                 // The defaults are saved at once, so there is nothing to undo.
                 RowEditor.Reset();
 
-                await _overlayEntryProvider.SaveOverlayEntriesToJson(_appConfiguration.OverlayEntryConfigurationFile);
+                await SaveProfile(_appConfiguration.OverlayEntryConfigurationFile);
                 SaveButtonIsEnable = _overlayEntryProvider.HasPendingChanges;
                 ResetOverlayConfigContentIsOpen = false;
             }
@@ -1551,7 +1583,7 @@ namespace CapFrameX.ViewModel
 
         private async Task OnSaveAndSwitchProfile()
         {
-            await _overlayEntryProvider.SaveOverlayEntriesToJson(_appConfiguration.OverlayEntryConfigurationFile);
+            await SaveProfile(_appConfiguration.OverlayEntryConfigurationFile);
             SaveButtonIsEnable = _overlayEntryProvider.HasPendingChanges;
             // The provider logs a failed save and keeps the changes pending; so does the page.
             if (_overlayEntryProvider.HasPendingChanges)

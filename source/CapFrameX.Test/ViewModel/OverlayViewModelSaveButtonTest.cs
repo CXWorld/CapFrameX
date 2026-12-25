@@ -337,6 +337,73 @@ namespace CapFrameX.Test.ViewModel
         }
 
         [TestMethod]
+        public void UndoBackToTheSavedProfile_LeavesNothingToSave()
+        {
+            var viewModel = CreateViewModel();
+            var editor = viewModel.RowEditor;
+            viewModel.ApplyOverlayTemplateCommand.Execute(EOverlayTemplate.Enthusiast);
+            Save(viewModel);
+            var rows = editor.Items.OfType<OverlayRowItem>().ToList();
+
+            editor.MoveRows(new[] { rows[1] }, 5);
+            editor.AddEmptyLineCommand.Execute(rows[2]);
+            Assert.IsTrue(_provider.HasPendingChanges);
+            editor.UndoCommand.Execute();
+            Assert.IsTrue(viewModel.SaveButtonIsEnable, "the row is still moved");
+            editor.UndoCommand.Execute();
+            Assert.IsFalse(viewModel.SaveButtonIsEnable, "the profile is as saved");
+            Assert.IsFalse(_provider.HasPendingChanges, "neither a switch nor the exit has to ask");
+
+            editor.RedoCommand.Execute();
+            Assert.IsTrue(viewModel.SaveButtonIsEnable);
+            Save(viewModel);
+            editor.UndoCommand.Execute();
+            Assert.IsTrue(viewModel.SaveButtonIsEnable, "the file holds the moved row by now");
+            editor.RedoCommand.Execute();
+            Assert.IsFalse(viewModel.SaveButtonIsEnable);
+
+            editor.UndoCommand.Execute();
+            viewModel.SelectProfileCommand.Execute("1");
+            Assert.IsTrue(viewModel.IsProfileSwitchDialogOpen);
+        }
+
+        [TestMethod]
+        public void UndoBackToTheLoadedProfile_LeavesNothingToSave()
+        {
+            var viewModel = CreateViewModel();
+            var before = viewModel.OverlayEntries.ToArray();
+            viewModel.SelectProfileCommand.Execute("1");
+            if (viewModel.IsProfileSwitchDialogOpen)
+                viewModel.DiscardAndSwitchProfileCommand.Execute(null);
+            PumpUntil(() => viewModel.OverlayEntries.Any() && !viewModel.OverlayEntries.SequenceEqual(before), "the profile was never shown");
+            PumpFor(TimeSpan.FromMilliseconds(300));
+
+            Toggle(viewModel.OverlayEntries.First());
+            PumpFor(TimeSpan.FromMilliseconds(50));
+            Assert.IsTrue(viewModel.SaveButtonIsEnable);
+            viewModel.RowEditor.UndoCommand.Execute();
+
+            Assert.IsFalse(viewModel.SaveButtonIsEnable);
+            Assert.IsFalse(_provider.HasPendingChanges);
+        }
+
+        [TestMethod]
+        public void UndoAfterAnotherClientSaved_KeepsTheChangesMarked()
+        {
+            var viewModel = CreateViewModel();
+            Save(viewModel);
+            Toggle(viewModel.OverlayEntries.First());
+            PumpFor(TimeSpan.FromMilliseconds(50));
+            // As an MCP client saves: the file holds the edit, the page only knows the state before it.
+            _provider.SaveOverlayEntriesToJson(0).Wait();
+
+            viewModel.RowEditor.UndoCommand.Execute();
+
+            Assert.IsTrue(viewModel.SaveButtonIsEnable);
+            Assert.IsTrue(_provider.HasPendingChanges, "the file differs from the page");
+        }
+
+        [TestMethod]
         public void AnEntryMovedByAnotherClient_MovesInTheList()
         {
             var viewModel = CreateViewModel();

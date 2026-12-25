@@ -53,6 +53,9 @@ namespace CapFrameX.ViewModel.OverlayRows
 
         public string Label => _label();
 
+        // The name screen readers get.
+        public override string ToString() => Label;
+
         public bool IsValue => Kind == EOverlayCatalogItemKind.Value;
 
         public bool IsExpanded

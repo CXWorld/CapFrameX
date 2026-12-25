@@ -21,6 +21,9 @@ namespace CapFrameX.ViewModel.OverlayRows
     public sealed class OverlayEmptyLineItem : OverlayListItem
     {
         public override bool IsRow => false;
+
+        // The name screen readers get.
+        public override string ToString() => CxLang.T("OverlayRows_EmptyLine");
     }
 
     /// <summary>A row of the overlay with its values.</summary>
@@ -48,6 +51,9 @@ namespace CapFrameX.ViewModel.OverlayRows
 
         /// <summary>The label as the overlay shows it.</summary>
         public string Label => CxLang.Instance.TranslateOverlayLabel(Row.Name);
+
+        // The name screen readers get.
+        public override string ToString() => Label;
 
         /// <summary>The run history brings a label for each run and has none to edit.</summary>
         public bool HasLabel => !Row.IsRunHistory;
@@ -154,6 +160,9 @@ namespace CapFrameX.ViewModel.OverlayRows
         public IOverlayEntry Entry { get; }
 
         public string Label => CxLang.Instance.TranslateOverlayDescription(Entry);
+
+        // The name screen readers get.
+        public override string ToString() => Label;
 
         public string Color => Entry.Color;
 

@@ -220,13 +220,13 @@
                 <DockPanel x:Name="Line" Height="26" Background="Transparent" LastChildFill="True" MouseLeftButtonUp="OnCatalogMouseLeftButtonUp">
                     <materialDesign:PackIcon x:Name="Expander" Kind="ChevronRight" Width="17" Height="17" Margin="2,0,4,0" VerticalAlignment="Center" Opacity="0.7" />
                     <materialDesign:PackIcon x:Name="CategoryIcon" Kind="ApplicationOutline" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center" Opacity="0.85" />
-                    <Button x:Name="ValueButton" DockPanel.Dock="Right" Style="{StaticResource OverlayRowIconButton}" Margin="4,0,6,0" Visibility="Collapsed"
+                    <Button x:Name="ValueButton" AutomationProperties.Name="{Binding ToolTip, RelativeSource={RelativeSource Self}}" DockPanel.Dock="Right" Style="{StaticResource OverlayRowIconButton}" Margin="4,0,6,0" Visibility="Collapsed"
                             IsEnabled="{Binding CanToggle}" ToolTip="{loc:Tr OverlayRows_AddToOverlay}"
                             Command="{Binding DataContext.RowEditor.ToggleCatalogValueCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
                             CommandParameter="{Binding}">
                         <materialDesign:PackIcon x:Name="ValueIcon" Kind="Plus" Width="16" Height="16" />
                     </Button>
-                    <Button x:Name="FamilyButton" DockPanel.Dock="Right" Style="{StaticResource OverlayRowTextButton}" Margin="4,0,6,0"
+                    <Button x:Name="FamilyButton" AutomationProperties.Name="{Binding Text, ElementName=FamilyButtonText}" DockPanel.Dock="Right" Style="{StaticResource OverlayRowTextButton}" Margin="4,0,6,0"
                             Visibility="{Binding HasFamilyCommand, Converter={StaticResource TrueToVisibleConverter}}"
                             Command="{Binding DataContext.RowEditor.ToggleCatalogFamilyCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
                             CommandParameter="{Binding}">
@@ -322,7 +322,7 @@
                                    Foreground="{DynamicResource MaterialDesign.Brush.ForegroundLight}" />
                     </StackPanel>
                 </DockPanel>
-                <Button x:Name="AddValueButton" DockPanel.Dock="Bottom" Height="26" Margin="2,4,0,0" Padding="12,0,16,0" HorizontalAlignment="Left"
+                <Button x:Name="AddValueButton" AutomationProperties.Name="{loc:Tr OverlayRows_AddValue}" DockPanel.Dock="Bottom" Height="26" Margin="2,4,0,0" Padding="12,0,16,0" HorizontalAlignment="Left"
                         Style="{StaticResource OverlayRowPrimaryButton}" Command="{Binding RowEditor.ShowAddValuesCommand}" Click="OnAddValueClick">
                     <StackPanel Orientation="Horizontal">
                         <materialDesign:PackIcon Kind="Plus" Width="17" Height="17" Margin="0,0,6,0" VerticalAlignment="Center" />
@@ -412,7 +412,7 @@
                                 </DockPanel>
                                 <CheckBox Height="30" VerticalContentAlignment="Center" FontSize="12.5" ToolTip="{loc:Tr OverlayView_SmallUnitDescription}"
                                           IsChecked="{Binding RowEditor.SelectionSmallUnit, Mode=TwoWay}" Content="{loc:Tr OverlayView_SmallUnit}" />
-                                <Button Style="{StaticResource OverlayRowOutlinedButton}" Height="28" Margin="0,10,0,2" Command="{Binding RowEditor.RemoveSelectedRowsCommand}">
+                                <Button Style="{StaticResource OverlayRowOutlinedButton}" Height="28" Margin="0,10,0,2" Command="{Binding RowEditor.RemoveSelectedRowsCommand}" AutomationProperties.Name="{loc:Tr OverlayRows_RemoveFromOverlay}">
                                     <StackPanel Orientation="Horizontal">
                                         <materialDesign:PackIcon Kind="Close" Width="15" Height="15" Margin="0,0,6,0" VerticalAlignment="Center" />
                                         <TextBlock Text="{loc:Tr OverlayRows_RemoveFromOverlay}" VerticalAlignment="Center" />
@@ -462,7 +462,7 @@
                                                             CommandParameter="{Binding}">
                                                         <materialDesign:PackIcon Kind="Close" Width="13" Height="13" />
                                                     </Button>
-                                                    <Button Style="{StaticResource OverlayRowChipButton}"
+                                                    <Button Style="{StaticResource OverlayRowChipButton}" AutomationProperties.Name="{Binding Label}"
                                                             Command="{Binding DataContext.RowEditor.SelectValueCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                             CommandParameter="{Binding}">
                                                         <TextBlock Text="{Binding Label}" FontSize="11.5" TextTrimming="CharacterEllipsis"
@@ -559,7 +559,7 @@
                                                   IsChecked="{Binding SelectedOverlayEntry.UnitSuperscript, Mode=TwoWay, FallbackValue=False}"
                                                   Content="{loc:Tr OverlayView_SmallUnit}" />
                                         <Button Style="{StaticResource OverlayRowTextButton}" Height="26" HorizontalAlignment="Left" Margin="-6,2,0,0"
-                                                Command="{Binding ResetColorAndLimitDefaultsCommand}">
+                                                Command="{Binding ResetColorAndLimitDefaultsCommand}" AutomationProperties.Name="{loc:Tr OverlayRows_ResetColors}">
                                             <StackPanel Orientation="Horizontal">
                                                 <materialDesign:PackIcon Kind="Restore" Width="15" Height="15" Margin="0,0,6,0" VerticalAlignment="Center" />
                                                 <TextBlock Text="{loc:Tr OverlayRows_ResetColors}" />
@@ -567,7 +567,7 @@
                                         </Button>
                                     </StackPanel>
 
-                                    <Button x:Name="CopyStyleButton" Style="{StaticResource OverlayRowOutlinedButton}" Height="28" Margin="0,10,0,2" Click="OnCopyStyleClick">
+                                    <Button x:Name="CopyStyleButton" Style="{StaticResource OverlayRowOutlinedButton}" Height="28" Margin="0,10,0,2" Click="OnCopyStyleClick" AutomationProperties.Name="{loc:Tr OverlayRows_CopyStyleTo}">
                                         <StackPanel Orientation="Horizontal">
                                             <TextBlock Text="{loc:Tr OverlayRows_CopyStyleTo}" VerticalAlignment="Center" />
                                             <materialDesign:PackIcon Kind="ChevronDown" Width="16" Height="16" Margin="6,0,0,0" VerticalAlignment="Center" />

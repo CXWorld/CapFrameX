@@ -196,7 +196,7 @@
 					</WrapPanel>
 				</StackPanel>
 			</materialDesign:DialogHost.DialogContent>
-		<TabControl x:Name="OverlayTabs" SelectedIndex="{Binding SelectedOverlayTabIndex, Mode=TwoWay}" Margin="10" Background="{DynamicResource MaterialDesign.Brush.Card.Background}" BorderThickness="0" FocusVisualStyle="{x:Null}">
+		<ctrls:TrailingTabControl x:Name="OverlayTabs" Style="{StaticResource CxTabControl}" SelectedIndex="{Binding SelectedOverlayTabIndex, Mode=TwoWay}" Margin="10" Background="{DynamicResource MaterialDesign.Brush.Card.Background}" BorderThickness="0" FocusVisualStyle="{x:Null}">
 			<ctrls:TabHeaderPanel.Trailing>
 				<ctrls:OverlayProfileBar Margin="12,0,0,0" Visibility="{Binding IsTileOverlayTabVisible, Converter={StaticResource FalseToVisibleConverter}}" />
 			</ctrls:TabHeaderPanel.Trailing>
@@ -896,7 +896,7 @@
 					</ctrls:OsdColumnsPanel>
 				</ScrollViewer>
 			</TabItem>
-		</TabControl>
+		</ctrls:TrailingTabControl>
 		</materialDesign:DialogHost>
 		</materialDesign:DialogHost>
 	</Grid>

@@ -24,6 +24,15 @@ namespace CapFrameX.Contracts.Overlay
 
 		void MarkPendingChanges();
 
+		/// <summary>The entries are again as the file of the active profile holds them, after an undo.</summary>
+		void ResetPendingChanges();
+
+		/// <summary>
+		/// Counts how often the active profile was loaded or saved, by whichever client. Who remembers the
+		/// content of its file can tell with it whether the file was written since.
+		/// </summary>
+		int StorageRevision { get; }
+
 		void ResetColorAndLimits(IOverlayEntry selectedEntry);
 
 		void SetFormatForGroupName(string groupName, IOverlayEntry selectedEntry, IOverlayEntryFormatChange checkboxes);

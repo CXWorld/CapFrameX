@@ -146,6 +146,8 @@ namespace CapFrameX.Overlay
         private volatile HookOverlayStatus _hookOverlayStatus;
         public bool HasHardwareChanged { get; set; }
         public bool HasPendingChanges => _profileChangeTracker.HasPendingChanges;
+        private int _storageRevision;
+        public int StorageRevision => Volatile.Read(ref _storageRevision);
         public IObservable<IOverlayEntry[]> OverlayEntriesChanged => _overlayEntriesChanged;
         public bool ShowSystemTimeSeconds { get; set; }
 
@@ -370,6 +372,9 @@ namespace CapFrameX.Overlay
         public void MarkPendingChanges()
             => _profileChangeTracker.MarkPendingChanges();
 
+        public void ResetPendingChanges()
+            => _profileChangeTracker.ResetPendingChanges();
+
         public async Task SaveOverlayEntriesToJson(int targetConfig)
         {
             try
@@ -401,6 +406,7 @@ namespace CapFrameX.Overlay
                 {
                     HasHardwareChanged = false;
                     _profileChangeTracker.ResetPendingChanges();
+                    Interlocked.Increment(ref _storageRevision);
                 }
             }
             catch (Exception ex)
@@ -649,6 +655,7 @@ namespace CapFrameX.Overlay
             // Structural changes detected later (for example display hot-plug) explicitly mark the
             // profile dirty in RefreshDisplayEntries.
             _profileChangeTracker.ResetPendingChanges();
+            Interlocked.Increment(ref _storageRevision);
         }
 
         private void UpdateSensorIsActive(string identifier, bool isShownOnOverlay)
