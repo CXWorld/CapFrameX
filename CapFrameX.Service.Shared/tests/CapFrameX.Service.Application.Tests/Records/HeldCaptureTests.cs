@@ -286,6 +286,51 @@ public sealed class HeldCaptureTests : IAsyncLifetime
         Assert.All(records, record => Assert.True(StoredRecordFactory.HasCapture(record.Runs)));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_copy_in_the_folder_is_listed_when_the_records_own_file_becomes_another_capture(bool taken)
+    {
+        // The scan has found the copy and left it out, because the capture was in the list.
+        var content = CaptureFixture.Capture("one");
+        var own = _library.Write("a own", content);
+        var copy = _library.Write("b copy", content);
+        await _library.ScanAsync();
+        Assert.Equal(own, (await _library.TheRecordAsync()).SourceFilePath);
+
+        File.WriteAllText(own, CaptureFixture.Capture("two"));
+
+        if (taken)
+        {
+            Assert.Equal(RecordImportStatus.TakenIn, (await _library.ImportAsync(own)).Status);
+        }
+
+        await _library.ScanAsync();
+
+        var records = await _library.RecordsAsync();
+        Assert.Equal(["two", "one"], records.Select(record => record.GameName));
+        Assert.Equal(copy, records[1].SourceFilePath);
+        Assert.Equal(default, await _library.ScanAsync());
+    }
+
+    [Fact]
+    public async Task A_capture_whose_file_was_moved_for_another_one_stays_in_the_list()
+    {
+        var own = _library.Write("a own", CaptureFixture.Capture("one"));
+        await _library.ScanAsync();
+        var moved = Path.Combine(_library.CaptureDirectory, "b moved.json");
+
+        // Between two scans: the first is where the second was looked for.
+        File.Move(own, moved);
+        File.WriteAllText(own, CaptureFixture.Capture("two"));
+        await _library.ScanAsync();
+
+        var records = await _library.RecordsAsync();
+        Assert.Equal(["two", "one"], records.Select(record => record.GameName));
+        Assert.Equal([own, moved], records.Select(record => record.SourceFilePath));
+        Assert.Equal(default, await _library.ScanAsync());
+    }
+
     [Fact]
     public async Task What_an_earlier_import_left_out_is_filled_in()
     {

@@ -82,6 +82,14 @@ public sealed class RecordIndex
             result = result with { Removed = await RemoveAsync(plan.Removed, cancellationToken) };
         }
 
+        // Then what has changed, for the same reason: a capture whose file was moved aside for another one is a new file, and it must not
+        // find the record that is about to become the other.
+        foreach (var file in plan.Updated)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            Count(await UpdateAsync(file, cancellationToken));
+        }
+
         var known = plan.Added.Count > 0 ? await KnownAsync(cancellationToken) : [];
 
         foreach (var file in plan.Added)
@@ -94,12 +102,6 @@ public sealed class RecordIndex
             }
 
             Count(await AddAsync(file, cancellationToken));
-        }
-
-        foreach (var file in plan.Updated)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            Count(await UpdateAsync(file, cancellationToken));
         }
 
         foreach (var id in await OutdatedAsync(cancellationToken))
@@ -262,6 +264,11 @@ public sealed class RecordIndex
             // Rewritten into a capture another record already is. The row keeps the size and
             // time it had, so the next scan looks at the file again.
             return Found.Duplicate;
+        }
+
+        if (record.Hash != row.Hash)
+        {
+            await _context.ForgetCopiesAsync(record.Id, cancellationToken);
         }
 
         row.WriteTo(record);

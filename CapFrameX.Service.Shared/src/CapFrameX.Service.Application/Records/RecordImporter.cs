@@ -290,12 +290,17 @@ public sealed class RecordImporter(
 
             if (into is not null || options.PathComparer.Equals(record.SourceFilePath, path))
             {
+                await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+
                 if (into is null)
                 {
+                    if (record.Hash != row.Hash)
+                    {
+                        await context.ForgetCopiesAsync(record.Id, cancellationToken);
+                    }
+
                     row.WriteTo(record);
                 }
-
-                await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
 
                 await context.SessionRuns.Where(run => run.SessionId == record.Id).ExecuteDeleteAsync(cancellationToken);
                 Hold(record, path, file, text, capture);

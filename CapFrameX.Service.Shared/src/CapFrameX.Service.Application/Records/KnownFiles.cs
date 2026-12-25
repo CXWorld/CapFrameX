@@ -2,6 +2,7 @@ using CapFrameX.Service.Core.Platform;
 using CapFrameX.Service.Data;
 using CapFrameX.Service.Data.Models;
 using CapFrameX.Service.Records;
+using Microsoft.EntityFrameworkCore;
 
 namespace CapFrameX.Service.Application.Records;
 
@@ -34,6 +35,16 @@ internal static class KnownFiles
         known.IndexVersion = RecordIndexPlanner.CurrentIndexVersion;
         known.SessionId = sessionId;
     }
+
+    /// <summary>
+    /// For a record that becomes another capture, because its file has: what else had the one it was is none of its copies any more, and the
+    /// next scan has to look at it again. Left as it is, that capture would be in the folder and not in the list.
+    /// </summary>
+    /// <param name="context">The service database.</param>
+    /// <param name="sessionId">The record.</param>
+    /// <param name="cancellationToken">Cancels it.</param>
+    public static Task ForgetCopiesAsync(this CapFrameXDbContext context, Guid sessionId, CancellationToken cancellationToken) =>
+        context.CaptureFiles.Where(known => known.SessionId == sessionId).ExecuteDeleteAsync(cancellationToken);
 
     /// <summary>Whether a file still is what it was, so that there is nothing to be learnt from reading it.</summary>
     /// <param name="known">What was found out.</param>
