@@ -168,9 +168,11 @@ namespace CapFrameX.ViewModel.OverlayRows
         private static void SetMarks(OverlayRowItem row, int valueIndex)
         {
             row.IsDropTarget = valueIndex >= 0;
-            row.IsDropAtEnd = valueIndex >= row.Values.Count;
             for (int i = 0; i < row.Values.Count; i++)
+            {
                 row.Values[i].IsInsertBefore = i == valueIndex;
+                row.Values[i].IsInsertAfter = i == row.Values.Count - 1 && i < valueIndex;
+            }
         }
     }
 }

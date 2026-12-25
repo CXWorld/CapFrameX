@@ -45,7 +45,8 @@
             </DataTemplate>
 
             <DataTemplate x:Key="ValueChip" DataType="{x:Type rows:OverlayValueItem}">
-                <!--The bar in front shows where a dragged value goes. It takes no room, so nothing moves.-->
+                <!--The bar in front, or behind the last value, shows where a dragged value goes. Both stand in the
+                    gap between two values and take no room, so nothing moves.-->
                 <Grid Height="24" Background="Transparent">
                     <Border x:Name="Chip" Height="19" Margin="0,0,5,0" Padding="7,0" CornerRadius="4"
                             Background="{DynamicResource MaterialDesign.Brush.TextBox.HoverBackground}">
@@ -69,6 +70,8 @@
                     </Border>
                     <Rectangle x:Name="InsertMark" Width="3" Margin="-4,1,0,1" HorizontalAlignment="Left" RadiusX="1.5" RadiusY="1.5"
                                Fill="{DynamicResource MaterialDesign.Brush.Primary}" Visibility="Collapsed" />
+                    <Rectangle x:Name="EndMark" Width="3" Margin="0,1,1,1" HorizontalAlignment="Right" RadiusX="1.5" RadiusY="1.5"
+                               Fill="{DynamicResource MaterialDesign.Brush.Primary}" Visibility="Collapsed" />
                 </Grid>
                 <DataTemplate.Triggers>
                     <Trigger SourceName="ValueText" Property="Text" Value="">
@@ -84,6 +87,9 @@
                     </DataTrigger>
                     <DataTrigger Binding="{Binding IsInsertBefore}" Value="True">
                         <Setter TargetName="InsertMark" Property="Visibility" Value="Visible" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding IsInsertAfter}" Value="True">
+                        <Setter TargetName="EndMark" Property="Visibility" Value="Visible" />
                     </DataTrigger>
                 </DataTemplate.Triggers>
             </DataTemplate>
@@ -142,8 +148,6 @@
                                     </ItemsPanelTemplate>
                                 </ItemsControl.ItemsPanel>
                             </ItemsControl>
-                            <Rectangle x:Name="EndMark" Grid.Column="2" Width="3" Margin="0,3" HorizontalAlignment="Right" RadiusX="1.5" RadiusY="1.5"
-                                       Fill="{DynamicResource MaterialDesign.Brush.Primary}" Visibility="Collapsed" />
                             <StackPanel x:Name="RowActions" Grid.Column="3" Orientation="Horizontal" HorizontalAlignment="Right" Visibility="Hidden">
                                 <Button Style="{StaticResource OverlayRowIconButton}" ToolTip="{loc:Tr OverlayRows_AddEmptyLine}"
                                         AutomationProperties.Name="{loc:Tr OverlayRows_AddEmptyLine}" IsEnabled="{Binding CanAddEmptyLine}"
@@ -208,9 +212,6 @@
                     <DataTrigger Binding="{Binding IsDropTarget}" Value="True">
                         <Setter TargetName="Surface" Property="Background" Value="#290271F9" />
                         <Setter TargetName="Surface" Property="BorderBrush" Value="{DynamicResource MaterialDesign.Brush.Primary}" />
-                    </DataTrigger>
-                    <DataTrigger Binding="{Binding IsDropAtEnd}" Value="True">
-                        <Setter TargetName="EndMark" Property="Visibility" Value="Visible" />
                     </DataTrigger>
                 </DataTemplate.Triggers>
             </DataTemplate>

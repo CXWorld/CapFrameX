@@ -32,7 +32,6 @@ namespace CapFrameX.ViewModel.OverlayRows
         private readonly OverlayRowEditor _editor;
         private bool _isSelected;
         private bool _isDropTarget;
-        private bool _isDropAtEnd;
         private bool _isFirst;
         private bool _isBlockHot;
         private bool _isDragged;
@@ -106,13 +105,6 @@ namespace CapFrameX.ViewModel.OverlayRows
             internal set => SetProperty(ref _isDropTarget, value);
         }
 
-        /// <summary>… behind its last value. In front of another one, that value shows the place.</summary>
-        public bool IsDropAtEnd
-        {
-            get => _isDropAtEnd;
-            internal set => SetProperty(ref _isDropAtEnd, value);
-        }
-
         /// <summary>The first row of a block, which are the rows between two empty lines.</summary>
         public bool IsFirstInBlock => _isFirst || Row.EmptyLines > 0;
 
@@ -149,6 +141,7 @@ namespace CapFrameX.ViewModel.OverlayRows
         private readonly OverlayRowEditor _editor;
         private bool _isSelected;
         private bool _isInsertBefore;
+        private bool _isInsertAfter;
         private string _valueText;
 
         internal OverlayValueItem(OverlayRowEditor editor, IOverlayEntry entry)
@@ -204,6 +197,13 @@ namespace CapFrameX.ViewModel.OverlayRows
         {
             get => _isInsertBefore;
             internal set => SetProperty(ref _isInsertBefore, value);
+        }
+
+        /// <summary>A dragged value would be inserted behind this one, the last of its row.</summary>
+        public bool IsInsertAfter
+        {
+            get => _isInsertAfter;
+            internal set => SetProperty(ref _isInsertAfter, value);
         }
 
         internal void Refresh()

@@ -551,13 +551,41 @@ namespace CapFrameX.Test.ViewModel.OverlayRows
             var info = DropInfo(editor.BeginDrag(((OverlayRowItem)editor.Items[0]).Values[0]), target, 2, new Point(100, 12), new Border { DataContext = target.Values[0], Width = 20, HorizontalAlignment = HorizontalAlignment.Left });
 
             ((IDropTarget)editor.DropHandler).DragOver(info.Object);
-            Assert.IsTrue(target.IsDropTarget && target.IsDropAtEnd);
+            Assert.IsTrue(target.IsDropTarget);
+            Assert.AreEqual("b|", InsertionMarks(target));
             Assert.AreEqual(DragDropEffects.Move, info.Object.Effects);
             Assert.IsNull(info.Object.DropTargetAdorner);
 
             ((IDropTarget)editor.DropHandler).DragLeave(info.Object);
-            Assert.IsFalse(target.IsDropTarget || target.IsDropAtEnd);
+            Assert.IsFalse(target.IsDropTarget);
+            Assert.AreEqual("b", InsertionMarks(target));
         }
+
+        [TestMethod]
+        [DataRow(5, "|c1 c2")]
+        [DataRow(80, "c1 |c2")]
+        [DataRow(190, "c1 c2|")]
+        public void DraggingOverARow_MarksThePlaceNextToAValue(double x, string expected)
+        {
+            var editor = Create("B:b, C:c1 c2");
+            var target = (OverlayRowItem)editor.Items[1];
+            var panel = new StackPanel { Orientation = Orientation.Horizontal };
+            foreach (var value in target.Values)
+                panel.Children.Add(new Border { Width = 60, Height = 24, DataContext = value });
+            var info = DropInfo(editor.BeginDrag(((OverlayRowItem)editor.Items[0]).Values[0]), target, 1, new Point(x, 12), panel);
+
+            // A mark left from the last position would show two places.
+            foreach (double position in new[] { 5, 80, 190, x })
+            {
+                info.SetupGet(drop => drop.DropPosition).Returns(new Point(position, 12));
+                ((IDropTarget)editor.DropHandler).DragOver(info.Object);
+            }
+
+            Assert.AreEqual(expected, InsertionMarks(target));
+        }
+
+        private static string InsertionMarks(OverlayRowItem row) => string.Join(" ", row.Values.Select(value
+            => (value.IsInsertBefore ? "|" : "") + value.Entry.Identifier + (value.IsInsertAfter ? "|" : "")));
 
         [TestMethod]
         public void DroppingACatalogValue_WorksWhileSearching()
