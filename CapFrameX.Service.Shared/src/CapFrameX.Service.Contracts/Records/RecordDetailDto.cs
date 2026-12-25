@@ -108,11 +108,12 @@ public sealed record RecordRunDto(
     bool HasGpuActive);
 
 /// <summary>Where the capture behind a record lives.</summary>
-/// <param name="FilePath">Full path of the file.</param>
+/// <param name="FilePath">Full path of the file. Where the capture is in the database, the one it came from, which may be gone.</param>
 /// <param name="FileSize">Its size in bytes.</param>
 /// <param name="ModifiedUtc">When it was last written.</param>
 /// <param name="IndexVersion">Which indexer version projected it.</param>
-public sealed record RecordSourceDto(string? FilePath, long? FileSize, DateTimeOffset? ModifiedUtc, int IndexVersion);
+/// <param name="InDatabase">Whether the capture is in the database. Then the file is not read any more, and an edit does not change it.</param>
+public sealed record RecordSourceDto(string? FilePath, long? FileSize, DateTimeOffset? ModifiedUtc, int IndexVersion, bool InDatabase = false);
 
 /// <summary>
 /// One capture as the analysis view opens it.

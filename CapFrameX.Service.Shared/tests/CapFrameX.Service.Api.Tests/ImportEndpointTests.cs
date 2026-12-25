@@ -37,8 +37,9 @@ public sealed class ImportEndpointTests(GuardedApiFactory factory)
         using var client = factory.CreateCaller();
         await client.PatchAsJsonAsync(
             "/api/settings",
-            new AppSettingsPatch(Import: new ImportSettingsPatch(Offered: false)),
+            new AppSettingsPatch(Import: new ImportSettingsPatch(Offered: false), Welcome: new WelcomeSettingsPatch(Answered: true)),
             Json);
+        await client.DeleteAsync("/api/records/import/run");
     }
 
     public Task DisposeAsync()
@@ -222,6 +223,16 @@ public sealed class ImportEndpointTests(GuardedApiFactory factory)
     }
 
     [Fact]
+    public async Task Nobody_is_offered_an_import_beside_the_page_of_the_first_start()
+    {
+        using var client = factory.CreateCaller();
+        await client.PatchAsJsonAsync("/api/settings", new AppSettingsPatch(Welcome: new WelcomeSettingsPatch(Answered: false)), Json);
+
+        Assert.True((await client.GetFromJsonAsync<ImportSourcesResponse>("/api/records/import/sources", Json))!.Offered);
+        Assert.False((await client.GetFromJsonAsync<AppSettingsDto>("/api/settings", Json))!.Import.Offered);
+    }
+
+    [Fact]
     public async Task Saying_no_to_the_first_import_is_remembered_too()
     {
         using var client = factory.CreateCaller();
@@ -251,6 +262,7 @@ public sealed class ImportEndpointTests(GuardedApiFactory factory)
         Assert.Equal(_source, offered.Path);
         Assert.Equal("An earlier CapFrameX", offered.Origin);
         Assert.Equal(2, offered.CaptureCount);
+        Assert.False(offered.Listed);
     }
 
     [Fact]
@@ -283,27 +295,109 @@ public sealed class ImportEndpointTests(GuardedApiFactory factory)
     }
 
     [Fact]
-    public async Task A_suggested_folder_is_never_the_one_the_service_already_watches()
+    public async Task The_folder_the_service_watches_is_offered_for_what_is_only_a_file_there()
     {
-        // Importing it would bring nothing and only raise the question of why.
+        // CapFrameX 1.x keeps its captures in that very folder unless told otherwise.
         Directory.CreateDirectory(factory.CaptureDirectory);
         var watched = Path.Combine(factory.CaptureDirectory, "CapFrameX-watched.json");
         File.Copy(Write("one", "Cyberpunk 2077"), watched, overwrite: true);
 
         try
         {
-            factory.Locator.Folders.Add(new LegacyCaptureFolder(factory.CaptureDirectory, "the watched folder"));
-            factory.Locator.Folders.Add(new LegacyCaptureFolder(_source, "another folder"));
-
             using var client = factory.CreateCaller();
             var sources = await client.GetFromJsonAsync<ImportSourcesResponse>("/api/records/import/sources", Json);
 
-            Assert.Equal("another folder", Assert.Single(sources!.Sources).Origin);
+            var offered = Assert.Single(sources!.Sources);
+            Assert.Equal((factory.CaptureDirectory, "Capture folder", 1, new FileInfo(watched).Length), (offered.Path, offered.Origin, offered.CaptureCount, offered.Bytes));
+            Assert.True(sources.FreeBytes > 0);
+            Assert.True(offered.Listed);
+
+            // Nobody names a folder: the service knows them.
+            var run = await RunAsync(client, new ImportRunRequest());
+
+            Assert.Equal((ImportRunStates.Finished, 1, 1), (run.State, run.Total, run.Imported));
+            Assert.Empty((await client.GetFromJsonAsync<ImportSourcesResponse>("/api/records/import/sources", Json))!.Sources);
         }
         finally
         {
             File.Delete(watched);
         }
+    }
+
+    [Fact]
+    public async Task A_folder_the_user_names_is_imported_in_the_background_too()
+    {
+        Write("one", "Cyberpunk 2077");
+        await File.WriteAllTextAsync(Path.Combine(_source, "notes.json"), "{}");
+        using var client = factory.CreateCaller();
+
+        var run = await RunAsync(client, new ImportRunRequest(_source));
+
+        Assert.Equal((ImportRunStates.Finished, 2, 1, 1), (run.State, run.Total, run.Imported, run.Failed));
+        Assert.Equal(Path.Combine(_source, "notes.json"), Assert.Single(run.Failures).File);
+
+        var forgotten = await (await client.DeleteAsync("/api/records/import/run")).Content.ReadFromJsonAsync<ImportRunDto>(Json);
+        Assert.Equal(ImportRunStates.None, forgotten!.State);
+    }
+
+    [Theory]
+    [InlineData("Captures")]
+    [InlineData("")]
+    [InlineData(null)]
+    public async Task An_import_in_the_background_takes_no_path_that_is_none(string? path)
+    {
+        using var client = factory.CreateCaller();
+
+        var response = await client.PostAsJsonAsync("/api/records/import/run", new ImportRunRequest(path ?? Path.Combine(_source, "no-such-folder")), Json);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(ImportRunStates.None, (await client.GetFromJsonAsync<ImportRunDto>("/api/records/import/run", Json))!.State);
+    }
+
+    [Fact]
+    public async Task Stopping_an_import_that_does_not_run_is_no_error()
+    {
+        using var client = factory.CreateCaller();
+
+        var response = await client.PostAsync("/api/records/import/run/cancel", null);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task An_imported_record_is_corrected_like_any_other()
+    {
+        var path = Write("one", "Cyberpunk 2077");
+        await ImportAsync(_source);
+        File.Delete(path);
+        using var client = factory.CreateCaller();
+        var id = Assert.Single((await client.GetFromJsonAsync<RecordsListResponse>("/api/records", Json))!.Records).Id;
+
+        var response = await client.PatchAsJsonAsync($"/api/records/{id}", new RecordEdit(Comment: "new driver"), Json);
+
+        var detail = await response.Content.ReadFromJsonAsync<RecordDetailDto>(Json);
+        Assert.Equal(("new driver", "Cyberpunk 2077", true), (detail!.Info.Comment, detail.Info.GameName, detail.Source.InDatabase));
+        Assert.Equal("new driver", Assert.Single((await client.GetFromJsonAsync<RecordsListResponse>("/api/records?search=driver", Json))!.Records).Comment);
+    }
+
+    private static async Task<ImportRunDto> RunAsync(HttpClient client, ImportRunRequest request)
+    {
+        var response = await client.PostAsJsonAsync("/api/records/import/run", request, Json);
+        Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
+
+        for (var tries = 0; tries < 600; tries++)
+        {
+            var run = (await client.GetFromJsonAsync<ImportRunDto>("/api/records/import/run", Json))!;
+
+            if (run.State != ImportRunStates.Running)
+            {
+                return run;
+            }
+
+            await Task.Delay(25);
+        }
+
+        throw new TimeoutException("The import did not end.");
     }
 
     private async Task<ImportResultDto> ImportAsync(string path)

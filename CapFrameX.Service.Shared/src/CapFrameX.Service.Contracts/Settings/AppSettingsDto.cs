@@ -75,6 +75,7 @@ public sealed record ImportSettingsDto(bool Offered);
 /// <param name="Overlay">Size and place of the overlay.</param>
 /// <param name="Capture">The capture settings; see <see cref="Capture.CaptureSettingsDto"/>.</param>
 /// <param name="Comparison">What is remembered about the comparison view: the saved set that was open last.</param>
+/// <param name="Welcome">What is remembered about the first start.</param>
 public sealed record AppSettingsDto(
     AnalysisSettingsDto Analysis,
     PathSettingsDto Paths,
@@ -86,4 +87,5 @@ public sealed record AppSettingsDto(
     Aggregation.AggregationSettingsDto Aggregation,
     Overlay.OverlaySettingsDto Overlay,
     Capture.CaptureSettingsDto? Capture = null,
-    Comparison.ComparisonSettingsDto? Comparison = null);
+    Comparison.ComparisonSettingsDto? Comparison = null,
+    WelcomeSettingsDto? Welcome = null);

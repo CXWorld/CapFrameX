@@ -1,4 +1,7 @@
+using System.Text.Json;
+using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
+using JsonException = System.Text.Json.JsonException;
 
 namespace CapFrameX.Service.Records;
 
@@ -17,6 +20,11 @@ public sealed record RecordRunParts(
     string? PmdCpuPower,
     string? PmdSystemPower);
 
+/// <summary>A capture file, taken apart into what the database holds of it.</summary>
+/// <param name="Info">What the capture recorded about itself and the PC.</param>
+/// <param name="Runs">One entry per run, in the order the file lists them.</param>
+public sealed record RecordText(string? Info, IReadOnlyList<RecordRunParts> Runs);
+
 /// <summary>
 /// The parts of a capture file that are stored rather than interpreted.
 /// </summary>
@@ -29,34 +37,77 @@ public sealed record RecordRunParts(
 /// </remarks>
 public static class RecordFileParts
 {
-    /// <summary>Reads the per-run payloads out of a capture file's text.</summary>
-    /// <param name="content">The file's text.</param>
-    /// <returns>One entry per run, in the order the file lists them.</returns>
-    public static IReadOnlyList<RecordRunParts> Read(string content)
+    private static readonly JsonDocumentOptions Lenient = new() { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip };
+
+    /// <summary>Reads the payloads out of a capture file's text.</summary>
+    /// <param name="content">The text of a file that <see cref="RecordFileReader"/> took for a capture.</param>
+    public static RecordText Read(string content)
     {
         ArgumentNullException.ThrowIfNull(content);
 
-        var parts = new List<RecordRunParts>();
-
-        if (JToken.Parse(content) is not JObject root || root["Runs"] is not JArray runs)
+        try
         {
-            return parts;
-        }
+            using var document = JsonDocument.Parse(content, Lenient);
 
-        foreach (var run in runs)
+            return Read(document.RootElement);
+        }
+        catch (JsonException)
         {
-            parts.Add(new RecordRunParts(
-                CaptureData: Text(run["CaptureData"]),
-                SensorData: Text(run["SensorData2"]) ?? Text(run["SensorData"]),
-                RtssFrameTimes: Text(run["RTSSFrameTimes"]),
-                PmdGpuPower: Text(run["PmdGpuPower"]),
-                PmdCpuPower: Text(run["PmdCpuPower"]),
-                PmdSystemPower: Text(run["PmdSystemPower"])));
-        }
+            // The model's parser takes more than JSON allows, such as a bare NaN. It holds every number as an object, which is why it is
+            // not the first choice: a long capture has millions of them.
+            var read = JsonConvert.DeserializeObject<JToken>(content, new JsonSerializerSettings { DateParseHandling = DateParseHandling.None });
 
-        return parts;
+            using var strict = JsonDocument.Parse(read?.ToString(Formatting.None) ?? "null");
+
+            return Read(strict.RootElement);
+        }
     }
 
-    private static string? Text(JToken? token) =>
-        token is null || token.Type == JTokenType.Null ? null : token.ToString(Newtonsoft.Json.Formatting.None);
+    private static RecordText Read(JsonElement root)
+    {
+        var parts = new List<RecordRunParts>();
+
+        if (Property(root, "Runs") is { ValueKind: JsonValueKind.Array } runs)
+        {
+            foreach (var run in runs.EnumerateArray())
+            {
+                parts.Add(new RecordRunParts(
+                    CaptureData: Text(run, "CaptureData"),
+                    SensorData: Text(run, "SensorData2") ?? Text(run, "SensorData"),
+                    RtssFrameTimes: Text(run, "RTSSFrameTimes"),
+                    PmdGpuPower: Text(run, "PmdGpuPower"),
+                    PmdCpuPower: Text(run, "PmdCpuPower"),
+                    PmdSystemPower: Text(run, "PmdSystemPower")));
+            }
+        }
+
+        return new RecordText(Text(root, "Info"), parts);
+    }
+
+    private static string? Text(JsonElement parent, string name) =>
+        Property(parent, name) is { ValueKind: not JsonValueKind.Null } value ? value.GetRawText() : null;
+
+    /// <summary>As the model finds it: under its name, else under the same in other letters.</summary>
+    private static JsonElement? Property(JsonElement parent, string name)
+    {
+        if (parent.ValueKind != JsonValueKind.Object)
+        {
+            return null;
+        }
+
+        if (parent.TryGetProperty(name, out var value))
+        {
+            return value;
+        }
+
+        foreach (var property in parent.EnumerateObject())
+        {
+            if (string.Equals(property.Name, name, StringComparison.OrdinalIgnoreCase))
+            {
+                return property.Value;
+            }
+        }
+
+        return null;
+    }
 }

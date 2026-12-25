@@ -73,6 +73,11 @@ public static class SettingsValidator
             result.ImportOffered = offered;
         }
 
+        if (patch.Welcome?.Answered is { } answered)
+        {
+            result.WelcomeAnswered = answered;
+        }
+
         if (patch.Window is { } window)
         {
             PersistedWindowSettings.Apply(window, result.Window, errors);
@@ -131,6 +136,7 @@ public static class SettingsValidator
             Theme = settings.Theme,
             AdaptToDesktop = settings.AdaptToDesktop,
             ImportOffered = settings.ImportOffered,
+            WelcomeAnswered = settings.WelcomeAnswered,
             Window = settings.Window?.Copy() ?? new(),
             SensorPollingIntervalMs = settings.SensorPollingIntervalMs,
             SensorLogging = new(settings.SensorLogging, StringComparer.Ordinal),

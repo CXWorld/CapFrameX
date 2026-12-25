@@ -57,6 +57,25 @@ public sealed class RecordIndexOptions
     /// </summary>
     public StringComparer PathComparer { get; init; } = StringComparer.Ordinal;
 
+    /// <summary>Whether a file lies in the capture folder or in one of its subfolders.</summary>
+    /// <param name="path">The file.</param>
+    public bool Follows(string path)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+
+        var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(CaptureDirectory));
+
+        for (var folder = Path.GetDirectoryName(Path.GetFullPath(path)); folder is not null; folder = Path.GetDirectoryName(folder))
+        {
+            if (PathComparer.Equals(Path.TrimEndingDirectorySeparator(folder), root))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>Upper bound for the frame times kept per record for the list.</summary>
     public int SparklinePoints { get; init; } = FrametimeSparkline.DefaultPointCount;
 

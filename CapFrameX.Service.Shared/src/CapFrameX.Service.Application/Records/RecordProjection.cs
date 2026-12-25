@@ -51,7 +51,8 @@ public static class RecordProjection
             ModifiedUtc: record.SourceModifiedUtc is { } modified
                 ? new DateTimeOffset(DateTime.SpecifyKind(modified, DateTimeKind.Utc))
                 : null,
-            IndexVersion: record.IndexVersion);
+            IndexVersion: record.IndexVersion,
+            InDatabase: record.SourceFilePath is null);
     }
 
     /// <summary>

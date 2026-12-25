@@ -74,10 +74,26 @@ public sealed class LegacyCaptureRecordWriter : ICaptureRecordWriter
 
         // A program's name has none of these. But the name of an aggregate comes out of a capture file, which anybody may have written:
         // "..\..\x" there would be a way out of the capture folder.
-        name = string.Concat(name.Select(letter => NotInAName.Contains(letter) || char.IsControl(letter) ? '_' : letter));
+        name = WithoutPath(name);
 
         return $"CapFrameX-{ExecutableName(name, executableExtension)}-{localTime.ToString("yyyy-MM-dd'T'HHmmss", CultureInfo.InvariantCulture)}.json";
     }
+
+    /// <summary>The name for the file of a record: that of the file it came from, or a word about it.</summary>
+    /// <param name="origin">The path of that file, or the word. It comes out of the database, which the user's programs can write.</param>
+    public static string FileNameOf(string origin)
+    {
+        ArgumentNullException.ThrowIfNull(origin);
+
+        var name = WithoutPath(origin[(origin.LastIndexOfAny(['/', '\\']) + 1)..]).Trim().TrimEnd('.');
+
+        name = name.EndsWith(RecordFileReader.Extension, StringComparison.OrdinalIgnoreCase) ? name[..^RecordFileReader.Extension.Length] : name;
+
+        return (name.Trim(' ', '.').Length == 0 ? "Capture" : name) + RecordFileReader.Extension;
+    }
+
+    private static string WithoutPath(string name) =>
+        string.Concat(name.Select(letter => NotInAName.Contains(letter) || char.IsControl(letter) ? '_' : letter));
 
     // What Windows does not take in a file name, on every platform: a capture is copied from one to the other.
     private const string NotInAName = "\\/:*?\"<>|";
@@ -254,7 +270,10 @@ public sealed class LegacyCaptureRecordWriter : ICaptureRecordWriter
         return copies;
     }
 
-    private static string FreePath(string directory, string fileName)
+    /// <summary>The path for a new file in a folder, with a number where the name is taken.</summary>
+    /// <param name="directory">The folder.</param>
+    /// <param name="fileName">The name.</param>
+    public static string FreePath(string directory, string fileName)
     {
         var path = Path.Combine(directory, fileName);
         var stem = Path.GetFileNameWithoutExtension(fileName);

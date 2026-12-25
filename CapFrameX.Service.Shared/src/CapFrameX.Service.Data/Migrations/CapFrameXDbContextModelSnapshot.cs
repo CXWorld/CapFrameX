@@ -15,12 +15,36 @@ partial class CapFrameXDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261208192316_AddComparisonSets";
+    public override string LastMigrationId => "20261225081032_HoldCaptures";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
 #pragma warning disable 612, 618
         modelBuilder.HasAnnotation("ProductVersion", "11.0.0");
+
+        modelBuilder.Entity("CapFrameX.Service.Data.Models.CaptureFile", b =>
+            {
+                b.Property<string>("Path")
+                    .HasColumnType("TEXT");
+
+                b.Property<int>("IndexVersion")
+                    .HasColumnType("INTEGER");
+
+                b.Property<DateTime>("ModifiedUtc")
+                    .HasColumnType("TEXT");
+
+                b.Property<Guid?>("SessionId")
+                    .HasColumnType("TEXT");
+
+                b.Property<long>("Size")
+                    .HasColumnType("INTEGER");
+
+                b.HasKey("Path");
+
+                b.HasIndex("SessionId");
+
+                b.ToTable("CaptureFiles");
+            });
 
         modelBuilder.Entity("CapFrameX.Service.Data.Models.ComparisonSet", b =>
             {
@@ -170,6 +194,9 @@ partial class CapFrameXDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<int>("IndexVersion")
                     .HasColumnType("INTEGER");
+
+                b.Property<string>("InfoJson")
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("Motherboard")
                     .HasMaxLength(200)
@@ -405,6 +432,16 @@ partial class CapFrameXDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("Type", "CreatedAt");
 
                 b.ToTable("Suites");
+            });
+
+        modelBuilder.Entity("CapFrameX.Service.Data.Models.CaptureFile", b =>
+            {
+                b.HasOne("CapFrameX.Service.Data.Models.Session", "Session")
+                    .WithMany()
+                    .HasForeignKey("SessionId")
+                    .OnDelete(DeleteBehavior.Cascade);
+
+                b.Navigation("Session");
             });
 
         modelBuilder.Entity("CapFrameX.Service.Data.Models.ComparisonSetItem", b =>

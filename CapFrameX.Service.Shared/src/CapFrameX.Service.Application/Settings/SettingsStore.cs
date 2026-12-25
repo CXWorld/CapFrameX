@@ -196,10 +196,13 @@ public sealed class SettingsStore(
         }
 
         _loaded = true;
+        var isThere = false;
 
         try
         {
-            if (UserFiles.Exists(Path))
+            isThere = UserFiles.Exists(Path);
+
+            if (isThere)
             {
                 _settings = JsonSerializer.Deserialize<PersistedSettings>(UserFiles.ReadText(Path), _format) ?? Fresh(hotkeys?.DefaultCaptureGesture);
             }
@@ -211,6 +214,9 @@ public sealed class SettingsStore(
             logger.LogWarning(exception, "'{Path}' could not be read; the defaults are in use.", Path);
             _settings = Fresh(hotkeys?.DefaultCaptureGesture);
         }
+
+        // Also for a file that cannot be read: whoever has one is no new user.
+        _settings.WelcomeAnswered ??= isThere;
     }
 
     /// <summary>
@@ -269,7 +275,6 @@ public sealed class SettingsStore(
             var context = scope.ServiceProvider.GetRequiredService<CapFrameXDbContext>();
 
             await context.Sessions
-                .Where(session => session.SourceFilePath != null)
                 .ExecuteUpdateAsync(session => session.SetProperty(record => record.IndexVersion, 0), cancellationToken);
 
             index.Invalidate();
@@ -302,7 +307,8 @@ public sealed class SettingsStore(
             Aggregation: Aggregation.AggregationSettingsValidator.Describe(settings.Aggregation),
             Overlay: (settings.Overlay ?? new()).Describe(),
             Capture: Capture.CaptureSettingsValidator.Describe(settings.Capture),
-            Comparison: (settings.Comparison ?? new()).Describe());
+            Comparison: (settings.Comparison ?? new()).Describe(),
+            Welcome: new WelcomeSettingsDto(settings.WelcomeAnswered ?? false));
 
     /// <summary>
     /// Records that the user has been offered the first import, so they are not asked again.

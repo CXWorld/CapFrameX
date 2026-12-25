@@ -15,9 +15,10 @@ public static class RecordIndexPlanner
     /// field, and every record is re-read on the next scan without a schema migration.
     /// </summary>
     /// <remarks>
-    /// Version 2 added the frame-rate metrics the record list shows.
+    /// Version 2 added the frame-rate metrics the record list shows, version 3 the comment and the
+    /// machine of a record that points at its file, which only imported ones had until then.
     /// </remarks>
-    public const int CurrentIndexVersion = 2;
+    public const int CurrentIndexVersion = 3;
 
     /// <summary>Compares a folder listing against the index.</summary>
     /// <param name="filesOnDisk">What the capture folder currently holds.</param>

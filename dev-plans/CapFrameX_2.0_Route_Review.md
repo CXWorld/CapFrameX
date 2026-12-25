@@ -76,9 +76,13 @@ all the same, so that a row without it stands out.
 | `GET /api/records/{id:guid}/analysis` | the same, and computes | an id, names of metrics | 2, 6, 9 |
 | `GET /api/records/{id:guid}/series` | the same | an id, names of curves | 2, 6, 9 |
 | `GET /api/records/{id:guid}/sensors` | the same | an id | 2, 6, 9 |
-| `PATCH /api/records/{id:guid}` | writes seven texts into the capture's file. The index says which file that is, and the index is a file the user can change: so it has to lie in the capture folder, and is written with the user's rights | an id, the texts | 2, 6, 9 |
-| `DELETE /api/records/{id:guid}` | moves the capture's file to the recycle bin. The same holds, and the user himself has to be allowed to delete it | an id | 2, 6, 9 |
-| `GET /api/records/import/sources` | reads where CapFrameX 1.x kept its captures and counts them | - | 2, 6, 9 |
+| `PATCH /api/records/{id:guid}` | writes seven texts into the capture's file. The index says which file that is, and the index is a file the user can change: so it has to lie in the capture folder, and is written with the user's rights. Of a capture that is in the database it writes them there | an id, the texts | 2, 6, 9 |
+| `DELETE /api/records/{id:guid}` | moves the capture's file to the recycle bin. The same holds, and the user himself has to be allowed to delete it. A capture that is only in the database is written into the capture folder for that first, under the last part of the name it came with, and over no other file | an id | 2, 6, 9 |
+| `GET /api/records/import/sources` | reads where CapFrameX 1.x kept its captures and counts them, and those in the capture folder; says what is free on the drive of the database | - | 2, 6, 9 |
+| `GET /api/records/import/run` | says how far the import in the background is, and which files it could not use | - | 6 |
+| `POST /api/records/import/run` | starts one: without a path of all that the route above counts, which is how the first start asks; with one like `POST /api/records/import` below. One at a time, and only while the drive has room for it | a path | 2, 6, 9 |
+| `POST /api/records/import/run/cancel` | stops it | - | 6 |
+| `DELETE /api/records/import/run` | forgets what came of it | - | 6 |
 | `POST /api/records/import` | **reads any file or folder the caller names** and copies the captures in it into the database. It may lie anywhere, since that is what an import is for, and is read with the user's rights: what he could not read himself is not read, and no error tells of its contents | a path | 2, 6, 9 |
 | `POST /api/aggregation/preview` | reads the captures of up to a hundred records and computes | ids, names of metrics | 2, 6, 9 |
 | `POST /api/aggregation` | the same, and writes the result as a new capture into the capture folder. Its name comes out of the first capture, which anybody may have written: nothing in it can lead out of the folder | ids, names of metrics | 2, 6, 9 |
@@ -144,12 +148,12 @@ A design is a document the caller writes. What becomes of it is under "What stay
 
 ## What a client can put in
 
-Two of them are paths, one is the number of a process, and none is the name of a file.
+Three of them are paths, one is the number of a process, and none is the name of a file.
 
 | Input | What it is | What becomes of it |
 |---|---|---|
 | `PathSettingsPatch.CaptureDirectory` | **a path**, of a folder | rules 2 and 3. Refused: relative ones, devices (`\\.\`, `\\?\`, `nul`, `com1`, with any extension), pipes, a second content of a file (`a:b`), names that end with a dot or a space, folders of Windows, programs and other users, also behind a link. `..` is resolved first. A share of another PC is taken |
-| `ImportRequest.Path` | **a path**, of a file or folder | rule 2, the same forms. It may lie anywhere the user can read |
+| `ImportRequest.Path`, `ImportRunRequest.Path` | **a path**, of a file or folder | rule 2, the same forms. It may lie anywhere the user can read |
 | `CaptureTargetRequest.ProcessId` | **the number of a process** | rule 5: only one of the list |
 | `Records.id`, `RecordSensors.id`, `Comparisons.id`, `AggregationRequest.RecordIds`, `ReportRequest.Ids`, `ComparisonSetItemRequest.RecordId`, `ComparisonOptionsDto.Baseline`, `ComparisonSettingsPatch.LastSetId` | an id of the database, a GUID | looked up. The path of the capture behind it comes out of the database and is held for the user's word, not for ours |
 | `Overlay.id`, `OverlayEditor.overlayId`, `OpenOverlayEditorRequest.ProfileId`, `OverlayActiveRequest.ProfileId`, `OverlayPreviewRequest.ProfileId`, `CreateOverlayProfileRequest.CopyOf` | the id of a design, which is the name of its file without `.json` | looked up in the list of the folder, letter by letter. Only a name that came out of the list is put into a path |

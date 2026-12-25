@@ -351,10 +351,10 @@ public sealed class RecordIndexTests : IAsyncLifetime
         Write("copy", capture);
         await ScanAsync();
 
+        // Without being read again: what is in it was found out by the first one.
         var again = await ScanAsync();
 
-        Assert.True(again.IsEmpty);
-        Assert.Equal(1, again.Duplicates);
+        Assert.Equal(default, again);
         Assert.Single(await SessionsAsync());
     }
 
@@ -456,6 +456,7 @@ public sealed class RecordIndexTests : IAsyncLifetime
             new RecordFileReader(),
             new AnalysisService(new AnalysisSettings()),
             new RecordIndexOptions { CaptureDirectory = _captures },
+            new RecordGate(),
             NullLogger<RecordIndex>.Instance);
 
     private async Task<List<Session>> SessionsAsync()

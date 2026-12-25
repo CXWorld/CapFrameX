@@ -50,6 +50,7 @@ public sealed class RecordIndexerTests : IAsyncLifetime
         services.AddSingleton<RecordFileReader>();
         services.AddSingleton<AnalysisSettings>();
         services.AddSingleton<AnalysisService>();
+        services.AddSingleton<RecordGate>();
         services.AddScoped<RecordIndex>();
         services.AddSingleton<IBridgeEventPublisher>(_events);
 

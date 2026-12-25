@@ -163,6 +163,22 @@ public static class UserFiles
             Path.Combine(folder, $".{Guid.NewGuid():N}.tmp"), FileMode.CreateNew, FileAccess.Write, FileShare.None, FileOptions.DeleteOnClose);
     }
 
+    /// <summary>What the user can still write on the drive of a folder, in bytes.</summary>
+    /// <param name="folder">The folder.</param>
+    /// <returns><c>null</c> where that cannot be found out, as for a share.</returns>
+    public static long? FreeSpace(string folder) =>
+        Access.Use<long?>(folder, () =>
+        {
+            try
+            {
+                return new DriveInfo(folder).AvailableFreeSpace;
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
+            {
+                return null;
+            }
+        });
+
     /// <summary>For what needs more than the above: see <see cref="IUserFileAccess.Use{T}"/>.</summary>
     /// <param name="path">The file or folder.</param>
     /// <param name="work">What to do.</param>
