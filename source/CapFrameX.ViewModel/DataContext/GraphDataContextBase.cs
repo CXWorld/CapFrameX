@@ -6,6 +6,7 @@ using CapFrameX.Statistics.NetStandard;
 using CapFrameX.Statistics.NetStandard.Contracts;
 using CapFrameX.Statistics.PlotBuilder.Contracts;
 using OxyPlot;
+using Prism.Commands;
 using Prism.Events;
 using Prism.Mvvm;
 using System;
@@ -27,15 +28,23 @@ namespace CapFrameX.ViewModel.DataContext
 
         protected IRecordDataServer RecordDataServer { get; }
 
+        public DelegateCommand SavePlotAsSVG { get; }
+
+        public DelegateCommand SavePlotAsPNG { get; }
+
+        /// <param name="plotType">What the chart shows, for the name of the image file.</param>
         public GraphDataContextBase(IAppConfiguration appConfiguration,
             IRecordDataServer recordDataServer,
             IStatisticProvider frametimesStatisticProvider,
-            IEventAggregator eventAggregator)
+            IEventAggregator eventAggregator,
+            string plotType)
         {
             AppConfiguration = appConfiguration;
             RecordDataServer = recordDataServer;
             _frametimesStatisticProvider = frametimesStatisticProvider;
             _eventAggregator = eventAggregator;
+            SavePlotAsSVG = new DelegateCommand(() => OnSavePlotAsImage(plotType, "svg"), HasRecord);
+            SavePlotAsPNG = new DelegateCommand(() => OnSavePlotAsImage(plotType, "png"), HasRecord);
 
             SubscribeToAggregatorEvents();
         }
@@ -46,10 +55,15 @@ namespace CapFrameX.ViewModel.DataContext
             set
             {
                 RecordDataServer.CurrentSession = value;
+                SavePlotAsSVG.RaiseCanExecuteChanged();
+                SavePlotAsPNG.RaiseCanExecuteChanged();
             }
         }
 
-        protected void OnSavePlotAsImage(string plotType, string fileFormat)
+        // The image is named after the record.
+        private bool HasRecord() => RecordSession?.Info != null;
+
+        private void OnSavePlotAsImage(string plotType, string fileFormat)
         {
             var filename = string.Join("-", new string[] {
                     string.IsNullOrWhiteSpace(RecordSession.Info.GameName) ? RecordSession.Info.ProcessName: RecordSession.Info.GameName,
