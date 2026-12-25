@@ -510,6 +510,7 @@
     "ColorbarView_SizeOfPresentMonSPresent": "Größe des Ringpuffers für Present-Ereignisse in PresentMon. Startet den Aufnahmedienst neu.",
     "ColorbarView_StartMinimized": "Minimiert starten",
     "ColorbarView_StartWithWindows": "Mit Windows starten",
+    "ColorbarView_NotAvailableInPortable": "In der portablen Version nicht verfügbar.",
     "ColorbarView_TakeAScreenshot": "Screenshot erstellen",
     "ColorbarView_TargetVersion": "Zielversion",
     "ColorbarView_TimeWindowMs": "Zeitfenster (ms)",

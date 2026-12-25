@@ -510,6 +510,7 @@
     "ColorbarView_SizeOfPresentMonSPresent": "Tamaño del búfer circular de eventos present de PresentMon. Reinicia el servicio de captura.",
     "ColorbarView_StartMinimized": "Iniciar minimizado",
     "ColorbarView_StartWithWindows": "Iniciar con Windows",
+    "ColorbarView_NotAvailableInPortable": "No disponible en la versión portable.",
     "ColorbarView_TakeAScreenshot": "Hacer una captura de pantalla",
     "ColorbarView_TargetVersion": "Versión de destino",
     "ColorbarView_TimeWindowMs": "Ventana de tiempo (ms)",

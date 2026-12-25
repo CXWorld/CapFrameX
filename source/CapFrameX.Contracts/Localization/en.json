@@ -510,6 +510,7 @@
     "ColorbarView_SizeOfPresentMonSPresent": "Size of PresentMon’s present event ring buffer. Restarts the capture service.",
     "ColorbarView_StartMinimized": "Start minimized",
     "ColorbarView_StartWithWindows": "Start with Windows",
+    "ColorbarView_NotAvailableInPortable": "Not available in the portable version.",
     "ColorbarView_TakeAScreenshot": "Take a screenshot",
     "ColorbarView_TargetVersion": "Target version",
     "ColorbarView_TimeWindowMs": "Time window (ms)",

@@ -475,6 +475,7 @@
     "ColorbarView_SizeOfPresentMonSPresent": "Размер кольцевого буфера событий PresentMon. Перезапускает службу захвата.",
     "ColorbarView_StartMinimized": "Запускать свёрнутым",
     "ColorbarView_StartWithWindows": "Запускать вместе с Windows",
+    "ColorbarView_NotAvailableInPortable": "Недоступно в портативной версии.",
     "ColorbarView_TakeAScreenshot": "Сделать снимок экрана",
     "ColorbarView_TargetVersion": "Целевая версия",
     "ColorbarView_TimeWindowMs": "Окно (мс)",

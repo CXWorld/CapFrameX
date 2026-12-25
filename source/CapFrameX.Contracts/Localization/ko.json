@@ -509,6 +509,7 @@
     "ColorbarView_SizeOfPresentMonSPresent": "PresentMon의 Present 이벤트 순환 버퍼 크기입니다. 캡처 서비스를 다시 시작합니다.",
     "ColorbarView_StartMinimized": "최소화 상태로 시작",
     "ColorbarView_StartWithWindows": "Windows 시작 시 실행",
+    "ColorbarView_NotAvailableInPortable": "포터블 버전에서는 사용할 수 없습니다.",
     "ColorbarView_TakeAScreenshot": "스크린샷 촬영",
     "ColorbarView_TargetVersion": "대상 버전",
     "ColorbarView_TimeWindowMs": "시간 범위 (ms)",
