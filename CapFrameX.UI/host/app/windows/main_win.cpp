@@ -378,7 +378,7 @@ CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE instance, LPWSTR, int, void* sandb
 #ifdef CX_HOST_MEASURE
                      , measure
 #endif
-    ](service::Clock& clock, const std::function<void(service::Progress)>& tell) {
+    ](service::Clock& clock, const service::Tell& tell) {
         service::RuntimeFolder files(installation.runtime);
         service::LoopbackHealth health;
 #ifdef CX_HOST_MEASURE

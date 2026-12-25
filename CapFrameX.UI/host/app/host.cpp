@@ -173,8 +173,9 @@ void Host::Look() {
     // The window is there at once; this may take half a minute.
     search_ = std::thread([this] {
         const CefRefPtr<Host> host(this);
-        const auto connection = settings_.find(clock_, [host](service::Progress progress) {
-            CefPostTask(TID_UI, base::BindOnce([](CefRefPtr<Host> self, bool slow) { self->Show(slow ? "slow" : "starting", nullptr); }, host, progress == service::Progress::StillStarting));
+        const auto connection = settings_.find(clock_, [host](service::Progress progress, std::uint32_t number) {
+            const char* const state = progress == service::Progress::Starting ? "starting" : progress == service::Progress::CopyingDatabase ? "copying" : progress == service::Progress::ChangingDatabase ? "changing" : "slow";
+            CefPostTask(TID_UI, base::BindOnce([](CefRefPtr<Host> self, const char* now, std::uint32_t much) { self->Show(now, nullptr, "", much); }, host, state, number));
         });
         CefPostTask(TID_UI, base::BindOnce([](CefRefPtr<Host> self, service::Connection result) {
             self->searching_ = false;
@@ -327,7 +328,7 @@ void Host::Question(const std::string& name, CefRefPtr<CefFrame> frame, int numb
     });
 }
 
-void Host::Show(const char* state, const service::Connection* connection, const char* note) {
+void Host::Show(const char* state, const service::Connection* connection, const char* note, std::uint32_t number) {
     shown_ = std::string("window.cxStart?.('") + state + "'";
     if (connection && connection->failure) {
         const auto failure = *connection->failure;
@@ -335,10 +336,12 @@ void Host::Show(const char* state, const service::Connection* connection, const 
         failure_ = failure;
         const std::string problem(service::NameOf(failure.problem)), repair(service::NameOf(service::RepairFor(failure.problem)));
         settings_.say("service: " + problem + " (" + std::to_string(failure.code) + ")");
-        shown_ += ",'" + problem + "','" + repair + "'," + std::to_string(failure.code) + ",'" + note + "'";
+        shown_ += ",'" + problem + "','" + repair + "'," + std::to_string(failure.code) + ",'" + note + "'," + std::to_string(failure.needs);
+    } else if (number != 0) {
+        shown_ += ",'','',0,''," + std::to_string(number);
     }
     shown_ += ")";
-    // Fixed words and a number: nothing of it comes from outside.
+    // Fixed words and numbers: nothing of it comes from outside.
     if (browser_ && std::string(browser_->GetMainFrame()->GetURL()) == kStart) browser_->GetMainFrame()->ExecuteJavaScript(shown_, kStart, 0);
 }
 

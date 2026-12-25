@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <charconv>
 #include <fstream>
+#include <utility>
 
 namespace cx::service {
 namespace {
@@ -41,6 +42,25 @@ std::optional<std::uint16_t> ParsePort(std::string_view text) {
     const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), port);
     if (error != std::errc() || end != text.data() + text.size() || port == 0) return std::nullopt;
     return port;
+}
+
+std::optional<Work> ParseWork(std::string_view text) {
+    text = Trim(text);
+    // The names are those of ServiceStep; a test compares them.
+    constexpr std::pair<std::string_view, Step> steps[] = {{"copying ", Step::Copying}, {"changing ", Step::Changing}, {"needs ", Step::Needs}};
+    for (const auto& [name, step] : steps) {
+        if (!text.starts_with(name)) continue;
+        text.remove_prefix(name.size());
+        std::uint32_t number = 0;
+        const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), number);
+        if (error == std::errc() && end == text.data() + text.size()) return Work{step, number};
+    }
+    return std::nullopt;
+}
+
+std::optional<Work> RuntimeFolder::Working() {
+    const auto text = ReadShort(folder_ / "service.progress");
+    return text ? ParseWork(*text) : std::nullopt;
 }
 
 bool RuntimeFolder::WasExited() const {

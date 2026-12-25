@@ -14,6 +14,9 @@ constexpr std::uint32_t kPortInUse = 3;
 constexpr std::uint32_t kAlreadyRunning = 4;
 constexpr std::uint32_t kDatabaseUnusable = 6;
 constexpr std::uint32_t kDatabaseNewer = 7;
+constexpr std::uint32_t kDatabaseNotCopied = 8;
+constexpr std::uint32_t kDatabaseNotChanged = 9;
+constexpr std::uint32_t kDatabaseNewerWithCopy = 10;
 constexpr std::uint32_t kStarterFoundNoService = 100;
 constexpr std::uint32_t kStarterCouldNotStart = 101;
 constexpr std::uint32_t kStarterNotElevated = 102;
@@ -43,6 +46,9 @@ Verdict Judge(std::uint32_t code, Problem& problem) {
         case kPortInUse: problem = Problem::PortTaken; break;
         case kDatabaseUnusable: problem = Problem::DatabaseUnusable; break;
         case kDatabaseNewer: problem = Problem::DatabaseNewer; break;
+        case kDatabaseNotCopied: problem = Problem::DatabaseNotCopied; break;
+        case kDatabaseNotChanged: problem = Problem::DatabaseNotChanged; break;
+        case kDatabaseNewerWithCopy: problem = Problem::DatabaseNewerCopied; break;
         case kStarterFoundNoService: problem = Problem::ServiceMissing; break;
         case kStarterCouldNotStart: problem = Problem::ServiceNotStartable; break;
         default: {
@@ -83,6 +89,9 @@ Repair RepairFor(Problem problem) {
         case Problem::DatabaseNewer: return Repair::RepairInstallation;
         case Problem::PortTaken: return Repair::ChooseAnotherPort;
         case Problem::DatabaseUnusable:
+        case Problem::DatabaseNewerCopied:
+        case Problem::DatabaseNotCopied:
+        case Problem::DatabaseNotChanged:
         case Problem::Crashed:
         case Problem::NoAnswer: return Repair::ShowLog;
         case Problem::SchedulerUnavailable:
@@ -105,6 +114,9 @@ std::string_view NameOf(Problem problem) {
         case Problem::PortTaken: return "portTaken";
         case Problem::DatabaseUnusable: return "databaseUnusable";
         case Problem::DatabaseNewer: return "databaseNewer";
+        case Problem::DatabaseNewerCopied: return "databaseNewerCopied";
+        case Problem::DatabaseNotCopied: return "databaseNotCopied";
+        case Problem::DatabaseNotChanged: return "databaseNotChanged";
         case Problem::EndedAtOnce: return "endedAtOnce";
         case Problem::Crashed: return "crashed";
         case Problem::NoAnswer: return "noAnswer";
@@ -156,7 +168,7 @@ std::optional<Endpoint> ServiceLink::AnotherThan(const std::optional<Endpoint>& 
     return health_.Answers(*endpoint) ? endpoint : std::nullopt;
 }
 
-Connection ServiceLink::Connect(const Budget& budget, const std::function<void(Progress)>& tell) {
+Connection ServiceLink::Connect(const Budget& budget, const Tell& tell) {
     Connection connection;
 
     // The service first, whatever the task says: it may have been started without it, or go on after somebody ended the task.
@@ -165,8 +177,12 @@ Connection ServiceLink::Connect(const Budget& budget, const std::function<void(P
     auto state = starter_.Look();
     if ((connection.failure = Refusal(state))) return connection;
 
-    if (tell) tell(Progress::Starting);
+    if (tell) tell(Progress::Starting, 0);
     const auto begin = clock_.Now();
+    // What it said last that it is at, and when that was news. What is there now may be left from one that was killed.
+    auto work = files_.Working();
+    auto news = begin;
+    bool atWork = false, gone = false;
     const auto before = state;
 
     // Where it runs already, at the logon or for another window, there is nothing to start and only to wait for.
@@ -182,9 +198,27 @@ Connection ServiceLink::Connect(const Budget& budget, const std::function<void(P
     // A result counts when it was read twice: between two of its own entries the Task Scheduler may be asked as well.
     std::optional<std::uint32_t> readOnce;
 
-    while (!clock_.Stopped() && clock_.Now() - begin < budget.limit) {
+    while (!clock_.Stopped() && clock_.Now() - news < budget.limit) {
         clock_.Sleep(pause);
         pause = std::min(pause * 3 / 2, std::chrono::milliseconds(400));
+
+        const auto now = files_.Working();
+        // While the service writes it, it is empty for a moment.
+        const bool perhapsGone = !now && work && !gone;
+        gone = !now;
+        if (now != work && !perhapsGone) {
+            work = now;
+            const bool works = work && work->step != Step::Needs;
+            if (works || atWork) {
+                news = clock_.Now();
+                // Done with it, and still to come up.
+                if (tell) tell(!works ? Progress::StillStarting : work->step == Step::Copying ? Progress::CopyingDatabase : Progress::ChangingDatabase, works ? work->number : 0);
+                toldLonger = true;
+            }
+            atWork = works;
+            // It is at that and answers nobody, and Windows takes two seconds to say so.
+            if (works) continue;
+        }
 
         if ((connection.endpoint = Answering())) return connection;
 
@@ -196,6 +230,8 @@ Connection ServiceLink::Connect(const Budget& budget, const std::function<void(P
             if (Judge(state.lastResult, problem) == Verdict::Failed) {
                 if (readOnce == state.lastResult) {
                     connection.failure = Failure{problem, state.lastResult};
+                    const auto left = files_.Working();
+                    if (problem == Problem::DatabaseNotCopied && left && left->step == Step::Needs) connection.failure->needs = left->number;
                     return connection;
                 }
                 readOnce = state.lastResult;
@@ -206,7 +242,7 @@ Connection ServiceLink::Connect(const Budget& budget, const std::function<void(P
 
         if (!toldLonger && clock_.Now() - begin >= budget.patience) {
             toldLonger = true;
-            if (tell) tell(Progress::StillStarting);
+            if (tell) tell(Progress::StillStarting, 0);
         }
     }
 

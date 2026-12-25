@@ -66,8 +66,19 @@ int main() {
     CHECK(files.WasExited());
     std::filesystem::remove(folder / "service.exit");
     CHECK(!files.WasExited());
+
+    // What it is at before it answers.
+    CHECK(ParseWork("copying 37") == Work(Step::Copying, 37) && ParseWork("changing 61000\n") == Work(Step::Changing, 61000) && ParseWork("needs 1234") == Work(Step::Needs, 1234));
+    for (const char* bad : {"", "copying", "copying ", "copying x", "copying -1", "copying 1 2", "copying 99999999999", "Copying 3", "copying  3", "3", "needs 3');alert(1"}) CHECK_FOR(bad, !ParseWork(bad));
+    CHECK(!files.Working());
+    Write(folder / "service.progress", "copying 5");
+    CHECK(files.Working() == Work(Step::Copying, 5));
     std::filesystem::remove_all(folder);
 
+    // The service writes the names of its steps in small letters.
+    CHECK(Source("Platform/ServiceProgressFile.cs").find("FileName = \"service.progress\"") != std::string::npos);
+    CHECK(Source("Platform/ServiceProgressFile.cs").find("{step.ToString().ToLowerInvariant()} {number}") != std::string::npos);
+    for (const char* step : {"    Copying,", "    Changing,", "    Needs,"}) CHECK_FOR(step, Source("Platform/ServiceProgressFile.cs").find(step) != std::string::npos);
     CHECK(Source("Platform/ServiceEndpointFile.cs").find("FileName = \"service.port\"") != std::string::npos);
     CHECK(Source("Platform/ServiceExitFile.cs").find("FileName = \"service.exit\"") != std::string::npos);
     CHECK(Source("Security/SessionTokenStore.cs").find("FileName = \"service.token\"") != std::string::npos);

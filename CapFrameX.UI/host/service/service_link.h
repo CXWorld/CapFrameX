@@ -28,6 +28,9 @@ enum class Problem {
     PortTaken,            // something else listens where it wants to
     DatabaseUnusable,     // its database is damaged or cannot be opened, and it does not begin with another one by itself
     DatabaseNewer,        // its database is a later version's
+    DatabaseNewerCopied,  // the same, and beside it lies a copy this version can use
+    DatabaseNotCopied,    // an update changes the database, and it could not make the copy it makes before
+    DatabaseNotChanged,   // an update could not change the database; there is the copy from before
     EndedAtOnce,          // it ended in order right after its start
     Crashed,              // it ended with an error nobody handled
     NoAnswer,             // it runs, or should, and does not answer
@@ -52,6 +55,8 @@ struct Failure {
     Problem problem;
     // The task's last result, or the error of Windows behind it; 0 where there is none.
     std::uint32_t code = 0;
+    // How much room the copy of the database needs, in MB; 0 where that is not what is wrong.
+    std::uint32_t needs = 0;
 };
 
 // What starts the service: on Windows its scheduled task.
@@ -108,13 +113,17 @@ private:
 };
 
 // How long to wait. After `patience` whoever asked is told that it takes longer; after `limit` it is a failure, though the service
-// may still come up. The first start after an update brings the database up to date.
+// may still come up. The first start after an update copies the database and changes it, which takes as long as that is large: while
+// the service says that it goes on, nobody gives up.
 struct Budget {
     std::chrono::milliseconds patience{5000};
     std::chrono::milliseconds limit{30000};
 };
 
-enum class Progress { Starting, StillStarting };
+enum class Progress { Starting, StillStarting, CopyingDatabase, ChangingDatabase };
+
+// Hears how it goes, with CopyingDatabase how much of it is done, in percent.
+using Tell = std::function<void(Progress, std::uint32_t)>;
 
 struct Connection {
     std::optional<Endpoint> endpoint;
@@ -129,7 +138,7 @@ public:
         : files_(files), starter_(starter), health_(health), clock_(clock) {}
 
     // Attaches to the service that runs; starts one where none does, and waits for it. Blocks: not for the thread of a window.
-    Connection Connect(const Budget& budget = {}, const std::function<void(Progress)>& tell = {});
+    Connection Connect(const Budget& budget = {}, const Tell& tell = {});
 
     // The service that answers now, where it is another than the known one: it was started again, with a new token, or only after nobody waited for it
     // any more. Starts nothing.

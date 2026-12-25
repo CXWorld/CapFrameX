@@ -3,7 +3,8 @@
 #include <string_view>
 
 // The page for the time before the service answers, and for when it does not. It needs nothing but the host. What it shows is named by
-// cxStart(state, failure, repair, code, note); the names are those of cx::service, and the note says what came of a repair.
+// cxStart(state, failure, repair, code, note, number); the names are those of cx::service, the note says what came of a repair, and the number is how much
+// of the database is copied, in percent, or how much room that needs, in MB.
 namespace cx::host {
 
 inline constexpr std::string_view kStartHtml = R"(<!doctype html>
@@ -49,6 +50,9 @@ const failures = {
   portTaken: ['Another program uses the port of the CapFrameX service', 'End that program and try again, or let CapFrameX use another port from now on.'],
   databaseUnusable: ['CapFrameX cannot open its database', 'The file is damaged, or another program has it open. Your captures are in it, so CapFrameX has left it as it is. The end of the log says which file it is.'],
   databaseNewer: ['The database is from a later version of CapFrameX', 'This version must not write into it, and has left it as it is. Install the later version again over this one to go on with your captures.'],
+  databaseNewerCopied: ['The database is from a later version of CapFrameX', 'This version must not write into it, and has left it as it is. Install the later version again over this one to go on with your captures. Or go back to the copy from before the update, without what was captured since: the end of the log says which file it is, and how.'],
+  databaseNotCopied: ['CapFrameX could not make a copy of its database', 'This version changes the database your captures are in, and makes a copy before. It has changed nothing.', 'The end of the log says what was in the way.', 'The copy needs {room} on the drive the database is on. Make room and try again.'],
+  databaseNotChanged: ['The update could not change the database', 'Your captures are safe: a copy from before the update lies beside the database, and CapFrameX puts nothing in its place by itself. The end of the log says which file it is, and how to go back to it.'],
   endedAtOnce: ['The CapFrameX service ended right after its start', 'Somebody may have closed it. Try again to start it once more.'],
   crashed: ['The CapFrameX service ended with an error', 'The end of its log says more.'],
   noAnswer: ['The CapFrameX service does not answer', 'It may still be starting. The end of its log says more.'],
@@ -61,10 +65,16 @@ const notes = {
   noLog: 'There is no log yet.',
 };
 const element = (id) => document.getElementById(id);
-window.cxStart = (state, failure, repair, code, note) => {
-  const [title, text] = state === 'failed' ? (failures[failure] ?? failures.noAnswer) : state === 'slow' ? ['Starting CapFrameX', 'This takes longer than usual.'] : ['Starting CapFrameX', ''];
+const waits = {
+  slow: () => 'This takes longer than usual.',
+  copying: (percent) => `This version changes the database your captures are in. CapFrameX makes a copy of it before: ${percent} %.`,
+  changing: () => 'CapFrameX brings its database into the form of this version.',
+};
+window.cxStart = (state, failure, repair, code, note, number = 0) => {
+  const [title, text, without, withRoom] = state === 'failed' ? (failures[failure] ?? failures.noAnswer) : ['Starting CapFrameX', waits[state]?.(number) ?? ''];
+  const room = number < 1024 ? `${number} MB` : `${(Math.ceil(number / 102.4) / 10).toFixed(1)} GB`;
   element('title').textContent = title;
-  element('text').textContent = text;
+  element('text').textContent = [text, number ? withRoom?.replace('{room}', room) : without].filter(Boolean).join(' ');
   element('code').textContent = state === 'failed' ? `${failure}, ${repair}${code ? `, 0x${code.toString(16)}` : ''}` : '';
   element('note').textContent = notes[note] ?? '';
   element('actions').hidden = state !== 'failed';

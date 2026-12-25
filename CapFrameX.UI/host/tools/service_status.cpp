@@ -58,8 +58,9 @@ int wmain(int count, wchar_t** arguments) {
     SteadyClock clock;
     const auto begin = clock.Now();
     const auto seconds = [&] { return std::chrono::duration<double>(clock.Now() - begin).count(); };
-    const auto connection = ServiceLink(files, starter, health, clock).Connect({}, [&](Progress progress) {
-        std::printf("%5.2f s  %s\n", seconds(), progress == Progress::Starting ? "starting" : "still starting");
+    const auto connection = ServiceLink(files, starter, health, clock).Connect({}, [&](Progress progress, std::uint32_t percent) {
+        if (progress == Progress::CopyingDatabase) std::printf("%5.2f s  copying the database, %u %%\n", seconds(), percent);
+        else std::printf("%5.2f s  %s\n", seconds(), progress == Progress::Starting ? "starting" : progress == Progress::ChangingDatabase ? "changing the database" : "still starting");
     });
     if (connection.endpoint) {
         std::printf("%5.2f s  %s on port %u\n", seconds(), connection.started ? "started, answers" : "attached", static_cast<unsigned>(connection.endpoint->port));
