@@ -257,6 +257,14 @@ try
 
     return ServiceExitCode.Ok;
 }
+catch (DatabaseUnusableException exception)
+{
+    // It is the only place the captures are in. The window says what to do about it, by the code.
+    log.Write(LogLevel.Critical, exception.Message);
+    Console.Error.WriteLine($"CapFrameX service: {exception.Message}");
+
+    return exception.ExitCode;
+}
 catch (Exception exception)
 {
     log.Write(LogLevel.Critical, "The service ends with an error.", exception);

@@ -12,6 +12,8 @@ constexpr std::uint32_t kOk = 0;
 constexpr std::uint32_t kNotElevated = 2;
 constexpr std::uint32_t kPortInUse = 3;
 constexpr std::uint32_t kAlreadyRunning = 4;
+constexpr std::uint32_t kDatabaseUnusable = 6;
+constexpr std::uint32_t kDatabaseNewer = 7;
 constexpr std::uint32_t kStarterFoundNoService = 100;
 constexpr std::uint32_t kStarterCouldNotStart = 101;
 constexpr std::uint32_t kStarterNotElevated = 102;
@@ -39,6 +41,8 @@ Verdict Judge(std::uint32_t code, Problem& problem) {
         case kNotElevated:
         case kStarterNotElevated: problem = Problem::NotElevated; break;
         case kPortInUse: problem = Problem::PortTaken; break;
+        case kDatabaseUnusable: problem = Problem::DatabaseUnusable; break;
+        case kDatabaseNewer: problem = Problem::DatabaseNewer; break;
         case kStarterFoundNoService: problem = Problem::ServiceMissing; break;
         case kStarterCouldNotStart: problem = Problem::ServiceNotStartable; break;
         default: {
@@ -75,8 +79,10 @@ Repair RepairFor(Problem problem) {
         case Problem::NotElevated: return Repair::RegisterTask;
         case Problem::StarterNotRun:
         case Problem::ServiceMissing:
-        case Problem::ServiceNotStartable: return Repair::RepairInstallation;
+        case Problem::ServiceNotStartable:
+        case Problem::DatabaseNewer: return Repair::RepairInstallation;
         case Problem::PortTaken: return Repair::ChooseAnotherPort;
+        case Problem::DatabaseUnusable:
         case Problem::Crashed:
         case Problem::NoAnswer: return Repair::ShowLog;
         case Problem::SchedulerUnavailable:
@@ -97,6 +103,8 @@ std::string_view NameOf(Problem problem) {
         case Problem::ServiceNotStartable: return "serviceNotStartable";
         case Problem::NotElevated: return "notElevated";
         case Problem::PortTaken: return "portTaken";
+        case Problem::DatabaseUnusable: return "databaseUnusable";
+        case Problem::DatabaseNewer: return "databaseNewer";
         case Problem::EndedAtOnce: return "endedAtOnce";
         case Problem::Crashed: return "crashed";
         case Problem::NoAnswer: return "noAnswer";
