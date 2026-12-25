@@ -162,6 +162,6 @@ namespace CapFrameX.View.Controls
         }
 
         private void OnNumberPreviewTextInput(object sender, TextCompositionEventArgs e)
-            => e.Handled = e.Text.Any(character => !char.IsAsciiDigit(character) && character != '.' && character != '-');
+            => e.Handled = e.Text.Any(character => !char.IsAsciiDigit(character) && character is not ('.' or ',' or '-'));
     }
 }

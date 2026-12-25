@@ -342,6 +342,17 @@ namespace CapFrameX.Test.ViewModel
         }
 
         [TestMethod]
+        public void CopyStyle_LeavesTheLimitsAloneByDefault()
+        {
+            // Copied from a value without limits, they would delete those of all others.
+            var checkboxes = CreateViewModel().Checkboxes;
+
+            Assert.IsFalse(checkboxes.Limits);
+            Assert.IsTrue(checkboxes.Colors);
+            Assert.IsTrue(checkboxes.Format);
+        }
+
+        [TestMethod]
         public void Undo_TakesBackATemplateAndEnablesSave()
         {
             var viewModel = CreateViewModel();
