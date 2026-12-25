@@ -471,9 +471,21 @@ now hold their frames in `CaptureDataJson`, so a record opens whether or not the
 still exists, has been moved, or sits on a drive nobody plugged in. The cost is storage - the
 running user's 306 captures are 483 MB of JSON - and it was taken knowingly.
 
-The folder scan stays for the service's own capture directory, so both shapes exist side by side:
-a record either carries its capture (imported) or points at one
-(found by the scan; the captures the service writes itself are such files). Both produce the same model, which is why the statistics, the detail view and
+**A capture of 2.0 is in the database only (decided 2026-12-25 by the owner: "Nur Datenbank").** It makes no file. What was put to him: "Es entstehen keine Dateien mehr. Wer eine braucht, exportiert sie." It holds for Windows and Linux, and for the aggregate of
+saved captures too. What follows from it:
+
+- **What is stored is what the file would have had** (`CaptureRecorder`): id, runs, sensors, machine and hash, as the text 1.x would write, letter by letter. So it is the same as an imported capture to everything that reads one. How a held capture lies in the
+  database only `StoredRecordFactory` and `RecordFileParts` know; packing it, should that come, is a matter of these two.
+- **It is in the list at once.** Before, the list waited for the folder to be quiet for two seconds, and read the file.
+- **No capture is lost to the database.** Where it does not take one - the drive is full, another program holds it for more than two seconds, it is damaged - the capture is written as a file into the capture folder, and the message of the capture view says so and why. The next scan
+  that can finds it there, and the import offers to take it in.
+- **Files come out by an export** (5.4): one capture, several, or all of them as an archive. The file is the one 1.x would have written, with the user's corrections, under 1.x's name for it.
+- **Whoever goes back to 1.9 has to export his captures of 2.0 first**: 1.9 reads files and knows nothing of the database. The settings say it where the export is.
+- **The database is the only copy.** It is never replaced or deleted by the service. One that is damaged, or that cannot be opened, ends the start, and so does one of a later version; the desktop program says which it is (Windows service plan 2.3).
+
+The folder scan stays for the capture directory, so both shapes exist side by side:
+a record either carries its capture (captured by 2.0, or imported) or points at one
+(a file found by the scan). Both produce the same model, which is why the statistics, the detail view and
 the chart need to know nothing about where a record came from.
 
 **A record can change from the second kind to the first (2026-12-25).** 1.x's usual folder is the one 2.0 watches, so on the first start
@@ -588,7 +600,7 @@ GET    /api/settings            PATCH /api/settings             -> AppSettingsDt
   that changes nothing does not rewrite the file - which would wake the watcher and re-index a
   record for no reason.
 - **An edit is written into the capture file**, and the index re-reads that one record immediately
-  rather than waiting for the watcher, so the next request answers with the edit.
+  rather than waiting for the watcher, so the next request answers with the edit. (Of a record that carries its capture, into its row: 5.2.)
 - **`records.changed` carries counts**, not the identities the sketch above shows. The frontend
   reloads the list on it either way, and counts are what the indexer already knows.
 
@@ -625,6 +637,17 @@ import was offered, so somebody who declined is not asked again at every start.
 
 The import in the background (2026-12-25) is the service's and not the window's: `import.changed` says how far it is. It stores one file at a time, waits while a
 capture runs, and does not begin where the drive has no room. One that ends with the service is offered again, not taken up by itself.
+
+**Records get out by an export (2026-12-25)**, as files of 1.x, which 1.9 opens and an import reads:
+
+```
+GET    /api/records/{id}/file                    -> the capture as its file, with its name
+POST   /api/records/export      { ids? }         -> a ZIP archive of those records, or of all of them
+```
+
+The page never names a folder: a browser saves a download, and the desktop program asks with its own dialog. An archive rather than a folder, because writing into a folder would have been a second route that takes a path (route review). It is made while it is sent, one capture
+in memory at a time, so nobody knows its size before the end; the page shows how much has come. It ends with a comment that says how many captures are in it, and without that it is not saved: the service broke off. What cannot be read is named in a list in the archive, and counted
+by the page. In the page: the menu of a card (one, or those that are chosen), the line below the list, the Export menu of the analysis, and Settings, Paths and storage. "Open folder" below the list is gone, since the captures are not there any more; the settings have it beside the folder.
 
 Section 5.4 is complete.
 
@@ -843,7 +866,7 @@ Left out are `dxcompiler.dll` (WebGPU only) and every locale but `en-US`, which 
 | `window.minimize`, `toggleMaximize`, `close`, `setLayout` | a window that moves, or closes | sizes from the smallest to the screen, a mode of three; numbers that are none are dropped |
 | `files.openFolder`, `files.revealRecord` | a window of the Explorer the user did not ask for, one a second at most | four words and an id as the service writes one; the service names the path, and it has to be a file or folder there by a full path. Shown, never opened or run. **`captures` is any folder there is**: the page can set it by the service's API and have it shown |
 | `files.chooseFolder` | a dialog the user did not ask for, one at a time; the path of what he chooses in it | the dialog is Windows' own, and its title is the host's |
-| a download, and `files.saved` for what came of it | a dialog to save a file whose content the page made up, and the name the user gave it | the user names the place; three endings that Windows runs nothing by; its mark as a file from the web stays |
+| a download, and `files.saved` for what came of it | a dialog to save a file whose content the page made up, and the name the user gave it | the user names the place; four endings (`csv`, `json`, `png`, `zip`) that Windows runs nothing by; its mark as a file from the web stays |
 | `service.retry` | the page is loaded anew, and a service that has ended is started | it is the user's own service, by the task that is there |
 | `service.repair` | nothing while the service runs. Where it does not: Windows' question for administrator rights, which the user can refuse | only while a failure stands, and only its own repair; the host knows program and parameter, the page names neither |
 
