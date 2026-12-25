@@ -83,8 +83,10 @@
                                     </TextBlock.Foreground>
                                 </TextBlock>
                             </Grid>
-                            <TextBlock x:Name="LabelText" FontSize="11.5" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
-                                       Text="{Binding Label}" />
+                            <ctrls:NameWithUnitPanel VerticalAlignment="Center">
+                                <TextBlock FontSize="11.5" TextTrimming="CharacterEllipsis" Text="{Binding LabelName}" />
+                                <TextBlock FontSize="11.5" Text="{Binding LabelUnit}" />
+                            </ctrls:NameWithUnitPanel>
                         </DockPanel>
                     </Border>
                     <Rectangle x:Name="InsertMark" Width="3" Margin="-4,1,0,1" HorizontalAlignment="Left" RadiusX="1.5" RadiusY="1.5"

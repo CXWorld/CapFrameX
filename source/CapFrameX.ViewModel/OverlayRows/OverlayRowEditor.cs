@@ -51,7 +51,7 @@ namespace CapFrameX.ViewModel.OverlayRows
         private readonly List<INotifyPropertyChanged> _watched = new();
         private readonly Func<IReadOnlyList<IOverlayEntry>> _getDrawnEntries;
         private Dictionary<IOverlayEntry, OverlayValueItem> _values = new();
-        private readonly Dictionary<string, IOverlayEntry> _drawn = new(StringComparer.Ordinal);
+        private readonly Dictionary<IOverlayEntry, IOverlayEntry> _drawn = new();
         private OverlayRowItem _selectedRow;
         private OverlayValueItem _selectedValue;
         private OverlayRowItem _pressedBlock;
@@ -278,15 +278,19 @@ namespace CapFrameX.ViewModel.OverlayRows
         }
 
         /// <summary>The entry as the overlay draws it, or the one of the profile if it is not drawn.</summary>
-        internal IOverlayEntry GetDrawn(IOverlayEntry entry) => _drawn.GetValueOrDefault(entry.Identifier, entry);
+        internal IOverlayEntry GetDrawn(IOverlayEntry entry) => _drawn.GetValueOrDefault(entry, entry);
 
         private void ReadDrawnEntries()
         {
             _drawn.Clear();
-            foreach (var entry in _getDrawnEntries?.Invoke() ?? [])
+            // A profile file can hold the same identifier twice. The drawn entries have the order of the
+            // profile, so the first one belongs to the first, the second one to the second.
+            var drawn = (_getDrawnEntries?.Invoke() ?? []).Where(entry => entry?.Identifier != null)
+                .ToLookup(entry => entry.Identifier, StringComparer.Ordinal);
+            foreach (var entries in _entries.GroupBy(entry => entry.Identifier, StringComparer.Ordinal))
             {
-                if (entry?.Identifier != null)
-                    _drawn[entry.Identifier] = entry;
+                foreach (var (entry, copy) in entries.Zip(drawn[entries.Key]))
+                    _drawn[entry] = copy;
             }
         }
 

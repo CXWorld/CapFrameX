@@ -929,6 +929,38 @@ namespace CapFrameX.Test.ViewModel.OverlayRows
         }
 
         [TestMethod]
+        [DataRow("CPU Package (W)", "CPU Package", " (W)")]
+        [DataRow("DRAM (MT/s)", "DRAM", " (MT/s)")]
+        [DataRow("VRAM (Hot Spot) (°C)", "VRAM (Hot Spot)", " (°C)")]
+        [DataRow("Custom CPU Name", "Custom CPU Name", "")]
+        [DataRow("Latency (click to photon)", "Latency (click to photon)", "")]
+        [DataRow("(W)", "(W)", "")]
+        [DataRow("", "", "")]
+        public void AValue_KeepsItsUnitApartFromItsName(string label, string name, string unit)
+        {
+            var entry = OverlayRowProfile.Create("a", "A");
+            entry.Description = label;
+            var value = Create(new[] { entry }, out _).Items.OfType<OverlayRowItem>().Single().Values[0];
+
+            Assert.AreEqual((name, unit), (value.LabelName, value.LabelUnit));
+        }
+
+        [TestMethod]
+        public void AValueThatIsThereTwice_HasTheNameOfItsOwnRow()
+        {
+            var drawn = Array.Empty<IOverlayEntry>();
+            var editor = Create(Parse("<APP>:Framerate, B:b, Second <APP>:Framerate"), out var entries, () => drawn);
+
+            drawn = entries.Select(entry => entry.Clone()).ToArray();
+            foreach (var copy in drawn)
+                copy.GroupName = copy.GroupName.Replace("<APP>", "D3D12");
+            editor.RefreshValues();
+
+            Assert.AreEqual("D3D12", Row(editor, "<APP>").Label);
+            Assert.AreEqual("Second D3D12", Row(editor, "Second <APP>").Label);
+        }
+
+        [TestMethod]
         public void TheAppRow_HasTheNameTheOverlayDraws()
         {
             var drawn = Array.Empty<IOverlayEntry>();

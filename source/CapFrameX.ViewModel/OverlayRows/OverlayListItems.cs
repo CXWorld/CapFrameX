@@ -159,6 +159,9 @@ namespace CapFrameX.ViewModel.OverlayRows
             "CustomCPU", "CustomGPU", "CustomRAM", "Mainboard", "OS", "GPUDriver"
         };
 
+        // " (MT/s)" and its translations. What is longer explains the name and may be shortened with it.
+        private const int LongestUnit = 8;
+
         private readonly OverlayRowEditor _editor;
         private bool _isSelected;
         private bool _isPicked;
@@ -176,6 +179,15 @@ namespace CapFrameX.ViewModel.OverlayRows
         public IOverlayEntry Entry { get; }
 
         public string Label => CxLang.Instance.TranslateOverlayDescription(Entry);
+
+        /// <summary>The label without its unit. A narrow list shortens this part first.</summary>
+        public string LabelName => Label[..GetUnitStart(Label)];
+
+        /// <summary>
+        /// The unit at the end of the label with the space before it, " (W)", or empty. Values of one row
+        /// often have the same name, so only the unit tells them apart.
+        /// </summary>
+        public string LabelUnit => Label[GetUnitStart(Label)..];
 
         // The name screen readers get.
         public override string ToString() => Label;
@@ -267,6 +279,12 @@ namespace CapFrameX.ViewModel.OverlayRows
 
             string zeros = string.Concat(ValueText.Select(character => char.IsAsciiDigit(character) ? '0' : character));
             ReservedText = new[] { ReservedText, GetUsualRoom(Entry), zeros }.MaxBy(text => text.Length);
+        }
+
+        private static int GetUnitStart(string label)
+        {
+            int start = label.EndsWith(')') ? label.LastIndexOf(" (", System.StringComparison.Ordinal) : -1;
+            return start > 0 && label.Length - start <= LongestUnit ? start : label.Length;
         }
 
         private static string GetUsualRoom(IOverlayEntry entry)

@@ -22,6 +22,7 @@ using CapFrameX.Contracts.Overlay;
 using CapFrameX.Contracts.RTSS;
 using CapFrameX.Contracts.Sensor;
 using CapFrameX.Hardware.Controller;
+using CapFrameX.Overlay;
 using CapFrameX.PresentMonInterface;
 using CapFrameX.Test.Localization;
 using CapFrameX.Test.ViewModel.OverlayRows;
@@ -175,6 +176,37 @@ namespace CapFrameX.Test.View
             }
         }
 
+        [TestMethod]
+        public void AShortenedValue_KeepsItsUnit()
+        {
+            // As wide as in the smallest window, where "CPU Package (W)" and "CPU Package (°C)" both read "CPU Package…".
+            Show("CPU Package:watts degrees", entries =>
+            {
+                Prepare(entries[0], "CPU Package (W)", 7.7, "{0,5:F1}", "W  ");
+                Prepare(entries[1], "CPU Package (°C)", 70.0, "{0,5:F0}", "°C ");
+            });
+
+            var row = (OverlayRowItem)_editor.Items[0];
+            Assert.IsTrue(row.Values.Any(value => Texts(value).Any(TrimmedTextToolTip.IsTrimmed)), "the names have to be too long here");
+            foreach (var (value, unit) in row.Values.Zip(new[] { "(W)", "(°C)" }))
+            {
+                var text = Texts(value).Single(element => element.Text.EndsWith(unit, StringComparison.Ordinal));
+                Assert.IsFalse(TrimmedTextToolTip.IsTrimmed(text), $"{unit} is cut off");
+                Assert.IsTrue(Texts(value).All(other => other == text || Rect.Intersect(Bounds(other), Bounds(text)) is not { Width: > 0.5 }), $"{unit} is covered");
+            }
+
+            IEnumerable<TextBlock> Texts(OverlayValueItem value)
+                => Find<TextBlock>(_list).Where(element => element.DataContext == value && element.IsVisible && element.Text.Length > 0);
+
+            static void Prepare(IOverlayEntry entry, string description, double value, string digits, string unit)
+            {
+                ((OverlayEntryWrapper)entry).Description = description;
+                entry.Value = value;
+                entry.ValueAlignmentAndDigits = digits;
+                entry.ValueUnitFormat = unit;
+            }
+        }
+
         private Rect Bounds(FrameworkElement element) => new(element.TranslatePoint(new Point(), _control), element.RenderSize);
 
         private static bool OpensMenu(UIElement element)
@@ -186,10 +218,11 @@ namespace CapFrameX.Test.View
             return !e.Handled;
         }
 
-        private void Show(string profile)
+        private void Show(string profile, Action<IOverlayEntry[]> prepare = null)
         {
             _languageSubscriptions = new CxLangSubscriptions();
             var entries = OverlayRowProfile.Parse(profile).ToArray();
+            prepare?.Invoke(entries);
             var configuration = new Mock<IAppConfiguration>();
             configuration.SetupAllProperties();
             configuration.SetupGet(config => config.OnValueChanged).Returns(Observable.Never<(string key, object value)>());

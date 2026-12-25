@@ -6,6 +6,7 @@ paths:
   - "source/CapFrameX.View/OverlayView.xaml"
   - "source/CapFrameX.View/Controls/OverlayRowEditorControl.xaml*"
   - "source/CapFrameX.View/Controls/OverlayProfileBar.xaml*"
+  - "source/CapFrameX.View/Controls/NameWithUnitPanel.cs"
   - "source/CapFrameX.View/Styles/CxOverlayRows.xaml"
   - "source/CapFrameX.MVVM/Converter/ReadableColorConverter.cs"
   - "source/CapFrameX.Test/ViewModel/OverlayRows/**"
@@ -98,10 +99,14 @@ only as `GroupSeparators` of the row below.
   reading in a value of the list stands to the right in a room for its usual digits (`ReservedText`: three,
   four for MHz, RPM, MB and MT/s, two for V, and those behind the point), which only grows. Otherwise every
   change from 99 to 100 would move the values behind it.
+- A list that is too narrow shortens the names of its values, but keeps the units (`NameWithUnitPanel`): "CPU
+  Package (W)" and "CPU Package (°C)" both read "CPU Package…" in the smallest window until 2026-12-25. Only when
+  less than a letter would be left of the name, the unit goes instead. The tool tip has the full text.
 - What the page shows comes from the drawn entries (`IOverlayService.CurrentOverlayEntries`), not from those
   of the profile. For the CapFrameX renderers `PresentMonOverlayMetrics` writes frame rate, frame time,
   display time and the name behind `<APP>` into copies only; the entries of the profile hold the values of
   RTSS, which are 0 without it. The field "Name" keeps `<APP>` and a hint below it says what it becomes.
+  The drawn entries have the order of the profile; that tells two entries with the same identifier apart.
 - Of the texts only the system infos (CPU, GPU, RAM, mainboard, OS, driver) stand behind their name. The
   others, such as the capture status, are sentences that change and would move the values behind them.
 - Overlay colors are made for a dark panel. `ReadableColorConverter` moves names and values towards black
