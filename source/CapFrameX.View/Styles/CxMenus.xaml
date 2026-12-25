@@ -1,0 +1,37 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes">
+    <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="pack://application:,,,/MaterialDesignThemes.Wpf;component/Themes/MaterialDesignTheme.Menu.xaml" />
+    </ResourceDictionary.MergedDictionaries>
+
+    <!--What opens above the cards. MDIX draws menus in the color of the cards and without a line, so in the
+        dark theme they cannot be told from the page.-->
+    <Style x:Key="CxFloatingSurface" TargetType="Border">
+        <Setter Property="Margin" Value="8" />
+        <Setter Property="CornerRadius" Value="4" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Cx.Brush.Floating.Border}" />
+        <Setter Property="Background" Value="{DynamicResource Cx.Brush.Floating.Background}" />
+        <Setter Property="Effect" Value="{DynamicResource MaterialDesignShadowDepth2}" />
+        <Setter Property="SnapsToDevicePixels" Value="True" />
+    </Style>
+
+    <Style x:Key="CxContextMenu" TargetType="ContextMenu" BasedOn="{StaticResource MaterialDesignContextMenu}">
+        <Setter Property="materialDesign:MenuAssist.MenuItemsPresenterMargin" Value="0,6" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ContextMenu">
+                    <Grid>
+                        <!--Beside the items, not around them: the shadow would blur their text.-->
+                        <Border Style="{StaticResource CxFloatingSurface}" />
+                        <ScrollViewer Margin="8" Style="{DynamicResource {ComponentResourceKey ResourceId=MenuScrollViewer, TypeInTargetAssembly={x:Type FrameworkElement}}}">
+                            <ItemsPresenter Margin="{TemplateBinding materialDesign:MenuAssist.MenuItemsPresenterMargin}" Grid.IsSharedSizeScope="True" KeyboardNavigation.DirectionalNavigation="Cycle"
+                                            KeyboardNavigation.TabNavigation="Cycle" />
+                        </ScrollViewer>
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+</ResourceDictionary>

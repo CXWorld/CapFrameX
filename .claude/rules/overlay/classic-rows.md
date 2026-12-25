@@ -33,14 +33,14 @@ settings and passes them on.
   leaves nothing) passes it as `OsdEntry.GraphOnly`, the native `show_graph` 2; the hook channel writes
   `RShowGraph` 2. `OsdOverlayBridge.GetFrameFeedRequirements` subscribes to frames for it. Like the
   empty group, it reaches design blocks and the designer preview (`OverlayClassicPreviewFeed`).
-- **Small unit, per entry** (`IOverlayEntry.UnitSuperscript`, "Small unit" in the Format options card
-  of Overlay items; MCP `cfx_set_overlay_entry` `unitSuperscript`): checked, the CapFrameX renderers
+- **Small unit, per entry** (`IOverlayEntry.UnitSuperscript`, "Small unit" under "More options" of the
+  selected row; MCP `cfx_set_overlay_entry` `unitSuperscript`): checked, the CapFrameX renderers
   draw the unit at half the value size and raised; unchecked, at the value size on the baseline. New
   entries and profiles saved without the field read unchecked, so each renderer keeps the look it had:
   RTSS always draws the unit at half the value size (its size tag, as before), the CapFrameX renderers
   at the value size unless it is checked. The hook-free window takes it through `OsdEntry.UnitRaised`,
   the hook and the layer through the unit-style array below. It belongs
-  to the value's format, so "Apply to multiple entries" → Format copies it (`CopyValueFormat`,
+  to the value's format, so "Copy style to" with "Format" copies it (`CopyValueFormat`,
   `CopyFormatting`); the group-only `SetFormatForAllGroups` does not. In the CapFrameX renderers the
   top of a raised unit's capitals meets the top of the digits, and every unit of a column starts after
   the same gap: a whole space while the column has a baseline unit, as in 1.9.3, half of one when all

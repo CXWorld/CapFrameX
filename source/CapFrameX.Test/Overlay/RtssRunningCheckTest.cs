@@ -45,5 +45,19 @@ namespace CapFrameX.Test.Overlay
             Assert.AreEqual(RTSSService.RTSSLaunchDecision.Launch,
                 RTSSService.DecideLaunch(isInstalled: true, isRTSSRunning: false, gameIsRunning: false, gamePresentsWithVulkan: false));
         }
+
+        [TestMethod]
+        public void RtssIsMissing_WhenItIsNotStartedOrAStartDidNotWork()
+        {
+            var deferred = RTSSService.RTSSLaunchDecision.DeferredVulkanGameRunning;
+            var launch = RTSSService.RTSSLaunchDecision.Launch;
+            var running = RTSSService.RTSSLaunchDecision.AlreadyRunning;
+
+            Assert.IsTrue(RTSSService.IsMissing(deferred, null));
+            Assert.IsTrue(RTSSService.IsMissing(launch, launch), "RTSS did not come up after the last start.");
+            Assert.IsFalse(RTSSService.IsMissing(launch, null), "RTSS is just starting.");
+            Assert.IsFalse(RTSSService.IsMissing(launch, deferred));
+            Assert.IsFalse(RTSSService.IsMissing(running, launch));
+        }
     }
 }

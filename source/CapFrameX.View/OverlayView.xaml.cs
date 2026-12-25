@@ -61,10 +61,6 @@ namespace CapFrameX.View
 			DependencyProperty.Register(nameof(OverlayPositionHotkey), typeof(CXHotkey), typeof(OverlayView),
 			new FrameworkPropertyMetadata(default(CXHotkey), FrameworkPropertyMetadataOptions.BindsTwoWayByDefault));
 
-		public static readonly DependencyProperty ThreadAffinityConfigHotkeyProperty =
-			DependencyProperty.Register(nameof(ThreadAffinityHotkey), typeof(CXHotkey), typeof(OverlayView),
-			new FrameworkPropertyMetadata(default(CXHotkey), FrameworkPropertyMetadataOptions.BindsTwoWayByDefault));
-
 		public static readonly DependencyProperty ResetMetricsHotkeyProperty =
 			DependencyProperty.Register(nameof(ResetMetricsHotkey), typeof(CXHotkey), typeof(OverlayView),
 			new FrameworkPropertyMetadata(default(CXHotkey), FrameworkPropertyMetadataOptions.BindsTwoWayByDefault));
@@ -86,12 +82,6 @@ namespace CapFrameX.View
 		{
 			get => (CXHotkey)GetValue(OverlayPositionHotkeyProperty);
 			set => SetValue(OverlayPositionHotkeyProperty, value);
-		}
-
-		public CXHotkey ThreadAffinityHotkey
-		{
-			get => (CXHotkey)GetValue(ThreadAffinityConfigHotkeyProperty);
-			set => SetValue(ThreadAffinityConfigHotkeyProperty, value);
 		}
 
 		public CXHotkey ResetMetricsHotkey
@@ -134,16 +124,6 @@ namespace CapFrameX.View
 			}
 			catch { OverlayPositionHotkey = new CXHotkey(Key.P, ModifierKeys.Alt); }
 
-			// Thread affinity hotkey
-			try
-			{
-				var threadAffinityHotkeyString = (DataContext as OverlayViewModel).AppConfiguration.ThreadAffinityHotkey;
-				var keyStrings = threadAffinityHotkeyString.Split('+');
-
-				ThreadAffinityHotkey = CXHotkey.Create(keyStrings, Key.A, ModifierKeys.Control);
-			}
-			catch { ThreadAffinityHotkey = new CXHotkey(Key.A, ModifierKeys.Control); }
-
 			// Reset metrics hotkey
 			try
 			{
@@ -157,6 +137,9 @@ namespace CapFrameX.View
 
 		private void OverlayHotkeyTextBox_PreviewKeyDown(object sender, KeyEventArgs e)
 		{
+			if (CXHotkey.MovesFocus(e.Key, Keyboard.Modifiers))
+				return;
+
 			e.Handled = true;
 
 			var modifiers = Keyboard.Modifiers;
@@ -192,6 +175,9 @@ namespace CapFrameX.View
 
 		private void ConfigHotkeyTextBox_PreviewKeyDown(object sender, KeyEventArgs e)
 		{
+			if (CXHotkey.MovesFocus(e.Key, Keyboard.Modifiers))
+				return;
+
 			e.Handled = true;
 
 			var modifiers = Keyboard.Modifiers;
@@ -227,6 +213,9 @@ namespace CapFrameX.View
 
 		private void OverlayPositionHotkeyTextBox_PreviewKeyDown(object sender, KeyEventArgs e)
 		{
+			if (CXHotkey.MovesFocus(e.Key, Keyboard.Modifiers))
+				return;
+
 			e.Handled = true;
 
 			var modifiers = Keyboard.Modifiers;
@@ -260,43 +249,11 @@ namespace CapFrameX.View
 			Keyboard.ClearFocus();
 		}
 
-		private void ThreadAffinityHotkeyTextBox_PreviewKeyDown(object sender, KeyEventArgs e)
-		{
-			e.Handled = true;
-
-			var modifiers = Keyboard.Modifiers;
-			var key = e.Key;
-
-			if (key == Key.System)
-			{
-				key = e.SystemKey;
-			}
-
-			if (modifiers == ModifierKeys.None && key.IsEither(Key.Delete, Key.Back, Key.Escape))
-			{
-				ThreadAffinityHotkey = null;
-				(DataContext as OverlayViewModel).ThreadAffinityHotkeyString = string.Empty;
-				Keyboard.ClearFocus();
-				return;
-			}
-
-			if (key.IsEither(
-				Key.LeftCtrl, Key.RightCtrl, Key.LeftAlt, Key.RightAlt,
-				Key.LeftShift, Key.RightShift, Key.LWin, Key.RWin,
-				Key.Clear, Key.OemClear, Key.Apps))
-			{
-				return;
-			}
-
-			ThreadAffinityHotkey = new CXHotkey(key, modifiers);
-			var dataContext = DataContext as OverlayViewModel;
-			dataContext.ThreadAffinityHotkeyString = ThreadAffinityHotkey.ToString();
-
-			Keyboard.ClearFocus();
-		}
-
 		private void ResetMetricsHotkeyTextBox_PreviewKeyDown(object sender, KeyEventArgs e)
 		{
+			if (CXHotkey.MovesFocus(e.Key, Keyboard.Modifiers))
+				return;
+
 			e.Handled = true;
 
 			var modifiers = Keyboard.Modifiers;
@@ -342,16 +299,6 @@ namespace CapFrameX.View
 
 		private void SelectedColorChanged(object sender, RoutedPropertyChangedEventArgs<Color?> e) { }
 
-		private void LostFocus_PreviewKeyDown(object sender, KeyEventArgs e)
-		{
-			var key = e.Key;
-
-			if (key == Key.Enter)
-			{
-				OverlayItemDataGrid.Focus();
-			}
-		}
-
 		private void NumberValidationTextBox(object sender, TextCompositionEventArgs e)
 		{
 			Regex regex = new Regex("[^0-9.-]+");
@@ -362,11 +309,6 @@ namespace CapFrameX.View
 		{
 			Regex regex = new Regex("[^0-9]+");
 			e.Handled = regex.IsMatch(e.Text);
-		}
-
-		private void CopyButton_Click(object sender, RoutedEventArgs e)
-		{
-			CopyButtonPopup.IsOpen = true;
 		}
 	}
 }

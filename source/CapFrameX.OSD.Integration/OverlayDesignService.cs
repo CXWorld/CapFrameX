@@ -52,6 +52,7 @@ namespace CapFrameX.OSD.Integration
         public bool IsEnabled => CurrentDesign != null;
         public bool CanActivate => _configuration.EnableHookOverlay || _configuration.EnableHookFreeOverlay;
         public string Status { get { lock (_gate) return _status(); } }
+        public bool HasStatusMessage { get { lock (_gate) return _status() != CurrentModeStatus(); } }
         public event EventHandler Changed;
 
         public void RefreshProfiles()

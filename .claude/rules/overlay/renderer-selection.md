@@ -41,7 +41,8 @@ RTSS" off): the entry feed, the capture timer, the countdowns and the capture st
 auto-hide ("Auto hide while capture", `AutoDisableOverlay`) hides every renderer through
 `IsOverlayActive`; RTSS' global OSD switch (`OnOSDOff`/`OnOSDOn`, which also hides other RTSS
 clients) is only toggled when RTSS renders at the start, and given back at the stop even after a
-renderer switch. Tests: `CaptureManagerTest` (`AutoDisableOverlay_*`), `OverlayProfileRefreshTest`.
+renderer switch. What the start switched off, the stop switches on again, also when "Auto-disable" was
+unticked in between; before 2026-12-25 the overlay then stayed off. Tests: `CaptureManagerTest` (`AutoDisableOverlay_*`), `OverlayProfileRefreshTest`.
 
 A hide costs the game nothing in any CapFrameX renderer. The in-game hook and the Vulkan layer keep
 their OSD instance and GPU resources through it and only stop drawing (OSD repo CLAUDE.md, "Hide and
@@ -100,6 +101,24 @@ Until 2026-12-12 the show raised it first, and after one of three captures the h
 state for about 20 ms: "custom design cleared -> classic entries", the design parsed again. Test:
 `HookOverlayStatusEvaluatorTest` (`TheShowRaisesTheVisibilityAfterThePublishers_TheHideBeforeThem`).
 
+## Options without effect
+
+In the OSD options, what only RTSS reads ("Custom position") and what only the CapFrameX renderers read stand
+in groups of their own. A line above each group says so in every state, and the group is disabled with a
+renderer that does not use it; nothing is hidden, so nothing moves. The hook-free options stay enabled with
+the in-game renderer, since the hook-free window may stand in for it. The position hotkey only carries the
+line: a disabled box could not be cleared while its hotkey still acts. Test: `OverlayRendererOptionsTest`.
+
+## Why the overlay is not visible
+
+A line in the header of the Overlay page (`OverlayViewModel.OverlayStatusLine`) says why the overlay cannot be
+seen (`OverlayNotVisibleReason`), and only what CapFrameX knows for sure: renderer off, RTSS not installed, hidden
+by a capture (`CaptureManager.OSDAutoDisabled`), switched off, "Hide OSD on RTSS", RTSS not running. Otherwise it
+names the renderer. That RTSS does not run comes from the checks of the RTSS
+feed (`IRTSSService.IsMissingStream`), which start RTSS themselves: it counts as missing while a Vulkan game holds
+the start back, or when it still does not run after a start. Tests: `OverlayNotVisibleReasonTest`,
+`RtssRunningCheckTest`.
+
 ## Overlay preview
 
 "Preview" on the Overlay page starts vkcube (`OverlayPreviewApp`, CapFrameX.Overlay). RTSS draws into every
@@ -119,6 +138,9 @@ program, so it always worked there; the CapFrameX renderers need three things fo
 - **The place.** The hook-free window is anchored to a corner of the display, not to the target. With that
   renderer the preview's window is moved to the same corner (`GetWindowPosition`, the display's edges, not
   its work area), also when the renderer, the corner or the display changes while it is open.
+
+Opening the preview never switches the overlay on: it is a setting of the user, and the hotkey or the switch can
+show it while the cube runs. The button's tool tip gives the reason the overlay will be missing.
 
 A user reported on 2026-12-23 that the preview of 1.9.4 (CI build 408) stayed empty with both CapFrameX
 renderers while games showed them; which of the three it was there is not known. Tests:

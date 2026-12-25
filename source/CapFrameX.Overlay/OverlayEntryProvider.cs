@@ -146,6 +146,8 @@ namespace CapFrameX.Overlay
         private volatile HookOverlayStatus _hookOverlayStatus;
         public bool HasHardwareChanged { get; set; }
         public bool HasPendingChanges => _profileChangeTracker.HasPendingChanges;
+        private int _storageRevision;
+        public int StorageRevision => Volatile.Read(ref _storageRevision);
         public IObservable<IOverlayEntry[]> OverlayEntriesChanged => _overlayEntriesChanged;
         public bool ShowSystemTimeSeconds { get; set; }
 
@@ -354,10 +356,26 @@ namespace CapFrameX.Overlay
             MarkPendingChanges();
         }
 
+        public void PublishEntryOrder()
+        {
+            IOverlayEntry[] entries;
+            lock (_overlayEntriesGate)
+            {
+                if (_overlayEntries == null)
+                    return;
+                entries = _overlayEntries.ToArray();
+            }
+
+            _overlayEntriesChanged.OnNext(entries);
+        }
+
         public void MarkPendingChanges()
             => _profileChangeTracker.MarkPendingChanges();
 
-        public async Task SaveOverlayEntriesToJson(int targetConfig)
+        public void ResetPendingChanges()
+            => _profileChangeTracker.ResetPendingChanges();
+
+        public async Task<bool> SaveOverlayEntriesToJson(int targetConfig)
         {
             try
             {
@@ -388,11 +406,15 @@ namespace CapFrameX.Overlay
                 {
                     HasHardwareChanged = false;
                     _profileChangeTracker.ResetPendingChanges();
+                    Interlocked.Increment(ref _storageRevision);
                 }
+
+                return true;
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Unable to save overlay profile {profile}.", targetConfig + 1);
+                return false;
             }
         }
 
@@ -636,6 +658,7 @@ namespace CapFrameX.Overlay
             // Structural changes detected later (for example display hot-plug) explicitly mark the
             // profile dirty in RefreshDisplayEntries.
             _profileChangeTracker.ResetPendingChanges();
+            Interlocked.Increment(ref _storageRevision);
         }
 
         private void UpdateSensorIsActive(string identifier, bool isShownOnOverlay)
@@ -730,7 +753,8 @@ namespace CapFrameX.Overlay
 
                 bool exactMatchHandled = false;
 
-                if (sensorById.TryGetValue(configEntry.Identifier, out var sensorEntry))
+                if (sensorById.TryGetValue(configEntry.Identifier, out var sensorEntry)
+                    && !matchedSensorIds.Contains(configEntry.Identifier))
                 {
                     // Sensor with matching ID exists in current hardware
                     bool descriptionMatches = configEntry.Description == sensorEntry.Description;
@@ -895,7 +919,9 @@ namespace CapFrameX.Overlay
             // check separators
             var separatorDict = new Dictionary<string, int>();
 
-            foreach (var entry in configOverlayEntries)
+            // Entries without a group name are rows of their own, each with its own empty lines.
+            var groupedEntries = configOverlayEntries.Where(entry => !string.IsNullOrEmpty(entry.GroupName)).ToList();
+            foreach (var entry in groupedEntries)
             {
                 if (!separatorDict.ContainsKey(entry.GroupName))
                     separatorDict.Add(entry.GroupName, entry.GroupSeparators);
@@ -903,7 +929,7 @@ namespace CapFrameX.Overlay
                     separatorDict[entry.GroupName] = Math.Max(entry.GroupSeparators, separatorDict[entry.GroupName]);
             }
 
-            foreach (var entry in configOverlayEntries)
+            foreach (var entry in groupedEntries)
             {
                 entry.GroupSeparators = separatorDict[entry.GroupName];
             }

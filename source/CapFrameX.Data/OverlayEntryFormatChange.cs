@@ -7,7 +7,8 @@ namespace CapFrameX.Data
 	public class OverlayEntryFormatChange : BindableBase, IOverlayEntryFormatChange
 	{
 		private bool _colorsSelected = true;
-		private bool _limitsSelected = true;
+		// Copied from a value without limits, they would delete those of all others.
+		private bool _limitsSelected;
 		private bool _formatSelected = true;
 
 		public bool Colors

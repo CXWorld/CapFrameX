@@ -610,7 +610,7 @@ namespace CapFrameX.Test.ViewModel
             Assert.IsNotNull(root);
             var document = XDocument.Load(Path.Combine(root.FullName, "source", "CapFrameX.View", "OverlayView.xaml"));
             XNamespace mvvm = document.Root.GetNamespaceOfPrefix("mvvm");
-            var source = document.Descendants(wpf + "TabControl")
+            var source = document.Descendants()
                 .Single(element => (string)element.Attribute(xaml + "Name") == "OverlayTabs");
             var sourceTile = source.Elements(wpf + "TabItem")
                 .Single(element => (string)element.Attribute(xaml + "Name") == "TileOverlayTab");

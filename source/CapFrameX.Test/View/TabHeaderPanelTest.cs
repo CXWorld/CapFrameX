@@ -1,5 +1,6 @@
 using System.Linq;
 using System.Windows;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using CapFrameX.View.Controls;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -57,6 +58,24 @@ namespace CapFrameX.Test.View
             Assert.IsFalse(TrimmedTextToolTip.IsTrimmed((TextBlock)panel.Children[0]));
             Assert.IsTrue(TrimmedTextToolTip.IsTrimmed((TextBlock)panel.Children[1]));
             Assert.IsFalse(TrimmedTextToolTip.IsTrimmed(last));
+        }
+
+        [TestMethod]
+        public void TrailingContent_IsThereForScreenReadersWhileItIsVisible()
+        {
+            var save = new Button { Content = "Save" };
+            var bar = new UserControl { Content = save };
+            var tabs = new TrailingTabControl();
+            tabs.Items.Add(new TabItem { Header = "Rows" });
+            TabHeaderPanel.SetTrailing(tabs, bar);
+            var peer = UIElementAutomationPeer.CreatePeerForElement(tabs);
+
+            CollectionAssert.Contains(peer.GetChildren(), UIElementAutomationPeer.FromElement(bar));
+            Assert.AreEqual(AutomationControlType.Tab, peer.GetAutomationControlType());
+
+            bar.Visibility = Visibility.Collapsed;
+            peer.ResetChildrenCache();
+            CollectionAssert.DoesNotContain(peer.GetChildren(), UIElementAutomationPeer.FromElement(bar));
         }
 
         private static TabHeaderPanel Panel(params string[] headers)
