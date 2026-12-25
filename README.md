@@ -122,13 +122,13 @@ With **Off**, the overlay switches and the overlay hotkey have no effect. Two th
 - A game that already received the in-game overlay keeps it, hidden, until the game is restarted. Restart the game for a clean comparison.
 - The installer registers the Vulkan layer for all Vulkan games, so the Vulkan loader still loads it, but it stays passive while CapFrameX publishes no overlay data. To keep it out of Vulkan games entirely, set the environment variable `DISABLE_CAPFRAMEX_VULKAN_LAYER=1` before starting the game.
 
-Configure individual entries, colors, groups, and three profiles in **Overlay items**. OSD options include opacity, zoom, placement, a position hotkey, PresentMon replay buffering, and, for the classic rows, **Small units**, bold text, graphs without a frame and a text outline in a color of your choice, 1 or 2 px wide. **Small units** (off by default) shows the unit of every entry at half the value size, raised to the top of the digits, in the CapFrameX renderers; **Small unit** in an entry's format options sets a single one. Like RTSS, an entry with an empty group name shows no label, and an entry with **OSD** off and **Graph** on shows its graph without its row. Existing renderer selections are preserved. If v1.9.0 migrated your in-game selection to hook-free, you can select in-game again since 1.9.1.
+Arrange rows, values, colors and three profiles under **Row overlay** in the Overlay view. OSD options include opacity, zoom, placement, a position hotkey, PresentMon replay buffering, and, for the classic rows, **Small units**, bold text, graphs without a frame and a text outline in a color of your choice, 1 or 2 px wide. **Small units** (off by default) shows the unit of every entry at half the value size, raised to the top of the digits, in the CapFrameX renderers; **Small unit** under a row's **More options** sets a single one. Like RTSS, a row without a name shows no label, and a value whose graph is set to **Graph only** shows its graph without its row. Existing renderer selections are preserved. If v1.9.0 migrated your in-game selection to hook-free, you can select in-game again since 1.9.1.
 
 The group name `<APP>` (used by the FPS and frame time entries) shows the game's graphics API, as it does with RTSS. The in-game renderer shows the API it draws with, spelled as RTSS spells it: `D3D11`, `D3D12` or `Vulkan`. The hook-free renderer stays outside the game and shows the runtime that PresentMon reports: `DXGI`, `D3D9`, or `Other` when the game presents through neither, as many Vulkan and OpenGL games do. The in-game renderer also shows the PresentMon runtime until it has determined the API. The API entry of a capture uses the same spelling; captures recorded before this change keep `DX11` or `DX12`.
 
 ### Tile overlay
 
-Besides the row overlay of **Overlay items**, the CapFrameX in-game and hook-free renderers draw **tile overlays**: readings, bars, ring gauges, live charts, texts, icons, images and sensor groups (bars or a heatmap, for example every core load) arranged as tiles on a grid or a free canvas. RTSS keeps the row overlay.
+Besides the **row overlay**, the CapFrameX in-game and hook-free renderers draw **tile overlays**: readings, bars, ring gauges, live charts, texts, icons, images and sensor groups (bars or a heatmap, for example every core load) arranged as tiles on a grid or a free canvas. RTSS keeps the row overlay.
 
 - **Overlay → Tile overlay** lists the saved tile profiles. **Show in overlay** activates one, **Use row overlay** returns to the rows.
 - **Open tile editor** opens the editor with a live preview: add tiles from the palette, set their source, size and colors, and save the design as a profile.
@@ -725,17 +725,16 @@ The ignore list entries are drawn from the same process list that contains your 
 Contains the settings for the items displayed in the OSD as well as the settings for a run history and the aggregation function.  
 
 Left side  
-Overlay items list where you can set the items you want to see in the OSD and change their order by drag and drop. Items with the same group name will be displayed within a single line.
-Three profiles to save different overlay configurations.
+The rows of the overlay from top to bottom. Drag a row or a single value: dropped between two rows it becomes a row there, dropped on a row it joins that row. **×** or Delete removes a row from the overlay.
+Ctrl+click and Shift+click select several rows, also ones that are apart, to drag, remove or color them together. The bar at the left edge selects and drags a whole block, which are the rows between two empty lines.
+The two arrows of a row add an empty line above it or remove one. An empty line shows as "Empty line" in the list and as a gap in the overlay. Moving or removing rows neither adds nor removes empty lines.
+Beside the tabs you find three profiles for different overlay configurations, undo and redo, templates, and in the "⋮" menu further actions such as saving a copy to another profile.
 The overlay hotkey shows or hides CapFrameX's OSD. With the RTSS renderer, it controls CapFrameX's entries without hiding entries provided by other applications. With the renderer set to **Off**, it has no effect.
 
 Right side  
-Overlay items options  
-Here you can set colors, limits and font sizes for each individual overlay entry. The currently selected entry is always displayed at the top.  
-If you want to apply one or more of these settings to multiple entries, e.g. red color above a limit of 95 for all CPU thread loads, you can set them for one entry and then click on the "Sensor type" button at the bottom right side.
-This will apply the settings for all entries that are CPU loads. The same is possible for entries with the same group name, e.g. if you want a certain group color for all entries with group name X.
-The group name or sensor type for which settings are applied is always displayed next to the buttons.  
-At the bottom left side you can set separators for all currently used group names, setting one separator for a group results in an empty line above that group.
+**Selected row** holds the name and color of the row and the color and limits of the selected value; **More options** adds font sizes, the display of percentages, the graph and small units.  
+If you want to apply these settings to more values, e.g. red color above a limit of 95 for all CPU thread loads, set them for one value and choose "Same sensor type" under **Copy style to**. The same is possible for the row, all row names and all values.  
+**Add values** lists every value by category, with a search. **+** adds a value, "Add all" a family such as all CPU core clocks, and values can be dragged from here into the list.
 
 ## Analysis view
 This is where you can analyse the captures you made one by one.
@@ -774,12 +773,12 @@ The toolbar now shows you the options to activate the range slider and the conte
 ## Chart control
 | Action | Gesture |
 | --- | --- |
-Pan | Right mouse button, arrow keys(+ Ctrl = slow pan) |
-Pan(X-axis) | Shift + right mouse button |
-Pan(Y-axis) | Ctrl + right mouse button  |
+Pan | Right mouse button, arrow keys (+ Ctrl = slow pan) |
+Pan (X-axis) | Shift + right mouse button |
+Pan (Y-axis) | Ctrl + right mouse button  |
 Zoom | Mouse wheel |
-Zoom(X-axis) | Shift + mouse wheel |
-Zoom(Y-axis) | Ctrl + mouse wheel |
+Zoom (X-axis) | Shift + mouse wheel |
+Zoom (Y-axis) | Ctrl + mouse wheel |
 Zoom by rectangle | Middle mouse button |
 Reset | Left or middle mouse button double-click, ‘A’, Home |
 Show ‘tracker’ | Left mouse button |

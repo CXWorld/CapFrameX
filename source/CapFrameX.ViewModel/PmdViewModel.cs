@@ -37,6 +37,8 @@ namespace CapFrameX.ViewModel
 
         private string _selectedChartView = "Frametimes";
         private bool _useUpdateSession = false;
+        private const string NoValue = "–";
+
         private ISession _session;
         private ISession _previousSession;
         private string _cpuName;
@@ -84,15 +86,15 @@ namespace CapFrameX.ViewModel
         public ICommand CopyGpuPowerFrameTimesCommand { get; }
 
 
-        public string AvgPmdGPUPower { get; set; } = "NaN W";
-        public string AvgPmdCPUPower { get; set; } = "NaN W";
-        public string AvgPmdSystemPower { get; set; } = "NaN W";
-        public string AvgSensorGPUPower { get; set; } = "NaN W";
-        public string AvgSensorCPUPower { get; set; } = "NaN W";
-        public double AvgFPS { get; set; } = double.NaN;
-        public double GpuEfficiency { get; set; } = double.NaN;
-        public double CpuEfficiency { get; set; } = double.NaN;
-        public double SystemEfficiency { get; set; } = double.NaN;
+        public string AvgPmdGPUPower { get; set; } = NoValue;
+        public string AvgPmdCPUPower { get; set; } = NoValue;
+        public string AvgPmdSystemPower { get; set; } = NoValue;
+        public string AvgSensorGPUPower { get; set; } = NoValue;
+        public string AvgSensorCPUPower { get; set; } = NoValue;
+        public string AvgFPS { get; set; } = NoValue;
+        public string GpuEfficiency { get; set; } = NoValue;
+        public string CpuEfficiency { get; set; } = NoValue;
+        public string SystemEfficiency { get; set; } = NoValue;
 
 
         public bool UseLogging
@@ -432,6 +434,9 @@ namespace CapFrameX.ViewModel
         }
 
 
+        internal static string FormatValue(double value, int digits, string unit = "")
+            => double.IsNaN(value) ? NoValue : Math.Round(value, digits).ToString(CultureInfo.InvariantCulture) + unit;
+
         private void GetAverageMetrics()
         {
             //Initialize values
@@ -447,15 +452,15 @@ namespace CapFrameX.ViewModel
 
             void UpdateMetrics()
             {
-                AvgPmdGPUPower = $"{gpuPmdAverage} W";
-                AvgPmdCPUPower = $"{cpuPmdAverage} W";
-                AvgPmdSystemPower = $"{Math.Round(systemPmdAverage, 0)} W";
-                AvgSensorGPUPower = $"{gpuSensorAverage} W";
-                AvgSensorCPUPower = $"{cpuSensorAverage} W";
-                AvgFPS = fpsaverage;
-                GpuEfficiency = Math.Round(gpuEfficiency, 2);
-                CpuEfficiency = Math.Round(cpuEfficiency, 2);
-                SystemEfficiency = Math.Round(systemEfficiency, 2);
+                AvgPmdGPUPower = FormatValue(gpuPmdAverage, 0, " W");
+                AvgPmdCPUPower = FormatValue(cpuPmdAverage, 0, " W");
+                AvgPmdSystemPower = FormatValue(systemPmdAverage, 0, " W");
+                AvgSensorGPUPower = FormatValue(gpuSensorAverage, 0, " W");
+                AvgSensorCPUPower = FormatValue(cpuSensorAverage, 0, " W");
+                AvgFPS = FormatValue(fpsaverage, 1);
+                GpuEfficiency = FormatValue(gpuEfficiency, 2);
+                CpuEfficiency = FormatValue(cpuEfficiency, 2);
+                SystemEfficiency = FormatValue(systemEfficiency, 2);
 
                 RaisePropertyChanged(nameof(AvgPmdGPUPower));
                 RaisePropertyChanged(nameof(AvgPmdCPUPower));

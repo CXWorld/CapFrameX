@@ -17,7 +17,6 @@ using LiveCharts.Defaults;
 using LiveCharts.Wpf;
 using Microsoft.Extensions.Logging;
 using OxyPlot;
-using OxyPlot.Annotations;
 using OxyPlot.Axes;
 using OxyPlot.Legends;
 using Prism.Commands;
@@ -41,7 +40,6 @@ using System.Windows.Media;
 using ComparisonCollection = System.Collections.ObjectModel
     .ObservableCollection<CapFrameX.ViewModel.ComparisonRecordInfoWrapper>;
 using DragDropEffects = System.Windows.DragDropEffects;
-using FontWeights = OxyPlot.FontWeights;
 using IDropTarget = GongSolutions.Wpf.DragDrop.IDropTarget;
 using Point = CapFrameX.Statistics.NetStandard.Point;
 
@@ -105,7 +103,7 @@ namespace CapFrameX.ViewModel
         private int _barMinValue;
         private double _legendFontSizeFactor = 1.0;
         private double _varianceBarMinValue;
-        private bool _varianceAutoScaling = true;
+        private bool _varianceAutoScaling;
         private bool _showCustomTitle;
         private string _selectedChartView = "Frametimes";
         private EFilterMode _selectedFilterMode;
@@ -115,7 +113,8 @@ namespace CapFrameX.ViewModel
         private bool _isFpsChartDirty = true;
         private bool _isFrametimeChartDirty = true;
         private bool _useDisplayChangeSamplesForComparison;
-        private string _comparisonMetricSourceDescription = "Source: Presents";
+        // Kept as a key (LocalizedText) so the text follows a UI language change.
+        private LocalizedText _comparisonMetricSourceDescription = new LocalizedText("ComparisonViewModel_SourcePresents");
         private bool _isComparisonMetricSourceFallback;
         private readonly CoalescedUpdate _rangeSliderUpdate;
 
@@ -352,17 +351,12 @@ namespace CapFrameX.ViewModel
             }
         }
 
-        public string ComparisonMetricSourceDescription
-        {
-            get { return _comparisonMetricSourceDescription; }
-            private set
-            {
-                if (_comparisonMetricSourceDescription == value)
-                    return;
+        public string ComparisonMetricSourceDescription => _comparisonMetricSourceDescription.Resolve();
 
-                _comparisonMetricSourceDescription = value;
-                RaisePropertyChanged();
-            }
+        private void SetComparisonMetricSourceDescription(LocalizedText description)
+        {
+            _comparisonMetricSourceDescription = description;
+            RaisePropertyChanged(nameof(ComparisonMetricSourceDescription));
         }
 
         public bool IsComparisonMetricSourceFallback
@@ -920,7 +914,7 @@ namespace CapFrameX.ViewModel
 
             ComparisonColumnChartFormatter = value => value.ToString(string.Format("F{0}",
             _appConfiguration.FpsValuesRoundingDigits), CultureInfo.InvariantCulture);
-            PercentageFormatter = value => value.ToString("P");
+            PercentageFormatter = value => (100 * value).ToString("0.##", CultureInfo.InvariantCulture) + "%";
             SelectedComparisonContext = _appConfiguration.ComparisonContext.ConvertToEnum<EComparisonContext>();
             SelectedSecondComparisonContext = _appConfiguration.SecondComparisonContext.ConvertToEnum<EComparisonContext>();
 
@@ -929,7 +923,9 @@ namespace CapFrameX.ViewModel
                 if (e.PropertyName == nameof(CxLang.UiLanguage))
                 {
                     RefreshSortMetricNames();
+                    RaisePropertyChanged(nameof(ComparisonMetricSourceDescription));
                     UpdateComparisonMetricSourceLabels();
+                    UpdateVarianceTitles();
                     ComparisonFrametimesModel?.InvalidatePlot(false);
                     ComparisonFpsModel?.InvalidatePlot(false);
                     ComparisonDistributionModel?.InvalidatePlot(false);
@@ -979,6 +975,7 @@ namespace CapFrameX.ViewModel
             // Frametimes
             ComparisonFrametimesModel = new PlotModel
             {
+                Culture = CultureInfo.InvariantCulture,
                 // Automatic left margin, so long tick labels never push the axis title out.
                 PlotMargins = new OxyThickness(double.NaN, 10, 10, 70),
                 PlotAreaBorderColor = _appConfiguration.UseDarkMode ? OxyColor.FromArgb(100, 204, 204, 204) : OxyColor.FromArgb(50, 30, 30, 30),
@@ -986,10 +983,8 @@ namespace CapFrameX.ViewModel
                 DefaultFontSize = 13 * _legendFontSizeFactor
             };
 
-            ComparisonFrametimesModel.Legends.Add(new Legend()
+            ComparisonFrametimesModel.Legends.Add(new TopLegend()
             {
-                LegendPosition = LegendPosition.TopCenter,
-                LegendOrientation = LegendOrientation.Horizontal,
                 SeriesInvisibleTextColor = _appConfiguration.UseDarkMode ? OxyColors.White : OxyColors.Black
             });
 
@@ -1029,16 +1024,15 @@ namespace CapFrameX.ViewModel
             // FPS
             ComparisonFpsModel = new PlotModel
             {
+                Culture = CultureInfo.InvariantCulture,
                 PlotMargins = new OxyThickness(double.NaN, 10, 10, 70),
                 PlotAreaBorderColor = _appConfiguration.UseDarkMode ? OxyColor.FromArgb(40, 204, 204, 204) : OxyColor.FromArgb(20, 30, 30, 30),
                 TextColor = _appConfiguration.UseDarkMode ? OxyColors.White : OxyColors.Black,
                 DefaultFontSize = 13 * _legendFontSizeFactor
             };
 
-            ComparisonFpsModel.Legends.Add(new Legend()
+            ComparisonFpsModel.Legends.Add(new TopLegend()
             {
-                LegendPosition = LegendPosition.TopCenter,
-                LegendOrientation = LegendOrientation.Horizontal,
                 SeriesInvisibleTextColor = _appConfiguration.UseDarkMode ? OxyColors.White : OxyColors.Black
             });
 
@@ -1078,16 +1072,15 @@ namespace CapFrameX.ViewModel
             // Distribution
             ComparisonDistributionModel = new PlotModel
             {
+                Culture = CultureInfo.InvariantCulture,
                 PlotMargins = new OxyThickness(double.NaN, 10, 10, 70),
                 PlotAreaBorderColor = _appConfiguration.UseDarkMode ? OxyColor.FromArgb(40, 204, 204, 204) : OxyColor.FromArgb(20, 30, 30, 30),
                 TextColor = _appConfiguration.UseDarkMode ? OxyColors.White : OxyColors.Black,
                 DefaultFontSize = 13 * _legendFontSizeFactor
             };
 
-            ComparisonDistributionModel.Legends.Add(new Legend()
+            ComparisonDistributionModel.Legends.Add(new TopLegend()
             {
-                LegendPosition = LegendPosition.TopCenter,
-                LegendOrientation = LegendOrientation.Horizontal,
                 SeriesInvisibleTextColor = _appConfiguration.UseDarkMode ? OxyColors.White : OxyColors.Black
             });
 
@@ -1129,29 +1122,7 @@ namespace CapFrameX.ViewModel
             });
 
             ComparisonDistributionModel.Annotations.Clear();
-            var refreshRates = new List<int> { 30, 60, 90, 120, 144, 240 };
-
-            foreach (var rate in refreshRates)
-            {
-
-                LineAnnotation Line = new LineAnnotation()
-                {
-                    StrokeThickness = 2,
-                    Color = OxyColors.Gray,
-                    Type = LineAnnotationType.Vertical,
-                    Text = rate + " Hz",
-                    FontWeight = FontWeights.Bold,
-                    FontSize = 10,
-                    TextColor = OxyColor.FromRgb(150, 150, 150),
-                    TextOrientation = AnnotationTextOrientation.Horizontal,
-                    TextHorizontalAlignment = OxyPlot.HorizontalAlignment.Left,
-                    TextVerticalAlignment = OxyPlot.VerticalAlignment.Middle,
-                    TextPadding = -40,
-                    TextMargin = 7,
-                    X = 1000 / rate
-                };
-                ComparisonDistributionModel.Annotations.Add(Line); ;
-            }
+            Statistics.PlotBuilder.RefreshRateLine.AddTo(ComparisonDistributionModel);
 
             UpdateComparisonMetricSourceLabels();
         }
@@ -1274,13 +1245,22 @@ namespace CapFrameX.ViewModel
             }
         }
 
+        private void UpdateVarianceTitles()
+        {
+            var names = VarianceRanges.Names;
+            for (int i = 0; i < names.Length; i++)
+                ((StackedRowSeries)VarianceStatisticCollection[i]).Title = names[i];
+        }
+
         private void SetVarianceSeries()
         {
+            var ranges = VarianceRanges.Names;
+
             VarianceStatisticCollection = new SeriesCollection
                 {
                     new StackedRowSeries
                     {
-                        Title = $"< 2ms",
+                        Title = ranges[0],
                         Values = new ChartValues<double>(),
                         DataLabels = false,
                         Fill = new SolidColorBrush(Color.FromRgb(34, 151, 243)), // blue
@@ -1292,7 +1272,7 @@ namespace CapFrameX.ViewModel
 
                     new StackedRowSeries
                     {
-                        Title = $"< 4ms",
+                        Title = ranges[1],
                         Values = new ChartValues<double>(),
                         DataLabels = false,
                         Fill = new SolidColorBrush(Color.FromRgb(15, 120, 180)), // dark blue
@@ -1304,7 +1284,7 @@ namespace CapFrameX.ViewModel
 
                     new StackedRowSeries
                     {
-                        Title = $"< 8ms",
+                        Title = ranges[2],
                         Values = new ChartValues<double>(),
                         DataLabels = false,
                         Fill = new SolidColorBrush(Color.FromRgb(255, 180, 0)), // yellow
@@ -1316,7 +1296,7 @@ namespace CapFrameX.ViewModel
 
                     new StackedRowSeries
                     {
-                        Title = $"< 12ms",
+                        Title = ranges[3],
                         Values = new ChartValues<double>(),
                         DataLabels = false,
                         Fill = new SolidColorBrush(Color.FromRgb(241, 125, 32)), // orange
@@ -1328,7 +1308,7 @@ namespace CapFrameX.ViewModel
 
                     new StackedRowSeries
                     {
-                        Title = $"> 12ms",
+                        Title = ranges[4],
                         Values = new ChartValues<double>(),
                         DataLabels = false,
                         Fill = new SolidColorBrush(Color.FromRgb(200, 0, 0)), // red
@@ -1437,17 +1417,17 @@ namespace CapFrameX.ViewModel
             bool hasRecords = ComparisonRecords.Any() || additionalRecord != null;
             if (useDisplayTimes)
             {
-                ComparisonMetricSourceDescription = CxLang.T("ComparisonViewModel_SourceDisplayChangesAverageFPS");
+                SetComparisonMetricSourceDescription(new LocalizedText("ComparisonViewModel_SourceDisplayChangesAverageFPS"));
                 IsComparisonMetricSourceFallback = false;
             }
             else if (_appConfiguration.UseDisplayChangeMetrics && hasRecords)
             {
-                ComparisonMetricSourceDescription = CxLang.T("ComparisonViewModel_SourcePresentsDisplayDataUnavailable");
+                SetComparisonMetricSourceDescription(new LocalizedText("ComparisonViewModel_SourcePresentsDisplayDataUnavailable"));
                 IsComparisonMetricSourceFallback = true;
             }
             else
             {
-                ComparisonMetricSourceDescription = CxLang.T("ComparisonViewModel_SourcePresents");
+                SetComparisonMetricSourceDescription(new LocalizedText("ComparisonViewModel_SourcePresents"));
                 IsComparisonMetricSourceFallback = false;
             }
 
@@ -1742,14 +1722,15 @@ namespace CapFrameX.ViewModel
                 if (!IsContextLegendActive)
                     return;
 
+                var legendTitles = GetLegendTitles();
                 var titlesByRecordId = new Dictionary<string, string>();
-                for (int i = 0; i < ComparisonRecords.Count && i < labels.Length; i++)
+                for (int i = 0; i < ComparisonRecords.Count && i < legendTitles.Length; i++)
                 {
                     if (ComparisonRecords[i].IsHideModeSelected)
                         continue;
 
                     titlesByRecordId[ComparisonRecords[i].WrappedRecordInfo.FileRecordInfo.Id]
-                        = labels[i].Context;
+                        = legendTitles[i];
                 }
 
                 ApplySeriesTitles(ComparisonFrametimesModel, titlesByRecordId);
@@ -2206,7 +2187,7 @@ namespace CapFrameX.ViewModel
             double endTime = LastSeconds;
             var session = wrappedComparisonInfo.WrappedRecordInfo.Session;
 
-            IEnumerable<Point> distributionPoints = null;
+            IList<Point> distributionPoints = null;
 
 
             distributionPoints = _useDisplayChangeSamplesForComparison
@@ -2231,7 +2212,7 @@ namespace CapFrameX.ViewModel
 
             };
 
-            distributionSeries.Points.AddRange(distributionPoints.Select(pnt => new DataPoint(pnt.X, pnt.Y)));
+            distributionSeries.Points.AddRange(FrametimeDistributionLine.WithEmptyBins(distributionPoints).Select(pnt => new DataPoint(pnt.X, pnt.Y)));
             ComparisonDistributionModel.Series.Add(distributionSeries);
         }
 

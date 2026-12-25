@@ -94,6 +94,19 @@ namespace CapFrameX.Test.Overlay
             Assert.AreEqual("Drive Temperature", other.GroupName);
         }
 
+        [TestMethod]
+        public async Task SensorTwiceInTheProfile_IsLoadedOnce()
+        {
+            var sensor = CreateSensor("/nvme/0/temperature/0", "0_1_0", "Samsung SSD 990 PRO");
+            var saved = (OverlayEntryWrapper)SensorOverlayEntryFactory.Create(sensor);
+            WriteProfile(saved, saved);
+
+            var entries = await CreateProvider(sensor).GetOverlayEntries(updateFormats: false);
+
+            Assert.AreEqual(1, entries.Count(entry => entry.Identifier == sensor.Identifier),
+                "The same object twice in the list stops the overlay page from showing the profile.");
+        }
+
         private static SensorEntry CreateSensor(string identifier, string sortKey, string hardwareName)
         {
             return new SensorEntry
@@ -203,12 +216,12 @@ namespace CapFrameX.Test.Overlay
             Assert.AreEqual(saved.LowerLimitColor, loaded.LowerLimitColor);
         }
 
-        private void WriteProfile(OverlayEntryWrapper entry)
+        private void WriteProfile(params OverlayEntryWrapper[] entries)
         {
             File.WriteAllText(Path.Combine(_configFolder, "OverlayEntryConfiguration_0.json"),
                 JsonConvert.SerializeObject(new OverlayEntryPersistence
                 {
-                    OverlayEntries = new List<OverlayEntryWrapper> { entry }
+                    OverlayEntries = entries.ToList()
                 }));
         }
 

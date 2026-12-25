@@ -286,6 +286,7 @@ namespace CapFrameX.Test.Integration
             await context.Telemetry.CompleteCatalogAsync(0, CpuCatalog("old/cpu"));
             context.Telemetry.Emit(("old/cpu", 70));
             string healthyStatus = context.Service.Status;
+            Assert.IsFalse(context.Service.HasStatusMessage, "overlay and renderer alone are no message");
             // The hook-free bridge acknowledges successful application even when a
             // restart snapshot contains only null values and no new sensor reading.
             using var successfulRenderer = inGame ? Disposable.Empty
@@ -297,6 +298,7 @@ namespace CapFrameX.Test.Integration
             if (inGame) Assert.AreEqual(0, context.Channel.Pid);
             else Assert.AreEqual(0, context.Channels.Count);
             StringAssert.Contains(context.Service.Status, "Temporary sensor disconnect");
+            Assert.IsTrue(context.Service.HasStatusMessage);
             context.Ticks.OnNext(1);
             Assert.AreEqual(JTokenType.Null, context.Metrics["cpuLoad"].Type);
             StringAssert.Contains(context.Service.Status, "Temporary sensor disconnect",

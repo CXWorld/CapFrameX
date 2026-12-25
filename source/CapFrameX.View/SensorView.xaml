@@ -64,7 +64,7 @@
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="1*"></RowDefinition>
-                        <RowDefinition Height="105"></RowDefinition>
+                        <RowDefinition Height="Auto" MinHeight="105"></RowDefinition>
                     </Grid.RowDefinitions>
                     <DataGrid Grid.Row="0" x:Name="SensorItemDataGrid" FocusVisualStyle="{x:Null}" Height="Auto" Margin="10 0" FontSize="12"
 					         SelectedIndex="{Binding SelectedSensorEntryIndex}" SelectedItem="{Binding SelectedSensorEntry}" ItemsSource="{Binding SensorEntries}"
@@ -203,15 +203,98 @@
                                     Polling period [ms] for sensor logging
                                 </ComboBox.ToolTip>
                             </ComboBox>
-                            <!--The row is centred in its card (460, about 430 at 1080p and 150 %) and must not grow
-                                past it, or the last button is cut off.-->
-                            <StackPanel Orientation="Horizontal">
-                                <Button Width="28" Height="28" Margin="12 10 0 0" Style="{StaticResource MaterialDesignFloatingActionMiniSecondaryButton}"
+                        </StackPanel>
+                        <!--Beside the group control: in the line above, long translations push the buttons out of the card.-->
+                        <StackPanel Orientation="Horizontal">
+                            <StackPanel Orientation="Horizontal" Margin="5 0 0 0" ToolTip="{loc:Tr SensorView_CheckOrUncheckGroupsOf}" ToolTipService.Placement="Top">
+                                <materialDesign:PopupBox StaysOpen="True" IsEnabled="{Binding Path=UseSensorLogging}" Foreground="{DynamicResource MaterialDesign.Brush.Foreground}">
+                                    <materialDesign:Card MinWidth="220" Margin="0 0 0 -10">
+                                        <StackPanel>
+                                            <Grid Margin="8 8 8 8">
+                                                <Grid.Resources>
+                                                    <Style TargetType="CheckBox"
+    											BasedOn="{StaticResource MaterialDesignCheckBox}">
+                                                        <Setter Property="Margin" Value="8,8,10,8" />
+                                                    </Style>
+                                                    <Style TargetType="TextBox" BasedOn="{StaticResource CxTextBox}">
+                                                        <Setter Property="materialDesign:HintAssist.IsFloating" Value="True" />
+                                                        <Setter Property="Margin" Value="8,8,8,8" />
+                                                    </Style>
+                                                </Grid.Resources>
+                                                <Grid.RowDefinitions>
+                                                    <RowDefinition Height="*" />
+                                                    <RowDefinition Height="*" />
+                                                    <RowDefinition Height="*" />
+                                                    <RowDefinition Height="*" />
+                                                    <RowDefinition Height="*" />
+                                                </Grid.RowDefinitions>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="41"/>
+                                                    <ColumnDefinition Width="41"/>
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Margin="5" Grid.Row="0" Grid.Column="0" Text="{loc:Tr SensorView_CPUBasics}" VerticalAlignment="Center"/>
+                                                <Button Margin="5" Grid.Row="0" Grid.Column="1" Command="{Binding Path=SensorSubModelGroupControl.CheckCpuBasics}" Style="{StaticResource MaterialDesignFloatingActionMiniButton}"  
+                                                        Width="20" Height="20" ToolTip="{loc:Tr SensorView_CheckCPUBasics}" materialDesign:RippleAssist.Feedback="#DD000000" Foreground="White">
+                                                    <materialDesign:PackIcon Kind="Done" Height="15" Width="15" />
+                                                </Button>
+                                                <Button Margin="5" Grid.Row="0" Grid.Column="2" Command="{Binding Path=SensorSubModelGroupControl.UncheckCpuBasics}" Style="{StaticResource MaterialDesignFloatingActionMiniButton}" 
+                                                        Width="20" Height="20" ToolTip="{loc:Tr SensorView_UncheckCPUBasics}" materialDesign:RippleAssist.Feedback="#DD000000" Foreground="White">
+                                                    <materialDesign:PackIcon Kind="Remove"  Height="15" Width="15" />
+                                                </Button>
+
+                                                <TextBlock Margin="5" Grid.Row="1" Grid.Column="0" Text="{loc:Tr SensorView_GPUBasics}" VerticalAlignment="Center"/>
+                                                <Button Margin="5" Grid.Row="1" Grid.Column="1" Command="{Binding Path=SensorSubModelGroupControl.CheckGpuBasics}" Style="{StaticResource MaterialDesignFloatingActionMiniButton}" 
+                                                        Width="20" Height="20" ToolTip="{loc:Tr SensorView_CheckGPUBasics}" materialDesign:RippleAssist.Feedback="#DD000000" Foreground="White">
+                                                    <materialDesign:PackIcon Kind="Done" Height="15" Width="15" />
+                                                </Button>
+                                                <Button Margin="5" Grid.Row="1" Grid.Column="2" Command="{Binding Path=SensorSubModelGroupControl.UncheckGpuBasics}" Style="{StaticResource MaterialDesignFloatingActionMiniButton}" 
+                                                        Width="20" Height="20" ToolTip="{loc:Tr SensorView_UncheckGPUBasics}" materialDesign:RippleAssist.Feedback="#DD000000" Foreground="White">
+                                                    <materialDesign:PackIcon Kind="Remove" Height="20" Width="15" />
+                                                </Button>
+                                            
+                                                <TextBlock Margin="5" Grid.Row="2" Grid.Column="0" Text="{loc:Tr SensorView_CPUThreadLoads}" VerticalAlignment="Center"/>
+                                                <Button Margin="5" Grid.Row="2" Grid.Column="1" Command="{Binding Path=SensorSubModelGroupControl.CheckCpuThreadLoads}" Style="{StaticResource MaterialDesignFloatingActionMiniButton}" 
+                                                        Width="20" Height="20" ToolTip="{loc:Tr SensorView_CheckCPUThreadLoads}" materialDesign:RippleAssist.Feedback="#DD000000" Foreground="White">
+                                                    <materialDesign:PackIcon Kind="Done" Height="15" Width="15" />
+                                                </Button>
+                                                <Button Margin="5" Grid.Row="2" Grid.Column="2" Command="{Binding Path=SensorSubModelGroupControl.UncheckCpuThreadLoads}" Style="{StaticResource MaterialDesignFloatingActionMiniButton}" 
+                                                        Width="20" Height="20" ToolTip="{loc:Tr SensorView_UncheckCPUThreadLoads}" materialDesign:RippleAssist.Feedback="#DD000000" Foreground="White">
+                                                    <materialDesign:PackIcon Kind="Remove" Height="15" Width="15" />
+                                                </Button>
+
+                                                <TextBlock Margin="5" Grid.Row="3" Grid.Column="0" Text="{loc:Tr SensorView_CPUCoreClocks}" VerticalAlignment="Center"/>
+                                                <Button Margin="5" Grid.Row="3" Grid.Column="1" Command="{Binding Path=SensorSubModelGroupControl.CheckCpuCoreClocks}" Style="{StaticResource MaterialDesignFloatingActionMiniButton}" 
+                                                        Width="20" Height="20" ToolTip="{loc:Tr SensorView_CheckCPUCoreClocks}" materialDesign:RippleAssist.Feedback="#DD000000" Foreground="White">
+                                                    <materialDesign:PackIcon Kind="Done" Height="15" Width="15" />
+                                                </Button>
+                                                <Button Margin="5" Grid.Row="3" Grid.Column="2" Command="{Binding Path=SensorSubModelGroupControl.UncheckCpuCoreClocks}" Style="{StaticResource MaterialDesignFloatingActionMiniButton}" 
+                                                        Width="20" Height="20" ToolTip="{loc:Tr SensorView_UncheckCPUCoreClocks}" materialDesign:RippleAssist.Feedback="#DD000000" Foreground="White">
+                                                    <materialDesign:PackIcon Kind="Remove" Height="15" Width="15" />
+                                                </Button>
+
+                                                <TextBlock Margin="5" Grid.Row="4" Grid.Column="0" Text="{loc:Tr SensorView_AllSensors}" VerticalAlignment="Center"/>
+                                                <Button Margin="5" Grid.Row="4" Grid.Column="1" Command="{Binding Path=SensorSubModelGroupControl.CheckAll}" Style="{StaticResource MaterialDesignFloatingActionMiniButton}" 
+                                                        Width="20" Height="20" ToolTip="{loc:Tr SensorView_CheckAllSensors}" materialDesign:RippleAssist.Feedback="#DD000000" Foreground="White">
+                                                    <materialDesign:PackIcon Kind="Done" Height="15" Width="15" />
+                                                </Button>
+                                                <Button Margin="5" Grid.Row="4" Grid.Column="2" Command="{Binding Path=SensorSubModelGroupControl.UncheckAll}" Style="{StaticResource MaterialDesignFloatingActionMiniButton}" 
+                                                        Width="20" Height="20" ToolTip="{loc:Tr SensorView_UncheckAllSensors}" materialDesign:RippleAssist.Feedback="#DD000000" Foreground="White">
+                                                    <materialDesign:PackIcon Kind="Remove" Height="15" Width="15" />
+                                                </Button>
+                                            </Grid>
+                                        </StackPanel>
+                                    </materialDesign:Card>
+                                </materialDesign:PopupBox>
+                                <TextBlock VerticalAlignment="Center" Foreground="{DynamicResource MaterialDesign.Brush.Foreground}" Text="{loc:Tr SensorView_GroupControl}"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="20 0 0 0">
+                                <Button Width="28" Height="28" Margin="8 0 0 0" Style="{StaticResource MaterialDesignFloatingActionMiniSecondaryButton}"
                                 ToolTip="{loc:Tr SensorView_ResetToDefaults}" Command="{Binding ResetToDefaultCommand}" IsEnabled="{Binding Path=UseSensorLogging}"
                                 materialDesign:RippleAssist.Feedback="#DD000000">
                                     <materialDesign:PackIcon Kind="Restore" Height="22" Width="22" />
                                 </Button>
-                                <Button Width="28" Height="28" Margin="8 10 0 0" Style="{StaticResource MaterialDesignFloatingActionMiniSecondaryButton}"
+                                <Button Width="28" Height="28" Margin="8 0 0 0" Style="{StaticResource MaterialDesignFloatingActionMiniSecondaryButton}"
                                     Command="{Binding ResyncPerfmonCommand}"
                                     materialDesign:RippleAssist.Feedback="#DD000000">
                                     <materialDesign:PackIcon Kind="Update" Height="22" Width="22" />
@@ -222,99 +305,17 @@
                                         </ToolTip>
                                     </Button.ToolTip>
                                 </Button>
-                                <Button Width="28" Height="28" Margin="8 10 0 0" Style="{StaticResource MaterialDesignFloatingActionMiniSecondaryButton}"
+                                <Button Width="28" Height="28" Margin="8 0 0 0" Style="{StaticResource MaterialDesignFloatingActionMiniSecondaryButton}"
                                     ToolTip="{loc:Tr SensorView_OpenConfigurationFolder}" Command="{Binding OpenConfigFolderCommand}"
                                     materialDesign:RippleAssist.Feedback="#DD000000">
                                     <materialDesign:PackIcon Kind="Folder" Height="22" Width="22" />
                                 </Button>
-                                <Button Width="28" Height="28" Margin="8 10 0 0" Style="{StaticResource MaterialDesignFloatingActionMiniSecondaryButton}"
+                                <Button Width="28" Height="28" Margin="8 0 0 0" Style="{StaticResource MaterialDesignFloatingActionMiniSecondaryButton}"
                                     ToolTip="{loc:Tr SensorView_SaveSelectedSensorsForLogging}" Command="{Binding SaveConfigCommand}" IsEnabled="{Binding SaveButtonIsEnable}"
                                     materialDesign:RippleAssist.Feedback="#DD000000">
                                     <materialDesign:PackIcon Kind="ContentSaveSettings" Height="22" Width="22" />
                                 </Button>
                             </StackPanel>
-                        </StackPanel>
-                        <StackPanel Orientation="Horizontal" Margin="5 0 0 0" ToolTip="{loc:Tr SensorView_CheckOrUncheckGroupsOf}" ToolTipService.Placement="Top">
-                            <materialDesign:PopupBox StaysOpen="True" IsEnabled="{Binding Path=UseSensorLogging}" Foreground="{DynamicResource MaterialDesign.Brush.Foreground}">
-                                <materialDesign:Card Width="220" Margin="0 0 0 -10">
-                                    <StackPanel>
-                                        <Grid Margin="8 8 8 8">
-                                            <Grid.Resources>
-                                                <Style TargetType="CheckBox"
-											BasedOn="{StaticResource MaterialDesignCheckBox}">
-                                                    <Setter Property="Margin" Value="8,8,10,8" />
-                                                </Style>
-                                                <Style TargetType="TextBox" BasedOn="{StaticResource CxTextBox}">
-                                                    <Setter Property="materialDesign:HintAssist.IsFloating" Value="True" />
-                                                    <Setter Property="Margin" Value="8,8,8,8" />
-                                                </Style>
-                                            </Grid.Resources>
-                                            <Grid.RowDefinitions>
-                                                <RowDefinition Height="*" />
-                                                <RowDefinition Height="*" />
-                                                <RowDefinition Height="*" />
-                                                <RowDefinition Height="*" />
-                                                <RowDefinition Height="*" />
-                                            </Grid.RowDefinitions>
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="3*"/>
-                                                <ColumnDefinition Width="1*"/>
-                                                <ColumnDefinition Width="1*"/>
-                                            </Grid.ColumnDefinitions>
-                                            <TextBlock Margin="5" Grid.Row="0" Grid.Column="0" Text="{loc:Tr SensorView_CPUBasics}" VerticalAlignment="Center"/>
-                                            <Button Margin="5" Grid.Row="0" Grid.Column="1" Command="{Binding Path=SensorSubModelGroupControl.CheckCpuBasics}" Style="{StaticResource MaterialDesignFloatingActionMiniButton}"  
-                                                    Width="20" Height="20" ToolTip="{loc:Tr SensorView_CheckCPUBasics}" materialDesign:RippleAssist.Feedback="#DD000000" Foreground="White">
-                                                <materialDesign:PackIcon Kind="Done" Height="15" Width="15" />
-                                            </Button>
-                                            <Button Margin="5" Grid.Row="0" Grid.Column="2" Command="{Binding Path=SensorSubModelGroupControl.UncheckCpuBasics}" Style="{StaticResource MaterialDesignFloatingActionMiniButton}" 
-                                                    Width="20" Height="20" ToolTip="{loc:Tr SensorView_UncheckCPUBasics}" materialDesign:RippleAssist.Feedback="#DD000000" Foreground="White">
-                                                <materialDesign:PackIcon Kind="Remove"  Height="15" Width="15" />
-                                            </Button>
-
-                                            <TextBlock Margin="5" Grid.Row="1" Grid.Column="0" Text="{loc:Tr SensorView_GPUBasics}" VerticalAlignment="Center"/>
-                                            <Button Margin="5" Grid.Row="1" Grid.Column="1" Command="{Binding Path=SensorSubModelGroupControl.CheckGpuBasics}" Style="{StaticResource MaterialDesignFloatingActionMiniButton}" 
-                                                    Width="20" Height="20" ToolTip="{loc:Tr SensorView_CheckGPUBasics}" materialDesign:RippleAssist.Feedback="#DD000000" Foreground="White">
-                                                <materialDesign:PackIcon Kind="Done" Height="15" Width="15" />
-                                            </Button>
-                                            <Button Margin="5" Grid.Row="1" Grid.Column="2" Command="{Binding Path=SensorSubModelGroupControl.UncheckGpuBasics}" Style="{StaticResource MaterialDesignFloatingActionMiniButton}" 
-                                                    Width="20" Height="20" ToolTip="{loc:Tr SensorView_UncheckGPUBasics}" materialDesign:RippleAssist.Feedback="#DD000000" Foreground="White">
-                                                <materialDesign:PackIcon Kind="Remove" Height="20" Width="15" />
-                                            </Button>
-                                            
-                                            <TextBlock Margin="5" Grid.Row="2" Grid.Column="0" Text="{loc:Tr SensorView_CPUThreadLoads}" VerticalAlignment="Center"/>
-                                            <Button Margin="5" Grid.Row="2" Grid.Column="1" Command="{Binding Path=SensorSubModelGroupControl.CheckCpuThreadLoads}" Style="{StaticResource MaterialDesignFloatingActionMiniButton}" 
-                                                    Width="20" Height="20" ToolTip="{loc:Tr SensorView_CheckCPUThreadLoads}" materialDesign:RippleAssist.Feedback="#DD000000" Foreground="White">
-                                                <materialDesign:PackIcon Kind="Done" Height="15" Width="15" />
-                                            </Button>
-                                            <Button Margin="5" Grid.Row="2" Grid.Column="2" Command="{Binding Path=SensorSubModelGroupControl.UncheckCpuThreadLoads}" Style="{StaticResource MaterialDesignFloatingActionMiniButton}" 
-                                                    Width="20" Height="20" ToolTip="{loc:Tr SensorView_UncheckCPUThreadLoads}" materialDesign:RippleAssist.Feedback="#DD000000" Foreground="White">
-                                                <materialDesign:PackIcon Kind="Remove" Height="15" Width="15" />
-                                            </Button>
-
-                                            <TextBlock Margin="5" Grid.Row="3" Grid.Column="0" Text="{loc:Tr SensorView_CPUCoreClocks}" VerticalAlignment="Center"/>
-                                            <Button Margin="5" Grid.Row="3" Grid.Column="1" Command="{Binding Path=SensorSubModelGroupControl.CheckCpuCoreClocks}" Style="{StaticResource MaterialDesignFloatingActionMiniButton}" 
-                                                    Width="20" Height="20" ToolTip="{loc:Tr SensorView_CheckCPUCoreClocks}" materialDesign:RippleAssist.Feedback="#DD000000" Foreground="White">
-                                                <materialDesign:PackIcon Kind="Done" Height="15" Width="15" />
-                                            </Button>
-                                            <Button Margin="5" Grid.Row="3" Grid.Column="2" Command="{Binding Path=SensorSubModelGroupControl.UncheckCpuCoreClocks}" Style="{StaticResource MaterialDesignFloatingActionMiniButton}" 
-                                                    Width="20" Height="20" ToolTip="{loc:Tr SensorView_UncheckCPUCoreClocks}" materialDesign:RippleAssist.Feedback="#DD000000" Foreground="White">
-                                                <materialDesign:PackIcon Kind="Remove" Height="15" Width="15" />
-                                            </Button>
-
-                                            <TextBlock Margin="5" Grid.Row="4" Grid.Column="0" Text="{loc:Tr SensorView_AllSensors}" VerticalAlignment="Center"/>
-                                            <Button Margin="5" Grid.Row="4" Grid.Column="1" Command="{Binding Path=SensorSubModelGroupControl.CheckAll}" Style="{StaticResource MaterialDesignFloatingActionMiniButton}" 
-                                                    Width="20" Height="20" ToolTip="{loc:Tr SensorView_CheckAllSensors}" materialDesign:RippleAssist.Feedback="#DD000000" Foreground="White">
-                                                <materialDesign:PackIcon Kind="Done" Height="15" Width="15" />
-                                            </Button>
-                                            <Button Margin="5" Grid.Row="4" Grid.Column="2" Command="{Binding Path=SensorSubModelGroupControl.UncheckAll}" Style="{StaticResource MaterialDesignFloatingActionMiniButton}" 
-                                                    Width="20" Height="20" ToolTip="{loc:Tr SensorView_UncheckAllSensors}" materialDesign:RippleAssist.Feedback="#DD000000" Foreground="White">
-                                                <materialDesign:PackIcon Kind="Remove" Height="15" Width="15" />
-                                            </Button>
-                                        </Grid>
-                                    </StackPanel>
-                                </materialDesign:Card>
-                            </materialDesign:PopupBox>
-                            <TextBlock VerticalAlignment="Center" Foreground="{DynamicResource MaterialDesign.Brush.Foreground}" Text="{loc:Tr SensorView_GroupControl}"/>
                         </StackPanel>
                     </StackPanel>
                 </Grid>
@@ -324,7 +325,8 @@
         <Border Style="{StaticResource SectionCard}" Grid.Row="1" Grid.Column="2" >
             <DockPanel Margin="0 10 0 10">
                 <Grid DockPanel.Dock="Top">
-                    <TextBlock Margin="15 0 0 10" HorizontalAlignment="Left" Text="{Binding SensorStatisticsText}" FontSize="16" VerticalAlignment="Center"
+                    <TextBlock Margin="15 0 15 10" HorizontalAlignment="Left" Text="{Binding SensorStatisticsText}" FontSize="16"
+                               TextTrimming="CharacterEllipsis" ToolTip="{Binding SensorStatisticsText}" ctrls:TrimmedTextToolTip.IsEnabled="True" VerticalAlignment="Center"
                                Foreground="{DynamicResource MaterialDesign.Brush.Foreground}"/>
                 </Grid>
                 <Grid>
@@ -414,7 +416,7 @@
                             </ToolTip>
                         </Button.ToolTip>
                     </Button>
-                    <ComboBox Grid.Row="1" Margin="10 0 20 0" VerticalAlignment="Center" HorizontalAlignment="Right"
+                    <ComboBox Grid.Row="1" Margin="10 0 10 0" VerticalAlignment="Center" HorizontalAlignment="Right"
 					              materialDesign:HintAssist.Hint="{loc:Tr SensorView_Evaluation}"
                                   materialDesign:HintAssist.HintOpacity=".8"
 					              materialDesign:HintAssist.IsFloating="True" MaxDropDownHeight="200" Width="105" Height="40"

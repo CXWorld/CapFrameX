@@ -143,6 +143,7 @@ namespace LiveCharts.Wpf.Points
                     DataLabel.UpdateLayout();
                     var xl = CorrectXLabel(current.ChartLocation.X - DataLabel.ActualWidth * .5, chart);
                     var yl = CorrectYLabel(current.ChartLocation.Y - DataLabel.ActualHeight * .5, chart);
+                    LabelArea = new Rect(xl, yl, DataLabel.ActualWidth, DataLabel.ActualHeight);
                     Canvas.SetLeft(DataLabel, xl);
                     Canvas.SetTop(DataLabel, yl);
                 }
@@ -181,6 +182,7 @@ namespace LiveCharts.Wpf.Points
                 var xl = CorrectXLabel(current.ChartLocation.X - DataLabel.ActualWidth*.5, chart);
                 var yl = CorrectYLabel(current.ChartLocation.Y - DataLabel.ActualHeight*.5, chart);
 
+                LabelArea = new Rect(xl, yl, DataLabel.ActualWidth, DataLabel.ActualHeight);
                 DataLabel.BeginAnimation(Canvas.LeftProperty,
                     new DoubleAnimation(xl, chart.View.AnimationsSpeed));
                 DataLabel.BeginAnimation(Canvas.TopProperty,

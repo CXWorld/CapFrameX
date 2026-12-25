@@ -27,8 +27,8 @@ namespace CapFrameX.Test.Statistics
             builder.BuildPlotmodel(context.Session, context.PlotSettings.Object, 0, 2,
                 ERemoveOutlierMethod.None, EFilterMode.None);
 
-            Assert.AreEqual(2, GetSeries(builder, "Avg FPS").Points.Count);
-            Assert.AreEqual(2, GetSeries(builder, "LowFPS").Points.Count);
+            Assert.AreEqual(2, GetSeries(builder, "Average FPS").Points.Count);
+            Assert.AreEqual(2, GetSeries(builder, "Low FPS").Points.Count);
         }
 
         [TestMethod]
@@ -41,6 +41,35 @@ namespace CapFrameX.Test.Statistics
                 ERemoveOutlierMethod.None);
 
             Assert.AreEqual(2, GetSeries(builder, "Low FPS").Points.Count);
+        }
+
+        [TestMethod]
+        public void ValueOfAClickedPoint_HasTwoDecimals()
+        {
+            var series = new LineSeries { Title = "Frametimes" };
+            string text = string.Format(CultureInfo.InvariantCulture, series.TrackerFormatString,
+                series.Title, "Recording time [s]", 12.345678, "Frametime [ms]", 82.78352299999982);
+
+            Assert.AreEqual("Frametimes\nRecording time [s]: 12.35\nFrametime [ms]: 82.78", text);
+        }
+
+        [TestMethod]
+        public void AxisTitles_FollowTheLanguageOfEachBuild()
+        {
+            var context = CreateContext();
+            string language = "a:";
+            var builder = new FrametimePlotBuilder(context.Options.Object, context.Provider)
+            {
+                Translate = text => language + text
+            };
+
+            foreach (string next in new[] { "a:", "b:" })
+            {
+                language = next;
+                builder.BuildPlotmodel(context.Session, context.PlotSettings.Object, 0, 2, ERemoveOutlierMethod.None);
+                CollectionAssert.AreEquivalent(new[] { next + "Recording time [s]", next + "Frametime [ms]" },
+                    builder.PlotModel.Axes.Select(axis => axis.Title).ToArray());
+            }
         }
 
         [TestMethod]
@@ -68,9 +97,9 @@ namespace CapFrameX.Test.Statistics
 
             var xAxis = builder.PlotModel.GetAxisOrDefault(EPlotAxis.XAXISFRAMETIMES.GetDescription(), null);
             var yAxis = builder.PlotModel.GetAxisOrDefault(EPlotAxis.YAXISDISTRIBUTION.GetDescription(), null);
-            var series = GetSeries(builder, "Distribution");
-            Assert.AreEqual(2, series.Points.Count);
-            Assert.AreEqual(22728.1, series.Points[1].X, 1e-9);
+            var series = GetSeries(builder, "Frametime distribution");
+            Assert.AreEqual(4, series.Points.Count);
+            Assert.AreEqual(22728.1, series.Points[3].X, 1e-9);
             Assert.AreEqual(9.1, xAxis.Minimum, 1e-9);
             Assert.AreEqual(11.1, xAxis.Maximum, 1e-9);
             Assert.AreEqual(series.Points[0].Y * 1.2, yAxis.Maximum, 1e-9);

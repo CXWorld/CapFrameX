@@ -29,6 +29,7 @@ namespace CapFrameX.Mcp.Tools
             "ReportDataGridColumnSettings",
             "ComparisonLineGraphColors",
             "RecordListHeaderOrder",
+            "RecordListCollapsedGames",
             "LastAppNotificationTimestamp",
             "McpEnabled",
             "McpAccessToken",

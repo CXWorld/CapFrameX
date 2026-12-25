@@ -26,6 +26,7 @@ using System.Reactive.Linq;
 using System.Reactive.Subjects;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Windows;
 using System.Windows.Input;
 
 namespace CapFrameX.ViewModel
@@ -129,6 +130,18 @@ namespace CapFrameX.ViewModel
                 RaisePropertyChanged();
             }
         }
+
+        public bool GroupByGame
+        {
+            get { return _appConfiguration.RecordListGroupByGame; }
+            set
+            {
+                _appConfiguration.RecordListGroupByGame = value;
+                RaisePropertyChanged();
+            }
+        }
+
+        public RecordGroups RecordGroups { get; }
 
         public IFileRecordInfo SelectedRecordInfo
         {
@@ -270,7 +283,7 @@ namespace CapFrameX.ViewModel
 
         public string RootDirectory
         {
-            get { return _appConfiguration.CaptureRootDirectory; }
+            get { return ResolveDocumentsPath(_appConfiguration.CaptureRootDirectory); }
             set
             {
                 _appConfiguration.CaptureRootDirectory = value;
@@ -320,7 +333,7 @@ namespace CapFrameX.ViewModel
             }
         }
 
-        public string ObservedDirectory { get; private set; }
+        public string ObservedDirectory => ResolveDocumentsPath(_appConfiguration.ObservedDirectory);
 
         public bool DirectoryIsEmpty => !DirectoryLoading && !RecordInfoList.Any();
 
@@ -330,6 +343,10 @@ namespace CapFrameX.ViewModel
         public IAppConfiguration AppConfiguration => _appConfiguration;
 
         public IRecordDirectoryObserver RecordObserver => _recordObserver;
+
+        public ICommand ExpandAllGroupsCommand { get; }
+
+        public ICommand CollapseAllGroupsCommand { get; }
 
         public ICommand DeleteRecordFileCommand { get; }
 
@@ -398,7 +415,11 @@ namespace CapFrameX.ViewModel
             _applicationState = applicationState;
             _recordWriteQueue = recordWriteQueue;
 
+            RecordGroups = new RecordGroups(appConfiguration);
+
             //Commands
+            ExpandAllGroupsCommand = new DelegateCommand(() => SetAllGroupsExpanded(true));
+            CollapseAllGroupsCommand = new DelegateCommand(() => SetAllGroupsExpanded(false));
             DeleteRecordFileCommand = new DelegateCommand(OnDeleteRecordFile);
             MoveRecordFileCommand = new DelegateCommand(() => OnMoveRecordFile(null));
             DuplicateRecordFileCommand = new DelegateCommand(OnDuplicateRecordFile);
@@ -445,12 +466,15 @@ namespace CapFrameX.ViewModel
                 if (e.PropertyName == nameof(CxLang.UiLanguage))
                 {
                     RaisePropertyChanged(nameof(SearchBarText));
-                    RaisePropertyChanged(nameof(RootDirectory));
+                    RaisePropertyChanged(nameof(ObservedDirectory));
                 }
             };
 
             SetupObservers(SynchronizationContext.Current);
         }
+
+        private void SetAllGroupsExpanded(bool isExpanded)
+            => RecordGroups.SetExpanded(RecordInfoList.Select(record => record.GameName), isExpanded);
 
         private void OnCreateSubFolder()
         {
@@ -470,6 +494,10 @@ namespace CapFrameX.ViewModel
             catch (Exception ex) { _logger.LogError(ex, "Error while creating subfolder."); }
         }
 
+        /// <summary>Asks before files go to the recycle bin (title, question); replaced by tests.</summary>
+        internal Func<string, string, bool> ConfirmDeletion { get; set; } = (title, question)
+            => MessageBox.Show(question, title, MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes;
+
         private void OnDeleteFolder()
         {
             if (_appConfiguration.ObservedDirectory.IsNullOrEmpty())
@@ -478,6 +506,11 @@ namespace CapFrameX.ViewModel
             try
             {
                 var resolvedObservedDirectory = ResolveDocumentsPath(_appConfiguration.ObservedDirectory);
+                int fileCount = Directory.EnumerateFiles(resolvedObservedDirectory, "*", System.IO.SearchOption.AllDirectories).Count();
+                if (!ConfirmDeletion(CxLang.T("ControlView_DeleteFolder"),
+                    CxLang.Format("ControlViewModel_DeleteFolderQuestion01", Path.GetFileName(resolvedObservedDirectory), fileCount)))
+                    return;
+
                 var parentFolder = Directory.GetParent(resolvedObservedDirectory);
                 FileSystem.DeleteDirectory(resolvedObservedDirectory, UIOption.OnlyErrorDialogs, RecycleOption.SendToRecycleBin);
 
@@ -559,6 +592,7 @@ namespace CapFrameX.ViewModel
                 {
                     HasValidSource = directory?.Exists ?? false;
                     RaisePropertyChanged(nameof(HasValidSource));
+                    RaisePropertyChanged(nameof(ObservedDirectory));
                 });
 
             _recordObserver.DirectoryFilesStream
@@ -643,7 +677,10 @@ namespace CapFrameX.ViewModel
             if (itemToRemove is FileRecordInfo entry && recordInfo is FileRecordInfo update
                 && entry.Hash != null && entry.Hash == update.Hash)
             {
+                bool isRenamed = entry.GameName != update.GameName;
                 entry.UpdateFrom(update);
+                if (isRenamed)
+                    RaisePropertyChanged(nameof(RecordInfoList));
                 if (ReferenceEquals(_selectedRecordInfo, entry))
                 {
                     // An edit made here has updated the loaded session; another writer's has not.
@@ -686,19 +723,21 @@ namespace CapFrameX.ViewModel
             if (!RecordInfoList.Any())
                 return;
 
+            var records = _selectedRecordings?.Count > 1 ? _selectedRecordings.ToArray() : new[] { SelectedRecordInfo };
+            if (records[0] == null)
+                return;
+
+            string question = records.Length > 1
+                ? CxLang.Format("ControlViewModel_DeleteRecordsQuestion0", records.Length)
+                : CxLang.Format("ControlViewModel_DeleteRecordQuestion0",
+                    $"{records[0].GameName}, {records[0].CreationDate} {records[0].CreationTime}");
+            if (!ConfirmDeletion(CxLang.T("ControlView_DeleteRecordingFileS"), question))
+                return;
+
             try
             {
-                if (_selectedRecordings?.Count > 1)
-                {
-                    foreach (var item in _selectedRecordings)
-                    {
-                        FileSystem.DeleteFile(item.FullPath, UIOption.OnlyErrorDialogs, RecycleOption.SendToRecycleBin);
-                    }
-                }
-                else
-                {
-                    FileSystem.DeleteFile(SelectedRecordInfo.FullPath, UIOption.OnlyErrorDialogs, RecycleOption.SendToRecycleBin);
-                }
+                foreach (var record in records)
+                    FileSystem.DeleteFile(record.FullPath, UIOption.OnlyErrorDialogs, RecycleOption.SendToRecycleBin);
 
                 SelectedRecordInfo = null;
                 _selectedRecordings = null;

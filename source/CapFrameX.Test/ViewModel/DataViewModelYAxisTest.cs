@@ -20,6 +20,15 @@ namespace CapFrameX.Test.ViewModel
     [STATestClass]
     public class DataViewModelYAxisTest
     {
+        // "100.0%" was as wide as two bars in the smallest window
+        [TestMethod]
+        [DataRow(1, "100%")]
+        [DataRow(0.998, "99.8%")]
+        [DataRow(0.5, "50%")]
+        [DataRow(0, "0%")]
+        public void ThresholdBars_LeaveOutAZeroAfterThePoint(double share, string expected)
+            => Assert.AreEqual(expected, DataViewModel.GetShareLabel(share));
+
         [TestMethod]
         public void IqrAxis_BuildsTheFrametimeWindowOnce()
         {

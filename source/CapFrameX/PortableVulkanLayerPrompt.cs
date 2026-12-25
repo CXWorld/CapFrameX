@@ -66,52 +66,89 @@ namespace CapFrameX
                     return;
                 }
 
-                string copyProblem = null;
-                string copy = await Task.Run(() => PortableVulkanLayerCopy.Prepare(PortableVulkanLayerCheck.GetLayerFolder(appDirectory), out copyProblem));
-                if (copy == null)
-                {
-                    Log.Logger.Warning("Portable Vulkan layer: the protected copy could not be prepared: {Problem}", copyProblem);
-                    MessageBox.Show(CxLang.Format("PortableVulkanLayerPrompt_Failed0", copyProblem), CxLang.T("PortableVulkanLayerPrompt_Title"),
-                        MessageBoxButton.OK, MessageBoxImage.Warning);
-                    return;
-                }
-
-                Log.Logger.Information("Portable Vulkan layer: registering the protected copy in {Folder}.", copy);
-                string copiedScript = Path.Combine(copy, PortableVulkanLayerCheck.ScriptFileName);
-                var result = await Task.Run(() => VulkanLayerRegistrationScript.Run(copiedScript, ScriptTimeout));
+                var result = await Task.Run(() => PortableVulkanLayerRegistration.Register(appDirectory, ScriptTimeout));
                 var after = await Task.Run(() => Assess(appDirectory));
-                bool registered = result.ExitCode == 0 && after?.Action == PortableVulkanLayerAction.None;
+                PublishRegistrationChanged(eventAggregator);
 
-                // Also after a failure: a timed-out script may have changed some of the values.
-                eventAggregator.GetEvent<PubSubEvent<AppMessages.VulkanLayerRegistrationChanged>>()
-                    .Publish(new AppMessages.VulkanLayerRegistrationChanged());
-
-                string report = string.Join(Environment.NewLine,
-                    new[] { result.Output, result.Error, "Registered now:", after?.Detail }
-                        .Where(part => !string.IsNullOrWhiteSpace(part))
-                        .Select(part => part.TrimEnd()));
-
-                if (registered)
+                if (result.Succeeded)
                 {
-                    Log.Logger.Information("Portable Vulkan layer: registered.{NewLine}{Report}", Environment.NewLine, report);
+                    Log.Logger.Information("Portable Vulkan layer: registered.{NewLine}{Report}", Environment.NewLine, CreateReport(result, after));
                     MessageBox.Show(CxLang.T("PortableVulkanLayerPrompt_Registered"), CxLang.T("PortableVulkanLayerPrompt_Title"),
                         MessageBoxButton.OK, MessageBoxImage.Information);
                     return;
                 }
 
-                Log.Logger.Warning("Portable Vulkan layer: registration failed (exit code {ExitCode}, timed out {TimedOut}).{NewLine}{Report}",
-                    result.ExitCode, result.TimedOut, Environment.NewLine, report);
-
-                string reason = result.TimedOut
-                    ? CxLang.Format("PortableVulkanLayerPrompt_ScriptTimedOut0", (int)ScriptTimeout.TotalSeconds)
-                    : LastLine(result.Error) ?? after?.Detail ?? $"exit code {result.ExitCode}";
-                MessageBox.Show(CxLang.Format("PortableVulkanLayerPrompt_Failed0", reason), CxLang.T("PortableVulkanLayerPrompt_Title"),
-                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                LogFailure("registration", result, after);
+                MessageBox.Show(CxLang.Format("PortableVulkanLayerPrompt_Failed0", GetFailureReason(result, after)),
+                    CxLang.T("PortableVulkanLayerPrompt_Title"), MessageBoxButton.OK, MessageBoxImage.Warning);
             }
             catch (Exception ex)
             {
                 Log.Logger.Error(ex, "Error while checking the Vulkan layer registration of the portable version.");
             }
+        }
+
+        /// <summary>
+        /// Removes the registration of the portable layers, which outlives the portable folder, after asking.
+        /// </summary>
+        public static async Task UnregisterAsync(IAppConfiguration appConfiguration, IEventAggregator eventAggregator)
+        {
+            try
+            {
+                string title = CxLang.T("PortableVulkanLayerPrompt_Title");
+                if (MessageBox.Show(CxLang.T("PortableVulkanLayerPrompt_Unregister"), title,
+                    MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
+                    return;
+
+                string appDirectory = AppDomain.CurrentDomain.BaseDirectory;
+                var result = await Task.Run(() => PortableVulkanLayerRegistration.Unregister(appDirectory, ScriptTimeout));
+                var after = await Task.Run(() => Assess(appDirectory));
+                PublishRegistrationChanged(eventAggregator);
+
+                if (result.Succeeded)
+                {
+                    // Or the next start would offer the registration the user just removed.
+                    if (after != null)
+                        appConfiguration.DeclinedPortableVulkanLayerSignature = after.Signature;
+
+                    Log.Logger.Information("Portable Vulkan layer: unregistered.{NewLine}{Report}", Environment.NewLine, CreateReport(result, after));
+                    MessageBox.Show(CxLang.T("PortableVulkanLayerPrompt_Unregistered"), title, MessageBoxButton.OK, MessageBoxImage.Information);
+                    return;
+                }
+
+                LogFailure("removal of the registration", result, after);
+                MessageBox.Show(CxLang.Format("PortableVulkanLayerPrompt_UnregisterFailed0", GetFailureReason(result, after)),
+                    title, MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+            catch (Exception ex)
+            {
+                Log.Logger.Error(ex, "Error while removing the Vulkan layer registration of the portable version.");
+            }
+        }
+
+        // Also after a failure: a timed-out script may have changed some of the values.
+        private static void PublishRegistrationChanged(IEventAggregator eventAggregator)
+            => eventAggregator.GetEvent<PubSubEvent<AppMessages.VulkanLayerRegistrationChanged>>()
+                .Publish(new AppMessages.VulkanLayerRegistrationChanged());
+
+        private static string CreateReport(PortableVulkanLayerResult result, PortableVulkanLayerAssessment after)
+            => string.Join(Environment.NewLine,
+                new[] { result.CopyProblem, result.Script?.Output, result.Script?.Error, "Registered now:", after?.Detail }
+                    .Where(part => !string.IsNullOrWhiteSpace(part))
+                    .Select(part => part.TrimEnd()));
+
+        private static void LogFailure(string step, PortableVulkanLayerResult result, PortableVulkanLayerAssessment after)
+            => Log.Logger.Warning("Portable Vulkan layer: {Step} failed (exit code {ExitCode}, timed out {TimedOut}).{NewLine}{Report}",
+                step, result.Script?.ExitCode, result.Script?.TimedOut, Environment.NewLine, CreateReport(result, after));
+
+        private static string GetFailureReason(PortableVulkanLayerResult result, PortableVulkanLayerAssessment after)
+        {
+            if (result.CopyProblem != null)
+                return result.CopyProblem;
+
+            return result.Script.TimedOut
+                ? CxLang.Format("PortableVulkanLayerPrompt_ScriptTimedOut0", (int)ScriptTimeout.TotalSeconds)
+                : LastLine(result.Script.Error) ?? after?.Detail ?? $"exit code {result.Script.ExitCode}";
         }
 
         private static PortableVulkanLayerAssessment Assess(string appDirectory)

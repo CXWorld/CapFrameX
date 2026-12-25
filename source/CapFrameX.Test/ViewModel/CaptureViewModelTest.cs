@@ -275,6 +275,33 @@ namespace CapFrameX.Test.ViewModel
         }
 
         [TestMethod]
+        public void UpdateProcessToCaptureList_OverlayPreview_BecomesTheTargetBesideAnotherProcess()
+        {
+            _rtssServiceMock.SetupProperty(x => x.PreviewProcessId);
+            _mockCaptureService.RemoveProcess(VkcubeProcessId);
+            _mockCaptureService.AddProcess("other.exe", 4242);
+            var sut = CreateDurationSut();
+            int? lastProcessId = null;
+            _processIdStream.Subscribe(id => lastProcessId = id);
+            InvokePrivate(sut, "UpdateProcessToCaptureList");
+            Assert.AreEqual(4242, lastProcessId);
+
+            _rtssServiceMock.Object.PreviewProcessId = VkcubeProcessId;
+            _mockCaptureService.AddProcess(VkcubeProcess, VkcubeProcessId);
+            SetActivity("other.exe", 4242, gpuBusyShare: 0.02);
+            SetActivity(VkcubeProcess, VkcubeProcessId, gpuBusyShare: 0.01);
+            InvokePrivate(sut, "UpdateProcessToCaptureList");
+
+            Assert.AreEqual(VkcubeProcessId, lastProcessId, "The overlays follow the preview.");
+
+            _rtssServiceMock.Object.PreviewProcessId = 0;
+            _mockCaptureService.RemoveProcess(VkcubeProcessId);
+            InvokePrivate(sut, "UpdateProcessToCaptureList");
+
+            Assert.AreEqual(4242, lastProcessId, "The closed preview gives the target back.");
+        }
+
+        [TestMethod]
         public void UpdateProcessToCaptureList_SelectionWinsOverTheAutomaticTarget()
         {
             var sut = CreateDurationSut();

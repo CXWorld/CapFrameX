@@ -173,7 +173,7 @@ namespace CapFrameX.ViewModel
 
 		public string CloudDownloadDirectory
 		{
-			get { return _appConfiguration.CloudDownloadDirectory; }
+			get { return _pathService.ResolveDocumentsPlaceholder(_appConfiguration.CloudDownloadDirectory); }
 			set
 			{
 				_appConfiguration.CloudDownloadDirectory = value;
@@ -296,7 +296,7 @@ namespace CapFrameX.ViewModel
 
 		public void OnSwitchToDownloadDirectory()
 		{
-			string downloadDirectory = _pathService.ResolveDocumentsPlaceholder(CloudDownloadDirectory);
+			string downloadDirectory = CloudDownloadDirectory;
 
 			_appConfiguration.ObservedDirectory = downloadDirectory;
 			_selectCloudFolder.Publish(new AppMessages.SelectCloudFolder());

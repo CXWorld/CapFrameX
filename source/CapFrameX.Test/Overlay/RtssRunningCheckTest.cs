@@ -45,5 +45,30 @@ namespace CapFrameX.Test.Overlay
             Assert.AreEqual(RTSSService.RTSSLaunchDecision.Launch,
                 RTSSService.DecideLaunch(isInstalled: true, isRTSSRunning: false, gameIsRunning: false, gamePresentsWithVulkan: false));
         }
+
+        [TestMethod]
+        public void TheOverlayPreview_DoesNotHoldRtssBack()
+        {
+            // Switched to RTSS with the preview open, RTSS did not start: the cube counted as a running Vulkan game.
+            Assert.IsFalse(RTSSService.IsGame(targetProcessId: 4711, previewProcessId: 4711));
+
+            Assert.IsTrue(RTSSService.IsGame(targetProcessId: 4711, previewProcessId: 0), "no preview is open");
+            Assert.IsTrue(RTSSService.IsGame(targetProcessId: 4711, previewProcessId: 4712), "the game is the target although a preview is open");
+            Assert.IsFalse(RTSSService.IsGame(targetProcessId: 0, previewProcessId: 0), "no target");
+        }
+
+        [TestMethod]
+        public void RtssIsMissing_WhenItIsNotStartedOrAStartDidNotWork()
+        {
+            var deferred = RTSSService.RTSSLaunchDecision.DeferredVulkanGameRunning;
+            var launch = RTSSService.RTSSLaunchDecision.Launch;
+            var running = RTSSService.RTSSLaunchDecision.AlreadyRunning;
+
+            Assert.IsTrue(RTSSService.IsMissing(deferred, null));
+            Assert.IsTrue(RTSSService.IsMissing(launch, launch), "RTSS did not come up after the last start.");
+            Assert.IsFalse(RTSSService.IsMissing(launch, null), "RTSS is just starting.");
+            Assert.IsFalse(RTSSService.IsMissing(launch, deferred));
+            Assert.IsFalse(RTSSService.IsMissing(running, launch));
+        }
     }
 }

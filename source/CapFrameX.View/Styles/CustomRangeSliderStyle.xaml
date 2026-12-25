@@ -4,8 +4,6 @@
                     xmlns:customcontrols="clr-namespace:CapFrameX.View.Controls">
 
     <ResourceDictionary.MergedDictionaries>
-        <ResourceDictionary Source="pack://application:,,,/MahApps.Metro;component/Styles/Controls.Slider.xaml" />
-        <ResourceDictionary Source="pack://application:,,,/MahApps.Metro;component/Themes/RangeSlider.xaml" />
         <ResourceDictionary Source="pack://application:,,,/MaterialDesignThemes.Wpf;component/Themes/MaterialDesignTheme.Slider.xaml" />
     </ResourceDictionary.MergedDictionaries>
 
@@ -16,7 +14,6 @@
     </Style>
 
     <Style x:Key="MaterialDesign.RangeSlider.HorizontalMiddleThumb"
-           BasedOn="{StaticResource MahApps.Styles.MetroThumb.RangeSlider.Horizontal.Middle}"
            TargetType="{x:Type controls:MetroThumb}">
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="BorderThickness" Value="0" />
@@ -48,7 +45,6 @@
     </Style>
 
     <Style x:Key="MaterialDesign.RangeSlider.HorizontalTrack"
-           BasedOn="{StaticResource MahApps.Styles.RepeatButton.Slider.HorizontalTrack}"
            TargetType="{x:Type RepeatButton}">
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="Focusable" Value="False" />
@@ -130,7 +126,6 @@
                                      Cursor="Arrow"
                                      Style="{DynamicResource MaterialDesign.RangeSlider.Thumb}" />
                 <controls:MetroThumb x:Name="PART_MiddleThumb"
-                                     MinWidth="{TemplateBinding MinRangeWidth}"
                                      Cursor="Hand"
                                      Foreground="{Binding RelativeSource={RelativeSource TemplatedParent}, Path=(controls:SliderHelper.TrackValueFillBrush)}"
                                      Style="{DynamicResource MaterialDesign.RangeSlider.HorizontalMiddleThumb}" />
@@ -245,7 +240,6 @@
                                      Cursor="Arrow"
                                      Style="{DynamicResource MaterialDesign.RangeSlider.Thumb}" />
                 <controls:MetroThumb x:Name="PART_MiddleThumb"
-                                     MinHeight="{TemplateBinding MinRangeWidth}"
                                      Cursor="Hand"
                                      Foreground="{Binding RelativeSource={RelativeSource TemplatedParent}, Path=(controls:SliderHelper.TrackValueFillBrush)}"
                                      Style="{StaticResource MaterialDesign.RangeSlider.VerticalMiddleThumb}" />

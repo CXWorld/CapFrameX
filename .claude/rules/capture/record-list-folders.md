@@ -18,6 +18,8 @@ observed folder becomes a full path with the first folder selected in the tree
 PC, user or installation, when the documents folder moves (OneDrive backup), and when the observed
 folder is deleted or renamed outside CapFrameX.
 
+The folder button above the list shows the observed folder, not the root.
+
 `ControlView.BuildTreeView` builds the tree once. Before, `ControlViewModel.EnsureRootDirectory`
 replaces a root that is gone by the default captures folder; after, the root replaces an observed
 folder the tree does not hold (`ObserveRootDirectory`, a warning in `CapFrameX.log`; the setting takes

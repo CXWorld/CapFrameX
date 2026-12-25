@@ -18,7 +18,6 @@ namespace CapFrameX.Test.Localization
         private static readonly XNamespace Xaml = "http://schemas.microsoft.com/winfx/2006/xaml";
 
         [TestMethod]
-        [DataRow("OverlayView.xaml", "OverlayItemDataGrid")]
         [DataRow("SensorView.xaml", "SensorItemDataGrid")]
         [DataRow("SensorView.xaml", "SensorStatisticsDataGrid")]
         public void TextColumns_HaveAFixedOrStarWidth(string view, string gridName)

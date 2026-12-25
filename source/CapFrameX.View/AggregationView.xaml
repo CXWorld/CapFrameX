@@ -24,6 +24,7 @@
 			<mvvm:EnumDescriptionConverter x:Key="EnumDescriptionConverter"/>
 		</ResourceDictionary>
 	</UserControl.Resources>
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="30"/>
@@ -105,6 +106,12 @@
         </DataGrid>
                 </Grid>
 		
+                <!--Records of another game or app are not added-->
+                <DockPanel Margin="0 8 0 0" Visibility="{Binding ShowLeftOutText, Converter={StaticResource TrueToVisibleConverter}}">
+                    <materialDesign:PackIcon Kind="AlertCircleOutline" Width="18" Height="18" Margin="0 0 8 0" VerticalAlignment="Top" Foreground="Orange"/>
+                    <TextBlock Text="{Binding LeftOutText}" TextWrapping="Wrap" Foreground="{DynamicResource MaterialDesign.Brush.Foreground}"/>
+                </DockPanel>
+
 		<!--Result Line-->
         <TextBox Margin="0 8 0 0" Padding="0 0 0 -2" Visibility="{Binding ShowResultString, Converter={StaticResource TrueToVisibleConverter}}" IsReadOnly="True" BorderThickness="0"
 				 VerticalAlignment="Top" HorizontalAlignment="Center" FontSize="16" Text="{Binding AggregationResultString}" Foreground="{DynamicResource MaterialDesign.Brush.Foreground}"/>
@@ -135,7 +142,9 @@
             <Button Grid.Row="0" Grid.Column="0" VerticalAlignment="Top" Width="150" Height="45" Padding="8 4" BorderBrush="Transparent"
 					Command="{Binding AggregateIncludeCommand}" IsEnabled="{Binding EnableAggregationButton}" Visibility="{Binding ShowIncludeExcludeButtons, Converter={StaticResource FalseToVisibleConverter}}"
                     ToolTipService.ShowDuration="25000" Foreground="White" Background="{DynamicResource MaterialDesign.Brush.ToolBar.Item.Background}">
-                <TextBlock Text="{loc:Tr AggregationView_Aggregate}" TextWrapping="Wrap" TextAlignment="Center"/>
+                <Viewbox StretchDirection="DownOnly">
+                    <TextBlock Text="{loc:Tr AggregationView_Aggregate}" MaxWidth="132" TextWrapping="Wrap" TextAlignment="Center"/>
+                </Viewbox>
                 <Button.ToolTip>
                     <ToolTip MaxWidth="200">
                         <TextBlock
@@ -147,7 +156,9 @@
             <Button Grid.Row="0" Grid.Column="0" VerticalAlignment="Top" Width="150" Height="45" Padding="8 4" BorderBrush="Transparent"
 					Command="{Binding AggregateIncludeCommand}" Visibility="{Binding ShowIncludeExcludeButtons, Converter={StaticResource TrueToVisibleConverter}}"
                     ToolTipService.ShowDuration="25000" Foreground="White" Background="{DynamicResource MaterialDesign.Brush.ToolBar.Item.Background}">
-                <TextBlock Text="{loc:Tr AggregationView_AggregateIncludingOutliers}" TextWrapping="Wrap" TextAlignment="Center"/>
+                <Viewbox StretchDirection="DownOnly">
+                    <TextBlock Text="{loc:Tr AggregationView_AggregateIncludingOutliers}" MaxWidth="132" TextWrapping="Wrap" TextAlignment="Center"/>
+                </Viewbox>
                 <Button.ToolTip>
                     <ToolTip MaxWidth="200">
                         <TextBlock
@@ -159,7 +170,9 @@
             <Button Grid.Row="0" Grid.Column="1" VerticalAlignment="Top" Width="150" Height="45" Padding="8 4" BorderBrush="Transparent"
 					Command="{Binding AggregateExcludeCommand}" Visibility="{Binding ShowIncludeExcludeButtons, Converter={StaticResource TrueToVisibleConverter}}"
                     ToolTipService.ShowDuration="25000" Foreground="White" Background="{DynamicResource MaterialDesign.Brush.ToolBar.Item.Background}">
-                <TextBlock Text="{loc:Tr AggregationView_AggregateExcludingOutliers}" TextWrapping="Wrap"  TextAlignment="Center"/>
+                <Viewbox StretchDirection="DownOnly">
+                    <TextBlock Text="{loc:Tr AggregationView_AggregateExcludingOutliers}" MaxWidth="132" TextWrapping="Wrap" TextAlignment="Center"/>
+                </Viewbox>
                 <Button.ToolTip>
                     <ToolTip MaxWidth="200">
                         <TextBlock
@@ -214,4 +227,5 @@
             </StackPanel>
         </Border>
     </Grid>
+    </ScrollViewer>
 </UserControl>

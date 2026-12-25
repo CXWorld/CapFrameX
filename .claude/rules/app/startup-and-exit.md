@@ -2,12 +2,17 @@
 paths:
   - "source/CapFrameX/App.xaml.cs"
   - "source/CapFrameX/Bootstrapper.cs"
+  - "source/CapFrameX/CapFrameXViewRegion.cs"
+  - "source/**/DeferredRegionViews*.cs"
   - "source/**/MainWindowReveal*.cs"
   - "source/**/SessionMarker*.cs"
   - "source/**/UnexpectedExitReport*.cs"
   - "source/**/WindowsEventRecord.cs"
   - "source/**/JsonSettingsStorage*.cs"
   - "source/**/TemporaryFolderStart*.cs"
+  - "source/**/PortableMode*.cs"
+  - "source/**/PortableFolderSetting.cs"
+  - "source/**/PathService.cs"
   - "source/**/AutostartTask*.cs"
   - "source/**/StartupProcessPriority*.cs"
   - "source/**/SoundManager*.cs"
@@ -30,6 +35,14 @@ empty and black before its first frame came, 250 ms on a first start (light them
 100 ms otherwise. A start to the tray or minimized (`StartMinimized`) still shows it minimized,
 without a splash. Tests: `MainWindowRevealTest`.
 
+## Pages built after the window appeared
+
+`DeferredRegionViews` builds the pages of the tabs one per idle turn once the window is up. The region
+cannot open a page that does not exist yet: until 2026-12-24 a tab clicked in the first moments was
+marked as selected while the Info page stayed until a second click. The page of a clicked tab is built
+next and opened as soon as it is there, unless another tab was opened meanwhile. Tests:
+`DeferredRegionViewsTest`.
+
 ## Settings that cannot be saved, starts from a temporary folder
 
 A failed write of `AppSettings.json` does not end the app. `JsonSettingsStorage` tries a save four
@@ -50,6 +63,20 @@ and every DLL not loaded yet (`System.Management`, `RAMSPDToolkit-NDD`). `Tempor
 drive root) or below any `\AppData\Local\Temp\`. `App.OnStartup` then explains it
 (`Appxaml_TemporaryFolder*`, in the configured language, else in the one of Windows) and exits before
 anything is written. Tests: `JsonSettingsStorageSaveFailureTest`, `TemporaryFolderStartTest`.
+
+## Portable mode at startup
+
+`PortableModeDetector` reads `portable.json` before the log exists. A file it cannot use (invalid JSON,
+mostly a single backslash in a path, an empty file, an impossible path) ends the start with a message
+(`LoadError`, `App.AbortStartup`), as does a log folder that cannot be created (missing or read-only drive).
+Up to 1.9.3 the first silently switched to installed mode, so settings and captures seemed lost and nothing
+was logged, and the second ended the app without a message, because the exception handlers are set up later.
+The static methods of `PathService` resolve the folders `App` needs before the container exists; do not
+resolve `portable.json` paths anywhere else.
+
+`CapFrameXConfiguration` stores the four folder settings (observed, capture root, screenshots, cloud)
+relative to the app folder (`.\Portable\Mine`) when they lie inside it, in portable mode only, and returns
+them with their full path (`PortableFolderSetting`). Tests: `PortableModeTest`.
 
 ## Crashes without a dialog
 

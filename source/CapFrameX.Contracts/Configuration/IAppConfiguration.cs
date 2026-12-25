@@ -416,6 +416,11 @@ namespace CapFrameX.Contracts.Configuration
 		bool RecordListShowRamName { get; set; }
 
 		int[] RecordListHeaderOrder { get; set; }
+
+		bool RecordListGroupByGame { get; set; }
+
+		string[] RecordListCollapsedGames { get; set; }
+
 		/// <summary>
 		/// Time, when the app notification was last closed. When older than the timestamp of current squidex notification, a notification is shown again.
 		/// </summary>

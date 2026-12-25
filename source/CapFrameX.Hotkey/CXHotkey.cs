@@ -76,6 +76,13 @@ namespace CapFrameX.Hotkey
             return hotkey;
         }
 
+        /// <summary>
+        /// Whether the key moves the keyboard focus to the next or previous control. A box that takes the
+        /// pressed key as a hotkey has to pass it on; Tab with another modifier still is a hotkey.
+        /// </summary>
+        public static bool MovesFocus(Key key, ModifierKeys modifiers)
+            => key == Key.Tab && (modifiers == ModifierKeys.None || modifiers == ModifierKeys.Shift);
+
         public static bool IsValidSetting(string hotkeyString)
         {
             return hotkeyString == string.Empty || IsValidHotkey(hotkeyString);

@@ -1,13 +1,17 @@
 ---
 paths:
   - "source/CapFrameX.View/**/*.xaml"
+  - "source/CapFrameX.View/Controls/CustomRangeSlider.cs"
   - "source/CapFrameX/**/*.xaml"
   - "source/CapFrameX.MVVM/**/*.xaml"
   - "source/CapFrameX/Shell.xaml.cs"
   - "source/**/ToolBarOverflowPlacement*.cs"
   - "source/**/TrimmedTextToolTip.cs"
   - "source/**/WidthToColumnsConverter*.cs"
+  - "source/**/TabHeaderPanel*.cs"
+  - "source/**/OsdColumnsPanel*.cs"
   - "source/**/AddValueConverter.cs"
+  - "source/**/TopLegend*.cs"
 ---
 
 # Page layout and styles
@@ -18,8 +22,9 @@ Every page has to work in the work area of a 1080p display at 150 % scaling: 128
 the record list at its default 400, the data region is about 875x570 in a maximized window and
 860x560 in a restored one. Until 2026-11-14 the shell's minimum of 1488x768 laid every page out
 wider and taller than that screen, cutting off the right edge (settings cog, columns) and the
-status bar. The shell's minimum is now 1224x600 (record list 400 + splitter + data region 800 +
-frame), `FitRestoreBoundsToWorkArea` (`Shell.xaml.cs`) shrinks a saved or default window size to
+status bar. The shell's minimum is now 1224x660 (record list 400 + splitter + data region 800 +
+frame; at the former height of 600 the Analysis charts had almost no room, and more than 672 does
+not fit that screen), `FitRestoreBoundsToWorkArea` (`Shell.xaml.cs`) shrinks a saved or default window size to
 the work area of its monitor, and the record list may grow until the data region reaches 800
 (`AddValueConverter` offset -821). The pages follow these rules:
 
@@ -31,14 +36,26 @@ the work area of its monitor, and the record list may grow until the data region
   status bar and the taskbar. The comparison toolbar and the PMD status bars are `WrapPanel`s in
   `Auto` rows: they take a second line instead of cutting off their last items, in every language.
 - A row of tiles wraps into an even layout through `WidthToColumnsConverter`
-  (`CapFrameX.MVVM/Converter`), bound to the grid's own `ActualWidth` (Info: GPU tiles 4 → 2x2).
-- Pages taller than 560 scroll (Info, Capture, Cloud, PMD Analysis panel, Overlay cards, settings
-  popup pages including Help); the overlay designer window keeps its editor at 1104x760 inside a
+  (`CapFrameX.MVVM/Converter`), bound to the grid's own `ActualWidth` (Info: GPU tiles 4 → 2x2, the
+  security tiles earlier, since label and state stand side by side).
+- The row below the range slider of the Analysis page stays on one line: with SYSTEM INFO open (about
+  520 left) the two cut buttons drop their labels, since a second line squeezes the chart flat. Check
+  such a row with a record loaded; an empty page does not show what the chart loses.
+- A line of fixed height that must not wrap (left part of the status bar, PMD hardware names) sits in
+  a `Viewbox` with `StretchDirection="DownOnly"`. It shrinks only while it does not fit.
+- Popup cards with a label column take `MinWidth` and an `Auto` or star column, not a fixed width.
+- Pages taller than 560 scroll (Info, Capture, Cloud, Aggregation, PMD Analysis panel, the OSD options and
+  the settings of a row on the Overlay page,
+  settings popup pages including Help); the overlay designer window keeps its editor at 1104x760 inside a
   scroll viewer (`OverlayDesignerControl.xaml`), since the OSD editor's own minimum is 1080x560.
 - The page buttons of the colour bar are as wide as their labels.
+- The cards of the OSD options share the whole width (`OsdColumnsPanel`; `ColumnWidth` is the least width of a
+  column). With cards of a fixed width the profile bar above ended far to the right of them.
 
-Check a layout change at this size, maximized and restored, before it ships. Tests:
-`WidthToColumnsConverterTest`, `ToolBarOverflowPlacementTest`.
+Check a layout change at this size, maximized, restored and at the minimum of 1224x660, in all six
+languages, before it ships: Spanish, German and Russian need the most room. Tests:
+`WidthToColumnsConverterTest`, `ToolBarOverflowPlacementTest`, `TabHeaderPanelTest`,
+`OsdColumnsPanelTest`.
 
 ## Text field styles
 
@@ -51,15 +68,36 @@ ComboBox by different amounts. **Use the `Cx*` keys, not the `MaterialDesign*` o
 view sets a text field style explicitly or bases a local style on one; anything that just relies on
 the implicit style is already covered.
 
+## Chart legend of the Comparison page
+
+`TopLegend` (`CapFrameX.ViewModel`) draws the legend above the chart. If it needs more than a third
+of the height (many records, small window), it lies on the chart as before 1.9.4: an OxyPlot legend
+outside the plot area otherwise takes the whole height and the chart disappears.
+
 ## Tab headers
 
 Every view with tabs (Analysis, Comparison, Capture, Overlay, PMD, Synchronization) merges
 `CapFrameX.View/Styles/CxTabHeaders.xaml` and sets two implicit styles from it: `CxTabControl` for
-the `TabControl` and `CxTabHeaderItem` for its `TabItem`s. `CxTabControl` only switches MDIX's
-`HorizontalContentAlignment` from `Stretch` to `Left`. With `Stretch`, MDIX hosts the headers in a
-uniform grid that spreads them over the whole control, which turned every header into a wide bar
-once the localization removed the fixed `TabItem` widths. A header is as wide as its text, has no
+the `TabControl` and `CxTabHeaderItem` for its `TabItem`s. `CxTabControl`
+replaces MDIX's template. That one puts the headers in a scroll viewer without a scroll bar, where
+tabs beyond the right edge can neither be seen nor clicked. `TabHeaderPanel`
+(`CapFrameX.View/Controls`) lines them up from the left instead, and while the strip is too narrow
+the widest headers give way first. Text beside the tabs goes into the attached property
+`TabHeaderPanel.Trailing` (Analysis: GPU-Busy deviation), so the headers leave room for it; placed
+over the strip with a negative margin, it covers them. A header is as wide as its text, has no
 `MinWidth` and stops at `MaxWidth` 200: a longer translation ends in an ellipsis, and
 `TrimmedTextToolTip` (`CapFrameX.View/Controls`) shows the full text as the tool tip, but only while
 it is cut off. **Do not give a `TabItem` a `Width` or `MinWidth` to make a translation fit.** Tab
 content starts at the left edge of the headers.
+
+## Range slider (MahApps 3)
+
+`CustomRangeSlider` (Analysis, Comparison) is the only use of MahApps. Since 3.0:
+
+- Single dictionaries such as `Styles/Controls.Slider.xaml` cannot be merged anymore. The build does
+  not notice, the page fails when it opens. `Styles/Controls.xaml` holds everything, including implicit
+  styles for the other controls of a page, so `CustomRangeSliderStyle.xaml` merges none of it.
+- `MinRangeWidth` has no effect on the layout. A template that still binds it moves the thumb.
+- A dragged value is written before it is limited to `MinRange`, and a two-way binding hands the
+  unlimited one on. Bind `LowerValue` and `UpperValue` with `UpdateSourceTrigger=Explicit`; the
+  control updates the sources itself (`CustomRangeSliderTest`).

@@ -40,7 +40,7 @@ namespace CapFrameX.Test.Statistics
             var model = context.BuildFrametimeGraph(showDisplayTimes: false);
 
             Assert.AreEqual(0, context.CaptureData.DisplayChangeReads);
-            Assert.IsFalse(model.Series.Any(series => series.Title == "Display Times"));
+            Assert.IsFalse(model.Series.Any(series => series.Title == "Display times"));
         }
 
         [TestMethod]
@@ -52,9 +52,9 @@ namespace CapFrameX.Test.Statistics
 
             Assert.AreEqual(1, context.CaptureData.DisplayChangeReads);
             var expected = context.Reference.GetDisplayChangeTimePointsTimeWindow(0, Context.End, context.Options.Object);
-            AssertPoints(expected, Series(model, "Display Times"));
+            AssertPoints(expected, Series(model, "Display times"));
             // The moving average follows the display times when they are shown.
-            Assert.AreEqual(expected.Count, Series(model, "Moving Average").Points.Count);
+            Assert.AreEqual(expected.Count, Series(model, "Moving average").Points.Count);
         }
 
         [TestMethod]
@@ -65,8 +65,8 @@ namespace CapFrameX.Test.Statistics
             var model = context.BuildFrametimeGraph(showDisplayTimes: false);
 
             var expected = context.Reference.GetFrametimePointsTimeWindow(0, Context.End, context.Options.Object);
-            AssertPoints(expected, Series(model, "Frame Times"));
-            Assert.AreEqual(expected.Count, Series(model, "Moving Average").Points.Count);
+            AssertPoints(expected, Series(model, "Frametimes"));
+            Assert.AreEqual(expected.Count, Series(model, "Moving average").Points.Count);
         }
 
         [TestMethod]
