@@ -1192,6 +1192,7 @@
     "OverlayRows_AddToOverlay": "오버레이에 추가",
     "OverlayRows_AddValue": "값 추가",
     "OverlayRows_AddValues": "값 추가",
+    "OverlayRows_AppNameHint": "오버레이에서는 <APP> 자리에 게임의 그래픽 API(예: D3D12)가 표시됩니다.",
     "OverlayRows_BlockHandle": "끌면 블록이 이동하고 클릭하면 선택됩니다",
     "OverlayRows_CatalogAvailable": "{0}개 사용 가능",
     "OverlayRows_CatalogShown": "오버레이에 {0}개, 전체 {1}개",

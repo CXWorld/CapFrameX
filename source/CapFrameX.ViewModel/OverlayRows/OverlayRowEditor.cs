@@ -49,7 +49,9 @@ namespace CapFrameX.ViewModel.OverlayRows
         private readonly OverlayValueCatalog _catalog = new();
         private readonly OverlayRowSelection _selection;
         private readonly List<INotifyPropertyChanged> _watched = new();
+        private readonly Func<IReadOnlyList<IOverlayEntry>> _getDrawnEntries;
         private Dictionary<IOverlayEntry, OverlayValueItem> _values = new();
+        private readonly Dictionary<string, IOverlayEntry> _drawn = new(StringComparer.Ordinal);
         private OverlayRowItem _selectedRow;
         private OverlayValueItem _selectedValue;
         private OverlayRowItem _pressedBlock;
@@ -61,10 +63,16 @@ namespace CapFrameX.ViewModel.OverlayRows
 
         /// <param name="entries">All entries of the profile in their order.</param>
         /// <param name="applyOrder">Gives the entries a new order, here and at the provider.</param>
-        internal OverlayRowEditor(ObservableCollection<IOverlayEntry> entries, Action<IReadOnlyList<IOverlayEntry>> applyOrder)
+        /// <param name="getDrawnEntries">
+        /// The entries as the overlay got them last. The CapFrameX renderers draw copies: only those hold the
+        /// frame rate and times and the name that takes the place of &lt;APP&gt;.
+        /// </param>
+        internal OverlayRowEditor(ObservableCollection<IOverlayEntry> entries, Action<IReadOnlyList<IOverlayEntry>> applyOrder,
+            Func<IReadOnlyList<IOverlayEntry>> getDrawnEntries = null)
         {
             _entries = entries;
             _applyOrder = applyOrder;
+            _getDrawnEntries = getDrawnEntries;
             _entries.CollectionChanged += (_, _) => ScheduleRefresh();
             _selection = new OverlayRowSelection(() => Items.OfType<OverlayRowItem>().ToList());
             DropHandler = new OverlayRowDropHandler(this);
@@ -262,8 +270,24 @@ namespace CapFrameX.ViewModel.OverlayRows
         /// <summary>Reads the current values of the shown entries. They do not report their changes.</summary>
         public void RefreshValues()
         {
+            ReadDrawnEntries();
             foreach (var value in _values.Values)
                 value.RefreshValue();
+            foreach (var row in Items.OfType<OverlayRowItem>())
+                row.RefreshLabel();
+        }
+
+        /// <summary>The entry as the overlay draws it, or the one of the profile if it is not drawn.</summary>
+        internal IOverlayEntry GetDrawn(IOverlayEntry entry) => _drawn.GetValueOrDefault(entry.Identifier, entry);
+
+        private void ReadDrawnEntries()
+        {
+            _drawn.Clear();
+            foreach (var entry in _getDrawnEntries?.Invoke() ?? [])
+            {
+                if (entry?.Identifier != null)
+                    _drawn[entry.Identifier] = entry;
+            }
         }
 
         /// <summary>The names in the list and in the catalog, after a change of a language.</summary>
@@ -686,6 +710,7 @@ namespace CapFrameX.ViewModel.OverlayRows
         {
             Interlocked.Exchange(ref _refreshPending, 0);
             WatchEntries();
+            ReadDrawnEntries();
 
             var formerValues = _values;
             var formerRows = Items.OfType<OverlayRowItem>().ToList();

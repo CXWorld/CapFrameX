@@ -1191,6 +1191,7 @@
     "OverlayRows_AddToOverlay": "添加到叠加层",
     "OverlayRows_AddValue": "添加数值",
     "OverlayRows_AddValues": "添加数值",
+    "OverlayRows_AppNameHint": "在叠加层中，<APP> 会显示为游戏的图形 API，例如 D3D12。",
     "OverlayRows_BlockHandle": "拖动可移动该区块，单击可选中该区块",
     "OverlayRows_CatalogAvailable": "{0} 个可用",
     "OverlayRows_CatalogShown": "叠加层中 {0} 个，共 {1} 个",

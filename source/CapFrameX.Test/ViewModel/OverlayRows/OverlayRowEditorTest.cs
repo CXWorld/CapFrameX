@@ -868,10 +868,10 @@ namespace CapFrameX.Test.ViewModel.OverlayRows
             var entry = OverlayRowProfile.Create("a", "A");
             entry.Value = reading;
             entry.ValueAlignmentAndDigits = format;
-            Assert.AreEqual(expected, OverlayValueItem.FormatValue(entry));
+            Assert.AreEqual(expected, OverlayValueItem.FormatValue(entry, entry.Value));
 
             entry.IsNumeric = false;
-            Assert.AreEqual(string.Empty, OverlayValueItem.FormatValue(entry));
+            Assert.AreEqual(string.Empty, OverlayValueItem.FormatValue(entry, entry.Value));
         }
 
         [TestMethod]
@@ -899,6 +899,98 @@ namespace CapFrameX.Test.ViewModel.OverlayRows
             entries[0].IsNumeric = false;
             editor.RefreshValues();
             Assert.AreEqual(string.Empty, value.ReservedText, "a text has no reading");
+        }
+
+        [TestMethod]
+        public void AValue_ShowsWhatTheOverlayDraws()
+        {
+            // With the CapFrameX renderers only the drawn copies hold the frame values; the entry of the
+            // profile holds those of RTSS, which are 0 without it.
+            var drawn = Array.Empty<IOverlayEntry>();
+            var editor = Create(Parse("A:Framerate, B:b"), out var entries, () => drawn);
+            entries[0].Value = 0.0;
+            entries[1].Value = 7.0;
+            editor.RefreshValues();
+            Assert.AreEqual("0", Row(editor, "A").Values[0].ValueText, "nothing was drawn yet");
+
+            var copy = entries[0].Clone();
+            copy.Value = 60.0;
+            drawn = new[] { copy, null };
+            editor.RefreshValues();
+            Assert.AreEqual("60", Row(editor, "A").Values[0].ValueText);
+            Assert.AreEqual("7", Row(editor, "B").Values[0].ValueText, "a value that is not drawn keeps its own reading");
+
+            editor.AddEmptyLineCommand.Execute(Row(editor, "B"));
+            Assert.AreEqual("60", Row(editor, "A").Values[0].ValueText, "an edit does not fall back to the profile");
+
+            drawn = null;
+            editor.RefreshValues();
+            Assert.AreEqual("0", Row(editor, "A").Values[0].ValueText);
+        }
+
+        [TestMethod]
+        public void TheAppRow_HasTheNameTheOverlayDraws()
+        {
+            var drawn = Array.Empty<IOverlayEntry>();
+            var editor = Create(Parse("<APP>:Framerate, B:b"), out var entries, () => drawn);
+            var row = Row(editor, "<APP>");
+            Assert.AreEqual("<APP>", row.Label, "RTSS puts the name in by itself");
+
+            var copies = entries.Select(entry => entry.Clone()).ToArray();
+            copies[0].GroupName = "D3D12";
+            copies[1].GroupName = "Former name";
+            drawn = copies;
+            var raised = new List<string>();
+            row.PropertyChanged += (_, e) => raised.Add(e.PropertyName);
+            editor.RefreshValues();
+            editor.RefreshValues();
+
+            Assert.AreEqual("D3D12", row.Label);
+            Assert.AreEqual("<APP>", row.Name, "the profile keeps the placeholder");
+            Assert.AreEqual(1, raised.Count(name => name == nameof(OverlayRowItem.Label)));
+            Assert.IsTrue(row.HasAppName);
+            Assert.AreEqual("B", Row(editor, "B").Label, "only the placeholder is replaced");
+            Assert.IsFalse(Row(editor, "B").HasAppName);
+
+            editor.AddEmptyLineCommand.Execute(Row(editor, "B"));
+            Assert.AreEqual("D3D12", row.Label);
+        }
+
+        [TestMethod]
+        [DataRow("CustomCPU")]
+        [DataRow("CustomGPU")]
+        [DataRow("CustomRAM")]
+        [DataRow("Mainboard")]
+        [DataRow("OS")]
+        [DataRow("GPUDriver")]
+        public void ASystemInfo_ShowsItsText(string identifier)
+        {
+            var editor = Create($"A:{identifier}", out var entries);
+            var value = Row(editor, "A").Values[0];
+            entries[0].IsNumeric = false;
+            entries[0].Value = "Core i3-13100F ";
+            editor.RefreshValues();
+
+            Assert.AreEqual("Core i3-13100F", value.ValueText);
+            Assert.AreEqual(string.Empty, value.ReservedText, "the text does not change, so it needs no spare room");
+            Assert.AreEqual($"{identifier}: Core i3-13100F", value.FullText);
+
+            entries[0].Value = null;
+            editor.RefreshValues();
+            Assert.AreEqual(string.Empty, value.ValueText);
+            Assert.AreEqual(identifier, value.FullText);
+        }
+
+        [TestMethod]
+        public void AChangingText_IsNotShown()
+        {
+            // The capture status is a sentence with the name of the game and would move the values behind it.
+            var editor = Create("A:CaptureServiceStatus", out var entries);
+            entries[0].IsNumeric = false;
+            entries[0].Value = "\"Game\" ready to capture...";
+            editor.RefreshValues();
+
+            Assert.AreEqual(string.Empty, Row(editor, "A").Values[0].ValueText);
         }
 
         private static OverlayRowItem Row(OverlayRowEditor editor, string name)
@@ -958,7 +1050,8 @@ namespace CapFrameX.Test.ViewModel.OverlayRows
         private static OverlayRowEditor Create(string profile, out ObservableCollection<IOverlayEntry> entries)
             => Create(Parse(profile), out entries);
 
-        private static OverlayRowEditor Create(IEnumerable<IOverlayEntry> profile, out ObservableCollection<IOverlayEntry> entries)
+        private static OverlayRowEditor Create(IEnumerable<IOverlayEntry> profile, out ObservableCollection<IOverlayEntry> entries,
+            Func<IReadOnlyList<IOverlayEntry>> getDrawnEntries = null)
         {
             var collection = new ObservableCollection<IOverlayEntry>(profile);
             entries = collection;
@@ -966,7 +1059,7 @@ namespace CapFrameX.Test.ViewModel.OverlayRows
             {
                 for (int i = 0; i < order.Count; i++)
                     collection.Move(collection.IndexOf(order[i]), i);
-            });
+            }, getDrawnEntries);
             editor.Reset();
             return editor;
         }

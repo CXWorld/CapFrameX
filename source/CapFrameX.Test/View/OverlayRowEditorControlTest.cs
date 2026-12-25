@@ -70,6 +70,36 @@ namespace CapFrameX.Test.View
         }
 
         [TestMethod]
+        public void TheAppRow_SaysWhatItsNameBecomes()
+        {
+            var control = Create(out var editor);
+            Layout(control);
+            Assert.IsNull(Find(control, CxLang.T("OverlayRows_AppNameHint")));
+
+            editor.SelectedRow.Name = "<APP>";
+            Layout(control);
+
+            AssertWrapped(Find(control, CxLang.T("OverlayRows_AppNameHint")));
+        }
+
+        [TestMethod]
+        public void ALongText_LeavesRoomForItsName()
+        {
+            var control = Create(out var editor, "CustomGPU", "Custom GPU Name");
+            var entry = editor.SelectedValue.Entry;
+            entry.IsNumeric = false;
+            entry.Value = "NVIDIA GeForce RTX 3070 with a description that is far too long for any row of the list";
+            editor.RefreshValues();
+            Layout(control);
+
+            var name = Visuals(control).OfType<TextBlock>().Single(text => text.Text == "Custom GPU Name" && IsInList(text));
+            var text = Visuals(control).OfType<TextBlock>().Single(block => block.Text == (string)entry.Value);
+            Assert.IsGreaterThanOrEqualTo(name.DesiredSize.Width, name.ActualWidth, "the name is complete");
+            Assert.AreEqual(TextTrimming.CharacterEllipsis, text.TextTrimming);
+            Assert.IsLessThanOrEqualTo(180, text.ActualWidth);
+        }
+
+        [TestMethod]
         public void Colors_SayWhatTheyColor()
         {
             var control = Create(out _);
@@ -274,14 +304,14 @@ namespace CapFrameX.Test.View
             return false;
         }
 
-        private static OverlayRowEditorControl Create(out OverlayRowEditor editor)
+        private static OverlayRowEditorControl Create(out OverlayRowEditor editor, string identifier = "/nvme/0/temperature/0", string name = LongName)
         {
             _ = PackUriHelper.UriSchemePack; // registers the pack scheme
             var entries = new ObservableCollection<IOverlayEntry>
             {
-                new OverlayEntryWrapper("/nvme/0/temperature/0")
+                new OverlayEntryWrapper(identifier)
                 {
-                    Description = LongName, GroupName = "SSD",
+                    Description = name, GroupName = "SSD",
                     OverlayEntryType = EOverlayEntryType.HDD, ShowOnOverlay = true, ShowOnOverlayIsEnabled = true, IsNumeric = true
                 }
             };

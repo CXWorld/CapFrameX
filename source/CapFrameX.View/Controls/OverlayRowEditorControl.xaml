@@ -73,7 +73,8 @@
                             <Grid x:Name="Value" DockPanel.Dock="Right" Margin="5,0,0,0" VerticalAlignment="Center" TextElement.FontSize="11.5" TextElement.FontWeight="SemiBold">
                                 <!--Invisible: it keeps the room, so that the next values stay where they are.-->
                                 <TextBlock Text="{Binding ReservedText}" Visibility="Hidden" />
-                                <TextBlock x:Name="ValueText" HorizontalAlignment="Right" Text="{Binding ValueText}">
+                                <!--Only the name of a part, such as the graphics card, reaches the limit.-->
+                                <TextBlock x:Name="ValueText" HorizontalAlignment="Right" MaxWidth="180" TextTrimming="CharacterEllipsis" Text="{Binding ValueText}">
                                     <TextBlock.Foreground>
                                         <MultiBinding Converter="{StaticResource ReadableColorConverter}">
                                             <Binding Path="Color" />
@@ -148,7 +149,7 @@
                                     <Style TargetType="ContentPresenter">
                                         <Setter Property="ToolTip">
                                             <Setter.Value>
-                                                <TextBlock Text="{Binding Label}" />
+                                                <TextBlock Text="{Binding FullText}" />
                                             </Setter.Value>
                                         </Setter>
                                         <Setter Property="ctrls:TrimmedTextToolTip.IsEnabled" Value="True" />
@@ -485,6 +486,9 @@
                                                  AutomationProperties.Name="{loc:Tr OverlayRows_Name}" PreviewKeyDown="OnFieldPreviewKeyDown"
                                                  materialDesign:HintAssist.Hint="{loc:Tr OverlayRows_NoLabel}" materialDesign:HintAssist.IsFloating="False" />
                                     </DockPanel>
+                                    <TextBlock Margin="62,2,0,4" FontSize="11" TextWrapping="Wrap" Text="{loc:Tr OverlayRows_AppNameHint}"
+                                               Foreground="{DynamicResource MaterialDesign.Brush.ForegroundLight}"
+                                               Visibility="{Binding RowEditor.SelectedRow.HasAppName, Converter={StaticResource TrueToVisibleConverter}, FallbackValue=Collapsed}" />
                                     <DockPanel Height="32">
                                         <ctrls:CXColorPicker DockPanel.Dock="Right" Style="{StaticResource OverlayRowSwatch}" ToolTip="{loc:Tr OverlayRows_NameColor}"
                                                              SelectedColor="{Binding RowEditor.SelectedRow.Color, Converter={StaticResource StringColorConverter}, Mode=TwoWay}" />

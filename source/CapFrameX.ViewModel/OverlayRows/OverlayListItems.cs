@@ -29,7 +29,10 @@ namespace CapFrameX.ViewModel.OverlayRows
     /// <summary>A row of the overlay with its values.</summary>
     public sealed class OverlayRowItem : OverlayListItem
     {
+        private const string AppName = "<APP>";
+
         private readonly OverlayRowEditor _editor;
+        private string _label;
         private bool _isSelected;
         private bool _isDropTarget;
         private bool _isFirst;
@@ -49,10 +52,17 @@ namespace CapFrameX.ViewModel.OverlayRows
         public ObservableCollection<OverlayValueItem> Values { get; } = new();
 
         /// <summary>The label as the overlay shows it.</summary>
-        public string Label => CxLang.Instance.TranslateOverlayLabel(Row.Name);
+        public string Label
+        {
+            get => _label;
+            private set => SetProperty(ref _label, value);
+        }
 
         // The name screen readers get.
         public override string ToString() => Label;
+
+        /// <summary>The overlay puts the graphics API of the game in the place of &lt;APP&gt;.</summary>
+        public bool HasAppName => Row.Name.Contains(AppName, System.StringComparison.Ordinal);
 
         /// <summary>The run history brings a label for each run and has none to edit.</summary>
         public bool HasLabel => !Row.IsRunHistory;
@@ -130,14 +140,25 @@ namespace CapFrameX.ViewModel.OverlayRows
             _isFirst = isFirst;
             IsLastInBlock = isLastInBlock;
             OverlayRowEditor.Synchronize(Values, values);
+            RefreshLabel();
             // Row is a new object every time; the bindings compare the values themselves.
             RaisePropertyChanged(string.Empty);
         }
+
+        internal void RefreshLabel()
+            => Label = CxLang.Instance.TranslateOverlayLabel(HasAppName ? _editor.GetDrawn(Row.Head).GroupName : Row.Name);
     }
 
     /// <summary>One value of a row, or a graph without its value.</summary>
     public sealed class OverlayValueItem : BindableBase
     {
+        // Texts that stay the same while CapFrameX runs. The others, such as the capture status, are
+        // sentences that change and would move the values behind them.
+        private static readonly HashSet<string> SystemInfos = new(System.StringComparer.Ordinal)
+        {
+            "CustomCPU", "CustomGPU", "CustomRAM", "Mainboard", "OS", "GPUDriver"
+        };
+
         private readonly OverlayRowEditor _editor;
         private bool _isSelected;
         private bool _isPicked;
@@ -159,9 +180,12 @@ namespace CapFrameX.ViewModel.OverlayRows
         // The name screen readers get.
         public override string ToString() => Label;
 
+        /// <summary>Name and text, for the tool tip of a value that is shortened.</summary>
+        public string FullText => Entry.IsNumeric || string.IsNullOrEmpty(ValueText) ? Label : $"{Label}: {ValueText}";
+
         public string Color => Entry.Color;
 
-        /// <summary>The current reading. Empty for texts such as the CPU name, whose label says enough.</summary>
+        /// <summary>The reading or the system info as the overlay draws it. Empty for other texts.</summary>
         public string ValueText
         {
             get => _valueText;
@@ -234,10 +258,15 @@ namespace CapFrameX.ViewModel.OverlayRows
 
         internal void RefreshValue()
         {
-            ValueText = FormatValue(Entry);
+            ValueText = FormatValue(Entry, _editor.GetDrawn(Entry).Value);
+            if (!Entry.IsNumeric)
+            {
+                ReservedText = string.Empty;
+                return;
+            }
+
             string zeros = string.Concat(ValueText.Select(character => char.IsAsciiDigit(character) ? '0' : character));
-            ReservedText = zeros.Length == 0 ? string.Empty
-                : new[] { ReservedText, GetUsualRoom(Entry), zeros }.MaxBy(text => text.Length);
+            ReservedText = new[] { ReservedText, GetUsualRoom(Entry), zeros }.MaxBy(text => text.Length);
         }
 
         private static string GetUsualRoom(IOverlayEntry entry)
@@ -251,12 +280,12 @@ namespace CapFrameX.ViewModel.OverlayRows
             return new string('0', digits - 1) + Format(entry, 0);
         }
 
-        internal static string FormatValue(IOverlayEntry entry)
+        internal static string FormatValue(IOverlayEntry entry, object reading)
         {
+            string text = System.Convert.ToString(reading, CultureInfo.InvariantCulture) ?? string.Empty;
             if (!entry.IsNumeric)
-                return string.Empty;
+                return SystemInfos.Contains(entry.Identifier) ? text.Trim() : string.Empty;
 
-            string text = System.Convert.ToString(entry.Value, CultureInfo.InvariantCulture);
             if (!double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double value) || !double.IsFinite(value))
                 return "–";
 

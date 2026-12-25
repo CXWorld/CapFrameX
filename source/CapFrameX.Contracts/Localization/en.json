@@ -1193,6 +1193,7 @@
     "OverlayRows_AddToOverlay": "Add to overlay",
     "OverlayRows_AddValue": "Add value",
     "OverlayRows_AddValues": "Add values",
+    "OverlayRows_AppNameHint": "In the overlay, <APP> becomes the graphics API of the game, for example D3D12.",
     "OverlayRows_BlockHandle": "Drag to move the block, click to select it",
     "OverlayRows_CatalogAvailable": "{0} available",
     "OverlayRows_CatalogShown": "{0} in overlay, {1} available",

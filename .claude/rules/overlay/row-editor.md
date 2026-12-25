@@ -98,6 +98,12 @@ only as `GroupSeparators` of the row below.
   reading in a value of the list stands to the right in a room for its usual digits (`ReservedText`: three,
   four for MHz, RPM, MB and MT/s, two for V, and those behind the point), which only grows. Otherwise every
   change from 99 to 100 would move the values behind it.
+- What the page shows comes from the drawn entries (`IOverlayService.CurrentOverlayEntries`), not from those
+  of the profile. For the CapFrameX renderers `PresentMonOverlayMetrics` writes frame rate, frame time,
+  display time and the name behind `<APP>` into copies only; the entries of the profile hold the values of
+  RTSS, which are 0 without it. The field "Name" keeps `<APP>` and a hint below it says what it becomes.
+- Of the texts only the system infos (CPU, GPU, RAM, mainboard, OS, driver) stand behind their name. The
+  others, such as the capture status, are sentences that change and would move the values behind them.
 - Overlay colors are made for a dark panel. `ReadableColorConverter` moves names and values towards black
   or white until they reach 3:1 on the page; the swatches show the real color.
 - Undo merges only the reports of a color picker into one step. Two clicks on an arrow are two steps.

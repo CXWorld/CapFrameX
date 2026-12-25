@@ -1192,6 +1192,7 @@
     "OverlayRows_AddToOverlay": "Añadir al overlay",
     "OverlayRows_AddValue": "Añadir valor",
     "OverlayRows_AddValues": "Añadir valores",
+    "OverlayRows_AppNameHint": "En el overlay, <APP> se sustituye por la API gráfica del juego, por ejemplo D3D12.",
     "OverlayRows_BlockHandle": "Arrastra para mover el bloque, haz clic para seleccionarlo",
     "OverlayRows_CatalogAvailable": "{0} disponibles",
     "OverlayRows_CatalogShown": "{0} en overlay, {1} disponibles",

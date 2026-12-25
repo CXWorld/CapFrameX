@@ -1063,6 +1063,7 @@
     "OverlayRows_AddToOverlay": "Добавить в оверлей",
     "OverlayRows_AddValue": "Добавить значение",
     "OverlayRows_AddValues": "Добавить значения",
+    "OverlayRows_AppNameHint": "В оверлее вместо <APP> выводится графический API игры, например D3D12.",
     "OverlayRows_BlockHandle": "Потяните, чтобы переместить блок, щёлкните, чтобы выбрать его",
     "OverlayRows_CatalogAvailable": "Доступно: {0}",
     "OverlayRows_CatalogShown": "В оверлее: {0} из {1}",

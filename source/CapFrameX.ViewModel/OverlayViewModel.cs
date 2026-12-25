@@ -1064,7 +1064,7 @@ namespace CapFrameX.ViewModel
             ExtendedOsdLogging = new ExtendedOsdLoggingViewModel(new ExtendedOsdLoggingController());
             RefreshHookFreeDisplayItems();
 
-            RowEditor = new OverlayRowEditor(OverlayEntries, ApplyEntryOrder);
+            RowEditor = new OverlayRowEditor(OverlayEntries, ApplyEntryOrder, () => _overlayService.CurrentOverlayEntries);
             RowEditor.SelectedEntryChanged += entry => SelectedOverlayEntry = entry;
             RowEditor.Refreshed += OnRowsRefreshed;
             RowEditor.Restored += OnUndoOrRedo;
