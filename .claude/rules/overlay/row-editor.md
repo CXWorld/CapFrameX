@@ -65,6 +65,9 @@ only as `GroupSeparators` of the row below.
   Inside another block its rows join that one, by the rule of the rows. Dragging selected rows, even all
   of a block, always follows the rule of the rows: the handle that is grabbed decides.
 - A value or a single row joins the row it is dropped on. Several rows and blocks only go between rows.
+- "Move up" and "Move down" (menu of a row, Alt and the arrow keys) pass one line of the list at a time, an
+  empty line like a row; they are `MoveRows`, with the rules of a drop at that place. "Join with row above"
+  is the drop onto the next row above, behind its last value.
 - An entry is in the overlay with `ShowOnOverlay` or with a graph alone (classic-rows.md). Removing it
   switches both off.
 - Hidden entries keep their place in the list, so a value added again appears near its neighbours. It

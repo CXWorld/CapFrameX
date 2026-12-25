@@ -108,11 +108,24 @@ namespace CapFrameX.View.Controls
             e.Handled = true;
         }
 
-        private void OnRowListMouseMove(object sender, MouseEventArgs e)
+        private OverlayRowItem GetRow(object source) => source is DependencyObject element
+            ? (ItemsControl.ContainerFromElement(RowList, element) as FrameworkElement)?.DataContext as OverlayRowItem : null;
+
+        // The menu acts on the selected rows, so the row below the mouse becomes one first.
+        private void OnRowListMouseRightButtonDown(object sender, MouseButtonEventArgs e)
         {
-            var container = e.OriginalSource is DependencyObject source ? ItemsControl.ContainerFromElement(RowList, source) as FrameworkElement : null;
-            Editor?.HoverBlock(container?.DataContext as OverlayRowItem);
+            if (GetRow(e.OriginalSource) is not OverlayRowItem row)
+                return;
+            RowList.Focus();
+            if (!row.IsSelected)
+                Editor?.Press(row);
         }
+
+        // Opened with the keyboard, the menu has no place of the mouse and belongs to the selected rows.
+        private void OnRowListContextMenuOpening(object sender, ContextMenuEventArgs e)
+            => e.Handled = e.CursorLeft < 0 ? Editor?.HasSelection != true : GetRow(e.OriginalSource) == null;
+
+        private void OnRowListMouseMove(object sender, MouseEventArgs e) => Editor?.HoverBlock(GetRow(e.OriginalSource));
 
         private void OnRowListMouseLeave(object sender, MouseEventArgs e) => Editor?.HoverBlock(null);
 
@@ -121,20 +134,30 @@ namespace CapFrameX.View.Controls
             if (Editor is not OverlayRowEditor editor || e.OriginalSource is TextBox)
                 return;
 
-            bool shift = Keyboard.Modifiers == ModifierKeys.Shift;
+            var modifiers = e.KeyboardDevice.Modifiers;
+            bool shift = modifiers == ModifierKeys.Shift;
             e.Handled = true;
-            switch (e.Key)
+            // With Alt, Windows reports the key as a system key.
+            switch (e.Key == Key.System ? e.SystemKey : e.Key)
             {
-                case Key.Delete when Keyboard.Modifiers == ModifierKeys.None:
+                case Key.Up when modifiers == ModifierKeys.Alt:
+                    if (editor.MoveUpCommand.CanExecute())
+                        editor.MoveUpCommand.Execute();
+                    break;
+                case Key.Down when modifiers == ModifierKeys.Alt:
+                    if (editor.MoveDownCommand.CanExecute())
+                        editor.MoveDownCommand.Execute();
+                    break;
+                case Key.Delete when modifiers == ModifierKeys.None:
                     editor.RemoveSelection();
                     break;
-                case Key.Up when shift || Keyboard.Modifiers == ModifierKeys.None:
+                case Key.Up when shift || modifiers == ModifierKeys.None:
                     editor.SelectNeighbour(-1, shift);
                     break;
-                case Key.Down when shift || Keyboard.Modifiers == ModifierKeys.None:
+                case Key.Down when shift || modifiers == ModifierKeys.None:
                     editor.SelectNeighbour(1, shift);
                     break;
-                case Key.A when Keyboard.Modifiers == ModifierKeys.Control:
+                case Key.A when modifiers == ModifierKeys.Control:
                     editor.SelectAll();
                     break;
                 default:

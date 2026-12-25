@@ -358,12 +358,33 @@
                              ItemsSource="{Binding RowEditor.Items}" Focusable="True"
                              AutomationProperties.Name="{loc:Tr OverlayRows_InOverlay}"
                              MouseMove="OnRowListMouseMove" MouseLeave="OnRowListMouseLeave" PreviewKeyDown="OnRowListPreviewKeyDown"
+                             PreviewMouseRightButtonDown="OnRowListMouseRightButtonDown" ContextMenuOpening="OnRowListContextMenuOpening"
                              dragdrop:DragDrop.IsDragSource="True" dragdrop:DragDrop.IsDropTarget="True"
                              dragdrop:DragDrop.DragHandler="{Binding RowEditor.DragHandler}"
                              dragdrop:DragDrop.DropHandler="{Binding RowEditor.DropHandler}"
                              dragdrop:DragDrop.DropTargetAdornerPen="{StaticResource InsertPen}"
                              dragdrop:DragDrop.DragAdornerTemplate="{StaticResource DragLabel}"
-                             dragdrop:DragDrop.SelectDroppedItems="False" />
+                             dragdrop:DragDrop.SelectDroppedItems="False">
+                        <ListBox.ContextMenu>
+                            <ContextMenu DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
+                                <MenuItem Command="{Binding RowEditor.MoveUpCommand}" Header="{loc:Tr OverlayRows_MoveUp}" InputGestureText="Alt+&#x2191;">
+                                    <MenuItem.Icon>
+                                        <materialDesign:PackIcon Kind="ArrowUp" />
+                                    </MenuItem.Icon>
+                                </MenuItem>
+                                <MenuItem Command="{Binding RowEditor.MoveDownCommand}" Header="{loc:Tr OverlayRows_MoveDown}" InputGestureText="Alt+&#x2193;">
+                                    <MenuItem.Icon>
+                                        <materialDesign:PackIcon Kind="ArrowDown" />
+                                    </MenuItem.Icon>
+                                </MenuItem>
+                                <MenuItem Command="{Binding RowEditor.JoinRowAboveCommand}" Header="{loc:Tr OverlayRows_JoinRowAbove}">
+                                    <MenuItem.Icon>
+                                        <materialDesign:PackIcon Kind="CallMerge" />
+                                    </MenuItem.Icon>
+                                </MenuItem>
+                            </ContextMenu>
+                        </ListBox.ContextMenu>
+                    </ListBox>
                 </Grid>
             </DockPanel>
         </Border>

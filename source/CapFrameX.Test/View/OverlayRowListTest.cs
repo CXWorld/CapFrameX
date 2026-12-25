@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reactive.Linq;
+using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -79,6 +80,58 @@ namespace CapFrameX.Test.View
             Assert.AreEqual("A:a, B:b", Rows());
         }
 
+        [TestMethod]
+        public void AltAndTheArrows_MoveTheSelectedRow()
+        {
+            Show("A:a, B:b, C:c");
+            Click(Label("B"));
+            Press(Key.Up, ModifierKeys.Alt);
+            Assert.AreEqual("B:b, A:a, C:c", Rows());
+            Press(Key.Down, ModifierKeys.Alt);
+            Press(Key.Down, ModifierKeys.Alt);
+            Assert.AreEqual("A:a, C:c, B:b", Rows());
+            Press(Key.Up);
+            Assert.AreEqual("C", _editor.SelectedRow.Name, "without Alt they select");
+        }
+
+        [TestMethod]
+        public void TheMenuOfARow_ActsOnTheRowBelowTheMouse()
+        {
+            Show("A:a, _, B:b, C:c, D:d");
+            Click(Label("A"));
+            Click(Label("C"), MouseButton.Right);
+            Assert.AreEqual("C", _editor.SelectedRow.Name);
+            Assert.IsTrue(OpensMenu(Label("C")));
+
+            _editor.Press(_editor.SelectedRow, control: false, shift: false);
+            _editor.SelectNeighbour(1, extend: true);
+            Click(Label("D"), MouseButton.Right);
+            Assert.AreEqual(2, _editor.SelectedRows.Count, "a selected row stands for all selected ones");
+
+            var line = Find<TextBlock>(_list).Single(element => element.DataContext is OverlayEmptyLineItem);
+            Click(line, MouseButton.Right);
+            Assert.IsFalse(OpensMenu(line));
+            Assert.AreEqual(2, _editor.SelectedRows.Count);
+
+            _list.ContextMenu.PlacementTarget = _list; // WPF does this when it opens the menu
+            Pump();
+            var items = _list.ContextMenu.Items.OfType<MenuItem>().ToList();
+            Assert.AreSame(_editor.MoveUpCommand, items[0].Command);
+            Assert.AreEqual("Alt+\u2191", items[0].InputGestureText);
+            Assert.AreSame(_editor.MoveDownCommand, items[1].Command);
+            Assert.AreEqual("Alt+\u2193", items[1].InputGestureText);
+            Assert.AreSame(_editor.JoinRowAboveCommand, items[2].Command);
+        }
+
+        private static bool OpensMenu(UIElement element)
+        {
+            // The arguments have no public constructor; WPF raises the event before it opens the menu.
+            var e = (ContextMenuEventArgs)Activator.CreateInstance(typeof(ContextMenuEventArgs), BindingFlags.Instance | BindingFlags.NonPublic,
+                null, new object[] { element, true, 5.0, 5.0 }, null);
+            element.RaiseEvent(e);
+            return !e.Handled;
+        }
+
         private void Show(string profile)
         {
             var entries = OverlayRowProfile.Parse(profile).ToArray();
@@ -113,8 +166,20 @@ namespace CapFrameX.Test.View
 
         private void Press(Key key, ModifierKeys modifiers = ModifierKeys.None)
         {
-            _list.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, _window, 0, key) { RoutedEvent = Keyboard.PreviewKeyDownEvent });
+            _list.RaiseEvent(new KeyEventArgs(new Keys(modifiers), _window, 0, key) { RoutedEvent = Keyboard.PreviewKeyDownEvent });
             Pump();
+        }
+
+        // Holds the modifiers down, whatever the real keyboard does.
+        private sealed class Keys(ModifierKeys modifiers) : KeyboardDevice(InputManager.Current)
+        {
+            protected override KeyStates GetKeyStatesFromSystem(Key key) => key switch
+            {
+                Key.LeftAlt => modifiers.HasFlag(ModifierKeys.Alt),
+                Key.LeftCtrl => modifiers.HasFlag(ModifierKeys.Control),
+                Key.LeftShift => modifiers.HasFlag(ModifierKeys.Shift),
+                _ => false
+            } ? KeyStates.Down : KeyStates.None;
         }
 
         private static IEnumerable<T> Find<T>(DependencyObject parent) where T : DependencyObject

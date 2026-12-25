@@ -395,6 +395,95 @@ namespace CapFrameX.Test.ViewModel.OverlayRows
         }
 
         [TestMethod]
+        public void MoveUpAndDown_PassOneLineOfTheListAtATime()
+        {
+            var editor = Create("A:a, _, B:b, C:c, D:d");
+            var revealed = new List<OverlayListItem>();
+            editor.RevealRequested += revealed.Add;
+            Click(editor, "C");
+
+            foreach (string expected in new[] { "A _ C B D", "A C _ B D", "C A _ B D" })
+            {
+                editor.MoveUpCommand.Execute();
+                Assert.AreEqual(expected, Items(editor));
+                Assert.AreEqual("C", Selected(editor));
+            }
+
+            Assert.IsFalse(editor.MoveUpCommand.CanExecute(), "the first line");
+            CollectionAssert.AreEqual(new[] { Row(editor, "C"), Row(editor, "C"), Row(editor, "C") }, revealed);
+
+            foreach (string expected in new[] { "A C _ B D", "A _ C B D", "A _ B C D", "A _ B D C" })
+            {
+                Assert.IsTrue(editor.MoveDownCommand.CanExecute());
+                editor.MoveDownCommand.Execute();
+                Assert.AreEqual(expected, Items(editor));
+            }
+
+            Assert.IsFalse(editor.MoveDownCommand.CanExecute(), "the last line");
+            editor.UndoCommand.Execute();
+            Assert.AreEqual("A _ B C D", Items(editor), "each step on its own");
+            Assert.IsTrue(editor.MoveDownCommand.CanExecute());
+        }
+
+        [TestMethod]
+        public void MoveUpAndDown_KeepSeveralRowsTogether()
+        {
+            var editor = Create("A:a, B:b, C:c, _, D:d, E:e");
+            Assert.IsFalse(editor.MoveUpCommand.CanExecute() || editor.MoveDownCommand.CanExecute(), "nothing is selected");
+            var revealed = new List<OverlayListItem>();
+            editor.RevealRequested += revealed.Add;
+            Click(editor, "B");
+            Click(editor, "C", shift: true);
+
+            editor.MoveDownCommand.Execute();
+            Assert.AreEqual("A _ B C D E", Items(editor));
+            editor.MoveDownCommand.Execute();
+            Assert.AreEqual("A _ D B C E", Items(editor));
+            Assert.AreSame(Row(editor, "C"), revealed[^1], "the end that moves ahead stays in view");
+            editor.MoveUpCommand.Execute();
+            Assert.AreEqual("A _ B C D E", Items(editor));
+            Assert.AreSame(Row(editor, "B"), revealed[^1]);
+            Assert.AreEqual("B C", Selected(editor));
+        }
+
+        [TestMethod]
+        public void JoinWithTheRowAbove_AppendsTheValues()
+        {
+            var editor = Create("A:a1 a2, _, B:b1 b2, C:c");
+            Click(editor, "A");
+            Assert.IsFalse(editor.JoinRowAboveCommand.CanExecute(), "nothing is above");
+            Click(editor, "C");
+            editor.JoinRowAboveCommand.Execute();
+            Assert.AreEqual("A:a1 a2, _, B:b1 b2 c", Values(editor));
+            Assert.AreEqual("B", Selected(editor));
+            Assert.AreEqual("c", Picked(editor));
+
+            Click(editor, "B");
+            editor.JoinRowAboveCommand.Execute();
+            Assert.AreEqual("A:a1 a2 b1 b2 c", Values(editor));
+            Assert.AreEqual("A", Selected(editor));
+            Assert.AreEqual("", Picked(editor), "Delete must not take one of the joined values");
+
+            editor.UndoCommand.Execute();
+            Assert.AreEqual("A:a1 a2, _, B:b1 b2 c", Values(editor));
+        }
+
+        [TestMethod]
+        public void JoinWithTheRowAbove_NeedsOneRowWithALabel()
+        {
+            var editor = Create($"A:a, H:{OverlayRow.RunHistoryIdentifier}, B:b, C:c");
+            Click(editor, "C");
+            Assert.IsTrue(editor.JoinRowAboveCommand.CanExecute());
+            Click(editor, "B", shift: true);
+            Assert.IsFalse(editor.JoinRowAboveCommand.CanExecute(), "several rows would pile up");
+            Click(editor, "B");
+            Assert.IsFalse(editor.JoinRowAboveCommand.CanExecute(), "the run history shares no row");
+            Click(editor, "H");
+            Assert.IsFalse(editor.JoinRowAboveCommand.CanExecute());
+            Assert.IsTrue(editor.MoveUpCommand.CanExecute());
+        }
+
+        [TestMethod]
         public void SeveralRowsAndBlocks_NeverJoinARow()
         {
             var editor = Create("A:a, B:b, C:c, _, D:d");

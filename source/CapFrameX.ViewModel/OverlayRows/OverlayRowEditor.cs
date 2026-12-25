@@ -75,6 +75,9 @@ namespace CapFrameX.ViewModel.OverlayRows
             RemoveThisEmptyLineCommand = new DelegateCommand<OverlayEmptyLineItem>(RemoveEmptyLine);
             RemoveRowCommand = new DelegateCommand<OverlayRowItem>(row => HideRows(row));
             RemoveSelectedRowsCommand = new DelegateCommand(() => HideRows(SelectedRows.FirstOrDefault()));
+            MoveUpCommand = new DelegateCommand(() => MoveSelection(-1), () => CanMoveSelection(-1));
+            MoveDownCommand = new DelegateCommand(() => MoveSelection(1), () => CanMoveSelection(1));
+            JoinRowAboveCommand = new DelegateCommand(JoinRowAbove, () => GetRowToJoin() != null);
             RemoveValueCommand = new DelegateCommand<OverlayValueItem>(RemoveValue);
             SelectValueCommand = new DelegateCommand<OverlayValueItem>(value => SelectEntry(value?.Entry, pick: true, showSettings: true));
             ShowAddValuesCommand = new DelegateCommand(() => SelectedPane = 1);
@@ -117,6 +120,14 @@ namespace CapFrameX.ViewModel.OverlayRows
         public DelegateCommand<OverlayRowItem> RemoveRowCommand { get; }
 
         public DelegateCommand RemoveSelectedRowsCommand { get; }
+
+        /// <summary>Moves the selected rows past the line above, be it a row or an empty line.</summary>
+        public DelegateCommand MoveUpCommand { get; }
+
+        public DelegateCommand MoveDownCommand { get; }
+
+        /// <summary>Appends the values of the selected row to the row above, also across empty lines.</summary>
+        public DelegateCommand JoinRowAboveCommand { get; }
 
         public DelegateCommand<OverlayValueItem> RemoveValueCommand { get; }
 
@@ -260,6 +271,28 @@ namespace CapFrameX.ViewModel.OverlayRows
 
         internal void MoveRows(IReadOnlyList<OverlayRowItem> rows, int listIndex)
             => Edit(entries => OverlayRowOperations.MoveRows(entries, rows.Select(row => row.Row), listIndex));
+
+        private bool CanMoveSelection(int direction) => HasSelection
+            && (direction < 0 ? Items[0] != SelectedRows[0] : Items[^1] != SelectedRows[^1]);
+
+        private void MoveSelection(int direction)
+        {
+            var rows = SelectedRows;
+            MoveRows(rows, direction < 0 ? Items.IndexOf(rows[0]) - 1 : Items.IndexOf(rows[^1]) + 2);
+            RevealRequested?.Invoke(direction < 0 ? rows[0] : rows[^1]);
+        }
+
+        private OverlayRowItem GetRowToJoin()
+        {
+            var above = _selectedRow == null ? null : Items.OfType<OverlayRowItem>().TakeWhile(row => row != _selectedRow).LastOrDefault();
+            return above != null && OverlayRowOperations.CanAddToRow(_selectedRow.Row.Entries, above.Row) ? above : null;
+        }
+
+        private void JoinRowAbove()
+        {
+            var above = GetRowToJoin();
+            AddToRow(_selectedRow.Row.Entries, above, above.Values.Count);
+        }
 
         internal void MoveBlock(OverlayRowItem member, int listIndex)
             => Edit(entries => OverlayRowOperations.MoveBlock(entries, member.Row, listIndex));
@@ -449,6 +482,9 @@ namespace CapFrameX.ViewModel.OverlayRows
             _selectedValue = value;
             foreach (string property in SelectionProperties)
                 RaisePropertyChanged(property);
+            MoveUpCommand.RaiseCanExecuteChanged();
+            MoveDownCommand.RaiseCanExecuteChanged();
+            JoinRowAboveCommand.RaiseCanExecuteChanged();
             if (changed)
                 SelectedEntryChanged?.Invoke(value?.Entry);
         }
