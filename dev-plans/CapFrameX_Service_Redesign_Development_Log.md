@@ -6874,6 +6874,29 @@ resource takes no second request then. It asks once more now when it has the ans
 
 **Known gaps.** The corrected script has not run with administrator rights, only its rehearsal. Other places of the page reload a resource on an event in the same way and can miss the last of two that come close together (`core/settings/app-settings.ts`, the games of the record list); seen by reading, not tried, not changed.
 
+## 2026-12-25 - W2: the setup of 2.0, which replaces 1.x
+
+**Scope.** `CapFrameX.Service.Windows/installer` anew (`Build-Setup.ps1`, `Package`, `Actions`, `Bundle`, `Test-Setup.ps1`, README), `tests/CapFrameX.Setup.Actions.Tests`, `version/Version-2.0.txt`. The former package, which installed a Windows service, is gone.
+
+**Decided by the owner** (D7): the old version has to go in any case, and be tidied up after; 2.0 asks whether to take the old data over into the database, and lets the user choose the mode it starts in. The setup does the first half. The questions are the application's, at its first start: the data are the user's, and the setup is an administrator.
+
+**How 1.x goes.** Package and setup have the identity of 1.9's, so Windows removes both. That matters where they differ, as on the PC this was built on: the setup of 1.9.2.3 is registered with the package of 1.9.3.3. What Windows does not take along is listed in the README: the task of 1.x, every registration of our Vulkan
+layer, four variables of the user for logging. The task is the one that would have hurt: it starts `CapFrameX.exe` as administrator, and that is 2.0's desktop program afterwards. Who had 1.x start with Windows has the service do so.
+
+**In one transaction.** 1.9's own setup removes the version before first and installs then; where that fails, there is none. Here the removal belongs to the installation, and the task of 1.x goes only when all went well.
+
+**Self-contained.** 1.x' users have .NET's runtime for desktop programs and not the one with the web server. The service brings its own now; the setup has 196 MB and fetches nothing.
+
+**Verification.** The tables of the finished packages read out, and all 563 files compared with the payload by their hashes. 40 tests of the steps: folders, registry, tasks, how a running service and a hidden window are asked. The setup's first page looked at on a desktop that is never shown; it recognised the 1.x on this PC.
+
+**A fault found on the way.** MSBuild took the package that was there although it was to be built with other constants. So the first setup for a trial had the real package in it, and would have replaced the installed CapFrameX. It was never started. Both have folders of their own now, and the finished package is asked for its identity by the build and by the test.
+
+**The first real run** (`Test-Setup.ps1`, two minutes, one prompt, beside an installed 1.9). Installed, updated while window and service ran, and removed while they ran; the service answered after 3 s without a prompt, the first start asked its questions and named the captures of 1.x, and 1.x, the settings, the database and the
+captures were as before. It found one fault: a folder outside Program Files stayed behind, empty. Windows Installer removes by itself only folders it has made, and this one is made by `OwnFolder`, to have its permissions from the first moment; the package says now that it goes. Two other failures were the trial's: it did not ask its own
+task whether to start with Windows, only to keep 1.x' wish out, so an update of a trial always lost it, and the script expected the permissions written in another way. The script now updates in a folder of its own as well, since that folder is removed and made again there. The second run, twenty minutes later with the corrections, had nothing to complain about: all 65 checks, in a chosen folder and in Program Files.
+
+**Known gaps.** The replacement of a real 1.9 has not been tried yet. A folder the user chose is not remembered for an update, as in 1.9. Not signed. No update from within the application. What 1.x leaves in the user's folders (packages of updates, the index of its records) the service tidies up, which only the replacement of a real 1.9 can show.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:

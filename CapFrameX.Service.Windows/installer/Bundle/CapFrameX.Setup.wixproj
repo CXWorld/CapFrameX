@@ -1,0 +1,33 @@
+<Project>
+  <Import Project="..\Setup.props" />
+  <PropertyGroup>
+    <BaseIntermediateOutputPath>$(CfxBuild)obj\Bundle\</BaseIntermediateOutputPath>
+  </PropertyGroup>
+  <Import Project="Sdk.props" Sdk="WixToolset.Sdk" Version="6.0.2" />
+
+  <PropertyGroup>
+    <OutputType>Bundle</OutputType>
+    <OutputName Condition="'$(CfxTrial)' != 'true'">CapFrameXSetup-$(CfxVersion)</OutputName>
+    <OutputName Condition="'$(CfxTrial)' == 'true'">CapFrameXSetupTrial-$(CfxVersion)</OutputName>
+    <Platforms>x64</Platforms>
+    <Platform>x64</Platform>
+    <!-- 32 bit, as 1.9's: what it writes about itself is in the same view of the registry, and the library below is a 32-bit one. -->
+    <InstallerPlatform>x86</InstallerPlatform>
+    <OutputPath>$(CfxBuild)bin\Bundle\</OutputPath>
+    <CfxFunctions>$(RepoRoot)source\CapFrameXBootstrapper.BAFunctions\</CfxFunctions>
+    <DefineConstants>$(DefineConstants);Version=$(CfxVersion);Trial=$(CfxTrial);Package=$(CfxBuild)bin\Package\CapFrameX.msi;Source=$(RepoRoot)source\;Functions=$(CfxFunctions)bin\Win32\$(Configuration)\CapFrameXBAFunctions.dll</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="WixToolset.Util.wixext" Version="6.0.2" />
+    <PackageReference Include="WixToolset.Bal.wixext" Version="6.0.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Package\CapFrameX.Setup.Package.wixproj" ReferenceOutputAssembly="false" DoNotHarvest="true" />
+    <!-- 1.9's, unchanged: lets an older setup replace a newer one. -->
+    <ProjectReference Include="$(CfxFunctions)CapFrameXBootstrapper.BAFunctions.vcxproj" Properties="Platform=Win32" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+  <Import Project="Sdk.targets" Sdk="WixToolset.Sdk" Version="6.0.2" />
+</Project>

@@ -1,0 +1,40 @@
+<Project>
+  <Import Project="..\Setup.props" />
+  <PropertyGroup>
+    <!-- Before the SDK reads them: everything goes into the setup's own work folder. -->
+    <BaseIntermediateOutputPath>$(CfxBuild)obj\Actions\</BaseIntermediateOutputPath>
+    <BaseOutputPath>$(CfxBuild)bin\Actions\</BaseOutputPath>
+  </PropertyGroup>
+  <Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk" />
+
+  <PropertyGroup>
+    <!-- Windows Installer runs these through WiX' DTF, which is there for .NET Framework only. Every Windows this runs on has it. -->
+    <TargetFramework>net472</TargetFramework>
+    <Platforms>x64</Platforms>
+    <Platform>x64</Platform>
+    <PlatformTarget>x64</PlatformTarget>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <Version>$(CfxVersion)</Version>
+    <!-- MakeSfxCA packs what lies beside the assembly into the .CA.dll. -->
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Remove="CustomAction.config" />
+    <Content Include="CustomAction.config" />
+    <!-- Its tests are a project of the service's solution. -->
+    <InternalsVisibleTo Include="CapFrameX.Setup.Actions.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The versions of 1.9's setup (source/Directory.Packages.props). -->
+    <PackageReference Include="TaskScheduler" Version="2.12.2" />
+    <PackageReference Include="WixToolset.Dtf.CustomAction" Version="6.0.2" PrivateAssets="all" />
+    <PackageReference Include="WixToolset.Dtf.WindowsInstaller" Version="6.0.2" />
+  </ItemGroup>
+
+  <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />
+</Project>

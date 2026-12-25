@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:bal="http://wixtoolset.org/schemas/v4/wxs/bal"
+     xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
+  <!-- The setup people download: one file with the package in it, and nothing to be fetched while it runs. .NET and the Visual C++ runtime are
+       in the package.
+
+       It has the identity of 1.9's setup, whose entry among the installed apps would otherwise stay behind when the package in it is
+       replaced. The trial build has its own (Package.wxs). -->
+  <?if $(var.Trial) = "true" ?>
+    <?define Name = "CapFrameX Setup Trial" ?>
+    <?define Folder = "CapFrameX Setup Trial" ?>
+    <?define UpgradeCode = "52744255-65CE-4D67-B03A-9FC985DC64F1" ?>
+  <?else?>
+    <?define Name = "CapFrameX" ?>
+    <?define Folder = "CapFrameX" ?>
+    <?define UpgradeCode = "D124F3FF-D15F-4B43-BD0D-CD631DD931DA" ?>
+  <?endif?>
+
+  <Bundle Name="$(var.Name)" Version="$(var.Version)" Manufacturer="DevTechProfile" UpgradeCode="$(var.UpgradeCode)"
+          IconSourceFile="$(var.Source)CapFrameX\Icons\cx_icon_BUC.ico" AboutUrl="https://www.capframex.com" DisableModify="yes">
+    <BootstrapperApplication>
+      <!-- The program is started by the setup's window, which has the user's rights: CapFrameX does not want an administrator's. -->
+      <bal:WixStandardBootstrapperApplication Theme="rtfLargeLicense" LicenseFile="license.rtf" ShowVersion="yes"
+          LogoFile="$(var.Source)CapFrameX\Icons\CX_Installer_Banner.png" ThemeFile="theme.xml" LaunchTarget="[InstallFolder]\CapFrameX.exe" />
+      <Payload Name="cx_icon.ico" SourceFile="$(var.Source)CapFrameX\Icons\cx_icon_BUC.ico" />
+      <Payload SourceFile="$(var.Functions)" bal:BAFunctions="yes" />
+    </BootstrapperApplication>
+
+    <!-- The native Program Files, although this program is a 32-bit one. -->
+    <Variable Name="InstallFolder" Type="formatted" Value="[ProgramFiles6432Folder]$(var.Folder)" bal:Overridable="yes" />
+
+    <bal:Condition Message="CapFrameX needs a 64-bit Windows 10 or 11." Condition="WixBundleInstalled OR (VersionNT64 &gt;= v10.0)" />
+
+    <?if $(var.Trial) != "true" ?>
+    <!-- For the text on the first page. -->
+    <util:ProductSearch Id="FindEarlierVersion" UpgradeCode="05dc3ab5-bc82-4feb-8624-61c39d0ac204" Result="version" Variable="EarlierVersion" />
+    <?endif?>
+
+    <Chain DisableSystemRestore="yes">
+      <MsiPackage Id="CapFrameX" SourceFile="$(var.Package)" Vital="yes">
+        <MsiProperty Name="INSTALLFOLDER" Value="[InstallFolder]" />
+      </MsiPackage>
+    </Chain>
+  </Bundle>
+</Wix>

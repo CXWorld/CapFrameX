@@ -287,3 +287,6 @@ crash-report/
 
 # Native overlay design-test preview output
 /design-preview.bmp
+
+# The setup of 2.0: what it is made of and what comes out
+/CapFrameX.Service.Windows/installer/build/
