@@ -600,7 +600,7 @@
     "ComparisonView_Labels": "레이블",
     "ComparisonView_Legend": "범례:",
     "ComparisonView_LegendSize": "범례 크기",
-    "ComparisonView_LineChartsLShapes": "꺾은선 차트/L자 곡선",
+    "ComparisonView_LineChartsLShapes": "꺾은선 차트 / L자 곡선",
     "ComparisonView_MaximumTheSingleHighestValue": "최댓값:\n\n전체 값 중 가장 높은 값\n\n\n평균:\n\n전체 값의 평균\n\n\n중앙값:\n\n전체 값을 오름차순으로 정렬했을 때 가운데에 있는 값\n\n\n최솟값:\n\n전체 값 중 가장 낮은 값\n\n\nX% 백분위수 (예: 1% 백분위수 = P1):\n\n전체 값의 X%가 이 값보다 낮음\n\n\nX% Low 평균:\n\n전체 값 중 하위 X%의 평균\n\n\nX% Low 적분:\n\n전체 벤치마크 시간의 X% 동안 값이 이 값보다 낮음\n\n\n적응형 STDEV:\n\n이동 평균을 기준으로 계산한 값의 표준 편차\n\n\nCPU/GPU FPS/10W:\n\n소비 전력 10W당 평균 프레임 레이트(다른 FPS 지표와 함께 사용할 때 막대 차트에서 쉽게 비교할 수 있도록 10을 곱함)",
     "ComparisonView_MetricInfo": "지표 정보",
     "ComparisonView_Metrics": "지표",

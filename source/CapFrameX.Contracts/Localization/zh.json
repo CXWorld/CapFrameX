@@ -599,7 +599,7 @@
     "ComparisonView_Labels": "标签",
     "ComparisonView_Legend": "图例：",
     "ComparisonView_LegendSize": "图例大小",
-    "ComparisonView_LineChartsLShapes": "折线图/ L 形曲线 (L-shape)",
+    "ComparisonView_LineChartsLShapes": "折线图 / L 形曲线 (L-shape)",
     "ComparisonView_MaximumTheSingleHighestValue": "最大值：\n\n单个最高值\n\n\n平均值：\n\n所有值的平均值\n\n\n中位数：\n\n所有值从低到高排序后位于中间的值\n\n\n最小值：\n\n单个最低值\n\n\nX% 百分位 (X% percentile，例如 1% percentile = P1)：\n\n所有值中有 X% 低于此值\n\n\nX% Low 平均值 (X% low average)：\n\n最低 X% 值的平均值\n\n\nX% Low 积分值 (X% low integral)：\n\n在基准测试总时长的 X% 内，数值低于此值\n\n\n自适应标准差 (Adaptive STDEV)：\n\n各值相对于移动平均值的标准差\n\n\nCPU/GPU FPS/10W：\n\n每 10W 功耗对应的平均帧率 (乘以 10，以便与其他 FPS 指标一起使用时生成更具可比性的柱状图)",
     "ComparisonView_MetricInfo": "指标说明",
     "ComparisonView_Metrics": "指标",

@@ -601,7 +601,7 @@
     "ComparisonView_Labels": "Beschriftungen",
     "ComparisonView_Legend": "Legende:",
     "ComparisonView_LegendSize": "Legendengröße",
-    "ComparisonView_LineChartsLShapes": "Liniendiagramme/L-Kurven",
+    "ComparisonView_LineChartsLShapes": "Liniendiagramme / L-Kurven",
     "ComparisonView_MaximumTheSingleHighestValue": "Maximum:\n\nDer höchste Einzelwert\n\n\nDurchschnitt:\n\nDer Durchschnitt aller Werte\n\n\nMedian:\n\nDer mittlere Wert, wenn alle Werte aufsteigend sortiert sind\n\n\nMinimum:\n\nDer niedrigste Einzelwert\n\n\nX%-Perzentil (z. B. 1%-Perzentil = P1):\n\nX% aller Werte liegen darunter\n\n\nX%-Low-Durchschnitt:\n\nDer Durchschnitt der niedrigsten X% aller Werte\n\n\nX%-Low-Integral:\n\nWährend X% der gesamten Benchmark-Dauer liegen die Werte darunter\n\n\nAdaptive STDEV:\n\nDie Standardabweichung der Werte gegenüber dem gleitenden Durchschnitt\n\n\nCPU/GPU-FPS/10W:\n\nDie durchschnittliche Framerate pro 10 W Leistungsaufnahme (mit 10 multipliziert, damit die Balkendiagramme zusammen mit anderen FPS-Metriken besser vergleichbar sind)",
     "ComparisonView_MetricInfo": "Metrik-Info",
     "ComparisonView_Metrics": "Metriken",
