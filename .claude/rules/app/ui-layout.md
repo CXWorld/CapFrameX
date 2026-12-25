@@ -43,7 +43,8 @@ the work area of its monitor, and the record list may grow until the data region
 - A line of fixed height that must not wrap (left part of the status bar, PMD hardware names) sits in
   a `Viewbox` with `StretchDirection="DownOnly"`. It shrinks only while it does not fit.
 - Popup cards with a label column take `MinWidth` and an `Auto` or star column, not a fixed width.
-- Pages taller than 560 scroll (Info, Capture, Cloud, Aggregation, PMD Analysis panel, Overlay cards,
+- Pages taller than 560 scroll (Info, Capture, Cloud, Aggregation, PMD Analysis panel, the OSD options and
+  the settings of a row on the Overlay page,
   settings popup pages including Help); the overlay designer window keeps its editor at 1104x760 inside a
   scroll viewer (`OverlayDesignerControl.xaml`), since the OSD editor's own minimum is 1080x560.
 - The page buttons of the colour bar are as wide as their labels.

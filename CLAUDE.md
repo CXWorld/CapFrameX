@@ -151,6 +151,7 @@ Files under `.claude/rules/`:
 - `overlay/upscaler-and-frame-generation.md`: Version and factor entries, telemetry of hook and Vulkan layer
 - `overlay/frametime-graphs.md`: In-game chart source, frame generation pairs in graphs and captures
 - `overlay/classic-rows.md`: Row profiles as RTSS draws them: empty groups, lone graphs, small units, bold, outline
+- `overlay/row-editor.md`: Row overlay page: rows, empty lines, catalog, drag and drop, undo, profile switch
 - `overlay/placement-and-scaling.md`: OLED pixel orbit, resolution-relative sizing
 
 **Tile designs and designer**
