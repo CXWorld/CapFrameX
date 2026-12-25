@@ -475,6 +475,9 @@ namespace CapFrameX.ViewModel
 
         private void WriteAggregatedFileAsync(IReadOnlyList<IFileRecordInfo> recordInfos)
         {
+            // The name the records show, which a rename may have changed since they were written. The
+            // game is usually closed by now, so its process cannot give it.
+            string gameName = recordInfos.FirstOrDefault()?.GameName;
             Task.Run(() =>
             {
                 string process = string.Empty;
@@ -491,7 +494,7 @@ namespace CapFrameX.ViewModel
                     runs.AddRange(otherSession.Runs);
                 }
 
-                _recordManager.SaveSessionRunsToFile(runs, process, string.Empty, null, hwInfo);
+                _recordManager.SaveSessionRunsToFile(runs, process, string.Empty, null, hwInfo, gameName);
             });
         }
 

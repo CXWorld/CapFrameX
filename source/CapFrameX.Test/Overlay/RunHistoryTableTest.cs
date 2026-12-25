@@ -302,7 +302,7 @@ namespace CapFrameX.Test.Overlay
                 passthrough.Setup(metrics => metrics.ApplySnapshot(It.IsAny<IOverlayEntry[]>())).Returns((IOverlayEntry[] entries) => entries);
                 var records = new Mock<IRecordManager>();
                 records.Setup(manager => manager.SaveSessionRunsToFile(It.IsAny<IEnumerable<ISessionRun>>(), It.IsAny<string>(),
-                    It.IsAny<string>(), It.IsAny<string>(), It.IsAny<List<ISessionInfo>>())).ReturnsAsync(true);
+                    It.IsAny<string>(), It.IsAny<string>(), It.IsAny<List<ISessionInfo>>(), It.IsAny<string>())).ReturnsAsync(true);
                 Service = new OverlayService(statisticProvider ?? statistics.Object, sensors.Object, new Mock<IOverlayEntryProvider>().Object,
                     Configuration.Object, Mock.Of<ILogger<OverlayService>>(), records.Object, rtss.Object,
                     new OverlayEntryCore(), Mock.Of<ILogEntryManager>(), Mock.Of<IRemoteOverlayDemand>(), passthrough.Object);
