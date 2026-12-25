@@ -130,34 +130,32 @@ function Read-Starts([string[]]$lines) {
     , $starts
 }
 
-# A capture file: how many frames it has and how long it is.
-function Read-Capture([string]$path) {
-    $run = (Get-Content -LiteralPath $path -Raw | ConvertFrom-Json).Runs[0]
-    $times = @($run.CaptureData.TimeInSeconds)
-    [pscustomobject]@{ Frames = $times.Count; Seconds = $times[-1] - $times[0] }
-}
-
 $results = New-Object System.Collections.Generic.List[string]
 function Check([string]$what, [bool]$good, [string]$detail = '') { $results.Add(('  {0,-6} {1}{2}' -f $(if ($good) { 'ok' } else { 'FAILED' }), $what, $(if ($detail) { " - $detail" }))) }
 function Note([string]$what) { $results.Add("         $what") }
 
 # What the service has left of the logoff.
-function Test-Logoff($start, [string]$captures) {
+function Test-Logoff($start) {
     Check 'the service was told that the session ends' ($null -ne $start.Session) "$($start.Session)"
     $took = if ($start.Session -and $start.Ended) { ($start.Ended - $start.Session).TotalSeconds }
     Check 'and ended in order' ($null -ne $took -and $took -lt 5) $(if ($null -ne $took) { 'after {0:0.00} s; Windows gives five' -f $took } else { 'its log has no end' })
     Check 'PresentMon was stopped before' ($start.PresentMonStopped -and $start.Ended -and $start.PresentMonStopped -le $start.Ended)
-    $files = @(Get-ChildItem -LiteralPath $captures -Filter '*.json' -Recurse -File -ErrorAction SilentlyContinue)
-    Check 'there is one capture' ($files.Count -eq 1) "$($files.Count): $($files.Name -join ', ')"
-    if ($files.Count -eq 1 -and $start.Session -and $start.Capture) {
-        try {
-            $capture = Read-Capture $files[0].FullName
-            $expected = ($start.Session - $start.Capture).TotalSeconds
-            Check 'it goes up to the end of the session' ([Math]::Abs($capture.Seconds - $expected) -lt 1.5) ('{0} frames, {1:0.00} s; from the start to the end of the session it was {2:0.00} s' -f $capture.Frames, $capture.Seconds, $expected)
-        }
-        catch { Check 'it can be read' $false "$_" }
-    }
     Test-Errors $start
+}
+
+# The capture that ran at the logoff. It is in the database, which only the service opens: so the next one is asked for it.
+function Test-Capture($start, [string]$captures) {
+    try {
+        $records = @((Invoke-Api 'records').records)
+        $files = @(Get-ChildItem -LiteralPath $captures -Filter '*.json' -Recurse -File -ErrorAction SilentlyContinue)
+        Check 'the capture of the logoff is in the database' ($records.Count -eq 1 -and $files.Count -eq 0) "$($records.Count) records, $($files.Count) files"
+        if ($records.Count -ne 1 -or -not $start.Session -or -not $start.Capture) { return }
+        $times = @((Invoke-Api "records/$($records[0].id)/file").Runs[0].CaptureData.TimeInSeconds)
+        $seconds = $times[-1] - $times[0]
+        $expected = ($start.Session - $start.Capture).TotalSeconds
+        Check 'it goes up to the end of the session' ([Math]::Abs($seconds - $expected) -lt 1.5) ('{0} frames, {1:0.00} s; from the start to the end of the session it was {2:0.00} s' -f $times.Count, $seconds, $expected)
+    }
+    catch { Check 'the capture of the logoff can be read' $false "$_" }
 }
 
 # Errors are one; a warning may be right, and is only passed on.
@@ -218,8 +216,7 @@ if ($After) {
         Check "PresentMon's trace session is gone" ((Invoke-Program "$system\logman.exe" @('query', $trace, '-ets')).Exit -eq -2144337918)
         $last = (Get-ScheduledTaskInfo -TaskName $name).LastTaskResult
         Copy-Item -LiteralPath $log "$After\service-before.log"
-        Get-ChildItem -LiteralPath "$copy\Captures" -Filter '*.json' -Recurse -File -ErrorAction SilentlyContinue | Copy-Item -Destination $After
-        Test-Logoff $before[-1] "$copy\Captures"
+        Test-Logoff $before[-1]
         Note ('The last result of the task is 0x{0:X}.' -f $last)
 
         $results.Add('At the logon')
@@ -229,6 +226,7 @@ if ($After) {
         Publish "$After\windows.txt" ($windows -join "`r`n")
         $starts = Read-Starts (Get-Content -LiteralPath $log)
         Test-Logon $(if ($starts.Count -gt $before.Count) { $starts[-1] }) $logon $answers $windows
+        Test-Capture $before[-1] "$copy\Captures"
         Check 'its task runs' ((Get-ScheduledTask -TaskName $name).State -eq 'Running')
         $service = @(Get-Process -Name ([IO.Path]::GetFileNameWithoutExtension($program)) -ErrorAction SilentlyContinue)
         Check 'there is one service, with normal priority' ($service.Count -eq 1 -and $service[0].PriorityClass -eq 'Normal') "$($service.Count), $($service.PriorityClass)"
@@ -261,7 +259,7 @@ if ($Elevated) {
             $made = $true
             Copy-Item -LiteralPath $PSCommandPath "$copy\$self"
             Copy-Item -Path "$Build\*" -Destination $copy -Recurse
-            foreach ($left in 'run', 'Logs', 'Configuration', 'Captures') { if (Test-Path -LiteralPath "$copy\$left") { Remove-Item -LiteralPath "$copy\$left" -Recurse -Force } }
+            foreach ($left in 'run', 'Logs', 'Configuration', 'Captures', 'capframex.db', 'capframex.db-wal', 'capframex.db-shm') { if (Test-Path -LiteralPath "$copy\$left") { Remove-Item -LiteralPath "$copy\$left" -Recurse -Force } }
             '{}' | Set-Content -LiteralPath "$copy\portable.json" -Encoding ascii
             New-Item -ItemType Directory -Path "$copy\Configuration" | Out-Null
             '{ "capture": { "hotkey": "", "resetHistoryHotkey": "", "captureTimeSeconds": 0, "hotkeySound": "none" } }' | Set-Content -LiteralPath "$copy\Configuration\ServiceSettings.json" -Encoding ascii
