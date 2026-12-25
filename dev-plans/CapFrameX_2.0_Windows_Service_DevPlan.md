@@ -225,11 +225,29 @@ parent of the service.
   service asks to be told first (`SetProcessShutdownParameters`), before its PresentMon and the console host. A running
   capture is stopped, waits for the first frame from after the stop - a second at most, instead of the usual two and a half -
   and is written before anything it needs goes. Then everything as above; the answer to Windows waits for it, 4.8 s at most.
-- Updates: keep the 1.9.1 model - `UpdateInstaller.TryStartPendingUpdate` runs at **service**
-  start before anything is initialised; the installer replaces host, service and CEF runtime
-  together, so the host is asked to close first.
+- Updates: 2.5.
 - Standard (non-administrator) users are not supported, as in 1.x. Document it; do not build an
   over-the-shoulder elevation path.
+
+### 2.5 Updates by CapFrameX itself
+
+**Built 2026-12-25** (the owner: "Updates aus dem Programm umsetzen"). Not run with a real setup yet, see the end.
+
+- *Three steps.* Looking for one may happen by itself: half a minute after the service's start and once a day, which the user can switch off. Downloading and installing are two clicks of his. 1.9 installs at the next start; here
+  nothing is kept for one, so there is no note in a file that a program could write, and no question before the window is there.
+- *The list* is 1.9's (`https://updates.capframex.com/api/v2/releases`, schema 2), and the address is in the program. An entry that cannot be used is left out and the rest counts, where 1.9 refuses the whole list. 1.x is in it and not offered:
+  it does not read the database, so the way back is its own setup. Betas are for who switches them on, or has one. The arguments the list names are 1.x' and are not read.
+- *The package* waits in `%ProgramData%\CapFrameX Updates`, which is made with permissions for administrators only; a folder of that name that somebody else made is refused and not touched. It has to have the list's checksum, the signature of the
+  publisher (1.9's `PackageSignature`, compiled from where it lies, so a new certificate is added in one place) and the announced version in its version resource. All of it is looked at again right before the start.
+- *Who runs it.* A newer version: the service, without a prompt, as in 1.9. A program of the user that asks for that gets an up-to-date CapFrameX and nothing else. **An older one is started by the desktop's Explorer with the user's rights, so Windows asks**: it brings back what was wrong with it,
+  and no program can answer for the user. What a setup unpacks when the service runs it goes into the same closed folder.
+- *The rest is the setup's*: it asks the service to end (a running capture is stored; the service refuses to begin while one runs), the window goes with it, and with `CFXSTART=1` it has the new service open the window at the end (`--register-task --open-window`, by the
+  Explorer, so without administrator rights). Is the old service still there when the setup has ended, it says why.
+- *Portable copies, builds and Linux* do not update themselves and say who does (`NoUpdateInstaller`).
+
+**For a release.** The list has to name the setup (`CapFrameXSetup-<version>.exe`), not the package in it as for 1.x: only a program has its version where the signature covers it. That version has to be the list's, and the setup has to be signed by the publisher 1.9 knows. A 2.x in the list is offered to 1.9 too, in its channel: 1.9 runs it with the arguments of the list, for which `/passive /norestart` are right. When the first one goes in is the owner's to say.
+
+**Not tried.** The way from one installed version to the next, which needs two signed setups and the owner's PC; the folder's permissions with real administrator rights (`ElevatedFact`, in `tools/Test-UserRights.ps1`); the setup itself has not been built with these changes.
 
 ### 2.4 Who owns the session token
 
@@ -283,8 +301,7 @@ authenticates "a program of this user", it cannot do more. So the defence is the
 
 1. **No endpoint accepts an executable, DLL, driver or script path.** PresentMon, the hook DLLs,
    the Vulkan layer, PawnIO modules and updater packages are resolved from the installation
-   directory only, and verified (Authenticode for binaries, the existing SHA-256 check for update
-   packages) before use. *Open: the signature.* Nothing asks for it yet, and PresentMon has none by decision (2026-12-21). What stands in its place
+   directory only, and verified (Authenticode for binaries) before use; an update's setup comes from the update server and has rules of its own (2.5). *Open: the signature* of what is installed. Nothing asks for it yet, and PresentMon has none by decision (2026-12-21). What stands in its place
    is the folder: the task is registered only where nobody but an administrator can change it (2.2).
 2. **File operations are limited to data roots** (capture directory, config directory, export
    target chosen through the host's native dialog). Paths from the client are canonicalised and

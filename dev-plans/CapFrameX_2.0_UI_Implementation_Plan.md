@@ -323,7 +323,7 @@ view; the workspace always starts with `cx-page-header` + chips + tabs.
 | **Aggregation** | record library, multi-select | run table with outlier flags, aggregate result, save as new record | `AggregationView` | M4 |
 | **Report** | record library, multi-select | metric table, column picker, copy / CSV / clipboard export | `ReportView` | M4 |
 | **Cloud** | own uploads / downloads | upload, download by id, share link | `CloudView` | M5 |
-| **Settings** (bottom) | categories | forms (General, Capture, Analysis, Hotkeys, Paths, Updates, Appearance). Built: Appearance, Analysis, Paths and storage, About (2026-12-08); Capture, Aggregation, Report, Sensors (2026-12-16). Aggregation and Report are not in the mockup's list: each view keeps a section of settings, and its page is named as the view is. The capture's two hotkeys are on the Capture page until Hotkeys has more than those. | `ColorbarView` options | grows from M1 |
+| **Settings** (bottom) | categories | forms (General, Capture, Analysis, Hotkeys, Paths, Updates, Appearance). Built: Appearance, Analysis, Paths and storage, About (2026-12-08); Capture, Aggregation, Report, Sensors (2026-12-16); Updates (2026-12-25), and the status bar names a newer version. Aggregation and Report are not in the mockup's list: each view keeps a section of settings, and its page is named as the view is. The capture's two hotkeys are on the Capture page until Hotkeys has more than those. | `ColorbarView` options | grows from M1 |
 
 Legacy views **not** on the mockup rail:
 - **Synchronization** (`SynchronizationView`: display times, input lag approximation) -> tabs inside

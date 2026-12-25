@@ -7033,6 +7033,22 @@ A second one read the report's table before it was drawn anew, now and then and 
 
 **Not checked.** The desktop program with a German keyboard: the comma was tried in Edge, in English and in German. Linux: neither PC answered.
 
+## 2026-12-25 - Updates by CapFrameX itself
+
+**Scope.** The owner: "Wenn du damit fertig bist Updates aus dem Programm umsetzen und RTSS als Renderer einbauen". This is the first of the two. What it does and why is in Windows service plan 2.5, the routes in the route review.
+
+**Built.** `UpdateCatalog`, `AppUpdates` and `UpdateWatch` (`Service.Application/Updates`), the port `IUpdateInstaller` with `WindowsUpdateInstaller` and `NoUpdateInstaller`, `/api/updates`, the event `updates.changed`, the settings `updates.automatic` and `updates.betas`, `--open-window` of the service, `CFXSTART` and
+`RemoveUpdates` of the setup, the page Updates and the hint in the status bar.
+
+**Taken from 1.9 and not.** Its list, its rules for a package and its check of the signature. Not its marker for the next start (1.9 has to defend that with a question before its window is there), nor its folder in the user's profile, nor the arguments of the list. Its service is one class of
+700 lines with the texts of six languages in it; this one is written for the port, so that Linux says who updates it.
+
+**Verification.** Services, setup and Linux project: 3,141 passed, 31 skipped, one of them new, which needs administrator rights. The page: lint, 419 unit tests, 408 browser tests; the frame rate of the list with 5,000 captures fails on this PC, as in the entry before.
+The server and the installer are played by the tests; the signature is tried with a program of the publisher's, one of Microsoft's, an unsigned one and one that was changed after it was signed. Planted faults, 28: four were not found at first and showed three tests that proved less than they said, and one that was missing.
+What is still not found changes nothing: the checksum is compared twice, and a list that is too long is no list once it is cut.
+
+**Not checked.** An update from one installed version to the next: it needs two signed setups and the owner's PC. The setup was not built, since the WiX packages are no longer on this PC. The live list was read once and has no 2.x in it yet.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:
