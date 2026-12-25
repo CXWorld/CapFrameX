@@ -26,7 +26,7 @@ namespace CapFrameX.ViewModel.OverlayRows
         private int _shown;
         private bool _isExpanded;
 
-        internal OverlayCatalogItem(EOverlayCatalogItemKind kind, string key, EOverlayEntryType entryType, int level,
+        internal OverlayCatalogItem(EOverlayCatalogItemKind kind, object key, EOverlayEntryType entryType, int level,
             IReadOnlyList<IOverlayEntry> entries, Func<string> label, OverlayValueFamily family = null)
         {
             Kind = kind;
@@ -45,7 +45,8 @@ namespace CapFrameX.ViewModel.OverlayRows
         /// <summary>Indentation: 0 for categories, 1 for families and loose values, 2 for values of a family.</summary>
         public int Level { get; }
 
-        internal string Key { get; }
+        // A value is known by its entry: a profile file can hold the same identifier twice.
+        internal object Key { get; }
 
         internal IReadOnlyList<IOverlayEntry> Entries { get; }
 
@@ -142,7 +143,7 @@ namespace CapFrameX.ViewModel.OverlayRows
             EOverlayEntryType.Undefined
         };
 
-        private readonly HashSet<string> _expanded = new();
+        private readonly HashSet<object> _expanded = new();
         private IReadOnlyList<IOverlayEntry> _entries = Array.Empty<IOverlayEntry>();
         private string _searchText = string.Empty;
 
@@ -228,12 +229,12 @@ namespace CapFrameX.ViewModel.OverlayRows
             Refresh();
         }
 
-        private static OverlayCatalogItem CreateValue(IReadOnlyDictionary<string, OverlayCatalogItem> former, IOverlayEntry entry, int level)
-            => Reuse(former, new OverlayCatalogItem(EOverlayCatalogItemKind.Value, "value/" + entry.Identifier, CategoryOf(entry), level,
+        private static OverlayCatalogItem CreateValue(IReadOnlyDictionary<object, OverlayCatalogItem> former, IOverlayEntry entry, int level)
+            => Reuse(former, new OverlayCatalogItem(EOverlayCatalogItemKind.Value, entry, CategoryOf(entry), level,
                 new[] { entry }, () => CxLang.Instance.TranslateOverlayDescription(entry)), false);
 
         // Keeps the object of a line that did not change, so the list keeps its scroll position.
-        private static OverlayCatalogItem Reuse(IReadOnlyDictionary<string, OverlayCatalogItem> former, OverlayCatalogItem item, bool expanded)
+        private static OverlayCatalogItem Reuse(IReadOnlyDictionary<object, OverlayCatalogItem> former, OverlayCatalogItem item, bool expanded)
         {
             if (former.TryGetValue(item.Key, out var known) && known.Level == item.Level && known.Family == item.Family
                 && known.Entries.SequenceEqual(item.Entries))

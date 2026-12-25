@@ -497,6 +497,35 @@ namespace CapFrameX.Test.ViewModel.OverlayRows
         }
 
         [TestMethod]
+        public void AnEntryTwiceInTheProfile_IsEditedLikeAnyOther()
+        {
+            var editor = Create("A:a, B:b, _, C:c a, (D:b)", out var entries);
+            entries[3].GroupSeparators = 1;
+            Pump();
+            foreach (var category in editor.CatalogItems.ToList())
+                editor.ToggleCatalogExpandedCommand.Execute(category);
+            Assert.AreEqual("a a b b c", CatalogValues(editor));
+            var shown = editor.CatalogItems.ToList();
+
+            editor.RemoveRowCommand.Execute(Row(editor, "A"));
+
+            Assert.AreEqual("B _ C", Items(editor));
+            Assert.AreEqual("C", string.Join(" ", entries.Where(entry => entry.Identifier == "a" && entry.ShowOnOverlay).Select(entry => entry.GroupName)));
+            CollectionAssert.AreEqual(shown, editor.CatalogItems, "the lines stay the same, so the catalog keeps its place");
+
+            editor.UndoCommand.Execute();
+            Assert.AreEqual("A B _ C", Items(editor));
+            editor.RedoCommand.Execute();
+            Assert.AreEqual("B _ C", Items(editor));
+
+            editor.CatalogSearchText = "a";
+            Assert.AreEqual("a a", CatalogValues(editor));
+            var hidden = editor.CatalogItems.Single(item => item.IsValue && !item.IsInOverlay);
+            editor.ToggleCatalogValueCommand.Execute(hidden);
+            Assert.IsTrue(entries.Where(entry => entry.Identifier == "a").All(entry => entry.ShowOnOverlay));
+        }
+
+        [TestMethod]
         public void Catalog_DoesNotAddAValueTheRendererCannotShow()
         {
             var editor = Create("A:a, (B:b)", out var entries);
@@ -704,6 +733,9 @@ namespace CapFrameX.Test.ViewModel.OverlayRows
 
         private static void Toggle(OverlayRowEditor editor, string identifier)
             => editor.ToggleCatalogValueCommand.Execute(editor.CatalogItems.Single(item => item.IsValue && item.Label == identifier));
+
+        private static string CatalogValues(OverlayRowEditor editor)
+            => string.Join(" ", editor.CatalogItems.Where(item => item.IsValue).Select(item => item.Label));
 
         private static string Labels(OverlayRowEditor editor) => string.Join(" | ", editor.CatalogItems.Select(item => item.Label));
 

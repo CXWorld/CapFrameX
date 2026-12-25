@@ -72,6 +72,8 @@ only as `GroupSeparators` of the row below.
 
 - The setters of `OverlayEntryWrapper` clear a pending `FormatChanged` when the value stays the same, so
   the operations write differing values only.
+- A profile file can hold the same identifier twice, so neither the catalog nor a snapshot may use it alone
+  as the key: the catalog takes the entry, `OverlayProfileSnapshot` numbers the occurrences.
 - `MoveEntry` of the provider tells nobody. A client other than the page calls `PublishEntryOrder`
   afterwards (`cfx_set_overlay_entry` does); until 2026-12-25 an entry moved through MCP kept its old
   place on the page.
