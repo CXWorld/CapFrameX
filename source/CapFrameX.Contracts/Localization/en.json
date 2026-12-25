@@ -1405,16 +1405,12 @@
     // =========================================================================
     // POWER MEASUREMENT (PMD / POWENETICS / BENCHLAB) - Real-time power metrics
     // =========================================================================
-    "PmdAnalysisChartManager_CPUPowerW": "CPU power [W]",
-    "PmdAnalysisChartManager_GPUPowerW": "GPU power [W]",
     "PmdAnalysisChartManager_TimeS": "Time [s]",
     "PmdAnalysisChartManager_TimeS2": "Time [s]",
     "PmdAnalysisChartManager_TimeS3": "Time [s]",
     "PmdAnalysisChartManager_TimeS4": "Time [s]",
     "PmdAnalysisChartManager_TimeS5": "Time [s]",
-    "PmdChart_CpuPowerW": "CPU power [W]",
     "PmdChart_FrametimeMs": "Frametime [ms]",
-    "PmdChart_GpuPowerW": "GPU power [W]",
     "PmdChart_PowerW": "Power [W]",
     "PmdChart_TimeS": "Time [s]",
     "PmdSampleFilterMode_Average": "Average of N",
@@ -1766,8 +1762,6 @@
     "SynchronizationViewModel_AverageInputLag": "Average input lag",
     "SynchronizationViewModel_DroppedFrames": "Dropped frames",
     "SynchronizationViewModel_Expected": "Expected",
-    "SynchronizationViewModel_FrametimeInputLagMs": "Frametime + input lag [ms]",
-    "SynchronizationViewModel_FrametimeUntilDisplayedTimeMs": "Frametime + until displayed time [ms]",
     "SynchronizationViewModel_Frametimes": "Frametimes",
     "SynchronizationViewModel_Frametimes2": "Frametimes",
     "SynchronizationViewModel_InputLagHigh": "Input lag high",
@@ -1777,6 +1771,7 @@
     "SynchronizationViewModel_Samples": "Samples",
     "SynchronizationViewModel_Samples2": "Samples",
     "SynchronizationViewModel_SyncedFrames": "Synced frames",
+    "SynchronizationViewModel_TimeMs": "Time [ms]",
     "SynchronizationViewModel_UntilDisplayedTimeDistribution": "Until displayed time distribution",
     "SynchronizationViewModel_UntilDisplayedTimes": "Until displayed times",
     "SynchronizationViewModel_UpperBound": "Upper bound",

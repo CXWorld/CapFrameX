@@ -1404,16 +1404,12 @@
     // =========================================================================
     // POWER MEASUREMENT (PMD / POWENETICS / BENCHLAB) - Real-time power metrics
     // =========================================================================
-    "PmdAnalysisChartManager_CPUPowerW": "CPU 전력 [W]",
-    "PmdAnalysisChartManager_GPUPowerW": "GPU 전력 [W]",
     "PmdAnalysisChartManager_TimeS": "시간 [s]",
     "PmdAnalysisChartManager_TimeS2": "시간 [s]",
     "PmdAnalysisChartManager_TimeS3": "시간 [s]",
     "PmdAnalysisChartManager_TimeS4": "시간 [s]",
     "PmdAnalysisChartManager_TimeS5": "시간 [s]",
-    "PmdChart_CpuPowerW": "CPU 전력 [W]",
     "PmdChart_FrametimeMs": "프레임 시간 [ms]",
-    "PmdChart_GpuPowerW": "GPU 전력 [W]",
     "PmdChart_PowerW": "전력 [W]",
     "PmdChart_TimeS": "시간 [s]",
     "PmdSampleFilterMode_Average": "N개 평균",
@@ -1765,8 +1761,6 @@
     "SynchronizationViewModel_AverageInputLag": "평균 입력 지연",
     "SynchronizationViewModel_DroppedFrames": "누락된 프레임",
     "SynchronizationViewModel_Expected": "예상값",
-    "SynchronizationViewModel_FrametimeInputLagMs": "프레임 시간 + 입력 지연 [ms]",
-    "SynchronizationViewModel_FrametimeUntilDisplayedTimeMs": "프레임 시간 + 화면 표시까지의 시간 [ms]",
     "SynchronizationViewModel_Frametimes": "프레임 시간",
     "SynchronizationViewModel_Frametimes2": "프레임 시간",
     "SynchronizationViewModel_InputLagHigh": "입력 지연 상한",
@@ -1776,6 +1770,7 @@
     "SynchronizationViewModel_Samples": "샘플",
     "SynchronizationViewModel_Samples2": "샘플",
     "SynchronizationViewModel_SyncedFrames": "동기화된 프레임",
+    "SynchronizationViewModel_TimeMs": "시간 [ms]",
     "SynchronizationViewModel_UntilDisplayedTimeDistribution": "화면 표시까지의 시간 분포",
     "SynchronizationViewModel_UntilDisplayedTimes": "화면 표시까지의 시간",
     "SynchronizationViewModel_UpperBound": "상한",

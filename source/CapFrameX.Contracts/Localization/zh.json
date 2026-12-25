@@ -1403,16 +1403,12 @@
     // =========================================================================
     // POWER MEASUREMENT (PMD / POWENETICS / BENCHLAB) - Real-time power metrics
     // =========================================================================
-    "PmdAnalysisChartManager_CPUPowerW": "CPU 功耗 [W]",
-    "PmdAnalysisChartManager_GPUPowerW": "GPU 功耗 [W]",
     "PmdAnalysisChartManager_TimeS": "时间 [s]",
     "PmdAnalysisChartManager_TimeS2": "时间 [s]",
     "PmdAnalysisChartManager_TimeS3": "时间 [s]",
     "PmdAnalysisChartManager_TimeS4": "时间 [s]",
     "PmdAnalysisChartManager_TimeS5": "时间 [s]",
-    "PmdChart_CpuPowerW": "CPU 功耗 [W]",
     "PmdChart_FrametimeMs": "帧时间 (Frametime) [ms]",
-    "PmdChart_GpuPowerW": "GPU 功耗 [W]",
     "PmdChart_PowerW": "功耗 [W]",
     "PmdChart_TimeS": "时间 [s]",
     "PmdSampleFilterMode_Average": "N 个取平均",
@@ -1764,8 +1760,6 @@
     "SynchronizationViewModel_AverageInputLag": "平均输入延迟 (Input Lag)",
     "SynchronizationViewModel_DroppedFrames": "丢弃帧",
     "SynchronizationViewModel_Expected": "预期",
-    "SynchronizationViewModel_FrametimeInputLagMs": "帧时间 (Frametime) + 输入延迟 (Input Lag) [ms]",
-    "SynchronizationViewModel_FrametimeUntilDisplayedTimeMs": "帧时间 (Frametime) + 至显示时间 [ms]",
     "SynchronizationViewModel_Frametimes": "帧时间 (Frametime)",
     "SynchronizationViewModel_Frametimes2": "帧时间 (Frametime)",
     "SynchronizationViewModel_InputLagHigh": "输入延迟上限",
@@ -1775,6 +1769,7 @@
     "SynchronizationViewModel_Samples": "样本数",
     "SynchronizationViewModel_Samples2": "样本数",
     "SynchronizationViewModel_SyncedFrames": "同步帧",
+    "SynchronizationViewModel_TimeMs": "时间 [ms]",
     "SynchronizationViewModel_UntilDisplayedTimeDistribution": "至显示时间分布",
     "SynchronizationViewModel_UntilDisplayedTimes": "至显示时间",
     "SynchronizationViewModel_UpperBound": "上限",

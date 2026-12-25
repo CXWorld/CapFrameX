@@ -143,7 +143,7 @@
 							<Setter Property="Padding" Value="12 12"/>
 						</Style>
 					</StackPanel.Resources>
-					<Image Width="50" Height="50" Margin="17 0 10 0" Source="/Icons/CapFrameXLogoOnly.png"/>
+					<Image Width="50" Height="50" Margin="8 0 4 0" Source="/Icons/CapFrameXLogoOnly.png"/>
 					<RadioButton IsChecked="{Binding InfoIsChecked}"
                         Content="{loc:Tr ColorbarView_INFO}" />
 					<RadioButton IsChecked="{Binding CaptureIsChecked}"
@@ -183,18 +183,18 @@
 							<materialDesign:PackIcon Kind="PhotoLibrary" Foreground="White"/>
 						</Button>
 					</materialDesign:PopupBox.ToggleContent>
-					<UniformGrid Columns="2" Width="180" Height="50">
-						<Button Width="70" Height="40" VerticalContentAlignment="Center"
+					<UniformGrid Columns="2" MinWidth="180" Height="50">
+						<Button MinWidth="70" Height="40" Margin="5 0" VerticalContentAlignment="Center"
                                 Style="{StaticResource MaterialDesignRaisedButton}"
                                 Background="{DynamicResource MaterialDesign.Brush.ToolBar.Item.Background}" Foreground="White"
                                 BorderBrush="Transparent"
-                                HorizontalContentAlignment="Center" Padding="0"
+                                HorizontalContentAlignment="Center" Padding="6 0"
                                 Content="{loc:Tr ColorbarView_Save}" Click="SaveScreenShotButton_Click"/>
-						<Button Width="70" Height="40" VerticalContentAlignment="Center"
+						<Button MinWidth="70" Height="40" Margin="5 0" VerticalContentAlignment="Center"
                                 Style="{StaticResource MaterialDesignRaisedButton}"
                                 Background="{DynamicResource MaterialDesign.Brush.ToolBar.Item.Background}" Foreground="White" 
                                 BorderBrush="Transparent"
-                                HorizontalContentAlignment="Center" Padding="0"
+                                HorizontalContentAlignment="Center" Padding="6 0"
                                 Content="{loc:Tr ColorbarView_Copy}" Click="CopyScreenShotButton_Click"/>
 					</UniformGrid>
 				</materialDesign:PopupBox>

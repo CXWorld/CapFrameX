@@ -63,22 +63,24 @@
     </UserControl.Resources>
     <Grid Background="{DynamicResource MaterialDesign.Brush.TextBox.FilledBackground}">
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="10*"></ColumnDefinition>
-            <ColumnDefinition Width="2*"></ColumnDefinition>
+            <ColumnDefinition Width="*"></ColumnDefinition>
+            <ColumnDefinition Width="Auto"></ColumnDefinition>
         </Grid.ColumnDefinitions>
-        <StackPanel HorizontalAlignment="Left" Grid.Column="0" Margin="10 0 0 0" Orientation="Horizontal">
+        <!-- Shrinks only while it does not fit: a small window with long texts. -->
+        <Viewbox Grid.Column="0" HorizontalAlignment="Left" StretchDirection="DownOnly" Margin="10 0 10 0">
+        <StackPanel Height="30" Orientation="Horizontal">
             <TextBlock Margin="0 0 5 0" VerticalAlignment="Center" Foreground="{DynamicResource MaterialDesign.Brush.Foreground}" Text="{loc:Tr StateView_CaptureService}"/>
             <TextBlock Width="Auto" VerticalAlignment="Center" Text="{loc:LanguageBinding {Binding IsCaptureModeActive, Converter={StaticResource ModeDescriptionConverter}, ConverterParameter=StateView_Capturing|StateView_Ready}}"
                        FontWeight="Bold" Foreground="{Binding IsCaptureModeActive, Converter={StaticResource ModeColorConverterReverse}}"></TextBlock>
 
-            <TextBlock Margin="20 0 2 0" VerticalAlignment="Center" Foreground="{DynamicResource MaterialDesign.Brush.Foreground}" Text="{loc:Tr StateView_Overlay}"/>
+            <TextBlock Margin="14 0 2 0" VerticalAlignment="Center" Foreground="{DynamicResource MaterialDesign.Brush.Foreground}" Text="{loc:Tr StateView_Overlay}"/>
             <ToggleButton Margin="0 0 -3 0" VerticalAlignment="Center" Style="{StaticResource StatusBarToggle}"
                           IsChecked="{Binding IsOverlayActive, Mode=TwoWay}"
                           IsEnabled="{Binding CanSwitchOverlay}"
                           ToolTipService.ShowOnDisabled="True"
                           ToolTip="{Binding OverlayToggleToolTip}"/>
 
-            <TextBlock Margin="20 0 5 0" VerticalAlignment="Center"
+            <TextBlock Margin="14 0 5 0" VerticalAlignment="Center"
                        Visibility="{Binding IsHookOverlayStatusVisible, Converter={StaticResource FalseToCollapsedConverter}}"
                        Foreground="{DynamicResource MaterialDesign.Brush.Foreground}" Text="{loc:Tr StateView_Hook}"/>
             <TextBlock Width="Auto" VerticalAlignment="Center"
@@ -88,11 +90,11 @@
                        ToolTip="{Binding HookOverlayStatusToolTip}"
                        ToolTipService.ShowDuration="120000"></TextBlock>
 
-            <TextBlock Margin="20 0 5 0" VerticalAlignment="Center" Foreground="{DynamicResource MaterialDesign.Brush.Foreground}" Text="{loc:Tr StateView_SensorLogging}"/>
+            <TextBlock Margin="14 0 5 0" VerticalAlignment="Center" Foreground="{DynamicResource MaterialDesign.Brush.Foreground}" Text="{loc:Tr StateView_SensorLogging}"/>
             <TextBlock Width="Auto" VerticalAlignment="Center" Text="{loc:LanguageBinding {Binding IsLoggingActive, Converter={StaticResource ModeDescriptionConverter}, ConverterParameter=StateView_On|StateView_Off}}"
                        FontWeight="Bold" Foreground="{Binding IsLoggingActive, Converter={StaticResource ModeColorConverter}}"></TextBlock>
 
-            <TextBlock Margin="20 0 5 0" VerticalAlignment="Center" Foreground="{DynamicResource MaterialDesign.Brush.Foreground}" Text="{loc:Tr StateView_LoginStatus}"/>
+            <TextBlock Margin="14 0 5 0" VerticalAlignment="Center" Foreground="{DynamicResource MaterialDesign.Brush.Foreground}" Text="{loc:Tr StateView_LoginStatus}"/>
 			<TextBlock Width="Auto" VerticalAlignment="Center" Text="{loc:LanguageBinding {Binding IsLoggedIn, Converter={StaticResource ModeDescriptionConverter}, ConverterParameter=StateView_LoggedIn|StateView_NotLoggedIn}}"
                        FontWeight="Bold" Foreground="{Binding IsLoggedIn, Converter={StaticResource ModeColorConverter}}"></TextBlock>
 
@@ -145,10 +147,11 @@
             <TextBlock Width="Auto" Visibility="{Binding IsGameModeStatusValid, Converter={StaticResource FalseToCollapsedConverter}}" VerticalAlignment="Center" Text="{loc:LanguageBinding {Binding IsGameModeEnabled, Converter={StaticResource ModeDescriptionConverter}, ConverterParameter=StateView_On|StateView_Off}}"
                        FontWeight="Bold" Foreground="{Binding IsGameModeEnabled, Converter={StaticResource SettingColorConverter}}"></TextBlock>
 
-            <TextBlock Margin="20 0 5 0" Visibility="{Binding IsHAGSStatusValid, Converter={StaticResource FalseToCollapsedConverter}}" VerticalAlignment="Center" Foreground="{DynamicResource MaterialDesign.Brush.Foreground}" >HAGS:</TextBlock>
+            <TextBlock Margin="14 0 5 0" Visibility="{Binding IsHAGSStatusValid, Converter={StaticResource FalseToCollapsedConverter}}" VerticalAlignment="Center" Foreground="{DynamicResource MaterialDesign.Brush.Foreground}" >HAGS:</TextBlock>
             <TextBlock Width="Auto" Visibility="{Binding IsHAGSStatusValid, Converter={StaticResource FalseToCollapsedConverter}}" VerticalAlignment="Center" Text="{loc:LanguageBinding {Binding IsHAGSEnabled, Converter={StaticResource ModeDescriptionConverter}, ConverterParameter=StateView_On|StateView_Off}}"
                        FontWeight="Bold" Foreground="{Binding IsHAGSEnabled, Converter={StaticResource SettingColorConverter}}"></TextBlock>
         </StackPanel>
+        </Viewbox>
         <StackPanel HorizontalAlignment="Right" Grid.Column="1" Margin="0 0 10 0" Orientation="Horizontal">
             <TextBlock Margin="0 0 6 0" VerticalAlignment="Center" FontWeight="Bold"
                        Foreground="{DynamicResource MaterialDesign.Brush.Foreground}"

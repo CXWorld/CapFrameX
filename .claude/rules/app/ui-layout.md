@@ -8,6 +8,7 @@ paths:
   - "source/**/ToolBarOverflowPlacement*.cs"
   - "source/**/TrimmedTextToolTip.cs"
   - "source/**/WidthToColumnsConverter*.cs"
+  - "source/**/TabHeaderPanel*.cs"
   - "source/**/AddValueConverter.cs"
   - "source/**/TopLegend*.cs"
 ---
@@ -34,14 +35,22 @@ the work area of its monitor, and the record list may grow until the data region
   status bar and the taskbar. The comparison toolbar and the PMD status bars are `WrapPanel`s in
   `Auto` rows: they take a second line instead of cutting off their last items, in every language.
 - A row of tiles wraps into an even layout through `WidthToColumnsConverter`
-  (`CapFrameX.MVVM/Converter`), bound to the grid's own `ActualWidth` (Info: GPU tiles 4 → 2x2).
-- Pages taller than 560 scroll (Info, Capture, Cloud, PMD Analysis panel, Overlay cards, settings
-  popup pages including Help); the overlay designer window keeps its editor at 1104x760 inside a
+  (`CapFrameX.MVVM/Converter`), bound to the grid's own `ActualWidth` (Info: GPU tiles 4 → 2x2, the
+  security tiles earlier, since label and state stand side by side).
+- The row below the range slider of the Analysis page stays on one line: with SYSTEM INFO open (about
+  520 left) the two cut buttons drop their labels, since a second line squeezes the chart flat. Check
+  such a row with a record loaded; an empty page does not show what the chart loses.
+- A line of fixed height that must not wrap (left part of the status bar, PMD hardware names) sits in
+  a `Viewbox` with `StretchDirection="DownOnly"`. It shrinks only while it does not fit.
+- Popup cards with a label column take `MinWidth` and an `Auto` or star column, not a fixed width.
+- Pages taller than 560 scroll (Info, Capture, Cloud, Aggregation, PMD Analysis panel, Overlay cards,
+  settings popup pages including Help); the overlay designer window keeps its editor at 1104x760 inside a
   scroll viewer (`OverlayDesignerControl.xaml`), since the OSD editor's own minimum is 1080x560.
 - The page buttons of the colour bar are as wide as their labels.
 
-Check a layout change at this size, maximized and restored, before it ships. Tests:
-`WidthToColumnsConverterTest`, `ToolBarOverflowPlacementTest`.
+Check a layout change at this size, maximized, restored and at the minimum of 1224x660, in all six
+languages, before it ships: Spanish, German and Russian need the most room. Tests:
+`WidthToColumnsConverterTest`, `ToolBarOverflowPlacementTest`, `TabHeaderPanelTest`.
 
 ## Text field styles
 
@@ -64,10 +73,13 @@ outside the plot area otherwise takes the whole height and the chart disappears.
 
 Every view with tabs (Analysis, Comparison, Capture, Overlay, PMD, Synchronization) merges
 `CapFrameX.View/Styles/CxTabHeaders.xaml` and sets two implicit styles from it: `CxTabControl` for
-the `TabControl` and `CxTabHeaderItem` for its `TabItem`s. `CxTabControl` only switches MDIX's
-`HorizontalContentAlignment` from `Stretch` to `Left`. With `Stretch`, MDIX hosts the headers in a
-uniform grid that spreads them over the whole control, which turned every header into a wide bar
-once the localization removed the fixed `TabItem` widths. A header is as wide as its text, has no
+the `TabControl` and `CxTabHeaderItem` for its `TabItem`s. `CxTabControl`
+replaces MDIX's template. That one puts the headers in a scroll viewer without a scroll bar, where
+tabs beyond the right edge can neither be seen nor clicked. `TabHeaderPanel`
+(`CapFrameX.View/Controls`) lines them up from the left instead, and while the strip is too narrow
+the widest headers give way first. Text beside the tabs goes into the attached property
+`TabHeaderPanel.Trailing` (Analysis: GPU-Busy deviation), so the headers leave room for it; placed
+over the strip with a negative margin, it covers them. A header is as wide as its text, has no
 `MinWidth` and stops at `MaxWidth` 200: a longer translation ends in an ellipsis, and
 `TrimmedTextToolTip` (`CapFrameX.View/Controls`) shows the full text as the tool tip, but only while
 it is cut off. **Do not give a `TabItem` a `Width` or `MinWidth` to make a translation fit.** Tab
