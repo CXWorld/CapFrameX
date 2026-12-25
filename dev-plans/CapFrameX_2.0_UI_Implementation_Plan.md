@@ -403,6 +403,30 @@ Rules:
   **F10** compact Capture layout (M2), **F11** compact Overlay layout (M3). Acceptance includes the
   service-side budgets of the architecture plan 8.3 measured with each mode open.
 
+## 4b. The first start
+
+2.0 replaces 1.9 (the owner, 2026-12-25). Whoever starts it for the first time is asked two things, once, in whichever window that is:
+how CapFrameX should open, and whether the captures of 1.x come into the database. A dialog over the view (`features/welcome`), a chunk
+of its own.
+
+- **Who is asked.** The service knows (`settings.welcome.answered`), not the page. New is who has no `ServiceSettings.json`. A file from before
+  the page counts as answered, also one that cannot be read: whoever has one has used 2.0. Every file written since says it, so that a
+  setting changed before the answer does not make an old user of a new one. "Start" and "Skip" (and Escape) are an answer; closing the
+  window is none, and the next start asks again. An answer in one window closes the page in the others.
+- **The mode.** The three of `APP_MODES`, Full chosen beforehand, saved as `window.mode`; the window follows what the service then says.
+  A window that was started with `--mode` keeps its mode, and the page says that the choice counts from the next start.
+- **The captures.** Each folder with how many captures and how much they take, "yes" chosen beforehand, the "no" always in sight beside it.
+  "Yes" shows how far it is; the import can be left to itself or stopped, and says in the end how many came, how many were there already,
+  and which failed and why. "Not now" copies nothing. Later it is in Settings, Paths and storage. Where nothing is found, which is
+  the rule on Linux, there is one question. Where the drive has no room, there is no "yes".
+- **No folder is named by the page**: it asks for everything the service suggests (5.4).
+- **Only captures.** Overlay profiles and settings of 1.x are not taken over (the owner, 2026-12-18).
+- **For the setup:** no parameter for the first start. But `%APPDATA%\CapFrameX\Configuration\AppSettings.json` of 1.x has to be there still when the
+  question is asked: it names the folders 1.x was told to use. Without it only 1.x's usual folder is found, which is the one 2.0 watches.
+
+Whoever was not asked - a user of 2.0 from before the page, or one whose import ended with the service - gets the offer in the
+record list, as before.
+
 ## 5. Backend work the UI needs
 
 **Where this code lives:** everything in this section is platform-neutral and goes into
@@ -442,9 +466,23 @@ still exists, has been moved, or sits on a drive nobody plugged in. The cost is 
 running user's 306 captures are 483 MB of JSON - and it was taken knowingly.
 
 The folder scan stays for the service's own capture directory, so both shapes exist side by side:
-a record either carries its capture (imported, or recorded by the service) or points at one
-(found by the scan). Both produce the same model, which is why the statistics, the detail view and
+a record either carries its capture (imported) or points at one
+(found by the scan; the captures the service writes itself are such files). Both produce the same model, which is why the statistics, the detail view and
 the chart need to know nothing about where a record came from.
+
+**A record can change from the second kind to the first (2026-12-25).** 1.x's usual folder is the one 2.0 watches, so on the first start
+the scan has made records of the old captures, or is about to. An import has such a record *take its capture in*:
+
+- It stays the same record, with its id: comparisons go on naming it. Its row keeps what the capture says about itself as text (`InfoJson`), its runs
+  the rest. What comes back is the same as from the file in everything the model knows: sensors and power readings too, which an imported
+  record lacked before.
+- **The folder has no say in it any more.** Its file stays where it is and is never written. The scan knows it (`CaptureFiles`: path, size, time, and the record that
+  has the capture) and reads it again only when it has changed. Changed in its description: nothing happens, the record has the user's own corrections. Moved: the
+  record goes by the new name. Deleted: the record stays. Turned into another capture: that is a record of its own.
+- Copies and files that are no capture are in that table too. Before, every scan read them again.
+- **The user can do with it what he could before.** Corrections go into the row (before: refused). Deleting moves the file to the trash if it is still the one in the capture
+  folder; else the capture is written as a file for the trash, so that it can always be had back. A file outside the capture folder is left alone.
+- Scan, import, corrections and deletions take turns, one record at a time (`RecordGate`): a capture that is deleted while it is imported does not come back.
 
 - Reference `CapFrameX.Data.Session` from a new `CapFrameX.Service.Records` project
   (`CapFrameX.Service.Shared/src/`). Reader for
@@ -566,13 +604,21 @@ says so once, in the settings.
 **Records from anywhere else arrive by import**, not by watching a second folder:
 
 ```
-GET  /api/records/import/sources                 -> ImportSourcesResponse { sources[], offered }
-POST /api/records/import  { path, recursive }    -> ImportResultDto { imported, alreadyKnown, failed, total, errors[] }
+GET    /api/records/import/sources               -> ImportSourcesResponse { sources[], offered, freeBytes }
+GET    /api/records/import/run                   -> ImportRunDto { state, total, done, imported, alreadyKnown, failed, failures[], ... }
+POST   /api/records/import/run  { path? }        -> starts it in the background; without a path: everything `sources` names
+POST   /api/records/import/run/cancel            -> stops it after the file it is at
+DELETE /api/records/import/run                   -> forgets what came of it
+POST   /api/records/import  { path, recursive }  -> ImportResultDto { imported, alreadyKnown, failed, total, errors[] }
 ```
 
-`sources` reads CapFrameX 1.x's `AppSettings.json` once, to suggest where to look - the whole of
-the legacy relationship, and only a suggestion. `settings.import.offered` remembers that the first
+`sources` reads CapFrameX 1.x's `AppSettings.json`, to suggest where to look - the whole of
+the legacy relationship, and only a suggestion - and names the watched folder as well. It counts the captures that are not in the database
+yet. `settings.import.offered` remembers that the
 import was offered, so somebody who declined is not asked again at every start.
+
+The import in the background (2026-12-25) is the service's and not the window's: `import.changed` says how far it is. It stores one file at a time, waits while a
+capture runs, and does not begin where the drive has no room. One that ends with the service is offered again, not taken up by itself.
 
 Section 5.4 is complete.
 

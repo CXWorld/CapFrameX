@@ -6760,6 +6760,79 @@ One part of Q13 failed while the PC was busy with the faults, and not when it wa
 - On Linux nothing was run on a PC; the service there builds, and its tests pass on Windows.
 - Signatures of programs are not checked (rule 1).
 
+## 2026-12-25 - The first start: two questions, and the captures of 1.x in the database
+
+2.0 replaces 1.9, the owner decided today: the setup removes the old version, the user is asked whether his captures come into the database, and how CapFrameX should open. The setup is another track. This is what happens at the
+first start. What it does is in the UI plan, 4b, 5.2 and 5.4.
+
+**What was in the way, and is no more.**
+- *1.x's usual folder is the one 2.0 watches*, so its captures were left out of every offer and became records that point at files. Such a record can take its capture in now and stays the same record.
+- *An imported record could do less than one with a file.* Its comment could not be edited, it had no sensors and no power readings, three switches of Windows were missing, and a deletion was for good while the question said "trash". After a "yes" that
+  would have been so for all of them. All of that is mended, and a test compares what comes back with the file in everything the model knows, also for the owner's real captures (read, not written).
+- *Every scan read every file again that no record points at*: copies, files that are no capture, and from now on each capture that was taken in. For a thousand of them that is 1.7 GB for every new capture. The scan remembers what it has read (`CaptureFiles`).
+- *The import kept everything in memory until its end*, stored it in one go, and ran within one request of the page.
+
+**Found by the new tests:** one frame time that is no number (NaN) ended the whole scan, and the library stayed empty; that is older. In the first version of today's import a capture that was deleted while it was read came back.
+**Found while looking:** the comment of a record that points at its file was never in the list, though the list shows and searches it. Mended; the index version is 3, so all files are read once more.
+
+**Decided.**
+- *Who is new:* who has no `ServiceSettings.json`. A question asked again would be worse than one not asked, so any older file counts as an answer.
+- *The database wins.* A file that is corrected outside after its capture was taken in changes nothing.
+- *An import waits while a capture runs*, delay and writing included. It keeps a core busy, and the numbers of a benchmark must not show it.
+- *An import that ends with the service is offered again and not taken up.* One that brought the service down would do so at every start.
+- *"Yes" is chosen beforehand*, since the files stay as they are and nothing is lost by it. For that the "no" has to be in sight beside it in every window, which a test checks.
+
+**Measured** with the service itself (Release, no administrator rights, a copy of its own) and made-up captures of 1.6 MB on average, one in fifty ten times that. The PC was in use beside it.
+
+| Captures | Files | First scan | Import after it | Memory at most (private) | 5 s after it | Database | The list meanwhile, median and worst |
+|---|---|---|---|---|---|---|---|
+| 100 | 161 MB | 19 s | 12.5 s | 377 MB | 98 MB | 161 MB | 35 / 82 ms |
+| 250 | 409 MB | 29 s | 40.5 s | 603 MB | 291 MB | 411 MB | 35 / 170 ms |
+| 500 | 828 MB | 51 s | 58.6 s | 581 MB | 285 MB | 831 MB | 33 / 157 ms |
+| 1,000 | 1,680 MB | 90 s | 157 s | 608 MB | 293 MB | 1,685 MB | 34 / 120 ms |
+| 1,000, "yes" at once, while the scan runs | 1,680 MB | - | 141 s for both | 790 MB | 300 MB | 1,685 MB | 32 / 145 ms |
+| 1,000, with the runtime's other way to clean up (below) | 1,680 MB | 76 s | 156 s | 401 MB | 64 MB | 1,685 MB | 31 / 76 ms |
+
+The next start with 1,000 captures in the database rests after 3 s, so none of their files is read again. What there is to import is said within 0.4 s. The longest capture (200,000 frames, 20 MB) opens from the database in 1 to 3 s.
+
+**What it means.** Time and space grow with the captures, memory from 250 on does not: it goes by the largest capture. A thousand take two and a half minutes in the background. The database gets as large as the files, which stay beside it, so the captures take twice the space; the
+page says how much. It begins only if the drive has room for all, and 256 MB more.
+- *Packed they would take a quarter* (zlib, the owner's twelve captures: 26 %; made-up ones 32 %). Not built: it would change how every capture in the database is read. Before 2.0 is out it costs nothing but the work, afterwards a conversion of everybody's database.
+- *The service cleans up its memory like a server* (`System.GC.Server`, which the SDK for web programs switches on): a heap for every core, and little haste to give anything back. The other way took as long for the import, a third less memory at its peak, 28 % less
+  processor time and a fifth of the memory afterwards. Tried by a variable of the environment, not built: it is about the whole service, live capture and overlay included, which have to be measured with it. Recommended as a small step of its own.
+
+**Verification.**
+
+| What was tried | With what | Result |
+|---|---|---|
+| A record that takes its capture in: the same id, the file neither written nor moved, everything back as from the file; copies, captures without an identity or without frames | `HeldCaptureTests`, `RecordFilePartsTests`, `RealCaptureImportTests` (the owner's twelve, copied) | holds |
+| Its file afterwards: read, corrected, moved, deleted, turned into another capture, the whole folder gone | `HeldCaptureTests` | the record stays, and there is no second one |
+| Correcting and deleting it, with and without its file, and a trash that refuses | `HeldCaptureTests`, `ImportEndpointTests` | in the list, in the open record and in what is restored |
+| The import: all that was found, stopping, going on, a capture meanwhile, the end of the service, no room, 120 captures together with the scan, deleting and correcting meanwhile | `RecordImportJobTests` | holds |
+| With fewer rights than the service (W4): closed files, pipes, names that are none, an origin written into the database that lies elsewhere or behind a link | `PrivilegeBoundaryTests` | nothing read, touched or told |
+| Who is asked, and that nobody is twice | `WelcomeSettingsTests` | holds |
+| The page: both answers, stopping, leaving it to itself, "Skip", Escape, another window, `--mode`, no captures, no room, a service that refuses; the keyboard alone; axe; three desktops, light and dark, 1280x800, 1024x640, 420x640, 480x640 | `welcome.spec.ts` (25) | nothing cut off, the "no" in sight in each |
+| The settings and the record list | `settings.spec.ts`, `library.spec.ts` | the same import in both |
+| The page against the real service in a copy: "yes" with the import left to itself, "no", a service that ends in the middle, somebody with settings from before; each time with the start after it | by script, Edge without a window | as designed; the owner's own captures, which that service finds and reads, are as they were |
+
+*Planted faults*, 31 in copies: each is found, one only after a test had been sharpened.
+
+*Found by the page against the real service:* after "Capture" the next start showed the frame of the Capture window with the Analysis view in it, where the service answered before the page was there. Older than today, and mended (`AppMode`).
+
+*All tests*, Release: the services 2,919 passed, 30 skipped (as before: administrator rights, hardware); the frontend's own 398; the browser tests 390 passed, 6 skipped, which need a running service. After the last change, in `AppMode`, the ten browser test files it can reach
+were run again, the kit's among them (138 passed). The chart and comparison gates were not run: they need the owner's service.
+
+**How the service keeps its own captures today, which is a question for the owner.** As a file of 1.x's format in the capture folder and a line in the database that points at it. So after a "yes" the old captures are in the database and the new ones are not, until somebody
+presses "Import" in the settings. That does not fit "we have a database now". Three ways: leave it; write the file and take it in at once, so that every capture is in the database and the file is the copy to pass on (twice the space); write no file at all, and offer one when
+it is wanted. Recommended is the second: the way is built, and nobody loses the files he shares or opens with 1.9.
+
+**Known gaps.**
+- Not run with administrator rights, on Linux, after the setup, or in the desktop program's window: the page was tried in Edge.
+- The looks of GNOME and Plasma are those the page has for them, drawn on Windows.
+- A portable 1.9 has its captures and its settings beside itself. The service cannot find them; their folder can be named in the settings.
+- 1.x's `AppSettings.json` has to outlive the setup, or folders the user had chosen are not found.
+- `dev-plans/database` does not show the new table; it has not shown those of the comparison sets either.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:
