@@ -137,6 +137,9 @@ namespace CapFrameX.View
 
 		private void OverlayHotkeyTextBox_PreviewKeyDown(object sender, KeyEventArgs e)
 		{
+			if (CXHotkey.MovesFocus(e.Key, Keyboard.Modifiers))
+				return;
+
 			e.Handled = true;
 
 			var modifiers = Keyboard.Modifiers;
@@ -172,6 +175,9 @@ namespace CapFrameX.View
 
 		private void ConfigHotkeyTextBox_PreviewKeyDown(object sender, KeyEventArgs e)
 		{
+			if (CXHotkey.MovesFocus(e.Key, Keyboard.Modifiers))
+				return;
+
 			e.Handled = true;
 
 			var modifiers = Keyboard.Modifiers;
@@ -207,6 +213,9 @@ namespace CapFrameX.View
 
 		private void OverlayPositionHotkeyTextBox_PreviewKeyDown(object sender, KeyEventArgs e)
 		{
+			if (CXHotkey.MovesFocus(e.Key, Keyboard.Modifiers))
+				return;
+
 			e.Handled = true;
 
 			var modifiers = Keyboard.Modifiers;
@@ -242,6 +251,9 @@ namespace CapFrameX.View
 
 		private void ResetMetricsHotkeyTextBox_PreviewKeyDown(object sender, KeyEventArgs e)
 		{
+			if (CXHotkey.MovesFocus(e.Key, Keyboard.Modifiers))
+				return;
+
 			e.Handled = true;
 
 			var modifiers = Keyboard.Modifiers;

@@ -65,6 +65,9 @@ namespace CapFrameX.View
 
         private void CaptureHotkeyTextBox_PreviewKeyDown(object sender, KeyEventArgs e)
         {
+            if (CXHotkey.MovesFocus(e.Key, Keyboard.Modifiers))
+                return;
+
             e.Handled = true;
 
             var modifiers = Keyboard.Modifiers;
@@ -230,6 +233,9 @@ namespace CapFrameX.View
 
         private void ResetHistoryHotkeyTextBox_PreviewKeyDown(object sender, KeyEventArgs e)
         {
+            if (CXHotkey.MovesFocus(e.Key, Keyboard.Modifiers))
+                return;
+
             e.Handled = true;
 
             var modifiers = Keyboard.Modifiers;
