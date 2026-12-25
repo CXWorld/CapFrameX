@@ -80,7 +80,6 @@ public sealed class LocalApiGuardTests
     [Theory]
     [InlineData("127.0.0.1:1337")]
     [InlineData("localhost:1337")]
-    [InlineData("[::1]:1337")]
     public void Loopback_host_headers_are_accepted(string host)
     {
         Assert.True(Guard().Evaluate(Request(host: host)).IsAllowed);
@@ -90,6 +89,9 @@ public sealed class LocalApiGuardTests
     [InlineData("evil.example.com:1337")]
     [InlineData("127.0.0.1:1338")]
     [InlineData("127.0.0.1")]
+    [InlineData("[::1]:1337")]
+    [InlineData("127.0.0.1:1337.evil.example.com")]
+    [InlineData("evil.example.com@127.0.0.1:1337")]
     [InlineData("")]
     public void Foreign_or_mismatched_host_header_is_refused(string host)
     {
@@ -107,7 +109,18 @@ public sealed class LocalApiGuardTests
     [InlineData("http://127.0.0.1:4200")]
     public void Origins_the_frontend_uses_are_accepted(string origin)
     {
-        Assert.True(Guard().Evaluate(Request(origin: origin)).IsAllowed);
+        Assert.True(new LocalApiGuard(new SessionToken(Secret), 1337, frontendDevPort: 4200).Evaluate(Request(origin: origin)).IsAllowed);
+    }
+
+    [Theory]
+    [InlineData("http://localhost:4200")]
+    [InlineData("http://127.0.0.1:4200")]
+    public void The_dev_servers_origin_is_nobodys_where_the_host_names_no_dev_server(string origin)
+    {
+        // What users install: whatever runs on that port there is no page of ours.
+        var decision = new LocalApiGuard(new SessionToken(Secret), 1337).Evaluate(Request(origin: origin));
+
+        Assert.Equal(LocalApiDenialReason.ForeignOrigin, decision.Reason);
     }
 
     [Fact]

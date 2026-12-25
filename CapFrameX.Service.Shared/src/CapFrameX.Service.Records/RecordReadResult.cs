@@ -13,7 +13,11 @@ namespace CapFrameX.Service.Records;
 /// </remarks>
 /// <param name="Session">The parsed capture, or <c>null</c> when reading failed.</param>
 /// <param name="Error">Why it failed, phrased for a log; <c>null</c> on success.</param>
-public readonly record struct RecordReadResult(ISession? Session, string? Error)
+/// <param name="Reason">The same for the user, who knows which file it is about: a sentence without its name.</param>
+/// <param name="IsNoCapture">
+/// Whether the file was read and is no capture. Else it could not be read, which may be different a moment later.
+/// </param>
+public readonly record struct RecordReadResult(ISession? Session, string? Error, string? Reason = null, bool IsNoCapture = false)
 {
     /// <summary>Whether the file yielded a usable capture.</summary>
     public bool IsSuccess => Session is not null;
@@ -22,7 +26,13 @@ public readonly record struct RecordReadResult(ISession? Session, string? Error)
     /// <param name="session">The parsed capture.</param>
     public static RecordReadResult Success(ISession session) => new(session, null);
 
-    /// <summary>The file could not be used.</summary>
-    /// <param name="error">Why.</param>
-    public static RecordReadResult Failure(string error) => new(null, error);
+    /// <summary>The file could not be read.</summary>
+    /// <param name="error">Why, for a log.</param>
+    /// <param name="reason">Why, for the user.</param>
+    public static RecordReadResult Unreadable(string error, string reason) => new(null, error, reason);
+
+    /// <summary>The file was read and is no capture.</summary>
+    /// <param name="error">Why, for a log.</param>
+    /// <param name="reason">Why, for the user.</param>
+    public static RecordReadResult NoCapture(string error, string reason) => new(null, error, reason, IsNoCapture: true);
 }

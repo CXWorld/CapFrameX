@@ -17,6 +17,7 @@ public class CapFrameXDbContext : DbContext
     public DbSet<Suite> Suites => Set<Suite>();
     public DbSet<Session> Sessions => Set<Session>();
     public DbSet<SessionRun> SessionRuns => Set<SessionRun>();
+    public DbSet<CaptureFile> CaptureFiles => Set<CaptureFile>();
     public DbSet<ComparisonSet> ComparisonSets => Set<ComparisonSet>();
     public DbSet<ComparisonSetItem> ComparisonSetItems => Set<ComparisonSetItem>();
 
@@ -125,6 +126,18 @@ public class CapFrameXDbContext : DbContext
 
             // How a capture's runs are read back in the order they were recorded.
             entity.HasIndex(e => new { e.SessionId, e.RunIndex });
+        });
+
+        // Configure CaptureFile: a file that was read and that no record points at.
+        modelBuilder.Entity<CaptureFile>(entity =>
+        {
+            entity.HasKey(e => e.Path);
+            entity.HasIndex(e => e.SessionId);
+
+            entity.HasOne(e => e.Session)
+                .WithMany()
+                .HasForeignKey(e => e.SessionId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
 
         // Configure ComparisonSet: a saved comparison of records it refers to, not owns.

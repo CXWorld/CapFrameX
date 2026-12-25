@@ -1,4 +1,3 @@
-using System.Text;
 using System.Text.Json;
 using CapFrameX.Service.Core.Platform;
 using Microsoft.Extensions.Logging;
@@ -126,14 +125,14 @@ public sealed class CaptureIgnoreList
 
     private void Load()
     {
-        if (_path is null || !File.Exists(_path))
+        if (_path is null || !UserFiles.Exists(_path))
         {
             return;
         }
 
         try
         {
-            var stored = JsonSerializer.Deserialize<Stored>(File.ReadAllText(_path), Format);
+            var stored = JsonSerializer.Deserialize<Stored>(UserFiles.ReadText(_path), Format);
 
             foreach (var name in stored?.Added ?? [])
             {
@@ -160,13 +159,13 @@ public sealed class CaptureIgnoreList
 
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
+            UserFiles.CreateFolder(Path.GetDirectoryName(_path)!);
 
             var temporary = _path + ".tmp";
             var stored = new Stored([.. _added.Order(StringComparer.OrdinalIgnoreCase)], [.. _removed.Order(StringComparer.OrdinalIgnoreCase)]);
 
-            File.WriteAllText(temporary, JsonSerializer.Serialize(stored, Format), new UTF8Encoding(false));
-            File.Move(temporary, _path, overwrite: true);
+            UserFiles.WriteText(temporary, JsonSerializer.Serialize(stored, Format));
+            UserFiles.Move(temporary, _path);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {

@@ -42,7 +42,7 @@ public sealed class ServiceInstance : IDisposable
     {
         ArgumentNullException.ThrowIfNull(paths);
 
-        Directory.CreateDirectory(paths.RuntimeDirectory);
+        UserFiles.CreateFolder(paths.RuntimeDirectory);
 
         var path = Path.Combine(paths.RuntimeDirectory, FileName);
         var waited = Stopwatch.StartNew();
@@ -51,7 +51,7 @@ public sealed class ServiceInstance : IDisposable
         {
             try
             {
-                return new ServiceInstance(new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None));
+                return new ServiceInstance(UserFiles.Open(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None));
             }
             catch (IOException exception) when (exception.GetType() == typeof(IOException))
             {

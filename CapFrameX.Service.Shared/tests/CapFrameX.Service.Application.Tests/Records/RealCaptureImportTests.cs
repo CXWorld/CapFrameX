@@ -142,6 +142,23 @@ public sealed class RealCaptureImportTests : IAsyncLifetime
         Assert.Contains(runs, run => !string.IsNullOrEmpty(run.SensorDataJson));
     }
 
+    [RealCapturesFact]
+    public async Task A_real_capture_comes_back_in_everything_the_model_knows()
+    {
+        // Sensors, power readings and what it says about the PC: whoever says yes to the import at the first start has the capture in the
+        // database from then on, and every view reads it from there.
+        await ImportAsync();
+
+        await using var context = Context();
+
+        foreach (var record in await context.Sessions.Include(session => session.Runs).ToListAsync())
+        {
+            var fromFile = new RecordFileReader().Parse(await File.ReadAllTextAsync(record.ImportedFrom!), record.ImportedFrom!);
+
+            HeldCaptureTests.AssertSame(fromFile.Session!, StoredRecordFactory.Rebuild(record, [.. record.Runs.OrderBy(run => run.RunIndex)]));
+        }
+    }
+
     private static readonly AnalysisRequest Metrics = new()
     {
         Metrics = [.. MetricCatalog.Supported.Where(metric => MetricCatalog.Source(metric) == MetricSource.Frametimes)],
@@ -188,6 +205,7 @@ public sealed class RealCaptureImportTests : IAsyncLifetime
             new RecordFileReader(),
             new AnalysisService(new AnalysisSettings()),
             new RecordIndexOptions { CaptureDirectory = _source },
+            new RecordGate(),
             _events,
             NullLogger<RecordImporter>.Instance);
 

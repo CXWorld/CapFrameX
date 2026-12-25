@@ -137,15 +137,19 @@ public class Session
     public string? ResolutionInfo { get; set; }
 
     /// <summary>
-    /// Benchmark runs for this session
-    /// </summary>
-    /// <summary>
-    /// Where the capture file lives, or <c>null</c> for a session the service recorded itself.
+    /// What the capture recorded about itself, as the text it stood in the file, or <c>null</c> where the record holds no capture.
     /// </summary>
     /// <remarks>
-    /// The file is the record; this table is an index over it. Copying frame data in here would
-    /// double the storage and create two versions of the same capture that can drift apart - and
-    /// CapFrameX 1.x keeps writing those files.
+    /// The columns above are what the list shows and the user may correct; they win over this. It holds the rest, also what a later
+    /// CapFrameX wrote and this one does not know.
+    /// </remarks>
+    public string? InfoJson { get; set; }
+
+    /// <summary>
+    /// Where the capture file lives, for a record that points at its capture; <c>null</c> for one that holds it.
+    /// </summary>
+    /// <remarks>
+    /// Then the file is the record and this row an index over it, which the folder scan keeps in line and drops with the file.
     /// </remarks>
     public string? SourceFilePath { get; set; }
 
@@ -162,7 +166,8 @@ public class Session
     /// Provenance, not a source: the frames of an imported record live in this database, and the
     /// file it came from may be gone or on a drive that is not attached. Deliberately not
     /// <see cref="SourceFilePath"/>, because the folder scan owns every row that has one and would
-    /// drop an imported record the moment it looked in a folder the file is not in.
+    /// drop an imported record the moment it looked in a folder the file is not in. A record that
+    /// pointed at a file and has taken its capture in has the file here from then on.
     /// </remarks>
     public string? ImportedFrom { get; set; }
 
@@ -213,5 +218,6 @@ public class Session
     /// <summary>Whether the capture carries display-side frame times.</summary>
     public bool HasDisplayChange { get; set; }
 
+    /// <summary>The runs of the capture, for a record that holds it.</summary>
     public ICollection<SessionRun> Runs { get; set; } = new List<SessionRun>();
 }

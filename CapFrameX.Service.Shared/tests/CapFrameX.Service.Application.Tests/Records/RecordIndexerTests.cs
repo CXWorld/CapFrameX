@@ -50,6 +50,7 @@ public sealed class RecordIndexerTests : IAsyncLifetime
         services.AddSingleton<RecordFileReader>();
         services.AddSingleton<AnalysisSettings>();
         services.AddSingleton<AnalysisService>();
+        services.AddSingleton<RecordGate>();
         services.AddScoped<RecordIndex>();
         services.AddSingleton<IBridgeEventPublisher>(_events);
 
@@ -144,10 +145,23 @@ public sealed class RecordIndexerTests : IAsyncLifetime
         Write("announced", CaptureFixture.Capture("Announced"));
         Assert.True(await WaitForRecordsAsync(2));
 
-        var published = Assert.Single(
-            _events.Published.Where(e => e.Type == BridgeEventTypes.RecordsChanged).Skip(1));
-        var payload = Assert.IsType<RecordsChangedDto>(published.Payload);
-        Assert.Equal(1, payload.Added);
+        Assert.Equal([1, 1], (await ToldAsync(2)).Select(told => told.Added));
+    }
+
+    [Fact]
+    public async Task A_long_scan_is_told_of_while_it_runs()
+    {
+        // On the first start the list fills up; nobody waits for the last of a thousand captures to see the first.
+        for (var index = 0; index < 5; index++)
+        {
+            Write($"{index}", CaptureFixture.Capture());
+        }
+
+        var options = new RecordIndexOptions { CaptureDirectory = _captures, TellEvery = TimeSpan.Zero };
+        using var indexer = Start(options);
+        Assert.True(await WaitForRecordsAsync(5));
+
+        Assert.Equal([1, 1, 1, 1, 1], (await ToldAsync(5)).Select(told => told.Added));
     }
 
     [Fact]
@@ -165,11 +179,28 @@ public sealed class RecordIndexerTests : IAsyncLifetime
         Assert.Empty(_events.Published);
     }
 
-    private RecordIndexer Start()
+    [Fact]
+    public async Task A_copy_is_told_too_once()
+    {
+        // The list stays as it is, but there is one file less to offer for the import (ImportSources).
+        var content = CaptureFixture.Capture();
+        Write("one", content);
+        using var indexer = Start();
+        await ToldAsync(1);
+
+        Write("two", content);
+        var told = await ToldAsync(2);
+        Write("three", CaptureFixture.Capture("Another"));
+
+        Assert.Equal(new RecordsChangedDto(0, 0, 0), told[1]);
+        Assert.Equal(new RecordsChangedDto(1, 0, 0), (await ToldAsync(3))[2]);
+    }
+
+    private RecordIndexer Start(RecordIndexOptions? options = null)
     {
         var indexer = new RecordIndexer(
             _provider.GetRequiredService<IServiceScopeFactory>(),
-            _provider.GetRequiredService<RecordIndexOptions>(),
+            options ?? _provider.GetRequiredService<RecordIndexOptions>(),
             _events,
             NullLogger<RecordIndexer>.Instance);
 
@@ -200,6 +231,24 @@ public sealed class RecordIndexerTests : IAsyncLifetime
         }
 
         return false;
+    }
+
+    /// <summary>What the frontend was told, once it is so much: a record is stored a moment before.</summary>
+    private async Task<List<RecordsChangedDto>> ToldAsync(int expected)
+    {
+        var deadline = DateTime.UtcNow + Ceiling;
+
+        while (true)
+        {
+            var told = _events.Published.Where(sent => sent.Type == BridgeEventTypes.RecordsChanged).Select(sent => (RecordsChangedDto)sent.Payload).ToList();
+
+            if (told.Count >= expected || DateTime.UtcNow > deadline)
+            {
+                return told;
+            }
+
+            await Task.Delay(25);
+        }
     }
 
     private string Write(string name, string content)

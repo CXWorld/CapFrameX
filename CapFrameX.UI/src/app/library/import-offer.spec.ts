@@ -1,114 +1,101 @@
-import { provideHttpClient } from '@angular/common/http';
-import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { provideZonelessChangeDetection } from '@angular/core';
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
-import { RUNTIME_CONFIG } from '../core/config/runtime-config';
+import { AppSettings } from '../core/settings/app-settings';
+import { ImportRunDto, ImportSourceDto } from '../data-access/import-contracts';
 import { ImportOffer } from './import-offer';
+import { ImportRun } from './import-run';
 
-/** jsdom has no EventSource, and the library store opens the event stream when it is created. */
-class FakeEventSource {
-  close(): void {
-    // Nothing to close.
-  }
-}
+const LISTED: ImportSourceDto = { path: 'C:/captures', origin: 'CapFrameX 1.x captures', captureCount: 20, bytes: 1, listed: true };
+const NEW: ImportSourceDto = { path: 'E:/more', origin: 'CapFrameX 1.x observed folder', captureCount: 5, bytes: 1, listed: false };
 
 describe('ImportOffer', () => {
+  const sources = signal<ImportSourceDto[]>([]);
+  const offered = signal(false);
+  const state = signal<ImportRunDto['state']>('none');
+  let starts: boolean;
+  let saved: unknown[];
   let offer: ImportOffer;
-  let http: HttpTestingController;
 
   beforeEach(() => {
-    (globalThis as { EventSource?: unknown }).EventSource = FakeEventSource;
+    sources.set([LISTED, NEW]);
+    offered.set(false);
+    state.set('none');
+    starts = true;
+    saved = [];
 
     TestBed.configureTestingModule({
       providers: [
-        provideZonelessChangeDetection(),
-        provideHttpClient(),
-        provideHttpClientTesting(),
-        { provide: RUNTIME_CONFIG, useValue: { apiBaseUrl: 'http://127.0.0.1:17337', token: 't' } },
+        {
+          provide: ImportRun,
+          useValue: {
+            sources,
+            offered,
+            running: () => state() === 'running',
+            ended: () => state() !== 'running' && state() !== 'none',
+            watch: () => undefined,
+            start: async () => {
+              state.set(starts ? 'running' : 'none');
+
+              return starts;
+            },
+            dismiss: () => state.set('none'),
+          },
+        },
+        { provide: AppSettings, useValue: { save: async (patch: unknown) => void saved.push(patch) } },
       ],
     });
 
     offer = TestBed.inject(ImportOffer);
-    http = TestBed.inject(HttpTestingController);
   });
 
-  afterEach(() => {
-    // The library asks for its list on its own; that is not what these tests are about.
-    http
-      .match((request) => request.url === '/api/records')
-      .filter((request) => !request.cancelled)
-      .forEach((request) => request.flush({ records: [], total: 0 }));
-    http.verify();
-  });
+  it('is shown while the user was not asked, and not once they were', () => {
+    expect(offer.shown()).toBe(true);
 
-  async function suggest(offered: boolean): Promise<void> {
-    offer.watch();
-    await TestBed.tick();
-
-    http.expectOne('/api/records/import/sources').flush({
-      sources: [
-        { path: 'C:/captures', origin: 'CapFrameX 1.x captures', captureCount: 20 },
-        { path: 'E:/gone', origin: 'CapFrameX 1.x observed folder', captureCount: 5 },
-      ],
-      offered,
-    });
-    await TestBed.tick();
-  }
-
-  it('asks nothing until the list appears', async () => {
-    await TestBed.tick();
-
-    http.expectNone('/api/records/import/sources');
+    offered.set(true);
     expect(offer.shown()).toBe(false);
   });
 
-  it('is shown while the user was not asked, and not once they were', async () => {
-    await suggest(false);
+  it('is not shown where there is nothing to import', () => {
+    sources.set([]);
+
+    expect(offer.shown()).toBe(false);
+    expect(offer.reopenable()).toBe(false);
+  });
+
+  it('gives way to the import it started, and stays where that did not start', async () => {
+    starts = false;
+    await offer.accept();
     expect(offer.shown()).toBe(true);
+
+    starts = true;
+    await offer.accept();
+    expect([offer.shown(), offer.importing()]).toEqual([false, true]);
+
+    state.set('finished');
+    expect([offer.shown(), offer.ended()]).toEqual([false, true]);
+
+    offer.dismiss();
+    expect([offer.shown(), offer.ended()]).toEqual([false, false]);
+  });
+
+  it('has the service remember "Not now", and comes back from the heading', async () => {
+    await offer.decline();
+
+    expect(offer.shown()).toBe(false);
+    expect(saved).toEqual([{ import: { offered: true } }]);
+    expect(offer.reopenable()).toBe(true);
 
     offer.reopen();
-    offer.dismiss();
     expect(offer.shown()).toBe(true);
   });
 
-  it('counts a folder the service refused as failed, with its reason, and goes on with the next', async () => {
-    await suggest(false);
+  it('is not brought back for captures that are in the list already', () => {
+    offered.set(true);
+    sources.set([LISTED]);
+    expect(offer.reopenable()).toBe(false);
 
-    const done = offer.accept();
-
-    expect(offer.importing()).toBe(true);
-    expect(offer.shown()).toBe(false);
-
-    http.expectOne((request) => request.method === 'POST' && request.body.path === 'C:/captures').flush({
-      imported: 18,
-      alreadyKnown: 2,
-      failed: 0,
-      total: 20,
-      errors: [],
-    });
-    await TestBed.tick();
-
-    http.expectOne((request) => request.method === 'POST' && request.body.path === 'E:/gone').flush(
-      { title: 'Nothing could be imported.', detail: 'The folder does not exist.', status: 400 },
-      { status: 400, statusText: 'Bad Request' },
-    );
-
-    await done;
-
-    expect(offer.result()).toEqual({
-      imported: 18,
-      alreadyKnown: 2,
-      failed: 5,
-      errors: ['Nothing could be imported. The folder does not exist.'],
-    });
-
-    // Asked again after the import, which the service now answers as offered.
-    await TestBed.tick();
-    http.expectOne('/api/records/import/sources').flush({ sources: [], offered: true });
-    await TestBed.tick();
-
-    // The import reached the library, which reads its list again.
-    expect(http.match((request) => request.url === '/api/records').length).toBeGreaterThan(0);
+    sources.set([LISTED, NEW]);
+    expect(offer.reopenable()).toBe(true);
   });
 });

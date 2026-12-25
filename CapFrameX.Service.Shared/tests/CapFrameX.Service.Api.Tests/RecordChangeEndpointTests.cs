@@ -21,7 +21,8 @@ public sealed class RecordChangeEndpointTests(GuardedApiFactory factory)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "cfx-change-" + Guid.NewGuid().ToString("N"));
+    // Below the folder the service watches: only there it changes and removes captures.
+    private readonly string _root = Path.Combine(factory.CaptureDirectory, "cfx-change-" + Guid.NewGuid().ToString("N"));
 
     public async Task InitializeAsync()
     {

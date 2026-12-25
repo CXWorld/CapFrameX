@@ -1,3 +1,4 @@
+using CapFrameX.Service.Core.Platform;
 using CapFrameX.Service.Core.Security;
 
 namespace CapFrameX.Service.Api;
@@ -13,8 +14,11 @@ public sealed class CapFrameXApiOptions
     /// </summary>
     public int Port { get; init; } = DefaultPort;
 
-    /// <summary>Port the Angular dev server runs on, accepted as an origin during development.</summary>
-    public int FrontendDevPort { get; init; } = 4200;
+    /// <summary>
+    /// Port the Angular dev server runs on, accepted as an origin during development; <c>null</c> in what users install
+    /// (<see cref="DevPortOf"/>).
+    /// </summary>
+    public int? FrontendDevPort { get; init; } = DefaultFrontendDevPort;
 
     /// <summary>The token this service instance accepts.</summary>
     public required SessionToken Token { get; init; }
@@ -29,6 +33,21 @@ public sealed class CapFrameXApiOptions
     /// second does not start at all.
     /// </remarks>
     public const int DefaultPort = 17337;
+
+    /// <summary>The port <c>ng serve</c> takes.</summary>
+    public const int DefaultFrontendDevPort = 4200;
+
+    /// <summary>
+    /// Whose dev server may ask: that of a developer, whose service comes out of a build folder. An installed service and a portable
+    /// one have a window of their own, and its pages are the only ones that are ours.
+    /// </summary>
+    /// <param name="installation">How the service came onto the machine.</param>
+    public static int? DevPortOf(IInstallation installation)
+    {
+        ArgumentNullException.ThrowIfNull(installation);
+
+        return installation.Kind == InstallationKind.Unmanaged ? DefaultFrontendDevPort : null;
+    }
 
     /// <summary>
     /// Environment variable a host sets to put the service on another port.

@@ -20,6 +20,7 @@ using CapFrameX.Service.Core.Security;
 using CapFrameX.Service.Windows.Host;
 using CapFrameX.Service.Windows.Overlay;
 using CapFrameX.Service.Windows.Platform;
+using CapFrameX.Service.Windows.Platform.Files;
 using CapFrameX.Service.Windows.Platform.Lifecycle;
 using CapFrameX.Service.Windows.SystemInfo;
 using CapFrameX.Service.Monitoring.Telemetry;
@@ -64,9 +65,40 @@ IInstallation installation = Installation.Describe(
     isPortable: paths.IsPortable,
     manifest: InstallationManifest.Read(AppContext.BaseDirectory, out var manifestProblem));
 
+// The service is an administrator and the user's programs are not, and the folders it writes to are theirs. So it touches them as the
+// user, from here on (plan 4, rule 9). Without that it does not run.
+IUserFileAccess access;
+
+try
+{
+    access = WindowsUserFileAccess.Create(paths);
+}
+catch (InvalidOperationException exception)
+{
+    Console.Error.WriteLine($"CapFrameX service: {exception.Message}");
+
+    return ServiceExitCode.Failed;
+}
+
+UserFiles.UseAccess(access);
+
 // One service per runtime directory: a second one would replace the token and the port of the first. It ends here, before it
 // has written anything. A portable copy has a directory of its own and runs beside an installed service.
-using var instance = ServiceInstance.Claim(paths);
+ServiceInstance? claimed;
+
+try
+{
+    claimed = ServiceInstance.Claim(paths);
+}
+catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+{
+    // Not even a log could be written there.
+    Console.Error.WriteLine($"CapFrameX service: nothing can be written to '{paths.RuntimeDirectory}' without administrator rights. {exception.Message}");
+
+    return ServiceExitCode.Failed;
+}
+
+using var instance = claimed;
 
 if (instance is null)
 {
@@ -98,6 +130,9 @@ if (manifestProblem is not null)
     Say(LogLevel.Warning, $"{manifestProblem} The installation counts as unmanaged.");
 }
 
+// Where the overlay's own code writes with administrator rights. Before any of it is loaded.
+using var overlayFolders = OverlayFolders.Hold(paths, line => log.Write(LogLevel.Warning, line));
+
 var port = CapFrameXApiOptions.ResolvePort();
 
 if (IsPortTaken(port))
@@ -127,14 +162,17 @@ if (ServiceConsole.IsRead(switches.Background))
     builder.Logging.AddConsole();
 }
 
-builder.WebHost.ConfigureKestrel(options => options.ListenLocalhost(port));
+builder.WebHost.ConfigureKestrel(options => options.Listen(IPAddress.Loopback, port));
 
 builder.Services.AddSingleton(platform);
 builder.Services.AddSingleton(paths);
+builder.Services.AddSingleton(access);
 builder.Services.AddSingleton(installation);
 builder.Services.AddSingleton<IPrivilegeInfo>(privileges);
 // CapFrameX 1.x is a Windows application; its capture folders are what a first import offers.
 builder.Services.AddSingleton<ILegacyCaptureLocator>(new CapFrameX1CaptureLocator());
+// And what it leaves in the user's folders is tidied up once it is gone, which its setup and ours do not do.
+builder.Services.AddHostedService(provider => new CapFrameX1Leftovers(installation, provider.GetRequiredService<ILogger<CapFrameX1Leftovers>>()));
 builder.Services.AddSingleton<ISecretFileWriter, WindowsSecretFileWriter>();
 builder.Services.AddSingleton(tokenStore);
 builder.Services.AddCapFrameXDatabase(paths);
@@ -166,8 +204,9 @@ builder.Services.AddSingleton<ISystemInfoProvider>(provider => new WindowsSystem
 builder.Services.AddCapFrameXCapture();
 // The ways of CapFrameX 1.9 into the game; nothing of them is set up before a design is shown.
 builder.Services.AddSingleton<IOverlayBackend>(provider => new WindowsOverlayBackend(
-    provider.GetRequiredService<IAppPaths>().ConfigurationDirectory,
-    provider.GetRequiredService<ILoggerFactory>()));
+    overlayFolders.Configuration,
+    provider.GetRequiredService<ILoggerFactory>(),
+    hookProblem: overlayFolders.HookProblem));
 builder.Services.AddCapFrameXOverlay();
 builder.Services.AddCapFrameXOverlayPreview("cfx_osd_core.dll");
 builder.Services.AddSingleton<IOverlayFonts, DirectWriteFonts>();
@@ -184,7 +223,12 @@ builder.Services.AddSingleton<IPlatformLifecycle>(provider => new WindowsLifecyc
     AppContext.BaseDirectory,
     provider.GetRequiredService<ILogger<WindowsLifecycle>>()));
 builder.Services.AddCapFrameXLifecycle(switches.TrayIcon);
-builder.Services.AddCapFrameXApi(new CapFrameXApiOptions { Token = token, Port = port });
+builder.Services.AddCapFrameXApi(new CapFrameXApiOptions
+{
+    Token = token,
+    Port = port,
+    FrontendDevPort = CapFrameXApiOptions.DevPortOf(installation),
+});
 
 var app = builder.Build();
 app.MapCapFrameXApi();

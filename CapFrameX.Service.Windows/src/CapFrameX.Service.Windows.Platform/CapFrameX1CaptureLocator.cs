@@ -84,12 +84,12 @@ public sealed class CapFrameX1CaptureLocator : ILegacyCaptureLocator
     {
         try
         {
-            if (!File.Exists(path))
+            if (!UserFiles.Exists(path))
             {
                 return (null, null);
             }
 
-            using var document = JsonDocument.Parse(File.ReadAllText(path));
+            using var document = JsonDocument.Parse(UserFiles.ReadText(path));
             var root = document.RootElement;
 
             return (Text(root, "CaptureRootDirectory"), Text(root, "ObservedDirectory"));

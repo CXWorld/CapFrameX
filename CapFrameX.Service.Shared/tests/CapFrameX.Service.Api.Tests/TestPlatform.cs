@@ -50,6 +50,7 @@ public static class TestPlatformExtensions
     {
         services.AddSingleton<IPlatformInfo>(new TestPlatform());
         services.AddSingleton<IInstallation>(Installation.Describe(AppContext.BaseDirectory));
+        services.AddSingleton(UserFiles.Access);
 
         foreach (var locator in locators)
         {

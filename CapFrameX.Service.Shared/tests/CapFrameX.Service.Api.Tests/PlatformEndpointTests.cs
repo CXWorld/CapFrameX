@@ -104,4 +104,32 @@ public sealed class PlatformEndpointTests(GuardedApiFactory factory) : IClassFix
 
         Assert.Contains(missing, failure.Message, StringComparison.Ordinal);
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_host_that_does_not_say_with_whose_rights_files_are_touched_does_not_start(bool registered)
+    {
+        // On Windows it would do it as an administrator. Registering it is not enough: it has to be in effect.
+        var builder = WebApplication.CreateBuilder();
+        builder.WebHost.UseTestServer();
+        builder.Services.AddCapFrameXApi(new CapFrameXApiOptions
+        {
+            Token = new SessionToken(GuardedApiFactory.Token),
+            Port = CapFrameXApiOptions.DefaultPort,
+        });
+        builder.Services.AddSingleton<IPlatformInfo>(new TestPlatform());
+        builder.Services.AddSingleton<IInstallation>(Installation.Describe(AppContext.BaseDirectory));
+
+        if (registered)
+        {
+            builder.Services.AddSingleton<IUserFileAccess>(new OwnFileAccess());
+        }
+
+        await using var app = builder.Build();
+
+        var failure = Assert.Throws<InvalidOperationException>(() => app.MapCapFrameXApi());
+
+        Assert.Contains(nameof(IUserFileAccess), failure.Message, StringComparison.Ordinal);
+    }
 }

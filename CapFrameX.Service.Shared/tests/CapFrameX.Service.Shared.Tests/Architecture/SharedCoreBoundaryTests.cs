@@ -167,6 +167,45 @@ public sealed class SharedCoreBoundaryTests
         }
     }
 
+    /// <summary>What reads files that ship with the program or belong to a tool, and never one of the user's.</summary>
+    private static readonly string[] ReadsWhatShips =
+    [
+        "CapFrameX.Service.Core.Platform.InstallationManifest",
+        "CapFrameX.Service.Application.Overlay.OverlayPresets",
+        "CapFrameX.Service.Rendering.SceneCore",
+        // Entity Framework's tool, on a developer's PC.
+        "CapFrameX.Service.Data.CapFrameXDbContextFactory",
+    ];
+
+    [Theory]
+    [MemberData(nameof(Shared))]
+    public void Shared_assembly_touches_the_users_files_only_through_UserFiles(string assemblyName)
+    {
+        // On Windows the service is an administrator and the user is not. One File.Delete that goes past UserFiles is enough
+        // to have an administrator delete whatever the user puts in its way (Windows service plan 4, rule 9).
+        var own = FileUse.TypesThatTouchFiles(Resolve(assemblyName))
+            .Except([typeof(UserFiles).FullName!, .. ReadsWhatShips])
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+
+        Assert.True(
+            own.Length == 0,
+            $"{assemblyName} touches files itself in {string.Join(", ", own)}. Use {nameof(UserFiles)}, or name the type here if it "
+            + "only reads what ships with the program.");
+    }
+
+    [Fact]
+    public void The_search_for_file_use_finds_what_there_is()
+    {
+        // A list that finds nothing would let everything pass.
+        var core = FileUse.TypesThatTouchFiles(typeof(UserFiles).Assembly);
+        var here = FileUse.TypesThatTouchFiles(typeof(FileUse).Assembly);
+
+        Assert.Contains(typeof(UserFiles).FullName, core);
+        Assert.Contains("CapFrameX.Service.Core.Platform.InstallationManifest", core);
+        Assert.Contains(typeof(FileUse).FullName, here);
+    }
+
     [Fact]
     public void The_platform_ports_are_the_ones_the_hosts_are_known_to_implement()
     {
@@ -197,6 +236,7 @@ public sealed class SharedCoreBoundaryTests
             "ISoundPlayer",
             "ISystemInfoProvider",
             "ITelemetrySource",
+            "IUserFileAccess",
         ],
             ports);
     }

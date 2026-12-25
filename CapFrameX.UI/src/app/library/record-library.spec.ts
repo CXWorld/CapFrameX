@@ -6,6 +6,7 @@ import { provideRouter } from '@angular/router';
 
 import { RUNTIME_CONFIG } from '../core/config/runtime-config';
 import { RecordSummaryDto } from '../data-access/contracts';
+import { NO_IMPORT } from './import-run';
 import { RecordLibrary } from './record-library';
 import { RecordLibraryStore } from './record-library-store';
 
@@ -67,8 +68,9 @@ describe('RecordLibrary', () => {
 
     http.expectOne((request) => request.url === '/api/records').flush({ records: records(6), total: 6 });
 
-    // The import offer asks what could be imported when the list appears; nothing, here.
+    // The import offer asks what could be imported when the list appears, and whether an import runs; nothing and none, here.
     http.expectOne('/api/records/import/sources').flush({ sources: [], offered: true });
+    http.expectOne('/api/records/import/run').flush(NO_IMPORT);
     await fixture.whenStable();
 
     return fixture.nativeElement as HTMLElement;

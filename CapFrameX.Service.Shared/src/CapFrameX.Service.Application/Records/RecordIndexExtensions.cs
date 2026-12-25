@@ -27,6 +27,7 @@ public static class RecordIndexExtensions
             PathComparer = paths.PathComparer,
         });
         services.TryAddSingleton<RecordFileReader>();
+        services.TryAddSingleton<RecordGate>();
         services.AddScoped<RecordIndex>();
 
         return services;
@@ -48,6 +49,9 @@ public static class RecordIndexExtensions
         ArgumentNullException.ThrowIfNull(services);
 
         services.AddHostedService<RecordIndexer>();
+
+        // Started by the user and not with the service; here so that it ends with it.
+        services.AddHostedService(provider => provider.GetRequiredService<RecordImportJob>());
 
         return services;
     }

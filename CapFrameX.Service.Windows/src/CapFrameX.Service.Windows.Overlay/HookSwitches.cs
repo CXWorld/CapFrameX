@@ -10,7 +10,8 @@ namespace CapFrameX.Service.Windows.Overlay;
 /// The two switches 1.9's manager follows. The first is on for as long as the manager lives, since the service has one only
 /// while a design is active; the second is the overlay's.
 /// </summary>
-internal sealed class HookSwitches : IAppConfiguration, IDisposable
+/// <param name="injects">Whether the hook may go into games at all; without it the first switch is off for good.</param>
+internal sealed class HookSwitches(bool injects = true) : IAppConfiguration, IDisposable
 {
     private readonly Subject<(string Key, object Value)> _changes = new();
 
@@ -18,7 +19,7 @@ internal sealed class HookSwitches : IAppConfiguration, IDisposable
     public IObservable<(string key, object value)> OnValueChanged => _changes;
 
     /// <inheritdoc />
-    public bool EnableHookOverlay => true;
+    public bool EnableHookOverlay => injects;
 
     /// <inheritdoc />
     public bool IsOverlayActive { get; private set; }

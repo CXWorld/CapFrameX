@@ -65,6 +65,16 @@ public sealed class PersistedSettings
     /// </remarks>
     public bool ImportOffered { get; set; }
 
+    /// <summary>
+    /// Whether the user has been through the page of the first start; <c>null</c> in a file from before there was one.
+    /// </summary>
+    /// <remarks>
+    /// Such a file is the sign of somebody who has used 2.0 already, so there is nothing to welcome them to. What makes a first start is
+    /// that there is no file. Every file written since then says it, so that a setting changed before the page is answered
+    /// does not make an old user of a new one.
+    /// </remarks>
+    public bool? WelcomeAnswered { get; set; }
+
     /// <summary>How the frontend's window is laid out: the app mode.</summary>
     public PersistedWindowSettings Window { get; set; } = new();
 

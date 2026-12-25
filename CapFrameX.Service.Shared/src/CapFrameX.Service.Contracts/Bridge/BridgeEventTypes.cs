@@ -11,6 +11,9 @@ public static class BridgeEventTypes
     public const string SensorsDeviceChanged = "sensors.deviceChanged";
     public const string RecordsChanged = "records.changed";
 
+    /// <summary>The import in the background got further, or ended. Carries an <c>ImportRunDto</c>.</summary>
+    public const string ImportChanged = "import.changed";
+
     /// <summary>
     /// The user changed a setting. The payload is the settings as they now are, so a client that
     /// did not make the change does not have to ask.

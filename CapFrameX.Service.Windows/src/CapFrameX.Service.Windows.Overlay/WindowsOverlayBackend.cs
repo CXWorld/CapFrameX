@@ -81,10 +81,13 @@ public sealed class WindowsOverlayBackend : IOverlayBackend
     private const string NoValues = "{}";
 
     /// <summary>Creates the backend; nothing of it reaches out before a scene is applied.</summary>
-    /// <param name="configurationFolder">The service's folder for settings, which gets one for what the hook learns.</param>
+    /// <param name="configurationFolder">
+    /// The service's folder for settings, which gets one for what the hook learns; <c>null</c> keeps that in memory.
+    /// </param>
     /// <param name="loggers">Receive the log lines of the backend and those of 1.x's files in it.</param>
     /// <param name="time">The clock; the system clock by default.</param>
-    public WindowsOverlayBackend(string configurationFolder, ILoggerFactory loggers, TimeProvider? time = null)
+    /// <param name="hookProblem">Why the hook goes into no game, if it does not.</param>
+    public WindowsOverlayBackend(string? configurationFolder, ILoggerFactory loggers, TimeProvider? time = null, string? hookProblem = null)
         : this(
             OverlayChannelNames.Live,
             () => new InGameRenderer(
@@ -93,7 +96,8 @@ public sealed class WindowsOverlayBackend : IOverlayBackend
                 new LateEntry(LateEntry.ReadStart(Environment.ProcessId) ?? DateTime.UtcNow, DateTime.UtcNow),
                 VulkanLayerSighting.Of,
                 LayerRegistration.FindProblem,
-                time ?? TimeProvider.System),
+                time ?? TimeProvider.System,
+                hookProblem),
             (processId, ready) => new HookFreeRenderer(
                 processId,
                 said => new OsdWindow(said),

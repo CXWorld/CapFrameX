@@ -55,6 +55,7 @@ public sealed class ServiceHostTests : IAsyncLifetime
         builder.WebHost.ConfigureKestrel(options => options.ListenLocalhost(_port));
         builder.Services.AddSingleton<IPlatformInfo>(new Platform());
         builder.Services.AddSingleton<IInstallation>(Installation.Describe(AppContext.BaseDirectory));
+        builder.Services.AddSingleton(UserFiles.Access);
         builder.Services.AddSingleton<IAppPaths>(paths);
         builder.Services.AddCapFrameXDatabase(paths);
         builder.Services.AddCapFrameXRecordIndex(paths);

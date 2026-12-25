@@ -32,7 +32,7 @@ public sealed class ImportSourcesTests : IDisposable
 
         var source = Assert.Single(ImportSources.Suggest([new LegacyCaptureFolder(folder, "captures")]));
 
-        Assert.Equal(new ImportSource(folder, "captures", 2), source);
+        Assert.Equal((folder, "captures", 2, 4L), (source.Path, source.Origin, source.CaptureCount, source.Bytes));
     }
 
     [Fact]
@@ -50,30 +50,39 @@ public sealed class ImportSourcesTests : IDisposable
     }
 
     [Fact]
-    public void The_folder_the_service_watches_is_never_offered()
+    public void Only_what_is_still_to_be_imported_counts()
     {
-        var watched = Folder("Watched", "a.json");
-        var other = Folder("Other", "b.json");
+        var folder = Folder("Captures", "a.json", "b.json", "c.json");
+        var done = Folder("Done", "d.json");
 
         var sources = ImportSources.Suggest(
-            [new LegacyCaptureFolder(watched, "watched"), new LegacyCaptureFolder(other, "other")],
-            exclude: watched + Path.DirectorySeparatorChar);
+            [new LegacyCaptureFolder(folder, "captures"), new LegacyCaptureFolder(done, "done")],
+            file => Path.GetFileName(file.Path) is "a.json" or "d.json");
 
-        Assert.Equal("other", Assert.Single(sources).Origin);
+        Assert.Equal(2, Assert.Single(sources).CaptureCount);
     }
 
     [Fact]
-    public void Whether_two_spellings_are_one_folder_is_the_platforms_decision()
+    public void A_file_counts_in_the_first_folder_that_has_it()
     {
-        // Named once in lower case; whether that is the watched folder depends on the comparer the
-        // host hands in, never on the machine the service - or this test - runs on.
-        var watched = Folder("Watched", "a.json");
-        var respelled = Path.Combine(_root, "watched");
-        LegacyCaptureFolder[] folders = [new(watched, "captures")];
+        // 1.x often shows a folder inside the one it writes to.
+        var root = Folder("Captures", "a.json", Path.Combine("Doom", "b.json"));
 
-        Assert.Empty(ImportSources.Suggest(folders, exclude: respelled, StringComparer.OrdinalIgnoreCase));
-        Assert.Single(ImportSources.Suggest(folders, exclude: respelled, StringComparer.Ordinal));
-        Assert.Single(ImportSources.Suggest(folders, exclude: respelled));
+        var sources = ImportSources.Suggest([new LegacyCaptureFolder(Path.Combine(root, "Doom"), "observed"), new LegacyCaptureFolder(root, "captures")]);
+
+        Assert.Equal([("observed", 1), ("captures", 1)], sources.Select(source => (source.Origin, source.CaptureCount)));
+    }
+
+    [Fact]
+    public void Whether_two_spellings_are_one_file_is_the_platforms_decision()
+    {
+        // The second spelling is only another one where the file system says so: on Windows it finds the same files again, and the
+        // comparer the host hands in is what keeps them from being counted twice.
+        var folder = Folder("Captures", "a.json");
+        LegacyCaptureFolder[] folders = [new(folder, "captures"), new(Path.Combine(_root, "CAPTURES"), "observed folder")];
+
+        Assert.Single(ImportSources.Suggest(folders, pathComparer: StringComparer.OrdinalIgnoreCase));
+        Assert.Equal(OperatingSystem.IsWindows() ? 2 : 1, ImportSources.Suggest(folders, pathComparer: StringComparer.Ordinal).Count);
     }
 
     [Fact]

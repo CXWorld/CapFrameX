@@ -1,4 +1,8 @@
+using System.Text;
+using System.Text.Json;
+using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
+using JsonException = System.Text.Json.JsonException;
 
 namespace CapFrameX.Service.Records;
 
@@ -17,6 +21,11 @@ public sealed record RecordRunParts(
     string? PmdCpuPower,
     string? PmdSystemPower);
 
+/// <summary>A capture file, taken apart into what the database holds of it.</summary>
+/// <param name="Info">What the capture recorded about itself and the PC.</param>
+/// <param name="Runs">One entry per run, in the order the file lists them.</param>
+public sealed record RecordText(string? Info, IReadOnlyList<RecordRunParts> Runs);
+
 /// <summary>
 /// The parts of a capture file that are stored rather than interpreted.
 /// </summary>
@@ -29,34 +38,120 @@ public sealed record RecordRunParts(
 /// </remarks>
 public static class RecordFileParts
 {
-    /// <summary>Reads the per-run payloads out of a capture file's text.</summary>
-    /// <param name="content">The file's text.</param>
-    /// <returns>One entry per run, in the order the file lists them.</returns>
-    public static IReadOnlyList<RecordRunParts> Read(string content)
+    private static readonly JsonReaderOptions Lenient = new() { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip };
+
+    /// <summary>Reads the payloads out of a capture file's text.</summary>
+    /// <remarks>
+    /// By going through it once and cutting the parts out. A document of it would be simpler to read here, but takes its memory from the pool every
+    /// thread keeps some of: an import of a few hundred captures left hundreds of megabytes there.
+    /// </remarks>
+    /// <param name="content">The text of a file that <see cref="RecordFileReader"/> took for a capture.</param>
+    public static RecordText Read(string content)
     {
         ArgumentNullException.ThrowIfNull(content);
 
-        var parts = new List<RecordRunParts>();
-
-        if (JToken.Parse(content) is not JObject root || root["Runs"] is not JArray runs)
+        try
         {
-            return parts;
+            return Cut(Encoding.UTF8.GetBytes(content));
         }
-
-        foreach (var run in runs)
+        catch (JsonException)
         {
-            parts.Add(new RecordRunParts(
-                CaptureData: Text(run["CaptureData"]),
-                SensorData: Text(run["SensorData2"]) ?? Text(run["SensorData"]),
-                RtssFrameTimes: Text(run["RTSSFrameTimes"]),
-                PmdGpuPower: Text(run["PmdGpuPower"]),
-                PmdCpuPower: Text(run["PmdCpuPower"]),
-                PmdSystemPower: Text(run["PmdSystemPower"])));
-        }
+            // The model's parser takes more than JSON allows, such as a bare NaN. It holds every number as an object, which is why it is
+            // not the first choice: a long capture has millions of them.
+            var read = JsonConvert.DeserializeObject<JToken>(content, new JsonSerializerSettings { DateParseHandling = DateParseHandling.None });
 
-        return parts;
+            return Cut(Encoding.UTF8.GetBytes(read?.ToString(Formatting.None) ?? "null"));
+        }
     }
 
-    private static string? Text(JToken? token) =>
-        token is null || token.Type == JTokenType.Null ? null : token.ToString(Newtonsoft.Json.Formatting.None);
+    private static RecordText Cut(byte[] text)
+    {
+        var reader = new Utf8JsonReader(text, Lenient);
+        var runs = new List<RecordRunParts>();
+        string? info = null;
+
+        if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject)
+        {
+            return new RecordText(null, runs);
+        }
+
+        while (reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
+        {
+            var name = reader.GetString();
+            reader.Read();
+
+            if (Is(name, "Info"))
+            {
+                info = Part(ref reader, text);
+            }
+            else if (Is(name, "Runs") && reader.TokenType == JsonTokenType.StartArray)
+            {
+                runs.Clear();
+
+                while (reader.Read() && reader.TokenType != JsonTokenType.EndArray)
+                {
+                    runs.Add(Run(ref reader, text));
+                }
+            }
+            else
+            {
+                reader.Skip();
+            }
+        }
+
+        return new RecordText(info, runs);
+    }
+
+    private static RecordRunParts Run(ref Utf8JsonReader reader, byte[] text)
+    {
+        var parts = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+
+        if (reader.TokenType == JsonTokenType.StartObject)
+        {
+            while (reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
+            {
+                var name = reader.GetString()!;
+                reader.Read();
+
+                if (Kept.Contains(name))
+                {
+                    parts[name] = Part(ref reader, text);
+                }
+                else
+                {
+                    reader.Skip();
+                }
+            }
+        }
+
+        return new RecordRunParts(
+            CaptureData: parts.GetValueOrDefault("CaptureData"),
+            SensorData: parts.GetValueOrDefault("SensorData2") ?? parts.GetValueOrDefault("SensorData"),
+            RtssFrameTimes: parts.GetValueOrDefault("RTSSFrameTimes"),
+            PmdGpuPower: parts.GetValueOrDefault("PmdGpuPower"),
+            PmdCpuPower: parts.GetValueOrDefault("PmdCpuPower"),
+            PmdSystemPower: parts.GetValueOrDefault("PmdSystemPower"));
+    }
+
+    // Named in any case, as the model reads them.
+    private static readonly HashSet<string> Kept = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "CaptureData", "SensorData2", "SensorData", "RTSSFrameTimes", "PmdGpuPower", "PmdCpuPower", "PmdSystemPower",
+    };
+
+    private static bool Is(string? name, string wanted) => string.Equals(name, wanted, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The value the reader is at, letter by letter; the reader is at its end afterwards.</summary>
+    private static string? Part(ref Utf8JsonReader reader, byte[] text)
+    {
+        if (reader.TokenType == JsonTokenType.Null)
+        {
+            return null;
+        }
+
+        var start = (int)reader.TokenStartIndex;
+        reader.Skip();
+
+        return Encoding.UTF8.GetString(text, start, (int)reader.BytesConsumed - start);
+    }
 }

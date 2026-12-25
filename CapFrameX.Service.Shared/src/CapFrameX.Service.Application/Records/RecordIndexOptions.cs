@@ -57,6 +57,25 @@ public sealed class RecordIndexOptions
     /// </summary>
     public StringComparer PathComparer { get; init; } = StringComparer.Ordinal;
 
+    /// <summary>Whether a file lies in the capture folder or in one of its subfolders.</summary>
+    /// <param name="path">The file.</param>
+    public bool Follows(string path)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+
+        var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(CaptureDirectory));
+
+        for (var folder = Path.GetDirectoryName(Path.GetFullPath(path)); folder is not null; folder = Path.GetDirectoryName(folder))
+        {
+            if (PathComparer.Equals(Path.TrimEndingDirectorySeparator(folder), root))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>Upper bound for the frame times kept per record for the list.</summary>
     public int SparklinePoints { get; init; } = FrametimeSparkline.DefaultPointCount;
 
@@ -69,4 +88,10 @@ public sealed class RecordIndexOptions
     /// Scanning on the first event would read a half-written file and index the failure.
     /// </remarks>
     public TimeSpan SettleDelay { get; init; } = TimeSpan.FromSeconds(2);
+
+    /// <summary>
+    /// How often the frontend hears of a scan that takes long. On the first start a folder of a thousand captures takes minutes, and
+    /// the list is to fill up meanwhile.
+    /// </summary>
+    public TimeSpan TellEvery { get; init; } = TimeSpan.FromSeconds(3);
 }

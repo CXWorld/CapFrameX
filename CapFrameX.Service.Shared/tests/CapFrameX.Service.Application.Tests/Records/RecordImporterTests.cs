@@ -150,9 +150,10 @@ public sealed class RecordImporterTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task A_capture_the_folder_scan_already_found_is_not_imported_again()
+    public async Task A_capture_the_folder_scan_already_found_enters_the_database_as_the_same_record()
     {
-        // Both paths store the capture identity, so the two cannot produce one record twice.
+        // Both paths store the capture identity, so the two cannot produce one record twice. What the record pointed at until then
+        // it holds from now on (HeldCaptureTests).
         var path = Write("one", "One");
 
         await using (var context = Context())
@@ -162,9 +163,9 @@ public sealed class RecordImporterTests : IAsyncLifetime
 
         var result = await ImportAsync();
 
-        Assert.Equal(0, result.Imported);
-        Assert.Equal(1, result.AlreadyKnown);
-        Assert.Single(await RecordsAsync());
+        Assert.Equal(1, result.Imported);
+        Assert.Equal(0, result.AlreadyKnown);
+        Assert.Null(Assert.Single(await RecordsAsync()).SourceFilePath);
         Assert.True(File.Exists(path));
     }
 
@@ -264,6 +265,7 @@ public sealed class RecordImporterTests : IAsyncLifetime
             new RecordFileReader(),
             new AnalysisService(new AnalysisSettings()),
             new RecordIndexOptions { CaptureDirectory = directory },
+            new RecordGate(),
             NullLogger<RecordIndex>.Instance);
 
     private async Task<RecordImportResult> ImportAsync(string? directory = null, bool recursive = true)
@@ -275,6 +277,7 @@ public sealed class RecordImporterTests : IAsyncLifetime
             new RecordFileReader(),
             new AnalysisService(new AnalysisSettings()),
             new RecordIndexOptions { CaptureDirectory = _source },
+            new RecordGate(),
             _events,
             NullLogger<RecordImporter>.Instance);
 

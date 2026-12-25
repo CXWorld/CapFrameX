@@ -212,6 +212,26 @@ public sealed class OverlayProfilesTests : IDisposable
     }
 
     [Fact]
+    public void A_change_from_outside_is_seen_also_where_the_files_time_does_not_show_it()
+    {
+        // As long as before, within the same tick of the file system's clock. The time to come keeps the file as new as it is just after
+        // it was written, however long this test takes.
+        var id = Created().Id;
+        var time = DateTime.UtcNow.AddHours(1);
+        File.SetLastWriteTimeUtc(FileOf(id), time);
+        var before = _profiles.All.Single();
+
+        File.WriteAllText(FileOf(id), File.ReadAllText(FileOf(id)).Replace("Mine", "Ours", StringComparison.Ordinal));
+        File.SetLastWriteTimeUtc(FileOf(id), time);
+
+        var after = _profiles.All.Single();
+        Assert.Equal((id, "Ours"), (after.Id, after.Name));
+        Assert.NotEqual(before.Revision, after.Revision);
+        Assert.Equal(OverlayProfileStatus.Conflict, _profiles.Update(id, new UpdateOverlayProfileRequest("New", ExpectedRevision: before.Revision)).Status);
+        Assert.True(_profiles.Update(id, new UpdateOverlayProfileRequest("New", ExpectedRevision: after.Revision)).IsSuccess);
+    }
+
+    [Fact]
     public void A_deleted_profile_is_gone_and_the_others_stay()
     {
         Created("One");

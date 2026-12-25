@@ -1,3 +1,4 @@
+using CapFrameX.Service.Core.Platform;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -31,7 +32,7 @@ public sealed class DatabaseMigrationService(
         // database file". An in-memory database has no folder.
         if (Path.GetDirectoryName(context.Database.GetDbConnection().DataSource) is { Length: > 0 } directory)
         {
-            Directory.CreateDirectory(directory);
+            UserFiles.CreateFolder(directory);
         }
 
         var pending = (await context.Database.GetPendingMigrationsAsync(cancellationToken)).ToArray();

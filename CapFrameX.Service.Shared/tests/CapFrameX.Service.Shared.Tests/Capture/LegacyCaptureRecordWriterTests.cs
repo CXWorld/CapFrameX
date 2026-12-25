@@ -32,6 +32,27 @@ public sealed class LegacyCaptureRecordWriterTests : IDisposable
         return new SessionRun { Hash = "H" + frames, PresentMonRuntime = "PresentMon 2.5.1", CaptureData = data };
     }
 
+    [Theory]
+    [InlineData(@"..\..\..\evil")]
+    [InlineData("../../../evil")]
+    [InlineData(@"\..\..\evil")]
+    [InlineData(@"C:\Windows\evil")]
+    [InlineData(@"x\..\..\..\evil")]
+    [InlineData("game.exe:stream")]
+    [InlineData("a<b>|c*\"d\n")]
+    public async Task The_name_of_the_process_does_not_lead_out_of_the_folder(string processName)
+    {
+        // An aggregate is called after the process its first capture names, and that is a file from anywhere.
+        var captures = Path.Combine(_folder, "one", "two", "three");
+        var writer = new LegacyCaptureRecordWriter(new RecordIndexOptions { CaptureDirectory = captures }, new RecordFileWriter(), platform: new Programs(".exe"));
+
+        var path = await writer.WriteAsync(new CaptureRecordRequest(processName, "A Game", [Run(200, 10)], DateTimeOffset.UtcNow));
+
+        Assert.Equal(captures, Path.GetDirectoryName(Path.GetFullPath(path!)));
+        Assert.Equal([path], Directory.GetFiles(_folder, "*", SearchOption.AllDirectories));
+        Assert.Matches(@"^CapFrameX-[^\\/:*?""<>|]+\.exe-\d{4}-\d{2}-\d{2}T\d{6}\.json$", Path.GetFileName(path!));
+    }
+
     [Fact]
     public async Task A_written_capture_is_a_record_the_index_reads()
     {

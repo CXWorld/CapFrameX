@@ -1,5 +1,6 @@
 import { Page, expect, test } from '@playwright/test';
 
+import { advance, finish, importFixture, stubImport } from './import-stub';
 import { stubLibrary } from './library-stub';
 import { stubService } from './stub-service';
 
@@ -373,37 +374,16 @@ test.describe('record library: editing and deleting', () => {
   });
 });
 
-test.describe('record library: the first import', () => {
+test.describe('record library: an import for who was not asked at the first start', () => {
   test.use({ viewport: { width: 1280, height: 800 } });
 
-  const SOURCES = [
-    { path: 'C:\Users\someone\Documents\CapFrameX\Captures', origin: 'CapFrameX 1.x captures', captureCount: 306 },
-    { path: 'D:\Benchmarks', origin: 'CapFrameX 1.x observed folder', captureCount: 12 },
-  ];
-
-  /** Suggestions the user was not asked about yet, an import that answers per folder, the settings. */
-  async function stubImport(page: Page, offered = false) {
-    const seen = { imports: [] as string[], settings: [] as unknown[] };
-
-    await page.route('**/api/records/import/sources', (route) =>
-      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ sources: SOURCES, offered }) }),
-    );
-
-    await page.route('**/api/records/import', async (route) => {
-      const { path } = route.request().postDataJSON() as { path: string };
-
-      seen.imports.push(path);
-
-      const body = path.startsWith('C:')
-        ? { imported: 300, alreadyKnown: 4, failed: 2, total: 306, errors: ['run-17.json: the file is not a capture.'] }
-        : { imported: 0, alreadyKnown: 12, failed: 0, total: 12, errors: [] };
-
-      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
-    });
+  /** The settings the page changes. */
+  async function watchSettings(page: Page): Promise<unknown[]> {
+    const seen: unknown[] = [];
 
     await page.route('**/api/settings', async (route) => {
       if (route.request().method() === 'PATCH') {
-        seen.settings.push(route.request().postDataJSON());
+        seen.push(route.request().postDataJSON());
       }
 
       await route.fallback();
@@ -412,10 +392,11 @@ test.describe('record library: the first import', () => {
     return seen;
   }
 
-  test('offers the folders of CapFrameX 1.x once, imports them on request and says what it did', async ({ page }) => {
+  test('offers what CapFrameX 1.x left once, imports it on request and says what it did', async ({ page }) => {
     await stubService(page);
     await stubLibrary(page, 40);
-    const seen = await stubImport(page);
+    const imports = importFixture();
+    await stubImport(page, imports);
 
     await page.goto('/analysis');
 
@@ -427,22 +408,44 @@ test.describe('record library: the first import', () => {
 
     await offer.getByRole('button', { name: 'Import' }).click();
 
-    // One folder after the other, and what they did together.
-    const result = page.locator('cx-record-library').getByRole('status');
+    const run = page.locator('cx-record-library').getByRole('region', { name: 'Import' });
 
-    await expect(result).toContainText('300 imported · 16 already in the library · 2 failed');
-    await expect(result).toContainText('run-17.json: the file is not a capture.');
-    expect(seen.imports).toEqual(SOURCES.map((source) => source.path));
+    await expect(run.getByRole('progressbar')).toBeVisible();
+    await expect(run).toContainText('0 of 318');
+    expect(imports.starts).toEqual([{}]);
 
-    await result.getByRole('button', { name: 'Close' }).click();
-    await expect(result).toBeHidden();
+    finish(imports);
+    await expect(run.getByRole('status')).toContainText('312 imported · 4 in the database already · 2 failed');
+    await expect(run).toContainText('notes.json: The file is no capture, or it is damaged.');
+
+    await run.getByRole('button', { name: 'Close' }).click();
+    await expect(run).toBeHidden();
     await expect(offer).toBeHidden();
+  });
+
+  test('an import can be stopped from the list', async ({ page }) => {
+    await stubService(page);
+    await stubLibrary(page, 40);
+    const imports = importFixture({ offered: true });
+    advance(imports, 100);
+    await stubImport(page, imports);
+
+    await page.goto('/analysis');
+
+    const run = page.locator('cx-record-library').getByRole('region', { name: 'Import' });
+
+    await expect(run).toContainText('100 of 318');
+    await run.getByRole('button', { name: 'Stop' }).click();
+    await expect(run.getByRole('status')).toContainText('Import stopped');
+    expect(imports.calls).toEqual(['cancel']);
   });
 
   test('"Not now" is remembered by the service, and the heading brings the offer back', async ({ page }) => {
     await stubService(page);
     await stubLibrary(page, 40);
-    const seen = await stubImport(page);
+    const imports = importFixture();
+    await stubImport(page, imports);
+    const settings = await watchSettings(page);
 
     await page.goto('/analysis');
 
@@ -451,8 +454,8 @@ test.describe('record library: the first import', () => {
     await offer.getByRole('button', { name: 'Not now' }).click();
 
     await expect(offer).toBeHidden();
-    await expect.poll(() => seen.settings).toEqual([{ import: { offered: true } }]);
-    expect(seen.imports).toEqual([]);
+    await expect.poll(() => settings).toEqual([{ import: { offered: true } }]);
+    expect(imports.starts).toEqual([]);
 
     await page.getByRole('button', { name: 'Import captures' }).click();
     await expect(offer).toBeVisible();
@@ -461,7 +464,7 @@ test.describe('record library: the first import', () => {
   test('says nothing when the user was asked before', async ({ page }) => {
     await stubService(page);
     await stubLibrary(page, 40);
-    await stubImport(page, true);
+    await stubImport(page, importFixture({ offered: true }));
 
     await page.goto('/analysis');
 

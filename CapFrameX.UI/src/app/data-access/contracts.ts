@@ -119,6 +119,9 @@ export interface RecordSourceDto {
   fileSize?: number | null;
   modifiedUtc?: string | null;
   indexVersion: number;
+
+  /** Whether the capture is in the database: then the file is only where it came from. */
+  inDatabase?: boolean;
 }
 
 export interface RecordDetailDto {
@@ -255,6 +258,9 @@ export interface AppSettingsDto {
 
   /** What the service remembers about the comparison view: the saved set that was open last. */
   comparison?: import('./comparison-contracts').ComparisonSettingsDto | null;
+
+  /** What the service remembers about the first start. Not there in a service from before the page for it. */
+  welcome?: { answered: boolean } | null;
 }
 
 export interface AppSettingsPatch {
@@ -269,17 +275,7 @@ export interface AppSettingsPatch {
   capture?: import('./capture-contracts').CaptureSettingsPatch;
   overlay?: import('./overlay-contracts').OverlaySettingsPatch;
   comparison?: import('./comparison-contracts').ComparisonSettingsPatch;
-}
-
-export interface ImportSourceDto {
-  path: string;
-  origin: string;
-  captureCount: number;
-}
-
-export interface ImportSourcesResponse {
-  sources: ImportSourceDto[];
-  offered: boolean;
+  welcome?: { answered?: boolean };
 }
 
 export interface ImportResultDto {

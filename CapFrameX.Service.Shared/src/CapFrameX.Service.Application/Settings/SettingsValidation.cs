@@ -1,5 +1,6 @@
 using CapFrameX.Service.Analysis;
 using CapFrameX.Service.Contracts.Settings;
+using CapFrameX.Service.Core.Platform;
 using CapFrameX.Statistics.NetStandard.Contracts;
 
 namespace CapFrameX.Service.Application.Settings;
@@ -72,6 +73,11 @@ public static class SettingsValidator
             result.ImportOffered = offered;
         }
 
+        if (patch.Welcome?.Answered is { } answered)
+        {
+            result.WelcomeAnswered = answered;
+        }
+
         if (patch.Window is { } window)
         {
             PersistedWindowSettings.Apply(window, result.Window, errors);
@@ -130,6 +136,7 @@ public static class SettingsValidator
             Theme = settings.Theme,
             AdaptToDesktop = settings.AdaptToDesktop,
             ImportOffered = settings.ImportOffered,
+            WelcomeAnswered = settings.WelcomeAnswered,
             Window = settings.Window?.Copy() ?? new(),
             SensorPollingIntervalMs = settings.SensorPollingIntervalMs,
             SensorLogging = new(settings.SensorLogging, StringComparer.Ordinal),
@@ -274,19 +281,26 @@ public static class SettingsValidator
             return;
         }
 
-        if (!Path.IsPathRooted(directory))
-        {
-            errors.Add($"'{directory}' is not an absolute path.");
-
-            return;
-        }
-
         try
         {
-            // Creating it is the point: the user is saying where captures will live, and a folder
-            // that cannot be made is a setting that would fail silently every scan.
-            System.IO.Directory.CreateDirectory(directory);
-            result.CaptureDirectory = Path.GetFullPath(directory);
+            // From here on it is this one, whatever the client wrote.
+            var folder = UserFiles.Access.Read(directory);
+
+            if (UserFiles.Access.WhyNoDataFolder(folder) is { } reason)
+            {
+                errors.Add($"'{folder}' cannot be used: it {reason}.");
+
+                return;
+            }
+
+            // Creating it is the point: the user is saying where captures will live, and a folder that cannot be made is a
+            // setting that would fail silently every scan. So would one that nobody may write into, with the next capture.
+            UserFiles.RequireWritableFolder(folder);
+            result.CaptureDirectory = folder;
+        }
+        catch (RefusedPathException exception)
+        {
+            errors.Add(exception.Message);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {

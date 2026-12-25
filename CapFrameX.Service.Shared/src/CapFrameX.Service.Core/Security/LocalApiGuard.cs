@@ -23,18 +23,21 @@ public sealed class LocalApiGuard
     /// <summary>Query parameter the event stream and the live socket use instead.</summary>
     public const string TokenQueryName = "access_token";
 
-    private static readonly string[] AllowedOriginHosts = ["localhost", "127.0.0.1"];
+    private static readonly string[] OwnNames = ["localhost", "127.0.0.1"];
     private static readonly string[] AllowedAppOrigins = ["app://capframex", "capframex://app"];
 
     private readonly SessionToken _token;
     private readonly int _port;
-    private readonly int _frontendDevPort;
+    private readonly int? _frontendDevPort;
 
     /// <summary>Creates a guard for one service instance.</summary>
     /// <param name="token">The token this instance issued.</param>
     /// <param name="port">The loopback port the API listens on.</param>
-    /// <param name="frontendDevPort">Port the Angular dev server runs on during development.</param>
-    public LocalApiGuard(SessionToken token, int port, int frontendDevPort = 4200)
+    /// <param name="frontendDevPort">
+    /// Port the Angular dev server runs on during development; <c>null</c> where only the app's own pages count. Whatever else a developer
+    /// has running on that port is no page of ours.
+    /// </param>
+    public LocalApiGuard(SessionToken token, int port, int? frontendDevPort = null)
     {
         ArgumentNullException.ThrowIfNull(token);
 
@@ -81,10 +84,10 @@ public sealed class LocalApiGuard
             return false;
         }
 
-        // IPv6 literals arrive bracketed: [::1]:1337.
+        // Not [::1]: the service listens at 127.0.0.1 alone.
         var separator = host.LastIndexOf(':');
 
-        if (separator < 0 || separator < host.LastIndexOf(']'))
+        if (separator < 0)
         {
             return false;
         }
@@ -94,7 +97,7 @@ public sealed class LocalApiGuard
 
         return int.TryParse(port, out var parsed)
             && parsed == _port
-            && (AllowedOriginHosts.Contains(name, StringComparer.OrdinalIgnoreCase) || name == "[::1]");
+            && OwnNames.Contains(name, StringComparer.OrdinalIgnoreCase);
     }
 
     private bool IsFrontendOrigin(string origin)
@@ -110,7 +113,7 @@ public sealed class LocalApiGuard
         }
 
         return uri.Scheme is "http" or "https"
-            && AllowedOriginHosts.Contains(uri.Host, StringComparer.OrdinalIgnoreCase)
+            && OwnNames.Contains(uri.Host, StringComparer.OrdinalIgnoreCase)
             && (uri.Port == _port || uri.Port == _frontendDevPort);
     }
 }

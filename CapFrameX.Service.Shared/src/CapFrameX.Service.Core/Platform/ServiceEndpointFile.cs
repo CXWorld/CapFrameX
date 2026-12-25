@@ -33,11 +33,11 @@ public static class ServiceEndpointFile
     {
         ArgumentNullException.ThrowIfNull(paths);
 
-        Directory.CreateDirectory(paths.RuntimeDirectory);
+        UserFiles.CreateFolder(paths.RuntimeDirectory);
 
         // Before anybody can find this service: that the one before it was ended is no news about this one.
         ServiceExitFile.Clear(paths);
-        File.WriteAllText(PathFor(paths), port.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        UserFiles.WriteText(PathFor(paths), port.ToString(System.Globalization.CultureInfo.InvariantCulture));
     }
 
     /// <summary>Removes it, because a port left behind points at a service that has stopped.</summary>
@@ -48,7 +48,7 @@ public static class ServiceEndpointFile
 
         try
         {
-            File.Delete(PathFor(paths));
+            UserFiles.Delete(PathFor(paths));
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
@@ -66,7 +66,7 @@ public static class ServiceEndpointFile
         {
             var path = PathFor(paths);
 
-            return File.Exists(path) && int.TryParse(File.ReadAllText(path).Trim(), out var port)
+            return UserFiles.Exists(path) && int.TryParse(UserFiles.ReadText(path).Trim(), out var port)
                 ? port
                 : null;
         }

@@ -1,4 +1,3 @@
-using System.Text;
 using System.Text.Json;
 using CapFrameX.Service.Analysis;
 using CapFrameX.Service.Application.Records;
@@ -197,12 +196,15 @@ public sealed class SettingsStore(
         }
 
         _loaded = true;
+        var isThere = false;
 
         try
         {
-            if (File.Exists(Path))
+            isThere = UserFiles.Exists(Path);
+
+            if (isThere)
             {
-                _settings = JsonSerializer.Deserialize<PersistedSettings>(File.ReadAllText(Path), _format) ?? Fresh(hotkeys?.DefaultCaptureGesture);
+                _settings = JsonSerializer.Deserialize<PersistedSettings>(UserFiles.ReadText(Path), _format) ?? Fresh(hotkeys?.DefaultCaptureGesture);
             }
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
@@ -212,6 +214,9 @@ public sealed class SettingsStore(
             logger.LogWarning(exception, "'{Path}' could not be read; the defaults are in use.", Path);
             _settings = Fresh(hotkeys?.DefaultCaptureGesture);
         }
+
+        // Also for a file that cannot be read: whoever has one is no new user.
+        _settings.WelcomeAnswered ??= isThere;
     }
 
     /// <summary>
@@ -238,17 +243,13 @@ public sealed class SettingsStore(
 
         try
         {
-            Directory.CreateDirectory(paths.ConfigurationDirectory);
+            UserFiles.CreateFolder(paths.ConfigurationDirectory);
 
             // Written beside the file and moved into place, so an interrupted write cannot leave
             // the user without their settings.
-            await File.WriteAllTextAsync(
-                temporary,
-                JsonSerializer.Serialize(settings, _format),
-                new UTF8Encoding(false),
-                cancellationToken);
+            await UserFiles.WriteTextAsync(temporary, JsonSerializer.Serialize(settings, _format), cancellationToken);
 
-            File.Move(temporary, Path, overwrite: true);
+            UserFiles.Move(temporary, Path);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
@@ -274,7 +275,6 @@ public sealed class SettingsStore(
             var context = scope.ServiceProvider.GetRequiredService<CapFrameXDbContext>();
 
             await context.Sessions
-                .Where(session => session.SourceFilePath != null)
                 .ExecuteUpdateAsync(session => session.SetProperty(record => record.IndexVersion, 0), cancellationToken);
 
             index.Invalidate();
@@ -307,7 +307,8 @@ public sealed class SettingsStore(
             Aggregation: Aggregation.AggregationSettingsValidator.Describe(settings.Aggregation),
             Overlay: (settings.Overlay ?? new()).Describe(),
             Capture: Capture.CaptureSettingsValidator.Describe(settings.Capture),
-            Comparison: (settings.Comparison ?? new()).Describe());
+            Comparison: (settings.Comparison ?? new()).Describe(),
+            Welcome: new WelcomeSettingsDto(settings.WelcomeAnswered ?? false));
 
     /// <summary>
     /// Records that the user has been offered the first import, so they are not asked again.

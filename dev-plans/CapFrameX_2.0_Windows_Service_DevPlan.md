@@ -272,30 +272,73 @@ confused-deputy risk: anything the API lets a caller do, any medium-integrity pr
 can do **as administrator**. The token (below) is readable by those programs by design - it
 authenticates "a program of this user", it cannot do more. So the defence is the shape of the API:
 
+**Built 2026-12-25 (W4).** The review of every route is a file of its own, [`CapFrameX_2.0_Route_Review.md`](CapFrameX_2.0_Route_Review.md), and says there for each rule where it is enforced.
+
 1. **No endpoint accepts an executable, DLL, driver or script path.** PresentMon, the hook DLLs,
    the Vulkan layer, PawnIO modules and updater packages are resolved from the installation
    directory only, and verified (Authenticode for binaries, the existing SHA-256 check for update
-   packages) before use.
+   packages) before use. *Open: the signature.* Nothing asks for it yet, and PresentMon has none by decision (2026-12-21). What stands in its place
+   is the folder: the task is registered only where nobody but an administrator can change it (2.2).
 2. **File operations are limited to data roots** (capture directory, config directory, export
    target chosen through the host's native dialog). Paths from the client are canonicalised and
    must stay inside a root; no reparse-point traversal; delete = recycle bin and only for files the
-   record index knows.
+   record index knows. *Two things are different in the code.* An import reads from anywhere, since that is what it is for, and
+   a capture folder behind a link of the user's own is allowed. Rule 9 is why neither does harm.
 3. Changing a data root through the API is allowed, but the new root must not be inside
-   `%WINDIR%`, `Program Files*` or another user's profile.
+   `%WINDIR%`, `Program Files*` or another user's profile. Where a link leads counts, and not what it is called. `Users\Public` is nobody's profile.
+   A file is tried in it, so a folder the user may not write to is refused at once and not with the first capture.
 4. **No generic primitives**: no "run", no registry endpoint, no raw MSR/port endpoint - PawnIO is
    used by the telemetry code only; nothing exposes it.
 5. Injection targets are chosen by the service's own detection logic; the API can select among
    detected candidates by pid, never inject into an arbitrary pid/path supplied by the client.
 6. Kestrel binds `127.0.0.1` only; `Host` header must be `127.0.0.1:<port>`/`localhost:<port>`
-   (DNS-rebinding), `Origin` must be the app scheme, token required on every route (UI plan 5.1).
+   (DNS-rebinding), `Origin` must be the app scheme, token required on every route (UI plan 5.1). The page of `ng serve` counts as ours only for a
+   service nobody installed (`InstallationKind.Unmanaged`), which is a developer's.
 7. Token hand-over: generated per service start, written to
    `%LOCALAPPDATA%\CapFrameX\run\service.token` with an ACL for the user only, deleted on exit. The
    host reads it and injects it into the page. Rotate on every start; never log it.
 8. A threat-model review of the route list is a release gate for every milestone that adds mutating
    endpoints.
-9. **Open, for W4: the service's own files.** The rules above are for paths that come from a client. The service also writes and deletes by itself, with administrator rights, in folders
-   the user's programs can change: `run` (`service.port`, `service.token`, `service.exit`), `Logs`, `Configuration`, the database. One of them can put a link in the place of such
-   a folder and have the service write or delete elsewhere. To be decided there: who owns these folders, and whether links on the way are refused, as `ProgramFolder` does for the program.
+9. **The user's files are touched with the user's rights.** The rules above are for paths that come from a client. The service also writes and deletes by itself, in folders the
+   user's programs can change: `run`, `Logs`, `Configuration` with designs and drafts, the database, the captures. One of them can put a link in the place of such a folder, and
+   the database says which file a capture is. So the service gives its administrator rights up for as long as it touches a file there. In detail below.
+10. **What is written with administrator rights in a folder of the user's lies in a folder that is held.** That is 1.9's overlay code and the renderer, and nothing else.
+
+### Rule 9: how, and why this way
+
+`UserFiles` (shared) is the only way to a file of the user's, and asks `IUserFileAccess` with whose rights. On Linux the service is the user. On Windows `WindowsUserFileAccess` does the work
+with a copy of the service's own token without the administrators' group, without privileges and with the integrity of an ordinary program (`UserToken`). Windows then judges every step at the
+moment it happens, and there is no time between a check and a use. A test reads the compiled assemblies and fails where one uses `File`, `Directory` and the like past `UserFiles`.
+
+| What was weighed | Closes | Costs the user |
+|---|---|---|
+| Folders that only administrators can change | all of it | he can no longer edit or delete settings, designs and captures by hand. Not looked at further |
+| Refuse links on the way, open what was checked | swapped folders, where nothing is done by name afterwards. `File.Move`, `Delete`, `CreateDirectory`, SQLite and the shell all go by name. **Not the database**, which names a file without any link | a capture folder behind his own link stops working |
+| Windows' own protection for the whole process (`ProcessRedirectionTrustPolicy`: no junction somebody made without administrator rights is followed) | all junctions, also for code that is not ours | tried: his own capture link fails with error 448, unless a token copied before is used. A game behind such a link would lose the version of its upscaler, since that is read from the path the game was started by. |
+| **The user's rights** | all of it, the database's word included: nothing happens that he could not do himself | a capture folder he himself may not write to is refused, which the service could use before. His own link works (tried). Nothing in it asks where a folder lies, so another drive, a share and OneDrive should work as before; not tried |
+
+- **Its own token and not the Explorer's.** That one belongs to another logon session, in which any program can give a drive letter another meaning, and it is not always there.
+- **What it costs:** 3.5 microseconds for the way there and back, measured on the development PC.
+- **The exception:** a portable copy in a folder that only administrators can change, which is where one has to be to start with Windows (2.2). The user could write nothing there, and can put no link there
+  either. In that folder the service uses its own rights (`ProgramFolder.WhoElseCanPutALink`), and nowhere else.
+- **If the rights cannot be given up, the service does not run.** The API refuses to start for a host that did not say with whose rights.
+- **The recycle bin** is the shell's, and the shell goes by names and should not run with the user's rights: it might then load what his part of the registry names, into the service. That was not tried but avoided. So the folder is held, the
+  user has to be allowed to delete the file, and the shell gets the real place of it (`WindowsFileTrash`).
+- **SQLite** opens and deletes files beside the database with a statement and with the last connection. `UserFileInterceptor` does each of them with these rights.
+
+### Rule 10: the folders that are held
+
+1.9's code is linked and not edited (5.1), and the renderer is native. They write into `Configuration\OverlayHook`, `%LOCALAPPDATA%\CapFrameX\hook\x64` and `x86`, `%TEMP%\cfx-osd-logs` and, one report,
+`%APPDATA%\CapFrameX\Configuration`. The service has a hidden file open in each while it runs (`HeldFolder`, `OverlayFolders`). Tried on Windows 11: neither the folder nor one above it can then be renamed or
+deleted, and a folder that is not empty does not become a link. Where one is reached by a link of the user's, that code is told the real place; where the hook's copies lie behind one, no hook goes into games and
+the overlay says why. 1.9 refuses that too, by a look before the use.
+
+### What stays
+
+- **A link to a file.** Without administrator rights it can only be made with Windows' developer mode on. Then a link in the place of `cfx_osd.log` or `OsdDiag.txt` would have the renderer write
+  its text elsewhere. Everything the service itself writes is safe from that as well.
+- **What a graphics driver keeps for itself** in the user's folders, such as a cache of shaders, was not looked into. It writes in the service's process, as in 1.9's.
+- **Documents, pictures, captures and the database are parsed by an administrator** (route review, "What stays"). A renderer in a process without these rights would close the largest part of it. To evaluate.
 
 Follow-up to evaluate (not for M0-M2): a named pipe with an ACL as transport for the host's
 requests instead of TCP, which removes the browser-reachable surface entirely.
@@ -332,7 +375,7 @@ specifics:
 | W1 | **Built 2026-12-23** and run on a PC by its task, the icon's menu and its Exit included (`tools/Test-ServiceTask.ps1`). Open: a real logoff and logon with the start at logon (`tools/Test-ServiceLogon.ps1`, not run yet). `CapFrameX.Service.Windows` host as console application: manifest, elevation self-check, single instance, log file, tray + hotkey message loop, shutdown endpoint, session end, autostart as a setting; headless start via the task and its starter | starts elevated via the task without UAC and **without any visible window** (logon and on demand, Windows Terminal as default terminal included); unelevated start exits with the documented code |
 | W2 | Installer: scheduled-task registration replaces `ServiceInstall`; brings the starter, which is built and signed with the release (`installer/README.md`); uninstall removes the task; upgrade from a build that installed the Windows service removes that service | clean install, upgrade and uninstall verified on Windows 11 |
 | W3 | Host <-> service start sequence and diagnostic page (2.3). The sequence is built and tested without a window and without the task; the page came with the host (UI plan WP-H1, WP-H2). "Open" of the icon: built 2026-12-24, run with administrator rights by the owner three times, "Exit" included (`CapFrameX.UI/host/measure/icon.py`) | every failure mode in 2.3 reproduced and shown with its repair action |
-| W4 | Privilege-boundary rules of section 4 in `Service.Api` + tests (path canonicalisation, Host/Origin, token) | negative tests green; route review signed off |
+| W4 | Privilege-boundary rules of section 4 in `Service.Api` + tests (path canonicalisation, Host/Origin, token) | **Built 2026-12-25**: rules 1 to 10 above, the route review with the test that keeps it, 248 new tests. **Run with real administrator rights on the owner's PC on 2026-12-25** (`tools/Test-UserRights.ps1`): the five tests, all routes, every file the user's. What it called failed was the script's own mistake, mended since. Open: the review signed off by the owner; rule 1's signature |
 | W5 | `Windows.Platform` ports | conformance suite green with real Windows ports |
 | W6 | `Windows.Capture` re-based on merged 1.9.1 PresentMon integration, `IFrameSource` | integration tests against `vkcube` (the 1.9.1 `Integration` category, elevated) pass; metric capability flags correct |
 | W7 | `Windows.Telemetry` as `ITelemetrySource`, PawnIO capability reporting, well-known metrics | sensor values match 1.9.4 on the same machine (the hardware code is a copy of `source/LibreHardwareMonitorLib`, in step with `release/1.9.4` since 2026-12-18; `tools/sync-hardware-copy.py check` says whether it still is); no exit crash (ADLX) |
@@ -524,7 +567,7 @@ above leave it out.
 |---|---|
 | Scheduled task missing/disabled by policy or "cleaner" tools | start diagnostics + one-click repair (re-registration needs one UAC prompt); manifest as fallback |
 | The task lets a program of the user become administrator without a prompt | the folder is checked, and the starter gives the service an environment of its own (2.2). What stays is what an administrator set for the whole PC |
-| Elevated service becomes an elevation-of-privilege vector | section 4 as design rule, negative tests, route review gate |
+| Elevated service becomes an elevation-of-privilege vector | section 4 as design rule, negative tests, route review gate: a route or a field that is not in the review fails a test |
 | Moving the overlay stack out of the WPF process changes timing (render loop, GC pauses were tuned there) | move as-is first, keep the extended OSD logging, compare `HookFree OSD: ...` summaries before/after |
 | PresentMon version skew between `Service.Capture` (2.4.0) and merged 1.9.1 | W6 starts from the 1.9.1 integration; header-based column mapping |
 | Elevated process started at logon delays the desktop | on-demand policy (architecture plan section 8): start-up does configuration, token, listener, tray and hotkeys only; PresentMon, PawnIO and OSD load on first lease. Measured in W1 (Release, not elevated, no icon, nothing leased): the port answers after 2.2 s, for which 2.6 s of processor time go; 27 MB private working set, 106 MB in all, 38 MB private bytes; idle below 1 % of one core. W1 itself cost nothing of it. By the task, elevated and with the icon (2026-12-23): it answers after 1.9 s, the first time after 3.4 s with the five migrations; that first start took 4.1 s of processor time, 119 MB in all, 47 MB private bytes. EF Core does load at the start, for the migrations. What would help most is code compiled ahead (ReadyToRun), at the packaging |

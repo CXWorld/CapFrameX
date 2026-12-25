@@ -22,8 +22,8 @@ public static class ServiceExitFile
 
         try
         {
-            Directory.CreateDirectory(paths.RuntimeDirectory);
-            File.WriteAllBytes(Path.Combine(paths.RuntimeDirectory, FileName), []);
+            UserFiles.CreateFolder(paths.RuntimeDirectory);
+            UserFiles.WriteText(Path.Combine(paths.RuntimeDirectory, FileName), string.Empty);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
@@ -39,7 +39,7 @@ public static class ServiceExitFile
 
         try
         {
-            File.Delete(Path.Combine(paths.RuntimeDirectory, FileName));
+            UserFiles.Delete(Path.Combine(paths.RuntimeDirectory, FileName));
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {

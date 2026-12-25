@@ -6708,6 +6708,172 @@ the check notices. "Exit" as before. Q13 and Q17 as before. 176 tests of the pla
 
 **Known gaps.** Closed with its X and opened at once was not done by the icon in any run; without it, another session did it 18 times and had a window each time. Started again without a click, a dialog over the window may have to be clicked, since the window behind it may take the keyboard: without a display it did in one of three runs.
 
+## 2026-12-25 - W4: the service is an administrator and its user is not
+
+**Scope.** Shared: new `IUserFileAccess`, `UserFiles`, `UserFileInterceptor`; every place that touched a file; `LocalApiGuard`, `CapFrameXApiOptions`. Windows: new `Windows.Platform/Files` (`UserToken`, `WindowsUserFileAccess`, `HeldFolder`,
+`OverlayFolders`, `RealPath`), `WindowsFileTrash`, `WindowsSecretFileWriter`, `ServiceLogFile`, `ProgramFolder`, `InGameRenderer`, `Program.cs`. New: `dev-plans/CapFrameX_2.0_Route_Review.md`, `tools/Test-UserRights.ps1`. Plan: Windows 4 (rules 2, 3, 6, 9, 10), W4.
+
+**What was found.** Each was so in `8c560835`, and each has a test now.
+- *`PATCH /api/settings` made any folder the caller named*, as administrator: `C:\Windows\System32\x` as well. Rule 3 was in the plan and not in the code.
+- *A link in the place of a folder* had the service write and delete behind it: settings, designs, drafts, ignore list, log, port, token, captures. Nothing looked for one, and a look would not have helped (below).
+- *The database is the user's file.* Whoever writes a path into it and asks for the record to be deleted had an administrator move that file to the recycle bin, and with an edit write to it. "Only files the index knows" was no protection.
+- *The import read any file as administrator*, and its error names the letter the reader stumbled on. It opened pipes too: asking whether there is such a file does it already.
+- *The file of an aggregate is named after the process in its first capture*, unchecked. A capture from elsewhere with `..\..\x` there led out of the capture folder.
+- *Smaller:* the service listened at `[::1]` as well, against rule 6; the page of a developer's server on port 4200 counted as ours in every installation.
+
+**Decided: the user's rights instead of looking for links.** The table with what was weighed is in the plan. Looking first leaves the time between look and use, which `File.Move`, `Delete`, `CreateDirectory`, SQLite and the shell all have, breaks a capture folder behind
+the user's own link, and does nothing about the database. With his rights nothing can happen that he could not do himself, and he notices nothing. Two things on the way:
+- *Windows has a protection of its own for the whole process*, which no longer follows links that somebody made without administrator rights. It goes by the token, and one that was copied before stays free of it, so both would go together. Not used: programs that run from
+  behind such a link name their libraries by it, and the overlay reads the upscaler's version there.
+- *A folder in which a file is open cannot be replaced*, not even with POSIX semantics, and neither can those above it. That is how the folders are kept in which 1.9's overlay code writes, which is linked and not edited.
+
+**Tested without administrator rights** by playing it one step further down: the test is the service, and its user has a token of low integrity, to whom Windows gives only what is marked for him. Every test for "nothing happened there" also does the same with the service's own rights
+and sees it happen. Among them a race, two seconds long, in which a folder is swapped for a link while the settings are written: never a hit with the user's rights, always one with the service's.
+
+**Verification.** All test projects of the services on Windows, Release: 2,835 passed, 30 skipped. 248 of those that passed are new, and so are 5 of the skipped, which need administrator rights. Both services build.
+
+| What was tried | With what | Result |
+|---|---|---|
+| Every route (78) without a token, with an empty, a wrong, a longer one and one in another case, with a foreign `Host`, port and address, with foreign origins, the token in the address | `EveryRouteTests`, 15 kinds of stranger | 401 or 403 from each, nothing changed, the service goes on |
+| The WebSocket the same way; what a browser asks before a request | the same | refused; no foreign page is told that it may |
+| A route or a field that is not in the review | `RouteReviewTests` | fails |
+| Paths: relative, `..`, `\\?\`, `\\.\`, device names, pipes, streams, dots and spaces at the end, addresses without a PC | `ClientPathTests`, and by the routes `PrivilegeBoundaryTests` | refused, or read as the one path they mean |
+| A capture folder in Windows, among programs, in another profile, also behind a link | the same | refused, no folder made |
+| A link in the middle of the way and as its last part, for each of ten things done to files; swapped while it is used | `UserRightsTests` | nothing happens behind it; the user's own link works |
+| Settings, designs, drafts, captures, `run`, log and database behind a link to a closed folder, by all requests that write | `PrivilegeBoundaryTests`, `UserDatabaseTests` | that folder is as it was |
+| A capture's path written into the database: a closed file, one behind a link, one of the user's own beside the captures | the same | neither changed nor deleted |
+| The number of a process the service did not find: this one, the system's, none | `FoundProcessesTests` | 404; neither capture nor overlay hears of it |
+| Code that goes past `UserFiles` | `SharedCoreBoundaryTests`, `FileUseTests` | fails |
+
+*Planted faults*, 37 in copies: 35 are found. One is not because a second check stands behind it (a process that is not in the list never becomes the target). The other is a token that keeps the administrators' group, which only a run with administrator rights can show: `ElevatedTests`.
+Four of the 35 were found only after tests had been added for them.
+
+*The program itself*, in a copy that asks for no rights and shows no icon: answers, saves, draws a preview, refuses folders, holds its five folders and lets go of them, ends with 0. *The window of the desktop host* against it, on the desktop that is never shown: Q13, Q15 and "Exit" as before.
+One part of Q13 failed while the PC was busy with the faults, and not when it was repeated alone.
+
+**A mistake of my own on the way:** the new list of a folder's files left out folders that are closed to the user. The index would have taken their captures for deleted and dropped the records, from comparisons too. It fails now as it did before, and a test says so.
+
+**Known gaps.**
+- With real administrator rights nothing of this has run yet. `tools/Test-UserRights.ps1` does it with one prompt in about a minute, and `tools/Test-ServiceTask.ps1` covers the portable copy among the programs, which uses its own rights in its folder.
+- Shares, a second drive and OneDrive folders were not tried. Nothing in it asks where a folder lies. A capture folder the user himself cannot write to is refused now; before, the service could.
+- Links to files need Windows' developer mode, which is off on this PC. The service's own files are safe from them by the same means; the renderer's two are not (plan 4, "What stays").
+- On Linux nothing was run on a PC; the service there builds, and its tests pass on Windows.
+- Signatures of programs are not checked (rule 1).
+
+## 2026-12-25 - The first start: two questions, and the captures of 1.x in the database
+
+2.0 replaces 1.9, the owner decided today: the setup removes the old version, the user is asked whether his captures come into the database, and how CapFrameX should open. The setup is another track. This is what happens at the
+first start. What it does is in the UI plan, 4b, 5.2 and 5.4.
+
+**What was in the way, and is no more.**
+- *1.x's usual folder is the one 2.0 watches*, so its captures were left out of every offer and became records that point at files. Such a record can take its capture in now and stays the same record.
+- *An imported record could do less than one with a file.* Its comment could not be edited, it had no sensors and no power readings, three switches of Windows were missing, and a deletion was for good while the question said "trash". After a "yes" that
+  would have been so for all of them. All of that is mended, and a test compares what comes back with the file in everything the model knows, also for the owner's real captures (read, not written).
+- *Every scan read every file again that no record points at*: copies, files that are no capture, and from now on each capture that was taken in. For a thousand of them that is 1.7 GB for every new capture. The scan remembers what it has read (`CaptureFiles`).
+- *The import kept everything in memory until its end*, stored it in one go, and ran within one request of the page.
+
+**Found by the new tests:** one frame time that is no number (NaN) ended the whole scan, and the library stayed empty; that is older. In the first version of today's import a capture that was deleted while it was read came back.
+**Found while looking:** the comment of a record that points at its file was never in the list, though the list shows and searches it. Mended; the index version is 3, so all files are read once more.
+
+**Decided.**
+- *Who is new:* who has no `ServiceSettings.json`. A question asked again would be worse than one not asked, so any older file counts as an answer.
+- *The database wins.* A file that is corrected outside after its capture was taken in changes nothing.
+- *An import waits while a capture runs*, delay and writing included. It keeps a core busy, and the numbers of a benchmark must not show it.
+- *An import that ends with the service is offered again and not taken up.* One that brought the service down would do so at every start.
+- *"Yes" is chosen beforehand*, since the files stay as they are and nothing is lost by it. For that the "no" has to be in sight beside it in every window, which a test checks.
+
+**Measured** with the service itself (Release, no administrator rights, a copy of its own) and made-up captures of 1.6 MB on average, one in fifty ten times that. The PC was in use beside it.
+
+| Captures | Files | First scan | Import after it | Memory at most (private) | 5 s after it | Database | The list meanwhile, median and worst |
+|---|---|---|---|---|---|---|---|
+| 100 | 161 MB | 19 s | 12.5 s | 377 MB | 98 MB | 161 MB | 35 / 82 ms |
+| 250 | 409 MB | 29 s | 40.5 s | 603 MB | 291 MB | 411 MB | 35 / 170 ms |
+| 500 | 828 MB | 51 s | 58.6 s | 581 MB | 285 MB | 831 MB | 33 / 157 ms |
+| 1,000 | 1,680 MB | 90 s | 157 s | 608 MB | 293 MB | 1,685 MB | 34 / 120 ms |
+| 1,000, "yes" at once, while the scan runs | 1,680 MB | - | 141 s for both | 790 MB | 300 MB | 1,685 MB | 32 / 145 ms |
+| 1,000, with the runtime's other way to clean up (below) | 1,680 MB | 76 s | 156 s | 401 MB | 64 MB | 1,685 MB | 31 / 76 ms |
+
+The next start with 1,000 captures in the database rests after 3 s, so none of their files is read again. What there is to import is said within 0.4 s. The longest capture (200,000 frames, 20 MB) opens from the database in 1 to 3 s.
+
+**What it means.** Time and space grow with the captures, memory from 250 on does not: it goes by the largest capture. A thousand take two and a half minutes in the background. The database gets as large as the files, which stay beside it, so the captures take twice the space; the
+page says how much. It begins only if the drive has room for all, and 256 MB more.
+- *Packed they would take a quarter* (zlib, the owner's twelve captures: 26 %; made-up ones 32 %). Not built: it would change how every capture in the database is read. Before 2.0 is out it costs nothing but the work, afterwards a conversion of everybody's database.
+- *The service cleans up its memory like a server* (`System.GC.Server`, which the SDK for web programs switches on): a heap for every core, and little haste to give anything back. The other way took as long for the import, a third less memory at its peak, 28 % less
+  processor time and a fifth of the memory afterwards. Tried by a variable of the environment, not built: it is about the whole service, live capture and overlay included, which have to be measured with it. Recommended as a small step of its own.
+
+**Verification.**
+
+| What was tried | With what | Result |
+|---|---|---|
+| A record that takes its capture in: the same id, the file neither written nor moved, everything back as from the file; copies, captures without an identity or without frames | `HeldCaptureTests`, `RecordFilePartsTests`, `RealCaptureImportTests` (the owner's twelve, copied) | holds |
+| Its file afterwards: read, corrected, moved, deleted, turned into another capture, the whole folder gone | `HeldCaptureTests` | the record stays, and there is no second one |
+| Correcting and deleting it, with and without its file, and a trash that refuses | `HeldCaptureTests`, `ImportEndpointTests` | in the list, in the open record and in what is restored |
+| The import: all that was found, stopping, going on, a capture meanwhile, the end of the service, no room, 120 captures together with the scan, deleting and correcting meanwhile | `RecordImportJobTests` | holds |
+| With fewer rights than the service (W4): closed files, pipes, names that are none, an origin written into the database that lies elsewhere or behind a link | `PrivilegeBoundaryTests` | nothing read, touched or told |
+| Who is asked, and that nobody is twice | `WelcomeSettingsTests` | holds |
+| The page: both answers, stopping, leaving it to itself, "Skip", Escape, another window, `--mode`, no captures, no room, a service that refuses; the keyboard alone; axe; three desktops, light and dark, 1280x800, 1024x640, 420x640, 480x640 | `welcome.spec.ts` (25) | nothing cut off, the "no" in sight in each |
+| The settings and the record list | `settings.spec.ts`, `library.spec.ts` | the same import in both |
+| The page against the real service in a copy: "yes" with the import left to itself, "no", a service that ends in the middle, somebody with settings from before; each time with the start after it | by script, Edge without a window | as designed; the owner's own captures, which that service finds and reads, are as they were |
+
+*Planted faults*, 31 in copies: each is found, one only after a test had been sharpened.
+
+*Found by the page against the real service:* after "Capture" the next start showed the frame of the Capture window with the Analysis view in it, where the service answered before the page was there. Older than today, and mended (`AppMode`).
+
+*All tests*, Release: the services 2,919 passed, 30 skipped (as before: administrator rights, hardware); the frontend's own 398; the browser tests 390 passed, 6 skipped, which need a running service. After the last change, in `AppMode`, the ten browser test files it can reach
+were run again, the kit's among them (138 passed). The chart and comparison gates were not run: they need the owner's service.
+
+**How the service keeps its own captures today, which is a question for the owner.** As a file of 1.x's format in the capture folder and a line in the database that points at it. So after a "yes" the old captures are in the database and the new ones are not, until somebody
+presses "Import" in the settings. That does not fit "we have a database now". Three ways: leave it; write the file and take it in at once, so that every capture is in the database and the file is the copy to pass on (twice the space); write no file at all, and offer one when
+it is wanted. Recommended is the second: the way is built, and nobody loses the files he shares or opens with 1.9.
+
+**Known gaps.**
+- Not run with administrator rights, on Linux, after the setup, or in the desktop program's window: the page was tried in Edge.
+- The looks of GNOME and Plasma are those the page has for them, drawn on Windows.
+- A portable 1.9 has its captures and its settings beside itself. The service cannot find them; their folder can be named in the settings.
+- 1.x's `AppSettings.json` has to outlive the setup, or folders the user had chosen are not found.
+- `dev-plans/database` does not show the new table; it has not shown those of the comparison sets either.
+
+## 2026-12-25 - Tidying up after 1.x, and a test that failed now and then
+
+**Tidying up** (`CapFrameX1Leftovers`). The setup removes 1.x and touches no file of the user's, so the service removes the two things that are of no use any more. What, when and why only these is in the UI plan, 4b. Decided on the way:
+- *With every start and not once.* It is a look at two names where there is nothing, and somebody may go back to 1.9 and return.
+- *A folder of updates that is a link is left alone.* The user's rights would keep the service out of others' folders behind it, but not out of his own.
+- *Where Windows does not clearly say that there is no 1.x, there may be one*, and everything stays.
+- *A file that is open waits for the next start:* the setup of 2.0 itself, where 1.9 has fetched it.
+- *On a PC with 2.0 installed and a 1.9 out of Visual Studio* that 1.9 loses its index with each start of 2.0, and reads its captures once more. Accepted.
+
+**The test** `Edits_come_back_when_the_design_became_one_the_editor_does_not_open` failed once in four runs under load on the PC of the check. It does not wait for anything. It had found a fault: the list of the profiles recognised a file by its size and time, and what somebody else writes within the same tick
+of the file system's clock, as long as before, has both as they were. The editor then said "changed meanwhile", as it should, and "save it all the same" was refused as well, each time, until something else changed the file. Made to happen by a test that sets the file's time back, with the same
+line failing. Mended in two places: a file is remembered only once it is older than two seconds, and an update compares with the file and not with the list. That it was this and nothing else in the failed run is likely and not proven: its message was not at hand.
+
+**Verification.** All tests of the services, Release: 2,942 passed, 30 skipped as before; both services build. New: `CapFrameX1LeftoversTests` (21), in folders of their own, with fewer rights than the service and links among them. The overlay's tests ran 36 times, twelve at a time, without a
+failure. Planted faults, 8 in a copy: each is found, one only after a test had been added for it. The page was not changed.
+
+**Known gaps.** Not tried after a real setup, where 1.x has just been removed. On this PC, where 1.9 is installed, Windows' answer was compared with the list of programs, and nothing would be removed.
+
+## 2026-12-25 - After the first run with administrator rights, and captures that are there twice
+
+**The run.** `tools/Test-UserRights.ps1` ran with administrator rights on the owner's PC, with the state `6c2f1769` and the setup beside it. The service did everything it should. The script said "failed" three times, and each was its own fault:
+- *Token and port.* A condition without brackets around the whole of it: PowerShell took its first half for the answer and the second for further arguments. Nobody had seen it, because the rehearsal never came to that part. It does now, with reports that are made up: a good one, and ten with one
+  thing wrong each. With the old line put back, all eleven fail. The rehearsal also ends with 1 now when something in it failed.
+- *A folder in `C:\Windows\Temp`.* It was older than the run. The script asks for folders with the run's own name now, so that one that is there was made by it, and removes it.
+
+**Where that folder came from.** From the faults that were planted on the night of W4, in a copy: "files with administrator rights, as before" ran from 00:15:32 to 00:16:08, and the folder is from 00:15:42. `The_captures_go_into_no_folder_that_is_not_the_users` asks for that very path. The code as it is made no such
+folder; a service that keeps its rights does, since everybody may make one there. Shown by the same fault and test with another name. The tests' user is refused in Windows' folder by its name as well now, as in the service, so that no fault alone leaves anything there; with the fault planted again 26 tests fail and no
+folder is left. The empty folder was removed.
+
+**Twelve captures in the question, nine in the list.** The question counted files, the list captures: three were in the folder `Cloud` a second time. The import stores each once; it said "9 imported, 3 in the database already". Now a file is not offered whose capture belongs to a record with a file of its own that is there. Then the
+question, the progress and the result say nine. The page asks again when the service has read the folder, since it knows the copies only then, and the scan says so when it finds one. In a folder the service does not watch, copies are found by the import.
+
+**A capture that was in the folder and in no list.** Found on the way, and from this day's work on the import: the service remembers a copy as a file of the record that has its capture. When the file of that record was overwritten with another capture, the record became that one, and the copy was still taken for its
+own. The same where a file was moved aside for another one between two scans. Three tests failed; such copies are forgotten now, and a scan deals with changed files before new ones.
+
+**Verification.** All tests of the services, Release: 2,948 passed, 30 skipped as before; both services build. The page: 401 unit tests, and the 82 browser tests of the first start, the list and the settings. Planted faults: two for the folder, six for the records and three in the page, all found.
+The page in Edge against the real service in a copy of its own, with 120 made-up captures of which 80 were there twice, opened while the service still read them: the question went from 200 to 120, where the list was. The first try stopped at 128: the last word of the scan came while the page was still waiting for an answer, and an Angular
+resource takes no second request then. It asks once more now when it has the answer. A copy of the owner's folder in a temporary one: 12 files, 9 in the list, 9 in the question, 9 of 9 imported; his folder is as it was.
+
+**Known gaps.** The corrected script has not run with administrator rights, only its rehearsal. Other places of the page reload a resource on an event in the same way and can miss the last of two that come close together (`core/settings/app-settings.ts`, the games of the record list); seen by reading, not tried, not changed.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:

@@ -35,6 +35,10 @@ using System.Net.Sockets;
 // without privileges, and the kernel exports its telemetry to everyone. The only privileged piece
 // is the optional telemetry helper, which is a separate process.
 
+// The service is the user, so its own rights are his.
+IUserFileAccess access = new OwnFileAccess();
+UserFiles.UseAccess(access);
+
 IPlatformInfo platform = new LinuxPlatformInfo();
 IAppPaths paths = new XdgAppPaths();
 
@@ -90,10 +94,11 @@ var builder = WebApplication.CreateBuilder(args);
 // To the console alone, which systemd keeps in the user's journal. The journal lives longer than the token of the session.
 builder.Logging.AddCapFrameXLevels();
 
-builder.WebHost.ConfigureKestrel(options => options.ListenLocalhost(port));
+builder.WebHost.ConfigureKestrel(options => options.Listen(IPAddress.Loopback, port));
 
 builder.Services.AddSingleton(platform);
 builder.Services.AddSingleton(paths);
+builder.Services.AddSingleton(access);
 builder.Services.AddSingleton(installation);
 builder.Services.AddSingleton<ISecretFileWriter, PosixSecretFileWriter>();
 builder.Services.AddSingleton(tokenStore);
@@ -152,7 +157,12 @@ builder.Services.AddCapFrameXOverlayEditor();
 builder.Services.AddCapFrameXReport();
 builder.Services.AddSingleton<IPlatformLifecycle, LinuxLifecycle>();
 builder.Services.AddCapFrameXLifecycle();
-builder.Services.AddCapFrameXApi(new CapFrameXApiOptions { Token = token, Port = port });
+builder.Services.AddCapFrameXApi(new CapFrameXApiOptions
+{
+    Token = token,
+    Port = port,
+    FrontendDevPort = CapFrameXApiOptions.DevPortOf(installation),
+});
 
 var app = builder.Build();
 app.MapCapFrameXApi();
