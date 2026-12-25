@@ -20,6 +20,7 @@ using CapFrameX.Sensor;
 using CapFrameX.Statistics.NetStandard;
 using CapFrameX.Statistics.NetStandard.Contracts;
 using CapFrameX.Test.Mocks;
+using CapFrameX.Test.ViewModel;
 using Microsoft.Extensions.Logging;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Moq;
@@ -197,6 +198,52 @@ namespace CapFrameX.Test.Overlay
             StringAssert.StartsWith(payload, "RH1\t1\t2\t1\t0\nC\tAvg\tP1\tP0.2\nR\t144.0\t118.0\t92.0\t-\t0");
         }
 
+        // Every metric takes its own samples, in the runs and in their aggregation. 50 and 100 FPS with a
+        // GPU active time of 4 and 2 ms, 50 W and 200 W.
+        [TestMethod]
+        [DataRow("GpuActiveAverage", 250, 500, 333.3)]
+        [DataRow("GpuActiveP1", 250, 500, 250)]
+        [DataRow("CpuActiveAverage", 125, 200, 153.8)]
+        [DataRow("CpuFpsPerWatt", 10, 20, 13.33)]
+        [DataRow("GpuFpsPerWatt", 2.5, 5, 3.33)]
+        [DataRow("P1", 50, 100, 50)]
+        public void TheMetricsOfTheRunsComeFromTheirOwnSamples(string metric, double slow, double fast, double result)
+        {
+            using var history = new HistoryFixture(runs: 2, reference: "Average", TestStatistics());
+            history.Service.SecondMetric = history.Service.ThirdMetric = metric;
+            history.Configuration.Object.OutlierHandling = "Ignore";
+
+            history.Service.AddRunToHistory(RecordFiles.MeteredRun(20, 4, 8, 50, 200), "game.exe", null);
+            history.Service.AddRunToHistory(RecordFiles.MeteredRun(10, 2, 5, 50, 200), "game.exe", null);
+
+            var table = history.Service.RunHistoryTable;
+            CollectionAssert.AreEqual(new[] { slow, fast }, table.Runs.Select(run => run.Second).ToArray(), metric);
+            CollectionAssert.AreEqual(new[] { slow, fast }, table.Runs.Select(run => run.Third).ToArray(), metric);
+            Assert.AreEqual(result, table.Result.Second, 0.05, metric);
+            Assert.AreEqual(result, table.Result.Third, 0.05, metric);
+        }
+
+        [TestMethod]
+        public void ARunWithoutTheMetric_DoesNotShiftTheDeviationsOfTheOthers()
+        {
+            using var history = new HistoryFixture(runs: 3, reference: "Second", TestStatistics());
+            history.Service.SecondMetric = "GpuActiveAverage";
+
+            history.Service.AddRunToHistory(RecordFiles.MeteredRun(20, 0, 8, 50, 200), "game.exe", null);
+            history.Service.AddRunToHistory(RecordFiles.MeteredRun(20, 4, 8, 50, 200), "game.exe", null);
+            history.Service.AddRunToHistory(RecordFiles.MeteredRun(10, 2, 5, 50, 200), "game.exe", null);
+
+            // 250 and 500: the median is 375.
+            var runs = history.Service.RunHistoryTable.Runs;
+            Assert.AreEqual(double.NaN, runs[0].Deviation);
+            Assert.AreEqual(-100d / 3, runs[1].Deviation, 0.01);
+            Assert.AreEqual(100d / 3, runs[2].Deviation, 0.01);
+        }
+
+        private static IStatisticProvider TestStatistics()
+            => new FrametimeStatisticProvider(Mock.Of<IFrametimeStatisticProviderOptions>(options =>
+                options.FpsValuesRoundingDigits == 1 && options.IntervalAverageWindowTime == 500));
+
         // A run history of `runs` runs with aggregation and outlier replacement at 3 %. Each run's
         // frame times carry its three metrics, which the statistics mock reads back.
         private sealed class HistoryFixture : IDisposable
@@ -209,7 +256,7 @@ namespace CapFrameX.Test.Overlay
             public Mock<IAppConfiguration> Configuration { get; } = new Mock<IAppConfiguration>();
             public OverlayService Service { get; }
 
-            public HistoryFixture(int runs, string reference)
+            public HistoryFixture(int runs, string reference, IStatisticProvider statisticProvider = null)
             {
                 Configuration.SetupAllProperties();
                 Configuration.WireOverlayRenderer(EOverlayRenderer.HookFree);
@@ -225,12 +272,11 @@ namespace CapFrameX.Test.Overlay
                 Configuration.Object.FpsValuesRoundingDigits = 1;
 
                 var statistics = new Mock<IStatisticProvider>();
-                statistics.Setup(provider => provider.GetMetricAnalysis(It.IsAny<IList<double>>(), It.IsAny<IList<double>>(),
-                        It.IsAny<bool>(), It.IsAny<string>(), It.IsAny<string>()))
-                    .Returns((IList<double> frametimes, IList<double> _, bool _, string _, string _) =>
+                statistics.Setup(provider => provider.GetMetricAnalysis(It.IsAny<MetricSamples>(), It.IsAny<bool>(), It.IsAny<string>(), It.IsAny<string>()))
+                    .Returns((MetricSamples samples, bool _, string _, string _) =>
                     {
                         // A run carries (average, second, third); the aggregation all runs one after another.
-                        var triples = frametimes.Chunk(3).ToArray();
+                        var triples = samples.Frametimes.Chunk(3).ToArray();
                         return new MetricAnalysis
                         {
                             Average = triples.Average(t => t[0]), Second = triples.Average(t => t[1]), Third = triples.Average(t => t[2]),
@@ -257,7 +303,7 @@ namespace CapFrameX.Test.Overlay
                 var records = new Mock<IRecordManager>();
                 records.Setup(manager => manager.SaveSessionRunsToFile(It.IsAny<IEnumerable<ISessionRun>>(), It.IsAny<string>(),
                     It.IsAny<string>(), It.IsAny<string>(), It.IsAny<List<ISessionInfo>>())).ReturnsAsync(true);
-                Service = new OverlayService(statistics.Object, sensors.Object, new Mock<IOverlayEntryProvider>().Object,
+                Service = new OverlayService(statisticProvider ?? statistics.Object, sensors.Object, new Mock<IOverlayEntryProvider>().Object,
                     Configuration.Object, Mock.Of<ILogger<OverlayService>>(), records.Object, rtss.Object,
                     new OverlayEntryCore(), Mock.Of<ILogEntryManager>(), Mock.Of<IRemoteOverlayDemand>(), passthrough.Object);
                 Service.ResetHistory();

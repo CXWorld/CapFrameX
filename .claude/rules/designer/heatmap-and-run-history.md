@@ -8,6 +8,7 @@ paths:
   - "source/**/OverlayDesignRuntimePublisher.cs"
   - "source/**/OverlayTileDocument.cs"
   - "source/**/OverlayService.cs"
+  - "source/**/MetricSamples.cs"
 ---
 
 # Tile designs: heatmap and run history
@@ -55,6 +56,10 @@ outlier exactly when |Δ| exceeds `OutlierPercentageOverlay` (one run: no deviat
   those cells empty. Digits follow `FpsValuesRoundingDigits`; with `UseRunHistory` off the title row
   shows "Off" (CxLang) and no dots. The editor hides the source from every other tile's picker
   (`OsdDesignDocument.IsRunHistorySource`) and binds the tile to it like a semantic key.
+- **Values.** `IStatisticProvider.GetMetricAnalysis` takes `MetricSamples` (frame, display, GPU active and
+  CPU active times, power readings), for the runs, their aggregation and the Aggregation page alike.
+  Until 1.9.4 it took frame times only: "GPU Active 1% percentile" was P1, and the metrics per watt
+  had no value. A metric whose samples a run does not have is NaN, shown as a dash.
 - **Reserved room.** The tile reserves `Runs` rows (1..20, a new tile takes `SelectedHistoryRuns`
   through `OsdEditorControl.DefaultRunHistoryRuns`), so a session never changes its height. Heights
   are fixed shares of the text size (`ValueSize`, default 14), never measured text: title 1.6, captions

@@ -6,6 +6,7 @@ using CapFrameX.Contracts.RTSS;
 using CapFrameX.Contracts.Sensor;
 using CapFrameX.Data.Session.Contracts;
 using CapFrameX.Extensions.NetStandard;
+using CapFrameX.Statistics.NetStandard;
 using CapFrameX.Statistics.NetStandard.Contracts;
 using LibreHardwareMonitor.Hardware;
 using Microsoft.Extensions.Logging;
@@ -48,8 +49,7 @@ namespace CapFrameX.Overlay
         private IList<string> _runHistory = new List<string>();
         private volatile string[] _runHistorySnapshot = Array.Empty<string>();
         private IList<ISessionRun> _captureDataHistory = new List<ISessionRun>();
-        private IList<IList<double>> _frametimeHistory = new List<IList<double>>();
-        private IList<IList<double>> _displaytimeHistory = new List<IList<double>>();
+        private List<MetricSamples> _sampleHistory = [];
         private bool[] _runHistoryOutlierFlags;
         private volatile bool[] _runHistoryOutlierFlagsSnapshot = Array.Empty<bool>();
         private volatile string _runHistoryAggregation = string.Empty;
@@ -575,8 +575,7 @@ namespace CapFrameX.Overlay
             _runHistory = Enumerable.Repeat("N/A", _numberOfRuns).ToList();
             _runHistoryOutlierFlags = Enumerable.Repeat(false, _numberOfRuns).ToArray();
             _captureDataHistory.Clear();
-            _frametimeHistory.Clear();
-            _displaytimeHistory.Clear();
+            _sampleHistory.Clear();
             _metricAnalysis.Clear();
             _runMetricNames.Clear();
             PublishRunHistory();
@@ -586,9 +585,6 @@ namespace CapFrameX.Overlay
 
         public void AddRunToHistory(ISessionRun sessionRun, string process, string recordDirectory)
         {
-            var frametimes = sessionRun.CaptureData.MsBetweenPresents;
-            var displaytimes = sessionRun.CaptureData.MsBetweenDisplayChange;
-
             if (RunHistoryCount == _numberOfRuns)
             {
                 if (!_runHistoryOutlierFlags.All(x => x == false)
@@ -603,15 +599,13 @@ namespace CapFrameX.Overlay
                     }
 
                     var validCaptureData = _captureDataHistory.Where((run, i) => _runHistoryOutlierFlags[i] == false);
-                    var validFrametimes = _frametimeHistory.Where((run, i) => _runHistoryOutlierFlags[i] == false);
-                    var validDisplaytimes = _displaytimeHistory.Where((run, i) => _runHistoryOutlierFlags[i] == false);
+                    var validSamples = _sampleHistory.Where((run, i) => _runHistoryOutlierFlags[i] == false);
                     var validMetricAnalysis = _metricAnalysis.Where((run, i) => _runHistoryOutlierFlags[i] == false);
                     var validMetricNames = _runMetricNames.Where((run, i) => _runHistoryOutlierFlags[i] == false);
 
                     _runHistory = historyDefault.ToList();
                     _captureDataHistory = validCaptureData.ToList();
-                    _frametimeHistory = validFrametimes.ToList();
-                    _displaytimeHistory = validDisplaytimes.ToList();
+                    _sampleHistory = validSamples.ToList();
                     _metricAnalysis = validMetricAnalysis.ToList();
                     _runMetricNames = validMetricNames.ToList();
 
@@ -630,7 +624,8 @@ namespace CapFrameX.Overlay
             if (RunHistoryCount < _numberOfRuns)
             {
                 // metric history
-                var currentAnalysis = _statisticProvider.GetMetricAnalysis(frametimes, displaytimes,
+                var samples = MetricSamples.From([sessionRun], _appConfiguration.UseTBPSim);
+                var currentAnalysis = _statisticProvider.GetMetricAnalysis(samples,
                     _appConfiguration.UseDisplayChangeMetrics, SecondMetric, ThirdMetric);
 
                 _metricAnalysis.Add(currentAnalysis);
@@ -641,11 +636,8 @@ namespace CapFrameX.Overlay
                 // capture data history
                 _captureDataHistory.Add(sessionRun);
 
-                // frametime history
-                _frametimeHistory.Add(frametimes);
-
-                // displaytime history
-                _displaytimeHistory.Add(displaytimes);
+                // sample history
+                _sampleHistory.Add(samples);
 
                 if (_appConfiguration.UseAggregation)
                 {
@@ -730,7 +722,7 @@ namespace CapFrameX.Overlay
             double median = double.NaN;
             if (analyses.Length >= 2)
             {
-                try { median = _statisticProvider.GetPQuantileSequence(analyses.Select(pick).ToList(), 0.5); }
+                try { median = _statisticProvider.GetPQuantileSequence(analyses.Select(pick).Where(double.IsFinite).ToList(), 0.5); }
                 catch (Exception) { median = double.NaN; }
             }
             var runs = analyses.Select((analysis, index) =>
@@ -841,22 +833,7 @@ namespace CapFrameX.Overlay
         }
 
         private IMetricAnalysis GetAggregation()
-        {
-            var concatedFrametimes = new List<double>(_frametimeHistory.Sum(set => set.Count));
-            var concatedDisplaytimes = new List<double>(_displaytimeHistory.Sum(set => set.Count));
-
-            foreach (var frametimeSet in _frametimeHistory)
-            {
-                concatedFrametimes.AddRange(frametimeSet);
-            }
-
-            foreach (var displaytimeSet in _displaytimeHistory)
-            {
-                concatedDisplaytimes.AddRange(displaytimeSet);
-            }
-
-            return _statisticProvider.GetMetricAnalysis(concatedFrametimes, concatedDisplaytimes,
+            => _statisticProvider.GetMetricAnalysis(MetricSamples.Concat(_sampleHistory),
                 _appConfiguration.UseDisplayChangeMetrics, SecondMetric, ThirdMetric);
-        }
     }
 }

@@ -471,12 +471,11 @@ namespace CapFrameX.Test.ViewModel
                     .ReturnsAsync(true);
 
                 var statistics = new Mock<IStatisticProvider>();
-                statistics.Setup(provider => provider.GetMetricAnalysis(It.IsAny<IList<double>>(),
-                        It.IsAny<IList<double>>(), It.IsAny<bool>(), It.IsAny<string>(), It.IsAny<string>()))
-                    .Returns((IList<double> frametimes, IList<double> displaytimes, bool useDisplayChange,
-                        string second, string third) =>
+                statistics.Setup(provider => provider.GetMetricAnalysis(It.IsAny<MetricSamples>(),
+                        It.IsAny<bool>(), It.IsAny<string>(), It.IsAny<string>()))
+                    .Returns((MetricSamples samples, bool useDisplayChange, string second, string third) =>
                     {
-                        MetricCalls.Add((frametimes, displaytimes, second, third));
+                        MetricCalls.Add((samples.Frametimes, samples.Displaytimes, second, third));
                         return Mock.Of<IMetricAnalysis>(analysis => analysis.ResultString == "result");
                     });
                 statistics.Setup(provider => provider.GetOutlierAnalysis(It.IsAny<IList<IMetricAnalysis>>(),

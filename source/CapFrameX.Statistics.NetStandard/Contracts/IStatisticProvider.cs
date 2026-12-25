@@ -33,7 +33,7 @@ namespace CapFrameX.Statistics.NetStandard.Contracts
 
         IList<double>[] GetDiscreteDistribution(IList<double> sequence);
 
-        IMetricAnalysis GetMetricAnalysis(IList<double> frametimes, IList<double> displaytimes, bool useDisplayChangeMetrics, string secondMetric, string thirdMetric);
+        IMetricAnalysis GetMetricAnalysis(MetricSamples samples, bool useDisplayChangeMetrics, string secondMetric, string thirdMetric);
 
         bool[] GetOutlierAnalysis(IList<IMetricAnalysis> metricAnalysisSet, string relatedMetric, int outlierPercentage);
 
