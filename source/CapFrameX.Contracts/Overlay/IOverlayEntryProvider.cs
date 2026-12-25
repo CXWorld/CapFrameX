@@ -43,7 +43,8 @@ namespace CapFrameX.Contracts.Overlay
 
         void SetFormatForAllValues(IOverlayEntry selectedEntry, IOverlayEntryFormatChange checkboxes);
 
-        Task SaveOverlayEntriesToJson(int targetConfig);
+        /// <summary>Writes the entries to a profile; false when that failed, which is logged.</summary>
+        Task<bool> SaveOverlayEntriesToJson(int targetConfig);
 
 	    Task SwitchConfigurationTo(int index);
 

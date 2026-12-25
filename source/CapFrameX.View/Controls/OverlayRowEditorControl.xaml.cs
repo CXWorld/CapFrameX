@@ -3,7 +3,10 @@ using CapFrameX.ViewModel.OverlayRows;
 using System;
 using System.Linq;
 using System.Windows;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Threading;
 
@@ -23,6 +26,8 @@ namespace CapFrameX.View.Controls
             Unloaded += (_, _) => _valueTimer.Stop();
             Loaded += (_, _) => UpdateValueTimer();
             DataContextChanged += OnDataContextChanged;
+            AddHandler(TextBoxBase.TextChangedEvent, new TextChangedEventHandler(OnFieldTextChanged));
+            AddHandler(LostFocusEvent, new RoutedEventHandler(OnFieldLostFocus));
         }
 
         private OverlayRowEditor Editor => (DataContext as OverlayViewModel)?.RowEditor;
@@ -79,6 +84,16 @@ namespace CapFrameX.View.Controls
             e.Handled = true;
         }
 
+        private void OnEmptyLineMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            RowList.Focus();
+            Editor?.ClearSelection();
+            e.Handled = true;
+        }
+
+        // The button goes away with its line, and Ctrl+Z needs the focus on the page.
+        private void OnRemoveEmptyLineClick(object sender, RoutedEventArgs e) => RowList.Focus();
+
         private void OnBlockMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
         {
             RowList.Focus();
@@ -93,11 +108,24 @@ namespace CapFrameX.View.Controls
             e.Handled = true;
         }
 
-        private void OnRowListMouseMove(object sender, MouseEventArgs e)
+        private OverlayRowItem GetRow(object source) => source is DependencyObject element
+            ? (ItemsControl.ContainerFromElement(RowList, element) as FrameworkElement)?.DataContext as OverlayRowItem : null;
+
+        // The menu acts on the selected rows, so the row below the mouse becomes one first.
+        private void OnRowListMouseRightButtonDown(object sender, MouseButtonEventArgs e)
         {
-            var container = e.OriginalSource is DependencyObject source ? ItemsControl.ContainerFromElement(RowList, source) as FrameworkElement : null;
-            Editor?.HoverBlock(container?.DataContext as OverlayRowItem);
+            if (GetRow(e.OriginalSource) is not OverlayRowItem row)
+                return;
+            RowList.Focus();
+            if (!row.IsSelected)
+                Editor?.Press(row);
         }
+
+        // Opened with the keyboard, the menu has no place of the mouse and belongs to the selected rows.
+        private void OnRowListContextMenuOpening(object sender, ContextMenuEventArgs e)
+            => e.Handled = e.CursorLeft < 0 ? Editor?.HasSelection != true : GetRow(e.OriginalSource) == null;
+
+        private void OnRowListMouseMove(object sender, MouseEventArgs e) => Editor?.HoverBlock(GetRow(e.OriginalSource));
 
         private void OnRowListMouseLeave(object sender, MouseEventArgs e) => Editor?.HoverBlock(null);
 
@@ -106,20 +134,30 @@ namespace CapFrameX.View.Controls
             if (Editor is not OverlayRowEditor editor || e.OriginalSource is TextBox)
                 return;
 
-            bool shift = Keyboard.Modifiers == ModifierKeys.Shift;
+            var modifiers = e.KeyboardDevice.Modifiers;
+            bool shift = modifiers == ModifierKeys.Shift;
             e.Handled = true;
-            switch (e.Key)
+            // With Alt, Windows reports the key as a system key.
+            switch (e.Key == Key.System ? e.SystemKey : e.Key)
             {
-                case Key.Delete when Keyboard.Modifiers == ModifierKeys.None:
-                    editor.RemoveSelectedRowsCommand.Execute();
+                case Key.Up when modifiers == ModifierKeys.Alt:
+                    if (editor.MoveUpCommand.CanExecute())
+                        editor.MoveUpCommand.Execute();
                     break;
-                case Key.Up when shift || Keyboard.Modifiers == ModifierKeys.None:
+                case Key.Down when modifiers == ModifierKeys.Alt:
+                    if (editor.MoveDownCommand.CanExecute())
+                        editor.MoveDownCommand.Execute();
+                    break;
+                case Key.Delete when modifiers == ModifierKeys.None:
+                    editor.RemoveSelection();
+                    break;
+                case Key.Up when shift || modifiers == ModifierKeys.None:
                     editor.SelectNeighbour(-1, shift);
                     break;
-                case Key.Down when shift || Keyboard.Modifiers == ModifierKeys.None:
+                case Key.Down when shift || modifiers == ModifierKeys.None:
                     editor.SelectNeighbour(1, shift);
                     break;
-                case Key.A when Keyboard.Modifiers == ModifierKeys.Control:
+                case Key.A when modifiers == ModifierKeys.Control:
                     editor.SelectAll();
                     break;
                 default:
@@ -150,6 +188,13 @@ namespace CapFrameX.View.Controls
         private void OnAddValueClick(object sender, RoutedEventArgs e)
             => Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(() => CatalogSearch.Focus()));
 
+        // A screen reader does not notice a text that appears; the event of a live region makes it read it.
+        private void OnNothingFoundVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
+        {
+            if (e.NewValue is true)
+                UIElementAutomationPeer.CreatePeerForElement((UIElement)sender)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+        }
+
         private void OnCopyStyleClick(object sender, RoutedEventArgs e) => CopyStylePopup.IsOpen = true;
 
         private void OnCopyStyleTargetClick(object sender, RoutedEventArgs e) => CopyStylePopup.IsOpen = false;
@@ -161,7 +206,21 @@ namespace CapFrameX.View.Controls
                 RowList.Focus();
         }
 
+        // "Save" has to be usable while such a field has the focus: the click on it writes the field first.
+        private void OnFieldTextChanged(object sender, TextChangedEventArgs e)
+        {
+            if (DataContext is OverlayViewModel model && e.OriginalSource is TextBox { IsKeyboardFocused: true } field
+                && field.GetBindingExpression(TextBox.TextProperty)?.ParentBinding.UpdateSourceTrigger == UpdateSourceTrigger.LostFocus)
+                model.IsEditingField = true;
+        }
+
+        private void OnFieldLostFocus(object sender, RoutedEventArgs e)
+        {
+            if (DataContext is OverlayViewModel model)
+                model.IsEditingField = false;
+        }
+
         private void OnNumberPreviewTextInput(object sender, TextCompositionEventArgs e)
-            => e.Handled = e.Text.Any(character => !char.IsAsciiDigit(character) && character != '.' && character != '-');
+            => e.Handled = e.Text.Any(character => !char.IsAsciiDigit(character) && character is not ('.' or ',' or '-'));
     }
 }

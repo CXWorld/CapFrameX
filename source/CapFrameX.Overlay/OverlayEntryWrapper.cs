@@ -271,6 +271,8 @@ namespace CapFrameX.Overlay
             get => _upperLimitValue;
             set
             {
+                // The renderers read a decimal point, in every language.
+                value = value?.Replace(',', '.');
                 FormatChanged = _upperLimitValue != value;
                 _upperLimitValue = value;
                 RaisePropertyChanged();
@@ -282,6 +284,7 @@ namespace CapFrameX.Overlay
             get => _lowerLimitValue;
             set
             {
+                value = value?.Replace(',', '.');
                 FormatChanged = _lowerLimitValue != value;
                 _lowerLimitValue = value;
                 RaisePropertyChanged();

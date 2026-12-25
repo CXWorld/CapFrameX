@@ -488,7 +488,7 @@ namespace CapFrameX.Test.Mcp
                 .Returns(new IOverlayEntry[] { outputEntry, secondEntry });
             var provider = new Mock<IOverlayEntryProvider>();
             provider.Setup(service => service.GetOverlayEntry("Frametime")).Returns(entry);
-            provider.Setup(service => service.SaveOverlayEntriesToJson(2)).Returns(Task.CompletedTask);
+            provider.Setup(service => service.SaveOverlayEntriesToJson(2)).Returns(Task.FromResult(true));
             var config = CreateConfiguration();
             config.Object.OverlayEntryConfigurationFile = 2;
             var tool = new OverlayConfigTools(overlayService.Object, provider.Object, config.Object);
@@ -563,7 +563,7 @@ namespace CapFrameX.Test.Mcp
             overlayService.SetupGet(service => service.CurrentOverlayEntries).Returns(new IOverlayEntry[] { entry });
             var provider = new Mock<IOverlayEntryProvider>();
             provider.Setup(service => service.GetOverlayEntry("GpuLoad")).Returns(entry);
-            provider.Setup(service => service.SaveOverlayEntriesToJson(0)).Returns(Task.CompletedTask);
+            provider.Setup(service => service.SaveOverlayEntriesToJson(0)).Returns(Task.FromResult(true));
             var tool = new OverlayConfigTools(overlayService.Object, provider.Object, CreateConfiguration().Object);
 
             var result = await tool.SetOverlayEntry("GpuLoad", valueDisplayMode: EOverlayValueDisplayMode.TextAndBar);
@@ -585,7 +585,7 @@ namespace CapFrameX.Test.Mcp
             overlayService.SetupGet(service => service.CurrentOverlayEntries).Returns(new IOverlayEntry[] { entry });
             var provider = new Mock<IOverlayEntryProvider>();
             provider.Setup(service => service.GetOverlayEntry("Framerate")).Returns(entry);
-            provider.Setup(service => service.SaveOverlayEntriesToJson(0)).Returns(Task.CompletedTask);
+            provider.Setup(service => service.SaveOverlayEntriesToJson(0)).Returns(Task.FromResult(true));
             var tool = new OverlayConfigTools(overlayService.Object, provider.Object, CreateConfiguration().Object);
 
             Assert.IsFalse(tool.GetOverlayEntries().Entries.Single().UnitSuperscript);
@@ -648,7 +648,7 @@ namespace CapFrameX.Test.Mcp
                 .Returns(new IOverlayEntry[] { outputEntry });
             var provider = new Mock<IOverlayEntryProvider>();
             provider.Setup(service => service.GetOverlayEntry("Framerate")).Returns(entry);
-            provider.Setup(service => service.SaveOverlayEntriesToJson(0)).Returns(Task.CompletedTask);
+            provider.Setup(service => service.SaveOverlayEntriesToJson(0)).Returns(Task.FromResult(true));
             var tool = new OverlayConfigTools(overlayService.Object, provider.Object, CreateConfiguration().Object);
 
             var result = await tool.SetOverlayEntry("framerate", showOnOverlay: true);

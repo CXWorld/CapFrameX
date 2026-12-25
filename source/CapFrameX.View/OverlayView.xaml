@@ -19,6 +19,7 @@
 		<ResourceDictionary>
 			<ResourceDictionary.MergedDictionaries>
 				<ResourceDictionary Source="Styles/CxTabHeaders.xaml" />
+				<ResourceDictionary Source="Styles/CxMenus.xaml" />
 			</ResourceDictionary.MergedDictionaries>
 			<mvvm:BoolToVisibilityConverter x:Key="FalseToVisibleConverter" TrueValue="Collapsed" FalseValue="Visible"/>
 			<mvvm:BoolToVisibilityConverter x:Key="FalseToCollapsedConverter" TrueValue="Visible" FalseValue="Collapsed"/>
@@ -69,7 +70,7 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
-        <Border x:Name="OverlayModeBar" Style="{StaticResource SectionCard}" Margin="10,10,10,0" Padding="14,9"
+        <Border x:Name="OverlayModeBar" Style="{StaticResource SectionCard}" Margin="10,10,10,0" Padding="14,9,14,4"
                 KeyboardNavigation.TabNavigation="Local"
                 IsEnabled="{Binding IsDeleteDesignDialogOpen, Converter={StaticResource InvertBoolConverter}}">
             <StackPanel>
@@ -79,7 +80,7 @@
                     <Button x:Name="GlobalOverlayPreviewButton" DockPanel.Dock="Right" Height="30" TabIndex="3"
                             Padding="12,0" Margin="8,0,0,0" VerticalAlignment="Top"
                             Style="{StaticResource OverlayTemplateOutlinedButton}" Command="{Binding LaunchOverlayPreviewAppCommand}"
-                            ToolTip="{loc:Tr OverlayView_LaunchPreviewApp}">
+                            ToolTip="{Binding OverlayPreviewToolTip}">
                         <StackPanel Orientation="Horizontal">
                             <materialDesign:PackIcon Kind="Play" Width="17" Height="17" VerticalAlignment="Center" Margin="0,0,6,0" />
                             <TextBlock Text="{loc:Tr OverlayView_Preview}" VerticalAlignment="Center" />
@@ -148,6 +149,9 @@
                         </StackPanel>
                     </WrapPanel>
                 </DockPanel>
+                <TextBlock x:Name="OverlayStatusLine" Text="{Binding OverlayStatusLine}" Height="16" Margin="0,3,0,0" FontSize="12"
+                           Foreground="{DynamicResource MaterialDesign.Brush.ForegroundLight}" TextTrimming="CharacterEllipsis"
+                           ToolTip="{Binding OverlayStatusLine}" ctrls:TrimmedTextToolTip.IsEnabled="True" />
                 <!--Only for messages: which overlay and renderer are in use shows elsewhere on the page.-->
                 <Border BorderThickness="0,1,0,0" BorderBrush="{DynamicResource MaterialDesignDivider}" Margin="0,8,0,0" Padding="0,8,0,0">
                     <Border.Style>
@@ -181,17 +185,26 @@
 		<!--Both dialogs belong to the profile and its actions, which every tab of the row overlay shows.-->
 		<materialDesign:DialogHost Grid.Row="1" IsOpen="{Binding ResetOverlayConfigContentIsOpen}" DialogContent="{Binding ResetOverlayConfigContent}"
 								   CloseOnClickAway="True">
-		<materialDesign:DialogHost x:Name="ProfileSwitchDialogHost" IsOpen="{Binding IsProfileSwitchDialogOpen, Mode=TwoWay}" CloseOnClickAway="True">
+		<materialDesign:DialogHost x:Name="ProfileDialogHost" IsOpen="{Binding IsProfileDialogOpen, Mode=TwoWay}" CloseOnClickAway="True">
 			<materialDesign:DialogHost.DialogContent>
 				<StackPanel Width="440" Margin="24,20">
-					<TextBlock Text="{Binding ProfileSwitchTitle}" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" />
-					<TextBlock Text="{Binding ProfileSwitchMessage}" Margin="0,12,0,0" TextWrapping="Wrap" />
+					<TextBlock Text="{Binding ProfileDialogTitle}" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" />
+					<TextBlock Text="{Binding ProfileDialogMessage}" Margin="0,12,0,0" TextWrapping="Wrap" />
 					<WrapPanel HorizontalAlignment="Right" Margin="0,22,0,0">
 						<Button Content="{loc:Tr OverlayRows_SwitchDiscard}" Command="{Binding DiscardAndSwitchProfileCommand}"
+								Visibility="{Binding IsSwitchProfileQuestion, Converter={StaticResource TrueToVisibleConverter}}"
 								Style="{StaticResource MaterialDesignFlatButton}" Padding="10,0" />
-						<Button Content="{loc:Tr OverlayDesigns_Cancel}" Command="{Binding CancelProfileSwitchCommand}" IsCancel="True"
+						<Button Content="{loc:Tr OverlayDesigns_Cancel}" Command="{Binding CancelProfileDialogCommand}" IsCancel="True"
+								Visibility="{Binding IsSaveFailedMessage, Converter={StaticResource FalseToVisibleConverter}}"
 								Style="{StaticResource MaterialDesignFlatButton}" Padding="10,0" Margin="8,0,0,0" />
 						<Button Content="{loc:Tr OverlayRows_SwitchSave}" Command="{Binding SaveAndSwitchProfileCommand}" IsDefault="True"
+								Visibility="{Binding IsSwitchProfileQuestion, Converter={StaticResource TrueToVisibleConverter}}"
+								Padding="14,0" Margin="8,0,0,0" />
+						<Button Content="{loc:Tr OverlayRows_Replace}" Command="{Binding ReplaceProfileCommand}"
+								Visibility="{Binding IsReplaceProfileQuestion, Converter={StaticResource TrueToVisibleConverter}}"
+								Padding="14,0" Margin="8,0,0,0" />
+						<Button Content="{loc:Tr MessageDialog_Close}" Command="{Binding CancelProfileDialogCommand}" IsDefault="True" IsCancel="True"
+								Visibility="{Binding IsSaveFailedMessage, Converter={StaticResource TrueToVisibleConverter}}"
 								Padding="14,0" Margin="8,0,0,0" />
 					</WrapPanel>
 				</StackPanel>
@@ -279,7 +292,7 @@
                                             <EventSetter Event="PreviewMouseRightButtonDown" Handler="OnSavedTileProfileRightButtonDown" />
                                             <Setter Property="ContextMenu">
                                                 <Setter.Value>
-                                                    <ContextMenu DataContext="{Binding PlacementTarget.Tag, RelativeSource={RelativeSource Self}}">
+                                                    <ContextMenu Style="{StaticResource CxContextMenu}" DataContext="{Binding PlacementTarget.Tag, RelativeSource={RelativeSource Self}}">
                                                         <MenuItem Header="{loc:Tr OverlayDesigns_Edit}" Command="{Binding EditSavedDesignCommand}"
                                                                   CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
                                                         <MenuItem Header="{loc:Tr OverlayDesigns_Show}" Command="{Binding ShowSavedDesignCommand}"
@@ -336,7 +349,7 @@
 					<!-- Independent sections keep future options local to their topic. Three columns from about
 					     1400 px (a maximized 1080p window), two in narrower windows, one below that; each card
 					     names its column for both layouts so the columns stay balanced. -->
-					<ctrls:OsdColumnsPanel Margin="0 0 14 20" HorizontalAlignment="Left" ColumnWidth="444" Spacing="12">
+					<ctrls:OsdColumnsPanel Margin="0 0 8 20" ColumnWidth="444" Spacing="12">
 							<Border ctrls:OsdColumnsPanel.ThreeColumnIndex="0" ctrls:OsdColumnsPanel.TwoColumnIndex="0" Style="{StaticResource OsdOptionsCard}">
 								<StackPanel>
 									<TextBlock Style="{StaticResource OsdOptionsSectionHeader}" Text="{loc:Tr OverlayView_General}"/>
@@ -387,248 +400,255 @@
 									<TextBlock Style="{StaticResource OsdOptionsDescription}"
 											   Text="{loc:Tr OverlayView_AdjustThePlacementAndBackground}"/>
 									<Separator Margin="0 10 0 4" Background="{DynamicResource MaterialDesign.Brush.TextBox.HoverBackground}"/>
+									<!-- Always there, so nothing moves when the renderer changes. -->
+									<TextBlock Margin="0 4 0 0" Style="{StaticResource OsdOptionsDescription}" Text="{loc:Tr OverlayView_OnlyWithRtss}"/>
+									<StackPanel IsEnabled="{Binding OverlayModeRtss}">
+										<DockPanel Margin="0 8">
+											<CheckBox DockPanel.Dock="Right" Margin="12 0 5 0" VerticalAlignment="Center"
+													  IsChecked="{Binding OSDCustomPosition, Mode=TwoWay}"
+													  Style="{StaticResource MaterialDesignCheckBox}"/>
+											<StackPanel>
+												<TextBlock FontWeight="SemiBold" Text="{loc:Tr OverlayView_CustomPosition}"/>
+												<TextBlock Style="{StaticResource OsdOptionsDescription}"
+														   Text="{loc:Tr OverlayView_CustomPositionDescription}"/>
+											</StackPanel>
+										</DockPanel>
 
-									<DockPanel Margin="0 8">
-										<CheckBox DockPanel.Dock="Right" Margin="12 0 5 0" VerticalAlignment="Center"
-												  IsChecked="{Binding OSDCustomPosition, Mode=TwoWay}"
-												  Style="{StaticResource MaterialDesignCheckBox}"/>
-										<StackPanel>
-											<TextBlock FontWeight="SemiBold" Text="{loc:Tr OverlayView_CustomPosition}"/>
-											<TextBlock Style="{StaticResource OsdOptionsDescription}"
-													   Text="{loc:Tr OverlayView_ManuallyPositionTheCapFrameXOverlay}"/>
-										</StackPanel>
-									</DockPanel>
+										<Grid Margin="0 4 0 10"
+											  Visibility="{Binding OSDCustomPosition, Converter={StaticResource TrueToVisibleConverter}}">
+											<Grid.ColumnDefinitions>
+												<ColumnDefinition Width="*"/>
+												<ColumnDefinition Width="Auto"/>
+											</Grid.ColumnDefinitions>
+											<TextBlock VerticalAlignment="Center" Text="{loc:Tr OverlayView_OverlayCoordinates}"/>
+											<StackPanel Grid.Column="1" Orientation="Horizontal">
+												<TextBlock Margin="0 0 6 0" VerticalAlignment="Center" Text="X"/>
+												<TextBox Width="45" Height="28" HorizontalContentAlignment="Center"
+														 Text="{Binding OSDPositionX, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+														 PreviewTextInput="IntegerNumberValidationTextBox"/>
+												<TextBlock Margin="12 0 6 0" VerticalAlignment="Center" Text="Y"/>
+												<TextBox Width="45" Height="28" HorizontalContentAlignment="Center"
+														 Text="{Binding OSDPositionY, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+														 PreviewTextInput="IntegerNumberValidationTextBox"/>
+											</StackPanel>
+										</Grid>
+									</StackPanel>
 
-									<Grid Margin="0 4 0 10"
-										  Visibility="{Binding OSDCustomPosition, Converter={StaticResource TrueToVisibleConverter}}">
-										<Grid.ColumnDefinitions>
-											<ColumnDefinition Width="*"/>
-											<ColumnDefinition Width="Auto"/>
-										</Grid.ColumnDefinitions>
-										<TextBlock VerticalAlignment="Center" Text="{loc:Tr OverlayView_OverlayCoordinates}"/>
-										<StackPanel Grid.Column="1" Orientation="Horizontal">
-											<TextBlock Margin="0 0 6 0" VerticalAlignment="Center" Text="X"/>
-											<TextBox Width="45" Height="28" HorizontalContentAlignment="Center"
-													 Text="{Binding OSDPositionX, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-													 PreviewTextInput="IntegerNumberValidationTextBox"/>
-											<TextBlock Margin="12 0 6 0" VerticalAlignment="Center" Text="Y"/>
-											<TextBox Width="45" Height="28" HorizontalContentAlignment="Center"
-													 Text="{Binding OSDPositionY, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-													 PreviewTextInput="IntegerNumberValidationTextBox"/>
-										</StackPanel>
-									</Grid>
+									<Separator Margin="0 8 0 8" Background="{DynamicResource MaterialDesign.Brush.TextBox.HoverBackground}"/>
+									<TextBlock Margin="0" Style="{StaticResource OsdOptionsDescription}" Text="{loc:Tr OverlayView_OnlyWithCapFrameX}"/>
+									<StackPanel IsEnabled="{Binding CanConfigureHookFreeOptions}">
+										<TextBlock Margin="0 8 0 0" FontWeight="SemiBold" Text="{loc:Tr OverlayView_BackgroundOpacity}"/>
+										<TextBlock Style="{StaticResource OsdOptionsDescription}"
+												   Text="{loc:Tr OverlayView_BackgroundOpacityDescription}"/>
+										<Grid Margin="0 8 0 0">
+											<Grid.ColumnDefinitions>
+												<ColumnDefinition Width="*"/>
+												<ColumnDefinition Width="48"/>
+											</Grid.ColumnDefinitions>
+											<Slider VerticalAlignment="Center" Minimum="0" Maximum="100" TickFrequency="5"
+													IsSnapToTickEnabled="True" Value="{Binding OsdBackgroundOpacity, Mode=TwoWay}"/>
+											<TextBlock Grid.Column="1" Margin="8 0 0 0" VerticalAlignment="Center" TextAlignment="Right"
+													   Text="{Binding OsdBackgroundOpacity, StringFormat={}{0} %}"/>
+										</Grid>
 
-									<TextBlock Margin="0 8 0 0" FontWeight="SemiBold" Text="{loc:Tr OverlayView_BackgroundOpacity}"/>
-									<TextBlock Style="{StaticResource OsdOptionsDescription}"
-											   Text="{loc:Tr OverlayView_AppliesToTheHookFree}"/>
-									<Grid Margin="0 8 0 0">
-										<Grid.ColumnDefinitions>
-											<ColumnDefinition Width="*"/>
-											<ColumnDefinition Width="48"/>
-										</Grid.ColumnDefinitions>
-										<Slider VerticalAlignment="Center" Minimum="0" Maximum="100" TickFrequency="5"
-												IsSnapToTickEnabled="True" Value="{Binding OsdBackgroundOpacity, Mode=TwoWay}"/>
-										<TextBlock Grid.Column="1" Margin="8 0 0 0" VerticalAlignment="Center" TextAlignment="Right"
-												   Text="{Binding OsdBackgroundOpacity, StringFormat={}{0} %}"/>
-									</Grid>
+										<TextBlock Margin="0 8 0 0" FontWeight="SemiBold" Text="{loc:Tr OverlayView_OverlayPosition}"/>
+										<TextBlock Style="{StaticResource OsdOptionsDescription}"
+												   Text="{loc:Tr OverlayView_AnchorCornerAndDistanceIn}"/>
+										<Grid Margin="0 8 0 0">
+											<Grid.ColumnDefinitions>
+												<ColumnDefinition Width="*"/>
+												<ColumnDefinition Width="Auto"/>
+											</Grid.ColumnDefinitions>
+											<ComboBox VerticalAlignment="Center" SelectedIndex="{Binding OsdAnchor, Mode=TwoWay}">
+												<ComboBoxItem Content="{loc:Tr OverlayView_TopLeft}"/>
+												<ComboBoxItem Content="{loc:Tr OverlayView_TopRight}"/>
+												<ComboBoxItem Content="{loc:Tr OverlayView_BottomLeft}"/>
+												<ComboBoxItem Content="{loc:Tr OverlayView_BottomRight}"/>
+												<ComboBoxItem Content="{loc:Tr OverlayView_TopCenter}"/>
+											</ComboBox>
+											<StackPanel Grid.Column="1" Orientation="Horizontal" Margin="12 0 0 0">
+												<TextBlock Margin="0 0 6 0" VerticalAlignment="Center" Text="X"/>
+												<TextBox Width="45" Height="28" HorizontalContentAlignment="Center"
+														 Text="{Binding OsdMarginX, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+														 PreviewTextInput="IntegerNumberValidationTextBox"/>
+												<TextBlock Margin="12 0 6 0" VerticalAlignment="Center" Text="Y"/>
+												<TextBox Width="45" Height="28" HorizontalContentAlignment="Center"
+														 Text="{Binding OsdMarginY, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+														 PreviewTextInput="IntegerNumberValidationTextBox"/>
+											</StackPanel>
+										</Grid>
 
-									<TextBlock Margin="0 8 0 0" FontWeight="SemiBold" Text="{loc:Tr OverlayView_OverlayPosition}"/>
-									<TextBlock Style="{StaticResource OsdOptionsDescription}"
-											   Text="{loc:Tr OverlayView_AnchorCornerAndDistanceIn}"/>
-									<Grid Margin="0 8 0 0">
-										<Grid.ColumnDefinitions>
-											<ColumnDefinition Width="*"/>
-											<ColumnDefinition Width="Auto"/>
-										</Grid.ColumnDefinitions>
-										<ComboBox VerticalAlignment="Center" SelectedIndex="{Binding OsdAnchor, Mode=TwoWay}">
-											<ComboBoxItem Content="{loc:Tr OverlayView_TopLeft}"/>
-											<ComboBoxItem Content="{loc:Tr OverlayView_TopRight}"/>
-											<ComboBoxItem Content="{loc:Tr OverlayView_BottomLeft}"/>
-											<ComboBoxItem Content="{loc:Tr OverlayView_BottomRight}"/>
-											<ComboBoxItem Content="{loc:Tr OverlayView_TopCenter}"/>
+										<DockPanel Margin="0 12 0 0">
+											<CheckBox DockPanel.Dock="Right" Margin="12 0 5 0" VerticalAlignment="Center"
+													  IsChecked="{Binding OsdPixelOrbitEnabled, Mode=TwoWay}"
+													  Style="{StaticResource MaterialDesignCheckBox}"/>
+											<StackPanel>
+												<TextBlock FontWeight="SemiBold" Text="{loc:Tr OverlayView_PixelOrbit}"/>
+												<TextBlock Style="{StaticResource OsdOptionsDescription}"
+														   Text="{loc:Tr OverlayView_PixelOrbitDescription}"/>
+											</StackPanel>
+										</DockPanel>
+
+										<Grid Margin="0 8 0 0"
+											  Visibility="{Binding OsdPixelOrbitEnabled, Converter={StaticResource TrueToVisibleConverter}}">
+											<Grid.ColumnDefinitions>
+												<ColumnDefinition Width="*"/>
+												<ColumnDefinition Width="Auto"/>
+											</Grid.ColumnDefinitions>
+											<TextBlock VerticalAlignment="Center" TextWrapping="Wrap"
+													   Text="{loc:Tr OverlayView_PixelOrbitIntervalAndRange}"/>
+											<StackPanel Grid.Column="1" Orientation="Horizontal" Margin="12 0 0 0">
+												<!-- LostFocus: the interval has a lower bound, clamping each keystroke would fight typing. -->
+												<TextBox Width="50" Height="28" HorizontalContentAlignment="Center"
+														 Text="{Binding OsdPixelOrbitInterval, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+														 PreviewTextInput="IntegerNumberValidationTextBox"/>
+												<TextBlock Margin="6 0 0 0" VerticalAlignment="Center" Text="s"/>
+												<TextBox Width="45" Height="28" Margin="12 0 0 0" HorizontalContentAlignment="Center"
+														 Text="{Binding OsdPixelOrbitRadius, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+														 PreviewTextInput="IntegerNumberValidationTextBox"/>
+												<TextBlock Margin="6 0 0 0" VerticalAlignment="Center" Text="px"/>
+											</StackPanel>
+										</Grid>
+
+										<TextBlock Margin="0 8 0 0" FontWeight="SemiBold" Text="{loc:Tr OverlayView_OverlaySize}"/>
+										<TextBlock Style="{StaticResource OsdOptionsDescription}"
+												   Text="{loc:Tr OverlayView_ScalesTextSpacingAndGraphs}"/>
+										<Grid Margin="0 8 0 0">
+											<Grid.ColumnDefinitions>
+												<ColumnDefinition Width="*"/>
+												<ColumnDefinition Width="48"/>
+											</Grid.ColumnDefinitions>
+											<Slider VerticalAlignment="Center" Minimum="50" Maximum="200" TickFrequency="5"
+													IsSnapToTickEnabled="True" Value="{Binding OsdZoom, Mode=TwoWay}"/>
+											<TextBlock Grid.Column="1" Margin="8 0 0 0" VerticalAlignment="Center" TextAlignment="Right"
+													   Text="{Binding OsdZoom, StringFormat={}{0} %}"/>
+										</Grid>
+
+										<DockPanel Margin="0 12 0 0">
+											<CheckBox DockPanel.Dock="Right" Margin="12 0 5 0" VerticalAlignment="Center"
+													  IsChecked="{Binding OsdScaleWithResolution, Mode=TwoWay}"
+													  Style="{StaticResource MaterialDesignCheckBox}"/>
+											<StackPanel>
+												<TextBlock FontWeight="SemiBold" Text="{loc:Tr OverlayView_ScaleWithResolution}"/>
+												<TextBlock Style="{StaticResource OsdOptionsDescription}"
+														   Text="{loc:Tr OverlayView_ScaleWithResolutionDescription}"/>
+											</StackPanel>
+										</DockPanel>
+
+										<TextBlock Margin="0 12 0 0" FontWeight="SemiBold" Text="{loc:Tr OverlayView_OverlayFont}"/>
+										<TextBlock Style="{StaticResource OsdOptionsDescription}"
+												   Text="{loc:Tr OverlayView_OverlayFontDescription}"/>
+										<ComboBox Margin="0 8 0 0" MaxDropDownHeight="320" IsTextSearchEnabled="True"
+												  ItemsSource="{Binding OsdFontFamilies}"
+												  SelectedItem="{Binding OsdFontFamily, Mode=TwoWay}">
+											<ComboBox.ItemsPanel>
+												<ItemsPanelTemplate>
+													<VirtualizingStackPanel/>
+												</ItemsPanelTemplate>
+											</ComboBox.ItemsPanel>
 										</ComboBox>
-										<StackPanel Grid.Column="1" Orientation="Horizontal" Margin="12 0 0 0">
-											<TextBlock Margin="0 0 6 0" VerticalAlignment="Center" Text="X"/>
-											<TextBox Width="45" Height="28" HorizontalContentAlignment="Center"
-													 Text="{Binding OsdMarginX, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-													 PreviewTextInput="IntegerNumberValidationTextBox"/>
-											<TextBlock Margin="12 0 6 0" VerticalAlignment="Center" Text="Y"/>
-											<TextBox Width="45" Height="28" HorizontalContentAlignment="Center"
-													 Text="{Binding OsdMarginY, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-													 PreviewTextInput="IntegerNumberValidationTextBox"/>
-										</StackPanel>
-									</Grid>
 
-									<DockPanel Margin="0 12 0 0">
-										<CheckBox DockPanel.Dock="Right" Margin="12 0 5 0" VerticalAlignment="Center"
-												  IsChecked="{Binding OsdPixelOrbitEnabled, Mode=TwoWay}"
-												  Style="{StaticResource MaterialDesignCheckBox}"/>
-										<StackPanel>
-											<TextBlock FontWeight="SemiBold" Text="{loc:Tr OverlayView_PixelOrbit}"/>
-											<TextBlock Style="{StaticResource OsdOptionsDescription}"
-													   Text="{loc:Tr OverlayView_PixelOrbitDescription}"/>
-										</StackPanel>
-									</DockPanel>
+										<DockPanel Margin="0 12 0 0">
+											<CheckBox DockPanel.Dock="Right" Margin="12 0 5 0" VerticalAlignment="Center"
+													  IsChecked="{Binding SmallUnits, Mode=TwoWay}"
+													  Style="{StaticResource MaterialDesignCheckBox}"/>
+											<StackPanel>
+												<TextBlock FontWeight="SemiBold" Text="{loc:Tr OverlayView_SmallUnits}"/>
+												<TextBlock Style="{StaticResource OsdOptionsDescription}"
+														   Text="{loc:Tr OverlayView_SmallUnitsDescription}"/>
+											</StackPanel>
+										</DockPanel>
 
-									<Grid Margin="0 8 0 0"
-										  Visibility="{Binding OsdPixelOrbitEnabled, Converter={StaticResource TrueToVisibleConverter}}">
-										<Grid.ColumnDefinitions>
-											<ColumnDefinition Width="*"/>
-											<ColumnDefinition Width="Auto"/>
-										</Grid.ColumnDefinitions>
-										<TextBlock VerticalAlignment="Center" TextWrapping="Wrap"
-												   Text="{loc:Tr OverlayView_PixelOrbitIntervalAndRange}"/>
-										<StackPanel Grid.Column="1" Orientation="Horizontal" Margin="12 0 0 0">
-											<!-- LostFocus: the interval has a lower bound, clamping each keystroke would fight typing. -->
-											<TextBox Width="50" Height="28" HorizontalContentAlignment="Center"
-													 Text="{Binding OsdPixelOrbitInterval, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
-													 PreviewTextInput="IntegerNumberValidationTextBox"/>
-											<TextBlock Margin="6 0 0 0" VerticalAlignment="Center" Text="s"/>
-											<TextBox Width="45" Height="28" Margin="12 0 0 0" HorizontalContentAlignment="Center"
-													 Text="{Binding OsdPixelOrbitRadius, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
-													 PreviewTextInput="IntegerNumberValidationTextBox"/>
-											<TextBlock Margin="6 0 0 0" VerticalAlignment="Center" Text="px"/>
-										</StackPanel>
-									</Grid>
+										<DockPanel Margin="0 12 0 0">
+											<CheckBox DockPanel.Dock="Right" Margin="12 0 5 0" VerticalAlignment="Center"
+													  IsChecked="{Binding OsdBoldText, Mode=TwoWay}"
+													  Style="{StaticResource MaterialDesignCheckBox}"/>
+											<StackPanel>
+												<TextBlock FontWeight="SemiBold" Text="{loc:Tr OverlayView_BoldText}"/>
+												<TextBlock Style="{StaticResource OsdOptionsDescription}"
+														   Text="{loc:Tr OverlayView_BoldTextDescription}"/>
+											</StackPanel>
+										</DockPanel>
 
-									<TextBlock Margin="0 8 0 0" FontWeight="SemiBold" Text="{loc:Tr OverlayView_OverlaySize}"/>
-									<TextBlock Style="{StaticResource OsdOptionsDescription}"
-											   Text="{loc:Tr OverlayView_ScalesTextSpacingAndGraphs}"/>
-									<Grid Margin="0 8 0 0">
-										<Grid.ColumnDefinitions>
-											<ColumnDefinition Width="*"/>
-											<ColumnDefinition Width="48"/>
-										</Grid.ColumnDefinitions>
-										<Slider VerticalAlignment="Center" Minimum="50" Maximum="200" TickFrequency="5"
-												IsSnapToTickEnabled="True" Value="{Binding OsdZoom, Mode=TwoWay}"/>
-										<TextBlock Grid.Column="1" Margin="8 0 0 0" VerticalAlignment="Center" TextAlignment="Right"
-												   Text="{Binding OsdZoom, StringFormat={}{0} %}"/>
-									</Grid>
+										<DockPanel Margin="0 12 0 0">
+											<CheckBox DockPanel.Dock="Right" Margin="12 0 5 0" VerticalAlignment="Center"
+													  IsChecked="{Binding OsdFramelessGraphs, Mode=TwoWay}"
+													  Style="{StaticResource MaterialDesignCheckBox}"/>
+											<StackPanel>
+												<TextBlock FontWeight="SemiBold" Text="{loc:Tr OverlayView_FramelessGraphs}"/>
+												<TextBlock Style="{StaticResource OsdOptionsDescription}"
+														   Text="{loc:Tr OverlayView_FramelessGraphsDescription}"/>
+											</StackPanel>
+										</DockPanel>
 
-									<DockPanel Margin="0 12 0 0">
-										<CheckBox DockPanel.Dock="Right" Margin="12 0 5 0" VerticalAlignment="Center"
-												  IsChecked="{Binding OsdScaleWithResolution, Mode=TwoWay}"
-												  Style="{StaticResource MaterialDesignCheckBox}"/>
-										<StackPanel>
-											<TextBlock FontWeight="SemiBold" Text="{loc:Tr OverlayView_ScaleWithResolution}"/>
-											<TextBlock Style="{StaticResource OsdOptionsDescription}"
-													   Text="{loc:Tr OverlayView_ScaleWithResolutionDescription}"/>
-										</StackPanel>
-									</DockPanel>
+										<DockPanel Margin="0 12 0 0">
+											<CheckBox DockPanel.Dock="Right" Margin="12 0 5 0" VerticalAlignment="Center"
+													  IsChecked="{Binding OsdTextOutline, Mode=TwoWay}"
+													  Style="{StaticResource MaterialDesignCheckBox}"/>
+											<StackPanel>
+												<TextBlock FontWeight="SemiBold" Text="{loc:Tr OverlayView_TextOutline}"/>
+												<TextBlock Style="{StaticResource OsdOptionsDescription}"
+														   Text="{loc:Tr OverlayView_TextOutlineDescription}"/>
+											</StackPanel>
+										</DockPanel>
 
-									<TextBlock Margin="0 12 0 0" FontWeight="SemiBold" Text="{loc:Tr OverlayView_OverlayFont}"/>
-									<TextBlock Style="{StaticResource OsdOptionsDescription}"
-											   Text="{loc:Tr OverlayView_OverlayFontDescription}"/>
-									<ComboBox Margin="0 8 0 0" MaxDropDownHeight="320" IsTextSearchEnabled="True"
-											  ItemsSource="{Binding OsdFontFamilies}"
-											  SelectedItem="{Binding OsdFontFamily, Mode=TwoWay}">
-										<ComboBox.ItemsPanel>
-											<ItemsPanelTemplate>
-												<VirtualizingStackPanel/>
-											</ItemsPanelTemplate>
-										</ComboBox.ItemsPanel>
-									</ComboBox>
+										<Grid Margin="0 8 0 0" IsEnabled="{Binding OsdTextOutline}">
+											<Grid.ColumnDefinitions>
+												<ColumnDefinition Width="*"/>
+												<ColumnDefinition Width="Auto"/>
+											</Grid.ColumnDefinitions>
+											<TextBlock VerticalAlignment="Center" TextWrapping="Wrap" Text="{loc:Tr OverlayView_TextOutlineColor}"/>
+											<!-- No alpha channel: the renderers always draw the outline opaque. -->
+											<ctrls:CXColorPicker Grid.Column="1" Width="25" Height="25" Margin="12 0 5 0"
+																 Background="{DynamicResource MaterialDesign.Brush.TextBox.FilledBackground}"
+																 SelectedColor="{Binding OsdTextOutlineColor, Mode=TwoWay, Converter={StaticResource StringColorConverter}}"
+																 UsingAlphaChannel="False" DisplayColorAndName="False" AvailableColorsSortingMode="HueSaturationBrightness">
+												<ctrls:CXColorPicker.ButtonStyle>
+													<Style TargetType="ToggleButton">
+														<Setter Property="Template">
+															<Setter.Value>
+																<ControlTemplate TargetType="ToggleButton">
+																	<Border Background="{TemplateBinding Background}"
+																			BorderBrush="{TemplateBinding BorderBrush}"
+																			BorderThickness="1"
+																			SnapsToDevicePixels="True">
+																		<ContentPresenter Content="{TemplateBinding Content}"
+																						  ContentTemplate="{TemplateBinding ContentTemplate}"
+																						  ContentTemplateSelector="{TemplateBinding ContentTemplateSelector}"
+																						  VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+																						  HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"/>
+																	</Border>
+																</ControlTemplate>
+															</Setter.Value>
+														</Setter>
+													</Style>
+												</ctrls:CXColorPicker.ButtonStyle>
+											</ctrls:CXColorPicker>
+										</Grid>
 
-									<DockPanel Margin="0 12 0 0">
-										<CheckBox DockPanel.Dock="Right" Margin="12 0 5 0" VerticalAlignment="Center"
-												  IsChecked="{Binding SmallUnits, Mode=TwoWay}"
-												  Style="{StaticResource MaterialDesignCheckBox}"/>
-										<StackPanel>
-											<TextBlock FontWeight="SemiBold" Text="{loc:Tr OverlayView_SmallUnits}"/>
-											<TextBlock Style="{StaticResource OsdOptionsDescription}"
-													   Text="{loc:Tr OverlayView_SmallUnitsDescription}"/>
-										</StackPanel>
-									</DockPanel>
+										<Grid Margin="0 8 0 0" IsEnabled="{Binding OsdTextOutline}">
+											<Grid.ColumnDefinitions>
+												<ColumnDefinition Width="*"/>
+												<ColumnDefinition Width="Auto"/>
+											</Grid.ColumnDefinitions>
+											<TextBlock VerticalAlignment="Center" TextWrapping="Wrap" Text="{loc:Tr OverlayView_TextOutlineWidth}"/>
+											<ComboBox Grid.Column="1" Width="64" Margin="12 0 0 0" VerticalAlignment="Center"
+													  ItemsSource="{Binding OsdTextOutlineWidths}"
+													  SelectedItem="{Binding OsdTextOutlineWidth, Mode=TwoWay}"/>
+										</Grid>
 
-									<DockPanel Margin="0 12 0 0">
-										<CheckBox DockPanel.Dock="Right" Margin="12 0 5 0" VerticalAlignment="Center"
-												  IsChecked="{Binding OsdBoldText, Mode=TwoWay}"
-												  Style="{StaticResource MaterialDesignCheckBox}"/>
-										<StackPanel>
-											<TextBlock FontWeight="SemiBold" Text="{loc:Tr OverlayView_BoldText}"/>
-											<TextBlock Style="{StaticResource OsdOptionsDescription}"
-													   Text="{loc:Tr OverlayView_BoldTextDescription}"/>
-										</StackPanel>
-									</DockPanel>
-
-									<DockPanel Margin="0 12 0 0">
-										<CheckBox DockPanel.Dock="Right" Margin="12 0 5 0" VerticalAlignment="Center"
-												  IsChecked="{Binding OsdFramelessGraphs, Mode=TwoWay}"
-												  Style="{StaticResource MaterialDesignCheckBox}"/>
-										<StackPanel>
-											<TextBlock FontWeight="SemiBold" Text="{loc:Tr OverlayView_FramelessGraphs}"/>
-											<TextBlock Style="{StaticResource OsdOptionsDescription}"
-													   Text="{loc:Tr OverlayView_FramelessGraphsDescription}"/>
-										</StackPanel>
-									</DockPanel>
-
-									<DockPanel Margin="0 12 0 0">
-										<CheckBox DockPanel.Dock="Right" Margin="12 0 5 0" VerticalAlignment="Center"
-												  IsChecked="{Binding OsdTextOutline, Mode=TwoWay}"
-												  Style="{StaticResource MaterialDesignCheckBox}"/>
-										<StackPanel>
-											<TextBlock FontWeight="SemiBold" Text="{loc:Tr OverlayView_TextOutline}"/>
-											<TextBlock Style="{StaticResource OsdOptionsDescription}"
-													   Text="{loc:Tr OverlayView_TextOutlineDescription}"/>
-										</StackPanel>
-									</DockPanel>
-
-									<Grid Margin="0 8 0 0" IsEnabled="{Binding OsdTextOutline}">
-										<Grid.ColumnDefinitions>
-											<ColumnDefinition Width="*"/>
-											<ColumnDefinition Width="Auto"/>
-										</Grid.ColumnDefinitions>
-										<TextBlock VerticalAlignment="Center" TextWrapping="Wrap" Text="{loc:Tr OverlayView_TextOutlineColor}"/>
-										<!-- No alpha channel: the renderers always draw the outline opaque. -->
-										<ctrls:CXColorPicker Grid.Column="1" Width="25" Height="25" Margin="12 0 5 0"
-															 Background="{DynamicResource MaterialDesign.Brush.TextBox.FilledBackground}"
-															 SelectedColor="{Binding OsdTextOutlineColor, Mode=TwoWay, Converter={StaticResource StringColorConverter}}"
-															 UsingAlphaChannel="False" DisplayColorAndName="False" AvailableColorsSortingMode="HueSaturationBrightness">
-											<ctrls:CXColorPicker.ButtonStyle>
-												<Style TargetType="ToggleButton">
-													<Setter Property="Template">
-														<Setter.Value>
-															<ControlTemplate TargetType="ToggleButton">
-																<Border Background="{TemplateBinding Background}"
-																		BorderBrush="{TemplateBinding BorderBrush}"
-																		BorderThickness="1"
-																		SnapsToDevicePixels="True">
-																	<ContentPresenter Content="{TemplateBinding Content}"
-																					  ContentTemplate="{TemplateBinding ContentTemplate}"
-																					  ContentTemplateSelector="{TemplateBinding ContentTemplateSelector}"
-																					  VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
-																					  HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"/>
-																</Border>
-															</ControlTemplate>
-														</Setter.Value>
-													</Setter>
-												</Style>
-											</ctrls:CXColorPicker.ButtonStyle>
-										</ctrls:CXColorPicker>
-									</Grid>
-
-									<Grid Margin="0 8 0 0" IsEnabled="{Binding OsdTextOutline}">
-										<Grid.ColumnDefinitions>
-											<ColumnDefinition Width="*"/>
-											<ColumnDefinition Width="Auto"/>
-										</Grid.ColumnDefinitions>
-										<TextBlock VerticalAlignment="Center" TextWrapping="Wrap" Text="{loc:Tr OverlayView_TextOutlineWidth}"/>
-										<ComboBox Grid.Column="1" Width="64" Margin="12 0 0 0" VerticalAlignment="Center"
-												  ItemsSource="{Binding OsdTextOutlineWidths}"
-												  SelectedItem="{Binding OsdTextOutlineWidth, Mode=TwoWay}"/>
-									</Grid>
-
-									<Separator Margin="0 12 0 4" Background="{DynamicResource MaterialDesign.Brush.TextBox.HoverBackground}"/>
-									<DockPanel Margin="0 8 0 0">
-										<CheckBox DockPanel.Dock="Right" Margin="12 0 5 0" VerticalAlignment="Center"
-												  IsChecked="{Binding UseOsdValueSmoothing, Mode=TwoWay}"
-												  Style="{StaticResource MaterialDesignCheckBox}"/>
-										<StackPanel>
-											<TextBlock FontWeight="SemiBold" Text="{loc:Tr OverlayView_SmoothNumericValues}"/>
-											<TextBlock Style="{StaticResource OsdOptionsDescription}"
-													   Text="{loc:Tr OverlayView_AnimateIntermediateValuesBetweenData}"/>
-										</StackPanel>
-									</DockPanel>
+										<Separator Margin="0 12 0 4" Background="{DynamicResource MaterialDesign.Brush.TextBox.HoverBackground}"/>
+										<DockPanel Margin="0 8 0 0">
+											<CheckBox DockPanel.Dock="Right" Margin="12 0 5 0" VerticalAlignment="Center"
+													  IsChecked="{Binding UseOsdValueSmoothing, Mode=TwoWay}"
+													  Style="{StaticResource MaterialDesignCheckBox}"/>
+											<StackPanel>
+												<TextBlock FontWeight="SemiBold" Text="{loc:Tr OverlayView_SmoothNumericValues}"/>
+												<TextBlock Style="{StaticResource OsdOptionsDescription}"
+														   Text="{loc:Tr OverlayView_AnimateIntermediateValuesBetweenData}"/>
+											</StackPanel>
+										</DockPanel>
+									</StackPanel>
 								</StackPanel>
 							</Border>
 
@@ -749,7 +769,7 @@
 										<TextBlock FontWeight="SemiBold" Text="{loc:Tr OverlayView_PresentMonReplayBuffer}"/>
 										<TextBlock Style="{StaticResource OsdOptionsDescription}"
 												   Text="{loc:Tr OverlayView_MinimumBufferingUsedToSmooth}"/>
-										<Grid Margin="0 8 0 0">
+										<Grid Margin="0 8 0 0" IsEnabled="{Binding CanConfigureHookFreeOptions}">
 											<Grid.ColumnDefinitions>
 												<ColumnDefinition Width="*"/>
 												<ColumnDefinition Width="68"/>
@@ -802,7 +822,10 @@
 												</Binding.ValidationRules>
 											</Binding>
 										</TextBox>
-										<TextBlock Margin="0 0 12 0" VerticalAlignment="Center" Text="{loc:Tr OverlayView_PositionHotkey}"/>
+										<StackPanel Margin="0 0 12 0" VerticalAlignment="Center">
+											<TextBlock Text="{loc:Tr OverlayView_PositionHotkey}"/>
+											<TextBlock Style="{StaticResource OsdOptionsDescription}" Text="{loc:Tr OverlayView_OnlyWithCapFrameX}"/>
+										</StackPanel>
 									</DockPanel>
 
 									<DockPanel Margin="0 5">

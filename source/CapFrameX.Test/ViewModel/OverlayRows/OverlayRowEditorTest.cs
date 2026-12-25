@@ -68,6 +68,24 @@ namespace CapFrameX.Test.ViewModel.OverlayRows
         }
 
         [TestMethod]
+        public void AnEmptyLine_IsRemovedByItself()
+        {
+            var editor = Create("A:a, _, _, B:b, _, C:c");
+            Click(editor, "A");
+            editor.RemoveSelection();
+            Assert.AreEqual("_ _ B _ C", Items(editor));
+
+            editor.RemoveThisEmptyLineCommand.Execute((OverlayEmptyLineItem)editor.Items[1]);
+            Assert.AreEqual("_ B _ C", Items(editor));
+            editor.RemoveThisEmptyLineCommand.Execute((OverlayEmptyLineItem)editor.Items[2]);
+            Assert.AreEqual("_ B C", Items(editor));
+            Assert.AreEqual("", Selected(editor), "Delete must not go on with a row the user did not click");
+
+            editor.UndoCommand.Execute();
+            Assert.AreEqual("_ B _ C", Items(editor));
+        }
+
+        [TestMethod]
         public void SelectingARow_SelectsItsFirstValueAndOpensItsSettings()
         {
             var editor = Create("A:a1 a2, B:b");
@@ -143,10 +161,96 @@ namespace CapFrameX.Test.ViewModel.OverlayRows
             editor.SelectNeighbour(-1, extend: true);
             Assert.AreEqual("B C", Selected(editor));
 
-            editor.RemoveSelectedRowsCommand.Execute();
+            editor.RemoveSelection();
             Assert.AreEqual("A _ D", Items(editor));
             editor.SelectAll();
             Assert.AreEqual("A D", Selected(editor));
+        }
+
+        [TestMethod]
+        public void Delete_RemovesTheClickedValueAndSelectsItsNeighbour()
+        {
+            var editor = Create("A:a1 a2 a3, B:b");
+            Click(editor, "A", value: 1);
+            Assert.AreEqual("a2", Picked(editor));
+
+            editor.RemoveSelection();
+            Assert.AreEqual("A:a1 a3, B:b", Values(editor));
+            Assert.AreEqual("a3", Picked(editor));
+            editor.RemoveSelection();
+            Assert.AreEqual("A:a1, B:b", Values(editor));
+            Assert.AreEqual("a1", Picked(editor), "nothing is behind the last value");
+            editor.RemoveSelection();
+            Assert.AreEqual("B:b", Values(editor), "a row without values is gone");
+
+            editor.UndoCommand.Execute();
+            editor.UndoCommand.Execute();
+            Assert.AreEqual("A:a1 a3, B:b", Values(editor), "one step for each value");
+        }
+
+        [TestMethod]
+        public void Delete_RemovesTheRowWhenNoValueWasClicked()
+        {
+            var editor = Create("A:a1 a2, B:b1 b2, C:c1 c2, D:d1 d2");
+            Click(editor, "A");
+            Assert.AreEqual("a1", editor.SelectedValue.Entry.Identifier, "the settings on the right need a value");
+            Assert.AreEqual("", Picked(editor));
+            editor.RemoveSelection();
+            Assert.AreEqual("B:b1 b2, C:c1 c2, D:d1 d2", Values(editor));
+
+            Click(editor, "B", value: 1);
+            Click(editor, "B");
+            Assert.AreEqual("", Picked(editor), "a click on the name means the row again");
+            Click(editor, "B", value: 1);
+            Click(editor, "C", control: true);
+            Assert.AreEqual("", Picked(editor));
+            editor.RemoveSelection();
+            Assert.AreEqual("D:d1 d2", Values(editor));
+        }
+
+        [TestMethod]
+        public void KeysAndEditsOfTheRow_PickNoValue()
+        {
+            var editor = Create("A:a1 a2, B:b1 b2");
+            Click(editor, "B", value: 1);
+            editor.SelectNeighbour(1, extend: false);
+            Assert.AreEqual("", Picked(editor));
+            editor.AddEmptyLineCommand.Execute(Row(editor, "B"));
+            editor.SelectedRow.Name = "C";
+            editor.SelectedValue.GraphMode = 1;
+            Assert.AreEqual("", Picked(editor));
+
+            Click(editor, "A", value: 0);
+            editor.SelectedRow.Name = "D";
+            Assert.AreEqual("a1", Picked(editor), "nor do they take the choice away");
+        }
+
+        [TestMethod]
+        public void AValueThatIsChosenDroppedOrAdded_IsPicked()
+        {
+            var editor = Create("A:a1 a2, B:b1, (B:b2)");
+            editor.SelectValueCommand.Execute(Row(editor, "A").Values[1]);
+            Assert.AreEqual("a2", Picked(editor));
+
+            Press(editor, "A");
+            Drag(editor, Row(editor, "A").Values[0], Row(editor, "B"), 1, y: 12);
+            Assert.AreEqual("a1", Picked(editor));
+
+            editor.CatalogSearchText = "b2";
+            Toggle(editor, "b2");
+            Assert.AreEqual("b2", Picked(editor));
+        }
+
+        [TestMethod]
+        public void RemovingTheSelectedValueOnTheRight_SelectsItsNeighbour()
+        {
+            var editor = Create("A:a1 a2 a3");
+            Click(editor, "A", value: 1);
+            editor.RemoveValueCommand.Execute(editor.SelectedValue);
+            Assert.AreEqual("a3", editor.SelectedValue.Entry.Identifier);
+
+            editor.RemoveValueCommand.Execute(Row(editor, "A").Values[0]);
+            Assert.AreEqual("a3", editor.SelectedValue.Entry.Identifier, "another value leaves the selected one alone");
         }
 
         [TestMethod]
@@ -288,6 +392,95 @@ namespace CapFrameX.Test.ViewModel.OverlayRows
             Press(editor, "C");
             Drag(editor, Row(editor, "C"), Row(editor, "A"), 0, y: 2);
             Assert.AreEqual("B C A _ _ D", Items(editor));
+        }
+
+        [TestMethod]
+        public void MoveUpAndDown_PassOneLineOfTheListAtATime()
+        {
+            var editor = Create("A:a, _, B:b, C:c, D:d");
+            var revealed = new List<OverlayListItem>();
+            editor.RevealRequested += revealed.Add;
+            Click(editor, "C");
+
+            foreach (string expected in new[] { "A _ C B D", "A C _ B D", "C A _ B D" })
+            {
+                editor.MoveUpCommand.Execute();
+                Assert.AreEqual(expected, Items(editor));
+                Assert.AreEqual("C", Selected(editor));
+            }
+
+            Assert.IsFalse(editor.MoveUpCommand.CanExecute(), "the first line");
+            CollectionAssert.AreEqual(new[] { Row(editor, "C"), Row(editor, "C"), Row(editor, "C") }, revealed);
+
+            foreach (string expected in new[] { "A C _ B D", "A _ C B D", "A _ B C D", "A _ B D C" })
+            {
+                Assert.IsTrue(editor.MoveDownCommand.CanExecute());
+                editor.MoveDownCommand.Execute();
+                Assert.AreEqual(expected, Items(editor));
+            }
+
+            Assert.IsFalse(editor.MoveDownCommand.CanExecute(), "the last line");
+            editor.UndoCommand.Execute();
+            Assert.AreEqual("A _ B C D", Items(editor), "each step on its own");
+            Assert.IsTrue(editor.MoveDownCommand.CanExecute());
+        }
+
+        [TestMethod]
+        public void MoveUpAndDown_KeepSeveralRowsTogether()
+        {
+            var editor = Create("A:a, B:b, C:c, _, D:d, E:e");
+            Assert.IsFalse(editor.MoveUpCommand.CanExecute() || editor.MoveDownCommand.CanExecute(), "nothing is selected");
+            var revealed = new List<OverlayListItem>();
+            editor.RevealRequested += revealed.Add;
+            Click(editor, "B");
+            Click(editor, "C", shift: true);
+
+            editor.MoveDownCommand.Execute();
+            Assert.AreEqual("A _ B C D E", Items(editor));
+            editor.MoveDownCommand.Execute();
+            Assert.AreEqual("A _ D B C E", Items(editor));
+            Assert.AreSame(Row(editor, "C"), revealed[^1], "the end that moves ahead stays in view");
+            editor.MoveUpCommand.Execute();
+            Assert.AreEqual("A _ B C D E", Items(editor));
+            Assert.AreSame(Row(editor, "B"), revealed[^1]);
+            Assert.AreEqual("B C", Selected(editor));
+        }
+
+        [TestMethod]
+        public void JoinWithTheRowAbove_AppendsTheValues()
+        {
+            var editor = Create("A:a1 a2, _, B:b1 b2, C:c");
+            Click(editor, "A");
+            Assert.IsFalse(editor.JoinRowAboveCommand.CanExecute(), "nothing is above");
+            Click(editor, "C");
+            editor.JoinRowAboveCommand.Execute();
+            Assert.AreEqual("A:a1 a2, _, B:b1 b2 c", Values(editor));
+            Assert.AreEqual("B", Selected(editor));
+            Assert.AreEqual("c", Picked(editor));
+
+            Click(editor, "B");
+            editor.JoinRowAboveCommand.Execute();
+            Assert.AreEqual("A:a1 a2 b1 b2 c", Values(editor));
+            Assert.AreEqual("A", Selected(editor));
+            Assert.AreEqual("", Picked(editor), "Delete must not take one of the joined values");
+
+            editor.UndoCommand.Execute();
+            Assert.AreEqual("A:a1 a2, _, B:b1 b2 c", Values(editor));
+        }
+
+        [TestMethod]
+        public void JoinWithTheRowAbove_NeedsOneRowWithALabel()
+        {
+            var editor = Create($"A:a, H:{OverlayRow.RunHistoryIdentifier}, B:b, C:c");
+            Click(editor, "C");
+            Assert.IsTrue(editor.JoinRowAboveCommand.CanExecute());
+            Click(editor, "B", shift: true);
+            Assert.IsFalse(editor.JoinRowAboveCommand.CanExecute(), "several rows would pile up");
+            Click(editor, "B");
+            Assert.IsFalse(editor.JoinRowAboveCommand.CanExecute(), "the run history shares no row");
+            Click(editor, "H");
+            Assert.IsFalse(editor.JoinRowAboveCommand.CanExecute());
+            Assert.IsTrue(editor.MoveUpCommand.CanExecute());
         }
 
         [TestMethod]
@@ -497,6 +690,61 @@ namespace CapFrameX.Test.ViewModel.OverlayRows
         }
 
         [TestMethod]
+        public void Catalog_SaysWhenTheSearchFindsNothing()
+        {
+            var editor = Create("A:a, B:b", out var entries);
+            // What the page knows: it reads the property only when it is reported.
+            bool shown = false;
+            editor.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(OverlayRowEditor.IsCatalogSearchEmpty))
+                    shown = editor.IsCatalogSearchEmpty;
+            };
+
+            editor.CatalogSearchText = "b";
+            Assert.IsFalse(shown);
+            entries.RemoveAt(1);
+            Pump();
+            Assert.IsTrue(shown, "the value is gone while its name is still searched");
+
+            editor.CatalogSearchText = "a";
+            Assert.IsFalse(shown);
+            editor.CatalogSearchText = "xyz";
+            Assert.IsTrue(shown);
+            editor.CatalogSearchText = " ";
+            Assert.IsFalse(shown);
+        }
+
+        [TestMethod]
+        public void AnEntryTwiceInTheProfile_IsEditedLikeAnyOther()
+        {
+            var editor = Create("A:a, B:b, _, C:c a, (D:b)", out var entries);
+            entries[3].GroupSeparators = 1;
+            Pump();
+            foreach (var category in editor.CatalogItems.ToList())
+                editor.ToggleCatalogExpandedCommand.Execute(category);
+            Assert.AreEqual("a a b b c", CatalogValues(editor));
+            var shown = editor.CatalogItems.ToList();
+
+            editor.RemoveRowCommand.Execute(Row(editor, "A"));
+
+            Assert.AreEqual("B _ C", Items(editor));
+            Assert.AreEqual("C", string.Join(" ", entries.Where(entry => entry.Identifier == "a" && entry.ShowOnOverlay).Select(entry => entry.GroupName)));
+            CollectionAssert.AreEqual(shown, editor.CatalogItems, "the lines stay the same, so the catalog keeps its place");
+
+            editor.UndoCommand.Execute();
+            Assert.AreEqual("A B _ C", Items(editor));
+            editor.RedoCommand.Execute();
+            Assert.AreEqual("B _ C", Items(editor));
+
+            editor.CatalogSearchText = "a";
+            Assert.AreEqual("a a", CatalogValues(editor));
+            var hidden = editor.CatalogItems.Single(item => item.IsValue && !item.IsInOverlay);
+            editor.ToggleCatalogValueCommand.Execute(hidden);
+            Assert.IsTrue(entries.Where(entry => entry.Identifier == "a").All(entry => entry.ShowOnOverlay));
+        }
+
+        [TestMethod]
         public void Catalog_DoesNotAddAValueTheRendererCannotShow()
         {
             var editor = Create("A:a, (B:b)", out var entries);
@@ -620,10 +868,129 @@ namespace CapFrameX.Test.ViewModel.OverlayRows
             var entry = OverlayRowProfile.Create("a", "A");
             entry.Value = reading;
             entry.ValueAlignmentAndDigits = format;
-            Assert.AreEqual(expected, OverlayValueItem.FormatValue(entry));
+            Assert.AreEqual(expected, OverlayValueItem.FormatValue(entry, entry.Value));
 
             entry.IsNumeric = false;
-            Assert.AreEqual(string.Empty, OverlayValueItem.FormatValue(entry));
+            Assert.AreEqual(string.Empty, OverlayValueItem.FormatValue(entry, entry.Value));
+        }
+
+        [TestMethod]
+        [DataRow("{0,5:F0}", "%  ", 9.0, "000")]
+        [DataRow("{0,5:F0}", "MHz", 800.0, "0000")]
+        [DataRow("{0,5:F1}", "ms ", 7.1, "000.0")]
+        [DataRow("{0,5:F3}", "V  ", 1.05, "00.000")]
+        [DataRow(null, null, 71.5, "00.0")]
+        [DataRow("{0,5:F0}", "°C ", null, "000")]
+        [DataRow("{0,5:F0}", "FPS", 12345.0, "00000")]
+        public void AValue_ReservesTheRoomOfItsUsualReadings(string format, string unit, object reading, string expected)
+        {
+            var editor = Create("A:a", out var entries);
+            entries[0].ValueAlignmentAndDigits = format;
+            entries[0].ValueUnitFormat = unit;
+            entries[0].Value = reading;
+            editor.RefreshValues();
+            var value = Row(editor, "A").Values[0];
+            Assert.AreEqual(expected, value.ReservedText);
+
+            entries[0].Value = 1.0;
+            editor.RefreshValues();
+            Assert.AreEqual(expected, value.ReservedText, "it never gets narrower");
+
+            entries[0].IsNumeric = false;
+            editor.RefreshValues();
+            Assert.AreEqual(string.Empty, value.ReservedText, "a text has no reading");
+        }
+
+        [TestMethod]
+        public void AValue_ShowsWhatTheOverlayDraws()
+        {
+            // With the CapFrameX renderers only the drawn copies hold the frame values; the entry of the
+            // profile holds those of RTSS, which are 0 without it.
+            var drawn = Array.Empty<IOverlayEntry>();
+            var editor = Create(Parse("A:Framerate, B:b"), out var entries, () => drawn);
+            entries[0].Value = 0.0;
+            entries[1].Value = 7.0;
+            editor.RefreshValues();
+            Assert.AreEqual("0", Row(editor, "A").Values[0].ValueText, "nothing was drawn yet");
+
+            var copy = entries[0].Clone();
+            copy.Value = 60.0;
+            drawn = new[] { copy, null };
+            editor.RefreshValues();
+            Assert.AreEqual("60", Row(editor, "A").Values[0].ValueText);
+            Assert.AreEqual("7", Row(editor, "B").Values[0].ValueText, "a value that is not drawn keeps its own reading");
+
+            editor.AddEmptyLineCommand.Execute(Row(editor, "B"));
+            Assert.AreEqual("60", Row(editor, "A").Values[0].ValueText, "an edit does not fall back to the profile");
+
+            drawn = null;
+            editor.RefreshValues();
+            Assert.AreEqual("0", Row(editor, "A").Values[0].ValueText);
+        }
+
+        [TestMethod]
+        public void TheAppRow_HasTheNameTheOverlayDraws()
+        {
+            var drawn = Array.Empty<IOverlayEntry>();
+            var editor = Create(Parse("<APP>:Framerate, B:b"), out var entries, () => drawn);
+            var row = Row(editor, "<APP>");
+            Assert.AreEqual("<APP>", row.Label, "RTSS puts the name in by itself");
+
+            var copies = entries.Select(entry => entry.Clone()).ToArray();
+            copies[0].GroupName = "D3D12";
+            copies[1].GroupName = "Former name";
+            drawn = copies;
+            var raised = new List<string>();
+            row.PropertyChanged += (_, e) => raised.Add(e.PropertyName);
+            editor.RefreshValues();
+            editor.RefreshValues();
+
+            Assert.AreEqual("D3D12", row.Label);
+            Assert.AreEqual("<APP>", row.Name, "the profile keeps the placeholder");
+            Assert.AreEqual(1, raised.Count(name => name == nameof(OverlayRowItem.Label)));
+            Assert.IsTrue(row.HasAppName);
+            Assert.AreEqual("B", Row(editor, "B").Label, "only the placeholder is replaced");
+            Assert.IsFalse(Row(editor, "B").HasAppName);
+
+            editor.AddEmptyLineCommand.Execute(Row(editor, "B"));
+            Assert.AreEqual("D3D12", row.Label);
+        }
+
+        [TestMethod]
+        [DataRow("CustomCPU")]
+        [DataRow("CustomGPU")]
+        [DataRow("CustomRAM")]
+        [DataRow("Mainboard")]
+        [DataRow("OS")]
+        [DataRow("GPUDriver")]
+        public void ASystemInfo_ShowsItsText(string identifier)
+        {
+            var editor = Create($"A:{identifier}", out var entries);
+            var value = Row(editor, "A").Values[0];
+            entries[0].IsNumeric = false;
+            entries[0].Value = "Core i3-13100F ";
+            editor.RefreshValues();
+
+            Assert.AreEqual("Core i3-13100F", value.ValueText);
+            Assert.AreEqual(string.Empty, value.ReservedText, "the text does not change, so it needs no spare room");
+            Assert.AreEqual($"{identifier}: Core i3-13100F", value.FullText);
+
+            entries[0].Value = null;
+            editor.RefreshValues();
+            Assert.AreEqual(string.Empty, value.ValueText);
+            Assert.AreEqual(identifier, value.FullText);
+        }
+
+        [TestMethod]
+        public void AChangingText_IsNotShown()
+        {
+            // The capture status is a sentence with the name of the game and would move the values behind it.
+            var editor = Create("A:CaptureServiceStatus", out var entries);
+            entries[0].IsNumeric = false;
+            entries[0].Value = "\"Game\" ready to capture...";
+            editor.RefreshValues();
+
+            Assert.AreEqual(string.Empty, Row(editor, "A").Values[0].ValueText);
         }
 
         private static OverlayRowItem Row(OverlayRowEditor editor, string name)
@@ -634,6 +1001,13 @@ namespace CapFrameX.Test.ViewModel.OverlayRows
             CollectionAssert.AreEqual(editor.SelectedRows.ToList(), editor.Items.OfType<OverlayRowItem>().Where(row => row.IsSelected).ToList());
             return string.Join(" ", editor.SelectedRows.Select(row => row.Name));
         }
+
+        // The highlighted value, which Delete removes alone.
+        private static string Picked(OverlayRowEditor editor) => string.Join(" ", editor.Items.OfType<OverlayRowItem>()
+            .SelectMany(row => row.Values).Where(value => value.IsPicked).Select(value => value.Entry.Identifier));
+
+        private static string Values(OverlayRowEditor editor)
+            => OverlayRowProfile.Rows(editor.Items.OfType<OverlayRowItem>().SelectMany(row => row.Row.Entries));
 
         private static void Press(OverlayRowEditor editor, string name) => editor.Press(Row(editor, name));
 
@@ -676,7 +1050,8 @@ namespace CapFrameX.Test.ViewModel.OverlayRows
         private static OverlayRowEditor Create(string profile, out ObservableCollection<IOverlayEntry> entries)
             => Create(Parse(profile), out entries);
 
-        private static OverlayRowEditor Create(IEnumerable<IOverlayEntry> profile, out ObservableCollection<IOverlayEntry> entries)
+        private static OverlayRowEditor Create(IEnumerable<IOverlayEntry> profile, out ObservableCollection<IOverlayEntry> entries,
+            Func<IReadOnlyList<IOverlayEntry>> getDrawnEntries = null)
         {
             var collection = new ObservableCollection<IOverlayEntry>(profile);
             entries = collection;
@@ -684,7 +1059,7 @@ namespace CapFrameX.Test.ViewModel.OverlayRows
             {
                 for (int i = 0; i < order.Count; i++)
                     collection.Move(collection.IndexOf(order[i]), i);
-            });
+            }, getDrawnEntries);
             editor.Reset();
             return editor;
         }
@@ -704,6 +1079,9 @@ namespace CapFrameX.Test.ViewModel.OverlayRows
 
         private static void Toggle(OverlayRowEditor editor, string identifier)
             => editor.ToggleCatalogValueCommand.Execute(editor.CatalogItems.Single(item => item.IsValue && item.Label == identifier));
+
+        private static string CatalogValues(OverlayRowEditor editor)
+            => string.Join(" ", editor.CatalogItems.Where(item => item.IsValue).Select(item => item.Label));
 
         private static string Labels(OverlayRowEditor editor) => string.Join(" | ", editor.CatalogItems.Select(item => item.Label));
 

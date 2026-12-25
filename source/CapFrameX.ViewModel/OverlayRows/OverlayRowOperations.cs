@@ -11,10 +11,10 @@ namespace CapFrameX.ViewModel.OverlayRows
     /// order of the entries, so files and renderers know nothing of them. Every method changes the
     /// entries' properties and returns the order the list has to take; hidden entries keep their place.
     /// <para>
-    /// Empty lines behave like rows of their own that stay where they are; only the arrows of a row add
-    /// or remove them. A row that moves away or is removed leaves its empty lines behind and takes along
-    /// none; where it is dropped decides which ones are above it there. Their number changes in one case
-    /// only: no row is left to store the ones below the last row.
+    /// Empty lines behave like rows of their own that stay where they are; only the user adds or removes
+    /// them, with the arrows of a row or the x of an empty line. A row that moves away or is removed leaves
+    /// its empty lines behind and takes along none; where it is dropped decides which ones are above it
+    /// there. Their number changes in one case only: no row is left to store the ones below the last row.
     /// </para>
     /// </summary>
     internal static class OverlayRowOperations
@@ -209,7 +209,8 @@ namespace CapFrameX.ViewModel.OverlayRows
 
         /// <summary>
         /// Renames a row. The name of another row joins that row, as entries with one group name share a
-        /// row. A row of several values keeps them together without a label, too.
+        /// row. A row without a label gets a name of spaces of its own: it keeps several values together,
+        /// and RTSS would draw all rows with an empty name in one line.
         /// </summary>
         public static List<IOverlayEntry> RenameRow(IReadOnlyList<IOverlayEntry> entries, OverlayRow row, string name)
         {
@@ -223,10 +224,9 @@ namespace CapFrameX.ViewModel.OverlayRows
 
             row = rows[index];
             if (string.IsNullOrWhiteSpace(name))
-                name = row.Entries.Count > 1 ? GetFreeBlankName(entries) : string.Empty;
+                name = GetFreeBlankName(entries);
 
-            var target = name.Length == 0 ? null
-                : rows.FirstOrDefault(candidate => candidate != row && candidate.Name == name);
+            var target = rows.FirstOrDefault(candidate => candidate != row && candidate.Name == name);
             if (target != null && CanAddToRow(row.Entries, target))
                 return AddToRow(entries, row.Entries, target, target.Entries.Count);
 

@@ -580,6 +580,67 @@ namespace CapFrameX.Test.Data
             _rtssServiceMock.Verify(x => x.Refresh(), Times.Never, "RTSS no longer renders the overlay.");
         }
 
+        // What the capture switched off, its end switches on again: the overlay and RTSS' global OSD stayed
+        // off for good when the option was unticked in between.
+        [TestMethod]
+        [DataRow(EOverlayRenderer.InGame)]
+        [DataRow(EOverlayRenderer.Rtss)]
+        public async Task AutoDisableOverlay_UntickedDuringTheCapture_StillShowsTheOverlayAgain(EOverlayRenderer renderer)
+        {
+            _appConfigurationMock.WireOverlayRenderer(renderer);
+            _appConfigurationMock.SetupProperty(x => x.AutoDisableOverlay, true);
+            _appConfigurationMock.SetupProperty(x => x.IsOverlayActive, true);
+
+            _mockCaptureService.StartCaptureService(null);
+            await _captureManager.StartCapture(CreateValidCaptureOptions());
+            Assert.IsFalse(_appConfigurationMock.Object.IsOverlayActive);
+
+            _appConfigurationMock.Object.AutoDisableOverlay = false;
+            _mockCaptureService.EmitFrames(5);
+            await _captureManager.StopCapture();
+
+            Assert.IsTrue(_appConfigurationMock.Object.IsOverlayActive, "The overlay stayed off after the capture.");
+            Assert.IsFalse(_captureManager.OSDAutoDisabled);
+            _rtssServiceMock.Verify(x => x.OnOSDOn(), Times.Exactly(renderer == EOverlayRenderer.Rtss ? 1 : 0));
+        }
+
+        [TestMethod]
+        public async Task AutoDisableOverlay_TickedDuringTheCapture_LeavesAnOverlayAloneThatWasOff()
+        {
+            _appConfigurationMock.WireOverlayRenderer(EOverlayRenderer.Rtss);
+            _appConfigurationMock.SetupProperty(x => x.AutoDisableOverlay, false);
+            _appConfigurationMock.SetupProperty(x => x.IsOverlayActive, false);
+
+            _mockCaptureService.StartCaptureService(null);
+            await _captureManager.StartCapture(CreateValidCaptureOptions());
+            _appConfigurationMock.Object.AutoDisableOverlay = true;
+            _mockCaptureService.EmitFrames(5);
+            await _captureManager.StopCapture();
+
+            Assert.IsFalse(_appConfigurationMock.Object.IsOverlayActive);
+            _rtssServiceMock.Verify(x => x.OnOSDOn(), Times.Never);
+        }
+
+        // The page says why the overlay is hidden, and reads it when the change is published.
+        [TestMethod]
+        public async Task AutoDisableOverlay_IsKnownWhenTheChangeIsPublished()
+        {
+            _appConfigurationMock.WireOverlayRenderer(EOverlayRenderer.InGame);
+            _appConfigurationMock.Setup(x => x.AutoDisableOverlay).Returns(true);
+            _appConfigurationMock.SetupProperty(x => x.IsOverlayActive, true);
+            var hiddenByCapture = new List<bool>();
+            var activeStream = new Subject<bool>();
+            activeStream.Subscribe(_ => hiddenByCapture.Add(_captureManager.OSDAutoDisabled));
+            _overlayServiceMock.Setup(x => x.IsOverlayActiveStream).Returns(activeStream);
+
+            _mockCaptureService.StartCaptureService(null);
+            await _captureManager.StartCapture(CreateValidCaptureOptions());
+            _mockCaptureService.EmitFrames(5);
+            await _captureManager.StopCapture();
+
+            CollectionAssert.AreEqual(new[] { true, false }, hiddenByCapture);
+        }
+
         [TestMethod]
         public async Task StopCapture_AddsLogEntry()
         {

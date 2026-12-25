@@ -39,3 +39,6 @@ lost or reached the hook late, the hook kept working, and raw input saw every on
 thread stalls, Windows holds back all keyboard input for up to the timeout per keystroke. Tests:
 `HotkeyWitnessLedgerTest`, and `HotkeyWitnessIntegrationTest` (category `Integration`, see "Run
 Tests" in `.claude/rules/build/testing.md`), which writes its verdicts per press to the test output.
+
+The boxes that set a hotkey (`*HotkeyTextBox_PreviewKeyDown`, Capture and Overlay page) take every key as
+the new one except Tab and Shift+Tab, which move the focus (`CXHotkey.MovesFocus`). Test: `HotkeyTextBoxTest`.

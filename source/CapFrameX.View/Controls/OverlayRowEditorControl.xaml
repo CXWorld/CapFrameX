@@ -35,13 +35,28 @@
             </DataTemplate>
 
             <DataTemplate DataType="{x:Type rows:OverlayEmptyLineItem}">
-                <Grid Height="19" Margin="26,0,3,0" VerticalAlignment="Center">
+                <Grid Height="19" Margin="26,0,3,0" VerticalAlignment="Center" Background="Transparent" MouseLeftButtonDown="OnEmptyLineMouseLeftButtonDown">
                     <Rectangle RadiusX="4" RadiusY="4" StrokeThickness="1" StrokeDashArray="3 2" SnapsToDevicePixels="True"
                                Stroke="{DynamicResource MaterialDesign.Brush.ForegroundLight}" Opacity="0.7" />
                     <TextBlock Margin="8,0" VerticalAlignment="Center" FontSize="12" FontStyle="Italic"
                                Foreground="{DynamicResource MaterialDesign.Brush.Foreground}" Opacity="0.7"
                                Text="{loc:Tr OverlayRows_EmptyLine}" />
+                    <!--Not hidden but transparent, so that the Tab key reaches it.-->
+                    <Button x:Name="RemoveLine" Style="{StaticResource OverlayRowIconButton}" Width="18" Height="19" HorizontalAlignment="Right" Opacity="0"
+                            ToolTip="{loc:Tr OverlayRows_RemoveThisEmptyLine}" AutomationProperties.Name="{loc:Tr OverlayRows_RemoveThisEmptyLine}"
+                            Command="{Binding DataContext.RowEditor.RemoveThisEmptyLineCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
+                            CommandParameter="{Binding}" Click="OnRemoveEmptyLineClick">
+                        <materialDesign:PackIcon Kind="Close" Width="15" Height="15" />
+                    </Button>
                 </Grid>
+                <DataTemplate.Triggers>
+                    <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                        <Setter TargetName="RemoveLine" Property="Opacity" Value="1" />
+                    </DataTrigger>
+                    <Trigger SourceName="RemoveLine" Property="IsKeyboardFocused" Value="True">
+                        <Setter TargetName="RemoveLine" Property="Opacity" Value="1" />
+                    </Trigger>
+                </DataTemplate.Triggers>
             </DataTemplate>
 
             <DataTemplate x:Key="ValueChip" DataType="{x:Type rows:OverlayValueItem}">
@@ -55,15 +70,19 @@
                                                      Margin="3,0,-2,0" VerticalAlignment="Center" Visibility="{Binding HasLimit, Converter={StaticResource TrueToVisibleConverter}}" />
                             <materialDesign:PackIcon DockPanel.Dock="Right" Kind="ChartLineVariant" Width="13" Height="13"
                                                      Margin="3,0,-2,0" VerticalAlignment="Center" Visibility="{Binding HasGraph, Converter={StaticResource TrueToVisibleConverter}}" />
-                            <TextBlock x:Name="ValueText" DockPanel.Dock="Right" Margin="5,0,0,0" FontSize="11.5" FontWeight="SemiBold"
-                                       VerticalAlignment="Center" Text="{Binding ValueText}">
-                                <TextBlock.Foreground>
-                                    <MultiBinding Converter="{StaticResource ReadableColorConverter}">
-                                        <Binding Path="Color" />
-                                        <Binding Path="Background" RelativeSource="{RelativeSource AncestorType=ListBox}" />
-                                    </MultiBinding>
-                                </TextBlock.Foreground>
-                            </TextBlock>
+                            <Grid x:Name="Value" DockPanel.Dock="Right" Margin="5,0,0,0" VerticalAlignment="Center" TextElement.FontSize="11.5" TextElement.FontWeight="SemiBold">
+                                <!--Invisible: it keeps the room, so that the next values stay where they are.-->
+                                <TextBlock Text="{Binding ReservedText}" Visibility="Hidden" />
+                                <!--Only the name of a part, such as the graphics card, reaches the limit.-->
+                                <TextBlock x:Name="ValueText" HorizontalAlignment="Right" MaxWidth="180" TextTrimming="CharacterEllipsis" Text="{Binding ValueText}">
+                                    <TextBlock.Foreground>
+                                        <MultiBinding Converter="{StaticResource ReadableColorConverter}">
+                                            <Binding Path="Color" />
+                                            <Binding Path="Background" RelativeSource="{RelativeSource AncestorType=ListBox}" />
+                                        </MultiBinding>
+                                    </TextBlock.Foreground>
+                                </TextBlock>
+                            </Grid>
                             <TextBlock x:Name="LabelText" FontSize="11.5" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                                        Text="{Binding Label}" />
                         </DockPanel>
@@ -75,12 +94,12 @@
                 </Grid>
                 <DataTemplate.Triggers>
                     <Trigger SourceName="ValueText" Property="Text" Value="">
-                        <Setter TargetName="ValueText" Property="Visibility" Value="Collapsed" />
+                        <Setter TargetName="Value" Property="Visibility" Value="Collapsed" />
                     </Trigger>
                     <DataTrigger Binding="{Binding IsAvailable}" Value="False">
                         <Setter TargetName="Chip" Property="Opacity" Value="0.45" />
                     </DataTrigger>
-                    <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                    <DataTrigger Binding="{Binding IsPicked}" Value="True">
                         <Setter TargetName="Chip" Property="Background" Value="{DynamicResource MaterialDesign.Brush.Primary}" />
                         <Setter TargetName="Chip" Property="TextElement.Foreground" Value="White" />
                         <Setter TargetName="ValueText" Property="Foreground" Value="White" />
@@ -130,7 +149,7 @@
                                     <Style TargetType="ContentPresenter">
                                         <Setter Property="ToolTip">
                                             <Setter.Value>
-                                                <TextBlock Text="{Binding Label}" />
+                                                <TextBlock Text="{Binding FullText}" />
                                             </Setter.Value>
                                         </Setter>
                                         <Setter Property="ctrls:TrimmedTextToolTip.IsEnabled" Value="True" />
@@ -275,8 +294,13 @@
                         <Setter TargetName="Label" Property="FontSize" Value="12" />
                         <Setter TargetName="Label" Property="FontWeight" Value="Normal" />
                     </DataTrigger>
+                    <!--The names of long values differ at the end only, so they take a second line.-->
                     <DataTrigger Binding="{Binding IsValue}" Value="True">
-                        <Setter TargetName="Line" Property="Height" Value="24" />
+                        <Setter TargetName="Line" Property="Height" Value="Auto" />
+                        <Setter TargetName="Line" Property="MinHeight" Value="24" />
+                        <Setter TargetName="Label" Property="Margin" Value="0,3" />
+                        <Setter TargetName="Label" Property="TextWrapping" Value="Wrap" />
+                        <Setter TargetName="Label" Property="TextTrimming" Value="None" />
                         <Setter TargetName="Expander" Property="Kind" Value="DragVertical" />
                         <Setter TargetName="Expander" Property="Opacity" Value="0.45" />
                         <Setter TargetName="ValueButton" Property="Visibility" Value="Visible" />
@@ -316,20 +340,21 @@
                     <TextBlock Text="{loc:Tr OverlayRows_InOverlay}" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
                     <TextBlock Margin="10,2,10,0" VerticalAlignment="Center" FontSize="11"
                                Foreground="{DynamicResource MaterialDesign.Brush.ForegroundLight}" Text="{Binding RowEditor.Summary}" />
-                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,2,0,0">
-                        <materialDesign:PackIcon Kind="SwapVertical" Width="14" Height="14" VerticalAlignment="Center" Margin="0,0,4,0"
-                                                 Foreground="{DynamicResource MaterialDesign.Brush.ForegroundLight}" />
-                        <TextBlock FontSize="11" VerticalAlignment="Center" Text="{loc:Tr OverlayRows_DragHint}"
-                                   Foreground="{DynamicResource MaterialDesign.Brush.ForegroundLight}" />
-                    </StackPanel>
                 </DockPanel>
-                <Button x:Name="AddValueButton" AutomationProperties.Name="{loc:Tr OverlayRows_AddValue}" DockPanel.Dock="Bottom" Height="26" Margin="2,4,0,0" Padding="12,0,16,0" HorizontalAlignment="Left"
-                        Style="{StaticResource OverlayRowPrimaryButton}" Command="{Binding RowEditor.ShowAddValuesCommand}" Click="OnAddValueClick">
-                    <StackPanel Orientation="Horizontal">
-                        <materialDesign:PackIcon Kind="Plus" Width="17" Height="17" Margin="0,0,6,0" VerticalAlignment="Center" />
-                        <TextBlock Text="{loc:Tr OverlayRows_AddValue}" VerticalAlignment="Center" />
-                    </StackPanel>
-                </Button>
+                <DockPanel DockPanel.Dock="Bottom" Height="26" Margin="2,4,8,0">
+                    <Button x:Name="AddValueButton" AutomationProperties.Name="{loc:Tr OverlayRows_AddValue}" DockPanel.Dock="Left" Height="26" Padding="12,0,16,0"
+                            Style="{StaticResource OverlayRowPrimaryButton}" Command="{Binding RowEditor.ShowAddValuesCommand}" Click="OnAddValueClick">
+                        <StackPanel Orientation="Horizontal">
+                            <materialDesign:PackIcon Kind="Plus" Width="17" Height="17" Margin="0,0,6,0" VerticalAlignment="Center" />
+                            <TextBlock Text="{loc:Tr OverlayRows_AddValue}" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <!--Two lines, as high as the button: the translations do not fit into one, nor into the header.-->
+                    <materialDesign:PackIcon Kind="SwapVertical" Width="14" Height="14" VerticalAlignment="Center" Margin="12,0,6,0"
+                                             Foreground="{DynamicResource MaterialDesign.Brush.ForegroundLight}" />
+                    <TextBlock FontSize="11" VerticalAlignment="Center" TextWrapping="Wrap" LineHeight="13" LineStackingStrategy="BlockLineHeight"
+                               Text="{loc:Tr OverlayRows_DragHint}" Foreground="{DynamicResource MaterialDesign.Brush.ForegroundLight}" />
+                </DockPanel>
                 <Grid>
                     <TextBlock Margin="24" TextWrapping="Wrap" TextAlignment="Center" VerticalAlignment="Center"
                                Foreground="{DynamicResource MaterialDesign.Brush.ForegroundLight}" Text="{loc:Tr OverlayRows_NothingShown}"
@@ -338,12 +363,33 @@
                              ItemsSource="{Binding RowEditor.Items}" Focusable="True"
                              AutomationProperties.Name="{loc:Tr OverlayRows_InOverlay}"
                              MouseMove="OnRowListMouseMove" MouseLeave="OnRowListMouseLeave" PreviewKeyDown="OnRowListPreviewKeyDown"
+                             PreviewMouseRightButtonDown="OnRowListMouseRightButtonDown" ContextMenuOpening="OnRowListContextMenuOpening"
                              dragdrop:DragDrop.IsDragSource="True" dragdrop:DragDrop.IsDropTarget="True"
                              dragdrop:DragDrop.DragHandler="{Binding RowEditor.DragHandler}"
                              dragdrop:DragDrop.DropHandler="{Binding RowEditor.DropHandler}"
                              dragdrop:DragDrop.DropTargetAdornerPen="{StaticResource InsertPen}"
                              dragdrop:DragDrop.DragAdornerTemplate="{StaticResource DragLabel}"
-                             dragdrop:DragDrop.SelectDroppedItems="False" />
+                             dragdrop:DragDrop.SelectDroppedItems="False">
+                        <ListBox.ContextMenu>
+                            <ContextMenu Style="{StaticResource CxContextMenu}" DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
+                                <MenuItem Command="{Binding RowEditor.MoveUpCommand}" Header="{loc:Tr OverlayRows_MoveUp}" InputGestureText="Alt+&#x2191;">
+                                    <MenuItem.Icon>
+                                        <materialDesign:PackIcon Kind="ArrowUp" />
+                                    </MenuItem.Icon>
+                                </MenuItem>
+                                <MenuItem Command="{Binding RowEditor.MoveDownCommand}" Header="{loc:Tr OverlayRows_MoveDown}" InputGestureText="Alt+&#x2193;">
+                                    <MenuItem.Icon>
+                                        <materialDesign:PackIcon Kind="ArrowDown" />
+                                    </MenuItem.Icon>
+                                </MenuItem>
+                                <MenuItem Command="{Binding RowEditor.JoinRowAboveCommand}" Header="{loc:Tr OverlayRows_JoinRowAbove}">
+                                    <MenuItem.Icon>
+                                        <materialDesign:PackIcon Kind="CallMerge" />
+                                    </MenuItem.Icon>
+                                </MenuItem>
+                            </ContextMenu>
+                        </ListBox.ContextMenu>
+                    </ListBox>
                 </Grid>
             </DockPanel>
         </Border>
@@ -395,7 +441,7 @@
                                     <TextBlock Style="{StaticResource OverlayRowLabel}" Text="{loc:Tr OverlayRows_ValueColor}" />
                                 </DockPanel>
                                 <Separator Style="{StaticResource OverlayRowSeparator}" />
-                                <DockPanel Height="32" ToolTip="{loc:Tr OverlayView_PercentageFormatHint}">
+                                <DockPanel Height="32" ToolTip="{loc:Tr OverlayRows_NameSizeHint}">
                                     <TextBlock DockPanel.Dock="Right" Style="{StaticResource OverlayRowLabel}" Margin="4,0,0,0" Text="%" />
                                     <TextBox DockPanel.Dock="Right" Style="{StaticResource OverlayRowTextBox}" Width="60" TextAlignment="Right"
                                              Text="{Binding RowEditor.SelectionNameSize, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="{loc:Tr OverlayRows_NameSize}"
@@ -403,7 +449,7 @@
                                              materialDesign:HintAssist.Hint="{loc:Tr OverlayRows_Mixed}" materialDesign:HintAssist.IsFloating="False" />
                                     <TextBlock Style="{StaticResource OverlayRowLabel}" Text="{loc:Tr OverlayRows_NameSize}" />
                                 </DockPanel>
-                                <DockPanel Height="32" ToolTip="{loc:Tr OverlayView_PercentageFormatHint}">
+                                <DockPanel Height="32" ToolTip="{loc:Tr OverlayRows_ValueSizeHint}">
                                     <TextBlock DockPanel.Dock="Right" Style="{StaticResource OverlayRowLabel}" Margin="4,0,0,0" Text="%" />
                                     <TextBox DockPanel.Dock="Right" Style="{StaticResource OverlayRowTextBox}" Width="60" TextAlignment="Right"
                                              Text="{Binding RowEditor.SelectionValueSize, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="{loc:Tr OverlayRows_ValueSize}"
@@ -434,13 +480,19 @@
                                 <StackPanel Visibility="{Binding RowEditor.SelectedRow.HasLabel, Converter={StaticResource TrueToVisibleConverter}}">
                                     <TextBlock Style="{StaticResource OverlayRowSection}" Text="{loc:Tr OverlayRows_Row}" />
                                     <DockPanel Height="32">
-                                        <ctrls:CXColorPicker DockPanel.Dock="Right" Style="{StaticResource OverlayRowSwatch}" ToolTip="{loc:Tr OverlayRows_Color}"
-                                                             SelectedColor="{Binding RowEditor.SelectedRow.Color, Converter={StaticResource StringColorConverter}, Mode=TwoWay}" />
                                         <TextBlock Style="{StaticResource OverlayRowLabel}" MinWidth="52" Margin="0,0,10,0" Text="{loc:Tr OverlayRows_Name}" />
-                                        <TextBox x:Name="RowName" Style="{StaticResource OverlayRowTextBox}" Margin="0,0,10,0"
+                                        <TextBox x:Name="RowName" Style="{StaticResource OverlayRowTextBox}"
                                                  Text="{Binding RowEditor.SelectedRow.Name, UpdateSourceTrigger=LostFocus}"
                                                  AutomationProperties.Name="{loc:Tr OverlayRows_Name}" PreviewKeyDown="OnFieldPreviewKeyDown"
                                                  materialDesign:HintAssist.Hint="{loc:Tr OverlayRows_NoLabel}" materialDesign:HintAssist.IsFloating="False" />
+                                    </DockPanel>
+                                    <TextBlock Margin="62,2,0,4" FontSize="11" TextWrapping="Wrap" Text="{loc:Tr OverlayRows_AppNameHint}"
+                                               Foreground="{DynamicResource MaterialDesign.Brush.ForegroundLight}"
+                                               Visibility="{Binding RowEditor.SelectedRow.HasAppName, Converter={StaticResource TrueToVisibleConverter}, FallbackValue=Collapsed}" />
+                                    <DockPanel Height="32">
+                                        <ctrls:CXColorPicker DockPanel.Dock="Right" Style="{StaticResource OverlayRowSwatch}" ToolTip="{loc:Tr OverlayRows_NameColor}"
+                                                             SelectedColor="{Binding RowEditor.SelectedRow.Color, Converter={StaticResource StringColorConverter}, Mode=TwoWay}" />
+                                        <TextBlock Style="{StaticResource OverlayRowLabel}" Text="{loc:Tr OverlayRows_NameColor}" />
                                     </DockPanel>
                                     <Separator Style="{StaticResource OverlayRowSeparator}" />
                                 </StackPanel>
@@ -454,7 +506,7 @@
                                     </ItemsControl.ItemsPanel>
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate DataType="{x:Type rows:OverlayValueItem}">
-                                            <Border x:Name="Surface" Height="22" Margin="0,0,6,4" CornerRadius="4"
+                                            <Border x:Name="Surface" MinHeight="22" Margin="0,0,6,4" CornerRadius="4"
                                                     Background="{DynamicResource MaterialDesign.Brush.TextBox.HoverBackground}">
                                                 <DockPanel>
                                                     <Button x:Name="RemoveValue" DockPanel.Dock="Right" Style="{StaticResource OverlayRowIconButton}" Width="20" Height="20" Margin="-4,0,1,0"
@@ -466,8 +518,7 @@
                                                     <Button Style="{StaticResource OverlayRowChipButton}" AutomationProperties.Name="{Binding Label}"
                                                             Command="{Binding DataContext.RowEditor.SelectValueCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                             CommandParameter="{Binding}">
-                                                        <TextBlock Text="{Binding Label}" FontSize="11.5" TextTrimming="CharacterEllipsis"
-                                                                   ToolTip="{Binding Label}" ctrls:TrimmedTextToolTip.IsEnabled="True" />
+                                                        <TextBlock Margin="0,3" Text="{Binding Label}" FontSize="11.5" TextWrapping="Wrap" />
                                                     </Button>
                                                 </DockPanel>
                                             </Border>
@@ -484,9 +535,9 @@
 
                                 <StackPanel IsEnabled="{Binding OverlayItemsOptionsEnabled}">
                                     <DockPanel Height="32">
-                                        <ctrls:CXColorPicker DockPanel.Dock="Right" Style="{StaticResource OverlayRowSwatch}" ToolTip="{loc:Tr OverlayRows_Color}"
+                                        <ctrls:CXColorPicker DockPanel.Dock="Right" Style="{StaticResource OverlayRowSwatch}" ToolTip="{loc:Tr OverlayRows_ValueColor}"
                                                              SelectedColor="{Binding SelectedOverlayEntry.Color, Converter={StaticResource StringColorConverter}, Mode=TwoWay}" />
-                                        <TextBlock Style="{StaticResource OverlayRowLabel}" Text="{loc:Tr OverlayRows_Color}" />
+                                        <TextBlock Style="{StaticResource OverlayRowLabel}" Text="{loc:Tr OverlayRows_ValueColor}" />
                                     </DockPanel>
                                     <!--Limits exist for numeric entries only.-->
                                     <StackPanel Visibility="{Binding SelectedOverlayEntry.IsNumeric, Converter={StaticResource TrueToVisibleConverter}, FallbackValue=Collapsed}">
@@ -522,14 +573,14 @@
                                                 <ColumnDefinition Width="8" />
                                                 <ColumnDefinition />
                                             </Grid.ColumnDefinitions>
-                                            <DockPanel ToolTip="{loc:Tr OverlayView_PercentageFormatHint}">
+                                            <DockPanel ToolTip="{loc:Tr OverlayRows_NameSizeHint}">
                                                 <TextBlock DockPanel.Dock="Right" Style="{StaticResource OverlayRowLabel}" Margin="4,0,0,0" Text="%" />
                                                 <TextBox DockPanel.Dock="Right" Style="{StaticResource OverlayRowTextBox}" Width="32" TextAlignment="Right"
                                                          Text="{Binding RowEditor.SelectedRow.FontSize, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="{loc:Tr OverlayRows_NameSize}"
                                                          PreviewKeyDown="OnFieldPreviewKeyDown" PreviewTextInput="OnNumberPreviewTextInput" />
                                                 <TextBlock Style="{StaticResource OverlayRowLabel}" Text="{loc:Tr OverlayRows_NameSize}" />
                                             </DockPanel>
-                                            <DockPanel Grid.Column="2" ToolTip="{loc:Tr OverlayView_PercentageFormatHint}">
+                                            <DockPanel Grid.Column="2" ToolTip="{loc:Tr OverlayRows_ValueSizeHint}">
                                                 <TextBlock DockPanel.Dock="Right" Style="{StaticResource OverlayRowLabel}" Margin="4,0,0,0" Text="%" />
                                                 <TextBox DockPanel.Dock="Right" Style="{StaticResource OverlayRowTextBox}" Width="32" TextAlignment="Right"
                                                          Text="{Binding SelectedOverlayEntry.ValueFontSize, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="{loc:Tr OverlayRows_ValueSize}"
@@ -574,17 +625,19 @@
                                             <materialDesign:PackIcon Kind="ChevronDown" Width="16" Height="16" Margin="6,0,0,0" VerticalAlignment="Center" />
                                         </StackPanel>
                                     </Button>
-                                    <Popup x:Name="CopyStylePopup" PlacementTarget="{Binding ElementName=CopyStyleButton}" Placement="Top" VerticalOffset="4"
-                                           StaysOpen="False" AllowsTransparency="True" Width="{Binding ActualWidth, ElementName=CopyStyleButton}">
-                                        <materialDesign:Card Margin="4" UniformCornerRadius="4" Background="{DynamicResource MaterialDesign.Brush.TextBox.FilledBackground}"
-                                                             Foreground="{DynamicResource MaterialDesign.Brush.Foreground}">
+                                    <Popup x:Name="CopyStylePopup" PlacementTarget="{Binding ElementName=CopyStyleButton}" Placement="Top"
+                                           VerticalOffset="-4" StaysOpen="False" AllowsTransparency="True">
+                                        <Border Style="{StaticResource CxFloatingSurface}" Width="{Binding ActualWidth, ElementName=CopyStyleButton}"
+                                                TextElement.Foreground="{DynamicResource MaterialDesign.Brush.Foreground}">
                                             <StackPanel Margin="0,8,0,4">
+                                                <TextBlock Style="{StaticResource OverlayRowSection}" Margin="12,0,12,6" Text="{loc:Tr OverlayRows_CopyWhat}" />
                                                 <WrapPanel Margin="12,0,12,6">
                                                     <CheckBox Margin="0,0,14,2" FontSize="12.5" IsChecked="{Binding Checkboxes.Colors}" Content="{loc:Tr OverlayView_Colors}" />
                                                     <CheckBox Margin="0,0,14,2" FontSize="12.5" IsChecked="{Binding Checkboxes.Limits}" Content="{loc:Tr OverlayView_Limits}" />
                                                     <CheckBox Margin="0,0,0,2" FontSize="12.5" IsChecked="{Binding Checkboxes.Format}" Content="{loc:Tr OverlayView_Format}" />
                                                 </WrapPanel>
-                                                <Border Height="1" Margin="0,0,0,4" Background="{DynamicResource MaterialDesign.Brush.TextBox.HoverBackground}" />
+                                                <Border Height="1" Margin="0,0,0,8" Background="{DynamicResource MaterialDesign.Brush.TextBox.HoverBackground}" />
+                                                <TextBlock Style="{StaticResource OverlayRowSection}" Margin="12,0,12,2" Text="{loc:Tr OverlayRows_CopyWhere}" />
                                                 <Button Style="{StaticResource OverlayRowMenuButton}" Content="{loc:Tr OverlayRows_CopyToRow}" ToolTip="{loc:Tr OverlayView_SetSelectedOptionsForAll}"
                                                         Command="{Binding SetFormatForGroupNameCommand}" IsEnabled="{Binding SetGroupButtonEnabled}" Click="OnCopyStyleTargetClick" />
                                                 <Button Style="{StaticResource OverlayRowMenuButton}" Content="{Binding CopyToSensorTypeText}" ToolTip="{loc:Tr OverlayView_SetSelectedOptionsForAll2}"
@@ -594,7 +647,7 @@
                                                 <Button Style="{StaticResource OverlayRowMenuButton}" Content="{loc:Tr OverlayRows_CopyToValues}" ToolTip="{loc:Tr OverlayView_SetSelectedOptionsForAll4}"
                                                         Command="{Binding SetFormatForAllValuesCommand}" Click="OnCopyStyleTargetClick" />
                                             </StackPanel>
-                                        </materialDesign:Card>
+                                        </Border>
                                     </Popup>
                                 </StackPanel>
                             </StackPanel>
@@ -606,11 +659,17 @@
                         <TextBox x:Name="CatalogSearch" DockPanel.Dock="Top" Style="{StaticResource OverlayRowTextBox}" Height="28" Margin="0,0,12,6"
                                  Text="{Binding RowEditor.CatalogSearchText, UpdateSourceTrigger=PropertyChanged}"
                                  materialDesign:HintAssist.Hint="{loc:Tr OverlayView_Search}" materialDesign:HintAssist.IsFloating="False"
-                                 materialDesign:TextFieldAssist.HasClearButton="True" ToolTip="{loc:Tr OverlayView_SearchInDescriptionGroupName}" />
-                        <ListBox x:Name="CatalogList" Style="{StaticResource OverlayRowList}" ItemContainerStyle="{StaticResource OverlayCatalogListItem}"
-                                 ItemsSource="{Binding RowEditor.CatalogItems}" AutomationProperties.Name="{loc:Tr OverlayRows_AddValues}"
-                                 dragdrop:DragDrop.IsDragSource="True" dragdrop:DragDrop.DragHandler="{Binding RowEditor.DragHandler}"
-                                 dragdrop:DragDrop.DragAdornerTemplate="{StaticResource DragLabel}" />
+                                 materialDesign:TextFieldAssist.HasClearButton="True" ToolTip="{loc:Tr OverlayRows_SearchHint}" AutomationProperties.Name="{loc:Tr OverlayView_Search}" />
+                        <Grid>
+                            <ListBox x:Name="CatalogList" Style="{StaticResource OverlayRowList}" ItemContainerStyle="{StaticResource OverlayCatalogListItem}"
+                                     ItemsSource="{Binding RowEditor.CatalogItems}" AutomationProperties.Name="{loc:Tr OverlayRows_AddValues}"
+                                     dragdrop:DragDrop.IsDragSource="True" dragdrop:DragDrop.DragHandler="{Binding RowEditor.DragHandler}"
+                                     dragdrop:DragDrop.DragAdornerTemplate="{StaticResource DragLabel}" />
+                            <TextBlock Margin="12,40,24,0" TextWrapping="Wrap" TextAlignment="Center" Text="{loc:Tr OverlayRows_NothingFound}"
+                                       Foreground="{DynamicResource MaterialDesign.Brush.ForegroundLight}"
+                                       Visibility="{Binding RowEditor.IsCatalogSearchEmpty, Converter={StaticResource TrueToVisibleConverter}, FallbackValue=Collapsed}"
+                                       AutomationProperties.LiveSetting="Polite" IsVisibleChanged="OnNothingFoundVisibleChanged" />
+                        </Grid>
                     </DockPanel>
                 </Grid>
             </DockPanel>

@@ -94,6 +94,8 @@ namespace CapFrameX.Test.ViewModel
         {
             _sensorService?.Dispose();
             _configurationChanges?.Dispose();
+            foreach (string file in Directory.GetFiles(_configFolder))
+                File.SetAttributes(file, FileAttributes.Normal);
             try { Directory.Delete(_configFolder, true); } catch { }
         }
 
@@ -212,7 +214,7 @@ namespace CapFrameX.Test.ViewModel
 
             viewModel.SelectProfileCommand.Execute("1");
 
-            Assert.IsFalse(viewModel.IsProfileSwitchDialogOpen);
+            Assert.IsFalse(viewModel.IsProfileDialogOpen);
             Assert.IsTrue(viewModel.IsConfig1Checked);
             PumpUntil(() => viewModel.OverlayEntries.Any() && !viewModel.OverlayEntries.SequenceEqual(before), "the profile was never shown");
         }
@@ -225,12 +227,12 @@ namespace CapFrameX.Test.ViewModel
             Toggle(viewModel.OverlayEntries.First());
 
             viewModel.SelectProfileCommand.Execute("1");
-            Assert.IsTrue(viewModel.IsProfileSwitchDialogOpen);
+            Assert.IsTrue(viewModel.IsProfileDialogOpen);
             Assert.IsTrue(viewModel.IsConfig0Checked, "the profile stays until the question is answered");
 
-            viewModel.CancelProfileSwitchCommand.Execute(null);
+            viewModel.CancelProfileDialogCommand.Execute(null);
             PumpFor(TimeSpan.FromMilliseconds(200));
-            Assert.IsFalse(viewModel.IsProfileSwitchDialogOpen);
+            Assert.IsFalse(viewModel.IsProfileDialogOpen);
             CollectionAssert.AreEqual(before, viewModel.OverlayEntries.ToArray());
             Assert.IsTrue(viewModel.SaveButtonIsEnable, "the changes are still there to save");
         }
@@ -250,7 +252,7 @@ namespace CapFrameX.Test.ViewModel
             PumpUntil(() => viewModel.IsConfig1Checked && viewModel.OverlayEntries.Any() && !viewModel.OverlayEntries.Contains(edited),
                 "the second profile was never shown");
             PumpFor(TimeSpan.FromMilliseconds(300));
-            Assert.IsFalse(viewModel.IsProfileSwitchDialogOpen);
+            Assert.IsFalse(viewModel.IsProfileDialogOpen);
             Assert.IsFalse(viewModel.SaveButtonIsEnable);
             Assert.IsFalse(viewModel.RowEditor.UndoCommand.CanExecute(), "the steps of the first profile do not belong to the second");
 
@@ -268,7 +270,7 @@ namespace CapFrameX.Test.ViewModel
             viewModel.SelectProfileCommand.Execute("0");
             PumpFor(TimeSpan.FromMilliseconds(200));
 
-            Assert.IsFalse(viewModel.IsProfileSwitchDialogOpen);
+            Assert.IsFalse(viewModel.IsProfileDialogOpen);
             Assert.IsTrue(viewModel.SaveButtonIsEnable);
         }
 
@@ -290,7 +292,23 @@ namespace CapFrameX.Test.ViewModel
             CollectionAssert.Contains(raised, nameof(OverlayViewModel.IsConfig0Checked), "the button of the former profile has to give way");
 
             PumpUntil(() => viewModel.OverlayEntries.Any() && !viewModel.OverlayEntries.SequenceEqual(before), "the profile was never shown");
-            Assert.IsFalse(viewModel.IsProfileSwitchDialogOpen);
+            Assert.IsFalse(viewModel.IsProfileDialogOpen);
+        }
+
+        [TestMethod]
+        public void TheProfileHotkey_ClosesAnOpenQuestion()
+        {
+            // Its answer would save into the profile the hotkey has just loaded.
+            var viewModel = CreateViewModel();
+            var before = viewModel.OverlayEntries.ToArray();
+            Toggle(viewModel.OverlayEntries.First());
+            viewModel.SelectProfileCommand.Execute("1");
+            Assert.IsTrue(viewModel.IsSwitchProfileQuestion);
+
+            Task.Run(() => viewModel.ConfigSwitchCommand.Execute("1")).Wait();
+
+            PumpUntil(() => viewModel.OverlayEntries.Any() && !viewModel.OverlayEntries.SequenceEqual(before), "the profile was never shown");
+            Assert.IsFalse(viewModel.IsProfileDialogOpen);
         }
 
         [TestMethod]
@@ -316,6 +334,130 @@ namespace CapFrameX.Test.ViewModel
 
             Assert.AreEqual(expected, Describe(viewModel));
             CollectionAssert.AreEqual(hidden, viewModel.OverlayEntries.Where(entry => !entry.ShowOnOverlay).Select(entry => entry.Identifier).ToList());
+        }
+
+        [TestMethod]
+        public void EntriesWithoutAGroupName_KeepTheirOwnEmptyLinesAfterLoading()
+        {
+            // Such an entry is a row of its own, so its empty lines are not those of the others.
+            var viewModel = CreateViewModel();
+            viewModel.ApplyOverlayTemplateCommand.Execute(EOverlayTemplate.Enthusiast);
+            PumpFor(TimeSpan.FromMilliseconds(50));
+            var entries = viewModel.OverlayEntries.Where(entry => entry.ShowOnOverlay).Take(3).ToList();
+            foreach (var entry in entries)
+            {
+                entry.GroupName = string.Empty;
+                entry.GroupSeparators = 0;
+            }
+            entries[2].GroupSeparators = 1;
+            PumpFor(TimeSpan.FromMilliseconds(50));
+            string expected = Describe(viewModel);
+            Save(viewModel);
+
+            _provider.SwitchConfigurationTo(0).Wait();
+
+            Assert.AreEqual(expected, Describe(CreateViewModel()));
+        }
+
+        [TestMethod]
+        public void SaveCopy_AsksBeforeItReplacesAnotherProfile()
+        {
+            var viewModel = CreateViewModel();
+            viewModel.ApplyOverlayTemplateCommand.Execute(EOverlayTemplate.Detailed);
+            string stored = File.ReadAllText(ProfileFile(1));
+
+            viewModel.SaveConfigCommand.Execute("1");
+            PumpFor(TimeSpan.FromMilliseconds(300));
+            Assert.IsTrue(viewModel.IsReplaceProfileQuestion);
+            Assert.AreEqual(stored, File.ReadAllText(ProfileFile(1)), "the profile stays until the question is answered");
+            viewModel.CancelProfileDialogCommand.Execute(null);
+            Assert.IsFalse(viewModel.IsProfileDialogOpen);
+            Assert.AreEqual(stored, File.ReadAllText(ProfileFile(1)));
+
+            viewModel.SaveConfigCommand.Execute("1");
+            viewModel.ReplaceProfileCommand.Execute(null);
+            PumpUntil(() => !viewModel.IsProfileDialogOpen && IsRewritten(ProfileFile(1), stored), "the copy was never saved");
+            Assert.IsTrue(viewModel.IsConfig0Checked, "a copy does not switch the profile");
+        }
+
+        [TestMethod]
+        public void SaveCopy_ToTheActiveProfile_SavesAtOnce()
+        {
+            var viewModel = CreateViewModel();
+            Toggle(viewModel.OverlayEntries.First());
+
+            viewModel.SaveConfigCommand.Execute("0");
+            PumpUntil(() => !viewModel.SaveButtonIsEnable, "the profile was never saved");
+
+            Assert.IsFalse(viewModel.IsProfileDialogOpen);
+        }
+
+        [TestMethod]
+        [DataRow(0, DisplayName = "Save")]
+        [DataRow(1, DisplayName = "Save copy to another profile")]
+        [DataRow(2, DisplayName = "Save and switch")]
+        public void AFailedSave_IsReported(int way)
+        {
+            var viewModel = CreateViewModel();
+            Toggle(viewModel.OverlayEntries.First());
+            File.SetAttributes(ProfileFile(way == 1 ? 1 : 0), FileAttributes.ReadOnly);
+
+            if (way == 0)
+                viewModel.SaveConfigCommand.Execute("3");
+            else if (way == 1)
+            {
+                viewModel.SaveConfigCommand.Execute("1");
+                viewModel.ReplaceProfileCommand.Execute(null);
+            }
+            else
+            {
+                viewModel.SelectProfileCommand.Execute("1");
+                viewModel.SaveAndSwitchProfileCommand.Execute(null);
+            }
+
+            PumpUntil(() => viewModel.IsSaveFailedMessage, "nothing said that the profile was not saved");
+            StringAssert.Contains(viewModel.ProfileDialogTitle, way == 1 ? "2" : "1");
+            Assert.IsTrue(viewModel.SaveButtonIsEnable, "the changes are still there to save");
+            Assert.IsTrue(viewModel.IsConfig0Checked, "the changes would be lost with a switch");
+        }
+
+        [TestMethod]
+        public void MinimumOverlay_LeavesNoGraphBehind()
+        {
+            var viewModel = CreateViewModel();
+            foreach (var entry in viewModel.OverlayEntries.Where(entry => entry.ShowGraphIsEnabled))
+                entry.ShowGraph = true;
+
+            viewModel.SetToMinOsdCommand.Execute(null);
+
+            CollectionAssert.AreEquivalent(new[] { "CaptureTimer", "Framerate", "Frametime" },
+                viewModel.OverlayEntries.Where(OverlayRow.IsInOverlay).Select(entry => entry.Identifier).ToList());
+        }
+
+        [TestMethod]
+        public void CopyStyle_LeavesTheLimitsAloneByDefault()
+        {
+            // Copied from a value without limits, they would delete those of all others.
+            var checkboxes = CreateViewModel().Checkboxes;
+
+            Assert.IsFalse(checkboxes.Limits);
+            Assert.IsTrue(checkboxes.Colors);
+            Assert.IsTrue(checkboxes.Format);
+        }
+
+        [TestMethod]
+        public void TypingInAField_AllowsSavingBeforeTheFieldIsLeft()
+        {
+            var viewModel = CreateViewModel();
+            Save(viewModel);
+            Assert.IsFalse(viewModel.CanSaveProfile);
+
+            viewModel.IsEditingField = true;
+            Assert.IsTrue(viewModel.CanSaveProfile);
+            Assert.IsFalse(viewModel.SaveButtonIsEnable, "nothing is stored in the entry so far");
+
+            viewModel.IsEditingField = false;
+            Assert.IsFalse(viewModel.CanSaveProfile);
         }
 
         [TestMethod]
@@ -364,7 +506,7 @@ namespace CapFrameX.Test.ViewModel
 
             editor.UndoCommand.Execute();
             viewModel.SelectProfileCommand.Execute("1");
-            Assert.IsTrue(viewModel.IsProfileSwitchDialogOpen);
+            Assert.IsTrue(viewModel.IsProfileDialogOpen);
         }
 
         [TestMethod]
@@ -373,7 +515,7 @@ namespace CapFrameX.Test.ViewModel
             var viewModel = CreateViewModel();
             var before = viewModel.OverlayEntries.ToArray();
             viewModel.SelectProfileCommand.Execute("1");
-            if (viewModel.IsProfileSwitchDialogOpen)
+            if (viewModel.IsProfileDialogOpen)
                 viewModel.DiscardAndSwitchProfileCommand.Execute(null);
             PumpUntil(() => viewModel.OverlayEntries.Any() && !viewModel.OverlayEntries.SequenceEqual(before), "the profile was never shown");
             PumpFor(TimeSpan.FromMilliseconds(300));
@@ -426,6 +568,8 @@ namespace CapFrameX.Test.ViewModel
         private static string Describe(OverlayViewModel viewModel) => string.Join(" | ", viewModel.RowEditor.Rows.Select(row =>
             $"{row.EmptyLines} {row.Name}: {string.Join(" ", row.Entries.Select(entry => entry.Identifier))}"));
 
+        private string ProfileFile(int index) => Path.Combine(_configFolder, $"OverlayEntryConfiguration_{index}.json");
+
         private void Save(OverlayViewModel viewModel)
         {
             viewModel.SaveConfigCommand.Execute("3");
@@ -454,6 +598,14 @@ namespace CapFrameX.Test.ViewModel
             PumpUntil(() => viewModel.OverlayEntries.Any(), "the initial profile was never shown");
             PumpFor(TimeSpan.FromMilliseconds(300));
             return viewModel;
+        }
+
+        // The provider may still be writing: reading must neither fail then nor lock the file against it.
+        private static bool IsRewritten(string file, string before)
+        {
+            using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            string text = new StreamReader(stream).ReadToEnd().TrimEnd();
+            return text != before.TrimEnd() && text.EndsWith('}');
         }
 
         private static void PumpUntil(Func<bool> condition, string message)

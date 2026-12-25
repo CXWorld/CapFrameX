@@ -21,6 +21,13 @@ namespace CapFrameX.Contracts.RTSS
         bool IsRTSSInstalled();
 
         /// <summary>
+        /// Whether RTSS is missing although the overlay needs it: found not running and not started, or
+        /// still not running after a start. Reported by the checks of the overlay feed, so only while the
+        /// overlay is on and RTSS renders it. The last value comes with the subscription.
+        /// </summary>
+        IObservable<bool> IsMissingStream { get; }
+
+        /// <summary>
         /// Product version of the installed RTSS executable; null when RTSS is not installed.
         /// Read on every call, so an RTSS installed or updated while CapFrameX runs is reported.
         /// </summary>

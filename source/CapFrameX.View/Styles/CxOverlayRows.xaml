@@ -7,6 +7,7 @@
         a window of 1224x660. MDIX's own styles are made for twice that height.-->
     <ResourceDictionary.MergedDictionaries>
         <ResourceDictionary Source="CxTextFields.xaml" />
+        <ResourceDictionary Source="CxMenus.xaml" />
         <ResourceDictionary Source="pack://application:,,,/MaterialDesignThemes.Wpf;component/Themes/MaterialDesignTheme.Button.xaml" />
     </ResourceDictionary.MergedDictionaries>
 
@@ -253,6 +254,8 @@
             <Setter.Value>
                 <Style TargetType="ToggleButton">
                     <Setter Property="Cursor" Value="Hand" />
+                    <!--Screen readers see the button only, not the picker around it.-->
+                    <Setter Property="AutomationProperties.Name" Value="{Binding ToolTip, RelativeSource={RelativeSource AncestorType={x:Type ctrls:CXColorPicker}}}" />
                     <Setter Property="Template">
                         <Setter.Value>
                             <ControlTemplate TargetType="ToggleButton">
