@@ -227,7 +227,7 @@ public sealed class RecordedCaptureTests
         await using var library = await Library.CreateAsync();
         var turn = await library.Services.GetRequiredService<RecordGate>().EnterAsync();
 
-        var stored = await Recorder(library).WriteAsync(Request());
+        var stored = await Recorder(library).WriteAsync(Request()).WaitAsync(TimeSpan.FromSeconds(20));
 
         await IsAFileAsync(library, stored, "The database is busy.", () =>
         {

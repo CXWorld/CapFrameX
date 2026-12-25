@@ -280,6 +280,6 @@ export function detail(record: StubRecord) {
       { key: 'cpu', label: record.processor },
       { key: 'gpu', label: record.gpu },
     ],
-    source: { filePath: null, fileSize: null, modifiedUtc: null, indexVersion: 2 },
+    source: { filePath: record.inDatabase === false ? `C:\\Captures\\${record.id}.json` : null, fileSize: null, modifiedUtc: null, indexVersion: 2, inDatabase: record.inDatabase !== false },
   };
 }

@@ -251,6 +251,7 @@ test.describe('record library: editing and deleting', () => {
 
     // Nothing changed, nothing to save.
     await expect(dialog.getByRole('button', { name: 'Save' })).toBeDisabled();
+    await expect(dialog.locator('.note')).toHaveText('Saved in the database, with the capture.');
 
     await dialog.getByLabel('Comment').fill('RT Overdrive, DLSS Quality');
     await dialog.getByLabel('Graphics card').fill('RTX 5090 (undervolted)');
