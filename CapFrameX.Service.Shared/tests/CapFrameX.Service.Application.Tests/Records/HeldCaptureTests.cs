@@ -313,6 +313,20 @@ public sealed class HeldCaptureTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_capture_without_frames_stays_a_file()
+    {
+        var path = _library.Write("one", System.Text.RegularExpressions.Regex.Replace(CaptureFixture.Capture("one"), "\\[[^\\[\\]{}]*\\]", "[]"));
+        Assert.Equal(1, (await _library.ScanAsync()).Added);
+
+        var outcome = await _library.ImportAsync(path);
+
+        Assert.Equal((RecordImportStatus.Failed, "The capture has no frames."), (outcome.Status, outcome.Reason));
+        Assert.Equal(path, (await _library.TheRecordAsync()).SourceFilePath);
+        Assert.Empty(await _library.SourcesAsync());
+        Assert.Equal(default, await _library.ScanAsync());
+    }
+
+    [Fact]
     public async Task A_file_somebody_else_has_open_is_tried_again()
     {
         var path = _library.Write("one");

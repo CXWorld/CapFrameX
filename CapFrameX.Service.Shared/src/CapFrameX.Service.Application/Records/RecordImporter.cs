@@ -232,8 +232,14 @@ public sealed class RecordImporter(
 
         var (content, read) = await reader.ReadWithTextAsync(path, cancellationToken);
 
-        if (RecordRow.Try(ref read, path, analysis, options.SparklinePoints) is not { } row)
+        if (RecordRow.Try(ref read, path, analysis, options.SparklinePoints) is not { Summary.FrameCount: > 0 } row)
         {
+            if (read.IsSuccess)
+            {
+                // The list shows such a file. There is nothing in it to be kept, and a record that held nothing could not be opened.
+                read = RecordReadResult.NoCapture($"'{path}' has no frames.", "The capture has no frames.");
+            }
+
             if (read.IsNoCapture)
             {
                 using var turn = await gate.EnterAsync(cancellationToken);

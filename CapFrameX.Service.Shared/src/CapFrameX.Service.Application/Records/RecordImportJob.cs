@@ -243,8 +243,17 @@ public sealed class RecordImportJob(
                 progress.AlreadyKnown,
                 progress.Failed,
                 progress.Total);
+
+            GiveBackMemory();
         }
     }
+
+    /// <summary>
+    /// Hands the memory of the captures back to the system. The runtime would keep hundreds of megabytes for the next import, which
+    /// for most users never comes, in a service that is to take next to nothing beside a game.
+    /// </summary>
+    private static void GiveBackMemory() =>
+        GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
 
     private async Task<IReadOnlyList<RecordFile>> FilesAsync(string? path, CancellationToken cancellationToken)
     {
