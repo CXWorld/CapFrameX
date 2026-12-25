@@ -155,10 +155,8 @@
 								<!--Running processes card-->
 								<Border Style="{StaticResource SectionCard}" Grid.Column="0" Width="232" Margin="0 0 8 0" Padding="16 12 16 16">
 									<StackPanel>
-										<DockPanel LastChildFill="False">
+										<DockPanel>
 											<materialDesign:PackIcon Kind="ApplicationOutline" Width="20" Height="20" VerticalAlignment="Center"
-												Foreground="{DynamicResource MaterialDesign.Brush.Foreground}"/>
-											<TextBlock Text="{loc:Tr CaptureView_RunningProcesses}" FontSize="14" FontWeight="Medium" VerticalAlignment="Center" Margin="8 0 0 0"
 												Foreground="{DynamicResource MaterialDesign.Brush.Foreground}"/>
 											<Button DockPanel.Dock="Right" VerticalAlignment="Center" Width="26" Height="26" Padding="0"
 												Style="{StaticResource MaterialDesignIconButton}" ToolTip="{loc:Tr CaptureView_ResetAndRescanProcesses}"
@@ -166,6 +164,8 @@
 												Foreground="{DynamicResource MaterialDesign.Brush.ToolBar.Item.Background}">
 												<materialDesign:PackIcon Kind="Autorenew" Width="20" Height="20"/>
 											</Button>
+											<TextBlock Text="{loc:Tr CaptureView_RunningProcesses}" FontSize="14" FontWeight="Medium" VerticalAlignment="Center" Margin="8 0 0 0" TextTrimming="CharacterEllipsis"
+												Foreground="{DynamicResource MaterialDesign.Brush.Foreground}"/>
 										</DockPanel>
 										<Border Margin="0 12 0 0" Style="{StaticResource SectionCardInset}" Padding="0 4 6 4">
 											<ListView IsSynchronizedWithCurrentItem="False" ItemsSource="{Binding ProcessesToCapture}" SelectedItem="{Binding SelectedProcessToCapture}"
@@ -578,7 +578,7 @@
 													<RowDefinition Height="30" />
 												</Grid.RowDefinitions>
 												<Grid.ColumnDefinitions>
-													<ColumnDefinition Width="90"/>
+													<ColumnDefinition Width="Auto" MinWidth="90"/>
 													<ColumnDefinition Width="30"/>
 												</Grid.ColumnDefinitions>
 												<TextBlock Grid.Row="0" Grid.Column="0" Text="{loc:Tr CaptureView_BasicInfo}"></TextBlock>

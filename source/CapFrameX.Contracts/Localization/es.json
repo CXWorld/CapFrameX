@@ -310,7 +310,7 @@
     "CaptureView_RememberForThisGame": "Recordar para este juego",
     "CaptureView_RemoveFromIgnoreList": "Quitar de la lista de ignorados",
     "CaptureView_ResetAndRescanProcesses": "Restablecer y volver a buscar procesos",
-    "CaptureView_ResetRunHistory": "Restablecer el historial de pasadas",
+    "CaptureView_ResetRunHistory": "Restablecer historial",
     "CaptureView_RunHistory": "Historial de pasadas",
     "CaptureView_RunHistoryAndAggregation": "Historial y agregación",
     "CaptureView_RunningProcesses": "Procesos en ejecución",

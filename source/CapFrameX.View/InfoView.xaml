@@ -6,6 +6,7 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
              xmlns:mvvm="clr-namespace:CapFrameX.MVVM.Converter;assembly=CapFrameX.MVVM"
+             xmlns:controls="clr-namespace:CapFrameX.View.Controls"
              xmlns:prism="http://prismlibrary.com/"
              mc:Ignorable="d"
              d:DesignHeight="800" d:DesignWidth="1100"
@@ -91,6 +92,8 @@
             <!--Four tiles need about 110 each for "Temperature" and "1.0 / 18 GB"; in a narrow
                 window (1080p at 150 %) they wrap into 2x2 instead of cutting both off.-->
             <mvvm:WidthToColumnsConverter x:Key="FourTileColumns" MinColumnWidth="110" Choices="4,2,1"/>
+            <!--Label, state and status dot side by side.-->
+            <mvvm:WidthToColumnsConverter x:Key="SecurityTileColumns" MinColumnWidth="205" Choices="4,2,1"/>
             <Style x:Key="StatusRow" TargetType="{x:Type Border}" BasedOn="{StaticResource SectionCardInset}">
                 <Setter Property="Padding" Value="12 9"/>
                 <Setter Property="Margin" Value="0 0 0 8"/>
@@ -351,7 +354,9 @@
                                              Fill="{Binding HagsStatusColor}"/>
                                     <TextBlock DockPanel.Dock="Right" Style="{StaticResource HardwareDetail}" Margin="8 0" VerticalAlignment="Center"
                                                Text="{loc:LanguageBinding {Binding HagsStatusText}}"/>
-                                    <TextBlock Style="{StaticResource MetricLabel}" FontSize="12" Text="{loc:Tr InfoView_HardwareAcceleratedGPUScheduling}"/>
+                                    <TextBlock Style="{StaticResource MetricLabel}" FontSize="12" Text="{loc:Tr InfoView_HardwareAcceleratedGPUScheduling}"
+                                               TextTrimming="CharacterEllipsis" ToolTip="{loc:Tr InfoView_HardwareAcceleratedGPUScheduling}"
+                                               controls:TrimmedTextToolTip.IsEnabled="True"/>
                                 </DockPanel>
                             </Border>
                             <Border Style="{StaticResource StatusRow}" Margin="0">
@@ -504,7 +509,7 @@
                 <StackPanel>
                     <TextBlock Style="{StaticResource CardCaption}" Text="{loc:Tr InfoView_PLATFORMSECURITY}"/>
                     <UniformGrid Margin="-4 6 -4 -4"
-                                 Columns="{Binding ActualWidth, RelativeSource={RelativeSource Self}, Converter={StaticResource FourTileColumns}}">
+                                 Columns="{Binding ActualWidth, RelativeSource={RelativeSource Self}, Converter={StaticResource SecurityTileColumns}}">
                         <Border Style="{StaticResource MetricTile}" ToolTip="{loc:LanguageBinding {Binding SecureBootStatus.ToolTip}}">
                             <DockPanel>
                                 <Ellipse DockPanel.Dock="Right" Width="10" Height="10" VerticalAlignment="Center"

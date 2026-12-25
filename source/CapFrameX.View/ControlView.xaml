@@ -524,11 +524,12 @@
                       IsExpanded="False" wpf:ExpanderAssist.HorizontalHeaderPadding="12 8 12 8" Expanded="RecordInfoExpander_Change" Collapsed="RecordInfoExpander_Change"
                       Foreground="{DynamicResource MaterialDesign.Brush.Foreground}" Background="{DynamicResource MaterialDesign.Brush.TextBox.FilledBackground}">
                 <Expander.Header>
-                    <StackPanel Orientation="Horizontal">
+                    <DockPanel>
                         <materialDesign:PackIcon Kind="CardTextOutline" Width="18" Height="18" VerticalAlignment="Center" Margin="0 0 8 0"/>
                         <TextBlock Text="{loc:Tr ControlView_RecordInfo}" FontSize="14" FontWeight="Medium" VerticalAlignment="Center"/>
-                        <TextBlock Text="{Binding SelectedRecordInfo.GameName, StringFormat=' — {0}'}" FontSize="14" Opacity="0.7" VerticalAlignment="Center"/>
-                    </StackPanel>
+                        <TextBlock Text="{Binding SelectedRecordInfo.GameName, StringFormat=' — {0}'}" FontSize="14" Opacity="0.7" VerticalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis"/>
+                    </DockPanel>
                 </Expander.Header>
                 <Grid Margin="12 4 12 12">
                     <Grid.Resources>

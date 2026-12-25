@@ -310,7 +310,7 @@
     "CaptureView_RememberForThisGame": "Für dieses Spiel merken",
     "CaptureView_RemoveFromIgnoreList": "Aus Ignorierliste entfernen",
     "CaptureView_ResetAndRescanProcesses": "Zurücksetzen und erneut nach Prozessen suchen",
-    "CaptureView_ResetRunHistory": "Durchlaufhistorie zurücksetzen",
+    "CaptureView_ResetRunHistory": "Historie zurücksetzen",
     "CaptureView_RunHistory": "Durchlaufhistorie",
     "CaptureView_RunHistoryAndAggregation": "Historie und Aggregation",
     "CaptureView_RunningProcesses": "Laufende Prozesse",
@@ -1715,7 +1715,7 @@
     "SoftwareComponentStatus_VulkanLayerUnknownToolTip": "Die Registrierung des Vulkan-Layers konnte nicht gelesen werden.",
     "SoundMode_None": "Keine",
     "SoundMode_Simple": "Einfach",
-    "SoundMode_Voice": "Sprachausgabe",
+    "SoundMode_Voice": "Stimme",
     "SplashScreenWindow_CapFrameX": "CapFrameX",
     "SplashScreenWindow_Starting": "Wird gestartet...",
 
