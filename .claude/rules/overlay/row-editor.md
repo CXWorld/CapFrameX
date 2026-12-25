@@ -22,7 +22,12 @@ only as `GroupSeparators` of the row below.
 ## Parts
 
 - `OverlayRow` reads the rows from the entries, `OverlayRowOperations` edits them (pure functions: they
-  change properties and return the new order), `OverlayProfileHistory` holds undo and redo.
+  change properties and return the new order), `OverlayProfileHistory` holds undo and redo. An edit works
+  on the lines as the page shows them, rows and empty lines (`GetLines`): it takes some out, puts them in
+  elsewhere and stores the result (`SetLines`, `Place`).
+- `OverlayRowSelection` holds the selected rows. The `ListBox` selects nothing itself: with its own
+  multiple selection, gong handles the mouse press on a selected row, and a value in it could no longer be
+  dragged.
 - `OverlayRowEditor` (`OverlayViewModel.RowEditor`) is what the page binds to. It watches the entries and
   the collection, so an edit from MCP, a template or a profile switch appears without a call. Entries
   report from any thread; many reports lead to one refresh on the dispatcher. Every edit of its own runs
@@ -40,10 +45,18 @@ only as `GroupSeparators` of the row below.
   `GroupColor` and `GroupFontSize`, and the page sets both for the whole row; otherwise RTSS draws two rows.
 - The number of empty lines belongs to the group name: loading a profile gives every entry of a group the
   largest one, hidden entries included. `SetEmptyLines` writes all of them.
-- Empty lines separate blocks and stay at their place. When the row below moves away or is removed, the
-  next row takes them over; where two gaps meet, the larger one counts. No edit leaves empty lines above
-  the first row (the CapFrameX renderers ignore them there, RTSS draws them), and the arrow that adds one
-  is disabled there. Stored ones are shown and can be removed.
+- Empty lines are fixed lines (owner, 2026-12-25: "bleiben alle Leerzeilen erhalten", none is added).
+  Only the arrows add or remove them, on the clicked row. A row that moves away or is removed leaves its
+  empty lines to the next row, which adds them to its own; it arrives without any, and the place of the
+  drop decides which ones are above it there. The number changes in one case: no row is left to store the
+  ones below the last row.
+- Empty lines above the first row stay, too, when a row moves away from there. The CapFrameX renderers do
+  not draw them, RTSS does. The arrow that adds one is disabled on the first row.
+- A block is the rows between two empty lines. Dragged by its handle between two blocks, the blocks change
+  places and the gaps keep their order (`MoveBlock`); as single rows it would stick to its new neighbour.
+  Inside another block its rows join that one, by the rule of the rows. Dragging selected rows, even all
+  of a block, always follows the rule of the rows: the handle that is grabbed decides.
+- A value or a single row joins the row it is dropped on. Several rows and blocks only go between rows.
 - An entry is in the overlay with `ShowOnOverlay` or with a graph alone (classic-rows.md). Removing it
   switches both off.
 - Hidden entries keep their place in the list, so a value added again appears near its neighbours. It
@@ -64,6 +77,15 @@ only as `GroupSeparators` of the row below.
 - The entries do not report new readings. The control reads them once a second while it is visible.
 - Overlay colors are made for a dark panel. `ReadableColorConverter` moves names and values towards black
   or white until they reach 3:1 on the page; the swatches show the real color.
+- Undo merges only the reports of a color picker into one step. Two clicks on an arrow are two steps.
+
+## Several selected rows
+
+Ctrl and Shift select as in the file lists of Windows, rows that are apart included; empty lines do not
+count. A press on a selected row takes effect when the button comes up, so the selection can be dragged.
+The x of a selected row and Delete remove all of them. On the right they share name color, value color,
+both sizes and "Small unit"; a setting that differs shows as "mixed", and an edit writes only the touched
+one. Name and limits need a single row, as limits depend on the reading.
 
 ## Profile switch
 
@@ -78,6 +100,10 @@ dictionaries of `App.xaml`, calls `ColorbarView.ModifyTheme` by reflection, regi
 `ViewModelLocationProvider`, sets a `DispatcherSynchronizationContext` (Prism's commands capture it) and
 shows `OverlayView` in a window outside the screen. 875x561 is the data region of a 1080p display at
 150 %, 800x549 that of the smallest window. The list shows 16 lines in the first.
+Dragging can be tested there with the handlers of the library: raise `Mouse.PreviewMouseDownEvent` and
+`Mouse.MouseDownEvent` on an element, take the `IDragInfo` from the static field of gong's `DragDrop`, call
+the drag handler, and raise the drag events with a `DragEventArgs` made by reflection. Only the modal loop
+of Windows is missing.
 
 Tests: `OverlayRowOperationsTest`, `OverlayProfileHistoryTest`, `OverlayRowEditorTest`,
 `OverlayViewModelSaveButtonTest` (profile switch, saving and loading, order from another client),

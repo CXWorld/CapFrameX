@@ -697,8 +697,9 @@ The ignore list entries are drawn from the same process list that contains your 
 Contains the settings for the items displayed in the OSD as well as the settings for a run history and the aggregation function.  
 
 Left side  
-The rows of the overlay from top to bottom. Drag a row or a single value: dropped between two rows it becomes a row there, dropped on a row it joins that row. **×** removes a row from the overlay.
-The two arrows of a row add an empty line above it or remove one. An empty line shows as "Empty line" in the list and as a gap in the overlay, and it keeps its place when the row below is moved or removed.
+The rows of the overlay from top to bottom. Drag a row or a single value: dropped between two rows it becomes a row there, dropped on a row it joins that row. **×** or Delete removes a row from the overlay.
+Ctrl+click and Shift+click select several rows, also ones that are apart, to drag, remove or color them together. The bar at the left edge selects and drags a whole block, which are the rows between two empty lines.
+The two arrows of a row add an empty line above it or remove one. An empty line shows as "Empty line" in the list and as a gap in the overlay. Moving or removing rows neither adds nor removes empty lines.
 Beside the tabs you find three profiles for different overlay configurations, undo and redo, templates, and in the "⋮" menu further actions such as saving a copy to another profile.
 The overlay hotkey shows or hides CapFrameX's OSD. With the RTSS renderer, it controls CapFrameX's entries without hiding entries provided by other applications. With the renderer set to **Off**, it has no effect.
 
