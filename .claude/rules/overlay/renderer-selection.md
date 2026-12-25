@@ -139,6 +139,9 @@ program, so it always worked there; the CapFrameX renderers need three things fo
   renderer the preview's window is moved to the same corner (`GetWindowPosition`, the display's edges, not
   its work area), also when the renderer, the corner or the display changes while it is open.
 
+Opening the preview never switches the overlay on: it is a setting of the user, and the hotkey or the switch can
+show it while the cube runs. The button's tool tip gives the reason the overlay will be missing.
+
 A user reported on 2026-12-23 that the preview of 1.9.4 (CI build 408) stayed empty with both CapFrameX
 renderers while games showed them; which of the three it was there is not known. Tests:
 `OverlayPreviewAppTest`, `CaptureTargetResolverTest` (`Preview_*`), `CaptureViewModelTest`

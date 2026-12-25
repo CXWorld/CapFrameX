@@ -123,6 +123,22 @@ namespace CapFrameX.Test.ViewModel
             Assert.AreEqual(string.Empty, viewModel.OverlayNotVisibleReason);
         }
 
+        // The preview starts either way: the overlay can be switched on while its window is open.
+        [TestMethod]
+        public void ThePreviewButtonSaysThatTheOverlayWillBeMissing()
+        {
+            var viewModel = CreateViewModel(EOverlayRenderer.InGame);
+            Assert.AreEqual(CxLang.T("OverlayView_LaunchPreviewApp"), viewModel.OverlayPreviewToolTip);
+
+            viewModel.IsOverlayActive = false;
+
+            StringAssert.StartsWith(viewModel.OverlayPreviewToolTip, CxLang.T("OverlayView_LaunchPreviewApp"));
+            StringAssert.Contains(viewModel.OverlayPreviewToolTip, viewModel.OverlayNotVisibleReason);
+            CollectionAssert.Contains(_raised, nameof(OverlayViewModel.OverlayPreviewToolTip));
+            viewModel.LaunchOverlayPreviewAppCommand.Execute(null);
+            Assert.IsFalse(viewModel.IsOverlayActive, "The preview must not switch the overlay on.");
+        }
+
         // The header is 752 wide in the smallest window; a longer reason would end in an ellipsis.
         [TestMethod]
         public void EveryReasonFitsTheHeaderInEveryLanguage()

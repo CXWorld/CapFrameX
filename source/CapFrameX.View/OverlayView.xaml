@@ -79,7 +79,7 @@
                     <Button x:Name="GlobalOverlayPreviewButton" DockPanel.Dock="Right" Height="30" TabIndex="3"
                             Padding="12,0" Margin="8,0,0,0" VerticalAlignment="Top"
                             Style="{StaticResource OverlayTemplateOutlinedButton}" Command="{Binding LaunchOverlayPreviewAppCommand}"
-                            ToolTip="{loc:Tr OverlayView_LaunchPreviewApp}">
+                            ToolTip="{Binding OverlayPreviewToolTip}">
                         <StackPanel Orientation="Horizontal">
                             <materialDesign:PackIcon Kind="Play" Width="17" Height="17" VerticalAlignment="Center" Margin="0,0,6,0" />
                             <TextBlock Text="{loc:Tr OverlayView_Preview}" VerticalAlignment="Center" />
