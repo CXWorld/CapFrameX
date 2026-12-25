@@ -30,6 +30,9 @@
     <!-- The native Program Files, although this program is a 32-bit one. -->
     <Variable Name="InstallFolder" Type="formatted" Value="[ProgramFiles6432Folder]$(var.Folder)" bal:Overridable="yes" />
 
+    <!-- 1 where CapFrameX runs the setup of its next version itself: then it opens the window again at the end (WindowsUpdateInstaller). -->
+    <Variable Name="CFXSTART" Type="string" Value="0" bal:Overridable="yes" />
+
     <bal:Condition Message="CapFrameX needs a 64-bit Windows 10 or 11." Condition="WixBundleInstalled OR (VersionNT64 &gt;= v10.0)" />
 
     <?if $(var.Trial) != "true" ?>
@@ -40,6 +43,7 @@
     <Chain DisableSystemRestore="yes">
       <MsiPackage Id="CapFrameX" SourceFile="$(var.Package)" Vital="yes">
         <MsiProperty Name="INSTALLFOLDER" Value="[InstallFolder]" />
+        <MsiProperty Name="CFXSTART" Value="[CFXSTART]" />
       </MsiPackage>
     </Chain>
   </Bundle>

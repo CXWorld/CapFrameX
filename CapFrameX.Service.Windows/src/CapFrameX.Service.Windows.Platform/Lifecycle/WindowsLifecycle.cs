@@ -47,6 +47,11 @@ public sealed class WindowsLifecycle(ServiceWindow window, ServiceTask task, str
     /// <inheritdoc />
     public PlatformAvailability Window => _program.Availability;
 
+    /// <summary>Opens the window of an installation whose service does not run yet. It starts that.</summary>
+    /// <param name="folder">The folder of its service.</param>
+    /// <exception cref="InvalidOperationException">Nothing was started; the message says why.</exception>
+    public static void OpenWindowOf(string folder) => new DesktopProgram(folder, new DesktopExplorer()).Open();
+
     /// <inheritdoc />
     public void OpenWindow()
     {

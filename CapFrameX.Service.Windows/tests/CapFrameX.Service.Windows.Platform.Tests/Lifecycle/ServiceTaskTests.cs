@@ -241,6 +241,40 @@ public sealed class ServiceTaskTests : IDisposable
         Assert.Contains(says, output.ToString());
     }
 
+    [Theory]
+    [InlineData("--register-task --open-window", true)]
+    [InlineData("--register-task --autostart=on --open-window", true)]
+    [InlineData("--register-task", false)]
+    [InlineData("--remove-task --open-window", false)]
+    [InlineData("--open-window", false)]
+    public void The_window_is_opened_once_the_task_is_there_that_starts_its_service(string arguments, bool opens)
+    {
+        using var output = new StringWriter();
+        var opened = new List<string?>();
+
+        ServiceSwitches.Parse(arguments.Split(' ')).RunTaskCommand(Task(), output, output, () => opened.Add(_tasks.Calls.SingleOrDefault()));
+
+        Assert.Equal(opens ? 1 : 0, opened.Count);
+        Assert.All(opened, call => Assert.Contains("register", call));
+    }
+
+    [Fact]
+    public void A_window_that_does_not_open_does_not_undo_the_rest()
+    {
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        var switches = ServiceSwitches.Parse(["--register-task", "--open-window"]);
+
+        Assert.Equal(ServiceExitCode.Ok, switches.RunTaskCommand(Task(), output, error, () => throw new InvalidOperationException("No Explorer.")));
+        Assert.Contains("No Explorer.", error.ToString());
+
+        // Without its task the window says what is wrong and offers to repair it.
+        _finding = "PC\\User can change it";
+        var opened = 0;
+        Assert.Equal(ServiceExitCode.AutostartRefused, switches.RunTaskCommand(Task(), output, error, () => opened++));
+        Assert.Equal(1, opened);
+    }
+
     [Fact]
     public void The_switches_say_why_not_and_remove_what_is_there()
     {

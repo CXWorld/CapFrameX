@@ -113,6 +113,12 @@ public static class SettingsValidator
             Comparison.PersistedComparisonSettings.Apply(comparison, result.Comparison, errors);
         }
 
+        if (patch.Updates is { } updates)
+        {
+            result.Updates.Automatic = updates.Automatic ?? result.Updates.Automatic;
+            result.Updates.Betas = updates.Betas ?? result.Updates.Betas;
+        }
+
         return new SettingsValidation(errors, errors.Count == 0 ? result : null);
     }
 
@@ -145,6 +151,7 @@ public static class SettingsValidator
             Aggregation = (settings.Aggregation ?? new()).Copy(),
             Overlay = (settings.Overlay ?? new()).Copy(),
             Comparison = (settings.Comparison ?? new()).Copy(),
+            Updates = (settings.Updates ?? new()).Copy(),
         };
     }
 

@@ -39,6 +39,21 @@ all the same, so that a row without it stands out.
 | `GET /api/events` | sends its news. The token may stand in the address here, which no log keeps (`TokenRedaction`) | - | 6, 7 |
 | `GET /api/stream` | the same for live values, as a WebSocket. A message names a topic out of a fixed list; 64 KB at most | - | 4, 6, 7 |
 
+## Updates
+
+The one thing here that is run with administrator rights and comes from outside. A request names a version of the update server's list and nothing else. What is run has to have that
+server's checksum, the signature of CapFrameX' publisher and the version it was announced as, and lies in a folder only administrators can change (`WindowsUpdateInstaller`). So a
+program of the user that asks can have CapFrameX brought up to date, which is no harm. **An older version it cannot have**: that setup is started with the user's rights, so Windows asks
+him. The arguments of the setup are fixed here; those the list names for 1.x are not read.
+
+| Route | What it has the service do | What it can name | Rules |
+|---|---|---|---|
+| `GET /api/updates` | says how it stands, and asks nobody | - | 6 |
+| `POST /api/updates/check` | reads the list of releases of `updates.capframex.com`, whose address is in the program. It sends nothing about the PC or the user, and follows nobody elsewhere | - | 4, 6 |
+| `POST /api/updates/download` | fetches a setup from the same server into that folder and checks it | a version of the list | 1, 4, 6 |
+| `DELETE /api/updates/download` | stops that and removes what has come | - | 6 |
+| `POST /api/updates/install` | checks the setup once more and runs it. It ends the service in order, as `POST /api/app/shutdown` does. Refused while a capture runs | the version that was fetched | 1, 4, 6 |
+
 ## Settings
 
 | Route | What it has the service do | What it can name | Rules |
@@ -154,6 +169,7 @@ Three of them are paths, one is the number of a process, and none is the name of
 
 | Input | What it is | What becomes of it |
 |---|---|---|
+| `UpdateRequest.Version` | a version of CapFrameX | compared with the list; its file is named by the parsed number |
 | `PathSettingsPatch.CaptureDirectory` | **a path**, of a folder | rules 2 and 3. Refused: relative ones, devices (`\\.\`, `\\?\`, `nul`, `com1`, with any extension), pipes, a second content of a file (`a:b`), names that end with a dot or a space, folders of Windows, programs and other users, also behind a link. `..` is resolved first. A share of another PC is taken |
 | `ImportRequest.Path`, `ImportRunRequest.Path` | **a path**, of a file or folder | rule 2, the same forms. It may lie anywhere the user can read |
 | `CaptureTargetRequest.ProcessId` | **the number of a process** | rule 5: only one of the list |

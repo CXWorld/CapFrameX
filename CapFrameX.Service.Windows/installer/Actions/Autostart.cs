@@ -80,6 +80,15 @@ internal static class Autostart
         log($"Removed the task '{EarlierTask}', which started '{program}'.");
     }
 
+    /// <summary>
+    /// What the service is told once its files are there: whether it starts with Windows, where that is known, and to open the window, where CapFrameX
+    /// runs this setup itself.
+    /// </summary>
+    /// <param name="autostart"><c>on</c>, <c>off</c> or nothing.</param>
+    /// <param name="start">What the setup was called with.</param>
+    public static string RegisterArguments(string autostart, string? start) =>
+        "--register-task" + (autostart.Length > 0 ? $" --autostart={autostart}" : string.Empty) + (start == "1" ? " --open-window" : string.Empty);
+
     /// <summary>Removes the task of the service, if it is of this installation.</summary>
     /// <param name="scheduler">The Task Scheduler.</param>
     /// <param name="folder">Where CapFrameX is.</param>

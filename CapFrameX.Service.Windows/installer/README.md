@@ -37,6 +37,7 @@ The version is in `version\Version-2.0.txt`; `CapFrameX.UI/host/app/windows/host
 | `RemoveEarlierOfUser` | after the end | user | our layers in the user's registry, and the four logging variables of 1.x |
 | `RegisterServiceTask` | last | user | `--register-task`, and `--autostart=on` where 1.x started with Windows. If it fails, the installation stands: the desktop program says so at its start and offers to repair it |
 | `RemoveServiceTask` | with the files | system | on removal, also for an update: the next version registers its own |
+| `RemoveUpdates` | with the files | system | on removal, not for an update: the folder in which the service keeps the next version's setup |
 
 **The user's files are not touched**, neither at the installation nor at the removal: an administrator that deletes in a user's folder can be led elsewhere by a link in it. Captures, settings and the database stay.
 What 1.x leaves in them and nobody needs any more, the packages of its updates and the index of its records, the service tidies up with the user's rights, once Windows Installer knows of no package with our `UpgradeCode` and a version before 2.0
@@ -74,4 +75,5 @@ the first trial had the real package in it, since MSBuild does not notice other 
   *Open:* CEF's libraries (`libcef.dll`, `chrome_elf.dll`, `vk_swiftshader.dll`, `vulkan-1.dll`) are not signed in the package we use: sign them as well, or take those of CEF's `_signed` package. Then the steps' own DLL before it is packed into the
   `.CA.dll`, the `.CA.dll`, the MSI, Burn's engine and the setup. The script has no switch for these yet.
 - **A stable CEF** instead of the beta (UI plan 6.2a).
-- **Updates by CapFrameX itself** do not exist in 2.0 yet. The setup can be run silently (`/quiet`), and then starts nothing at the end.
+- **Updates by CapFrameX itself** (Windows service plan 2.5): the service runs the setup of the next version with `/passive /norestart CFXSTART=1`. Whoever changes these has to think of the versions that are out: it is the old one that calls the new setup. Without `CFXSTART=1` a silent setup starts nothing at the end.
+  The version in the update server's list has to be the setup's file version, and the setup has to be signed.

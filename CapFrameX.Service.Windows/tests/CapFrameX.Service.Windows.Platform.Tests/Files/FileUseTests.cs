@@ -13,6 +13,8 @@ public sealed class FileUseTests
         ["CapFrameX.Service.Windows.Platform.Lifecycle.ProgramFolder"] = "the permissions of the program's folder",
         ["CapFrameX.Service.Windows.Platform.Lifecycle.ServiceTask"] = "whether the program and its starter are there",
         ["CapFrameX.Service.Windows.Platform.Lifecycle.DesktopProgram"] = "whether the window's program is there",
+        ["CapFrameX.Service.Windows.Platform.Updates.WindowsUpdateInstaller"] = "a folder of the administrators, which is no user's",
+        ["CapFrameX.Updater.PackageSignature"] = "a package in that folder",
         ["CapFrameX.Service.Windows.Platform.WindowsSecretFileWriter"] = "the token, inside UserFiles.Use",
         ["CapFrameX.Service.Capture.FrameSource.PresentMonLauncher"] = "whether PresentMon lies beside the program",
         ["CapFrameX.Service.Input.HotkeyManager"] = "a file of its own; the service does not use this class",

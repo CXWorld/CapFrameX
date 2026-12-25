@@ -12,6 +12,7 @@ using CapFrameX.Service.Application.Overlay;
 using CapFrameX.Service.Application.Report;
 using CapFrameX.Service.Application.Settings;
 using CapFrameX.Service.Application.Telemetry;
+using CapFrameX.Service.Application.Updates;
 using CapFrameX.Service.Core.Capabilities;
 using Microsoft.Extensions.DependencyInjection;
 using CapFrameX.Service.Core.Platform;
@@ -22,6 +23,7 @@ using CapFrameX.Service.Windows.Overlay;
 using CapFrameX.Service.Windows.Platform;
 using CapFrameX.Service.Windows.Platform.Files;
 using CapFrameX.Service.Windows.Platform.Lifecycle;
+using CapFrameX.Service.Windows.Platform.Updates;
 using CapFrameX.Service.Windows.SystemInfo;
 using CapFrameX.Service.Monitoring.Telemetry;
 using CapFrameX.Service.OverlayEditor;
@@ -50,7 +52,8 @@ if (!privileges.IsElevated)
 }
 
 // For the installer and for repairs: registers or removes the scheduled task of this very program, and ends.
-if (switches.RunTaskCommand(new ServiceTask(AppContext.BaseDirectory), Console.Out, Console.Error) is { } done)
+if (switches.RunTaskCommand(
+    new ServiceTask(AppContext.BaseDirectory), Console.Out, Console.Error, () => WindowsLifecycle.OpenWindowOf(AppContext.BaseDirectory)) is { } done)
 {
     return done;
 }
@@ -212,6 +215,8 @@ builder.Services.AddCapFrameXOverlayPreview("cfx_osd_core.dll");
 builder.Services.AddSingleton<IOverlayFonts, DirectWriteFonts>();
 builder.Services.AddCapFrameXOverlayEditor();
 builder.Services.AddCapFrameXReport();
+builder.Services.AddSingleton<IUpdateInstaller>(new WindowsUpdateInstaller(installation));
+builder.Services.AddCapFrameXUpdates();
 
 // The end of the session and the taskbar are told to a window, which this has only for that.
 ServiceEnd? end = null;

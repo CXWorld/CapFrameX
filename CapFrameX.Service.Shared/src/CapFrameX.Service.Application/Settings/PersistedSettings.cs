@@ -98,4 +98,7 @@ public sealed class PersistedSettings
 
     /// <summary>What is remembered about the comparison view, a section of its own.</summary>
     public Comparison.PersistedComparisonSettings Comparison { get; set; } = new();
+
+    /// <summary>Whether the service looks for updates, and for which: a section of their own.</summary>
+    public Updates.PersistedUpdateSettings Updates { get; set; } = new();
 }

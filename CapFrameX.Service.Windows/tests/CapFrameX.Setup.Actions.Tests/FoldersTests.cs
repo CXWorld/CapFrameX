@@ -38,6 +38,33 @@ public sealed class FoldersTests : IDisposable
     }
 
     [Fact]
+    public void The_folder_of_the_updates_goes_only_where_it_is_ours()
+    {
+        var updates = Path.Combine(_own, "CapFrameX Updates");
+        var log = new List<string>();
+        Folders.RemoveUpdates(_own, log.Add);
+        Assert.Empty(log);
+
+        // This one belongs to the user who runs the test, as one that any of his programs has made would.
+        Directory.CreateDirectory(updates);
+        File.WriteAllText(Path.Combine(updates, "something"), "of somebody");
+        Folders.RemoveUpdates(_own, log.Add);
+
+        Assert.Contains("stays", Assert.Single(log));
+        Assert.True(File.Exists(Path.Combine(updates, "something")));
+    }
+
+    [Theory]
+    [InlineData("", null, "--register-task")]
+    [InlineData("on", "", "--register-task --autostart=on")]
+    [InlineData("off", "0", "--register-task --autostart=off")]
+    [InlineData("on", "1", "--register-task --autostart=on --open-window")]
+    [InlineData("", "1", "--register-task --open-window")]
+    [InlineData("", "1 --remove-task", "--register-task")]
+    public void The_service_opens_the_window_only_after_an_update_it_ran_itself(string autostart, string? start, string arguments) =>
+        Assert.Equal(arguments, Autostart.RegisterArguments(autostart, start));
+
+    [Fact]
     public void One_below_folders_of_the_administrators_will_do() =>
         Assert.Null(Folders.WhyNot(Path.Combine(_own, "Tools", "CapFrameX"), _ => Of(Admins)));
 

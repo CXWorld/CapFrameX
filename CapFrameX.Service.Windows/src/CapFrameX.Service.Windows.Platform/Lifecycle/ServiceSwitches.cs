@@ -13,9 +13,10 @@ namespace CapFrameX.Service.Windows.Platform.Lifecycle;
 /// <param name="RegisterTask">Register the task and end.</param>
 /// <param name="RemoveTask">Remove the task and end.</param>
 /// <param name="Autostart">With <paramref name="RegisterTask"/>: whether it starts the service at logon; else that stays as it was.</param>
+/// <param name="OpenWindow">With <paramref name="RegisterTask"/>: open CapFrameX' window afterwards, with the user's rights.</param>
 /// <param name="Rest">What is not ours, for the web host's configuration.</param>
 public sealed record ServiceSwitches(
-    bool Background, bool TrayIcon, bool RegisterTask, bool RemoveTask, bool? Autostart, IReadOnlyList<string> Rest)
+    bool Background, bool TrayIcon, bool RegisterTask, bool RemoveTask, bool? Autostart, bool OpenWindow, IReadOnlyList<string> Rest)
 {
     /// <summary>Nobody looks at the console. The starter gives the service this and nothing else.</summary>
     public const string BackgroundSwitch = "--background";
@@ -32,6 +33,9 @@ public sealed record ServiceSwitches(
     /// <summary>With <see cref="RegisterTaskSwitch"/>: it starts on demand only.</summary>
     public const string AutostartOffSwitch = "--autostart=off";
 
+    /// <summary>With <see cref="RegisterTaskSwitch"/>: opens the window, at the end of an update that CapFrameX has run itself.</summary>
+    public const string OpenWindowSwitch = "--open-window";
+
     /// <summary>Runs without the icon, for tests and measurements.</summary>
     public const string NoTrayIconSwitch = "--no-tray-icon";
 
@@ -41,7 +45,7 @@ public sealed record ServiceSwitches(
     {
         ArgumentNullException.ThrowIfNull(arguments);
 
-        string[] ours = [BackgroundSwitch, NoTrayIconSwitch, RegisterTaskSwitch, RemoveTaskSwitch, AutostartOnSwitch, AutostartOffSwitch];
+        string[] ours = [BackgroundSwitch, NoTrayIconSwitch, RegisterTaskSwitch, RemoveTaskSwitch, AutostartOnSwitch, AutostartOffSwitch, OpenWindowSwitch];
 
         return new ServiceSwitches(
             arguments.Contains(BackgroundSwitch),
@@ -49,6 +53,7 @@ public sealed record ServiceSwitches(
             arguments.Contains(RegisterTaskSwitch),
             arguments.Contains(RemoveTaskSwitch),
             arguments.Contains(AutostartOnSwitch) ? true : arguments.Contains(AutostartOffSwitch) ? false : null,
+            arguments.Contains(OpenWindowSwitch),
             [.. arguments.Where(argument => !ours.Contains(argument))]);
     }
 
@@ -56,9 +61,10 @@ public sealed record ServiceSwitches(
     /// <param name="task">The task of this program.</param>
     /// <param name="output">Says what was done.</param>
     /// <param name="error">Says why not.</param>
+    /// <param name="openWindow">Opens the window; one that does not open is no reason to call the rest a failure.</param>
     /// <returns>The exit code; <c>null</c> where the service is to start.</returns>
     [SupportedOSPlatform("windows")]
-    public int? RunTaskCommand(ServiceTask task, TextWriter output, TextWriter error)
+    public int? RunTaskCommand(ServiceTask task, TextWriter output, TextWriter error, Action? openWindow = null)
     {
         ArgumentNullException.ThrowIfNull(task);
         ArgumentNullException.ThrowIfNull(output);
@@ -90,6 +96,20 @@ public sealed record ServiceSwitches(
             error.WriteLine($"CapFrameX service: {exception.Message}");
 
             return ServiceExitCode.AutostartRefused;
+        }
+        finally
+        {
+            if (OpenWindow && !RemoveTask)
+            {
+                try
+                {
+                    openWindow?.Invoke();
+                }
+                catch (InvalidOperationException exception)
+                {
+                    error.WriteLine($"CapFrameX service: the window was not opened. {exception.Message}");
+                }
+            }
         }
     }
 }

@@ -188,6 +188,15 @@ public static class SetupActions
         return ActionResult.Success;
     }, mayFail: true);
 
+    /// <summary>Takes away what waits of updates CapFrameX has fetched. Runs as the system.</summary>
+    [CustomAction]
+    public static ActionResult RemoveUpdates(Session session) => Do(session, nameof(RemoveUpdates), () =>
+    {
+        Folders.RemoveUpdates(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), session.Log);
+
+        return ActionResult.Success;
+    }, mayFail: true);
+
     /// <summary>What 1.x left in the user's part of the registry. Runs as the user.</summary>
     [CustomAction]
     public static ActionResult RemoveEarlierOfUser(Session session) => Do(session, nameof(RemoveEarlierOfUser), () =>
@@ -216,7 +225,7 @@ public static class SetupActions
         var chosen = session[Chosen];
         var start = new ProcessStartInfo(Path.Combine(session[Installed], "service", RunningPrograms.Service))
         {
-            Arguments = "--register-task" + (chosen.Length > 0 ? $" --autostart={chosen}" : string.Empty),
+            Arguments = Autostart.RegisterArguments(chosen, session["CFXSTART"]),
 
             // Where the setup has no administrator rights itself, since only its package was opened, Windows asks for them here.
             UseShellExecute = true,

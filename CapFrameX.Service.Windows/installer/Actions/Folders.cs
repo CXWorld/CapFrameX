@@ -103,6 +103,31 @@ internal static class Folders
         }
     }
 
+    /// <summary>
+    /// Removes the folder of the service in which updates wait (<c>WindowsUpdateInstaller</c>), if it is one that only administrators can write to.
+    /// </summary>
+    /// <remarks>Everybody may make a folder below ProgramData. One of somebody else's stays: a link in it would lead the system anywhere.</remarks>
+    /// <param name="programData">ProgramData.</param>
+    /// <param name="log">Hears why it stays.</param>
+    public static void RemoveUpdates(string programData, Action<string> log)
+    {
+        var folder = new DirectoryInfo(Path.Combine(programData, "CapFrameX Updates"));
+
+        if (!folder.Exists)
+        {
+            return;
+        }
+
+        if (folder.Attributes.HasFlag(FileAttributes.ReparsePoint) || SomebodyElse(folder.GetAccessControl()) is not null)
+        {
+            log($"'{folder.FullName}' is not CapFrameX' own and stays.");
+
+            return;
+        }
+
+        folder.Delete(recursive: true);
+    }
+
     /// <summary>Whether a folder lies where Windows itself sees to the permissions.</summary>
     public static bool IsAmongPrograms(string folder) =>
         new[] { Environment.SpecialFolder.ProgramFiles, Environment.SpecialFolder.ProgramFilesX86 }

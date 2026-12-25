@@ -44,6 +44,8 @@
     <Property Id="CFXEARLIERFOLDERS" />
     <Property Id="CFXAUTOSTART" />
     <Property Id="CFXOWNPERMISSIONS" />
+    <!-- From the setup around it: whether CapFrameX is opened at the end. -->
+    <Property Id="CFXSTART" Secure="yes" />
     <?if $(var.Trial) = "true" ?>
     <Property Id="CFXTRIAL" Value="1" />
     <?endif?>
@@ -78,6 +80,9 @@
       <Custom Action="RemoveServiceTask" Before="RemoveFiles" Condition="REMOVE=&quot;ALL&quot;" />
 
       <?if $(var.Trial) != "true" ?>
+      <!-- Not where another version comes: its setup may lie there, and runs. -->
+      <Custom Action="RemoveUpdates" Before="RemoveFiles" Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+
       <!-- Always, so that there is at most one afterwards, and before WriteRegistryValues, or it would remove the one just written. -->
       <Custom Action="RemoveLayers" Before="WriteRegistryValues" />
 
@@ -98,6 +103,7 @@
     <CustomAction Id="EndCapFrameX" BinaryRef="Actions" DllEntry="EndCapFrameX" Execute="immediate" Return="check" />
     <CustomAction Id="OwnFolder" BinaryRef="Actions" DllEntry="OwnFolder" Execute="deferred" Impersonate="no" Return="check" />
     <CustomAction Id="RemoveServiceTask" BinaryRef="Actions" DllEntry="RemoveServiceTask" Execute="deferred" Impersonate="no" Return="check" />
+    <CustomAction Id="RemoveUpdates" BinaryRef="Actions" DllEntry="RemoveUpdates" Execute="deferred" Impersonate="no" Return="check" />
     <CustomAction Id="RemoveLayers" BinaryRef="Actions" DllEntry="RemoveLayers" Execute="deferred" Impersonate="no" Return="check" />
     <CustomAction Id="RemoveEarlierAutostart" BinaryRef="Actions" DllEntry="RemoveEarlierAutostart" Execute="commit" Impersonate="no" Return="check" />
     <!-- After the end, in the process of whoever called the setup: as the user, with the rights he gave it. -->

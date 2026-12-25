@@ -236,6 +236,7 @@ public sealed class SharedCoreBoundaryTests
             "ISoundPlayer",
             "ISystemInfoProvider",
             "ITelemetrySource",
+            "IUpdateInstaller",
             "IUserFileAccess",
         ],
             ports);

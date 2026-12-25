@@ -34,4 +34,7 @@ public static class BridgeEventTypes
 
     /// <summary>An editing session of an overlay design changed or ended. Carries an <c>OverlayEditorChangedDto</c>.</summary>
     public const string OverlayEditorChanged = "overlay.editorChanged";
+
+    /// <summary>There is an update, or the one being fetched got further. Carries an <c>UpdatesDto</c>.</summary>
+    public const string UpdatesChanged = "updates.changed";
 }

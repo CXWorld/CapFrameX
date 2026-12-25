@@ -103,7 +103,7 @@ public sealed class DesktopProgramTests : IDisposable
 
         public bool Refuses { get; set; }
 
-        public void Start(string program)
+        public void Start(string program, string arguments = "")
         {
             if (Refuses)
             {
