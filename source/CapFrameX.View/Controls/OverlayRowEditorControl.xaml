@@ -328,7 +328,7 @@
     </UserControl.Resources>
 
     <Grid>
-        <!--1224x660, the smallest window, leaves 780 px here in every language. A wider one widens the
+        <!--1264x660, the smallest window, leaves 820 px here in every language. A wider one widens the
             list first; further space stays free.-->
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="3*" MaxWidth="760" />

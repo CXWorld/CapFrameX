@@ -4,7 +4,7 @@
                     xmlns:ctrls="clr-namespace:CapFrameX.View.Controls"
                     xmlns:toolkit="clr-namespace:Xceed.Wpf.Toolkit.Core.Converters;assembly=Xceed.Wpf.Toolkit">
     <!--Compact controls of the row overlay page: the list needs lines of 24 px, and the page has to fit
-        a window of 1224x660. MDIX's own styles are made for twice that height.-->
+        a window of 1264x660. MDIX's own styles are made for twice that height.-->
     <ResourceDictionary.MergedDictionaries>
         <ResourceDictionary Source="CxTextFields.xaml" />
         <ResourceDictionary Source="CxMenus.xaml" />
