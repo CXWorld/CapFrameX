@@ -352,9 +352,9 @@
 							<!--Edit box for custom title-->
 							<RowDefinition Height="Auto"></RowDefinition>
 							<!--frametimes/fps-->
-							<RowDefinition Height="2*"></RowDefinition>
-							<RowDefinition Height="Auto"></RowDefinition>
 							<RowDefinition Height="1*"></RowDefinition>
+							<!--range slider-->
+							<RowDefinition Height="Auto"></RowDefinition>
 						</Grid.RowDefinitions>
 						<TextBox DockPanel.Dock="Top" Grid.Row="0" HorizontalAlignment="Center" Visibility="{Binding Path=IsChecked, ElementName=ShowCustomTitleToggleButton, Converter={StaticResource TrueToVisibleConverter}}"
                                  Text="{loc:Tr ComparisonView_TypeYourTitleHere4}" Height="30" MinWidth="50" 
