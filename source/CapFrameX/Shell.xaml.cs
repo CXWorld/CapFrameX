@@ -60,7 +60,6 @@ namespace CapFrameX
         private const uint MF_BYCOMMAND = 0x00000000;
         private const uint MF_GRAYED = 0x00000001;
         private const uint MF_ENABLED = 0x00000000;
-        private const string ShellDialogHostIdentifier = "ShellDialogHost";
 
         private void SetCloseButtonEnabled(bool enabled)
         {
@@ -316,11 +315,11 @@ namespace CapFrameX
             bool closeWasDeferred = false;
             // Owned windows do not receive a cancellable Closing event when their owner
             // closes. Resolve designer edits before the shell starts its shutdown sequence.
-            var designers = Application.Current.Windows.OfType<View.OverlayDesignerWindow>()
+            var designers = OwnedWindows.OfType<View.OverlayDesignerWindow>()
                 .Where(window => window.RequiresCloseConfirmation).ToArray();
             if (designers.Length > 0)
             {
-                BeginDeferredClose(e);
+                await BeginDeferredClose(e);
                 closeWasDeferred = true;
                 foreach (var designer in designers)
                 {
@@ -342,7 +341,7 @@ namespace CapFrameX
             }
             if (_overlayProfileChangeTracker.HasPendingChanges)
             {
-                BeginDeferredClose(e);
+                await BeginDeferredClose(e);
                 closeWasDeferred = true;
 
                 BringToFront();
@@ -370,11 +369,8 @@ namespace CapFrameX
 
             if (_captureManager.Value.IsBusy)
             {
-                BeginDeferredClose(e);
+                await BeginDeferredClose(e);
                 closeWasDeferred = true;
-
-                // Close() throws while this event is still being raised.
-                await System.Windows.Threading.Dispatcher.Yield();
                 try
                 {
                     await Task.Run(_captureManager.Value.FinishCapture);
@@ -400,7 +396,7 @@ namespace CapFrameX
             }
 
             if (!closeWasDeferred)
-                BeginDeferredClose(e);
+                await BeginDeferredClose(e);
 
             if (saveOverlayProfile)
             {
@@ -442,17 +438,16 @@ namespace CapFrameX
             CompleteDeferredClose();
         }
 
-        private static async Task<UnsavedOverlayProfileDialogResult> ShowUnsavedOverlayProfileDialogAsync()
+        private async Task<UnsavedOverlayProfileDialogResult> ShowUnsavedOverlayProfileDialogAsync()
         {
-            object result = await DialogHost.Show(
-                new UnsavedOverlayProfileDialog(), ShellDialogHostIdentifier);
+            object result = await ShellDialogHost.ShowDialog(new UnsavedOverlayProfileDialog());
 
             return result is UnsavedOverlayProfileDialogResult dialogResult
                 ? dialogResult
                 : UnsavedOverlayProfileDialogResult.Cancel;
         }
 
-        private static async Task ShowOverlayProfileSaveErrorDialogAsync()
+        private async Task ShowOverlayProfileSaveErrorDialogAsync()
         {
             var dialog = new MessageDialog
             {
@@ -462,10 +457,10 @@ namespace CapFrameX
                 }
             };
 
-            await DialogHost.Show(dialog, ShellDialogHostIdentifier);
+            await ShellDialogHost.ShowDialog(dialog);
         }
 
-        private void BeginDeferredClose(CancelEventArgs e)
+        private async Task BeginDeferredClose(CancelEventArgs e)
         {
             e.Cancel = true;
             _isShuttingDown = true;
@@ -473,11 +468,14 @@ namespace CapFrameX
             {
                 // DialogHost is local to one window. Freeze every designer, including clean
                 // ones, while prompts and settings saves in the shell await user input or I/O.
-                _closingDesigners = Application.Current.Windows.OfType<View.OverlayDesignerWindow>().ToArray();
+                _closingDesigners = OwnedWindows.OfType<View.OverlayDesignerWindow>().ToArray();
                 foreach (var designer in _closingDesigners)
                     designer.SetOwnerClosing(true);
             }
             SetCloseButtonEnabled(false);
+
+            // Show() and Close() throw while the Closing event is still being raised.
+            await System.Windows.Threading.Dispatcher.Yield();
         }
 
         private void AbortDeferredClose()

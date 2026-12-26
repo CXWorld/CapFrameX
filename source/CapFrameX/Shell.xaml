@@ -32,7 +32,7 @@
              TrayToolTip is opened from the icon's own window procedure, outside the dispatcher's
              exception handling, and a failure there ends the application. -->
         <tb:TaskbarIcon x:Name="SystemTray"
-                        IconSource="/Icons/cx_icon_BUC.ico"
+                        IconSource="Icons/cx_icon_BUC.ico"
                         ToolTipText="CapFrameX"
                         MenuActivation="RightClick"
                         TrayLeftMouseDown="SystemTray_TrayLeftMouseDownClick">
