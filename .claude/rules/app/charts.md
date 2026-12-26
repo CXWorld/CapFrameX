@@ -21,6 +21,9 @@ paths:
 - **Legend.** `BottomLegend` takes as many rows as it needs. It stays clear of the scale selection in
   the lower left corner, whose longest text is the German one. Every row takes height from the chart,
   which is about 120 pixels high in the smallest window at 150 %: keep the space between the entries small.
+  `TopLegend` (Comparison) writes names of several lines on one line, and smaller, where the legend needs
+  more than a third of the height. Measure it with the WPF render context: `SvgExporter` takes text for
+  narrower than the app draws it.
 - **Axes.** An axis with a fixed `MajorStep` writes its values over each other in a low chart. The
   percentage axis has an `IntervalLength` instead.
 - **GPU-Busy deviation** stands beside the tabs: over the chart it covered the lines, and a row of its

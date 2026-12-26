@@ -5,23 +5,24 @@ using OxyPlot.Axes;
 using OxyPlot.Legends;
 using OxyPlot.Series;
 using System.IO;
+using System.Windows.Controls;
 using System.Linq;
 
 namespace CapFrameX.Test.Charts
 {
-    [TestClass]
+    [STATestClass]
     public class TopLegendTest
     {
         private static PlotModel CreateModel(int records)
         {
-            var model = new PlotModel();
+            var model = new PlotModel { DefaultFontSize = 13 };
             model.Legends.Add(new TopLegend());
             model.Axes.Add(new LinearAxis { Position = AxisPosition.Bottom });
             model.Axes.Add(new LinearAxis { Position = AxisPosition.Left });
 
             for (int i = 0; i < records; i++)
             {
-                var series = new LineSeries { Title = $"Processor of the PC\nGraphics card of the PC {i}" };
+                var series = new LineSeries { Title = $"{"Graphics card of the PC",-42}\n{"Memory of the PC",-42}\nDate and time {i}" };
                 series.Points.Add(new DataPoint(0, i));
                 series.Points.Add(new DataPoint(1, i));
                 model.Series.Add(series);
@@ -30,8 +31,14 @@ namespace CapFrameX.Test.Charts
             return model;
         }
 
-        private static void Draw(PlotModel model)
-            => new SvgExporter { Width = 600, Height = 260 }.Export(model, Stream.Null);
+        private static void Draw(PlotModel model, double height = 260)
+            => new SvgExporter { Width = 480, Height = height }.Export(model, Stream.Null);
+
+        private static void DrawLikeTheApp(IPlotModel model, double height = 257)
+        {
+            model.Update(true);
+            model.Render(new OxyPlot.Wpf.CanvasRenderContext(new Canvas()), new OxyRect(0, 0, 548, height));
+        }
 
         [TestMethod]
         public void AFewRecordsAreNamedAboveTheChart()
@@ -41,6 +48,64 @@ namespace CapFrameX.Test.Charts
             Draw(model);
 
             Assert.IsTrue(model.Legends[0].LegendArea.Bottom <= model.PlotArea.Top);
+        }
+
+        // A few records at the smallest window: the names lay over the lines and the last one was missing.
+        [TestMethod]
+        public void NamesOfSeveralLinesAreJoinedWhereTheyWouldCoverTheChart()
+        {
+            var model = CreateModel(5);
+
+            Draw(model);
+
+            Assert.IsTrue(model.Legends[0].LegendArea.Bottom <= model.PlotArea.Top);
+            Assert.IsTrue(model.PlotArea.Height > 110, $"height {model.PlotArea.Height}");
+            Assert.AreEqual(LegendPlacement.Outside, model.Legends[0].LegendPlacement);
+            Assert.AreEqual("Graphics card of the PC · Memory of the PC · Date and time 4", model.Series[4].Title);
+        }
+
+        // Four records with their processor, graphics card and date, measured like on the Comparison
+        // page: joined, the names are a little wider than the chart of the smallest window.
+        [TestMethod]
+        public void JoinedNamesAreWrittenSmallerWhereTheyAreTooWide()
+        {
+            var model = CreateModel(4);
+            foreach (var series in model.Series)
+                series.Title = "13th Gen Intel Core i3-13100F\nNVIDIA GeForce RTX 3070\n2026-10-06 10:56:05";
+
+            DrawLikeTheApp(model);
+
+            Assert.AreEqual(LegendPlacement.Outside, model.Legends[0].LegendPlacement);
+            Assert.IsTrue(model.Legends[0].LegendArea.Bottom <= model.PlotArea.Top);
+            Assert.IsTrue(model.Legends[0].LegendFontSize < model.DefaultFontSize);
+
+            DrawLikeTheApp(model, 900);
+
+            Assert.AreEqual(double.NaN, model.Legends[0].LegendFontSize);
+        }
+
+        [TestMethod]
+        public void NamesTooLongForOneLineKeepTheirLines()
+        {
+            var model = CreateModel(5);
+            foreach (var series in model.Series)
+                series.Title = series.Title.Replace("PC", "PC with a very long product name");
+            string title = model.Series[4].Title;
+
+            DrawLikeTheApp(model);
+
+            Assert.AreEqual(title, model.Series[4].Title);
+        }
+
+        [TestMethod]
+        public void NamesAreShownInFullAgainWithEnoughRoom()
+        {
+            var model = CreateModel(5);
+            Draw(model);
+
+            Draw(model, 900);
+
+            Assert.AreEqual($"{"Graphics card of the PC",-42}\n{"Memory of the PC",-42}\nDate and time 4", model.Series[4].Title);
         }
 
         [TestMethod]
