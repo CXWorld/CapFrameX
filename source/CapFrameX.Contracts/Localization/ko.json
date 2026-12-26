@@ -328,6 +328,9 @@
     // =========================================================================
     // CLOUD VIEW - Sharing benchmarks on capframex.com
     // =========================================================================
+    "CloudViewModel_DownloadFailed0": "다운로드하지 못했습니다: {0}",
+    "CloudViewModel_ServerNotReached": "서버에 연결할 수 없습니다. 인터넷 연결을 확인한 후 다시 시도하세요.",
+    "CloudViewModel_UploadFailed0": "업로드하지 못했습니다: {0}",
     "CloudViewModel_UploadSizeLimitExceeded0": "선택한 세션의 크기가 업로드당 제한인 {0}바이트를 초과합니다",
     "CloudView_AnyNewGameNameOr": "새로 추가한 게임 이름이나 제외 프로세스를 저희 목록에 추가할 수 있도록 전송합니다",
     "CloudView_AutoUpdateList": "목록 자동 업데이트",

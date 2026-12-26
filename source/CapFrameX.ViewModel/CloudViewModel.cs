@@ -259,7 +259,6 @@ namespace CapFrameX.ViewModel
 			UploadRecordsCommand = new DelegateCommand(async () =>
 			{
 				await UploadRecords();
-				OnClearTable();
 			});
 
 			DownloadRecordsCommand = new DelegateCommand(async () =>
@@ -403,24 +402,54 @@ namespace CapFrameX.ViewModel
 		internal static string GetUploadRequestUri(string description)
 			=> $"SessionCollections?description={Uri.EscapeDataString(description ?? string.Empty)}";
 
-		private async Task UploadRecords()
+		internal Func<HttpClient> CreateClient { get; init; } = () => new HttpClient
+		{
+			BaseAddress = new Uri(ConfigurationManager.AppSettings["WebserviceUri"]),
+			// The default of 100 s ends the upload of a large selection over a slow line.
+			Timeout = TimeSpan.FromMinutes(10)
+		};
+
+		internal Action<string> ShowMessage { get; init; } = text => MessageBox.Show(text, "CapFrameX", MessageBoxButton.OK, MessageBoxImage.Warning);
+
+		internal async Task UploadRecords()
 		{
 			ShowUploadDescriptionTextBox = false;
 			ShowUploadInfo = true;
 			ShareUrl = string.Empty;
 			EnableClearAndUploadButton = false;
 
+			string failure = null;
+			try
+			{
+				ShareUrl = await Upload();
+				UploadDescription = string.Empty;
+				OnClearTable();
+				_logger.LogInformation("Successfully uploaded Captures. ShareUrl is {shareUrl}", ShareUrl);
+			}
+			catch (Exception e)
+			{
+				_logger.LogError(e, "Upload of Captures failed.");
+				failure = CxLang.Format("CloudViewModel_UploadFailed0", GetReason(e));
+			}
+			finally
+			{
+				ShowUploadInfo = false;
+				OnCloudEntriesChanged();
+			}
+
+			if (failure != null)
+				ShowMessage(failure);
+		}
+
+		private async Task<string> Upload()
+		{
 			var sessions = CloudEntries.Select(ce => _recordManager.LoadData(ce.FileRecordInfo.FullPath));
 
 			var contentAsJson = JsonConvert.SerializeObject(sessions);
-			if(System.Text.Encoding.UTF8.GetByteCount(contentAsJson) > CLOUDUPLOAD_MAX_LENGTH)
-            {
-				MessageBox.Show(CxLang.Format("CloudViewModel_UploadSizeLimitExceeded0", CLOUDUPLOAD_MAX_LENGTH));
-				return;
-            }
-			using (var client = new HttpClient() {
-				BaseAddress = new Uri(ConfigurationManager.AppSettings["WebserviceUri"])
-			})
+			if (System.Text.Encoding.UTF8.GetByteCount(contentAsJson) > CLOUDUPLOAD_MAX_LENGTH)
+				throw new InvalidOperationException(CxLang.Format("CloudViewModel_UploadSizeLimitExceeded0", CLOUDUPLOAD_MAX_LENGTH));
+
+			using (var client = CreateClient())
 			{
 				client.DefaultRequestHeaders.AddCXClientUserAgent();
 				if (_loginManager.State?.Token != null)
@@ -440,26 +469,32 @@ namespace CapFrameX.ViewModel
 				var content = new StringContent(contentAsJson);
 				content.Headers.ContentType.MediaType = "application/json";
 				var response = await client.PostAsync(GetUploadRequestUri(UploadDescription), content);
-
-				if (response.IsSuccessStatusCode)
-				{
-					ShareUrl = response.Headers.Location.ToString();
-					ShowUploadInfo = false;
-					UploadDescription = string.Empty;
-					_logger.LogInformation("Successfully uploaded Captures. ShareUrl is {shareUrl}", response.Headers.Location);
-				}
-				else
-				{
-					var responseBody = await response.Content.ReadAsStringAsync();
-					_logger.LogError("Upload of Captures failed. {error}", responseBody);
-					try
-                    {
-						var responseJson = JToken.Parse(responseBody);
-						MessageBox.Show($"Upload failed: {responseJson.GetValue<string>("message") ?? responseJson.GetValue<string>("title")}", "Error");
-					} catch { }
-				}
+				await ThrowIfRefused(response);
+				return response.Headers.Location?.ToString() ?? throw new HttpRequestException("The answer holds no link.");
 			}
 		}
+
+		private static async Task ThrowIfRefused(HttpResponseMessage response)
+		{
+			if (response.IsSuccessStatusCode)
+				return;
+
+			string reason = null;
+			try
+			{
+				var answer = JToken.Parse(await response.Content.ReadAsStringAsync());
+				reason = answer.GetValue<string>("message") ?? answer.GetValue<string>("title");
+			}
+			catch (JsonException) { }
+
+			throw new HttpRequestException(reason ?? $"{(int)response.StatusCode} {response.ReasonPhrase}", null, response.StatusCode);
+		}
+
+		// The sign-in page of a public network answers in place of the server, and not in JSON.
+		private static string GetReason(Exception exception)
+			=> exception is HttpRequestException { StatusCode: null } or TaskCanceledException or JsonException
+				? CxLang.T("CloudViewModel_ServerNotReached")
+				: exception.Message;
 
 		/// <summary>
 		/// The file a downloaded session is saved to. The process name comes from whoever uploaded the
@@ -475,55 +510,58 @@ namespace CapFrameX.ViewModel
 			return Path.Combine(downloadDirectory, fileName);
 		}
 
-		private async Task DownloadCaptureCollection(string id)
+		internal async Task DownloadCaptureCollection(string id)
 		{
 			ShowDownloadInfo = true;
 			EnableDownloadButton = false;
 			RaisePropertyChanged(nameof(EnableDownloadButton));
-			var url = $@"SessionCollections/{id}";
-			using (var client = new HttpClient() { 
-				BaseAddress = new Uri(ConfigurationManager.AppSettings["WebserviceUri"]),
-			})
+			string failure = null;
+			try
+			{
+				await Download(id);
+				DownloadIDString = string.Empty;
+				DownloadCompleteStream.OnNext(default);
+			}
+			catch (Exception e)
+			{
+				_logger.LogError(e, "Download of CaptureCollection failed.");
+				EnableDownloadButton = true;
+				RaisePropertyChanged(nameof(EnableDownloadButton));
+				failure = CxLang.Format("CloudViewModel_DownloadFailed0", GetReason(e));
+			}
+			finally
+			{
+				ShowDownloadInfo = false;
+			}
+
+			if (failure != null)
+				ShowMessage(failure);
+		}
+
+		private async Task Download(string id)
+		{
+			using (var client = CreateClient())
 			{
 				client.DefaultRequestHeaders.AddCXClientUserAgent();
-				var response = await client.GetAsync(url);
+				var response = await client.GetAsync($"SessionCollections/{id}");
+				await ThrowIfRefused(response);
 
-				if (response.IsSuccessStatusCode)
+				var content = JsonConvert.DeserializeObject<SessionCollectionDTO>(await response.Content.ReadAsStringAsync())
+					?? throw new HttpRequestException("The answer is empty.");
+				var downloadDirectory = _pathService.ResolveDocumentsPlaceholder(_appConfiguration.CloudDownloadDirectory);
+
+				if (!Directory.Exists(downloadDirectory))
 				{
-					var content = JsonConvert.DeserializeObject<SessionCollectionDTO>(await response.Content.ReadAsStringAsync());
-					var downloadDirectory = _pathService.ResolveDocumentsPlaceholder(_appConfiguration.CloudDownloadDirectory);
-
-					if (!Directory.Exists(downloadDirectory))
-					{
-						Directory.CreateDirectory(downloadDirectory);
-						_cloudFolderChanged.Publish(new AppMessages.CloudFolderChanged());
-
-					}
-
-					foreach (var session in content.Sessions)
-					{
-						string dateTimeFormat = CaptureServiceConfiguration.FormatFileTimestamp(session.Info.CreationDate);
-
-						var fileInfo = new FileInfo(GetDownloadFilePath(downloadDirectory, session.Info.ProcessName, dateTimeFormat));
-						File.WriteAllText(fileInfo.FullName, JsonConvert.SerializeObject(session));
-					}
-					ShowDownloadInfo = false;
-					DownloadIDString = string.Empty;
-					DownloadCompleteStream.OnNext(default);
+					Directory.CreateDirectory(downloadDirectory);
+					_cloudFolderChanged.Publish(new AppMessages.CloudFolderChanged());
 				}
-				else
+
+				foreach (var session in content.Sessions)
 				{
-					var content = await response.Content.ReadAsStringAsync();
-					_logger.LogError("Download of CaptureCollection failed. {error}", content);
-					EnableDownloadButton = true;
-					ShowDownloadInfo = false;
-					RaisePropertyChanged(nameof(EnableDownloadButton));
-					try
-					{
-						var responseJson = JToken.Parse(content);
-						MessageBox.Show($"Download failed: {responseJson.GetValue<string>("message") ?? responseJson.GetValue<string>("title")}", "Error");
-					}
-					catch { }
+					string dateTimeFormat = CaptureServiceConfiguration.FormatFileTimestamp(session.Info.CreationDate);
+
+					var fileInfo = new FileInfo(GetDownloadFilePath(downloadDirectory, session.Info.ProcessName, dateTimeFormat));
+					File.WriteAllText(fileInfo.FullName, JsonConvert.SerializeObject(session));
 				}
 			}
 		}

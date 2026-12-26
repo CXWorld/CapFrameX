@@ -329,6 +329,9 @@
     // =========================================================================
     // CLOUD VIEW - Sharing benchmarks on capframex.com
     // =========================================================================
+    "CloudViewModel_DownloadFailed0": "Der Download ist fehlgeschlagen: {0}",
+    "CloudViewModel_ServerNotReached": "Keine Verbindung zum Server. Prüfe deine Internetverbindung und versuche es erneut.",
+    "CloudViewModel_UploadFailed0": "Der Upload ist fehlgeschlagen: {0}",
     "CloudViewModel_UploadSizeLimitExceeded0": "Die ausgewählten Sitzungen überschreiten die maximale Größe von {0} Bytes pro Upload",
     "CloudView_AnyNewGameNameOr": "Jeder neue Spielname und jeder ignorierte Prozess, den du hinzufügst, wird an uns gesendet, damit wir ihn in unsere eigene Liste aufnehmen können",
     "CloudView_AutoUpdateList": "Liste automatisch aktualisieren",

@@ -327,6 +327,9 @@
     // =========================================================================
     // CLOUD VIEW - Sharing benchmarks on capframex.com
     // =========================================================================
+    "CloudViewModel_DownloadFailed0": "下载失败：{0}",
+    "CloudViewModel_ServerNotReached": "无法连接到服务器。请检查您的网络连接，然后重试。",
+    "CloudViewModel_UploadFailed0": "上传失败：{0}",
     "CloudViewModel_UploadSizeLimitExceeded0": "所选会话的大小超出每次上传 {0} 字节的限制",
     "CloudView_AnyNewGameNameOr": "您添加的任何新游戏名称或忽略的进程都会发送给我们，以便我们将其添加到我们自己的列表中",
     "CloudView_AutoUpdateList": "自动更新列表",
