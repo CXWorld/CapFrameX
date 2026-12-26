@@ -69,24 +69,33 @@ folder below the topmost splash screen, and the process stayed behind without a 
 further start. `App.OnStartup` ends the process now after any error while the main window is being built.
 Tests: `JsonSettingsStorageDamagedFileTest`.
 
-## Closing during a capture
+## Closing with something unfinished
 
-`Shell_Closing` waits for `CaptureManager.FinishCapture`: the capture ends as with the hotkey, its file is
-written and the overlay that `AutoDisableOverlay` switched off is shown again, a countdown is cancelled.
-Before 1.9.4 the capture was lost and the overlay stayed off after the next start. Hotkey, capture time
-and exit can stop the same capture; it is stopped once, and all of them wait for the same task. A Windows
-shutdown or a crash during a capture still loses it and leaves the overlay off. Tests: `FinishCapture_*` in `CaptureManagerTest`.
+`Shell_Closing` puts the close off (`BeginDeferredClose`) while it asks about unsaved overlay changes or waits
+for a capture or the settings, and closes the window again afterwards. WPF throws at every `Show()` and
+`Close()` while the `Closing` event is being raised, so `BeginDeferredClose` returns only after it. Tests:
+`ShellClosingTest`, with the real window.
+
+It waits for `CaptureManager.FinishCapture`: the capture ends as with the hotkey, its file is written and the
+overlay that `AutoDisableOverlay` switched off is shown again, a countdown is cancelled. Before 1.9.4 the
+capture was lost and the overlay stayed off after the next start. Hotkey, capture time and exit can stop the
+same capture; it is stopped once, and all of them wait for the same task. The combined file of an aggregation
+is written a second after the last run (`IOverlayService.AggregatedFileWrite`); the exit waits for it too. A
+sensor, overlay or RTSS call that fails at the stop is logged, and the file is written nevertheless. A start
+is refused until the former capture is saved, also through REST and MCP: the write still reads its options,
+times and sensor data. A Windows shutdown or a crash during a capture still loses it and leaves the overlay
+off. Tests: `FinishCapture_*`, `StartCapture_*` and `StopCapture_*` in `CaptureManagerTest`.
 
 ## Settings that cannot be saved, starts from a temporary folder
 
-A failed write of `AppSettings.json` does not end the app. `JsonSettingsStorage` tries a save four
-times; after the last attempt `.Catch` ends that save with `false`, so `WaitForPendingSaveAsync`
-(awaited by the window close) completes, and publishes the error on `SaveFailures`, which replays
-the latest one to a late subscriber. Before 2026-11-10 the error reached a `Subscribe()` without an
-error handler, and Rx threw it on the thread pool: crash reports of the portable version in
-`OneDrive\Documents`, where Controlled folder access denied every write (creating a file failed as
-"Could not find file"), and in a deleted WinRAR folder. `App` shows the first failure of a session
-(`Appxaml_SettingsNotSaved*`, one text for the portable and one for the installed version); the
+A failed write of `AppSettings.json` does not end the app. `JsonSettingsStorage` tries a save four times;
+after the last attempt `.Catch` ends that save with `false`, so `WaitForPendingSaveAsync` (awaited by the
+window close) completes, and publishes the error on `SaveFailures`, which replays the latest one to a late
+subscriber. A setting changed while the file is written belongs to the pending save as well. Before 2026-11-10
+the error reached a `Subscribe()` without an error handler, and Rx threw it on the thread pool: crash reports
+of the portable version in `OneDrive\Documents`, where Controlled folder access denied every write (creating a
+file failed as "Could not find file"), and in a deleted WinRAR folder. `App` shows the first failure of a
+session (`Appxaml_SettingsNotSaved*`, one text for the portable and one for the installed version); the
 settings stay in memory and the next change tries again.
 
 An archive program that runs `CapFrameX.exe` from an archive extracts the archive to a temporary
