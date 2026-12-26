@@ -4,101 +4,32 @@
 // Partial Copyright (C) Michael Möller <mmoeller@openhardwaremonitor.org> and Contributors.
 // All Rights Reserved.
 
-using CapFrameX.Extensions;
 using System;
+using System.Linq;
 using System.Runtime.InteropServices;
+using LibreHardwareMonitor.Interop;
 
 namespace LibreHardwareMonitor.Hardware.Cpu;
 
 internal class CpuLoad
 {
-    private readonly CpuId[][] _cpuid;
+    // 10 ms in units of 100 ns
+    private const long MinimumElapsedTime = 100_000;
 
+    private readonly int[] _threads;
     private readonly double[] _threadLoads;
     private long[] _idleTimes;
+    private long _time;
     private double _totalLoad;
-    private long[] _totalTimes;
-    private double _maxLoad;
 
     public CpuLoad(CpuId[][] cpuid)
     {
-        _cpuid = cpuid;
-
-        int threadCount = 0;
-        for (int i = 0; i < cpuid.Length; i++)
-        {
-            threadCount += cpuid[i].Length;
-        }
-
-        _threadLoads = new double[threadCount];
-        _totalLoad = 0;
-
-        // check thread indices
-        for (int i = 0; i < cpuid.Length; i++)
-        {
-            for (int j = 0; j < cpuid[i].Length; j++)
-            {
-                long index = cpuid[i][j].Thread;
-
-                if (index >= _threadLoads.Length)
-                {
-                    break;
-                }
-            }
-        }
-
-        try
-        {
-            GetTimes(out _idleTimes, out _totalTimes);
-        }
-        catch (Exception)
-        {
-            _idleTimes = null;
-            _totalTimes = null;
-        }
-
-        if (_idleTimes != null)
-            IsAvailable = true;
-    }
-
-    private static bool GetTimes(out long[] idle, out long[] total)
-    {
-        idle = null;
-        total = null;
-
-        //Query processor idle information
-        Interop.NtDll.SYSTEM_PROCESSOR_IDLE_INFORMATION[] idleInformation = new Interop.NtDll.SYSTEM_PROCESSOR_IDLE_INFORMATION[64];
-        int idleSize = Marshal.SizeOf(typeof(Interop.NtDll.SYSTEM_PROCESSOR_IDLE_INFORMATION));
-        if (Interop.NtDll.NtQuerySystemInformation(Interop.NtDll.SYSTEM_INFORMATION_CLASS.SystemProcessorIdleInformation, idleInformation, idleInformation.Length * idleSize, out int idleReturn) != 0)
-        {
-            return false;
-        }
-
-        //Query processor performance information
-        Interop.NtDll.SYSTEM_PROCESSOR_PERFORMANCE_INFORMATION[] perfInformation = new Interop.NtDll.SYSTEM_PROCESSOR_PERFORMANCE_INFORMATION[64];
-        int perfSize = Marshal.SizeOf(typeof(Interop.NtDll.SYSTEM_PROCESSOR_PERFORMANCE_INFORMATION));
-        if (Interop.NtDll.NtQuerySystemInformation(Interop.NtDll.SYSTEM_INFORMATION_CLASS.SystemProcessorPerformanceInformation, perfInformation, perfInformation.Length * perfSize, out int perfReturn) != 0)
-        {
-            return false;
-        }
-
-        idle = new long[idleReturn / idleSize];
-        for (int i = 0; i < idle.Length; i++)
-        {
-            idle[i] = idleInformation[i].IdleTime;
-        }
-
-        total = new long[perfReturn / perfSize];
-        for (int i = 0; i < total.Length; i++)
-        {
-            total[i] = perfInformation[i].KernelTime + perfInformation[i].UserTime;
-        }
-
-        return true;
+        _threads = cpuid.SelectMany(core => core).Select(thread => thread.Thread).ToArray();
+        _threadLoads = new double[_threads.Length];
+        IsAvailable = TryGetTimes(out _idleTimes, out _time);
     }
 
     public bool IsAvailable { get; }
-
 
     public double GetTotalLoad()
     {
@@ -107,86 +38,57 @@ internal class CpuLoad
 
     public double GetThreadLoad(int thread)
     {
-        double threadLoad = 0.0;
-        if (thread < _threadLoads.Length)
-        {
-            threadLoad = _threadLoads[thread];
-        }
-
-        return threadLoad;
+        return thread < _threadLoads.Length ? _threadLoads[thread] : 0;
     }
 
     public void Update()
     {
-        if (_idleTimes == null)
+        if (!IsAvailable || !TryGetTimes(out long[] idleTimes, out long time) || time - _time < MinimumElapsedTime)
             return;
 
-        try
+        double sum = 0;
+        int count = 0;
+        foreach (int thread in _threads)
         {
-            if (!GetTimes(out long[] newIdleTimes, out long[] newTotalTimes))
-                return;
+            if (thread >= idleTimes.Length || thread >= _idleTimes.Length)
+                continue;
 
-            if (newIdleTimes.IsNullOrEmpty() || newTotalTimes.IsNullOrEmpty())
-                return;
+            double load = GetLoad(idleTimes[thread] - _idleTimes[thread], time - _time);
+            if (thread < _threadLoads.Length)
+                _threadLoads[thread] = load;
 
-            for (int i = 0; i < Math.Min(newTotalTimes.Length, _totalTimes.Length); i++)
-                if (newTotalTimes[i] - _totalTimes[i] < 100000)
-                    return;
-
-            double total = 0;
-            _maxLoad = 0;
-            int count = 0;
-            for (int i = 0; i < _cpuid.Length; i++)
-            {
-                for (int j = 0; j < _cpuid[i].Length; j++)
-                {
-                    double value = 0.0;
-                    long index = _cpuid[i][j].Thread;
-                    if (index < newIdleTimes.Length && index < _totalTimes.Length)
-                    {
-                        double idle = 0.0;
-                        if (index < newIdleTimes.Length && index < newTotalTimes.Length)
-                        {
-                            idle = (double)(newIdleTimes[index] - _idleTimes[index]) /
-                                (newTotalTimes[index] - _totalTimes[index]);
-                        }
-
-                        value = idle;
-                        total += idle;
-                        count++;
-                    }
-                    value = 1.0 - value;
-                    value = value < 0 ? 0 : value;
-
-                    if (index < _threadLoads.Length)
-                    {
-                        _threadLoads[index] = value * 100;
-
-                        if (_threadLoads[index] > _maxLoad)
-                            _maxLoad = _threadLoads[index];
-                    }
-                }
-            }
-
-            if (count > 0)
-            {
-                total = 1.0 - total / (double)count;
-                total = total < 0 ? 0 : total;
-            }
-            else
-            {
-                total = 0;
-            }
-
-            _totalLoad = total * 100.0;
-            _totalTimes = newTotalTimes;
-            _idleTimes = newIdleTimes;
+            sum += load;
+            count++;
         }
-        catch
-        {
-            _totalLoad = 0.0;
-            _totalTimes = new long[Environment.ProcessorCount]; ;
-            _idleTimes = new long[Environment.ProcessorCount]; ;
-        }
+
+        _totalLoad = count > 0 ? sum / count : 0;
+        _idleTimes = idleTimes;
+        _time = time;
     }
+
+    internal static double GetLoad(long idleTime, long elapsedTime)
+    {
+        return Math.Clamp(1 - (double)idleTime / elapsedTime, 0, 1) * 100;
+    }
+
+    /// <summary>
+    /// The idle time of every thread and the time it was read at. The idle times are up to date also for a thread
+    /// that sleeps. The kernel and user times of Windows are not: divided by those, a thread was idle for more than
+    /// 100 % and pulled the total down to 0. The clock does not count standby.
+    /// </summary>
+    private static bool TryGetTimes(out long[] idleTimes, out long time)
+    {
+        var information = new NtDll.SYSTEM_PROCESSOR_IDLE_INFORMATION[64];
+        int size = Marshal.SizeOf<NtDll.SYSTEM_PROCESSOR_IDLE_INFORMATION>();
+        int status = NtDll.NtQuerySystemInformation(NtDll.SYSTEM_INFORMATION_CLASS.SystemProcessorIdleInformation,
+            information, information.Length * size, out int returnedSize);
+        QueryUnbiasedInterruptTimePrecise(out time);
+
+        idleTimes = status == 0 ? information.Take(returnedSize / size).Select(thread => thread.IdleTime).ToArray() : null;
+        return idleTimes?.Length > 0;
+    }
+
+    [DllImport("api-ms-win-core-realtime-l1-1-1.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern void QueryUnbiasedInterruptTimePrecise(out long time);
 }
