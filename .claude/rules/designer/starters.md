@@ -65,6 +65,8 @@ core-type roles: without them the designer leaves FUSION's P/E tiles unbound (th
 Core Ultra X7 358H and names its Arc B390. Its GPU row mirrors the CPU row below it: load, temperature,
 power, clock. The temperature came with catalog version 38, when CapFrameX learned to read it
 (`.claude/rules/hardware/intel-gpu-temperature.md`); shared memory moved beside RAM and GAME RAM for it.
+The two temperatures stand above each other as GPU TEMP and CPU TEMP; the latter was called PACKAGE, which
+nobody read as a temperature.
 Every other starter with GPU readings binds `gpuTemp` already, as does the 2.0 design of this name
 (`CapFrameX.Service.Shared/overlay-designs`), so they needed no change. Test:
 `PantherLakeArcAuroraShowsTheSameReadingsOfTheGpuAndTheCpu`.
