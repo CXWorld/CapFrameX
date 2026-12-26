@@ -119,14 +119,14 @@ namespace CapFrameX.ViewModel
         private readonly CoalescedUpdate _rangeSliderUpdate;
 
         public Array FirstMetricItems => Enum.GetValues(typeof(EMetric))
-            .Cast<EMetric>().Where(metric => metric != EMetric.None && metric != EMetric.GpuActiveAverage && metric != EMetric.GpuActiveOnePercentLowAverage && metric != EMetric.GpuActiveP1)
+            .Cast<EMetric>().Where(metric => metric != EMetric.None && HasComparisonValue(metric))
             .ToArray();
 
         public Array SecondMetricItems => Enum.GetValues(typeof(EMetric))
-            .Cast<EMetric>().Where(metric => metric != EMetric.GpuActiveAverage && metric != EMetric.GpuActiveOnePercentLowAverage && metric != EMetric.GpuActiveP1)
+            .Cast<EMetric>().Where(HasComparisonValue)
             .ToArray();
         public Array ThirdMetricItems => Enum.GetValues(typeof(EMetric))
-            .Cast<EMetric>().Where(metric => metric != EMetric.GpuActiveAverage && metric != EMetric.GpuActiveOnePercentLowAverage && metric != EMetric.GpuActiveP1)
+            .Cast<EMetric>().Where(HasComparisonValue)
             .ToArray();
 
         public Array ComparisonContextItems => Enum.GetValues(typeof(EComparisonContext))
@@ -2319,9 +2319,9 @@ namespace CapFrameX.ViewModel
         {
             try
             {
-                SelectedFirstMetric = _appConfiguration.ComparisonFirstMetric.ConvertToEnum<EMetric>();
-                SelectedSecondMetric = _appConfiguration.ComparisonSecondMetric.ConvertToEnum<EMetric>();
-                SelectedThirdMetric = _appConfiguration.ComparisonThirdMetric.ConvertToEnum<EMetric>();
+                SelectedFirstMetric = SavedMetric(_appConfiguration.ComparisonFirstMetric, EMetric.Average);
+                SelectedSecondMetric = SavedMetric(_appConfiguration.ComparisonSecondMetric, EMetric.P1);
+                SelectedThirdMetric = SavedMetric(_appConfiguration.ComparisonThirdMetric, EMetric.P0dot2);
             }
             catch
             {
@@ -2329,6 +2329,16 @@ namespace CapFrameX.ViewModel
                 SelectedSecondMetric = EMetric.P1;
                 SelectedThirdMetric = EMetric.P0dot2;
             }
+        }
+
+        // The active times are not compared.
+        private static bool HasComparisonValue(EMetric metric)
+            => metric is not (EMetric.GpuActiveAverage or EMetric.GpuActiveOnePercentLowAverage or EMetric.GpuActiveP1 or EMetric.CpuActiveAverage);
+
+        private static EMetric SavedMetric(string name, EMetric fallback)
+        {
+            var metric = name.ConvertToEnum<EMetric>();
+            return HasComparisonValue(metric) ? metric : fallback;
         }
 
         private string GetDescriptionAndFpsUnit(EMetric metric)
