@@ -702,6 +702,22 @@ namespace CapFrameX.Test.Data
             Assert.AreEqual(0, _mockRecordManager.FileCount);
         }
 
+        // The overlay service writes the combined file of a run history a second after the last run.
+        [TestMethod]
+        public async Task FinishCapture_WaitsForTheAggregatedFile()
+        {
+            var written = new TaskCompletionSource();
+            _overlayServiceMock.SetupGet(x => x.AggregatedFileWrite).Returns(written.Task);
+
+            var finish = _captureManager.FinishCapture();
+            Assert.IsTrue(_captureManager.IsBusy);
+            Assert.IsFalse(finish.IsCompleted);
+            written.SetResult();
+            await finish.WaitAsync(TimeSpan.FromSeconds(5));
+
+            Assert.IsFalse(_captureManager.IsBusy);
+        }
+
         [TestMethod]
         public async Task FinishCapture_WithoutACapture_DoesNothing()
         {

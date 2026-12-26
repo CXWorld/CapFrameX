@@ -122,9 +122,10 @@ namespace CapFrameX.Data
 
         /// <summary>
         /// A capture counts until its file is written: <see cref="IsCapturing"/> turns false before
-        /// that, <see cref="LockCaptureService"/> only after.
+        /// that, <see cref="LockCaptureService"/> only after. The combined file of an aggregation follows later.
         /// </summary>
-        public bool IsBusy => IsCapturing || LockCaptureService || DelayCountdownRunning;
+        public bool IsBusy => IsCapturing || LockCaptureService || DelayCountdownRunning
+            || !_overlayService.AggregatedFileWrite.IsCompleted;
 
         public bool OSDAutoDisabled { get; set; } = false;
 
@@ -439,7 +440,7 @@ namespace CapFrameX.Data
         }
 
         /// <summary>
-        /// Ends a running capture or countdown, and completes once the file of the last capture is written.
+        /// Ends a running capture or countdown, and completes once the files of the last capture are written.
         /// </summary>
         public async Task FinishCapture()
         {
@@ -447,6 +448,7 @@ namespace CapFrameX.Data
                 await StopCapture();
 
             await StopRunningCapture();
+            await _overlayService.AggregatedFileWrite;
         }
 
         /// <summary>

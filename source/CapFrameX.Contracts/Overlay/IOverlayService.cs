@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Reactive.Subjects;
+using System.Threading.Tasks;
 
 namespace CapFrameX.Contracts.Overlay
 {
@@ -48,6 +49,9 @@ namespace CapFrameX.Contracts.Overlay
 		void ResetHistory();
 
 		void AddRunToHistory(ISessionRun captureData, string process, string recordDirectory);
+
+		/// <summary>Completes once the combined file of a finished aggregation is written.</summary>
+		Task AggregatedFileWrite { get; }
 
 		void ShutdownOverlayService();
 

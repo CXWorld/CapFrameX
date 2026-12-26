@@ -584,6 +584,8 @@ namespace CapFrameX.Overlay
             PublishRunHistoryOutlierFlags();
         }
 
+        public Task AggregatedFileWrite { get; private set; } = Task.CompletedTask;
+
         public void AddRunToHistory(ISessionRun sessionRun, string process, string recordDirectory)
         {
             var frametimes = sessionRun.CaptureData.MsBetweenPresents;
@@ -666,7 +668,7 @@ namespace CapFrameX.Overlay
                             PublishRunHistoryAggregation(GetAggregation());
 
                             // write aggregated file
-                            Task.Run(async () =>
+                            AggregatedFileWrite = Task.Run(async () =>
                             {
                                 await Task.Delay(1000);
                                 bool checkSave = await _recordManager.SaveSessionRunsToFile(_captureDataHistory, process, string.Empty, recordDirectory, null);
