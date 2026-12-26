@@ -7097,9 +7097,9 @@ program of ours and takes pictures: about two minutes, no administrator rights, 
 **How it was measured.** RTSS' own editor draws its preview with functions of `RTSSHooks64.dll` (`InitPreview`, `RenderPreviewBeginD3D9`, `GetPreviewStats`, see `SDK/Plugins/Client/OverlayEditor`), into any Direct3D 9 device and with the user's settings. In a window that is never shown they gave the same faults as the
 pictures of the run, to the pixel, and so could answer for the correction: 53 variants of the tags, and 45 pictures of the shipped designs. In each corner the rows have the same size, and the margin of 20 is 40 pixels on every side.
 
-**Verification.** Overlay, application, API and shared tests: 1,856 passed, 21 skipped.
+**Verification.** `RtssHostTests` again with the corrected rows and the real RTSS, in Direct3D 11 and 12: all six passed, and the pictures were looked at. Overlay, application, API and shared tests: 1,856 passed, 21 skipped.
 
-**Not checked.** The corrected rows in a program, which opens windows and needs the owner: `RtssHostTests` again. A game, MSI Afterburner beside it, another font than Unispace, RTSS' display in another corner than the upper left.
+**Not checked.** A game, MSI Afterburner beside it, another font than Unispace, RTSS' display in another corner than the upper left.
 
 **For the owner.** The background: with RTSS' "fill" switched on it is behind the rows in the upper left corner only. The same everywhere would mean to read RTSS' settings.
 
