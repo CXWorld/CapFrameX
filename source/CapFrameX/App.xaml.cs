@@ -50,7 +50,10 @@ namespace CapFrameX
         // Set when startup is aborted (e.g. missing admin rights), so Prism and the splash flow
         // are skipped.
         private bool _startupAborted;
+        private const string ActivationName = "CapFrameX.ShowMainWindow";
+
         private Mutex _mutex;
+        private InstanceActivation _instanceActivation;
         // Exists while this session runs. A start that finds the marker of an earlier session
         // reports how that one ended, see BeginSessionMarker.
         private SessionMarkerFile _sessionMarkerFile;
@@ -88,24 +91,16 @@ namespace CapFrameX
 
             if (!createdNew)
             {
-                Process current = Process.GetCurrentProcess();
-
-                foreach (Process process in Process.GetProcessesByName(current.ProcessName))
+                try
                 {
-                    if (process.Id != current.Id)
-                    {
-                        try
-                        {
-                            AppHelper.ShowWindowInCorrectState(process);
-                        }
-                        catch (Exception ex)
-                        {
-                            InitializeLogger();
-                            StartupPerformanceLogger.LoggerReady();
-                            Log.Logger.Fatal(ex, "Exception in ShowWindowInCorrectState");
-                        }
-                        break;
-                    }
+                    if (!InstanceActivation.RequestFromRunningInstance(ActivationName))
+                        MessageBox.Show(CxLang.T("AppHelper_ThereIsAlreadyAnInstance"));
+                }
+                catch (Exception ex)
+                {
+                    InitializeLogger();
+                    StartupPerformanceLogger.LoggerReady();
+                    Log.Logger.Fatal(ex, "The running CapFrameX could not be asked to show its window.");
                 }
 
                 _isSingleInstance = false;
@@ -113,6 +108,7 @@ namespace CapFrameX
             }
             else
             {
+                _instanceActivation = new InstanceActivation(ActivationName);
                 Version outdatedVCRedistVersion = null;
 
                 // We need to check for the .NET Desktop Runtime and C++ redistributables.
@@ -315,6 +311,8 @@ namespace CapFrameX
                 {
                     RevealMainWindow(showSplash);
                 }
+
+                _instanceActivation.Listen(() => Dispatcher.BeginInvoke(() => (Current.MainWindow as Shell)?.BringToFront()));
 
                 using (StartupPerformanceLogger.Measure("Settings file notices"))
                 {
@@ -755,6 +753,7 @@ namespace CapFrameX
 
         private void ApplicationExit(object sender, ExitEventArgs e)
         {
+            _instanceActivation?.Dispose();
             _mutex?.Dispose();
 
             if (!_isSingleInstance || _skipShutdownSequence)

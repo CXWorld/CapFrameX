@@ -4,7 +4,6 @@ using CapFrameX.Contracts.Localization;
 using CapFrameX.Contracts.MVVM;
 using CapFrameX.Contracts.Overlay;
 using CapFrameX.EventAggregation.Messages;
-using CapFrameX.MVVM;
 using CapFrameX.MVVM.Dialogs;
 using CapFrameX.View.UITracker;
 using CapFrameX.ViewModel;
@@ -77,6 +76,7 @@ namespace CapFrameX
         private bool _isShuttingDown = false;
         private bool _isReadyToClose = false;
         private bool _isTaskbarIconRefreshed = false;
+        private WindowState _shownWindowState;
         private View.OverlayDesignerWindow[] _closingDesigners;
 
         private readonly ISettingsStorage _settingsStorage;
@@ -123,6 +123,7 @@ namespace CapFrameX
                 // Start tracking the Window instance.
                 var windowStateTracker = new WindowStateTracker(_pathService.ConfigFolder);
                 windowStateTracker.Tracker.Track(this);
+                RememberShownWindowState();
                 StateChanged += Resize;
 
                 // Both hooks are needed: plain minimize only changes WindowState,
@@ -212,8 +213,27 @@ namespace CapFrameX
             }
         }
 
+        private void RememberShownWindowState()
+        {
+            if (WindowState != WindowState.Minimized)
+                _shownWindowState = WindowState;
+        }
+
+        /// <summary>
+        /// Shows the window as it was before it was minimized or hidden in the tray.
+        /// </summary>
+        public void BringToFront()
+        {
+            Show();
+            if (WindowState == WindowState.Minimized)
+                WindowState = _shownWindowState;
+            Activate();
+        }
+
         private void Resize(object sender, EventArgs e)
         {
+            RememberShownWindowState();
+
             if (WindowState == WindowState.Minimized && (ConfigurationProvider.AppConfiguration?.MinimizeToTray ?? true))
             {
                 Hide();
@@ -238,37 +258,17 @@ namespace CapFrameX
 
         private void SystemTray_TrayLeftMouseDownClick(object sender, RoutedEventArgs e)
         {
-            bool minimizeToTray = ConfigurationProvider.AppConfiguration?.MinimizeToTray ?? true;
-
-            if (minimizeToTray)
-            {
-                if (Visibility == Visibility.Visible)
-                {
-                    Hide();
-                }
-                else
-                {
-                    this.ShowAndFocus();
-                    if (WindowState == WindowState.Minimized)
-                        WindowState = WindowState.Normal;
-                }
-            }
+            if (!IsVisible || WindowState == WindowState.Minimized)
+                BringToFront();
+            else if (ConfigurationProvider.AppConfiguration?.MinimizeToTray ?? true)
+                Hide();
             else
-            {
-                WindowState = WindowState == WindowState.Minimized
-                    ? WindowState.Normal
-                    : WindowState.Minimized;
-
-                if (WindowState == WindowState.Normal)
-                    this.ShowAndFocus();
-            }
+                WindowState = WindowState.Minimized;
         }
 
         private void ShowMainWindow_Click(object sender, RoutedEventArgs e)
         {
-            this.ShowAndFocus();
-            if (WindowState == WindowState.Minimized)
-                WindowState = WindowState.Normal;
+            BringToFront();
         }
 
         private void Exit_Click(object sender, RoutedEventArgs e)
@@ -342,11 +342,7 @@ namespace CapFrameX
                 BeginDeferredClose(e);
                 closeWasDeferred = true;
 
-                if (!IsVisible)
-                    Show();
-                if (WindowState == WindowState.Minimized)
-                    WindowState = WindowState.Normal;
-                this.ShowAndFocus();
+                BringToFront();
 
                 UnsavedOverlayProfileDialogResult result;
                 try

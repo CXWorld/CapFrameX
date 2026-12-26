@@ -346,9 +346,7 @@ namespace CapFrameX
             // its working design remains open and can be restored with Open designer.
             foreach (var designer in Windows.OfType<View.OverlayDesignerWindow>())
                 designer.WindowState = WindowState.Minimized;
-            MainWindow.Show();
-            if (MainWindow.WindowState == WindowState.Minimized) MainWindow.WindowState = WindowState.Normal;
-            MainWindow.Activate();
+            (MainWindow as Shell)?.BringToFront();
         }
 
         protected override void RegisterTypes(IContainerRegistry containerRegistry)
