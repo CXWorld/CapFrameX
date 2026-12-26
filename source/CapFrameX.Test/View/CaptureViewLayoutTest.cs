@@ -37,6 +37,17 @@ namespace CapFrameX.Test.View
             Assert.AreEqual(tab.TranslatePoint(new Point(), page).Y, TopOfCard(page, "Running processes"), 0.5);
         }
 
+        [TestMethod]
+        public void CaptureSettings_KeepTheirHeightInBothTabs()
+        {
+            var page = RenderedView.Load("CaptureView.xaml", 1070, 780);
+            double runHistory = Card(page, "Capture settings").ActualHeight;
+            RenderedView.Descendants<TabControl>(page).Single().SelectedIndex = 1;
+            page.UpdateLayout();
+
+            Assert.AreEqual(runHistory, Card(page, "Capture settings").ActualHeight, 0.5);
+        }
+
         private static Control Field(FrameworkElement page, string hint)
             => RenderedView.Descendants<Control>(page).First(field => field is TextBox or ComboBox && hint.Equals(HintAssist.GetHint(field)));
 
@@ -44,7 +55,10 @@ namespace CapFrameX.Test.View
             => element.TranslatePoint(new Point(0, element.ActualHeight), page).Y;
 
         private static double TopOfCard(FrameworkElement page, string title)
+            => Card(page, title).TranslatePoint(new Point(), page).Y;
+
+        private static Border Card(FrameworkElement page, string title)
             => RenderedView.Descendants<Border>(page).Last(border => border.CornerRadius.TopLeft == 6
-                && RenderedView.Descendants<TextBlock>(border).Any(text => text.Text == title)).TranslatePoint(new Point(), page).Y;
+                && RenderedView.Descendants<TextBlock>(border).Any(text => text.Text == title));
     }
 }

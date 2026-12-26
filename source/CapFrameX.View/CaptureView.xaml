@@ -219,7 +219,7 @@
 						</DockPanel>
 					</Grid>
 				</Grid>
-				<Border Style="{StaticResource SectionCard}" Margin="0 14 0 0" Padding="16 12 16 16" DockPanel.Dock="Bottom" HorizontalAlignment="Center">
+				<Border Style="{StaticResource SectionCard}" Margin="0 14 0 0" Padding="16 12 16 16" DockPanel.Dock="Bottom" HorizontalAlignment="Center" VerticalAlignment="Top">
 				<StackPanel>
 					<DockPanel LastChildFill="False">
 						<materialDesign:PackIcon Kind="Tune" Width="20" Height="20" VerticalAlignment="Center"
