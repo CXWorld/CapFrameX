@@ -199,7 +199,7 @@
     "AggregationView_Aggregate": "Agregar",
     "AggregationView_AggregateAllEntries": "Agregar todas las entradas",
     "AggregationView_AggregateExcludingOutliers": "Agregar sin valores atípicos",
-    "AggregationView_AggregateIncludingOutliers": "Agregar\nincluyendo valores atípicos",
+    "AggregationView_AggregateIncludingOutliers": "Agregar con valores atípicos",
     "AggregationView_AggregationSettings": "Configuración de agregación",
     "AggregationView_AggregationTable": "Tabla de agregación",
     "AggregationView_Average": "Promedio",
