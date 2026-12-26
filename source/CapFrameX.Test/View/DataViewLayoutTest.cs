@@ -2,8 +2,10 @@ using System;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Threading;
 using CapFrameX.Contracts.Localization;
+using CapFrameX.Test.Localization;
 using LiveCharts;
 using LiveCharts.Wpf;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -36,6 +38,36 @@ namespace CapFrameX.Test.View
             Assert.IsLessThanOrEqualTo(table.ActualWidth, table.Columns.Sum(column => column.ActualWidth));
             // "CPU max thread load (%)" with its padding, and the scroll bar a longer table gets.
             Assert.IsGreaterThanOrEqualTo(157 + 17, table.Columns[0].ActualWidth);
+        }
+
+        // The card of its own that a wide window shows.
+        [TestMethod]
+        [DataRow("en")]
+        [DataRow("de")]
+        [DataRow("es")]
+        [DataRow("ru")]
+        [DataRow("ko")]
+        [DataRow("zh")]
+        public void SecondSensorTable_ShowsItsHeadersInFull(string language)
+        {
+            using var subscriptions = new CxLangSubscriptions();
+            string previous = CxLang.Instance.UiLanguage;
+            try
+            {
+                CxLang.Instance.SetUiLanguage(language);
+                var page = RenderedView.Load("DataView.xaml", 1700, PageHeight);
+                var card = RenderedView.Descendants<Grid>(page).Single(grid => grid.Name == "SecondSensorTab");
+                var headers = RenderedView.Descendants<DataGridColumnHeader>(card).Where(header => header.Column != null).ToList();
+
+                Assert.HasCount(4, headers);
+                foreach (var header in headers)
+                    Assert.IsLessThanOrEqualTo(header.Column.ActualWidth, header.Padding.Left + header.Padding.Right
+                        + RenderedView.TextWidth((string)header.Content, header.FontSize), (string)header.Content);
+            }
+            finally
+            {
+                CxLang.Instance.SetUiLanguage(previous);
+            }
         }
 
         [TestMethod]

@@ -594,7 +594,7 @@
                                             CellStyle="{StaticResource CellStyle}"/>
                                         <DataGridTextColumn Binding="{Binding AverageValue, Mode=OneWay}"
                                             Header="{loc:Tr DataView_Average}"
-                                            Width="60"
+                                            Width="72"
                                             IsReadOnly="True"
                                             CellStyle="{StaticResource CellStyle}"/>
                                         <DataGridTextColumn Binding="{Binding MaxValue, Mode=OneWay}"
