@@ -1,4 +1,5 @@
 using LibreHardwareMonitor.Interop;
+using LibreHardwareMonitor.PawnIo;
 
 namespace LibreHardwareMonitor.Hardware.Gpu;
 
@@ -15,6 +16,9 @@ internal sealed class IntelGclGpu : GenericGpu
     private readonly Sensor _temperatureCoreVr;
     private readonly Sensor _temperatureMemoryVr;
     private readonly Sensor _temperatureSaVr;
+
+    // Stands in for the core temperature the driver does not report; null where it is not needed.
+    private readonly IntelGpuTemperature _telemetryTemperature;
 
     private readonly Sensor _powerTdp;
     private readonly Sensor _powerTbp;
@@ -127,6 +131,14 @@ internal sealed class IntelGclGpu : GenericGpu
             { PresentationSortKey = $"{index}_5_{i + 1}" };
         }
 
+        if (!IsDiscreteGpu)
+            _telemetryTemperature = IntelGpuTemperature.Create();
+
+        // Listed right away: a graphics unit that sleeps while the hardware is detected has no
+        // reading yet, and the sensor list is built only once.
+        if (_telemetryTemperature != null)
+            ActivateSensor(_temperatureCore);
+
         Update();
     }
 
@@ -156,6 +168,10 @@ internal sealed class IntelGclGpu : GenericGpu
         {
             _temperatureCore.Value = (float)igclTelemetryData.gpuCurrentTemperatureValue;
             ActivateSensor(_temperatureCore);
+        }
+        else if (_telemetryTemperature != null && _telemetryTemperature.TryRead(out float telemetryTemperature))
+        {
+            _temperatureCore.Value = telemetryTemperature;
         }
         else
         {
@@ -370,6 +386,12 @@ internal sealed class IntelGclGpu : GenericGpu
             UpdateSensor(_powerPsuRails[i], rails[i].power.supported, rails[i].power.value);
             UpdateSensor(_voltagePsuRails[i], rails[i].voltage.supported, rails[i].voltage.value);
         }
+    }
+
+    public override void Close()
+    {
+        base.Close();
+        _telemetryTemperature?.Close();
     }
 
     private static bool IsPsuRailReported(IgclPsuRail rail) => rail.power.supported || rail.voltage.supported;

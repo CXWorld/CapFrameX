@@ -108,6 +108,13 @@ public class IntelOobmsm
     private const int PciExtCapListBase = 0x100;
     private const int MaxExtCapWalk = 64;
 
+    // The PMT discovery table of an ext-cap contains 16-byte entries:
+    // dword[0] = packed metadata, dword[1] = GUID, dword[2] = byte
+    // offset of the telemetry region within the BAR, dword[3] =
+    // reserved/CRC.
+    private const int DiscoveryEntrySize = 16;
+    private const int MaxDiscoveryEntries = 16;
+
     // The kernel module's IOCTLs always use a fixed 1-cell input/
     // output for our cases; pre-allocate buffers to avoid garbage on
     // every call. Empty input is `_in0`, single is `_in1`.
@@ -319,6 +326,41 @@ public class IntelOobmsm
         return false;
     }
 
+    /// <summary>
+    /// Finds the PMT telemetry region with the given GUID. Each GUID stands for one published layout
+    /// (<c>github.com/intel/Intel-PMT</c>), and a region starts with its GUID, which is checked here.
+    /// </summary>
+    /// <param name="guid">GUID of the layout, e.g. <c>0x03086000</c> for the normal Punit telemetry of Panther Lake.</param>
+    /// <param name="barOffset">Byte offset of the region within BAR0; container n lies 8 * n bytes behind it.</param>
+    public bool TryFindTelemetryRegion(uint guid, out uint barOffset)
+    {
+        barOffset = 0;
+
+        foreach (var c in EnumerateExtCaps())
+        {
+            // Some caps are placeholders without a discovery table.
+            if (c.CapId != (ushort)ExtCapKind.Tpmi || c.Tbir != 0 || c.DiscoveryOffset == 0)
+                continue;
+
+            for (int i = 0; i < MaxDiscoveryEntries; i++)
+            {
+                int entryBase = (int)c.DiscoveryOffset + i * DiscoveryEntrySize;
+                if (!TryReadBarDword(entryBase + 4, out uint entryGuid) ||
+                    !TryReadBarDword(entryBase + 8, out uint regionOffset))
+                    break;
+                if (entryGuid != guid || regionOffset == 0)
+                    continue;
+                if (!TryReadBarDword((int)regionOffset, out uint regionGuid) || regionGuid != guid)
+                    continue;
+
+                barOffset = regionOffset;
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private bool Execute(string name, long[] inBuf, int inSize, long[] outBuf, int outSize)
     {
         if (_pawnIO == null || !_pawnIO.IsLoaded)
@@ -389,6 +431,6 @@ public class IntelOobmsm
 
     private static bool ShouldLoadModule(Platform platform)
     {
-        return platform is Platform.Mtl or Platform.Arl or Platform.Lnl or Platform.Ptl;
+        return platform is Platform.Mtl or Platform.Arl or Platform.Lnl or Platform.Ptl or Platform.Wcl;
     }
 }

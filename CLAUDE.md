@@ -189,3 +189,4 @@ Files under `.claude/rules/`:
 - `hardware/pawnio-modules.md`: Signed driver and modules, how to update them, failed reads
 - `hardware/memory-modules.md`: SPD and temperatures through BlackSharp, SPD pages, vendor names
 - `hardware/intel-performance-limits.md`: MSR 0x64F as limit sensors
+- `hardware/intel-gpu-temperature.md`: Temperature of integrated Intel graphics from the PMT telemetry
