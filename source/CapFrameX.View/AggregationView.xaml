@@ -131,57 +131,58 @@
             <Grid.RowDefinitions>
                 <RowDefinition Height="55"/>
                 <RowDefinition Height="55"/>
+                <RowDefinition Height="55"/>
             </Grid.RowDefinitions>
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="2*"/>
-                <ColumnDefinition Width="2*"/>
                 <ColumnDefinition Width="1*"/>
-                <ColumnDefinition Width="2*"/>
-                <ColumnDefinition Width="2*"/>
+                <ColumnDefinition Width="24"/>
+                <ColumnDefinition Width="1*"/>
             </Grid.ColumnDefinitions>
-            <Button Grid.Row="0" Grid.Column="0" VerticalAlignment="Top" Width="150" Height="45" Padding="8 4" BorderBrush="Transparent"
-					Command="{Binding AggregateIncludeCommand}" IsEnabled="{Binding EnableAggregationButton}" Visibility="{Binding ShowIncludeExcludeButtons, Converter={StaticResource FalseToVisibleConverter}}"
-                    ToolTipService.ShowDuration="25000" Foreground="White" Background="{DynamicResource MaterialDesign.Brush.ToolBar.Item.Background}">
-                <Viewbox StretchDirection="DownOnly">
-                    <TextBlock Text="{loc:Tr AggregationView_Aggregate}" MaxWidth="132" TextWrapping="Wrap" TextAlignment="Center"/>
-                </Viewbox>
-                <Button.ToolTip>
-                    <ToolTip MaxWidth="200">
-                        <TextBlock
-                             Text="{loc:Tr AggregationView_AggregateAllEntries}" 
-                             TextWrapping="Wrap"/>
-                    </ToolTip>
-                </Button.ToolTip>
-            </Button>
-            <Button Grid.Row="0" Grid.Column="0" VerticalAlignment="Top" Width="150" Height="45" Padding="8 4" BorderBrush="Transparent"
-					Command="{Binding AggregateIncludeCommand}" Visibility="{Binding ShowIncludeExcludeButtons, Converter={StaticResource TrueToVisibleConverter}}"
-                    ToolTipService.ShowDuration="25000" Foreground="White" Background="{DynamicResource MaterialDesign.Brush.ToolBar.Item.Background}">
-                <Viewbox StretchDirection="DownOnly">
-                    <TextBlock Text="{loc:Tr AggregationView_AggregateIncludingOutliers}" MaxWidth="132" TextWrapping="Wrap" TextAlignment="Center"/>
-                </Viewbox>
-                <Button.ToolTip>
-                    <ToolTip MaxWidth="200">
-                        <TextBlock
-                             Text="{loc:Tr AggregationView_UseAllEntriesForAggregation}" 
-                             TextWrapping="Wrap"/>
-                    </ToolTip>
-                </Button.ToolTip>
-            </Button>
-            <Button Grid.Row="0" Grid.Column="1" VerticalAlignment="Top" Width="150" Height="45" Padding="8 4" BorderBrush="Transparent"
-					Command="{Binding AggregateExcludeCommand}" Visibility="{Binding ShowIncludeExcludeButtons, Converter={StaticResource TrueToVisibleConverter}}"
-                    ToolTipService.ShowDuration="25000" Foreground="White" Background="{DynamicResource MaterialDesign.Brush.ToolBar.Item.Background}">
-                <Viewbox StretchDirection="DownOnly">
-                    <TextBlock Text="{loc:Tr AggregationView_AggregateExcludingOutliers}" MaxWidth="132" TextWrapping="Wrap" TextAlignment="Center"/>
-                </Viewbox>
-                <Button.ToolTip>
-                    <ToolTip MaxWidth="200">
-                        <TextBlock
-                             Text="{loc:Tr AggregationView_OnlyUseEntiresThatAre}" 
-                             TextWrapping="Wrap"/>
-                    </ToolTip>
-                </Button.ToolTip>
-            </Button>
-            <ComboBox Grid.Row="1" Grid.Column="0" Width="120" Height="40" materialDesign:HintAssist.Hint="{loc:Tr AggregationView_SecondMetric}" materialDesign:HintAssist.HintOpacity=".8"
+            <StackPanel Grid.Row="0" Grid.Column="0" Grid.ColumnSpan="3" Orientation="Horizontal">
+                <Button VerticalAlignment="Top" Width="150" Height="45" Padding="8 4" BorderBrush="Transparent"
+    					Command="{Binding AggregateIncludeCommand}" IsEnabled="{Binding EnableAggregationButton}" Visibility="{Binding ShowIncludeExcludeButtons, Converter={StaticResource FalseToVisibleConverter}}"
+                        ToolTipService.ShowDuration="25000" Foreground="White" Background="{DynamicResource MaterialDesign.Brush.ToolBar.Item.Background}">
+                    <Viewbox StretchDirection="DownOnly">
+                        <TextBlock Text="{loc:Tr AggregationView_Aggregate}" MaxWidth="132" TextWrapping="Wrap" TextAlignment="Center"/>
+                    </Viewbox>
+                    <Button.ToolTip>
+                        <ToolTip MaxWidth="200">
+                            <TextBlock
+                                 Text="{loc:Tr AggregationView_AggregateAllEntries}" 
+                                 TextWrapping="Wrap"/>
+                        </ToolTip>
+                    </Button.ToolTip>
+                </Button>
+                <Button VerticalAlignment="Top" Width="150" Height="45" Padding="8 4" BorderBrush="Transparent"
+    					Command="{Binding AggregateIncludeCommand}" Visibility="{Binding ShowIncludeExcludeButtons, Converter={StaticResource TrueToVisibleConverter}}"
+                        ToolTipService.ShowDuration="25000" Foreground="White" Background="{DynamicResource MaterialDesign.Brush.ToolBar.Item.Background}">
+                    <Viewbox StretchDirection="DownOnly">
+                        <TextBlock Text="{loc:Tr AggregationView_AggregateIncludingOutliers}" MaxWidth="132" TextWrapping="Wrap" TextAlignment="Center"/>
+                    </Viewbox>
+                    <Button.ToolTip>
+                        <ToolTip MaxWidth="200">
+                            <TextBlock
+                                 Text="{loc:Tr AggregationView_UseAllEntriesForAggregation}" 
+                                 TextWrapping="Wrap"/>
+                        </ToolTip>
+                    </Button.ToolTip>
+                </Button>
+                <Button Margin="16 0 0 0" VerticalAlignment="Top" Width="150" Height="45" Padding="8 4" BorderBrush="Transparent"
+    					Command="{Binding AggregateExcludeCommand}" Visibility="{Binding ShowIncludeExcludeButtons, Converter={StaticResource TrueToVisibleConverter}}"
+                        ToolTipService.ShowDuration="25000" Foreground="White" Background="{DynamicResource MaterialDesign.Brush.ToolBar.Item.Background}">
+                    <Viewbox StretchDirection="DownOnly">
+                        <TextBlock Text="{loc:Tr AggregationView_AggregateExcludingOutliers}" MaxWidth="132" TextWrapping="Wrap" TextAlignment="Center"/>
+                    </Viewbox>
+                    <Button.ToolTip>
+                        <ToolTip MaxWidth="200">
+                            <TextBlock
+                                 Text="{loc:Tr AggregationView_OnlyUseEntiresThatAre}" 
+                                 TextWrapping="Wrap"/>
+                        </ToolTip>
+                    </Button.ToolTip>
+                </Button>
+            </StackPanel>
+            <ComboBox Grid.Row="1" Grid.Column="0" Height="40" materialDesign:HintAssist.Hint="{loc:Tr AggregationView_SecondMetric}" materialDesign:HintAssist.HintOpacity=".8"
 					  materialDesign:HintAssist.IsFloating="True" MaxDropDownHeight="330"
 					  ItemsSource="{Binding SecondMetricItems}" SelectedItem="{Binding SelectedSecondMetric}"
                       ToolTip="{loc:Tr AggregationView_SecondMetricShownInAggregation}" Foreground="{DynamicResource MaterialDesign.Brush.Foreground}">
@@ -191,7 +192,7 @@
                     </DataTemplate>
                 </ComboBox.ItemTemplate>
             </ComboBox>
-            <ComboBox Grid.Row="1" Grid.Column="1" Width="120" Height="40" materialDesign:HintAssist.Hint="{loc:Tr AggregationView_ThirdMetric}" materialDesign:HintAssist.HintOpacity=".8"
+            <ComboBox Grid.Row="1" Grid.Column="2" Height="40" materialDesign:HintAssist.Hint="{loc:Tr AggregationView_ThirdMetric}" materialDesign:HintAssist.HintOpacity=".8"
 					  materialDesign:HintAssist.IsFloating="True" MaxDropDownHeight="330"
 					  ItemsSource="{Binding ThirdMetricItems}" SelectedItem="{Binding SelectedThirdMetric}"
                       ToolTip="{loc:Tr AggregationView_ThirdMetricShownInAggregation}" Foreground="{DynamicResource MaterialDesign.Brush.Foreground}">
@@ -201,7 +202,7 @@
                     </DataTemplate>
                 </ComboBox.ItemTemplate>
             </ComboBox>
-            <ComboBox Grid.Row="1" Grid.Column="3" Width="120" Height="40" materialDesign:HintAssist.Hint="{loc:Tr AggregationView_OutlierMetric}" materialDesign:HintAssist.HintOpacity=".8"
+            <ComboBox Grid.Row="2" Grid.Column="0" Height="40" materialDesign:HintAssist.Hint="{loc:Tr AggregationView_OutlierMetric}" materialDesign:HintAssist.HintOpacity=".8"
 					  materialDesign:HintAssist.IsFloating="True" MaxDropDownHeight="330"
 					  ItemsSource="{Binding RelatedMetricItemsSource}" SelectedItem="{Binding SelectedRelatedMetric}"
                       ToolTip="{loc:Tr AggregationView_MetricUsedToDetermineOutliers}" Foreground="{DynamicResource MaterialDesign.Brush.Foreground}">
@@ -211,7 +212,7 @@
                     </DataTemplate>
                 </ComboBox.ItemTemplate>
             </ComboBox>
-            <ComboBox Grid.Row="1" Grid.Column="4" Width="120" Height="40" materialDesign:HintAssist.Hint="{loc:Tr AggregationView_OutlierPercentage}" materialDesign:HintAssist.HintOpacity=".8"
+            <ComboBox Grid.Row="2" Grid.Column="2" Height="40" materialDesign:HintAssist.Hint="{loc:Tr AggregationView_OutlierPercentage}" materialDesign:HintAssist.HintOpacity=".8"
 					  materialDesign:HintAssist.IsFloating="True" MaxDropDownHeight="330"
 					  ItemsSource="{Binding OutlierPercentageItemsSource}" SelectedItem="{Binding SelectedOutlierPercentage}"
                       ToolTipService.ShowDuration="25000" Foreground="{DynamicResource MaterialDesign.Brush.Foreground}">

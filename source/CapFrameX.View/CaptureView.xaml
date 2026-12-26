@@ -377,6 +377,7 @@
 									<Grid.RowDefinitions>
 										<RowDefinition Height="Auto"/>
 										<RowDefinition Height="Auto"/>
+										<RowDefinition Height="Auto"/>
 									</Grid.RowDefinitions>
 									<Grid.ColumnDefinitions>
 										<ColumnDefinition Width="1*"/>
@@ -416,7 +417,7 @@
 											</Binding.ValidationRules>
 										</Binding>
 									</TextBox>
-									<ComboBox Grid.Row="1" Grid.Column="0" materialDesign:HintAssist.Hint="{loc:Tr CaptureView_SecondMetric}"
+									<ComboBox Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="3" materialDesign:HintAssist.Hint="{loc:Tr CaptureView_SecondMetric}"
 										MaxDropDownHeight="330" ItemsSource="{Binding SecondMetricItems}" SelectedItem="{Binding SelectedSecondMetric}"
 										ToolTip="{loc:Tr CaptureView_SecondMetricShownForHistory}">
 										<ComboBox.ItemTemplate>
@@ -425,7 +426,7 @@
 											</DataTemplate>
 										</ComboBox.ItemTemplate>
 									</ComboBox>
-									<ComboBox Grid.Row="1" Grid.Column="2" materialDesign:HintAssist.Hint="{loc:Tr CaptureView_ThirdMetric}"
+									<ComboBox Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="3" materialDesign:HintAssist.Hint="{loc:Tr CaptureView_ThirdMetric}"
 										MaxDropDownHeight="360" ItemsSource="{Binding ThirdMetricItems}" SelectedItem="{Binding SelectedThirdMetric}"
 										ToolTip="{loc:Tr CaptureView_ThirdMetricShownForHistory}">
 										<ComboBox.ItemTemplate>
