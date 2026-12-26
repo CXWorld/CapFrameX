@@ -16,11 +16,15 @@ namespace CapFrameX.Service.Windows.Overlay.Tests.Rtss;
 /// </summary>
 /// <remarks>
 /// It answers what no stand-in can: whether RTSS takes the rows for what they are meant to be. <c>CAPFRAMEX_HOOK_PICTURES</c> names a folder for the pictures.
+/// Looked for is what is white, which every one of these designs has and RTSS' own display has not, unless the user gave it that colour.
 /// </remarks>
 [Collection(NativeTestNames.Collection)]
 public sealed class RtssHostTests
 {
     private const int Margin = 40;
+
+    // Fewer white pixels than that are no rows.
+    private const int Some = 200;
 
     private readonly RtssMemory _memory = new(RtssMemory.LiveName, Environment.ProcessId);
 
@@ -33,37 +37,47 @@ public sealed class RtssHostTests
         await using var backend = Backend();
         var design = Read("RTX-50-Ryzen-3D-APEX");
 
+        Assert.Equal(0, (await game.Picture("rtss 0 before")).White.Count);
+
+        // The way first, as the service has it: without one, a design goes into the game.
+        await backend.SetOptionsAsync(new OverlayOptions(Way: OverlayWay.Rtss));
         await backend.ApplyAsync(design.TemplateJson);
         await backend.SetTargetAsync(game.Id);
         await backend.SetVisibleAsync(true);
 
-        var empty = await game.Picture("rtss 0 before");
-        var places = new Dictionary<OverlayAnchor, (int Left, int Top, int Right, int Bottom)>();
+        var places = new Dictionary<OverlayAnchor, (int Count, int Left, int Top, int Right, int Bottom)>();
 
         foreach (var anchor in Enum.GetValues<OverlayAnchor>())
         {
             await backend.SetOptionsAsync(new OverlayOptions(100, anchor, Margin, Margin, Way: OverlayWay.Rtss));
             await Drawing(backend, design);
 
-            var picture = await game.Picture($"rtss 1 {anchor}");
-            places[anchor] = picture.Differs(empty) ?? throw new Xunit.Sdk.XunitException($"Nothing is to be seen in {anchor}. Is 'Show On-Screen Display' on in RTSS?");
+            places[anchor] = (await game.Picture($"rtss 1 {anchor}")).White;
+            Assert.True(places[anchor].Count > Some, $"Nothing is to be seen in {anchor}. Is 'Show On-Screen Display' on in RTSS?");
         }
 
         Assert.Equal(new OverlayBackendState(OverlayDelivery.Drawing, OverlayDeliveryPaths.Rtss, null, 1280, 720), backend.State);
 
-        // Whatever RTSS' own zoom makes of a margin, it is one: the same on both sides, and nothing touches the edge.
-        var (left, right) = (places[OverlayAnchor.TopLeft].Left, 1280 - places[OverlayAnchor.TopRight].Right);
-        var (top, bottom) = (places[OverlayAnchor.TopLeft].Top, 720 - places[OverlayAnchor.BottomLeft].Bottom);
+        // Whole in every corner: nothing of them is beyond an edge.
         var said = string.Join(", ", places.Select(place => $"{place.Key} {place.Value}"));
+        var whole = places[OverlayAnchor.TopLeft];
 
-        Assert.True(left >= Margin / 2 && top >= Margin / 2, said);
-        Assert.True(Math.Abs(left - right) <= 0.4 * left && Math.Abs(top - bottom) <= 0.4 * top, said);
-        Assert.True(places[OverlayAnchor.BottomRight].Right > 700 && places[OverlayAnchor.BottomRight].Bottom > 600, said);
+        Assert.All(places.Values, place => Assert.True(
+            Math.Abs(place.Right - place.Left - (whole.Right - whole.Left)) <= 2 && Math.Abs(place.Bottom - place.Top - (whole.Bottom - whole.Top)) <= 2, said));
+
+        // Whatever RTSS' own zoom makes of a margin, it is about the same on every side. A unit that is not white and a line of RTSS' own may come after the
+        // last white, and the upper left corner begins where the user has RTSS' display.
+        var (left, bottom) = (places[OverlayAnchor.BottomLeft].Left, 720 - places[OverlayAnchor.BottomLeft].Bottom);
+        var (right, top) = (1280 - places[OverlayAnchor.TopRight].Right, places[OverlayAnchor.TopRight].Top);
+
+        Assert.True(left >= Margin / 2 && top >= Margin / 2 && right >= Margin / 2 && bottom >= Margin / 2, said);
+        Assert.True(Math.Abs(left - right) <= 0.5 * left && Math.Abs(top - bottom) <= 0.5 * top, said);
+        Assert.Equal((places[OverlayAnchor.TopRight].Right, places[OverlayAnchor.BottomLeft].Bottom), (places[OverlayAnchor.BottomRight].Right, places[OverlayAnchor.BottomRight].Bottom));
         Assert.True(Math.Abs(places[OverlayAnchor.TopCenter].Left - (1280 - places[OverlayAnchor.TopCenter].Right)) < 80, said);
 
         await backend.SetVisibleAsync(false);
         await Task.Delay(700);
-        Assert.Null((await game.Picture("rtss 2 hidden")).Differs(empty));
+        Assert.Equal(0, (await game.Picture("rtss 2 hidden")).White.Count);
         await game.Ends();
     }
 
@@ -79,10 +93,12 @@ public sealed class RtssHostTests
         var design = Read(name);
 
         game.Tell(backend.OnFrame);
+        Assert.Equal(0, (await game.Picture("rtss 3 before")).White.Count);
+
+        await backend.SetOptionsAsync(new OverlayOptions(Way: OverlayWay.Rtss));
         await backend.ApplyAsync(design.TemplateJson);
         await backend.SetTargetAsync(game.Id);
         await backend.SetVisibleAsync(true);
-        var empty = await game.Picture("rtss 3 before");
 
         foreach (var zoom in new[] { 100, 150 })
         {
@@ -90,12 +106,12 @@ public sealed class RtssHostTests
             await Drawing(backend, design);
             await Drawing(backend, design); // the charts run
 
-            Assert.NotNull((await game.Picture($"rtss 4 {name} {zoom}")).Differs(empty));
+            Assert.True((await game.Picture($"rtss 4 {name} {zoom}")).White.Count > Some, $"Nothing is to be seen of {name}.");
         }
 
         await backend.ApplyAsync(null);
         await Task.Delay(700);
-        Assert.Null((await game.Picture("rtss 5 ended")).Differs(empty));
+        Assert.Equal(0, (await game.Picture("rtss 5 ended")).White.Count);
         await game.Ends();
     }
 
