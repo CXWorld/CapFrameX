@@ -15,12 +15,12 @@ internal sealed class Host : IDisposable
     private ulong? _counted;
     private long _countedAt;
 
-    public Host(string build, string api, bool itsOwnHost = true, string runtime = "DXGI", string mode = "Composed: Flip")
+    public Host(string build, string api, bool itsOwnHost = true, string runtime = "DXGI", string mode = "Composed: Flip", string? hosts = null)
     {
         _name = $"{(build == "build" ? "x64" : "x86")} {api}";
 
         var start = new ProcessStartInfo(
-            Path.Combine(HookHostTheoryAttribute.Hosts!, build, "bin", "RelWithDebInfo", "cfx_present_host.exe"), ["--api", api, "--seconds", "120"])
+            Path.Combine(hosts ?? HookHostTheoryAttribute.Hosts!, build, "bin", "RelWithDebInfo", "cfx_present_host.exe"), ["--api", api, "--seconds", "120"])
         {
             RedirectStandardOutput = true,
             UseShellExecute = false,

@@ -172,6 +172,9 @@ export class OverlayStore {
     return (this.ways()?.deliveries.includes(delivery) ?? true) ? delivery : 'inGame';
   });
 
+  /** Whether a design is shown as rows of text: RTSS draws no tiles. */
+  readonly asRows = computed(() => this.delivery() === 'rtss');
+
   /** Whether showing or hiding it does anything now. */
   readonly canShow = computed(() => this.state()?.available === true && this.delivery() !== 'off');
 

@@ -7058,6 +7058,33 @@ Reading the setup's rules again showed a fault of the updates: it does not remem
 both were ended in order, "starts with Windows" was still on, and the window was open again by itself, with the user's rights. Nothing was left after the removal, and settings, database, hook copies and 1.9 were as before, also compared with a copy made outside the script. Both trials have the same files in them,
 only the setup's version differs. **Still not tried:** fetching and checking a signed setup before that, a downgrade, and `Test-UserRights.ps1` with administrator rights since it has the test for the updates' folder.
 
+## 2026-12-25 - RTSS as a way of the overlay (W9.7)
+
+**The decision** (the owner, 2026-12-25): "Wenn du damit fertig bist Updates aus dem Programm umsetzen und RTSS als Renderer einbauen". What it does is in Windows service plan W9.7.
+
+**Built.** Shared: `Overlay/Rows` (`OverlayRowReader` reads the rows off a design, `OverlayRowValues` writes the readings, `OverlayRowsPicture` makes a design of them for the preview), `OverlayWay.Rtss`, `rows` in the question for a preview. Windows: `Rtss/RtssMemory`, `RtssText`, `RtssServer`, `RtssRenderer`,
+`WindowsOverlayBackend` as the one who chooses, `AdministratorsFolder` for the check of a program that is not ours. The page: the fourth choice, the state, the preview as rows.
+
+**Found on the way.**
+- *Groups are not in the containers.* 33 of the 35 shipped designs have a single container around everything; what makes a group to the eye is the picture behind it. So that is what is asked.
+- *An outline is drawn as copies.* The Performance Strip has nine texts for each outlined one. The same thing that lies over itself is one now.
+- *Dark texts.* Most designs write dark on bright tiles. Without the tile such a text would be lost in a game: it keeps its hue and gets lighter.
+- *What is missing was hidden behind "No game is presenting".* A way that would fail in any game says so before there is one now, also the others.
+- *Four choices did not fit* where three had: the space beside a label is only a minimum in a control that shares out a width.
+
+**Other than asked for.** The proposal was a sentence or a preview of the rows; it is both. RTSS can do more than rows: its own editor puts layers with coloured backgrounds and rounded corners at places of their own (`<P>`, `<E>`, `<B>`), so that a design could look much more like itself. Not built, since it depends on the font the
+user has there, and nobody has seen the rows in a game yet.
+
+**Verification.** Services, setup and Linux project, Release: 3,486 passed, 32 skipped: two more than before, those that need the real RTSS. The page: lint, 416 unit tests, 400 browser tests; one fails as before, the frame rate of the list with 5,000 captures on this PC. 44 planted faults, all found: one of them, a memory whose
+offsets are believed, by the end of the test program with an access violation.
+- *A real service and the page in Edge without a window*, with a memory of another name in the place of RTSS' and without the start of any program: the preview is the rows; the place of a killed service is empty after the next start, those of others and of 1.x are as they were; what is missing is said before a game runs.
+- *The fields of the memory* are where the compiler puts those of `RTSSSharedMemory.h`.
+
+**Not checked: RTSS itself.** It was not started, and its memory was never opened while it ran. What only it can show: whether a layer in a corner has its margins as meant (the top left corner is 1.x's way and known), whether numbers line up, the columns of the cores, the size of the gap between groups. `RtssHostTests` asks for all of it in a Direct3D
+program of ours and takes pictures: about two minutes, no administrator rights, and RTSS has to be started by the user before. Nor a game, nor a PC with MSI Afterburner beside it.
+
+**For the owner.** The run above. And whether a design should look more like itself in RTSS (above), once the rows were seen.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:

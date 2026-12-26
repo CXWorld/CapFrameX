@@ -1,5 +1,6 @@
 using System.Text.Json;
 using CapFrameX.Service.Analysis;
+using CapFrameX.Service.Application.Overlay.Rows;
 using CapFrameX.Service.Contracts.Capabilities;
 using CapFrameX.Service.Contracts.Overlay;
 using CapFrameX.Service.Core.Capabilities;
@@ -65,6 +66,10 @@ public sealed class OverlayPreviews(
 
     private volatile OpenDesign? _open;
 
+    private sealed record RowsOfDesign(string Design, string Rows);
+
+    private volatile RowsOfDesign? _rows;
+
     private static readonly JsonSerializerOptions Compact = new()
     {
         Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
@@ -95,8 +100,8 @@ public sealed class OverlayPreviews(
                 Bounds(layout.Panel),
                 [.. layout.Tiles.Select(Bounds)],
                 layout.Problem,
-                design.FullWidth,
-                design.Edge);
+                design.FullWidth && !request.Rows,
+                request.Rows ? null : design.Edge);
         }, cancellationToken);
 
     private static OverlayPreviewBoundsDto Bounds(OverlayPreviewBounds bounds) => new(bounds.X, bounds.Y, bounds.Width, bounds.Height);
@@ -147,6 +152,7 @@ public sealed class OverlayPreviews(
                 design = await designs.ForThisPcAsync(design, cancellationToken);
             }
 
+            var template = request.Rows ? RowsOf(design) : design.TemplateJson;
             var now = withReadings && request.Live ? live?.Read(design.Keys) : null;
             var sample = now is not null ? now.Sample
                 : withReadings ? OverlaySampleData.Create(design.Keys, request.Stress, request.Time, settings)
@@ -154,7 +160,7 @@ public sealed class OverlayPreviews(
 
             return new(OverlayPreviewStatus.Ok, await ask(
                 design,
-                new OverlayPreviewScene(design.TemplateJson, Compose(sample.Values, request.Values), sample.Frames)
+                new OverlayPreviewScene(template, Compose(sample.Values, request.Values), sample.Frames)
                 {
                     Zoom = request.ZoomPercent / 100.0,
                     Width = request.Width,
@@ -170,6 +176,20 @@ public sealed class OverlayPreviews(
         {
             return new(OverlayPreviewStatus.Invalid, Error: exception.Message);
         }
+    }
+
+    /// <summary>The rows of a design, as a design. The last ones are kept: a moving preview asks for them ten times a second.</summary>
+    private string RowsOf(OverlayDesign design)
+    {
+        if (_rows is { } known && known.Design == design.TemplateJson)
+        {
+            return known.Rows;
+        }
+
+        var rows = OverlayRowsPicture.Of(OverlayRows.Of(design.TemplateJson));
+        _rows = new RowsOfDesign(design.TemplateJson, rows);
+
+        return rows;
     }
 
     /// <summary>The design an editor has open: the same one for picture after picture, so it is read once.</summary>

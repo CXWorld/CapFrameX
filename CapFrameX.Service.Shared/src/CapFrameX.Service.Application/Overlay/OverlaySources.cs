@@ -201,6 +201,10 @@ public sealed class OverlaySources(
             : (names ?? id)!.Split('/')[^1];
     }
 
+    /// <summary>The unit of a reading, where it has one of its own on any PC.</summary>
+    /// <param name="key">The key of a design.</param>
+    public static string? UnitOf(string key) => Canonical(key) is var meaning && Meanings.FirstOrDefault(known => known.Key == meaning) is { Unit.Length: > 0 } found ? found.Unit : null;
+
     /// <summary>What the readings of a group tile are called, also of one that 1.x bound to the sensors of a PC.</summary>
     /// <param name="key">What the design writes for them: <c>role:cpu-loads|P</c>, or <c>device:…/cpu-loads|%|P</c>.</param>
     public static string GroupNameOf(string key)

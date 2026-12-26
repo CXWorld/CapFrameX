@@ -321,6 +321,19 @@ public sealed class OverlayEndpointTests
             await client.PostAsJsonAsync(route, new { design }, Json);
             Assert.Equal("""{"osVersion":"Test OS 1.0"}""", renderer.Scene!.ValuesJson);
 
+            // As RTSS gets it: rows of the same readings, without the pictures and without an edge of its own.
+            await client.PostAsJsonAsync(route, new { profileId = "Performance-Strip", rows = true }, Json);
+            scene = renderer.Scene!;
+            Assert.DoesNotContain("\"image\"", scene.TemplateJson, StringComparison.Ordinal);
+            Assert.DoesNotContain("fullWidth", scene.TemplateJson, StringComparison.Ordinal);
+            Assert.Contains("\"fps1pctLow\"", scene.TemplateJson, StringComparison.Ordinal);
+            Assert.Contains("\"fps1pctLow\"", scene.ValuesJson, StringComparison.Ordinal);
+            foreach (var (rows, spans) in new[] { (true, false), (false, true) })
+            {
+                var strip = await (await client.PostAsJsonAsync(route + "/layout", new { profileId = "Performance-Strip", rows }, Json)).Content.ReadFromJsonAsync<OverlayPreviewLayoutDto>(Json);
+                Assert.Equal((spans, spans ? "bottom" : null), (strip!.FullWidth, strip.Edge));
+            }
+
             // Where the tiles lie, for the same request.
             var layout = await (await client.PostAsJsonAsync(route + "/layout", new { design }, Json)).Content.ReadFromJsonAsync<OverlayPreviewLayoutDto>(Json);
             Assert.Equal((40, 30, 1d), (layout!.Width, layout.Height, layout.Scale));
@@ -696,6 +709,12 @@ public sealed class OverlayEndpointTests
             Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
             Assert.Contains("no window above the game", await refused.Content.ReadAsStringAsync());
 
+            refused = await Choose(new { delivery = "rtss" });
+            Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+            Assert.Contains("RTSS is not installed", await refused.Content.ReadAsStringAsync());
+
+            backend.Ways = [OverlayWay.InGame, OverlayWay.HookFree, OverlayWay.Rtss];
+            Assert.Equal("""{"deliveries":["inGame","hookFree","rtss","off"],"displays":[]}""", await Ways());
             backend.Ways = [OverlayWay.InGame, OverlayWay.HookFree];
             backend.Displays = [new OverlayDisplay("1", "DISPLAY1", 1920, 1200, true)];
             Assert.Equal(

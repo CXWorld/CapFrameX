@@ -86,6 +86,29 @@ internal sealed partial class WindowPicture
     [ModuleInitializer]
     internal static void KnowScaledDisplays() => SetProcessDpiAwarenessContext(PerMonitorAware);
 
+    /// <summary>Where another picture of the same window differs from this one; <c>null</c> where it does nowhere.</summary>
+    /// <param name="before">The other one.</param>
+    public (int Left, int Top, int Right, int Bottom)? Differs(WindowPicture before)
+    {
+        Assert.Equal((before._width, before._height), (_width, _height));
+        var (left, top, right, bottom) = (_width, _height, -1, -1);
+
+        for (var y = 0; y < _height; y++)
+        {
+            for (var x = 0; x < _width; x++)
+            {
+                var at = ((y * _width) + x) * 4;
+
+                if (Math.Abs(_pixels[at] - before._pixels[at]) + Math.Abs(_pixels[at + 1] - before._pixels[at + 1]) + Math.Abs(_pixels[at + 2] - before._pixels[at + 2]) > 60)
+                {
+                    (left, top, right, bottom) = (Math.Min(left, x), Math.Min(top, y), Math.Max(right, x + 1), Math.Max(bottom, y + 1));
+                }
+            }
+        }
+
+        return right < 0 ? null : (left, top, right, bottom);
+    }
+
     /// <summary>Where a window's client area begins on its display, in pixels.</summary>
     public static (int X, int Y) Corner(nint window)
     {

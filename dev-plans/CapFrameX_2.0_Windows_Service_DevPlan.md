@@ -565,6 +565,33 @@ games it would have slept for ever. Its test hosts did not show it: under the te
 | **W9.5** Hook-free window (done 2026-12-22, the elevated run with Direct3D 9 included; open: a game) | `OsdHost` in the service: display, refresh rate, the hide method by the target's present mode, the MPO check; the stand-in for Direct3D 9 and anti-cheat titles | shown, hidden and moved beside a game; the stand-in appears for a Direct3D 9 title |
 | **W9.6** Choice and rest (done 2026-12-22, the elevated runs included; open: a game) | in-game, hook-free or off as a setting with its place in the view; upscaler and frame generation values; OLED orbit | the setting works while a game runs; the values read as in 1.9 |
 
+| **W9.7** RTSS (built 2026-12-25; open: a run with the real one) | RTSS as one more way: the design as rows of text in RTSS' shared memory, its start, its state | the rows in a program of ours by the real RTSS (`RtssHostTests`) |
+
+**RTSS (W9.7).** `overlay.delivery` is `rtss`. RTSS is a program of its own that is in the games and draws the texts of others.
+
+- *Rows out of any design.* 2.0 has no row profiles, and gets none for this. `OverlayRows` (shared code) reads them off the places of the tiles: what stands beside each other is a row; what lies on the same picture or coloured panel is a group; a text is the name of the reading
+  it stands before, above, behind or below. It knows no design by name, and a test asks of every shipped one that all its readings and charts are there and none without a name. Units, formats and limits are the design's, and so are the colours, but for those that are
+  too dark without the tile behind them. A gauge or a bar is its number, the bars of the CPU cores are columns. Pictures, icons and backgrounds are left out.
+- *The preview is the rows*, drawn by our renderer as a design of texts (`OverlayRowsPicture`; `rows` in the question for a preview). What it cannot know is the user's font in RTSS, and the page says so.
+- *In RTSS' language* (`RtssText`): a text with tags. The numbers are in the tags and not in RTSS' variables, which all programs share. Place and margins are the settings of every overlay, as a layer in a corner; size is in percent of RTSS' font, and follows the resolution where
+  that is chosen. Charts of frame times and frame rates are RTSS' own; display times, which it does not know, are sent to it once per refresh.
+- *Its memory is not believed* (`RtssMemory`). The name is one of the session: while RTSS does not run, any program of the user can make a memory of that name, and the service is an administrator. Offsets, sizes and counts are read once, and nothing outside of what is mapped is touched.
+- *One place, and it is empty when nothing is to be seen*: hidden, without a game, after a change of the way, at the end. It has the number of the process in its name, so that the next service clears what a killed one left. Other programs' places, RTSS' settings and its switch for all of them are
+  not touched. A lock that somebody holds for more than 100 ms is taken for abandoned, as RTSS' own editor does.
+- *Nothing of ours is in the game* then: no hook, no channel for the layer, no window. And nothing takes the place of an RTSS that is missing: whoever chose it may not want CapFrameX in his games.
+- *Its start.* As in 1.x the service starts it, but once for each game: whoever closes it has it closed until the next. Not where a game with Vulkan runs already, which could not show it any more. The program is the one its setup wrote into the registry of the machine, and only if nobody but an
+  administrator can change its folder: the check the service has for its own, 0.13 s for the 2,315 files of 7.3.7.
+- *RTSS 7.3.4 (April 2023) or later*, for the margins, and its long text (memory 2.20). The version is the one in the registry: the program of 7.3.7 calls itself 7.3.5.
+
+| | `OverlayDelivery` |
+|---|---|
+| not installed; too old; may not be started; every place taken | `Failed`, also before there is a game |
+| starting; not in the game yet (10 s) | `Waiting` |
+| closed by the user; a game with Vulkan ran before it; not in this game | `Unreachable` |
+| in the game | `Drawing`, with the size of its picture |
+
+What cannot be told: whether the user has switched RTSS' display off, for all games or for this one. It reads `Drawing` then.
+
 **Order.** W9.2 before W9.3: it shows the whole chain in a game with the least risk, because nothing is injected.
 W9.4 and W9.5 do not depend on each other.
 
@@ -584,8 +611,7 @@ check in its editor. Registering the layer is the installer's (W2); until then a
 service may refuse a newer design, and nobody says so; the installer has to settle whose layer is registered.
 
 **Needs the owner.** The `Global\` names and the injection need administrator rights, so every run with a game starts with
-one confirmation on the PC. Open: whether 2.0 keeps RTSS as an output. RTSS shows rows, and 2.0 has designs only; the slices
-above leave it out.
+one confirmation on the PC. That 2.0 keeps RTSS as an output is decided (the owner, 2026-12-25: "RTSS als Renderer einbauen"); it is W9.7.
 
 ## 6. Risks
 

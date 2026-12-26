@@ -1140,6 +1140,20 @@ public sealed class OverlayCoordinatorTests : IAsyncLifetime
         await Show(design: null, visible: false);
         Assert.Equal((OverlayStates.Hidden, null), (_overlay.State.State, _overlay.State.Warning));
     }
+
+    [Fact]
+    public async Task What_would_fail_in_any_game_is_said_before_there_is_one()
+    {
+        await Show();
+        Assert.Equal((OverlayStates.Waiting, "No game is presenting."), (_overlay.State.State, _overlay.State.Detail));
+
+        _backend.Report(new OverlayBackendState(OverlayDelivery.Failed, OverlayDeliveryPaths.Rtss, "RTSS is not installed."));
+        Assert.Equal((OverlayStates.Failed, "rtss", "RTSS is not installed."), (_overlay.State.State, _overlay.State.DeliveryPath, _overlay.State.Detail));
+
+        _backend.Report(new OverlayBackendState(OverlayDelivery.Waiting, OverlayDeliveryPaths.Rtss, "RTSS is starting."));
+        Assert.Equal((OverlayStates.Waiting, "No game is presenting."), (_overlay.State.State, _overlay.State.Detail));
+    }
+
     [Fact]
     public async Task Without_frames_it_waits_and_says_why_and_goes_on_by_itself()
     {

@@ -4,10 +4,10 @@ import { OverlayDeliveryName, OverlaySettingsPatch } from '../../data-access/ove
 import { Segmented } from '../../ui/segmented/segmented';
 import { OverlayStore } from './overlay-store';
 
-const LABELS: Readonly<Record<OverlayDeliveryName, string>> = { inGame: 'In the game', hookFree: 'Window above', off: 'Off' };
+const LABELS: Readonly<Record<OverlayDeliveryName, string>> = { inGame: 'In the game', hookFree: 'Window above', rtss: 'RTSS', off: 'Off' };
 
 /**
- * Where the overlay is drawn: in the game, in a window above it, or not at all. A choice the service offers for this PC, so a way it does
+ * Where the overlay is drawn: in the game, in a window above it, by RTSS, or not at all. A choice the service offers for this PC, so a way it does
  * not have is not there to choose. It holds for a game that runs at once.
  */
 @Component({
@@ -86,6 +86,8 @@ export class OverlayWay {
     switch (this.store.delivery()) {
       case 'hookFree':
         return 'Nothing of CapFrameX goes into the game. What only the game can tell, such as its upscaler, stays empty.';
+      case 'rtss':
+        return 'RTSS shows the readings and charts of the design as rows of text, like the preview. Pictures and backgrounds are left out, and the font is the one set in RTSS.';
       case 'off':
         return 'No overlay in any game. The active design stays chosen.';
       default:
@@ -101,7 +103,7 @@ export class OverlayWay {
     const chosen = this.store.placement().display;
     const gone = chosen !== null && !displays.some((display) => display.id === chosen);
 
-    if (!this.hasWindow() || this.store.delivery() === 'off' || (displays.length < 2 && chosen === null)) {
+    if (!this.hasWindow() || this.store.delivery() === 'off' || this.store.delivery() === 'rtss' || (displays.length < 2 && chosen === null)) {
       return null;
     }
 

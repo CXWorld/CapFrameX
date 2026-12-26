@@ -124,7 +124,7 @@ import { OverlayEntry, OverlayStore } from './overlay-store';
         <cx-overlay-list [inline]="true" />
       } @else if (store.selected(); as entry) {
         <div class="grid">
-          <cx-overlay-stage [entry]="entry" [zoomPercent]="placement.zoomPercent()" />
+          <cx-overlay-stage [entry]="entry" [zoomPercent]="placement.zoomPercent()" [rows]="store.asRows()" />
 
           <div class="side">
             <cx-overlay-placement #placement [entry]="entry" />

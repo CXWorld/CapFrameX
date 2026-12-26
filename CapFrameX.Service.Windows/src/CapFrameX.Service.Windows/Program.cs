@@ -209,7 +209,8 @@ builder.Services.AddCapFrameXCapture();
 builder.Services.AddSingleton<IOverlayBackend>(provider => new WindowsOverlayBackend(
     overlayFolders.Configuration,
     provider.GetRequiredService<ILoggerFactory>(),
-    hookProblem: overlayFolders.HookProblem));
+    hookProblem: overlayFolders.HookProblem,
+    whoElseCanChange: AdministratorsFolder.WhoElseCanChange));
 builder.Services.AddCapFrameXOverlay();
 builder.Services.AddCapFrameXOverlayPreview("cfx_osd_core.dll");
 builder.Services.AddSingleton<IOverlayFonts, DirectWriteFonts>();

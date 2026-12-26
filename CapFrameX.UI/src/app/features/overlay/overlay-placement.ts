@@ -368,7 +368,7 @@ export class OverlayPlacement {
       const entry = this.entry();
 
       return this.capabilities.available('overlay.preview')
-        ? { id: entry.id, revision: entry.revision, zoomPercent: zoomOn(this.settings(), this.screen()) }
+        ? { id: entry.id, revision: entry.revision, zoomPercent: zoomOn(this.settings(), this.screen()), rows: this.store.asRows() }
         : null;
     },
     { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) },
@@ -384,7 +384,7 @@ export class OverlayPlacement {
             return EMPTY;
           }
 
-          const design = { profileId: wanted.id, zoomPercent: wanted.zoomPercent };
+          const design = { profileId: wanted.id, zoomPercent: wanted.zoomPercent, ...(wanted.rows ? { rows: true } : {}) };
 
           return this.client.layout(design).pipe(
             switchMap((layout) =>
