@@ -156,7 +156,7 @@ internal sealed class RtssRenderer : IDisposable
             displayTimes = [.. _displayTimes];
         }
 
-        var text = RtssText.Compose(_rows.Value.Rows, OverlayRowValues.Of(picture.Values), picture.Options, game?.Height ?? 0, displayTimes);
+        var text = RtssText.Compose(_rows.Value.Rows, OverlayRowValues.Of(picture.Values), picture.Options, game?.Height ?? 0, displayTimes, _server.Background(_target));
         var writing = _memory.Write(text.Text, text.Objects);
 
         _written |= writing is RtssWriting.Written;

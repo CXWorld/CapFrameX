@@ -66,13 +66,14 @@ public sealed class RtssHostTests
             Math.Abs(place.Right - place.Left - (whole.Right - whole.Left)) <= 2 && Math.Abs(place.Bottom - place.Top - (whole.Bottom - whole.Top)) <= 2, said));
 
         // Whatever RTSS' own zoom makes of a margin, it is about the same on every side. A unit that is not white and a line of RTSS' own may come after the
-        // last white, and the upper left corner begins where the user has RTSS' display.
+        // last white.
         var (left, bottom) = (places[OverlayAnchor.BottomLeft].Left, 720 - places[OverlayAnchor.BottomLeft].Bottom);
         var (right, top) = (1280 - places[OverlayAnchor.TopRight].Right, places[OverlayAnchor.TopRight].Top);
 
         Assert.True(left >= Margin / 2 && top >= Margin / 2 && right >= Margin / 2 && bottom >= Margin / 2, said);
         Assert.True(Math.Abs(left - right) <= 0.5 * left && Math.Abs(top - bottom) <= 0.5 * top, said);
         Assert.Equal((places[OverlayAnchor.TopRight].Right, places[OverlayAnchor.BottomLeft].Bottom), (places[OverlayAnchor.BottomRight].Right, places[OverlayAnchor.BottomRight].Bottom));
+        Assert.Equal((left, top), (whole.Left, whole.Top));
         Assert.True(Math.Abs(places[OverlayAnchor.TopCenter].Left - (1280 - places[OverlayAnchor.TopCenter].Right)) < 80, said);
 
         await backend.SetVisibleAsync(false);

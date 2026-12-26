@@ -87,7 +87,7 @@ export class OverlayWay {
       case 'hookFree':
         return 'Nothing of CapFrameX goes into the game. What only the game can tell, such as its upscaler, stays empty.';
       case 'rtss':
-        return 'RTSS shows the readings and charts of the design as rows of text, like the preview. Pictures and backgrounds are left out, and the font is the one set in RTSS.';
+        return 'RTSS shows the readings and charts of the design as rows of text, like the preview. Pictures and the backgrounds of the design are left out. The font and what lies behind the text are those set in RTSS.';
       case 'off':
         return 'No overlay in any game. The active design stays chosen.';
       default:

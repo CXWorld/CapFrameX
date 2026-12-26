@@ -13,6 +13,8 @@ internal sealed class FakeRtssServer
 
     public bool HasVulkan { get; set; }
 
+    public string? Background { get; set; }
+
     public Exception? Fails { get; set; }
 
     public List<string> Started { get; } = [];
@@ -28,5 +30,5 @@ internal sealed class FakeRtssServer
         {
             Started.Add(program);
         }
-    }, _ => HasVulkan);
+    }, _ => HasVulkan, _ => Background);
 }
