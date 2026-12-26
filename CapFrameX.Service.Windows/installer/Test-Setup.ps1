@@ -11,7 +11,9 @@ What cannot be tried without administrator rights:
   3. Program Files, as users have it: files, permissions, task, shortcuts, and the entry among the installed apps
   4. the desktop program, started as somebody starts it who never had 2.0: it starts the service by its task, without a prompt, and asks its two
      questions. Nobody answers them. Its window is there for some seconds
-  5. an update while both run: they are ended in order, the new version is there, and "starts with Windows" is still on
+  5. an update while both run, called as the service calls it: they are ended in order, the new version is there, "starts with Windows" is still
+     on, and the window opens again by itself, with the user's rights. What the service does before that, fetching and checking a signed setup,
+     is not in it
   6. the removal while both run: nothing is left but the user's files
 
 One prompt of Windows and about three minutes. No CapFrameX may run, neither 1.x nor 2.0, and there must be no task "CapFrameX Service".
@@ -81,8 +83,8 @@ if ($Elevated) {
         Move-Item -LiteralPath "$Elevated\$file.tmp" -Destination "$Elevated\$file" -Force
     }
 
-    function Invoke-Setup([string]$setup, [string[]]$arguments, [string]$log) {
-        $process = Start-Process -FilePath $setup -ArgumentList ($arguments + @('/quiet', '/norestart', '/log', "`"$Elevated\$log.log`"")) -PassThru -WindowStyle Hidden
+    function Invoke-Setup([string]$setup, [string[]]$arguments, [string]$log, [string]$shows = '/quiet') {
+        $process = Start-Process -FilePath $setup -ArgumentList ($arguments + @($shows, '/norestart', '/log', "`"$Elevated\$log.log`"")) -PassThru -WindowStyle Hidden
         if (-not $process.WaitForExit(300000)) { $process.Kill(); return 'did not end within five minutes' }
         $process.ExitCode
     }
@@ -118,7 +120,8 @@ if ($Elevated) {
                 'ownUpdate' { $exit = Invoke-Setup $Second @('/install', "InstallFolder=`"$ofItsOwn`"") $step; $found = Get-Installed $ofItsOwn }
                 'ownGone' { $exit = Invoke-Setup $Second @('/uninstall') $step; $found = Get-Installed $ofItsOwn }
                 'programs' { $exit = Invoke-Setup $First @('/install') $step; $found = Get-Installed $programs }
-                'update' { $exit = Invoke-Setup $Second @('/install') $step; $found = Get-Installed $programs }
+                # As WindowsUpdateInstaller has it.
+                'update' { $exit = Invoke-Setup $Second @('CFXSTART=1', "InstallFolder=`"$programs`"") $step '/passive'; $found = Get-Installed $programs }
                 'gone' { $exit = Invoke-Setup $Second @('/uninstall') $step; $found = Get-Installed $programs }
             }
             $seconds = [math]::Round(((Get-Date) - $began).TotalSeconds)
@@ -327,16 +330,19 @@ try {
     if ($stated -and @($own.Keys -like '*\Captures\*.json').Count) { Check 'and names the captures of 1.x' ($sources.Count -gt 0) (($sources | ForEach-Object { "$($_.path): $($_.captureCount), $([math]::Round($_.bytes / 1MB)) MB" }) -join '; ') }
     if ($Pictures) { New-Item -ItemType Directory -Path $Pictures -Force | Out-Null; Check 'a picture of it' (Save-Picture "$Pictures\first-start.png") "$Pictures\first-start.png" }
 
-    $answer = Invoke-Step 'update' 'The next version comes while they run'
+    $earlier = @(Get-Process CapFrameX, CapFrameX.Service.Windows, CapFrameX.Service.Start -ErrorAction SilentlyContinue | ForEach-Object Id)
+    $answer = Invoke-Step 'update' 'The next version comes while they run, and opens the window again'
     Test-Installed $answer $programs '2.0.0.1'
-    Check 'both were ended' (@($answer.found.running).Count -eq 0) ($answer.found.running -join ', ')
+    Check 'both were ended' (-not @(Get-Process -Id $earlier -ErrorAction SilentlyContinue).Count)
     Check 'in order: the setup did not have to end anything itself' (-not (Get-ChildItem "$notes\update*.log" | Select-String -SimpleMatch 'which did not end when it was asked' -List))
     Check 'it still starts with Windows' ($answer.found.task -and $answer.found.task.atLogon)
 
-    Start-Process "$programs\CapFrameX.exe"
     $health, $after = Wait-Service
-    Check 'the new version starts too' ([bool]$health) "after $after s"
+    Check 'the new version runs, and nobody started it' ([bool]$health) "after $after s"
     Start-Sleep -Seconds 5
+    # Of a program with administrator rights this half does not get to know the path.
+    $window = @(Get-Process CapFrameX -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero })
+    Check 'its window has the rights of the user' ($window.Count -eq 1 -and $window[0].Path -eq "$programs\CapFrameX.exe") "$($window.Count) windows"
     Check 'and asks again, since nobody answered' ((Get-Answer 'settings').welcome.answered -eq $false)
     Check 'nothing was imported without an answer' ((Get-Answer 'records/import/run').state -eq 'none')
     Test-Gone (Invoke-Step 'gone' 'Removed while it runs')

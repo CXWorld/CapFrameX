@@ -5,7 +5,8 @@ The service with administrator rights that touches the user's files with the use
 .DESCRIPTION
 What the tests can only play without administrator rights:
 
-  1. the tests that need them (ElevatedTests): what the service gives up, and that a link to a folder of the administrators leads nowhere
+  1. the tests that need them (ElevatedFact): what the service gives up, that a link to a folder of the administrators leads nowhere, and that
+     nobody else can change the folder in which updates wait (one of another name in %ProgramData%, which is removed again)
   2. the service itself for about half a minute, as a portable copy in a folder of the user's: it starts, saves a setting and a design,
      writes its log and its database, all of it belongs to the user, and it ends
 
@@ -44,8 +45,8 @@ if ($Elevated) {
     $closed = [ordered]@{ windows = "$env:SystemRoot\Temp\$(Split-Path $Elevated -Leaf)"; programs = "$env:ProgramFiles\$(Split-Path $Elevated -Leaf)" }
 
     try {
-        $said = & dotnet test $tests --nologo --filter 'FullyQualifiedName~ElevatedTests' --logger 'console;verbosity=normal' 2>&1 | ForEach-Object { "$_" }
-        $report.tests = @($said | Where-Object { $_ -match '^\s+(Passed|Failed|Skipped) \S' } | ForEach-Object { $_.Trim() -replace 'CapFrameX\.Service\.Windows\.Platform\.Tests\.Files\.ElevatedTests\.', '' })
+        $said = & dotnet test $tests --nologo --filter 'FullyQualifiedName~ElevatedTests|FullyQualifiedName~The_folder_is_made_for_administrators' --logger 'console;verbosity=normal' 2>&1 | ForEach-Object { "$_" }
+        $report.tests = @($said | Where-Object { $_ -match '^\s+(Passed|Failed|Skipped) \S' } | ForEach-Object { $_.Trim() -replace 'CapFrameX\.Service\.Windows\.Platform\.Tests\.(\w+\.)+', '' })
         $report.errors = @($said | Where-Object { $_ -match 'Assert\.|Exception|Error Message' } | Select-Object -First 20)
 
         # The copy is made with the user's rights by the other half, so it is a folder like any he has.
@@ -108,7 +109,7 @@ function Read-Report($report) {
     if ($report.error) { Say 'the administrator''s half' $false $report.error }
 
     Say 'it was an administrator' $report.administrator
-    Say 'the tests ran' (@($report.tests).Count -ge 5) "$(@($report.tests).Count) of them"
+    Say 'the tests ran' (@($report.tests).Count -ge 6) "$(@($report.tests).Count) of them"
     foreach ($test in $report.tests) { Say ($test -replace '^\w+ ', '' -replace '_', ' ') ($test -match '^Passed') }
 
     foreach ($asked in 'health', 'setting', 'design', 'ignored', 'records') { Say "the service answers: $asked" ($report.answers.$asked -in 200, 201) "$($report.answers.$asked)" }
@@ -148,7 +149,7 @@ try {
     $report = Get-Content -LiteralPath "$notes\report.json" -Raw | ConvertFrom-Json
 
     if ($Rehearsal) {
-        Check 'without the rights the tests are skipped' (@($report.tests).Count -ge 5 -and -not @($report.tests | Where-Object { $_ -notmatch '^Skipped' }).Count) "$(@($report.tests).Count) of them"
+        Check 'without the rights the tests are skipped' (@($report.tests).Count -ge 6 -and -not @($report.tests | Where-Object { $_ -notmatch '^Skipped' }).Count) "$(@($report.tests).Count) of them"
         Check 'and Windows does not start the service' ([bool]$report.error -and -not $report.service) $report.error
 
         $files = 'Logs\CapFrameX.Service.log', 'capframex.db', 'run\service.port', 'run\service.token', 'Configuration\ServiceSettings.json', 'Configuration\OverlayProfiles\Tried.json', 'capframex.db-wal'
@@ -168,7 +169,7 @@ try {
         foreach ($name in $madeUp.Keys) {
             $run = [ordered]@{
                 administrator = $true
-                tests         = @('A', 'B', 'C', 'D', 'E' | ForEach-Object { "Passed $_ [1 ms]" })
+                tests         = @('A', 'B', 'C', 'D', 'E', 'F' | ForEach-Object { "Passed $_ [1 ms]" })
                 answers       = [ordered]@{ health = 200; setting = 200; design = 201; ignored = 200; records = 200; windows = 400; programs = 400 }
                 created       = @()
                 made          = @($files | ForEach-Object { [ordered]@{ file = $_; owner = $me } })
