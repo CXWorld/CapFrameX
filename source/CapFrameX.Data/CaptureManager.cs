@@ -210,8 +210,11 @@ namespace CapFrameX.Data
             _logger.LogInformation("Capture start requested for {process} (PID {pid}).",
                 options.ProcessInfo.Item1, options.ProcessInfo.Item2);
 
-            if (IsCapturing)
+            if (IsCapturing || DelayCountdownRunning)
                 throw new InvalidOperationException("Capture already running.");
+            // Its options, times and sensor data are still needed.
+            if (LockCaptureService)
+                throw new InvalidOperationException("The previous capture is still being saved.");
 
             if (!GetAllFilteredProcesses(new HashSet<string>()).Contains(options.ProcessInfo))
                 throw new ArgumentException($"Process {options.ProcessInfo} not found");
@@ -861,9 +864,8 @@ namespace CapFrameX.Data
             }
             finally
             {
-                // Otherwise the buffer stays referenced until the next capture. MCP and REST start
-                // captures without waiting for LockCaptureService, so a new capture may already
-                // have put its own list in place; that one is kept.
+                // Otherwise the buffer stays referenced until the next capture. After a save LockCaptureService
+                // is already false, so a new capture may have put its own list in place; that one is kept.
                 Interlocked.CompareExchange(ref _captureData, new List<string[]>(), captureData);
                 await traceExport;
             }

@@ -1166,49 +1166,41 @@ namespace CapFrameX.Test.Data
             Assert.AreEqual(0, _mockRecordManager.FileCount);
         }
 
+        // The capture that is being written still needs its options, times and sensor data.
         [TestMethod]
-        public async Task FinishedCapture_LeavesTheBufferOfANewCaptureAlone()
+        public async Task StartCapture_WhileThePreviousFileIsWritten_IsRefused()
         {
-            // MCP and REST start a capture without waiting for LockCaptureService, so a new
-            // capture can run while the previous one is still being written.
-            _mockCaptureService.AddProcess("GameA", 4321, "0x00000005");
-            _mockCaptureService.AddProcess("GameB", 7777, "0x00000008");
-            _mockCaptureService.UseRealQpcTime = true;
-            _mockCaptureService.StartCaptureService(null);
-            _captureManager.StartFillArchive();
-            var saveGate = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var writing = new TaskCompletionSource();
+            var written = new TaskCompletionSource();
+            _mockRecordManager.BeforeSave = () => { writing.SetResult(); return written.Task; };
+            using var frames = await StartCaptureWithFrames();
+            var stop = _captureManager.StopCapture();
+            await writing.Task.WaitAsync(TimeSpan.FromSeconds(10));
 
-            using (new FrameEmitter(_mockCaptureService, ("GameA.exe", 4321, 10.0), ("GameB.exe", 7777, 20.0)))
-            {
-                await Task.Delay(300);
-                await _captureManager.StartCapture(CaptureOptionsFor("GameA", 4321));
-                await Task.Delay(500);
-
-                _mockRecordManager.BeforeSave = () => saveGate.Task;
-                Task stopA = _captureManager.StopCapture();
-                Assert.IsTrue(SpinWait.SpinUntil(() => _mockRecordManager.LastConvertedPresentLines.Count > 0,
-                    TimeSpan.FromSeconds(10)), "Capture A never reached its write.");
-
-                await _captureManager.StartCapture(CaptureOptionsFor("GameB", 7777));
-                await Task.Delay(500);
-
-                saveGate.SetResult(true);
-                await stopA;
-                Assert.AreEqual(1, _mockRecordManager.FileCount, "Capture A was not written.");
-                Assert.IsTrue(_captureManager.CaptureBuffer.Count > 0,
-                    "Writing capture A released the buffer of capture B.");
-                await Task.Delay(300);
-            }
-            await WaitUntilBufferIsStable();
+            await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => _captureManager.StartCapture(CaptureOptionsFor("TargetGame", 4321)));
+            written.SetResult();
+            await stop;
 
             _mockRecordManager.BeforeSave = null;
+            await _captureManager.StartCapture(CaptureOptionsFor("TargetGame", 4321));
+            await Task.Delay(500);
             await _captureManager.StopCapture();
+            Assert.AreEqual(2, _mockRecordManager.FileCount);
+        }
 
-            Assert.AreEqual(2, _mockRecordManager.FileCount, "Capture B was not written.");
-            var linesOfB = _mockRecordManager.LastConvertedPresentLines;
-            Assert.IsTrue(linesOfB.Count > 20, $"Capture B has only {linesOfB.Count} frames.");
-            CollectionAssert.AreEqual(new[] { "GameB.exe" },
-                linesOfB.Select(line => line.Split(',')[MockCaptureService.ApplicationName_INDEX]).Distinct().ToArray());
+        [TestMethod]
+        public async Task StartCapture_DuringTheCountdown_IsRefused()
+        {
+            _mockCaptureService.StartCaptureService(null);
+            var options = CreateValidCaptureOptions();
+            options.CaptureDelay = 10;
+            var start = _captureManager.StartCapture(options);
+
+            await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => _captureManager.StartCapture(CreateValidCaptureOptions()));
+
+            Assert.IsTrue(_captureManager.DelayCountdownRunning);
+            await _captureManager.FinishCapture();
+            await start.WaitAsync(TimeSpan.FromSeconds(5));
         }
 
         private static CaptureOptions CaptureOptionsFor(string processName, int processId) => new CaptureOptions

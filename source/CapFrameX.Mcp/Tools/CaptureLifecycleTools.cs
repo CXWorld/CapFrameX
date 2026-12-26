@@ -70,7 +70,7 @@ namespace CapFrameX.Mcp.Tools
         [McpServerTool(Name = "cfx_start_capture",
             Description = "Starts a capture for the given process. Mutates state: starts PresentMon, sensor logging, and writes a record on completion. " +
                 "If captureSeconds is 0 (default), the capture runs until cfx_stop_capture is called. " +
-                "Throws if a capture is already running or the process is not capture-eligible (call cfx_list_processes first).")]
+                "Throws if a capture is already running or still being saved, or if the process is not capture-eligible (call cfx_list_processes first).")]
         public async Task<StartCaptureResult> StartCapture(
             [Description("Process name (without .exe) as returned by cfx_list_processes")] string processName,
             [Description("Capture duration in seconds. 0 (default) = open-ended; stop with cfx_stop_capture.")] double captureSeconds = 0,
