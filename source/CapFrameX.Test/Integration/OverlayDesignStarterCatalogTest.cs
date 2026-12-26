@@ -217,6 +217,7 @@ namespace CapFrameX.Test.Integration
         [DataRow(33, 34)]
         [DataRow(35, 36)]
         [DataRow(36, 37)]
+        [DataRow(37, 38)]
         public void VersionUpgradeAddsOnlyNewProfilesAndPreservesTheExistingLibrary(int previousVersion, int targetVersion)
         {
             var catalog = OverlayDesignStarterCatalog.Profiles.Where(profile => profile.IntroducedInVersion <= targetVersion).ToArray();
@@ -229,7 +230,7 @@ namespace CapFrameX.Test.Integration
                 6 => new[] { "Panther-Lake-Arc-Aurora", "OLED-Minimal" },
                 17 => SlickPresetIds,
                 18 => new[] { "RTX-50-Core-FUSION-RPL", "RTX-50-Ryzen-FUSION" },
-                19 or 20 or 21 or 22 or 23 or 31 or 33 or 34 => Array.Empty<string>(),
+                19 or 20 or 21 or 22 or 23 or 31 or 33 or 34 or 38 => Array.Empty<string>(),
                 24 => AnimePresetIds,
                 25 => DuolinePresetIds,
                 27 => new[] { "Blackwell-Thermals-RTX-5090" },
@@ -769,6 +770,52 @@ namespace CapFrameX.Test.Integration
             }
             Assert.IsTrue(starter.CanUpdate(new OverlayDesignProfile(starter.Id, starter.Name, document.ToJson(), DateTime.UtcNow)),
                 "An unmodified version-thirty-two AQUALINE gets the frames that no longer cut off its texts.");
+        }
+
+        [TestMethod]
+        public void PantherLakeArcAuroraShowsTheSameReadingsOfTheGpuAndTheCpu()
+        {
+            var starter = OverlayDesignStarterCatalog.Profiles.Single(profile => profile.PresetId == "Panther-Lake-Arc-Aurora");
+            var document = OsdDesignDocument.FromJson(starter.DesignJson);
+            document.Validate();
+            Assert.AreEqual(starter.DesignJson, OverlayRuntimeDesign.Canonicalize(document.ToJson()), "The starter is stored as the editor saves it.");
+
+            // Load, temperature, power and clock of the GPU stand above those of the CPU.
+            OsdDesignTile Tile(string label) => document.Tiles.Single(tile => tile.Label == label);
+            foreach (var (gpu, cpu) in new[] { ("GPU LOAD", "CPU LOAD"), ("GPU TEMP", "PACKAGE"), ("GPU POWER", "PKG POWER"), ("GPU CLOCK", "MAX CLOCK") })
+            {
+                Assert.AreEqual((Tile(cpu).X, Tile(cpu).FrameWidth, Tile(cpu).Unit), (Tile(gpu).X, Tile(gpu).FrameWidth, Tile(gpu).Unit), gpu);
+                Assert.AreEqual(Tile("GPU LOAD").Y, Tile(gpu).Y, gpu);
+            }
+            // By its meaning, so the reading of the driver and the one of the telemetry both reach it.
+            Assert.AreEqual("gpuTemp", Tile("GPU TEMP").Key);
+
+            // The three memory readings share the last row.
+            var memory = new[] { "RAM", "GAME RAM", "SHARED MEM" }.Select(Tile).ToArray();
+            Assert.AreEqual(1, memory.Select(tile => (tile.Y, tile.FrameHeight)).Distinct().Count());
+            Assert.IsTrue(memory.Zip(memory.Skip(1)).All(pair => pair.First.X + pair.First.FrameWidth + document.Gap == pair.Second.X));
+            Assert.AreEqual((0.0, document.Width), (memory[0].X.Value, memory[^1].X.Value + memory[^1].FrameWidth.Value));
+
+            // An unmodified copy of version six, which had no GPU temperature, takes the current one.
+            var clock = Tile("GPU CLOCK");
+            document.Tiles.Remove(Tile("GPU TEMP"));
+            document.Tiles.Remove(clock);
+            clock.X = 122;
+            document.Tiles.Insert(document.Tiles.IndexOf(Tile("GPU LOAD")) + 1, clock);
+            var power = Tile("GPU POWER");
+            var shared = memory[2];
+            document.Tiles.Remove(shared);
+            (shared.X, shared.Y, shared.FrameWidth, shared.FrameHeight) = (366, power.Y, power.FrameWidth, power.FrameHeight);
+            (shared.LabelPosition, shared.ValueSize, shared.Padding) = (power.LabelPosition, power.ValueSize, power.Padding);
+            (shared.Color, shared.BackgroundColor) = (power.Color, power.BackgroundColor);
+            document.Tiles.Insert(document.Tiles.IndexOf(power) + 1, shared);
+            memory[0].FrameWidth = memory[1].FrameWidth = 236;
+            memory[1].X = 244;
+            Assert.IsTrue(starter.CanUpdate(new OverlayDesignProfile(starter.Id, starter.Name, document.ToJson(), DateTime.UtcNow)),
+                "An unmodified copy gets the GPU temperature.");
+            clock.Label = "CLOCK";
+            Assert.IsFalse(starter.CanUpdate(new OverlayDesignProfile(starter.Id, starter.Name, document.ToJson(), DateTime.UtcNow)),
+                "An edited copy stays as it is.");
         }
 
         [TestMethod]
