@@ -43,7 +43,9 @@ namespace CapFrameX.ViewModel.SubModels
                    .Where(item => item.Name == "CPU Total"
                        || item.Name == "CPU Max"
                        || item.Name == "CPU Max Clock"
-                       || item.Name == "CPU Package"))
+                       || item.Name == "CPU Package"
+                       || item.Name == "CPU Package (Tctl/Tdie)"
+                       || item.Name == "CPU (Tdie)"))
             {
                 entry.UseForLogging = logEntry;
             }

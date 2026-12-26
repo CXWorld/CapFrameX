@@ -25,7 +25,7 @@ namespace CapFrameX.Test.ViewModel
         {
             ("CPU Total", "Load"), ("Core #1 P Thread #1", "Load"), ("Core #1 P Thread #2", "Load"), ("Core #2 E", "Load"),
             ("CPU Max Clock", "Clock"), ("Core #1 P", "Clock"), ("Core #2 E", "Clock"), ("Core #1 P Thread #1 (Effective)", "Clock"),
-            ("Core #1 P", "Temperature"), ("GPU Core", "Load"), ("GPU Core", "Clock")
+            ("Core #1 P", "Temperature"), ("CPU Package", "Power"), ("CPU Package (Tctl/Tdie)", "Temperature"), ("CPU (Tctl)", "Temperature"), ("CPU (Tdie)", "Temperature"), ("GPU Core", "Load"), ("GPU Core", "Clock")
         };
 
         [TestMethod]
@@ -51,6 +51,21 @@ namespace CapFrameX.Test.ViewModel
             AssertLogged(model, "Clock Core #1 P", "Clock Core #2 E");
 
             model.SensorSubModelGroupControl.UncheckCpuCoreClocks.Execute(null);
+            AssertLogged(model);
+        }
+
+        // Ryzen processors name their temperature "CPU Package (Tctl/Tdie)"; those whose Tctl has an offset,
+        // such as the 1700X and 2700X, have "CPU (Tdie)" instead.
+        [TestMethod]
+        public void CpuBasics_ContainTheTemperatureOfRyzenProcessors()
+        {
+            using var subscriptions = new CxLangSubscriptions();
+            var model = CreateModel();
+
+            model.SensorSubModelGroupControl.CheckCpuBasics.Execute(null);
+            AssertLogged(model, "Load CPU Total", "Clock CPU Max Clock", "Power CPU Package", "Temperature CPU Package (Tctl/Tdie)", "Temperature CPU (Tdie)");
+
+            model.SensorSubModelGroupControl.UncheckCpuBasics.Execute(null);
             AssertLogged(model);
         }
 
