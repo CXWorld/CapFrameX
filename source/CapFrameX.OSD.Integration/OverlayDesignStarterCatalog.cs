@@ -60,7 +60,7 @@ namespace CapFrameX.OSD.Integration
     /// </summary>
     public static class OverlayDesignStarterCatalog
     {
-        public const int Version = 37;
+        public const int Version = 38;
         private static readonly Lazy<IReadOnlyList<OverlayDesignStarterProfile>> Catalog = new Lazy<IReadOnlyList<OverlayDesignStarterProfile>>(Load);
         public static IReadOnlyList<OverlayDesignStarterProfile> Profiles => Catalog.Value;
 
@@ -188,6 +188,8 @@ namespace CapFrameX.OSD.Integration
                 // Version thirty-seven rebuilt BLUELINE - Nova Lake around the Core Ultra X9 badge of Series 4,
                 // in the badge's colors, as BLUELINE - Core Ultra X9, and added the X7 and X5 designs and those
                 // of the Core 9, 7 and 5.
+                // Version thirty-eight gave Panther Lake the GPU temperature, which CapFrameX reads since 1.9.4,
+                // and moved its shared memory beside the RAM.
                 // Never replace a renamed or edited profile.
                 string[] previousDesignHashes = entry.Id switch
                 {
@@ -229,7 +231,11 @@ namespace CapFrameX.OSD.Integration
                         "9D589B66E0E8FE52B9F46459E792FD1178A561D26254A323BEDD974CB8832BB9",
                         "3246FFCF349F20977C404E787CA35449679879DE1E25C2CDCF519A1D37A76F65"
                     },
-                    "Panther-Lake-Arc-Aurora" => new[] { "E717AF2FB7BDDF804AFF1918BA97CC560D251D648134522040A4F7591534C9ED" },
+                    "Panther-Lake-Arc-Aurora" => new[]
+                    {
+                        "E717AF2FB7BDDF804AFF1918BA97CC560D251D648134522040A4F7591534C9ED",
+                        "A8705179EF45E27BEC7EAEF2FF4622211AB26680A9A929EE68E4124A4D0268E6"
+                    },
                     "BLUELINE-Core-Ultra-X9" => new[] { "ACB258DC2C8A923F2B0AB4D539546F29E9A8C95423CC13C8DCC7E62BF9B0DDEA" },
                     "NVIDIA-GeForce-RTX-GREENLINE" => new[]
                     {

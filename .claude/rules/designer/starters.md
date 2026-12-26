@@ -59,6 +59,16 @@ profile IDs (`idPresetId`); `PreviousNames` lets an upgrade replace an unmodifie
 name, unless another profile already has the new one. The prebuilt Controls must contain the
 core-type roles: without them the designer leaves FUSION's P/E tiles unbound (the overlay binds them).
 
+## Panther Lake starter
+
+"Panther Lake - Arc Aurora" (`overlay-templates/Panther-Lake-Arc-Aurora.json`) is bound to the cores of a
+Core Ultra X7 358H and names its Arc B390. Its GPU row mirrors the CPU row below it: load, temperature,
+power, clock. The temperature came with catalog version 38, when CapFrameX learned to read it
+(`.claude/rules/hardware/intel-gpu-temperature.md`); shared memory moved beside RAM and GAME RAM for it.
+Every other starter with GPU readings binds `gpuTemp` already, as does the 2.0 design of this name
+(`CapFrameX.Service.Shared/overlay-designs`), so they needed no change. Test:
+`PantherLakeArcAuroraShowsTheSameReadingsOfTheGpuAndTheCpu`.
+
 ## Anime starters
 
 CHERRY BLOSSOM, NEON NIGHT and LUNAR (`overlay-templates/Anime-*.json`, catalog version 24) embed
