@@ -722,8 +722,7 @@
 													  materialDesign:HintAssist.HintOpacity=".8"
 													  materialDesign:HintAssist.IsFloating="True"
 													  ItemsSource="{Binding HookFreeDisplayItemsSource}"
-													  SelectedValuePath="DeviceName"
-													  SelectedValue="{Binding HookFreeDisplayDeviceName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}">
+													  SelectedItem="{Binding SelectedHookFreeDisplay, Mode=TwoWay}">
 												<ComboBox.ItemTemplate>
 													<DataTemplate>
 														<TextBlock Text="{Binding DisplayName}"
