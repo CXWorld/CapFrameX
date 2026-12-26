@@ -22,12 +22,12 @@ public sealed class RtssTextTests
         Encoding.Latin1.GetString(RtssText.Compose(rows, OverlayRowValues.Of(values), options ?? Options, height, times ?? []).Text);
 
     [Fact]
-    public void A_row_has_its_name_a_tab_and_its_numbers()
+    public void A_row_has_its_name_in_a_column_and_its_numbers()
     {
         Assert.Equal(
             "<P=30,30><L0><S=100>"
-            + "<C=FFFFFF>GPU<C>\t<C=00FF00><A=-3>97<A><C><C=FFFFFF><S=-50> %<S=100><C>  <C=FFFFFF>Clock<C> <C=00FF00><A=-4>2.75<A><C><C=FFFFFF><S=-50> GHz<S=100><C>\n"
-            + "<C=00FF00>RTX 5080<C>\n"
+            + "<C=FFFFFF><A=4>GPU<A><C><C=00FF00><A=-3>97<A><C><C=FFFFFF><S=-50> %<S=100><C>  <C=FFFFFF>Clock<C> <C=00FF00><A=-4>2.75<A><C><C=FFFFFF><S=-50> GHz<S=100><C>\n"
+            + "<C=00FF00>RTX 5080<C>"
             + "<S><C>",
             Text(
                 Rows([Reading("GPU", "gpuLoad", "%"), Reading("Clock", "gpuClock", "GHz", "%.2f")], [Reading(null, "gpuNameShort")]),
@@ -36,14 +36,34 @@ public sealed class RtssTextTests
 
     [Fact]
     public void A_reading_that_is_not_there_is_a_dash_without_a_unit() =>
-        Assert.Contains("<C=00FF00><A=-3>-<A><C>\n", Text(Rows([Reading("GPU", "gpuLoad", "%")])));
+        Assert.Contains("<C=00FF00><A=-3>-<A><C><S>", Text(Rows([Reading("GPU", "gpuLoad", "%")])));
 
+    // RTSS measures its columns from the edge of the layer without the margin: with a tab, no two of them stood below each other in the lower left corner.
+    [Fact]
+    public void The_numbers_of_all_rows_begin_behind_the_longest_name_and_no_tab_says_where()
+    {
+        var text = Text(new OverlayRows([
+            [new OverlayRow([Reading("FPS", "fps")]), new OverlayRow([Reading("Frame time", "frametime", "ms", "%.1f"), Reading("Clock", "gpuClock")])],
+            [new OverlayRow([new OverlayRowCells("Cores", ["a"], 0, 100, White, Green)])]]));
+
+        Assert.Contains("<A=11>FPS<A><C><C=00FF00><A=-3>", text);
+        Assert.Contains("<A=11>Frame time<A><C><C=00FF00><A=-4>", text);
+        Assert.Contains("  <C=FFFFFF>Clock<C> ", text);
+        Assert.Contains("<A=11>Cores<A><C><C=00FF00><OBJ=", text);
+        Assert.DoesNotContain("\t", text);
+    }
+
+    // What RTSS itself or another program shows goes on below, and an empty line would lift the rows from the lower edge.
+    [Fact]
+    public void The_last_row_ends_without_a_line_break() => Assert.EndsWith("<C><S><C>", Text(Rows([Reading("a", "fps")], [Reading("b", "fps")])));
+
+    // Measured with RTSS 7.3.5: a margin moves the layer by as much as it says, so that one from the right or from below has to be negative.
     [Theory]
     [InlineData(OverlayAnchor.TopLeft, "<P=10,20><L0>")]
     [InlineData(OverlayAnchor.TopCenter, "<P1><M=0,20,0,0><L0>")]
-    [InlineData(OverlayAnchor.TopRight, "<P2><M=0,20,10,0><L0>")]
-    [InlineData(OverlayAnchor.BottomLeft, "<P6><M=10,0,0,20><L0>")]
-    [InlineData(OverlayAnchor.BottomRight, "<P8><M=0,0,10,20><L0>")]
+    [InlineData(OverlayAnchor.TopRight, "<P2><M=0,20,-10,0><L0>")]
+    [InlineData(OverlayAnchor.BottomLeft, "<P6><M=10,0,0,-20><L0>")]
+    [InlineData(OverlayAnchor.BottomRight, "<P8><M=0,0,-10,-20><L0>")]
     public void It_is_in_the_corner_of_the_user(OverlayAnchor anchor, string begin) =>
         Assert.StartsWith(begin + "<S=100>", Text(Rows([Reading("a", "fps")]), options: Options with { Anchor = anchor, MarginX = 10, MarginY = 20 }));
 
@@ -82,7 +102,7 @@ public sealed class RtssTextTests
             OverlayRowValues.Empty, Options, 0, [8, 9.5f, float.NaN]);
         var text = Encoding.Latin1.GetString(picture.Text);
 
-        Assert.Contains("<C=FFFFFF>Frame time<C>\t<C=00FF00><OBJ=00000000><C>\n<C=00FF00><OBJ=00000024><C>\n<C=00FF00><OBJ=00000048><C>\n", text);
+        Assert.Contains("<C=FFFFFF><A=11>Frame time<A><C><C=00FF00><OBJ=00000000><C>\n<C=00FF00><OBJ=00000024><C>\n<C=00FF00><OBJ=00000048><C><S>", text);
         Assert.Equal(new Graph(36, -32, -2, 4, 0, 50000, []), Read(picture.Objects, 0), Graphs);
         Assert.Equal(new Graph(36, -32, -2, 2, 0, 200, []), Read(picture.Objects, 36), Graphs);
 
@@ -99,7 +119,7 @@ public sealed class RtssTextTests
     {
         var picture = RtssText.Compose(Rows([new OverlayRowCells("Cores", ["a", "b"], 0, 100, White, Green)]), OverlayRowValues.Of("""{"b":40}"""), Options, 0, []);
 
-        Assert.Contains("Cores<C>\t<C=00FF00><OBJ=00000000><C><C=00FF00><OBJ=00000028><C>\n", Encoding.Latin1.GetString(picture.Text));
+        Assert.Contains("<A=6>Cores<A><C><C=00FF00><OBJ=00000000><C><C=00FF00><OBJ=00000028><C><S>", Encoding.Latin1.GetString(picture.Text));
         Assert.Equal(new Graph(40, -1, -2, 8 | 16 | 32, 0, 100, [0]), Read(picture.Objects, 0), Graphs);
         Assert.Equal(new Graph(40, -1, -2, 8 | 16 | 32, 0, 100, [40]), Read(picture.Objects, 40), Graphs);
     }
@@ -113,10 +133,10 @@ public sealed class RtssTextTests
 
         Assert.Equal(
             "<C=00FF00>Runs<C>\n"
-            + "\t<C=FFFFFF><A=-8>Avg<A><C><C=FFFFFF><A=-8>P1<A><C>\n"
-            + "<C=FFFFFF>1<C>\t<C=FFFFFF><A=-8>142.1<A><C><C=FFFFFF><A=-8>98.0<A><C>\n"
-            + "<C=FFFFFF>2<C>\t<C=FF0000><A=-8>99.0<A><C><C=FF0000><A=-8>50.0<A><C><C=FFFFFF> -30.33 % <C>\n"
-            + "<C=00FF00>=<C>\t<C=00FF00><A=-8>142.1<A><C><C=00FF00><A=-8>98.0<A><C>\n",
+            + "<C=FFFFFF><A=3> <A><C><C=FFFFFF><A=-8>Avg<A><C><C=FFFFFF><A=-8>P1<A><C>\n"
+            + "<C=FFFFFF><A=3>1<A><C><C=FFFFFF><A=-8>142.1<A><C><C=FFFFFF><A=-8>98.0<A><C>\n"
+            + "<C=FFFFFF><A=3>2<A><C><C=FF0000><A=-8>99.0<A><C><C=FF0000><A=-8>50.0<A><C><C=FFFFFF> -30.33 % <C>\n"
+            + "<C=00FF00><A=3>=<A><C><C=00FF00><A=-8>142.1<A><C><C=00FF00><A=-8>98.0<A><C>",
             text["<P=30,30><L0><S=100>".Length..^"<S><C>".Length]);
     }
 
@@ -128,7 +148,7 @@ public sealed class RtssTextTests
         var text = Encoding.Latin1.GetString(picture.Text);
 
         Assert.InRange(picture.Text.Length, RtssMemory.TextBytes - 200, RtssMemory.TextBytes - 1);
-        Assert.EndsWith("<S=100><C>\n<S><C>", text);
+        Assert.EndsWith("<S=100><C><S><C>", text);
     }
 
     public static TheoryData<string> Shipped =>
@@ -142,7 +162,7 @@ public sealed class RtssTextTests
         var picture = RtssText.Compose(OverlayRows.Of(design.TemplateJson), OverlayRowValues.Empty, Options, 0, []);
 
         Assert.InRange(picture.Text.Length, 100, RtssMemory.TextBytes / 2);
-        Assert.EndsWith("\n<S><C>", Encoding.Latin1.GetString(picture.Text));
+        Assert.EndsWith("<C><S><C>", Encoding.Latin1.GetString(picture.Text));
     }
 
     private sealed record Graph(int Bytes, int Width, int Height, int Flags, float Minimum, float Maximum, float[] Data);

@@ -156,16 +156,21 @@ public static class OverlayRowsPicture
 
     /// <summary>How long the longest name at the beginning of a row is, in letters, with the space behind it: where the numbers of the rows begin.</summary>
     /// <param name="rows">The rows.</param>
-    internal static int NameLetters(OverlayRows rows) => rows.Groups.SelectMany(group => group)
-        .Select(row => row.Parts[0] switch
-        {
-            OverlayRowReading { Label: { } label } => label.Length + 1,
-            OverlayRowChart { Label: { } label } => label.Length + 1,
-            OverlayRowCells { Label: { } label } => label.Length + 1,
-            _ => 0,
-        })
-        .DefaultIfEmpty(0)
-        .Max();
+    public static int NameLetters(OverlayRows rows)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+
+        return rows.Groups.SelectMany(group => group)
+            .Select(row => row.Parts[0] switch
+            {
+                OverlayRowReading { Label: { } label } => label.Length + 1,
+                OverlayRowChart { Label: { } label } => label.Length + 1,
+                OverlayRowCells { Label: { } label } => label.Length + 1,
+                _ => 0,
+            })
+            .DefaultIfEmpty(0)
+            .Max();
+    }
 
     /// <summary>How many letters a number takes at most, so that those behind it do not move.</summary>
     /// <param name="number">The number.</param>

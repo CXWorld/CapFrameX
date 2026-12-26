@@ -27,6 +27,10 @@ internal sealed record RtssPicture(byte[] Text, byte[] Objects);
 /// The text is a layer in the corner the user chose, with his margins (RTSS 7.3.4). They are in RTSS' pixels, which its own zoom makes larger, and the font
 /// is the one the user has there: nobody else can ask for either.
 /// </para>
+/// <para>
+/// What another program shows after us, or RTSS itself, goes on below our rows, in whichever corner they are. So the last one ends without a line break: an
+/// empty line would count as one of the layer.
+/// </para>
 /// </remarks>
 internal static class RtssText
 {
@@ -60,7 +64,7 @@ internal static class RtssText
     {
         var scale = options.ScaleWithResolution && height > 0 ? height / 1080.0 : 1;
         var size = Math.Max(SmallestSize, (int)Math.Round(options.ZoomPercent * scale));
-        var writer = new Writer(size, values, displayTimes);
+        var writer = new Writer(size, OverlayRowsPicture.NameLetters(rows), values, displayTimes);
 
         writer.Begin(options.Anchor, (int)Math.Round(options.MarginX * scale), (int)Math.Round(options.MarginY * scale));
 
@@ -103,22 +107,27 @@ internal static class RtssText
         return clean.ToString().Trim();
     }
 
-    private sealed class Writer(int size, OverlayRowValues values, IReadOnlyList<float> displayTimes)
+    private sealed class Writer(int size, int names, OverlayRowValues values, IReadOnlyList<float> displayTimes)
     {
+        // The numbers of the runs stand before their rows, also in a design whose rows have no names.
+        private const int RunLetters = 3;
+
         private readonly int _small = Math.Max(SmallestSize, (int)Math.Round(size * OverlayRowsPicture.UnitShare));
         private readonly StringBuilder _row = new();
         private readonly MemoryStream _text = new();
         private readonly MemoryStream _objects = new();
         private bool _isFull;
+        private bool _hasRow;
 
         public void Begin(OverlayAnchor anchor, int x, int y)
         {
-            // Places 0 to 8 are the corners, edges and the middle, row by row. A layer may have its margin on every side. The top left needs neither.
+            // Places 0 to 8 are the corners, edges and the middle, row by row. The margins move the layer: those of the left and the top away from their edge,
+            // those of the right and the bottom towards it, so that these are negative. The top left needs neither: it is where the user has RTSS' display.
             _row.Append(CultureInfo.InvariantCulture, $"{(anchor switch
             {
-                OverlayAnchor.TopRight => $"<P2><M=0,{y},{x},0>",
-                OverlayAnchor.BottomLeft => $"<P6><M={x},0,0,{y}>",
-                OverlayAnchor.BottomRight => $"<P8><M=0,0,{x},{y}>",
+                OverlayAnchor.TopRight => $"<P2><M=0,{y},{-x},0>",
+                OverlayAnchor.BottomLeft => $"<P6><M={x},0,0,{-y}>",
+                OverlayAnchor.BottomRight => $"<P8><M=0,0,{-x},{-y}>",
                 OverlayAnchor.TopCenter => $"<P1><M=0,{y},0,0>",
                 _ => $"<P={x},{y}>",
             })}<L0><S={size}>");
@@ -137,12 +146,19 @@ internal static class RtssText
         /// <summary>A line of half the height.</summary>
         public void Gap()
         {
-            _row.Append(CultureInfo.InvariantCulture, $"<S={_small}> <S={size}>\n");
+            _row.Append(CultureInfo.InvariantCulture, $"\n<S={_small}> <S={size}>");
             Flush();
         }
 
         public void Write(OverlayRow row)
         {
+            if (_hasRow)
+            {
+                _row.Append('\n');
+            }
+
+            _hasRow = true;
+
             for (var index = 0; index < row.Parts.Count; index++)
             {
                 if (index > 0)
@@ -183,7 +199,6 @@ internal static class RtssText
                 }
             }
 
-            _row.Append('\n');
             Flush();
         }
 
@@ -236,20 +251,21 @@ internal static class RtssText
             Coloured(runs.Title, runs.TitleColor);
 
             var number = 0;
+            var letters = Math.Max(names, RunLetters);
 
             foreach (var line in (values.Text(runs.Key) ?? string.Empty).Split('\n').Select(line => line.Split('\t')))
             {
                 switch (line)
                 {
                     case ["C", .. var captions]:
-                        _row.Append("\n\t");
+                        _row.Append('\n');
+                        Column(string.Empty, letters, runs.LabelColor);
                         Columns(captions, runs.LabelColor);
                         break;
 
                     case ["R", .. var numbers, var deviation, var outlier]:
                         _row.Append('\n');
-                        Coloured($"{++number}", runs.LabelColor);
-                        _row.Append('\t');
+                        Column($"{++number}", letters, runs.LabelColor);
                         Columns(numbers, outlier == "1" ? runs.OutlierColor : runs.Color);
 
                         if (deviation != "-")
@@ -261,8 +277,7 @@ internal static class RtssText
 
                     case ["A", .. var result]:
                         _row.Append('\n');
-                        Coloured("=", runs.TitleColor);
-                        _row.Append('\t');
+                        Column("=", letters, runs.TitleColor);
                         Columns(result, runs.TitleColor);
                         break;
                 }
@@ -277,15 +292,26 @@ internal static class RtssText
             }
         }
 
-        // RTSS makes a column of what is before a tab.
         private void Name(string? name, OverlayRowColor color, bool isFirst)
         {
-            if (name is not null)
+            if (name is null)
             {
-                Coloured(name, color);
-                _row.Append(isFirst ? '\t' : ' ');
+                return;
             }
+
+            if (isFirst)
+            {
+                Column(name, names, color);
+                return;
+            }
+
+            Coloured(name, color);
+            _row.Append(' ');
         }
+
+        // Not with a tab: RTSS counts its columns from the edge of the layer and leaves out the margin, so they do not line up where there is one.
+        private void Column(string text, int letters, OverlayRowColor color) =>
+            _row.Append(CultureInfo.InvariantCulture, $"<C={color.Hex}><A={letters}>{(Clean(text) is { Length: > 0 } clean ? clean : " ")}<A><C>");
 
         private void Coloured(string text, OverlayRowColor color, bool keepsSpace = false)
         {

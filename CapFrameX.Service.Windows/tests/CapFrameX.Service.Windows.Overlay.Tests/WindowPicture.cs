@@ -86,27 +86,31 @@ internal sealed partial class WindowPicture
     [ModuleInitializer]
     internal static void KnowScaledDisplays() => SetProcessDpiAwarenessContext(PerMonitorAware);
 
-    /// <summary>Where another picture of the same window differs from this one; <c>null</c> where it does nowhere.</summary>
-    /// <param name="before">The other one.</param>
-    public (int Left, int Top, int Right, int Bottom)? Differs(WindowPicture before)
+    /// <summary>
+    /// Where anything white is, and how many pixels of it. The background of the test programs goes up and down, so one picture cannot simply be held
+    /// against another.
+    /// </summary>
+    public (int Count, int Left, int Top, int Right, int Bottom) White
     {
-        Assert.Equal((before._width, before._height), (_width, _height));
-        var (left, top, right, bottom) = (_width, _height, -1, -1);
-
-        for (var y = 0; y < _height; y++)
+        get
         {
-            for (var x = 0; x < _width; x++)
-            {
-                var at = ((y * _width) + x) * 4;
+            var (count, left, top, right, bottom) = (0, _width, _height, 0, 0);
 
-                if (Math.Abs(_pixels[at] - before._pixels[at]) + Math.Abs(_pixels[at + 1] - before._pixels[at + 1]) + Math.Abs(_pixels[at + 2] - before._pixels[at + 2]) > 60)
+            for (var y = 0; y < _height; y++)
+            {
+                for (var x = 0; x < _width; x++)
                 {
-                    (left, top, right, bottom) = (Math.Min(left, x), Math.Min(top, y), Math.Max(right, x + 1), Math.Max(bottom, y + 1));
+                    var at = ((y * _width) + x) * 4;
+
+                    if (Math.Min(_pixels[at], Math.Min(_pixels[at + 1], _pixels[at + 2])) >= 240)
+                    {
+                        (count, left, top, right, bottom) = (count + 1, Math.Min(left, x), Math.Min(top, y), Math.Max(right, x + 1), Math.Max(bottom, y + 1));
+                    }
                 }
             }
-        }
 
-        return right < 0 ? null : (left, top, right, bottom);
+            return (count, left, top, right, bottom);
+        }
     }
 
     /// <summary>Where a window's client area begins on its display, in pixels.</summary>

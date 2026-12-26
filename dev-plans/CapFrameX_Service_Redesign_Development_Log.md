@@ -7085,6 +7085,24 @@ program of ours and takes pictures: about two minutes, no administrator rights, 
 
 **For the owner.** The run above. And whether a design should look more like itself in RTSS (above), once the rows were seen.
 
+## 2026-12-26 - The rows in the real RTSS
+
+**Scope.** The run W9.7 left open: `RtssHostTests` with RTSS 7.3.5 on the owner's PC, zoom 2, its own statistics and its background switched on. RTSS shows the rows, the charts and the columns of the cores. Four things were wrong.
+
+- *The test.* It gave the backend the design before the way, so that all six ended before RTSS was asked for anything. The service does it the other way round. It also held pictures against each other, and the background of the test program goes up and down.
+- *Right and bottom.* The margins had the wrong sign, and the rows were cut off by as much as the margin.
+- *The columns.* With a margin on the left, RTSS' tabs do not line up; without one, a number began right behind the longest name. Names have a width now, the one the page's preview has.
+- *The end.* The line break after the last row was an empty line of the layer once something came after it.
+
+**How it was measured.** RTSS' own editor draws its preview with functions of `RTSSHooks64.dll` (`InitPreview`, `RenderPreviewBeginD3D9`, `GetPreviewStats`, see `SDK/Plugins/Client/OverlayEditor`), into any Direct3D 9 device and with the user's settings. In a window that is never shown they gave the same faults as the
+pictures of the run, to the pixel, and so could answer for the correction: 53 variants of the tags, and 45 pictures of the shipped designs. In each corner the rows have the same size, and the margin of 20 is 40 pixels on every side.
+
+**Verification.** `RtssHostTests` again with the corrected rows and the real RTSS, in Direct3D 11 and 12: all six passed, and the pictures were looked at. Overlay, application, API and shared tests: 1,856 passed, 21 skipped.
+
+**Not checked.** A game, MSI Afterburner beside it, another font than Unispace, RTSS' display in another corner than the upper left.
+
+**For the owner.** The background: with RTSS' "fill" switched on it is behind the rows in the upper left corner only. The same everywhere would mean to read RTSS' settings.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:
