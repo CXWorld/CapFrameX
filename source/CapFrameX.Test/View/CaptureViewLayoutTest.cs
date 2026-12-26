@@ -1,7 +1,11 @@
+using System;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Xml.Linq;
+using CapFrameX.Contracts.Localization;
+using CapFrameX.Overlay;
+using CapFrameX.Test.Localization;
 using MaterialDesignThemes.Wpf;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -15,10 +19,12 @@ namespace CapFrameX.Test.View
     [DoNotParallelize]
     public class CaptureViewLayoutTest
     {
+        private const double ArrowWidth = 24;
+
         [TestMethod]
         [DataRow("Capture hotkey", "Hotkey sound")]
         [DataRow("Number of runs", "Reset run history")]
-        [DataRow("Outlier handling", "Outlier metric")]
+        [DataRow("Outlier metric", "Outlier percentage")]
         public void FieldsOfOneRow_StandOnOneLine(string first, string second)
         {
             var page = RenderedView.Load("CaptureView.xaml", 1070, 780);
@@ -74,6 +80,37 @@ namespace CapFrameX.Test.View
             page.UpdateLayout();
 
             Assert.AreEqual(runHistory, Card(page, "Capture settings").ActualHeight, 0.5);
+        }
+
+        [TestMethod]
+        [DataRow("en")]
+        [DataRow("de")]
+        [DataRow("es")]
+        [DataRow("ru")]
+        [DataRow("ko")]
+        [DataRow("zh")]
+        public void TitlesAndOutlierHandling_AreShownInFull(string language)
+        {
+            using var subscriptions = new CxLangSubscriptions();
+            string previous = CxLang.Instance.UiLanguage;
+            try
+            {
+                CxLang.Instance.SetUiLanguage(language);
+                var page = RenderedView.Load("CaptureView.xaml", 1070, 780);
+                foreach (var field in RenderedView.Descendants<Control>(page).Where(field => field is TextBox or ComboBox && field.ActualWidth > 0 && HintAssist.GetHint(field) is string))
+                {
+                    string title = (string)HintAssist.GetHint(field);
+                    Assert.IsLessThanOrEqualTo(field.ActualWidth + 0.5, RenderedView.TextWidth(title, field.FontSize * HintAssist.GetFloatingScale(field)), title);
+                }
+
+                var handling = (ComboBox)Field(page, CxLang.T("CaptureView_OutlierHandling"));
+                foreach (var value in Enum.GetValues<EOutlierHandling>().Select(value => CxLang.TranslateEnum(value)))
+                    Assert.IsLessThanOrEqualTo(handling.ActualWidth - ArrowWidth, RenderedView.TextWidth(value, handling.FontSize), value);
+            }
+            finally
+            {
+                CxLang.Instance.SetUiLanguage(previous);
+            }
         }
 
         private static Control Field(FrameworkElement page, string hint)
