@@ -7101,7 +7101,10 @@ pictures of the run, to the pixel, and so could answer for the correction: 53 va
 
 **Not checked.** A game, MSI Afterburner beside it, another font than Unispace, RTSS' display in another corner than the upper left.
 
-**For the owner.** The background: with RTSS' "fill" switched on it is behind the rows in the upper left corner only. The same everywhere would mean to read RTSS' settings.
+**The background, the same day.** With RTSS' "fill" switched on it was behind the rows in the upper left corner only. The owner wants it everywhere. `RtssProfiles` reads whether it is on and its colour, and the rows ask for it themselves, with half a letter of room beside them and a quarter of a line above and below.
+The upper left corner is one like the others since: its margins are counted from the edge of the picture and no longer from where the user has RTSS' display. A test that lets the text end wherever it can showed that the end of a full one could be left out; it has its room now.
+Overlay tests 218 passed, 14 skipped; Platform 365 passed, 18 skipped (the starter was not built there); the page: lint, 419 unit tests, the 35 browser tests of the overlay. Eleven planted faults, all found. 43 pictures of the shipped designs in RTSS' preview, with the owner's setting: the background ends 40 pixels from the edge in every corner.
+**Not checked:** the background in a program, and a change of it in RTSS while a game runs: that RTSS writes its file at once is taken from how its own hooks learn of it.
 
 ## Documentation Rules For Future Steps
 
