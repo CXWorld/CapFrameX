@@ -191,6 +191,11 @@ namespace CapFrameX.View
             Keyboard.ClearFocus();
         }
 
+        private void CaptureDelayTextBox_LostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
+        {
+            (DataContext as CaptureViewModel)?.RestoreCaptureDelay();
+        }
+
         private void Slider_DragCompleted(object sender, System.Windows.Controls.Primitives.DragCompletedEventArgs e)
         {
             (DataContext as CaptureViewModel).OnSoundLevelChanged();
@@ -218,7 +223,7 @@ namespace CapFrameX.View
 
         private void NumberValidationTextBox(object sender, TextCompositionEventArgs e)
         {
-            Regex regex = new Regex("[^0-9.]+");
+            Regex regex = new Regex("[^0-9.,]+");
             e.Handled = regex.IsMatch(e.Text);
         }
 

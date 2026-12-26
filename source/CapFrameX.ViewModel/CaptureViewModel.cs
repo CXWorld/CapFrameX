@@ -141,10 +141,19 @@ namespace CapFrameX.ViewModel
             {
                 _captureDelayString = value;
 
-                if (double.TryParse(_captureDelayString, out _))
-                    _appConfiguration.CaptureDelay = Convert.ToDouble(value, CultureInfo.InvariantCulture);
+                if (TryParseSeconds(value, out double delay))
+                    _appConfiguration.CaptureDelay = delay;
                 RaisePropertyChanged();
             }
+        }
+
+        /// <summary>
+        /// Shows the delay in use again after input that is no number.
+        /// </summary>
+        public void RestoreCaptureDelay()
+        {
+            _captureDelayString = _appConfiguration.CaptureDelay.ToString(CultureInfo.InvariantCulture);
+            RaisePropertyChanged(nameof(CaptureDelayString));
         }
 
         public string CaptureStartDelayString

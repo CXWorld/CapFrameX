@@ -51,14 +51,20 @@ namespace CapFrameX.ViewModel
 
         public ICommand RememberGameCaptureTimeCommand { get; }
 
+        /// <summary>
+        /// Takes the point and the comma as decimal separator, whatever the region of Windows is.
+        /// </summary>
+        private static bool TryParseSeconds(string text, out double seconds)
+            => double.TryParse(text?.Replace(',', '.'),
+                NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingWhite | NumberStyles.AllowTrailingWhite,
+                CultureInfo.InvariantCulture, out seconds) && double.IsFinite(seconds) && seconds >= 0;
+
         public bool CommitCaptureTime()
         {
             if (!AreButtonsActive)
                 return false;
 
-            if (!double.TryParse(CaptureTimeString?.Replace(',', '.'),
-                NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingWhite | NumberStyles.AllowTrailingWhite,
-                CultureInfo.InvariantCulture, out double duration) || !double.IsFinite(duration) || duration < 0)
+            if (!TryParseSeconds(CaptureTimeString, out double duration))
                 return false;
 
             if (_isCaptureTimeEdited)

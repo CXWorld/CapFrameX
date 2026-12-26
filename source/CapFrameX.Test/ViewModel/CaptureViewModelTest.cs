@@ -126,6 +126,58 @@ namespace CapFrameX.Test.ViewModel
             _captureManager?.StopFillArchive();
         }
 
+        // With a decimal comma in Windows, "1,5" was stored as 15 seconds and ".5" not at all.
+        [TestMethod]
+        [DataRow("en-US", "1.5", 1.5)]
+        [DataRow("en-US", "1,5", 1.5)]
+        [DataRow("es-AR", "1.5", 1.5)]
+        [DataRow("es-AR", "1,5", 1.5)]
+        [DataRow("de-DE", ".5", 0.5)]
+        [DataRow("ru-RU", "0.5", 0.5)]
+        [DataRow("de-DE", "1..5", 3d)]
+        [DataRow("de-DE", "-1", 3d)]
+        public void CaptureDelay_IsReadTheSameWithEveryRegion(string region, string text, double expected)
+        {
+            var before = CultureInfo.CurrentCulture;
+            var sut = CreateSut();
+            try
+            {
+                CultureInfo.CurrentCulture = new CultureInfo(region);
+                sut.CaptureDelayString = "3";
+
+                sut.CaptureDelayString = text;
+
+                Assert.AreEqual(expected, _appConfigurationMock.Object.CaptureDelay);
+            }
+            finally
+            {
+                CultureInfo.CurrentCulture = before;
+                DisposeHeartbeat(sut);
+            }
+        }
+
+        [TestMethod]
+        [DataRow("1,5", "1.5")]
+        [DataRow("1,,5", "3")]
+        [DataRow("", "3")]
+        public void CaptureDelay_ShowsWhatIsStoredOnceTheBoxIsLeft(string text, string expected)
+        {
+            var sut = CreateSut();
+            try
+            {
+                sut.CaptureDelayString = "3";
+                sut.CaptureDelayString = text;
+
+                sut.RestoreCaptureDelay();
+
+                Assert.AreEqual(expected, sut.CaptureDelayString);
+            }
+            finally
+            {
+                DisposeHeartbeat(sut);
+            }
+        }
+
         [TestMethod]
         public void Constructor_InitializesFrametimeModelAndReadyState()
         {

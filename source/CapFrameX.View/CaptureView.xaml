@@ -309,7 +309,7 @@
 
 					<TextBox Grid.Row="0" Grid.Column="2" Width="100" wpf:HintAssist.Hint="{loc:Tr CaptureView_CaptureDelayS}" Style="{DynamicResource CxFloatingHintTextBox}"
 					 Margin="16 0 0 0" FontSize="14" Text="{Binding CaptureDelayString, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding AreButtonsActive}"
-                     PreviewMouseDown="TextBox_PreviewMouseDown" PreviewKeyDown="TextBox_PreviewKeyDown" MouseLeave="TextBox_MouseLeave" ToolTip="{loc:Tr CaptureView_NoDelay}"
+                     PreviewMouseDown="TextBox_PreviewMouseDown" PreviewKeyDown="TextBox_PreviewKeyDown" MouseLeave="TextBox_MouseLeave" LostKeyboardFocus="CaptureDelayTextBox_LostKeyboardFocus" ToolTip="{loc:Tr CaptureView_NoDelay}"
                      PreviewTextInput="NumberValidationTextBox" Foreground="{DynamicResource MaterialDesign.Brush.Foreground}" wpf:HintAssist.HintOpacity=".8"/>
 
 					<ComboBox Grid.Row="0" Grid.Column="3" Width="100" Height="40" materialDesign:HintAssist.Hint="{loc:Tr CaptureView_HotkeySound}" Style="{StaticResource CxComboBox}"                          
