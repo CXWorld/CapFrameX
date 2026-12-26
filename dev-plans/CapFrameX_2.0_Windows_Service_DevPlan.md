@@ -565,7 +565,7 @@ games it would have slept for ever. Its test hosts did not show it: under the te
 | **W9.5** Hook-free window (done 2026-12-22, the elevated run with Direct3D 9 included; open: a game) | `OsdHost` in the service: display, refresh rate, the hide method by the target's present mode, the MPO check; the stand-in for Direct3D 9 and anti-cheat titles | shown, hidden and moved beside a game; the stand-in appears for a Direct3D 9 title |
 | **W9.6** Choice and rest (done 2026-12-22, the elevated runs included; open: a game) | in-game, hook-free or off as a setting with its place in the view; upscaler and frame generation values; OLED orbit | the setting works while a game runs; the values read as in 1.9 |
 
-| **W9.7** RTSS (built 2026-12-25; open: a run with the real one) | RTSS as one more way: the design as rows of text in RTSS' shared memory, its start, its state | the rows in a program of ours by the real RTSS (`RtssHostTests`) |
+| **W9.7** RTSS (built 2026-12-25; the real one drew the rows on 2026-12-26, places and columns corrected since; open: a game, MSI Afterburner beside it) | RTSS as one more way: the design as rows of text in RTSS' shared memory, its start, its state | the rows in a program of ours by the real RTSS (`RtssHostTests`) |
 
 **RTSS (W9.7).** `overlay.delivery` is `rtss`. RTSS is a program of its own that is in the games and draws the texts of others.
 
@@ -575,6 +575,8 @@ games it would have slept for ever. Its test hosts did not show it: under the te
 - *The preview is the rows*, drawn by our renderer as a design of texts (`OverlayRowsPicture`; `rows` in the question for a preview). What it cannot know is the user's font in RTSS, and the page says so.
 - *In RTSS' language* (`RtssText`): a text with tags. The numbers are in the tags and not in RTSS' variables, which all programs share. Place and margins are the settings of every overlay, as a layer in a corner; size is in percent of RTSS' font, and follows the resolution where
   that is chosen. Charts of frame times and frame rates are RTSS' own; display times, which it does not know, are sent to it once per refresh.
+- *What RTSS does with them*, measured with 7.3.5 on 2026-12-26. A margin moves the layer by what it says, times RTSS' zoom: from the right and from below it has to be negative. Columns are widths (`<A=n>`), not tabs, which RTSS counts without the margin. What RTSS itself or another program
+  shows after us goes on below our rows, in their corner. In the upper left the place is counted from where the user has RTSS' display, and the background he may have switched on there (its "fill") lies behind the rows; in the other corners there is none.
 - *Its memory is not believed* (`RtssMemory`). The name is one of the session: while RTSS does not run, any program of the user can make a memory of that name, and the service is an administrator. Offsets, sizes and counts are read once, and nothing outside of what is mapped is touched.
 - *One place, and it is empty when nothing is to be seen*: hidden, without a game, after a change of the way, at the end. It has the number of the process in its name, so that the next service clears what a killed one left. Other programs' places, RTSS' settings and its switch for all of them are
   not touched. A lock that somebody holds for more than 100 ms is taken for abandoned, as RTSS' own editor does.
