@@ -9,6 +9,8 @@ using System.IO;
 using System.Linq;
 using System.Reactive.Linq;
 using System.Reactive.Subjects;
+using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace CapFrameX.Configuration
@@ -16,6 +18,7 @@ namespace CapFrameX.Configuration
     public class JsonSettingsStorage : ISettingsStorage
     {
         private const int SaveAttempts = 4;
+        private const int ReadAttempts = 10;
 
         private readonly object _iOLock = new object();
         private readonly string _jsonFilePath;
@@ -80,6 +83,11 @@ namespace CapFrameX.Configuration
         /// Path of the settings file, AppSettings.json in the configuration folder.
         /// </summary>
         public string FilePath => _jsonFilePath;
+
+        /// <summary>
+        /// Where <see cref="Load"/> put a settings file that was cut off or empty, null otherwise.
+        /// </summary>
+        public string DamagedFileCopy { get; private set; }
 
         /// <summary>
         /// The error of every save that failed all its attempts. The settings stay in memory, and
@@ -181,15 +189,18 @@ namespace CapFrameX.Configuration
                         File.WriteAllText(file.FullName, "{}");
                     }
 
-                    var fileContent = File.ReadAllText(file.FullName);
-                    var dict = JsonConvert.DeserializeObject<Dictionary<string, object>>(fileContent);
-
-                    if (dict is null)
+                    var settings = Parse(ReadFile());
+                    if (settings is null)
                     {
-                        throw new Exception($"Configurationfile is corrupted.");
+                        var damagedFileCopy = Path.ChangeExtension(_jsonFilePath, ".damaged.json");
+                        File.Move(_jsonFilePath, damagedFileCopy, overwrite: true);
+                        DamagedFileCopy = damagedFileCopy;
+                        _logger.LogError("{Path} is damaged. It was kept as {Copy}, and the default settings are used.",
+                            _jsonFilePath, damagedFileCopy);
+                        return Task.FromResult(true);
                     }
 
-                    foreach (var kvp in dict)
+                    foreach (var kvp in settings)
                     {
                         _configDictionary.TryAdd(kvp.Key, kvp.Value);
                     }
@@ -199,9 +210,37 @@ namespace CapFrameX.Configuration
             }
             catch (Exception exc)
             {
-                var newException = new JsonSettingsStorageException($"Unable to load Configuration from path {_jsonFilePath}. Please delete and try again.", exc);
+                var newException = new JsonSettingsStorageException($"Unable to load Configuration from path {_jsonFilePath}.", exc);
                 _logger.LogError(exc, "{Message}", newException.Message);
                 throw newException;
+            }
+        }
+
+        // An antivirus or a backup may hold the file for a moment.
+        private string ReadFile()
+        {
+            for (int attempt = 1; ; attempt++)
+            {
+                try
+                {
+                    return File.ReadAllText(_jsonFilePath);
+                }
+                catch (IOException) when (attempt < ReadAttempts)
+                {
+                    Thread.Sleep(200);
+                }
+            }
+        }
+
+        private static Dictionary<string, object> Parse(string settings)
+        {
+            try
+            {
+                return JsonConvert.DeserializeObject<Dictionary<string, object>>(settings);
+            }
+            catch (JsonException)
+            {
+                return null;
             }
         }
 
@@ -211,8 +250,6 @@ namespace CapFrameX.Configuration
             {
                 lock (_iOLock)
                 {
-                    var file = new FileInfo(_jsonFilePath);
-
                     // ToArray() creates an atomic snapshot of the ConcurrentDictionary
                     var snapshot = _configDictionary.ToArray();
                     var fileContent = JsonConvert.SerializeObject(
@@ -227,7 +264,7 @@ namespace CapFrameX.Configuration
                     }
                     else
                     {
-                        File.WriteAllText(file.FullName, fileContent);
+                        ReplaceFile(fileContent);
                         return Task.FromResult(true);
                     }
                 }
@@ -235,6 +272,33 @@ namespace CapFrameX.Configuration
             catch (Exception exc)
             {
                 _logger.LogError(exc, "Unable to save Configuration to path {Path}", _jsonFilePath);
+                throw;
+            }
+        }
+
+        // A crash or a power cut while the only copy is written would leave a part of it.
+        private void ReplaceFile(string content)
+        {
+            var newFile = _jsonFilePath + ".tmp";
+            try
+            {
+                using (var stream = new FileStream(newFile, FileMode.Create, FileAccess.Write))
+                {
+                    stream.Write(Encoding.UTF8.GetBytes(content));
+                    stream.Flush(flushToDisk: true);
+                }
+
+                // Unlike a move, it also works while a program that shares the file for deletion reads it.
+                if (File.Exists(_jsonFilePath))
+                    File.Replace(newFile, _jsonFilePath, null, ignoreMetadataErrors: true);
+                else
+                    File.Move(newFile, _jsonFilePath);
+            }
+            catch
+            {
+                // A failed replacement may have removed the former file; the new one is the only copy then.
+                if (File.Exists(_jsonFilePath))
+                    File.Delete(newFile);
                 throw;
             }
         }
@@ -251,7 +315,7 @@ namespace CapFrameX.Configuration
         }
     }
 
-    internal class JsonSettingsStorageException : Exception
+    public class JsonSettingsStorageException : Exception
     {
         public JsonSettingsStorageException(string message, Exception innerException) : base(message, innerException) { }
     }
