@@ -719,6 +719,40 @@ namespace CapFrameX.Test.Data
         }
 
         [TestMethod]
+        [DataRow("sensors")]
+        [DataRow("overlay timer")]
+        [DataRow("RTSS")]
+        [DataRow("overlay stream")]
+        [DataRow("run history")]
+        public async Task StopCapture_WritesTheFileAlthoughAnotherServiceFails(string failing)
+        {
+            _appConfigurationMock.Setup(x => x.AutoDisableOverlay).Returns(true);
+            _appConfigurationMock.SetupProperty(x => x.IsOverlayActive, true);
+            using var frames = await StartCaptureWithFrames();
+            var error = new InvalidOperationException("Test");
+            if (failing == "sensors")
+                _mockSensorService.StopError = error;
+            else if (failing == "overlay timer")
+                _overlayServiceMock.Setup(x => x.StopCaptureTimer()).Throws(error);
+            else if (failing == "RTSS")
+                _rtssServiceMock.Setup(x => x.Refresh()).Throws(error);
+            else if (failing == "overlay stream")
+                _overlayServiceMock.Setup(x => x.IsOverlayActiveStream).Throws(error);
+            else
+            {
+                _appConfigurationMock.Setup(x => x.UseRunHistory).Returns(true);
+                _overlayServiceMock.Setup(x => x.AddRunToHistory(It.IsAny<ISessionRun>(), It.IsAny<string>(), It.IsAny<string>())).Throws(error);
+            }
+
+            await _captureManager.StopCapture();
+
+            _rtssServiceMock.Verify(x => x.OnOSDOn(), Times.Once, "RTSS shows its overlays again.");
+            Assert.AreEqual(1, _mockRecordManager.FileCount);
+            Assert.IsFalse(_captureManager.IsBusy);
+            Assert.IsTrue(_appConfigurationMock.Object.IsOverlayActive, "The overlay is shown again.");
+        }
+
+        [TestMethod]
         public async Task FinishCapture_WithoutACapture_DoesNothing()
         {
             await _captureManager.FinishCapture();

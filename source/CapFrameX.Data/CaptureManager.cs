@@ -504,9 +504,9 @@ namespace CapFrameX.Data
             _logEntryManager.AddLogEntry("Capture finished", ELogMessageType.BasicInfo, false);
 
             _timestampStopCapture = new DateTimeOffset(DateTime.UtcNow).ToUnixTimeMilliseconds();
-            await _sensorService.StopSensorLogging();
+            await TryStop(_sensorService.StopSensorLogging);
             _soundManager.PlaySound(Sound.CaptureStopped);
-            _overlayService.StopCaptureTimer();
+            TryStop(_overlayService.StopCaptureTimer);
             _autoCompletionDisposableStream?.Dispose();
             _captureStatusChange.OnNext(new CaptureStatus() { Status = ECaptureStatus.Processing });
 
@@ -517,20 +517,11 @@ namespace CapFrameX.Data
             if (OSDAutoDisabled)
             {
                 OSDAutoDisabled = false;
-                // The renderer may have been switched off during the capture; then the overlay stays off.
-                if (_appConfiguration.OverlayRenderer != EOverlayRenderer.Off)
-                {
-                    _appConfiguration.IsOverlayActive = true;
-                    _overlayService.IsOverlayActiveStream.OnNext(true);
-                }
-                // Gives back what the start took, also after a switch to another renderer.
-                if (_rtssOsdAutoDisabled)
-                    _rtssService.OnOSDOn();
-                _rtssOsdAutoDisabled = false;
+                TryStop(ShowAutoDisabledOverlay);
+                TryStop(ShowAutoDisabledRtssOsd);
             }
 
-            if (_appConfiguration.FeedsRtss())
-                _rtssService.Refresh();
+            TryStop(RefreshRtss);
 
             _logEntryManager.AddLogEntry($"Running offset of {PRESICE_OFFSET}ms to gather latest frames", ELogMessageType.AdvancedInfo, false);
 
@@ -549,14 +540,62 @@ namespace CapFrameX.Data
                 _captureStreamScheduler = null;
             }
 
-            StopPmdLogging();
+            TryStop(StopPmdLogging);
 
             _logEntryManager.AddLogEntry("Processing captured data", ELogMessageType.BasicInfo, false);
 
-            if (_appConfiguration.FeedsRtss())
-                _rtssService.Refresh();
+            TryStop(RefreshRtss);
 
             return captureData;
+        }
+
+        private void ShowAutoDisabledOverlay()
+        {
+            // The renderer may have been switched off during the capture; then the overlay stays off.
+            if (_appConfiguration.OverlayRenderer == EOverlayRenderer.Off)
+                return;
+
+            _appConfiguration.IsOverlayActive = true;
+            _overlayService.IsOverlayActiveStream.OnNext(true);
+        }
+
+        private void ShowAutoDisabledRtssOsd()
+        {
+            // Gives back what the start took, also after a switch to another renderer.
+            if (_rtssOsdAutoDisabled)
+                _rtssService.OnOSDOn();
+            _rtssOsdAutoDisabled = false;
+        }
+
+        private void RefreshRtss()
+        {
+            if (_appConfiguration.FeedsRtss())
+                _rtssService.Refresh();
+        }
+
+        // A service that fails at the stop must not cost the captured frames.
+        private async Task TryStop(Func<Task> step)
+        {
+            try
+            {
+                await step();
+            }
+            catch (Exception e)
+            {
+                _logger.LogError(e, "Error while stopping the capture. Its file is written nevertheless.");
+            }
+        }
+
+        private void TryStop(Action step)
+        {
+            try
+            {
+                step();
+            }
+            catch (Exception e)
+            {
+                _logger.LogError(e, "Error while stopping the capture. Its file is written nevertheless.");
+            }
         }
 
         private void AttachOsdTrace(int pid)
@@ -824,7 +863,7 @@ namespace CapFrameX.Data
 
                 if (_appConfiguration.UseRunHistory)
                 {
-                    await Task.Factory.StartNew(() => _overlayService.AddRunToHistory(sessionRun, _currentCaptureOptions.ProcessInfo.Item1, _currentCaptureOptions.RecordDirectory));
+                    TryStop(() => _overlayService.AddRunToHistory(sessionRun, _currentCaptureOptions.ProcessInfo.Item1, _currentCaptureOptions.RecordDirectory));
                 }
 
                 // The PresentMon drain has finished. Copy committed events while saving
