@@ -1,6 +1,7 @@
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Xml.Linq;
 using MaterialDesignThemes.Wpf;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -38,6 +39,33 @@ namespace CapFrameX.Test.View
         }
 
         [TestMethod]
+        [DataRow(0)]
+        [DataRow(1)]
+        public void SmallestWindow_NeedsNoScrollBar(int tab)
+        {
+            var page = RenderedView.Load("CaptureView.xaml", SmallestPageWidth(), 543);
+            RenderedView.Descendants<TabControl>(page).Single().SelectedIndex = tab;
+            // The state in Spanish and German takes three lines.
+            RenderedView.Descendants<TextBlock>(page).Single(text => text.FontSize == 16 && text.TextWrapping == TextWrapping.Wrap).Text = "1\n2\n3";
+            page.UpdateLayout();
+
+            var scroll = RenderedView.Descendants<ScrollViewer>(page).First();
+            Assert.AreEqual(0, scroll.ScrollableHeight, 0.5);
+            Assert.AreEqual(0, scroll.ScrollableWidth, 0.5);
+        }
+
+        [TestMethod]
+        [DataRow("Process ignore list")]
+        [DataRow("Capture settings")]
+        [DataRow("Run history")]
+        public void CardTitles_StandAtOneHeight(string title)
+        {
+            var page = RenderedView.Load("CaptureView.xaml", 1070, 780);
+
+            Assert.AreEqual(TitleInCard(page, "Running processes"), TitleInCard(page, title), 0.5);
+        }
+
+        [TestMethod]
         public void CaptureSettings_KeepTheirHeightInBothTabs()
         {
             var page = RenderedView.Load("CaptureView.xaml", 1070, 780);
@@ -56,6 +84,24 @@ namespace CapFrameX.Test.View
 
         private static double TopOfCard(FrameworkElement page, string title)
             => Card(page, title).TranslatePoint(new Point(), page).Y;
+
+        // Beside the record list at its default width; the window leaves the pages at least as much.
+        private static double SmallestPageWidth()
+        {
+            var shell = RenderedView.Source("CapFrameX", "Shell.xaml");
+            double page = (double)shell.Descendants().Single(element => (string)element.Attribute(XName.Get("Name", "http://schemas.microsoft.com/winfx/2006/xaml")) == "RightColumn").Attribute("MinWidth");
+            double window = (double)shell.Attribute("MinWidth");
+            Assert.AreEqual(424, window - page, "The window does not leave the pages their smallest width.");
+            Assert.IsLessThan(1280, window, "The window does not fit a 1920x1080 display at 150 %.");
+            return page;
+        }
+
+        private static double TitleInCard(FrameworkElement page, string title)
+        {
+            var card = Card(page, title);
+            var text = RenderedView.Descendants<TextBlock>(card).First(block => block.Text == title);
+            return text.TranslatePoint(new Point(0, text.ActualHeight / 2), card).Y;
+        }
 
         private static Border Card(FrameworkElement page, string title)
             => RenderedView.Descendants<Border>(page).Last(border => border.CornerRadius.TopLeft == 6

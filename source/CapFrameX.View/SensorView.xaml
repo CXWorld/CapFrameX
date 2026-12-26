@@ -40,7 +40,7 @@
         region (about 875 at 1080p and 150 %) they share its width instead of being cut off.-->
     <Grid MaxWidth="930" Margin="5 0">
         <Grid.RowDefinitions>
-            <RowDefinition Height="30"></RowDefinition>
+            <RowDefinition Height="16"></RowDefinition>
             <RowDefinition Height="20*"></RowDefinition>
             <RowDefinition Height="0.5*"></RowDefinition>
         </Grid.RowDefinitions>

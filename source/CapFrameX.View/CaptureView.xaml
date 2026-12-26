@@ -142,7 +142,7 @@
 				<ColumnDefinition Width="Auto"/>
 			</Grid.ColumnDefinitions>
 			<!-- Starts at the height of the tabs on the right. -->
-			<DockPanel Grid.Column="0" Margin="10 10 0 0">
+			<DockPanel Grid.Column="0" Margin="10 16 0 0">
 				<Grid DockPanel.Dock="Top" HorizontalAlignment="Center">
 					<Grid HorizontalAlignment="Center">
 						<DockPanel>
@@ -221,16 +221,16 @@
 				</Grid>
 				<Border Style="{StaticResource SectionCard}" Margin="0 14 0 0" Padding="16 12 16 16" DockPanel.Dock="Bottom" HorizontalAlignment="Center" VerticalAlignment="Top">
 				<StackPanel>
-					<DockPanel LastChildFill="False">
+					<DockPanel Height="26" LastChildFill="False">
 						<materialDesign:PackIcon Kind="Tune" Width="20" Height="20" VerticalAlignment="Center"
 							Foreground="{DynamicResource MaterialDesign.Brush.Foreground}"/>
 						<TextBlock Text="{loc:Tr CaptureView_CaptureSettings}" FontSize="14" FontWeight="Medium" VerticalAlignment="Center" Margin="8 0 0 0"
 							Foreground="{DynamicResource MaterialDesign.Brush.Foreground}"/>
 					</DockPanel>
-					<Grid x:Name="HotkeyTextBox" Margin="0 8 0 0" HorizontalAlignment="Center">
+					<Grid x:Name="HotkeyTextBox" Margin="0 12 0 0" HorizontalAlignment="Center">
 					<Grid.RowDefinitions>
 						<RowDefinition Height="45"/>
-						<RowDefinition Height="45"/>
+						<RowDefinition Height="36"/>
 					</Grid.RowDefinitions>
 					<Grid.ColumnDefinitions>
 						<ColumnDefinition Width="1*"/>
@@ -344,7 +344,7 @@
 				</StackPanel>
 			</Border>
 			</DockPanel>
-			<TabControl Grid.Column="1" Margin="16 10 10 20" Background="Transparent" BorderThickness="0">
+			<TabControl Grid.Column="1" Margin="16 16 10 12" Background="Transparent" BorderThickness="0">
 				<TabItem Header="{loc:Tr CaptureView_RunHistoryAndAggregation}">
 					<StackPanel Width="320" Margin="{StaticResource CxTabContentMargin}">
 						<!--Run history card-->
@@ -355,7 +355,7 @@
 										Foreground="{DynamicResource MaterialDesign.Brush.Foreground}"/>
 									<TextBlock Text="{loc:Tr CaptureView_RunHistory}" FontSize="14" FontWeight="Medium" VerticalAlignment="Center" Margin="8 0 0 0"
 										Foreground="{DynamicResource MaterialDesign.Brush.Foreground}"/>
-									<ToggleButton DockPanel.Dock="Right" VerticalAlignment="Center" IsChecked="{Binding UseRunHistory}"
+									<ToggleButton DockPanel.Dock="Right" Margin="0 -3" VerticalAlignment="Center" IsChecked="{Binding UseRunHistory}"
 										ToolTipService.ShowDuration="25000">
 										<ToggleButton.ToolTip>
 											<ToolTip MaxWidth="250">
@@ -448,7 +448,7 @@
 										Foreground="{DynamicResource MaterialDesign.Brush.Foreground}"/>
 									<TextBlock Text="{loc:Tr CaptureView_AggregationOfRunHistory}" FontSize="14" FontWeight="Medium" VerticalAlignment="Center" Margin="8 0 0 0"
 										Foreground="{DynamicResource MaterialDesign.Brush.Foreground}"/>
-									<ToggleButton DockPanel.Dock="Right" VerticalAlignment="Center" IsChecked="{Binding UseAggregation}"
+									<ToggleButton DockPanel.Dock="Right" Margin="0 -3" VerticalAlignment="Center" IsChecked="{Binding UseAggregation}"
 										IsEnabled="{Binding AggregationButtonEnabled}"
 										ToolTipService.ShowDuration="25000">
 										<ToggleButton.ToolTip>
