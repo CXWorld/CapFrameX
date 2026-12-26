@@ -1472,13 +1472,14 @@ namespace CapFrameX.ViewModel
                 distributionYAxis.Title = CxLang.T(display
                     ? "ComparisonViewModel_DisplayTimeDistribution" : "ComparisonViewModel_PresentFrametimeDistribution");
 
-            if (!ShowGpuActiveLineCharts)
-            {
-                ComparisonLShapeYAxisLabel = (SelectedChartView == "FPS"
-                    ? CxLang.T(display ? "ComparisonViewModel_DisplayFPS" : "ComparisonViewModel_PresentFPS")
-                    : CxLang.T(display ? "ComparisonViewModel_DisplayTimeMsLShape" : "ComparisonViewModel_PresentFrametimeMsLShape"))
-                    + Environment.NewLine + " ";
-            }
+            string lShapeTitle;
+            if (SelectedChartView == "FPS")
+                lShapeTitle = CxLang.T(display ? "ComparisonViewModel_DisplayFPS" : "ComparisonViewModel_PresentFPS");
+            else if (ShowGpuActiveLineCharts)
+                lShapeTitle = CxLang.T("ComparisonViewModel_GPUActiveTimeMs");
+            else
+                lShapeTitle = CxLang.T(display ? "ComparisonViewModel_DisplayTimeMsLShape" : "ComparisonViewModel_PresentFrametimeMsLShape");
+            ComparisonLShapeYAxisLabel = lShapeTitle + Environment.NewLine + " ";
         }
 
         private void UpdateRowSeriesTitles()
