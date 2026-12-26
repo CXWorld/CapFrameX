@@ -82,6 +82,28 @@ namespace CapFrameX.Test.ViewModel
         }
 
         [TestMethod]
+        public async Task ARecordAddedDuringAnUpload_WaitsForTheNextOne()
+        {
+            var added = new CloudEntry { FileRecordInfo = Mock.Of<IFileRecordInfo>() };
+            CloudViewModel sut = null;
+            sut = CreateSut(_ =>
+            {
+                sut.CloudEntries.Add(added);
+                Assert.IsFalse(sut.EnableClearAndUploadButton, "A second upload could start.");
+                Assert.IsFalse(sut.ShowUploadDescriptionTextBox);
+                var response = new HttpResponseMessage(HttpStatusCode.Created);
+                response.Headers.Location = new Uri("https://example.com/share/1");
+                return response;
+            });
+
+            await sut.UploadRecords();
+
+            Assert.AreEqual(0, _messages.Count);
+            CollectionAssert.AreEqual(new[] { added }, sut.CloudEntries);
+            Assert.IsTrue(sut.EnableClearAndUploadButton);
+        }
+
+        [TestMethod]
         [DataRow(true)]
         [DataRow(false)]
         public async Task AFailedDownloadIsReportedAndCanBeRepeated(bool answers)

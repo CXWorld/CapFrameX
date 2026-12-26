@@ -289,8 +289,8 @@ namespace CapFrameX.ViewModel
 		private void OnCloudEntriesChanged()
 		{
 			ShowHelpText = !CloudEntries.Any();
-			ShowUploadDescriptionTextBox = CloudEntries.Any();
-			EnableClearAndUploadButton = CloudEntries.Any();
+			ShowUploadDescriptionTextBox = CloudEntries.Any() && !ShowUploadInfo;
+			EnableClearAndUploadButton = CloudEntries.Any() && !ShowUploadInfo;
 		}
 
 		public void OnSwitchToDownloadDirectory()
@@ -421,9 +421,11 @@ namespace CapFrameX.ViewModel
 			string failure = null;
 			try
 			{
-				ShareUrl = await Upload();
+				var entries = CloudEntries.ToArray();
+				ShareUrl = await Upload(entries);
 				UploadDescription = string.Empty;
-				OnClearTable();
+				foreach (var entry in entries)
+					RemoveCloudEntry(entry);
 				_logger.LogInformation("Successfully uploaded Captures. ShareUrl is {shareUrl}", ShareUrl);
 			}
 			catch (Exception e)
@@ -441,9 +443,9 @@ namespace CapFrameX.ViewModel
 				ShowMessage(failure);
 		}
 
-		private async Task<string> Upload()
+		private async Task<string> Upload(IEnumerable<ICloudEntry> entries)
 		{
-			var sessions = CloudEntries.Select(ce => _recordManager.LoadData(ce.FileRecordInfo.FullPath));
+			var sessions = entries.Select(ce => _recordManager.LoadData(ce.FileRecordInfo.FullPath));
 
 			var contentAsJson = JsonConvert.SerializeObject(sessions);
 			if (System.Text.Encoding.UTF8.GetByteCount(contentAsJson) > CLOUDUPLOAD_MAX_LENGTH)
