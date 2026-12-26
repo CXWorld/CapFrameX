@@ -495,6 +495,21 @@ namespace CapFrameX.Test.ViewModel
         }
 
         [TestMethod]
+        public void UpdateProcessToCaptureList_ReplacesProcessesInfo()
+        {
+            var sut = CreateDurationSut();
+            _mockCaptureService.AddProcess("second", 4242);
+            InvokePrivate(sut, "UpdateProcessToCaptureList");
+            var listed = sut.ProcessesInfo;
+
+            _processList.AddEntry("second", null, blacklist: true);
+            InvokePrivate(sut, "UpdateProcessToCaptureList");
+
+            Assert.AreEqual((VkcubeProcess, VkcubeProcessId), sut.ProcessesInfo.Single());
+            Assert.HasCount(2, listed);
+        }
+
+        [TestMethod]
         public void UpdateProcessToCaptureList_NewGameEntry_DecidesAfterTheChange()
         {
             // "Known game" is cached per process name between list updates.
