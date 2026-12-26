@@ -242,12 +242,14 @@ parent of the service.
 - *Who runs it.* A newer version: the service, without a prompt, as in 1.9. A program of the user that asks for that gets an up-to-date CapFrameX and nothing else. **An older one is started by the desktop's Explorer with the user's rights, so Windows asks**: it brings back what was wrong with it,
   and no program can answer for the user. What a setup unpacks when the service runs it goes into the same closed folder.
 - *The rest is the setup's*: it asks the service to end (a running capture is stored; the service refuses to begin while one runs), the window goes with it, and with `CFXSTART=1` it has the new service open the window at the end (`--register-task --open-window`, by the
-  Explorer, so without administrator rights). Is the old service still there when the setup has ended, it says why.
+  Explorer, so without administrator rights). Is the old service still there when the setup has ended, it says why. The setup does not remember where CapFrameX is, so the service tells it (`InstallFolder`):
+  otherwise an update would move it to Program Files for whoever chose a folder of his own.
 - *Portable copies, builds and Linux* do not update themselves and say who does (`NoUpdateInstaller`).
 
 **For a release.** The list has to name the setup (`CapFrameXSetup-<version>.exe`), not the package in it as for 1.x: only a program has its version where the signature covers it. That version has to be the list's, and the setup has to be signed by the publisher 1.9 knows. A 2.x in the list is offered to 1.9 too, in its channel: 1.9 runs it with the arguments of the list, for which `/passive /norestart` are right. When the first one goes in is the owner's to say.
 
-**Not tried.** The way from one installed version to the next, which needs two signed setups and the owner's PC; the folder's permissions with real administrator rights (`ElevatedFact`, in `tools/Test-UserRights.ps1`); the setup itself has not been built with these changes.
+**Not tried.** The way from one installed version to the next, which needs two signed setups and the owner's PC; the folder's permissions with real administrator rights (`ElevatedFact`, in `tools/Test-UserRights.ps1`). The setup is built, and what is in it was looked at; `installer/Test-Setup.ps1` calls the update of a trial
+as the service does and expects the window to open again by itself, but has not run since.
 
 ### 2.4 Who owns the session token
 

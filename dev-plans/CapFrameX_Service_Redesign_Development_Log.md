@@ -7047,7 +7047,12 @@ A second one read the report's table before it was drawn anew, now and then and 
 The server and the installer are played by the tests; the signature is tried with a program of the publisher's, one of Microsoft's, an unsigned one and one that was changed after it was signed. Planted faults, 28: four were not found at first and showed three tests that proved less than they said, and one that was missing.
 What is still not found changes nothing: the checksum is compared twice, and a list that is too long is no list once it is cut.
 
-**Not checked.** An update from one installed version to the next: it needs two signed setups and the owner's PC. The setup was not built, since the WiX packages are no longer on this PC. The live list was read once and has no 2.x in it yet.
+**Not checked.** An update from one installed version to the next: it needs two signed setups and the owner's PC. The live list was read once and has no 2.x in it yet.
+
+**2026-12-26, the setup.** Built once the WiX packages were there again. In the finished package: `CFXSTART` goes from the setup's command line into the package and may do so (`SecureCustomProperties`), `RemoveUpdates` runs before the files go, and not where another version comes, and the DLL of the steps has it.
+Reading the setup's rules again showed a fault of the updates: it does not remember the folder CapFrameX is in, and the service did not name it, so an update would have moved CapFrameX to Program Files. It names it now. `Test-UserRights.ps1` did not run the new test for the updates' folder, and does now.
+`Test-Setup.ps1` calls its update as the service does, with `CFXSTART=1`, and looks whether the window comes back by itself with the user's rights. Both scripts were only rehearsed: they need the owner, his PC and a prompt of Windows.
+`Build-Setup.ps1` kept a finished package open, so a second build in the same window failed, which is how its README has the two trials built.
 
 ## Documentation Rules For Future Steps
 
