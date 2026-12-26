@@ -18,6 +18,7 @@
 			<mvvm:BoolToVisibilityConverter x:Key="FalseToCollapsedConverter" TrueValue="Visible" FalseValue="Collapsed"/>
 			<mvvm:BoolToVisibilityConverter x:Key="FalseToVisibleConverter" TrueValue="Hidden" FalseValue="Visible"/>
 			<mvvm:BoolToVisibilityConverter x:Key="TrueToVisibleConverter" TrueValue="Visible" FalseValue="Collapsed"/>
+			<mvvm:BoolToVisibilityConverter x:Key="TrueToCollapsedConverter" TrueValue="Collapsed" FalseValue="Visible"/>
 			<mvvm:EnumDescriptionConverter x:Key="EnumDescriptionConverter"/>
 			<mvvm:AddValueConverter x:Key="AddValueConverter" Offset="-320"/>
 			<!--The settings popup hangs below the colour bar; keep it on screen on small displays.-->
@@ -142,7 +143,7 @@
 							<Setter Property="Padding" Value="12 12"/>
 						</Style>
 					</StackPanel.Resources>
-					<Image Width="50" Height="50" Margin="17 0 10 0" Source="/Icons/CapFrameXLogoOnly.png"/>
+					<Image Width="50" Height="50" Margin="8 0 4 0" Source="/Icons/CapFrameXLogoOnly.png"/>
 					<RadioButton IsChecked="{Binding InfoIsChecked}"
                         Content="{loc:Tr ColorbarView_INFO}" />
 					<RadioButton IsChecked="{Binding CaptureIsChecked}"
@@ -182,18 +183,18 @@
 							<materialDesign:PackIcon Kind="PhotoLibrary" Foreground="White"/>
 						</Button>
 					</materialDesign:PopupBox.ToggleContent>
-					<UniformGrid Columns="2" Width="180" Height="50">
-						<Button Width="70" Height="40" VerticalContentAlignment="Center"
+					<UniformGrid Columns="2" MinWidth="180" Height="50">
+						<Button MinWidth="70" Height="40" Margin="5 0" VerticalContentAlignment="Center"
                                 Style="{StaticResource MaterialDesignRaisedButton}"
                                 Background="{DynamicResource MaterialDesign.Brush.ToolBar.Item.Background}" Foreground="White"
                                 BorderBrush="Transparent"
-                                HorizontalContentAlignment="Center" Padding="0"
+                                HorizontalContentAlignment="Center" Padding="6 0"
                                 Content="{loc:Tr ColorbarView_Save}" Click="SaveScreenShotButton_Click"/>
-						<Button Width="70" Height="40" VerticalContentAlignment="Center"
+						<Button MinWidth="70" Height="40" Margin="5 0" VerticalContentAlignment="Center"
                                 Style="{StaticResource MaterialDesignRaisedButton}"
                                 Background="{DynamicResource MaterialDesign.Brush.ToolBar.Item.Background}" Foreground="White" 
                                 BorderBrush="Transparent"
-                                HorizontalContentAlignment="Center" Padding="0"
+                                HorizontalContentAlignment="Center" Padding="6 0"
                                 Content="{loc:Tr ColorbarView_Copy}" Click="CopyScreenShotButton_Click"/>
 					</UniformGrid>
 				</materialDesign:PopupBox>
@@ -650,6 +651,7 @@
 											<Border Style="{StaticResource SettingsCard}">
 												<StackPanel>
 													<TextBlock Style="{StaticResource SettingsSectionTitle}" Text="{loc:Tr ColorbarView_AppearanceAndNotifications}"/>
+													<TextBlock Style="{StaticResource SettingsDescription}" Text="{loc:Tr ColorbarView_PersonalizeTheInterfaceAndChoose}"/>
 													<Grid Margin="0 12 0 4">
 														<Grid.ColumnDefinitions>
 															<ColumnDefinition Width="*"/>
@@ -680,7 +682,6 @@
 																  SelectedValuePath="Code"
 																  SelectedValue="{Binding OverlayLanguage, Mode=TwoWay}"/>
 													</Grid>
-													<TextBlock Style="{StaticResource SettingsDescription}" Text="{loc:Tr ColorbarView_PersonalizeTheInterfaceAndChoose}"/>
 													<Separator Margin="0 12 0 4" Background="{DynamicResource MaterialDesign.Brush.TextBox.HoverBackground}"/>
 													<Grid Margin="0 8">
 														<Grid.ColumnDefinitions>
@@ -723,6 +724,8 @@
 														<StackPanel>
 															<TextBlock Style="{StaticResource SettingsOptionTitle}" Text="{loc:Tr ColorbarView_StartWithWindows}"/>
 															<TextBlock Style="{StaticResource SettingsDescription}" Text="{loc:Tr ColorbarView_LaunchCapFrameXAutomaticallyAfterSigning}"/>
+															<TextBlock Style="{StaticResource SettingsDescription}" Text="{loc:Tr ColorbarView_NotAvailableInPortable}"
+																	   Visibility="{Binding AutoStartIsEnabeld, Converter={StaticResource TrueToCollapsedConverter}}"/>
 														</StackPanel>
 														<CheckBox Grid.Column="1" Style="{StaticResource SettingsCheckBox}" IsChecked="{Binding Autostart, Mode=TwoWay}"/>
 													</Grid>

@@ -35,6 +35,7 @@ export const BRIDGE_EVENT_TYPES: readonly string[] = [
   'overlay.stateChanged',
   'overlay.profilesChanged',
   'overlay.editorChanged',
+  'updates.changed',
 ];
 
 /**

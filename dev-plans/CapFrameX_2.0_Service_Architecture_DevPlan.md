@@ -159,6 +159,7 @@ these.
 | `IPlatformInfo` | the platform's name, its description of itself, the process architecture, the extension its programs carry - all the shared core knows about the platform | `windows`, `.exe` | `linux`, none |
 | `IInstallation` | where the service was installed and by what: kind (system, user, portable, unmanaged), packaging, program folder, folder of the shipped read-only files (3.4) | manifest of the installer; portable marker | manifest of the package |
 | `ILegacyCaptureLocator` | where an earlier CapFrameX kept captures, for the first import's offer | CapFrameX 1.x settings in the roaming profile | none registered |
+| `IUpdateInstaller` | where a newer version waits, whose it is, and who runs its setup (Windows service plan 2.5) | the setup, for an installation of the setup's own | `NoUpdateInstaller`: the package manager brings updates |
 | `IPlatformLifecycle` | tray icon, start with the system (`GET`/`PUT /api/app/autostart`; the system keeps it, no setting beside it) | `Shell_NotifyIcon`, scheduled task | both not yet, and it says so: StatusNotifierItem, `systemd --user` / XDG autostart |
 
 That there is one service per runtime directory needs no port: `ServiceInstance` keeps a file open there, the

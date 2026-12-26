@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 
+import { hasWords } from '../../../core/search';
 import { OverlayFontDto } from '../../../data-access/overlay-editor-client';
 import { ChoiceGroup, ListPicker } from './list-picker';
 
@@ -12,8 +13,7 @@ const styled = (name: string) => `"${name.replace(/["\\]/g, '')}", var(--cx-font
  */
 export function fontsFor(fonts: readonly OverlayFontDto[], search: string): readonly ChoiceGroup[] {
   const text = search.trim();
-  const words = text.toLowerCase().split(/\s+/);
-  const found = fonts.filter(({ name }) => words.every((word) => name.toLowerCase().includes(word)));
+  const found = fonts.filter(({ name }) => hasWords(name, text));
   const choices = (some: readonly OverlayFontDto[]) => some.map(({ name }) => ({ key: name, name, font: styled(name) }));
 
   return [

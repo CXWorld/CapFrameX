@@ -75,6 +75,7 @@ namespace CapFrameX.Test.Integration
             Assert.IsFalse(_configuration.Object.EnableHookFreeOverlay);
             Assert.AreEqual(visible, _configuration.Object.IsOverlayActive);
             StringAssert.Contains(_service.Status, "Row overlay restored");
+            Assert.IsTrue(_service.HasStatusMessage, "the overlay page shows messages only");
         }
 
         [TestMethod]

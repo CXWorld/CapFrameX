@@ -51,8 +51,8 @@ namespace CapFrameX.Overlay
         public PortableVulkanLayerAction Action { get; }
 
         /// <summary>
-        /// Identifies the layers of this folder and the registrations the loader reads, so that a
-        /// declined prompt only comes back once one of them changes.
+        /// Identifies the layer files, wherever the portable folder is, and the registrations the
+        /// loader reads, so that a declined prompt only comes back once one of them changes.
         /// </summary>
         public string Signature { get; }
 
@@ -125,8 +125,8 @@ namespace CapFrameX.Overlay
                 action = PortableVulkanLayerAction.Update;
 
             var signature = new StringBuilder()
-                .Append(x64.ManifestPath).Append('|').Append(x64.LibraryHash).Append('\n')
-                .Append(x86.ManifestPath).Append('|').Append(x86.LibraryHash).Append('\n');
+                .Append(x64.LibraryHash).Append('\n')
+                .Append(x86.LibraryHash).Append('\n');
 
             foreach (var entry in visible64.Concat(visible86).Distinct()
                 .OrderBy(entry => entry.Location)

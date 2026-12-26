@@ -6,6 +6,7 @@ using CapFrameX.Contracts.Overlay;
 using CapFrameX.Contracts.RTSS;
 using CapFrameX.Contracts.Sensor;
 using CapFrameX.Data;
+using CapFrameX.EventAggregation.Messages;
 using CapFrameX.Extensions;
 using CapFrameX.Hotkey;
 using CapFrameX.PMD.Benchlab;
@@ -160,9 +161,27 @@ namespace CapFrameX
                     PortableModeDetector.Initialize();
                 }
 
+                if (PortableModeDetector.LoadError != null)
+                {
+                    UseStartupLanguage();
+                    AbortStartup(CxLang.Format("Appxaml_PortableConfigInvalid01", PortableModeDetector.PortableConfigPath, PortableModeDetector.LoadError),
+                        CxLang.T("Appxaml_PortableConfigInvalidTitle"));
+                    return;
+                }
+
                 using (StartupPerformanceLogger.Measure("Logging initialization"))
                 {
-                    InitializeLogger();
+                    try
+                    {
+                        InitializeLogger();
+                    }
+                    catch (Exception ex)
+                    {
+                        UseStartupLanguage();
+                        AbortStartup(CxLang.Format("Appxaml_LogFolderUnavailable01", PathService.GetLogsFolder(), ex.Message),
+                            CxLang.T("Appxaml_LogFolderUnavailableTitle"));
+                        return;
+                    }
                 }
                 StartupPerformanceLogger.LoggerReady();
 
@@ -336,6 +355,9 @@ namespace CapFrameX
                         {
                             var appConfiguration = Container.Resolve<IAppConfiguration>();
                             var eventAggregator = Container.Resolve<IEventAggregator>();
+                            eventAggregator.GetEvent<PubSubEvent<AppMessages.UnregisterVulkanLayer>>()
+                                .Subscribe(message => _ = PortableVulkanLayerPrompt.UnregisterAsync(appConfiguration, eventAggregator),
+                                    ThreadOption.UIThread, true);
                             _ = Current.Dispatcher.BeginInvoke(
                                 new Action(() => _ = PortableVulkanLayerPrompt.RunAsync(appConfiguration, eventAggregator)),
                                 DispatcherPriority.ApplicationIdle);
@@ -433,6 +455,23 @@ namespace CapFrameX
         private static bool PeekStartMinimized() => PeekSetting<bool?>("StartMinimized") ?? false;
 
         /// <summary>
+        /// The language of messages before the container exists: the configured one, or the one of Windows
+        /// before anything was configured (a freshly extracted folder holds no settings yet).
+        /// </summary>
+        private static void UseStartupLanguage()
+            => CxLang.Instance.SetUiLanguage(PeekSetting<string>("UiLanguage") ?? CultureInfo.CurrentUICulture.TwoLetterISOLanguageName);
+
+        /// <summary>
+        /// Ends a startup that cannot go on, before there is a log or an exception handler.
+        /// </summary>
+        private void AbortStartup(string text, string title)
+        {
+            MessageBox.Show(text, title, MessageBoxButton.OK, MessageBoxImage.Error);
+            _skipShutdownSequence = true;
+            Current.Shutdown();
+        }
+
+        /// <summary>
         /// Shows why CapFrameX does not run from a temporary folder and how to start it instead.
         /// True when it did, and the start has to be aborted.
         /// </summary>
@@ -447,9 +486,7 @@ namespace CapFrameX
                 Log.Logger.Warning("CapFrameX was started from the temporary folder {Folder}, which archive programs delete while it runs. Asked to extract it first and closing.",
                     appDirectory);
 
-                // The configured language, or the one of Windows before anything was configured:
-                // a freshly extracted folder holds no settings yet.
-                CxLang.Instance.SetUiLanguage(PeekSetting<string>("UiLanguage") ?? CultureInfo.CurrentUICulture.TwoLetterISOLanguageName);
+                UseStartupLanguage();
                 MessageBox.Show(CxLang.Format("Appxaml_TemporaryFolderStart0", appDirectory.TrimEnd(Path.DirectorySeparatorChar)),
                     CxLang.T("Appxaml_TemporaryFolderTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
                 return true;
@@ -474,7 +511,7 @@ namespace CapFrameX
         /// </summary>
         private static bool ConfirmPendingInstall(Version version, PendingInstallQuestion question, Version runningVersion)
         {
-            CxLang.Instance.SetUiLanguage(PeekSetting<string>("UiLanguage") ?? CultureInfo.CurrentUICulture.TwoLetterISOLanguageName);
+            UseStartupLanguage();
             var older = question == PendingInstallQuestion.OlderVersion;
             var text = older
                 ? CxLang.Format("Appxaml_InstallOlderVersion01", version, runningVersion)
@@ -514,28 +551,7 @@ namespace CapFrameX
         {
             try
             {
-                string configFolder;
-                if (PortableModeDetector.IsPortableMode && PortableModeDetector.Config?.Paths != null)
-                {
-                    var appDirectory = AppDomain.CurrentDomain.BaseDirectory;
-                    var relativePath = PortableModeDetector.Config.Paths.Config;
-
-                    if (string.IsNullOrWhiteSpace(relativePath))
-                        configFolder = appDirectory;
-                    else
-                    {
-                        if (relativePath.StartsWith("./") || relativePath.StartsWith(".\\"))
-                            relativePath = relativePath.Substring(2);
-                        configFolder = Path.GetFullPath(Path.Combine(appDirectory, relativePath));
-                    }
-                }
-                else
-                {
-                    configFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-                        "CapFrameX", "Configuration");
-                }
-
-                var settingsFile = Path.Combine(configFolder, "AppSettings.json");
+                var settingsFile = Path.Combine(PathService.GetConfigFolder(), "AppSettings.json");
                 if (!File.Exists(settingsFile))
                     return default;
 
@@ -632,7 +648,7 @@ namespace CapFrameX
             SplashScreenHost.Close();
 
             if (MessageBox.Show(
-                CxLang.TOrDefault("Appxaml_AnUnexpectedErrorOccuredDo", "An unexpected Error occured. Do you want to upload the CapFrameX Log for further analysis?"),
+                CxLang.TOrDefault("Appxaml_AnUnexpectedErrorOccuredDo", "An unexpected error occurred. Do you want to upload the CapFrameX Log for further analysis?"),
                 CxLang.TOrDefault("Appxaml_FatalError", "Fatal Error"),
                 MessageBoxButton.YesNo) == MessageBoxResult.Yes)
             {
@@ -951,21 +967,7 @@ namespace CapFrameX
             {
                 try
                 {
-                    string captureFolder;
-                    if (PortableModeDetector.IsPortableMode && PortableModeDetector.Config != null)
-                    {
-                        var appDirectory = AppDomain.CurrentDomain.BaseDirectory;
-                        var relativePath = PortableModeDetector.Config.Paths.Captures;
-                        if (relativePath.StartsWith("./") || relativePath.StartsWith(".\\"))
-                            relativePath = relativePath.Substring(2);
-                        captureFolder = Path.GetFullPath(Path.Combine(appDirectory, relativePath));
-                    }
-                    else
-                    {
-                        captureFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-                            @"CapFrameX\Captures\");
-                    }
-
+                    string captureFolder = PathService.GetCapturesFolder();
                     if (!Directory.Exists(captureFolder))
                     {
                         Directory.CreateDirectory(captureFolder);
@@ -1058,25 +1060,7 @@ namespace CapFrameX
 
         private static void InitializeLogger()
         {
-            string logPath;
-
-            using (StartupPerformanceLogger.Measure("Log path resolution"))
-            {
-                if (PortableModeDetector.IsPortableMode && PortableModeDetector.Config?.Paths != null)
-                {
-                    // Portable mode: resolve log path relative to app directory
-                    var appDirectory = AppDomain.CurrentDomain.BaseDirectory;
-                    var relativePath = PortableModeDetector.Config.Paths.Logs;
-                    if (relativePath.StartsWith("./") || relativePath.StartsWith(".\\"))
-                        relativePath = relativePath.Substring(2);
-                    logPath = Path.GetFullPath(Path.Combine(appDirectory, relativePath));
-                }
-                else
-                {
-                    // Installed mode: use AppData
-                    logPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), @"CapFrameX\Logs");
-                }
-            }
+            string logPath = PathService.GetLogsFolder();
 
             // Ensure log directory exists
             using (StartupPerformanceLogger.Measure("Log directory initialization"))

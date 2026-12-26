@@ -1,10 +1,12 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { RouterLink } from '@angular/router';
 
 import { HostWindow } from '../host/host-window';
 import { Skin } from '../host/skin';
 import { ErrorSurface } from '../http/error-surface';
 import { Icon } from '../../ui/icon/icon';
 import { ServiceStatus } from '../service/service-status';
+import { Updates } from '../updates/updates';
 import { AppMode } from './app-mode';
 
 /**
@@ -17,6 +19,8 @@ import { AppMode } from './app-mode';
  * window that leaves views out should say that it does. A compact window keeps these two and
  * nothing else.
  *
+ * And it says when there is a newer version, which is the way to its page in the settings.
+ *
  * GNOME applications have no status bar. There the state of the service is a pill in the header
  * bar, and this component only floats the failures over the bottom of the window, the way a
  * libadwaita toast does.
@@ -24,7 +28,7 @@ import { AppMode } from './app-mode';
 @Component({
   selector: 'cx-status-bar',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Icon],
+  imports: [Icon, RouterLink],
   host: {
     class: 'cx-status-bar',
     '[class.floating]': "skin.name() === 'gnome'",
@@ -50,6 +54,13 @@ import { AppMode } from './app-mode';
           <cx-icon name="x" [size]="14" />
         </button>
       </span>
+    }
+
+    @if (updates.news(); as version) {
+      <a class="cx-link update" routerLink="/settings/updates">
+        <cx-icon name="download" [size]="13" />
+        Update {{ version }}
+      </a>
     }
 
     <span class="mode">
@@ -85,6 +96,7 @@ import { AppMode } from './app-mode';
 
     :host(.floating) .service,
     :host(.floating) .start,
+    :host(.floating) .update,
     :host(.floating) .spacer,
     :host(.floating) .mode {
       display: none;
@@ -122,6 +134,14 @@ import { AppMode } from './app-mode';
 
     .spacer {
       flex: 1;
+    }
+
+    .update {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      color: var(--cx-text-accent);
+      white-space: nowrap;
     }
 
     .mode {
@@ -180,4 +200,5 @@ export class StatusBar {
   protected readonly window = inject(HostWindow);
   protected readonly errors = inject(ErrorSurface);
   protected readonly mode = inject(AppMode);
+  protected readonly updates = inject(Updates);
 }

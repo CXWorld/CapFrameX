@@ -2,6 +2,7 @@ import { DIALOG_DATA, Dialog, DialogRef } from '@angular/cdk/dialog';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 
+import { hasWords } from '../../core/search';
 import { OVERLAY_NAME_LENGTH } from '../../data-access/overlay-contracts';
 import { OverlayEditorClient, OverlayTemplateDto } from '../../data-access/overlay-editor-client';
 import { openDialog } from '../../ui/dialog/dialog';
@@ -178,13 +179,13 @@ export class NewOverlayDialog {
   protected readonly categories = computed(() => [ALL, ...new Set(this.cards().map(({ category }) => category))]);
 
   protected readonly shown = computed(() => {
-    const words = this.search().toLowerCase().split(/\s+/).filter(Boolean);
+    const search = this.search();
     const category = this.category();
 
     return this.cards().filter(
       (card) =>
         (category === ALL || card.category === category) &&
-        words.every((word) => `${card.entry.name} ${card.category} ${card.description}`.toLowerCase().includes(word)),
+        hasWords(`${card.entry.name} ${card.category} ${card.description}`, search),
     );
   });
 

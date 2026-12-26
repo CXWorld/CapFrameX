@@ -4,6 +4,7 @@ using System;
 using System.Reactive.Linq;
 using System.Threading;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
 
@@ -43,6 +44,10 @@ namespace CapFrameX.View
                 if (row != null)
                 {
                     row.Background = flags[count] ? new SolidColorBrush(Color.FromArgb(80, 200, 0, 0)) : Brushes.Transparent;
+                    if (flags[count])
+                        row.SetBinding(ToolTipProperty, new Binding(nameof(AggregationViewModel.OutlierToolTip)) { Source = DataContext });
+                    else
+                        row.ClearValue(ToolTipProperty);
                 }
                 count++;
             }

@@ -25,6 +25,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Whose signature an update has to have: 1.9's rule, so that a new certificate is added in one place. -->
+    <Compile Include="..\..\..\source\CapFrameX.Updater\PackageSignature.cs" Link="CapFrameX1\PackageSignature.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\..\CapFrameX.Service.Shared\src\CapFrameX.Service.Core\CapFrameX.Service.Core.csproj" />
   </ItemGroup>
 

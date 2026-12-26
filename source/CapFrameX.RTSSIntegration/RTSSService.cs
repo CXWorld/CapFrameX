@@ -29,6 +29,19 @@ namespace CapFrameX.RTSSIntegration
 
         public ISubject<int> ProcessCountStream => _processCountStream;
 
+        private readonly ReplaySubject<bool> _isMissingStream = new ReplaySubject<bool>(1);
+        private RTSSLaunchDecision? _lastDecision;
+
+        public IObservable<bool> IsMissingStream => _isMissingStream;
+
+        private volatile int _previewProcessId;
+
+        public int PreviewProcessId
+        {
+            get => _previewProcessId;
+            set => _previewProcessId = value;
+        }
+
         public Func<int, bool> VulkanPresentationProbe { get; set; }
 
         public RTSSService(ILogger<RTSSService> logger) : base(ExceptionAction)
@@ -88,7 +101,7 @@ namespace CapFrameX.RTSSIntegration
         /// even deliver an overlay for that session: the loader binds implicit layers — RTSS' own
         /// included — at vkCreateInstance, which the running game is long past. So the launch is
         /// deferred, not lost: this runs on every overlay tick and starts RTSS as soon as no game
-        /// is detected.
+        /// is detected. The overlay preview is no game and holds nothing back (<see cref="IsGame"/>).
         /// </summary>
         private void EnsureRTSSRunning()
         {
@@ -99,11 +112,15 @@ namespace CapFrameX.RTSSIntegration
                 // Only the launch decision needs the game and its Vulkan state; with RTSS
                 // running neither is looked up.
                 bool gameIsRunning = _isRTSSInstalled && !isRTSSRunning
-                    && gameProcessId > 0 && IsProcessAlive(gameProcessId);
+                    && IsGame(gameProcessId, PreviewProcessId) && IsProcessAlive(gameProcessId);
                 bool presentsWithVulkan = gameIsRunning &&
                     (VulkanPresentationProbe?.Invoke(gameProcessId) ?? false);
 
-                switch (DecideLaunch(_isRTSSInstalled, isRTSSRunning, gameIsRunning, presentsWithVulkan))
+                var decision = DecideLaunch(_isRTSSInstalled, isRTSSRunning, gameIsRunning, presentsWithVulkan);
+                _isMissingStream.OnNext(IsMissing(decision, _lastDecision));
+                _lastDecision = decision;
+
+                switch (decision)
                 {
                     case RTSSLaunchDecision.NotInstalled:
                         LogLaunchState("not-installed", () => _logger.LogWarning(
@@ -192,6 +209,20 @@ namespace CapFrameX.RTSSIntegration
                 return RTSSLaunchDecision.DeferredVulkanGameRunning;
             return RTSSLaunchDecision.Launch;
         }
+
+        /// <summary>
+        /// Whether the target is a game. The overlay preview (vkcube) presents with Vulkan as well, but
+        /// CapFrameX started it to show the overlay: a user who switches to RTSS while it is open waits
+        /// for RTSS in it. RTSS draws into a cube that already runs, too, because its layer is registered
+        /// while RTSS itself is not running (measured with 7.3.5 on 2026-12-25).
+        /// </summary>
+        internal static bool IsGame(int targetProcessId, int previewProcessId)
+            => targetProcessId > 0 && targetProcessId != previewProcessId;
+
+        // A start takes a moment: only a second one in a row says that the first did not work.
+        internal static bool IsMissing(RTSSLaunchDecision decision, RTSSLaunchDecision? previous)
+            => decision == RTSSLaunchDecision.DeferredVulkanGameRunning
+                || (decision == RTSSLaunchDecision.Launch && previous == RTSSLaunchDecision.Launch);
 
         // Called on every overlay tick, so only log when the decision actually changes.
         private void LogLaunchState(string state, Action log)

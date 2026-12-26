@@ -31,7 +31,7 @@ internal sealed partial class DesktopExplorer : IDesktopShell
     private const int AnyProcess = -1;
 
     /// <inheritdoc />
-    public void Start(string program)
+    public void Start(string program, string arguments = "")
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(program);
 
@@ -45,7 +45,7 @@ internal sealed partial class DesktopExplorer : IDesktopShell
         {
             try
             {
-                Ask(program);
+                Ask(program, arguments);
             }
             catch (Exception exception) when (exception is not OutOfMemoryException)
             {
@@ -76,7 +76,7 @@ internal sealed partial class DesktopExplorer : IDesktopShell
         }
     }
 
-    private static void Ask(string program)
+    private static void Ask(string program, string arguments)
     {
         var windows = (IShellWindows)Activator.CreateInstance(
             Type.GetTypeFromCLSID(new Guid("9BA05972-F6A8-11CF-A442-00A0C90A8F39"), throwOnError: true)!)!;
@@ -100,7 +100,7 @@ internal sealed partial class DesktopExplorer : IDesktopShell
         // After a line of the menu; a click on the icon has said so already (TrayIcon). Without it the window may only blink in the taskbar.
         AllowSetForegroundWindow(AnyProcess);
         shell.GetType().InvokeMember(
-            "ShellExecute", BindingFlags.InvokeMethod, null, shell, [program, string.Empty, Path.GetDirectoryName(program)!, "open", ShowNormal]);
+            "ShellExecute", BindingFlags.InvokeMethod, null, shell, [program, arguments, Path.GetDirectoryName(program)!, "open", ShowNormal]);
     }
 
     [LibraryImport("user32.dll")]

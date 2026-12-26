@@ -170,7 +170,7 @@ test.describe('report', () => {
 
     await heading.click({ button: 'right' });
     await page.getByRole('menuitem', { name: 'Order as chosen' }).click();
-    expect(await columnCells(page, 'Average')).toEqual(averages(chosen));
+    await expect.poll(() => columnCells(page, 'Average')).toEqual(averages(chosen));
 
     // The keyboard opens the same menu.
     await heading.focus();

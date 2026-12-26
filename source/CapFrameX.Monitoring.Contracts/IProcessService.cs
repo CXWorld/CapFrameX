@@ -12,5 +12,11 @@ namespace CapFrameX.Monitoring.Contracts
         /// whether anything was detected at all.
         /// </summary>
         ISubject<int> ProcessCountStream { get; }
+
+        /// <summary>
+        /// The overlay preview CapFrameX started, 0 without one. The user opened it to see the overlay
+        /// in it, so the automatic target selection prefers it.
+        /// </summary>
+        int PreviewProcessId { get; set; }
     }
 }

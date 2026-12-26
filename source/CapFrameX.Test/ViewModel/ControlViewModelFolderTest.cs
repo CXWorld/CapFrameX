@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using CapFrameX.EventAggregation.Messages;
+using CapFrameX.ViewModel;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Moq;
 using Prism.Events;
@@ -44,6 +46,15 @@ namespace CapFrameX.Test.ViewModel
 
             Assert.AreEqual(_root, context.Model.EnsureRootDirectory());
             Assert.AreEqual(DocumentsPlaceholder, context.Configuration.CaptureRootDirectory);
+        }
+
+        [TestMethod]
+        public void RootDirectory_ShowsTheFolderThePlaceholderStandsFor()
+        {
+            using var context = NewContext(root: DocumentsPlaceholder, observed: _root);
+            context.PathService.Setup(service => service.ResolveDocumentsPlaceholder(DocumentsPlaceholder)).Returns(_root);
+
+            Assert.AreEqual(_root, context.Model.RootDirectory);
         }
 
         [TestMethod]
@@ -99,6 +110,21 @@ namespace CapFrameX.Test.ViewModel
 
             Assert.AreEqual(_root, context.Model.RootDirectory);
             Assert.AreEqual(1, treeUpdates);
+        }
+
+        [TestMethod]
+        public void ObservedDirectory_FollowsTheSelectedFolder()
+        {
+            using var context = NewContext(root: _root, observed: DocumentsPlaceholder);
+            context.PathService.Setup(service => service.ResolveDocumentsPlaceholder(DocumentsPlaceholder)).Returns(_root);
+            Assert.AreEqual(_root, context.Model.ObservedDirectory);
+
+            var changes = new List<string>();
+            context.Model.PropertyChanged += (_, e) => changes.Add(e.PropertyName);
+            context.Observe(_elsewhere);
+
+            Assert.AreEqual(_elsewhere, context.Model.ObservedDirectory);
+            CollectionAssert.Contains(changes, nameof(ControlViewModel.ObservedDirectory), "The folder button kept the former folder.");
         }
 
         private RecordListContext NewContext(string root, string observed)

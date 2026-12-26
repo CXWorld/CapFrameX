@@ -52,6 +52,7 @@ public sealed record ImportSettingsPatch(bool? Offered = null);
 /// <param name="Comparison">Changes to what is remembered about the comparison view.</param>
 /// <param name="Overlay">Changes to size and place of the overlay.</param>
 /// <param name="Welcome">Changes to what is remembered about the first start.</param>
+/// <param name="Updates">Changes to whether the service looks for updates, and for which.</param>
 public sealed record AppSettingsPatch(
     AnalysisSettingsPatch? Analysis = null,
     PathSettingsPatch? Paths = null,
@@ -64,7 +65,8 @@ public sealed record AppSettingsPatch(
     Aggregation.AggregationSettingsPatch? Aggregation = null,
     Comparison.ComparisonSettingsPatch? Comparison = null,
     Overlay.OverlaySettingsPatch? Overlay = null,
-    WelcomeSettingsPatch? Welcome = null)
+    WelcomeSettingsPatch? Welcome = null,
+    UpdateSettingsPatch? Updates = null)
 {
     /// <summary>Whether the patch asks for anything at all.</summary>
     public bool IsEmpty => Analysis is null && Paths is null && Appearance is null && Import is null
@@ -73,5 +75,6 @@ public sealed record AppSettingsPatch(
         && Aggregation is null
         && Comparison is null
         && Overlay is null
-        && Welcome is null;
+        && Welcome is null
+        && Updates is null;
 }

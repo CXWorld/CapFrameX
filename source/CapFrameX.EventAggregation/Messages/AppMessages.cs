@@ -35,8 +35,13 @@
 
 		/// <summary>
 		/// Published after CapFrameX changed the Vulkan layer registration (the portable
-		/// version's startup prompt), so the Info tab, the startup page, shows the new state.
+		/// version's startup prompt or the removal), so the Info tab, the startup page, shows the new state.
 		/// </summary>
 		public class VulkanLayerRegistrationChanged { }
+
+		/// <summary>
+		/// Published by the Info tab of the portable version to remove its Vulkan layer registration.
+		/// </summary>
+		public class UnregisterVulkanLayer { }
 	}
 }

@@ -1,11 +1,15 @@
 ﻿using OxyPlot;
 using OxyPlot.Wpf;
+using System.Windows;
 using System.Windows.Input;
+using System.Windows.Media;
 
 namespace CapFrameX.View.Controls
 {
     public class PlotViewCustomZoom : PlotView
     {
+        private FrameworkElement _plotPresenter;
+
         public PlotViewCustomZoom() : base()
         {
             Controller = new PlotController();
@@ -29,6 +33,30 @@ namespace CapFrameX.View.Controls
             Controller.BindMouseDown(OxyMouseButton.Right, OxyModifierKeys.Shift, customPanAtShift);
 
             MouseDoubleClick += new MouseButtonEventHandler(OnMouseDoubleClick);
+        }
+
+        /// <summary>
+        /// The chart is kept as a bitmap until it changes. Without it WPF draws every line again for
+        /// each move of the label with the values under the cursor, which took half a second with 7000
+        /// frame times.
+        /// </summary>
+        protected override FrameworkElement CreatePlotPresenter()
+        {
+            _plotPresenter = base.CreatePlotPresenter();
+            CacheAsBitmap(VisualTreeHelper.GetDpi(this));
+            return _plotPresenter;
+        }
+
+        protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)
+        {
+            base.OnDpiChanged(oldDpi, newDpi);
+            CacheAsBitmap(newDpi);
+        }
+
+        private void CacheAsBitmap(DpiScale dpi)
+        {
+            if (_plotPresenter != null)
+                _plotPresenter.CacheMode = new BitmapCache(dpi.DpiScaleX) { SnapsToDevicePixels = true };
         }
 
         private void HandleZoomByWheel(IPlotView view, OxyMouseWheelEventArgs args, double factor = 1)

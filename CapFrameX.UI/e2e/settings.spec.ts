@@ -71,6 +71,7 @@ test.describe('settings', () => {
       'Report',
       'Sensors',
       'Paths and storage',
+      'Updates',
       'About',
     ]);
     await expect(categories.first()).toHaveAttribute('aria-current', 'page');
@@ -207,6 +208,37 @@ test.describe('settings', () => {
         lShapeMetric: 'Frametimes',
       },
     });
+  });
+
+  test('a decimal comma is a decimal point, typed or put in at once', async ({ page }) => {
+    await open(page, '/settings/analysis');
+
+    const field = page.getByRole('spinbutton', { name: 'Stuttering factor' });
+    const sent = () =>
+      page.waitForRequest((request) => request.url().endsWith('/api/settings') && request.method() === 'PATCH').then((request) => request.postDataJSON());
+
+    // As with a German keyboard. The number field of an English browser drops the comma by itself, and 3,5 was 35.
+    await field.click();
+    await field.press('Control+a');
+    let patch = sent();
+    await page.keyboard.type('3,5');
+    await field.press('Tab');
+    expect(await patch).toEqual({ analysis: { stutteringFactor: 3.5 } });
+
+    // What is selected makes way for it, as for anything typed, and the caret stays behind it.
+    await field.click();
+    await field.press('Control+a');
+    patch = sent();
+    await page.keyboard.insertText('4,2');
+    await page.keyboard.type('5');
+    await field.press('Tab');
+    expect(await patch).toEqual({ analysis: { stutteringFactor: 4.25 } });
+
+    // A text is a text.
+    const search = page.getByRole('searchbox', { name: 'Search settings' });
+    await search.click();
+    await page.keyboard.type('a,b');
+    await expect(search).toHaveValue('a,b');
   });
 
   test('a number the service refuses goes back to what it was', async ({ page }) => {

@@ -114,20 +114,24 @@ public sealed class RecordLibrary(CapFrameXDbContext context)
     {
         if (!string.IsNullOrWhiteSpace(request.Search))
         {
-            var term = request.Search.Trim().ToLowerInvariant();
-
             // Game, process, comment and the file the record came from. The comment and the file
             // matter because the list shows them: searching for what is on screen has to find it,
             // and the record's display name is derived from that path.
             //
+            // Every word on its own, as everywhere in the page: "witcher ultra" is the game and
+            // what its comment says.
+            //
             // Not LIKE: the text comes from a search box, where '%' and '_' are characters rather
             // than wildcards.
-            query = query.Where(record =>
-                record.GameName.ToLower().Contains(term) ||
-                record.ProcessName.ToLower().Contains(term) ||
-                (record.Comment != null && record.Comment.ToLower().Contains(term)) ||
-                (record.SourceFilePath != null && record.SourceFilePath.ToLower().Contains(term)) ||
-                (record.ImportedFrom != null && record.ImportedFrom.ToLower().Contains(term)));
+            foreach (var word in request.Search.ToLowerInvariant().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Distinct())
+            {
+                query = query.Where(record =>
+                    record.GameName.ToLower().Contains(word) ||
+                    record.ProcessName.ToLower().Contains(word) ||
+                    (record.Comment != null && record.Comment.ToLower().Contains(word)) ||
+                    (record.SourceFilePath != null && record.SourceFilePath.ToLower().Contains(word)) ||
+                    (record.ImportedFrom != null && record.ImportedFrom.ToLower().Contains(word)));
+            }
         }
 
         if (!string.IsNullOrWhiteSpace(request.Game))

@@ -7011,6 +7011,53 @@ The second line was a fault from before this: a service that was ended in the mi
 **Not checked.** A drive that is really full: there is a test with a file that may not grow, and one with a made-up number for the free room. The service as an administrator: the rights are tried with the user the tests make up, links in the place of the copy included. A setup that updates an installed 2.0. Linux: neither PC answered; the tests, one for the permissions of
 the copy among them, are there for the next run.
 
+## 2026-12-25 - What 1.9.4 corrected since the 23rd, in 2.0
+
+**Scope.** `release/1.9.4` (`01c7702d`) merged: 88 commits, nearly all about the pages of 1.9. The services compile two things of it, the English texts and a new helper; PresentMon 2.6.2 was here already. The only conflicts were in `external/CapFrameX.OSD-prebuilt`, which stays the one of this line (OSD `613c944`,
+with both corrections 1.9.4 got). Then every correction was held against 2.0: two of the faults were here too, and two of the improvements were worth having.
+
+**Corrected.**
+- *The distribution showed frames where there were none.* The service sends the bins that have frames, and a chart joins its points by a line. In a capture with hitches of 72, 79 and 146 ms that was a rising line from 40 to 146 ms. The service sends the line with its zeros now (`FrametimeDistributionLine`, as 1.9.4).
+- *A decimal comma was dropped.* The number field of an English browser takes none, and the desktop program is always English: 16,7 became 167, and 3,5 as the stuttering factor 35. `core/decimal-comma.ts` puts a point in its place, once for every number field there is or will be.
+
+**Taken over.**
+- *Names of their own in a legend* (`distinctNames`): captures with the same label get the game beside it, or the time they were taken, to the second where the minute is not enough. In the legend, the readout and the picture of the charts, and where the baseline is chosen. The rows keep the short label, since game and date stand below it.
+- *Every word of a search on its own* (`core/search.ts`, and `RecordLibrary` for the captures): sensors, by what they measure as well, processes, overlays, settings and captures. The pickers of the editor did that already, each with lines of its own; they share these now.
+
+**Here before, or not a fault of 2.0.** The question before a capture is deleted, the sections by game, the reason beside a run that does not count, the overlay that comes back after a capture (it follows the state and keeps none), the reason why it is not drawn.
+
+**Not taken over.** The lines of refresh rates in the distribution. Resizable BAR, HAGS and Game Mode, which the service sends and no page shows. The newer packages. 1.9.4 writes "frametime" everywhere and 2.0 "frame time": the owner has been told, and has not decided.
+
+**Verification.** Both service solutions; services, setup and Linux project: 3,082 passed, 30 skipped as before. The page: lint, 416 unit tests, 399 browser tests passed. One fails, the frame rate of the list with 5,000 captures: it wants 58 and got 57, and so it does without these changes, on a PC where an empty page gets 56.
+A second one read the report's table before it was drawn anew, now and then and here before as well; it waits now. The curve of the capture named above was drawn before and after with the page itself.
+
+**Not checked.** The desktop program with a German keyboard: the comma was tried in Edge, in English and in German. Linux: neither PC answered.
+
+## 2026-12-25 - Updates by CapFrameX itself
+
+**Scope.** The owner: "Wenn du damit fertig bist Updates aus dem Programm umsetzen und RTSS als Renderer einbauen". This is the first of the two. What it does and why is in Windows service plan 2.5, the routes in the route review.
+
+**Built.** `UpdateCatalog`, `AppUpdates` and `UpdateWatch` (`Service.Application/Updates`), the port `IUpdateInstaller` with `WindowsUpdateInstaller` and `NoUpdateInstaller`, `/api/updates`, the event `updates.changed`, the settings `updates.automatic` and `updates.betas`, `--open-window` of the service, `CFXSTART` and
+`RemoveUpdates` of the setup, the page Updates and the hint in the status bar.
+
+**Taken from 1.9 and not.** Its list, its rules for a package and its check of the signature. Not its marker for the next start (1.9 has to defend that with a question before its window is there), nor its folder in the user's profile, nor the arguments of the list. Its service is one class of
+700 lines with the texts of six languages in it; this one is written for the port, so that Linux says who updates it.
+
+**Verification.** Services, setup and Linux project: 3,141 passed, 31 skipped, one of them new, which needs administrator rights. The page: lint, 419 unit tests, 408 browser tests; the frame rate of the list with 5,000 captures fails on this PC, as in the entry before.
+The server and the installer are played by the tests; the signature is tried with a program of the publisher's, one of Microsoft's, an unsigned one and one that was changed after it was signed. Planted faults, 28: four were not found at first and showed three tests that proved less than they said, and one that was missing.
+What is still not found changes nothing: the checksum is compared twice, and a list that is too long is no list once it is cut.
+
+**Not checked.** An update from one installed version to the next: it needs two signed setups and the owner's PC. The live list was read once and has no 2.x in it yet.
+
+**2026-12-26, the setup.** Built once the WiX packages were there again. In the finished package: `CFXSTART` goes from the setup's command line into the package and may do so (`SecureCustomProperties`), `RemoveUpdates` runs before the files go, and not where another version comes, and the DLL of the steps has it.
+Reading the setup's rules again showed a fault of the updates: it does not remember the folder CapFrameX is in, and the service did not name it, so an update would have moved CapFrameX to Program Files. It names it now. `Test-UserRights.ps1` did not run the new test for the updates' folder, and does now.
+`Test-Setup.ps1` calls its update as the service does, with `CFXSTART=1`, and looks whether the window comes back by itself with the user's rights.
+`Build-Setup.ps1` kept a finished package open, so a second build in the same window failed, which is how its README has the two trials built.
+
+**2026-12-26, the run on the owner's PC.** `Test-Setup.ps1` with real administrator rights, one prompt, beside an installed 1.9: every check passed. A folder chosen on the drive stayed the folder of CapFrameX after an update. The update called as the service calls it, while window and service ran, took 31 s;
+both were ended in order, "starts with Windows" was still on, and the window was open again by itself, with the user's rights. Nothing was left after the removal, and settings, database, hook copies and 1.9 were as before, also compared with a copy made outside the script. Both trials have the same files in them,
+only the setup's version differs. **Still not tried:** fetching and checking a signed setup before that, a downgrade, and `Test-UserRights.ps1` with administrator rights since it has the test for the updates' folder.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:

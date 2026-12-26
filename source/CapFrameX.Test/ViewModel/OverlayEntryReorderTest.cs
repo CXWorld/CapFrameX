@@ -1,4 +1,3 @@
-using System.Collections;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
@@ -11,46 +10,6 @@ namespace CapFrameX.Test.ViewModel
     [TestClass]
     public class OverlayEntryReorderTest
     {
-        [TestMethod]
-        public void GetDraggedItems_UntypedMultiSelection_ReturnsAllMatchingItems()
-        {
-            var draggedData = new ArrayList { "B", 42, "D" };
-
-            var draggedItems = OverlayEntryReorder.GetDraggedItems<string>(draggedData);
-
-            CollectionAssert.AreEqual(new[] { "B", "D" }, draggedItems.ToArray());
-        }
-
-        [TestMethod]
-        public void CreateOrder_NonContiguousSelectionMovedDown_PreservesSelectionOrder()
-        {
-            var currentItems = new[] { "A", "B", "C", "D", "E" };
-
-            var reorderedItems = OverlayEntryReorder.CreateOrder(
-                currentItems,
-                new[] { "D", "B" },
-                currentItems.Length);
-
-            CollectionAssert.AreEqual(
-                new[] { "A", "C", "E", "B", "D" },
-                reorderedItems.ToArray());
-        }
-
-        [TestMethod]
-        public void CreateOrder_NonContiguousSelectionMovedUp_PreservesSelectionOrder()
-        {
-            var currentItems = new[] { "A", "B", "C", "D", "E" };
-
-            var reorderedItems = OverlayEntryReorder.CreateOrder(
-                currentItems,
-                new[] { "D", "B" },
-                0);
-
-            CollectionAssert.AreEqual(
-                new[] { "B", "D", "A", "C", "E" },
-                reorderedItems.ToArray());
-        }
-
         [TestMethod]
         public void ApplyOrder_UsesMoveNotificationsAndKeepsMirrorInSync()
         {

@@ -413,6 +413,12 @@ test.describe('sensors', () => {
 
     await page.getByRole('searchbox', { name: 'Filter sensors' }).fill('junction');
     await expect(page.locator('cx-sensor-table tbody tr')).toHaveCount(1);
+
+    // Every word on its own, and what a sensor measures counts as well as its name.
+    await page.getByRole('searchbox', { name: 'Filter sensors' }).fill('temperature  junction gpu');
+    await expect(page.locator('cx-sensor-table tbody tr')).toHaveCount(1);
+    await page.getByRole('searchbox', { name: 'Filter sensors' }).fill('power junction');
+    await expect(page.locator('cx-sensor-table tbody tr')).toHaveCount(0);
   });
 
   test('a longer window renews the lease with it and asks for that much history', async ({ page }) => {

@@ -244,7 +244,7 @@ namespace CapFrameX.ViewModel
 
         public string ScreenshotDirectory
         {
-            get { return _appConfiguration.ScreenshotDirectory; }
+            get { return ResolveDocumentsPath(_appConfiguration.ScreenshotDirectory); }
             set
             {
                 _appConfiguration.ScreenshotDirectory = value;

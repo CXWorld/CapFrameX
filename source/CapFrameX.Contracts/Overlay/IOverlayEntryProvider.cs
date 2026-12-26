@@ -16,7 +16,22 @@ namespace CapFrameX.Contracts.Overlay
 
 		void MoveEntry(int sourceIndex, int targetIndex);
 
+		/// <summary>
+		/// Reports the current entries through <see cref="OverlayEntriesChanged"/> after a client other
+		/// than the overlay page moved some, so the page follows.
+		/// </summary>
+		void PublishEntryOrder();
+
 		void MarkPendingChanges();
+
+		/// <summary>The entries are again as the file of the active profile holds them, after an undo.</summary>
+		void ResetPendingChanges();
+
+		/// <summary>
+		/// Counts how often the active profile was loaded or saved, by whichever client. Who remembers the
+		/// content of its file can tell with it whether the file was written since.
+		/// </summary>
+		int StorageRevision { get; }
 
 		void ResetColorAndLimits(IOverlayEntry selectedEntry);
 
@@ -28,7 +43,8 @@ namespace CapFrameX.Contracts.Overlay
 
         void SetFormatForAllValues(IOverlayEntry selectedEntry, IOverlayEntryFormatChange checkboxes);
 
-        Task SaveOverlayEntriesToJson(int targetConfig);
+        /// <summary>Writes the entries to a profile; false when that failed, which is logged.</summary>
+        Task<bool> SaveOverlayEntriesToJson(int targetConfig);
 
 	    Task SwitchConfigurationTo(int index);
 

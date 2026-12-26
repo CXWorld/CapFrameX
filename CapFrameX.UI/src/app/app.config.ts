@@ -1,6 +1,7 @@
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import {
   ApplicationConfig,
+  DOCUMENT,
   inject,
   provideAppInitializer,
   provideBrowserGlobalErrorListeners,
@@ -9,6 +10,7 @@ import {
 import { TitleStrategy, provideRouter, withComponentInputBinding } from '@angular/router';
 
 import { RUNTIME_CONFIG, readRuntimeConfig } from './core/config/runtime-config';
+import { takeDecimalCommas } from './core/decimal-comma';
 import { Skin } from './core/host/skin';
 import { apiInterceptor } from './core/http/api.interceptor';
 import { AppSettings } from './core/settings/app-settings';
@@ -48,6 +50,8 @@ export const appConfig: ApplicationConfig = {
 
       // Somebody who starts CapFrameX for the first time is asked two things, whichever window that is.
       inject(Welcome);
+
+      takeDecimalCommas(inject(DOCUMENT));
     }),
   ],
 };

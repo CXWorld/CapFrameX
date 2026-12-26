@@ -4,6 +4,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { filter, firstValueFrom } from 'rxjs';
 
 import { BridgeEvents } from '../../core/bridge/bridge-events';
+import { hasWords } from '../../core/search';
 import { ServiceStatus } from '../../core/service/service-status';
 import {
   SensorDeviceDto,
@@ -154,15 +155,15 @@ export class SensorStore {
     inject(DestroyRef).onDestroy(() => this.stop());
   }
 
-  /** The sensors of a device that the filter lets through. */
+  /** The sensors of a device that the filter lets through: by their name, their device and what they measure. */
   visibleSensors(device: SensorDeviceDto): readonly SensorDto[] {
-    const search = this.search().trim().toLowerCase();
+    const search = this.search();
     const loggedOnly = this.filter() === 'logged';
 
     return device.sensors.filter(
       (sensor) =>
         (!loggedOnly || sensor.logged) &&
-        (!search || sensor.name.toLowerCase().includes(search) || device.name.toLowerCase().includes(search)),
+        hasWords(`${sensor.name} ${device.name} ${sensor.type} ${sensor.unit}`, search),
     );
   }
 

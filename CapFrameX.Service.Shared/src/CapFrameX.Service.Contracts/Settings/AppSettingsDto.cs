@@ -76,6 +76,7 @@ public sealed record ImportSettingsDto(bool Offered);
 /// <param name="Capture">The capture settings; see <see cref="Capture.CaptureSettingsDto"/>.</param>
 /// <param name="Comparison">What is remembered about the comparison view: the saved set that was open last.</param>
 /// <param name="Welcome">What is remembered about the first start.</param>
+/// <param name="Updates">Whether the service looks for updates, and for which.</param>
 public sealed record AppSettingsDto(
     AnalysisSettingsDto Analysis,
     PathSettingsDto Paths,
@@ -88,4 +89,5 @@ public sealed record AppSettingsDto(
     Overlay.OverlaySettingsDto Overlay,
     Capture.CaptureSettingsDto? Capture = null,
     Comparison.ComparisonSettingsDto? Comparison = null,
-    WelcomeSettingsDto? Welcome = null);
+    WelcomeSettingsDto? Welcome = null,
+    UpdateSettingsDto? Updates = null);

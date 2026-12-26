@@ -60,6 +60,8 @@ namespace CapFrameX.Contracts.Overlay
         /// <summary>Tile overlays can be activated only with a CapFrameX renderer; RTSS uses Row overlay.</summary>
         bool CanActivate { get; }
         string Status { get; }
+        /// <summary>Whether <see cref="Status"/> says more than which overlay and renderer are in use.</summary>
+        bool HasStatusMessage => false;
         event EventHandler Changed;
         void RefreshProfiles();
         /// <summary>Uses a saved tile profile and makes the overlay visible through its shared activation lifecycle.</summary>

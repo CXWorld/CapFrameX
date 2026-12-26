@@ -128,8 +128,10 @@ namespace CapFrameX.ViewModel
             // A capture request may come before the list update that follows a change.
             RefreshProcessListCaches();
             var activity = _captureManager.GetProcessActivity();
+            int previewProcessId = _rTSSService.PreviewProcessId;
             foreach (var candidate in candidates)
             {
+                candidate.IsPreview = previewProcessId != 0 && candidate.ProcessId == previewProcessId;
                 candidate.Activity = activity.FirstOrDefault(entry =>
                     entry.ProcessId == candidate.ProcessId && entry.Name == candidate.Name);
                 candidate.SecondsSinceForeground = ForegroundTracker.SecondsSinceForeground(candidate.ProcessId);

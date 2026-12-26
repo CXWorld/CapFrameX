@@ -152,6 +152,9 @@ function Read-Package([string]$package, [string[]]$names) {
             $record = & $call $view 'Fetch' 'InvokeMethod' $null
             $found[$name] = if ($record) { & $call $record 'StringData' 'GetProperty' @([int]1) } else { '' }
             & $call $view 'Close' 'InvokeMethod' $null | Out-Null
+
+            # Each of them keeps the package open, and the next build in the same window could not replace it.
+            foreach ($one in $record, $view) { if ($one) { [Runtime.InteropServices.Marshal]::FinalReleaseComObject($one) | Out-Null } }
         }
     }
     finally { foreach ($one in $database, $installer) { [Runtime.InteropServices.Marshal]::FinalReleaseComObject($one) | Out-Null } }

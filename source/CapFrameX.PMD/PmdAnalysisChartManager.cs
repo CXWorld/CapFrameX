@@ -6,6 +6,7 @@ using OxyPlot;
 using OxyPlot.Axes;
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Windows.Threading;
 using LineSeries = CapFrameX.Statistics.PlotBuilder.LineSeries;
@@ -27,27 +28,32 @@ namespace CapFrameX.PMD
 
         PlotModel _eps12VModel = new PlotModel
         {
-            PlotMargins = new OxyThickness(50, 0, 20, 60),
+            Culture = CultureInfo.InvariantCulture,
+            PlotMargins = new OxyThickness(50, 4, 20, 45),
         };
 
         PlotModel _pciExpressModel = new PlotModel
         {
-            PlotMargins = new OxyThickness(50, 0, 20, 60),
+            Culture = CultureInfo.InvariantCulture,
+            PlotMargins = new OxyThickness(50, 4, 20, 45),
         };
 
         PlotModel _cpuAnalysisModel = new PlotModel
         {
-            PlotMargins = new OxyThickness(50, 0, 20, 60),
+            Culture = CultureInfo.InvariantCulture,
+            PlotMargins = new OxyThickness(50, 4, 20, 45),
         };
 
         PlotModel _gpuAnalysisModel = new PlotModel
         {
-            PlotMargins = new OxyThickness(50, 0, 20, 60),
+            Culture = CultureInfo.InvariantCulture,
+            PlotMargins = new OxyThickness(50, 4, 20, 45),
         };
 
         PlotModel _performanceModel = new PlotModel
         {
-            PlotMargins = new OxyThickness(50, 0, 20, 60),
+            Culture = CultureInfo.InvariantCulture,
+            PlotMargins = new OxyThickness(50, 4, 20, 45),
         };
 
         public bool UseDarkMode { get; set; }
@@ -105,6 +111,9 @@ namespace CapFrameX.PMD
             };
         }
 
+        private static string GetSeriesTitle(string deviceKey, string seriesKey)
+            => CxLang.T(deviceKey) + " " + CxLang.T(seriesKey);
+
         private void ApplyAxisTitles()
         {
             void Set(string key, string title)
@@ -113,13 +122,17 @@ namespace CapFrameX.PMD
                     axis.Title = title;
             }
 
-            Set("Y_Axis_CPU_W", CxLang.T("PmdChart_CpuPowerW"));
-            Set("Y_Axis_GPU_W", CxLang.T("PmdChart_GpuPowerW"));
+            Set("Y_Axis_CPU_W", CxLang.T("PmdChart_PowerW"));
+            Set("Y_Axis_GPU_W", CxLang.T("PmdChart_PowerW"));
             Set("Y_Axis_Analysis_CPU_W", CxLang.T("PmdChart_PowerW"));
             Set("Y_Axis_Analysis_GPU_W", CxLang.T("PmdChart_PowerW"));
             Set("Y_Axis_Performance", _showFrametimes ? CxLang.T("PmdChart_FrametimeMs") : "FPS");
             foreach (var series in PerformanceModel.Series)
                 series.Title = _showFrametimes ? CxLang.T("PmdView_Frametimes") : "FPS";
+            foreach (var series in CpuAnalysisModel.Series)
+                series.Title = GetSeriesTitle("PmdView_CPU", (string)series.Tag);
+            foreach (var series in GpuAnalysisModel.Series)
+                series.Title = GetSeriesTitle("PmdView_GPU", (string)series.Tag);
             Set("X_Axis_Time_CPU", CxLang.T("PmdChart_TimeS"));
             Set("X_Axis_Time_GPU", CxLang.T("PmdChart_TimeS"));
             Set("X_Axis_Time_CPU_Analysis", CxLang.T("PmdChart_TimeS"));
@@ -153,7 +166,7 @@ namespace CapFrameX.PMD
             {
                 var eps12VPowerSeries = new LineSeries
                 {
-                    Title = "CPU (Sum EPS 12V)",
+                    Title = CxLang.T("PmdView_CPUTotalPower") + " (EPS 12V)",
                     StrokeThickness = 1,
                     Color = UseDarkMode ? OxyColors.White : OxyColors.Black,
                     EdgeRenderingMode = EdgeRenderingMode.PreferSpeed
@@ -184,7 +197,7 @@ namespace CapFrameX.PMD
             {
                 var pciExpressPowerSeries = new LineSeries
                 {
-                    Title = "GPU (Sum PCI Express)",
+                    Title = CxLang.T("PmdView_GPUTotalPower") + " (PCI Express)",
                     StrokeThickness = 1,
                     Color = UseDarkMode ? OxyColors.White : OxyColors.Black,
                     EdgeRenderingMode = EdgeRenderingMode.PreferSpeed
@@ -225,7 +238,7 @@ namespace CapFrameX.PMD
                     {
                         Key = "Y_Axis_CPU_W",
                         Position = AxisPosition.Left,
-                        Title = CxLang.T("PmdAnalysisChartManager_CPUPowerW"),
+                        Title = CxLang.T("PmdChart_PowerW"),
                         FontSize = 13,
                         MajorGridlineStyle = LineStyle.Solid,
                         MajorGridlineThickness = 1,
@@ -237,14 +250,15 @@ namespace CapFrameX.PMD
                         Minimum = 0,
                         Maximum = 150,
                         AbsoluteMinimum = 0,
-                        AxisTitleDistance = 15
+                        AxisTitleDistance = 15,
+                        ClipTitle = false
                     }
                 },
                 { "Y_Axis_GPU_W", new LinearAxis()
                     {
                         Key = "Y_Axis_GPU_W",
                         Position = AxisPosition.Left,
-                        Title = CxLang.T("PmdAnalysisChartManager_GPUPowerW"),
+                        Title = CxLang.T("PmdChart_PowerW"),
                         FontSize = 13,
                         MajorGridlineStyle = LineStyle.Solid,
                         MajorGridlineThickness = 1,
@@ -256,7 +270,8 @@ namespace CapFrameX.PMD
                         Minimum = 0,
                         Maximum = 300,
                         AbsoluteMinimum = 0,
-                        AxisTitleDistance = 15
+                        AxisTitleDistance = 15,
+                        ClipTitle = false
                     }
                 },
                 { "X_Axis_Time_CPU", new LinearAxis()
@@ -273,7 +288,7 @@ namespace CapFrameX.PMD
                         Maximum = 10,
                         AbsoluteMinimum = 0,
                         AbsoluteMaximum = 10,
-                        AxisTitleDistance = 15
+                        AxisTitleDistance = 5
                     }
                 },
                 { "X_Axis_Time_GPU", new LinearAxis()
@@ -290,7 +305,7 @@ namespace CapFrameX.PMD
                         Maximum = 10,
                         AbsoluteMinimum = 0,
                         AbsoluteMaximum = 10,
-                        AxisTitleDistance = 15
+                        AxisTitleDistance = 5
                     }
                  },
                  // Analysis tab
@@ -306,8 +321,8 @@ namespace CapFrameX.PMD
                         MajorTickSize = 0,
                         AbsoluteMinimum = 0,
                         AxisTitleDistance = 15,
-                        // OxyPlot clips the title to the plot area, which is shorter than "Frametimes [ms]"
-                        // in a default-sized window; the chart has room above and below it.
+                        // As for the power axes: OxyPlot clips the title to the plot area, which is shorter
+                        // than "Frametime [ms]" in a small window; the chart has room below it.
                         ClipTitle = false
                     }
                  },
@@ -322,7 +337,7 @@ namespace CapFrameX.PMD
                         MinorTickSize = 0,
                         MajorTickSize = 0,
                         Minimum = 0,
-                        AxisTitleDistance = 15
+                        AxisTitleDistance = 5
                     }
                  },
                  { "X_Axis_Time_CPU_Analysis", new LinearAxis()
@@ -336,7 +351,7 @@ namespace CapFrameX.PMD
                         MinorTickSize = 0,
                         MajorTickSize = 0,
                         Minimum = 0,
-                        AxisTitleDistance = 15
+                        AxisTitleDistance = 5
                     }
                  },
                  { "X_Axis_Time_GPU_Analysis", new LinearAxis()
@@ -350,7 +365,7 @@ namespace CapFrameX.PMD
                         MinorTickSize = 0,
                         MajorTickSize = 0,
                         Minimum = 0,
-                        AxisTitleDistance = 15
+                        AxisTitleDistance = 5
                     }
                  },
                  { "Y_Axis_Analysis_CPU_W", new LinearAxis()
@@ -364,7 +379,8 @@ namespace CapFrameX.PMD
                         MinorTickSize = 0,
                         MajorTickSize = 0,
                         AbsoluteMinimum = 0,
-                        AxisTitleDistance = 15
+                        AxisTitleDistance = 15,
+                        ClipTitle = false
                     }
                 },
                 { "Y_Axis_Analysis_GPU_W", new LinearAxis()
@@ -378,7 +394,8 @@ namespace CapFrameX.PMD
                         MinorTickSize = 0,
                         MajorTickSize = 0,
                         AbsoluteMinimum = 0,
-                        AxisTitleDistance = 15
+                        AxisTitleDistance = 15,
+                        ClipTitle = false
                     }
                 }
             };
@@ -466,7 +483,8 @@ namespace CapFrameX.PMD
 
                     var pmdCpuPowerSeries = new LineSeries
                     {
-                        Title = "CPU PMD Power",
+                        Title = GetSeriesTitle("PmdView_CPU", "PmdView_PMDPower"),
+                        Tag = "PmdView_PMDPower",
                         YAxisKey = "Y_Axis_Analysis_CPU_W",
                         StrokeThickness = 1,
                         LegendStrokeThickness = 4,
@@ -497,7 +515,8 @@ namespace CapFrameX.PMD
 
                     var avgPmdCpuPowerSeries = new LineSeries
                     {
-                        Title = "CPU Avg PMD Power",
+                        Title = GetSeriesTitle("PmdView_CPU", "PmdView_AvgPMDPower"),
+                        Tag = "PmdView_AvgPMDPower",
                         YAxisKey = "Y_Axis_Analysis_CPU_W",
                         StrokeThickness = 2,
                         LegendStrokeThickness = 4,
@@ -526,7 +545,8 @@ namespace CapFrameX.PMD
 
                     var sensorCpuPowerSeries = new LineSeries
                     {
-                        Title = "CPU Sensor Power",
+                        Title = GetSeriesTitle("PmdView_CPU", "PmdView_SensorPower"),
+                        Tag = "PmdView_SensorPower",
                         YAxisKey = "Y_Axis_Analysis_CPU_W",
                         StrokeThickness = 2,
                         LegendStrokeThickness = 4,
@@ -584,7 +604,8 @@ namespace CapFrameX.PMD
 
                     var pmdGpuPowerSeries = new LineSeries
                     {
-                        Title = "GPU PMD Power",
+                        Title = GetSeriesTitle("PmdView_GPU", "PmdView_PMDPower"),
+                        Tag = "PmdView_PMDPower",
                         YAxisKey = "Y_Axis_Analysis_GPU_W",
                         StrokeThickness = 1,
                         LegendStrokeThickness = 4,
@@ -613,7 +634,8 @@ namespace CapFrameX.PMD
 
                     var avgPmdGpuPowerSeries = new LineSeries
                     {
-                        Title = "GPU Avg PMD Power",
+                        Title = GetSeriesTitle("PmdView_GPU", "PmdView_AvgPMDPower"),
+                        Tag = "PmdView_AvgPMDPower",
                         YAxisKey = "Y_Axis_Analysis_GPU_W",
                         StrokeThickness = 2,
                         LegendStrokeThickness = 4,
@@ -642,7 +664,8 @@ namespace CapFrameX.PMD
 
                     var sensorGpuPowerSeries = new LineSeries
                     {
-                        Title = "GPU Sensor Power",
+                        Title = GetSeriesTitle("PmdView_GPU", "PmdView_SensorPower"),
+                        Tag = "PmdView_SensorPower",
                         YAxisKey = "Y_Axis_Analysis_GPU_W",
                         StrokeThickness = 2,
                         LegendStrokeThickness = 4,

@@ -43,19 +43,21 @@ once. Rules in order, the first that names exactly one process decides:
 
 1. a capture request (hotkey) takes the listed process in the foreground, unless it is idle (the
    tracker already knows it, nothing is queried at the request);
-2. GPU dominance: at least 10 % busy and 3× every other candidate, all of them measured (an
+2. the overlay preview (`IProcessService.PreviewProcessId`, `.claude/rules/overlay/renderer-selection.md`),
+   until a process with at least 10 % GPU load had the foreground after it: then the rules run without it;
+3. GPU dominance: at least 10 % busy and 3× every other candidate, all of them measured (an
    unmeasured process may be the game that just started);
-3. the previous target (`_lastPublishedProcessId`), so a paused or minimized game keeps it;
-4. the candidate that owned the foreground window last, unless idle (`ForegroundProcessTracker`: a
+4. the previous target (`_lastPublishedProcessId`), so a paused or minimized game keeps it;
+5. the candidate that owned the foreground window last, unless idle (`ForegroundProcessTracker`: a
    `SetWinEventHook(EVENT_SYSTEM_FOREGROUND)` hook on the UI thread, installed only while the list has
    entries, which reads the foreground once at installation and polls nothing; only a frame window of
    class `ApplicationFrameWindow` has its child windows searched, for the UWP app drawing inside it);
-5. the only process that presented within 2 s, when every candidate has statistics;
-6. the only known game: a process list entry with a game name that is not ignored, or an executable in
+6. the only process that presented within 2 s, when every candidate has statistics;
+7. the only known game: a process list entry with a game name that is not ignored, or an executable in
    a game library folder (`IsGameLibraryPath`: Steam, Epic without its launcher, GOG, Xbox, Ubisoft,
    EA, Amazon; not WindowsApps);
-7. the only process that presents like a game: `Hardware: …` present modes or generated frames;
-8. processes of one executable: the first, as before.
+8. the only process that presents like a game: `Hardware: …` present modes or generated frames;
+9. processes of one executable: the first, as before.
 
 Otherwise nothing decides (two games at once) and the user selects, as before. The thresholds are
 preliminary: every change of the target or of the candidates while several are listed logs

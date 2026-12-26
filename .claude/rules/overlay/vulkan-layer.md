@@ -51,8 +51,8 @@ own manifests per view, disables every other enabled CapFrameX registration (DWO
 repair restores it) and removes HKCU entries, then CapFrameX checks again and publishes
 `AppMessages.VulkanLayerRegistrationChanged`, which makes the Info tab read the layer status again:
 it is the startup page, so no navigation refreshes it while the prompt runs. A No stores
-`DeclinedPortableVulkanLayerSignature`, a hash over the own layers and the visible registrations, so the
-prompt returns only once one of them changes. The MSI excludes the script; CI requires it in the app
+`DeclinedPortableVulkanLayerSignature`, a hash over the own layer DLLs (not their
+folder, since a copy is registered) and the visible registrations, so the prompt returns only once one of them changes. The MSI excludes the script; CI requires it in the app
 output; release signing signs it like every `.ps1`. Keep its registration rules in step with the
 probe and the installer's purge. What gets registered is never the app's own `vulkan` folder but a copy
 in `%ProgramData%\CapFrameX\VulkanLayer\<content hash>` (`PortableVulkanLayerCopy`), and the script of
@@ -61,6 +61,15 @@ registered layer, and the script runs elevated, while the portable version may r
 Desktop, where any program of the user can replace files. The copy takes over `%ProgramData%\CapFrameX`
 and `VulkanLayer` (owner Administrators, a protected ACL: Administrators and SYSTEM change, users and app
 containers read), replaces a folder that is no exact copy, compares every file by SHA-256, refuses links
-and checks the result with `AdministratorOnlyPath`; copies of older builds are removed once no game holds
-them. Until 2026-12-16 the app folder itself was registered. Tests: `PortableVulkanLayerCheckTest` (runs
+and checks the result with `AdministratorOnlyPath`; other copies are removed
+only after the script succeeded and the registry names the new one (`PortableVulkanLayerRegistration`),
+since a failed script restores the former registration, whose files have to exist still. Until 2026-12-16 the app folder itself was registered. Tests: `PortableVulkanLayerCheckTest` (runs
 the script with `-ValidateOnly`), `PortableVulkanLayerCopyTest`, `AdministratorOnlyPathTest`.
+
+Registration and copy outlive the portable folder, so the "Vulkan layer" tile of the Info tab has a delete
+button while HKLM names a manifest below the copy root or in the app's own `vulkan` folder. It publishes
+`AppMessages.UnregisterVulkanLayer`; `PortableVulkanLayerPrompt.UnregisterAsync` runs the copy's script with
+`-Unregister -LayerFolder <own vulkan folder>`, deletes every copy and stores the declined signature, or the
+next start would offer the registration again. Registrations of an installation stay as they are, a disabled
+one included: only its repair enables it. `PortableVulkanLayerRegistrationTest` runs the script with HKLM
+redirected to a key below HKCU (`RegOverridePredefKey`, for that process alone).

@@ -4,6 +4,7 @@ import { Observable, Subscription, filter, firstValueFrom } from 'rxjs';
 
 import { BridgeEvents } from '../../core/bridge/bridge-events';
 import { describeError } from '../../core/http/problem-details';
+import { hasWords } from '../../core/search';
 import { Capabilities } from '../../core/service/capabilities';
 import { CaptureClient } from '../../data-access/capture-client';
 import { LiveStream } from '../../data-access/live-stream';
@@ -186,12 +187,9 @@ export class CaptureStore {
 
   /** The processes that match the filter, the ignored ones apart. */
   private readonly matching = computed(() => {
-    const text = this.filter().trim().toLowerCase();
-    const all = this.processes()?.processes ?? [];
+    const search = this.filter();
 
-    return text
-      ? all.filter((process) => `${process.name} ${process.gameName ?? ''}`.toLowerCase().includes(text))
-      : all;
+    return (this.processes()?.processes ?? []).filter((process) => hasWords(`${process.name} ${process.gameName ?? ''}`, search));
   });
 
   /** The processes besides the target that may be captured. */

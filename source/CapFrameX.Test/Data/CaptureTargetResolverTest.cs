@@ -47,6 +47,61 @@ namespace CapFrameX.Test.Data
         }
 
         [TestMethod]
+        public void Preview_TakesTheTargetWithoutGpuLoad()
+        {
+            // vkcube at 60 FPS on a fast graphics card, with another program listed before it. Reported
+            // on 2026-12-23: the preview showed no CapFrameX overlay, while games did.
+            var other = Candidate("other", 100, gpuBusyShare: 0.02);
+            var preview = Candidate("vkcube", 200, gpuBusyShare: 0.01);
+            preview.SecondsSinceForeground = 0;
+            Assert.AreSame(other, Resolve(previousTarget: 100, other, preview).Target,
+                "An ordinary process with so little load does not take the target.");
+
+            preview.IsPreview = true;
+            var resolution = Resolve(previousTarget: 100, other, preview);
+
+            Assert.AreSame(preview, resolution.Target);
+            Assert.AreEqual(ECaptureTargetReason.Preview, resolution.Reason);
+        }
+
+        [TestMethod]
+        public void Preview_WinsOverAGameInTheBackground()
+        {
+            var game = Candidate("game", 100, gpuBusyShare: 0.9);
+            var preview = Candidate("vkcube", 200, gpuBusyShare: 0.01);
+            preview.IsPreview = true;
+            game.SecondsSinceForeground = 20;
+            preview.SecondsSinceForeground = 3;
+
+            Assert.AreSame(preview, Resolve(previousTarget: 100, game, preview).Target);
+        }
+
+        [TestMethod]
+        public void Preview_LeftForAGame_GivesTheTargetBack()
+        {
+            // An open preview can load a small graphics chip more than the game does.
+            var game = Candidate("game", 100, gpuBusyShare: 0.4);
+            var preview = Candidate("vkcube", 200, gpuBusyShare: 0.5);
+            preview.IsPreview = true;
+            game.SecondsSinceForeground = 0;
+            preview.SecondsSinceForeground = 5;
+
+            Assert.AreSame(game, Resolve(previousTarget: 200, game, preview).Target);
+        }
+
+        [TestMethod]
+        public void Preview_LeftForAWindowWithoutLoad_StaysTheTarget()
+        {
+            var browser = Candidate("msedge", 100, gpuBusyShare: 0.03);
+            var preview = Candidate("vkcube", 200, gpuBusyShare: 0.01);
+            preview.IsPreview = true;
+            browser.SecondsSinceForeground = 0;
+            preview.SecondsSinceForeground = 5;
+
+            Assert.AreSame(preview, Resolve(previousTarget: 200, browser, preview).Target);
+        }
+
+        [TestMethod]
         public void SimilarGpuLoad_KeepsThePreviousTarget()
         {
             // Below the ratio in both directions: the target does not flap between the two.

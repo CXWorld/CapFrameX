@@ -9,6 +9,7 @@ import { PathsPage } from './paths-page';
 import { ReportPage } from './report-page';
 import { SensorsPage } from './sensors-page';
 import { SettingsView } from './settings-view';
+import { UpdatesPage } from './updates-page';
 
 /**
  * The settings, a page per category (`/settings/appearance`, ...).
@@ -29,6 +30,7 @@ export const SETTINGS_ROUTES: Routes = [
       { path: 'report', component: ReportPage },
       { path: 'sensors', component: SensorsPage },
       { path: 'paths', component: PathsPage },
+      { path: 'updates', component: UpdatesPage },
       { path: 'about', component: AboutPage },
       { path: '**', redirectTo: 'appearance' },
     ],

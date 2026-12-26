@@ -34,9 +34,9 @@ import { TOOL_STYLES } from './tool-styles';
       type="button"
       class="tool"
       [cdkMenuTriggerFor]="baselineMenu"
-      [attr.aria-label]="'Baseline: ' + (data.baseline()?.label ?? 'none') + ', choose the capture the others are measured against'"
+      [attr.aria-label]="'Baseline: ' + (data.baseline()?.name ?? 'none') + ', choose the capture the others are measured against'"
     >
-      <span class="text">Baseline: {{ data.baseline()?.label }}</span>
+      <span class="text">Baseline: {{ data.baseline()?.name }}</span>
       <cx-icon name="chevron-down" [size]="13" />
     </button>
 
@@ -103,7 +103,7 @@ import { TOOL_STYLES } from './tool-styles';
               (cdkMenuItemTriggered)="state.baseline.set(entry.id)"
             >
               <i class="swatch" [style.background]="entry.color" aria-hidden="true"></i>
-              {{ entry.label }}
+              {{ entry.name }}
             </button>
           }
         </div>

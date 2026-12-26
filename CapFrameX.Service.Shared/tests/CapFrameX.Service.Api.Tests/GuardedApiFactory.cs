@@ -1,5 +1,6 @@
 using CapFrameX.Service.Application.Comparison;
 using CapFrameX.Service.Application.Records;
+using CapFrameX.Service.Application.Updates;
 using CapFrameX.Service.Core.Platform;
 using CapFrameX.Service.Core.Security;
 using CapFrameX.Service.Data;
@@ -88,6 +89,7 @@ public sealed class GuardedApiFactory : IAsyncLifetime
         builder.Services.AddCapFrameXRecordIndex(testPaths);
 
         builder.Services.AddTestPlatform(Locator);
+        builder.Services.AddCapFrameXUpdates();
 
 
         _app = builder.Build();

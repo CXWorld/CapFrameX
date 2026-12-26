@@ -169,6 +169,7 @@ namespace CapFrameX.Mcp.Tools
             if (orderIndex.HasValue && orderIndex.Value != currentOrderIndex)
             {
                 _overlayEntryProvider.MoveEntry(currentOrderIndex, orderIndex.Value);
+                _overlayEntryProvider.PublishEntryOrder();
                 resultingOrderIndex = orderIndex.Value;
                 changed.Add(nameof(OverlayEntryInfo.OrderIndex));
             }
@@ -179,9 +180,8 @@ namespace CapFrameX.Mcp.Tools
                 _overlayService.RequestRefresh();
             }
 
-            bool persisted = persist && changed.Count > 0;
-            if (persisted)
-                await _overlayEntryProvider.SaveOverlayEntriesToJson(_config.OverlayEntryConfigurationFile)
+            bool persisted = persist && changed.Count > 0
+                && await _overlayEntryProvider.SaveOverlayEntriesToJson(_config.OverlayEntryConfigurationFile)
                     .ConfigureAwait(false);
 
             Log.Logger.Information(

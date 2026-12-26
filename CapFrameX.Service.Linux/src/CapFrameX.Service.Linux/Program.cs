@@ -9,6 +9,7 @@ using CapFrameX.Service.Application.Records;
 using CapFrameX.Service.Application.Report;
 using CapFrameX.Service.Application.Settings;
 using CapFrameX.Service.Application.Telemetry;
+using CapFrameX.Service.Application.Updates;
 using CapFrameX.Service.Core.Capabilities;
 using Microsoft.Extensions.DependencyInjection;
 using CapFrameX.Service.Core.Platform;
@@ -155,6 +156,7 @@ builder.Services.AddCapFrameXOverlayPreview("libcfx_osd_core.so");
 builder.Services.AddSingleton<IOverlayFonts, EmbeddedOverlayFonts>();
 builder.Services.AddCapFrameXOverlayEditor();
 builder.Services.AddCapFrameXReport();
+builder.Services.AddCapFrameXUpdates();
 builder.Services.AddSingleton<IPlatformLifecycle, LinuxLifecycle>();
 builder.Services.AddCapFrameXLifecycle();
 builder.Services.AddCapFrameXApi(new CapFrameXApiOptions

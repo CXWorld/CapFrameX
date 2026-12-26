@@ -350,11 +350,15 @@ namespace CapFrameX.ViewModel
             set
             {
                 _lShapeMetric = value;
-                LShapeYaxisLabel = value == ELShapeMetrics.Frametimes ? CxLang.T("DataViewModel_FrametimesMs") + Environment.NewLine + " " : "FPS" + Environment.NewLine + " ";
+                UpdateLShapeAxisLabel();
                 RaisePropertyChanged();
                 UpdateSecondaryCharts();
             }
         }
+
+        private void UpdateLShapeAxisLabel()
+            => LShapeYaxisLabel = (SelectedLShapeMetric == ELShapeMetrics.Frametimes
+                ? CxLang.T("DataViewModel_FrametimesMs") : "FPS") + Environment.NewLine + " ";
 
         public string LShapeYaxisLabel
         {
@@ -788,8 +792,17 @@ namespace CapFrameX.ViewModel
 
             CxLang.Instance.PropertyChanged += (_, e) =>
             {
-                if (e.PropertyName == nameof(CxLang.UiLanguage) && _session != null)
+                if (e.PropertyName != nameof(CxLang.UiLanguage))
+                    return;
+
+                UpdateLShapeAxisLabel();
+                if (_session != null)
+                {
                     UpdateSensorSessionReport();
+                    SetChartUpdateFlags();
+                    UpdateMainCharts();
+                    UpdateSecondaryCharts();
+                }
             };
         }
 
@@ -1379,7 +1392,7 @@ namespace CapFrameX.ViewModel
                 if (IsPcLatencyAvailable)
                 {
                     var averagePcLatency = _session.Runs.Average(run => run.CaptureData.PcLatency.Where(x => !double.IsNaN(x)).Average());
-                    AvgPcLatency = $"PC Latency: {Math.Round(averagePcLatency, 1, MidpointRounding.AwayFromZero).ToString(CultureInfo.InvariantCulture)}ms";
+                    AvgPcLatency = $"PC Latency: {Math.Round(averagePcLatency, 1, MidpointRounding.AwayFromZero).ToString(CultureInfo.InvariantCulture)} ms";
                 }
 
                 // Update Animation Error
@@ -1888,13 +1901,16 @@ namespace CapFrameX.ViewModel
                 variances = _frametimeStatisticProvider.GetFrametimeVariancePercentages(_session);
             }
 
+            var ranges = VarianceRanges.Names;
+            string title(int range) => $"{ranges[range]} ({Math.Round(variances[range] * 100, 2).ToString(CultureInfo.InvariantCulture)}%)";
+
             Application.Current.Dispatcher.BeginInvoke(new Action(() =>
             {
                 VarianceStatisticCollection = new SeriesCollection
                 {
                     new PieSeries
                     {
-                        Title = CxLang.Format("DataViewModel_VarianceBelow01", 2, Math.Round(variances[0] * 100, 2).ToString(CultureInfo.InvariantCulture)),
+                        Title = title(0),
                         Values = new ChartValues<double>() { variances[0] },
                         DataLabels = false,
                         Fill = new SolidColorBrush(Color.FromRgb(34, 151, 243)), // blue
@@ -1903,7 +1919,7 @@ namespace CapFrameX.ViewModel
 
                     new PieSeries
                     {
-                        Title = CxLang.Format("DataViewModel_VarianceBelow01", 4, Math.Round(variances[1] * 100, 2).ToString(CultureInfo.InvariantCulture)),
+                        Title = title(1),
                         Values = new ChartValues<double>() { variances[1] },
                         DataLabels = false,
                         Fill = new SolidColorBrush(Color.FromRgb(15, 120, 180)), // dark blue
@@ -1912,7 +1928,7 @@ namespace CapFrameX.ViewModel
 
                     new PieSeries
                     {
-                        Title = CxLang.Format("DataViewModel_VarianceBelow01", 8, Math.Round(variances[2] * 100, 2).ToString(CultureInfo.InvariantCulture)),
+                        Title = title(2),
                         Values = new ChartValues<double>() { variances[2] },
                         DataLabels = false,
                         Fill = new SolidColorBrush(Color.FromRgb(255, 180, 0)), // yellow
@@ -1921,7 +1937,7 @@ namespace CapFrameX.ViewModel
 
                     new PieSeries
                     {
-                        Title = CxLang.Format("DataViewModel_VarianceBelow01", 12, Math.Round(variances[3] * 100, 2).ToString(CultureInfo.InvariantCulture)),
+                        Title = title(3),
                         Values = new ChartValues<double>() { variances[3] },
                         DataLabels = false,
                         Fill = new SolidColorBrush(Color.FromRgb(241, 125, 32)), // orange
@@ -1930,7 +1946,7 @@ namespace CapFrameX.ViewModel
 
                     new PieSeries
                     {
-                        Title = CxLang.Format("DataViewModel_VarianceAbove01", 12, Math.Round(variances[4] * 100, 2).ToString(CultureInfo.InvariantCulture)),
+                        Title = title(4),
                         Values = new ChartValues<double>() { variances[4] },
                         DataLabels = false,
                         Fill = new SolidColorBrush(Color.FromRgb(200, 0, 0)), // red
@@ -1968,6 +1984,7 @@ namespace CapFrameX.ViewModel
                         PointGeometrySize = 5,
                         PointGeometry = DefaultGeometries.Square,
                         DataLabels = true,
+                        LabelPriority = point => GetLShapeLabelPriority(point.X),
                         LabelPoint = point => point.X.ToString(CultureInfo.InvariantCulture) + "%, " +
                             Math.Round(point.Y, 1).ToString(CultureInfo.InvariantCulture) + unit
                     }
@@ -1975,6 +1992,16 @@ namespace CapFrameX.ViewModel
 
                 ResetLShapeChart.OnNext(default);
             }));
+        }
+
+        /// <summary>
+        /// The percentiles most looked at keep their label where the chart has no room for all of them.
+        /// </summary>
+        internal static int GetLShapeLabelPriority(double percentile)
+        {
+            double[] first = [99, 99.9, 95, 90, 99.5];
+            int index = Array.FindIndex(first, value => Math.Abs(value - Math.Max(percentile, 100 - percentile)) < 0.001);
+            return index < 0 ? first.Length : index;
         }
 
         private void ResetData()

@@ -8,8 +8,9 @@ internal interface IDesktopShell
 {
     /// <summary>Has the program started, and does not wait for it.</summary>
     /// <param name="program">Its full path.</param>
+    /// <param name="arguments">Its command line. Never one from outside.</param>
     /// <exception cref="InvalidOperationException">Nobody took it; nothing was started.</exception>
-    void Start(string program);
+    void Start(string program, string arguments = "");
 }
 
 /// <summary>

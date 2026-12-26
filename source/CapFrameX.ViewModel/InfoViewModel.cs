@@ -1,3 +1,4 @@
+using CapFrameX.Configuration;
 using CapFrameX.Contracts.Configuration;
 using CapFrameX.Contracts.Data;
 using CapFrameX.Contracts.Localization;
@@ -108,6 +109,7 @@ namespace CapFrameX.ViewModel
         private SoftwareComponentStatus _presentMonStatus = SoftwareComponentStatus.Detecting;
         private SoftwareComponentStatus _rtssStatus = SoftwareComponentStatus.Detecting;
         private SoftwareComponentStatus _vulkanLayerStatus = SoftwareComponentStatus.Detecting;
+        private bool _canUnregisterVulkanLayer;
 
         private PlatformSecurityStatus _secureBootStatus = PlatformSecurityStatus.Unknown;
         private PlatformSecurityStatus _testSigningStatus = PlatformSecurityStatus.Unknown;
@@ -154,10 +156,20 @@ namespace CapFrameX.ViewModel
         public string HagsStatusColor { get => _hagsStatusColor; set => SetProperty(ref _hagsStatusColor, value); }
         public string GameModeStatusColor { get => _gameModeStatusColor; set => SetProperty(ref _gameModeStatusColor, value); }
 
+        public string ResizableBarStatusText => IsResizableBarPartial
+            ? CxLang.T("StateViewModelSystemStatus_Partial") : GetStatusText(ResizableBarStatus);
+        public string HagsStatusText => GetStatusText(_systemInfo.HardwareAcceleratedGPUSchedulingStatus);
+        public string GameModeStatusText => GetStatusText(_systemInfo.GameModeStatus);
+
         public SoftwareComponentStatus PawnIoStatus { get => _pawnIoStatus; set => SetProperty(ref _pawnIoStatus, value); }
         public SoftwareComponentStatus PresentMonStatus { get => _presentMonStatus; set => SetProperty(ref _presentMonStatus, value); }
         public SoftwareComponentStatus RtssStatus { get => _rtssStatus; set => SetProperty(ref _rtssStatus, value); }
         public SoftwareComponentStatus VulkanLayerStatus { get => _vulkanLayerStatus; set => SetProperty(ref _vulkanLayerStatus, value); }
+
+        /// <summary>
+        /// True in the portable version while its Vulkan layers are registered. An installation owns its own.
+        /// </summary>
+        public bool CanUnregisterVulkanLayer { get => _canUnregisterVulkanLayer; private set => SetProperty(ref _canUnregisterVulkanLayer, value); }
 
         public PlatformSecurityStatus SecureBootStatus { get => _secureBootStatus; set => SetProperty(ref _secureBootStatus, value); }
         public PlatformSecurityStatus TestSigningStatus { get => _testSigningStatus; set => SetProperty(ref _testSigningStatus, value); }
@@ -165,6 +177,8 @@ namespace CapFrameX.ViewModel
         public PlatformSecurityStatus MemoryIntegrityStatus { get => _memoryIntegrityStatus; set => SetProperty(ref _memoryIntegrityStatus, value); }
 
         public ICommand CopySystemInfoCommand { get; }
+
+        public ICommand UnregisterVulkanLayerCommand { get; }
 
         public InfoViewModel(ISensorService sensorService,
                              ISensorConfig sensorConfig,
@@ -185,6 +199,8 @@ namespace CapFrameX.ViewModel
 
             CxLang.Instance.PropertyChanged += OnLanguageChanged;
             CopySystemInfoCommand = new DelegateCommand(OnCopySystemInfo);
+            UnregisterVulkanLayerCommand = new DelegateCommand(() => eventAggregator
+                .GetEvent<PubSubEvent<AppMessages.UnregisterVulkanLayer>>().Publish(new AppMessages.UnregisterVulkanLayer()));
 
             UpdateSensorEvaluationState();
 
@@ -407,7 +423,13 @@ namespace CapFrameX.ViewModel
 
         // The probe reports a registry it cannot read as Unknown instead of throwing.
         private void UpdateVulkanLayerStatus()
-            => VulkanLayerStatus = SoftwareComponentStatus.FromVulkanLayer(VulkanLayerRegistrationProbe.Query());
+        {
+            var registration = VulkanLayerRegistrationProbe.Query();
+            VulkanLayerStatus = SoftwareComponentStatus.FromVulkanLayer(registration);
+            CanUnregisterVulkanLayer = PortableModeDetector.IsPortableMode
+                && registration.State != VulkanLayerRegistrationState.Unknown
+                && PortableVulkanLayerRegistration.IsRegistered(AppContext.BaseDirectory);
+        }
 
         private void UpdateRamManufacturer()
         {
@@ -610,15 +632,23 @@ namespace CapFrameX.ViewModel
 
         private void UpdateSystemStatus()
         {
-            ResizableBarStatusColor = GetStatusColor(ResizableBarStatus);
+            ResizableBarStatusColor = IsResizableBarPartial ? StatusOrange : GetStatusColor(ResizableBarStatus);
             HagsStatusColor = GetStatusColor(_systemInfo.HardwareAcceleratedGPUSchedulingStatus);
             GameModeStatusColor = GetStatusColor(_systemInfo.GameModeStatus);
+            RaisePropertyChanged(nameof(ResizableBarStatusText));
+            RaisePropertyChanged(nameof(HagsStatusText));
+            RaisePropertyChanged(nameof(GameModeStatusText));
 
             SecureBootStatus = PlatformSecurityStatus.ForSecureBoot(_systemInfo.SecureBootStatus);
             TestSigningStatus = PlatformSecurityStatus.ForTestSigning(_systemInfo.TestSigningStatus);
             VbsStatus = PlatformSecurityStatus.ForVirtualizationBasedSecurity(_systemInfo.VirtualizationBasedSecurityStatus);
             MemoryIntegrityStatus = PlatformSecurityStatus.ForMemoryIntegrity(_systemInfo.MemoryIntegrityStatus);
         }
+
+        // As in the status bar: Direct3D and Vulkan disagree.
+        private bool IsResizableBarPartial
+            => (_systemInfo.ResizableBarD3DStatus == ESystemInfoTertiaryStatus.Enabled)
+                != (_systemInfo.ResizableBarVulkanStatus == ESystemInfoTertiaryStatus.Enabled);
 
         private ESystemInfoTertiaryStatus ResizableBarStatus
             => _systemInfo.ResizableBarD3DStatus != ESystemInfoTertiaryStatus.Error
@@ -690,6 +720,14 @@ namespace CapFrameX.ViewModel
 
         internal static string DescribeComponent(SoftwareComponentStatus status)
             => status.Version == SoftwareComponentStatus.NoValue ? status.State : $"{status.Version} ({status.State})";
+
+        private static string GetStatusText(ESystemInfoTertiaryStatus status)
+            => status switch
+            {
+                ESystemInfoTertiaryStatus.Enabled => CxLang.T("StateViewModelSystemStatus_On"),
+                ESystemInfoTertiaryStatus.Disabled => CxLang.T("StateViewModelSystemStatus_Off"),
+                _ => CxLang.T("InfoViewModel_Unknown")
+            };
 
         private static string GetStatusColor(ESystemInfoTertiaryStatus status)
         {

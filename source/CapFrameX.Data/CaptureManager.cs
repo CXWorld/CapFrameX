@@ -279,9 +279,10 @@ namespace CapFrameX.Data
                 _rtssOsdAutoDisabled = _appConfiguration.UsesRtss();
                 if (_rtssOsdAutoDisabled)
                     _rtssService.OnOSDOff();
+                // Set before the change is published: the Overlay page then reads why it is hidden.
+                OSDAutoDisabled = true;
                 _appConfiguration.IsOverlayActive = false;
                 _overlayService.IsOverlayActiveStream.OnNext(false);
-                OSDAutoDisabled = true;
             }
 
             _soundManager.PlaySound(Sound.CaptureStarted);
@@ -441,8 +442,10 @@ namespace CapFrameX.Data
             // Stop capturing RTSS frame times
             _rTSSFrameTimesIntervalStream?.Dispose();
 
-            if (_appConfiguration.AutoDisableOverlay && OSDAutoDisabled)
+            // AutoDisableOverlay may have been unticked meanwhile; the start took the overlay all the same.
+            if (OSDAutoDisabled)
             {
+                OSDAutoDisabled = false;
                 // The renderer may have been switched off during the capture; then the overlay stays off.
                 if (_appConfiguration.OverlayRenderer != EOverlayRenderer.Off)
                 {
@@ -453,7 +456,6 @@ namespace CapFrameX.Data
                 if (_rtssOsdAutoDisabled)
                     _rtssService.OnOSDOn();
                 _rtssOsdAutoDisabled = false;
-                OSDAutoDisabled = false;
             }
 
             if (_appConfiguration.FeedsRtss())

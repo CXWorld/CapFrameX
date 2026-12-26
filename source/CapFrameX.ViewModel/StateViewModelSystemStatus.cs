@@ -38,14 +38,7 @@ namespace CapFrameX.ViewModel
         }
 
         public string ResizableBarStatusColor
-        {
-            get
-            {
-                if (IsResizableBarD3DEnabled && IsResizableBarVulkanEnabled) return "LimeGreen";
-                if (IsResizableBarD3DEnabled || IsResizableBarVulkanEnabled) return "Orange";
-                return "OrangeRed";
-            }
-        }
+            => IsResizableBarD3DEnabled && IsResizableBarVulkanEnabled ? "LimeGreen" : "Orange";
 
         public bool IsResizableBarAnyStatusValid => IsResizableBarD3DStatusValid || IsResizableBarVulkanStatusValid || IsResizableBarHardwareStatusValid;
 
