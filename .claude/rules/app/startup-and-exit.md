@@ -2,6 +2,9 @@
 paths:
   - "source/CapFrameX/App.xaml.cs"
   - "source/CapFrameX/Bootstrapper.cs"
+  - "source/CapFrameX/Shell.xaml.cs"
+  - "source/CapFrameX/InstanceActivation.cs"
+  - "source/CapFrameX.Data/CaptureManager.cs"
   - "source/CapFrameX/CapFrameXViewRegion.cs"
   - "source/**/DeferredRegionViews*.cs"
   - "source/**/MainWindowReveal*.cs"
@@ -42,6 +45,37 @@ cannot open a page that does not exist yet: until 2026-12-24 a tab clicked in th
 marked as selected while the Info page stayed until a second click. The page of a clicked tab is built
 next and opened as soon as it is there, unless another tab was opened meanwhile. Tests:
 `DeferredRegionViewsTest`.
+
+## Second start
+
+A second start asks the running CapFrameX for its window and ends. `InstanceActivation` is a named
+event, created right after the single-instance mutex, so a request during the startup waits until the
+window is there. `Shell.BringToFront` then shows it as it was before it was minimized or hidden in the
+tray; the tray icon uses the same method. Up to 1.9.3 the second start looked for
+`Process.MainWindowHandle` from outside: in the tray there is none ("There is already an instance
+running..."), and with the hook-free renderer Windows returned the overlay window, so nothing happened.
+Tests: `InstanceActivationTest`.
+
+## Settings that cannot be read
+
+`JsonSettingsStorage` writes a new file and swaps it with `AppSettings.json`, so a crash or a power cut
+leaves the former or the new settings, never a part. `File.Replace` and not `File.Move`: the move fails
+while a program that shares the file for deletion, such as a backup, has it open. A file that is no
+settings object (cut off, empty, zeros) is kept as `AppSettings.damaged.json`, CapFrameX starts with the
+defaults and says so once the window is up (`Appxaml_SettingsDamaged0`), before the other questions of a
+start, which would lie on top. A file that cannot be opened is tried again for two seconds, because an
+antivirus or a backup may hold it for a moment; then it is left alone and the start ends with a message. Up to 1.9.3 both showed an English message with the wrong
+folder below the topmost splash screen, and the process stayed behind without a window and blocked every
+further start. `App.OnStartup` ends the process now after any error while the main window is being built.
+Tests: `JsonSettingsStorageDamagedFileTest`.
+
+## Closing during a capture
+
+`Shell_Closing` waits for `CaptureManager.FinishCapture`: the capture ends as with the hotkey, its file is
+written and the overlay that `AutoDisableOverlay` switched off is shown again, a countdown is cancelled.
+Before 1.9.4 the capture was lost and the overlay stayed off after the next start. Hotkey, capture time
+and exit can stop the same capture; it is stopped once, and all of them wait for the same task. A Windows
+shutdown or a crash during a capture still loses it and leaves the overlay off. Tests: `FinishCapture_*` in `CaptureManagerTest`.
 
 ## Settings that cannot be saved, starts from a temporary folder
 
