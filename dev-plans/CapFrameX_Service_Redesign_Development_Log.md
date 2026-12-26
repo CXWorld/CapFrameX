@@ -7051,8 +7051,12 @@ What is still not found changes nothing: the checksum is compared twice, and a l
 
 **2026-12-26, the setup.** Built once the WiX packages were there again. In the finished package: `CFXSTART` goes from the setup's command line into the package and may do so (`SecureCustomProperties`), `RemoveUpdates` runs before the files go, and not where another version comes, and the DLL of the steps has it.
 Reading the setup's rules again showed a fault of the updates: it does not remember the folder CapFrameX is in, and the service did not name it, so an update would have moved CapFrameX to Program Files. It names it now. `Test-UserRights.ps1` did not run the new test for the updates' folder, and does now.
-`Test-Setup.ps1` calls its update as the service does, with `CFXSTART=1`, and looks whether the window comes back by itself with the user's rights. Both scripts were only rehearsed: they need the owner, his PC and a prompt of Windows.
+`Test-Setup.ps1` calls its update as the service does, with `CFXSTART=1`, and looks whether the window comes back by itself with the user's rights.
 `Build-Setup.ps1` kept a finished package open, so a second build in the same window failed, which is how its README has the two trials built.
+
+**2026-12-26, the run on the owner's PC.** `Test-Setup.ps1` with real administrator rights, one prompt, beside an installed 1.9: every check passed. A folder chosen on the drive stayed the folder of CapFrameX after an update. The update called as the service calls it, while window and service ran, took 31 s;
+both were ended in order, "starts with Windows" was still on, and the window was open again by itself, with the user's rights. Nothing was left after the removal, and settings, database, hook copies and 1.9 were as before, also compared with a copy made outside the script. Both trials have the same files in them,
+only the setup's version differs. **Still not tried:** fetching and checking a signed setup before that, a downgrade, and `Test-UserRights.ps1` with administrator rights since it has the test for the updates' folder.
 
 ## Documentation Rules For Future Steps
 

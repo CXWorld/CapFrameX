@@ -248,8 +248,8 @@ parent of the service.
 
 **For a release.** The list has to name the setup (`CapFrameXSetup-<version>.exe`), not the package in it as for 1.x: only a program has its version where the signature covers it. That version has to be the list's, and the setup has to be signed by the publisher 1.9 knows. A 2.x in the list is offered to 1.9 too, in its channel: 1.9 runs it with the arguments of the list, for which `/passive /norestart` are right. When the first one goes in is the owner's to say.
 
-**Not tried.** The way from one installed version to the next, which needs two signed setups and the owner's PC; the folder's permissions with real administrator rights (`ElevatedFact`, in `tools/Test-UserRights.ps1`). The setup is built, and what is in it was looked at; `installer/Test-Setup.ps1` calls the update of a trial
-as the service does and expects the window to open again by itself, but has not run since.
+**Not tried.** The way from one installed version to the next, which needs two signed setups and the owner's PC; the folder's permissions with real administrator rights (`ElevatedFact`, in `tools/Test-UserRights.ps1`). Tried on the owner's PC on 2026-12-26, with trials (`installer/Test-Setup.ps1`): the setup called
+as the service calls it, while window and service ran. Both ended in order, and the window opened again by itself with the user's rights. What the service does before that, fetching and checking, was not in it.
 
 ### 2.4 Who owns the session token
 
