@@ -30,6 +30,7 @@ namespace CapFrameX.Configuration
         private readonly ConcurrentDictionary<string, object> _configDictionary = new ConcurrentDictionary<string, object>();
 
         private TaskCompletionSource<bool> _saveCompletionSource = null;
+        private int _changes;
         private readonly object _lock = new object();
 
         public JsonSettingsStorage(ILogger<JsonSettingsStorage> logger, IPathService pathService)
@@ -43,40 +44,48 @@ namespace CapFrameX.Configuration
                 {
                     lock (_lock)
                     {
+                        _changes++;
                         if (_saveCompletionSource == null || _saveCompletionSource.Task.IsCompleted)
                             _saveCompletionSource = new TaskCompletionSource<bool>();
                     }
                 })
                 .Throttle(TimeSpan.FromMilliseconds(1000))
-                .SelectMany(_ =>
-                    Observable.Timer(TimeSpan.FromMilliseconds(200))
-                        .Select(x =>
-                        {
-                            Save();
-                            return true;
-                        })
-                        .Retry(SaveAttempts)
-                        // A save that failed every attempt must not end this subscription: the
-                        // error would reach Rx's default handler on the thread pool and terminate
-                        // the process (AppSettings.json in a folder that Controlled folder access
-                        // protects, or in an archive program's temporary folder that was deleted).
-                        .Catch<bool, Exception>(exception =>
-                        {
-                            OnSaveFailed(exception);
-                            return Observable.Return(false);
-                        })
-                        .Do(result =>
-                        {
-                            // Also after a failure, so that closing the window does not wait
-                            // for a save that never comes.
-                            lock (_lock)
-                            {
-                                if (_saveCompletionSource != null)
-                                    _saveCompletionSource.TrySetResult(result);
-                            }
-                        })
-                )
+                .SelectMany(_ => SaveChanges())
                 .Subscribe();
+        }
+
+        private IObservable<bool> SaveChanges()
+        {
+            int savedChanges = 0;
+            return Observable.Timer(TimeSpan.FromMilliseconds(200))
+                .Select(x =>
+                {
+                    lock (_lock)
+                        savedChanges = _changes;
+                    Save();
+                    return true;
+                })
+                .Retry(SaveAttempts)
+                // A save that failed every attempt must not end this subscription: the
+                // error would reach Rx's default handler on the thread pool and terminate
+                // the process (AppSettings.json in a folder that Controlled folder access
+                // protects, or in an archive program's temporary folder that was deleted).
+                .Catch<bool, Exception>(exception =>
+                {
+                    OnSaveFailed(exception);
+                    return Observable.Return(false);
+                })
+                .Do(result =>
+                {
+                    // Also after a failure, so that closing the window does not wait
+                    // for a save that never comes. A change made during this save has
+                    // its own save, which completes the task.
+                    lock (_lock)
+                    {
+                        if (savedChanges == _changes)
+                            _saveCompletionSource?.TrySetResult(result);
+                    }
+                });
         }
 
         /// <summary>
