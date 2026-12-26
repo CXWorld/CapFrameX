@@ -69,7 +69,7 @@
                     <DataGrid Grid.Row="0" x:Name="SensorItemDataGrid" FocusVisualStyle="{x:Null}" Height="Auto" Margin="10 0" FontSize="12"
 					         SelectedIndex="{Binding SelectedSensorEntryIndex}" SelectedItem="{Binding SelectedSensorEntry}" ItemsSource="{Binding SensorEntries}"
 					         CanUserSortColumns="True" CanUserAddRows="False" CanUserDeleteRows="False" AutoGenerateColumns="False" IsEnabled="{Binding Path=UseSensorLogging}"
-					         materialDesign:DataGridAssist.CellPadding="15 5 0 0" materialDesign:DataGridAssist.ColumnHeaderPadding="15 5 0 10" IsSynchronizedWithCurrentItem="False"
+					         materialDesign:DataGridAssist.CellPadding="15 5 0 0" materialDesign:DataGridAssist.ColumnHeaderPadding="15 8 0 8" IsSynchronizedWithCurrentItem="False"
 					         ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.CanContentScroll="True"
                              Style="{StaticResource MaterialDesignDataGrid}"
                              Background="{DynamicResource MaterialDesign.Brush.Card.Background}">
@@ -354,7 +354,7 @@
                                 <Setter Property="Background" Value="{DynamicResource MaterialDesign.Brush.Card.Background}"/>
                             </Style>
                             <Style x:Key="CellStyle" TargetType="DataGridCell">
-                                <Setter Property="Padding" Value="5 5 5 0" />
+                                <Setter Property="Padding" Value="8 5 5 0" />
                                 <Setter Property="Background" Value="{DynamicResource MaterialDesign.Brush.Card.Background}"/>
                                 <Setter Property="BorderBrush" Value="Transparent"/>
                                 <Setter Property="Validation.ErrorTemplate" Value="{x:Null}" />

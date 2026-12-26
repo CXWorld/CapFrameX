@@ -473,7 +473,7 @@
                                             <Setter Property="Background" Value="{DynamicResource MaterialDesign.Brush.Card.Background}"/>
                                         </Style>
                                         <Style x:Key="CellStyle" TargetType="DataGridCell">
-                                            <Setter Property="Padding" Value="5 5 5 0" />
+                                            <Setter Property="Padding" Value="8 5 5 0" />
                                             <Setter Property="Background" Value="{DynamicResource MaterialDesign.Brush.Card.Background}"/>
                                             <Setter Property="BorderBrush" Value="Transparent"/>
                                             <Setter Property="Validation.ErrorTemplate" Value="{x:Null}" />
@@ -547,7 +547,7 @@
                                             <Setter Property="Background" Value="{DynamicResource MaterialDesign.Brush.Card.Background}"/>
                                         </Style>
                                         <Style x:Key="CellStyle" TargetType="DataGridCell">
-                                            <Setter Property="Padding" Value="5 5 5 0" />
+                                            <Setter Property="Padding" Value="8 5 5 0" />
                                             <Setter Property="Background" Value="{DynamicResource MaterialDesign.Brush.Card.Background}"/>
                                             <Setter Property="BorderBrush" Value="Transparent"/>
                                             <Setter Property="Validation.ErrorTemplate" Value="{x:Null}" />
