@@ -91,6 +91,9 @@ namespace CapFrameX.Data
         private CaptureOptions _currentCaptureOptions;
         private long _timestampStopCapture;
         private bool _isCapturing;
+        private readonly object _stopGate = new object();
+        private bool _isStopping;
+        private Task _stopTask = Task.CompletedTask;
         private ISubject<CaptureStatus> _captureStatusChange =
             new BehaviorSubject<CaptureStatus>(new CaptureStatus { Status = ECaptureStatus.Stopped });
         private List<float> _aggregatedRTSSFrameTimes;
@@ -116,6 +119,12 @@ namespace CapFrameX.Data
         public bool LockCaptureService { get; private set; }
 
         public bool DelayCountdownRunning { get; set; }
+
+        /// <summary>
+        /// A capture counts until its file is written: <see cref="IsCapturing"/> turns false before
+        /// that, <see cref="LockCaptureService"/> only after.
+        /// </summary>
+        public bool IsBusy => IsCapturing || LockCaptureService || DelayCountdownRunning;
 
         public bool OSDAutoDisabled { get; set; } = false;
 
@@ -426,12 +435,69 @@ namespace CapFrameX.Data
             if (!IsCapturing)
                 throw new InvalidOperationException("No capture running.");
 
-            _logEntryManager.AddLogEntry("Capture finished", ELogMessageType.BasicInfo, false);
+            await StopRunningCapture();
+        }
 
-            LockCaptureService = true;
+        /// <summary>
+        /// Ends a running capture or countdown, and completes once the file of the last capture is written.
+        /// </summary>
+        public async Task FinishCapture()
+        {
+            if (DelayCountdownRunning)
+                await StopCapture();
 
+            await StopRunningCapture();
+        }
+
+        /// <summary>
+        /// The hotkey, the end of the capture time and the exit can stop the same capture. It is
+        /// stopped once, and all of them wait for its file.
+        /// </summary>
+        private Task StopRunningCapture()
+        {
+            lock (_stopGate)
+            {
+                if (IsCapturing && !_isStopping)
+                {
+                    _isStopping = true;
+                    LockCaptureService = true;
+                    // On a thread of its own: under the load of a game, the pool can take seconds to start it.
+                    _stopTask = Task.Factory.StartNew(StopAndWriteCapture, CancellationToken.None,
+                        TaskCreationOptions.LongRunning, TaskScheduler.Default).Unwrap();
+                }
+
+                return _stopTask;
+            }
+        }
+
+        private async Task StopAndWriteCapture()
+        {
             long stopQpc = Stopwatch.GetTimestamp();
             using var trace = Interlocked.Exchange(ref _osdTrace, null);
+            try
+            {
+                List<string[]> captureData;
+                try
+                {
+                    captureData = await StopRecording();
+                }
+                finally
+                {
+                    _isStopping = false;
+                }
+
+                await WriteExtractedCaptureDataToFileAsync(captureData, trace, stopQpc);
+            }
+            finally
+            {
+                LockCaptureService = false;
+            }
+        }
+
+        private async Task<List<string[]>> StopRecording()
+        {
+            _logEntryManager.AddLogEntry("Capture finished", ELogMessageType.BasicInfo, false);
+
             _timestampStopCapture = new DateTimeOffset(DateTime.UtcNow).ToUnixTimeMilliseconds();
             await _sensorService.StopSensorLogging();
             _soundManager.PlaySound(Sound.CaptureStopped);
@@ -485,8 +551,7 @@ namespace CapFrameX.Data
             if (_appConfiguration.FeedsRtss())
                 _rtssService.Refresh();
 
-            await WriteExtractedCaptureDataToFileAsync(captureData, trace, stopQpc);
-            LockCaptureService = false;
+            return captureData;
         }
 
         private void AttachOsdTrace(int pid)

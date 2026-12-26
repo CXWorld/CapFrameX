@@ -3,6 +3,7 @@ using CapFrameX.Contracts.Configuration;
 using CapFrameX.Contracts.Localization;
 using CapFrameX.Contracts.MVVM;
 using CapFrameX.Contracts.Overlay;
+using CapFrameX.Data;
 using CapFrameX.EventAggregation.Messages;
 using CapFrameX.MVVM.Dialogs;
 using CapFrameX.View.UITracker;
@@ -85,6 +86,7 @@ namespace CapFrameX
         private readonly IEventAggregator _eventAggregator;
         private readonly IOverlayProfileChangeTracker _overlayProfileChangeTracker;
         private readonly Lazy<IOverlayEntryProvider> _overlayEntryProvider;
+        private readonly Lazy<CaptureManager> _captureManager;
 
         private bool? _lastPublishedContentVisibility;
 
@@ -94,12 +96,13 @@ namespace CapFrameX
             IPathService pathService,
             UpdateViewModel updateViewModel, IEventAggregator eventAggregator,
             IOverlayProfileChangeTracker overlayProfileChangeTracker,
-            Lazy<IOverlayEntryProvider> overlayEntryProvider)
+            Lazy<IOverlayEntryProvider> overlayEntryProvider, Lazy<CaptureManager> captureManager)
         {
             _eventAggregator = eventAggregator;
             _appConfiguration = appConfiguration;
             _overlayProfileChangeTracker = overlayProfileChangeTracker;
             _overlayEntryProvider = overlayEntryProvider;
+            _captureManager = captureManager;
             using (StartupPerformanceLogger.Measure("Shell XAML and resource initialization"))
             {
                 InitializeComponent();
@@ -363,6 +366,23 @@ namespace CapFrameX
                 }
 
                 saveOverlayProfile = result == UnsavedOverlayProfileDialogResult.SaveAndExit;
+            }
+
+            if (_captureManager.Value.IsBusy)
+            {
+                BeginDeferredClose(e);
+                closeWasDeferred = true;
+
+                // Close() throws while this event is still being raised.
+                await System.Windows.Threading.Dispatcher.Yield();
+                try
+                {
+                    await Task.Run(_captureManager.Value.FinishCapture);
+                }
+                catch (Exception ex)
+                {
+                    Log.Logger.Error(ex, "Error while finishing the running capture during shutdown.");
+                }
             }
 
             Task pendingSave = Task.CompletedTask;

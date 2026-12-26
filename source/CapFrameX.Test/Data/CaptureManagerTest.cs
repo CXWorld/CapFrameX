@@ -641,6 +641,88 @@ namespace CapFrameX.Test.Data
             CollectionAssert.AreEqual(new[] { true, false }, hiddenByCapture);
         }
 
+        // Closing CapFrameX during a capture lost it and left the overlay switched off.
+        [TestMethod]
+        public async Task FinishCapture_WhileCapturing_WritesTheFileAndShowsTheOverlayAgain()
+        {
+            _appConfigurationMock.Setup(x => x.AutoDisableOverlay).Returns(true);
+            _appConfigurationMock.SetupProperty(x => x.IsOverlayActive, true);
+            using var frames = await StartCaptureWithFrames();
+
+            await _captureManager.FinishCapture();
+
+            Assert.AreEqual(1, _mockRecordManager.FileCount);
+            Assert.IsTrue(_appConfigurationMock.Object.IsOverlayActive);
+        }
+
+        [TestMethod]
+        public async Task FinishCapture_WhileTheFileIsWritten_WaitsForIt()
+        {
+            var writing = new TaskCompletionSource();
+            var written = new TaskCompletionSource();
+            _mockRecordManager.BeforeSave = () => { writing.SetResult(); return written.Task; };
+            using var frames = await StartCaptureWithFrames();
+            var stop = _captureManager.StopCapture();
+            await writing.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+            var finish = _captureManager.FinishCapture();
+            Assert.IsFalse(finish.IsCompleted);
+            written.SetResult();
+            await finish;
+
+            await stop;
+            Assert.AreEqual(1, _mockRecordManager.FileCount);
+        }
+
+        // For example the hotkey just as the capture time ends.
+        [TestMethod]
+        public async Task TwoStopsAtOnce_WriteTheCaptureOnce()
+        {
+            int writes = 0;
+            _mockRecordManager.BeforeSave = () => { Interlocked.Increment(ref writes); return Task.CompletedTask; };
+            using var frames = await StartCaptureWithFrames();
+
+            await Task.WhenAll(_captureManager.StopCapture(), _captureManager.StopCapture());
+
+            Assert.AreEqual(1, writes);
+        }
+
+        [TestMethod]
+        public async Task FinishCapture_DuringTheCountdown_CancelsIt()
+        {
+            _mockCaptureService.StartCaptureService(null);
+            var options = CreateValidCaptureOptions();
+            options.CaptureDelay = 10;
+            var start = _captureManager.StartCapture(options);
+
+            await _captureManager.FinishCapture();
+            await start.WaitAsync(TimeSpan.FromSeconds(5));
+
+            Assert.IsFalse(_captureManager.IsCapturing);
+            Assert.AreEqual(0, _mockRecordManager.FileCount);
+        }
+
+        [TestMethod]
+        public async Task FinishCapture_WithoutACapture_DoesNothing()
+        {
+            await _captureManager.FinishCapture();
+
+            Assert.AreEqual(0, _mockRecordManager.FileCount);
+        }
+
+        private async Task<IDisposable> StartCaptureWithFrames()
+        {
+            _mockCaptureService.AddProcess("TargetGame", 4321, "0x00000005");
+            _mockCaptureService.UseRealQpcTime = true;
+            _mockCaptureService.StartCaptureService(null);
+            _captureManager.StartFillArchive();
+            var frames = new FrameEmitter(_mockCaptureService, ("TargetGame.exe", 4321, 10.0));
+            await Task.Delay(300);
+            await _captureManager.StartCapture(CaptureOptionsFor("TargetGame", 4321));
+            await Task.Delay(500);
+            return frames;
+        }
+
         [TestMethod]
         public async Task StopCapture_AddsLogEntry()
         {
