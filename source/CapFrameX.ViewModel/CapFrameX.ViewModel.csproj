@@ -6,9 +6,6 @@
     <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>
-    <!-- ParallelExtensionsExtras ships .NET Framework assets only; the IL is compatible with modern .NET.
-         NuGet carries this suppression to the projects that consume CapFrameX.ViewModel. -->
-    <NoWarn>$(NoWarn);NU1701</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
@@ -18,7 +15,6 @@
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
     <PackageReference Include="Newtonsoft.Json" />
     <PackageReference Include="OxyPlot.Core" />
-    <PackageReference Include="ParallelExtensionsExtras" />
     <PackageReference Include="Prism.Core" />
     <PackageReference Include="Prism.Wpf" />
     <PackageReference Include="System.Reactive" />
