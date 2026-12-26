@@ -312,11 +312,8 @@
                      PreviewMouseDown="TextBox_PreviewMouseDown" PreviewKeyDown="TextBox_PreviewKeyDown" MouseLeave="TextBox_MouseLeave" ToolTip="{loc:Tr CaptureView_NoDelay}"
                      PreviewTextInput="NumberValidationTextBox" Foreground="{DynamicResource MaterialDesign.Brush.Foreground}" wpf:HintAssist.HintOpacity=".8"/>
 
-					<!--MDIX floats a ComboBox hint ~2px left of the field, where its first letter gets cut.
-					    The explicit offset puts it on one line with the TextBox hints beside it, here and in the cards on the right.-->
 					<ComboBox Grid.Row="0" Grid.Column="3" Width="100" Height="40" materialDesign:HintAssist.Hint="{loc:Tr CaptureView_HotkeySound}" Style="{StaticResource CxComboBox}"                          
 						  Margin="16 0 0 0" MaxDropDownHeight="200" FontSize="14" materialDesign:HintAssist.IsFloating="True" materialDesign:HintAssist.HintOpacity=".8"
-						  materialDesign:HintAssist.FloatingOffset="0,-12"
 						  ItemsSource="{Binding SoundModes}" SelectedItem="{Binding SelectedSoundMode}" HorizontalAlignment="Left" HorizontalContentAlignment="Left" VerticalAlignment="Bottom" Foreground="{DynamicResource MaterialDesign.Brush.Foreground}">
 						<ComboBox.ItemTemplate>
 							<DataTemplate>
@@ -370,7 +367,6 @@
 										<Style TargetType="{x:Type ComboBox}" BasedOn="{StaticResource CxComboBox}">
 											<Setter Property="materialDesign:HintAssist.IsFloating" Value="True"/>
 											<Setter Property="materialDesign:HintAssist.HintOpacity" Value=".8"/>
-											<Setter Property="materialDesign:HintAssist.FloatingOffset" Value="0,-12"/>
 											<Setter Property="Margin" Value="0 10 0 10"/>
 											<Setter Property="FontSize" Value="14"/>
 											<Setter Property="VerticalAlignment" Value="Bottom"/>
@@ -464,7 +460,6 @@
 										<Style TargetType="{x:Type ComboBox}" BasedOn="{StaticResource CxComboBox}">
 											<Setter Property="materialDesign:HintAssist.IsFloating" Value="True"/>
 											<Setter Property="materialDesign:HintAssist.HintOpacity" Value=".8"/>
-											<Setter Property="materialDesign:HintAssist.FloatingOffset" Value="0,-12"/>
 											<Setter Property="Margin" Value="0 10 0 10"/>
 											<Setter Property="FontSize" Value="14"/>
 											<Setter Property="VerticalAlignment" Value="Bottom"/>
