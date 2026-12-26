@@ -12,6 +12,8 @@ paths:
   - "source/**/OsdColumnsPanel*.cs"
   - "source/**/AddValueConverter.cs"
   - "source/**/TopLegend*.cs"
+  - "source/**/ComboBoxArrow*.cs"
+  - "source/CapFrameX.Test/View/*.cs"
 ---
 
 # Page layout and styles
@@ -23,9 +25,10 @@ the record list at its default 400, the data region is about 875x570 in a maximi
 860x560 in a restored one. Until 2026-11-14 the shell's minimum of 1488x768 laid every page out
 wider and taller than that screen, cutting off the right edge (settings cog, columns) and the
 status bar. The shell's minimum is now 1264x660 (record list 400 + splitter + data region 840 +
-frame; at 1224 Capture, which needs 836, had a horizontal scroll bar; at the former height of 600 the Analysis charts had almost no room, and more than 672 does
-not fit that screen), `FitRestoreBoundsToWorkArea` (`Shell.xaml.cs`) shrinks a saved or default window size to
-the work area of its monitor, and the record list may grow until the data region reaches 840
+frame; at 1224 Capture, which needs 836, had a horizontal scroll bar; at the former height of 600
+the Analysis charts had almost no room, and more than 672 does not fit that screen),
+`FitRestoreBoundsToWorkArea` (`Shell.xaml.cs`) shrinks a saved or default window size to the work
+area of its monitor, and the record list may grow until the data region reaches 840
 (`AddValueConverter` offset -861). The pages follow these rules:
 
 - Fixed widths only where their sum fits 840 (Capture: 232 + 232 + 320); otherwise star columns
@@ -36,7 +39,8 @@ the work area of its monitor, and the record list may grow until the data region
   status bar and the taskbar. The comparison toolbar and the PMD status bars are `WrapPanel`s in
   `Auto` rows: they take a second line instead of cutting off their last items, in every language.
 - Pages made of centred cards (Info, Capture, Aggregation, Sensor, Cloud) begin 16 below the
-  navigation bar (`PageTopTest`), pages that fill the width begin at 10.
+  navigation bar (`PageTopTest`). On Aggregation the table gives way in a small window, so the
+  settings below it stay in view (`TableHeightConverter`).
 - A row of tiles wraps into an even layout through `WidthToColumnsConverter`
   (`CapFrameX.MVVM/Converter`), bound to the grid's own `ActualWidth` (Info: GPU tiles 4 → 2x2, the
   security tiles earlier, since label and state stand side by side).
@@ -59,12 +63,28 @@ languages, before it ships: Spanish, German and Russian need the most room. Test
 `WidthToColumnsConverterTest`, `ToolBarOverflowPlacementTest`, `TabHeaderPanelTest`,
 `OsdColumnsPanelTest`.
 
+## Alignment, and how it is tested
+
+- A table header starts at `ColumnHeaderPadding.Left`, a cell at `CellPadding.Left`, or at the
+  `Padding` of its own `CellStyle`. Keep the two equal, or the values stand beside their header.
+- `CxComboBox` anchors the text to the underline. `ComboBoxArrow.FollowsText` moves the arrow with
+  it; Material Design leaves it in the middle of the control, too high in every list taller than its
+  text.
+- `CxComboBox` also sets `HintAssist.FloatingOffset`: Material Design starts the title of a list 2 to 3
+  left of its value and not on the line of the title of a text box beside it.
+- The names of cores have two spaces on a CPU with one kind of core ("Core #1  Thread #1"). Saved
+  profiles and sensor selections contain them, so `CxLang.TranslateUiText` only closes the gap on
+  screen. The Overlay page does not show its names through it and still has the gap.
+- `RenderedView` (tests) lays out the XAML of a page with the styles of the app, without its view
+  model, so a test can compare positions and widths. Floating titles are animated: check those in
+  the app.
+
 ## Text field styles
 
 `CapFrameX.View/Styles/CxTextFields.xaml` (merged in `App.xaml`) replaces MDIX's implicit `TextBox`
 and `ComboBox` styles with `CxTextBox` / `CxFloatingHintTextBox` / `CxComboBox`. They differ from
-the MDIX originals by `VerticalContentAlignment="Bottom"` only, which anchors the text to the
-underline instead of centring it in the box — without it every field that is forced taller than its
+the MDIX originals by `VerticalContentAlignment="Bottom"` (`CxComboBox` also in its arrow and title,
+see above), which anchors the text to the underline instead of centring it in the box — without it every field that is forced taller than its
 natural height (the settings UI pins all of them to 40-45px) drifts off its baseline, TextBox and
 ComboBox by different amounts. **Use the `Cx*` keys, not the `MaterialDesign*` ones**, whenever a
 view sets a text field style explicitly or bases a local style on one; anything that just relies on
