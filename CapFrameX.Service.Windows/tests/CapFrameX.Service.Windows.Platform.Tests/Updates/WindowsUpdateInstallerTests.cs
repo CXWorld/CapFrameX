@@ -15,6 +15,9 @@ public sealed class WindowsUpdateInstallerTests : IDisposable
 
     private static readonly Version Its = new(2, 4, 0, 0);
 
+    /// <summary>The setup is told where CapFrameX is, since it would move it to Program Files otherwise.</summary>
+    private const string Expected = "/passive /norestart CFXSTART=1 InstallFolder=\"D:\\Games and tools\\CapFrameX\"";
+
     private readonly string _folder = Path.Combine(Path.GetTempPath(), "cfx-updates-" + Guid.NewGuid().ToString("N"));
     private readonly Shell _shell = new();
     private readonly List<ProcessStartInfo> _started = [];
@@ -38,7 +41,7 @@ public sealed class WindowsUpdateInstallerTests : IDisposable
 
         var start = Assert.Single(_started);
         Assert.Equal(Path.Combine(_folder, "CapFrameXSetup-2.4.0.0.exe"), start.FileName);
-        Assert.Equal("/passive /norestart CFXSTART=1", start.Arguments);
+        Assert.Equal(Expected, start.Arguments);
         Assert.False(start.UseShellExecute);
 
         // What it unpacks lies where the package does, not in the user's folder for temporary files.
@@ -55,7 +58,7 @@ public sealed class WindowsUpdateInstallerTests : IDisposable
 
         _ = installer.InstallAsync(Its, sha256, older: true);
 
-        Assert.Equal([(Path.Combine(_folder, "CapFrameXSetup-2.4.0.0.exe"), "/passive /norestart CFXSTART=1")], _shell.Started);
+        Assert.Equal([(Path.Combine(_folder, "CapFrameXSetup-2.4.0.0.exe"), Expected)], _shell.Started);
         Assert.Empty(_started);
 
         _shell.Refuses = true;
@@ -199,7 +202,7 @@ public sealed class WindowsUpdateInstallerTests : IDisposable
     }
 
     private static IInstallation Installed() =>
-        Installation.Describe(AppContext.BaseDirectory, manifest: new InstallationManifest(InstallationKind.System, "msi"));
+        Installation.Describe("D:\\Games and tools\\CapFrameX\\service\\", manifest: new InstallationManifest(InstallationKind.System, "msi"));
 
     private WindowsUpdateInstaller Create() => new(
         Installed(),

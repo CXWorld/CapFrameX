@@ -36,7 +36,10 @@ public sealed class WindowsUpdateInstaller : IUpdateInstaller
     /// <summary>The folder's name below <c>%ProgramData%</c>. The setup takes it away with CapFrameX (<c>RemoveUpdates</c>).</summary>
     public const string FolderName = "CapFrameX Updates";
 
-    /// <summary>How a setup is run: with its progress and without a question, and it opens CapFrameX at the end (<c>Bundle.wxs</c>).</summary>
+    /// <summary>
+    /// How a setup is run: with its progress and without a question, and it opens CapFrameX at the end (<c>Bundle.wxs</c>). Which folder it is in is
+    /// said as well (<see cref="ArgumentsFor"/>).
+    /// </summary>
     public const string Arguments = "/passive /norestart CFXSTART=1";
 
     private static readonly TimeSpan UntilItIsThere = TimeSpan.FromMinutes(1);
@@ -46,6 +49,7 @@ public sealed class WindowsUpdateInstaller : IUpdateInstaller
     private readonly Func<string, string?> _whoElse;
     private readonly Func<FileStream, string?> _notGenuine;
     private readonly Func<ProcessStartInfo, Process?> _start;
+    private readonly string _arguments;
 
     /// <summary>Creates it for an installation.</summary>
     /// <param name="installation">Who installed CapFrameX: only the setup's own installation is replaced by a setup.</param>
@@ -73,6 +77,7 @@ public sealed class WindowsUpdateInstaller : IUpdateInstaller
             ? PlatformAvailability.Available
             : PlatformAvailability.Unavailable(NoUpdateInstaller.Reason(installation));
         (_folder, _shell, _whoElse, _notGenuine, _start) = (folder, shell, whoElse, notGenuine, start);
+        _arguments = ArgumentsFor(installation.ProgramDirectory);
     }
 
     /// <inheritdoc />
@@ -131,7 +136,7 @@ public sealed class WindowsUpdateInstaller : IUpdateInstaller
 
             if (older)
             {
-                _shell.Start(package.Name, Arguments);
+                _shell.Start(package.Name, _arguments);
 
                 return UntilGoneAsync(Path.GetFileNameWithoutExtension(package.Name));
             }
@@ -160,6 +165,12 @@ public sealed class WindowsUpdateInstaller : IUpdateInstaller
         }
     }
 
+    /// <summary>
+    /// The arguments with the folder this CapFrameX is in, which is the one above the service. The setup does not remember it: without it, whoever chose
+    /// a folder of his own would find CapFrameX in Program Files after an update.
+    /// </summary>
+    internal static string ArgumentsFor(string service) => $"{Arguments} InstallFolder=\"{Path.GetDirectoryName(service)}\"";
+
     /// <summary>Where a setup unpacks itself.</summary>
     private string Temporary => Path.Combine(_folder, "temp");
 
@@ -171,7 +182,7 @@ public sealed class WindowsUpdateInstaller : IUpdateInstaller
         try
         {
             Directory.CreateDirectory(Temporary);
-            var start = new ProcessStartInfo(package, Arguments) { UseShellExecute = false, WorkingDirectory = _folder };
+            var start = new ProcessStartInfo(package, _arguments) { UseShellExecute = false, WorkingDirectory = _folder };
             start.Environment["TEMP"] = Temporary;
             start.Environment["TMP"] = Temporary;
             setup = _start(start);
