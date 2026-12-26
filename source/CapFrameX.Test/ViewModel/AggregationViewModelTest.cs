@@ -251,6 +251,7 @@ namespace CapFrameX.Test.ViewModel
                 context.SavedRuns().ToArray());
             // Only writing the aggregate file reads the records, once each.
             Assert.AreEqual(3, context.TotalLoads);
+            Assert.AreEqual(records[0].GameName, context.SavedGameName, "The name the table shows, also after a rename.");
         }
 
         [TestMethod]
@@ -465,18 +466,21 @@ namespace CapFrameX.Test.ViewModel
                         return Sessions.TryGetValue(path, out var session) ? session : null;
                     });
                 recordManager.Setup(manager => manager.SaveSessionRunsToFile(It.IsAny<IEnumerable<ISessionRun>>(),
-                        It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<List<ISessionInfo>>()))
+                        It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<List<ISessionInfo>>(), It.IsAny<string>()))
                     .Callback((IEnumerable<ISessionRun> runs, string process, string comment, string directory,
-                        List<ISessionInfo> info) => _saved.TrySetResult(runs.ToList()))
+                        List<ISessionInfo> info, string gameName) =>
+                    {
+                        SavedGameName = gameName;
+                        _saved.TrySetResult(runs.ToList());
+                    })
                     .ReturnsAsync(true);
 
                 var statistics = new Mock<IStatisticProvider>();
-                statistics.Setup(provider => provider.GetMetricAnalysis(It.IsAny<IList<double>>(),
-                        It.IsAny<IList<double>>(), It.IsAny<bool>(), It.IsAny<string>(), It.IsAny<string>()))
-                    .Returns((IList<double> frametimes, IList<double> displaytimes, bool useDisplayChange,
-                        string second, string third) =>
+                statistics.Setup(provider => provider.GetMetricAnalysis(It.IsAny<MetricSamples>(),
+                        It.IsAny<bool>(), It.IsAny<string>(), It.IsAny<string>()))
+                    .Returns((MetricSamples samples, bool useDisplayChange, string second, string third) =>
                     {
-                        MetricCalls.Add((frametimes, displaytimes, second, third));
+                        MetricCalls.Add((samples.Frametimes, samples.Displaytimes, second, third));
                         return Mock.Of<IMetricAnalysis>(analysis => analysis.ResultString == "result");
                     });
                 statistics.Setup(provider => provider.GetOutlierAnalysis(It.IsAny<IList<IMetricAnalysis>>(),
@@ -504,6 +508,7 @@ namespace CapFrameX.Test.ViewModel
             public Dictionary<string, TimeSpan> LoadDelays { get; } = new Dictionary<string, TimeSpan>();
             public HashSet<string> FailingPaths { get; } = new HashSet<string>();
             public bool[] OutlierFlags { get; set; }
+            public string SavedGameName { get; private set; }
 
             public List<(IList<double> Frametimes, IList<double> Displaytimes, string Second, string Third)> MetricCalls { get; }
                 = new List<(IList<double>, IList<double>, string, string)>();

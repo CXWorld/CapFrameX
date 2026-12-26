@@ -392,6 +392,23 @@ namespace CapFrameX.Test.Hotkey
             ledger.OnRawKey(KeyDown(VK_O, OTime, OArrivalMs, OMakeCode, HotkeyModifiers.Alt), AltO, heartbeatMs, _verdicts);
         }
 
+        // The witness does not hear the keyboard while a window of CapFrameX is in front.
+        [TestMethod]
+        [DataRow(false, 1, DisplayName = "released meanwhile: the next key-down is a press")]
+        [DataRow(true, 0, DisplayName = "still held: its auto-repeat is no press")]
+        public void KeysAfterATimeWithoutRawInput_AreJudgedByWhatIsHeldThen(bool held, int presses)
+        {
+            var ledger = new HotkeyWitnessLedger(0);
+            if (!held)
+                ledger.OnRawKey(KeyDown(VK_O, OTime - 500, OArrivalMs - 500, OMakeCode, HotkeyModifiers.Alt), AltO, OArrivalMs - 510, _verdicts);
+
+            ledger.ResumeTracking(key => key == 0xA4 || (held && key == VK_O), OTime - 100);
+            ledger.OnRawKey(KeyDown(VK_O, OTime, OArrivalMs, OMakeCode, HotkeyModifiers.Alt), AltO, OArrivalMs - 10, _verdicts);
+            ledger.ResolveByHeartbeat(OArrivalMs + 100, OArrivalMs + 50, _verdicts);
+
+            Assert.HasCount(presses, _verdicts);
+        }
+
         private static RawKeyEvent KeyDown(int virtualKey, int eventTime, long arrivalMs, int makeCode,
             HotkeyModifiers asyncModifiers, int delayMs = 1, bool isE0 = false)
             => new RawKeyEvent

@@ -73,6 +73,13 @@ namespace CapFrameX.Test.ViewModel
             return record.Object;
         }
 
+        public IFileRecordInfo Save(string game, SessionRun run)
+        {
+            var record = Record("valid", game);
+            File.WriteAllText(record.FullPath, JsonConvert.SerializeObject(SessionWith(game, run)));
+            return record;
+        }
+
         /// <summary>Frame times of a constant frame rate for the given number of seconds.</summary>
         public static double[] Constant(double frametime, double seconds)
             => Enumerable.Repeat(frametime, (int)(seconds * 1000 / frametime)).ToArray();
@@ -95,6 +102,29 @@ namespace CapFrameX.Test.ViewModel
                     TimeInSeconds = frametimes.Select(frametime => (time += frametime) / 1000).ToArray(),
                 }
             };
+        }
+
+        /// <summary>100 equal frames with GPU and CPU active times and the power readings of the sensors.</summary>
+        public static SessionRun MeteredRun(double frametime, double gpuActive, double cpuActive, double cpuWatts, double gpuWatts)
+        {
+            var run = Run(Enumerable.Repeat(frametime, 100).ToArray());
+            run.CaptureData.GpuActive = Enumerable.Repeat(gpuActive, 100).ToArray();
+            run.CaptureData.CpuActive = Enumerable.Repeat(cpuActive, 100).ToArray();
+
+            var sensors = new SessionSensorData2();
+            var cpuPower = new SessionSensorEntry("CPU Package", "Power");
+            var gpuPower = new SessionSensorEntry("GPU Power", "Power");
+            foreach (double time in new[] { 0, 0.25, 0.5 })
+            {
+                sensors.MeasureTime.Values.AddLast(time);
+                sensors.BetweenMeasureTime.Values.AddLast(0.25);
+                cpuPower.Values.AddLast(cpuWatts);
+                gpuPower.Values.AddLast(gpuWatts);
+            }
+            sensors.Add("cpu", cpuPower);
+            sensors.Add("gpu", gpuPower);
+            run.SensorData2 = sensors;
+            return run;
         }
 
         public static FrametimeStatisticProvider StatisticProvider()

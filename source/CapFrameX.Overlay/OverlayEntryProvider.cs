@@ -1389,7 +1389,7 @@ namespace CapFrameX.Overlay
             // it in place later.
             if (CONFIG_GATED_ENTRIES.TryGetValue(entry.Identifier, out var gatedEntry))
             {
-                SetConfigGatedEntryState(entry, gatedEntry.GetIsEnabled(_appConfiguration));
+                SetGatedEntryState(entry, gatedEntry.GetIsEnabled(_appConfiguration));
                 return true;
             }
 
@@ -1397,7 +1397,7 @@ namespace CapFrameX.Overlay
             // They remain in the profile so a mode switch does not replace their working copies.
             if (RENDERER_GATED_ENTRIES.TryGetValue(entry.Identifier, out var getIsEnabled))
             {
-                SetRendererGatedEntryState(entry, getIsEnabled(_appConfiguration));
+                SetGatedEntryState(entry, getIsEnabled(_appConfiguration));
                 return true;
             }
 
@@ -1514,15 +1514,7 @@ namespace CapFrameX.Overlay
             if (!_identifierOverlayEntryDict.TryGetValue(identifier, out IOverlayEntry entry))
                 return;
 
-            SetConfigGatedEntryState(entry, enabled);
-        }
-
-        private static void SetConfigGatedEntryState(IOverlayEntry entry, bool enabled)
-        {
-            entry.IsEntryEnabled = enabled;
-            entry.ShowOnOverlayIsEnabled = enabled;
-            if (!enabled)
-                entry.ShowOnOverlay = false;
+            SetGatedEntryState(entry, enabled);
         }
 
         private static bool IsConditionallyAvailableEntry(string identifier)
@@ -1535,12 +1527,12 @@ namespace CapFrameX.Overlay
             {
                 if (_identifierOverlayEntryDict.TryGetValue(gatedEntry.Key, out IOverlayEntry entry))
                 {
-                    SetRendererGatedEntryState(entry, gatedEntry.Value(_appConfiguration));
+                    SetGatedEntryState(entry, gatedEntry.Value(_appConfiguration));
                 }
             }
         }
 
-        private static void SetRendererGatedEntryState(IOverlayEntry entry, bool enabled)
+        private static void SetGatedEntryState(IOverlayEntry entry, bool enabled)
         {
             entry.IsEntryEnabled = enabled;
             if (entry.ShowOnOverlayIsEnabled != enabled)
@@ -1548,8 +1540,8 @@ namespace CapFrameX.Overlay
                 entry.ShowOnOverlayIsEnabled = enabled;
             }
 
-            // ShowOnOverlay is the user's profile choice. IsEntryEnabled prevents unsupported
-            // renderers from consuming it while leaving that choice intact for the next switch.
+            // ShowOnOverlay is the user's profile choice. IsEntryEnabled prevents the renderers from
+            // consuming an entry nothing feeds while leaving that choice intact for the next switch.
         }
 
         private void UpdateSensorData()
@@ -1709,7 +1701,7 @@ namespace CapFrameX.Overlay
             // PC Latency
             _identifierOverlayEntryDict.TryGetValue("OnlinePcLatency", out IOverlayEntry pcLatency);
 
-            if (pcLatency != null && pcLatency.ShowOnOverlay)
+            if (pcLatency != null && pcLatency.IsEntryEnabled && pcLatency.ShowOnOverlay)
             {
                 pcLatency.Value = Math.Round(_onlineMetricService.GetOnlinePcLatencyAverageValue(), 1, MidpointRounding.AwayFromZero);
             }
@@ -1725,7 +1717,7 @@ namespace CapFrameX.Overlay
             // Reflex Frame Warp
             _identifierOverlayEntryDict.TryGetValue(FRAME_WARP_IDENTIFIER, out IOverlayEntry frameWarp);
 
-            if (frameWarp != null && frameWarp.ShowOnOverlay)
+            if (frameWarp != null && frameWarp.IsEntryEnabled && frameWarp.ShowOnOverlay)
             {
                 frameWarp.Value = FrameWarpLabel.ForState(_onlineMetricService.GetOnlineFrameWarpDetected()) ?? "N/A";
             }

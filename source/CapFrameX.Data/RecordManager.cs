@@ -1031,7 +1031,7 @@ namespace CapFrameX.Data
             return status != null && status.ProcessId == process.Id ? status : null;
         }
 
-        public async Task<bool> SaveSessionRunsToFile(IEnumerable<ISessionRun> runs, string processName, string comment, string recordDirectory = null, List<ISessionInfo> hwInfo = null)
+        public async Task<bool> SaveSessionRunsToFile(IEnumerable<ISessionRun> runs, string processName, string comment, string recordDirectory = null, List<ISessionInfo> hwInfo = null, string gameName = null)
         {
             var filePath = await GetOutputFilename(processName, recordDirectory);
 
@@ -1148,7 +1148,7 @@ namespace CapFrameX.Data
                     {
                         Id = Guid.NewGuid(),
                         ProcessName = processName.Contains(".exe") ? processName : $"{processName}.exe",
-                        GameName = GetGameNameFromFileDescription(processName),
+                        GameName = string.IsNullOrWhiteSpace(gameName) ? GetGameNameFromFileDescription(processName) : gameName,
                         CreationDate = DateTime.UtcNow,
                         DeviceName = deviceName,
                         Motherboard = mbInfo,

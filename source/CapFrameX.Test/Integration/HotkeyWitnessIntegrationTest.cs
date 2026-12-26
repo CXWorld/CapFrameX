@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
+using System.Windows.Forms;
 
 namespace CapFrameX.Test.Integration
 {
@@ -172,6 +173,41 @@ namespace CapFrameX.Test.Integration
             Assert.IsTrue(WaitForActionRuns(1));
         }
 
+        /// <summary>
+        /// Windows does not call a process's own low-level keyboard hook while one of its windows is in
+        /// front and the process takes raw keyboard input. With the witness registered all the time, no
+        /// hotkey worked in CapFrameX's own window (1.9.2 to 1.9.3).
+        /// </summary>
+        [TestMethod]
+        public void PressesAreDispatched_WhileAWindowOfThisProcessIsInFront()
+        {
+            IntPtr previous = GetForegroundWindow();
+            using var window = new OwnWindow();
+            if (!window.BringToFront())
+                Assert.Inconclusive("Windows did not let the test window come to the front.");
+
+            for (int i = 1; i <= 3; i++)
+            {
+                Press();
+                Assert.IsTrue(WaitForActionRuns(i), $"Press {i} with a window of this process in front did nothing.");
+            }
+
+            // Back in another process's window the witness watches again.
+            if (previous == IntPtr.Zero || !SetForegroundWindow(previous))
+                Assert.Inconclusive("The hotkeys worked; the window in front before the test did not come back.");
+            Thread.Sleep(300);
+            while (_witnessed.TryDequeue(out _))
+            {
+            }
+
+            Press();
+
+            Assert.IsTrue(WaitForVerdicts(1), "The witness no longer sees the keyboard after the window left the front.");
+            Assert.IsTrue(_witnessed.TryDequeue(out var press));
+            Assert.AreEqual(HotkeyWitnessVerdict.Dispatched, press.Verdict);
+            Assert.IsTrue(WaitForActionRuns(4));
+        }
+
         private HotkeyRegistration CreateF24Registration()
         {
             Action action = () => Interlocked.Increment(ref _actionRuns);
@@ -219,6 +255,53 @@ namespace CapFrameX.Test.Integration
             Assert.AreEqual((uint)inputs.Length, SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<INPUT>()),
                 $"SendInput failed (Win32 error {Marshal.GetLastWin32Error()}).");
         }
+
+        /// <summary>A window on a thread of its own with a message loop, like the application's.</summary>
+        private sealed class OwnWindow : IDisposable
+        {
+            private readonly Thread _thread;
+            private Form _form;
+
+            public OwnWindow()
+            {
+                using var shown = new ManualResetEventSlim();
+                _thread = new Thread(() =>
+                {
+                    _form = new Form { Text = "CapFrameX hotkey test", Width = 320, Height = 120 };
+                    _form.Shown += (_, _) => shown.Set();
+                    Application.Run(_form);
+                });
+                _thread.SetApartmentState(ApartmentState.STA);
+                _thread.Start();
+                Assert.IsTrue(shown.Wait(VerdictTimeoutMs), "The test window did not open.");
+            }
+
+            public bool BringToFront()
+            {
+                IntPtr handle = _form.Invoke(() => _form.Handle);
+                // The process of the last input event may set the foreground window; the F24 press of the setup was ours.
+                _form.Invoke(() =>
+                {
+                    _form.Activate();
+                    SetForegroundWindow(handle);
+                });
+                bool isInFront = SpinWait.SpinUntil(() => GetForegroundWindow() == handle, 1000);
+                Thread.Sleep(300);
+                return isInFront;
+            }
+
+            public void Dispose()
+            {
+                _form.Invoke(_form.Close);
+                _thread.Join(VerdictTimeoutMs);
+            }
+        }
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr GetForegroundWindow();
+
+        [DllImport("user32.dll")]
+        private static extern bool SetForegroundWindow(IntPtr window);
 
         private const uint InputKeyboard = 1;
         private const uint KeyEventKeyUp = 0x0002;

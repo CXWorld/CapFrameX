@@ -58,10 +58,8 @@ namespace CapFrameX.ViewModel
                 if (value)
                     AddAverageReportInfo(ReportInfoCollection);
                 else
-                {
-                    if (ReportInfoCollection.Any())
-                        ReportInfoCollection.RemoveAt(ReportInfoCollection.Count - 1);
-                }
+                    // A single record has no average row.
+                    ReportInfoCollection.Remove(ReportInfoCollection.FirstOrDefault(row => row.IsAverageRow));
 
                 RaisePropertyChanged();
             }
@@ -73,7 +71,7 @@ namespace CapFrameX.ViewModel
             set
             {
                 _appConfiguration.ReportUsePMDValues = value;
-                ReportInfoCollection.Clear();
+                ApplyPowerSource();
 
                 RaisePropertyChanged();
             }
@@ -350,23 +348,21 @@ namespace CapFrameX.ViewModel
             var animationErrorAverage = GetAnimationErrorAverageMetricValue(animationErrorsAbs);
             var adaptiveStandardDeviation = GeMetricValue(samples, EMetric.AdaptiveStd);
 
-            var cpuFpsPerWatt = ReportUsePMDValues ? _frametimeStatisticProvider
-                .GetPhysicalMetricValue(frameTimes, EMetric.CpuFpsPerWatt, cpuPmdAverage) :
-                _frametimeStatisticProvider.GetPhysicalMetricValue(frameTimes, EMetric.CpuFpsPerWatt,
-                SensorReport.GetAverageSensorValues(session.Runs.Select(run => run.SensorData2), EReportSensorName.CpuPower,
-                0, double.PositiveInfinity));
-            var gpuFpsPerWatt = ReportUsePMDValues ? _frametimeStatisticProvider
-                .GetPhysicalMetricValue(frameTimes, EMetric.GpuFpsPerWatt, gpuPmdAverage) :
-                _frametimeStatisticProvider.GetPhysicalMetricValue(frameTimes, EMetric.GpuFpsPerWatt,
-                SensorReport.GetAverageSensorValues(session.Runs.Select(run => run.SensorData2), EReportSensorName.GpuPower,
-                0, double.PositiveInfinity, _appConfiguration.UseTBPSim));
+            ReportPowerValues GetPowerValues(double cpuPower, double gpuPower, double gpuPowerForMetric) => new(cpuPower, gpuPower,
+                _frametimeStatisticProvider.GetPhysicalMetricValue(frameTimes, EMetric.CpuFpsPerWatt, cpuPower),
+                _frametimeStatisticProvider.GetPhysicalMetricValue(frameTimes, EMetric.GpuFpsPerWatt, gpuPowerForMetric));
+
+            var sensorData = session.Runs.Select(run => run.SensorData2);
+            var sensorPower = GetPowerValues(
+                SensorReport.GetAverageSensorValues(sensorData, EReportSensorName.CpuPower, 0, double.PositiveInfinity),
+                SensorReport.GetAverageSensorValues(sensorData, EReportSensorName.GpuPower, 0, double.PositiveInfinity),
+                SensorReport.GetAverageSensorValues(sensorData, EReportSensorName.GpuPower, 0, double.PositiveInfinity, _appConfiguration.UseTBPSim));
+            var pmdPower = GetPowerValues(cpuPmdAverage, gpuPmdAverage, gpuPmdAverage);
 
             var cpuUsage = SensorReport.GetAverageSensorValues(session.Runs.Select(run => run.SensorData2), EReportSensorName.CpuMaxThreadUsage, 0, double.PositiveInfinity);
-            var cpuPower = ReportUsePMDValues ? cpuPmdAverage : SensorReport.GetAverageSensorValues(session.Runs.Select(run => run.SensorData2), EReportSensorName.CpuPower, 0, double.PositiveInfinity);
             var cpuClock = SensorReport.GetAverageSensorValues(session.Runs.Select(run => run.SensorData2), EReportSensorName.CpuMaxClock, 0, double.PositiveInfinity);
             var cpuTemp = SensorReport.GetAverageSensorValues(session.Runs.Select(run => run.SensorData2), EReportSensorName.CpuTemp, 0, double.PositiveInfinity);
             var gpuUsage = SensorReport.GetAverageSensorValues(session.Runs.Select(run => run.SensorData2), EReportSensorName.GpuUsage, 0, double.PositiveInfinity);
-            var gpuPower = ReportUsePMDValues ? gpuPmdAverage : SensorReport.GetAverageSensorValues(session.Runs.Select(run => run.SensorData2), EReportSensorName.GpuPower, 0, double.PositiveInfinity);
             var gpuTBPSim = SensorReport.GetAverageSensorValues(session.Runs.Select(run => run.SensorData2), EReportSensorName.GpuTBPSim, 0, double.PositiveInfinity);
             var gpuClock = SensorReport.GetAverageSensorValues(session.Runs.Select(run => run.SensorData2), EReportSensorName.GpuClock, 0, double.PositiveInfinity);
             var gpuTemp = SensorReport.GetAverageSensorValues(session.Runs.Select(run => run.SensorData2), EReportSensorName.GpuTemp, 0, double.PositiveInfinity);
@@ -400,21 +396,19 @@ namespace CapFrameX.ViewModel
                 AnimationErrorP99 = animationErrorP99,
                 AnimationErrorAverage = animationErrorAverage,
                 AdaptiveSTDFps = adaptiveStandardDeviation,
-                CpuFpsPerWatt = cpuFpsPerWatt,
-                GpuFpsPerWatt = gpuFpsPerWatt,
                 CpuMaxUsage = cpuUsage,
-                CpuPower = cpuPower,
                 CpuMaxClock = cpuClock,
                 CpuTemp = cpuTemp,
                 GpuUsage = gpuUsage,
-                GpuPower = gpuPower,
                 GpuTBPSim = gpuTBPSim,
                 GpuClock = gpuClock,
                 GpuTemp = gpuTemp,
                 AppLatency = appLatency,
                 GpuActiveTimeAverage = GpuActiveTimeAverage,
                 GpuActiveTimeDeviation = gpuActiveTimeDeviation,
-                CustomComment = recordInfo.Comment
+                CustomComment = recordInfo.Comment,
+                SensorPower = sensorPower,
+                PmdPower = pmdPower
             };
 
             return reportInfo;
@@ -461,7 +455,7 @@ namespace CapFrameX.ViewModel
                 return;
 
             foreach (var reportInfo in reportInfos)
-                ReportInfoCollection.Add(reportInfo);
+                ReportInfoCollection.Add(reportInfo.WithPowerValues(ReportUsePMDValues));
 
             if (ReportShowAverageRow)
                 AddAverageReportInfo(ReportInfoCollection);
@@ -472,7 +466,20 @@ namespace CapFrameX.ViewModel
             if (reportInfo == null)
                 return;
 
-            ReportInfoCollection.Add(reportInfo);
+            ReportInfoCollection.Add(reportInfo.WithPowerValues(ReportUsePMDValues));
+
+            if (ReportShowAverageRow)
+                AddAverageReportInfo(ReportInfoCollection);
+        }
+
+        /// <summary>Replaces the rows, which do not announce changes, and recomputes the average row.</summary>
+        private void ApplyPowerSource()
+        {
+            for (int i = 0; i < ReportInfoCollection.Count; i++)
+            {
+                if (!ReportInfoCollection[i].IsAverageRow)
+                    ReportInfoCollection[i] = ReportInfoCollection[i].WithPowerValues(ReportUsePMDValues);
+            }
 
             if (ReportShowAverageRow)
                 AddAverageReportInfo(ReportInfoCollection);

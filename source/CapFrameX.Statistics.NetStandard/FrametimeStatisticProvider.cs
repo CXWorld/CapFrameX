@@ -655,48 +655,56 @@ namespace CapFrameX.Statistics.NetStandard
             return output;
         }
 
-        public IMetricAnalysis GetMetricAnalysis(IList<double> frametimes, IList<double> displaytimes,
-            bool useDisplayChangeMetrics, string secondMetric, string thirdMetric)
+        public IMetricAnalysis GetMetricAnalysis(MetricSamples samples, bool useDisplayChangeMetrics, string secondMetric, string thirdMetric)
         {
-            var average = GetFpsMetricValue(frametimes, EMetric.Average);
-
-            double secondMetricValue;
-            double thrirdMetricValue;
-
-            if (!useDisplayChangeMetrics)
-            {
-                secondMetricValue = GetFpsMetricValue(frametimes, secondMetric.ConvertToEnum<EMetric>());
-                thrirdMetricValue = GetFpsMetricValue(frametimes, thirdMetric.ConvertToEnum<EMetric>());
-            }
-            else
-            {
-                secondMetricValue = GetFpsMetricValue(displaytimes, secondMetric.ConvertToEnum<EMetric>());
-                thrirdMetricValue = GetFpsMetricValue(displaytimes, thirdMetric.ConvertToEnum<EMetric>());
-            }
-
-            string numberFormat = string.Format("F{0}", _options.FpsValuesRoundingDigits);
-            var cultureInfo = CultureInfo.InvariantCulture;
-
-            string secondMetricString =
-                secondMetric.ConvertToEnum<EMetric>() != EMetric.None ?
-                " | " + $"{secondMetric.ConvertToEnum<EMetric>().GetShortDescription()}=" +
-                $"{secondMetricValue.ToString(numberFormat, cultureInfo)} " +
-                $"FPS" : string.Empty;
-
-            string thirdMetricString =
-                thirdMetric.ConvertToEnum<EMetric>() != EMetric.None ?
-                " | " + $"{thirdMetric.ConvertToEnum<EMetric>().GetShortDescription()}=" +
-                $"{thrirdMetricValue.ToString(numberFormat, cultureInfo)} " +
-                $"FPS" : string.Empty;
+            var average = GetFpsMetricValue(samples.Frametimes, EMetric.Average);
+            var second = secondMetric.ConvertToEnum<EMetric>();
+            var third = thirdMetric.ConvertToEnum<EMetric>();
+            var secondValue = GetMetricValue(samples, useDisplayChangeMetrics, second);
+            var thirdValue = GetMetricValue(samples, useDisplayChangeMetrics, third);
 
             return new MetricAnalysis()
             {
-                ResultString = $"Avg={average.ToString(numberFormat, cultureInfo)} " +
-                $"FPS" + secondMetricString + thirdMetricString,
+                ResultString = $"Avg={Format(average)} FPS" + GetResultPart(second, secondValue) + GetResultPart(third, thirdValue),
                 Average = average,
-                Second = secondMetricValue,
-                Third = thrirdMetricValue
+                Second = secondValue,
+                Third = thirdValue
             };
+
+            string Format(double value) => value.ToString($"F{_options.FpsValuesRoundingDigits}", CultureInfo.InvariantCulture);
+
+            string GetResultPart(EMetric metric, double value) => metric switch
+            {
+                EMetric.None => string.Empty,
+                // A few FPS per 10 W need the decimals; the short name carries the unit.
+                EMetric.CpuFpsPerWatt or EMetric.GpuFpsPerWatt
+                    => $" | {metric.GetShortDescription()}={value.ToString("F2", CultureInfo.InvariantCulture)}",
+                _ => $" | {metric.GetShortDescription()}={Format(value)} FPS"
+            };
+        }
+
+        /// <returns>NaN when the samples the metric needs were not recorded.</returns>
+        private double GetMetricValue(MetricSamples samples, bool useDisplayChangeMetrics, EMetric metric) => metric switch
+        {
+            EMetric.GpuActiveAverage or EMetric.GpuActiveP1 or EMetric.GpuActiveOnePercentLowAverage
+                => GetActiveMetricValue(samples.GpuActiveTimes, metric),
+            EMetric.CpuActiveAverage => GetActiveMetricValue(samples.CpuActiveTimes, EMetric.Average),
+            EMetric.CpuFpsPerWatt => GetFpsPerWatt(samples.Frametimes, metric, samples.CpuPower),
+            EMetric.GpuFpsPerWatt => GetFpsPerWatt(samples.Frametimes, metric, samples.GpuPower),
+            _ => GetFpsMetricValue(useDisplayChangeMetrics ? samples.Displaytimes : samples.Frametimes, metric)
+        };
+
+        private double GetActiveMetricValue(IList<double> activeTimes, EMetric metric)
+        {
+            var valid = activeTimes.Where(SessionExtensions.IsValidActiveTimeValue).ToArray();
+            return GetFpsMetricValue(valid, metric);
+        }
+
+        private double GetFpsPerWatt(IList<double> frametimes, EMetric metric, IList<int> power)
+        {
+            // Rounded to whole watts like the sensor statistics of the other pages.
+            double average = power.Count == 0 ? 0 : Math.Round(power.Average(), MidpointRounding.AwayFromZero);
+            return average > 0 ? GetPhysicalMetricValue(frametimes, metric, average) : double.NaN;
         }
 
         public bool[] GetOutlierAnalysis(IList<IMetricAnalysis> metricAnalysisSet, string relatedMetric, int outlierPercentage)
@@ -726,7 +734,8 @@ namespace CapFrameX.Statistics.NetStandard
         private bool[] GetOutlierFlags(IList<double> metricValues, int outlierPercentage)
         {
             bool[] outlierFlags = Enumerable.Repeat(false, metricValues.Count).ToArray();
-            var median = GetPQuantileSequence(metricValues, 0.5);
+            // A run without the metric has no value to compare.
+            var median = GetPQuantileSequence(metricValues.Where(double.IsFinite).ToList(), 0.5);
 
             for (int i = 0; i < metricValues.Count; i++)
             {

@@ -193,6 +193,7 @@ namespace CapFrameX.Test.PresentMonInterface
             var configuration = new Mock<IAppConfiguration>();
             configuration.SetupGet(c => c.FpsValuesRoundingDigits).Returns(2);
             var entry = new Mock<IOverlayEntry>();
+            entry.SetupGet(e => e.IsEntryEnabled).Returns(true);
             entry.SetupGet(e => e.ShowOnOverlay).Returns(entryShown);
             var core = new Mock<IOverlayEntryCore>();
             core.Setup(c => c.GetRealtimeMetricEntry("OnlineAverage")).Returns(entry.Object);
