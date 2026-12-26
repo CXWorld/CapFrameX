@@ -982,7 +982,7 @@
           {
             "type": "metric",
             "key": "cpuTemp",
-            "label": "PACKAGE",
+            "label": "CPU TEMP",
             "unit": "\u00B0C",
             "format": "%.0f",
             "valueSize": 15.600000000000001,
@@ -1007,7 +1007,7 @@
               "frameWidth": 114,
               "frameHeight": 64,
               "kind": "metric",
-              "label": "PACKAGE",
+              "label": "CPU TEMP",
               "key": "cpuTemp",
               "unit": "\u00B0C",
               "text": "CapFrameX",

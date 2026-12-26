@@ -782,7 +782,7 @@ namespace CapFrameX.Test.Integration
 
             // Load, temperature, power and clock of the GPU stand above those of the CPU.
             OsdDesignTile Tile(string label) => document.Tiles.Single(tile => tile.Label == label);
-            foreach (var (gpu, cpu) in new[] { ("GPU LOAD", "CPU LOAD"), ("GPU TEMP", "PACKAGE"), ("GPU POWER", "PKG POWER"), ("GPU CLOCK", "MAX CLOCK") })
+            foreach (var (gpu, cpu) in new[] { ("GPU LOAD", "CPU LOAD"), ("GPU TEMP", "CPU TEMP"), ("GPU POWER", "PKG POWER"), ("GPU CLOCK", "MAX CLOCK") })
             {
                 Assert.AreEqual((Tile(cpu).X, Tile(cpu).FrameWidth, Tile(cpu).Unit), (Tile(gpu).X, Tile(gpu).FrameWidth, Tile(gpu).Unit), gpu);
                 Assert.AreEqual(Tile("GPU LOAD").Y, Tile(gpu).Y, gpu);
@@ -797,6 +797,7 @@ namespace CapFrameX.Test.Integration
             Assert.AreEqual((0.0, document.Width), (memory[0].X.Value, memory[^1].X.Value + memory[^1].FrameWidth.Value));
 
             // An unmodified copy of version six, which had no GPU temperature, takes the current one.
+            Tile("CPU TEMP").Label = "PACKAGE";
             var clock = Tile("GPU CLOCK");
             document.Tiles.Remove(Tile("GPU TEMP"));
             document.Tiles.Remove(clock);
