@@ -25,7 +25,7 @@ public sealed class RtssTextTests
     public void A_row_has_its_name_in_a_column_and_its_numbers()
     {
         Assert.Equal(
-            "<P=30,30><L0><S=100>"
+            "<P0><M=30,30,-30,-30><L0><S=100>"
             + "<C=FFFFFF><A=4>GPU<A><C><C=00FF00><A=-3>97<A><C><C=FFFFFF><S=-50> %<S=100><C>  <C=FFFFFF>Clock<C> <C=00FF00><A=-4>2.75<A><C><C=FFFFFF><S=-50> GHz<S=100><C>\n"
             + "<C=00FF00>RTX 5080<C>"
             + "<S><C>",
@@ -57,13 +57,14 @@ public sealed class RtssTextTests
     [Fact]
     public void The_last_row_ends_without_a_line_break() => Assert.EndsWith("<C><S><C>", Text(Rows([Reading("a", "fps")], [Reading("b", "fps")])));
 
-    // Measured with RTSS 7.3.5: a margin moves the layer by as much as it says, so that one from the right or from below has to be negative.
+    // Measured with RTSS 7.3.5. The left and the upper margin move what is in the layer, so that one from the right or from below has to be negative; the other
+    // two take the background along.
     [Theory]
-    [InlineData(OverlayAnchor.TopLeft, "<P=10,20><L0>")]
-    [InlineData(OverlayAnchor.TopCenter, "<P1><M=0,20,0,0><L0>")]
-    [InlineData(OverlayAnchor.TopRight, "<P2><M=0,20,-10,0><L0>")]
-    [InlineData(OverlayAnchor.BottomLeft, "<P6><M=10,0,0,-20><L0>")]
-    [InlineData(OverlayAnchor.BottomRight, "<P8><M=0,0,-10,-20><L0>")]
+    [InlineData(OverlayAnchor.TopLeft, "<P0><M=10,20,-10,-20><L0>")]
+    [InlineData(OverlayAnchor.TopCenter, "<P1><M=0,20,0,-20><L0>")]
+    [InlineData(OverlayAnchor.TopRight, "<P2><M=-10,20,10,-20><L0>")]
+    [InlineData(OverlayAnchor.BottomLeft, "<P6><M=10,-20,-10,20><L0>")]
+    [InlineData(OverlayAnchor.BottomRight, "<P8><M=-10,-20,10,20><L0>")]
     public void It_is_in_the_corner_of_the_user(OverlayAnchor anchor, string begin) =>
         Assert.StartsWith(begin + "<S=100>", Text(Rows([Reading("a", "fps")]), options: Options with { Anchor = anchor, MarginX = 10, MarginY = 20 }));
 
@@ -72,10 +73,10 @@ public sealed class RtssTextTests
     {
         var options = Options with { ZoomPercent = 150, ScaleWithResolution = true, MarginX = 30, MarginY = 15 };
 
-        Assert.StartsWith("<P=60,30><L0><S=300>", Text(Rows([Reading("a", "fps", "FPS")]), """{"fps":1}""", options, 2160));
+        Assert.StartsWith("<P0><M=60,30,-60,-30><L0><S=300>", Text(Rows([Reading("a", "fps", "FPS")]), """{"fps":1}""", options, 2160));
         Assert.Contains("<S=-150> FPS<S=300>", Text(Rows([Reading("a", "fps", "FPS")]), """{"fps":1}""", options, 2160));
-        Assert.StartsWith("<P=30,15><L0><S=150>", Text(Rows([Reading("a", "fps")]), options: options));
-        Assert.StartsWith("<P=30,15><L0><S=150>", Text(Rows([Reading("a", "fps")]), options: options with { ScaleWithResolution = false }, height: 2160));
+        Assert.StartsWith("<P0><M=30,15,-30,-15><L0><S=150>", Text(Rows([Reading("a", "fps")]), options: options));
+        Assert.StartsWith("<P0><M=30,15,-30,-15><L0><S=150>", Text(Rows([Reading("a", "fps")]), options: options with { ScaleWithResolution = false }, height: 2160));
     }
 
     [Fact]
@@ -85,7 +86,7 @@ public sealed class RtssTextTests
             Rows([new OverlayRowText("<C=000000>a\tb\n\u2013 \u201Cc\u201D\u2026", White), Reading("<P0>", "processName")]),
             """{"processName":"<S=9999><OBJ=00000000>game\u0008.exe"}""");
 
-        Assert.Equal(["P", "L0", "S=100", "C=FFFFFF", "C", "C=FFFFFF", "C", "C=00FF00", "C", "S", "C"], text.Split('<')[1..].Select(tag => tag.Split('>')[0]).Select(tag => tag.StartsWith("P=") ? "P" : tag));
+        Assert.Equal(["P0", "M", "L0", "S=100", "C=FFFFFF", "C", "C=FFFFFF", "C", "C=00FF00", "C", "S", "C"], text.Split('<')[1..].Select(tag => tag.Split('>')[0]).Select(tag => tag.StartsWith("M=") ? "M" : tag));
         Assert.Contains("C=000000a b - \"c\"...", text);
         Assert.Contains("S=9999OBJ=00000000game.exe", text);
     }
@@ -93,6 +94,32 @@ public sealed class RtssTextTests
     [Fact]
     public void The_groups_have_a_little_room_between_them() =>
         Assert.Contains("<C>\n<S=50> <S=100>\n<C=", Text(new OverlayRows([[new OverlayRow([new OverlayRowText("a", White)])], [new OverlayRow([new OverlayRowText("b", White)])]])));
+
+    [Fact]
+    public void What_the_user_has_behind_the_texts_is_as_large_as_the_rows_with_a_little_room_around_them()
+    {
+        var rows = new OverlayRows([[new OverlayRow([new OverlayRowText("a", White)]), new OverlayRow([new OverlayRowText("b", White)])], [new OverlayRow([new OverlayRowText("c", White)])]]);
+        var text = Encoding.Latin1.GetString(RtssText.Compose(rows, OverlayRowValues.Empty, Options with { ZoomPercent = 200 }, 0, [], "80102030").Text);
+
+        Assert.Equal(
+            "<P0><M=30,30,-30,-30><L0><C=80102030><B=0,0>\b<C><S=50> \n<S=200>"
+            + "<S=100> <S=200><C=FFFFFF>a<C><S=100> <S=200>\n"
+            + "<S=100> <S=200><C=FFFFFF>b<C><S=100> <S=200>\n<S=100> <S=200>\n"
+            + "<S=100> <S=200><C=FFFFFF>c<C><S=100> <S=200>\n"
+            + "<S=50> <S><C>",
+            text);
+    }
+
+    [Fact]
+    public void Every_line_of_the_run_history_has_that_room()
+    {
+        var rows = Rows([new OverlayRowRuns("runHistoryTable", "Runs", Green, White, White, new(255, 0, 0))]);
+        var text = Encoding.Latin1.GetString(RtssText.Compose(
+            rows, OverlayRowValues.Of("""{"runHistoryTable":"RH1\t1\t5\t1\t0\nC\tAvg\nR\t142.1\t-\t0\nA\t142.1\nT\tResult\tOff"}"""), Options, 0, [], "80000000").Text);
+
+        Assert.All(text.Split('\n')[1..^1], line => Assert.True(line.StartsWith("<S=100><S=50> <S=100>") || line.StartsWith("<S=50> <S=100>"), line));
+        Assert.All(text.Split('\n')[1..^1], line => Assert.EndsWith("<C><S=50> <S=100>", line));
+    }
 
     [Fact]
     public void Charts_of_the_frames_are_rtss_own()
@@ -137,18 +164,25 @@ public sealed class RtssTextTests
             + "<C=FFFFFF><A=3>1<A><C><C=FFFFFF><A=-8>142.1<A><C><C=FFFFFF><A=-8>98.0<A><C>\n"
             + "<C=FFFFFF><A=3>2<A><C><C=FF0000><A=-8>99.0<A><C><C=FF0000><A=-8>50.0<A><C><C=FFFFFF> -30.33 % <C>\n"
             + "<C=00FF00><A=3>=<A><C><C=00FF00><A=-8>142.1<A><C><C=00FF00><A=-8>98.0<A><C>",
-            text["<P=30,30><L0><S=100>".Length..^"<S><C>".Length]);
+            text["<P0><M=30,30,-30,-30><L0><S=100>".Length..^"<S><C>".Length]);
     }
 
+    // A first row that is a little longer each time, so that the text once ends wherever it can.
     [Fact]
     public void Too_many_rows_end_with_a_whole_one()
     {
-        var picture = RtssText.Compose(
-            Rows([.. Enumerable.Repeat<OverlayRowPart[]>([Reading("a name", "fps", "FPS")], 2000)]), OverlayRowValues.Of("""{"fps":60}"""), Options, 0, []);
-        var text = Encoding.Latin1.GetString(picture.Text);
+        foreach (var (background, end) in new[] { (null, "<S=100><C><S><C>"), ("80000000", "<S=100><C><S=50> <S=100>\n<S=25> <S><C>") })
+        {
+            for (var letters = 1; letters <= 130; letters++)
+            {
+                var picture = RtssText.Compose(
+                    Rows([[new OverlayRowText(new string('a', letters), White)], .. Enumerable.Repeat<OverlayRowPart[]>([Reading("a name", "fps", "FPS")], 400)]),
+                    OverlayRowValues.Of("""{"fps":60}"""), Options, 0, [], background);
 
-        Assert.InRange(picture.Text.Length, RtssMemory.TextBytes - 200, RtssMemory.TextBytes - 1);
-        Assert.EndsWith("<S=100><C><S><C>", text);
+                Assert.InRange(picture.Text.Length, RtssMemory.TextBytes - 200, RtssMemory.TextBytes - 1);
+                Assert.EndsWith(end, Encoding.Latin1.GetString(picture.Text));
+            }
+        }
     }
 
     public static TheoryData<string> Shipped =>

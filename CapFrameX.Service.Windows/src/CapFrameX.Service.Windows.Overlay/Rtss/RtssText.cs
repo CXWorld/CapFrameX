@@ -31,6 +31,10 @@ internal sealed record RtssPicture(byte[] Text, byte[] Objects);
 /// What another program shows after us, or RTSS itself, goes on below our rows, in whichever corner they are. So the last one ends without a line break: an
 /// empty line would count as one of the layer.
 /// </para>
+/// <para>
+/// What the user has set to lie behind the texts RTSS draws only where they begin at its own place. So a layer in a corner asks for it, with a little room
+/// around the rows.
+/// </para>
 /// </remarks>
 internal static class RtssText
 {
@@ -60,11 +64,13 @@ internal static class RtssText
     /// <param name="options">Size and place.</param>
     /// <param name="height">The height of the game's picture; 0 while unknown.</param>
     /// <param name="displayTimes">The display times of the last frames, the latest last: RTSS knows only when a frame was presented.</param>
-    public static RtssPicture Compose(OverlayRows rows, OverlayRowValues values, OverlayOptions options, int height, IReadOnlyList<float> displayTimes)
+    /// <param name="background">The colour behind the rows, as RTSS writes it; <c>null</c> for none.</param>
+    public static RtssPicture Compose(
+        OverlayRows rows, OverlayRowValues values, OverlayOptions options, int height, IReadOnlyList<float> displayTimes, string? background = null)
     {
         var scale = options.ScaleWithResolution && height > 0 ? height / 1080.0 : 1;
         var size = Math.Max(SmallestSize, (int)Math.Round(options.ZoomPercent * scale));
-        var writer = new Writer(size, OverlayRowsPicture.NameLetters(rows), values, displayTimes);
+        var writer = new Writer(size, OverlayRowsPicture.NameLetters(rows), values, displayTimes, background);
 
         writer.Begin(options.Anchor, (int)Math.Round(options.MarginX * scale), (int)Math.Round(options.MarginY * scale));
 
@@ -107,38 +113,56 @@ internal static class RtssText
         return clean.ToString().Trim();
     }
 
-    private sealed class Writer(int size, int names, OverlayRowValues values, IReadOnlyList<float> displayTimes)
+    private sealed class Writer(int size, int names, OverlayRowValues values, IReadOnlyList<float> displayTimes, string? background)
     {
+        // What no row may take, so that the end has its room in any case.
+        private const int EndBytes = 32;
+
         // The numbers of the runs stand before their rows, also in a design whose rows have no names.
         private const int RunLetters = 3;
 
-        private readonly int _small = Math.Max(SmallestSize, (int)Math.Round(size * OverlayRowsPicture.UnitShare));
+        private readonly int _small = Small(size);
         private readonly StringBuilder _row = new();
         private readonly MemoryStream _text = new();
         private readonly MemoryStream _objects = new();
+
+        // The room between the rows and the edges of their background: half a letter beside them, and a quarter of a line above and below.
+        private readonly string _side = background is null ? string.Empty : $"<S={Small(size)}> <S={size}>";
+        private readonly string _line = background is null ? string.Empty : $"<S={Small(size / 2)}> ";
         private bool _isFull;
         private bool _hasRow;
 
         public void Begin(OverlayAnchor anchor, int x, int y)
         {
-            // Places 0 to 8 are the corners, edges and the middle, row by row. The margins move the layer: those of the left and the top away from their edge,
-            // those of the right and the bottom towards it, so that these are negative. The top left needs neither: it is where the user has RTSS' display.
-            _row.Append(CultureInfo.InvariantCulture, $"{(anchor switch
+            // Places 0 to 8 are the corners, edges and the middle, row by row.
+            var (place, right, down) = anchor switch
             {
-                OverlayAnchor.TopRight => $"<P2><M=0,{y},{-x},0>",
-                OverlayAnchor.BottomLeft => $"<P6><M={x},0,0,{-y}>",
-                OverlayAnchor.BottomRight => $"<P8><M=0,0,{-x},{-y}>",
-                OverlayAnchor.TopCenter => $"<P1><M=0,{y},0,0>",
-                _ => $"<P={x},{y}>",
-            })}<L0><S={size}>");
+                OverlayAnchor.TopCenter => (1, 0, y),
+                OverlayAnchor.TopRight => (2, -x, y),
+                OverlayAnchor.BottomLeft => (6, x, -y),
+                OverlayAnchor.BottomRight => (8, -x, -y),
+                _ => (0, x, y),
+            };
+
+            // The left and the upper margin move what is in the layer, the right and the lower one the far edges of its background. The same the other way round,
+            // and both go together.
+            _row.Append(CultureInfo.InvariantCulture, $"<P{place}><M={right},{down},{-right},{-down}><L0>");
+
+            if (background is not null)
+            {
+                // A bar as large as the layer, and back to where it began.
+                _row.Append(CultureInfo.InvariantCulture, $"<C={background}><B=0,0>\b<C>{_line}\n");
+            }
+
+            _row.Append(CultureInfo.InvariantCulture, $"<S={size}>");
             Flush();
         }
 
         public RtssPicture End()
         {
             _isFull = false;
-            _row.Append("<S><C>");
-            Flush();
+            _row.Append(background is null ? "<S><C>" : $"\n{_line}<S><C>");
+            Flush(0);
 
             return new RtssPicture(_text.ToArray(), _objects.ToArray());
         }
@@ -158,6 +182,7 @@ internal static class RtssText
             }
 
             _hasRow = true;
+            _row.Append(_side);
 
             for (var index = 0; index < row.Parts.Count; index++)
             {
@@ -199,6 +224,7 @@ internal static class RtssText
                 }
             }
 
+            _row.Append(_side);
             Flush();
         }
 
@@ -258,13 +284,13 @@ internal static class RtssText
                 switch (line)
                 {
                     case ["C", .. var captions]:
-                        _row.Append('\n');
+                        Break();
                         Column(string.Empty, letters, runs.LabelColor);
                         Columns(captions, runs.LabelColor);
                         break;
 
                     case ["R", .. var numbers, var deviation, var outlier]:
-                        _row.Append('\n');
+                        Break();
                         Column($"{++number}", letters, runs.LabelColor);
                         Columns(numbers, outlier == "1" ? runs.OutlierColor : runs.Color);
 
@@ -276,13 +302,18 @@ internal static class RtssText
                         break;
 
                     case ["A", .. var result]:
-                        _row.Append('\n');
+                        Break();
                         Column("=", letters, runs.TitleColor);
                         Columns(result, runs.TitleColor);
                         break;
                 }
             }
         }
+
+        /// <summary>To the next line of the same row.</summary>
+        private void Break() => _row.Append(_side).Append('\n').Append(_side);
+
+        private static int Small(int size) => Math.Max(SmallestSize, (int)Math.Round(size * OverlayRowsPicture.UnitShare));
 
         private void Columns(IEnumerable<string> columns, OverlayRowColor color)
         {
@@ -363,12 +394,12 @@ internal static class RtssText
         }
 
         /// <summary>Adds what was written, as a whole or not at all: half a tag would be read as text.</summary>
-        private void Flush()
+        /// <param name="room">How many bytes stay free behind it.</param>
+        private void Flush(int room = EndBytes)
         {
             var bytes = Ansi.GetBytes(_row.ToString());
 
-            // The end has its room in any case.
-            if (!_isFull && _text.Length + bytes.Length < RtssMemory.TextBytes - 16)
+            if (!_isFull && _text.Length + bytes.Length < RtssMemory.TextBytes - room)
             {
                 _text.Write(bytes);
             }

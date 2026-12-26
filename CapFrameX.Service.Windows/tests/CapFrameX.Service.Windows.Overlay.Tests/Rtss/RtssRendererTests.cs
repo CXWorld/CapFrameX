@@ -56,6 +56,18 @@ public sealed class RtssRendererTests : IDisposable
     }
 
     [Fact]
+    public void What_the_user_has_behind_the_texts_lies_behind_the_rows_from_the_next_values_on()
+    {
+        ItRuns();
+        Show();
+        Assert.DoesNotContain("<B=", _rtss.TextOf(1));
+
+        _server.Background = "80000000";
+        Show();
+        Assert.Contains("<C=80000000><B=0,0>\b<C>", _rtss.TextOf(1));
+    }
+
+    [Fact]
     public async Task It_is_started_where_it_does_not_run_and_shows_the_design_then()
     {
         Assert.Equal((OverlayDelivery.Waiting, "RTSS is starting."), (Show().Delivery, _renderer.State.Detail));

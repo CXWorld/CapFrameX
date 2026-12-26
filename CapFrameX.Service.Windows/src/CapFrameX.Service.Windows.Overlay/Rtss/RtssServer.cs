@@ -52,12 +52,13 @@ internal sealed record RtssInstallation(string Program, Version? Version)
 /// <param name="WhoElseCanChange">Who but an administrator can change a folder, in words; <c>null</c> for nobody.</param>
 /// <param name="Start">Starts its program.</param>
 /// <param name="HasVulkan">Whether a process has Vulkan loaded.</param>
+/// <param name="Background">The colour the user has behind the texts in a game (<see cref="RtssProfiles"/>); <c>null</c> for none.</param>
 internal sealed record RtssServer(
-    Func<RtssInstallation?> Find, Func<bool> IsRunning, Func<string, string?> WhoElseCanChange, Action<string> Start, Func<int, bool> HasVulkan)
+    Func<RtssInstallation?> Find, Func<bool> IsRunning, Func<string, string?> WhoElseCanChange, Action<string> Start, Func<int, bool> HasVulkan, Func<int, string?> Background)
 {
     /// <summary>That of this PC.</summary>
     /// <param name="whoElseCanChange">The check the service has for its own folder.</param>
-    public static RtssServer OfThisPc(Func<string, string?> whoElseCanChange) => new(RtssInstallation.Find, IsProgramRunning, whoElseCanChange, StartProgram, IsVulkanLoaded);
+    public static RtssServer OfThisPc(Func<string, string?> whoElseCanChange) => new(RtssInstallation.Find, IsProgramRunning, whoElseCanChange, StartProgram, IsVulkanLoaded, RtssProfiles.OfThisPc().Background);
 
     private static bool IsProgramRunning()
     {
