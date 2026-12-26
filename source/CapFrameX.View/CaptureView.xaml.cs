@@ -184,10 +184,6 @@ namespace CapFrameX.View
 
         private void TextBox_MouseLeave(object sender, MouseEventArgs e)
         {
-            var textBox = sender as TextBox;
-            if (textBox.Text == string.Empty)
-                textBox.Text = "0";
-
             Keyboard.ClearFocus();
         }
 

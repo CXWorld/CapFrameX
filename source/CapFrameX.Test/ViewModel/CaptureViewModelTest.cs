@@ -11,6 +11,7 @@ using CapFrameX.Overlay;
 using CapFrameX.PresentMonInterface;
 using CapFrameX.Statistics.NetStandard.Contracts;
 using CapFrameX.Test.Mocks;
+using CapFrameX.View;
 using CapFrameX.ViewModel;
 using Microsoft.Extensions.Logging;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -23,7 +24,10 @@ using System.Linq;
 using System.Reactive.Disposables;
 using System.Reactive.Subjects;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
+using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Threading;
 
 namespace CapFrameX.Test.ViewModel
@@ -152,6 +156,29 @@ namespace CapFrameX.Test.ViewModel
             finally
             {
                 CultureInfo.CurrentCulture = before;
+                DisposeHeartbeat(sut);
+            }
+        }
+
+        // A click empties the box; without input the delay stays, whichever way the box is left.
+        [STATestMethod]
+        public void CaptureDelay_StaysWhenTheMouseLeavesTheEmptyBox()
+        {
+            var sut = CreateSut();
+            try
+            {
+                sut.CaptureDelayString = "3";
+                var box = new TextBox { DataContext = sut };
+                box.SetBinding(TextBox.TextProperty, new Binding(nameof(sut.CaptureDelayString)) { UpdateSourceTrigger = UpdateSourceTrigger.PropertyChanged });
+                var page = RuntimeHelpers.GetUninitializedObject(typeof(CaptureView));
+
+                foreach (string handler in new[] { "TextBox_PreviewMouseDown", "TextBox_MouseLeave" })
+                    typeof(CaptureView).GetMethod(handler, BindingFlags.Instance | BindingFlags.NonPublic).Invoke(page, new object[] { box, null });
+
+                Assert.AreEqual(3d, _appConfigurationMock.Object.CaptureDelay);
+            }
+            finally
+            {
                 DisposeHeartbeat(sut);
             }
         }
