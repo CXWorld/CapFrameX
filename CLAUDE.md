@@ -168,6 +168,7 @@ Files under `.claude/rules/`:
 
 **Capture and records**
 - `capture/process-list-and-target.md`: Listed processes, automatic target rules
+- `capture/capture-start.md`: Frames from before the start, handover from the archive to the capture
 - `capture/pmd-time-axis.md`: Powenetics and BENCHLAB samples on the QPC clock
 - `capture/rtss-interface.md`: RTSS frame times in captures, bounds of its shared memory
 - `capture/frameview-import.md`: Sensor columns of FrameView logs

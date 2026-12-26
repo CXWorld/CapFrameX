@@ -318,9 +318,8 @@ namespace CapFrameX.Data
             else
                 _captureStatusChange.OnNext(new CaptureStatus() { Status = ECaptureStatus.StartedTimer });
 
-            bool intializedStartTime = false;
-            double captureDataArchiveLastTime = 0;
-            string[] firstRow = null;
+            List<string[]> archivedRows = null;
+            bool archivedRowsAdded = false;
 
             // Replace the previous subscription instead of assigning over it, the way
             // StartFillArchive already does. The handle is the only way to dispose one, so
@@ -342,48 +341,21 @@ namespace CapFrameX.Data
                 _disposableCaptureStream = _captureService
                     .FrameDataStream
                     .Skip(1)
+                    // Still on the producer thread, where the archive has already received this row: what it
+                    // holds before the row and the rows from here on are every frame once.
+                    .Do(lineSplit => archivedRows ??= TakeArchivedRows(targetProcess, lineSplit))
                     .ObserveOn(_captureStreamScheduler)
                     .Subscribe(lineSplit =>
                     {
+                        if (!archivedRowsAdded)
+                        {
+                            archivedRowsAdded = true;
+                            captureData.AddRange(archivedRows);
+                            _logEntryManager.AddLogEntry("Stopped filling Archive", ELogMessageType.AdvancedInfo, false);
+                        }
+
                         if (GetProcessNameFromDataLine(lineSplit) == targetProcess)
                             captureData.Add(lineSplit);
-
-                        // The archive stops once the stream overlaps it. The first row of any
-                        // process shows that, so the archive stops as early as it always did.
-                        firstRow ??= lineSplit;
-
-                        if (!intializedStartTime)
-                        {
-                            double captureDataFirstTime = 0;
-                            try
-                            {
-                                captureDataFirstTime = GetCpuStartQpcFromDataLine(firstRow);
-                            }
-                            catch { return; }
-
-                            lock (_archiveLock)
-                            {
-                                if (_captureDataArchive.Count > 0)
-                                {
-                                    try
-                                    {
-                                        captureDataArchiveLastTime = GetCpuStartQpcFromDataLine(_captureDataArchive.Last);
-                                    }
-                                    catch { return; }
-                                }
-                            }
-
-                            if (captureDataFirstTime < captureDataArchiveLastTime)
-                            {
-                                intializedStartTime = true;
-
-                                // stop filling archive
-                                _fillArchive = false;
-                                _disposableArchiveStream?.Dispose();
-
-                                _logEntryManager.AddLogEntry("Stopped filling Archive", ELogMessageType.AdvancedInfo, false);
-                            }
-                        }
                     });
             }
 
@@ -689,6 +661,24 @@ namespace CapFrameX.Data
             }
         }
 
+        /// <summary>
+        /// Ends the archive and returns its rows of the process from before the first row of the capture.
+        /// </summary>
+        private List<string[]> TakeArchivedRows(string processName, string[] firstRow)
+        {
+            List<string[]> rows;
+            lock (_archiveLock)
+            {
+                _fillArchive = false;
+                rows = _captureDataArchive
+                    .TakeWhile(row => !ReferenceEquals(row, firstRow))
+                    .Where(row => GetProcessNameFromDataLine(row) == processName)
+                    .ToList();
+            }
+            _disposableArchiveStream?.Dispose();
+            return rows;
+        }
+
         private void ResetArchive()
         {
             lock (_archiveLock) _captureDataArchive.Clear();
@@ -825,7 +815,7 @@ namespace CapFrameX.Data
                 if (string.IsNullOrWhiteSpace(_currentCaptureOptions.ProcessInfo.Item1))
                     throw new InvalidDataException("Invalid process name!");
 
-                var adjustedCaptureData = GetAdjustedCaptureData(captureData);
+                var adjustedCaptureData = GetAdjustedCaptureData(captureData, (double)stopQpc / Stopwatch.Frequency);
 
                 if (!adjustedCaptureData.Any())
                 {
@@ -913,7 +903,7 @@ namespace CapFrameX.Data
         // The buffer of the running capture; empty between captures.
         internal IReadOnlyList<string[]> CaptureBuffer => _captureData;
 
-        private List<string[]> GetAdjustedCaptureData(List<string[]> captureData)
+        private List<string[]> GetAdjustedCaptureData(List<string[]> captureData, double qpcTimeStop)
         {
             if (!captureData.Any())
             {
@@ -938,136 +928,58 @@ namespace CapFrameX.Data
                     autoTermination = false;
             }
 
-            var uniqueProcessIdDict = new Dictionary<string, HashSet<string>>();
+            _logEntryManager.AddLogEntry($"Raw data count: {captureData.Count} frames of the target process '{_currentCaptureOptions.ProcessInfo.Item1}'",
+                ELogMessageType.AdvancedInfo, false);
 
-            foreach (var filteredCaptureDataLine in captureData)
+            // The archive may hold rows of a former instance of the game, or of a swap chain it has given up.
+            var framesSinceStart = captureData.Where(line => GetCpuStartQpcFromDataLine(line) >= _qpcTimeStart).ToList();
+
+            if (!framesSinceStart.Any(line => GetCpuStartQpcFromDataLine(line) <= qpcTimeStop))
             {
-                var currentProcess = GetProcessNameFromDataLine(filteredCaptureDataLine);
-                var currentProcessId = GetProcessIdFromDataLine(filteredCaptureDataLine);
-
-                if (!uniqueProcessIdDict.ContainsKey(currentProcess))
-                {
-                    var idHashSet = new HashSet<string>
-                    {
-                        currentProcessId
-                    };
-                    uniqueProcessIdDict.Add(currentProcess, idHashSet);
-                }
-                else
-                    uniqueProcessIdDict[currentProcess].Add(currentProcessId);
+                _logEntryManager.AddLogEntry("The target process has shown no frame during the capture.", ELogMessageType.Error, false);
+                return Enumerable.Empty<string[]>().ToList();
             }
 
-            if (uniqueProcessIdDict.Any(dict => dict.Value.Count() > 1))
+            if (framesSinceStart.Select(GetProcessIdFromDataLine).Distinct().Count() > 1)
+            {
                 _logEntryManager.AddLogEntry($"Multi instances detected. Capture data will be filtered.", ELogMessageType.BasicInfo, false);
-
-            _logEntryManager.AddLogEntry($"Raw data counts - Archive: {_captureDataArchive.Count} frames, Capture: {captureData.Count} frames of the target process",
-                ELogMessageType.AdvancedInfo, false);
-
-            var filteredArchive = _captureDataArchive.Where(line =>
-            {
-                var currentProcess = GetProcessNameFromDataLine(line);
-                return currentProcess == _currentCaptureOptions.ProcessInfo.Item1 && uniqueProcessIdDict[currentProcess].Count() == 1;
-            }).ToList();
-
-            var filteredCaptureData = captureData.Where(line =>
-            {
-                var currentProcess = GetProcessNameFromDataLine(line);
-                return currentProcess == _currentCaptureOptions.ProcessInfo.Item1 && uniqueProcessIdDict[currentProcess].Count() == 1;
-            }).ToList();
-
-            _logEntryManager.AddLogEntry($"After process filter - Archive: {filteredArchive.Count} frames, Capture: {filteredCaptureData.Count} frames " +
-                $"(target process: '{_currentCaptureOptions.ProcessInfo.Item1}')",
-                ELogMessageType.AdvancedInfo, false);
+                return Enumerable.Empty<string[]>().ToList();
+            }
 
             // Filter by dominant SwapChainAddress to handle mixed swap chain scenarios (e.g., CS2 with DXGI + Vulkan)
-            var allProcessFilteredData = filteredArchive.Concat(filteredCaptureData).ToList();
-            if (allProcessFilteredData.Any())
+            var swapChains = framesSinceStart
+                .GroupBy(GetSwapChainAddressFromDataLine)
+                .Select(chain => (Address: chain.Key, Frames: chain.Count()))
+                .OrderByDescending(chain => chain.Frames)
+                .ToList();
+
+            if (swapChains.Count > 1)
             {
-                var swapChainCounts = allProcessFilteredData
-                    .GroupBy(line => GetSwapChainAddressFromDataLine(line))
-                    .ToDictionary(g => g.Key, g => g.Count());
+                var swapChainInfo = string.Join(", ", swapChains.Select(chain => $"'{chain.Address}': {chain.Frames}"));
 
-                if (swapChainCounts.Count > 1)
-                {
-                    var dominantSwapChain = swapChainCounts.OrderByDescending(kvp => kvp.Value).First();
-                    var filteredOutCount = allProcessFilteredData.Count - dominantSwapChain.Value;
-
-                    // Log swap chain distribution in archive vs capture data for debugging
-                    var archiveSwapChainCounts = filteredArchive
-                        .GroupBy(line => GetSwapChainAddressFromDataLine(line))
-                        .ToDictionary(g => g.Key, g => g.Count());
-                    var captureSwapChainCounts = filteredCaptureData
-                        .GroupBy(line => GetSwapChainAddressFromDataLine(line))
-                        .ToDictionary(g => g.Key, g => g.Count());
-
-                    var archiveSwapChainInfo = string.Join(", ", archiveSwapChainCounts.Select(kvp => $"'{kvp.Key}': {kvp.Value}"));
-                    var captureSwapChainInfo = string.Join(", ", captureSwapChainCounts.Select(kvp => $"'{kvp.Key}': {kvp.Value}"));
-
-                    _logEntryManager.AddLogEntry($"Multiple SwapChains detected. Using dominant SwapChain '{dominantSwapChain.Key}' " +
-                        $"({dominantSwapChain.Value} frames). Filtered out {filteredOutCount} frames from {swapChainCounts.Count - 1} other SwapChain(s)." +
-                        Environment.NewLine + $"Archive SwapChains: [{archiveSwapChainInfo}]" +
-                        Environment.NewLine + $"Capture SwapChains: [{captureSwapChainInfo}]",
-                        ELogMessageType.BasicInfo, false);
-
-                    var archiveCountBeforeFilter = filteredArchive.Count;
-                    filteredArchive = filteredArchive
-                        .Where(line => GetSwapChainAddressFromDataLine(line) == dominantSwapChain.Key)
-                        .ToList();
-
-                    if (!filteredArchive.Any() && archiveCountBeforeFilter > 0)
-                    {
-                        _logEntryManager.AddLogEntry($"Archive emptied by SwapChain filter: archive had {archiveCountBeforeFilter} frames but none from dominant SwapChain '{dominantSwapChain.Key}'. " +
-                            $"Archive contained only: [{archiveSwapChainInfo}]",
-                            ELogMessageType.Error, false);
-                    }
-
-                    filteredCaptureData = filteredCaptureData
-                        .Where(line => GetSwapChainAddressFromDataLine(line) == dominantSwapChain.Key)
-                        .ToList();
-                }
+                _logEntryManager.AddLogEntry($"Multiple SwapChains detected. Using dominant SwapChain '{swapChains[0].Address}' " +
+                    $"({swapChains[0].Frames} frames). Filtered out {framesSinceStart.Count - swapChains[0].Frames} frames from {swapChains.Count - 1} other SwapChain(s)." +
+                    Environment.NewLine + $"SwapChains: [{swapChainInfo}]",
+                    ELogMessageType.BasicInfo, false);
             }
 
-            if (!filteredArchive.Any())
-            {
-                _logEntryManager.AddLogEntry($"Empty archive. Unable to process capture data", ELogMessageType.Error, false);
-                return Enumerable.Empty<string[]>().ToList();
-            }
+            var filteredCaptureData = captureData.Where(line => GetSwapChainAddressFromDataLine(line) == swapChains[0].Address).ToList();
 
-            // Distinct archive and live stream
-            var lastArchiveTime = GetCpuStartQpcFromDataLine(filteredArchive.Last());
-            int distinctIndex = 0;
-            for (int i = 0; i < filteredCaptureData.Count; i++)
-            {
-                if (GetCpuStartQpcFromDataLine(filteredCaptureData[i]) <= lastArchiveTime)
-                    distinctIndex++;
-                else
-                    break;
-            }
-
-            if (distinctIndex == 0)
-            {
-                _logger.LogWarning("Something went wrong getting union capture data. We cant use the data from archive(First CaptureDataTime was {firstCaptureTime}, last ArchiveTime was {lastArchiveTime})", GetCpuStartQpcFromDataLine(filteredCaptureData.First()), lastArchiveTime);
-                _logEntryManager.AddLogEntry("Comparison with archive data is invalid.", ELogMessageType.Error, false);
-
-                return Enumerable.Empty<string[]>().ToList();
-            }
-
-            var unionCaptureData = filteredArchive.Concat(filteredCaptureData.Skip(distinctIndex)).ToList();
-            var unionCaptureDataStartTime = GetCpuStartQpcFromDataLine(unionCaptureData.First());
-            var unionCaptureDataEndTime = GetCpuStartQpcFromDataLine(unionCaptureData.Last());
+            var captureDataStartTime = GetCpuStartQpcFromDataLine(filteredCaptureData.First());
+            var captureDataEndTime = GetCpuStartQpcFromDataLine(filteredCaptureData.Last());
 
             var captureInterval = new List<string[]>();
 
             double startTime = 0;
 
             // find first dataline that fits start of valid interval
-            for (int i = 0; i < unionCaptureData.Count - 1; i++)
+            for (int i = 0; i < filteredCaptureData.Count - 1; i++)
             {
-                var currentQpcTime = GetCpuStartQpcFromDataLine(unionCaptureData[i + 1]);
+                var currentQpcTime = GetCpuStartQpcFromDataLine(filteredCaptureData[i + 1]);
 
                 if (currentQpcTime >= _qpcTimeStart)
                 {
-                    startTime = GetCpuStartQpcFromDataLine(unionCaptureData[i]);
+                    startTime = GetCpuStartQpcFromDataLine(filteredCaptureData[i]);
                     break;
                 }
             }
@@ -1078,17 +990,17 @@ namespace CapFrameX.Data
                 return Enumerable.Empty<string[]>().ToList();
             }
 
-            _logEntryManager.AddLogEntry($"Length captured data + archive ({filteredArchive.Count} frames) in sec: " + $"{Math.Round(unionCaptureDataEndTime - unionCaptureDataStartTime, 2, MidpointRounding.AwayFromZero).ToString(CultureInfo.InvariantCulture)}" + Environment.NewLine
-                + $"Length captured data QPCTime start to end with buffer in sec: " + $"{Math.Round(unionCaptureDataEndTime - startTime, 2, MidpointRounding.AwayFromZero).ToString(CultureInfo.InvariantCulture)}", ELogMessageType.AdvancedInfo, false);
+            _logEntryManager.AddLogEntry($"Length captured data ({filteredCaptureData.Count} frames) in sec: " + $"{Math.Round(captureDataEndTime - captureDataStartTime, 2, MidpointRounding.AwayFromZero).ToString(CultureInfo.InvariantCulture)}" + Environment.NewLine
+                + $"Length captured data QPCTime start to end with buffer in sec: " + $"{Math.Round(captureDataEndTime - startTime, 2, MidpointRounding.AwayFromZero).ToString(CultureInfo.InvariantCulture)}", ELogMessageType.AdvancedInfo, false);
 
             if (!autoTermination)
             {
-                for (int i = 0; i < unionCaptureData.Count; i++)
+                for (int i = 0; i < filteredCaptureData.Count; i++)
                 {
-                    var currentQpcTime = GetCpuStartQpcFromDataLine(unionCaptureData[i]);
+                    var currentQpcTime = GetCpuStartQpcFromDataLine(filteredCaptureData[i]);
 
-                    if (currentQpcTime >= _qpcTimeStart && currentQpcTime - startTime <= stopwatchTime)
-                        captureInterval.Add(unionCaptureData[i]);
+                    if (currentQpcTime >= _qpcTimeStart && currentQpcTime <= qpcTimeStop)
+                        captureInterval.Add(filteredCaptureData[i]);
                 }
 
                 if (!captureInterval.Any())
@@ -1101,22 +1013,20 @@ namespace CapFrameX.Data
             {
                 double normalizeTimeOffset = 0;
 
-                for (int i = 0; i < unionCaptureData.Count; i++)
+                for (int i = 0; i < filteredCaptureData.Count; i++)
                 {
-                    var currentStartTime = GetCpuStartQpcFromDataLine(unionCaptureData[i]);
+                    var currentStartTime = GetCpuStartQpcFromDataLine(filteredCaptureData[i]);
+
+                    // The file starts with the first frame after startTime (see
+                    // DropFramesOfFirstStartTime), so the defined time counts from it.
+                    if (normalizeTimeOffset == 0 && currentStartTime > startTime)
+                        normalizeTimeOffset = currentStartTime - startTime;
 
                     var currentRecordTime = Math.Round(currentStartTime - startTime, 3, MidpointRounding.AwayFromZero);
                     var maxRecordTime = Math.Round(definedTime + normalizeTimeOffset, 3, MidpointRounding.AwayFromZero);
 
                     if (currentStartTime >= startTime && currentRecordTime <= maxRecordTime)
-                    {
-                        captureInterval.Add(unionCaptureData[i]);
-
-                        // The file starts with the first frame after startTime (see
-                        // DropFramesOfFirstStartTime), so the defined time counts from it.
-                        if (normalizeTimeOffset == 0 && currentStartTime > startTime)
-                            normalizeTimeOffset = currentStartTime - startTime;
-                    }
+                        captureInterval.Add(filteredCaptureData[i]);
                 }
             }
 
