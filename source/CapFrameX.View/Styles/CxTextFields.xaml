@@ -1,5 +1,6 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:controls="clr-namespace:CapFrameX.View.Controls">
 	<ResourceDictionary.MergedDictionaries>
 		<!--The BasedOn keys below have to resolve wherever this dictionary is merged.-->
 		<ResourceDictionary Source="pack://application:,,,/MaterialDesignThemes.Wpf;component/Themes/MaterialDesignTheme.TextBox.xaml" />
@@ -52,6 +53,7 @@
 
 	<Style x:Key="CxComboBox" TargetType="{x:Type ComboBox}" BasedOn="{StaticResource MaterialDesignComboBox}">
 		<Setter Property="VerticalContentAlignment" Value="Bottom" />
+		<Setter Property="controls:ComboBoxArrow.FollowsText" Value="True" />
 	</Style>
 
 	<!--App-wide defaults, replacing the implicit styles from MaterialDesign3.Defaults.xaml.-->
