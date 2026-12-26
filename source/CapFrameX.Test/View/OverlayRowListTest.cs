@@ -155,7 +155,7 @@ namespace CapFrameX.Test.View
             Assert.AreEqual(1, places.Distinct().Count(), string.Join(" ", places));
         }
 
-        // 780x480 is what the smallest window of 1224x660 leaves for the page.
+        // The smallest window, 1264x660, leaves 820x480 for the page.
         [TestMethod]
         public void TheHint_FitsInEveryLanguage()
         {

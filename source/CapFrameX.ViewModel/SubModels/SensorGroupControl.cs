@@ -43,7 +43,9 @@ namespace CapFrameX.ViewModel.SubModels
                    .Where(item => item.Name == "CPU Total"
                        || item.Name == "CPU Max"
                        || item.Name == "CPU Max Clock"
-                       || item.Name == "CPU Package"))
+                       || item.Name == "CPU Package"
+                       || item.Name == "CPU Package (Tctl/Tdie)"
+                       || item.Name == "CPU (Tdie)"))
             {
                 entry.UseForLogging = logEntry;
             }
@@ -52,7 +54,7 @@ namespace CapFrameX.ViewModel.SubModels
         private void ManageCpuThreadLoadEntries(bool logEntry)
         {
             foreach (var entry in _sensorViewModel.SensorEntries
-                   .Where(item => item.SensorType == "Load" && item.Name.Contains("CPU Core")))
+                   .Where(item => item.SensorType == "Load" && item.Name.Contains("Core #")))
             {
                 entry.UseForLogging = logEntry;
             }
@@ -61,7 +63,8 @@ namespace CapFrameX.ViewModel.SubModels
         private void ManageCpuCoreClocksEntries(bool logEntry)
         {
             foreach (var entry in _sensorViewModel.SensorEntries
-                   .Where(item => item.SensorType == "Clock" && item.Name.Contains("CPU Core")))
+                   .Where(item => item.SensorType == "Clock" && item.Name.Contains("Core #")
+                       && !item.Name.Contains("(Effective)")))
             {
                 entry.UseForLogging = logEntry;
             }

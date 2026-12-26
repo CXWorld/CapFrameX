@@ -196,7 +196,7 @@
                             </materialDesign:Card>
                         </Popup>
                         <materialDesign:PackIcon DockPanel.Dock="Right" Kind="Magnify" Width="20" Height="20"
-                            Margin="0 0 4 4" VerticalAlignment="Center" Opacity="0.6"
+                            Margin="0 0 4 0" VerticalAlignment="Center" Opacity="0.6"
                             Foreground="{DynamicResource MaterialDesign.Brush.Foreground}"/>
                         <materialDesign:PopupBox x:Name="ColumnOptionsPopup" DockPanel.Dock="Left" VerticalAlignment="Center" Margin="0 0 8 0" StaysOpen="True" ToolTipService.ShowDuration="25000"
                             Foreground="{DynamicResource MaterialDesign.Brush.Foreground}">

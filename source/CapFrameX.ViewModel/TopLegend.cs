@@ -1,15 +1,22 @@
 using OxyPlot;
 using OxyPlot.Legends;
+using System;
+using System.Collections.Generic;
+using System.Linq;
 
 namespace CapFrameX.ViewModel
 {
     /// <summary>
-    /// A legend above the plot area. With many records it would leave no room for the chart, so it
-    /// lies on the chart as soon as it needs more than a third of the height.
+    /// A legend above the plot area. Names of several lines are written on one line as soon as the
+    /// legend needs more than a third of the height, in smaller letters where they are too wide. With
+    /// many records it would still leave no room for the chart, so it lies on the chart then.
     /// </summary>
     internal class TopLegend : Legend
     {
         private const double MAX_HEIGHT_SHARE = 1d / 3;
+        private const double MIN_FONT_SIZE = 10;
+
+        private readonly List<(OxyPlot.Series.Series Series, string Title, string JoinedTitle)> _joinedTitles = new();
 
         public TopLegend()
         {
@@ -24,6 +31,8 @@ namespace CapFrameX.ViewModel
         public override void EnsureLegendProperties()
         {
             LegendPlacement = LegendPlacement.Outside;
+            LegendFontSize = double.NaN;
+            RestoreTitles();
             base.EnsureLegendProperties();
         }
 
@@ -37,8 +46,40 @@ namespace CapFrameX.ViewModel
             if (LegendPlacement == LegendPlacement.Inside || size.Height <= PlotModel.Height * MAX_HEIGHT_SHARE)
                 return size;
 
+            JoinTitles();
+            double fontSize = PlotModel.DefaultFontSize;
+            do
+            {
+                LegendFontSize = fontSize--;
+                size = base.GetLegendSize(rc, availableLegendArea);
+                if (size.Height <= PlotModel.Height * MAX_HEIGHT_SHARE && size.Width < availableLegendArea.Width)
+                    return size;
+            }
+            while (fontSize >= MIN_FONT_SIZE);
+
+            LegendFontSize = double.NaN;
+            RestoreTitles();
             LegendPlacement = LegendPlacement.Inside;
             return OxySize.Empty;
+        }
+
+        private void JoinTitles()
+        {
+            foreach (var series in PlotModel.Series.Where(series => series.Title?.Contains('\n') == true))
+            {
+                string title = series.Title;
+                series.Title = string.Join(" · ", title.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries));
+                _joinedTitles.Add((series, title, series.Title));
+            }
+        }
+
+        private void RestoreTitles()
+        {
+            // A title set since the last drawing stays.
+            foreach (var (series, title, joinedTitle) in _joinedTitles)
+                if (series.Title == joinedTitle)
+                    series.Title = title;
+            _joinedTitles.Clear();
         }
     }
 }

@@ -91,6 +91,9 @@ namespace CapFrameX.Data
         private CaptureOptions _currentCaptureOptions;
         private long _timestampStopCapture;
         private bool _isCapturing;
+        private readonly object _stopGate = new object();
+        private bool _isStopping;
+        private Task _stopTask = Task.CompletedTask;
         private ISubject<CaptureStatus> _captureStatusChange =
             new BehaviorSubject<CaptureStatus>(new CaptureStatus { Status = ECaptureStatus.Stopped });
         private List<float> _aggregatedRTSSFrameTimes;
@@ -116,6 +119,13 @@ namespace CapFrameX.Data
         public bool LockCaptureService { get; private set; }
 
         public bool DelayCountdownRunning { get; set; }
+
+        /// <summary>
+        /// A capture counts until its file is written: <see cref="IsCapturing"/> turns false before
+        /// that, <see cref="LockCaptureService"/> only after. The combined file of an aggregation follows later.
+        /// </summary>
+        public bool IsBusy => IsCapturing || LockCaptureService || DelayCountdownRunning
+            || !_overlayService.AggregatedFileWrite.IsCompleted;
 
         public bool OSDAutoDisabled { get; set; } = false;
 
@@ -200,8 +210,11 @@ namespace CapFrameX.Data
             _logger.LogInformation("Capture start requested for {process} (PID {pid}).",
                 options.ProcessInfo.Item1, options.ProcessInfo.Item2);
 
-            if (IsCapturing)
+            if (IsCapturing || DelayCountdownRunning)
                 throw new InvalidOperationException("Capture already running.");
+            // Its options, times and sensor data are still needed.
+            if (LockCaptureService)
+                throw new InvalidOperationException("The previous capture is still being saved.");
 
             if (!GetAllFilteredProcesses(new HashSet<string>()).Contains(options.ProcessInfo))
                 throw new ArgumentException($"Process {options.ProcessInfo} not found");
@@ -426,16 +439,74 @@ namespace CapFrameX.Data
             if (!IsCapturing)
                 throw new InvalidOperationException("No capture running.");
 
-            _logEntryManager.AddLogEntry("Capture finished", ELogMessageType.BasicInfo, false);
+            await StopRunningCapture();
+        }
 
-            LockCaptureService = true;
+        /// <summary>
+        /// Ends a running capture or countdown, and completes once the files of the last capture are written.
+        /// </summary>
+        public async Task FinishCapture()
+        {
+            if (DelayCountdownRunning)
+                await StopCapture();
 
+            await StopRunningCapture();
+            await _overlayService.AggregatedFileWrite;
+        }
+
+        /// <summary>
+        /// The hotkey, the end of the capture time and the exit can stop the same capture. It is
+        /// stopped once, and all of them wait for its file.
+        /// </summary>
+        private Task StopRunningCapture()
+        {
+            lock (_stopGate)
+            {
+                if (IsCapturing && !_isStopping)
+                {
+                    _isStopping = true;
+                    LockCaptureService = true;
+                    // On a thread of its own: under the load of a game, the pool can take seconds to start it.
+                    _stopTask = Task.Factory.StartNew(StopAndWriteCapture, CancellationToken.None,
+                        TaskCreationOptions.LongRunning, TaskScheduler.Default).Unwrap();
+                }
+
+                return _stopTask;
+            }
+        }
+
+        private async Task StopAndWriteCapture()
+        {
             long stopQpc = Stopwatch.GetTimestamp();
             using var trace = Interlocked.Exchange(ref _osdTrace, null);
+            try
+            {
+                List<string[]> captureData;
+                try
+                {
+                    captureData = await StopRecording();
+                }
+                finally
+                {
+                    _isStopping = false;
+                }
+
+                await WriteExtractedCaptureDataToFileAsync(captureData, trace, stopQpc);
+            }
+            finally
+            {
+                LockCaptureService = false;
+            }
+        }
+
+        private async Task<List<string[]>> StopRecording()
+        {
+            _logEntryManager.AddLogEntry("Capture finished", ELogMessageType.BasicInfo, false);
+
             _timestampStopCapture = new DateTimeOffset(DateTime.UtcNow).ToUnixTimeMilliseconds();
-            await _sensorService.StopSensorLogging();
+            await TryStop(_sensorService.StopSensorLogging);
             _soundManager.PlaySound(Sound.CaptureStopped);
-            _overlayService.StopCaptureTimer();
+            TryStop(_overlayService.StopCaptureTimer);
             _autoCompletionDisposableStream?.Dispose();
             _captureStatusChange.OnNext(new CaptureStatus() { Status = ECaptureStatus.Processing });
 
@@ -446,20 +517,11 @@ namespace CapFrameX.Data
             if (OSDAutoDisabled)
             {
                 OSDAutoDisabled = false;
-                // The renderer may have been switched off during the capture; then the overlay stays off.
-                if (_appConfiguration.OverlayRenderer != EOverlayRenderer.Off)
-                {
-                    _appConfiguration.IsOverlayActive = true;
-                    _overlayService.IsOverlayActiveStream.OnNext(true);
-                }
-                // Gives back what the start took, also after a switch to another renderer.
-                if (_rtssOsdAutoDisabled)
-                    _rtssService.OnOSDOn();
-                _rtssOsdAutoDisabled = false;
+                TryStop(ShowAutoDisabledOverlay);
+                TryStop(ShowAutoDisabledRtssOsd);
             }
 
-            if (_appConfiguration.FeedsRtss())
-                _rtssService.Refresh();
+            TryStop(RefreshRtss);
 
             _logEntryManager.AddLogEntry($"Running offset of {PRESICE_OFFSET}ms to gather latest frames", ELogMessageType.AdvancedInfo, false);
 
@@ -478,15 +540,62 @@ namespace CapFrameX.Data
                 _captureStreamScheduler = null;
             }
 
-            StopPmdLogging();
+            TryStop(StopPmdLogging);
 
             _logEntryManager.AddLogEntry("Processing captured data", ELogMessageType.BasicInfo, false);
 
+            TryStop(RefreshRtss);
+
+            return captureData;
+        }
+
+        private void ShowAutoDisabledOverlay()
+        {
+            // The renderer may have been switched off during the capture; then the overlay stays off.
+            if (_appConfiguration.OverlayRenderer == EOverlayRenderer.Off)
+                return;
+
+            _appConfiguration.IsOverlayActive = true;
+            _overlayService.IsOverlayActiveStream.OnNext(true);
+        }
+
+        private void ShowAutoDisabledRtssOsd()
+        {
+            // Gives back what the start took, also after a switch to another renderer.
+            if (_rtssOsdAutoDisabled)
+                _rtssService.OnOSDOn();
+            _rtssOsdAutoDisabled = false;
+        }
+
+        private void RefreshRtss()
+        {
             if (_appConfiguration.FeedsRtss())
                 _rtssService.Refresh();
+        }
 
-            await WriteExtractedCaptureDataToFileAsync(captureData, trace, stopQpc);
-            LockCaptureService = false;
+        // A service that fails at the stop must not cost the captured frames.
+        private async Task TryStop(Func<Task> step)
+        {
+            try
+            {
+                await step();
+            }
+            catch (Exception e)
+            {
+                _logger.LogError(e, "Error while stopping the capture. Its file is written nevertheless.");
+            }
+        }
+
+        private void TryStop(Action step)
+        {
+            try
+            {
+                step();
+            }
+            catch (Exception e)
+            {
+                _logger.LogError(e, "Error while stopping the capture. Its file is written nevertheless.");
+            }
         }
 
         private void AttachOsdTrace(int pid)
@@ -754,7 +863,7 @@ namespace CapFrameX.Data
 
                 if (_appConfiguration.UseRunHistory)
                 {
-                    await Task.Factory.StartNew(() => _overlayService.AddRunToHistory(sessionRun, _currentCaptureOptions.ProcessInfo.Item1, _currentCaptureOptions.RecordDirectory));
+                    TryStop(() => _overlayService.AddRunToHistory(sessionRun, _currentCaptureOptions.ProcessInfo.Item1, _currentCaptureOptions.RecordDirectory));
                 }
 
                 // The PresentMon drain has finished. Copy committed events while saving
@@ -794,9 +903,8 @@ namespace CapFrameX.Data
             }
             finally
             {
-                // Otherwise the buffer stays referenced until the next capture. MCP and REST start
-                // captures without waiting for LockCaptureService, so a new capture may already
-                // have put its own list in place; that one is kept.
+                // Otherwise the buffer stays referenced until the next capture. After a save LockCaptureService
+                // is already false, so a new capture may have put its own list in place; that one is kept.
                 Interlocked.CompareExchange(ref _captureData, new List<string[]>(), captureData);
                 await traceExport;
             }

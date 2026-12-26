@@ -23,6 +23,7 @@
                 <ResourceDictionary Source="Styles/CustomRangeSliderStyle.xaml" />
                 <ResourceDictionary Source="Styles/CxExpander.xaml" />
                 <ResourceDictionary Source="Styles/CxTabHeaders.xaml" />
+                <ResourceDictionary Source="Styles/CxTables.xaml" />
             </ResourceDictionary.MergedDictionaries>
             <mvvm:EnumDescriptionConverter x:Key="EnumDescriptionConverter"/>
             <mvvm:InvertBoolConverter x:Key="InvertBoolConverter"/>
@@ -330,7 +331,7 @@
                         <TabControl FocusVisualStyle="{x:Null}" x:Name="StatisticsTabControl" >
                             <TabItem Header="{loc:Tr DataView_Stuttering}">
                                 <Grid Margin="{StaticResource CxTabContentMargin}">
-                                    <lvc:PieChart HorizontalAlignment="Left" Margin="13 0 0 0" Width="165" Height="165" Hoverable="False" Series="{Binding StutteringStatisticCollection}" 
+                                    <lvc:PieChart HorizontalAlignment="Left" Margin="8 0 0 0" Width="150" Height="150" Hoverable="False" Series="{Binding StutteringStatisticCollection}" 
 								        LegendLocation="Left" DataClick="Chart_OnDataClick" DataTooltip="{x:Null}" StartingRotationAngle="0">
                                         <lvc:PieChart.ChartLegend>
                                             <lvc:DefaultLegend FontSize="14" FontWeight="Medium"/>
@@ -473,7 +474,7 @@
                                             <Setter Property="Background" Value="{DynamicResource MaterialDesign.Brush.Card.Background}"/>
                                         </Style>
                                         <Style x:Key="CellStyle" TargetType="DataGridCell">
-                                            <Setter Property="Padding" Value="5 5 5 0" />
+                                            <Setter Property="Padding" Value="8 5 5 0" />
                                             <Setter Property="Background" Value="{DynamicResource MaterialDesign.Brush.Card.Background}"/>
                                             <Setter Property="BorderBrush" Value="Transparent"/>
                                             <Setter Property="Validation.ErrorTemplate" Value="{x:Null}" />
@@ -509,22 +510,22 @@
                                     <DataGrid.Columns>
                                         <DataGridTextColumn Binding="{Binding Name, Mode=OneWay}"                                                           
                                             Header="{loc:Tr DataView_Sensor}"       
-                                            MinWidth="175"
+                                            Width="*" MinWidth="130" ElementStyle="{StaticResource TrimmedCellText}"
                                             IsReadOnly="True"
                                             CellStyle="{StaticResource CellStyle}"/>
                                         <DataGridTextColumn Binding="{Binding MinValue, Mode=OneWay}"
                                             Header="{loc:Tr DataView_Min}"
-                                            Width="72"
+                                            Width="60"
                                             IsReadOnly="True"
                                             CellStyle="{StaticResource CellStyle}"/>
                                         <DataGridTextColumn Binding="{Binding AverageValue, Mode=OneWay}"
                                             Header="{loc:Tr DataView_Avg}"
-                                            Width="72"
+                                            Width="60"
                                             IsReadOnly="True"
                                             CellStyle="{StaticResource CellStyle}"/>
                                         <DataGridTextColumn Binding="{Binding MaxValue, Mode=OneWay}"
                                             Header="{loc:Tr DataView_Max}"
-                                            Width="72"
+                                            Width="60"
                                             IsReadOnly="True"
                                             CellStyle="{StaticResource CellStyle}"/>
                                     </DataGrid.Columns>
@@ -547,7 +548,7 @@
                                             <Setter Property="Background" Value="{DynamicResource MaterialDesign.Brush.Card.Background}"/>
                                         </Style>
                                         <Style x:Key="CellStyle" TargetType="DataGridCell">
-                                            <Setter Property="Padding" Value="5 5 5 0" />
+                                            <Setter Property="Padding" Value="8 5 5 0" />
                                             <Setter Property="Background" Value="{DynamicResource MaterialDesign.Brush.Card.Background}"/>
                                             <Setter Property="BorderBrush" Value="Transparent"/>
                                             <Setter Property="Validation.ErrorTemplate" Value="{x:Null}" />
@@ -583,12 +584,12 @@
                                     <DataGrid.Columns>
                                         <DataGridTextColumn Binding="{Binding Name, Mode=OneWay}"                                                           
                                             Header="{loc:Tr DataView_Sensor2}"       
-                                            MinWidth="175"
+                                            Width="*" MinWidth="130" ElementStyle="{StaticResource TrimmedCellText}"
                                             IsReadOnly="True"
                                             CellStyle="{StaticResource CellStyle}"/>
                                         <DataGridTextColumn Binding="{Binding MinValue, Mode=OneWay}"
                                             Header="{loc:Tr DataView_Min2}"
-                                            Width="72"
+                                            Width="60"
                                             IsReadOnly="True"
                                             CellStyle="{StaticResource CellStyle}"/>
                                         <DataGridTextColumn Binding="{Binding AverageValue, Mode=OneWay}"
@@ -598,7 +599,7 @@
                                             CellStyle="{StaticResource CellStyle}"/>
                                         <DataGridTextColumn Binding="{Binding MaxValue, Mode=OneWay}"
                                             Header="{loc:Tr DataView_Max2}"
-                                            Width="72"
+                                            Width="60"
                                             IsReadOnly="True"
                                             CellStyle="{StaticResource CellStyle}"/>
                                     </DataGrid.Columns>

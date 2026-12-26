@@ -92,6 +92,34 @@ namespace CapFrameX.Test.Configuration
             Assert.IsInstanceOfType(reported, typeof(DirectoryNotFoundException));
         }
 
+        // CapFrameX waits for the pending save before it closes.
+        [TestMethod]
+        public async Task AChangeDuringASave_IsPartOfThePendingSave()
+        {
+            var storage = CreateStorage();
+            await storage.Load();
+
+            storage.SetValue("First", new ChangesAnotherSetting(() => storage.SetValue("Second", 2)));
+            await WaitForSave(storage);
+
+            Assert.AreEqual(2, JObject.Parse(File.ReadAllText(SettingsPath)).Value<int>("Second"));
+        }
+
+        // Read while the file is written, after the settings to write were collected.
+        private sealed class ChangesAnotherSetting(Action change)
+        {
+            private Action _change = change;
+
+            public int Value
+            {
+                get
+                {
+                    System.Threading.Interlocked.Exchange(ref _change, null)?.Invoke();
+                    return 1;
+                }
+            }
+        }
+
         private JsonSettingsStorage CreateStorage()
         {
             var paths = new Mock<IPathService>();

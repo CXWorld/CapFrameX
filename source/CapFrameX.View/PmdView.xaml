@@ -65,7 +65,7 @@
 						<StackPanel x:Name="PoweneticsMetricsPanel">
 							<GroupBox Header="{loc:Tr PmdView_GPUTotalPower}" FontSize="17" Style="{StaticResource PmdMetricGroupBox}">
 								<StackPanel Orientation="Vertical" Margin="0 -0 0 -0">
-									<materialDesign:PackIcon Foreground="Red" HorizontalAlignment="Right" Margin="0 -55 6 0" Visibility="{Binding PoweneticsViewModel.PmdMetrics.GpuPowerIncomplete, Converter={StaticResource TrueToVisibleConverter}}" 
+									<materialDesign:PackIcon Foreground="Red" HorizontalAlignment="Right" Margin="0 -46 -3 0" Visibility="{Binding PoweneticsViewModel.PmdMetrics.GpuPowerIncomplete, Converter={StaticResource TrueToVisibleConverter}}" 
 										Kind="Information" VerticalAlignment="Center" >
 										<materialDesign:PackIcon.ToolTip>
 											<TextBlock Text="{loc:Tr PmdView_SomeNeededPowerSourcesAre}"/>
@@ -151,7 +151,7 @@
 							</GroupBox>
 							<GroupBox Header="{loc:Tr PmdView_SystemPower}" FontSize="17" Style="{StaticResource PmdMetricGroupBox}">
 								<StackPanel Orientation="Vertical" Margin="0 -0 0 -0">
-									<materialDesign:PackIcon Foreground="Red" HorizontalAlignment="Right" Margin="0 -55 6 0" Visibility="{Binding PoweneticsViewModel.PmdMetrics.SystemPowerIncomplete, Converter={StaticResource TrueToVisibleConverter}}" 
+									<materialDesign:PackIcon Foreground="Red" HorizontalAlignment="Right" Margin="0 -46 -3 0" Visibility="{Binding PoweneticsViewModel.PmdMetrics.SystemPowerIncomplete, Converter={StaticResource TrueToVisibleConverter}}" 
 										Kind="Information" VerticalAlignment="Center" >
 										<materialDesign:PackIcon.ToolTip>
 											<TextBlock Text="{loc:Tr PmdView_SomeNeededPowerSourcesAre2}"/>

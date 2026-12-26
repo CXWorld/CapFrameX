@@ -196,11 +196,13 @@ namespace CapFrameX.Test.Mocks
             IsLoggingActiveStream.OnNext(true);
         }
 
+        public Exception StopError { get; set; }
+
         public Task StopSensorLogging()
         {
             _isLogging = false;
             IsLoggingActiveStream.OnNext(false);
-            return Task.CompletedTask;
+            return StopError == null ? Task.CompletedTask : Task.FromException(StopError);
         }
 
         public ISessionSensorData2 GetSensorSessionData()

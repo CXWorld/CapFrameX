@@ -2,6 +2,9 @@
 paths:
   - "source/CapFrameX/App.xaml.cs"
   - "source/CapFrameX/Bootstrapper.cs"
+  - "source/CapFrameX/Shell.xaml.cs"
+  - "source/CapFrameX/InstanceActivation.cs"
+  - "source/CapFrameX.Data/CaptureManager.cs"
   - "source/CapFrameX/CapFrameXViewRegion.cs"
   - "source/**/DeferredRegionViews*.cs"
   - "source/**/MainWindowReveal*.cs"
@@ -43,16 +46,56 @@ marked as selected while the Info page stayed until a second click. The page of 
 next and opened as soon as it is there, unless another tab was opened meanwhile. Tests:
 `DeferredRegionViewsTest`.
 
+## Second start
+
+A second start asks the running CapFrameX for its window and ends. `InstanceActivation` is a named
+event, created right after the single-instance mutex, so a request during the startup waits until the
+window is there. `Shell.BringToFront` then shows it as it was before it was minimized or hidden in the
+tray; the tray icon uses the same method. Up to 1.9.3 the second start looked for
+`Process.MainWindowHandle` from outside: in the tray there is none ("There is already an instance
+running..."), and with the hook-free renderer Windows returned the overlay window, so nothing happened.
+Tests: `InstanceActivationTest`.
+
+## Settings that cannot be read
+
+`JsonSettingsStorage` writes a new file and swaps it with `AppSettings.json`, so a crash or a power cut
+leaves the former or the new settings, never a part. `File.Replace` and not `File.Move`: the move fails
+while a program that shares the file for deletion, such as a backup, has it open. A file that is no
+settings object (cut off, empty, zeros) is kept as `AppSettings.damaged.json`, CapFrameX starts with the
+defaults and says so once the window is up (`Appxaml_SettingsDamaged0`), before the other questions of a
+start, which would lie on top. A file that cannot be opened is tried again for two seconds, because an
+antivirus or a backup may hold it for a moment; then it is left alone and the start ends with a message. Up to 1.9.3 both showed an English message with the wrong
+folder below the topmost splash screen, and the process stayed behind without a window and blocked every
+further start. `App.OnStartup` ends the process now after any error while the main window is being built.
+Tests: `JsonSettingsStorageDamagedFileTest`.
+
+## Closing with something unfinished
+
+`Shell_Closing` puts the close off (`BeginDeferredClose`) while it asks about unsaved overlay changes or waits
+for a capture or the settings, and closes the window again afterwards. WPF throws at every `Show()` and
+`Close()` while the `Closing` event is being raised, so `BeginDeferredClose` returns only after it. Tests:
+`ShellClosingTest`, with the real window.
+
+It waits for `CaptureManager.FinishCapture`: the capture ends as with the hotkey, its file is written and the
+overlay that `AutoDisableOverlay` switched off is shown again, a countdown is cancelled. Before 1.9.4 the
+capture was lost and the overlay stayed off after the next start. Hotkey, capture time and exit can stop the
+same capture; it is stopped once, and all of them wait for the same task. The combined file of an aggregation
+is written a second after the last run (`IOverlayService.AggregatedFileWrite`); the exit waits for it too. A
+sensor, overlay or RTSS call that fails at the stop is logged, and the file is written nevertheless. A start
+is refused until the former capture is saved, also through REST and MCP: the write still reads its options,
+times and sensor data. A Windows shutdown or a crash during a capture still loses it and leaves the overlay
+off. Tests: `FinishCapture_*`, `StartCapture_*` and `StopCapture_*` in `CaptureManagerTest`.
+
 ## Settings that cannot be saved, starts from a temporary folder
 
-A failed write of `AppSettings.json` does not end the app. `JsonSettingsStorage` tries a save four
-times; after the last attempt `.Catch` ends that save with `false`, so `WaitForPendingSaveAsync`
-(awaited by the window close) completes, and publishes the error on `SaveFailures`, which replays
-the latest one to a late subscriber. Before 2026-11-10 the error reached a `Subscribe()` without an
-error handler, and Rx threw it on the thread pool: crash reports of the portable version in
-`OneDrive\Documents`, where Controlled folder access denied every write (creating a file failed as
-"Could not find file"), and in a deleted WinRAR folder. `App` shows the first failure of a session
-(`Appxaml_SettingsNotSaved*`, one text for the portable and one for the installed version); the
+A failed write of `AppSettings.json` does not end the app. `JsonSettingsStorage` tries a save four times;
+after the last attempt `.Catch` ends that save with `false`, so `WaitForPendingSaveAsync` (awaited by the
+window close) completes, and publishes the error on `SaveFailures`, which replays the latest one to a late
+subscriber. A setting changed while the file is written belongs to the pending save as well. Before 2026-11-10
+the error reached a `Subscribe()` without an error handler, and Rx threw it on the thread pool: crash reports
+of the portable version in `OneDrive\Documents`, where Controlled folder access denied every write (creating a
+file failed as "Could not find file"), and in a deleted WinRAR folder. `App` shows the first failure of a
+session (`Appxaml_SettingsNotSaved*`, one text for the portable and one for the installed version); the
 settings stay in memory and the next change tries again.
 
 An archive program that runs `CapFrameX.exe` from an archive extracts the archive to a temporary

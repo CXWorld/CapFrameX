@@ -25,6 +25,8 @@ namespace CapFrameX.Contracts.Localization
 
         private volatile string _uiLanguage = "en";
         private static readonly string[] AppPlaceholder = { "<APP>" };
+        // A CPU with one kind of core leaves the place of the core type empty in its sensor names.
+        private static readonly Regex MissingCoreType = new Regex(@"(?<=\bCore #\d+) (?= |$)", RegexOptions.CultureInvariant);
         private static readonly Regex QuotedName = new Regex("(\"[^\"]*\")", RegexOptions.CultureInvariant);
         private IReadOnlyList<LanguageOption> _languages = Array.Empty<LanguageOption>();
 
@@ -223,7 +225,7 @@ namespace CapFrameX.Contracts.Localization
         /// Like <see cref="TranslateOverlay"/>, but in the interface language. For desktop views,
         /// which must follow the UI language rather than the overlay language.
         /// </summary>
-        public string TranslateUiText(string label) => TranslateWith(_uiText, label);
+        public string TranslateUiText(string label) => TranslateWith(_uiText, MissingCoreType.Replace(label ?? string.Empty, string.Empty));
 
         private static string TranslateWith(OverlayState state, string label)
         {

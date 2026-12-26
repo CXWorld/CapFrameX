@@ -1,0 +1,15 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:controls="clr-namespace:CapFrameX.View.Controls">
+	<ResourceDictionary.MergedDictionaries>
+		<ResourceDictionary Source="pack://application:,,,/MaterialDesignThemes.Wpf;component/Themes/MaterialDesignTheme.DataGrid.xaml"/>
+	</ResourceDictionary.MergedDictionaries>
+	<!--Cells of the sensor tables. Auto columns only measure the rows on screen and widened while
+	    scrolling, so the columns have fixed or star widths: a longer text ends in an ellipsis
+	    and shows in full as the tool tip.-->
+	<Style x:Key="TrimmedCellText" TargetType="{x:Type TextBlock}" BasedOn="{StaticResource MaterialDesignDataGridTextColumnStyle}">
+		<Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+		<Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+		<Setter Property="controls:TrimmedTextToolTip.IsEnabled" Value="True"/>
+	</Style>
+</ResourceDictionary>

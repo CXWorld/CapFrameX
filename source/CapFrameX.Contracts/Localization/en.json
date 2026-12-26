@@ -235,9 +235,13 @@
     "Appxaml_LogFolderUnavailableTitle": "Log folder not available",
     "Appxaml_PortableConfigInvalid01": "CapFrameX cannot read its portable configuration:\n{0}\n\n{1}\n\nCorrect the file and start CapFrameX again. Paths need double backslashes (D:\\\\Captures) or slashes (D:/Captures). CapFrameX closes now, so that it does not use the settings of an installed version.",
     "Appxaml_PortableConfigInvalidTitle": "portable.json is not valid",
+    "Appxaml_SettingsDamaged0": "CapFrameX could not read its settings file, so it started with the default settings.\n\nYour records are still there. If they are missing from the list, choose their folder again.\n\nThe damaged file was kept here:\n{0}",
+    "Appxaml_SettingsDamagedTitle": "Settings reset",
     "Appxaml_SettingsNotSavedInstalled0": "CapFrameX cannot save its settings in this folder:\n{0}\n\nCheck that the folder exists and that no security program blocks CapFrameX, for example Controlled folder access in Windows Security.\n\nUntil then, changed settings are lost when CapFrameX closes.",
     "Appxaml_SettingsNotSavedPortable0": "CapFrameX cannot save its settings in this folder:\n{0}\n\nA security program probably blocks the folder, for example Controlled folder access in Windows Security. Allow CapFrameX there, or move the CapFrameX folder somewhere else, for example to C:\\CapFrameX.\n\nUntil then, changed settings are lost when CapFrameX closes.",
     "Appxaml_SettingsNotSavedTitle": "Settings not saved",
+    "Appxaml_SettingsUnreadable01": "CapFrameX cannot read its settings in this folder:\n{0}\n\n{1}\n\nClose other programs that may be using the file, then start CapFrameX again.",
+    "Appxaml_SettingsUnreadableTitle": "Settings not readable",
     "Appxaml_TemporaryFolderStart0": "CapFrameX was started from a temporary folder:\n{0}\n\nArchive programs and Windows delete such folders, even while CapFrameX is running. Settings and captures would be lost.\n\nExtract the archive to a folder of its own, for example C:\\CapFrameX, and start CapFrameX from there. CapFrameX closes now.",
     "Appxaml_TemporaryFolderTitle": "Started from a temporary folder",
     "Appxaml_YourReportIdIs0": "Your Report-ID is {0}.\nPlease include this Id in your support inquiry. Visit https://www.capframex.com/support for further information.",
@@ -329,6 +333,9 @@
     // =========================================================================
     // CLOUD VIEW - Sharing benchmarks on capframex.com
     // =========================================================================
+    "CloudViewModel_DownloadFailed0": "The download failed: {0}",
+    "CloudViewModel_ServerNotReached": "No connection to the server. Check your internet connection and try again.",
+    "CloudViewModel_UploadFailed0": "The upload failed: {0}",
     "CloudViewModel_UploadSizeLimitExceeded0": "The size of the selected sessions exceeds the limit of {0} bytes per upload",
     "CloudView_AnyNewGameNameOr": "Any new game name or ignored process you add will be sent to us so that we can add it to our own list",
     "CloudView_AutoUpdateList": "Auto update list",
@@ -735,12 +742,12 @@
     "DataViewModel_ChartRawFps": "Raw FPS",
     "DataViewModel_ChartScene": "Scene",
     "DataViewModel_FrametimesMs": "Frametimes [ms]",
-    "DataViewModel_LowFPS01": "Low FPS:  {0} s ({1}%)",
+    "DataViewModel_LowFPS01": "Low FPS: {0} s ({1}%)",
     "DataViewModel_NoSensorDataToCopy": "This record has no sensor data to copy.",
     "DataViewModel_OutlierCleaned0": "{0} (outlier-cleaned)",
     "DataViewModel_RemoveOutliersIsOnlyASimulation": "Remove outliers is only a function to simulate what the parameters would be like if there were no outliers.\nThis doesn't qualify as a conclusive evaluation of the benchmark run.",
-    "DataViewModel_Smooth01": "Smooth:  {0} s ({1}%)",
-    "DataViewModel_Stuttering01": "Stuttering:  {0} s ({1}%)",
+    "DataViewModel_Smooth01": "Smooth: {0} s ({1}%)",
+    "DataViewModel_Stuttering01": "Stuttering: {0} s ({1}%)",
     "DataView_01Percentile": "0.1% percentile",
     "DataView_02Percentile": "0.2% percentile",
     "DataView_1Percentile": "1% percentile",
@@ -884,7 +891,7 @@
     "DataView_TotalCPULoad": "Total CPU load",
     "DataView_TypeYourTitleHere": "Type your title here...",
     "DataView_Variances": "Variances",
-    "DataView_YAxisScale": "Y-Axis scale",
+    "DataView_YAxisScale": "Y-axis scale",
 
     // =========================================================================
     // DEBUG MONITOR - CapFrameX and PresentMon resource usage, ETW buffer status
@@ -1945,6 +1952,7 @@
     "GPU Active Time Deviation (%)": "GPU Active Time Deviation (%)",
     "GPU Driver": "GPU Driver",
     "GPU Info": "GPU Info",
+    "GPU Limit Time (%)": "GPU Limit Time (%)",
     "GPU Software Version": "GPU Software Version",
     "GPUBusy Avg": "GPUBusy Avg",
     "GPUBusy Deviation": "GPUBusy Deviation",

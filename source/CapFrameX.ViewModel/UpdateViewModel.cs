@@ -231,7 +231,7 @@ namespace CapFrameX.ViewModel
 			ILogger<UpdateViewModel> logger,
 			Lazy<CaptureManager> captureManager)
 			: this(updateService, appConfiguration, appVersionProvider, logger,
-				() => IsCaptureBusy(captureManager.Value),
+				() => captureManager.Value.IsBusy,
 				() => Application.Current?.Shutdown())
 		{
 		}
@@ -447,13 +447,6 @@ namespace CapFrameX.ViewModel
 			_isWaitingForCapture = isWaiting;
 			RaisePropertyChanged(nameof(StatusText));
 		}
-
-		/// <summary>
-		/// A capture counts until its file is written: <see cref="CaptureManager.IsCapturing"/> turns
-		/// false before that, <see cref="CaptureManager.LockCaptureService"/> only after.
-		/// </summary>
-		private static bool IsCaptureBusy(CaptureManager captureManager)
-			=> captureManager.IsCapturing || captureManager.LockCaptureService || captureManager.DelayCountdownRunning;
 
 		private void OnOpenReleaseNotes()
 		{

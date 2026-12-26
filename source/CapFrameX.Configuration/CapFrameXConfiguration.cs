@@ -7,7 +7,6 @@ using System.Linq;
 using System.Reactive.Linq;
 using System.Reactive.Subjects;
 using System.Runtime.CompilerServices;
-using System.Windows.Forms;
 
 namespace CapFrameX.Configuration
 {
@@ -1327,18 +1326,7 @@ namespace CapFrameX.Configuration
         public CapFrameXConfiguration(ILogger<CapFrameXConfiguration> logger, ISettingsStorage settingsStorage)
         {
             _settingsStorage = settingsStorage;
-            try
-            {
-                _settingsStorage.Load().Wait();
-            }
-            catch (Exception ex)
-            {
-                logger.LogError(ex, "Error Loading Configuration");
-                MessageBox.Show(ex.Message + Environment.NewLine + ex.InnerException?.Message
-                    + "\n\n" + "Possible solution: delete AppSettings.json under MyDocuments\\CapFrameX\\Configuration" +
-                    " and then restart CapFrameX.", "Error");
-                throw;
-            }
+            _settingsStorage.Load().Wait();
 
             if (PortableModeDetector.IsPortableMode)
                 StoreFoldersRelative();

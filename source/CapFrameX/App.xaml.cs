@@ -50,7 +50,10 @@ namespace CapFrameX
         // Set when startup is aborted (e.g. missing admin rights), so Prism and the splash flow
         // are skipped.
         private bool _startupAborted;
+        private const string ActivationName = "CapFrameX.ShowMainWindow";
+
         private Mutex _mutex;
+        private InstanceActivation _instanceActivation;
         // Exists while this session runs. A start that finds the marker of an earlier session
         // reports how that one ended, see BeginSessionMarker.
         private SessionMarkerFile _sessionMarkerFile;
@@ -88,24 +91,16 @@ namespace CapFrameX
 
             if (!createdNew)
             {
-                Process current = Process.GetCurrentProcess();
-
-                foreach (Process process in Process.GetProcessesByName(current.ProcessName))
+                try
                 {
-                    if (process.Id != current.Id)
-                    {
-                        try
-                        {
-                            AppHelper.ShowWindowInCorrectState(process);
-                        }
-                        catch (Exception ex)
-                        {
-                            InitializeLogger();
-                            StartupPerformanceLogger.LoggerReady();
-                            Log.Logger.Fatal(ex, "Exception in ShowWindowInCorrectState");
-                        }
-                        break;
-                    }
+                    if (!InstanceActivation.RequestFromRunningInstance(ActivationName))
+                        MessageBox.Show(CxLang.T("AppHelper_ThereIsAlreadyAnInstance"));
+                }
+                catch (Exception ex)
+                {
+                    InitializeLogger();
+                    StartupPerformanceLogger.LoggerReady();
+                    Log.Logger.Fatal(ex, "The running CapFrameX could not be asked to show its window.");
                 }
 
                 _isSingleInstance = false;
@@ -113,6 +108,7 @@ namespace CapFrameX
             }
             else
             {
+                _instanceActivation = new InstanceActivation(ActivationName);
                 Version outdatedVCRedistVersion = null;
 
                 // We need to check for the .NET Desktop Runtime and C++ redistributables.
@@ -299,7 +295,16 @@ namespace CapFrameX
                 {
                     SplashScreenHost.SetStatus("Loading user interface...");
                     DeferMainWindowRestore = showSplash;
-                    base.OnStartup(e);
+                    try
+                    {
+                        base.OnStartup(e);
+                    }
+                    // Without a window, the process would stay behind unseen and block every further start.
+                    catch (Exception ex) when (Current.MainWindow?.IsVisible != true)
+                    {
+                        AbortStartup(ex);
+                        return;
+                    }
                 }
 
                 using (StartupPerformanceLogger.Measure("Main window reveal"))
@@ -307,7 +312,9 @@ namespace CapFrameX
                     RevealMainWindow(showSplash);
                 }
 
-                using (StartupPerformanceLogger.Measure("Settings save failure notice"))
+                _instanceActivation.Listen(() => Dispatcher.BeginInvoke(() => (Current.MainWindow as Shell)?.BringToFront()));
+
+                using (StartupPerformanceLogger.Measure("Settings file notices"))
                 {
                     try
                     {
@@ -319,6 +326,15 @@ namespace CapFrameX
                                 .Subscribe(_ => Current.Dispatcher.BeginInvoke(
                                     new Action(() => ShowSettingsSaveFailure(settingsStorage.FilePath)),
                                     DispatcherPriority.ApplicationIdle));
+
+                            // Before the questions below are scheduled: they would lie on top of it.
+                            if (settingsStorage.DamagedFileCopy != null)
+                            {
+                                ShowDamagedSettings(settingsStorage.DamagedFileCopy);
+                                // Closed from the tray while the message was open.
+                                if (Dispatcher.HasShutdownStarted)
+                                    return;
+                            }
                         }
                     }
                     catch (Exception ex)
@@ -472,6 +488,31 @@ namespace CapFrameX
         }
 
         /// <summary>
+        /// Ends a startup that failed before the main window was there.
+        /// </summary>
+        private void AbortStartup(Exception exception)
+        {
+            SplashScreenHost.Close();
+            LogUnhandledException(exception, "App.OnStartup");
+
+            // The container wraps the error of a service it creates.
+            var cause = exception;
+            while (cause is not (null or JsonSettingsStorageException))
+                cause = cause.InnerException;
+
+            if (cause == null)
+            {
+                ShowCrashLogUploaderMessagebox();
+                return;
+            }
+
+            EndSessionMarker();
+            UseStartupLanguage();
+            AbortStartup(CxLang.Format("Appxaml_SettingsUnreadable01", PathService.GetConfigFolder(), cause.InnerException?.Message),
+                CxLang.T("Appxaml_SettingsUnreadableTitle"));
+        }
+
+        /// <summary>
         /// Shows why CapFrameX does not run from a temporary folder and how to start it instead.
         /// True when it did, and the start has to be aborted.
         /// </summary>
@@ -540,6 +581,18 @@ namespace CapFrameX
             {
                 Log.Logger.Error(ex, "Error while showing the failed configuration save.");
             }
+        }
+
+        private static void ShowDamagedSettings(string damagedFileCopy)
+        {
+            string text = CxLang.Format("Appxaml_SettingsDamaged0", damagedFileCopy);
+            string title = CxLang.T("Appxaml_SettingsDamagedTitle");
+
+            // Without an owner, the window that appears at that moment can cover the message.
+            if (Current.MainWindow is { IsVisible: true } window && window.WindowState != WindowState.Minimized)
+                MessageBox.Show(window, text, title, MessageBoxButton.OK, MessageBoxImage.Warning);
+            else
+                MessageBox.Show(text, title, MessageBoxButton.OK, MessageBoxImage.Warning);
         }
 
         /// <summary>
@@ -647,49 +700,61 @@ namespace CapFrameX
             // The topmost splash must never sit above the crash dialog.
             SplashScreenHost.Close();
 
-            if (MessageBox.Show(
-                CxLang.TOrDefault("Appxaml_AnUnexpectedErrorOccuredDo", "An unexpected error occurred. Do you want to upload the CapFrameX Log for further analysis?"),
-                CxLang.TOrDefault("Appxaml_FatalError", "Fatal Error"),
-                MessageBoxButton.YesNo) == MessageBoxResult.Yes)
+            try
             {
-                using (var client = new HttpClient()
+                if (MessageBox.Show(
+                    CxLang.TOrDefault("Appxaml_AnUnexpectedErrorOccuredDo", "An unexpected error occurred. Do you want to upload the CapFrameX Log for further analysis?"),
+                    CxLang.TOrDefault("Appxaml_FatalError", "Fatal Error"),
+                    MessageBoxButton.YesNo) == MessageBoxResult.Yes)
                 {
-                    BaseAddress = new Uri(ConfigurationManager.AppSettings["WebserviceUri"])
-                })
-                {
-                    var loggerEvents = InMemorySink.LogEvents;
-                    client.DefaultRequestHeaders.AddCXClientUserAgent();
-
-                    var content = new StringContent(JsonConvert.SerializeObject(loggerEvents));
-                    content.Headers.ContentType.MediaType = "application/json";
-                    var response = client.PostAsync("crashlogs", content).GetAwaiter().GetResult();
-                    var reportId = response.Content.ReadAsStringAsync().GetAwaiter().GetResult();
-
-                    Log.Logger.Information("Uploading Logs. Report-ID is {reportId}", reportId);
-                    MessageBox.Show(string.Format(CxLang.TOrDefault("Appxaml_YourReportIdIs0",
-                        "Your Report-ID is {0}.\nPlease include this Id in your support inquiry. Visit https://www.capframex.com/support for further information."), reportId));
-                    LinkLauncher.Open(string.Format(ConfigurationManager.AppSettings.Get("ContactFormUriTemplate"),
-                        HttpUtility.UrlEncode($"Crashlog-Report: {reportId}"),
-                        HttpUtility.UrlEncode($@"Dear CapframeX Team,
-                        I encountered a fatal Crash.
-                        Please have a look at the Crashlog with Id {reportId}.
-
-                        <<< Please describe briefly what you did when the error occurred >>>
-
-                        Feel free to contact me by mail."),
-                        string.Empty));
+                    UploadCrashLog();
                 }
             }
+            catch (Exception ex)
+            {
+                Log.Logger.Error(ex, "The log could not be uploaded.");
+            }
+            finally
+            {
+                Current.Shutdown();
+            }
+        }
 
-            Current.Shutdown();
+        private static void UploadCrashLog()
+        {
+            using (var client = new HttpClient()
+            {
+                BaseAddress = new Uri(ConfigurationManager.AppSettings["WebserviceUri"])
+            })
+            {
+                var loggerEvents = InMemorySink.LogEvents;
+                client.DefaultRequestHeaders.AddCXClientUserAgent();
+
+                var content = new StringContent(JsonConvert.SerializeObject(loggerEvents));
+                content.Headers.ContentType.MediaType = "application/json";
+                var response = client.PostAsync("crashlogs", content).GetAwaiter().GetResult();
+                var reportId = response.Content.ReadAsStringAsync().GetAwaiter().GetResult();
+
+                Log.Logger.Information("Uploading Logs. Report-ID is {reportId}", reportId);
+                MessageBox.Show(string.Format(CxLang.TOrDefault("Appxaml_YourReportIdIs0",
+                    "Your Report-ID is {0}.\nPlease include this Id in your support inquiry. Visit https://www.capframex.com/support for further information."), reportId));
+                LinkLauncher.Open(string.Format(ConfigurationManager.AppSettings.Get("ContactFormUriTemplate"),
+                    HttpUtility.UrlEncode($"Crashlog-Report: {reportId}"),
+                    HttpUtility.UrlEncode($@"Dear CapframeX Team,
+                    I encountered a fatal Crash.
+                    Please have a look at the Crashlog with Id {reportId}.
+
+                    <<< Please describe briefly what you did when the error occurred >>>
+
+                    Feel free to contact me by mail."),
+                    string.Empty));
+            }
         }
 
         private void ApplicationExit(object sender, ExitEventArgs e)
         {
-            if (_mutex != null)
-            {
-                _mutex.Dispose();
-            }
+            _instanceActivation?.Dispose();
+            _mutex?.Dispose();
 
             if (!_isSingleInstance || _skipShutdownSequence)
                 return;
