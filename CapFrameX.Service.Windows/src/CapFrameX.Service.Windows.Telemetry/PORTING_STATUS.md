@@ -24,7 +24,7 @@ renamed and nothing else (`LibreHardwareMonitor` to `CapFrameX.Service.Monitorin
 - What is the service's own and the script leaves alone: the project file, `Contracts`,
   `Extensions`, `Telemetry` (the adapter to `ITelemetrySource`) and this document.
 
-State: in step with the library of `release/1.9.4` (`94b7213b`). Before, the copy was the library
+State: in step with the library of `release/1.9.4` (`d3fcaca5`). Before, the copy was the library
 of `release/1.9.1` as of 2026-09-20; the script's rules reproduce that copy from that library file
 for file, which is how they were found. The sync of 2026-12-18 wrote 40 files and removed
 `RAMSPDToolkitDriver.cs`. What it brought, by release:
@@ -40,7 +40,8 @@ for file, which is how they were found. The sync of 2026-12-18 wrote 40 files an
   factor sensors (`IntelPerfLimitReasons`, PawnIO module `IntelMSR.bin` of release 0.2.12); the
   DIMM temperatures through BlackSharp.Hardware.Memory over PawnIO instead of RAMSPDToolkit
   (`PawnIo/Memory`, `DimmTemperatureReader`).
-- 1.9.4: DDR4 modules left on SPD page 1 are found again.
+- 1.9.4: DDR4 modules left on SPD page 1 are found again; the temperature of integrated Intel
+  graphics from the PMT telemetry (`IntelGpuTemperature`, 2026-12-25).
 
 Packages changed with it: `BlackSharp.Hardware.Memory` 1.0.4 in place of `RAMSPDToolkit-NDD`,
 `Microsoft.Windows.CsWin32` 0.3.367 (the copied code is written against its generated types, with

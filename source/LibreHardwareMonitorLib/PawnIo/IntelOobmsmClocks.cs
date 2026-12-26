@@ -113,22 +113,6 @@ public class IntelOobmsmClocks
     // QCLK + Display CDCLK in a single 8-byte container.
     private const uint GuidPtlNormalPunit = 0x03086000;
 
-    // Inside the TPMI sub-feature discovery aperture, the first DWORD
-    // is the GUID itself (Intel-PMT discovery-aperture convention).
-    // We read it at the cap_offset reported by the TPMI PFS table to
-    // confirm we actually have the expected sub-feature before we
-    // start decoding container fields.
-    private const int ApertureGuidOffset = 0;
-
-    // The TPMI PFS table at TPMI[0].discovery_offset contains 16-byte
-    // entries: dword[0] = packed metadata (TPMI ID, attribute, …),
-    // dword[1] = GUID, dword[2] = byte offset within the BAR pointing
-    // to the sub-feature's discovery aperture, dword[3] = reserved/CRC.
-    // This wrapper iterates up to PfsMaxEntries entries to find the
-    // one matching GuidPtlNormalPunit.
-    private const int PfsEntrySize = 16;
-    private const int PfsMaxEntries = 16;
-
     private readonly IntelOobmsm _oobmsm;
     private readonly IntelOobmsm.Platform _platform;
     private readonly bool _validated;
@@ -154,50 +138,10 @@ public class IntelOobmsmClocks
         if (oobmsm == null || !oobmsm.IsLoaded || _platform == IntelOobmsm.Platform.None)
             return;
 
-        // Find a TPMI cap that points at a non-zero PFS table base
-        // within BAR0. (Multiple TPMI caps exist on PTL but only the
-        // first two carry usable apertures; the rest are placeholders
-        // with cap-pointer 0.)
-        uint pfsBase = 0;
-        foreach (var c in oobmsm.EnumerateExtCaps())
+        if (oobmsm.TryFindTelemetryRegion(GuidPtlNormalPunit, out _subApertureOffset))
         {
-            if (c.CapId != (ushort)IntelOobmsm.ExtCapKind.Tpmi)
-                continue;
-            if (c.Tbir != 0 || c.DiscoveryOffset == 0)
-                continue;
-            pfsBase = c.DiscoveryOffset;
-            break;
-        }
-        if (pfsBase == 0)
-            return;
-
-        // Walk the PFS table looking for our sub-feature GUID. Each
-        // entry is 16 bytes (4 dwords): [meta, GUID, cap_offset, crc].
-        for (int i = 0; i < PfsMaxEntries; i++)
-        {
-            int entryBase = (int)pfsBase + i * PfsEntrySize;
-            if (!oobmsm.TryReadBarDword(entryBase + 4, out uint guid))
-                break;
-            if (!oobmsm.TryReadBarDword(entryBase + 8, out uint capOffset))
-                break;
-            if (guid == 0 && capOffset == 0)
-                continue; // empty/placeholder entry
-            if (guid != GuidPtlNormalPunit)
-                continue;
-            if (capOffset == 0)
-                continue;
-
-            // Verify the sub-aperture header carries the same GUID
-            // (PMT discovery-aperture convention: first DWORD = GUID).
-            if (!oobmsm.TryReadBarDword((int)capOffset + ApertureGuidOffset, out uint headerGuid))
-                continue;
-            if (headerGuid != GuidPtlNormalPunit)
-                continue;
-
-            _matchedGuid = guid;
-            _subApertureOffset = capOffset;
+            _matchedGuid = GuidPtlNormalPunit;
             _haveAperture = true;
-            break;
         }
     }
 
