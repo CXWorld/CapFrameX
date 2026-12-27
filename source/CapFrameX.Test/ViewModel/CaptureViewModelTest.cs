@@ -824,6 +824,27 @@ namespace CapFrameX.Test.ViewModel
             return sut;
         }
 
+        // Without a selection a click on them did nothing.
+        [TestMethod]
+        public void IgnoreListButtons_NeedASelection()
+        {
+            var sut = CreateSut();
+            sut.SelectedProcessToCapture = null;
+            sut.SelectedProcessToIgnore = null;
+            Assert.IsFalse(sut.AddToIgonreListCommand.CanExecute(null));
+            Assert.IsFalse(sut.AddToProcessListCommand.CanExecute(null));
+
+            int changes = 0;
+            sut.AddToIgonreListCommand.CanExecuteChanged += (_, _) => changes++;
+            sut.AddToProcessListCommand.CanExecuteChanged += (_, _) => changes++;
+            sut.SelectedProcessToCapture = "Game";
+            sut.SelectedProcessToIgnore = "Launcher";
+
+            Assert.IsTrue(sut.AddToIgonreListCommand.CanExecute(null));
+            Assert.IsTrue(sut.AddToProcessListCommand.CanExecute(null));
+            Assert.IsGreaterThanOrEqualTo(2, changes);
+        }
+
         private CaptureViewModel CreateSut()
         {
             var vm = new CaptureViewModel(
