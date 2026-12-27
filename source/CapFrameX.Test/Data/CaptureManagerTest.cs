@@ -117,6 +117,8 @@ namespace CapFrameX.Test.Data
             _container.Register<CaptureManager>(Reuse.Singleton);
 
             _captureManager = _container.Resolve<CaptureManager>();
+            // Most tests emit no frame after the end, which every capture would wait for.
+            _captureManager.LateFramesLimit = TimeSpan.Zero;
         }
 
         [TestCleanup]
@@ -1395,6 +1397,65 @@ namespace CapFrameX.Test.Data
             await EndAndAssertWrittenFrames(0, () => EmitTarget(61, 100, processId: 4322), 22, 60);
         }
 
+        // The rows of PresentMon can arrive later than the 2.5 s every capture waits for.
+        [TestMethod]
+        public async Task Capture_WhoseLastRowsArriveLate_IsWrittenToItsEnd()
+        {
+            _captureManager.LateFramesLimit = TimeSpan.FromSeconds(10);
+            StartTargetAndOther();
+            EmitTarget(1, 20);
+            await _captureManager.StartCapture(CaptureOptionsFor("TargetGame", 4321));
+            EmitTarget(21, 40);
+            _mockCaptureService.HoldRows();
+            EmitTarget(41, 60);
+            var stop = _captureManager.StopCapture();
+            await Task.Delay(300);
+            EmitTarget(61, 62);
+            await Task.Delay(3200);
+            _mockCaptureService.ReleaseHeldRows();
+            await stop;
+
+            AssertWrittenFrames(22, 60);
+        }
+
+        // The capture time counts from the first frame, so frames shown after the stop belong to it as well.
+        [TestMethod]
+        public async Task Capture_CountedFromAFrameAfterAPause_IsWrittenToItsEnd()
+        {
+            _captureManager.LateFramesLimit = TimeSpan.FromSeconds(10);
+            StartTargetAndOther();
+            EmitTarget(1, 20);
+            var options = CaptureOptionsFor("TargetGame", 4321);
+            options.CaptureTime = 1;
+            await _captureManager.StartCapture(options);
+            await Task.Delay(700);
+            EmitTarget(21, 30);
+            Assert.IsTrue(SpinWait.SpinUntil(() => _captureManager.LockCaptureService, TimeSpan.FromSeconds(10)), "The capture time did not end it.");
+            await Task.Delay(100);
+            EmitTarget(31, 40);
+            _mockCaptureService.HoldRows();
+            EmitTarget(41, 60);
+            await Task.Delay(1000);
+            EmitTarget(61, 62);
+            await Task.Delay(2400);
+            _mockCaptureService.ReleaseHeldRows();
+            await _captureManager.FinishCapture();
+
+            AssertWrittenFrames(21, 60);
+        }
+
+        [TestMethod]
+        public async Task Capture_OfATargetThatShowsNoMoreFrames_IsWrittenAfterTheLimit()
+        {
+            _captureManager.LateFramesLimit = TimeSpan.FromSeconds(1);
+            StartTargetAndOther();
+            EmitTarget(1, 20);
+            await _captureManager.StartCapture(CaptureOptionsFor("TargetGame", 4321));
+            EmitTarget(21, 60);
+            await StopAndAssertWrittenFrames(22, 60);
+            Assert.IsTrue(LogEntries().Any(entry => entry.StartsWith("Waited ")));
+        }
+
         private void StartTargetAndOther()
         {
             _mockCaptureService.AddProcess("TargetGame", 4321, "0x00000005");
@@ -1439,8 +1500,7 @@ namespace CapFrameX.Test.Data
             await stop;
             await _captureManager.FinishCapture();
 
-            Assert.AreEqual(1, _mockRecordManager.FileCount, "No capture was written.");
-            CollectionAssert.AreEqual(Enumerable.Range(first, last - first + 1).ToArray(), WrittenFrames());
+            AssertWrittenFrames(first, last);
         }
 
         private async Task StopAndAssertWrittenFrames(int first, int last)
@@ -1448,6 +1508,11 @@ namespace CapFrameX.Test.Data
             await WaitUntilBufferIsStable();
             await _captureManager.StopCapture();
 
+            AssertWrittenFrames(first, last);
+        }
+
+        private void AssertWrittenFrames(int first, int last)
+        {
             Assert.AreEqual(1, _mockRecordManager.FileCount, "No capture was written.");
             CollectionAssert.AreEqual(Enumerable.Range(first, last - first + 1).ToArray(), WrittenFrames());
         }

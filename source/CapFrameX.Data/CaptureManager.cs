@@ -355,12 +355,12 @@ namespace CapFrameX.Data
                         if (!archivedRowsAdded)
                         {
                             archivedRowsAdded = true;
-                            captureData.AddRange(archivedRows);
+                            lock (captureData) captureData.AddRange(archivedRows);
                             _logEntryManager.AddLogEntry("Stopped filling Archive", ELogMessageType.AdvancedInfo, false);
                         }
 
                         if (GetProcessNameFromDataLine(lineSplit) == targetProcess)
-                            captureData.Add(lineSplit);
+                            lock (captureData) captureData.Add(lineSplit); // see HasFrameAfterTheEnd
                     });
             }
 
@@ -461,7 +461,7 @@ namespace CapFrameX.Data
                 List<string[]> captureData;
                 try
                 {
-                    captureData = await StopRecording();
+                    captureData = await StopRecording((double)stopQpc / Stopwatch.Frequency);
                 }
                 finally
                 {
@@ -476,7 +476,7 @@ namespace CapFrameX.Data
             }
         }
 
-        private async Task<List<string[]>> StopRecording()
+        private async Task<List<string[]>> StopRecording(double qpcTimeStop)
         {
             _logEntryManager.AddLogEntry("Capture finished", ELogMessageType.BasicInfo, false);
 
@@ -506,6 +506,7 @@ namespace CapFrameX.Data
             // This capture's rows. A capture that starts once IsCapturing is false puts its own
             // list in place, which must neither be written here nor released.
             var captureData = _captureData;
+            await TryStop(() => WaitForLateFrames(captureData, qpcTimeStop));
             IsCapturing = false;
 
             // Stop Present logging
@@ -524,6 +525,49 @@ namespace CapFrameX.Data
             TryStop(RefreshRtss);
 
             return captureData;
+        }
+
+        /// <summary>
+        /// PresentMon's rows arrive in waves about a second apart, some of them later than PRESICE_OFFSET.
+        /// A frame of the target from after the end shows that all frames before it are there. A game that
+        /// shows none any more is waited for until <see cref="LateFramesLimit"/>.
+        /// </summary>
+        private async Task WaitForLateFrames(List<string[]> captureData, double qpcTimeStop)
+        {
+            var waiting = Stopwatch.StartNew();
+            while (!HasFrameAfterTheEnd(captureData, qpcTimeStop) && waiting.Elapsed < LateFramesLimit)
+                await Task.Delay(50);
+
+            if (waiting.ElapsedMilliseconds >= 50)
+                _logEntryManager.AddLogEntry($"Waited {waiting.ElapsedMilliseconds}ms longer for the latest frames", ELogMessageType.AdvancedInfo, false);
+        }
+
+        private bool HasFrameAfterTheEnd(List<string[]> captureData, double qpcTimeStop)
+        {
+            string[] firstFrame, newestFrame;
+            lock (captureData)
+            {
+                firstFrame = captureData.Find(row => GetCpuStartQpcFromDataLine(row) >= _qpcTimeStart);
+                newestFrame = captureData.LastOrDefault();
+            }
+
+            if (firstFrame == null)
+                return false;
+
+            // A capture time counts from the first frame, which may come long after the start.
+            double end = IsEndedByCaptureTime()
+                ? Math.Max(qpcTimeStop, GetCpuStartQpcFromDataLine(firstFrame) + _currentCaptureOptions.CaptureTime)
+                : qpcTimeStop;
+
+            // GetAdjustedCaptureData compares in whole milliseconds.
+            return GetCpuStartQpcFromDataLine(newestFrame) > end + 0.001;
+        }
+
+        private bool IsEndedByCaptureTime()
+        {
+            var stopwatchTime = (_timestampStopCapture - _timestampStartCapture) / 1000d;
+            var definedTime = _currentCaptureOptions.CaptureTime;
+            return definedTime > 0 && !(stopwatchTime < definedTime - 0.2 && stopwatchTime > 0);
         }
 
         private void ShowAutoDisabledOverlay()
@@ -905,6 +949,9 @@ namespace CapFrameX.Data
             }
         }
 
+        // How much longer than PRESICE_OFFSET the end of a capture is waited for.
+        internal TimeSpan LateFramesLimit { get; set; } = TimeSpan.FromSeconds(2.5);
+
         // The buffer of the running capture; empty between captures.
         internal IReadOnlyList<string[]> CaptureBuffer => _captureData;
 
@@ -916,8 +963,6 @@ namespace CapFrameX.Data
                 return Enumerable.Empty<string[]>().ToList();
             }
 
-            var stopwatchTime = (_timestampStopCapture - _timestampStartCapture) / 1000d;
-
             if (string.IsNullOrWhiteSpace(_captureTimeString))
             {
                 _captureTimeString = "0";
@@ -925,13 +970,7 @@ namespace CapFrameX.Data
             }
 
             var definedTime = _currentCaptureOptions.CaptureTime;
-            bool autoTermination = _currentCaptureOptions.CaptureTime > 0;
-
-            if (autoTermination)
-            {
-                if (stopwatchTime < definedTime - 0.2 && stopwatchTime > 0)
-                    autoTermination = false;
-            }
+            bool autoTermination = IsEndedByCaptureTime();
 
             _logEntryManager.AddLogEntry($"Raw data count: {captureData.Count} frames of the target process '{_currentCaptureOptions.ProcessInfo.Item1}'",
                 ELogMessageType.AdvancedInfo, false);

@@ -15,7 +15,7 @@ take longer than `MonitoringInterval`. Storing samples as they came compressed a
 — in `PoweneticsChannel.TimeStamp` / `SensorSample.TimeStamp`, and `CaptureManager.AddPmdData` puts
 the samples onto the file's grid with `PmdTimeSeriesResampler` (time-weighted, keeps the average).
 `CaptureManager` subscribes before it takes the capture start time and cuts the window by time, so
-PMD data covers the first frame and the 2.5 s after the stop are dropped.
+PMD data covers the first frame and the seconds after the stop are dropped.
 
 Powenetics packets have a 16-bit packet number but no time, and `SerialPortStream` hands the data
 over only about every 106 ms (about 104 packets per read, also with blocking reads). Arrival times are
