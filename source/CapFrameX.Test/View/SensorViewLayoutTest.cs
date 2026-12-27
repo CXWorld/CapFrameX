@@ -50,6 +50,22 @@ namespace CapFrameX.Test.View
             Assert.IsGreaterThanOrEqualTo(20, gap);
         }
 
+        // The cards of Capture, Aggregation and Cloud have an icon and a title of 14.
+        [TestMethod]
+        public void CardTitles_LookLikeOnTheOtherPages()
+        {
+            var page = RenderedView.Load("SensorView.xaml", 1070, 780);
+
+            var title = Text(page, "Sensor items");
+            Assert.AreEqual(14, title.FontSize);
+            Assert.AreEqual(FontWeights.Medium, title.FontWeight);
+            foreach (var kind in new[] { PackIconKind.FormatListChecks, PackIconKind.ChartBoxOutline })
+            {
+                var icon = RenderedView.Descendants<PackIcon>(page).Single(item => item.Kind == kind);
+                Assert.AreEqual(RenderedView.CentreOf(title, page), RenderedView.CentreOf(icon, page), 1);
+            }
+        }
+
         private static ComboBox List(FrameworkElement page, string hint)
             => RenderedView.Descendants<ComboBox>(page).Single(list => hint.Equals(HintAssist.GetHint(list)));
 
