@@ -105,6 +105,9 @@ keeps the empty text and writes its message, in the language of Windows, over wh
   Orange cannot be read on the light bar. `ReadableStatesTest` checks the contrast.
 - **What is chosen** (tab, page of the row editor, profile) is `Primary` with white text. The brand blue as text
   on a dark surface is hard to read (3.4:1); the chosen settings page keeps the text color and has a blue bar.
+- **Disabled.** MDIX dims texts beyond reading: 0.38, and 0.52 on top for a tab that is not selected.
+  `CxTabHeaderItem` and `ReadableOutlinedButton` dim less. A tab can be disabled while it is open (record
+  without sensor data), then its name must not stay white.
 - **On/off settings** are switches: `CxCompactSwitchToggleButton`, for a `CheckBox` in the settings
   `SettingsCheckBox`. `MaterialDesignSwitchToggleButton` ended the app with an animation exception (NaN) when the
   settings opened with it on 2026-12-27. A box without a text of its own needs

@@ -149,6 +149,35 @@ namespace CapFrameX.Test.View
             Assert.AreEqual(Colors.White, ((SolidColorBrush)RenderedView.Descendants<Ellipse>(profile).Single().Fill).Color, "Unsaved changes.");
         }
 
+        [TestMethod]
+        public void DisabledTab_KeepsAReadableName()
+        {
+            var page = RenderedView.Load("DataView.xaml", 1070, 780);
+            var tab = RenderedView.Descendants<TabItem>(page).Single(item => item.Name == "SensorDataTab");
+            var surface = RenderedView.Descendants<Border>(tab).Single(border => border.Name == "HeaderSurface");
+            double enabled = NameOpacity(tab);
+            tab.IsEnabled = false;
+            page.UpdateLayout();
+
+            Assert.IsGreaterThanOrEqualTo(0.4, NameOpacity(tab));
+            Assert.IsLessThan(enabled, NameOpacity(tab), "It must still look disabled.");
+            Assert.AreEqual(Colors.Transparent, ((SolidColorBrush)surface.Background).Color, "It is no button to press.");
+
+            // The next record has no sensor data while the tab is open.
+            tab.IsSelected = true;
+            page.UpdateLayout();
+            Assert.AreSame(page.FindResource("MaterialDesign.Brush.Foreground"), RenderedView.Descendants<TextBlock>(tab).Single(text => text.Name == "HeaderText").Foreground,
+                "White cannot be read without the blue surface.");
+        }
+
+        private static double NameOpacity(TabItem tab)
+        {
+            double opacity = 1;
+            for (DependencyObject element = RenderedView.Descendants<TextBlock>(tab).Single(text => text.Name == "HeaderText"); element != null; element = VisualTreeHelper.GetParent(element))
+                opacity *= element is UIElement visual ? visual.Opacity : 1;
+            return opacity;
+        }
+
         private static TextBlock Value(DependencyObject page, string property)
             => RenderedView.Descendants<TextBlock>(page).Single(text => text.GetBindingExpression(FrameworkElement.TagProperty)?.ParentBinding.Path.Path == property
                 || text.GetBindingExpression(TextBlock.ForegroundProperty)?.ParentBinding.Path.Path == property);
