@@ -42,6 +42,21 @@ namespace CapFrameX.Test.View
         }
 
         [TestMethod]
+        [DataRow(true)]
+        [DataRow(false)]
+        public void SwitchedOff_CanBeSeen(bool isDark)
+        {
+            var page = Themed("ColorbarView.xaml", isDark);
+            var toggle = Show(page, new CheckBox { Style = (Style)Resources(page)["SettingsCheckBox"], Width = 34 });
+            var track = RenderedView.Descendants<Rectangle>(toggle).Single(shape => shape.Name == "Track");
+            var card = PaletteColor("MaterialDesign.Brush.TextBox.FilledBackground", isDark);
+            var color = ((SolidColorBrush)track.Fill).Color;
+            color.A = (byte)(color.A * track.Opacity);
+
+            Assert.IsGreaterThanOrEqualTo(3, ReadableColorConverter.GetContrast(Over(color, card), card));
+        }
+
+        [TestMethod]
         [DataRow("StateView_LoggedIn", "IsLoggedIn", true, Good)]
         [DataRow("StateView_NotLoggedIn", "IsLoggedIn", false, Attention)]
         [DataRow("StateView_On", "IsLoggingActive", true, Good)]
@@ -97,6 +112,19 @@ namespace CapFrameX.Test.View
             var page = StatusBar(new Values { ResizableBarStatusColor = color });
 
             Assert.AreSame(page.FindResource(expected), Value(page, "ResizableBarStatusColor").Foreground);
+        }
+
+        [TestMethod]
+        [DataRow(true)]
+        [DataRow(false)]
+        public void ChosenSettingsPage_CanBeRead(bool isDark)
+        {
+            var page = Themed("ColorbarView.xaml", isDark);
+            var button = Show(page, new RadioButton { Style = (Style)Resources(page)["SettingsNavigationButton"], Content = "Update", IsChecked = true });
+            var card = PaletteColor("MaterialDesign.Brush.TextBox.FilledBackground", isDark);
+            var surface = Over(PaletteColor("MaterialDesign.Brush.TextBox.HoverBackground", isDark), card);
+
+            Assert.IsGreaterThanOrEqualTo(4.5, ReadableColorConverter.GetContrast(Over(((SolidColorBrush)button.Foreground).Color, surface), surface));
         }
 
         private static TextBlock Value(DependencyObject page, string property)

@@ -101,6 +101,12 @@ keeps the empty text and writes its message, in the language of Windows, over wh
   red on purpose, like a recording light. The view models name the color, `StatusValue` (`StateView.xaml`) maps it to
   a `Cx.Brush.Status.*` brush of `BrandPalette` (`ColorbarView.xaml.cs`) with a value per theme: LimeGreen and
   Orange cannot be read on the light bar. `ReadableStatesTest` checks the contrast.
+- **What is chosen** (tab, page of the row editor, profile) is `Primary` with white text. The brand blue as text
+  on a dark surface is hard to read (3.4:1); the chosen settings page keeps the text color and has a blue bar.
+- **On/off settings** are switches: `CxCompactSwitchToggleButton`, for a `CheckBox` in the settings
+  `SettingsCheckBox`. `MaterialDesignSwitchToggleButton` ended the app with an animation exception (NaN) when the
+  settings opened with it on 2026-12-27. A box without a text of its own needs
+  `AutomationProperties.Name`.
 
 ## Chart legend of the Comparison page
 

@@ -438,7 +438,7 @@
     "ColorbarView_Help2": "도움말",
     "ColorbarView_HideOSDOnRTSS": "RTSS에서 OSD 숨기기",
     "ColorbarView_INFO": "정보",
-    "ColorbarView_IfCheckedTheOverlayWill": "선택하면 RTSS에 오버레이가 표시되지 않지만 원격 API를 통해 계속 접근할 수 있습니다.",
+    "ColorbarView_IfCheckedTheOverlayWill": "켜면 RTSS에 오버레이가 표시되지 않지만 원격 API를 통해 계속 접근할 수 있습니다.",
     "ColorbarView_IfSensorDataOfA": "기록의 센서 데이터에 \"TBP Sim\" 값이 포함되어 있으면(RDNA 및 Intel Arc GPU만 해당), FPS/W 등의 분석에서 \"GPU Total\" 대신 이 값을 사용합니다.\n변경 사항을 적용하려면 분석 및 비교 페이지를 다시 로드하고, 보고서 페이지에 이미 추가된 기록을 다시 추가해야 합니다.",
     "ColorbarView_ImportantMessage": "중요 메시지:",
     "ColorbarView_InstallAnyPublishedReleaseFrom": "게시된 릴리스 설치 가능 범위:",

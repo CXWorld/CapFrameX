@@ -65,7 +65,8 @@
 									<Setter TargetName="NavigationBackground" Property="Background"
 											Value="{DynamicResource MaterialDesign.Brush.TextBox.HoverBackground}"/>
 									<Setter TargetName="SelectionIndicator" Property="Opacity" Value="1"/>
-									<Setter Property="Foreground" Value="{DynamicResource MaterialDesign.Brush.Primary}"/>
+									<Setter Property="Foreground" Value="{DynamicResource MaterialDesign.Brush.Foreground}"/>
+									<Setter Property="FontWeight" Value="SemiBold"/>
 								</Trigger>
 								<Trigger Property="IsEnabled" Value="False">
 									<Setter TargetName="NavigationBackground" Property="Opacity" Value="0.45"/>
@@ -109,9 +110,20 @@
 				<Setter Property="Foreground" Value="{DynamicResource MaterialDesign.Brush.ForegroundLight}"/>
 				<Setter Property="TextWrapping" Value="Wrap"/>
 			</Style>
-			<Style x:Key="SettingsCheckBox" TargetType="{x:Type CheckBox}" BasedOn="{StaticResource MaterialDesignCheckBox}">
+			<!-- A check box in the look of the other switches. -->
+			<Style x:Key="SettingsCheckBox" TargetType="{x:Type CheckBox}" BasedOn="{StaticResource CxCompactSwitchToggleButton}">
 				<Setter Property="Margin" Value="16 0 4 0"/>
 				<Setter Property="VerticalAlignment" Value="Center"/>
+			</Style>
+			<!-- MDIX fades the text of a disabled button beyond reading. -->
+			<Style x:Key="ReadableOutlinedButton" TargetType="{x:Type Button}" BasedOn="{StaticResource MaterialDesignOutlinedButton}">
+				<Style.Triggers>
+					<Trigger Property="IsEnabled" Value="False">
+						<Setter Property="Foreground" Value="{DynamicResource MaterialDesign.Brush.Foreground}"/>
+						<Setter Property="BorderBrush" Value="{DynamicResource MaterialDesign.Brush.Foreground}"/>
+						<Setter Property="Opacity" Value="0.5"/>
+					</Trigger>
+				</Style.Triggers>
 			</Style>
 		</ResourceDictionary>
 	</UserControl.Resources>
@@ -409,7 +421,7 @@
 															<TextBlock Style="{StaticResource SettingsOptionTitle}" Text="{loc:Tr ColorbarView_UseMsBetweenDisplayChangeMetrics}"/>
 															<TextBlock Style="{StaticResource SettingsDescription}" Text="{loc:Tr ColorbarView_MoreCloselyReflectsDisplayedFrames}"/>
 														</StackPanel>
-														<CheckBox Grid.Column="1" Style="{StaticResource SettingsCheckBox}"
+														<CheckBox Grid.Column="1" Style="{StaticResource SettingsCheckBox}" AutomationProperties.Name="{loc:Tr ColorbarView_UseMsBetweenDisplayChangeMetrics}"
 																  IsChecked="{Binding UseDisplayChangeMetrics, Mode=TwoWay}">
 															<CheckBox.ToolTip>
 																<ToolTip MaxWidth="400">
@@ -428,7 +440,7 @@
 															<TextBlock Style="{StaticResource SettingsOptionTitle}" Text="{loc:Tr ColorbarView_UsePCLatency}"/>
 															<TextBlock Style="{StaticResource SettingsDescription}" Text="{loc:Tr ColorbarView_AddsPresentMonSMsPCLatencyColumn}"/>
 														</StackPanel>
-														<CheckBox Grid.Column="1" Style="{StaticResource SettingsCheckBox}"
+														<CheckBox Grid.Column="1" Style="{StaticResource SettingsCheckBox}" AutomationProperties.Name="{loc:Tr ColorbarView_UsePCLatency}"
 																  IsChecked="{Binding UsePcLatency, Mode=TwoWay}">
 															<CheckBox.ToolTip>
 																<ToolTip MaxWidth="400">
@@ -627,7 +639,7 @@
 															<TextBlock Style="{StaticResource SettingsOptionTitle}" Text="{loc:Tr ColorbarView_UseTBPSimValuesFor}"/>
 															<TextBlock Style="{StaticResource SettingsDescription}" Text="{loc:Tr ColorbarView_PreferSimulatedTotalBoardPower}"/>
 														</StackPanel>
-														<CheckBox Grid.Column="1" Style="{StaticResource SettingsCheckBox}" IsChecked="{Binding UseTBPSim, Mode=TwoWay}">
+														<CheckBox Grid.Column="1" Style="{StaticResource SettingsCheckBox}" AutomationProperties.Name="{loc:Tr ColorbarView_UseTBPSimValuesFor}" IsChecked="{Binding UseTBPSim, Mode=TwoWay}">
 															<CheckBox.ToolTip>
 																<ToolTip MaxWidth="400">
 																	<TextBlock TextWrapping="Wrap" Text="{loc:Tr ColorbarView_IfSensorDataOfA}"/>
@@ -693,6 +705,7 @@
 															<TextBlock Style="{StaticResource SettingsDescription}" Text="{loc:Tr ColorbarView_UseTheDarkCapFrameXColor}"/>
 														</StackPanel>
 														<ToggleButton Grid.Column="1" Margin="16 0 4 0" VerticalAlignment="Center"
+																	  AutomationProperties.Name="{loc:Tr ColorbarView_DarkMode}"
 																	  Click="MenuDarkModeButton_Click" IsChecked="{Binding IsDarkModeToggleChecked}"/>
 													</Grid>
 													<Separator Margin="0 4" Background="{DynamicResource MaterialDesign.Brush.TextBox.HoverBackground}"/>
@@ -706,6 +719,7 @@
 															<TextBlock Style="{StaticResource SettingsDescription}" Text="{loc:Tr ColorbarView_ShowImportantMessagesFromThe}"/>
 														</StackPanel>
 														<ToggleButton Grid.Column="1" Margin="16 0 4 0" VerticalAlignment="Center"
+																	  AutomationProperties.Name="{loc:Tr ColorbarView_ReceiveNotifications}"
 																	  IsChecked="{Binding AppNotificationsActive, Mode=TwoWay}"/>
 													</Grid>
 												</StackPanel>
@@ -727,7 +741,7 @@
 															<TextBlock Style="{StaticResource SettingsDescription}" Text="{loc:Tr ColorbarView_NotAvailableInPortable}"
 																	   Visibility="{Binding AutoStartIsEnabeld, Converter={StaticResource TrueToCollapsedConverter}}"/>
 														</StackPanel>
-														<CheckBox Grid.Column="1" Style="{StaticResource SettingsCheckBox}" IsChecked="{Binding Autostart, Mode=TwoWay}"/>
+														<CheckBox Grid.Column="1" Style="{StaticResource SettingsCheckBox}" AutomationProperties.Name="{loc:Tr ColorbarView_StartWithWindows}" IsChecked="{Binding Autostart, Mode=TwoWay}"/>
 													</Grid>
 													<Separator Margin="0 4" Background="{DynamicResource MaterialDesign.Brush.TextBox.HoverBackground}"/>
 													<Grid Margin="0 8">
@@ -739,7 +753,7 @@
 															<TextBlock Style="{StaticResource SettingsOptionTitle}" Text="{loc:Tr ColorbarView_StartMinimized}"/>
 															<TextBlock Style="{StaticResource SettingsDescription}" Text="{loc:Tr ColorbarView_OpenCapFrameXWithoutBringingThe}"/>
 														</StackPanel>
-														<CheckBox Grid.Column="1" Style="{StaticResource SettingsCheckBox}" IsChecked="{Binding StartMinimized, Mode=TwoWay}"/>
+														<CheckBox Grid.Column="1" Style="{StaticResource SettingsCheckBox}" AutomationProperties.Name="{loc:Tr ColorbarView_StartMinimized}" IsChecked="{Binding StartMinimized, Mode=TwoWay}"/>
 													</Grid>
 													<Separator Margin="0 4" Background="{DynamicResource MaterialDesign.Brush.TextBox.HoverBackground}"/>
 													<Grid Margin="0 8">
@@ -751,7 +765,7 @@
 															<TextBlock Style="{StaticResource SettingsOptionTitle}" Text="{loc:Tr ColorbarView_MinimizeToTray}"/>
 															<TextBlock Style="{StaticResource SettingsDescription}" Text="{loc:Tr ColorbarView_KeepCapFrameXRunningInThe}"/>
 														</StackPanel>
-														<CheckBox Grid.Column="1" Style="{StaticResource SettingsCheckBox}" IsChecked="{Binding MinimizeToTray, Mode=TwoWay}"/>
+														<CheckBox Grid.Column="1" Style="{StaticResource SettingsCheckBox}" AutomationProperties.Name="{loc:Tr ColorbarView_MinimizeToTray}" IsChecked="{Binding MinimizeToTray, Mode=TwoWay}"/>
 													</Grid>
 												</StackPanel>
 											</Border>
@@ -809,7 +823,7 @@
 															<TextBlock Style="{StaticResource SettingsOptionTitle}" Text="{loc:Tr ColorbarView_AllowNetworkAccess}"/>
 															<TextBlock Style="{StaticResource SettingsDescription}" Text="{loc:Tr ColorbarView_OtherDevicesInTheNetwork}"/>
 														</StackPanel>
-														<CheckBox Grid.Column="1" Style="{StaticResource SettingsCheckBox}" IsChecked="{Binding WebserviceAllowRemoteAccess, Mode=TwoWay}"/>
+														<CheckBox Grid.Column="1" Style="{StaticResource SettingsCheckBox}" AutomationProperties.Name="{loc:Tr ColorbarView_AllowNetworkAccess}" IsChecked="{Binding WebserviceAllowRemoteAccess, Mode=TwoWay}"/>
 													</Grid>
 													<Separator Margin="0 4" Background="{DynamicResource MaterialDesign.Brush.TextBox.HoverBackground}"/>
 													<Grid Margin="0 8">
@@ -821,7 +835,7 @@
 															<TextBlock Style="{StaticResource SettingsOptionTitle}" Text="{loc:Tr ColorbarView_HideOSDOnRTSS}"/>
 															<TextBlock Style="{StaticResource SettingsDescription}" Text="{loc:Tr ColorbarView_KeepTheOverlayAvailableThrough}"/>
 														</StackPanel>
-														<CheckBox Grid.Column="1" Style="{StaticResource SettingsCheckBox}" IsChecked="{Binding HideOverlay, Mode=TwoWay}">
+														<CheckBox Grid.Column="1" Style="{StaticResource SettingsCheckBox}" AutomationProperties.Name="{loc:Tr ColorbarView_HideOSDOnRTSS}" IsChecked="{Binding HideOverlay, Mode=TwoWay}">
 															<CheckBox.ToolTip>
 																<ToolTip StaysOpen="True" MaxWidth="275">
 																	<TextBlock Text="{loc:Tr ColorbarView_IfCheckedTheOverlayWill}" TextWrapping="Wrap"/>
@@ -839,7 +853,7 @@
 															<TextBlock Style="{StaticResource SettingsOptionTitle}" Text="{loc:Tr ColorbarView_EnableMCPServer}"/>
 															<TextBlock Style="{StaticResource SettingsDescription}" Text="{loc:Tr ColorbarView_ExposeTheLocalMCPEndpoint}"/>
 														</StackPanel>
-														<CheckBox Grid.Column="1" Style="{StaticResource SettingsCheckBox}" IsChecked="{Binding McpEnabled, Mode=TwoWay}">
+														<CheckBox Grid.Column="1" Style="{StaticResource SettingsCheckBox}" AutomationProperties.Name="{loc:Tr ColorbarView_EnableMCPServer}" IsChecked="{Binding McpEnabled, Mode=TwoWay}">
 															<CheckBox.ToolTip>
 																<ToolTip StaysOpen="True" MaxWidth="275">
 																	<TextBlock Text="{loc:Tr ColorbarView_EnablesTheLocalMCPEndpoint}" TextWrapping="Wrap"/>
@@ -969,7 +983,7 @@
 															</Viewbox>
 														</Button>
 														<Button Width="190" Height="36" Margin="10 0 0 0"
-																Style="{StaticResource MaterialDesignOutlinedButton}"
+																Style="{StaticResource ReadableOutlinedButton}"
 																Click="ShowUpdate_Click"
 																Command="{Binding UpdateViewModel.ShowUpdateDialogCommand}"
 																ToolTip="{loc:Tr ColorbarView_ShowWhatTheAvailableUpdate}">
@@ -989,7 +1003,7 @@
 															<TextBlock Style="{StaticResource SettingsOptionTitle}" Text="{loc:Tr ColorbarView_CheckOnStart}"/>
 															<TextBlock Style="{StaticResource SettingsDescription}" Text="{loc:Tr ColorbarView_CheckForANewerCapFrameX}"/>
 														</StackPanel>
-														<CheckBox Grid.Column="1" Style="{StaticResource SettingsCheckBox}"
+														<CheckBox Grid.Column="1" Style="{StaticResource SettingsCheckBox}" AutomationProperties.Name="{loc:Tr ColorbarView_CheckOnStart}"
 																  IsChecked="{Binding UpdateViewModel.AutoUpdateCheckActive, Mode=TwoWay}"
 																  ToolTip="{loc:Tr ColorbarView_CheckForUpdatesEveryTime}"/>
 													</Grid>

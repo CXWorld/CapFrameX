@@ -439,7 +439,7 @@
     "ColorbarView_Help2": "Help",
     "ColorbarView_HideOSDOnRTSS": "Hide OSD on RTSS",
     "ColorbarView_INFO": "INFO",
-    "ColorbarView_IfCheckedTheOverlayWill": "If checked, the overlay will not be shown on RTSS but will still be accessible through remote API.",
+    "ColorbarView_IfCheckedTheOverlayWill": "If on, the overlay will not be shown on RTSS but will still be accessible through remote API.",
     "ColorbarView_IfSensorDataOfA": "If sensor data of a record contains \"TBP Sim\" values (RDNA + Intel Arc GPUs only), use these for analysis like FPS/W instead of \"GPU Total\".\nFor changes to take effect the analysis and comparison pages have to be reloaded and already inserted records on the report page need to be added again.",
     "ColorbarView_ImportantMessage": "Important message:",
     "ColorbarView_InstallAnyPublishedReleaseFrom": "Install any published release from",

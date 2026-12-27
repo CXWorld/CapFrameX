@@ -437,7 +437,7 @@
     "ColorbarView_Help2": "帮助",
     "ColorbarView_HideOSDOnRTSS": "在 RTSS 中隐藏 OSD",
     "ColorbarView_INFO": "信息",
-    "ColorbarView_IfCheckedTheOverlayWill": "勾选后，叠加层将不会在 RTSS 中显示，但仍可通过远程 API 访问。",
+    "ColorbarView_IfCheckedTheOverlayWill": "启用后，叠加层将不会在 RTSS 中显示，但仍可通过远程 API 访问。",
     "ColorbarView_IfSensorDataOfA": "如果记录的传感器数据包含“TBP Sim”值 (仅限 RDNA + Intel Arc GPU)，则在 FPS/W 等分析中使用这些值代替“GPU Total”。\n要使更改生效，需要重新加载分析和对比页面，并且报告页面中已插入的记录需要重新添加。",
     "ColorbarView_ImportantMessage": "重要消息：",
     "ColorbarView_InstallAnyPublishedReleaseFrom": "可安装从",
