@@ -14,6 +14,8 @@ paths:
   - "source/**/InvalidText.cs"
   - "source/**/TopLegend*.cs"
   - "source/**/ComboBoxArrow*.cs"
+  - "source/**/HelpTextFormatter.cs"
+  - "source/CapFrameX/HelpTexts/*.rtf"
   - "source/CapFrameX.Test/View/*.cs"
 ---
 
@@ -107,6 +109,8 @@ keeps the empty text and writes its message, in the language of Windows, over wh
   `SettingsCheckBox`. `MaterialDesignSwitchToggleButton` ended the app with an animation exception (NaN) when the
   settings opened with it on 2026-12-27. A box without a text of its own needs
   `AutomationProperties.Name`.
+- **Chart help.** `HelpTexts/ChartControls[.language].rtf` holds three paragraphs: title, list, closing sentence.
+  `HelpTextFormatter` gives them the type of the settings, so fonts and sizes in the RTF have no effect.
 
 ## Chart legend of the Comparison page
 

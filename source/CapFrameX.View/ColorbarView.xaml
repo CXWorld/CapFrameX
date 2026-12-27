@@ -1093,8 +1093,12 @@
 											<Border Style="{StaticResource SettingsCard}" Margin="0">
 												<xctk:RichTextBox IsHitTestVisible="False" IsReadOnly="True" BorderThickness="0"
 															  Foreground="{DynamicResource MaterialDesign.Brush.Foreground}"
-															  Background="Transparent"
-															  Text="{Binding Path=DataContext.HelpText, ElementName=ColorbarViewName, Mode=OneWay}"/>
+															  Background="Transparent" Padding="0"
+															  Text="{Binding Path=DataContext.HelpText, ElementName=ColorbarViewName, Mode=OneWay}">
+													<xctk:RichTextBox.TextFormatter>
+														<controls:HelpTextFormatter/>
+													</xctk:RichTextBox.TextFormatter>
+												</xctk:RichTextBox>
 											</Border>
 										</ScrollViewer>
 									</Grid>
