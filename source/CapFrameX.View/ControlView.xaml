@@ -305,6 +305,15 @@
                             <GroupStyle ContainerStyle="{StaticResource RecordGroupItem}"/>
                         </DataGrid.GroupStyle>
                         <DataGrid.Resources>
+                            <!-- The row shows the selection. MDIX draws a white frame around the clicked cell, too. -->
+                            <Style TargetType="{x:Type DataGridCell}" BasedOn="{StaticResource MaterialDesignDataGridCell}">
+                                <Setter Property="FocusVisualStyle" Value="{StaticResource CxFocusVisual}"/>
+                                <Style.Triggers>
+                                    <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                                        <Setter Property="BorderBrush" Value="Transparent"/>
+                                    </Trigger>
+                                </Style.Triggers>
+                            </Style>
                             <Style TargetType="{x:Type DataGridRow}">
                                 <EventSetter Event="MouseDoubleClick" Handler="DataGridRow_MouseDoubleClick"/>
                                 <Setter Property="DataGrid.Height" Value="36" />

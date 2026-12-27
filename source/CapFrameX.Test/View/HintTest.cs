@@ -61,6 +61,20 @@ namespace CapFrameX.Test.View
             Assert.AreEqual(Visibility.Collapsed, hint.Visibility);
         }
 
+        // The row shows the selection. The keyboard can move without selecting, so its position stays visible.
+        [TestMethod]
+        public void ClickedCellOfARecord_HasNoFrameOfItsOwn()
+        {
+            var page = Load("ControlView.xaml", new Values());
+            var records = RenderedView.Descendants<DataGrid>(page).Single(grid => grid.Name == "RecordDataGrid");
+            var style = (Style)records.Resources[typeof(DataGridCell)];
+
+            Assert.IsNotNull(style);
+            var focus = style.Triggers.OfType<Trigger>().Single(trigger => trigger.Property == UIElement.IsKeyboardFocusWithinProperty);
+            Assert.AreEqual(System.Windows.Media.Brushes.Transparent, focus.Setters.OfType<Setter>().Single(setter => setter.Property == Control.BorderBrushProperty).Value);
+            Assert.IsNotNull(style.Setters.OfType<Setter>().Single(setter => setter.Property == FrameworkElement.FocusVisualStyleProperty).Value);
+        }
+
         private static FrameworkElement Load(string view, Values values)
         {
             var page = RenderedView.Load(view, 1070, 780);

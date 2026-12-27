@@ -41,6 +41,19 @@ namespace CapFrameX.Test.View
                 Assert.IsGreaterThanOrEqualTo(4.5, ReadableColorConverter.GetContrast(Over(PaletteColor(key, isDark), bar), bar), key);
         }
 
+        // The arrow keys select the row, so the frame lies on the color of the selection.
+        [TestMethod]
+        [DataRow(true)]
+        [DataRow(false)]
+        public void KeyboardFrame_CanBeSeenOnTheSelectedRecord(bool isDark)
+        {
+            var page = Themed("ControlView.xaml", isDark);
+            var frame = Show(page, new Control { Template = (ControlTemplate)((Style)page.FindResource("CxFocusVisual")).Setters.OfType<Setter>().Single().Value });
+            var selection = PaletteColor("MaterialDesignSelection", isDark);
+
+            Assert.IsGreaterThanOrEqualTo(3, ReadableColorConverter.GetContrast(((SolidColorBrush)RenderedView.Descendants<Rectangle>(frame).Single().Stroke).Color, selection));
+        }
+
         [TestMethod]
         [DataRow(true)]
         [DataRow(false)]
