@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal, viewChild } from '@angular/core';
 
+import { AppSettings } from '../../core/settings/app-settings';
 import { ChartBrush } from '../../visualization/brush';
 import { PlotBox } from '../../visualization/chart-window';
 import { MultiChart, MultiChartData, MultiChartSeries } from '../../visualization/multi-chart';
@@ -22,8 +23,8 @@ const HEADINGS: Record<ComparisonChartKind, string> = {
  * - **Frame times** over the time of each capture, or the frame rate, with the brush under it on
  *   the tab of its own: the brush and a drag across the chart zoom, the range every number is cut
  *   to is washed out around, as in the analysis view. The frames are the record's own series.
- * - **L-shape**: the frame time at each percentile, from each record's analysis, so it follows the
- *   range.
+ * - **L-shape**: the frame time at each percentile, or the frame rate, as the settings say, from each
+ *   record's analysis, so it follows the range.
  * - **Distribution**: the share of the time spent at each frame time, from the analysis as well.
  */
 @Component({
@@ -167,6 +168,7 @@ const HEADINGS: Record<ComparisonChartKind, string> = {
 export class ComparisonChart {
   protected readonly data = inject(ComparisonData);
   protected readonly state = inject(ComparisonState);
+  private readonly settings = inject(AppSettings);
 
   /** Which chart. */
   readonly kind = input.required<ComparisonChartKind>();
@@ -222,7 +224,7 @@ export class ComparisonChart {
       return kind === 'frametimes'
         ? { series, xUnit: 's', yUnit: this.state.curve() === 'fps' ? 'fps' : 'ms' }
         : kind === 'lshape'
-          ? { series, xUnit: '%', yUnit: 'ms', digits: 2 }
+          ? { series, xUnit: '%', yUnit: this.settings.lShapeOfFps() ? 'fps' : 'ms', digits: 2 }
           : { series, xUnit: 'ms', yUnit: '%', digits: 2 };
     },
     { equal: sameChart },

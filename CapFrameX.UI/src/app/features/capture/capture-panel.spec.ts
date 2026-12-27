@@ -101,6 +101,17 @@ describe('CapturePanel', () => {
     expect(element.querySelector('cx-capture-history')?.textContent).toContain('141.2');
     expect(element.querySelector('a')?.getAttribute('href')).toBe('/analysis');
 
+    // Left empty, a field keeps what it had: 0 would record until stopped.
+    const time = element.querySelector<HTMLInputElement>('input[aria-label^="Capture time"]')!;
+    time.value = '';
+    time.dispatchEvent(new Event('change'));
+    expect(time.value).toBe('20');
+    http.expectNone((request) => request.method !== 'GET');
+
+    time.value = '30';
+    time.dispatchEvent(new Event('change'));
+    expect(http.expectOne((request) => request.method !== 'GET').request.body).toEqual({ captureTimeSeconds: 30 });
+
     fixture.destroy();
   });
 });

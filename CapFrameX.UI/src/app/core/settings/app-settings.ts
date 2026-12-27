@@ -36,6 +36,9 @@ export class AppSettings {
   /** The settings as the service last reported them. */
   readonly settings = computed(() => (this.resource.hasValue() ? this.resource.value() : null));
 
+  /** Whether the service draws the L-shape over the frame rate, and not over the frame times. */
+  readonly lShapeOfFps = computed(() => this.settings()?.analysis?.lShapeMetric?.toLowerCase() === 'fps');
+
   /** Whether the first answer is still on its way. */
   readonly loading = this.resource.isLoading;
 

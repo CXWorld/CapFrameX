@@ -4,6 +4,7 @@ import { provideZonelessChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
 import { RUNTIME_CONFIG } from '../../core/config/runtime-config';
+import { AppSettings } from '../../core/settings/app-settings';
 import { RecordLibraryStore } from '../../library/record-library-store';
 import { AnalysisStore } from './analysis-store';
 import { SeriesStore, stutterThreshold } from './series-store';
@@ -148,6 +149,23 @@ describe('SeriesStore', () => {
     http.expectOne('/api/records/abc/series?kinds=frametimes').flush(SERIES);
     await TestBed.tick();
     expect(series.chart()?.series).toHaveLength(1);
+  });
+
+  it('says what the L-shape is drawn over', async () => {
+    await open('abc');
+    series.show('lshape');
+    http
+      .match((request) => /^\/api\/records\/abc\/analysis/.test(request.url))
+      .forEach((request) => request.flush({ lShape: [{ x: 99, y: 60 }], distribution: [] }));
+    http.match((request) => request.url === '/api/settings').forEach((request) => request.flush({ analysis: { lShapeMetric: 'Frametimes' } }));
+    await vi.waitFor(() => expect(series.chart()).toMatchObject({ yUnit: 'ms', series: [{ label: 'Frame time' }] }));
+
+    const saved = TestBed.inject(AppSettings).save({ analysis: { lShapeMetric: 'FPS' } });
+    http.expectOne((request) => request.url === '/api/settings' && request.method !== 'GET').flush({ analysis: { lShapeMetric: 'FPS' } });
+    await saved;
+    expect(series.chart()).toMatchObject({ yUnit: 'fps', series: [{ label: 'FPS' }] });
+
+    http.match((request) => request.url.startsWith('/api/records/abc/series')).filter((request) => !request.cancelled).forEach((request) => request.flush(SERIES));
   });
 
   it('scales curves over time as chosen, and fits the others', () => {

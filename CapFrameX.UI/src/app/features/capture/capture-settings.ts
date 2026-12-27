@@ -4,6 +4,7 @@ import { Capabilities } from '../../core/service/capabilities';
 import { CaptureSettingsPatch } from '../../data-access/capture-contracts';
 import { Icon } from '../../ui/icon/icon';
 import { Switch } from '../../ui/switch/switch';
+import { numberIn } from '../settings/settings-fields';
 import { CaptureStore } from './capture-store';
 
 /**
@@ -51,7 +52,7 @@ import { CaptureStore } from './capture-store';
               step="1"
               aria-label="Capture time in seconds, 0 records until stopped"
               [value]="settings.captureTimeSeconds"
-              (change)="send({ captureTimeSeconds: number($event) }, $event)"
+              (change)="sendNumber('captureTimeSeconds', $event)"
               (keydown.enter)="$any($event.target).blur()"
             />
             <span class="end">s</span>
@@ -66,7 +67,7 @@ import { CaptureStore } from './capture-store';
               step="1"
               aria-label="Start delay in seconds"
               [value]="settings.startDelaySeconds"
-              (change)="send({ startDelaySeconds: number($event) }, $event)"
+              (change)="sendNumber('startDelaySeconds', $event)"
               (keydown.enter)="$any($event.target).blur()"
             />
             <span class="end">s</span>
@@ -93,7 +94,7 @@ import { CaptureStore } from './capture-store';
                 aria-label="Hotkey sound volume"
                 [disabled]="settings.hotkeySound === 'none' || soundReason() !== null"
                 [value]="settings.hotkeySoundVolume"
-                (change)="send({ hotkeySoundVolume: number($event) }, $event)"
+                (change)="sendNumber('hotkeySoundVolume', $event)"
               />
               <span class="end">{{ settings.hotkeySoundVolume }}</span>
             </span>
@@ -312,7 +313,17 @@ export class CaptureSettings {
     }
   }
 
-  protected number(event: Event): number {
-    return Number((event.target as HTMLInputElement).value);
+  /** Sends a number. A field left empty shows the stored value again: 0 would record until stopped, or drop the delay. */
+  protected async sendNumber(field: 'captureTimeSeconds' | 'startDelaySeconds' | 'hotkeySoundVolume', event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const value = numberIn(input);
+
+    if (value === null) {
+      input.value = String(this.store.settings()?.[field] ?? '');
+
+      return;
+    }
+
+    await this.send({ [field]: value }, event);
   }
 }

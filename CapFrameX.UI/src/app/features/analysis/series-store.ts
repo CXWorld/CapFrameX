@@ -1,6 +1,7 @@
 import { httpResource } from '@angular/common/http';
 import { Injectable, computed, inject, linkedSignal, signal } from '@angular/core';
 
+import { AppSettings } from '../../core/settings/app-settings';
 import { AnalysisSeriesDto } from '../../data-access/analysis-contracts';
 import { RecordLibraryStore } from '../../library/record-library-store';
 import { ChartData, ChartSeries, ChartYAxis } from '../../visualization/chart';
@@ -78,6 +79,7 @@ export interface Overview {
 export class SeriesStore {
   private readonly library = inject(RecordLibraryStore);
   private readonly analysis = inject(AnalysisStore);
+  private readonly settings = inject(AppSettings);
 
   /** Which curve is showing. */
   readonly tab = signal<AnalysisTab>('frametimes');
@@ -147,7 +149,7 @@ export class SeriesStore {
       case 'inputlag':
         return this.inputLagChart();
       case 'lshape':
-        return this.fromPoints('lShape', 'Frame time', '%', 'ms');
+        return this.settings.lShapeOfFps() ? this.fromPoints('lShape', 'FPS', '%', 'fps') : this.fromPoints('lShape', 'Frame time', '%', 'ms');
       default:
         return this.fromPoints('distribution', 'Share of the time', 'ms', '%');
     }
