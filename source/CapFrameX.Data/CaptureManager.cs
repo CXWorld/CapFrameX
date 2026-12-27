@@ -989,9 +989,11 @@ namespace CapFrameX.Data
                 return Enumerable.Empty<string[]>().ToList();
             }
 
-            if (framesOfCapture.Select(GetProcessIdFromDataLine).Distinct().Count() > 1)
+            var processIds = framesOfCapture.Select(GetProcessIdFromDataLine).Distinct().ToList();
+            if (processIds.Count > 1)
             {
-                _logEntryManager.AddLogEntry($"Multi instances detected. Capture data will be filtered.", ELogMessageType.BasicInfo, false);
+                _logEntryManager.AddLogEntry($"The capture holds frames of several programs named '{_currentCaptureOptions.ProcessInfo.Item1}' " +
+                    $"(process IDs {string.Join(", ", processIds)}). Close all but one, or capture again if the game was restarted.", ELogMessageType.Error, false);
                 return Enumerable.Empty<string[]>().ToList();
             }
 
