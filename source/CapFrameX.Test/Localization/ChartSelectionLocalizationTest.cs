@@ -32,6 +32,7 @@ namespace CapFrameX.Test.Localization
         [DataRow("en")]
         [DataRow("ru")]
         [DataRow("es")]
+        [DataRow("pt")]
         public void DataTabs_RefreshTheSelectedChartInEitherLanguage(string language)
         {
             using var subscriptions = new CxLangSubscriptions();
@@ -73,6 +74,7 @@ namespace CapFrameX.Test.Localization
         [DataRow("en")]
         [DataRow("ru")]
         [DataRow("es")]
+        [DataRow("pt")]
         public void ComparisonTabs_KeepChartModeAndColorPickerIndependentOfHeaders(string language)
         {
             using var subscriptions = new CxLangSubscriptions();

@@ -18,6 +18,7 @@ namespace CapFrameX.Test.View
         [DataRow("en", "hook-free", "in-game")]
         [DataRow("de", "ohne Hook", "Ingame")]
         [DataRow("es", "sin hook", "en el juego")]
+        [DataRow("pt", "sem hook", "no jogo")]
         [DataRow("ko", "후킹 없는", "게임 내")]
         [DataRow("ru", "без внедрения", "в игре")]
         [DataRow("zh", "无 Hook", "游戏内")]

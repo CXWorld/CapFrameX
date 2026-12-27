@@ -119,35 +119,36 @@ namespace CapFrameX.Test.Localization
 		}
 
 		// RTSS takes its text in the Windows ANSI code page, and RtssTextFormatter shows a label the
-		// code page cannot represent in English. On a Simplified Chinese Windows (code page 936) every
-		// Chinese label has to arrive, so none may use a character outside GBK.
+		// code page cannot represent in English. On a Windows of its own language every label has to arrive.
 		[TestMethod]
-		public void EveryChineseOverlayTextFitsTheCodePageOfASimplifiedChineseWindows()
+		[DataRow("zh", 936)]
+		[DataRow("pt", 1252)]
+		public void EveryOverlayTextFitsTheCodePageOfAWindowsInItsLanguage(string language, int codePage)
 		{
 			var root = FindRepositoryRoot();
-			var chinese = JObject.Parse(File.ReadAllText(Path.Combine(root, "source", "CapFrameX.Contracts", "Localization", "zh.json")));
-			var gbk = System.Text.CodePagesEncodingProvider.Instance.GetEncoding(936,
+			var catalog = JObject.Parse(File.ReadAllText(Path.Combine(root, "source", "CapFrameX.Contracts", "Localization", language + ".json")));
+			var encoding = System.Text.CodePagesEncodingProvider.Instance.GetEncoding(codePage,
 				System.Text.EncoderFallback.ExceptionFallback, System.Text.DecoderFallback.ExceptionFallback);
-			Assert.IsNotNull(gbk, "Code page 936 is not available.");
+			Assert.IsNotNull(encoding, $"Code page {codePage} is not available.");
 
-			var texts = ((JObject)chinese["overlay"]).Properties().Select(property => (string)property.Value)
-				.Concat(((JArray)chinese["phrases"]).Select(phrase => (string)phrase["replacement"]))
+			var texts = ((JObject)catalog["overlay"]).Properties().Select(property => (string)property.Value)
+				.Concat(((JArray)catalog["phrases"]).Select(phrase => (string)phrase["replacement"]))
 				.ToList();
-			Assert.IsTrue(texts.Count > 100, "The overlay labels and phrases of zh.json were not found.");
+			Assert.IsTrue(texts.Count > 100, "The overlay labels and phrases were not found.");
 
 			var lost = new List<string>();
 			foreach (var text in texts)
 			{
 				try
 				{
-					gbk.GetByteCount(text ?? string.Empty);
+					encoding.GetByteCount(text ?? string.Empty);
 				}
 				catch (System.Text.EncoderFallbackException)
 				{
 					lost.Add(text);
 				}
 			}
-			Assert.AreEqual(0, lost.Count, "RTSS would show these labels in English on a Chinese Windows: " + string.Join(", ", lost.Take(20)));
+			Assert.AreEqual(0, lost.Count, "RTSS would show these labels in English: " + string.Join(", ", lost.Take(20)));
 		}
 
 		private static bool IsBuildOutput(string path)

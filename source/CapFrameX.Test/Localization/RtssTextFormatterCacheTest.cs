@@ -89,6 +89,7 @@ namespace CapFrameX.Test.Localization
         [DataRow("en")]
         [DataRow("de")]
         [DataRow("es")]
+        [DataRow("pt")]
         [DataRow("ru")]
         public void CachedTranslation_MatchesTheUncachedOne(string language)
         {

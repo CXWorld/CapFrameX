@@ -136,6 +136,12 @@ namespace CapFrameX.Test.Sensor
             "Límite térmico VR CPU", "Límite de corriente VR CPU", "Límite eléctrico CPU", "Límite PL1 CPU",
             "Límite PL2 CPU", "Límite turbo multinúcleo CPU", "Límite de atenuación turbo CPU"
         })]
+        [DataRow("pt", new[]
+        {
+            "Limite PROCHOT CPU", "Limite térmico CPU", "Limite de residência CPU", "Limite térmico médio CPU",
+            "Limite térmico VR CPU", "Limite de corrente VR CPU", "Limite elétrico CPU", "Limite PL1 CPU",
+            "Limite PL2 CPU", "Limite turbo multinúcleo CPU", "Limite de atenuação turbo CPU"
+        })]
         [DataRow("ko", new[]
         {
             "CPU PROCHOT 제한", "CPU 온도 제한", "CPU 레지던시 제한", "CPU 평균 온도 제한",

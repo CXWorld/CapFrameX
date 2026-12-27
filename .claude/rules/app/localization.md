@@ -12,19 +12,20 @@ paths:
 # Languages
 
 `CxLang` (`CapFrameX.Contracts/Localization`) loads every embedded `Localization\<code>.json` and
-lists it in the settings: en, de, es, ko, ru and, since pull request 484 (2026-11-21, 1.9.3), zh
-(Simplified Chinese, culture `zh-CN`). The interface and the overlay language are separate settings,
-both `en` by default; only the message about a start from a temporary folder, shown before any
-setting exists, takes the language of Windows by its two-letter code, so every Chinese Windows reads
-it in Simplified Chinese. A new catalog needs no code (README "Adding a new language"), and
-`LocalizationCatalogTest` checks every catalog it finds. What does not follow by itself:
+lists it in the settings: en, de, es, ko, ru, zh (Simplified Chinese, culture `zh-CN`, since pull
+request 484, 2026-11-21, 1.9.3) and pt (Brazilian Portuguese, culture `pt-BR`; the loader accepts no
+hyphen in the code). The interface and the overlay language are separate settings, both `en` by default;
+only the message about a start from a temporary folder, shown before any setting exists, takes the
+language of Windows by its two-letter code, so every Chinese Windows reads it in Simplified Chinese and
+a Portuguese one in Brazilian Portuguese. A new catalog needs no code (README "Adding a new language"),
+and `LocalizationCatalogTest` checks every catalog it finds. What does not follow by itself:
 
 - **The tile designer.** `OsdLocalization` (OSD Controls) reads `Editor.<code>.json` and
   `Templates.<code>.json`, embedded in `CapFrameX.OSD.Controls.dll`, for a fixed list of languages
   (`LoadCatalogs`); any other language shows English. A new language needs both catalogs in the OSD
   repo (`CapFrameX.OSD.Controls\Localization`), its code in that list and a prebuilt Controls that
-  contains them. The catalogs are plain JSON read into a dictionary in the type's static initializer:
-  a comment or a trailing comma would take the whole designer down, and only
+  contains them. For pt that is still open: the designer shows English. The catalogs are plain JSON read
+  into a dictionary in the type's static initializer: a comment or a trailing comma would take the whole designer down, and only
   `OverlayDesignerLocalizationTest` checks them (the keys and placeholders of the English catalogs,
   no key twice).
   `external/CapFrameX.OSD-prebuilt/Localization` holds copies of the en, ko and zh catalogs for
@@ -35,8 +36,8 @@ it in Simplified Chinese. A new catalog needs no code (README "Adding a new lang
   `OverlayTileStyleTest` list the designer's languages.
 - **RTSS.** RTSS takes its text in the Windows ANSI code page. `RtssTextFormatter` shows a label the
   code page cannot represent in English, label by label, so Chinese reaches RTSS only on a Windows
-  with code page 936 or UTF-8. `EveryChineseOverlayTextFitsTheCodePageOfASimplifiedChineseWindows`
-  keeps the overlay labels and phrase replacements of `zh.json` inside GBK;
+  with code page 936 or UTF-8. `EveryOverlayTextFitsTheCodePageOfAWindowsInItsLanguage`
+  keeps the overlay labels and phrase replacements of `zh.json` inside GBK and those of `pt.json` inside 1252;
   `RtssOutput_ChineseNeedsTheSimplifiedChineseCodePage` covers the fallback.
 
 Metric names (`EMetric_*` and the matching `DataView_*` and `ReportView_*` entries) have to stay
@@ -45,6 +46,11 @@ short in every language: the metric selections of the Aggregation and Comparison
 characters. `zh.json` shows technical terms as "中文 (English)" elsewhere, but not in these names, and
 its GPU and CPU Active metrics start with "GPU 活动" and "CPU 活动" so they differ within the visible
 part.
+
+`pt.json` uses the words of Brazilian hardware reviews: "captura" for a record (not "registro", which is
+the log and the registry), "quadros", "clock", "placa-mãe", "tensão", "ventoinha", "sem hook", "no jogo",
+"bloco" for a tile, and "1% low" stays as it is. "Carga" is a load, "uso" is memory. "Méd." is the average, so
+the median has no short form.
 
 ## Wording
 
