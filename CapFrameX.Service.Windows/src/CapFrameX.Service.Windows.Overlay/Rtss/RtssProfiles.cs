@@ -9,10 +9,31 @@ using System.Text;
 
 namespace CapFrameX.Service.Windows.Overlay.Rtss;
 
-/// <summary>What the user has set in RTSS for its display, as far as our rows need it: whether something lies behind the texts, and in which colour.</summary>
+/// <summary>Whether RTSS shows texts in a game at all ("Show On-Screen Display").</summary>
+internal enum RtssSwitch
+{
+    /// <summary>It does, as far as anybody can tell.</summary>
+    On = 0,
+
+    /// <summary>The user has switched it off, and not only for this game.</summary>
+    Off,
+
+    /// <summary>The user has switched it off for this game.</summary>
+    OffForTheGame,
+}
+
+/// <summary>RTSS' display in a game.</summary>
+/// <param name="Switch">Whether it shows anything.</param>
+/// <param name="Background">The colour behind the texts, as RTSS writes it: two digits each for how solid it is, red, green and blue; <c>null</c> for none.</param>
+internal readonly record struct RtssDisplay(RtssSwitch Switch = RtssSwitch.On, string? Background = null);
+
+/// <summary>
+/// What the user has set in RTSS for its display, as far as our rows need it: whether it shows anything, whether something lies behind the texts, and in
+/// which colour.
+/// </summary>
 /// <remarks>
 /// <para>
-/// RTSS keeps it in a file for all games and one for each game the user has made an exception for, which has only what differs. It draws the background itself
+/// RTSS keeps it in a file for all games and one for each game the user has made an exception for, which may have only what differs. It draws the background itself
 /// where the texts begin at its own place. In the other corners there is none unless somebody asks for it, so that the user's setting has to be known.
 /// </para>
 /// <para>
@@ -32,14 +53,13 @@ internal sealed class RtssProfiles(Func<string?> folder, Func<int, string?> name
     /// <summary>That of this PC.</summary>
     public static RtssProfiles OfThisPc() => new(static () => Path.GetDirectoryName(RtssInstallation.Find()?.Program), NameOf);
 
-    /// <summary>The colour behind the texts in a game, as RTSS writes it: two digits each for how solid it is, red, green and blue.</summary>
+    /// <summary>The display in a game. What nobody can tell is as RTSS has it at first: switched on, and without a background.</summary>
     /// <param name="processId">The game.</param>
-    /// <returns><c>null</c> where the user has none, or where nobody can tell.</returns>
-    public string? Background(int processId)
+    public RtssDisplay Display(int processId)
     {
         if (folder() is not { } rtss)
         {
-            return null;
+            return default;
         }
 
         if (_game.Process != processId || _game.Name is null)
@@ -51,10 +71,14 @@ internal sealed class RtssProfiles(Func<string?> folder, Func<int, string?> name
         var own = _game.Name is { } name ? Read(Path.Combine(rtss, "Profiles", name + ".cfg")) : default;
 
         // What is invisible need not be drawn.
-        return (own.IsOn ?? all.IsOn) is true && (own.Color ?? all.Color) is { } color && color >> 24 != 0 ? color.ToString("X8", CultureInfo.InvariantCulture) : null;
+        var background = (own.HasFill ?? all.HasFill) is true && (own.Color ?? all.Color) is { } color && color >> 24 != 0
+            ? color.ToString("X8", CultureInfo.InvariantCulture)
+            : null;
+
+        return new RtssDisplay((own.IsShown ?? all.IsShown) is not false ? RtssSwitch.On : all.IsShown is false ? RtssSwitch.Off : RtssSwitch.OffForTheGame, background);
     }
 
-    private Fill Read(string file)
+    private Profile Read(string file)
     {
         var before = _known.GetValueOrDefault(file);
 
@@ -75,20 +99,20 @@ internal sealed class RtssProfiles(Func<string?> folder, Func<int, string?> name
                 _known[file] = before = new Known(now, there.Length <= MostBytes ? Parse(file) : default);
             }
 
-            return before.Fill;
+            return before.Profile;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             // RTSS writes it just now, perhaps: what was there before still holds.
-            return before?.Fill ?? default;
+            return before?.Profile ?? default;
         }
     }
 
-    private static Fill Parse(string file)
+    private static Profile Parse(string file)
     {
         using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
         using var reader = new StreamReader(stream, Encoding.Latin1);
-        var (isOn, color, isDisplay) = ((bool?)null, (uint?)null, false);
+        var (profile, isDisplay) = (default(Profile), false);
 
         while (reader.ReadLine()?.Trim() is { } line)
         {
@@ -98,18 +122,30 @@ internal sealed class RtssProfiles(Func<string?> folder, Func<int, string?> name
             }
             else if (isDisplay && line.Split('=', 2, StringSplitOptions.TrimEntries) is [var name, var value])
             {
-                if (name.Equals("EnableFill", StringComparison.OrdinalIgnoreCase) && int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var number))
+                if (name.Equals("EnableOSD", StringComparison.OrdinalIgnoreCase) && IsNumber(value, out var isShown))
                 {
-                    isOn = number != 0;
+                    profile = profile with { IsShown = isShown };
+                }
+                else if (name.Equals("EnableFill", StringComparison.OrdinalIgnoreCase) && IsNumber(value, out var hasFill))
+                {
+                    profile = profile with { HasFill = hasFill };
                 }
                 else if (name.Equals("FillColor", StringComparison.OrdinalIgnoreCase) && uint.TryParse(value, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var digits))
                 {
-                    color = digits;
+                    profile = profile with { Color = digits };
                 }
             }
         }
 
-        return new Fill(isOn, color);
+        return profile;
+    }
+
+    private static bool IsNumber(string value, out bool isOn)
+    {
+        var isNumber = int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var number);
+
+        isOn = number != 0;
+        return isNumber;
     }
 
     private static string? NameOf(int processId)
@@ -126,7 +162,7 @@ internal sealed class RtssProfiles(Func<string?> folder, Func<int, string?> name
         }
     }
 
-    private readonly record struct Fill(bool? IsOn, uint? Color);
+    private readonly record struct Profile(bool? IsShown, bool? HasFill, uint? Color);
 
-    private sealed record Known((DateTime At, long Length) Written, Fill Fill);
+    private sealed record Known((DateTime At, long Length) Written, Profile Profile);
 }

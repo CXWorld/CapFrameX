@@ -37,7 +37,7 @@ public sealed class RtssProfilesTests : IDisposable
     {
         Write("Global", Global);
 
-        Assert.Equal("80102030", _profiles.Background(1));
+        Assert.Equal("80102030", _profiles.Display(1).Background);
     }
 
     [Theory]
@@ -52,7 +52,7 @@ public sealed class RtssProfilesTests : IDisposable
     {
         Write("Global", Global.Replace(line, instead));
 
-        Assert.Null(_profiles.Background(1));
+        Assert.Null(_profiles.Display(1).Background);
     }
 
     [Theory]
@@ -65,39 +65,58 @@ public sealed class RtssProfilesTests : IDisposable
         Write("game.exe.cfg", own);
         Write("other.exe.cfg", "[OSD]\nFillColor=11111111\n");
 
-        Assert.Equal(background, _profiles.Background(1));
+        Assert.Equal(background, _profiles.Display(1).Background);
+    }
+
+    [Theory]
+    [InlineData("1", null, 0)]
+    [InlineData("0", null, 1)]
+    [InlineData("0", "0", 1)]
+    [InlineData("1", "0", 2)]
+    [InlineData("0", "1", 0)]
+    [InlineData("?", null, 0)]
+    public void The_display_is_switched_off_for_all_games_or_for_one(string all, string? own, int expected)
+    {
+        Write("Global", Global.Replace("EnableOSD=1", "EnableOSD=" + all));
+
+        if (own is not null)
+        {
+            Write("game.exe.cfg", "[OSD]\nEnableOSD = " + own);
+        }
+
+        Assert.Equal((RtssSwitch)expected, _profiles.Display(1).Switch);
     }
 
     [Fact]
     public void A_change_is_there_at_once()
     {
         Write("Global", Global);
-        _profiles.Background(1);
+        _profiles.Display(1);
 
         Write("Global", Global.Replace("80102030", "40102030"));
-        Assert.Equal("40102030", _profiles.Background(1));
+        Assert.Equal("40102030", _profiles.Display(1).Background);
 
         var own = Write("game.exe.cfg", "[OSD]\nEnableFill=0");
-        Assert.Null(_profiles.Background(1));
+        Assert.Null(_profiles.Display(1).Background);
 
         File.Delete(own);
-        Assert.Equal("40102030", _profiles.Background(1));
+        Assert.Equal("40102030", _profiles.Display(1).Background);
     }
 
     [Fact]
     public void While_rtss_writes_it_what_was_there_before_holds()
     {
         var file = Write("Global", Global);
-        _profiles.Background(1);
+        _profiles.Display(1);
 
         Write("Global", Global.Replace("80102030", "40102030"));
 
         using (new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
         {
-            Assert.Equal("80102030", _profiles.Background(1));
+            Assert.Equal("80102030", _profiles.Display(1).Background);
         }
 
-        Assert.Equal("40102030", _profiles.Background(1));
+        Assert.Equal("40102030", _profiles.Display(1).Background);
     }
 
     [Fact]
@@ -107,22 +126,22 @@ public sealed class RtssProfilesTests : IDisposable
         Write("game.exe.cfg", "[OSD]\nFillColor=40102030");
         _game = null;
 
-        Assert.Equal("80102030", _profiles.Background(1));
+        Assert.Equal("80102030", _profiles.Display(1).Background);
 
         _game = "game.exe";
-        Assert.Equal("40102030", _profiles.Background(1));
-        Assert.Equal("40102030", _profiles.Background(1));
+        Assert.Equal("40102030", _profiles.Display(1).Background);
+        Assert.Equal("40102030", _profiles.Display(1).Background);
         Assert.Equal([1, 1], _asked);
 
-        _profiles.Background(2);
+        _profiles.Display(2);
         Assert.Equal([1, 1, 2], _asked);
     }
 
     [Fact]
     public void Where_there_is_no_rtss_or_no_file_there_is_no_background()
     {
-        Assert.Null(_profiles.Background(1));
-        Assert.Null(new RtssProfiles(() => null, _ => null).Background(1));
+        Assert.Null(_profiles.Display(1).Background);
+        Assert.Equal(default, new RtssProfiles(() => null, _ => null).Display(1));
     }
 
     [Fact]
@@ -130,6 +149,6 @@ public sealed class RtssProfilesTests : IDisposable
     {
         Write("Global", Global + new string(' ', 300_000));
 
-        Assert.Null(_profiles.Background(1));
+        Assert.Null(_profiles.Display(1).Background);
     }
 }
