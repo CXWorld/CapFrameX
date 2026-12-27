@@ -7147,7 +7147,8 @@ a thousand captures too many: refused or harmless. The desktop program with the 
 **Not checked.** The setup itself, for which the trial has an ending of its own and `Test-Setup.ps1` a check. A double click in the Explorer. Dragging a file into the real window: the browser tests do it in Edge. The dialog for saving in the desktop program with this ending. Linux has no desktop program yet, so there it is
 the page in a browser.
 
-**For the owner.** Whether 2.0 should still download captures by a number of 1.x.
+**The same day: no tab.** The owner: "Wir werden die Account Funktion mit Capture Upload usw abschalten mit der 2.0. Das Auth Management ist komplett veraltet. Das heißt, wir brauchen keinen Cloud Tab mehr." The view Share, which stood in the place of Cloud, is gone as well: `ShareDialog` asks for the title and the note
+wherever captures are listed or open, and a button above the list opens a file. 2.0 has no account and does not know the numbers of 1.x' uploads, so whether to download by one is no question any more. The rail has eight entries, and Ctrl+9 opens nothing.
 
 ## Documentation Rules For Future Steps
 

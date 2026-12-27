@@ -91,6 +91,13 @@ export class RecordExport {
     });
   }
 
+  /** Says for a moment what came of captures that left some other way. */
+  tell(place: ExportPlace, message: string): void {
+    this.place.set(place);
+    this.say(message);
+    this.clearing = setTimeout(() => this.message.set(''), RecordExport.ShownMs);
+  }
+
   private async save(file: Blob, name: string): Promise<string> {
     // Nothing is said as long as the dialog of the desktop is open.
     this.say('');
@@ -108,8 +115,7 @@ export class RecordExport {
     this.say('Preparing…');
 
     try {
-      this.say(await work());
-      this.clearing = setTimeout(() => this.message.set(''), RecordExport.ShownMs);
+      this.tell(place, await work());
     } catch (failure) {
       this.say('');
       this.errors.report(

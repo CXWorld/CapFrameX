@@ -9,7 +9,7 @@ import { LOOKS, NARROW, expectNoSidewaysScroll, nameOf, stubOptionsOf } from './
 import { answerSettingsSections } from './shell-stub';
 import { StubOptions, stubService } from './stub-service';
 
-/** Captures from one user to another in a file: the page Share, the file that is opened, and a comparison that goes along. */
+/** Captures from one user to another in a file: how the list makes one, the file that is opened, and a comparison that goes along. */
 
 const CAPTURE = { runCount: 1, frameCount: 6000, durationSeconds: 60, processor: 'Ryzen 7 9800X3D', gpu: 'Radeon RX 9070 XT', sparkline: [9, 10, 9] };
 
@@ -88,7 +88,7 @@ async function answerShare(page: Page, found: object | null = FOUND): Promise<Se
   return service;
 }
 
-async function open(page: Page, options: StubOptions = { desktop: { desktop: 'windows', titleBar: 'custom' } }, path = '/share', found: object | null = FOUND): Promise<Service> {
+async function open(page: Page, options: StubOptions = { desktop: { desktop: 'windows', titleBar: 'custom' } }, path = '/analysis', found: object | null = FOUND): Promise<Service> {
   await stubService(page, options);
   await answerSettingsSections(page);
   await stubLibrary(page, 12);
@@ -127,40 +127,67 @@ test.describe('sharing captures', () => {
   test.beforeEach(({ page }) => page.setViewportSize({ width: 1280, height: 800 }));
 
   test('the chosen captures become one file with what there is to say about them', async ({ page }, testInfo) => {
-    const service = await open(page);
-    const save = page.getByRole('button', { name: /^Save .*file…$/ });
+    const service = await open(page, undefined, '/report');
 
-    await expect(save).toBeDisabled();
     await page.locator('cx-record-card').nth(0).locator('[data-check]').click();
     await page.locator('cx-record-card').nth(2).locator('[data-check]').click();
     await page.locator('cx-record-card').nth(3).locator('[data-check]').click();
-    await expect(save).toHaveText('Save 3 captures as a file…');
+    await page.locator('cx-record-card').nth(2).click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Share 3 captures…' }).click();
 
-    const list = page.getByRole('list', { name: 'Captures for the file' });
+    await expect(page.getByRole('dialog', { name: 'Share 3 captures' })).toBeVisible();
+    const dialog = page.getByRole('dialog', { name: /^Share / });
+    const list = dialog.getByRole('list', { name: 'Captures for the file' });
+    await expect(dialog.getByLabel('Title')).toBeFocused();
     await list.getByRole('button').nth(1).click();
     await expect(list.getByRole('listitem')).toHaveCount(2);
 
-    await page.getByLabel('Title').fill(' Für dich ');
-    await page.getByLabel('Note').fill('Same scene twice.');
+    await dialog.getByLabel('Title').fill(' Für dich ');
+    await dialog.getByLabel('Note').fill('Same scene twice.');
+    await expectNoViolations(page, testInfo, 'share');
     await picture(page, testInfo, 'share');
 
-    const [download] = await Promise.all([page.waitForEvent('download'), save.click()]);
+    const [download] = await Promise.all([page.waitForEvent('download'), dialog.getByRole('button', { name: 'Save file…' }).click()]);
 
     expect(download.suggestedFilename()).toBe('Für dich.capframex');
     expect((await readFile((await download.path())!)).toString('utf8')).toContain('CapFrameX export: 2 of 2');
     expect(service.made).toHaveLength(1);
     expect(service.made[0]).toMatchObject({ title: 'Für dich', note: 'Same scene twice.' });
     expect(service.made[0]['ids']).toHaveLength(2);
-    await expect(page.locator('cx-share-view cx-card .said')).toHaveText('Saved Für dich.capframex');
+    await expect(dialog).toHaveCount(0);
+    await expect(page.locator('cx-record-library footer .said')).toHaveText('Saved Für dich.capframex');
+    // What was left out of the file is chosen in the list still.
+    await expect(page.locator('cx-record-library footer')).toContainText('Export 3…');
   });
 
-  test('the list of another page hands its captures over', async ({ page }) => {
-    await open(page, undefined, '/analysis');
+  test('one capture is shared where a list opens one at a time, and nothing is made without the user', async ({ page }) => {
+    const service = await open(page);
     await page.locator('cx-record-card').nth(1).click({ button: 'right' });
     await page.getByRole('menuitem', { name: 'Share…' }).click();
 
-    await expect(page).toHaveURL(/\/share$/);
-    await expect(page.getByRole('list', { name: 'Captures for the file' }).getByRole('listitem')).toHaveCount(1);
+    const dialog = page.getByRole('dialog', { name: 'Share this capture' });
+    await expect(dialog.getByRole('listitem')).toHaveCount(1);
+    await expect(dialog.getByRole('listitem').getByRole('button')).toHaveCount(0);
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(dialog).toHaveCount(0);
+    expect(service.made).toEqual([]);
+    await expect(page).toHaveURL(/\/analysis/);
+
+    // The open capture's own menu does the same.
+    await page.getByRole('button', { name: 'Export', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Share…' }).click();
+    const [download] = await Promise.all([page.waitForEvent('download'), dialog.getByRole('button', { name: 'Save file…' }).click()]);
+    expect(download.suggestedFilename()).toBe('Für dich.capframex');
+    await expect(page.locator('cx-export-menu .status')).toHaveText('Saved Für dich.capframex');
+    expect(service.made).toHaveLength(1);
+  });
+
+  test('there is no page for it, and none for a cloud', async ({ page }) => {
+    await open(page, undefined, '/share');
+    await expect(page).toHaveURL(/\/analysis/);
+    await page.goto('/cloud');
+    await expect(page).toHaveURL(/\/analysis/);
+    await expect(page.locator('cx-rail').getByRole('link')).toContainText(['Capture', 'Analysis', 'Overlay', 'Compare', 'Aggregate', 'Sensors', 'Report', 'Settings']);
   });
 
   test('a file that is dropped shows what is in it before anything is imported', async ({ page }, testInfo) => {
@@ -204,7 +231,8 @@ test.describe('sharing captures', () => {
   test('without the comparison only the captures are taken over, and the first one is shown', async ({ page }) => {
     const service = await open(page);
 
-    await page.locator('cx-share-view input[type=file]').setInputFiles({ name: 'x.capframex', mimeType: '', buffer: Buffer.from('picked') });
+    const [picker] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: 'Open a file with captures' }).click()]);
+    await picker.setFiles({ name: 'x.capframex', mimeType: '', buffer: Buffer.from('picked') });
 
     const dialog = page.getByRole('dialog', { name: 'Two drivers' });
     await dialog.getByRole('checkbox', { name: /Save the comparison/ }).uncheck();
@@ -291,11 +319,16 @@ test.describe('sharing captures', () => {
     test(`fits a small window (${nameOf(look)})`, async ({ page }, testInfo) => {
       await page.setViewportSize(NARROW);
       await open(page, stubOptionsOf(look));
-      await page.locator('cx-record-card').nth(0).locator('[data-check]').click();
+      await page.locator('cx-record-card').nth(0).click({ button: 'right' });
+      await page.getByRole('menuitem', { name: 'Share…' }).click();
+
+      const share = await page.locator('cx-share-dialog .cx-dialog-actions').boundingBox();
+      expect(share!.y + share!.height).toBeLessThanOrEqual(NARROW.height);
       await expectNoSidewaysScroll(page);
       await expectNoViolations(page, testInfo, `share-narrow-${look.desktop}-${look.theme}`);
       await picture(page, testInfo, `share-narrow-${look.desktop}-${look.theme}`);
-      await page.locator('cx-share-view input[type=file]').setInputFiles({ name: 'x.capframex', mimeType: '', buffer: Buffer.from('x') });
+      await page.getByRole('button', { name: 'Cancel' }).click();
+      await page.locator('cx-record-library input[type=file]').setInputFiles({ name: 'x.capframex', mimeType: '', buffer: Buffer.from('x') });
 
       const actions = await page.locator('cx-shared-file-dialog .cx-dialog-actions').boundingBox();
       expect(actions!.y + actions!.height).toBeLessThanOrEqual(NARROW.height);

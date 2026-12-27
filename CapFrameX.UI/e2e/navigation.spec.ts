@@ -36,13 +36,13 @@ test.describe('the rail', () => {
     await expect(page).toHaveURL(/\/analysis$/);
   });
 
-  test('Ctrl+1 to Ctrl+9 open the entries in order', async ({ page }) => {
+  test('Ctrl+1 and up open the entries in order', async ({ page }) => {
     await stubService(page, { desktop: { desktop: 'windows' } });
     await answerCapabilities(page);
     await page.goto('/analysis');
     await expect(page.locator('cx-rail').getByRole('link', { name: 'Capture' })).not.toHaveAttribute('aria-disabled');
 
-    const expected = ['capture', 'analysis', 'overlay', 'comparison', 'aggregation', 'sensor', 'report', 'share', 'settings'];
+    const expected = ['capture', 'analysis', 'overlay', 'comparison', 'aggregation', 'sensor', 'report', 'settings'];
 
     for (const [index, path] of expected.entries()) {
       await page.keyboard.press(`Control+${index + 1}`);

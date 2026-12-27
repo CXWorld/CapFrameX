@@ -70,12 +70,6 @@ export const routes: Routes = [
     loadComponent: () => import('./features/report/report-view').then((m) => m.ReportView),
   },
   {
-    path: 'share',
-    title: 'Share',
-    data: { [CONTEXT_LIST]: true },
-    loadComponent: () => import('./features/share/share-view').then((m) => m.ShareView),
-  },
-  {
     path: 'settings',
     title: 'Settings',
     data: { [CONTEXT_LIST]: true },

@@ -8,7 +8,7 @@ import { AppSettings } from '../settings/app-settings';
 import { AppMode, toModeStart, withAppModes } from './app-mode';
 import { FakeSettings } from './shell-testing';
 
-const VIEWS = ['capture', 'analysis', 'overlay', 'comparison', 'aggregation', 'sensor', 'report', 'share', 'settings'];
+const VIEWS = ['capture', 'analysis', 'overlay', 'comparison', 'aggregation', 'sensor', 'report', 'settings'];
 
 describe('AppMode', () => {
   let settings: FakeSettings;

@@ -146,7 +146,7 @@ grid-template-columns: 52px | 188px | minmax(0, 1fr)      min-height 560px, base
 ```
 - **Rail**: logo tile 32px, nav buttons 36px with 18px icons, 2px gap, settings pinned to the
   bottom. Active = info background + info text. Order in the mockup: Capture, Analysis, Overlay,
-  Comparison, Aggregation, Sensor, Report, Cloud | Settings.
+  Comparison, Aggregation, Sensor, Report, Cloud | Settings. Cloud is gone since 2026-12-27.
 - **Context list**: search field, section label (upper-case look, 11px, letter-spacing .06em),
   cards with 0.5px border, radius md, padding 9x10. Active card = info border + info background +
   a 20px frametime sparkline.
@@ -291,7 +291,7 @@ src/app/
   ui/              the cx-* component kit from 2.4 (no feature knowledge)
   visualization/   cx-chart (uPlot host), adapters, annotation layer, theme bridge
   library/         the record library: the context list of Analysis, Comparison, Aggregation and Report
-  features/        capture/ analysis/ overlay/ comparison/ aggregation/ sensor/ report/ cloud/ settings/
+  features/        capture/ analysis/ overlay/ comparison/ aggregation/ sensor/ report/ settings/
   dev/             the kit's showcase (`/dev/kit`), development builds only
 src/styles/        tokens.css, skins/, base.css, controls.css (buttons, fields, menus, tables)
 ```
@@ -322,10 +322,11 @@ view; the workspace always starts with `cx-page-header` + chips + tabs.
 | **Comparison** | record library with multi-select + "Saved sets" section | bars against a baseline, frame times / FPS with the range of every capture, L-shape, distribution, table; Save / Save As (persistent comparison sets, `/api/comparisons`) - built 2026-12-08; Export (the chart on screen as PNG with its legend, the table as CSV or on the clipboard) and the last open set opened again after a restart (`comparison.lastSetId` of the settings) - built 2026-12-16; Variances - built 2026-12-27; 1.x's choice between presents and display changes not yet | `ComparisonView` | M4 |
 | **Aggregation** | record library, multi-select | run table with outlier flags, aggregate result, save as new record | `AggregationView` | M4 |
 | **Report** | record library, multi-select | metric table, column picker, copy / CSV / clipboard export | `ReportView` | M4 |
-| **Share** (was Cloud) | record library, multi-select | captures as one file with a title and a note, opening such a file; no server (decided 2026-12-27, 4c) - built 2026-12-27 | `CloudView` | M5 |
 | **Settings** (bottom) | categories | forms (General, Capture, Analysis, Hotkeys, Paths, Updates, Appearance). Built: Appearance, Analysis, Paths and storage, About (2026-12-08); Capture, Aggregation, Report, Sensors (2026-12-16); Updates (2026-12-25), and the status bar names a newer version. Aggregation and Report are not in the mockup's list: each view keeps a section of settings, and its page is named as the view is. The capture's two hotkeys are on the Capture page until Hotkeys has more than those. | `ColorbarView` options | grows from M1 |
 
 Legacy views **not** on the mockup rail:
+- **Cloud** (`CloudView`: account, upload and download of captures, the shared process list) -> **no view and no account in 2.0** (the owner, 2026-12-27: accounts and uploads are switched off with 2.0, their sign-in is outdated). Captures are
+  shared as a file, from the list, the Export menus and a comparison (4c); the list of ignored programs has its switches in Settings, Capture. The mockups show the tab still.
 - **Synchronization** (`SynchronizationView`: display times, input lag approximation) -> tabs inside
   Analysis ("Display times", "Input lag"), not a rail item.
 - **PMD** (`PmdView`) -> the Power (PMD) tab inside Sensor, disabled with the service's reason while
@@ -435,7 +436,9 @@ record list, as before.
 
 ## 4c. Captures for somebody else
 
-1.x uploads captures to a server of CapFrameX and hands out a number for them. The owner, 2026-12-27, asked whether captures can be exchanged without a web server, and decided for a file ("Ja, als Datei").
+1.x uploads captures to a server of CapFrameX and hands out a number for them. The owner, 2026-12-27, asked whether captures can be exchanged without a web server, and decided for a file ("Ja, als Datei"). The same day: the accounts and the upload are switched off with 2.0, and there is no tab for them.
+
+- **Where it is.** "Share…" in the menu of the list (with several chosen, all of them), in the Export menu of an open capture and in that of a comparison. It opens a dialog for the title and the note; a comparison has its name and goes without. The folder button above the list opens a file.
 
 - **The file** ends with `.capframex` and is a ZIP archive: a file of 1.x for each capture, and `about.capframexinfo`, a JSON text with a title, a note, the version that made it, and a comparison. It has a number for its form (1); a file with a higher one asks for an update of CapFrameX. Real captures are 4 to 645 KB packed.
   Whoever has 1.9 unpacks it.
@@ -443,7 +446,7 @@ record list, as before.
 - **Opening** never imports by itself: a dialog shows what is in the file, which captures are there already and which are damaged. What is new is chosen. Also files of 1.x and archives of an export open, by the button, by dragging one into the window, or by "Open with".
 - **The service takes no path** (route review): it gets the content and gives the content out. It reads what a stranger has made, as an administrator, so nothing is unpacked into a folder, sizes are counted and not believed, and names lead nowhere.
 - **A double click**: the setup registers the ending. The desktop program gets the path, reads the file with the user's rights, and gives the page its content once, at `/host/opened`; the page hears the name and no path. A second start hands its file to the window that is there.
-- **What is gone with the server**: the numbers 1.x has handed out cannot be opened with 2.0, and there is no list of one's uploads. Whether 2.0 should at least download by such a number is open.
+- **What is gone with the server**: the numbers 1.x has handed out cannot be opened with 2.0, and there is no list of one's uploads.
 - *Not built:* a folder both sides can see (OneDrive, a NAS) that CapFrameX watches for such files.
 
 ## 5. Backend work the UI needs
@@ -1097,7 +1100,7 @@ set includes records written by the `capframex-linux` app.
 
 ### M2 - Capture + Sensor (live), app modes F9/F10 - Windows service W6-W8, Linux service L1-L2   ·   M3 - Overlay, compact Overlay layout F11 (overlay plan, OSD plan)
 ### M4 - Comparison (persistent sets), Aggregation, Report, Synchronization tabs
-### M5 - Cloud, PMD tabs, updater surface, installer/packaging with the CEF host, accessibility and localisation pass
+### M5 - PMD tabs, updater surface, installer/packaging with the CEF host, accessibility and localisation pass
 
 Each of M2-M5 gets its own work-package table when the preceding milestone is accepted; the view
 contracts in section 4 and the backend outline in 5.6 fix their scope.

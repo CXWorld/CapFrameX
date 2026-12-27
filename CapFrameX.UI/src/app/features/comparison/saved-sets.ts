@@ -325,7 +325,6 @@ export class SavedSets {
     await this.save();
   }
 
-  /** What a save writes: the chosen records with their names, the missing ones, the arrangement. */
   /** The comparison on screen under the name of the open set, or what it is about: what goes into a file for somebody else. */
   toShare(): CreateComparisonSetRequest {
     const open = this.open();
@@ -334,6 +333,7 @@ export class SavedSets {
     return { name: open?.name ?? `${this.data.game() ?? 'Comparison'}, ${count} ${count === 1 ? 'capture' : 'captures'}`, ...this.request() };
   }
 
+  /** What a save writes: the chosen records with their names, the missing ones, the arrangement. */
   private request(): { items: ComparisonSetItemRequest[]; options: ComparisonOptionsDto } {
     const custom = this.state.customLabels();
     const present = this.data.entries().map((entry) => ({

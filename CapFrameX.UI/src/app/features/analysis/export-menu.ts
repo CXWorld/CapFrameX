@@ -1,6 +1,6 @@
 import { CdkMenu, CdkMenuItem, CdkMenuTrigger } from '@angular/cdk/menu';
 import { HttpClient } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, Injector, computed, inject, input, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 
 import { saveFile, wordsFor } from '../../core/host/save-file';
@@ -18,7 +18,7 @@ const EXPORT_KINDS = ['frametimes', 'displaychange', 'pclatency'];
 
 /**
  * The header's Export menu: the chart as a picture, the run as CSV, the record as JSON, the capture as the file CapFrameX keeps
- * one in, the statistics to the clipboard.
+ * one in, or as one for somebody else, the statistics to the clipboard.
  *
  * Everything in it is what the view shows, laid out for another program (`analysis-export.ts`);
  * the frames for the two files are asked for when one is chosen, because the chart's tab may not
@@ -47,6 +47,7 @@ const EXPORT_KINDS = ['frametimes', 'displaychange', 'pclatency'];
         <button type="button" class="cx-menu-item" cdkMenuItem (cdkMenuItemTriggered)="csv()">Run as CSV</button>
         <button type="button" class="cx-menu-item" cdkMenuItem (cdkMenuItemTriggered)="json()">Record as JSON</button>
         <button type="button" class="cx-menu-item" cdkMenuItem (cdkMenuItemTriggered)="capture()">Capture file for CapFrameX</button>
+        <button type="button" class="cx-menu-item" cdkMenuItem (cdkMenuItemTriggered)="share()">Share…</button>
         <hr class="cx-menu-separator" />
         <button type="button" class="cx-menu-item" cdkMenuItem (cdkMenuItemTriggered)="copy()">Copy statistics</button>
       </div>
@@ -77,6 +78,7 @@ export class ExportMenu {
   private readonly store = inject(AnalysisStore);
   private readonly metrics = inject(MetricStore);
   private readonly http = inject(HttpClient);
+  private readonly injector = inject(Injector);
   protected readonly exports = inject(RecordExport);
 
   /** What the last export did, for a moment, and for a screen reader. */
@@ -121,6 +123,20 @@ export class ExportMenu {
 
     if (detail) {
       await this.exports.one(detail.summary.id, 'analysis');
+    }
+  }
+
+  /** The same with a title and a note, for somebody else. */
+  protected async share(): Promise<void> {
+    const detail = this.store.detail();
+
+    if (detail) {
+      const { openShare } = await import('../../share/share-dialog');
+      const said = await openShare(this.injector, [detail.summary]);
+
+      if (said) {
+        this.exports.tell('analysis', said);
+      }
     }
   }
 
