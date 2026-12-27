@@ -17,7 +17,7 @@ import { AppSettings } from './core/settings/app-settings';
 import { AppMode, withAppModes } from './core/shell/app-mode';
 import { WindowTitle } from './core/shell/window-title';
 import { Theme } from './core/theme/theme';
-import { CrashReport } from './features/crash-report/crash-report';
+import { CrashReport } from './features/crash/crash-report';
 import { Welcome } from './features/welcome/welcome';
 import { routes } from './app.routes';
 
