@@ -7106,6 +7106,28 @@ The upper left corner is one like the others since: its margins are counted from
 Overlay tests 218 passed, 14 skipped; Platform 365 passed, 18 skipped (the starter was not built there); the page: lint, 419 unit tests, the 35 browser tests of the overlay. Eleven planted faults, all found. 43 pictures of the shipped designs in RTSS' preview, with the owner's setting: the background ends 40 pixels from the edge in every corner.
 **Not checked:** the background in a program, and a change of it in RTSS while a game runs: that RTSS writes its file at once is taken from how its own hooks learn of it.
 
+## 2026-12-27 - The comparison's variances, changes that got lost, and RTSS switched off
+
+**Scope.** Three points that needed neither the owner's PC nor a decision. The service: `AnalysisService`, `VarianceShareDto`, `RtssProfiles`, `RtssRenderer`. The page: `features/comparison/comparison-variances.ts`, `core/reread.ts` and the stores that use it.
+
+**Variances.** The tab the mockup has between the L-shape and the distribution, open since 2026-12-08 for want of an endpoint. The shares are 1.x's `GetVariancePercentages`, handed over as 1.x's comparison does it: run by run, inside the range, without what is no frame time. They come with the details of a record's
+analysis, so the record index does not pay for them. Outliers stay in, whatever the request says: without a long frame its neighbours would stand side by side, and that is a difference nobody recorded.
+
+- *A bar and the numbers beside it, in one table.* What tells two captures apart is often a tenth of a percent above 12 ms, which no bar shows. The headings carry the colours of the bar's steps and are the legend. Every capture has a row, also beyond the eight of the charts.
+- *The steps are one hue from little to much* (`--cx-step-1` to `-5`), not 1.x's blue, yellow and red: the captures' own colours stand in the same row and say who, these say how much. Checked on the cards of all looks for even steps in lightness and for contrast against the card.
+- *The bar is the whole, from 0 to 100 %*, as in 1.9.4. 1.x's "Auto scale", which cuts it at the left, is not taken over. The table as CSV and on the clipboard has the variances after the metrics; the tab itself has no picture to save.
+
+**Changes that got lost.** An Angular resource takes no second request while it waits for an answer, and that answer may be from before the change. Of two changes that came close together the last one was not shown, until something else happened. Noted on the 25th for the settings and the games of the filter; the report and the
+open record had it too. `rereader` asks once more when the answer is there, and for the settings not before an own change is through, whose answer throws away the request that is on its way. The saved comparisons read their list without a resource and took whichever answer came last; it is the one to the last question now.
+`AppSettings.saving` counts: with two changes on their way it ended with the first.
+
+**RTSS switched off.** The overlay said "Drawing" where "Show On-Screen Display" is off in RTSS. It is in the files the background is read from, so it says so now, and whether it is for this game alone. The text stays in RTSS' memory and is there as soon as the user switches it on.
+
+**Verification.** Services, setup and Linux project: 3,584 passed, 33 skipped as before. Among them the variances of every capture in this PC's folder against 1.x's provider. The page: lint, 428 unit tests, 409 browser tests. Three more failed, those that measure frame rates: the laptop was on battery, where
+an empty page gets 40 fps. Four faults planted in the page, all found.
+
+**Not checked.** The three frame-rate tests on mains power. The variances in the running application: the browser tests answer for the service. The switch in the real RTSS: which key it is comes from the header of its SDK's profile interface.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:

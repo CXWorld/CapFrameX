@@ -591,10 +591,10 @@ games it would have slept for ever. Its test hosts did not show it: under the te
 |---|---|
 | not installed; too old; may not be started; every place taken | `Failed`, also before there is a game |
 | starting; not in the game yet (10 s) | `Waiting` |
-| closed by the user; a game with Vulkan ran before it; not in this game | `Unreachable` |
+| closed by the user; a game with Vulkan ran before it; not in this game; its display switched off for all games or for this one | `Unreachable` |
 | in the game | `Drawing`, with the size of its picture |
 
-What cannot be told: whether the user has switched RTSS' display off, for all games or for this one. It reads `Drawing` then.
+The switch is `EnableOSD` in the files `RtssProfiles` reads. What cannot be told: whether a hotkey of RTSS or MSI Afterburner hides the display for now, which only RTSS itself knows. It reads `Drawing` then.
 
 **Order.** W9.2 before W9.3: it shows the whole chain in a game with the least risk, because nothing is injected.
 W9.4 and W9.5 do not depend on each other.
