@@ -7128,6 +7128,20 @@ an empty page gets 40 fps. Four faults planted in the page, all found.
 
 **Not checked.** The three frame-rate tests on mains power. The variances in the running application: the browser tests answer for the service. The switch in the real RTSS: which key it is comes from the header of its SDK's profile interface.
 
+## 2026-12-27 - The list of ignored programs and crash reports, through the new server
+
+The owner: both go through the Strato server from now on, and the names of games' processes no longer matter. What was built is in the Windows service plan, 2.6; the server's part is on the branch `claude/ignored-processes-and-crashes` of
+CapFrameX.UpdateServer and is not deployed.
+
+- `ProjectServer` is the one way there besides the updates: the address is in the program, no redirects, limits for every answer. `IgnoreListExchange` fetches the list and sends suggestions, `CrashReports` keeps, shows and sends a report.
+- New in the settings (Capture): "Keep their list up to date" (on) and "Suggest my changes" (off), 1.x' defaults. New routes: `GET /api/crash-report`, `POST /api/crash-report/{id}/send`, `DELETE /api/crash-report/{id}`.
+- Tried with the real code of the server on the development PC: the list fetched (the same 476 names, its own programs included) and not fetched twice, two suggestions counted, a report of 230,000 characters sent and stored, a name added on the server and given out at once.
+- `WindowsCrash` was tried on entries that were in this PC's event log. They showed that a copy of the service elsewhere has the same name there, so the path is compared.
+- Not tried: a real end of the service with an error, with administrator rights, up to the question in the window; the real server.
+
+**Verification.** Services, setup and Linux project: 3,617 passed, 33 skipped as before. The server: 39 passed. The page: lint, 430 unit tests, 419 browser tests and the 7 of the kit. Three of the browser tests failed in the large run
+on a loaded PC on battery (two ran out of time, one measures the frame rate) and passed by themselves.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:

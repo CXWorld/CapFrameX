@@ -251,6 +251,22 @@ parent of the service.
 **Not tried.** The way from one installed version to the next, which needs two signed setups and the owner's PC; the folder's permissions with real administrator rights (`ElevatedFact`, in `tools/Test-UserRights.ps1`). Tried on the owner's PC on 2026-12-26, with trials (`installer/Test-Setup.ps1`): the setup called
 as the service calls it, while window and service ran. Both ended in order, and the window opened again by itself with the user's rights. What the service does before that, fetching and checking, was not in it.
 
+### 2.6 The list of ignored programs, and crash reports
+
+**Built 2026-12-27** (the owner: "Blacklisted Prozesse und Crash reports sollen zukünftig über den neuen Strato Server laufen. Prozessnamen von Spielen sind nicht mehr relevant."). In 1.x both go through the web service on
+`capframex.com/api`. In 2.0 they go to the server of the updates (`https://updates.capframex.com/`, `ProjectServer`); its part is in the repository CapFrameX.UpdateServer (`CRASHES-AND-PROCESSES.md`). The shared service has them, so Linux too.
+
+- *The list* (`GET /api/v1/ignored-processes`) has names of programs that are no games, and no games. It is fetched 40 seconds after the start and once a day, takes the place of the one that came along (`IgnoredProcesses.json` beside the settings)
+  and has the user's own changes on top of it. A name that was on it by mistake is off it again within a day. What 2.0 knows of games by itself, their names for a capture and the choice of the target, is 1.9's list in the program as before, and goes nowhere.
+- *Suggestions* (`POST`, the name and whether it should be ignored) are off until the user switches them on, as in 1.x. The server counts them and changes nothing by itself: whoever could put a name on the list would take a game away from everybody.
+- *A crash report* is written when the service ends with an error: `CrashReport.json` in the log folder, with the error, the end of the log, the version and the system, without the names of users in paths. An error in a driver ends the process
+  without a word; then the next start finds the port file of the one before and asks Windows' event log for that very program (`WindowsCrash`). One that was ended in the task manager is no crash. On Linux there are the errors of .NET alone, without a log, as that is in the journal.
+- *Nothing is sent by itself.* The next window shows the report whole and asks. "Do not send" deletes it, closing the question keeps it for the next start. The server keeps a report for 90 days, and there is no way to read one over the network. The user names its number when he asks for help.
+
+**For a release.** The server's part has to be deployed first: until then the list stays the one that came along, and a report is not taken, which the window says. The website's privacy page has to name both.
+
+**Not there.** An error of the window's own program (CEF) makes no report. 1.9 still speaks to the old web service.
+
 ### 2.4 Who owns the session token
 
 The token authenticates the frontend to an elevated service, so both start orders have to end with
