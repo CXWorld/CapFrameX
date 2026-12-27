@@ -891,6 +891,7 @@
     "DataView_TotalCPULoad": "CPU-Gesamtauslastung",
     "DataView_TypeYourTitleHere": "Gib hier deinen Titel ein...",
     "DataView_Variances": "Schwankungen",
+    "DataView_NoRecordSelected": "Klicke links in der Liste auf eine Aufnahme, um hier ihre Diagramme zu sehen.",
     "DataView_YAxisScale": "Y-Achsen-Skalierung",
 
     // =========================================================================

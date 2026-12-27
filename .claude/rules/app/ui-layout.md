@@ -112,6 +112,9 @@ keeps the empty text and writes its message, in the language of Windows, over wh
   `SettingsCheckBox`. `MaterialDesignSwitchToggleButton` ended the app with an animation exception (NaN) when the
   settings opened with it on 2026-12-27. A box without a text of its own needs
   `AutomationProperties.Name`.
+- **Empty pages** say what to do. The hint on Analysis covers the charts instead of hiding them, since LiveCharts
+  does not draw while it is invisible, and takes them out of the tab order. The tool bar stays, as on
+  Comparison and Report.
 - **Chart help.** `HelpTexts/ChartControls[.language].rtf` holds three paragraphs: title, list, closing sentence.
   `HelpTextFormatter` gives them the type of the settings, so fonts and sizes in the RTF have no effect.
 

@@ -830,6 +830,7 @@
     "DataView_TotalCPULoad": "Общая загрузка ЦП",
     "DataView_TypeYourTitleHere": "Введите заголовок...",
     "DataView_Variances": "Отклонения",
+    "DataView_NoRecordSelected": "Выберите запись в списке слева, чтобы увидеть здесь её графики.",
     "DataView_YAxisScale": "Масштаб оси Y",
     "DebugMonitorWindow_BufferFill": "Заполнение буфера, %:",
     "DebugMonitorWindow_BuffersInUse": "Буферов занято:",

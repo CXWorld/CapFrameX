@@ -891,6 +891,7 @@
     "DataView_TotalCPULoad": "Carga total de la CPU",
     "DataView_TypeYourTitleHere": "Escribe aquí tu título...",
     "DataView_Variances": "Varianzas",
+    "DataView_NoRecordSelected": "Haz clic en una captura de la lista de la izquierda para ver aquí sus gráficos.",
     "DataView_YAxisScale": "Escala del eje Y",
 
     // =========================================================================

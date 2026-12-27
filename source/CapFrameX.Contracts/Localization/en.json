@@ -891,6 +891,7 @@
     "DataView_TotalCPULoad": "Total CPU load",
     "DataView_TypeYourTitleHere": "Type your title here...",
     "DataView_Variances": "Variances",
+    "DataView_NoRecordSelected": "Click a record in the list on the left to see its charts here.",
     "DataView_YAxisScale": "Y-axis scale",
 
     // =========================================================================

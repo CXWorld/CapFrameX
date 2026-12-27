@@ -51,6 +51,7 @@ namespace CapFrameX.ViewModel
 
         private bool _useUpdateSession;
         private ISession _session;
+        private IFileRecordInfo _recordInfo;
         private bool _isCuttingRecord;
         private ISession _previousSession;
         private SeriesCollection _statisticCollection;
@@ -97,7 +98,11 @@ namespace CapFrameX.ViewModel
 
         private ISubject<Unit> _onUpdateChart = new BehaviorSubject<Unit>(default);
 
-        public IFileRecordInfo RecordInfo { get; private set; }
+        public IFileRecordInfo RecordInfo
+        {
+            get => _recordInfo;
+            private set => SetProperty(ref _recordInfo, value);
+        }
 
         public FrametimeGraphDataContext FrametimeGraphDataContext { get; }
 
@@ -1319,6 +1324,12 @@ namespace CapFrameX.ViewModel
                 {
                     _session = msg.CurrentSession;
                     RecordInfo = msg.RecordInfo;
+                    if (RecordInfo == null)
+                    {
+                        SystemInfos = null;
+                        // The same record chosen again has to fill the page again.
+                        _previousSession = null;
+                    }
                     RaisePropertyChanged(nameof(AdditionalGraphsEnabled));
 
                     if (_useUpdateSession)

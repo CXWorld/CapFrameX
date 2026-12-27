@@ -890,6 +890,7 @@
     "DataView_TotalCPULoad": "전체 CPU 사용률",
     "DataView_TypeYourTitleHere": "여기에 제목을 입력하세요...",
     "DataView_Variances": "변동폭",
+    "DataView_NoRecordSelected": "왼쪽 목록에서 기록을 선택하면 여기에 차트가 표시됩니다.",
     "DataView_YAxisScale": "Y축 스케일",
 
     // =========================================================================
