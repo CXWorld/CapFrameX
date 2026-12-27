@@ -19,6 +19,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
+using System.Windows.Media;
 
 namespace CapFrameX
 {
@@ -75,6 +76,7 @@ namespace CapFrameX
 
         private bool _isShuttingDown = false;
         private bool _isReadyToClose = false;
+        private Func<bool> _beforeExit;
         private bool _isTaskbarIconRefreshed = false;
         private WindowState _shownWindowState;
         private View.OverlayDesignerWindow[] _closingDesigners;
@@ -114,6 +116,7 @@ namespace CapFrameX
             // Only the DialogHost gets the update view model; the regions bring their own view
             // models along, so nothing else in the shell is affected by this DataContext.
             UpdateDialogHost.DataContext = updateViewModel;
+            updateViewModel.CloseApplication = CloseApplication;
 
             if (PortableModeDetector.IsPortableMode)
             {
@@ -296,6 +299,28 @@ namespace CapFrameX
             }
         }
 
+        /// <summary>
+        /// Closes the window as its X does, with all its questions. <paramref name="beforeExit"/> runs once
+        /// nothing holds the exit back any more; if it returns false, the window stays open.
+        /// </summary>
+        public void CloseApplication(Func<bool> beforeExit)
+        {
+            // The window is already closing; that attempt decides.
+            if (_isShuttingDown)
+                return;
+
+            _beforeExit = beforeExit;
+            Close();
+        }
+
+        /// <returns>False if the window has to stay open.</returns>
+        private bool RunBeforeExit()
+        {
+            var beforeExit = _beforeExit;
+            _beforeExit = null;
+            return beforeExit == null || beforeExit();
+        }
+
         private async void Shell_Closing(object sender, CancelEventArgs e)
         {
             if (_isReadyToClose)
@@ -391,6 +416,8 @@ namespace CapFrameX
             {
                 if (closeWasDeferred)
                     CompleteDeferredClose();
+                else
+                    e.Cancel = !RunBeforeExit();
 
                 return;
             }
@@ -473,13 +500,25 @@ namespace CapFrameX
                     designer.SetOwnerClosing(true);
             }
             SetCloseButtonEnabled(false);
+            ClosePopups(this);
 
             // Show() and Close() throw while the Closing event is still being raised.
             await System.Windows.Threading.Dispatcher.Yield();
         }
 
+        // They lie above every dialog of the window, and an update is started from the settings popup.
+        private static void ClosePopups(DependencyObject parent)
+        {
+            if (parent is PopupBox popup)
+                popup.IsPopupOpen = false;
+
+            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+                ClosePopups(VisualTreeHelper.GetChild(parent, i));
+        }
+
         private void AbortDeferredClose()
         {
+            _beforeExit = null;
             _isShuttingDown = false;
             if (_closingDesigners != null)
             {
@@ -492,6 +531,12 @@ namespace CapFrameX
 
         private void CompleteDeferredClose()
         {
+            if (!RunBeforeExit())
+            {
+                AbortDeferredClose();
+                return;
+            }
+
             _isReadyToClose = true;
             _isShuttingDown = false;
             SetCloseButtonEnabled(true);
