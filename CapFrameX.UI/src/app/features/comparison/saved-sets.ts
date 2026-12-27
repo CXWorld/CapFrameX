@@ -13,6 +13,7 @@ import {
   ComparisonSetDto,
   ComparisonSetItemRequest,
   ComparisonSetSummaryDto,
+  CreateComparisonSetRequest,
 } from '../../data-access/comparison-contracts';
 import { RecordSummaryDto } from '../../data-access/contracts';
 import { RecordLibraryStore } from '../../library/record-library-store';
@@ -325,6 +326,14 @@ export class SavedSets {
   }
 
   /** What a save writes: the chosen records with their names, the missing ones, the arrangement. */
+  /** The comparison on screen under the name of the open set, or what it is about: what goes into a file for somebody else. */
+  toShare(): CreateComparisonSetRequest {
+    const open = this.open();
+    const count = this.data.entries().length;
+
+    return { name: open?.name ?? `${this.data.game() ?? 'Comparison'}, ${count} ${count === 1 ? 'capture' : 'captures'}`, ...this.request() };
+  }
+
   private request(): { items: ComparisonSetItemRequest[]; options: ComparisonOptionsDto } {
     const custom = this.state.customLabels();
     const present = this.data.entries().map((entry) => ({

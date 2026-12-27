@@ -124,9 +124,9 @@ test.describe('looks', () => {
 
   test('GNOME: a view without a list has its header right after the rail', async ({ page }) => {
     await stubService(page, { desktop: { desktop: 'gnome' } });
-    await page.goto('/cloud');
+    await page.goto('/share');
 
-    await expect(page.locator('cx-page-header')).toContainText('Cloud');
+    await expect(page.locator('cx-page-header')).toContainText('Share');
     expect((await page.locator('cx-shell-header').boundingBox())!.x).toBe(RAIL);
   });
 

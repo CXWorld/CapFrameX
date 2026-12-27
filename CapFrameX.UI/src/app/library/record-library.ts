@@ -21,6 +21,8 @@ import {
   viewChild,
 } from '@angular/core';
 
+import { Router } from '@angular/router';
+
 import { HostFiles } from '../core/host/host-files';
 import { SearchRequest } from '../core/shell/search-request';
 import { Icon } from '../ui/icon/icon';
@@ -326,6 +328,11 @@ const GROUPINGS: readonly SegmentedOption[] = [
           >
             {{ chosen.length === 1 ? 'Export as file…' : 'Export ' + chosen.length + ' captures…' }}
           </button>
+          @if (scope() !== 'share') {
+            <button type="button" class="cx-menu-item" cdkMenuItem (cdkMenuItemTriggered)="share(chosen)">
+              {{ chosen.length === 1 ? 'Share…' : 'Share ' + chosen.length + ' captures…' }}
+            </button>
+          }
         }
         @if (files.available && !multiple() && isFile(id)) {
           <button type="button" class="cx-menu-item" cdkMenuItem (cdkMenuItemTriggered)="files.reveal(id)">Show file in folder</button>
@@ -654,6 +661,7 @@ export class RecordLibrary {
   protected readonly store = inject(RecordLibraryStore);
   protected readonly files = inject(HostFiles);
   protected readonly exports = inject(RecordExport);
+  private readonly router = inject(Router);
 
   private readonly editor = inject(RecordEditor);
 
@@ -804,6 +812,14 @@ export class RecordLibrary {
     const chosen = this.multiple() ? this.chosenIds() : [];
 
     return chosen.includes(id) ? chosen : [id];
+  }
+
+  /** Takes them to the Share page, where they become a file for somebody else. */
+  protected share(ids: readonly string[]): void {
+    const known = new Map([...this.store.records(), ...this.store.selection(this.scope()).records()].map((record) => [record.id, record]));
+
+    this.store.selection('share').choose(ids.map((id) => known.get(id)).filter((record) => record !== undefined));
+    void this.router.navigate(['/share']);
   }
 
   /** Whether a record points at its file. One in the database has none, or one it only came from. */

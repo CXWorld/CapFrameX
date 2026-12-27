@@ -42,7 +42,7 @@ const ICONS = [
   'chevron-down',
   'chevron-right',
   'circuit-cell',
-  'cloud',
+  'share',
   'columns-3',
   'copy',
   'cpu',
