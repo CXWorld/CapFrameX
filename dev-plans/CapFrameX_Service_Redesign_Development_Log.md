@@ -7150,6 +7150,10 @@ the page in a browser.
 **The same day: no tab.** The owner: "Wir werden die Account Funktion mit Capture Upload usw abschalten mit der 2.0. Das Auth Management ist komplett veraltet. Das heißt, wir brauchen keinen Cloud Tab mehr." The view Share, which stood in the place of Cloud, is gone as well: `ShareDialog` asks for the title and the note
 wherever captures are listed or open, and a button above the list opens a file. 2.0 has no account and does not know the numbers of 1.x' uploads, so whether to download by one is no question any more. The rail has eight entries, and Ctrl+9 opens nothing.
 
+**Verification**, together with the ignored programs and crash reports below. Services, setup and Linux project: 3,643 passed, 33 skipped as before. The page: lint, 433 unit tests, 429 browser tests and 7 of the kit. The one for the frame rate of the list failed beside the others and passed twice by itself.
+
+**Open.** 1.9 keeps its sign-in in `OAuthToken.dat`, in the folder it was started in, which is the program's: encrypted for the user, but nobody removes it when 2.0 takes its place. Nothing in 2.0 reads it. The setup could remove it by its name.
+
 ## 2026-12-27 - The list of ignored programs and crash reports, through the new server
 
 The owner: both go through the Strato server from now on, and the names of games' processes no longer matter. What was built is in the Windows service plan, 2.6; the server's part is on the branch `claude/ignored-processes-and-crashes` of
