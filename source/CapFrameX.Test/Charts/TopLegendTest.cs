@@ -66,7 +66,7 @@ namespace CapFrameX.Test.Charts
 
         // Four records with their processor, graphics card and date, measured like on the Comparison
         // page. How wide WPF draws the names differs by some pixels from PC to PC, so the chart gets
-        // narrower here until they no longer fit.
+        // narrower here until they no longer fit. It is high enough for four lines at every scaling.
         [TestMethod]
         public void JoinedNamesAreWrittenSmallerWhereTheyAreTooWide()
         {
@@ -74,12 +74,13 @@ namespace CapFrameX.Test.Charts
             foreach (var series in model.Series)
                 series.Title = "13th Gen Intel Core i3-13100F\nNVIDIA GeForce RTX 3070\n2026-10-06 10:56:05";
 
+            const double height = 300;
             double width = 700;
-            DrawLikeTheApp(model, width: width);
+            DrawLikeTheApp(model, height, width);
             Assert.AreEqual(model.DefaultFontSize, model.Legends[0].LegendFontSize);
 
             while (model.Legends[0].LegendFontSize == model.DefaultFontSize && width > 300)
-                DrawLikeTheApp(model, width: width -= 10);
+                DrawLikeTheApp(model, height, width -= 10);
 
             Assert.AreEqual(LegendPlacement.Outside, model.Legends[0].LegendPlacement);
             Assert.IsTrue(model.Legends[0].LegendArea.Bottom <= model.PlotArea.Top);

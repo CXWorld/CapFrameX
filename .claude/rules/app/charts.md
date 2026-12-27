@@ -24,8 +24,9 @@ paths:
   which is about 120 pixels high in the smallest window at 150 %: keep the space between the entries small.
   `TopLegend` (Comparison) writes names of several lines on one line, and smaller, where the legend needs
   more than a third of the height. Measure it with the WPF render context: `SvgExporter` takes text for
-  narrower than the app draws it. The widths of WPF differ by some pixels between PCs and scalings, so a
-  test looks for the width at which a text no longer fits instead of naming it (`TopLegendTest`).
+  narrower than the app draws it. The widths of WPF differ by some pixels between PCs and scalings, and a line
+  is higher at 150 % and more, so a test looks for the width at which a text no longer fits instead of naming
+  it, in a chart that is high enough (`TopLegendTest`).
 - **Colors of the Comparison lines** (`ComparisonLineGraphColors`) are stored at the first start, so a new
   default also needs a replacement of the stored former one (`ReplaceFormerLineGraphColors`), but not once the
   user has chosen colors.
