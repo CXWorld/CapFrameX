@@ -24,8 +24,8 @@ and `LocalizationCatalogTest` checks every catalog it finds. What does not follo
   `Templates.<code>.json`, embedded in `CapFrameX.OSD.Controls.dll`, for a fixed list of languages
   (`LoadCatalogs`); any other language shows English. A new language needs both catalogs in the OSD
   repo (`CapFrameX.OSD.Controls\Localization`), its code in that list and a prebuilt Controls that
-  contains them. For pt that is still open: the designer shows English. The catalogs are plain JSON read
-  into a dictionary in the type's static initializer: a comment or a trailing comma would take the whole designer down, and only
+  contains them. The catalogs are plain JSON read into a dictionary in the type's static initializer: a
+  comment or a trailing comma would take the whole designer down, and only
   `OverlayDesignerLocalizationTest` checks them (the keys and placeholders of the English catalogs,
   no key twice).
   `external/CapFrameX.OSD-prebuilt/Localization` holds copies of the en, ko and zh catalogs for
