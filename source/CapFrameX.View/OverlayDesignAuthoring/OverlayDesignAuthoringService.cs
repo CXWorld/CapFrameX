@@ -22,7 +22,8 @@ namespace CapFrameX.View.OverlayDesignAuthoring
     /// </summary>
     public sealed class OverlayDesignAuthoringService : IOverlayDesignAuthoringService
     {
-        private static readonly TimeSpan LiveValuesTimeout = TimeSpan.FromSeconds(3);
+        // Two polls at the longest refresh period of the OSD (2 s), and the time they take.
+        private static readonly TimeSpan LiveValuesTimeout = TimeSpan.FromSeconds(6);
         private readonly string _configurationFolder;
         private readonly IOverlayDesignService _designService;
         private readonly IOverlayTelemetryService _telemetry;
@@ -621,17 +622,23 @@ namespace CapFrameX.View.OverlayDesignAuthoring
             }
         }
 
-        /// <summary>One current telemetry snapshot; null when none arrives in time.</summary>
+        /// <summary>
+        /// The second snapshot from after the request, else the only one that arrives in time, else null. The
+        /// stream repeats its last snapshot, which lacks every reading nobody needed until now, and the
+        /// first poll reports load and power since the one before, however long ago that was.
+        /// </summary>
         private async Task<Dictionary<string, object>> CaptureMetricsAsync()
         {
             if (_telemetry == null) return null;
             try
             {
+                var requested = DateTime.UtcNow;
                 using var lease = _telemetry.AcquirePreview();
-                var snapshot = await _telemetry.Snapshots.FirstAsync().Timeout(LiveValuesTimeout).ToTask().ConfigureAwait(false);
-                return new Dictionary<string, object>(snapshot.MetricValues, StringComparer.Ordinal);
+                var snapshot = await _telemetry.Snapshots.Where(item => item.TimestampUtc > requested)
+                    .Take(2).TakeUntil(Observable.Timer(LiveValuesTimeout)).LastOrDefaultAsync().ToTask().ConfigureAwait(false);
+                return snapshot == null ? null : new Dictionary<string, object>(snapshot.MetricValues, StringComparer.Ordinal);
             }
-            catch (Exception error) when (error is TimeoutException || error is InvalidOperationException || error is ObjectDisposedException)
+            catch (InvalidOperationException error)
             {
                 Log.Debug(error, "MCP tile authoring: no live snapshot for the preview");
                 return null;
