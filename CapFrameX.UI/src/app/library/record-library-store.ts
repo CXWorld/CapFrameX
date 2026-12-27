@@ -4,6 +4,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Observable, Subscription, filter, firstValueFrom, forkJoin, map } from 'rxjs';
 
 import { BridgeEvents } from '../core/bridge/bridge-events';
+import { rereader } from '../core/reread';
 import { RecordSummaryDto, RecordsListResponse } from '../data-access/contracts';
 import { RecordQuery, RecordsClient } from '../data-access/records-client';
 import { LibraryGrouping } from './record-rows';
@@ -143,6 +144,8 @@ export class RecordLibraryStore {
 
   private readonly gamesResource = httpResource<string[]>(() => (this.gamesWanted() ? '/api/records/games' : undefined));
 
+  private readonly rereadGames = rereader(this.gamesResource);
+
   /** Every game the library holds, for the filter. Empty until `loadGames` was called. */
   readonly games = computed(() => (this.gamesResource.hasValue() ? this.gamesResource.value() : []));
 
@@ -215,7 +218,7 @@ export class RecordLibraryStore {
         this.refresh();
 
         if (this.gamesWanted()) {
-          this.gamesResource.reload();
+          this.rereadGames();
         }
       });
 
@@ -356,7 +359,7 @@ export class RecordLibraryStore {
   /** Reads the games the library holds, again if they were read before. */
   loadGames(): void {
     if (this.gamesWanted()) {
-      this.gamesResource.reload();
+      this.rereadGames();
     } else {
       this.gamesWanted.set(true);
     }

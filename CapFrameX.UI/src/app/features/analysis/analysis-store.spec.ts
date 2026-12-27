@@ -65,6 +65,29 @@ describe('AnalysisStore', () => {
     expect(store.loading()).toBe(false);
   });
 
+  it('reads a record again that was edited while it was being read', async () => {
+    const editor = TestBed.inject(RecordEditor);
+
+    library.select('abc');
+    await TestBed.tick();
+    const detail = http.expectOne('/api/records/abc');
+
+    editor.lastChange.set({ id: 'abc', kind: 'saved' });
+    await TestBed.tick();
+    detail.flush({ chips: [{ key: 'game', label: 'Old name' }] });
+    http.expectOne('/api/records/abc/analysis').flush({ metrics: [] });
+
+    for (let round = 0; round < 3; round++) {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      await TestBed.tick();
+    }
+
+    http.expectOne('/api/records/abc').flush({ chips: [{ key: 'game', label: 'New name' }] });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await TestBed.tick();
+    expect(store.chips()).toEqual([{ key: 'game', label: 'New name' }]);
+  });
+
   it('reads the open record again after it was edited, and leaves another one alone', async () => {
     const editor = TestBed.inject(RecordEditor);
 

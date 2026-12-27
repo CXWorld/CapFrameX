@@ -1,6 +1,7 @@
 import { httpResource } from '@angular/common/http';
 import { Injectable, computed, effect, inject, linkedSignal, signal, untracked } from '@angular/core';
 
+import { rereader } from '../../core/reread';
 import { AnalysisDetailsDto } from '../../data-access/analysis-contracts';
 import { RecordDetailDto } from '../../data-access/contracts';
 import { RecordEditor } from '../../library/record-editor';
@@ -61,6 +62,9 @@ export class AnalysisStore {
   });
 
   private readonly analysisResource = httpResource<AnalysisDetailsDto>(() => this.analysisRequest());
+
+  private readonly rereadDetail = rereader(this.detailResource);
+  private readonly rereadAnalysis = rereader(this.analysisResource);
 
   /**
    * The last numbers of the open record, kept while the next ones are on their way.
@@ -125,14 +129,14 @@ export class AnalysisStore {
       const change = this.editor.lastChange();
 
       if (change?.kind === 'saved' && change.id === untracked(() => this.library.selectedId())) {
-        untracked(() => this.detailResource.reload());
+        this.rereadDetail();
       }
     });
   }
 
   /** Reads both again, after the record was edited. */
   refresh(): void {
-    this.detailResource.reload();
-    this.analysisResource.reload();
+    this.rereadDetail();
+    this.rereadAnalysis();
   }
 }
