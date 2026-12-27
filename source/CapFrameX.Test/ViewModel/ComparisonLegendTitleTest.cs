@@ -40,6 +40,23 @@ namespace CapFrameX.Test.ViewModel
             }));
         }
 
+        // Two records of one game made the names of all games disappear.
+        [TestMethod]
+        public void SeveralGamesOfWhichOneRepeatsNameTheGameAndTheTimeOfTheRepeatedOne()
+        {
+            CollectionAssert.AreEqual(new[]
+            {
+                Line(Line("PC", "Game A"), "10:00"),
+                Line("PC", "Game B"),
+                Line(Line("PC", "Game A"), "10:10")
+            }, ComparisonViewModel.CreateLegendTitles(new[]
+            {
+                ("PC", "Game A", "10:00"),
+                ("PC", "Game B", "10:05"),
+                ("PC", "Game A", "10:10")
+            }));
+        }
+
         [TestMethod]
         public void RecordsWithoutLabelsGetNone()
         {

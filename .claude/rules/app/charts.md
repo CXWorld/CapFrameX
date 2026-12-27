@@ -26,7 +26,8 @@ paths:
   more than a third of the height. Measure it with the WPF render context: `SvgExporter` takes text for
   narrower than the app draws it. The widths of WPF differ by some pixels between PCs and scalings, and a line
   is higher at 150 % and more, so a test looks for the width at which a text no longer fits instead of naming
-  it, in a chart that is high enough (`TopLegendTest`).
+  it, in a chart that is high enough (`TopLegendTest`). OxyPlot asks for the size twice, the second time with
+  less room, and cuts names off at the edge without a word: `TopLegend` measures them itself.
 - **Colors of the Comparison lines** (`ComparisonLineGraphColors`) are stored at the first start, so a new
   default also needs a replacement of the stored former one (`ReplaceFormerLineGraphColors`), but not once the
   user has chosen colors.

@@ -92,6 +92,29 @@ namespace CapFrameX.Test.Charts
             Assert.AreEqual(double.NaN, model.Legends[0].LegendFontSize);
         }
 
+        // OxyPlot cuts a name at the edge of the legend instead of reporting that it needs more room.
+        [TestMethod]
+        public void JoinedNamesAreNeverCutOff()
+        {
+            var model = CreateModel(4);
+            for (int i = 0; i < 4; i++)
+                model.Series[i].Title = "NVIDIA GeForce RTX 3070\n64GB (2x32GB) 3200MT/s\nAoE2DE_s" + (i % 2 == 0 ? "\n2026-10-06 00:52:42" : "");
+            var context = new OxyPlot.Wpf.CanvasRenderContext(new Canvas());
+
+            for (double width = 900; width >= 300; width -= 5)
+            {
+                DrawLikeTheApp(model, width: width);
+                var legend = model.Legends[0];
+                if (legend.LegendPlacement == LegendPlacement.Inside)
+                    continue;
+
+                double fontSize = double.IsNaN(legend.LegendFontSize) ? model.DefaultFontSize : legend.LegendFontSize;
+                double name = model.Series.Max(series => context.MeasureText(series.Title, model.DefaultFont, fontSize, FontWeights.Normal).Width);
+                Assert.IsTrue(legend.LegendArea.Width >= name + legend.LegendSymbolLength + legend.LegendSymbolMargin + legend.LegendPadding,
+                    $"width {width}, font size {fontSize}: {name:0.0} in {legend.LegendArea.Width:0.0}");
+            }
+        }
+
         [TestMethod]
         public void NamesTooLongForOneLineKeepTheirLines()
         {
