@@ -42,7 +42,25 @@ namespace CapFrameX.Mcp.Tools
             "CloudDownloadDirectory",
             "PingURL",
             "DeclinedPortableVulkanLayerSignature",
+            // Its page also restarts the stream of the running device.
+            "DownSamplingSize",
         };
+
+        // Settings with values that the code reading them cannot handle.
+        private static readonly Dictionary<string, (string Expected, Func<object, bool> IsValid)> ConfigLimits = new(StringComparer.OrdinalIgnoreCase)
+        {
+            [nameof(IAppConfiguration.FpsValuesRoundingDigits)] = ("0 to 7", value => value is >= 0 and <= 7),
+            [nameof(IAppConfiguration.IntervalAverageWindowTime)] = AboveZero,
+            [nameof(IAppConfiguration.OSDRefreshPeriod)] = AboveZero,
+            [nameof(IAppConfiguration.SensorLoggingRefreshPeriod)] = AboveZero,
+            [nameof(IAppConfiguration.MetricInterval)] = AboveZero,
+            [nameof(IAppConfiguration.PmdChartRefreshPeriod)] = AboveZero,
+            [nameof(IAppConfiguration.PmdMetricRefreshPeriod)] = AboveZero,
+            [nameof(IAppConfiguration.DownSamplingMode)] = (string.Join(" or ", Enum.GetNames<PmdSampleFilterMode>()),
+                value => value is string mode && Enum.IsDefined(typeof(PmdSampleFilterMode), mode)),
+        };
+
+        private static (string, Func<object, bool>) AboveZero => ("a number above 0", value => value is > 0);
 
         private readonly IAppConfiguration _config;
         private readonly IOverlayService _overlayService;
@@ -108,16 +126,16 @@ namespace CapFrameX.Mcp.Tools
                 "(true / 250 / \"value\"). Returns the old and new values; the change is hot-applied where the property's setter triggers it. " +
                 "Use cfx_set_osd_options for OSD properties so validation and all required runtime notifications are applied.")]
         public ConfigSetResult SetConfig(
-            [Description("Property name on IAppConfiguration (case-sensitive)")] string name,
-            [Description("New value as JSON: true/false, number, or quoted string. Use null to skip.")] string valueJson)
+            [Description("Property name as listed by cfx_get_config")] string name,
+            [Description("New value as JSON: true/false, a number, or a quoted string.")] string valueJson)
         {
             if (string.IsNullOrWhiteSpace(name))
                 throw new ArgumentException("name is required", nameof(name));
             if (ConfigSetDenylist.Contains(name))
                 throw new InvalidOperationException($"Property '{name}' is not exposed for write via cfx_set_config.");
 
-            var prop = typeof(IAppConfiguration).GetProperty(name,
-                BindingFlags.Public | BindingFlags.Instance | BindingFlags.IgnoreCase);
+            var prop = EnumerateConfigProperties()
+                .FirstOrDefault(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase));
             if (prop == null)
                 throw new InvalidOperationException($"Property '{name}' not found on IAppConfiguration.");
             if (!prop.CanWrite)
@@ -135,6 +153,9 @@ namespace CapFrameX.Mcp.Tools
                     $"Could not parse value as {prop.PropertyType.Name}: {ex.Message}", nameof(valueJson));
             }
 
+            if (ConfigLimits.TryGetValue(name, out var limit) && !limit.IsValid(newValue))
+                throw new ArgumentException($"{prop.Name} has to be {limit.Expected}.", nameof(valueJson));
+
             Log.Logger.Information("MCP cfx_set_config: {name} = {old} -> {new}",
                 name, SerializeForOutput(oldValue), SerializeForOutput(newValue));
             prop.SetValue(_config, newValue);
@@ -143,7 +164,7 @@ namespace CapFrameX.Mcp.Tools
             {
                 Name = name,
                 OldValue = SerializeForOutput(oldValue),
-                NewValue = SerializeForOutput(newValue),
+                NewValue = SerializeForOutput(prop.GetValue(_config)),
                 Applied = true,
             };
         }
@@ -345,10 +366,11 @@ namespace CapFrameX.Mcp.Tools
             return Path.Combine(folder, $"OverlayEntryConfiguration_{slot}.json");
         }
 
+        // Reflection on an interface leaves out the properties of its base interfaces.
         private static IEnumerable<PropertyInfo> EnumerateConfigProperties()
         {
-            return typeof(IAppConfiguration)
-                .GetProperties(BindingFlags.Public | BindingFlags.Instance)
+            return typeof(IAppConfiguration).GetInterfaces().Append(typeof(IAppConfiguration))
+                .SelectMany(type => type.GetProperties(BindingFlags.Public | BindingFlags.Instance))
                 .OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase);
         }
 
