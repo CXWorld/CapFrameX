@@ -270,6 +270,41 @@ namespace CapFrameX.Test.Sensor
                 new ISensor[] { average, maximum, clocks[0].Sensor, clocks[1].Sensor });
         }
 
+        // A core has no clock while its counters give no valid sample, as at the first reading of a capture.
+        // "CPU Clock" and "CPU Max" showed 0 MHz then, or the clock of an earlier capture.
+        [TestMethod]
+        [DataRow(null, null, null, null)]
+        [DataRow(5000d, null, 5000f, 5000f)]
+        [DataRow(5000d, 4000d, 4500f, 5000f)]
+        public void AmdClocks_LeaveOutCoresWithoutAValidSample(double? first, double? second, float? average, float? maximum)
+        {
+            Type cpuType = typeof(Amd17Cpu);
+            Type nodeType = cpuType.GetNestedType("NumaNode", BindingFlags.NonPublic);
+            Type coreType = cpuType.GetNestedType("Core", BindingFlags.NonPublic);
+            object processor = RuntimeHelpers.GetUninitializedObject(cpuType.GetNestedType("Processor", BindingFlags.NonPublic));
+            var cores = (System.Collections.IList)Activator.CreateInstance(typeof(List<>).MakeGenericType(coreType));
+            foreach (double? clock in new[] { first, second })
+            {
+                object core = RuntimeHelpers.GetUninitializedObject(coreType);
+                coreType.GetProperty("CoreClock").SetValue(core, clock);
+                cores.Add(core);
+            }
+            object node = RuntimeHelpers.GetUninitializedObject(nodeType);
+            SetField(node, "<Cores>k__BackingField", cores);
+            var nodes = (System.Collections.IList)Activator.CreateInstance(typeof(List<>).MakeGenericType(nodeType));
+            nodes.Add(node);
+            HardwareSensor averageClock = Source(1234), maximumClock = Source(1234);
+            SetField(processor, "<Nodes>k__BackingField", nodes);
+            SetField(processor, "_avgClock", averageClock);
+            SetField(processor, "_maxClock", maximumClock);
+            SetField(processor, "_coreTypeMaxClocks", Array.Empty<CoreTypeClockSensor>());
+
+            processor.GetType().GetMethod("UpdateVirtualSensor").Invoke(processor, [true, false]);
+
+            Assert.AreEqual(average, averageClock.Value);
+            Assert.AreEqual(maximum, maximumClock.Value);
+        }
+
         private static void AssertPollingDemand(
             Func<bool> shouldPoll,
             Mock<ISensorConfig> sensorConfig,
