@@ -430,7 +430,8 @@ namespace CapFrameX.ViewModel
                 var report = new ReportInfo
                 {
                     Game = CxLang.T("ReportViewModel_AveragedValues"),
-                    IsAverageRow = true
+                    IsAverageRow = true,
+                    NumberOfSamples = (int)Math.Round(reportInfoCollection.Average(x => x.NumberOfSamples), MidpointRounding.AwayFromZero)
                 };
 
                 foreach (var propertyInfo in propertyInfos)
