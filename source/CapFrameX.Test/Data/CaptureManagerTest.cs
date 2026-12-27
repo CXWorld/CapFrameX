@@ -290,6 +290,53 @@ namespace CapFrameX.Test.Data
             Assert.IsFalse(_captureManager.IsCapturing);
         }
 
+        [TestMethod]
+        public async Task McpStartWithDelay_AnswersWhileTheCountdownRuns()
+        {
+            _mockCaptureService.StartCaptureService(null);
+            var tools = new CaptureLifecycleTools(_captureManager, _processList, _appConfigurationMock.Object);
+
+            var start = tools.StartCapture("TestGame.exe", delaySeconds: 10);
+            Assert.AreSame(start, await Task.WhenAny(start, Task.Delay(2000)), "The answer came only after the countdown.");
+            var answer = await start;
+            Assert.IsFalse(answer.Started);
+            Assert.IsTrue(answer.CountdownRunning);
+            Assert.IsTrue(_captureManager.DelayCountdownRunning);
+
+            Assert.IsTrue((await tools.StopCapture()).CancelledDelayCountdown);
+            Assert.IsFalse((await tools.WaitForCaptureCompletion(5)).TimedOut);
+            Assert.IsFalse(_captureManager.IsCapturing);
+        }
+
+        [TestMethod]
+        public async Task McpStartWithDelay_CapturesAfterTheCountdown()
+        {
+            _mockCaptureService.StartCaptureService(null);
+            var tools = new CaptureLifecycleTools(_captureManager, _processList, _appConfigurationMock.Object);
+
+            // The last step of a start; the test must not end before it.
+            var started = new TaskCompletionSource();
+            _overlayServiceMock.Setup(service => service.StartCaptureTimer()).Callback(started.SetResult);
+
+            await tools.StartCapture("TestGame.exe", delaySeconds: 0.3);
+
+            await started.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.IsTrue(_captureManager.IsCapturing);
+        }
+
+        [TestMethod]
+        public async Task McpStartWithoutDelay_SaysThatTheCaptureStarted()
+        {
+            _mockCaptureService.StartCaptureService(null);
+            var tools = new CaptureLifecycleTools(_captureManager, _processList, _appConfigurationMock.Object);
+
+            var answer = await tools.StartCapture("TestGame.exe");
+
+            Assert.IsTrue(answer.Started);
+            Assert.IsFalse(answer.CountdownRunning);
+            Assert.IsTrue(_captureManager.IsCapturing);
+        }
+
         // A delay this long left the countdown running forever; a capture time this long gave a capture that never ended.
         [TestMethod]
         [DataRow(0, 1e8)]

@@ -75,3 +75,6 @@ unrelated edits.
 - **MCP infrastructure**: a tool may return `McpToolResult` for several content blocks (the render
   tool sends an image plus text); `McpParameterSchemaAttribute` replaces a parameter's generated
   schema; `JObject`/`JArray` parameters also accept their JSON as a string.
+- **`cfx_start_capture`** with a delay answers while the countdown runs (`countdownRunning`). It used to
+  wait for the end of it, so a client that sends one request at a time could not cancel, and `started` was
+  true even after a cancelled countdown.
