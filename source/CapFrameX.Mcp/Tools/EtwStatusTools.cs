@@ -27,7 +27,7 @@ namespace CapFrameX.Mcp.Tools
                 "Subscribes to the live frame stream for `sampleSec` seconds, aggregates per-frame ETW counters " +
                 "(EtwBufferFillPct, EtwBuffersInUse/Total, EtwEventsLost, EtwBuffersLost), and also detects " +
                 "competing ETW sessions (NVIDIA FrameViewService is the most common culprit). " +
-                "Returns 'stream-idle' if PresentMon isn't currently producing frames — start a capture first.")]
+                "Returns 'stream-idle' if PresentMon isn't currently producing frames — a game or another 3D program has to be running; a capture is not needed.")]
         public async Task<EtwStatusResult> GetEtwStatus(
             [Description("Sample window length in seconds. Default 2. Use 5+ for noisier sessions.")] double sampleSec = 2.0,
             [Description("Hard cap on frames inspected within the window. Default 500.")] int maxFrames = 500)
@@ -60,8 +60,9 @@ namespace CapFrameX.Mcp.Tools
             if (result.FrameCount == 0)
             {
                 result.Verdict = "stream-idle";
-                result.Reasoning = "No frames received within the sample window — PresentMon is not currently streaming. " +
-                    "Start a capture (cfx_start_capture) and re-check.";
+                result.Reasoning = "No frames received within the sample window. " + (_captureService.IsCaptureServiceRunning
+                    ? "Start a game or another 3D program and re-check; a capture is not needed."
+                    : "PresentMon is not running. Re-check in a few seconds; if it stays that way, restart CapFrameX.");
                 if (result.FrameViewServiceRunning == true)
                     result.Reasoning += " Note: FrameViewService is running, which may be blocking PresentMon's ETW session.";
                 return result;
