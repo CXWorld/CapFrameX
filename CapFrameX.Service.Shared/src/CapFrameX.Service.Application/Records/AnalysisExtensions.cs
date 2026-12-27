@@ -42,6 +42,7 @@ public static class AnalysisExtensions
         services.AddScoped<RecordExporter>();
         services.AddScoped<RecordImporter>();
         services.AddScoped<ImportSources>();
+        services.AddScoped<CaptureShare>();
         services.TryAddSingleton(provider => new RecordImportJob(
             provider.GetRequiredService<IServiceScopeFactory>(),
             provider.GetRequiredService<IAppPaths>(),

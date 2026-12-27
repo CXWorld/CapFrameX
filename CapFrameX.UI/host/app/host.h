@@ -81,8 +81,8 @@ public:
     void Begin();
     // Whether there is no page yet and nobody has closed the window either. From any thread.
     bool StillOpening() const { return !hasShown_ && !gone_; }
-    // Somebody started the program again.
-    void ComeForward();
+    // Somebody started the program again, with a file or without one.
+    void ComeForward(std::optional<std::filesystem::path> file);
     // After the last message and before CEF is shut down: ends the threads. False where one of them does not come to its end: then nothing of this may be taken
     // down, and the program has to be ended as it is.
     bool End();

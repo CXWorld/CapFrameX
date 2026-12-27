@@ -131,7 +131,16 @@ public sealed class RecordExporter(CapFrameXDbContext context, ILogger<RecordExp
     /// <param name="ids">The records (<see cref="FindAsync"/>).</param>
     /// <param name="to">Where the archive goes. It is written from its beginning to its end and never read.</param>
     /// <param name="cancellationToken">Gives up; what has been written is no archive then.</param>
-    public async Task<ExportedArchive> WriteAsync(IReadOnlyList<Guid> ids, Stream to, CancellationToken cancellationToken = default)
+    public Task<ExportedArchive> WriteAsync(IReadOnlyList<Guid> ids, Stream to, CancellationToken cancellationToken = default) =>
+        WriteAsync(ids, to, about: null, cancellationToken);
+
+    /// <summary>The same with a text about it.</summary>
+    /// <param name="ids">The records.</param>
+    /// <param name="to">Where the archive goes.</param>
+    /// <param name="about">The name and the text of one more file, once it is known what each record is called in the archive.</param>
+    /// <param name="cancellationToken">Gives up.</param>
+    public async Task<ExportedArchive> WriteAsync(
+        IReadOnlyList<Guid> ids, Stream to, Func<IReadOnlyDictionary<Guid, string>, (string Name, string Text)>? about, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(ids);
         ArgumentNullException.ThrowIfNull(to);
@@ -139,7 +148,7 @@ public sealed class RecordExporter(CapFrameXDbContext context, ILogger<RecordExp
         // Windows makes no difference between two names by their case, and an archive goes from one system to the other.
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var missing = new StringBuilder();
-        var exported = 0;
+        var files = new Dictionary<Guid, string>();
 
         await using var archive = await ZipArchive.CreateAsync(to, ZipArchiveMode.Create, leaveOpen: true, entryNameEncoding: null, cancellationToken);
 
@@ -155,8 +164,12 @@ public sealed class RecordExporter(CapFrameXDbContext context, ILogger<RecordExp
                 continue;
             }
 
-            await AddAsync(Free(capture.Name), capture.Text, DateTime.SpecifyKind(capture.CreatedAt, DateTimeKind.Utc).ToLocalTime());
-            exported++;
+            await AddAsync(files[id] = Free(capture.Name), capture.Text, DateTime.SpecifyKind(capture.CreatedAt, DateTimeKind.Utc).ToLocalTime());
+        }
+
+        if (about?.Invoke(files) is { } text)
+        {
+            await AddAsync(text.Name, text.Text, DateTime.Now);
         }
 
         if (missing.Length > 0)
@@ -164,9 +177,9 @@ public sealed class RecordExporter(CapFrameXDbContext context, ILogger<RecordExp
             await AddAsync(Missing, missing.ToString(), DateTime.Now);
         }
 
-        var result = new ExportedArchive(exported, ids.Count);
+        var result = new ExportedArchive(files.Count, ids.Count);
         archive.Comment = result.Comment;
-        logger.LogInformation("Export: {Exported} of {Total} captures.", exported, ids.Count);
+        logger.LogInformation("Export: {Exported} of {Total} captures.", files.Count, ids.Count);
 
         return result;
 

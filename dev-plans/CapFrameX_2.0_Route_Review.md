@@ -117,6 +117,16 @@ it is asked for by its id. So a program of the user could have the service send 
 | `POST /api/report` | reads the captures of up to a thousand records and computes | ids | 2, 6, 9 |
 | `GET /api/analysis/metrics` | says which metrics there are | - | 6 |
 
+## Captures for somebody else
+
+A file goes from one user to another by whatever way they have, and no server of ours is between them. The service reads what a stranger has made, as an administrator. So none of these routes names a file: the page hands over the content.
+
+| Route | What it has the service do | What it can name | Rules |
+|---|---|---|---|
+| `POST /api/share` | gives out captures as `POST /api/records/export` does, with a text about them. It writes nothing; the window saves it where the user says | ids, a title, a note, a comparison as `POST /api/comparisons` has it | 2, 6, 9 |
+| `POST /api/share/look` | reads the body of the request, 256 MB at most, and says which captures are in it. It is kept in memory, unpacked into no folder, and counted while it is unpacked. The names in it are shown and lead nowhere | - | 2, 6 |
+| `POST /api/share/import` | the same, and stores the captures in the database, and the comparison under a name that is free | places in the file | 2, 6 |
+
 ## Comparisons
 
 They are lines of the database and no files.
@@ -184,7 +194,7 @@ Three of them are paths, one is the number of a process, and none is the name of
 | `PathSettingsPatch.CaptureDirectory` | **a path**, of a folder | rules 2 and 3. Refused: relative ones, devices (`\\.\`, `\\?\`, `nul`, `com1`, with any extension), pipes, a second content of a file (`a:b`), names that end with a dot or a space, folders of Windows, programs and other users, also behind a link. `..` is resolved first. A share of another PC is taken |
 | `ImportRequest.Path`, `ImportRunRequest.Path` | **a path**, of a file or folder | rule 2, the same forms. It may lie anywhere the user can read |
 | `CaptureTargetRequest.ProcessId` | **the number of a process** | rule 5: only one of the list |
-| `Records.id`, `RecordSensors.id`, `Comparisons.id`, `AggregationRequest.RecordIds`, `ReportRequest.Ids`, `RecordExportRequest.Ids`, `ComparisonSetItemRequest.RecordId`, `ComparisonOptionsDto.Baseline`, `ComparisonSettingsPatch.LastSetId` | an id of the database, a GUID | looked up. The path of the capture behind it comes out of the database and is held for the user's word, not for ours |
+| `Records.id`, `RecordSensors.id`, `Comparisons.id`, `AggregationRequest.RecordIds`, `ReportRequest.Ids`, `RecordExportRequest.Ids`, `ShareRequest.Ids`, `ComparisonSetItemRequest.RecordId`, `ComparisonOptionsDto.Baseline`, `ComparisonSettingsPatch.LastSetId` | an id of the database, a GUID | looked up. The path of the capture behind it comes out of the database and is held for the user's word, not for ours |
 | `Overlay.id`, `OverlayEditor.overlayId`, `OpenOverlayEditorRequest.ProfileId`, `OverlayActiveRequest.ProfileId`, `OverlayPreviewRequest.ProfileId`, `CreateOverlayProfileRequest.CopyOf` | the id of a design, which is the name of its file without `.json` | looked up in the list of the folder, letter by letter. Only a name that came out of the list is put into a path |
 | `CreateOverlayProfileRequest.Template`, `OverlayPreviewRequest.TemplateId` | the id of a template | looked up in a list of the program |
 | `OverlayEditor.id`, `OverlayPreviewRequest.EditorId`, `Sensors.id` | an id the service gave out | looked up in memory |
@@ -210,6 +220,7 @@ Three of them are paths, one is the number of a process, and none is the name of
 | `Records.search`, `Records.game` | texts to look for | parameters of a query, never part of its text |
 | `RecordEdit.GameName`, `RecordEdit.Comment`, `RecordEdit.Processor`, `RecordEdit.Gpu`, `RecordEdit.SystemRam`, `RecordEdit.Motherboard`, `RecordEdit.ResolutionInfo` | texts | written into the capture as JSON. The name of the process, which gives an aggregate its file name, cannot be changed here; a file from elsewhere can have any |
 | `CreateComparisonSetRequest.Name`, `CreateComparisonSetRequest.Description`, `UpdateComparisonSetRequest.Name`, `UpdateComparisonSetRequest.Description`, `DuplicateComparisonSetRequest.Name`, `ComparisonSetItemRequest.Label`, `ComparisonSetItemRequest.Caption`, `OverlayGroupMemberChangeDto.Label` | texts | kept |
+| `ShareRequest.Title`, `ShareRequest.Note` | texts | written into the file that is given out, as JSON, with a limit for their length. The answer suggests a name for it out of the title, without anything a name must not have |
 
 ## What stays
 

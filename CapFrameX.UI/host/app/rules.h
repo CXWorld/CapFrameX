@@ -5,6 +5,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 // What the desktop program lets a page do and be, as far as no browser is needed to decide it (UI plan 6.2a, "Security").
 namespace cx::host {
@@ -36,6 +37,13 @@ std::optional<Folder> ParseFolder(std::string_view name);
 // The ending of a file the page may offer to save, by the name it gives it: those it makes, and nothing Windows would run. Nothing for another one, or for a
 // name that is more than a name.
 std::optional<std::string_view> SavableAs(std::string_view name);
+
+// The file the program was started with, if that is one the page opens: by a double click, by "Open with" or in a terminal, from whose folder a short name
+// counts. By its ending, which is all there is to say before it is read. Switches are none, and of several files it is the first.
+std::optional<std::filesystem::path> FileAmong(const std::vector<std::filesystem::path>& arguments, const std::filesystem::path& from);
+
+// The most of such a file that is read; the service takes no more.
+inline constexpr std::uintmax_t kLargestOpened = 256ull * 1024 * 1024;
 
 // What the user is asked to choose a folder for.
 enum class Purpose { Captures, Import };

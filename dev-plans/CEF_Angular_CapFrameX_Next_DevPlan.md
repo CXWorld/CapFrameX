@@ -55,7 +55,7 @@ platform over a shared core. Diagram: `dev-plans/architecture/cx2-client-service
 CapFrameX.UI  (client - unelevated, identical on Windows and Linux, may be closed)
 |-- native CEF host: CEF bootstrap and lifecycle, app://capframex scheme, window management, DPI,
 |   single instance, narrow host bridge (window controls, dialogs, external links)
-|-- Angular frontend: capture, analysis, overlay, comparison, aggregation, sensor, report, cloud,
+|-- Angular frontend: capture, analysis, overlay, comparison, aggregation, sensor, report,
 |   settings; app modes Full / Capture / Overlay
         |
         |  HTTP on 127.0.0.1 + token   |   SSE events   |   WebSocket live stream

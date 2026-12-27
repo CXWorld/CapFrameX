@@ -41,6 +41,12 @@ export interface CxHostFiles {
   openFolder?(folder: string): Promise<string | null>;
   revealRecord?(id: string): Promise<string | null>;
   saved?(name: string): Promise<string | null>;
+
+  /**
+   * The name of the file the user has opened with this program, by a double click, or null. What is in it the host gives out once, at
+   * `/host/opened`; where it is, it does not say. The argument has no meaning. When another one is opened, the host calls `window.cxOpened`.
+   */
+  opened?(about: string): Promise<string | null>;
 }
 
 /** And for the service it found or started. `ready` and `repair` are for the host's own page, before there is a service. */
@@ -59,6 +65,9 @@ export interface CxHostBridge {
 declare global {
   interface Window {
     cxHost?: CxHostBridge;
+
+    /** The page's, for the host to call: the user has opened a file with this program (`CxHostFiles.opened`). */
+    cxOpened?: () => void;
   }
 }
 

@@ -332,7 +332,7 @@ Consumers take **leases** on demand keys; everything expensive is driven by leas
 | low-level hardware access | Windows: PawnIO device opened and modules loaded on the first lease of a sensor that needs them, closed after a grace period; Linux: privileged helper contacted likewise |
 | online metrics (averages, lows, stutter %) | computed only for leased metrics |
 | overlay backend | OSD core / hook injection / layer overlay only with an active profile |
-| PMD, RTSS bridge, cloud, update check | first use |
+| PMD, RTSS bridge, update check | first use |
 | record indexer | runs on first library demand, then stays on the file watcher (cheap); analysis caches are size- and time-bounded |
 
 Releasing is delayed by a short grace period (seconds) so that switching views does not restart

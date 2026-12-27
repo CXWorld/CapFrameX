@@ -70,11 +70,6 @@ export const routes: Routes = [
     loadComponent: () => import('./features/report/report-view').then((m) => m.ReportView),
   },
   {
-    path: 'cloud',
-    title: 'Cloud',
-    loadComponent: () => import('./features/cloud/cloud-view').then((m) => m.CloudView),
-  },
-  {
     path: 'settings',
     title: 'Settings',
     data: { [CONTEXT_LIST]: true },

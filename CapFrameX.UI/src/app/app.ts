@@ -12,6 +12,7 @@ import { RailState } from './core/shell/rail-state';
 import { SearchRequest } from './core/shell/search-request';
 import { ShellHeader } from './core/shell/shell-header';
 import { StatusBar } from './core/shell/status-bar';
+import { FileDrop } from './share/file-drop';
 
 /**
  * The application shell: header, rail, workspace, status bar.
@@ -34,7 +35,7 @@ import { StatusBar } from './core/shell/status-bar';
 @Component({
   selector: 'cx-root',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ListSplitter, Rail, RouterOutlet, ShellHeader, StatusBar],
+  imports: [FileDrop, ListSplitter, Rail, RouterOutlet, ShellHeader, StatusBar],
   host: {
     '[style.--cx-list-width.px]': 'listWidth.chosen()',
     '(document:keydown.control.k)': 'searchCaptures($event)',
@@ -54,6 +55,7 @@ import { StatusBar } from './core/shell/status-bar';
       }
     </div>
     <cx-status-bar />
+    <cx-file-drop />
   `,
   styles: `
     :host {

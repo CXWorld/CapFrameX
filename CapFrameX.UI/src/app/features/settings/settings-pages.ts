@@ -18,8 +18,8 @@ export interface SettingsPage {
 /**
  * The categories, in the order of the mockup.
  *
- * Only categories with settings that exist are listed: General, Overlay, Hotkeys and Account and
- * cloud come with the work that gives them something to set. Until Hotkeys has more
+ * Only categories with settings that exist are listed: General, Overlay and Hotkeys come with the
+ * work that gives them something to set. There is no account, so no category for one. Until Hotkeys has more
  * than the capture's two, they are on the Capture page. Aggregation and Report are not in the
  * mockup's list; they stand after Analysis, named as their views are, because each view keeps
  * settings of its own. A new page is an entry here, a component and a route in
