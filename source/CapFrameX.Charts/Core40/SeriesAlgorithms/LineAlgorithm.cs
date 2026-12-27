@@ -201,7 +201,9 @@ namespace LiveCharts.SeriesAlgorithms
 
         double ICartesianSeries.GetMinY(AxisCore axis)
         {
-            return AxisLimits.SeparatorMin(axis);
+            // Without negative values the axis does not go below zero.
+            var min = AxisLimits.SeparatorMin(axis);
+            return axis.BotLimit >= 0 ? Math.Max(min, 0) : min;
         }
 
         double ICartesianSeries.GetMaxY(AxisCore axis)

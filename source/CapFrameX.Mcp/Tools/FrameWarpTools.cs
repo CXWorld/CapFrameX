@@ -31,7 +31,7 @@ namespace CapFrameX.Mcp.Tools
             _appConfiguration = appConfiguration;
         }
 
-        [McpServerTool(Name = "cfx_get_frame_warp_status",
+        [McpServerTool(Name = "cfx_get_frame_warp_status", ReadOnly = true,
             Description = "Reports whether the game CapFrameX currently targets uses NVIDIA Reflex Frame Warp, from the live PresentMon stream. " +
                 "Works while the overlay is off or its 'Frame Warp' entry is hidden, and without a capture; takes up to 1.5 seconds. " +
                 "Verdicts: 'detected' (warp markers seen), 'not-detected' (latency markers without warp markers, which does not prove " +

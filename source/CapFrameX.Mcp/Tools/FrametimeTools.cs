@@ -26,7 +26,7 @@ namespace CapFrameX.Mcp.Tools
 
         // ─── cfx_get_frametimes ──────────────────────────────────────────────
 
-        [McpServerTool(Name = "cfx_get_frametimes",
+        [McpServerTool(Name = "cfx_get_frametimes", ReadOnly = true,
             Description = "Returns the frametime time series of a record run. Optional downsampling collapses each bucket to its mean. " +
                 "Use this when aggregate metrics aren't enough — e.g. to find when stutters happened or to inspect the curve shape. " +
                 "Defaults to MsBetweenPresents (engine pipeline view); pass useDisplayChangeMetrics=true for the display-side view.")]
@@ -92,7 +92,7 @@ namespace CapFrameX.Mcp.Tools
 
         // ─── cfx_find_stutters ───────────────────────────────────────────────
 
-        [McpServerTool(Name = "cfx_find_stutters",
+        [McpServerTool(Name = "cfx_find_stutters", ReadOnly = true,
             Description = "Detects frametime spikes — frames whose time exceeds a moving-median baseline by a configurable factor. " +
                 "Returns each stutter with its timestamp, frametime, and severity (= frametimeMs / movingMedian). " +
                 "Default factor 2.0 and minMs 8 give good signal at typical 60–144 FPS. " +
@@ -187,7 +187,7 @@ namespace CapFrameX.Mcp.Tools
 
         // ─── cfx_find_freezes ────────────────────────────────────────────────
 
-        [McpServerTool(Name = "cfx_find_freezes",
+        [McpServerTool(Name = "cfx_find_freezes", ReadOnly = true,
             Description = "Returns frames whose frametime exceeds an absolute threshold — i.e. real stalls (loading hitches, shader compilation, alt-tab freezes). " +
                 "Differs from cfx_find_stutters by using an absolute ms cutoff rather than a relative spike. " +
                 "FPS source follows AppSettings.UseDisplayChangeMetrics by default; override with useDisplayChangeMetrics if needed.")]
@@ -244,7 +244,7 @@ namespace CapFrameX.Mcp.Tools
 
         // ─── cfx_get_low_fps_windows ─────────────────────────────────────────
 
-        [McpServerTool(Name = "cfx_get_low_fps_windows",
+        [McpServerTool(Name = "cfx_get_low_fps_windows", ReadOnly = true,
             Description = "Identifies sustained intervals where FPS dropped below a threshold for at least minDurationSec. " +
                 "Uses a 1s sliding window to smooth the FPS curve and avoid single-frame false positives. " +
                 "FPS source follows AppSettings.UseDisplayChangeMetrics by default (matches Analysis tab); override with useDisplayChangeMetrics.")]
@@ -348,7 +348,7 @@ namespace CapFrameX.Mcp.Tools
 
         // ─── cfx_get_metric_over_time ────────────────────────────────────────
 
-        [McpServerTool(Name = "cfx_get_metric_over_time",
+        [McpServerTool(Name = "cfx_get_metric_over_time", ReadOnly = true,
             Description = "Computes an FPS metric (Average, P1, P0dot2, …) inside a sliding window of `windowSec`, advanced by `stepSec`. " +
                 "Use this to see how P1 / P0.2 / Average evolve over the run — spotting where consistency degrades. " +
                 "FPS source follows AppSettings.UseDisplayChangeMetrics by default (matches Analysis tab); override with useDisplayChangeMetrics.")]
@@ -420,7 +420,7 @@ namespace CapFrameX.Mcp.Tools
 
         // ─── cfx_get_runs_consistency ────────────────────────────────────────
 
-        [McpServerTool(Name = "cfx_get_runs_consistency",
+        [McpServerTool(Name = "cfx_get_runs_consistency", ReadOnly = true,
             Description = "Computes run-to-run variance for a record that has multiple runs (e.g. repeated benchmark passes). " +
                 "Returns mean / stdev / coefficient-of-variation per metric and the per-run values, so you can answer 'how consistent is this benchmark?'. " +
                 "FPS source follows AppSettings.UseDisplayChangeMetrics by default (matches Analysis tab); override with useDisplayChangeMetrics.")]

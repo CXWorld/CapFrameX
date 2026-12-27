@@ -25,7 +25,7 @@ namespace CapFrameX.Mcp.Tools
             _appConfiguration = appConfiguration;
         }
 
-        [McpServerTool(Name = "cfx_list_processes",
+        [McpServerTool(Name = "cfx_list_processes", ReadOnly = true,
             Description = "Lists processes that PresentMon currently sees and considers capture-eligible. " +
                 "Includes process name, PID, optional display name, and whether the process is blacklisted in the user's CapFrameX process list. " +
                 "Use this to pick a target for cfx_start_capture.")]
@@ -68,8 +68,10 @@ namespace CapFrameX.Mcp.Tools
         }
 
         [McpServerTool(Name = "cfx_start_capture",
-            Description = "Starts a capture for the given process. Mutates state: starts PresentMon, sensor logging, and writes a record on completion. " +
+            Description = "Starts a capture for the given process. Mutates state: starts sensor logging and writes a record on completion. " +
                 "If captureSeconds is 0 (default), the capture runs until cfx_stop_capture is called. " +
+                "With delaySeconds the answer comes at once with countdownRunning = true and started = false, and the capture starts after the countdown; " +
+                "cfx_stop_capture cancels it, cfx_get_capture_status tells whether the capture runs. " +
                 "Throws if a capture is already running or still being saved, or if the process is not capture-eligible (call cfx_list_processes first).")]
         public async Task<StartCaptureResult> StartCapture(
             [Description("Process name (without .exe) as returned by cfx_list_processes")] string processName,
@@ -103,7 +105,14 @@ namespace CapFrameX.Mcp.Tools
             Log.Logger.Information("MCP cfx_start_capture: {process} (pid {pid}) for {seconds}s, delay {delay}s",
                 match.Item1, match.Item2, captureSeconds, delaySeconds);
 
-            await _captureManager.StartCapture(options).ConfigureAwait(false);
+            // Waiting for the countdown would keep a client that sends one request at a time from cancelling it.
+            var start = _captureManager.StartCapture(options);
+            bool countdownRunning = delaySeconds > 0 && !start.IsCompleted;
+            if (countdownRunning)
+                _ = start.ContinueWith(task => Log.Logger.Error(task.Exception, "MCP cfx_start_capture: the capture did not start after the countdown"),
+                    TaskContinuationOptions.OnlyOnFaulted);
+            else
+                await start.ConfigureAwait(false);
 
             return new StartCaptureResult
             {
@@ -112,7 +121,8 @@ namespace CapFrameX.Mcp.Tools
                 CaptureSeconds = captureSeconds,
                 DelaySeconds = delaySeconds,
                 Comment = comment,
-                Started = true,
+                Started = _captureManager.IsCapturing,
+                CountdownRunning = countdownRunning,
             };
         }
 
@@ -136,9 +146,10 @@ namespace CapFrameX.Mcp.Tools
             };
         }
 
-        [McpServerTool(Name = "cfx_wait_for_capture_completion",
+        [McpServerTool(Name = "cfx_wait_for_capture_completion", ReadOnly = true,
             Description = "Blocks until the active capture has been processed and written to disk (state == Stopped) or until the timeout elapses. " +
-                "Use after cfx_start_capture(captureSeconds=N) to await the timer-based completion before analyzing the record.")]
+                "Use after cfx_start_capture(captureSeconds=N) to await the timer-based completion before analyzing the record. " +
+                "A cancelled start-delay countdown and a capture without frames also end in Stopped, without a record.")]
         public async Task<WaitForCaptureResult> WaitForCaptureCompletion(
             [Description("Timeout in seconds. Default 120.")] int timeoutSec = 120)
         {

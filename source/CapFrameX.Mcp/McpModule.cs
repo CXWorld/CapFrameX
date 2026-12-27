@@ -190,6 +190,7 @@ namespace CapFrameX.Mcp
                             Name = d.Name,
                             Description = d.Description,
                             InputSchema = d.InputSchema,
+                            Annotations = new ToolAnnotations { ReadOnlyHint = d.ReadOnly },
                         }).ToList(),
                     });
 

@@ -7,6 +7,7 @@ using CapFrameX.Contracts.RTSS;
 using CapFrameX.Contracts.Sensor;
 using CapFrameX.Data;
 using CapFrameX.Data.Session.Contracts;
+using CapFrameX.Mcp.Tools;
 using CapFrameX.Monitoring.Contracts;
 using CapFrameX.PMD.Benchlab;
 using CapFrameX.PMD.Powenetics;
@@ -287,6 +288,72 @@ namespace CapFrameX.Test.Data
 
             await Assert.ThrowsExactlyAsync<ArgumentException>(() => _captureManager.StartCapture(options));
             Assert.IsFalse(_captureManager.IsCapturing);
+        }
+
+        [TestMethod]
+        public async Task McpStartWithDelay_AnswersWhileTheCountdownRuns()
+        {
+            _mockCaptureService.StartCaptureService(null);
+            var tools = new CaptureLifecycleTools(_captureManager, _processList, _appConfigurationMock.Object);
+
+            var start = tools.StartCapture("TestGame.exe", delaySeconds: 10);
+            Assert.AreSame(start, await Task.WhenAny(start, Task.Delay(2000)), "The answer came only after the countdown.");
+            var answer = await start;
+            Assert.IsFalse(answer.Started);
+            Assert.IsTrue(answer.CountdownRunning);
+            Assert.IsTrue(_captureManager.DelayCountdownRunning);
+
+            Assert.IsTrue((await tools.StopCapture()).CancelledDelayCountdown);
+            Assert.IsFalse((await tools.WaitForCaptureCompletion(5)).TimedOut);
+            Assert.IsFalse(_captureManager.IsCapturing);
+        }
+
+        [TestMethod]
+        public async Task McpStartWithDelay_CapturesAfterTheCountdown()
+        {
+            _mockCaptureService.StartCaptureService(null);
+            var tools = new CaptureLifecycleTools(_captureManager, _processList, _appConfigurationMock.Object);
+
+            // The last step of a start; the test must not end before it.
+            var started = new TaskCompletionSource();
+            _overlayServiceMock.Setup(service => service.StartCaptureTimer()).Callback(started.SetResult);
+
+            await tools.StartCapture("TestGame.exe", delaySeconds: 0.3);
+
+            await started.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.IsTrue(_captureManager.IsCapturing);
+        }
+
+        [TestMethod]
+        public async Task McpStartWithoutDelay_SaysThatTheCaptureStarted()
+        {
+            _mockCaptureService.StartCaptureService(null);
+            var tools = new CaptureLifecycleTools(_captureManager, _processList, _appConfigurationMock.Object);
+
+            var answer = await tools.StartCapture("TestGame.exe");
+
+            Assert.IsTrue(answer.Started);
+            Assert.IsFalse(answer.CountdownRunning);
+            Assert.IsTrue(_captureManager.IsCapturing);
+        }
+
+        // A delay this long left the countdown running forever; a capture time this long gave a capture that never ended.
+        [TestMethod]
+        [DataRow(0, 1e8)]
+        [DataRow(1e12, 0)]
+        [DataRow(1e12, 0.1)]
+        [DataRow(0, double.NaN)]
+        public async Task McpStartWithAnImpossibleTime_FailsAndChangesNothing(double captureSeconds, double delaySeconds)
+        {
+            _mockCaptureService.StartCaptureService(null);
+            var tools = new CaptureLifecycleTools(_captureManager, _processList, _appConfigurationMock.Object);
+
+            await Assert.ThrowsExactlyAsync<ArgumentOutOfRangeException>(
+                () => tools.StartCapture("TestGame.exe", captureSeconds, delaySeconds: delaySeconds));
+
+            Assert.IsFalse(_captureManager.DelayCountdownRunning);
+            Assert.IsFalse(_captureManager.IsCapturing);
+            Assert.IsTrue((await tools.StartCapture("TestGame.exe")).Started);
         }
 
         [TestMethod]

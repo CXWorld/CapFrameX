@@ -113,6 +113,17 @@ namespace CapFrameX.Test.ViewModel
             Assert.AreEqual((45d, 225d, 22.5d, 4.5d), Power(average));
         }
 
+        [TestMethod]
+        public void AverageRow_ShowsTheAverageNumberOfSamples()
+        {
+            using var subscriptions = new CxLangSubscriptions();
+            var report = Report(out var select, showAverageRow: true);
+            select(_files.Save("A", RecordFiles.Run([.. Enumerable.Repeat(10d, 100)])));
+            select(_files.Save("B", RecordFiles.Run([.. Enumerable.Repeat(10d, 201)])));
+
+            Assert.AreEqual(151, report.ReportInfoCollection.Single(row => row.IsAverageRow).NumberOfSamples);
+        }
+
         private ReportViewModel Report(out Action<IFileRecordInfo> select, bool showAverageRow = false)
         {
             var events = new EventAggregator();

@@ -29,6 +29,7 @@ namespace CapFrameX.Mcp.Tools
         [JsonProperty("delaySeconds")] public double DelaySeconds { get; set; }
         [JsonProperty("comment", NullValueHandling = NullValueHandling.Ignore)] public string Comment { get; set; }
         [JsonProperty("started")] public bool Started { get; set; }
+        [JsonProperty("countdownRunning")] public bool CountdownRunning { get; set; }
     }
 
     public class StopCaptureResult

@@ -379,7 +379,7 @@
 																 Text="{Binding HorizontalGraphExportRes, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
 																 materialDesign:HintAssist.Hint="{loc:Tr ColorbarView_Width}"
 																 Style="{DynamicResource CxFloatingHintTextBox}"
-																 PreviewKeyDown="ResolutionTextBox_PreviewKeyDown" MouseLeave="TextBox_MouseLeave"
+																 controls:InvalidText.RestoresValue="True" PreviewKeyDown="ResolutionTextBox_PreviewKeyDown" MouseLeave="TextBox_MouseLeave"
 																 PreviewTextInput="NumberValidationTextBox"/>
 														<TextBlock Grid.Column="1" Margin="10 0" VerticalAlignment="Center" Text="×"
 																   Foreground="{DynamicResource MaterialDesign.Brush.ForegroundLight}"/>
@@ -387,7 +387,7 @@
 																 Text="{Binding VerticalGraphExportRes, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
 																 materialDesign:HintAssist.Hint="{loc:Tr ColorbarView_Height}"
 																 Style="{DynamicResource CxFloatingHintTextBox}"
-																 PreviewKeyDown="ResolutionTextBox_PreviewKeyDown" MouseLeave="TextBox_MouseLeave"
+																 controls:InvalidText.RestoresValue="True" PreviewKeyDown="ResolutionTextBox_PreviewKeyDown" MouseLeave="TextBox_MouseLeave"
 																 PreviewTextInput="NumberValidationTextBox"/>
 													</Grid>
 												</StackPanel>

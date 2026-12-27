@@ -203,6 +203,9 @@ namespace CapFrameX.Data
             return GetAllFilteredProcesses(filter);
         }
 
+        // About 24 days; the timers take no more than 49.
+        private const double MaxTimerSeconds = int.MaxValue / 1000;
+
         public async Task StartCapture(CaptureOptions options)
         {
             // Logged first thing: next to the hotkey log lines this shows how long the request
@@ -220,6 +223,8 @@ namespace CapFrameX.Data
                 throw new ArgumentException($"Process {options.ProcessInfo} not found");
             if (options.RecordDirectory != null && !Directory.Exists(options.RecordDirectory))
                 throw new ArgumentException($"RecordDirectory {options.RecordDirectory} does not exist");
+            if (!(options.CaptureDelay <= MaxTimerSeconds && options.CaptureTime <= MaxTimerSeconds))
+                throw new ArgumentOutOfRangeException(nameof(options), $"The delay and the capture time can be {MaxTimerSeconds} seconds at most.");
 
             if (options.CaptureDelay <= 0)
                 AttachOsdTrace(options.ProcessInfo.Item2);

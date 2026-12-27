@@ -27,7 +27,7 @@ namespace CapFrameX.Mcp.Tools
             _config = config;
         }
 
-        [McpServerTool(Name = "cfx_get_overlay_entries",
+        [McpServerTool(Name = "cfx_get_overlay_entries", ReadOnly = true,
             Description = "Returns the active OSD overlay entries currently configured in the running CapFrameX instance: " +
                 "identifier, group, type (CPU/GPU/RAM/OnlineMetric/CX), whether the entry is enabled, whether it is shown on the overlay, " +
                 "current and formatted values, UI capabilities, ordering, fonts, formats, colors, limits, and limit state. Use this to answer " +

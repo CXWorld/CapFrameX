@@ -25,7 +25,7 @@ namespace CapFrameX.Mcp.Tools
             _pathService = pathService;
         }
 
-        [McpServerTool(Name = "cfx_list_records",
+        [McpServerTool(Name = "cfx_list_records", ReadOnly = true,
             Description = "Lists capture records from the configured records directory. Each record is identified by its absolute file path (the 'id'), which can be passed to cfx_get_record, cfx_get_metrics, etc.")]
         public List<RecordSummary> ListRecords(
             [Description("Optional case-insensitive substring filter on game name or process name")] string filter = null,
@@ -65,7 +65,7 @@ namespace CapFrameX.Mcp.Tools
             return summaries;
         }
 
-        [McpServerTool(Name = "cfx_get_record",
+        [McpServerTool(Name = "cfx_get_record", ReadOnly = true,
             Description = "Returns full metadata for a single record (system info, run count, settings) given its id from cfx_list_records.")]
         public RecordDetail GetRecord(
             [Description("Record id (absolute file path) as returned by cfx_list_records")] string id)

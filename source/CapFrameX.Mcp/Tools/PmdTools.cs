@@ -26,7 +26,7 @@ namespace CapFrameX.Mcp.Tools
 
         // ─── cfx_get_pmd_summary ─────────────────────────────────────────────
 
-        [McpServerTool(Name = "cfx_get_pmd_summary",
+        [McpServerTool(Name = "cfx_get_pmd_summary", ReadOnly = true,
             Description = "Returns per-channel aggregates (avg/min/max in Watts) for the PMD power streams of a record run. " +
                 "Channels: gpu, cpu, system. " +
                 "PMD data only exists if a PMD device (Powenetics or ElmorLabs Benchlab) was active during capture; " +
@@ -81,7 +81,7 @@ namespace CapFrameX.Mcp.Tools
 
         // ─── cfx_get_pmd_time_series ─────────────────────────────────────────
 
-        [McpServerTool(Name = "cfx_get_pmd_time_series",
+        [McpServerTool(Name = "cfx_get_pmd_time_series", ReadOnly = true,
             Description = "Returns per-channel PMD power time series (Watts) for a record run, derived from the PmdGpuPower/PmdCpuPower/PmdSystemPower arrays. " +
                 "Time axis is built from SampleTime (ms) — typical PMD rate is 100 Hz (SampleTime=10). " +
                 "Optional bucket downsampling collapses each bucket to its mean. " +
