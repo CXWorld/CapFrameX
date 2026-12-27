@@ -290,6 +290,23 @@ public sealed class CaptureOrchestratorTests : IAsyncLifetime
         Assert.Equal(CaptureStates.Processing, (await _capture.ToggleAsync()).Status.State);
     }
 
+    [Fact]
+    public async Task A_history_that_fails_does_not_cost_the_capture()
+    {
+        // With this setting a run is only saved as a part of the aggregation, which there is none of then.
+        _settings.Set(new CaptureSettingsPatch(CaptureTimeSeconds: 1, UseRunHistory: true, Aggregate: true, SaveAggregationOnly: true));
+        _history.Changed += _ => throw new InvalidOperationException("Nobody expects this.");
+        await ArmAsync();
+        await PresentAsync(TimeSpan.FromSeconds(1));
+        await _capture.StartAsync();
+        await PresentAsync(TimeSpan.FromSeconds(1));
+        await PresentAsync(CaptureOrchestrator.GatherLateFrames);
+        await _capture.Work;
+
+        Assert.Single(_writer.Requests);
+        Assert.StartsWith("Capture saved", _capture.Status.Message);
+    }
+
     /// <summary>Frames at 100 fps that the clock moves on by, but which do not arrive yet.</summary>
     private List<FrameSample> Withhold(int count)
     {

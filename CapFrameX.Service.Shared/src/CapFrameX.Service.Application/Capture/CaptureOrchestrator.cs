@@ -59,7 +59,7 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
 
     /// <summary>
     /// How much longer it waits while no frame from after the end has arrived, which shows that none is missing. PresentMon's
-    /// frames arrive in waves about a second apart: up to 2.7 s late at 60 fps. A game that shows no frame any more takes all of it.
+    /// frames arrive in waves about a second apart, some up to 4 s late at 60 fps. A game that shows no frame any more takes all of it.
     /// </summary>
     public static readonly TimeSpan GatherLateFramesLimit = TimeSpan.FromMilliseconds(2500);
 
@@ -720,7 +720,7 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
 
         var duration = cut.Frames[^1].TimeInSeconds;
         var captured = new CapturedRun(_time.GetUtcNow(), target.ProcessName, run, duration);
-        var outcome = _history.Add(captured);
+        var outcome = AddToHistory(captured);
         var settings = _settings.Current;
         var gameName = _catalog.GameName(target.ProcessName);
         var summary = $"{Seconds(duration)} · {cut.Frames.Count.ToString("N0", CultureInfo.InvariantCulture)} frames";
@@ -733,7 +733,8 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
         }
 
         var machine = _system is null ? null : await _system.DescribeAsync(gpu.Name, gpu.Driver);
-        var writeSingle = !(settings.UseRunHistory && settings.Aggregate && settings.SaveAggregationOnly);
+        // A run the history did not take is in no aggregation.
+        var writeSingle = outcome is null || !(settings.UseRunHistory && settings.Aggregate && settings.SaveAggregationOnly);
         StoredCapture? stored = null;
         string? problem = null;
 
@@ -742,13 +743,13 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
             stored = await _writer.WriteAsync(new CaptureRecordRequest(target.ProcessName, gameName, [run], captured.CapturedAt, Machine: machine));
             problem = stored?.Problem;
 
-            if (stored?.FilePath is { } file && outcome.Index > 0)
+            if (stored?.FilePath is { } file && outcome?.Index > 0)
             {
                 _history.SetFileName(outcome.Index, Path.GetFileName(file));
             }
         }
 
-        if (outcome.AggregatedRuns is { } aggregated)
+        if (outcome?.AggregatedRuns is { } aggregated)
         {
             var together = await _writer.WriteAsync(new CaptureRecordRequest(
                 target.ProcessName, gameName, [.. aggregated.Select(entry => entry.Run)], captured.CapturedAt, Machine: machine));
@@ -764,7 +765,7 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
                 AddLog(outcome.Message, "info");
             }
         }
-        else if (outcome.Index > 0 && outcome.Message.StartsWith("Aggregation outliers", StringComparison.Ordinal))
+        else if (outcome?.Index > 0 && outcome.Message.StartsWith("Aggregation outliers", StringComparison.Ordinal))
         {
             lock (_gate)
             {
@@ -772,7 +773,7 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
             }
         }
 
-        var label = outcome.Index > 0 ? $"Run {outcome.Index}" : "Capture";
+        var label = outcome?.Index > 0 ? $"Run {outcome.Index}" : "Capture";
 
         if (problem is not null)
         {
@@ -782,6 +783,22 @@ public sealed class CaptureOrchestrator : IAsyncDisposable
         return stored is not null
             ? ($"{label} saved · {summary}", "info")
             : writeSingle ? ($"{label} recorded but not saved · {summary}", "warning") : ($"{label} recorded · {summary}", "info");
+    }
+
+    /// <summary>Adds the run to the history, whose failure must not cost the capture.</summary>
+    /// <returns><c>null</c> when it failed.</returns>
+    private RunHistoryOutcome? AddToHistory(CapturedRun run)
+    {
+        try
+        {
+            return _history.Add(run);
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            _logger.LogError(exception, "The run could not be added to the history. It is saved nevertheless.");
+
+            return null;
+        }
     }
 
     private void OnTargetChanged(CaptureTargetDto? target)
