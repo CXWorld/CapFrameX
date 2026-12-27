@@ -1369,6 +1369,32 @@ namespace CapFrameX.Test.Data
             await StopAndAssertWrittenFrames(22, 60);
         }
 
+        // Rows arrive for 2.5 s after the end. When those of a new swap chain were the most, the file held only
+        // frames from after the capture (with a capture time) or was not written.
+        [TestMethod]
+        [DataRow(0d, 22, DisplayName = "Ended by hand")]
+        [DataRow(1d, 21, DisplayName = "Ended by the capture time")]
+        public async Task Capture_BeforeTheSwapChainChanges_IsWritten(double captureTime, int first)
+        {
+            StartTargetAndOther();
+            EmitTarget(1, 20);
+            var options = CaptureOptionsFor("TargetGame", 4321);
+            options.CaptureTime = captureTime;
+            await _captureManager.StartCapture(options);
+            EmitTarget(21, 60);
+            await EndAndAssertWrittenFrames(captureTime, () => EmitTarget(61, 200, "0x00000002"), first, 60);
+        }
+
+        [TestMethod]
+        public async Task Capture_BeforeTheTargetIsRestarted_IsWritten()
+        {
+            StartTargetAndOther();
+            EmitTarget(1, 20);
+            await _captureManager.StartCapture(CaptureOptionsFor("TargetGame", 4321));
+            EmitTarget(21, 60);
+            await EndAndAssertWrittenFrames(0, () => EmitTarget(61, 100, processId: 4322), 22, 60);
+        }
+
         private void StartTargetAndOther()
         {
             _mockCaptureService.AddProcess("TargetGame", 4321, "0x00000005");
@@ -1401,6 +1427,21 @@ namespace CapFrameX.Test.Data
         private int[] WrittenFrames() => _mockRecordManager.LastConvertedPresentLines
             .Select(line => (int)double.Parse(line.Split(',')[MockCaptureService.MsBetweenPresents_INDEX], CultureInfo.InvariantCulture))
             .ToArray();
+
+        // Rows that arrive between the end of the capture and the writing of its file do not belong to it.
+        private async Task EndAndAssertWrittenFrames(double captureTime, Action emitAfterTheEnd, int first, int last)
+        {
+            await WaitUntilBufferIsStable();
+            Task stop = captureTime > 0 ? Task.CompletedTask : _captureManager.StopCapture();
+            Assert.IsTrue(SpinWait.SpinUntil(() => _captureManager.LockCaptureService, TimeSpan.FromSeconds(10)), "The capture did not end.");
+            await Task.Delay(300);
+            emitAfterTheEnd();
+            await stop;
+            await _captureManager.FinishCapture();
+
+            Assert.AreEqual(1, _mockRecordManager.FileCount, "No capture was written.");
+            CollectionAssert.AreEqual(Enumerable.Range(first, last - first + 1).ToArray(), WrittenFrames());
+        }
 
         private async Task StopAndAssertWrittenFrames(int first, int last)
         {

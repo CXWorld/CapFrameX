@@ -11,9 +11,12 @@ Between captures `CaptureManager` keeps the last 500 PresentMon rows of all proc
 They hold the frame before the start and the frames that arrive until the capture is subscribed. The first
 row of the capture ends the archive on PresentMon's reader thread, where the archive has that row already
 (it subscribed earlier): the target's archived rows before it and the rows from it on are every frame once
-(`TakeArchivedRows`). Nothing on that thread may wait for the UI: `AddLogEntry` does. Instances of the game
-and the dominant swap chain are counted from the start on, because the archive may hold rows of a former
-instance or of a swap chain the game has just given up.
+(`TakeArchivedRows`). Nothing on that thread may wait for the UI: `AddLogEntry` does.
+
+Instances of the game and the dominant swap chain are counted from the start to the stop only. The archive may
+hold rows of a former instance or of a swap chain the game has just given up, and the rows that arrive in the
+2.5 s after the stop may be those of the next one. Counted too, a swap chain that came after the end won over
+the one of a short capture: the file held only frames from after it, or was not written.
 
 Until 2026-12-26 the archive ended once its newest row was newer than the first row of the capture, both from any
 process, and the two were joined by a frame of the target in both. With another program presenting there

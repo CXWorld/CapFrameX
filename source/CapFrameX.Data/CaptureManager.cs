@@ -937,22 +937,27 @@ namespace CapFrameX.Data
                 ELogMessageType.AdvancedInfo, false);
 
             // The archive may hold rows of a former instance of the game, or of a swap chain it has given up.
-            var framesSinceStart = captureData.Where(line => GetCpuStartQpcFromDataLine(line) >= _qpcTimeStart).ToList();
+            // The rows that arrive after the stop may already be those of the next one.
+            var framesOfCapture = captureData.Where(line =>
+            {
+                var startTimeOfFrame = GetCpuStartQpcFromDataLine(line);
+                return startTimeOfFrame >= _qpcTimeStart && startTimeOfFrame <= qpcTimeStop;
+            }).ToList();
 
-            if (!framesSinceStart.Any(line => GetCpuStartQpcFromDataLine(line) <= qpcTimeStop))
+            if (!framesOfCapture.Any())
             {
                 _logEntryManager.AddLogEntry("The target process has shown no frame during the capture.", ELogMessageType.Error, false);
                 return Enumerable.Empty<string[]>().ToList();
             }
 
-            if (framesSinceStart.Select(GetProcessIdFromDataLine).Distinct().Count() > 1)
+            if (framesOfCapture.Select(GetProcessIdFromDataLine).Distinct().Count() > 1)
             {
                 _logEntryManager.AddLogEntry($"Multi instances detected. Capture data will be filtered.", ELogMessageType.BasicInfo, false);
                 return Enumerable.Empty<string[]>().ToList();
             }
 
             // Filter by dominant SwapChainAddress to handle mixed swap chain scenarios (e.g., CS2 with DXGI + Vulkan)
-            var swapChains = framesSinceStart
+            var swapChains = framesOfCapture
                 .GroupBy(GetSwapChainAddressFromDataLine)
                 .Select(chain => (Address: chain.Key, Frames: chain.Count()))
                 .OrderByDescending(chain => chain.Frames)
@@ -963,7 +968,7 @@ namespace CapFrameX.Data
                 var swapChainInfo = string.Join(", ", swapChains.Select(chain => $"'{chain.Address}': {chain.Frames}"));
 
                 _logEntryManager.AddLogEntry($"Multiple SwapChains detected. Using dominant SwapChain '{swapChains[0].Address}' " +
-                    $"({swapChains[0].Frames} frames). Filtered out {framesSinceStart.Count - swapChains[0].Frames} frames from {swapChains.Count - 1} other SwapChain(s)." +
+                    $"({swapChains[0].Frames} frames). Filtered out {framesOfCapture.Count - swapChains[0].Frames} frames from {swapChains.Count - 1} other SwapChain(s)." +
                     Environment.NewLine + $"SwapChains: [{swapChainInfo}]",
                     ELogMessageType.BasicInfo, false);
             }
