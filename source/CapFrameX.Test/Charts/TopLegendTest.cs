@@ -34,10 +34,10 @@ namespace CapFrameX.Test.Charts
         private static void Draw(PlotModel model, double height = 260)
             => new SvgExporter { Width = 480, Height = height }.Export(model, Stream.Null);
 
-        private static void DrawLikeTheApp(IPlotModel model, double height = 257)
+        private static void DrawLikeTheApp(IPlotModel model, double height = 257, double width = 548)
         {
             model.Update(true);
-            model.Render(new OxyPlot.Wpf.CanvasRenderContext(new Canvas()), new OxyRect(0, 0, 548, height));
+            model.Render(new OxyPlot.Wpf.CanvasRenderContext(new Canvas()), new OxyRect(0, 0, width, height));
         }
 
         [TestMethod]
@@ -65,7 +65,8 @@ namespace CapFrameX.Test.Charts
         }
 
         // Four records with their processor, graphics card and date, measured like on the Comparison
-        // page: joined, the names are a little wider than the chart of the smallest window.
+        // page. How wide WPF draws the names differs by some pixels from PC to PC, so the chart gets
+        // narrower here until they no longer fit.
         [TestMethod]
         public void JoinedNamesAreWrittenSmallerWhereTheyAreTooWide()
         {
@@ -73,13 +74,19 @@ namespace CapFrameX.Test.Charts
             foreach (var series in model.Series)
                 series.Title = "13th Gen Intel Core i3-13100F\nNVIDIA GeForce RTX 3070\n2026-10-06 10:56:05";
 
-            DrawLikeTheApp(model);
+            double width = 700;
+            DrawLikeTheApp(model, width: width);
+            Assert.AreEqual(model.DefaultFontSize, model.Legends[0].LegendFontSize);
+
+            while (model.Legends[0].LegendFontSize == model.DefaultFontSize && width > 300)
+                DrawLikeTheApp(model, width: width -= 10);
 
             Assert.AreEqual(LegendPlacement.Outside, model.Legends[0].LegendPlacement);
             Assert.IsTrue(model.Legends[0].LegendArea.Bottom <= model.PlotArea.Top);
-            Assert.IsTrue(model.Legends[0].LegendFontSize < model.DefaultFontSize);
+            Assert.IsTrue(model.Legends[0].LegendFontSize < model.DefaultFontSize,
+                $"width {width}, font size {model.Legends[0].LegendFontSize}");
 
-            DrawLikeTheApp(model, 900);
+            DrawLikeTheApp(model, 900, width);
 
             Assert.AreEqual(double.NaN, model.Legends[0].LegendFontSize);
         }
