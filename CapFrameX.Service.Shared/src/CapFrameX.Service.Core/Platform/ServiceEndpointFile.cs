@@ -41,6 +41,23 @@ public static class ServiceEndpointFile
         UserFiles.WriteText(PathFor(paths), port.ToString(System.Globalization.CultureInfo.InvariantCulture));
     }
 
+    /// <summary>
+    /// Since when it has been there. At the start of a service: when the one before it came up, if that one did not end in order.
+    /// </summary>
+    /// <param name="paths">Supplies the runtime directory.</param>
+    /// <returns><c>null</c> where there is none.</returns>
+    public static DateTimeOffset? LeftBehind(IAppPaths paths)
+    {
+        try
+        {
+            return UserFiles.Look(PathFor(paths)) is { } file ? new DateTimeOffset(file.ModifiedUtc, TimeSpan.Zero) : null;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
     /// <summary>Removes it, because a port left behind points at a service that has stopped.</summary>
     /// <param name="paths">Supplies the runtime directory.</param>
     public static void Revoke(IAppPaths paths)

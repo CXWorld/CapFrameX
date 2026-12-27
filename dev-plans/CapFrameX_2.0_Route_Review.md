@@ -54,6 +54,17 @@ him. The arguments of the setup are fixed here; those the list names for 1.x are
 | `DELETE /api/updates/download` | stops that and removes what has come | - | 6 |
 | `POST /api/updates/install` | checks the setup once more and runs it. It ends the service in order, as `POST /api/app/shutdown` does. Refused while a capture runs | the version that was fetched | 1, 4, 6 |
 
+## Crash reports
+
+What is left of an end with an error lies in the log folder, which every program of the user can read. It goes to `updates.capframex.com`, whose address is in the program, and only when
+it is asked for by its id. So a program of the user could have the service send what the user has not read. It could send the same file itself, and the server gives nothing back.
+
+| Route | What it has the service do | What it can name | Rules |
+|---|---|---|---|
+| `GET /api/crash-report` | says what is in the report that waits for an answer | - | 6, 9 |
+| `POST /api/crash-report/{id:guid}/send` | sends it, and removes it once it has arrived | its id, and what the user says to it: text that goes nowhere but into the report | 4, 6, 9 |
+| `DELETE /api/crash-report/{id:guid}` | removes it. One file of a fixed name, and only while it is the report of that id | its id | 6, 9 |
+
 ## Settings
 
 | Route | What it has the service do | What it can name | Rules |
@@ -186,7 +197,9 @@ Three of them are paths, one is the number of a process, and none is the name of
 | `OverlayEditOperation.Profile` | the id of a design to add | looked up like the others |
 | `OverlayNewTileDto.Key` | what a tile shows | kept; what is no reading of this PC stays empty |
 | `CreateOverlayProfileRequest.Name`, `UpdateOverlayProfileRequest.Name` | the name of a design | 100 characters, no slash; a new file is named after its letters and digits, never after a device |
-| `Capture.name`, `CaptureIgnoreRequest.Name` | the name of a program | compared, and kept in a list |
+| `Capture.name`, `CaptureIgnoreRequest.Name` | the name of a program | compared, and kept in a list. Sent to `updates.capframex.com` where the user has switched that on (`CaptureSettingsPatch.SuggestIgnored`), where a program of the user could send it itself |
+| `CrashReport.id` | the id of the report that waits | compared with its own; no name of a file |
+| `SendCrashReportRequest.Comment` | a text | 4,000 characters, without control characters; goes into the report and nowhere else |
 | `CaptureSettingsPatch.HotkeySound` | one of three names | the file that ships with the service for it |
 | `CaptureSettingsPatch.Hotkey`, `CaptureSettingsPatch.ResetHistoryHotkey` | a combination of keys | parsed; it starts and stops captures and does nothing else |
 | `AggregationRequest.SecondMetric`, `AggregationRequest.ThirdMetric`, `AggregationRequest.RelatedMetric`, `AggregationSettingsPatch.SecondMetric`, `AggregationSettingsPatch.ThirdMetric`, `AggregationSettingsPatch.RelatedMetric`, `CaptureSettingsPatch.SecondMetric`, `CaptureSettingsPatch.ThirdMetric`, `CaptureSettingsPatch.RelatedMetric`, `CaptureSettingsPatch.OutlierHandling`, `AnalysisSettingsPatch.LShapeMetric`, `AnalysisSettingsPatch.Metrics`, `AnalysisSettingsPatch.OutlierMethod`, `Records.kinds`, `Records.lshape`, `Records.metrics`, `Records.outliers`, `Records.sort`, `ReportSettingsPatch.Columns`, `ComparisonOptionsDto.Metrics` | names out of fixed lists | refused if they are not in them |

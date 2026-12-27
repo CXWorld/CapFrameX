@@ -66,6 +66,41 @@ public sealed class ServiceLogFile : IDisposable
     /// <summary>The first file.</summary>
     public string Path { get; }
 
+    /// <summary>The last lines there are, also of a service before this one.</summary>
+    /// <param name="paths">Supplies the log folder.</param>
+    /// <param name="most">How many characters at most.</param>
+    /// <returns>Nothing where there is no log or none that can be read.</returns>
+    public static string Tail(IAppPaths paths, int most)
+    {
+        ArgumentNullException.ThrowIfNull(paths);
+
+        try
+        {
+            var last = UserFiles.List(paths.LogDirectory, System.IO.Path.ChangeExtension(FileName, null) + "*.log")
+                .Select(file => (File: file, UserFiles.Look(file)?.ModifiedUtc))
+                .MaxBy(file => file.ModifiedUtc).File;
+
+            if (last is null)
+            {
+                return "";
+            }
+
+            // Open for writing still, by this very service.
+            using var file = UserFiles.Open(last, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            var buffer = new byte[Math.Min(file.Length, most)];
+            file.Seek(-buffer.Length, SeekOrigin.End);
+            file.ReadExactly(buffer);
+            var text = System.Text.Encoding.UTF8.GetString(buffer);
+
+            // Whole lines, where it does not begin with the first.
+            return file.Length == buffer.Length ? text : text[(text.IndexOf('\n', StringComparison.Ordinal) + 1)..];
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return "";
+        }
+    }
+
     /// <summary>Takes the lines of the host's logging. The file stays open when the host is disposed: its end is logged too.</summary>
     public ILoggerProvider CreateProvider() => new SerilogLoggerProvider(_logger, dispose: false);
 

@@ -3,6 +3,7 @@ using CapFrameX.Service.Api.Hosting;
 using CapFrameX.Service.Application.Aggregation;
 using CapFrameX.Service.Application.Capture;
 using CapFrameX.Service.Application.Comparison;
+using CapFrameX.Service.Application.Crashes;
 using CapFrameX.Service.Application.Lifecycle;
 using CapFrameX.Service.Application.Overlay;
 using CapFrameX.Service.Application.Records;
@@ -66,6 +67,9 @@ if (instance is null)
 
     return ServiceExitCode.AlreadyRunning;
 }
+
+// The next one asks the user whether CapFrameX may hear of it. The log is in the journal, which is his to add.
+AppDomain.CurrentDomain.UnhandledException += (_, end) => CrashReports.Keep(paths, platform, end.ExceptionObject.ToString() ?? "", "");
 
 var tokenStore = new SessionTokenStore(paths, new PosixSecretFileWriter());
 
@@ -157,6 +161,7 @@ builder.Services.AddSingleton<IOverlayFonts, EmbeddedOverlayFonts>();
 builder.Services.AddCapFrameXOverlayEditor();
 builder.Services.AddCapFrameXReport();
 builder.Services.AddCapFrameXUpdates();
+builder.Services.AddCapFrameXCrashReports();
 builder.Services.AddSingleton<IPlatformLifecycle, LinuxLifecycle>();
 builder.Services.AddCapFrameXLifecycle();
 builder.Services.AddCapFrameXApi(new CapFrameXApiOptions

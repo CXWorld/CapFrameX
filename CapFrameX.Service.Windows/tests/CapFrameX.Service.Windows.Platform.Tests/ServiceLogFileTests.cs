@@ -47,6 +47,28 @@ public sealed class ServiceLogFileTests : IDisposable
     }
 
     [Fact]
+    public void The_end_of_the_log_is_there_for_a_report_while_it_is_written()
+    {
+        Assert.Equal("", ServiceLogFile.Tail(_paths, 1000));
+
+        Write((_, file) =>
+        {
+            file.Write(LogLevel.Information, "The first line.");
+            Assert.EndsWith("The first line.", ServiceLogFile.Tail(_paths, 1000).TrimEnd());
+
+            for (var line = 0; line < 100; line++)
+            {
+                file.Write(LogLevel.Information, $"Line {line}.");
+            }
+
+            var tail = ServiceLogFile.Tail(_paths, 1000);
+            Assert.InRange(tail.Length, 800, 1000);
+            Assert.StartsWith("20", tail);
+            Assert.EndsWith("Line 99.", tail.TrimEnd());
+        });
+    }
+
+    [Fact]
     public void A_line_is_there_at_once_and_can_be_read_while_the_service_runs()
     {
         // What a crash leaves, and what a user attaches to a report.
