@@ -447,7 +447,7 @@
                                     <TextBlock DockPanel.Dock="Right" Style="{StaticResource OverlayRowLabel}" Margin="4,0,0,0" Text="%" />
                                     <TextBox DockPanel.Dock="Right" Style="{StaticResource OverlayRowTextBox}" Width="60" TextAlignment="Right"
                                              Text="{Binding RowEditor.SelectionNameSize, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="{loc:Tr OverlayRows_NameSize}"
-                                             PreviewKeyDown="OnFieldPreviewKeyDown" PreviewTextInput="OnNumberPreviewTextInput"
+                                             PreviewKeyDown="OnFieldPreviewKeyDown" PreviewTextInput="OnWholeNumberPreviewTextInput"
                                              materialDesign:HintAssist.Hint="{loc:Tr OverlayRows_Mixed}" materialDesign:HintAssist.IsFloating="False" />
                                     <TextBlock Style="{StaticResource OverlayRowLabel}" Text="{loc:Tr OverlayRows_NameSize}" />
                                 </DockPanel>
@@ -455,7 +455,7 @@
                                     <TextBlock DockPanel.Dock="Right" Style="{StaticResource OverlayRowLabel}" Margin="4,0,0,0" Text="%" />
                                     <TextBox DockPanel.Dock="Right" Style="{StaticResource OverlayRowTextBox}" Width="60" TextAlignment="Right"
                                              Text="{Binding RowEditor.SelectionValueSize, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="{loc:Tr OverlayRows_ValueSize}"
-                                             PreviewKeyDown="OnFieldPreviewKeyDown" PreviewTextInput="OnNumberPreviewTextInput"
+                                             PreviewKeyDown="OnFieldPreviewKeyDown" PreviewTextInput="OnWholeNumberPreviewTextInput"
                                              materialDesign:HintAssist.Hint="{loc:Tr OverlayRows_Mixed}" materialDesign:HintAssist.IsFloating="False" />
                                     <TextBlock Style="{StaticResource OverlayRowLabel}" Text="{loc:Tr OverlayRows_ValueSize}" />
                                 </DockPanel>
@@ -579,14 +579,14 @@
                                                 <TextBlock DockPanel.Dock="Right" Style="{StaticResource OverlayRowLabel}" Margin="4,0,0,0" Text="%" />
                                                 <TextBox DockPanel.Dock="Right" Style="{StaticResource OverlayRowTextBox}" Width="32" TextAlignment="Right"
                                                          Text="{Binding RowEditor.SelectedRow.FontSize, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="{loc:Tr OverlayRows_NameSize}"
-                                                         PreviewKeyDown="OnFieldPreviewKeyDown" PreviewTextInput="OnNumberPreviewTextInput" />
+                                                         ctrls:InvalidText.RestoresValue="True" PreviewKeyDown="OnFieldPreviewKeyDown" PreviewTextInput="OnWholeNumberPreviewTextInput" />
                                                 <TextBlock Style="{StaticResource OverlayRowLabel}" Text="{loc:Tr OverlayRows_NameSize}" />
                                             </DockPanel>
                                             <DockPanel Grid.Column="2" ToolTip="{loc:Tr OverlayRows_ValueSizeHint}">
                                                 <TextBlock DockPanel.Dock="Right" Style="{StaticResource OverlayRowLabel}" Margin="4,0,0,0" Text="%" />
                                                 <TextBox DockPanel.Dock="Right" Style="{StaticResource OverlayRowTextBox}" Width="32" TextAlignment="Right"
                                                          Text="{Binding SelectedOverlayEntry.ValueFontSize, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="{loc:Tr OverlayRows_ValueSize}"
-                                                         PreviewKeyDown="OnFieldPreviewKeyDown" PreviewTextInput="OnNumberPreviewTextInput" />
+                                                         ctrls:InvalidText.RestoresValue="True" PreviewKeyDown="OnFieldPreviewKeyDown" PreviewTextInput="OnWholeNumberPreviewTextInput" />
                                                 <TextBlock Style="{StaticResource OverlayRowLabel}" Text="{loc:Tr OverlayRows_ValueSize}" />
                                             </DockPanel>
                                         </Grid>

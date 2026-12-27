@@ -425,11 +425,11 @@
 												<TextBlock Margin="0 0 6 0" VerticalAlignment="Center" Text="X"/>
 												<TextBox Width="45" Height="28" HorizontalContentAlignment="Center"
 														 Text="{Binding OSDPositionX, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-														 PreviewTextInput="IntegerNumberValidationTextBox"/>
+														 ctrls:InvalidText.RestoresValue="True" PreviewTextInput="IntegerNumberValidationTextBox"/>
 												<TextBlock Margin="12 0 6 0" VerticalAlignment="Center" Text="Y"/>
 												<TextBox Width="45" Height="28" HorizontalContentAlignment="Center"
 														 Text="{Binding OSDPositionY, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-														 PreviewTextInput="IntegerNumberValidationTextBox"/>
+														 ctrls:InvalidText.RestoresValue="True" PreviewTextInput="IntegerNumberValidationTextBox"/>
 											</StackPanel>
 										</Grid>
 									</StackPanel>
@@ -470,11 +470,11 @@
 												<TextBlock Margin="0 0 6 0" VerticalAlignment="Center" Text="X"/>
 												<TextBox Width="45" Height="28" HorizontalContentAlignment="Center"
 														 Text="{Binding OsdMarginX, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-														 PreviewTextInput="IntegerNumberValidationTextBox"/>
+														 ctrls:InvalidText.RestoresValue="True" PreviewTextInput="IntegerNumberValidationTextBox"/>
 												<TextBlock Margin="12 0 6 0" VerticalAlignment="Center" Text="Y"/>
 												<TextBox Width="45" Height="28" HorizontalContentAlignment="Center"
 														 Text="{Binding OsdMarginY, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-														 PreviewTextInput="IntegerNumberValidationTextBox"/>
+														 ctrls:InvalidText.RestoresValue="True" PreviewTextInput="IntegerNumberValidationTextBox"/>
 											</StackPanel>
 										</Grid>
 
@@ -501,11 +501,11 @@
 												<!-- LostFocus: the interval has a lower bound, clamping each keystroke would fight typing. -->
 												<TextBox Width="50" Height="28" HorizontalContentAlignment="Center"
 														 Text="{Binding OsdPixelOrbitInterval, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
-														 PreviewTextInput="IntegerNumberValidationTextBox"/>
+														 ctrls:InvalidText.RestoresValue="True" PreviewTextInput="IntegerNumberValidationTextBox"/>
 												<TextBlock Margin="6 0 0 0" VerticalAlignment="Center" Text="s"/>
 												<TextBox Width="45" Height="28" Margin="12 0 0 0" HorizontalContentAlignment="Center"
 														 Text="{Binding OsdPixelOrbitRadius, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
-														 PreviewTextInput="IntegerNumberValidationTextBox"/>
+														 ctrls:InvalidText.RestoresValue="True" PreviewTextInput="IntegerNumberValidationTextBox"/>
 												<TextBlock Margin="6 0 0 0" VerticalAlignment="Center" Text="px"/>
 											</StackPanel>
 										</Grid>

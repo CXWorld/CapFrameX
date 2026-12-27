@@ -11,6 +11,7 @@ paths:
   - "source/**/TabHeaderPanel*.cs"
   - "source/**/OsdColumnsPanel*.cs"
   - "source/**/AddValueConverter.cs"
+  - "source/**/InvalidText.cs"
   - "source/**/TopLegend*.cs"
   - "source/**/ComboBoxArrow*.cs"
   - "source/CapFrameX.Test/View/*.cs"
@@ -89,6 +90,10 @@ natural height (the settings UI pins all of them to 40-45px) drifts off its base
 ComboBox by different amounts. **Use the `Cx*` keys, not the `MaterialDesign*` ones**, whenever a
 view sets a text field style explicitly or bases a local style on one; anything that just relies on
 the implicit style is already covered.
+
+**Number boxes** bound to a number take `InvalidText.RestoresValue="True"` (`CapFrameX.View/Controls`): a
+box left empty shows the value in use again, and a pasted "1,5" is 1.5 instead of 15. Without it WPF
+keeps the empty text and writes its message, in the language of Windows, over what is below. `NumberBoxTest` lists the boxes.
 
 ## Chart legend of the Comparison page
 

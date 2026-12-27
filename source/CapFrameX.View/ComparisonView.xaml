@@ -260,7 +260,7 @@
 								<StackPanel Grid.Column="1" HorizontalAlignment="Center" VerticalAlignment="Bottom" Orientation="Horizontal" Margin="0 0 10 5" Height="22">
 									<TextBlock Text="{loc:Tr ComparisonView_Range}" Margin="0 5 5 0"/>
 									<TextBox x:Name="FirsSecondsTextbox" Background="{DynamicResource MaterialDesign.Brush.TextBox.FilledBackground}" Grid.Row="1" materialDesign:HintAssist.Hint="{loc:Tr ComparisonView_StartS}" HorizontalAlignment="Center" Width="45"
-	                                    ToolTip="{loc:Tr ComparisonView_RangeSliderStartPoint}" PreviewKeyDown="FirstSecondsTextBox_PreviewKeyDown" PreviewTextInput="NumberValidationTextBox" TextAlignment="Center">
+	                                    ToolTip="{loc:Tr ComparisonView_RangeSliderStartPoint}" controls:InvalidText.RestoresValue="True" PreviewKeyDown="FirstSecondsTextBox_PreviewKeyDown" PreviewTextInput="NumberValidationTextBox" TextAlignment="Center">
 										<TextBox.Text>
 											<Binding Path="FirstSeconds"
 	                                            StringFormat="F2"
@@ -271,7 +271,7 @@
 									</TextBox>
 									<TextBlock Text="-" Margin="3 3 3 0"/>
 									<TextBox x:Name="LastSecondsTextbox" Background="{DynamicResource MaterialDesign.Brush.TextBox.FilledBackground}" Grid.Row="1" materialDesign:HintAssist.Hint="{loc:Tr ComparisonView_EndS}" HorizontalAlignment="Center" Width="45"
-	                                        ToolTip="{loc:Tr ComparisonView_RangeSliderEndPoint}" PreviewKeyDown="LastSecondsTextBox_PreviewKeyDown" PreviewTextInput="NumberValidationTextBox" TextAlignment="Center">
+	                                        ToolTip="{loc:Tr ComparisonView_RangeSliderEndPoint}" controls:InvalidText.RestoresValue="True" PreviewKeyDown="LastSecondsTextBox_PreviewKeyDown" PreviewTextInput="NumberValidationTextBox" TextAlignment="Center">
 										<TextBox.Text>
 											<Binding Path="LastSeconds"
 	                                                 StringFormat="F2"
@@ -397,7 +397,7 @@
 								<StackPanel Grid.Column="1" HorizontalAlignment="Center" VerticalAlignment="Bottom" Orientation="Horizontal" Margin="0 0 10 5" Height="22">
 									<TextBlock Text="{loc:Tr ComparisonView_Range2}" Margin="0 5 5 0"/>
 									<TextBox Background="{DynamicResource MaterialDesign.Brush.TextBox.FilledBackground}" Grid.Row="1" materialDesign:HintAssist.Hint="{loc:Tr ComparisonView_StartS2}" HorizontalAlignment="Center" Width="45"
-	                                         ToolTip="{loc:Tr ComparisonView_RangeSliderStartPoint2}" PreviewKeyDown="FirstSecondsTextBox_PreviewKeyDown" PreviewTextInput="NumberValidationTextBox" TextAlignment="Center">
+	                                         ToolTip="{loc:Tr ComparisonView_RangeSliderStartPoint2}" controls:InvalidText.RestoresValue="True" PreviewKeyDown="FirstSecondsTextBox_PreviewKeyDown" PreviewTextInput="NumberValidationTextBox" TextAlignment="Center">
 										<TextBox.Text>
 											<Binding Path="FirstSeconds"
 	                                                 StringFormat="F2"
@@ -408,7 +408,7 @@
 									</TextBox>
 									<TextBlock Text="-" Margin="3 3 3 0"/>
 									<TextBox  Background="{DynamicResource MaterialDesign.Brush.TextBox.FilledBackground}" Grid.Row="1" materialDesign:HintAssist.Hint="{loc:Tr ComparisonView_EndS2}" HorizontalAlignment="Center" Width="45"
-	                                        ToolTip="{loc:Tr ComparisonView_RangeSliderEndPoint2}" PreviewKeyDown="LastSecondsTextBox_PreviewKeyDown" PreviewTextInput="NumberValidationTextBox" TextAlignment="Center">
+	                                        ToolTip="{loc:Tr ComparisonView_RangeSliderEndPoint2}" controls:InvalidText.RestoresValue="True" PreviewKeyDown="LastSecondsTextBox_PreviewKeyDown" PreviewTextInput="NumberValidationTextBox" TextAlignment="Center">
 										<TextBox.Text>
 											<Binding Path="LastSeconds"
 	                                                 StringFormat="F2"
