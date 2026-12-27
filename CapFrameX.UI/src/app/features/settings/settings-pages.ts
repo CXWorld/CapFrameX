@@ -51,7 +51,7 @@ export const SETTINGS_PAGES: readonly SettingsPage[] = [
     id: 'capture',
     label: 'Capture',
     icon: 'camera',
-    description: 'Hotkeys, what a capture records, the run history and its outliers. The capture view shows the same settings.',
+    description: 'Hotkeys, what a capture records, the run history and its outliers. The capture view shows most of them too.',
     keywords: [
       'Hotkey',
       'Hotkeys',
@@ -69,6 +69,9 @@ export const SETTINGS_PAGES: readonly SettingsPage[] = [
       'Third metric',
       'Outlier',
       'Aggregate the runs',
+      'Ignored programs',
+      'Ignore list',
+      'Suggest my changes',
     ],
   },
   {

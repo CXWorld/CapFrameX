@@ -54,6 +54,8 @@ const SETTINGS = {
   outlierHandling: 'replace',
   outlierPercentage: 3,
   relatedMetric: 'second',
+  updateIgnoreList: true,
+  suggestIgnored: false,
 };
 
 const HISTORY = {
