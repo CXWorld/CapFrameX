@@ -11,5 +11,8 @@ namespace CapFrameX.Mcp.Attributes
     {
         public string Name { get; set; }
         public string Description { get; set; }
+
+        /// <summary>The tool changes nothing. Clients may then call it without asking the user.</summary>
+        public bool ReadOnly { get; set; }
     }
 }

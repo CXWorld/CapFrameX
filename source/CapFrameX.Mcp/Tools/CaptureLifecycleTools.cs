@@ -25,7 +25,7 @@ namespace CapFrameX.Mcp.Tools
             _appConfiguration = appConfiguration;
         }
 
-        [McpServerTool(Name = "cfx_list_processes",
+        [McpServerTool(Name = "cfx_list_processes", ReadOnly = true,
             Description = "Lists processes that PresentMon currently sees and considers capture-eligible. " +
                 "Includes process name, PID, optional display name, and whether the process is blacklisted in the user's CapFrameX process list. " +
                 "Use this to pick a target for cfx_start_capture.")]
@@ -146,7 +146,7 @@ namespace CapFrameX.Mcp.Tools
             };
         }
 
-        [McpServerTool(Name = "cfx_wait_for_capture_completion",
+        [McpServerTool(Name = "cfx_wait_for_capture_completion", ReadOnly = true,
             Description = "Blocks until the active capture has been processed and written to disk (state == Stopped) or until the timeout elapses. " +
                 "Use after cfx_start_capture(captureSeconds=N) to await the timer-based completion before analyzing the record. " +
                 "A cancelled start-delay countdown and a capture without frames also end in Stopped, without a record.")]

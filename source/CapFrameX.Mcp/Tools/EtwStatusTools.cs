@@ -21,7 +21,7 @@ namespace CapFrameX.Mcp.Tools
             _captureService = captureService;
         }
 
-        [McpServerTool(Name = "cfx_get_etw_status",
+        [McpServerTool(Name = "cfx_get_etw_status", ReadOnly = true,
             Description = "Reports ETW (Event Tracing for Windows) buffer health from the live PresentMon stream. " +
                 "Critical for diagnosing 'why are my captures missing frames?' — eventsLost > 0 means frame data was dropped. " +
                 "Subscribes to the live frame stream for `sampleSec` seconds, aggregates per-frame ETW counters " +

@@ -96,6 +96,25 @@ namespace CapFrameX.Test.Mcp
         }
 
         [TestMethod]
+        public async Task TheToolListSaysWhichToolsOnlyRead()
+        {
+            var tools = (JArray)(await Request("tools/list", null))["result"]["tools"];
+
+            var writing = tools.Where(tool => !(bool)tool["annotations"]["readOnlyHint"])
+                .Select(tool => (string)tool["name"]).ToArray();
+
+            CollectionAssert.AreEquivalent(new[]
+            {
+                "cfx_start_capture", "cfx_stop_capture",
+                "cfx_set_config", "cfx_set_overlay_config", "cfx_toggle_overlay_entry", "cfx_set_overlay_entry",
+                "cfx_set_osd_options", "cfx_set_logged_sensors", "cfx_set_record_comment",
+                "cfx_create_tile_profile", "cfx_update_tile_profile", "cfx_import_tile_profile", "cfx_edit_tile_profile",
+                "cfx_rename_tile_profile", "cfx_delete_tile_profile", "cfx_activate_tile_profile", "cfx_deactivate_tile_profile",
+                "cfx_open_tile_editor"
+            }, writing);
+        }
+
+        [TestMethod]
         public async Task AClientCreatesRendersAndEditsAProfile()
         {
             var initialized = await Request("initialize", new JObject { ["protocolVersion"] = "2024-11-05" });

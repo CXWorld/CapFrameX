@@ -28,7 +28,7 @@ namespace CapFrameX.Mcp.Tools
             _recordTools = recordTools;
         }
 
-        [McpServerTool(Name = "cfx_analyze_bottleneck",
+        [McpServerTool(Name = "cfx_analyze_bottleneck", ReadOnly = true,
             Description = "Classifies the run as cpu-bound, gpu-bound, balanced, thermal-throttling, " +
                 "power-limited, or unknown using sensor data. Returns verdict, confidence, " +
                 "human-readable reasoning, and the supporting numeric signals.")]

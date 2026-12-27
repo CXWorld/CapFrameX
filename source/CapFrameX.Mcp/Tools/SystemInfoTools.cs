@@ -13,7 +13,7 @@ namespace CapFrameX.Mcp.Tools
             _systemInfo = systemInfo;
         }
 
-        [McpServerTool(Name = "cfx_get_current_system",
+        [McpServerTool(Name = "cfx_get_current_system", ReadOnly = true,
             Description = "Returns the live system info as CapFrameX sees it: CPU/GPU/RAM/OS/motherboard names, " +
                 "Resizable BAR status (hardware + D3D + Vulkan), HAGS status, Windows Game Mode status, and PCI BAR sizes. " +
                 "Useful for diagnosing 'why is performance different from last time' or comparing the current system to a record's snapshot.")]

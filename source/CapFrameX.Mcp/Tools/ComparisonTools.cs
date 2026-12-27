@@ -16,7 +16,7 @@ namespace CapFrameX.Mcp.Tools
             _metricsTools = metricsTools;
         }
 
-        [McpServerTool(Name = "cfx_compare_records",
+        [McpServerTool(Name = "cfx_compare_records", ReadOnly = true,
             Description = "Compares the same metrics across multiple records. " +
                 "First record is treated as the baseline; subsequent records get absolute and percentage deltas. " +
                 "Compares the run at 'runIndex' (default 0) of each record.")]

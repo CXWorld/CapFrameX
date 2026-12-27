@@ -14,7 +14,7 @@ namespace CapFrameX.Mcp.Tools
             _captureManager = captureManager;
         }
 
-        [McpServerTool(Name = "cfx_get_capture_status",
+        [McpServerTool(Name = "cfx_get_capture_status", ReadOnly = true,
             Description = "Returns the current read-only capture state of the running CapFrameX instance: " +
                 "whether a capture is active, whether the capture service is locked, whether a delay countdown is running, " +
                 "and the last known status (Started, StartedDelay, StartedTimer, StartedRemote, Processing, Stopped). " +

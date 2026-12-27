@@ -29,7 +29,7 @@ namespace CapFrameX.Mcp.Tools
 
         // ─── cfx_find_regressions ────────────────────────────────────────────
 
-        [McpServerTool(Name = "cfx_find_regressions",
+        [McpServerTool(Name = "cfx_find_regressions", ReadOnly = true,
             Description = "Compares all records of a given process against a baseline record on a single metric. " +
                 "If baselineId is omitted, the oldest record for the process is used. " +
                 "Returns each record sorted by date with absolute and percentage delta — useful for 'has FPS regressed since driver X?'. " +
@@ -137,7 +137,7 @@ namespace CapFrameX.Mcp.Tools
 
         // ─── cfx_detect_system_drift ─────────────────────────────────────────
 
-        [McpServerTool(Name = "cfx_detect_system_drift",
+        [McpServerTool(Name = "cfx_detect_system_drift", ReadOnly = true,
             Description = "Compares the system snapshot stored in a record against the live system info as CapFrameX sees it now. " +
                 "Returns per-field differences. Use to flag records that aren't comparable to the current setup (different GPU, driver, RAM).")]
         public SystemDriftResult DetectSystemDrift(
@@ -189,7 +189,7 @@ namespace CapFrameX.Mcp.Tools
 
         // ─── cfx_find_outliers ───────────────────────────────────────────────
 
-        [McpServerTool(Name = "cfx_find_outliers",
+        [McpServerTool(Name = "cfx_find_outliers", ReadOnly = true,
             Description = "Finds outlier records for a given process+metric using a robust z-score (median ± MAD). " +
                 "Records with |z| > zThreshold are returned. Useful for spotting bad runs in a benchmark series. " +
                 "FPS source follows AppSettings.UseDisplayChangeMetrics by default (matches Analysis tab); override with useDisplayChangeMetrics.")]

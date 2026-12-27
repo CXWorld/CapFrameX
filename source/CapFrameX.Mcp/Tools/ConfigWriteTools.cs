@@ -87,7 +87,7 @@ namespace CapFrameX.Mcp.Tools
 
         // ─── cfx_get_config ──────────────────────────────────────────────────
 
-        [McpServerTool(Name = "cfx_get_config",
+        [McpServerTool(Name = "cfx_get_config", ReadOnly = true,
             Description = "Returns the current AppSettings values. Optional `nameFilter` does a case-insensitive substring match against property names " +
                 "to scope the response to a single area (e.g. 'overlay', 'capture', 'sensor'). Use cfx_get_osd_options for the complete typed OSD snapshot; " +
                 "one name filter cannot cover every OSD property.")]
@@ -171,7 +171,7 @@ namespace CapFrameX.Mcp.Tools
 
         // ─── cfx_get_overlay_config ──────────────────────────────────────────
 
-        [McpServerTool(Name = "cfx_get_overlay_config",
+        [McpServerTool(Name = "cfx_get_overlay_config", ReadOnly = true,
             Description = "Returns the raw JSON of an overlay slot configuration file (OverlayEntryConfiguration_<slot>.json). " +
                 "Slots are 0/1/2 by default. Use this to back up a slot before cfx_set_overlay_config or to inspect persisted entries.")]
         public OverlayConfigResult GetOverlayConfig(
