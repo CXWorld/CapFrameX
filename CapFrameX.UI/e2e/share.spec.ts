@@ -227,6 +227,48 @@ test.describe('sharing captures', () => {
     await expect(page).toHaveURL(/\/analysis/);
   });
 
+  test('a file the user opens by a double click comes through the desktop host, one after the other', async ({ page }) => {
+    let name: string | null = 'first.capframex';
+
+    await page.exposeFunction('cxOpenedName', () => name);
+    await page.addInitScript(() => {
+      const host = window as unknown as { cxHost: object; cxOpenedName: () => Promise<string | null> };
+
+      host.cxHost = { files: { opened: () => host.cxOpenedName() } };
+    });
+    await page.route(
+      (url) => url.pathname === '/host/opened',
+      (route) => {
+        const content = name;
+
+        name = null;
+
+        return content === null || content.startsWith('gone') ? route.fulfill({ status: 404 }) : route.fulfill({ status: 200, contentType: 'application/octet-stream', body: content });
+      },
+    );
+
+    const service = await open(page, undefined, '/analysis');
+    const dialog = page.getByRole('dialog', { name: 'Two drivers' });
+
+    // The one the window was started with.
+    await expect(dialog).toBeVisible();
+    expect(service.looked).toEqual(['first.capframex']);
+
+    // Another one while this one is open: it waits, and is not forgotten.
+    name = 'second.capframex';
+    await page.evaluate(() => window.cxOpened?.());
+    await expect.poll(() => name).toBeNull();
+    expect(service.looked).toHaveLength(1);
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect.poll(() => service.looked).toEqual(['first.capframex', 'second.capframex']);
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+
+    name = 'gone.capframex';
+    await page.evaluate(() => window.cxOpened?.());
+    await expect(page.locator('cx-status-bar')).toContainText(/gone\.capframex was not opened|1 problem/);
+    expect(service.looked).toHaveLength(2);
+  });
+
   test('a comparison goes along with its captures', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await comparisonService(page, { desktop: { desktop: 'windows' } });

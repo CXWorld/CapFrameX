@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, Injector, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DOCUMENT, Injector, inject, signal } from '@angular/core';
 
 import { ErrorSurface } from '../core/http/error-surface';
 
@@ -7,6 +7,8 @@ import { ErrorSurface } from '../core/http/error-surface';
  *
  * A view that takes files itself, as the overlay editor takes pictures, prevents the default, and this keeps out of it. Any other file is caught
  * here in any case: the browser would leave the page for it.
+ *
+ * The same for a file the user has opened with this program, by a double click on it: the desktop host has it then.
  *
  * What opens a file is read only when there is one: this is part of the window from its first moment, and that is not.
  */
@@ -52,6 +54,16 @@ export class FileDrop {
 
   protected readonly shown = signal(false);
 
+  constructor() {
+    const window = inject(DOCUMENT).defaultView;
+
+    if (window?.cxHost?.files?.opened) {
+      window.cxOpened = () => void this.openedByTheHost();
+      // The one this window was started with.
+      void this.openedByTheHost();
+    }
+  }
+
   protected over(event: DragEvent): void {
     if (event.defaultPrevented || !event.dataTransfer?.types.includes('Files')) {
       this.shown.set(false);
@@ -93,6 +105,16 @@ export class FileDrop {
     }
 
     void this.open(dropped[0]);
+  }
+
+  private async openedByTheHost(): Promise<void> {
+    const name = await window.cxHost?.files?.opened?.('');
+
+    if (name) {
+      const { SharedFiles } = await import('./shared-files');
+
+      await this.injector.get(SharedFiles).openFromHost(name);
+    }
   }
 
   private async open(file: File): Promise<void> {

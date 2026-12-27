@@ -55,6 +55,7 @@ and since 1.9.2 not on an update). And `ServiceSettings.json` in the same folder
   could put itself in its place. The service alone in Program Files would have been safe as well, but would have spread one program over two places.
 - **.NET is inside** (the service is published self-contained, 178 MB): users of 1.x have the runtime for desktop programs, but not the one with the web server. The Visual C++ runtime lies beside the wrappers of the vendors' libraries.
 - **A folder of his own is not remembered**, as in 1.9: whoever chose one and runs the next setup himself has to name it again, or CapFrameX moves to Program Files. An update from within CapFrameX names it (`InstallFolder`).
+- **Files with captures** (`.capframex`, the page Share) open with CapFrameX, for all users of the PC. `.json` and `.zip` belong to others and are left alone. A trial has an ending of its own.
 - **No choice of a service or a task**: `installation.json` beside the service says who installed it, `CapFrameX.Service.Start.exe` is what the task runs.
 - **Not in it**: BENCHLAB's service and the provider for RTSS' overlay editor, which the former package had. 2.0 has no PMD yet. RTSS is a way of its overlay, and the user's to install.
 

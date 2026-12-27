@@ -73,7 +73,13 @@ std::vector<std::wstring> Arguments() {
     return arguments;
 }
 
-// The one parameter there is.
+// The file it was started with, by a double click on one.
+std::optional<std::filesystem::path> FileAskedFor(const std::vector<std::wstring>& arguments) {
+    std::error_code error;
+    return host::FileAmong({arguments.begin() + (arguments.empty() ? 0 : 1), arguments.end()}, std::filesystem::current_path(error));
+}
+
+// The one switch there is.
 std::optional<host::Mode> ModeAskedFor(const std::vector<std::wstring>& arguments) {
     constexpr std::wstring_view name = L"--mode=";
     for (const auto& argument : arguments) {
@@ -316,6 +322,7 @@ CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE instance, LPWSTR, int, void* sandb
     host::Settings settings;
     settings.mode = ModeAskedFor(given);
     if (settings.mode) config->mode = host::NameOf(*settings.mode);
+    if (auto file = FileAskedFor(given)) config->Open(std::move(*file));
     settings.config = config;
     if (!installation) return Complain(L"Windows does not say where the files of this user are.", kNoFolders);
 

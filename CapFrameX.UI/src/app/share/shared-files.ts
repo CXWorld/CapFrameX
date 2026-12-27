@@ -75,6 +75,26 @@ export class SharedFiles {
     }
   }
 
+  /** The file the user has opened with this program. The host gives it out once. */
+  async openFromHost(name: string): Promise<void> {
+    const answer = await fetch('/host/opened');
+
+    if (!answer.ok) {
+      this.errors.report({ status: 0, title: `${name} was not opened.`, detail: `It could not be read, or has more than ${fileSize(LARGEST_FILE)}.` });
+
+      return;
+    }
+
+    const file = await answer.blob();
+
+    // Asked for outside of this window, so it waits for whatever is open in it, and is not forgotten.
+    while (this.busy() || this.dialog.openDialogs.length > 0) {
+      await new Promise((resolve) => setTimeout(resolve, 200));
+    }
+
+    await this.open(file, name);
+  }
+
   /** Looks into a file and asks what to take over from it. */
   async open(file: Blob, name: string): Promise<void> {
     // Whoever is asked something already answers that first.

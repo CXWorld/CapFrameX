@@ -74,6 +74,14 @@ CefRefPtr<CefResourceHandler> PageScheme::Create(CefRefPtr<CefBrowser>, CefRefPt
     if (path == "/host/start.css") return new Answer(200, "text/css", std::string(kStartCss), port);
     if (path == "/host/config.js") return endpoint ? new Answer(200, "text/javascript", ConfigScript(port, endpoint->token.Reveal(), config_->mode), port) : nothing();
 
+    if (path == "/host/opened") {
+        const auto opened = method == "GET" ? config_->TakeOpened() : std::nullopt;
+        std::error_code error;
+        const bool readable = opened && std::filesystem::is_regular_file(*opened, error) && std::filesystem::file_size(*opened, error) <= kLargestOpened && !error;
+        auto content = readable ? ReadFile(*opened) : std::nullopt;
+        return content ? new Answer(200, "application/octet-stream", std::move(*content), port) : nothing();
+    }
+
     const auto file = FindPageFile(root_, path);
     auto body = file ? ReadFile(file->path) : std::nullopt;
     if (!body) return nothing();

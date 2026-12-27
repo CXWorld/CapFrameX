@@ -47,8 +47,12 @@ void App::OnContextInitialized() {
     host_->Begin();
 }
 
-bool App::OnAlreadyRunningAppRelaunch(CefRefPtr<CefCommandLine>, const CefString&) {
-    host_->ComeForward();
+bool App::OnAlreadyRunningAppRelaunch(CefRefPtr<CefCommandLine> line, const CefString& directory) {
+    std::vector<CefString> list;
+    line->GetArguments(list);
+    std::vector<std::filesystem::path> arguments;
+    for (const auto& argument : list) arguments.emplace_back(argument.ToString16());
+    host_->ComeForward(FileAmong(arguments, std::filesystem::path(directory.ToString16())));
     return true;
 }
 

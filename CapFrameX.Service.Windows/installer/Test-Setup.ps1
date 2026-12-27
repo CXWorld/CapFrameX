@@ -100,6 +100,8 @@ if ($Elevated) {
             task        = if ($registered) { [ordered]@{ program = $registered.Actions[0].Execute; user = $registered.Principal.UserId; level = "$($registered.Principal.RunLevel)"; atLogon = [bool]@($registered.Triggers | Where-Object { $_.CimClass.CimClassName -eq 'MSFT_TaskLogonTrigger' }).Count } } else { $null }
             shortcuts   = @("$env:ProgramData\Microsoft\Windows\Start Menu\Programs\$name.lnk", "$env:PUBLIC\Desktop\$name.lnk" | Where-Object { Test-Path -LiteralPath $_ }).Count
             key         = Test-Path -LiteralPath $key
+            opens       = "$((Get-ItemProperty -LiteralPath "HKLM:\SOFTWARE\Classes\CapFrameX.Captures.Trial\shell\open\command" -ErrorAction SilentlyContinue).'(default)')"
+            ending      = "$((Get-ItemProperty -LiteralPath "HKLM:\SOFTWARE\Classes\.capframextrial" -ErrorAction SilentlyContinue).'(default)')"
             running     = @(Get-Running $folder | ForEach-Object { $_.Name })
         }
     }
@@ -287,11 +289,13 @@ try {
         Check 'the task starts the service of this folder' ($answer.found.task -and $answer.found.task.program -eq "$folder\service\CapFrameX.Service.Start.exe") "$($answer.found.task.program)"
         Check 'as this user, with administrator rights' ($answer.found.task -and $answer.found.task.level -eq 'Highest' -and $answer.found.task.user -match [regex]::Escape($env:USERNAME)) "$($answer.found.task.user), $($answer.found.task.level)"
         Check 'two shortcuts' ($answer.found.shortcuts -eq 2) "$($answer.found.shortcuts)"
+        Check 'a file with captures is opened by the program of this folder' ($answer.found.ending -eq 'CapFrameX.Captures.Trial' -and $answer.found.opens -eq "`"$folder\CapFrameX.exe`" `"%1`"") "$($answer.found.opens)"
     }
 
     function Test-Gone($answer) {
         Check 'the setup ended well' ($answer.exit -eq 0) "$($answer.exit), $($answer.seconds) s"
         Check 'nothing runs' (@($answer.found.running).Count -eq 0) ($answer.found.running -join ', ')
+        Check 'nor does it open files any more' (-not $answer.found.ending -and -not $answer.found.opens) "$($answer.found.ending) $($answer.found.opens)"
         Check 'no folder, entry, task, shortcut or key' (-not $answer.found.folder -and -not @($answer.found.entries).Count -and -not $answer.found.task -and -not $answer.found.shortcuts -and -not $answer.found.key) ("files {0}, entries {1}, task {2}, shortcuts {3}, key {4}" -f $answer.found.files, @($answer.found.entries).Count, [bool]$answer.found.task, $answer.found.shortcuts, $answer.found.key)
     }
 

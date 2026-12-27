@@ -146,9 +146,14 @@ void Host::OpenWindow() {
     CefWindow::CreateTopLevelWindow(new Window(this, view));
 }
 
-void Host::ComeForward() {
-    settings_.say(closing_ ? "started again while it closes" : "started a second time");
+void Host::ComeForward(std::optional<std::filesystem::path> file) {
+    settings_.say(std::string(closing_ ? "started again while it closes" : "started a second time") + (file ? ", with a file" : ""));
     if (settings_.heard) settings_.heard();
+    if (file) {
+        settings_.config->Open(std::move(*file));
+        // The application asks for it. One that is not there yet does so when it is.
+        if (browser_ && !closing_ && IsOwnPage(std::string(browser_->GetMainFrame()->GetURL()))) browser_->GetMainFrame()->ExecuteJavaScript("window.cxOpened?.()", kHome, 0);
+    }
     // Then there is another window as soon as this one is gone (OnBeforeClose).
     again_ = closing_;
     if (!window_) return;
@@ -311,6 +316,13 @@ void Host::Question(const std::string& name, CefRefPtr<CefFrame> frame, int numb
         return;
     }
 
+    if (name == bridge::kOpened) {
+        // Its name and nothing of where it is. The page fetches the rest (PageScheme).
+        const auto file = settings_.config->Opened();
+        const CefString text(file ? file->filename().u16string() : std::u16string());
+        return Reply(frame, number, file ? &text : nullptr);
+    }
+
     const auto folder = name == bridge::kOpenFolder ? ParseFolder(about) : std::nullopt;
     const auto now = std::chrono::steady_clock::now();
     // One window of the file manager at a time, and not one after the other without an end.
@@ -356,7 +368,7 @@ bool Host::OnProcessMessageReceived(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> f
     else if (name == bridge::kReady && !shown_.empty()) frame->ExecuteJavaScript(shown_, kStart, 0);
     else if (name == bridge::kRetry) Again();
     else if (name == bridge::kRepair) Repair();
-    else if (name == bridge::kChooseFolder || name == bridge::kOpenFolder || name == bridge::kRevealRecord || name == bridge::kSaved) Question(name, frame, message->GetArgumentList()->GetInt(0), message->GetArgumentList()->GetString(1));
+    else if (name == bridge::kChooseFolder || name == bridge::kOpenFolder || name == bridge::kRevealRecord || name == bridge::kSaved || name == bridge::kOpened) Question(name, frame, message->GetArgumentList()->GetInt(0), message->GetArgumentList()->GetString(1));
     else if (name == bridge::kSetLayout) {
         const auto list = message->GetArgumentList();
         const auto remember = list->GetType(3) == VTYPE_BOOL ? std::optional(list->GetBool(3)) : std::nullopt;
