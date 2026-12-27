@@ -34,6 +34,33 @@ namespace CapFrameX.Test.View
             Assert.AreNotEqual(KeyboardNavigationMode.None, KeyboardNavigation.GetTabNavigation(charts));
         }
 
+        [TestMethod]
+        [DataRow("zzz", false, false, true)]
+        [DataRow("", false, false, false)]
+        [DataRow("zzz", true, false, false)]
+        [DataRow("zzz", false, true, false)]
+        public void SearchWithoutAResult_SaysSo(string text, bool isEmpty, bool isLoading, bool expected)
+        {
+            var page = Load("ControlView.xaml", new Values { DirectoryIsEmpty = isEmpty, DirectoryLoading = isLoading });
+            RenderedView.Descendants<TextBox>(page).Single(box => box.Name == "RecordSearchBox").Text = text;
+            Wait(page);
+
+            Assert.AreEqual(expected ? Visibility.Visible : Visibility.Collapsed, Hint(page, "NoResultHint").Visibility);
+        }
+
+        [TestMethod]
+        public void SearchWithAResult_ShowsNoHint()
+        {
+            var values = new Values();
+            var page = Load("ControlView.xaml", values);
+            RenderedView.Descendants<TextBox>(page).Single(box => box.Name == "RecordSearchBox").Text = "zzz";
+            var hint = Hint(page, "NoResultHint");
+            RenderedView.Descendants<DataGrid>(page).Single(grid => grid.Name == "RecordDataGrid").ItemsSource = new[] { "record" };
+            Wait(page);
+
+            Assert.AreEqual(Visibility.Collapsed, hint.Visibility);
+        }
+
         private static FrameworkElement Load(string view, Values values)
         {
             var page = RenderedView.Load(view, 1070, 780);

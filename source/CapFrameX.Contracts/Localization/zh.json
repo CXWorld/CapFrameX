@@ -688,6 +688,7 @@
     "ControlView_GPU2": "GPU",
     "ControlView_GPUDescription": "GPU 描述",
     "ControlView_Game": "游戏",
+    "ControlView_NoRecordsFound": "未找到记录。请换一个词，或清空搜索。",
     "ControlView_LoadingRecords": "正在加载记录...",
     "ControlView_MoveRecordingFileS": "移动记录文件",
     "ControlView_ObservedDirectoryMissingOpenThe": "未找到监视目录。\n打开上方的文件夹标签并选择一个文件夹。",

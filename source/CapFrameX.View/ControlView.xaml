@@ -128,6 +128,28 @@
 					<TextBlock Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center" Text="{loc:Tr ControlView_DirectoryIsEmptyRefreshDirectory}" TextWrapping="Wrap" Width="200" TextAlignment="Center" FontSize="16" Panel.ZIndex="1"
                         Visibility="{Binding DirectoryIsEmpty, Converter={StaticResource TrueToVisibleConverter}}"
                         Foreground="{DynamicResource MaterialDesign.Brush.Foreground}"/>
+                    <TextBlock x:Name="NoResultHint" Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center" Text="{loc:Tr ControlView_NoRecordsFound}" TextWrapping="Wrap" Width="200" TextAlignment="Center" FontSize="16" Panel.ZIndex="1"
+                        Foreground="{DynamicResource MaterialDesign.Brush.Foreground}">
+                        <TextBlock.Style>
+                            <Style TargetType="{x:Type TextBlock}">
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Items.Count, ElementName=RecordDataGrid}" Value="0">
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding Text, ElementName=RecordSearchBox}" Value="">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding DirectoryLoading}" Value="True">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding DirectoryIsEmpty}" Value="True">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
 
                     <!--Column options & search bar-->
                     <DockPanel Grid.Row="0" Margin="8 8 8 4" LastChildFill="True">
