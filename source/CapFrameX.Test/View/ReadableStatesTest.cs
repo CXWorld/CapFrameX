@@ -127,6 +127,28 @@ namespace CapFrameX.Test.View
             Assert.IsGreaterThanOrEqualTo(4.5, ReadableColorConverter.GetContrast(Over(((SolidColorBrush)button.Foreground).Color, surface), surface));
         }
 
+        // The chosen page of the row editor and the chosen profile look like the chosen tab.
+        [TestMethod]
+        public void ChosenSegmentAndProfile_AreAsBlueAsTheChosenTab()
+        {
+            var page = RenderedView.Load("Controls/OverlayRowEditorControl.xaml", 1070, 780);
+            var segment = RenderedView.Descendants<RadioButton>(page).First(button => button.ActualHeight == 28);
+            segment.IsChecked = true;
+            page.UpdateLayout();
+            var primary = ((SolidColorBrush)page.FindResource("MaterialDesign.Brush.Primary")).Color;
+
+            Assert.AreEqual(primary, ((SolidColorBrush)RenderedView.Descendants<Border>(segment).First().Background).Color);
+            Assert.AreEqual(Colors.White, ((SolidColorBrush)RenderedView.Descendants<TextBlock>(segment).First().Foreground).Color);
+
+            var bar = RenderedView.Load("Controls/OverlayProfileBar.xaml", 400, 40);
+            var profile = RenderedView.Descendants<Button>(bar).First(button => Equals(button.Content, "1"));
+            profile.Tag = "active";
+            bar.UpdateLayout();
+            Assert.AreEqual(primary, ((SolidColorBrush)profile.Background).Color);
+            Assert.AreEqual(Colors.White, ((SolidColorBrush)profile.Foreground).Color);
+            Assert.AreEqual(Colors.White, ((SolidColorBrush)RenderedView.Descendants<Ellipse>(profile).Single().Fill).Color, "Unsaved changes.");
+        }
+
         private static TextBlock Value(DependencyObject page, string property)
             => RenderedView.Descendants<TextBlock>(page).Single(text => text.GetBindingExpression(FrameworkElement.TagProperty)?.ParentBinding.Path.Path == property
                 || text.GetBindingExpression(TextBlock.ForegroundProperty)?.ParentBinding.Path.Path == property);

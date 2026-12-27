@@ -26,7 +26,7 @@
                         <DataTemplate>
                             <Grid>
                                 <TextBlock Text="{Binding}" />
-                                <Ellipse Width="5" Height="5" Margin="0,-5,-8,0" HorizontalAlignment="Right" VerticalAlignment="Top" Fill="#FFA500">
+                                <Ellipse Width="5" Height="5" Margin="0,-5,-8,0" HorizontalAlignment="Right" VerticalAlignment="Top" Fill="White">
                                     <Ellipse.Style>
                                         <Style TargetType="Ellipse">
                                             <Setter Property="Visibility" Value="Collapsed" />
@@ -48,7 +48,8 @@
                 </Setter>
                 <Style.Triggers>
                     <Trigger Property="Tag" Value="active">
-                        <Setter Property="Background" Value="#610271F9" />
+                        <Setter Property="Background" Value="{DynamicResource MaterialDesign.Brush.Primary}" />
+                        <Setter Property="Foreground" Value="White" />
                         <Setter Property="FontWeight" Value="SemiBold" />
                     </Trigger>
                 </Style.Triggers>
