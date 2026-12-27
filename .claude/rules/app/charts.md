@@ -24,6 +24,9 @@ paths:
   `TopLegend` (Comparison) writes names of several lines on one line, and smaller, where the legend needs
   more than a third of the height. Measure it with the WPF render context: `SvgExporter` takes text for
   narrower than the app draws it.
+- **Colors of the Comparison lines** (`ComparisonLineGraphColors`) are stored at the first start, so a new
+  default also needs a replacement of the stored former one (`ReplaceFormerLineGraphColors`), but not once the
+  user has chosen colors.
 - **Axes.** An axis with a fixed `MajorStep` writes its values over each other in a low chart. The
   percentage axis has an `IntervalLength` instead.
 - **GPU-Busy deviation** stands beside the tabs: over the chart it covered the lines, and a row of its
