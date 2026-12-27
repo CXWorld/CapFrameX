@@ -272,13 +272,14 @@ namespace CapFrameX.Test.Mocks
         /// <param name="cpuBusy">CPU busy time in ms</param>
         /// <param name="gpuBusy">GPU busy time in ms</param>
         public void EmitCustomFrame(string applicationName, int processId, double msBetweenPresents,
-            double? msBetweenDisplayChange = null, double cpuBusy = 5.0, double gpuBusy = 10.0)
+            double? msBetweenDisplayChange = null, double cpuBusy = 5.0, double gpuBusy = 10.0,
+            string swapChain = "0x00000001")
         {
             double displayChange = msBetweenDisplayChange ?? (msBetweenPresents + _random.NextDouble() * 1.0);
             _currentTimeInSeconds += msBetweenPresents / 1000.0;
             AdvanceQpcTime(msBetweenPresents);
 
-            var frameData = CreateFrameData(applicationName, processId, "0x00000001",
+            var frameData = CreateFrameData(applicationName, processId, swapChain,
                 msBetweenPresents, displayChange, cpuBusy, gpuBusy);
             _frameDataSubject.OnNext(frameData);
         }
