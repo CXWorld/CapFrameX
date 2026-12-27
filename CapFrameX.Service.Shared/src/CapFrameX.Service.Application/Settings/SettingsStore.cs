@@ -58,12 +58,20 @@ public sealed class SettingsStore(
     /// </remarks>
     public const string FileName = "ServiceSettings.json";
 
+    /// <summary>What a settings file that could not be read is called from the first change on.</summary>
+    public const string DamagedFileName = "ServiceSettings.damaged.json";
+
+    /// <summary>How long a settings file that another program holds is tried again.</summary>
+    public static readonly TimeSpan ReadPatience = TimeSpan.FromSeconds(2);
+
     private readonly JsonSerializerOptions _format = Formatted(hotkeys?.DefaultCaptureGesture);
 
     private readonly Lock _gate = new();
+    private readonly SemaphoreSlim _writing = new(1, 1);
 
     private PersistedSettings _settings = Fresh(hotkeys?.DefaultCaptureGesture);
     private bool _loaded;
+    private bool _unread;
 
     /// <summary>
     /// Raised after a change was applied, with the settings as they now are, for what has to act on a
@@ -137,7 +145,7 @@ public sealed class SettingsStore(
             ApplyToRuntime(updated);
         }
 
-        await SaveAsync(updated, cancellationToken);
+        await SaveAsync(cancellationToken);
 
         if (reproject)
         {
@@ -204,19 +212,37 @@ public sealed class SettingsStore(
 
             if (isThere)
             {
-                _settings = JsonSerializer.Deserialize<PersistedSettings>(UserFiles.ReadText(Path), _format) ?? Fresh(hotkeys?.DefaultCaptureGesture);
+                _settings = JsonSerializer.Deserialize<PersistedSettings>(ReadPatiently(), _format) ?? Fresh(hotkeys?.DefaultCaptureGesture);
             }
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
         {
             // Starting with the defaults beats refusing to start. The file is left alone until the
-            // user changes something, so whatever is in it can still be recovered by hand.
-            logger.LogWarning(exception, "'{Path}' could not be read; the defaults are in use.", Path);
+            // user changes something, and is kept under another name then, so whatever is in it can
+            // still be recovered by hand.
+            _unread = isThere;
+            logger.LogWarning(exception, "'{Path}' could not be read; the defaults are in use. With the first change it becomes {Name}.", Path, DamagedFileName);
             _settings = Fresh(hotkeys?.DefaultCaptureGesture);
         }
 
         // Also for a file that cannot be read: whoever has one is no new user.
         _settings.WelcomeAnswered ??= isThere;
+    }
+
+    /// <summary>Reads the file; one that another program holds for a moment, such as a virus scanner, is tried again.</summary>
+    private string ReadPatiently()
+    {
+        for (var waited = TimeSpan.Zero; ; waited += TimeSpan.FromMilliseconds(100))
+        {
+            try
+            {
+                return UserFiles.ReadText(Path);
+            }
+            catch (IOException) when (waited < ReadPatience)
+            {
+                Thread.Sleep(100);
+            }
+        }
     }
 
     /// <summary>
@@ -237,13 +263,43 @@ public sealed class SettingsStore(
         index.CaptureDirectory = settings.CaptureDirectory ?? paths.CaptureDirectory;
     }
 
-    private async Task SaveAsync(PersistedSettings settings, CancellationToken cancellationToken)
+    /// <summary>
+    /// Writes the settings as they are by then. One after the other: two changes at once wrote the same temporary file, and one of
+    /// them was gone with the next start.
+    /// </summary>
+    private async Task SaveAsync(CancellationToken cancellationToken)
+    {
+        await _writing.WaitAsync(cancellationToken);
+
+        try
+        {
+            await WriteAsync(cancellationToken);
+        }
+        finally
+        {
+            _writing.Release();
+        }
+    }
+
+    private async Task WriteAsync(CancellationToken cancellationToken)
     {
         var temporary = Path + ".tmp";
+        PersistedSettings settings;
+
+        lock (_gate)
+        {
+            settings = _settings;
+        }
 
         try
         {
             UserFiles.CreateFolder(paths.ConfigurationDirectory);
+
+            if (_unread)
+            {
+                UserFiles.Move(Path, System.IO.Path.Combine(paths.ConfigurationDirectory, DamagedFileName));
+                _unread = false;
+            }
 
             // Written beside the file and moved into place, so an interrupted write cannot leave
             // the user without their settings.
