@@ -250,7 +250,9 @@ test.describe('comparison', () => {
 
     await chips.getByRole('button', { name: 'Remove 0.2% percentile' }).click();
     await expect(rows(page).nth(0).locator('.bar')).toHaveCount(2);
-    await expect.poll(() => service.requests.at(-1)?.searchParams.get('metrics')).toBe('average,p1');
+    await expect
+      .poll(() => service.requests.filter((url) => url.pathname.endsWith('/analysis')).at(-1)?.searchParams.get('metrics'))
+      .toBe('average,p1');
 
     await chips.getByRole('button', { name: 'Add metric' }).click();
     // A metric shown already is not offered again, nor one of the GPU's busy time.
@@ -865,7 +867,7 @@ test.describe('comparison export', () => {
     await expect.poll(async () => (await lastDraw(page))?.series).toBe(4);
 
     await page.getByRole('button', { name: 'Export', exact: true }).click();
-    await expect(page.getByRole('menuitem')).toHaveText(['Chart as PNG', 'Table as CSV', 'Copy table']);
+    await expect(page.getByRole('menuitem')).toHaveText(['Chart as PNG', 'Table as CSV', 'Copy table', 'Share with its captures…']);
     await picture(page, testInfo, 'comparison-export-menu');
     await page.keyboard.press('Escape');
 

@@ -153,12 +153,8 @@ test.describe('the context list', () => {
     expect((await page.locator('cx-shell-header').boundingBox())!.x).toBe(64 + 300);
   });
 
-  test('a view without a list has no edge to drag, nor has a compact window', async ({ page }) => {
+  test('a compact window has no edge to drag', async ({ page }) => {
     await stubService(page, { desktop: { desktop: 'windows' } });
-    await page.goto('/share');
-    await expect(page.locator('cx-page-header')).toContainText('Share');
-    await expect(page.getByRole('separator', { name: 'Width of the list' })).toHaveCount(0);
-
     await page.goto('/settings?cx-mode=capture');
     await expect(page.locator('cx-page-header')).toContainText('Appearance');
     await expect(page.getByRole('separator', { name: 'Width of the list' })).toHaveCount(0);

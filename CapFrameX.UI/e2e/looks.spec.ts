@@ -122,14 +122,6 @@ test.describe('looks', () => {
     await picture(page, testInfo, 'gnome');
   });
 
-  test('GNOME: a view without a list has its header right after the rail', async ({ page }) => {
-    await stubService(page, { desktop: { desktop: 'gnome' } });
-    await page.goto('/share');
-
-    await expect(page.locator('cx-page-header')).toContainText('Share');
-    expect((await page.locator('cx-shell-header').boundingBox())!.x).toBe(RAIL);
-  });
-
   test('KDE Plasma: a toolbar under the frame KWin draws, the search at its end', async ({ page }, testInfo) => {
     await stubService(page, { desktop: { desktop: 'kde', titleBar: 'system' } });
     await page.goto('/analysis');

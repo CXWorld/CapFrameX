@@ -283,20 +283,21 @@ public sealed class SharedFile : IDisposable
     private static async Task<string> TextAsync(Stream content, long most, CancellationToken cancellationToken)
     {
         // Counted while it is unpacked: a few kilobytes of an archive can become as many gigabytes, whatever it says before.
-        var text = new StringBuilder();
-        var letters = new char[64 * 1024];
-        using var reader = new StreamReader(content, Encoding.UTF8, detectEncodingFromByteOrderMarks: true, leaveOpen: true);
+        using var text = new MemoryStream();
+        var part = new byte[128 * 1024];
 
-        for (int read; (read = await reader.ReadBlockAsync(letters, cancellationToken)) > 0;)
+        for (int read; (read = await content.ReadAsync(part, cancellationToken)) > 0;)
         {
             if (text.Length + read > most)
             {
                 throw new SharedFileException("It is too large.");
             }
 
-            text.Append(letters, 0, read);
+            text.Write(part, 0, read);
         }
 
-        return text.ToString();
+        var all = text.GetBuffer().AsSpan(0, (int)text.Length);
+
+        return Encoding.UTF8.GetString(all.StartsWith(Encoding.UTF8.Preamble) ? all[Encoding.UTF8.Preamble.Length..] : all);
     }
 }
