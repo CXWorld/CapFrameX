@@ -1,0 +1,157 @@
+using CapFrameX.Contracts.Overlay;
+using CapFrameX.MVVM.Converter;
+using CapFrameX.View;
+using CapFrameX.ViewModel;
+using MaterialDesignThemes.Wpf;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Media;
+using System.Windows.Shapes;
+using System.Windows.Threading;
+
+namespace CapFrameX.Test.View
+{
+    /// <summary>
+    /// States have to be readable in both themes, and what is only switched off does not look like a fault.
+    /// </summary>
+    [STATestClass]
+    [DoNotParallelize]
+    public class ReadableStatesTest
+    {
+        private const string Good = "Cx.Brush.Status.Good", Attention = "Cx.Brush.Status.Attention", Error = "Cx.Brush.Status.Error",
+            Action = "Cx.Brush.Status.Action", Neutral = "Cx.Brush.Status.Neutral";
+
+        private static readonly (string Key, string Dark, string Light)[] Palette = ((string, string, string)[])typeof(ColorbarView)
+            .GetField("BrandPalette", BindingFlags.NonPublic | BindingFlags.Static).GetValue(null);
+
+        [TestMethod]
+        [DataRow(true)]
+        [DataRow(false)]
+        public void StatusColors_CanBeReadOnTheStatusBar(bool isDark)
+        {
+            var bar = PaletteColor("MaterialDesign.Brush.TextBox.FilledBackground", isDark);
+            foreach (string key in new[] { Good, Attention, Error, Action, Neutral })
+                Assert.IsGreaterThanOrEqualTo(4.5, ReadableColorConverter.GetContrast(Over(PaletteColor(key, isDark), bar), bar), key);
+        }
+
+        [TestMethod]
+        [DataRow("StateView_LoggedIn", "IsLoggedIn", true, Good)]
+        [DataRow("StateView_NotLoggedIn", "IsLoggedIn", false, Attention)]
+        [DataRow("StateView_On", "IsLoggingActive", true, Good)]
+        [DataRow("StateView_Off", "IsLoggingActive", false, Attention)]
+        public void LoginAndSensorLogging_AreNoFaultWhileOff(string _, string property, bool value, string expected)
+        {
+            var page = StatusBar(new Values { IsLoggedIn = property == "IsLoggedIn" && value, IsLoggingActive = property == "IsLoggingActive" && value });
+
+            Assert.AreSame(page.FindResource(expected), Value(page, property).Foreground);
+        }
+
+        [TestMethod]
+        [DataRow(true, true, Good)]
+        [DataRow(false, true, Attention)]
+        [DataRow(false, false, Neutral)]
+        public void OverlaySwitch_ShowsWhetherItCanBeUsed(bool isOn, bool canSwitch, string expected)
+        {
+            var page = StatusBar(new Values { IsOverlayActive = isOn, CanSwitchOverlay = canSwitch });
+            var toggle = RenderedView.Descendants<ToggleButton>(page).Single();
+
+            Assert.AreSame(page.FindResource(expected), RenderedView.Descendants<TextBlock>(toggle).Single().Foreground);
+            Assert.AreSame(page.FindResource(expected), RenderedView.Descendants<PackIcon>(toggle).Single().Foreground);
+        }
+
+        [TestMethod]
+        public void EveryHookState_HasItsColor()
+        {
+            var expected = new Dictionary<EHookOverlayStatus, string>
+            {
+                [EHookOverlayStatus.Active] = Good,
+                [EHookOverlayStatus.Error] = Error,
+                [EHookOverlayStatus.Blocked] = Action,
+                [EHookOverlayStatus.RestartPending] = Action,
+                [EHookOverlayStatus.Disabled] = Neutral,
+                [EHookOverlayStatus.Hidden] = Neutral
+            };
+            var model = (StateViewModel)RuntimeHelpers.GetUninitializedObject(typeof(StateViewModel));
+            foreach (var state in Enum.GetValues<EHookOverlayStatus>())
+            {
+                typeof(StateViewModel).GetField("_hookOverlayStatus", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(model, new HookOverlayStatus(state));
+                var page = StatusBar(new Values { IsHookOverlayStatusVisible = true, HookOverlayStatusColor = model.HookOverlayStatusColor });
+
+                Assert.AreSame(page.FindResource(expected.GetValueOrDefault(state, Attention)), Value(page, "HookOverlayStatusColor").Foreground, state.ToString());
+            }
+        }
+
+        [TestMethod]
+        [DataRow("LimeGreen", Good)]
+        [DataRow("Orange", Attention)]
+        [DataRow("Gray", Neutral)]
+        public void ResizableBar_HasTheColorsOfTheOthers(string color, string expected)
+        {
+            var page = StatusBar(new Values { ResizableBarStatusColor = color });
+
+            Assert.AreSame(page.FindResource(expected), Value(page, "ResizableBarStatusColor").Foreground);
+        }
+
+        private static TextBlock Value(DependencyObject page, string property)
+            => RenderedView.Descendants<TextBlock>(page).Single(text => text.GetBindingExpression(FrameworkElement.TagProperty)?.ParentBinding.Path.Path == property
+                || text.GetBindingExpression(TextBlock.ForegroundProperty)?.ParentBinding.Path.Path == property);
+
+        private static FrameworkElement StatusBar(Values values)
+        {
+            var page = Themed("StateView.xaml", true);
+            page.DataContext = values;
+            page.UpdateLayout();
+            page.Dispatcher.Invoke(() => { }, DispatcherPriority.ContextIdle);
+            return page;
+        }
+
+        private static FrameworkElement Themed(string view, bool isDark)
+        {
+            var page = RenderedView.Load(view, 1600, 60);
+            foreach (var (key, _, _) in Palette)
+                page.Resources[key] = new SolidColorBrush(PaletteColor(key, isDark));
+            page.Resources["MaterialDesign.Brush.Foreground"] = new SolidColorBrush((Color)ColorConverter.ConvertFromString(isDark ? "#DDFFFFFF" : "#DD000000"));
+            return page;
+        }
+
+        private static ResourceDictionary Resources(FrameworkElement page) => ((FrameworkElement)((Grid)page).Children[0]).Resources;
+
+        private static T Show<T>(FrameworkElement page, T element) where T : UIElement
+        {
+            ((Grid)page).Children.Add(element);
+            page.UpdateLayout();
+            return element;
+        }
+
+        private static Color PaletteColor(string key, bool isDark)
+        {
+            var entry = Palette.SingleOrDefault(brush => brush.Key == key);
+            Assert.IsNotNull(entry.Key, key);
+            return (Color)ColorConverter.ConvertFromString(isDark ? entry.Dark : entry.Light);
+        }
+
+        private static Color Over(Color color, Color background)
+        {
+            byte Mix(byte front, byte back) => (byte)Math.Round(back + (front - back) * color.A / 255d);
+            return Color.FromRgb(Mix(color.R, background.R), Mix(color.G, background.G), Mix(color.B, background.B));
+        }
+
+        private sealed class Values
+        {
+            public bool IsLoggedIn { get; set; }
+            public bool IsLoggingActive { get; set; }
+            public bool IsOverlayActive { get; set; }
+            public bool CanSwitchOverlay { get; set; } = true;
+            public bool IsHookOverlayStatusVisible { get; set; }
+            public string HookOverlayStatusColor { get; set; }
+            public string ResizableBarStatusColor { get; set; }
+        }
+    }
+}

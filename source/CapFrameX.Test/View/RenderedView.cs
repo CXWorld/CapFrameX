@@ -30,7 +30,6 @@ namespace CapFrameX.Test.View
                     <materialDesign:CustomColorTheme BaseTheme="Dark" PrimaryColor="#0271F9" SecondaryColor="Lime" />
                     <ResourceDictionary Source="pack://application:,,,/MaterialDesignThemes.Wpf;component/Themes/MaterialDesign3.Defaults.xaml" />
                     <ResourceDictionary Source="pack://application:,,,/CapFrameX.View;component/Styles/CxTextFields.xaml" />
-                    <ResourceDictionary Source="pack://application:,,,/CapFrameX;component/Themes/CxToggleButton.xaml" />
                 </ResourceDictionary.MergedDictionaries>
             </ResourceDictionary>
             """;
@@ -48,8 +47,12 @@ namespace CapFrameX.Test.View
                     || codeBehind.Contains($"void {attribute.Value}(", StringComparison.Ordinal)).Remove();
             }
 
+            page.Descendants().Where(element => element.Name.LocalName == "EventSetter" && element.Attribute("Handler") == null).Remove();
+
             XNamespace wpf = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
-            var root = new XElement(wpf + "Grid", new XElement(wpf + "Grid.Resources", XElement.Parse(AppResources)), page);
+            var appResources = XElement.Parse(AppResources);
+            appResources.Elements().Single().Add(Parse(Path.Combine(RepositoryRoot(), "source", "CapFrameX", "Themes"), "CxToggleButton.xaml"));
+            var root = new XElement(wpf + "Grid", new XElement(wpf + "Grid.Resources", appResources), page);
             var grid = (Grid)XamlReader.Parse(root.ToString());
             grid.Measure(new Size(width, height));
             grid.Arrange(new Rect(0, 0, width, height));
@@ -92,7 +95,7 @@ namespace CapFrameX.Test.View
             foreach (var dictionary in root.Descendants().Where(element => element.Name.LocalName == "ResourceDictionary"
                 && element.Attribute("Source") is { } source && !source.Value.StartsWith("pack:", StringComparison.Ordinal)).ToList())
             {
-                dictionary.ReplaceWith(Parse(folder, dictionary.Attribute("Source").Value));
+                dictionary.ReplaceWith(Parse(Path.GetDirectoryName(Path.Combine(folder, file)), dictionary.Attribute("Source").Value));
             }
             return root;
         }

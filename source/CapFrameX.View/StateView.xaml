@@ -21,19 +21,38 @@
             </ResourceDictionary.MergedDictionaries>
             <mvvm:BoolToVisibilityConverter x:Key="FalseToCollapsedConverter" FalseValue="Collapsed" TrueValue="Visible"/>
             <mvvm:BoolToVisibilityConverter x:Key="TrueToCollapsedConverter" FalseValue="Visible" TrueValue="Collapsed"/>
-            <mvvm:ModeColorConverter x:Key="ModeColorConverter" ActiveColor="LimeGreen" InactiveColor="OrangeRed"/>
-            <!-- Off is a setting here, not a fault: orange, as on the Info page. -->
+            <!-- Off is a setting here, not a fault: orange. -->
             <mvvm:ModeColorConverter x:Key="SettingColorConverter" ActiveColor="LimeGreen" InactiveColor="Orange"/>
             <mvvm:ModeColorConverter x:Key="ModeColorConverterReverse" ActiveColor="OrangeRed" InactiveColor="LimeGreen"/>
             <mvvm:ModeDescriptionConverter x:Key="ModeDescriptionConverter" Seperator="|"/>
             <Style TargetType="ToolTip">
                 <Setter Property="Background" Value="{DynamicResource MaterialDesign.Brush.TextBox.FilledBackground}"></Setter>
             </Style>
+            <!-- The tag holds the color by name. The brushes can be read in both themes. -->
+            <Style x:Key="StatusValue" TargetType="{x:Type TextBlock}">
+                <Setter Property="FontWeight" Value="Bold"/>
+                <Setter Property="Foreground" Value="{DynamicResource Cx.Brush.Status.Attention}"/>
+                <Style.Triggers>
+                    <Trigger Property="Tag" Value="LimeGreen">
+                        <Setter Property="Foreground" Value="{DynamicResource Cx.Brush.Status.Good}"/>
+                    </Trigger>
+                    <Trigger Property="Tag" Value="OrangeRed">
+                        <Setter Property="Foreground" Value="{DynamicResource Cx.Brush.Status.Error}"/>
+                    </Trigger>
+                    <Trigger Property="Tag" Value="Goldenrod">
+                        <Setter Property="Foreground" Value="{DynamicResource Cx.Brush.Status.Action}"/>
+                    </Trigger>
+                    <Trigger Property="Tag" Value="Gray">
+                        <Setter Property="Foreground" Value="{DynamicResource Cx.Brush.Status.Neutral}"/>
+                    </Trigger>
+                </Style.Triggers>
+            </Style>
             <!-- A status value that can be clicked: the bold On/Off in its state color like its
                  neighbours, with a switch glyph and a hover surface as the only hints. -->
             <Style x:Key="StatusBarToggle" TargetType="{x:Type ToggleButton}">
                 <Setter Property="Cursor" Value="Hand"/>
                 <Setter Property="Focusable" Value="False"/>
+                <Setter Property="Foreground" Value="{DynamicResource Cx.Brush.Status.Attention}"/>
                 <Setter Property="Template">
                     <Setter.Value>
                         <ControlTemplate TargetType="{x:Type ToggleButton}">
@@ -41,10 +60,10 @@
                                 <StackPanel Orientation="Horizontal">
                                     <materialDesign:PackIcon x:Name="Glyph" Kind="ToggleSwitchOffOutline"
                                                              Width="18" Height="18" Margin="0 0 3 0" VerticalAlignment="Center"
-                                                             Foreground="{Binding IsChecked, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource ModeColorConverter}}"/>
+                                                             Foreground="{TemplateBinding Foreground}"/>
                                     <TextBlock VerticalAlignment="Center" FontWeight="Bold"
                                                Text="{loc:LanguageBinding {Binding IsChecked, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource ModeDescriptionConverter}, ConverterParameter=StateView_On|StateView_Off}}"
-                                               Foreground="{Binding IsChecked, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource ModeColorConverter}}"/>
+                                               Foreground="{TemplateBinding Foreground}"/>
                                 </StackPanel>
                             </Border>
                             <ControlTemplate.Triggers>
@@ -58,6 +77,14 @@
                         </ControlTemplate>
                     </Setter.Value>
                 </Setter>
+                <Style.Triggers>
+                    <Trigger Property="IsChecked" Value="True">
+                        <Setter Property="Foreground" Value="{DynamicResource Cx.Brush.Status.Good}"/>
+                    </Trigger>
+                    <Trigger Property="IsEnabled" Value="False">
+                        <Setter Property="Foreground" Value="{DynamicResource Cx.Brush.Status.Neutral}"/>
+                    </Trigger>
+                </Style.Triggers>
             </Style>
         </ResourceDictionary>
     </UserControl.Resources>
@@ -71,7 +98,7 @@
         <StackPanel Height="30" Orientation="Horizontal">
             <TextBlock Margin="0 0 5 0" VerticalAlignment="Center" Foreground="{DynamicResource MaterialDesign.Brush.Foreground}" Text="{loc:Tr StateView_CaptureService}"/>
             <TextBlock Width="Auto" VerticalAlignment="Center" Text="{loc:LanguageBinding {Binding IsCaptureModeActive, Converter={StaticResource ModeDescriptionConverter}, ConverterParameter=StateView_Capturing|StateView_Ready}}"
-                       FontWeight="Bold" Foreground="{Binding IsCaptureModeActive, Converter={StaticResource ModeColorConverterReverse}}"></TextBlock>
+                       Style="{StaticResource StatusValue}" Tag="{Binding IsCaptureModeActive, Converter={StaticResource ModeColorConverterReverse}}"></TextBlock>
 
             <TextBlock Margin="14 0 2 0" VerticalAlignment="Center" Foreground="{DynamicResource MaterialDesign.Brush.Foreground}" Text="{loc:Tr StateView_Overlay}"/>
             <ToggleButton Margin="0 0 -3 0" VerticalAlignment="Center" Style="{StaticResource StatusBarToggle}"
@@ -85,18 +112,18 @@
                        Foreground="{DynamicResource MaterialDesign.Brush.Foreground}" Text="{loc:Tr StateView_Hook}"/>
             <TextBlock Width="Auto" VerticalAlignment="Center"
                        Visibility="{Binding IsHookOverlayStatusVisible, Converter={StaticResource FalseToCollapsedConverter}}"
-                       Text="{Binding HookOverlayStatusText}" FontWeight="Bold"
-                       Foreground="{Binding HookOverlayStatusColor}"
+                       Text="{Binding HookOverlayStatusText}" Style="{StaticResource StatusValue}"
+                       Tag="{Binding HookOverlayStatusColor}"
                        ToolTip="{Binding HookOverlayStatusToolTip}"
                        ToolTipService.ShowDuration="120000"></TextBlock>
 
             <TextBlock Margin="14 0 5 0" VerticalAlignment="Center" Foreground="{DynamicResource MaterialDesign.Brush.Foreground}" Text="{loc:Tr StateView_SensorLogging}"/>
             <TextBlock Width="Auto" VerticalAlignment="Center" Text="{loc:LanguageBinding {Binding IsLoggingActive, Converter={StaticResource ModeDescriptionConverter}, ConverterParameter=StateView_On|StateView_Off}}"
-                       FontWeight="Bold" Foreground="{Binding IsLoggingActive, Converter={StaticResource ModeColorConverter}}"></TextBlock>
+                       Style="{StaticResource StatusValue}" Tag="{Binding IsLoggingActive, Converter={StaticResource SettingColorConverter}}"></TextBlock>
 
             <TextBlock Margin="14 0 5 0" VerticalAlignment="Center" Foreground="{DynamicResource MaterialDesign.Brush.Foreground}" Text="{loc:Tr StateView_LoginStatus}"/>
 			<TextBlock Width="Auto" VerticalAlignment="Center" Text="{loc:LanguageBinding {Binding IsLoggedIn, Converter={StaticResource ModeDescriptionConverter}, ConverterParameter=StateView_LoggedIn|StateView_NotLoggedIn}}"
-                       FontWeight="Bold" Foreground="{Binding IsLoggedIn, Converter={StaticResource ModeColorConverter}}"></TextBlock>
+                       Style="{StaticResource StatusValue}" Tag="{Binding IsLoggedIn, Converter={StaticResource SettingColorConverter}}"></TextBlock>
 
 			<GridSplitter Margin="15 5 0 5" IsEnabled="False" Width="2"/>
 
@@ -117,7 +144,7 @@
                 <StackPanel Orientation="Horizontal">
                     <TextBlock Margin="0 0 5 0" VerticalAlignment="Center" Foreground="{DynamicResource MaterialDesign.Brush.Foreground}" Text="{loc:Tr StateView_ResizableBar}"/>
                     <TextBlock Width="Auto" VerticalAlignment="Center" Text="{Binding ResizableBarStatus}" 
-                           FontWeight="Bold" Foreground="{Binding ResizableBarStatusColor}"></TextBlock>
+                           Style="{StaticResource StatusValue}" Tag="{Binding ResizableBarStatusColor}"></TextBlock>
                 </StackPanel>
                 <Grid.ToolTip>
                     <StackPanel Orientation="Vertical">
@@ -127,19 +154,19 @@
                         <StackPanel Margin="5" Orientation="Horizontal" Visibility="{Binding IsResizableBarHardwareStatusValid, Converter={StaticResource FalseToCollapsedConverter}}">
                             <TextBlock Margin="0 0 5 0" VerticalAlignment="Center" Foreground="{DynamicResource MaterialDesign.Brush.Foreground}" Text="{loc:Tr StateView_ResizableBarHW}"/>
                             <TextBlock Width="Auto" VerticalAlignment="Center" Text="{loc:LanguageBinding {Binding IsResizableBarHardwareEnabled, Converter={StaticResource ModeDescriptionConverter}, ConverterParameter=StateView_On|StateView_Off}}"
-                           FontWeight="Bold" Foreground="{Binding IsResizableBarHardwareEnabled, Converter={StaticResource SettingColorConverter}}"></TextBlock>
+                           Style="{StaticResource StatusValue}" Tag="{Binding IsResizableBarHardwareEnabled, Converter={StaticResource SettingColorConverter}}"></TextBlock>
                             <TextBlock Visibility="{Binding IsResizableBarHardwareStatusValid, Converter={StaticResource FalseToCollapsedConverter}}" Text="{Binding Path=ResizableBarHardwareSize, StringFormat=' (\{0\} MiB)'}" Foreground="{DynamicResource MaterialDesign.Brush.Foreground}" ></TextBlock>
                         </StackPanel>
                         <StackPanel Margin="5" Orientation="Horizontal" Visibility="{Binding IsResizableBarD3DStatusValid, Converter={StaticResource FalseToCollapsedConverter}}">
                             <TextBlock Margin="0 0 5 0" VerticalAlignment="Center" Foreground="{DynamicResource MaterialDesign.Brush.Foreground}" Text="{loc:Tr StateView_ResizableBarD3D}"/>
                             <TextBlock Width="Auto" VerticalAlignment="Center" Text="{loc:LanguageBinding {Binding IsResizableBarD3DEnabled, Converter={StaticResource ModeDescriptionConverter}, ConverterParameter=StateView_On|StateView_Off}}"
-                           FontWeight="Bold" Foreground="{Binding IsResizableBarD3DEnabled, Converter={StaticResource SettingColorConverter}}"></TextBlock>
+                           Style="{StaticResource StatusValue}" Tag="{Binding IsResizableBarD3DEnabled, Converter={StaticResource SettingColorConverter}}"></TextBlock>
                             <TextBlock Visibility="{Binding IsResizableBarD3DStatusValid, Converter={StaticResource FalseToCollapsedConverter}}" Text="{Binding Path=ResizableBarD3DSize, StringFormat=' (\{0\} MiB)'}" Foreground="{DynamicResource MaterialDesign.Brush.Foreground}" ></TextBlock>
                         </StackPanel>
                         <StackPanel Margin="5" Orientation="Horizontal" Visibility="{Binding IsResizableBarVulkanStatusValid, Converter={StaticResource FalseToCollapsedConverter}}">
                             <TextBlock Margin="0 0 5 0" VerticalAlignment="Center" Foreground="{DynamicResource MaterialDesign.Brush.Foreground}" Text="{loc:Tr StateView_ResizableBarVulkan}"/>
                             <TextBlock Width="Auto" VerticalAlignment="Center" Text="{loc:LanguageBinding {Binding IsResizableBarVulkanEnabled, Converter={StaticResource ModeDescriptionConverter}, ConverterParameter=StateView_On|StateView_Off}}"
-                           FontWeight="Bold" Foreground="{Binding IsResizableBarVulkanEnabled, Converter={StaticResource SettingColorConverter}}"></TextBlock>
+                           Style="{StaticResource StatusValue}" Tag="{Binding IsResizableBarVulkanEnabled, Converter={StaticResource SettingColorConverter}}"></TextBlock>
                             <TextBlock Visibility="{Binding IsResizableBarVulkanStatusValid, Converter={StaticResource FalseToCollapsedConverter}}" Text="{Binding Path=ResizableBarVulkanSize, StringFormat=' (\{0\} MiB)'}" Foreground="{DynamicResource MaterialDesign.Brush.Foreground}" ></TextBlock>
                         </StackPanel>
                     </StackPanel>
@@ -148,11 +175,11 @@
 
             <TextBlock Margin="15 0 5 0" Visibility="{Binding IsGameModeStatusValid, Converter={StaticResource FalseToCollapsedConverter}}" VerticalAlignment="Center" Foreground="{DynamicResource MaterialDesign.Brush.Foreground}" Text="{loc:Tr StateView_WinGameMode}"/>
             <TextBlock Width="Auto" Visibility="{Binding IsGameModeStatusValid, Converter={StaticResource FalseToCollapsedConverter}}" VerticalAlignment="Center" Text="{loc:LanguageBinding {Binding IsGameModeEnabled, Converter={StaticResource ModeDescriptionConverter}, ConverterParameter=StateView_On|StateView_Off}}"
-                       FontWeight="Bold" Foreground="{Binding IsGameModeEnabled, Converter={StaticResource SettingColorConverter}}"></TextBlock>
+                       Style="{StaticResource StatusValue}" Tag="{Binding IsGameModeEnabled, Converter={StaticResource SettingColorConverter}}"></TextBlock>
 
             <TextBlock Margin="14 0 5 0" Visibility="{Binding IsHAGSStatusValid, Converter={StaticResource FalseToCollapsedConverter}}" VerticalAlignment="Center" Foreground="{DynamicResource MaterialDesign.Brush.Foreground}" >HAGS:</TextBlock>
             <TextBlock Width="Auto" Visibility="{Binding IsHAGSStatusValid, Converter={StaticResource FalseToCollapsedConverter}}" VerticalAlignment="Center" Text="{loc:LanguageBinding {Binding IsHAGSEnabled, Converter={StaticResource ModeDescriptionConverter}, ConverterParameter=StateView_On|StateView_Off}}"
-                       FontWeight="Bold" Foreground="{Binding IsHAGSEnabled, Converter={StaticResource SettingColorConverter}}"></TextBlock>
+                       Style="{StaticResource StatusValue}" Tag="{Binding IsHAGSEnabled, Converter={StaticResource SettingColorConverter}}"></TextBlock>
         </StackPanel>
         </Viewbox>
         <StackPanel HorizontalAlignment="Right" Grid.Column="1" Margin="0 0 10 0" Orientation="Horizontal">
@@ -169,7 +196,7 @@
                     <materialDesign:PackIcon Height="20" Width="20" Kind="Download"
                                              Foreground="{DynamicResource MaterialDesign.Brush.ForegroundLight}"
                                              Visibility="{Binding UpdateViewModel.IsUpdateReadyToInstall, Converter={StaticResource TrueToCollapsedConverter}}"/>
-                    <materialDesign:PackIcon Height="20" Width="20" Kind="Restart" Foreground="LimeGreen"
+                    <materialDesign:PackIcon Height="20" Width="20" Kind="Restart" Foreground="{DynamicResource Cx.Brush.Status.Good}"
                                              Visibility="{Binding UpdateViewModel.IsUpdateReadyToInstall, Converter={StaticResource FalseToCollapsedConverter}}"/>
                 </Grid>
                 <Button.ToolTip>

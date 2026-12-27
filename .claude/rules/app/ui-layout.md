@@ -95,6 +95,13 @@ the implicit style is already covered.
 box left empty shows the value in use again, and a pasted "1,5" is 1.5 instead of 15. Without it WPF
 keeps the empty text and writes its message, in the language of Windows, over what is below. `NumberBoxTest` lists the boxes.
 
+## States, switches and hints
+
+- **Colors of the status bar.** What is only switched off is orange and does not look like a fault. "Capturing" is
+  red on purpose, like a recording light. The view models name the color, `StatusValue` (`StateView.xaml`) maps it to
+  a `Cx.Brush.Status.*` brush of `BrandPalette` (`ColorbarView.xaml.cs`) with a value per theme: LimeGreen and
+  Orange cannot be read on the light bar. `ReadableStatesTest` checks the contrast.
+
 ## Chart legend of the Comparison page
 
 `TopLegend` (`CapFrameX.ViewModel`) draws the legend above the chart. If it needs more than a third
