@@ -1,4 +1,5 @@
 using CapFrameX.Service.Application.Demand;
+using CapFrameX.Service.Application.Server;
 using CapFrameX.Service.Application.SystemInfo;
 using CapFrameX.Service.Application.Telemetry;
 using CapFrameX.Service.Core.Bridge;
@@ -59,6 +60,10 @@ public static class CaptureExtensions
         // Registers the capture and reset hotkeys when the host has a backend; without one it does nothing.
         services.TryAddSingleton<CaptureHotkeys>();
         services.AddHostedService(provider => provider.GetRequiredService<CaptureHotkeys>());
+
+        // The list of programs that are no games, from CapFrameX' server.
+        services.TryAddSingleton(_ => new ProjectServer());
+        services.AddHostedService<IgnoreListExchange>();
 
         // A capture that runs when the service ends is stored.
         services.AddHostedService<CaptureClosing>();

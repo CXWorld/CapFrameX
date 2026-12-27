@@ -61,6 +61,12 @@ public sealed class PersistedCaptureSettings
     /// <summary>Which metric the outlier analysis compares.</summary>
     public string RelatedMetric { get; set; } = "second";
 
+    /// <summary>Whether the list of programs that are no games is kept up to date.</summary>
+    public bool UpdateIgnoreList { get; set; } = true;
+
+    /// <summary>Whether what the user puts on that list or takes off it is suggested to CapFrameX.</summary>
+    public bool SuggestIgnored { get; set; }
+
     /// <summary>A copy, so a rejected patch leaves the live section untouched.</summary>
     public PersistedCaptureSettings Copy() => (PersistedCaptureSettings)MemberwiseClone();
 }

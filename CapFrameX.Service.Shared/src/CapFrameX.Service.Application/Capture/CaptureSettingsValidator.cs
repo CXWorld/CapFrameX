@@ -166,6 +166,9 @@ public static class CaptureSettingsValidator
         {
             Choose(related, CaptureSettingValues.RelatedMetrics, "relatedMetric", value => result.RelatedMetric = value, errors);
         }
+
+        result.UpdateIgnoreList = patch.UpdateIgnoreList ?? result.UpdateIgnoreList;
+        result.SuggestIgnored = patch.SuggestIgnored ?? result.SuggestIgnored;
     }
 
     /// <summary>The section as the API shows it.</summary>
@@ -191,7 +194,9 @@ public static class CaptureSettingsValidator
             settings.SaveAggregationOnly,
             settings.OutlierHandling,
             settings.OutlierPercentage,
-            settings.RelatedMetric);
+            settings.RelatedMetric,
+            settings.UpdateIgnoreList,
+            settings.SuggestIgnored);
     }
 
     private static void Choose(string value, IReadOnlyList<string> allowed, string field, Action<string> assign, List<string> errors)
