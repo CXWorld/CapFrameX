@@ -23,6 +23,7 @@ import {
 
 import { HostFiles } from '../core/host/host-files';
 import { SearchRequest } from '../core/shell/search-request';
+import { OPENED } from '../share/share-wording';
 import { Icon } from '../ui/icon/icon';
 import { RecordCard } from '../ui/record-card/record-card';
 import { SearchField } from '../ui/search-field/search-field';
@@ -154,6 +155,11 @@ const GROUPINGS: readonly SegmentedOption[] = [
           <cx-icon name="file-import" [size]="16" />
         </button>
       }
+
+      <button type="button" class="cx-icon-button" title="Open a file with captures" aria-label="Open a file with captures" (click)="picker.click()">
+        <cx-icon name="folder" [size]="16" />
+      </button>
+      <input #picker type="file" class="cx-visually-hidden" tabindex="-1" aria-hidden="true" [accept]="opened" (change)="open(picker)" />
 
       @if (multiple() && chosenIds().length > 0) {
         <button
@@ -325,6 +331,9 @@ const GROUPINGS: readonly SegmentedOption[] = [
             (cdkMenuItemTriggered)="exports.several(chosen, 'list')"
           >
             {{ chosen.length === 1 ? 'Export as file…' : 'Export ' + chosen.length + ' captures…' }}
+          </button>
+          <button type="button" class="cx-menu-item" cdkMenuItem (cdkMenuItemTriggered)="share(chosen)">
+            {{ chosen.length === 1 ? 'Share…' : 'Share ' + chosen.length + ' captures…' }}
           </button>
         }
         @if (files.available && !multiple() && isFile(id)) {
@@ -716,6 +725,7 @@ export class RecordLibrary {
   });
 
   protected readonly groupings = GROUPINGS;
+  protected readonly opened = OPENED;
   protected readonly sorts = LIBRARY_SORTS;
 
   /** A card fills its row but the gap below it. */
@@ -804,6 +814,31 @@ export class RecordLibrary {
     const chosen = this.multiple() ? this.chosenIds() : [];
 
     return chosen.includes(id) ? chosen : [id];
+  }
+
+  /** Makes a file of them for somebody else. What does that is read only when it is asked for. */
+  protected async share(ids: readonly string[]): Promise<void> {
+    const known = new Map([...this.store.records(), ...this.store.selection(this.scope()).records()].map((record) => [record.id, record]));
+    const { openShare } = await import('../share/share-dialog');
+    const said = await openShare(this.injector, ids.map((id) => known.get(id)).filter((record) => record !== undefined));
+
+    if (said) {
+      this.exports.tell('list', said);
+    }
+  }
+
+  /** Opens a file somebody has handed over. Dragging it into the window does the same. */
+  protected async open(picker: HTMLInputElement): Promise<void> {
+    const file = picker.files?.[0];
+
+    // The same file chosen again is another choice.
+    picker.value = '';
+
+    if (file) {
+      const { SharedFiles } = await import('../share/shared-files');
+
+      await this.injector.get(SharedFiles).open(file, file.name);
+    }
   }
 
   /** Whether a record points at its file. One in the database has none, or one it only came from. */

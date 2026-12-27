@@ -5,16 +5,20 @@
        It is the successor of 1.x and not a second product: it has the identity of 1.9's package, so Windows Installer removes that one with
        it (decided 2026-12-25). What that leaves behind is in "The steps" below.
 
-       The trial build has an identity, a name and a folder of its own and registers no Vulkan layer. It is for trying setup and removal on a
+       The trial build has an identity, a name, a folder and an ending of files of its own and registers no Vulkan layer. It is for trying setup and removal on a
        PC that has CapFrameX, and never for users. -->
   <?if $(var.Trial) = "true" ?>
     <?define Name = "CapFrameX Setup Trial" ?>
     <?define Folder = "CapFrameX Setup Trial" ?>
     <?define UpgradeCode = "51091DA1-C1BB-4D08-B65C-8C37144D09BA" ?>
+    <?define Ending = ".capframextrial" ?>
+    <?define Captures = "CapFrameX.Captures.Trial" ?>
   <?else?>
     <?define Name = "CapFrameX" ?>
     <?define Folder = "CapFrameX" ?>
     <?define UpgradeCode = "05dc3ab5-bc82-4feb-8624-61c39d0ac204" ?>
+    <?define Ending = ".capframex" ?>
+    <?define Captures = "CapFrameX.Captures" ?>
   <?endif?>
 
   <Package Name="$(var.Name) $(var.Version)" Language="1033" Version="$(var.MsiVersion)" Manufacturer="DevTechProfile"
@@ -54,6 +58,7 @@
       <ComponentGroupRef Id="Program" />
       <ComponentRef Id="StartMenu" />
       <ComponentRef Id="Desktop" />
+      <ComponentRef Id="Captures" />
       <?if $(var.Trial) != "true" ?>
       <ComponentRef Id="VulkanLayer" />
       <ComponentRef Id="VulkanLayerX86" />
@@ -152,6 +157,21 @@
         <RegistryValue Root="HKCU" Key="Software\$(var.Folder)" Name="Desktop" Type="integer" Value="1" KeyPath="yes" />
       </Component>
     </StandardDirectory>
+  </Fragment>
+
+  <Fragment>
+    <!-- What the page Share makes: a double click on it opens the window and shows what is in it (main_win.cpp, FileAskedFor). The program only reads the file. Neither
+         .json nor .zip, which belong to others: those are opened by "Open with" or in the window. -->
+    <Component Id="Captures" Directory="INSTALLFOLDER" Guid="4A27B9E0-AD48-4454-A5B0-28B7285AC4B4">
+      <RegistryKey Root="HKLM" Key="SOFTWARE\Classes\$(var.Captures)">
+        <RegistryValue Type="string" Value="CapFrameX captures" KeyPath="yes" />
+        <!-- As the shortcuts have it, so that the window is the same button of the taskbar. -->
+        <RegistryValue Name="AppUserModelID" Type="string" Value="CapFrameX.Desktop" />
+        <RegistryValue Key="DefaultIcon" Type="string" Value="[INSTALLFOLDER]CapFrameX.exe,0" />
+        <RegistryValue Key="shell\open\command" Type="string" Value="&quot;[INSTALLFOLDER]CapFrameX.exe&quot; &quot;%1&quot;" />
+      </RegistryKey>
+      <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\$(var.Ending)" Type="string" Value="$(var.Captures)" />
+    </Component>
   </Fragment>
 
   <?if $(var.Trial) != "true" ?>

@@ -69,8 +69,8 @@ describe('RailState', () => {
     expect(entry('/capture').reason).toBe(NOT_OFFERED);
   });
 
-  it('numbers the entries for Ctrl+1 to Ctrl+9 and opens the one asked for', async () => {
-    expect(rail.entries().map((candidate) => candidate.position)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+  it('numbers the entries for Ctrl+1 and up and opens the one asked for', async () => {
+    expect(rail.entries().map((candidate) => candidate.position)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
 
     expect(rail.open(2)).toBe(true);
     await new Promise((resolve) => setTimeout(resolve, 0));

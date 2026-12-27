@@ -14,6 +14,17 @@ export type ExportPlace = 'list' | 'analysis' | 'settings';
 /** How the service ends an archive that is whole. One without it broke off on the way. */
 const END = /CapFrameX export: (\d+) of (\d+)$/;
 
+/** How many of the captures are in an archive the service made. Throws where it is not whole. */
+export async function readEnd(archive: Blob): Promise<{ exported: number; total: number }> {
+  const end = END.exec(await archive.slice(-64).text());
+
+  if (!end) {
+    throw new Error('The service broke it off. Nothing was saved.');
+  }
+
+  return { exported: Number(end[1]), total: Number(end[2]) };
+}
+
 /**
  * Captures out of the database as files, which CapFrameX 1.9 opens and an import reads.
  *
@@ -68,13 +79,7 @@ export class RecordExport {
       );
       const answer = last as HttpResponse<Blob>;
       const archive = answer.body!;
-      const end = END.exec(await archive.slice(-64).text());
-
-      if (!end) {
-        throw new Error('The service broke it off. Nothing was saved.');
-      }
-
-      const [exported, total] = [Number(end[1]), Number(end[2])];
+      const { exported, total } = await readEnd(archive);
 
       if (exported === 0) {
         throw new Error(total === 1 ? 'The capture could not be read.' : `None of the ${captures(total)} could be read.`);
@@ -84,6 +89,13 @@ export class RecordExport {
 
       return said !== '' && exported < total ? `${said}. ${captures(total - exported)} could not be read; the archive names them.` : said;
     });
+  }
+
+  /** Says for a moment what came of captures that left some other way. */
+  tell(place: ExportPlace, message: string): void {
+    this.place.set(place);
+    this.say(message);
+    this.clearing = setTimeout(() => this.message.set(''), RecordExport.ShownMs);
   }
 
   private async save(file: Blob, name: string): Promise<string> {
@@ -103,8 +115,7 @@ export class RecordExport {
     this.say('Preparing…');
 
     try {
-      this.say(await work());
-      this.clearing = setTimeout(() => this.message.set(''), RecordExport.ShownMs);
+      this.tell(place, await work());
     } catch (failure) {
       this.say('');
       this.errors.report(

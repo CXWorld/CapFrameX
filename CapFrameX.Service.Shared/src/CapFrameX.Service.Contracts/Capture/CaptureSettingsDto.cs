@@ -26,6 +26,8 @@ namespace CapFrameX.Service.Contracts.Capture;
 /// <param name="OutlierHandling"><c>replace</c> (an outlier is captured again) or <c>ignore</c>.</param>
 /// <param name="OutlierPercentage">How far from the median a run may lie, in per cent.</param>
 /// <param name="RelatedMetric">Which metric the outlier analysis compares: <c>average</c>, <c>second</c>, <c>third</c>.</param>
+/// <param name="UpdateIgnoreList">Whether the list of programs that are no games is kept up to date from CapFrameX' server.</param>
+/// <param name="SuggestIgnored">Whether what the user puts on that list or takes off it is suggested there, by the program's name.</param>
 public sealed record CaptureSettingsDto(
     string Hotkey,
     string ResetHistoryHotkey,
@@ -43,7 +45,9 @@ public sealed record CaptureSettingsDto(
     bool SaveAggregationOnly,
     string OutlierHandling,
     int OutlierPercentage,
-    string RelatedMetric);
+    string RelatedMetric,
+    bool UpdateIgnoreList = true,
+    bool SuggestIgnored = false);
 
 /// <summary>Changes to the capture settings; a field left out is left alone.</summary>
 public sealed record CaptureSettingsPatch(
@@ -63,7 +67,9 @@ public sealed record CaptureSettingsPatch(
     bool? SaveAggregationOnly = null,
     string? OutlierHandling = null,
     int? OutlierPercentage = null,
-    string? RelatedMetric = null);
+    string? RelatedMetric = null,
+    bool? UpdateIgnoreList = null,
+    bool? SuggestIgnored = null);
 
 /// <summary>The values the settings take.</summary>
 public static class CaptureSettingValues

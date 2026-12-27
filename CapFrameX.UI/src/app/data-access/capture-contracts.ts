@@ -116,6 +116,12 @@ export interface CaptureSettingsDto {
   readonly outlierHandling: 'replace' | 'ignore';
   readonly outlierPercentage: number;
   readonly relatedMetric: 'average' | 'second' | 'third';
+
+  /** Whether the list of programs that are no games is kept up to date. */
+  readonly updateIgnoreList: boolean;
+
+  /** Whether what the user puts on that list or takes off it is suggested to CapFrameX. */
+  readonly suggestIgnored: boolean;
 }
 
 /** Changes to the capture settings; a field left out is left alone. */

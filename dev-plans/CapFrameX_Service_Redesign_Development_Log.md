@@ -7128,6 +7128,47 @@ an empty page gets 40 fps. Four faults planted in the page, all found.
 
 **Not checked.** The three frame-rate tests on mains power. The variances in the running application: the browser tests answer for the service. The switch in the real RTSS: which key it is comes from the header of its SDK's profile interface.
 
+## 2026-12-27 - Captures from one user to another, in a file
+
+**The decision** (the owner, 2026-12-27): the exchange of captures without a web server, as a file. What it is and why: UI plan 4c; the routes: route review, "Captures for somebody else".
+
+**Built.** Service: `SharedFile` (the form of the file), `CaptureShare` (writes one, says what is in one, takes captures over), `RecordImporter.ImportTextAsync` for a capture that is no file of this PC, `ShareController`. Page: `src/app/share` (client, dialog, dragging a file into the window), the view Share in the place of
+Cloud, "Share…" in the menu of the list and "Share with its captures…" in that of a comparison. Desktop program: the file it is started with, `cxHost.files.opened`, `/host/opened`. Setup: the ending `.capframex`.
+
+**Found on the way.**
+- *The desktop program would have refused to save the file*: it only saves endings of a list.
+- *The page's first load grew from 382 to 510 KB* when the window itself knew the dialog. What opens a file is loaded when there is one.
+- *`StreamReader` can open files by their name*, so the architecture test refuses it in shared code, also for a stream. The text is counted and decoded without it.
+- *Every view has a list now.* Two browser tests asked for one without, which was Cloud; what they asked is gone with it.
+
+**Verification.** Services, setup and Linux project: 3,610 passed, 33 skipped as before. The page: lint, 431 unit tests, 421 browser tests and 7 of the kit, those for frame rates among them. Files that are damaged, broken off, of a later version, with names that lead out of the archive, with a text that unpacks to 64 MB, with
+a thousand captures too many: refused or harmless. The desktop program with the real service on a desktop that is never shown (`measure.py hidden Q18`): a file at the start, another one while the dialog is open, a program, one that is not there. The setup was built, and the package has the ending.
+
+**Not checked.** The setup itself, for which the trial has an ending of its own and `Test-Setup.ps1` a check. A double click in the Explorer. Dragging a file into the real window: the browser tests do it in Edge. The dialog for saving in the desktop program with this ending. Linux has no desktop program yet, so there it is
+the page in a browser.
+
+**The same day: no tab.** The owner: "Wir werden die Account Funktion mit Capture Upload usw abschalten mit der 2.0. Das Auth Management ist komplett veraltet. Das heißt, wir brauchen keinen Cloud Tab mehr." The view Share, which stood in the place of Cloud, is gone as well: `ShareDialog` asks for the title and the note
+wherever captures are listed or open, and a button above the list opens a file. 2.0 has no account and does not know the numbers of 1.x' uploads, so whether to download by one is no question any more. The rail has eight entries, and Ctrl+9 opens nothing.
+
+**Verification**, together with the ignored programs and crash reports below. Services, setup and Linux project: 3,643 passed, 33 skipped as before. The page: lint, 433 unit tests, 429 browser tests and 7 of the kit. The one for the frame rate of the list failed beside the others and passed twice by itself.
+
+**Open.** 1.9 keeps its sign-in in `OAuthToken.dat`, in the folder it was started in, which is the program's: encrypted for the user, but nobody removes it when 2.0 takes its place. Nothing in 2.0 reads it. The setup could remove it by its name.
+
+## 2026-12-27 - The list of ignored programs and crash reports, through the new server
+
+The owner: both go through the Strato server from now on, and the names of games' processes no longer matter. What was built is in the Windows service plan, 2.6; the server's part is on the branch `claude/ignored-processes-and-crashes` of
+CapFrameX.UpdateServer and is not deployed.
+
+- `ProjectServer` is the one way there besides the updates: the address is in the program, no redirects, limits for every answer. `IgnoreListExchange` fetches the list and sends suggestions, `CrashReports` keeps, shows and sends a report.
+- New in the settings (Capture): "Keep their list up to date" (on) and "Suggest my changes" (off), 1.x' defaults. New routes: `GET /api/crash-report`, `POST /api/crash-report/{id}/send`, `DELETE /api/crash-report/{id}`.
+- Tried with the real code of the server on the development PC: the list fetched (the same 476 names, its own programs included) and not fetched twice, two suggestions counted, a report of 230,000 characters sent and stored, a name added on the server and given out at once.
+- `WindowsCrash` was tried on entries that were in this PC's event log. They showed that a copy of the service elsewhere has the same name there, so the path is compared.
+- Not tried: a real end of the service with an error, with administrator rights, up to the question in the window; the real server.
+
+**Verification.** Services, setup and Linux project: 3,617 passed, 33 skipped as before. The server: 39 passed. The page: lint, 430 unit tests, 419 browser tests and the 7 of the kit. Three of the browser tests failed in the large run
+on a loaded PC on battery (two ran out of time, one measures the frame rate) and passed by themselves.
+
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:

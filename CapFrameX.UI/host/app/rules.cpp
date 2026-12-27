@@ -62,8 +62,22 @@ std::optional<Folder> ParseFolder(std::string_view name) {
 std::optional<std::string_view> SavableAs(std::string_view name) {
     if (name.empty() || name.size() > 200 || name.front() == '.' || name.front() == ' ') return std::nullopt;
     if (std::any_of(name.begin(), name.end(), [](char c) { return (c >= 0 && c < ' ') || std::string_view("/\\:*?\"<>|\x7f").find(c) != std::string_view::npos; })) return std::nullopt;
-    for (const std::string_view ending : {"csv", "json", "png", "zip"})
+    for (const std::string_view ending : {"capframex", "csv", "json", "png", "zip"})
         if (name.size() > ending.size() + 1 && name.ends_with(ending) && name[name.size() - ending.size() - 1] == '.') return ending;
+    return std::nullopt;
+}
+
+std::optional<std::filesystem::path> FileAmong(const std::vector<std::filesystem::path>& arguments, const std::filesystem::path& from) {
+    for (const auto& argument : arguments) {
+        const auto text = argument.u8string();
+        if (text.empty() || text.starts_with(u8"-")) continue;
+        auto ending = argument.extension().u8string();
+        // Letters of these endings only, whatever the language of the system.
+        std::transform(ending.begin(), ending.end(), ending.begin(), [](char8_t c) { return c >= u8'A' && c <= u8'Z' ? static_cast<char8_t>(c - u8'A' + u8'a') : c; });
+        if (ending != u8".capframex" && ending != u8".zip" && ending != u8".json") continue;
+        const auto file = argument.is_absolute() ? argument : from / argument;
+        if (file.is_absolute()) return file.lexically_normal();
+    }
     return std::nullopt;
 }
 

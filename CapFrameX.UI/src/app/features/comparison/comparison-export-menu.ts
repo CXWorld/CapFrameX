@@ -7,6 +7,7 @@ import { ComparisonChart } from './comparison-chart';
 import { ComparisonData } from './comparison-data';
 import { ExportTable, comparisonCsv, comparisonFileName, comparisonText, localDecimal } from './comparison-export';
 import { varianceRange } from './comparison-format';
+import { SharedFiles } from '../../share/shared-files';
 import { SavedSets } from './saved-sets';
 
 /**
@@ -48,6 +49,10 @@ import { SavedSets } from './saved-sets';
         <button type="button" class="cx-menu-item" cdkMenuItem (cdkMenuItemTriggered)="csv()">Table as CSV</button>
         <hr class="cx-menu-separator" />
         <button type="button" class="cx-menu-item" cdkMenuItem (cdkMenuItemTriggered)="copy()">Copy table</button>
+        <hr class="cx-menu-separator" />
+        <button type="button" class="cx-menu-item" cdkMenuItem [cdkMenuItemDisabled]="files.busy()" (cdkMenuItemTriggered)="share()">
+          Share with its captures…
+        </button>
       </div>
     </ng-template>
   `,
@@ -81,6 +86,7 @@ export class ComparisonExportMenu {
 
   protected readonly data = inject(ComparisonData);
   private readonly sets = inject(SavedSets);
+  protected readonly files = inject(SharedFiles);
 
   /** What the last export did, for a moment, and for a screen reader. */
   protected readonly status = signal('');
@@ -125,6 +131,11 @@ export class ComparisonExportMenu {
 
   protected async csv(): Promise<void> {
     await this.save(new Blob([comparisonCsv(this.table())], { type: 'text/csv' }), null, 'csv');
+  }
+
+  /** The captures with the comparison as it is on screen, in one file for somebody else. */
+  protected async share(): Promise<void> {
+    this.say(await this.files.save({ comparison: this.sets.toShare() }, (said) => this.say(said)));
   }
 
   protected async copy(): Promise<void> {

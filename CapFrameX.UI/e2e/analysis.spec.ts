@@ -487,7 +487,7 @@ test.describe('analysis export', () => {
     await open(page);
 
     await page.getByRole('button', { name: 'Export', exact: true }).click();
-    await expect(page.getByRole('menuitem')).toHaveText(['Chart as PNG', 'Run as CSV', 'Record as JSON', 'Capture file for CapFrameX', 'Copy statistics']);
+    await expect(page.getByRole('menuitem')).toHaveText(['Chart as PNG', 'Run as CSV', 'Record as JSON', 'Capture file for CapFrameX', 'Share…', 'Copy statistics']);
     await picture(page, testInfo, 'analysis-export-menu');
     await page.keyboard.press('Escape');
 

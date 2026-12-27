@@ -6,6 +6,7 @@ using CapFrameX.Service.Capture;
 using CapFrameX.Service.Capture.FrameSource;
 using CapFrameX.Service.Input;
 using CapFrameX.Service.Application.Comparison;
+using CapFrameX.Service.Application.Crashes;
 using CapFrameX.Service.Application.Lifecycle;
 using CapFrameX.Service.Application.Records;
 using CapFrameX.Service.Application.Overlay;
@@ -118,6 +119,13 @@ var token = Environment.GetEnvironmentVariable("CAPFRAMEX_SERVICE_TOKEN") is { L
     ? new SessionToken(supplied)
     : SessionToken.Generate();
 
+// One that ended in order took its port back. Of one that did not, Windows may know why; it is asked before this one writes into the same log.
+if (ServiceEndpointFile.LeftBehind(paths) is { } since && !CrashReports.HasOneSince(paths, since)
+    && WindowsCrash.Find(Environment.ProcessPath!, since) is { } crash)
+{
+    CrashReports.Keep(paths, platform, crash.Error, ServiceLogFile.Tail(paths, CrashReports.MostLog), crash.At, crash.Version);
+}
+
 // What a service that was killed left behind points at nothing, and a second start would read it.
 tokenStore.Revoke();
 ServiceEndpointFile.Revoke(paths);
@@ -126,7 +134,7 @@ using var log = new ServiceLogFile(paths, token);
 
 log.Write(LogLevel.Information, $"Started: version {Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion}, "
     + $"{platform.Description}, PID {Environment.ProcessId}, '{AppContext.BaseDirectory}' {string.Join(' ', args)}");
-AppDomain.CurrentDomain.UnhandledException += (_, end) => log.Write(LogLevel.Critical, "The service ends with an error.", end.ExceptionObject as Exception);
+AppDomain.CurrentDomain.UnhandledException += (_, end) => EndsWith(end.ExceptionObject as Exception);
 
 if (manifestProblem is not null)
 {
@@ -218,6 +226,7 @@ builder.Services.AddCapFrameXOverlayEditor();
 builder.Services.AddCapFrameXReport();
 builder.Services.AddSingleton<IUpdateInstaller>(new WindowsUpdateInstaller(installation));
 builder.Services.AddCapFrameXUpdates();
+builder.Services.AddCapFrameXCrashReports();
 
 // The end of the session and the taskbar are told to a window, which this has only for that.
 ServiceEnd? end = null;
@@ -281,7 +290,7 @@ catch (OperationCanceledException exception) when (stopping.IsCancellationReques
 }
 catch (Exception exception)
 {
-    log.Write(LogLevel.Critical, "The service ends with an error.", exception);
+    EndsWith(exception);
     Console.Error.WriteLine($"CapFrameX service: {exception.Message}");
 
     return ServiceExitCode.Failed;
@@ -294,6 +303,13 @@ finally
     log.Dispose();
     instance.Dispose();
     end.Completed();
+}
+
+// The next one asks the user whether CapFrameX may hear of it.
+void EndsWith(Exception? exception)
+{
+    log.Write(LogLevel.Critical, "The service ends with an error.", exception);
+    CrashReports.Keep(paths, platform, exception?.ToString() ?? "The service ended with an error that is no exception.", ServiceLogFile.Tail(paths, CrashReports.MostLog));
 }
 
 void Say(LogLevel level, string line)

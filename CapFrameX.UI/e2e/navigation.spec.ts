@@ -36,13 +36,13 @@ test.describe('the rail', () => {
     await expect(page).toHaveURL(/\/analysis$/);
   });
 
-  test('Ctrl+1 to Ctrl+9 open the entries in order', async ({ page }) => {
+  test('Ctrl+1 and up open the entries in order', async ({ page }) => {
     await stubService(page, { desktop: { desktop: 'windows' } });
     await answerCapabilities(page);
     await page.goto('/analysis');
     await expect(page.locator('cx-rail').getByRole('link', { name: 'Capture' })).not.toHaveAttribute('aria-disabled');
 
-    const expected = ['capture', 'analysis', 'overlay', 'comparison', 'aggregation', 'sensor', 'report', 'cloud', 'settings'];
+    const expected = ['capture', 'analysis', 'overlay', 'comparison', 'aggregation', 'sensor', 'report', 'settings'];
 
     for (const [index, path] of expected.entries()) {
       await page.keyboard.press(`Control+${index + 1}`);
@@ -153,12 +153,8 @@ test.describe('the context list', () => {
     expect((await page.locator('cx-shell-header').boundingBox())!.x).toBe(64 + 300);
   });
 
-  test('a view without a list has no edge to drag, nor has a compact window', async ({ page }) => {
+  test('a compact window has no edge to drag', async ({ page }) => {
     await stubService(page, { desktop: { desktop: 'windows' } });
-    await page.goto('/cloud');
-    await expect(page.locator('cx-page-header')).toContainText('Cloud');
-    await expect(page.getByRole('separator', { name: 'Width of the list' })).toHaveCount(0);
-
     await page.goto('/settings?cx-mode=capture');
     await expect(page.locator('cx-page-header')).toContainText('Appearance');
     await expect(page.getByRole('separator', { name: 'Width of the list' })).toHaveCount(0);

@@ -990,6 +990,42 @@ def q17(surroundings):
     comes_back(surroundings)
 
 
+def q18(surroundings):
+    say('Q18 A file with captures, opened by a double click: at the start, while the window is open, and what is none')
+    shutil.rmtree(folder('host-opened'), ignore_errors=True)
+    token = (SERVICE / 'run' / 'service.token').read_text().strip()
+    records = [record['id'] for record in ask_service('records?take=3')['records']]
+
+    def shared(title, *ids):
+        request = urllib.request.Request(f'http://127.0.0.1:{SERVICE_PORT}/api/share', method='POST', data=json.dumps({'ids': ids, 'title': title}).encode(),
+                                         headers={'X-CapFrameX-Token': token, 'Content-Type': 'application/json'})
+        file = folder('opened') / f'{title}.capframex'
+        with urllib.request.urlopen(request, timeout=60) as answer:
+            file.write_bytes(answer.read())
+        return file
+
+    def heading(port):
+        return says(port, "document.querySelector('cx-shared-file-dialog h2')?.textContent ?? null")
+
+    first, second = shared('F\u00fcr dich \u6e2c', *records), shared('second', records[0])
+    log = folder('host-opened') / 'Logs' / 'CapFrameX.Desktop.log'
+    with host('opened', AS_SEEN, str(first), port=(port := debugging_port())) as program:
+        ready(program, port)
+        say(f'  the window was started with it: the dialog says {soon(lambda: heading(port))!r}, with {says(port, "document.querySelectorAll(`cx-shared-file-dialog .captures li`).length")} captures')
+        for what, file in (('another one while the dialog is open', second), ('a program', folder('opened') / 'x.exe'), ('one that is not there', folder('opened') / 'gone.capframex')):
+            before = log.read_text().count('started a second time')
+            with host('opened', AS_SEEN, str(file)) as again:
+                ended = again.ended_within(20)
+            time.sleep(1.5)
+            said = log.read_text().splitlines()
+            waits = heading(port)
+            says(port, "void [...document.querySelectorAll('cx-shared-file-dialog button')].find((one) => /Cancel|Close/.test(one.textContent))?.click()")
+            time.sleep(1.5)
+            say(f'  {what}: the second start ends {ended}, heard {log.read_text().count("started a second time") - before} time(s), {[line[24:] for line in said if "started a second" in line][-1]!r}; the dialog says {waits!r}, and once that is closed {heading(port)!r}')
+        say(f'  what the user hears of the last one: {says(port, "document.querySelector(`cx-status-bar`).textContent.replace(/\\s+/g, ` `).trim()")!r}')
+        say(f'  where the file is, the page never hears: {says(port, "cxHost.files.opened(``)")!r}; a file nobody opened: {says(port, "fetch(`/host/opened`).then((one) => one.status)")}')
+
+
 def q14(_):
     say('Q14 The token, looked for where it must not be')
     token = (SERVICE / 'run' / 'service.token').read_text().strip()
@@ -1110,7 +1146,7 @@ def visible(surroundings):
     say(f'Q16 Started as administrator it says so and ends: {question("Did only that message come?")}')
 
 
-HIDDEN = {'Q1': q1, 'Q2': q2, 'Q4': q4, 'Q5': q5, 'Q7': q7, 'Q8': q8, 'Q9': q9, 'Q10': q10, 'Q11': q11, 'Q12': q12, 'Q13': q13, 'Q14': q14, 'Q15': q15, 'Q17': q17}
+HIDDEN = {'Q1': q1, 'Q2': q2, 'Q4': q4, 'Q5': q5, 'Q7': q7, 'Q8': q8, 'Q9': q9, 'Q10': q10, 'Q11': q11, 'Q12': q12, 'Q13': q13, 'Q14': q14, 'Q15': q15, 'Q17': q17, 'Q18': q18}
 
 
 class Copy:

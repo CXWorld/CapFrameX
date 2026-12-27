@@ -221,6 +221,29 @@ const HANDLINGS: readonly SegmentedOption[] = [
             />
           </cx-setting-row>
         </cx-card>
+
+        <cx-card heading="Programs that are no games">
+          <cx-setting-row
+            name="Keep their list up to date"
+            hint="Launchers, browsers and the like are ignored. Their list is fetched from CapFrameX' server once a day; your own changes stay."
+          >
+            <cx-switch
+              label="Keep the list of ignored programs up to date"
+              [checked]="capture.updateIgnoreList"
+              (checkedChange)="save({ updateIgnoreList: $event })"
+            />
+          </cx-setting-row>
+          <cx-setting-row
+            name="Suggest my changes"
+            hint="When you ignore a program or no longer do, its name is sent to CapFrameX, and nothing else. It helps to keep the list."
+          >
+            <cx-switch
+              label="Suggest my changes to the list"
+              [checked]="capture.suggestIgnored"
+              (checkedChange)="save({ suggestIgnored: $event })"
+            />
+          </cx-setting-row>
+        </cx-card>
       </div>
     } @else if (store.settings()) {
       <p class="missing">{{ unavailable() ?? 'This service has no capture settings.' }}</p>

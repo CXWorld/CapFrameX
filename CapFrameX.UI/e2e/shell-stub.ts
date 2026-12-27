@@ -127,6 +127,8 @@ export const CAPTURE_DEFAULTS = {
   outlierHandling: 'replace',
   outlierPercentage: 3,
   relatedMetric: 'second',
+  updateIgnoreList: true,
+  suggestIgnored: false,
 };
 
 /** The sections of the settings that the views keep, as a fresh installation has them. */

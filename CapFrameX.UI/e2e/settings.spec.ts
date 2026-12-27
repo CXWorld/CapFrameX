@@ -327,6 +327,21 @@ test.describe('settings', () => {
     await expect(only).toBeEnabled();
   });
 
+  test('the list of ignored programs is kept up to date, and nothing is suggested unless the user wants it', async ({ page }) => {
+    const service = await openSections(page, '/settings/capture');
+    const update = page.getByRole('switch', { name: 'Keep the list of ignored programs up to date' });
+    const suggest = page.getByRole('switch', { name: 'Suggest my changes to the list' });
+
+    await expect(update).toBeChecked();
+    await expect(suggest).not.toBeChecked();
+
+    await suggest.click();
+    await expect(suggest).toBeChecked();
+    await update.click();
+    await expect(update).not.toBeChecked();
+    expect(service.patches).toEqual([{ capture: { suggestIgnored: true } }, { capture: { updateIgnoreList: false } }]);
+  });
+
   test('where the game gets a hotkey too, the hotkey field says so in the service\'s words', async ({ page }) => {
     const note = 'The game gets the key as well. Pick one it does nothing with: many games switch to a window or back with F11.';
 
