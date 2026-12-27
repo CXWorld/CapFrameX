@@ -1754,6 +1754,7 @@
     // =========================================================================
     // STATUS BAR - Hook overlay status, capture indicators, HAGS status
     // =========================================================================
+    "StateViewModelSystemStatus_NotApplicable": "Not applicable",
     "StateViewModelSystemStatus_Off": "Off",
     "StateViewModelSystemStatus_On": "On",
     "StateViewModelSystemStatus_Partial": "Partial",
@@ -1782,6 +1783,7 @@
     "StateView_ResizableBar": "Resizable BAR:",
     "StateView_ResizableBarD3D": "Resizable BAR D3D:",
     "StateView_ResizableBarHW": "Resizable BAR HW:",
+    "StateView_ResizableBarIntegrated": "Integrated graphics use the system memory. Resizable BAR only matters for graphics cards with memory of their own.",
     "StateView_ResizableBarVulkan": "Resizable BAR Vulkan:",
     "StateView_SensorLogging": "Sensor logging:",
     "StateView_UpdateSystemInfoStatus": "Update system info status",

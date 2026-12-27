@@ -14,6 +14,7 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
+using PhysicalDeviceType = Silk.NET.Vulkan.PhysicalDeviceType;
 
 namespace CapFrameX.SystemInfo.NetStandard
 {
@@ -40,11 +41,19 @@ namespace CapFrameX.SystemInfo.NetStandard
         private TimeSpan _curTotalProcessorTime;
         private Process _cxProcess;
 
-        public ESystemInfoTertiaryStatus ResizableBarHardwareStatus { get; private set; } = ESystemInfoTertiaryStatus.Error;
+        // Each probe replaces its own list. After a failed probe the last good one stays.
+        private List<GpuBarReading> _hardwareReadings;
+        private List<GpuBarReading> _d3dReadings;
+        private List<GpuBarReading> _vulkanReadings;
+        private ResizableBarEvaluation _resizableBar = ResizableBarEvaluation.Unread;
 
-        public ESystemInfoTertiaryStatus ResizableBarD3DStatus { get; private set; } = ESystemInfoTertiaryStatus.Error;
+        public EResizableBarStatus ResizableBarStatus => _resizableBar.Status;
 
-        public ESystemInfoTertiaryStatus ResizableBarVulkanStatus { get; private set; } = ESystemInfoTertiaryStatus.Error;
+        public ESystemInfoTertiaryStatus ResizableBarHardwareStatus => _resizableBar.HardwareStatus;
+
+        public ESystemInfoTertiaryStatus ResizableBarD3DStatus => _resizableBar.D3DStatus;
+
+        public ESystemInfoTertiaryStatus ResizableBarVulkanStatus => _resizableBar.VulkanStatus;
 
         public ESystemInfoTertiaryStatus GameModeStatus { get; private set; } = ESystemInfoTertiaryStatus.Error;
 
@@ -58,11 +67,11 @@ namespace CapFrameX.SystemInfo.NetStandard
 
         public ESystemInfoTertiaryStatus MemoryIntegrityStatus { get; private set; } = ESystemInfoTertiaryStatus.Error;
 
-        public ulong PciBarSizeD3D { get; private set; } = 0UL;
+        public ulong PciBarSizeD3D => _resizableBar.D3DSize;
 
-        public ulong PciBarSizeHardware { get; private set; } = 0UL;
+        public ulong PciBarSizeHardware => _resizableBar.HardwareSize;
 
-        public ulong PciBarSizeVulkan { get; private set; } = 0UL;
+        public ulong PciBarSizeVulkan => _resizableBar.VulkanSize;
 
 
         public SystemInfo(ISensorService sensorService,
@@ -83,7 +92,7 @@ namespace CapFrameX.SystemInfo.NetStandard
 
         /// <summary>
         /// The probes address unrelated subsystems (setup API, D3D KMT, the Vulkan loader, the
-        /// registry and the platform security state) and write disjoint properties, so they run
+        /// registry and the platform security state) and write disjoint members, so they run
         /// concurrently - creating the Vulkan instance alone costs more than the others together.
         /// </summary>
         public void SetSystemInfosStatus()
@@ -94,6 +103,16 @@ namespace CapFrameX.SystemInfo.NetStandard
                 Task.Run(() => SetSystemInfoVulkan()),
                 Task.Run(() => SetSystemInfoRegistry()),
                 Task.Run(() => SetSystemInfoPlatformSecurity()));
+
+            // Only all probes together tell which of the GPUs are integrated.
+            _resizableBar = ResizableBarEvaluation.Evaluate(_hardwareReadings, _d3dReadings, _vulkanReadings, GetSelectedGpu());
+        }
+
+        private SelectedGpu GetSelectedGpu()
+        {
+            // While the sensor service opens the hardware, a question would wait for its lock.
+            return _sensorService?.SensorServiceCompletionSource?.Task.IsCompleted == true
+                ? _sensorService.GetSelectedGpu() : null;
         }
 
         private void SetSystemInfoSetupApi()
@@ -103,10 +122,26 @@ namespace CapFrameX.SystemInfo.NetStandard
             {
                 using (var displayDevices = new DeviceInfoSet(DeviceClassGuid.Display, _logger))
                 {
-                    PciBarSizeHardware = displayDevices.Devices.Max(x => (x as DeviceInfoPci)?.DeviceResourceMemory.Max(y => y.AddressEnd - y.AddressStart)) ?? 0UL;
-                    var largeMemoryStatus = displayDevices.Devices.Any(x => (x as DeviceInfoPci)?.Pci_LargeMemory == true);
-                    ResizableBarHardwareStatus = largeMemoryStatus
-                        ? ESystemInfoTertiaryStatus.Enabled : ESystemInfoTertiaryStatus.Disabled;
+                    var readings = new List<GpuBarReading>();
+                    foreach (var device in displayDevices.Devices.OfType<DeviceInfoPci>())
+                    {
+                        // A GPU that is switched off in the device manager has no memory assigned.
+                        var memory = device.DeviceResourceMemory;
+                        if (memory.Count == 0)
+                            continue;
+
+                        uint vendorId = 0, deviceId = 0;
+                        _ = device.DeviceHardwareIds.Any(id => ResizableBarEvaluation.TryParsePciId(id, out vendorId, out deviceId));
+                        readings.Add(new GpuBarReading
+                        {
+                            VendorId = vendorId,
+                            DeviceId = deviceId,
+                            Size = memory.Max(range => range.Size),
+                            InUse = device.Pci_LargeMemory
+                        });
+                    }
+
+                    _hardwareReadings = readings;
                 }
             }
             catch (Exception ex)
@@ -132,10 +167,19 @@ namespace CapFrameX.SystemInfo.NetStandard
                     HardwareAcceleratedGPUSchedulingStatus = ESystemInfoTertiaryStatus.Disabled;
                 }
 
-                //Host Visible Memory
-                PciBarSizeD3D = adapters.Max(x => x.HostVisibleMemory);
-                ResizableBarD3DStatus = adapters.Any(dev => dev.ResizableBarInUse)
-                    ? ESystemInfoTertiaryStatus.Enabled : ESystemInfoTertiaryStatus.Disabled;
+                //Host Visible Memory, without the software renderer and virtual displays
+                _d3dReadings = adapters
+                    .Where(x => !x.AdapterType.SoftwareDevice && !x.AdapterType.IndirectDisplayDevice)
+                    .Select(x => new GpuBarReading
+                    {
+                        VendorId = x.DeviceIds.VendorID,
+                        DeviceId = x.DeviceIds.DeviceID,
+                        Size = x.HostVisibleMemory,
+                        InUse = x.ResizableBarInUse,
+                        // Not set says nothing: the flag comes from the driver.
+                        IsIntegrated = x.AdapterType.HybridIntegrated ? true : (bool?)null
+                    })
+                    .ToList();
 
                 adapters.ForEach(x => x.Dispose());
             }
@@ -152,10 +196,18 @@ namespace CapFrameX.SystemInfo.NetStandard
             {
                 using (var vk = new Vulkan(_logger))
                 {
-                    var devices = vk.GetPhysicalDevices();
-                    PciBarSizeVulkan = devices.Max(x => x.DeviceHostVisibleMemory);
-                    ResizableBarVulkanStatus = devices.Any(dev => dev.DeviceResizableBarInUse)
-                        ? ESystemInfoTertiaryStatus.Enabled : ESystemInfoTertiaryStatus.Disabled;
+                    _vulkanReadings = vk.GetPhysicalDevices()
+                        .Where(x => x.DeviceType != PhysicalDeviceType.Cpu)
+                        .Select(x => new GpuBarReading
+                        {
+                            VendorId = x.VendorId,
+                            DeviceId = x.DeviceId,
+                            Size = x.DeviceHostVisibleMemory,
+                            InUse = x.DeviceResizableBarInUse,
+                            IsIntegrated = x.DeviceType == PhysicalDeviceType.IntegratedGpu ? true
+                                : x.DeviceType == PhysicalDeviceType.DiscreteGpu ? false : (bool?)null
+                        })
+                        .ToList();
                 }
             }
             catch (Exception ex)

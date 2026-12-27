@@ -49,25 +49,33 @@ namespace CapFrameX.Test.ViewModel
         }
 
         [TestMethod]
-        [DataRow(Status.Enabled, Status.Enabled, Green, "LimeGreen")]
-        [DataRow(Status.Enabled, Status.Disabled, Orange, "Orange")]
-        [DataRow(Status.Disabled, Status.Enabled, Orange, "Orange")]
-        [DataRow(Status.Disabled, Status.Disabled, Orange, "Orange")]
-        public void ResizableBar_ReadsTheSameOnTheInfoPageAndInTheStatusBar(Status d3d, Status vulkan, string dot, string statusBar)
+        [DataRow(EResizableBarStatus.Enabled, "StateViewModelSystemStatus_On", "InfoViewModel_Enabled", Green, "LimeGreen")]
+        [DataRow(EResizableBarStatus.Partial, "StateViewModelSystemStatus_Partial", "StateViewModelSystemStatus_Partial", Orange, "Orange")]
+        [DataRow(EResizableBarStatus.Disabled, "StateViewModelSystemStatus_Off", "InfoViewModel_Disabled", Orange, "Orange")]
+        [DataRow(EResizableBarStatus.NotApplicable, "StateViewModelSystemStatus_NotApplicable", "StateViewModelSystemStatus_NotApplicable", Gray, "Gray")]
+        [DataRow(EResizableBarStatus.Unknown, "InfoViewModel_Unknown", "InfoViewModel_Unknown", Gray, "Gray")]
+        public void ResizableBar_ReadsTheSameOnTheInfoPageInTheStatusBarAndInTheReport(
+            EResizableBarStatus status, string textKey, string reportKey, string dot, string statusBar)
         {
             using var subscriptions = new CxLangSubscriptions();
             var systemInfo = new Mock<ISystemInfo>();
-            systemInfo.SetupGet(info => info.ResizableBarD3DStatus).Returns(d3d);
-            systemInfo.SetupGet(info => info.ResizableBarVulkanStatus).Returns(vulkan);
+            systemInfo.SetupGet(info => info.ResizableBarStatus).Returns(status);
+            systemInfo.SetupGet(info => info.ResizableBarHardwareStatus).Returns(Status.Error);
+            systemInfo.SetupGet(info => info.ResizableBarD3DStatus).Returns(Status.Error);
+            systemInfo.SetupGet(info => info.ResizableBarVulkanStatus).Returns(Status.Error);
             // The status properties need only the system info.
             var bar = (StateViewModel)RuntimeHelpers.GetUninitializedObject(typeof(StateViewModel));
             typeof(StateViewModel).GetField("_systemInfo", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(bar, systemInfo.Object);
 
             var model = NewInfoPage(systemInfo.Object);
 
-            Assert.AreEqual(bar.ResizableBarStatus, model.ResizableBarStatusText);
+            Assert.AreEqual(CxLang.T(textKey), bar.ResizableBarStatus);
+            Assert.AreEqual(CxLang.T(textKey), model.ResizableBarStatusText);
+            Assert.AreEqual(CxLang.T(reportKey), InfoViewModel.DescribeStatus(status));
             Assert.AreEqual(dot, model.ResizableBarStatusColor);
             Assert.AreEqual(statusBar, bar.ResizableBarStatusColor);
+            // An integrated GPU has no readings, but the tool tip still says why.
+            Assert.AreEqual(status == EResizableBarStatus.NotApplicable, bar.HasResizableBarDetails);
         }
 
         private static InfoViewModel NewInfoPage(ISystemInfo systemInfo)

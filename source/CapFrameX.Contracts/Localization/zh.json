@@ -1752,6 +1752,7 @@
     // =========================================================================
     // STATUS BAR - Hook overlay status, capture indicators, HAGS status
     // =========================================================================
+    "StateViewModelSystemStatus_NotApplicable": "不适用",
     "StateViewModelSystemStatus_Off": "关",
     "StateViewModelSystemStatus_On": "开",
     "StateViewModelSystemStatus_Partial": "部分",
@@ -1780,6 +1781,7 @@
     "StateView_ResizableBar": "Resizable BAR：",
     "StateView_ResizableBarD3D": "Resizable BAR D3D：",
     "StateView_ResizableBarHW": "Resizable BAR HW：",
+    "StateView_ResizableBarIntegrated": "集成显卡使用系统内存。Resizable BAR 仅对拥有独立显存的显卡有意义。",
     "StateView_ResizableBarVulkan": "Resizable BAR Vulkan：",
     "StateView_SensorLogging": "传感器日志：",
     "StateView_UpdateSystemInfoStatus": "更新系统信息状态",

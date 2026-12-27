@@ -220,6 +220,7 @@ namespace CapFrameX.Test.Mocks
         public string GetCpuName() => _cpuName;
         public IReadOnlyList<string> GetMemoryManufacturers() => Array.Empty<string>();
         public string GetGpuName() => _gpuName;
+        public SelectedGpu GetSelectedGpu() => null;
         public ECpuVendor GetCpuVendor() => DetectCpuVendorFromName(_cpuName);
         public EGpuVendor GetGpuVendor() => DetectGpuVendorFromName(_gpuName);
 

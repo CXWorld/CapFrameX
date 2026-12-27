@@ -39,6 +39,7 @@ namespace CapFrameX.ViewModel
 		private HookOverlayStatus _hookOverlayStatus;
 		private bool _isHookOverlayStatusVisible;
 		private Task _systemInfoStatusUpdateTask;
+		private bool _isSystemInfoRefreshPending;
 
 		private bool IsBeta => _appVersionProvider.GetReleaseChannel() == EUpdateChannel.Beta;
 
@@ -237,6 +238,14 @@ namespace CapFrameX.ViewModel
 					else uiDispatcher.BeginInvoke(apply);
 				});
 
+			// Resizable BAR is the one of the selected adapter, which the sensor service knows once
+			// it has opened the hardware.
+			_appConfiguration.OnValueChanged
+				.Where(x => x.key == nameof(IAppConfiguration.GraphicsAdapter))
+				.Subscribe(_ => uiDispatcher.BeginInvoke(new Action(RefreshSystemInfo)));
+			sensorService.SensorServiceCompletionSource.Task.ContinueWith(
+				_ => uiDispatcher.BeginInvoke(new Action(RefreshSystemInfo)), TaskScheduler.Default);
+
 			_captureService.IsCaptureModeActiveStream
 				.Subscribe(state => IsCaptureModeActive = state);
 
@@ -285,8 +294,12 @@ namespace CapFrameX.ViewModel
 
 		private async Task RefreshSystemInfoAsync()
 		{
+			// The running update may have asked for the adapter before it changed.
 			if (_systemInfoStatusUpdateTask != null && !_systemInfoStatusUpdateTask.IsCompleted)
+			{
+				_isSystemInfoRefreshPending = true;
 				return;
+			}
 
 			var refreshTask = Task.Run(() => _systemInfo.SetSystemInfosStatus());
 			_systemInfoStatusUpdateTask = refreshTask;
@@ -318,6 +331,11 @@ namespace CapFrameX.ViewModel
 				if (ReferenceEquals(_systemInfoStatusUpdateTask, refreshTask) && refreshTask.IsCompleted)
 				{
 					_systemInfoStatusUpdateTask = null;
+					if (_isSystemInfoRefreshPending)
+					{
+						_isSystemInfoRefreshPending = false;
+						RefreshSystemInfo();
+					}
 				}
 			}
 		}

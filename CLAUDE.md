@@ -192,3 +192,4 @@ Files under `.claude/rules/`:
 - `hardware/cpu-load-sensors.md`: Where "CPU Total" and the thread loads come from, false zeros in old records
 - `hardware/intel-performance-limits.md`: MSR 0x64F as limit sensors
 - `hardware/intel-gpu-temperature.md`: Temperature of integrated Intel graphics from the PMT telemetry
+- `hardware/resizable-bar.md`: One status for the selected adapter from PCI, Direct3D and Vulkan

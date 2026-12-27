@@ -957,6 +957,14 @@ namespace CapFrameX.Sensor
             }
         }
 
+        public SelectedGpu GetSelectedGpu()
+        {
+            // Same adapter selection as the GPU sensor filter (auto mode: discrete GPU first)
+            return GetPrimaryGpuHardware() is GenericGpu gpu
+                ? new SelectedGpu { DeviceId = gpu.PciDeviceId, IsIntegrated = !gpu.IsDiscreteGpu }
+                : null;
+        }
+
         public ECpuVendor GetCpuVendor()
         {
             lock (_lockComputer)

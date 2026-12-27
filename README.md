@@ -289,7 +289,7 @@ Restart Claude Desktop. The CapFrameX tools appear in the MCP picker.
 | `cfx_diagnose_capture` | Scans recent log entries for capture-related failures. Pattern library: ETW conflicts, anti-cheat, permissions, PresentMon errors, blacklisted processes, etc. |
 | `cfx_diagnose_general` | Same as above but with focus area (`capture` / `sensors` / `overlay` / `all`). |
 | `cfx_get_capture_timeline` | Chronological capture-related events from the log (hotkey, PresentMon start/stop, session save, errors). |
-| `cfx_get_current_system` | Live system info: CPU, GPU, RAM, OS, motherboard, Resizable BAR (HW + D3D + Vulkan), HAGS, GameMode, PCI BAR sizes. |
+| `cfx_get_current_system` | Live system info: CPU, GPU, RAM, OS, motherboard, Resizable BAR of the selected adapter (HW + D3D + Vulkan), HAGS, GameMode, PCI BAR sizes. |
 | `cfx_get_capture_status` | Read-only capture state: isCapturing, isLocked, current state (Started, Processing, Stopped, …). |
 | `cfx_get_frame_warp_status` | Whether the running game uses NVIDIA Reflex Frame Warp, live from PresentMon; needs **PC Latency**, not the overlay. For a saved capture, `cfx_get_record` returns `frameWarpStatus`. |
 

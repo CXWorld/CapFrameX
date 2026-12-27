@@ -1753,6 +1753,7 @@
     // =========================================================================
     // STATUS BAR - Hook overlay status, capture indicators, HAGS status
     // =========================================================================
+    "StateViewModelSystemStatus_NotApplicable": "해당 없음",
     "StateViewModelSystemStatus_Off": "꺼짐",
     "StateViewModelSystemStatus_On": "켜짐",
     "StateViewModelSystemStatus_Partial": "부분적",
@@ -1781,6 +1782,7 @@
     "StateView_ResizableBar": "Resizable BAR:",
     "StateView_ResizableBarD3D": "Resizable BAR D3D:",
     "StateView_ResizableBarHW": "Resizable BAR HW:",
+    "StateView_ResizableBarIntegrated": "내장 그래픽은 시스템 메모리를 사용합니다. Resizable BAR는 자체 메모리가 있는 그래픽 카드에만 의미가 있습니다.",
     "StateView_ResizableBarVulkan": "Resizable BAR Vulkan:",
     "StateView_SensorLogging": "센서 로깅:",
     "StateView_UpdateSystemInfoStatus": "시스템 정보 상태 업데이트",

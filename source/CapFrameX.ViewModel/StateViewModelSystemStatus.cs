@@ -25,22 +25,30 @@ namespace CapFrameX.ViewModel
 
         public double ResizableBarVulkanSize => Math.Round(_systemInfo.PciBarSizeVulkan / 1024.0 / 1024);
 
-        public bool IsResizableBarEnabled => (IsResizableBarD3DEnabled || IsResizableBarVulkanEnabled) && IsResizableBarHardwareEnabled;
+        public string ResizableBarStatus => GetResizableBarText(_systemInfo.ResizableBarStatus);
 
-        public string ResizableBarStatus
+        public string ResizableBarStatusColor
         {
             get
             {
-                if (IsResizableBarD3DEnabled && IsResizableBarVulkanEnabled) return CxLang.T("StateViewModelSystemStatus_On");
-                if (IsResizableBarD3DEnabled || IsResizableBarVulkanEnabled) return CxLang.T("StateViewModelSystemStatus_Partial");
-                return CxLang.T("StateViewModelSystemStatus_Off");
+                switch (_systemInfo.ResizableBarStatus)
+                {
+                    case EResizableBarStatus.Enabled:
+                        return "LimeGreen";
+                    case EResizableBarStatus.Partial:
+                    case EResizableBarStatus.Disabled:
+                        return "Orange";
+                    default:
+                        return "Gray";
+                }
             }
         }
 
-        public string ResizableBarStatusColor
-            => IsResizableBarD3DEnabled && IsResizableBarVulkanEnabled ? "LimeGreen" : "Orange";
+        public bool IsResizableBarNotApplicable => _systemInfo.ResizableBarStatus == EResizableBarStatus.NotApplicable;
 
-        public bool IsResizableBarAnyStatusValid => IsResizableBarD3DStatusValid || IsResizableBarVulkanStatusValid || IsResizableBarHardwareStatusValid;
+        /// <summary>The status itself is always shown; its tool tip only with something to say.</summary>
+        public bool HasResizableBarDetails => IsResizableBarNotApplicable
+            || IsResizableBarD3DStatusValid || IsResizableBarVulkanStatusValid || IsResizableBarHardwareStatusValid;
 
         public bool IsGameModeEnabled => _systemInfo.GameModeStatus == ESystemInfoTertiaryStatus.Enabled;
 
@@ -63,15 +71,33 @@ namespace CapFrameX.ViewModel
             RaisePropertyChanged(nameof(ResizableBarD3DSize));
             RaisePropertyChanged(nameof(ResizableBarHardwareSize));
             RaisePropertyChanged(nameof(ResizableBarVulkanSize));
-            RaisePropertyChanged(nameof(IsResizableBarEnabled));
+            RaisePropertyChanged(nameof(IsResizableBarNotApplicable));
             RaisePropertyChanged(nameof(ResizableBarStatus));
             RaisePropertyChanged(nameof(ResizableBarStatusColor));
-            RaisePropertyChanged(nameof(IsResizableBarAnyStatusValid));
+            RaisePropertyChanged(nameof(HasResizableBarDetails));
             RaisePropertyChanged(nameof(IsGameModeEnabled));
             RaisePropertyChanged(nameof(IsGameModeStatusValid));
             RaisePropertyChanged(nameof(IsHAGSEnabled));
             RaisePropertyChanged(nameof(IsHAGSStatusValid));
             RaisePropertyChanged(nameof(IsWindowsAnyStatusValid));
 		}
+
+        /// <summary>The words of the status bar and the Info page.</summary>
+        internal static string GetResizableBarText(EResizableBarStatus status)
+        {
+            switch (status)
+            {
+                case EResizableBarStatus.Enabled:
+                    return CxLang.T("StateViewModelSystemStatus_On");
+                case EResizableBarStatus.Partial:
+                    return CxLang.T("StateViewModelSystemStatus_Partial");
+                case EResizableBarStatus.Disabled:
+                    return CxLang.T("StateViewModelSystemStatus_Off");
+                case EResizableBarStatus.NotApplicable:
+                    return CxLang.T("StateViewModelSystemStatus_NotApplicable");
+                default:
+                    return CxLang.T("InfoViewModel_Unknown");
+            }
+        }
     }
 }

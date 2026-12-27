@@ -156,8 +156,7 @@ namespace CapFrameX.ViewModel
         public string HagsStatusColor { get => _hagsStatusColor; set => SetProperty(ref _hagsStatusColor, value); }
         public string GameModeStatusColor { get => _gameModeStatusColor; set => SetProperty(ref _gameModeStatusColor, value); }
 
-        public string ResizableBarStatusText => IsResizableBarPartial
-            ? CxLang.T("StateViewModelSystemStatus_Partial") : GetStatusText(ResizableBarStatus);
+        public string ResizableBarStatusText => StateViewModel.GetResizableBarText(_systemInfo.ResizableBarStatus);
         public string HagsStatusText => GetStatusText(_systemInfo.HardwareAcceleratedGPUSchedulingStatus);
         public string GameModeStatusText => GetStatusText(_systemInfo.GameModeStatus);
 
@@ -632,7 +631,7 @@ namespace CapFrameX.ViewModel
 
         private void UpdateSystemStatus()
         {
-            ResizableBarStatusColor = IsResizableBarPartial ? StatusOrange : GetStatusColor(ResizableBarStatus);
+            ResizableBarStatusColor = GetStatusColor(_systemInfo.ResizableBarStatus);
             HagsStatusColor = GetStatusColor(_systemInfo.HardwareAcceleratedGPUSchedulingStatus);
             GameModeStatusColor = GetStatusColor(_systemInfo.GameModeStatus);
             RaisePropertyChanged(nameof(ResizableBarStatusText));
@@ -644,15 +643,6 @@ namespace CapFrameX.ViewModel
             VbsStatus = PlatformSecurityStatus.ForVirtualizationBasedSecurity(_systemInfo.VirtualizationBasedSecurityStatus);
             MemoryIntegrityStatus = PlatformSecurityStatus.ForMemoryIntegrity(_systemInfo.MemoryIntegrityStatus);
         }
-
-        // As in the status bar: Direct3D and Vulkan disagree.
-        private bool IsResizableBarPartial
-            => (_systemInfo.ResizableBarD3DStatus == ESystemInfoTertiaryStatus.Enabled)
-                != (_systemInfo.ResizableBarVulkanStatus == ESystemInfoTertiaryStatus.Enabled);
-
-        private ESystemInfoTertiaryStatus ResizableBarStatus
-            => _systemInfo.ResizableBarD3DStatus != ESystemInfoTertiaryStatus.Error
-                ? _systemInfo.ResizableBarD3DStatus : _systemInfo.ResizableBarHardwareStatus;
 
         private void OnCopySystemInfo()
         {
@@ -684,7 +674,7 @@ namespace CapFrameX.ViewModel
             AppendReportLine(report, CxLang.T("InfoViewModel_Mainboard"), DescribeWithDetails(MainboardName, MainboardDetails));
             AppendReportLine(report, CxLang.T("InfoViewModel_Memory"), DescribeWithDetails(RamName, RamDetails));
             report.AppendLine();
-            AppendReportLine(report, CxLang.T("InfoView_ResizableBAR"), DescribeStatus(ResizableBarStatus));
+            AppendReportLine(report, CxLang.T("InfoView_ResizableBAR"), DescribeStatus(_systemInfo.ResizableBarStatus));
             AppendReportLine(report, CxLang.T("InfoView_HardwareAcceleratedGPUScheduling"), DescribeStatus(_systemInfo.HardwareAcceleratedGPUSchedulingStatus));
             AppendReportLine(report, CxLang.T("InfoView_WindowsGameMode"), DescribeStatus(_systemInfo.GameModeStatus));
             AppendReportLine(report, CxLang.T("InfoView_SecureBoot"), SecureBootStatus.State);
@@ -718,6 +708,19 @@ namespace CapFrameX.ViewModel
             }
         }
 
+        internal static string DescribeStatus(EResizableBarStatus status)
+        {
+            switch (status)
+            {
+                case EResizableBarStatus.Enabled:
+                    return DescribeStatus(ESystemInfoTertiaryStatus.Enabled);
+                case EResizableBarStatus.Disabled:
+                    return DescribeStatus(ESystemInfoTertiaryStatus.Disabled);
+                default:
+                    return StateViewModel.GetResizableBarText(status);
+            }
+        }
+
         internal static string DescribeComponent(SoftwareComponentStatus status)
             => status.Version == SoftwareComponentStatus.NoValue ? status.State : $"{status.Version} ({status.State})";
 
@@ -736,6 +739,20 @@ namespace CapFrameX.ViewModel
                 case ESystemInfoTertiaryStatus.Enabled:
                     return StatusGreen;
                 case ESystemInfoTertiaryStatus.Disabled:
+                    return StatusOrange;
+                default:
+                    return StatusGray;
+            }
+        }
+
+        private static string GetStatusColor(EResizableBarStatus status)
+        {
+            switch (status)
+            {
+                case EResizableBarStatus.Enabled:
+                    return StatusGreen;
+                case EResizableBarStatus.Partial:
+                case EResizableBarStatus.Disabled:
                     return StatusOrange;
                 default:
                     return StatusGray;

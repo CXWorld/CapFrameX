@@ -22,6 +22,11 @@ namespace CapFrameX.Contracts.Sensor
         string GetGpuDriverVersion();
         string GetCpuName();
         string GetGpuName();
+        /// <summary>
+        /// The GPU whose sensors are shown: the configured adapter, in auto mode the card first.
+        /// <c>null</c> if there is none.
+        /// </summary>
+        SelectedGpu GetSelectedGpu();
         /// <summary>Cached SPD module manufacturers, retaining one entry per identified DIMM.</summary>
         IReadOnlyList<string> GetMemoryManufacturers();
         ECpuVendor GetCpuVendor();
