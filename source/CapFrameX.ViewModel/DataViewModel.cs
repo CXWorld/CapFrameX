@@ -2009,7 +2009,9 @@ namespace CapFrameX.ViewModel
             FrametimeGraphDataContext.Reset();
             FpsGraphDataContext.Reset();
             FrametimeDistributionGraphDataContext.Reset();
-            _localRecordDataServer.CurrentSession = null;
+            FrametimeGraphDataContext.RecordSession = null;
+            FpsGraphDataContext.RecordSession = null;
+            FrametimeDistributionGraphDataContext.RecordSession = null;
             LShapeCollection?.Clear();
             StatisticCollection?.Clear();
             StutteringStatisticCollection?.Clear();

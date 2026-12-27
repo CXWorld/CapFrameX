@@ -32,6 +32,7 @@ namespace CapFrameX.Hotkey
 
         private const uint RID_INPUT = 0x10000003;
         private const uint RIM_TYPEKEYBOARD = 1;
+        private const uint RIDEV_REMOVE = 0x00000001;
         private const uint RIDEV_INPUTSINK = 0x00000100;
         private const ushort RI_KEY_BREAK = 0x01;
         private const ushort RI_KEY_E0 = 0x02;
@@ -99,7 +100,12 @@ namespace CapFrameX.Hotkey
         /// another process has the foreground (RIDEV_INPUTSINK). A process can register a single
         /// window per device type; nothing else in CapFrameX registers the keyboard.
         /// </summary>
-        internal static bool Register(IntPtr window, out int error)
+        internal static bool Register(IntPtr window, out int error) => SetKeyboardDevice(RIDEV_INPUTSINK, window, out error);
+
+        /// <summary>Takes the registration back. Keystrokes already queued as WM_INPUT still arrive.</summary>
+        internal static bool Unregister(out int error) => SetKeyboardDevice(RIDEV_REMOVE, IntPtr.Zero, out error);
+
+        private static bool SetKeyboardDevice(uint flags, IntPtr target, out int error)
         {
             var devices = new[]
             {
@@ -107,15 +113,15 @@ namespace CapFrameX.Hotkey
                 {
                     UsagePage = HID_USAGE_PAGE_GENERIC,
                     Usage = HID_USAGE_GENERIC_KEYBOARD,
-                    Flags = RIDEV_INPUTSINK,
-                    Target = window
+                    Flags = flags,
+                    Target = target
                 }
             };
 
-            bool registered = RegisterRawInputDevices(devices, (uint)devices.Length,
+            bool succeeded = RegisterRawInputDevices(devices, (uint)devices.Length,
                 (uint)Marshal.SizeOf<RAWINPUTDEVICE>());
-            error = registered ? 0 : Marshal.GetLastWin32Error();
-            return registered;
+            error = succeeded ? 0 : Marshal.GetLastWin32Error();
+            return succeeded;
         }
 
         /// <summary>
@@ -165,10 +171,34 @@ namespace CapFrameX.Hotkey
             return true;
         }
 
+        internal delegate void ForegroundChanged(IntPtr hook, uint winEvent, IntPtr window, int objectId, int childId,
+            uint threadId, uint timeMs);
+
+        private const uint EVENT_SYSTEM_FOREGROUND = 0x0003;
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr SetWinEventHook(uint eventMin, uint eventMax, IntPtr module, ForegroundChanged callback,
+            uint processId, uint threadId, uint flags);
+
+        /// <summary>
+        /// Calls <paramref name="callback"/> on this thread's message loop whenever another window comes
+        /// to the front, windows of this process included. The caller keeps the delegate alive; the
+        /// hook ends with the thread.
+        /// </summary>
+        internal static bool WatchForeground(ForegroundChanged callback)
+            => SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, IntPtr.Zero, callback, 0, 0, 0) != IntPtr.Zero;
+
+        [DllImport("user32.dll")]
+        private static extern short GetAsyncKeyState(int virtualKey);
+
+        internal static bool IsKeyHeld(int virtualKey) => (GetAsyncKeyState(virtualKey) & 0x8000) != 0;
+
         /// <summary>The process owning the foreground window; 0 when there is none.</summary>
-        internal static int GetForegroundProcessId()
+        internal static int GetForegroundProcessId() => GetProcessId(GetForegroundWindow());
+
+        /// <summary>The process owning a window; 0 for none.</summary>
+        internal static int GetProcessId(IntPtr window)
         {
-            var window = GetForegroundWindow();
             if (window == IntPtr.Zero)
                 return 0;
 

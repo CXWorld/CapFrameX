@@ -104,7 +104,7 @@ public sealed class AggregationEndpointTests(AggregationApiFactory factory)
 
         var preview = await PreviewAsync(new AggregationRequest(ids));
 
-        var expected = Provider.GetMetricAnalysis(all, all, false, "P1", "P0dot2");
+        var expected = Provider.GetMetricAnalysis(new MetricSamples { Frametimes = all, Displaytimes = all }, false, "P1", "P0dot2");
         Assert.True(preview.CanAggregate);
         Assert.Equal(expected.Average, preview.Result!.Average);
         Assert.Equal(expected.Second, preview.Result.Second);
@@ -112,7 +112,7 @@ public sealed class AggregationEndpointTests(AggregationApiFactory factory)
         Assert.Equal(4, preview.Result.Runs);
         Assert.Equal(all.Count, preview.Result.Frames);
 
-        var expectedWithout = Provider.GetMetricAnalysis(withoutOutlier, withoutOutlier, false, "P1", "P0dot2");
+        var expectedWithout = Provider.GetMetricAnalysis(new MetricSamples { Frametimes = withoutOutlier, Displaytimes = withoutOutlier }, false, "P1", "P0dot2");
         Assert.Equal(expectedWithout.Average, preview.WithoutOutliers!.Average);
         Assert.Equal(expectedWithout.Second, preview.WithoutOutliers.Second);
         Assert.Equal(expectedWithout.Third, preview.WithoutOutliers.Third);
@@ -427,7 +427,7 @@ public sealed class AggregationEndpointTests(AggregationApiFactory factory)
         var frametimes = session.Runs.SelectMany(run => run.CaptureData.MsBetweenPresents).ToArray();
         var displaytimes = session.Runs.SelectMany(run => run.CaptureData.MsBetweenDisplayChange).ToArray();
 
-        return Provider.GetMetricAnalysis(frametimes, displaytimes, false, second, third);
+        return Provider.GetMetricAnalysis(new MetricSamples { Frametimes = frametimes, Displaytimes = displaytimes }, false, second, third);
     }
 
     private static async Task<IList<double>> FrametimesAsync(IEnumerable<string> paths)

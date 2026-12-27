@@ -40,11 +40,6 @@ namespace CapFrameX.ViewModel.DataContext
 
         public ICommand CopyGpuActiveTimePointsCommand { get; }
 
-        public ICommand SavePlotAsSVG { get; }
-
-        public ICommand SavePlotAsPNG { get; }
-
-
         private PlotModel _frametimeModel;
         public PlotModel FrametimeModel
         {
@@ -62,16 +57,13 @@ namespace CapFrameX.ViewModel.DataContext
             IAppConfiguration appConfiguration, 
             IStatisticProvider frametimesStatisticProvider, 
             IEventAggregator eventAggregator) :
-            base(appConfiguration, recordDataServer, frametimesStatisticProvider, eventAggregator)
+            base(appConfiguration, recordDataServer, frametimesStatisticProvider, eventAggregator, "frametimes")
         {
             CopyFrametimeValuesCommand = new DelegateCommand(OnCopyFrametimeValues);
             CopyFrametimePointsCommand = new DelegateCommand(OnCopyFrametimePoints);
 
             CopyGpuActiveTimeValuesCommand = new DelegateCommand(OnCopyGpuActiveTimeValues);
             CopyGpuActiveTimePointsCommand = new DelegateCommand(OnCopyGpuActiveTimePoints);
-
-            SavePlotAsSVG = new DelegateCommand(() => OnSavePlotAsImage("frametimes", "svg"));
-            SavePlotAsPNG = new DelegateCommand(() => OnSavePlotAsImage("frametimes", "png"));
 
             _frametimePlotBuilder = new FrametimePlotBuilder(appConfiguration, frametimesStatisticProvider)
             {

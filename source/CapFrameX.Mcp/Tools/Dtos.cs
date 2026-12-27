@@ -189,6 +189,7 @@ namespace CapFrameX.Mcp.Tools
         [JsonProperty("os")] public string Os { get; set; }
         [JsonProperty("motherboard")] public string Motherboard { get; set; }
         [JsonProperty("ram")] public string Ram { get; set; }
+        [JsonProperty("resizableBar")] public string ResizableBar { get; set; }
         [JsonProperty("resizableBarHardware")] public string ResizableBarHardware { get; set; }
         [JsonProperty("resizableBarD3D")] public string ResizableBarD3D { get; set; }
         [JsonProperty("resizableBarVulkan")] public string ResizableBarVulkan { get; set; }

@@ -272,6 +272,8 @@ namespace CapFrameX.Test.Integration
             Assert.IsFalse(Evaluate(service, "EvaluateRealtimeMetrics"));
             entry.ShowOnOverlay = true;
             Assert.IsTrue(Evaluate(service, "EvaluateRealtimeMetrics"));
+            entry.IsEntryEnabled = false;
+            Assert.IsFalse(Evaluate(service, "EvaluateRealtimeMetrics"), "Chosen, but switched off: nothing shows it.");
         }
 
         private static bool Evaluate(OnlineMetricService service, string method)

@@ -29,13 +29,15 @@ namespace CapFrameX.OSD.Integration
         /// While a stage is under observation, a not-yet-active native status reads as
         /// <see cref="EHookOverlayStatus.Probing"/> with the stage and its remaining budget.
         /// An active or errored status is left alone: the first is the answer, the second is
-        /// not a routing question.
+        /// not a routing question. So is a hidden one while the overlay is off; with the overlay
+        /// on, a hook that has not drawn yet reports itself hidden too.
         /// </summary>
         internal static HookOverlayStatus WithProbe(HookOverlayStatus native,
-            in HookProbeStatusView probe)
+            in HookProbeStatusView probe, bool overlayActive)
         {
             if (native == null || !probe.Observing ||
                 native.State == EHookOverlayStatus.Active ||
+                (native.State == EHookOverlayStatus.Hidden && !overlayActive) ||
                 native.State == EHookOverlayStatus.Error)
                 return native;
             string remaining = probe.RemainingMs > 0

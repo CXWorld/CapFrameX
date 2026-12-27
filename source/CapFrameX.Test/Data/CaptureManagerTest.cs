@@ -7,6 +7,7 @@ using CapFrameX.Contracts.RTSS;
 using CapFrameX.Contracts.Sensor;
 using CapFrameX.Data;
 using CapFrameX.Data.Session.Contracts;
+using CapFrameX.Mcp.Tools;
 using CapFrameX.Monitoring.Contracts;
 using CapFrameX.PMD.Benchlab;
 using CapFrameX.PMD.Powenetics;
@@ -116,6 +117,8 @@ namespace CapFrameX.Test.Data
             _container.Register<CaptureManager>(Reuse.Singleton);
 
             _captureManager = _container.Resolve<CaptureManager>();
+            // Most tests emit no frame after the end, which every capture would wait for.
+            _captureManager.LateFramesLimit = TimeSpan.Zero;
         }
 
         [TestCleanup]
@@ -287,6 +290,72 @@ namespace CapFrameX.Test.Data
 
             await Assert.ThrowsExactlyAsync<ArgumentException>(() => _captureManager.StartCapture(options));
             Assert.IsFalse(_captureManager.IsCapturing);
+        }
+
+        [TestMethod]
+        public async Task McpStartWithDelay_AnswersWhileTheCountdownRuns()
+        {
+            _mockCaptureService.StartCaptureService(null);
+            var tools = new CaptureLifecycleTools(_captureManager, _processList, _appConfigurationMock.Object);
+
+            var start = tools.StartCapture("TestGame.exe", delaySeconds: 10);
+            Assert.AreSame(start, await Task.WhenAny(start, Task.Delay(2000)), "The answer came only after the countdown.");
+            var answer = await start;
+            Assert.IsFalse(answer.Started);
+            Assert.IsTrue(answer.CountdownRunning);
+            Assert.IsTrue(_captureManager.DelayCountdownRunning);
+
+            Assert.IsTrue((await tools.StopCapture()).CancelledDelayCountdown);
+            Assert.IsFalse((await tools.WaitForCaptureCompletion(5)).TimedOut);
+            Assert.IsFalse(_captureManager.IsCapturing);
+        }
+
+        [TestMethod]
+        public async Task McpStartWithDelay_CapturesAfterTheCountdown()
+        {
+            _mockCaptureService.StartCaptureService(null);
+            var tools = new CaptureLifecycleTools(_captureManager, _processList, _appConfigurationMock.Object);
+
+            // The last step of a start; the test must not end before it.
+            var started = new TaskCompletionSource();
+            _overlayServiceMock.Setup(service => service.StartCaptureTimer()).Callback(started.SetResult);
+
+            await tools.StartCapture("TestGame.exe", delaySeconds: 0.3);
+
+            await started.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.IsTrue(_captureManager.IsCapturing);
+        }
+
+        [TestMethod]
+        public async Task McpStartWithoutDelay_SaysThatTheCaptureStarted()
+        {
+            _mockCaptureService.StartCaptureService(null);
+            var tools = new CaptureLifecycleTools(_captureManager, _processList, _appConfigurationMock.Object);
+
+            var answer = await tools.StartCapture("TestGame.exe");
+
+            Assert.IsTrue(answer.Started);
+            Assert.IsFalse(answer.CountdownRunning);
+            Assert.IsTrue(_captureManager.IsCapturing);
+        }
+
+        // A delay this long left the countdown running forever; a capture time this long gave a capture that never ended.
+        [TestMethod]
+        [DataRow(0, 1e8)]
+        [DataRow(1e12, 0)]
+        [DataRow(1e12, 0.1)]
+        [DataRow(0, double.NaN)]
+        public async Task McpStartWithAnImpossibleTime_FailsAndChangesNothing(double captureSeconds, double delaySeconds)
+        {
+            _mockCaptureService.StartCaptureService(null);
+            var tools = new CaptureLifecycleTools(_captureManager, _processList, _appConfigurationMock.Object);
+
+            await Assert.ThrowsExactlyAsync<ArgumentOutOfRangeException>(
+                () => tools.StartCapture("TestGame.exe", captureSeconds, delaySeconds: delaySeconds));
+
+            Assert.IsFalse(_captureManager.DelayCountdownRunning);
+            Assert.IsFalse(_captureManager.IsCapturing);
+            Assert.IsTrue((await tools.StartCapture("TestGame.exe")).Started);
         }
 
         [TestMethod]
@@ -639,6 +708,138 @@ namespace CapFrameX.Test.Data
             await _captureManager.StopCapture();
 
             CollectionAssert.AreEqual(new[] { true, false }, hiddenByCapture);
+        }
+
+        // Closing CapFrameX during a capture lost it and left the overlay switched off.
+        [TestMethod]
+        public async Task FinishCapture_WhileCapturing_WritesTheFileAndShowsTheOverlayAgain()
+        {
+            _appConfigurationMock.Setup(x => x.AutoDisableOverlay).Returns(true);
+            _appConfigurationMock.SetupProperty(x => x.IsOverlayActive, true);
+            using var frames = await StartCaptureWithFrames();
+
+            await _captureManager.FinishCapture();
+
+            Assert.AreEqual(1, _mockRecordManager.FileCount);
+            Assert.IsTrue(_appConfigurationMock.Object.IsOverlayActive);
+        }
+
+        [TestMethod]
+        public async Task FinishCapture_WhileTheFileIsWritten_WaitsForIt()
+        {
+            var writing = new TaskCompletionSource();
+            var written = new TaskCompletionSource();
+            _mockRecordManager.BeforeSave = () => { writing.SetResult(); return written.Task; };
+            using var frames = await StartCaptureWithFrames();
+            var stop = _captureManager.StopCapture();
+            await writing.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+            var finish = _captureManager.FinishCapture();
+            Assert.IsFalse(finish.IsCompleted);
+            written.SetResult();
+            await finish;
+
+            await stop;
+            Assert.AreEqual(1, _mockRecordManager.FileCount);
+        }
+
+        // For example the hotkey just as the capture time ends.
+        [TestMethod]
+        public async Task TwoStopsAtOnce_WriteTheCaptureOnce()
+        {
+            int writes = 0;
+            _mockRecordManager.BeforeSave = () => { Interlocked.Increment(ref writes); return Task.CompletedTask; };
+            using var frames = await StartCaptureWithFrames();
+
+            await Task.WhenAll(_captureManager.StopCapture(), _captureManager.StopCapture());
+
+            Assert.AreEqual(1, writes);
+        }
+
+        [TestMethod]
+        public async Task FinishCapture_DuringTheCountdown_CancelsIt()
+        {
+            _mockCaptureService.StartCaptureService(null);
+            var options = CreateValidCaptureOptions();
+            options.CaptureDelay = 10;
+            var start = _captureManager.StartCapture(options);
+
+            await _captureManager.FinishCapture();
+            await start.WaitAsync(TimeSpan.FromSeconds(5));
+
+            Assert.IsFalse(_captureManager.IsCapturing);
+            Assert.AreEqual(0, _mockRecordManager.FileCount);
+        }
+
+        // The overlay service writes the combined file of a run history a second after the last run.
+        [TestMethod]
+        public async Task FinishCapture_WaitsForTheAggregatedFile()
+        {
+            var written = new TaskCompletionSource();
+            _overlayServiceMock.SetupGet(x => x.AggregatedFileWrite).Returns(written.Task);
+
+            var finish = _captureManager.FinishCapture();
+            Assert.IsTrue(_captureManager.IsBusy);
+            Assert.IsFalse(finish.IsCompleted);
+            written.SetResult();
+            await finish.WaitAsync(TimeSpan.FromSeconds(5));
+
+            Assert.IsFalse(_captureManager.IsBusy);
+        }
+
+        [TestMethod]
+        [DataRow("sensors")]
+        [DataRow("overlay timer")]
+        [DataRow("RTSS")]
+        [DataRow("overlay stream")]
+        [DataRow("run history")]
+        public async Task StopCapture_WritesTheFileAlthoughAnotherServiceFails(string failing)
+        {
+            _appConfigurationMock.Setup(x => x.AutoDisableOverlay).Returns(true);
+            _appConfigurationMock.SetupProperty(x => x.IsOverlayActive, true);
+            using var frames = await StartCaptureWithFrames();
+            var error = new InvalidOperationException("Test");
+            if (failing == "sensors")
+                _mockSensorService.StopError = error;
+            else if (failing == "overlay timer")
+                _overlayServiceMock.Setup(x => x.StopCaptureTimer()).Throws(error);
+            else if (failing == "RTSS")
+                _rtssServiceMock.Setup(x => x.Refresh()).Throws(error);
+            else if (failing == "overlay stream")
+                _overlayServiceMock.Setup(x => x.IsOverlayActiveStream).Throws(error);
+            else
+            {
+                _appConfigurationMock.Setup(x => x.UseRunHistory).Returns(true);
+                _overlayServiceMock.Setup(x => x.AddRunToHistory(It.IsAny<ISessionRun>(), It.IsAny<string>(), It.IsAny<string>())).Throws(error);
+            }
+
+            await _captureManager.StopCapture();
+
+            _rtssServiceMock.Verify(x => x.OnOSDOn(), Times.Once, "RTSS shows its overlays again.");
+            Assert.AreEqual(1, _mockRecordManager.FileCount);
+            Assert.IsFalse(_captureManager.IsBusy);
+            Assert.IsTrue(_appConfigurationMock.Object.IsOverlayActive, "The overlay is shown again.");
+        }
+
+        [TestMethod]
+        public async Task FinishCapture_WithoutACapture_DoesNothing()
+        {
+            await _captureManager.FinishCapture();
+
+            Assert.AreEqual(0, _mockRecordManager.FileCount);
+        }
+
+        private async Task<IDisposable> StartCaptureWithFrames()
+        {
+            _mockCaptureService.AddProcess("TargetGame", 4321, "0x00000005");
+            _mockCaptureService.UseRealQpcTime = true;
+            _mockCaptureService.StartCaptureService(null);
+            _captureManager.StartFillArchive();
+            var frames = new FrameEmitter(_mockCaptureService, ("TargetGame.exe", 4321, 10.0));
+            await Task.Delay(300);
+            await _captureManager.StartCapture(CaptureOptionsFor("TargetGame", 4321));
+            await Task.Delay(500);
+            return frames;
         }
 
         [TestMethod]
@@ -1042,6 +1243,280 @@ namespace CapFrameX.Test.Data
             Assert.AreEqual(0, _captureManager.CaptureBuffer.Count);
         }
 
+        // The archive ends at the first row of the capture, whatever process it comes from. Without a row of
+        // the target in both, the capture was thrown away.
+        [TestMethod]
+        [DataRow(0)]
+        [DataRow(600, DisplayName = "They also filled the archive")]
+        public async Task Capture_BeginningWithRowsOfAnotherProcess_IsWritten(int otherRowsBefore)
+        {
+            StartTargetAndOther();
+            EmitTarget(1, 20);
+            EmitOther(otherRowsBefore);
+            await _captureManager.StartCapture(CaptureOptionsFor("TargetGame", 4321));
+            BeginCaptureWithOther();
+            EmitTarget(21, 60);
+            await StopAndAssertWrittenFrames(22, 60);
+        }
+
+        [TestMethod]
+        public async Task Capture_TakesEveryFrameOnceAcrossTheStart()
+        {
+            StartTargetAndOther();
+            using var stop = new CancellationTokenSource();
+            int emitted = 0;
+            var frames = Task.Run(() =>
+            {
+                while (!stop.IsCancellationRequested)
+                {
+                    EmitTarget(++emitted, emitted);
+                    EmitOther(2);
+                    Thread.SpinWait(2000);
+                }
+            });
+            await Task.Delay(100);
+            await _captureManager.StartCapture(CaptureOptionsFor("TargetGame", 4321));
+            await Task.Delay(100);
+            stop.Cancel();
+            await frames;
+            await WaitUntilBufferIsStable();
+            await _captureManager.StopCapture();
+
+            Assert.AreEqual(1, _mockRecordManager.FileCount, "No capture was written.");
+            var written = WrittenFrames();
+            Assert.IsTrue(written.Length > 50, $"Only {written.Length} frames were written.");
+            CollectionAssert.AreEqual(Enumerable.Range(written[0], written.Length).ToArray(), written);
+            Assert.AreEqual(emitted, written[^1]);
+        }
+
+        // A game that was started again: rows of its former process are still in the archive.
+        [TestMethod]
+        public async Task Capture_AfterTheTargetWasRestarted_IsWritten()
+        {
+            StartTargetAndOther();
+            EmitTarget(1, 20, processId: 1111);
+            EmitTarget(1, 20);
+            await _captureManager.StartCapture(CaptureOptionsFor("TargetGame", 4321));
+            EmitTarget(21, 60);
+            await StopAndAssertWrittenFrames(22, 60);
+        }
+
+        // The archive holds more frames of the former swap chain than the capture has of the new one.
+        [TestMethod]
+        public async Task Capture_AfterTheSwapChainChanged_IsWritten()
+        {
+            StartTargetAndOther();
+            EmitTarget(1, 200, "0x00000001");
+            EmitTarget(201, 203, "0x00000002");
+            await _captureManager.StartCapture(CaptureOptionsFor("TargetGame", 4321));
+            EmitTarget(204, 260, "0x00000002");
+            await StopAndAssertWrittenFrames(205, 260);
+        }
+
+        // The pause was taken off the end of the capture, or left it without a frame.
+        [TestMethod]
+        public async Task Capture_StartedWhileTheTargetPauses_IsWritten()
+        {
+            StartTargetAndOther();
+            EmitTarget(1, 20);
+            await Task.Delay(1000);
+            await _captureManager.StartCapture(CaptureOptionsFor("TargetGame", 4321));
+            EmitTarget(21, 60);
+            await StopAndAssertWrittenFrames(22, 60);
+        }
+
+        [TestMethod]
+        public async Task Capture_ShorterThanThePauseItStartsIn_IsWritten()
+        {
+            StartTargetAndOther();
+            EmitTarget(1, 20);
+            await Task.Delay(1000);
+            var options = CaptureOptionsFor("TargetGame", 4321);
+            options.CaptureTime = 0.5;
+            await _captureManager.StartCapture(options);
+            EmitTarget(21, 60);
+            Assert.IsTrue(SpinWait.SpinUntil(() => _captureManager.LockCaptureService, TimeSpan.FromSeconds(10)), "The capture time did not end it.");
+            await _captureManager.FinishCapture();
+
+            Assert.AreEqual(1, _mockRecordManager.FileCount, "No capture was written.");
+            CollectionAssert.AreEqual(Enumerable.Range(21, 40).ToArray(), WrittenFrames());
+        }
+
+        // Rows arrive for some time after the end; a file made of them alone would show another moment.
+        [TestMethod]
+        public async Task Capture_WithoutAFrameOfTheTargetInItsTime_WritesNoFile()
+        {
+            StartTargetAndOther();
+            EmitTarget(1, 20);
+            var options = CaptureOptionsFor("TargetGame", 4321);
+            options.CaptureTime = 0.5;
+            await _captureManager.StartCapture(options);
+            Assert.IsTrue(SpinWait.SpinUntil(() => _captureManager.LockCaptureService, TimeSpan.FromSeconds(10)), "The capture time did not end it.");
+            await Task.Delay(300);
+            EmitTarget(21, 60);
+            await _captureManager.FinishCapture();
+
+            Assert.AreEqual(0, _mockRecordManager.FileCount);
+            Assert.IsTrue(LogEntries().Contains("The target process has shown no frame during the capture."));
+        }
+
+        // The process list drops the former process up to a second after its exit.
+        [TestMethod]
+        public async Task Capture_OfATargetRestartingAtTheStart_IsWritten()
+        {
+            StartTargetAndOther();
+            EmitTarget(1, 20);
+            await _captureManager.StartCapture(CaptureOptionsFor("TargetGame", 4321));
+            EmitTarget(21, 60, processId: 4322);
+            await StopAndAssertWrittenFrames(22, 60);
+        }
+
+        // Rows arrive for 2.5 s after the end. When those of a new swap chain were the most, the file held only
+        // frames from after the capture (with a capture time) or was not written.
+        [TestMethod]
+        [DataRow(0d, 22, DisplayName = "Ended by hand")]
+        [DataRow(1d, 21, DisplayName = "Ended by the capture time")]
+        public async Task Capture_BeforeTheSwapChainChanges_IsWritten(double captureTime, int first)
+        {
+            StartTargetAndOther();
+            EmitTarget(1, 20);
+            var options = CaptureOptionsFor("TargetGame", 4321);
+            options.CaptureTime = captureTime;
+            await _captureManager.StartCapture(options);
+            EmitTarget(21, 60);
+            await EndAndAssertWrittenFrames(captureTime, () => EmitTarget(61, 200, "0x00000002"), first, 60);
+        }
+
+        [TestMethod]
+        public async Task Capture_BeforeTheTargetIsRestarted_IsWritten()
+        {
+            StartTargetAndOther();
+            EmitTarget(1, 20);
+            await _captureManager.StartCapture(CaptureOptionsFor("TargetGame", 4321));
+            EmitTarget(21, 60);
+            await EndAndAssertWrittenFrames(0, () => EmitTarget(61, 100, processId: 4322), 22, 60);
+        }
+
+        // The rows of PresentMon can arrive later than the 2.5 s every capture waits for.
+        [TestMethod]
+        public async Task Capture_WhoseLastRowsArriveLate_IsWrittenToItsEnd()
+        {
+            _captureManager.LateFramesLimit = TimeSpan.FromSeconds(10);
+            StartTargetAndOther();
+            EmitTarget(1, 20);
+            await _captureManager.StartCapture(CaptureOptionsFor("TargetGame", 4321));
+            EmitTarget(21, 40);
+            _mockCaptureService.HoldRows();
+            EmitTarget(41, 60);
+            var stop = _captureManager.StopCapture();
+            await Task.Delay(300);
+            EmitTarget(61, 62);
+            await Task.Delay(3200);
+            _mockCaptureService.ReleaseHeldRows();
+            await stop;
+
+            AssertWrittenFrames(22, 60);
+        }
+
+        // The capture time counts from the first frame, so frames shown after the stop belong to it as well.
+        [TestMethod]
+        public async Task Capture_CountedFromAFrameAfterAPause_IsWrittenToItsEnd()
+        {
+            _captureManager.LateFramesLimit = TimeSpan.FromSeconds(10);
+            StartTargetAndOther();
+            EmitTarget(1, 20);
+            var options = CaptureOptionsFor("TargetGame", 4321);
+            options.CaptureTime = 1;
+            await _captureManager.StartCapture(options);
+            await Task.Delay(700);
+            EmitTarget(21, 30);
+            Assert.IsTrue(SpinWait.SpinUntil(() => _captureManager.LockCaptureService, TimeSpan.FromSeconds(10)), "The capture time did not end it.");
+            await Task.Delay(100);
+            EmitTarget(31, 40);
+            _mockCaptureService.HoldRows();
+            EmitTarget(41, 60);
+            await Task.Delay(1000);
+            EmitTarget(61, 62);
+            await Task.Delay(2400);
+            _mockCaptureService.ReleaseHeldRows();
+            await _captureManager.FinishCapture();
+
+            AssertWrittenFrames(21, 60);
+        }
+
+        [TestMethod]
+        public async Task Capture_OfATargetThatShowsNoMoreFrames_IsWrittenAfterTheLimit()
+        {
+            _captureManager.LateFramesLimit = TimeSpan.FromSeconds(1);
+            StartTargetAndOther();
+            EmitTarget(1, 20);
+            await _captureManager.StartCapture(CaptureOptionsFor("TargetGame", 4321));
+            EmitTarget(21, 60);
+            await StopAndAssertWrittenFrames(22, 60);
+            Assert.IsTrue(LogEntries().Any(entry => entry.StartsWith("Waited ")));
+        }
+
+        private void StartTargetAndOther()
+        {
+            _mockCaptureService.AddProcess("TargetGame", 4321, "0x00000005");
+            _mockCaptureService.AddProcess("OtherApp", 5555, "0x00000006");
+            _mockCaptureService.UseRealQpcTime = true;
+            _mockCaptureService.StartCaptureService(null);
+            _captureManager.StartFillArchive();
+        }
+
+        // The frame time numbers the frames.
+        private void EmitTarget(int first, int last, string swapChain = "0x00000001", int processId = 4321)
+        {
+            for (int number = first; number <= last; number++)
+                _mockCaptureService.EmitCustomFrame("TargetGame.exe", processId, number, swapChain: swapChain);
+        }
+
+        private void EmitOther(int count)
+        {
+            for (int i = 0; i < count; i++)
+                _mockCaptureService.EmitCustomFrame("OtherApp.exe", 5555, 1);
+        }
+
+        private void BeginCaptureWithOther()
+        {
+            EmitOther(3);
+            Assert.IsTrue(SpinWait.SpinUntil(() => LogEntries().Contains("Stopped filling Archive"), TimeSpan.FromSeconds(5)));
+        }
+
+        // The file of a capture without a set time begins with the second frame after the start.
+        private int[] WrittenFrames() => _mockRecordManager.LastConvertedPresentLines
+            .Select(line => (int)double.Parse(line.Split(',')[MockCaptureService.MsBetweenPresents_INDEX], CultureInfo.InvariantCulture))
+            .ToArray();
+
+        // Rows that arrive between the end of the capture and the writing of its file do not belong to it.
+        private async Task EndAndAssertWrittenFrames(double captureTime, Action emitAfterTheEnd, int first, int last)
+        {
+            await WaitUntilBufferIsStable();
+            Task stop = captureTime > 0 ? Task.CompletedTask : _captureManager.StopCapture();
+            Assert.IsTrue(SpinWait.SpinUntil(() => _captureManager.LockCaptureService, TimeSpan.FromSeconds(10)), "The capture did not end.");
+            await Task.Delay(300);
+            emitAfterTheEnd();
+            await stop;
+            await _captureManager.FinishCapture();
+
+            AssertWrittenFrames(first, last);
+        }
+
+        private async Task StopAndAssertWrittenFrames(int first, int last)
+        {
+            await WaitUntilBufferIsStable();
+            await _captureManager.StopCapture();
+
+            AssertWrittenFrames(first, last);
+        }
+
+        private void AssertWrittenFrames(int first, int last)
+        {
+            Assert.AreEqual(1, _mockRecordManager.FileCount, "No capture was written.");
+            CollectionAssert.AreEqual(Enumerable.Range(first, last - first + 1).ToArray(), WrittenFrames());
+        }
+
         [TestMethod]
         public async Task Capture_StopsTheArchiveOnTheFirstRowOfAnyProcess()
         {
@@ -1068,49 +1543,41 @@ namespace CapFrameX.Test.Data
             Assert.AreEqual(0, _mockRecordManager.FileCount);
         }
 
+        // The capture that is being written still needs its options, times and sensor data.
         [TestMethod]
-        public async Task FinishedCapture_LeavesTheBufferOfANewCaptureAlone()
+        public async Task StartCapture_WhileThePreviousFileIsWritten_IsRefused()
         {
-            // MCP and REST start a capture without waiting for LockCaptureService, so a new
-            // capture can run while the previous one is still being written.
-            _mockCaptureService.AddProcess("GameA", 4321, "0x00000005");
-            _mockCaptureService.AddProcess("GameB", 7777, "0x00000008");
-            _mockCaptureService.UseRealQpcTime = true;
-            _mockCaptureService.StartCaptureService(null);
-            _captureManager.StartFillArchive();
-            var saveGate = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var writing = new TaskCompletionSource();
+            var written = new TaskCompletionSource();
+            _mockRecordManager.BeforeSave = () => { writing.SetResult(); return written.Task; };
+            using var frames = await StartCaptureWithFrames();
+            var stop = _captureManager.StopCapture();
+            await writing.Task.WaitAsync(TimeSpan.FromSeconds(10));
 
-            using (new FrameEmitter(_mockCaptureService, ("GameA.exe", 4321, 10.0), ("GameB.exe", 7777, 20.0)))
-            {
-                await Task.Delay(300);
-                await _captureManager.StartCapture(CaptureOptionsFor("GameA", 4321));
-                await Task.Delay(500);
-
-                _mockRecordManager.BeforeSave = () => saveGate.Task;
-                Task stopA = _captureManager.StopCapture();
-                Assert.IsTrue(SpinWait.SpinUntil(() => _mockRecordManager.LastConvertedPresentLines.Count > 0,
-                    TimeSpan.FromSeconds(10)), "Capture A never reached its write.");
-
-                await _captureManager.StartCapture(CaptureOptionsFor("GameB", 7777));
-                await Task.Delay(500);
-
-                saveGate.SetResult(true);
-                await stopA;
-                Assert.AreEqual(1, _mockRecordManager.FileCount, "Capture A was not written.");
-                Assert.IsTrue(_captureManager.CaptureBuffer.Count > 0,
-                    "Writing capture A released the buffer of capture B.");
-                await Task.Delay(300);
-            }
-            await WaitUntilBufferIsStable();
+            await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => _captureManager.StartCapture(CaptureOptionsFor("TargetGame", 4321)));
+            written.SetResult();
+            await stop;
 
             _mockRecordManager.BeforeSave = null;
+            await _captureManager.StartCapture(CaptureOptionsFor("TargetGame", 4321));
+            await Task.Delay(500);
             await _captureManager.StopCapture();
+            Assert.AreEqual(2, _mockRecordManager.FileCount);
+        }
 
-            Assert.AreEqual(2, _mockRecordManager.FileCount, "Capture B was not written.");
-            var linesOfB = _mockRecordManager.LastConvertedPresentLines;
-            Assert.IsTrue(linesOfB.Count > 20, $"Capture B has only {linesOfB.Count} frames.");
-            CollectionAssert.AreEqual(new[] { "GameB.exe" },
-                linesOfB.Select(line => line.Split(',')[MockCaptureService.ApplicationName_INDEX]).Distinct().ToArray());
+        [TestMethod]
+        public async Task StartCapture_DuringTheCountdown_IsRefused()
+        {
+            _mockCaptureService.StartCaptureService(null);
+            var options = CreateValidCaptureOptions();
+            options.CaptureDelay = 10;
+            var start = _captureManager.StartCapture(options);
+
+            await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => _captureManager.StartCapture(CreateValidCaptureOptions()));
+
+            Assert.IsTrue(_captureManager.DelayCountdownRunning);
+            await _captureManager.FinishCapture();
+            await start.WaitAsync(TimeSpan.FromSeconds(5));
         }
 
         private static CaptureOptions CaptureOptionsFor(string processName, int processId) => new CaptureOptions

@@ -41,8 +41,8 @@ public sealed class HookStatusWordsTests
     public void Ways_are_tried_one_after_another()
     {
         var native = Native(Live | NativeHookStatusFlags.Visible);
-        var second = HookOverlayStatusEvaluator.WithProbe(Evaluated(native), new HookProbeStatusView(true, 2, 4, "generic", 9000));
-        var only = HookOverlayStatusEvaluator.WithProbe(Evaluated(native), new HookProbeStatusView(true, 1, 1, "generic", 9000));
+        var second = HookOverlayStatusEvaluator.WithProbe(Evaluated(native), new HookProbeStatusView(true, 2, 4, "generic", 9000), overlayActive: true);
+        var only = HookOverlayStatusEvaluator.WithProbe(Evaluated(native), new HookProbeStatusView(true, 1, 1, "generic", 9000), overlayActive: true);
 
         Assert.Equal(EHookOverlayStatus.Probing, Say(second, native).State);
         Assert.Contains(": 2 of 4.", Say(second, native).Detail);
@@ -90,7 +90,7 @@ public sealed class HookStatusWordsTests
         }
 
         // While other ways are tried, that is what counts.
-        var probing = HookOverlayStatusEvaluator.WithProbe(Evaluated(native), new HookProbeStatusView(true, 1, 3, "generic", 9000));
+        var probing = HookOverlayStatusEvaluator.WithProbe(Evaluated(native), new HookProbeStatusView(true, 1, 3, "generic", 9000), overlayActive: true);
 
         Assert.Equal(EHookOverlayStatus.Probing, Say(probing, native).State);
     }

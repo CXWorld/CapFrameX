@@ -24,7 +24,6 @@ using Prism.Mvvm;
 using Prism.Navigation.Regions;
 using System;
 using System.ComponentModel;
-using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
@@ -141,10 +140,19 @@ namespace CapFrameX.ViewModel
             {
                 _captureDelayString = value;
 
-                if (double.TryParse(_captureDelayString, out _))
-                    _appConfiguration.CaptureDelay = Convert.ToDouble(value, CultureInfo.InvariantCulture);
+                if (TryParseSeconds(value, out double delay))
+                    _appConfiguration.CaptureDelay = delay;
                 RaisePropertyChanged();
             }
+        }
+
+        /// <summary>
+        /// Shows the delay in use again after input that is no number.
+        /// </summary>
+        public void RestoreCaptureDelay()
+        {
+            _captureDelayString = _appConfiguration.CaptureDelay.ToString(CultureInfo.InvariantCulture);
+            RaisePropertyChanged(nameof(CaptureDelayString));
         }
 
         public string CaptureStartDelayString
@@ -431,8 +439,7 @@ namespace CapFrameX.ViewModel
         public ObservableCollection<string> ProcessesToCapture { get; }
             = new ObservableCollection<string>();
 
-        public ObservableConcurrentCollection<(string, int)> ProcessesInfo { get; }
-            = new ObservableConcurrentCollection<(string, int)>();
+        public IReadOnlyList<(string, int)> ProcessesInfo { get; private set; } = [];
 
         public ObservableCollection<string> ProcessesToIgnore { get; }
             = new ObservableCollection<string>();
@@ -809,8 +816,7 @@ namespace CapFrameX.ViewModel
                     ProcessesToCapture.Remove(process);
                 foreach (var process in processList.Where(process => !ProcessesToCapture.Contains(process)))
                     ProcessesToCapture.Add(process);
-                ProcessesInfo.Clear();
-                ProcessesInfo.AddFromEnumerable(processesInfo);
+                ProcessesInfo = processesInfo;
                 SelectedProcessToCapture = processList.Contains(selectedProcessToCapture)
                     ? selectedProcessToCapture : null;
             }

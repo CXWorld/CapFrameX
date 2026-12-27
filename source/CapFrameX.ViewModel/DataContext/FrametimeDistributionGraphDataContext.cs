@@ -33,23 +33,17 @@ namespace CapFrameX.ViewModel.DataContext
 
         public ICommand CopyDistributionPointsCommand { get; }
 
-        public ICommand SavePlotAsSVG { get; }
-        public ICommand SavePlotAsPNG { get; }
-
-
         private readonly FrametimeDistributionPlotBuilder _frametimeDistributionPlotBuilder;
 
         public FrametimeDistributionGraphDataContext(IRecordDataServer recordDataServer,
                                    IAppConfiguration appConfiguration,
                                    IStatisticProvider frametimesStatisticProvider,
                                    IEventAggregator eventAggregator) :
-            base(appConfiguration, recordDataServer, frametimesStatisticProvider, eventAggregator)
+            base(appConfiguration, recordDataServer, frametimesStatisticProvider, eventAggregator, "distribution")
         {
 
             CopyDistributionPointsCommand = new DelegateCommand(OnCopyDistributionPoints);
 
-            SavePlotAsSVG = new DelegateCommand(() => OnSavePlotAsImage("fps", "svg"));
-            SavePlotAsPNG = new DelegateCommand(() => OnSavePlotAsImage("fps", "png"));
             _frametimeDistributionPlotBuilder = new FrametimeDistributionPlotBuilder(appConfiguration, frametimesStatisticProvider)
             {
                 Translate = ChartTexts.Translate

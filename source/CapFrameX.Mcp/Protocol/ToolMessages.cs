@@ -20,6 +20,15 @@ namespace CapFrameX.Mcp.Protocol
 
         [JsonProperty("inputSchema")]
         public JObject InputSchema { get; set; }
+
+        [JsonProperty("annotations")]
+        public ToolAnnotations Annotations { get; set; }
+    }
+
+    internal class ToolAnnotations
+    {
+        [JsonProperty("readOnlyHint")]
+        public bool ReadOnlyHint { get; set; }
     }
 
     internal class ToolsCallParams

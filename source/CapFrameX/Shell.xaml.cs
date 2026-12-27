@@ -3,8 +3,8 @@ using CapFrameX.Contracts.Configuration;
 using CapFrameX.Contracts.Localization;
 using CapFrameX.Contracts.MVVM;
 using CapFrameX.Contracts.Overlay;
+using CapFrameX.Data;
 using CapFrameX.EventAggregation.Messages;
-using CapFrameX.MVVM;
 using CapFrameX.MVVM.Dialogs;
 using CapFrameX.View.UITracker;
 using CapFrameX.ViewModel;
@@ -60,7 +60,6 @@ namespace CapFrameX
         private const uint MF_BYCOMMAND = 0x00000000;
         private const uint MF_GRAYED = 0x00000001;
         private const uint MF_ENABLED = 0x00000000;
-        private const string ShellDialogHostIdentifier = "ShellDialogHost";
 
         private void SetCloseButtonEnabled(bool enabled)
         {
@@ -77,6 +76,7 @@ namespace CapFrameX
         private bool _isShuttingDown = false;
         private bool _isReadyToClose = false;
         private bool _isTaskbarIconRefreshed = false;
+        private WindowState _shownWindowState;
         private View.OverlayDesignerWindow[] _closingDesigners;
 
         private readonly ISettingsStorage _settingsStorage;
@@ -85,6 +85,7 @@ namespace CapFrameX
         private readonly IEventAggregator _eventAggregator;
         private readonly IOverlayProfileChangeTracker _overlayProfileChangeTracker;
         private readonly Lazy<IOverlayEntryProvider> _overlayEntryProvider;
+        private readonly Lazy<CaptureManager> _captureManager;
 
         private bool? _lastPublishedContentVisibility;
 
@@ -94,12 +95,13 @@ namespace CapFrameX
             IPathService pathService,
             UpdateViewModel updateViewModel, IEventAggregator eventAggregator,
             IOverlayProfileChangeTracker overlayProfileChangeTracker,
-            Lazy<IOverlayEntryProvider> overlayEntryProvider)
+            Lazy<IOverlayEntryProvider> overlayEntryProvider, Lazy<CaptureManager> captureManager)
         {
             _eventAggregator = eventAggregator;
             _appConfiguration = appConfiguration;
             _overlayProfileChangeTracker = overlayProfileChangeTracker;
             _overlayEntryProvider = overlayEntryProvider;
+            _captureManager = captureManager;
             using (StartupPerformanceLogger.Measure("Shell XAML and resource initialization"))
             {
                 InitializeComponent();
@@ -123,6 +125,7 @@ namespace CapFrameX
                 // Start tracking the Window instance.
                 var windowStateTracker = new WindowStateTracker(_pathService.ConfigFolder);
                 windowStateTracker.Tracker.Track(this);
+                RememberShownWindowState();
                 StateChanged += Resize;
 
                 // Both hooks are needed: plain minimize only changes WindowState,
@@ -212,8 +215,27 @@ namespace CapFrameX
             }
         }
 
+        private void RememberShownWindowState()
+        {
+            if (WindowState != WindowState.Minimized)
+                _shownWindowState = WindowState;
+        }
+
+        /// <summary>
+        /// Shows the window as it was before it was minimized or hidden in the tray.
+        /// </summary>
+        public void BringToFront()
+        {
+            Show();
+            if (WindowState == WindowState.Minimized)
+                WindowState = _shownWindowState;
+            Activate();
+        }
+
         private void Resize(object sender, EventArgs e)
         {
+            RememberShownWindowState();
+
             if (WindowState == WindowState.Minimized && (ConfigurationProvider.AppConfiguration?.MinimizeToTray ?? true))
             {
                 Hide();
@@ -238,37 +260,17 @@ namespace CapFrameX
 
         private void SystemTray_TrayLeftMouseDownClick(object sender, RoutedEventArgs e)
         {
-            bool minimizeToTray = ConfigurationProvider.AppConfiguration?.MinimizeToTray ?? true;
-
-            if (minimizeToTray)
-            {
-                if (Visibility == Visibility.Visible)
-                {
-                    Hide();
-                }
-                else
-                {
-                    this.ShowAndFocus();
-                    if (WindowState == WindowState.Minimized)
-                        WindowState = WindowState.Normal;
-                }
-            }
+            if (!IsVisible || WindowState == WindowState.Minimized)
+                BringToFront();
+            else if (ConfigurationProvider.AppConfiguration?.MinimizeToTray ?? true)
+                Hide();
             else
-            {
-                WindowState = WindowState == WindowState.Minimized
-                    ? WindowState.Normal
-                    : WindowState.Minimized;
-
-                if (WindowState == WindowState.Normal)
-                    this.ShowAndFocus();
-            }
+                WindowState = WindowState.Minimized;
         }
 
         private void ShowMainWindow_Click(object sender, RoutedEventArgs e)
         {
-            this.ShowAndFocus();
-            if (WindowState == WindowState.Minimized)
-                WindowState = WindowState.Normal;
+            BringToFront();
         }
 
         private void Exit_Click(object sender, RoutedEventArgs e)
@@ -313,11 +315,11 @@ namespace CapFrameX
             bool closeWasDeferred = false;
             // Owned windows do not receive a cancellable Closing event when their owner
             // closes. Resolve designer edits before the shell starts its shutdown sequence.
-            var designers = Application.Current.Windows.OfType<View.OverlayDesignerWindow>()
+            var designers = OwnedWindows.OfType<View.OverlayDesignerWindow>()
                 .Where(window => window.RequiresCloseConfirmation).ToArray();
             if (designers.Length > 0)
             {
-                BeginDeferredClose(e);
+                await BeginDeferredClose(e);
                 closeWasDeferred = true;
                 foreach (var designer in designers)
                 {
@@ -339,14 +341,10 @@ namespace CapFrameX
             }
             if (_overlayProfileChangeTracker.HasPendingChanges)
             {
-                BeginDeferredClose(e);
+                await BeginDeferredClose(e);
                 closeWasDeferred = true;
 
-                if (!IsVisible)
-                    Show();
-                if (WindowState == WindowState.Minimized)
-                    WindowState = WindowState.Normal;
-                this.ShowAndFocus();
+                BringToFront();
 
                 UnsavedOverlayProfileDialogResult result;
                 try
@@ -369,6 +367,20 @@ namespace CapFrameX
                 saveOverlayProfile = result == UnsavedOverlayProfileDialogResult.SaveAndExit;
             }
 
+            if (_captureManager.Value.IsBusy)
+            {
+                await BeginDeferredClose(e);
+                closeWasDeferred = true;
+                try
+                {
+                    await Task.Run(_captureManager.Value.FinishCapture);
+                }
+                catch (Exception ex)
+                {
+                    Log.Logger.Error(ex, "Error while finishing the running capture during shutdown.");
+                }
+            }
+
             Task pendingSave = Task.CompletedTask;
             if (_settingsStorage is JsonSettingsStorage jsonStorage)
             {
@@ -384,7 +396,7 @@ namespace CapFrameX
             }
 
             if (!closeWasDeferred)
-                BeginDeferredClose(e);
+                await BeginDeferredClose(e);
 
             if (saveOverlayProfile)
             {
@@ -426,17 +438,16 @@ namespace CapFrameX
             CompleteDeferredClose();
         }
 
-        private static async Task<UnsavedOverlayProfileDialogResult> ShowUnsavedOverlayProfileDialogAsync()
+        private async Task<UnsavedOverlayProfileDialogResult> ShowUnsavedOverlayProfileDialogAsync()
         {
-            object result = await DialogHost.Show(
-                new UnsavedOverlayProfileDialog(), ShellDialogHostIdentifier);
+            object result = await ShellDialogHost.ShowDialog(new UnsavedOverlayProfileDialog());
 
             return result is UnsavedOverlayProfileDialogResult dialogResult
                 ? dialogResult
                 : UnsavedOverlayProfileDialogResult.Cancel;
         }
 
-        private static async Task ShowOverlayProfileSaveErrorDialogAsync()
+        private async Task ShowOverlayProfileSaveErrorDialogAsync()
         {
             var dialog = new MessageDialog
             {
@@ -446,10 +457,10 @@ namespace CapFrameX
                 }
             };
 
-            await DialogHost.Show(dialog, ShellDialogHostIdentifier);
+            await ShellDialogHost.ShowDialog(dialog);
         }
 
-        private void BeginDeferredClose(CancelEventArgs e)
+        private async Task BeginDeferredClose(CancelEventArgs e)
         {
             e.Cancel = true;
             _isShuttingDown = true;
@@ -457,11 +468,14 @@ namespace CapFrameX
             {
                 // DialogHost is local to one window. Freeze every designer, including clean
                 // ones, while prompts and settings saves in the shell await user input or I/O.
-                _closingDesigners = Application.Current.Windows.OfType<View.OverlayDesignerWindow>().ToArray();
+                _closingDesigners = OwnedWindows.OfType<View.OverlayDesignerWindow>().ToArray();
                 foreach (var designer in _closingDesigners)
                     designer.SetOwnerClosing(true);
             }
             SetCloseButtonEnabled(false);
+
+            // Show() and Close() throw while the Closing event is still being raised.
+            await System.Windows.Threading.Dispatcher.Yield();
         }
 
         private void AbortDeferredClose()

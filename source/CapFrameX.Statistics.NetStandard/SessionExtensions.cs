@@ -81,7 +81,7 @@ namespace CapFrameX.Statistics.NetStandard
             return value > 0 && !double.IsNaN(value) && !double.IsInfinity(value);
         }
 
-        private static bool IsValidActiveTimeValue(double value)
+        internal static bool IsValidActiveTimeValue(double value)
         {
             return value >= 0 && !double.IsNaN(value) && !double.IsInfinity(value);
         }

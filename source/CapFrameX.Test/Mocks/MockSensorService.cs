@@ -196,11 +196,13 @@ namespace CapFrameX.Test.Mocks
             IsLoggingActiveStream.OnNext(true);
         }
 
+        public Exception StopError { get; set; }
+
         public Task StopSensorLogging()
         {
             _isLogging = false;
             IsLoggingActiveStream.OnNext(false);
-            return Task.CompletedTask;
+            return StopError == null ? Task.CompletedTask : Task.FromException(StopError);
         }
 
         public ISessionSensorData2 GetSensorSessionData()
@@ -218,6 +220,7 @@ namespace CapFrameX.Test.Mocks
         public string GetCpuName() => _cpuName;
         public IReadOnlyList<string> GetMemoryManufacturers() => Array.Empty<string>();
         public string GetGpuName() => _gpuName;
+        public SelectedGpu GetSelectedGpu() => null;
         public ECpuVendor GetCpuVendor() => DetectCpuVendorFromName(_cpuName);
         public EGpuVendor GetGpuVendor() => DetectGpuVendorFromName(_gpuName);
 

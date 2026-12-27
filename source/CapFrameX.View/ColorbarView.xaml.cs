@@ -177,24 +177,24 @@ namespace CapFrameX.View
 
         private void TextBox_MouseLeave(object sender, MouseEventArgs e)
         {
-            var textBox = sender as TextBox;
-            if (textBox.Text == string.Empty || textBox.Text == "0")
-                textBox.Text = "500";
-
-            Keyboard.ClearFocus();
+            EndResolutionEntry((TextBox)sender);
         }
 
         private void ResolutionTextBox_PreviewKeyDown(object sender, KeyEventArgs e)
         {
-            var key = e.Key;
-            var textBox = sender as TextBox;
-            if (key == Key.Enter)
-            {
-                if (textBox.Text == string.Empty || textBox.Text == "0")
-                    textBox.Text = "500";
+            if (e.Key == Key.Enter)
+                EndResolutionEntry((TextBox)sender);
+        }
 
-                Keyboard.ClearFocus();
-            }
+        private static void EndResolutionEntry(TextBox textBox)
+        {
+            // The mouse also leaves a box while the user types in the other one.
+            if (!textBox.IsFocused)
+                return;
+
+            // The binding updates when the box loses the logical focus; ClearFocus only ends the keyboard focus.
+            FocusManager.SetFocusedElement(FocusManager.GetFocusScope(textBox), null);
+            Keyboard.ClearFocus();
         }
 
         private void NumberValidationTextBox(object sender, TextCompositionEventArgs e)

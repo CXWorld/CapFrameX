@@ -8,6 +8,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -250,6 +251,33 @@ namespace CapFrameX.Test.View
             double above = Visuals(menu).OfType<Border>().First().BorderThickness.Top + Visuals(menu).OfType<ItemsPresenter>().Single().Margin.Top;
             Assert.AreEqual(-above, popup.VerticalOffset);
             Assert.AreEqual(Visuals(menu).OfType<ItemsPresenter>().Single().Margin, MenuAssist.GetMenuItemsPresenterMargin(surface));
+        }
+
+        // The sizes are whole percentages: "1,5" became 15. A limit can have decimals.
+        [TestMethod]
+        [DataRow("RowEditor.SelectionNameSize", false)]
+        [DataRow("RowEditor.SelectionValueSize", false)]
+        [DataRow("RowEditor.SelectedRow.FontSize", false)]
+        [DataRow("SelectedOverlayEntry.ValueFontSize", false)]
+        [DataRow("SelectedOverlayEntry.UpperLimitValue", true)]
+        [DataRow("SelectedOverlayEntry.LowerLimitValue", true)]
+        public void NumberBoxes_TakeAComma_OnlyWhereDecimalsCount(string property, bool takesComma)
+        {
+            var box = Logical(Create(out _)).OfType<TextBox>()
+                .Single(item => item.GetBindingExpression(TextBox.TextProperty)?.ParentBinding.Path.Path == property);
+
+            Assert.IsTrue(Takes(box, "5"));
+            Assert.IsFalse(Takes(box, "a"));
+            foreach (string text in new[] { ",", ".", "-" })
+                Assert.AreEqual(takesComma, Takes(box, text), text);
+        }
+
+        private static bool Takes(TextBox box, string text)
+        {
+            var typed = new TextCompositionEventArgs(InputManager.Current.PrimaryKeyboardDevice, new TextComposition(InputManager.Current, box, text))
+                { RoutedEvent = UIElement.PreviewTextInputEvent };
+            box.RaiseEvent(typed);
+            return !typed.Handled;
         }
 
         private static List<Button> MenuButtons()

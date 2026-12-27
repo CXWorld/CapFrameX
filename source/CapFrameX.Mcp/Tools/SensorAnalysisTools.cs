@@ -30,7 +30,7 @@ namespace CapFrameX.Mcp.Tools
 
         // ─── cfx_get_sensor_time_series ──────────────────────────────────────
 
-        [McpServerTool(Name = "cfx_get_sensor_time_series",
+        [McpServerTool(Name = "cfx_get_sensor_time_series", ReadOnly = true,
             Description = "Returns per-sensor time series for a record run. Sensor key list defaults to 'all'; pass identifiers from cfx_get_sensor_summary.name to narrow. " +
                 "Optional bucket downsampling collapses each bucket to its mean.")]
         public SensorTimeSeriesResult GetSensorTimeSeries(
@@ -122,7 +122,7 @@ namespace CapFrameX.Mcp.Tools
 
         // ─── cfx_correlate_sensors_with_frametime ────────────────────────────
 
-        [McpServerTool(Name = "cfx_correlate_sensors_with_frametime",
+        [McpServerTool(Name = "cfx_correlate_sensors_with_frametime", ReadOnly = true,
             Description = "Computes Pearson correlation between each sensor channel and the frametime curve, aligned on the sensor sample grid (frametimes averaged per sensor sample). " +
                 "Returns sensors sorted by absolute correlation strength — top entries are the channels that best 'explain' frametime variance. " +
                 "Use to find which sensor (e.g. CPU power, GPU temp) tracks stuttering.")]
@@ -204,7 +204,7 @@ namespace CapFrameX.Mcp.Tools
 
         // ─── cfx_get_live_sensor_snapshot ────────────────────────────────────
 
-        [McpServerTool(Name = "cfx_get_live_sensor_snapshot",
+        [McpServerTool(Name = "cfx_get_live_sensor_snapshot", ReadOnly = true,
             Description = "Returns the current value of every detected hardware sensor (CPU/GPU/RAM/HDD channels) live. " +
                 "Differs from cfx_get_sensor_summary which reads aggregates from saved records.")]
         public async Task<LiveSensorSnapshotResult> GetLiveSensorSnapshot(
@@ -261,7 +261,7 @@ namespace CapFrameX.Mcp.Tools
 
         // ─── cfx_list_sensor_sources ─────────────────────────────────────────
 
-        [McpServerTool(Name = "cfx_list_sensor_sources",
+        [McpServerTool(Name = "cfx_list_sensor_sources", ReadOnly = true,
             Description = "Lists the sensor sources/providers active in the current CapFrameX instance, with sensor and hardware counts. " +
                 "Use this to answer 'why are GPU power values missing?' — if a provider is absent here, its channels won't be in records.")]
         public async Task<SensorSourcesResult> ListSensorSources()

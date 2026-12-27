@@ -2,6 +2,13 @@
 {
     public interface ISystemInfo
     {
+        /// <summary>
+        /// The answer to show and to save, for the graphics adapter selected in the settings. The
+        /// three readings below are its parts; they are <see cref="ESystemInfoTertiaryStatus.Error"/>
+        /// for an integrated GPU, to which Resizable BAR does not apply.
+        /// </summary>
+        EResizableBarStatus ResizableBarStatus { get; }
+
         ESystemInfoTertiaryStatus ResizableBarD3DStatus { get; }
 
         ESystemInfoTertiaryStatus ResizableBarVulkanStatus { get; }

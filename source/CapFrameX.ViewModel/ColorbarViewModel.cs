@@ -257,7 +257,8 @@ namespace CapFrameX.ViewModel
             get { return _appConfiguration.HorizontalGraphExportRes; }
             set
             {
-                _appConfiguration.HorizontalGraphExportRes = value;
+                if (value > 0)
+                    _appConfiguration.HorizontalGraphExportRes = value;
                 RaisePropertyChanged();
             }
         }
@@ -267,7 +268,8 @@ namespace CapFrameX.ViewModel
             get { return _appConfiguration.VerticalGraphExportRes; }
             set
             {
-                _appConfiguration.VerticalGraphExportRes = value;
+                if (value > 0)
+                    _appConfiguration.VerticalGraphExportRes = value;
                 RaisePropertyChanged();
             }
         }

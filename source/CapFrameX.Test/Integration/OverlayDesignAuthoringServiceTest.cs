@@ -345,6 +345,21 @@ namespace CapFrameX.Test.Integration
             Assert.AreEqual(1, draft.Tiles.Count);
         }
 
+        // Neither the replayed snapshot nor the first poll after the request may reach the preview.
+        [TestMethod]
+        public async Task LivePreviewsShowReadingsFromAfterTheRequest()
+        {
+            await _service.CreateProfileAsync("Live", TwoMetrics, null, null);
+            var expected = await _service.RenderPreviewAsync("Live", null, liveValues: true);
+
+            _telemetry.SetLastSnapshot(null);
+            _telemetry.Polls = [99, 61];
+            var preview = await _service.RenderPreviewAsync("Live", null, liveValues: true);
+
+            Assert.AreEqual("live", preview.Values);
+            CollectionAssert.AreEqual(expected.PngBytes, preview.PngBytes);
+        }
+
         [TestMethod]
         public async Task TheSourceCatalogListsReadingsAndFamilies()
         {
@@ -380,9 +395,17 @@ namespace CapFrameX.Test.Integration
 
             public FakeTelemetry()
             {
-                _snapshots = new BehaviorSubject<OverlayTelemetrySnapshot>(new OverlayTelemetrySnapshot(DateTime.UtcNow,
-                    new Dictionary<string, double?> { ["sensor:fps"] = 144, ["sensor:gpu"] = 61 }));
+                _snapshots = new BehaviorSubject<OverlayTelemetrySnapshot>(Snapshot(61));
             }
+
+            /// <summary>The GPU temperature of each poll after a lease.</summary>
+            public double[] Polls { get; set; } = [61, 61];
+
+            /// <summary>The snapshot the stream replays to a new subscriber.</summary>
+            public void SetLastSnapshot(double? gpu) => _snapshots.OnNext(Snapshot(gpu));
+
+            private static OverlayTelemetrySnapshot Snapshot(double? gpu) => new(DateTime.UtcNow,
+                new Dictionary<string, double?> { ["sensor:fps"] = 144, ["sensor:gpu"] = gpu });
 
             /// <summary>The four cores are two P-cores and two E-cores.</summary>
             public bool Hybrid { get; set; }
@@ -406,7 +429,8 @@ namespace CapFrameX.Test.Integration
                 return Task.FromResult<IReadOnlyList<OverlayTelemetrySource>>(sources);
             }
 
-            public IDisposable AcquirePreview() => Disposable.Empty;
+            public IDisposable AcquirePreview()
+                => Observable.Interval(TimeSpan.FromMilliseconds(50)).Zip(Polls, (_, gpu) => Snapshot(gpu)).Subscribe(_snapshots.OnNext);
 
             public void Dispose() => _snapshots.Dispose();
         }

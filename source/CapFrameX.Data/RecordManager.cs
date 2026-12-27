@@ -304,6 +304,24 @@ namespace CapFrameX.Data
             return -1;
         }
 
+        /// <summary>The value of a capture file; an unknown status leaves it out.</summary>
+        internal static string DescribeResizableBar(EResizableBarStatus status)
+        {
+            switch (status)
+            {
+                case EResizableBarStatus.Enabled:
+                    return "Enabled";
+                case EResizableBarStatus.Partial:
+                    return "Partial";
+                case EResizableBarStatus.Disabled:
+                    return "Disabled";
+                case EResizableBarStatus.NotApplicable:
+                    return "Not applicable";
+                default:
+                    return string.Empty;
+            }
+        }
+
         public List<ISystemInfoEntry> GetSystemInfos(IFileRecordInfo recordInfo)
         {
             _logger.LogInformation("Getting Systeminfos");
@@ -1031,7 +1049,7 @@ namespace CapFrameX.Data
             return status != null && status.ProcessId == process.Id ? status : null;
         }
 
-        public async Task<bool> SaveSessionRunsToFile(IEnumerable<ISessionRun> runs, string processName, string comment, string recordDirectory = null, List<ISessionInfo> hwInfo = null)
+        public async Task<bool> SaveSessionRunsToFile(IEnumerable<ISessionRun> runs, string processName, string comment, string recordDirectory = null, List<ISessionInfo> hwInfo = null, string gameName = null)
         {
             var filePath = await GetOutputFilename(processName, recordDirectory);
 
@@ -1116,21 +1134,7 @@ namespace CapFrameX.Data
                     _systemInfo.SetSystemInfosStatus();
                     _updateSystemInfoEvent.Publish(new ViewMessages.UpdateSystemInfo());
 
-                    if (_systemInfo.ResizableBarHardwareStatus != ESystemInfoTertiaryStatus.Error && (_systemInfo.ResizableBarD3DStatus != ESystemInfoTertiaryStatus.Error || _systemInfo.ResizableBarVulkanStatus != ESystemInfoTertiaryStatus.Error))
-                    {
-                        resizableBar = "Disabled";
-                        if (_systemInfo.ResizableBarHardwareStatus == ESystemInfoTertiaryStatus.Enabled)
-                        {
-                            if (_systemInfo.ResizableBarD3DStatus == ESystemInfoTertiaryStatus.Enabled && _systemInfo.ResizableBarVulkanStatus == ESystemInfoTertiaryStatus.Enabled)
-                            {
-                                resizableBar = "Enabled";
-                            }
-                            else if (_systemInfo.ResizableBarD3DStatus == ESystemInfoTertiaryStatus.Enabled || _systemInfo.ResizableBarVulkanStatus == ESystemInfoTertiaryStatus.Enabled)
-                            {
-                                resizableBar = "Partial";
-                            }
-                        }
-                    }
+                    resizableBar = DescribeResizableBar(_systemInfo.ResizableBarStatus);
 
                     if (_systemInfo.GameModeStatus != ESystemInfoTertiaryStatus.Error)
                         winGameMode = _systemInfo.GameModeStatus == ESystemInfoTertiaryStatus.Enabled ? "Enabled" : "Disabled";
@@ -1148,7 +1152,7 @@ namespace CapFrameX.Data
                     {
                         Id = Guid.NewGuid(),
                         ProcessName = processName.Contains(".exe") ? processName : $"{processName}.exe",
-                        GameName = GetGameNameFromFileDescription(processName),
+                        GameName = string.IsNullOrWhiteSpace(gameName) ? GetGameNameFromFileDescription(processName) : gameName,
                         CreationDate = DateTime.UtcNow,
                         DeviceName = deviceName,
                         Motherboard = mbInfo,

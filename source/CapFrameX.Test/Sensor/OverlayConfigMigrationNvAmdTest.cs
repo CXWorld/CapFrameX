@@ -428,8 +428,8 @@ namespace CapFrameX.Test.Sensor
                 "Disabled PC latency should remain in migrated configs without being activated.");
             Assert.IsFalse(pcLatencyEntry.ShowOnOverlayIsEnabled,
                 "The PC latency overlay toggle should remain disabled until the feature is enabled.");
-            Assert.IsFalse(pcLatencyEntry.ShowOnOverlay,
-                "A disabled PC latency entry must not be shown on the overlay.");
+            Assert.IsTrue(pcLatencyEntry.ShowOnOverlay,
+                "The user's choice stays for when the feature is enabled again; IsEntryEnabled keeps the entry off the overlay.");
         }
 
         [TestMethod]

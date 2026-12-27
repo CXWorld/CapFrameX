@@ -131,7 +131,7 @@ namespace CapFrameX.Test.Mocks
         public Func<Task> BeforeSave { get; set; }
 
         public async Task<bool> SaveSessionRunsToFile(IEnumerable<ISessionRun> runs, string processName,
-            string comment, string recordDirectory, List<ISessionInfo> hwInfo)
+            string comment, string recordDirectory, List<ISessionInfo> hwInfo, string gameName = null)
         {
             if (BeforeSave != null)
                 await BeforeSave();

@@ -18,6 +18,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="CapFrameX.Service.Windows.Telemetry.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <None Remove="PawnIo\PawnIO.cat" />
     <None Remove="PawnIo\PawnIO.inf" />
     <None Remove="PawnIo\PawnIO.sys" />

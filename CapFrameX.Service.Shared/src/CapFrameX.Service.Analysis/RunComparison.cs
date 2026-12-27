@@ -92,8 +92,7 @@ public sealed class RunComparison
         // The display times are passed as well, as 1.x does, but read only when its option to
         // measure on display changes is on - which this service does not offer.
         var result = _provider.GetMetricAnalysis(
-            frametimes,
-            frametimes,
+            new MetricSamples { Frametimes = frametimes, Displaytimes = frametimes },
             useDisplayChangeMetrics: false,
             second.ToString(),
             third.ToString());

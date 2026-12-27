@@ -19,7 +19,6 @@ namespace CapFrameX.Test.Data
             {
                 var archive = new FrameRowArchive(capacity);
                 var reference = new List<string[]>();
-                Assert.IsNull(archive.Last);
                 for (int i = 0; i < capacity * 3 + 5; i++)
                 {
                     var row = new[] { i.ToString() };
@@ -28,13 +27,11 @@ namespace CapFrameX.Test.Data
                     reference.Add(row);
 
                     Assert.AreEqual(reference.Count, archive.Count);
-                    Assert.AreSame(reference[reference.Count - 1], archive.Last);
                     CollectionAssert.AreEqual(reference, archive.ToList(), $"capacity {capacity}, row {i}");
                 }
 
                 archive.Clear();
                 Assert.AreEqual(0, archive.Count);
-                Assert.IsNull(archive.Last);
                 Assert.AreEqual(0, archive.Count());
                 archive.Add(new[] { "after clear" });
                 Assert.AreEqual("after clear", archive.Single()[0]);

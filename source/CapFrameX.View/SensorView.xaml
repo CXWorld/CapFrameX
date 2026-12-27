@@ -26,6 +26,7 @@
                 <ResourceDictionary Source="pack://application:,,,/MaterialDesignThemes.Wpf;component/Themes/MaterialDesignTheme.GridSplitter.xaml" />
                 <ResourceDictionary Source="pack://application:,,,/MaterialDesignThemes.Wpf;component/Themes/MaterialDesignTheme.Flipper.xaml" />
                 <ResourceDictionary Source="Styles/CxCards.xaml" />
+                <ResourceDictionary Source="Styles/CxTables.xaml" />
             </ResourceDictionary.MergedDictionaries>
             <mvvm:BoolToVisibilityConverter x:Key="FalseToVisibleConverter" TrueValue="Collapsed" FalseValue="Visible"/>
             <mvvm:BoolToVisibilityConverter x:Key="FalseToCollapsedConverter" TrueValue="Visible" FalseValue="Collapsed"/>
@@ -33,21 +34,13 @@
             <mvvm:InvertBoolConverter x:Key="InvertBoolConverter"/>
             <mvvm:EnumDescriptionConverter x:Key="EnumDescriptionConverter"/>
             <mvvm:UiLabelConverter x:Key="UiLabelConverter"/>
-            <!--Cells of both lists. Auto columns only measure the rows on screen and widened while
-                scrolling, so the columns have fixed or star widths: a longer text ends in an ellipsis
-                and shows in full as the tool tip.-->
-            <Style x:Key="TrimmedCellText" TargetType="{x:Type TextBlock}" BasedOn="{StaticResource MaterialDesignDataGridTextColumnStyle}">
-                <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
-                <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}"/>
-                <Setter Property="ctrls:TrimmedTextToolTip.IsEnabled" Value="True"/>
-            </Style>
         </ResourceDictionary>
     </UserControl.Resources>
     <!--Both cards are 460 wide where there is room and centred by MaxWidth; in a narrower data
         region (about 875 at 1080p and 150 %) they share its width instead of being cut off.-->
     <Grid MaxWidth="930" Margin="5 0">
         <Grid.RowDefinitions>
-            <RowDefinition Height="30"></RowDefinition>
+            <RowDefinition Height="16"></RowDefinition>
             <RowDefinition Height="20*"></RowDefinition>
             <RowDefinition Height="0.5*"></RowDefinition>
         </Grid.RowDefinitions>
@@ -69,7 +62,7 @@
                     <DataGrid Grid.Row="0" x:Name="SensorItemDataGrid" FocusVisualStyle="{x:Null}" Height="Auto" Margin="10 0" FontSize="12"
 					         SelectedIndex="{Binding SelectedSensorEntryIndex}" SelectedItem="{Binding SelectedSensorEntry}" ItemsSource="{Binding SensorEntries}"
 					         CanUserSortColumns="True" CanUserAddRows="False" CanUserDeleteRows="False" AutoGenerateColumns="False" IsEnabled="{Binding Path=UseSensorLogging}"
-					         materialDesign:DataGridAssist.CellPadding="15 5 0 0" materialDesign:DataGridAssist.ColumnHeaderPadding="15 5 0 10" IsSynchronizedWithCurrentItem="False"
+					         materialDesign:DataGridAssist.CellPadding="15 5 0 0" materialDesign:DataGridAssist.ColumnHeaderPadding="15 8 0 8" IsSynchronizedWithCurrentItem="False"
 					         ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.CanContentScroll="True"
                              Style="{StaticResource MaterialDesignDataGrid}"
                              Background="{DynamicResource MaterialDesign.Brush.Card.Background}">
@@ -175,7 +168,7 @@
 
                     <StackPanel Grid.Row="1" Orientation="Vertical" HorizontalAlignment="Center" VerticalAlignment="Bottom">
                         <StackPanel Height="75" Margin="15 5 0 0" Orientation="Horizontal">
-                            <StackPanel Margin="0 15 0 0" VerticalAlignment="Center" Orientation="Horizontal">
+                            <StackPanel VerticalAlignment="Center" Orientation="Horizontal">
                                 <CheckBox IsChecked="{Binding UseSensorLogging, Mode=TwoWay}">
                                     <CheckBox.ToolTip>
                                         <ToolTip MaxWidth="250">
@@ -289,12 +282,12 @@
                                 <TextBlock VerticalAlignment="Center" Foreground="{DynamicResource MaterialDesign.Brush.Foreground}" Text="{loc:Tr SensorView_GroupControl}"/>
                             </StackPanel>
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="20 0 0 0">
-                                <Button Width="28" Height="28" Margin="8 0 0 0" Style="{StaticResource MaterialDesignFloatingActionMiniSecondaryButton}"
+                                <Button Width="28" Height="28" Margin="8 0 0 0" Style="{StaticResource MaterialDesignFloatingActionMiniButton}" Foreground="White"
                                 ToolTip="{loc:Tr SensorView_ResetToDefaults}" Command="{Binding ResetToDefaultCommand}" IsEnabled="{Binding Path=UseSensorLogging}"
                                 materialDesign:RippleAssist.Feedback="#DD000000">
                                     <materialDesign:PackIcon Kind="Restore" Height="22" Width="22" />
                                 </Button>
-                                <Button Width="28" Height="28" Margin="8 0 0 0" Style="{StaticResource MaterialDesignFloatingActionMiniSecondaryButton}"
+                                <Button Width="28" Height="28" Margin="8 0 0 0" Style="{StaticResource MaterialDesignFloatingActionMiniButton}" Foreground="White"
                                     Command="{Binding ResyncPerfmonCommand}"
                                     materialDesign:RippleAssist.Feedback="#DD000000">
                                     <materialDesign:PackIcon Kind="Update" Height="22" Width="22" />
@@ -305,12 +298,12 @@
                                         </ToolTip>
                                     </Button.ToolTip>
                                 </Button>
-                                <Button Width="28" Height="28" Margin="8 0 0 0" Style="{StaticResource MaterialDesignFloatingActionMiniSecondaryButton}"
+                                <Button Width="28" Height="28" Margin="8 0 0 0" Style="{StaticResource MaterialDesignFloatingActionMiniButton}" Foreground="White"
                                     ToolTip="{loc:Tr SensorView_OpenConfigurationFolder}" Command="{Binding OpenConfigFolderCommand}"
                                     materialDesign:RippleAssist.Feedback="#DD000000">
                                     <materialDesign:PackIcon Kind="Folder" Height="22" Width="22" />
                                 </Button>
-                                <Button Width="28" Height="28" Margin="8 0 0 0" Style="{StaticResource MaterialDesignFloatingActionMiniSecondaryButton}"
+                                <Button Width="28" Height="28" Margin="8 0 0 0" Style="{StaticResource MaterialDesignFloatingActionMiniButton}" Foreground="White"
                                     ToolTip="{loc:Tr SensorView_SaveSelectedSensorsForLogging}" Command="{Binding SaveConfigCommand}" IsEnabled="{Binding SaveButtonIsEnable}"
                                     materialDesign:RippleAssist.Feedback="#DD000000">
                                     <materialDesign:PackIcon Kind="ContentSaveSettings" Height="22" Width="22" />
@@ -354,7 +347,7 @@
                                 <Setter Property="Background" Value="{DynamicResource MaterialDesign.Brush.Card.Background}"/>
                             </Style>
                             <Style x:Key="CellStyle" TargetType="DataGridCell">
-                                <Setter Property="Padding" Value="5 5 5 0" />
+                                <Setter Property="Padding" Value="8 5 5 0" />
                                 <Setter Property="Background" Value="{DynamicResource MaterialDesign.Brush.Card.Background}"/>
                                 <Setter Property="BorderBrush" Value="Transparent"/>
                                 <Setter Property="Validation.ErrorTemplate" Value="{x:Null}" />
@@ -402,43 +395,45 @@
                                             CellStyle="{StaticResource CellStyle}"/>
                         </DataGrid.Columns>
                     </DataGrid>
-                    <Button Grid.Row="1" Width="150" Height="45" BorderBrush="Transparent"
-					        Command="{Binding AggregateSensorEntriesCommand}" IsEnabled="{Binding AggregateButtonIsEnable}"
-                            ToolTipService.ShowDuration="25000" Foreground="White" Background="{DynamicResource MaterialDesign.Brush.ToolBar.Item.Background}"> 
-                        <Viewbox Stretch="Uniform" StretchDirection="DownOnly" MaxHeight="32">
-                            <TextBlock Text="{Binding AggregateButtonText}" TextWrapping="Wrap" TextAlignment="Center"/>
-                        </Viewbox>
-                        <Button.ToolTip>
-                            <ToolTip MaxWidth="250">
-                                <TextBlock
-                             Text="{loc:Tr SensorView_ShowSensorStatisticsForAll}" 
-                             TextWrapping="Wrap"/>
-                            </ToolTip>
-                        </Button.ToolTip>
-                    </Button>
-                    <ComboBox Grid.Row="1" Margin="10 0 10 0" VerticalAlignment="Center" HorizontalAlignment="Right"
-					              materialDesign:HintAssist.Hint="{loc:Tr SensorView_Evaluation}"
-                                  materialDesign:HintAssist.HintOpacity=".8"
-					              materialDesign:HintAssist.IsFloating="True" MaxDropDownHeight="200" Width="105" Height="40"
-                                  ToolTipService.ShowDuration="25000"
-					              MouseLeave="EvaluationComboBox_MouseLeave" FontSize="14"
-					              ItemsSource="{Binding Path=EvaluationMethodItemsSource}"
-                                  Foreground="{DynamicResource MaterialDesign.Brush.Foreground}">
-                        <ComboBox.ItemTemplate>
-                            <DataTemplate>
-                                <TextBlock Text="{loc:LanguageBinding {Binding Converter={StaticResource UiLabelConverter}}}"/>
-                            </DataTemplate>
-                        </ComboBox.ItemTemplate>
-                        <ComboBox.SelectedItem>
-                            <Binding Path="EvaluationMethod" Mode="TwoWay" UpdateSourceTrigger="PropertyChanged"/>
-                        </ComboBox.SelectedItem>
-                        <ComboBox.ToolTip>
-                            <TextBlock Text="{loc:Tr SensorView_SelectTheMethodForEvaluating}"
-                                    TextWrapping="Wrap">
+                    <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Center">
+                        <Button Width="150" Height="45" BorderBrush="Transparent"
+    					        Command="{Binding AggregateSensorEntriesCommand}" IsEnabled="{Binding AggregateButtonIsEnable}"
+                                ToolTipService.ShowDuration="25000" Foreground="White" Background="{DynamicResource MaterialDesign.Brush.ToolBar.Item.Background}"> 
+                            <Viewbox Stretch="Uniform" StretchDirection="DownOnly" MaxHeight="32">
+                                <TextBlock Text="{Binding AggregateButtonText}" TextWrapping="Wrap" TextAlignment="Center"/>
+                            </Viewbox>
+                            <Button.ToolTip>
+                                <ToolTip MaxWidth="250">
+                                    <TextBlock
+                                 Text="{loc:Tr SensorView_ShowSensorStatisticsForAll}" 
+                                 TextWrapping="Wrap"/>
+                                </ToolTip>
+                            </Button.ToolTip>
+                        </Button>
+                        <ComboBox Margin="24 0 0 0" VerticalAlignment="Center"
+    					              materialDesign:HintAssist.Hint="{loc:Tr SensorView_Evaluation}"
+                                      materialDesign:HintAssist.HintOpacity=".8"
+    					              materialDesign:HintAssist.IsFloating="True" MaxDropDownHeight="200" Width="105" Height="40"
+                                      ToolTipService.ShowDuration="25000"
+    					              MouseLeave="EvaluationComboBox_MouseLeave" FontSize="14"
+    					              ItemsSource="{Binding Path=EvaluationMethodItemsSource}"
+                                      Foreground="{DynamicResource MaterialDesign.Brush.Foreground}">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{loc:LanguageBinding {Binding Converter={StaticResource UiLabelConverter}}}"/>
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                            <ComboBox.SelectedItem>
+                                <Binding Path="EvaluationMethod" Mode="TwoWay" UpdateSourceTrigger="PropertyChanged"/>
+                            </ComboBox.SelectedItem>
+                            <ComboBox.ToolTip>
+                                <TextBlock Text="{loc:Tr SensorView_SelectTheMethodForEvaluating}"
+                                        TextWrapping="Wrap">
 
-                            </TextBlock>
-                        </ComboBox.ToolTip>
-                    </ComboBox>
+                                </TextBlock>
+                            </ComboBox.ToolTip>
+                        </ComboBox>
+                    </StackPanel>
                 </Grid>
             </DockPanel>
         </Border>

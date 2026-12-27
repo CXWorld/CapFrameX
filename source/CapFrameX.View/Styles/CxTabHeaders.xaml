@@ -16,6 +16,7 @@
                     <DockPanel KeyboardNavigation.TabNavigation="Local">
                         <DockPanel DockPanel.Dock="Top" Panel.ZIndex="1">
                             <ContentPresenter DockPanel.Dock="Right"
+                                              TextElement.Foreground="{DynamicResource MaterialDesign.Brush.Foreground}"
                                               Content="{Binding Path=(ctrls:TabHeaderPanel.Trailing), RelativeSource={RelativeSource TemplatedParent}}" />
                             <ctrls:TabHeaderPanel Focusable="False"
                                                   IsItemsHost="True"

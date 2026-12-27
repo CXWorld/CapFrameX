@@ -362,6 +362,19 @@ namespace CapFrameX.Hotkey
             }
         }
 
+        /// <summary>
+        /// Starts over with the keys held now, after a time without raw input: key-downs and key-ups of
+        /// that time are unknown.
+        /// </summary>
+        internal void ResumeTracking(Func<int, bool> isHeld, int eventTime)
+        {
+            for (int virtualKey = 0; virtualKey < _down.Length; virtualKey++)
+            {
+                _down[virtualKey] = isHeld(virtualKey);
+                _lastMakeTime[virtualKey] = eventTime;
+            }
+        }
+
         internal void OnRawKey(in RawKeyEvent key, HotkeyRegistration[] registrations, long heartbeatMs,
             ICollection<WitnessedHotkeyPress> verdicts)
         {

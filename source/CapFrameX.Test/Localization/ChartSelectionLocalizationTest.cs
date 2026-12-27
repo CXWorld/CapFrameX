@@ -151,6 +151,43 @@ namespace CapFrameX.Test.Localization
             }
         }
 
+        // With "Show GPU-Busy times", the L-shape chart kept the title of the times shown before.
+        [TestMethod]
+        [DataRow("Frametimes", "ComparisonViewModel_GPUActiveTimeMs")]
+        [DataRow("FPS", "ComparisonViewModel_PresentFPS")]
+        public void ComparisonLShapeTitle_NamesTheTimesInTheChart(string view, string title)
+        {
+            using var subscriptions = new CxLangSubscriptions();
+            var model = new ComparisonViewModel(Mock.Of<IStatisticProvider>(), Mock.Of<IFrametimeAnalyzer>(),
+                new EventAggregator(), Configuration(), null, Mock.Of<ILogger<ComparisonViewModel>>());
+            typeof(ComparisonViewModel).GetMethod("InitializePlotModels", BindingFlags.NonPublic | BindingFlags.Instance)
+                .Invoke(model, null);
+
+            model.SelectedChartView = view;
+            model.ShowGpuActiveLineCharts = true;
+            typeof(ComparisonViewModel).GetMethod("UpdateComparisonMetricSourceLabels", BindingFlags.NonPublic | BindingFlags.Instance)
+                .Invoke(model, null);
+
+            Assert.AreEqual(CxLang.T(title), model.ComparisonLShapeYAxisLabel.Trim());
+        }
+
+        // Below a legend of several rows, the chart of the smallest window is lower than the title is long.
+        [TestMethod]
+        public void ComparisonCharts_ShowTheTitleOfTheirVerticalAxisInFull()
+        {
+            using var subscriptions = new CxLangSubscriptions();
+            var model = new ComparisonViewModel(Mock.Of<IStatisticProvider>(), Mock.Of<IFrametimeAnalyzer>(),
+                new EventAggregator(), Configuration(), null, Mock.Of<ILogger<ComparisonViewModel>>());
+            typeof(ComparisonViewModel).GetMethod("InitializePlotModels", BindingFlags.NonPublic | BindingFlags.Instance)
+                .Invoke(model, null);
+
+            foreach (var chart in new[] { model.ComparisonFrametimesModel, model.ComparisonFpsModel, model.ComparisonDistributionModel })
+            {
+                var axis = chart.Axes.Single(candidate => candidate.Key == "yAxis");
+                Assert.IsFalse(axis.ClipTitle, axis.Title);
+            }
+        }
+
         // The Values selectors show translated item texts, but the view models, the chart manager and the
         // Comparison view's triggers compare SelectedChartView with the English keys.
         [TestMethod]

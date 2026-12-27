@@ -1,5 +1,6 @@
 ﻿using CapFrameX.Contracts.Configuration;
 using Microsoft.Extensions.Logging;
+using Newtonsoft.Json;
 using System;
 using System.Collections.Generic;
 using LibreHardwareMonitor.Hardware.Simulation;
@@ -7,7 +8,6 @@ using System.Linq;
 using System.Reactive.Linq;
 using System.Reactive.Subjects;
 using System.Runtime.CompilerServices;
-using System.Windows.Forms;
 
 namespace CapFrameX.Configuration
 {
@@ -1039,13 +1039,31 @@ namespace CapFrameX.Configuration
         }
         public List<string> ComparisonLineGraphColors
         {
-            get => Get<List<string>>(new List<string>
-        {
+            get => Get<List<string>>(LineGraphColors("#FFF000B4"));
+            set
+            {
+                _settingsStorage.SetValue(LineGraphColorsChosen, true);
+                Set(value);
+            }
+        }
+
+        private const string LineGraphColorsChosen = "ComparisonLineGraphColorsChosen";
+
+        private static List<string> LineGraphColors(string last) =>
+        [
             "#FF76B900", "#FFED1C24", "#FF0071C5", "#FFF17D20",
             "#FFFFB400", "#FF6400A0", "#FF9865EB", "#FF00FFFF",
-            "#FFA0522D", "#FF0000CD", "#FF000000"
-        });
-            set => Set(value);
+            "#FFA0522D", "#FF0000CD", last
+        ];
+
+        // The last color was black, which the dark theme hides. The defaults are stored at the first
+        // start, so the settings of everyone who never changed a color hold them. A black the user chose stays.
+        private void ReplaceFormerLineGraphColors()
+        {
+            if (!TryGetStoredValue(LineGraphColorsChosen, out bool _)
+                && TryGetStoredValue(nameof(ComparisonLineGraphColors), out List<string> stored)
+                && stored?.SequenceEqual(LineGraphColors("#FF000000")) == true)
+                _settingsStorage.SetValue(nameof(ComparisonLineGraphColors), LineGraphColors("#FFF000B4"));
         }
 
 
@@ -1315,7 +1333,7 @@ namespace CapFrameX.Configuration
             catch (KeyNotFoundException)
             {
             }
-            catch (InvalidOperationException)
+            catch (Exception error) when (error is InvalidOperationException or JsonException)
             {
                 // A hand-edited value of the wrong type counts as missing.
             }
@@ -1327,21 +1345,11 @@ namespace CapFrameX.Configuration
         public CapFrameXConfiguration(ILogger<CapFrameXConfiguration> logger, ISettingsStorage settingsStorage)
         {
             _settingsStorage = settingsStorage;
-            try
-            {
-                _settingsStorage.Load().Wait();
-            }
-            catch (Exception ex)
-            {
-                logger.LogError(ex, "Error Loading Configuration");
-                MessageBox.Show(ex.Message + Environment.NewLine + ex.InnerException?.Message
-                    + "\n\n" + "Possible solution: delete AppSettings.json under MyDocuments\\CapFrameX\\Configuration" +
-                    " and then restart CapFrameX.", "Error");
-                throw;
-            }
+            _settingsStorage.Load().Wait();
 
             if (PortableModeDetector.IsPortableMode)
                 StoreFoldersRelative();
+            ReplaceFormerLineGraphColors();
 
             _overlayRenderer = LoadOverlayRenderer();
         }

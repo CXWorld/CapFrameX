@@ -91,6 +91,9 @@ namespace CapFrameX.Data
         private CaptureOptions _currentCaptureOptions;
         private long _timestampStopCapture;
         private bool _isCapturing;
+        private readonly object _stopGate = new object();
+        private bool _isStopping;
+        private Task _stopTask = Task.CompletedTask;
         private ISubject<CaptureStatus> _captureStatusChange =
             new BehaviorSubject<CaptureStatus>(new CaptureStatus { Status = ECaptureStatus.Stopped });
         private List<float> _aggregatedRTSSFrameTimes;
@@ -116,6 +119,13 @@ namespace CapFrameX.Data
         public bool LockCaptureService { get; private set; }
 
         public bool DelayCountdownRunning { get; set; }
+
+        /// <summary>
+        /// A capture counts until its file is written: <see cref="IsCapturing"/> turns false before
+        /// that, <see cref="LockCaptureService"/> only after. The combined file of an aggregation follows later.
+        /// </summary>
+        public bool IsBusy => IsCapturing || LockCaptureService || DelayCountdownRunning
+            || !_overlayService.AggregatedFileWrite.IsCompleted;
 
         public bool OSDAutoDisabled { get; set; } = false;
 
@@ -193,6 +203,9 @@ namespace CapFrameX.Data
             return GetAllFilteredProcesses(filter);
         }
 
+        // About 24 days; the timers take no more than 49.
+        private const double MaxTimerSeconds = int.MaxValue / 1000;
+
         public async Task StartCapture(CaptureOptions options)
         {
             // Logged first thing: next to the hotkey log lines this shows how long the request
@@ -200,13 +213,18 @@ namespace CapFrameX.Data
             _logger.LogInformation("Capture start requested for {process} (PID {pid}).",
                 options.ProcessInfo.Item1, options.ProcessInfo.Item2);
 
-            if (IsCapturing)
+            if (IsCapturing || DelayCountdownRunning)
                 throw new InvalidOperationException("Capture already running.");
+            // Its options, times and sensor data are still needed.
+            if (LockCaptureService)
+                throw new InvalidOperationException("The previous capture is still being saved.");
 
             if (!GetAllFilteredProcesses(new HashSet<string>()).Contains(options.ProcessInfo))
                 throw new ArgumentException($"Process {options.ProcessInfo} not found");
             if (options.RecordDirectory != null && !Directory.Exists(options.RecordDirectory))
                 throw new ArgumentException($"RecordDirectory {options.RecordDirectory} does not exist");
+            if (!(options.CaptureDelay <= MaxTimerSeconds && options.CaptureTime <= MaxTimerSeconds))
+                throw new ArgumentOutOfRangeException(nameof(options), $"The delay and the capture time can be {MaxTimerSeconds} seconds at most.");
 
             if (options.CaptureDelay <= 0)
                 AttachOsdTrace(options.ProcessInfo.Item2);
@@ -305,9 +323,8 @@ namespace CapFrameX.Data
             else
                 _captureStatusChange.OnNext(new CaptureStatus() { Status = ECaptureStatus.StartedTimer });
 
-            bool intializedStartTime = false;
-            double captureDataArchiveLastTime = 0;
-            string[] firstRow = null;
+            List<string[]> archivedRows = null;
+            bool archivedRowsAdded = false;
 
             // Replace the previous subscription instead of assigning over it, the way
             // StartFillArchive already does. The handle is the only way to dispose one, so
@@ -329,48 +346,21 @@ namespace CapFrameX.Data
                 _disposableCaptureStream = _captureService
                     .FrameDataStream
                     .Skip(1)
+                    // Still on the producer thread, where the archive has already received this row: what it
+                    // holds before the row and the rows from here on are every frame once.
+                    .Do(lineSplit => archivedRows ??= TakeArchivedRows(targetProcess, lineSplit))
                     .ObserveOn(_captureStreamScheduler)
                     .Subscribe(lineSplit =>
                     {
-                        if (GetProcessNameFromDataLine(lineSplit) == targetProcess)
-                            captureData.Add(lineSplit);
-
-                        // The archive stops once the stream overlaps it. The first row of any
-                        // process shows that, so the archive stops as early as it always did.
-                        firstRow ??= lineSplit;
-
-                        if (!intializedStartTime)
+                        if (!archivedRowsAdded)
                         {
-                            double captureDataFirstTime = 0;
-                            try
-                            {
-                                captureDataFirstTime = GetCpuStartQpcFromDataLine(firstRow);
-                            }
-                            catch { return; }
-
-                            lock (_archiveLock)
-                            {
-                                if (_captureDataArchive.Count > 0)
-                                {
-                                    try
-                                    {
-                                        captureDataArchiveLastTime = GetCpuStartQpcFromDataLine(_captureDataArchive.Last);
-                                    }
-                                    catch { return; }
-                                }
-                            }
-
-                            if (captureDataFirstTime < captureDataArchiveLastTime)
-                            {
-                                intializedStartTime = true;
-
-                                // stop filling archive
-                                _fillArchive = false;
-                                _disposableArchiveStream?.Dispose();
-
-                                _logEntryManager.AddLogEntry("Stopped filling Archive", ELogMessageType.AdvancedInfo, false);
-                            }
+                            archivedRowsAdded = true;
+                            lock (captureData) captureData.AddRange(archivedRows);
+                            _logEntryManager.AddLogEntry("Stopped filling Archive", ELogMessageType.AdvancedInfo, false);
                         }
+
+                        if (GetProcessNameFromDataLine(lineSplit) == targetProcess)
+                            lock (captureData) captureData.Add(lineSplit); // see HasFrameAfterTheEnd
                     });
             }
 
@@ -426,16 +416,74 @@ namespace CapFrameX.Data
             if (!IsCapturing)
                 throw new InvalidOperationException("No capture running.");
 
-            _logEntryManager.AddLogEntry("Capture finished", ELogMessageType.BasicInfo, false);
+            await StopRunningCapture();
+        }
 
-            LockCaptureService = true;
+        /// <summary>
+        /// Ends a running capture or countdown, and completes once the files of the last capture are written.
+        /// </summary>
+        public async Task FinishCapture()
+        {
+            if (DelayCountdownRunning)
+                await StopCapture();
 
+            await StopRunningCapture();
+            await _overlayService.AggregatedFileWrite;
+        }
+
+        /// <summary>
+        /// The hotkey, the end of the capture time and the exit can stop the same capture. It is
+        /// stopped once, and all of them wait for its file.
+        /// </summary>
+        private Task StopRunningCapture()
+        {
+            lock (_stopGate)
+            {
+                if (IsCapturing && !_isStopping)
+                {
+                    _isStopping = true;
+                    LockCaptureService = true;
+                    // On a thread of its own: under the load of a game, the pool can take seconds to start it.
+                    _stopTask = Task.Factory.StartNew(StopAndWriteCapture, CancellationToken.None,
+                        TaskCreationOptions.LongRunning, TaskScheduler.Default).Unwrap();
+                }
+
+                return _stopTask;
+            }
+        }
+
+        private async Task StopAndWriteCapture()
+        {
             long stopQpc = Stopwatch.GetTimestamp();
             using var trace = Interlocked.Exchange(ref _osdTrace, null);
+            try
+            {
+                List<string[]> captureData;
+                try
+                {
+                    captureData = await StopRecording((double)stopQpc / Stopwatch.Frequency);
+                }
+                finally
+                {
+                    _isStopping = false;
+                }
+
+                await WriteExtractedCaptureDataToFileAsync(captureData, trace, stopQpc);
+            }
+            finally
+            {
+                LockCaptureService = false;
+            }
+        }
+
+        private async Task<List<string[]>> StopRecording(double qpcTimeStop)
+        {
+            _logEntryManager.AddLogEntry("Capture finished", ELogMessageType.BasicInfo, false);
+
             _timestampStopCapture = new DateTimeOffset(DateTime.UtcNow).ToUnixTimeMilliseconds();
-            await _sensorService.StopSensorLogging();
+            await TryStop(_sensorService.StopSensorLogging);
             _soundManager.PlaySound(Sound.CaptureStopped);
-            _overlayService.StopCaptureTimer();
+            TryStop(_overlayService.StopCaptureTimer);
             _autoCompletionDisposableStream?.Dispose();
             _captureStatusChange.OnNext(new CaptureStatus() { Status = ECaptureStatus.Processing });
 
@@ -446,20 +494,11 @@ namespace CapFrameX.Data
             if (OSDAutoDisabled)
             {
                 OSDAutoDisabled = false;
-                // The renderer may have been switched off during the capture; then the overlay stays off.
-                if (_appConfiguration.OverlayRenderer != EOverlayRenderer.Off)
-                {
-                    _appConfiguration.IsOverlayActive = true;
-                    _overlayService.IsOverlayActiveStream.OnNext(true);
-                }
-                // Gives back what the start took, also after a switch to another renderer.
-                if (_rtssOsdAutoDisabled)
-                    _rtssService.OnOSDOn();
-                _rtssOsdAutoDisabled = false;
+                TryStop(ShowAutoDisabledOverlay);
+                TryStop(ShowAutoDisabledRtssOsd);
             }
 
-            if (_appConfiguration.FeedsRtss())
-                _rtssService.Refresh();
+            TryStop(RefreshRtss);
 
             _logEntryManager.AddLogEntry($"Running offset of {PRESICE_OFFSET}ms to gather latest frames", ELogMessageType.AdvancedInfo, false);
 
@@ -467,6 +506,7 @@ namespace CapFrameX.Data
             // This capture's rows. A capture that starts once IsCapturing is false puts its own
             // list in place, which must neither be written here nor released.
             var captureData = _captureData;
+            await TryStop(() => WaitForLateFrames(captureData, qpcTimeStop));
             IsCapturing = false;
 
             // Stop Present logging
@@ -478,15 +518,105 @@ namespace CapFrameX.Data
                 _captureStreamScheduler = null;
             }
 
-            StopPmdLogging();
+            TryStop(StopPmdLogging);
 
             _logEntryManager.AddLogEntry("Processing captured data", ELogMessageType.BasicInfo, false);
 
+            TryStop(RefreshRtss);
+
+            return captureData;
+        }
+
+        /// <summary>
+        /// PresentMon's rows arrive in waves about a second apart, some of them later than PRESICE_OFFSET.
+        /// A frame of the target from after the end shows that all frames before it are there. A game that
+        /// shows none any more is waited for until <see cref="LateFramesLimit"/>.
+        /// </summary>
+        private async Task WaitForLateFrames(List<string[]> captureData, double qpcTimeStop)
+        {
+            var waiting = Stopwatch.StartNew();
+            while (!HasFrameAfterTheEnd(captureData, qpcTimeStop) && waiting.Elapsed < LateFramesLimit)
+                await Task.Delay(50);
+
+            if (waiting.ElapsedMilliseconds >= 50)
+                _logEntryManager.AddLogEntry($"Waited {waiting.ElapsedMilliseconds}ms longer for the latest frames", ELogMessageType.AdvancedInfo, false);
+        }
+
+        private bool HasFrameAfterTheEnd(List<string[]> captureData, double qpcTimeStop)
+        {
+            string[] firstFrame, newestFrame;
+            lock (captureData)
+            {
+                firstFrame = captureData.Find(row => GetCpuStartQpcFromDataLine(row) >= _qpcTimeStart);
+                newestFrame = captureData.LastOrDefault();
+            }
+
+            if (firstFrame == null)
+                return false;
+
+            // A capture time counts from the first frame, which may come long after the start.
+            double end = IsEndedByCaptureTime()
+                ? Math.Max(qpcTimeStop, GetCpuStartQpcFromDataLine(firstFrame) + _currentCaptureOptions.CaptureTime)
+                : qpcTimeStop;
+
+            // GetAdjustedCaptureData compares in whole milliseconds.
+            return GetCpuStartQpcFromDataLine(newestFrame) > end + 0.001;
+        }
+
+        private bool IsEndedByCaptureTime()
+        {
+            var stopwatchTime = (_timestampStopCapture - _timestampStartCapture) / 1000d;
+            var definedTime = _currentCaptureOptions.CaptureTime;
+            return definedTime > 0 && !(stopwatchTime < definedTime - 0.2 && stopwatchTime > 0);
+        }
+
+        private void ShowAutoDisabledOverlay()
+        {
+            // The renderer may have been switched off during the capture; then the overlay stays off.
+            if (_appConfiguration.OverlayRenderer == EOverlayRenderer.Off)
+                return;
+
+            _appConfiguration.IsOverlayActive = true;
+            _overlayService.IsOverlayActiveStream.OnNext(true);
+        }
+
+        private void ShowAutoDisabledRtssOsd()
+        {
+            // Gives back what the start took, also after a switch to another renderer.
+            if (_rtssOsdAutoDisabled)
+                _rtssService.OnOSDOn();
+            _rtssOsdAutoDisabled = false;
+        }
+
+        private void RefreshRtss()
+        {
             if (_appConfiguration.FeedsRtss())
                 _rtssService.Refresh();
+        }
 
-            await WriteExtractedCaptureDataToFileAsync(captureData, trace, stopQpc);
-            LockCaptureService = false;
+        // A service that fails at the stop must not cost the captured frames.
+        private async Task TryStop(Func<Task> step)
+        {
+            try
+            {
+                await step();
+            }
+            catch (Exception e)
+            {
+                _logger.LogError(e, "Error while stopping the capture. Its file is written nevertheless.");
+            }
+        }
+
+        private void TryStop(Action step)
+        {
+            try
+            {
+                step();
+            }
+            catch (Exception e)
+            {
+                _logger.LogError(e, "Error while stopping the capture. Its file is written nevertheless.");
+            }
         }
 
         private void AttachOsdTrace(int pid)
@@ -578,6 +708,24 @@ namespace CapFrameX.Data
             {
                 _captureDataArchive.Add(lineSplit); // a ring of ARCHIVE_LENGTH rows
             }
+        }
+
+        /// <summary>
+        /// Ends the archive and returns its rows of the process from before the first row of the capture.
+        /// </summary>
+        private List<string[]> TakeArchivedRows(string processName, string[] firstRow)
+        {
+            List<string[]> rows;
+            lock (_archiveLock)
+            {
+                _fillArchive = false;
+                rows = _captureDataArchive
+                    .TakeWhile(row => !ReferenceEquals(row, firstRow))
+                    .Where(row => GetProcessNameFromDataLine(row) == processName)
+                    .ToList();
+            }
+            _disposableArchiveStream?.Dispose();
+            return rows;
         }
 
         private void ResetArchive()
@@ -716,7 +864,7 @@ namespace CapFrameX.Data
                 if (string.IsNullOrWhiteSpace(_currentCaptureOptions.ProcessInfo.Item1))
                     throw new InvalidDataException("Invalid process name!");
 
-                var adjustedCaptureData = GetAdjustedCaptureData(captureData);
+                var adjustedCaptureData = GetAdjustedCaptureData(captureData, (double)stopQpc / Stopwatch.Frequency);
 
                 if (!adjustedCaptureData.Any())
                 {
@@ -754,7 +902,7 @@ namespace CapFrameX.Data
 
                 if (_appConfiguration.UseRunHistory)
                 {
-                    await Task.Factory.StartNew(() => _overlayService.AddRunToHistory(sessionRun, _currentCaptureOptions.ProcessInfo.Item1, _currentCaptureOptions.RecordDirectory));
+                    TryStop(() => _overlayService.AddRunToHistory(sessionRun, _currentCaptureOptions.ProcessInfo.Item1, _currentCaptureOptions.RecordDirectory));
                 }
 
                 // The PresentMon drain has finished. Copy committed events while saving
@@ -794,26 +942,26 @@ namespace CapFrameX.Data
             }
             finally
             {
-                // Otherwise the buffer stays referenced until the next capture. MCP and REST start
-                // captures without waiting for LockCaptureService, so a new capture may already
-                // have put its own list in place; that one is kept.
+                // Otherwise the buffer stays referenced until the next capture. After a save LockCaptureService
+                // is already false, so a new capture may have put its own list in place; that one is kept.
                 Interlocked.CompareExchange(ref _captureData, new List<string[]>(), captureData);
                 await traceExport;
             }
         }
 
+        // How much longer than PRESICE_OFFSET the end of a capture is waited for.
+        internal TimeSpan LateFramesLimit { get; set; } = TimeSpan.FromSeconds(2.5);
+
         // The buffer of the running capture; empty between captures.
         internal IReadOnlyList<string[]> CaptureBuffer => _captureData;
 
-        private List<string[]> GetAdjustedCaptureData(List<string[]> captureData)
+        private List<string[]> GetAdjustedCaptureData(List<string[]> captureData, double qpcTimeStop)
         {
             if (!captureData.Any())
             {
                 _logEntryManager.AddLogEntry($"No available capture Data...", ELogMessageType.Error, false);
                 return Enumerable.Empty<string[]>().ToList();
             }
-
-            var stopwatchTime = (_timestampStopCapture - _timestampStartCapture) / 1000d;
 
             if (string.IsNullOrWhiteSpace(_captureTimeString))
             {
@@ -822,144 +970,65 @@ namespace CapFrameX.Data
             }
 
             var definedTime = _currentCaptureOptions.CaptureTime;
-            bool autoTermination = _currentCaptureOptions.CaptureTime > 0;
+            bool autoTermination = IsEndedByCaptureTime();
 
-            if (autoTermination)
+            _logEntryManager.AddLogEntry($"Raw data count: {captureData.Count} frames of the target process '{_currentCaptureOptions.ProcessInfo.Item1}'",
+                ELogMessageType.AdvancedInfo, false);
+
+            // The archive may hold rows of a former instance of the game, or of a swap chain it has given up.
+            // The rows that arrive after the stop may already be those of the next one.
+            var framesOfCapture = captureData.Where(line =>
             {
-                if (stopwatchTime < definedTime - 0.2 && stopwatchTime > 0)
-                    autoTermination = false;
+                var startTimeOfFrame = GetCpuStartQpcFromDataLine(line);
+                return startTimeOfFrame >= _qpcTimeStart && startTimeOfFrame <= qpcTimeStop;
+            }).ToList();
+
+            if (!framesOfCapture.Any())
+            {
+                _logEntryManager.AddLogEntry("The target process has shown no frame during the capture.", ELogMessageType.Error, false);
+                return Enumerable.Empty<string[]>().ToList();
             }
 
-            var uniqueProcessIdDict = new Dictionary<string, HashSet<string>>();
-
-            foreach (var filteredCaptureDataLine in captureData)
+            if (framesOfCapture.Select(GetProcessIdFromDataLine).Distinct().Count() > 1)
             {
-                var currentProcess = GetProcessNameFromDataLine(filteredCaptureDataLine);
-                var currentProcessId = GetProcessIdFromDataLine(filteredCaptureDataLine);
-
-                if (!uniqueProcessIdDict.ContainsKey(currentProcess))
-                {
-                    var idHashSet = new HashSet<string>
-                    {
-                        currentProcessId
-                    };
-                    uniqueProcessIdDict.Add(currentProcess, idHashSet);
-                }
-                else
-                    uniqueProcessIdDict[currentProcess].Add(currentProcessId);
-            }
-
-            if (uniqueProcessIdDict.Any(dict => dict.Value.Count() > 1))
                 _logEntryManager.AddLogEntry($"Multi instances detected. Capture data will be filtered.", ELogMessageType.BasicInfo, false);
-
-            _logEntryManager.AddLogEntry($"Raw data counts - Archive: {_captureDataArchive.Count} frames, Capture: {captureData.Count} frames of the target process",
-                ELogMessageType.AdvancedInfo, false);
-
-            var filteredArchive = _captureDataArchive.Where(line =>
-            {
-                var currentProcess = GetProcessNameFromDataLine(line);
-                return currentProcess == _currentCaptureOptions.ProcessInfo.Item1 && uniqueProcessIdDict[currentProcess].Count() == 1;
-            }).ToList();
-
-            var filteredCaptureData = captureData.Where(line =>
-            {
-                var currentProcess = GetProcessNameFromDataLine(line);
-                return currentProcess == _currentCaptureOptions.ProcessInfo.Item1 && uniqueProcessIdDict[currentProcess].Count() == 1;
-            }).ToList();
-
-            _logEntryManager.AddLogEntry($"After process filter - Archive: {filteredArchive.Count} frames, Capture: {filteredCaptureData.Count} frames " +
-                $"(target process: '{_currentCaptureOptions.ProcessInfo.Item1}')",
-                ELogMessageType.AdvancedInfo, false);
+                return Enumerable.Empty<string[]>().ToList();
+            }
 
             // Filter by dominant SwapChainAddress to handle mixed swap chain scenarios (e.g., CS2 with DXGI + Vulkan)
-            var allProcessFilteredData = filteredArchive.Concat(filteredCaptureData).ToList();
-            if (allProcessFilteredData.Any())
+            var swapChains = framesOfCapture
+                .GroupBy(GetSwapChainAddressFromDataLine)
+                .Select(chain => (Address: chain.Key, Frames: chain.Count()))
+                .OrderByDescending(chain => chain.Frames)
+                .ToList();
+
+            if (swapChains.Count > 1)
             {
-                var swapChainCounts = allProcessFilteredData
-                    .GroupBy(line => GetSwapChainAddressFromDataLine(line))
-                    .ToDictionary(g => g.Key, g => g.Count());
+                var swapChainInfo = string.Join(", ", swapChains.Select(chain => $"'{chain.Address}': {chain.Frames}"));
 
-                if (swapChainCounts.Count > 1)
-                {
-                    var dominantSwapChain = swapChainCounts.OrderByDescending(kvp => kvp.Value).First();
-                    var filteredOutCount = allProcessFilteredData.Count - dominantSwapChain.Value;
-
-                    // Log swap chain distribution in archive vs capture data for debugging
-                    var archiveSwapChainCounts = filteredArchive
-                        .GroupBy(line => GetSwapChainAddressFromDataLine(line))
-                        .ToDictionary(g => g.Key, g => g.Count());
-                    var captureSwapChainCounts = filteredCaptureData
-                        .GroupBy(line => GetSwapChainAddressFromDataLine(line))
-                        .ToDictionary(g => g.Key, g => g.Count());
-
-                    var archiveSwapChainInfo = string.Join(", ", archiveSwapChainCounts.Select(kvp => $"'{kvp.Key}': {kvp.Value}"));
-                    var captureSwapChainInfo = string.Join(", ", captureSwapChainCounts.Select(kvp => $"'{kvp.Key}': {kvp.Value}"));
-
-                    _logEntryManager.AddLogEntry($"Multiple SwapChains detected. Using dominant SwapChain '{dominantSwapChain.Key}' " +
-                        $"({dominantSwapChain.Value} frames). Filtered out {filteredOutCount} frames from {swapChainCounts.Count - 1} other SwapChain(s)." +
-                        Environment.NewLine + $"Archive SwapChains: [{archiveSwapChainInfo}]" +
-                        Environment.NewLine + $"Capture SwapChains: [{captureSwapChainInfo}]",
-                        ELogMessageType.BasicInfo, false);
-
-                    var archiveCountBeforeFilter = filteredArchive.Count;
-                    filteredArchive = filteredArchive
-                        .Where(line => GetSwapChainAddressFromDataLine(line) == dominantSwapChain.Key)
-                        .ToList();
-
-                    if (!filteredArchive.Any() && archiveCountBeforeFilter > 0)
-                    {
-                        _logEntryManager.AddLogEntry($"Archive emptied by SwapChain filter: archive had {archiveCountBeforeFilter} frames but none from dominant SwapChain '{dominantSwapChain.Key}'. " +
-                            $"Archive contained only: [{archiveSwapChainInfo}]",
-                            ELogMessageType.Error, false);
-                    }
-
-                    filteredCaptureData = filteredCaptureData
-                        .Where(line => GetSwapChainAddressFromDataLine(line) == dominantSwapChain.Key)
-                        .ToList();
-                }
+                _logEntryManager.AddLogEntry($"Multiple SwapChains detected. Using dominant SwapChain '{swapChains[0].Address}' " +
+                    $"({swapChains[0].Frames} frames). Filtered out {framesOfCapture.Count - swapChains[0].Frames} frames from {swapChains.Count - 1} other SwapChain(s)." +
+                    Environment.NewLine + $"SwapChains: [{swapChainInfo}]",
+                    ELogMessageType.BasicInfo, false);
             }
 
-            if (!filteredArchive.Any())
-            {
-                _logEntryManager.AddLogEntry($"Empty archive. Unable to process capture data", ELogMessageType.Error, false);
-                return Enumerable.Empty<string[]>().ToList();
-            }
+            var filteredCaptureData = captureData.Where(line => GetSwapChainAddressFromDataLine(line) == swapChains[0].Address).ToList();
 
-            // Distinct archive and live stream
-            var lastArchiveTime = GetCpuStartQpcFromDataLine(filteredArchive.Last());
-            int distinctIndex = 0;
-            for (int i = 0; i < filteredCaptureData.Count; i++)
-            {
-                if (GetCpuStartQpcFromDataLine(filteredCaptureData[i]) <= lastArchiveTime)
-                    distinctIndex++;
-                else
-                    break;
-            }
-
-            if (distinctIndex == 0)
-            {
-                _logger.LogWarning("Something went wrong getting union capture data. We cant use the data from archive(First CaptureDataTime was {firstCaptureTime}, last ArchiveTime was {lastArchiveTime})", GetCpuStartQpcFromDataLine(filteredCaptureData.First()), lastArchiveTime);
-                _logEntryManager.AddLogEntry("Comparison with archive data is invalid.", ELogMessageType.Error, false);
-
-                return Enumerable.Empty<string[]>().ToList();
-            }
-
-            var unionCaptureData = filteredArchive.Concat(filteredCaptureData.Skip(distinctIndex)).ToList();
-            var unionCaptureDataStartTime = GetCpuStartQpcFromDataLine(unionCaptureData.First());
-            var unionCaptureDataEndTime = GetCpuStartQpcFromDataLine(unionCaptureData.Last());
+            var captureDataStartTime = GetCpuStartQpcFromDataLine(filteredCaptureData.First());
+            var captureDataEndTime = GetCpuStartQpcFromDataLine(filteredCaptureData.Last());
 
             var captureInterval = new List<string[]>();
 
             double startTime = 0;
 
             // find first dataline that fits start of valid interval
-            for (int i = 0; i < unionCaptureData.Count - 1; i++)
+            for (int i = 0; i < filteredCaptureData.Count - 1; i++)
             {
-                var currentQpcTime = GetCpuStartQpcFromDataLine(unionCaptureData[i + 1]);
+                var currentQpcTime = GetCpuStartQpcFromDataLine(filteredCaptureData[i + 1]);
 
                 if (currentQpcTime >= _qpcTimeStart)
                 {
-                    startTime = GetCpuStartQpcFromDataLine(unionCaptureData[i]);
+                    startTime = GetCpuStartQpcFromDataLine(filteredCaptureData[i]);
                     break;
                 }
             }
@@ -970,17 +1039,17 @@ namespace CapFrameX.Data
                 return Enumerable.Empty<string[]>().ToList();
             }
 
-            _logEntryManager.AddLogEntry($"Length captured data + archive ({filteredArchive.Count} frames) in sec: " + $"{Math.Round(unionCaptureDataEndTime - unionCaptureDataStartTime, 2, MidpointRounding.AwayFromZero).ToString(CultureInfo.InvariantCulture)}" + Environment.NewLine
-                + $"Length captured data QPCTime start to end with buffer in sec: " + $"{Math.Round(unionCaptureDataEndTime - startTime, 2, MidpointRounding.AwayFromZero).ToString(CultureInfo.InvariantCulture)}", ELogMessageType.AdvancedInfo, false);
+            _logEntryManager.AddLogEntry($"Length captured data ({filteredCaptureData.Count} frames) in sec: " + $"{Math.Round(captureDataEndTime - captureDataStartTime, 2, MidpointRounding.AwayFromZero).ToString(CultureInfo.InvariantCulture)}" + Environment.NewLine
+                + $"Length captured data QPCTime start to end with buffer in sec: " + $"{Math.Round(captureDataEndTime - startTime, 2, MidpointRounding.AwayFromZero).ToString(CultureInfo.InvariantCulture)}", ELogMessageType.AdvancedInfo, false);
 
             if (!autoTermination)
             {
-                for (int i = 0; i < unionCaptureData.Count; i++)
+                for (int i = 0; i < filteredCaptureData.Count; i++)
                 {
-                    var currentQpcTime = GetCpuStartQpcFromDataLine(unionCaptureData[i]);
+                    var currentQpcTime = GetCpuStartQpcFromDataLine(filteredCaptureData[i]);
 
-                    if (currentQpcTime >= _qpcTimeStart && currentQpcTime - startTime <= stopwatchTime)
-                        captureInterval.Add(unionCaptureData[i]);
+                    if (currentQpcTime >= _qpcTimeStart && currentQpcTime <= qpcTimeStop)
+                        captureInterval.Add(filteredCaptureData[i]);
                 }
 
                 if (!captureInterval.Any())
@@ -993,22 +1062,20 @@ namespace CapFrameX.Data
             {
                 double normalizeTimeOffset = 0;
 
-                for (int i = 0; i < unionCaptureData.Count; i++)
+                for (int i = 0; i < filteredCaptureData.Count; i++)
                 {
-                    var currentStartTime = GetCpuStartQpcFromDataLine(unionCaptureData[i]);
+                    var currentStartTime = GetCpuStartQpcFromDataLine(filteredCaptureData[i]);
+
+                    // The file starts with the first frame after startTime (see
+                    // DropFramesOfFirstStartTime), so the defined time counts from it.
+                    if (normalizeTimeOffset == 0 && currentStartTime > startTime)
+                        normalizeTimeOffset = currentStartTime - startTime;
 
                     var currentRecordTime = Math.Round(currentStartTime - startTime, 3, MidpointRounding.AwayFromZero);
                     var maxRecordTime = Math.Round(definedTime + normalizeTimeOffset, 3, MidpointRounding.AwayFromZero);
 
                     if (currentStartTime >= startTime && currentRecordTime <= maxRecordTime)
-                    {
-                        captureInterval.Add(unionCaptureData[i]);
-
-                        // The file starts with the first frame after startTime (see
-                        // DropFramesOfFirstStartTime), so the defined time counts from it.
-                        if (normalizeTimeOffset == 0 && currentStartTime > startTime)
-                            normalizeTimeOffset = currentStartTime - startTime;
-                    }
+                        captureInterval.Add(filteredCaptureData[i]);
                 }
             }
 

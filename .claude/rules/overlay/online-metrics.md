@@ -84,7 +84,9 @@ semantic key `frameWarp`). The source is CX-PresentMon's column `PCLFrameWarpDet
 warp markers, 0 for a frame matched to PCL markers without them, NA for an unmatched one. It exists only in
 a session with PC latency tracking (`--track_pc_latency --write_frame_warp`), so the entry follows
 `UsePcLatency` like "PC Latency" (`CONFIG_GATED_ENTRIES`), and `ICaptureService.FrameWarpDetected_Index` is
--1 without it. `OnlineMetricService.GetOnlineFrameWarpDetected` looks at the target's presents within the
+-1 without it. Without the tracking both entries only lose `IsEntryEnabled` and `ShowOnOverlayIsEnabled`;
+`ShowOnOverlay` keeps the user's choice for the next time, so whatever reads it has to check
+`IsEntryEnabled` too. `OnlineMetricService.GetOnlineFrameWarpDetected` looks at the target's presents within the
 last second: one marker makes it "Detected", matched frames without one "Not detected" (`FrameWarpLabel`;
 never "Off", because missing markers do not prove that the game's setting is off), unmatched frames alone,
 or no present for 2 s, "N/A". A capture whose frames differ reads "Mixed" instead

@@ -10,15 +10,15 @@
         xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
 		mc:Ignorable="d"
         Title="{loc:Tr Shell_CapFrameX}"
-        Height="768" Width="1488" MinHeight="660" MinWidth="1224" Icon="Icons/cx_icon_BUC.ico"
+        Height="768" Width="1488" MinHeight="660" MinWidth="1264" Icon="Icons/cx_icon_BUC.ico"
         Background="{DynamicResource MaterialDesign.Brush.Background}"
         FontFamily="{materialDesign:MaterialDesignFont}">
     <Window.Resources>
         <ResourceDictionary>
-            <!-- The left column may grow until the right one reaches its MinWidth (800), the
+            <!-- The left column may grow until the right one reaches its MinWidth (840), the
                  splitter (5) and the window frame (16) included. The minimum window size fits the
                  work area of a 1920x1080 display at 150 % scaling (1280x672). -->
-            <converter:AddValueConverter x:Key="AddValueConverter" Offset="-821"/>
+            <converter:AddValueConverter x:Key="AddValueConverter" Offset="-861"/>
         </ResourceDictionary>
     </Window.Resources>
     <Grid>
@@ -32,7 +32,7 @@
              TrayToolTip is opened from the icon's own window procedure, outside the dispatcher's
              exception handling, and a failure there ends the application. -->
         <tb:TaskbarIcon x:Name="SystemTray"
-                        IconSource="/Icons/cx_icon_BUC.ico"
+                        IconSource="Icons/cx_icon_BUC.ico"
                         ToolTipText="CapFrameX"
                         MenuActivation="RightClick"
                         TrayLeftMouseDown="SystemTray_TrayLeftMouseDownClick">
@@ -71,7 +71,7 @@
 			<Grid.ColumnDefinitions>
                 <ColumnDefinition x:Name="LeftColumn" Width="400" MaxWidth="{Binding ElementName=ShellWindow, Path=ActualWidth, Converter={StaticResource AddValueConverter}}" MinWidth="400"/>
                 <ColumnDefinition Width="5" />
-                <ColumnDefinition x:Name="RightColumn" Width="1*" MinWidth="800"/>
+                <ColumnDefinition x:Name="RightColumn" Width="1*" MinWidth="840"/>
 			</Grid.ColumnDefinitions>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"></RowDefinition>

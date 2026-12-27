@@ -477,6 +477,19 @@ namespace CapFrameX.Test.Mcp
         }
 
         [TestMethod]
+        public void GetOverlayEntries_CountsOnlyAvailableEntriesAsShown()
+        {
+            var shown = CreateEntry("Framerate", "a", "Frame Rate");
+            var switchedOff = CreateEntry("OnlinePcLatency", "b", "PC Latency");
+            shown.ShowOnOverlay = switchedOff.ShowOnOverlay = true;
+            switchedOff.IsEntryEnabled = false;
+            var overlayService = new Mock<IOverlayService>();
+            overlayService.SetupGet(service => service.CurrentOverlayEntries).Returns(new IOverlayEntry[] { shown, switchedOff });
+
+            Assert.AreEqual(1, CreateOverlayEntryTool(overlayService).GetOverlayEntries().ShownCount);
+        }
+
+        [TestMethod]
         public async Task SetOverlayEntry_DetachedOutputUpdatesProviderEntryAndPersistsActiveSlot()
         {
             var entry = CreateEntry("Frametime", "0", "Frame Time");

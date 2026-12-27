@@ -51,6 +51,7 @@ namespace CapFrameX.Mcp.Tools
                     {
                         Name = toolAttr.Name ?? ToSnakeCase(method.Name),
                         Description = toolAttr.Description ?? string.Empty,
+                        ReadOnly = toolAttr.ReadOnly,
                         Method = method,
                         Parameters = method.GetParameters(),
                     };

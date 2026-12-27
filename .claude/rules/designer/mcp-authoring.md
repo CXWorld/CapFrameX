@@ -72,6 +72,18 @@ unrelated edits.
   from a file path or an SVG, undo, and aligning or distributing tiles.
 - **Guide**: `cfx_get_tile_design_guide` returns `OverlayTileDesignGuide`. Update it when the
   Controls assembly adds widget kinds, fields or ranges; the field list at its end is generated.
+- **Live previews** (`CaptureMetricsAsync`) take the second snapshot from after the request, up to about 2 s
+  at the default refresh period. The stream repeats its last snapshot, which has no value for a reading
+  nobody needed until then, and the first poll reports load and power since the one before.
+  The PmcReader plugin polls for itself, so with it both snapshots can hold the same sensor poll.
 - **MCP infrastructure**: a tool may return `McpToolResult` for several content blocks (the render
   tool sends an image plus text); `McpParameterSchemaAttribute` replaces a parameter's generated
   schema; `JObject`/`JArray` parameters also accept their JSON as a string.
+- **`ReadOnly`** of `McpServerTool` becomes `readOnlyHint` in the tool list. A client may call such a tool
+  without asking the user, so set it only on tools that change nothing the user could notice. Reading a
+  setting for the first time stores its default, and opening the tile library adds the shipped designs if
+  they are missing; both count as reading. Without the mark a tool counts as writing.
+  `TheToolListSaysWhichToolsOnlyRead` holds the list of the writing ones: add a new one there.
+- **`cfx_start_capture`** with a delay answers while the countdown runs (`countdownRunning`). It used to
+  wait for the end of it, so a client that sends one request at a time could not cancel, and `started` was
+  true even after a cancelled countdown.

@@ -63,6 +63,7 @@ namespace CapFrameX.ViewModel
         private int _storedRevision;
         private IReadOnlyList<HookFreeDisplayItem> _hookFreeDisplayItemsSource =
             Array.Empty<HookFreeDisplayItem>();
+        private HookFreeDisplayItem _selectedHookFreeDisplay;
         private bool _displaySettingsChangedSubscribed;
         private readonly CaptureManager _captureManager;
         private bool _isRtssMissing;
@@ -469,23 +470,19 @@ namespace CapFrameX.ViewModel
             }
         }
 
-        public string HookFreeDisplayDeviceName
+        public HookFreeDisplayItem SelectedHookFreeDisplay
         {
-            get { return _appConfiguration.HookFreeDisplayDeviceName; }
+            get { return _selectedHookFreeDisplay; }
             set
             {
-                // ItemsSource replacement briefly clears SelectedValue. Keep the persisted
-                // selection until the refreshed list has supplied its matching item again.
-                if (string.IsNullOrWhiteSpace(value) ||
-                    string.Equals(value, _appConfiguration.HookFreeDisplayDeviceName,
-                        StringComparison.OrdinalIgnoreCase))
-                {
+                // The ComboBox clears its selection when it gets a new list.
+                if (value == null || value == _selectedHookFreeDisplay)
                     return;
-                }
 
-                _appConfiguration.HookFreeDisplayDeviceName = value;
+                _selectedHookFreeDisplay = value;
+                _appConfiguration.HookFreeDisplayDeviceName = value.DeviceName;
                 RaisePropertyChanged();
-                UpdateHookFreeMpo(value);
+                UpdateHookFreeMpo(value.DeviceName);
             }
         }
 
@@ -1817,18 +1814,17 @@ namespace CapFrameX.ViewModel
                 })
                 .ToArray();
 
+            // Without a selection while the list changes: the ComboBox reads the selection again while it
+            // clears its own, keeps an item it got at that moment as SelectedItem, but shows nothing.
+            _selectedHookFreeDisplay = null;
             HookFreeDisplayItemsSource = items;
             _overlayEntryProvider.RefreshDisplayEntries(displays);
 
-            string selectedDeviceName = _appConfiguration.HookFreeDisplayDeviceName;
-            bool selectionExists = items.Any(item =>
-                string.Equals(item.DeviceName, selectedDeviceName,
-                    StringComparison.OrdinalIgnoreCase));
-            if (!selectionExists)
-            {
-                var fallback = items.FirstOrDefault(item => item.IsPrimary) ?? items.FirstOrDefault();
-                selectedDeviceName = fallback?.DeviceName ?? string.Empty;
-            }
+            _selectedHookFreeDisplay = items.FirstOrDefault(item => string.Equals(item.DeviceName,
+                    _appConfiguration.HookFreeDisplayDeviceName, StringComparison.OrdinalIgnoreCase))
+                ?? items.FirstOrDefault(item => item.IsPrimary)
+                ?? items.FirstOrDefault();
+            string selectedDeviceName = _selectedHookFreeDisplay?.DeviceName ?? string.Empty;
 
             if (!string.Equals(_appConfiguration.HookFreeDisplayDeviceName, selectedDeviceName,
                     StringComparison.OrdinalIgnoreCase) || notifyRenderer)
@@ -1838,7 +1834,7 @@ namespace CapFrameX.ViewModel
                 _appConfiguration.HookFreeDisplayDeviceName = selectedDeviceName;
             }
 
-            RaisePropertyChanged(nameof(HookFreeDisplayDeviceName));
+            RaisePropertyChanged(nameof(SelectedHookFreeDisplay));
             // A topology change can move the display to another adapter or mode.
             UpdateHookFreeMpo(selectedDeviceName);
         }

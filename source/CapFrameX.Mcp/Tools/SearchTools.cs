@@ -17,7 +17,7 @@ namespace CapFrameX.Mcp.Tools
             _recordTools = recordTools;
         }
 
-        [McpServerTool(Name = "cfx_search_records",
+        [McpServerTool(Name = "cfx_search_records", ReadOnly = true,
             Description = "Free-text search across records. Matches against game name, process name, comment, " +
                 "CPU, GPU, OS, motherboard, and RAM strings of the recorded system info. Case-insensitive.")]
         public List<RecordSummary> SearchRecords(

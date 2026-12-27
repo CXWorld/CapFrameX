@@ -168,6 +168,7 @@ Files under `.claude/rules/`:
 
 **Capture and records**
 - `capture/process-list-and-target.md`: Listed processes, automatic target rules
+- `capture/capture-start.md`: Frames from before the start, handover from the archive to the capture, wait for the last frames
 - `capture/pmd-time-axis.md`: Powenetics and BENCHLAB samples on the QPC clock
 - `capture/rtss-interface.md`: RTSS frame times in captures, bounds of its shared memory
 - `capture/frameview-import.md`: Sensor columns of FrameView logs
@@ -188,5 +189,7 @@ Files under `.claude/rules/`:
 **Hardware sensors**
 - `hardware/pawnio-modules.md`: Signed driver and modules, how to update them, failed reads
 - `hardware/memory-modules.md`: SPD and temperatures through BlackSharp, SPD pages, vendor names
+- `hardware/cpu-load-sensors.md`: Where "CPU Total" and the thread loads come from, false zeros in old records
 - `hardware/intel-performance-limits.md`: MSR 0x64F as limit sensors
 - `hardware/intel-gpu-temperature.md`: Temperature of integrated Intel graphics from the PMT telemetry
+- `hardware/resizable-bar.md`: One status for the selected adapter from PCI, Direct3D and Vulkan

@@ -98,7 +98,7 @@
 			<TextBlock Width="Auto" VerticalAlignment="Center" Text="{loc:LanguageBinding {Binding IsLoggedIn, Converter={StaticResource ModeDescriptionConverter}, ConverterParameter=StateView_LoggedIn|StateView_NotLoggedIn}}"
                        FontWeight="Bold" Foreground="{Binding IsLoggedIn, Converter={StaticResource ModeColorConverter}}"></TextBlock>
 
-			<GridSplitter Margin="15 5 0 5" IsEnabled="False" Width="2" Visibility="{Binding IsResizableBarAnyStatusValid, Converter={StaticResource FalseToCollapsedConverter}}"/>
+			<GridSplitter Margin="15 5 0 5" IsEnabled="False" Width="2"/>
 
             <Button Margin="10 2 -5 0" Style="{StaticResource MaterialDesignFloatingActionMiniLightButton}"
 							VerticalAlignment="Center" HorizontalAlignment="Left"
@@ -112,7 +112,7 @@
                 </Button.ToolTip>
             </Button>
 
-            <Grid Margin="15 0 0 0" Visibility="{Binding IsResizableBarAnyStatusValid, Converter={StaticResource FalseToCollapsedConverter}}"
+            <Grid Margin="15 0 0 0" ToolTipService.IsEnabled="{Binding HasResizableBarDetails}"
                   ToolTipService.ShowDuration="120000">
                 <StackPanel Orientation="Horizontal">
                     <TextBlock Margin="0 0 5 0" VerticalAlignment="Center" Foreground="{DynamicResource MaterialDesign.Brush.Foreground}" Text="{loc:Tr StateView_ResizableBar}"/>
@@ -121,6 +121,9 @@
                 </StackPanel>
                 <Grid.ToolTip>
                     <StackPanel Orientation="Vertical">
+                        <TextBlock Margin="5" MaxWidth="360" TextWrapping="Wrap" Foreground="{DynamicResource MaterialDesign.Brush.Foreground}"
+                                   Text="{loc:Tr StateView_ResizableBarIntegrated}"
+                                   Visibility="{Binding IsResizableBarNotApplicable, Converter={StaticResource FalseToCollapsedConverter}}"/>
                         <StackPanel Margin="5" Orientation="Horizontal" Visibility="{Binding IsResizableBarHardwareStatusValid, Converter={StaticResource FalseToCollapsedConverter}}">
                             <TextBlock Margin="0 0 5 0" VerticalAlignment="Center" Foreground="{DynamicResource MaterialDesign.Brush.Foreground}" Text="{loc:Tr StateView_ResizableBarHW}"/>
                             <TextBlock Width="Auto" VerticalAlignment="Center" Text="{loc:LanguageBinding {Binding IsResizableBarHardwareEnabled, Converter={StaticResource ModeDescriptionConverter}, ConverterParameter=StateView_On|StateView_Off}}"

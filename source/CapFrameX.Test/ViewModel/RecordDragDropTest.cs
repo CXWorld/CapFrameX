@@ -8,6 +8,7 @@ using System.Windows.Controls;
 using CapFrameX.Contracts.Configuration;
 using CapFrameX.Contracts.Data;
 using CapFrameX.Data.Session.Contracts;
+using CapFrameX.Statistics.NetStandard;
 using CapFrameX.Statistics.NetStandard.Contracts;
 using CapFrameX.Test.Localization;
 using CapFrameX.ViewModel;
@@ -60,7 +61,7 @@ namespace CapFrameX.Test.ViewModel
                 .Returns(() => RecordFiles.SessionWith("game", RecordFiles.Run()));
             var statistics = new Mock<IStatisticProvider>();
             statistics.Setup(value => value.GetMetricAnalysis(
-                It.IsAny<IList<double>>(), It.IsAny<IList<double>>(), It.IsAny<bool>(),
+                It.IsAny<MetricSamples>(), It.IsAny<bool>(),
                 It.IsAny<string>(), It.IsAny<string>())).Returns(Mock.Of<IMetricAnalysis>());
             statistics.Setup(value => value.GetOutlierAnalysis(
                 It.IsAny<IList<IMetricAnalysis>>(), It.IsAny<string>(), It.IsAny<int>()))

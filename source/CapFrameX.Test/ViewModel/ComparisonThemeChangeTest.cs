@@ -73,6 +73,32 @@ namespace CapFrameX.Test.ViewModel
         }
 
         [TestMethod]
+        public void SwitchedOffLegend_StaysOffWhenARecordChanges()
+        {
+            using var subscriptions = new CxLangSubscriptions();
+            var model = CreateViewModel(new EventAggregator(), Configuration(), NullLogger<ComparisonViewModel>.Instance);
+            AddRecord(model);
+            model.SelectedChartItem = new TabItem { Tag = EChartTab.Distribution };
+            model.SelectedChartItem = new TabItem { Tag = EChartTab.LineCharts };
+            var record = model.ComparisonRecords[0];
+            model.SelectedComparisonContext = EComparisonContext.Custom;
+            string[] titles() => PlotModels(model, EChartTab.LineCharts).Concat(PlotModels(model, EChartTab.Distribution))
+                .Select(plotModel => plotModel.Series[0].Title ?? string.Empty).ToArray();
+
+            model.IsContextLegendActive = true;
+            record.FrametimeGraphColor = Colors.Orange;
+            Assert.AreNotEqual(string.Empty, titles()[0]);
+
+            model.IsContextLegendActive = false;
+            record.FrametimeGraphColor = Colors.SteelBlue;
+            CollectionAssert.AreEqual(new[] { "", "", "" }, titles());
+
+            record.IsHideModeSelected = true;
+            record.IsHideModeSelected = false;
+            CollectionAssert.AreEqual(new[] { "", "", "" }, titles());
+        }
+
+        [TestMethod]
         public void RefreshRateLines_StandAtTheirFrametime()
         {
             using var subscriptions = new CxLangSubscriptions();
@@ -207,6 +233,7 @@ namespace CapFrameX.Test.ViewModel
         {
             var fileRecordInfo = new Mock<IFileRecordInfo>();
             fileRecordInfo.SetupGet(info => info.Id).Returns("record-1");
+            fileRecordInfo.SetupGet(info => info.Comment).Returns("Overclocked");
 
             var times = Enumerable.Range(0, FrameCount).Select(frame => frame * FrametimeMs / 1000).ToArray();
             ISession session = new Session

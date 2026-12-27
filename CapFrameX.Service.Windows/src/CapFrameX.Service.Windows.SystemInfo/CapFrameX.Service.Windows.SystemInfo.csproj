@@ -15,7 +15,7 @@
 
   <ItemGroup>
     <Compile Include="$(_Cfx1)CapFrameX.SystemInfo.NetStandard\*.cs" Link="CapFrameX1\%(Filename)%(Extension)" />
-    <Compile Include="$(_Cfx1)LibreHardwareMonitorLib\Hardware\Memory\JedecManufacturerTable.cs;$(_Cfx1)CapFrameX.Contracts\Data\ISystemInfo.cs;$(_Cfx1)CapFrameX.Contracts\Data\ESystemInfoTertiaryStatus.cs" Link="CapFrameX1\%(Filename)%(Extension)" />
+    <Compile Include="$(_Cfx1)LibreHardwareMonitorLib\Hardware\Memory\JedecManufacturerTable.cs;$(_Cfx1)CapFrameX.Contracts\Data\ISystemInfo.cs;$(_Cfx1)CapFrameX.Contracts\Data\ESystemInfoTertiaryStatus.cs;$(_Cfx1)CapFrameX.Contracts\Data\EResizableBarStatus.cs;$(_Cfx1)CapFrameX.Contracts\Sensor\SelectedGpu.cs" Link="CapFrameX1\%(Filename)%(Extension)" />
   </ItemGroup>
 
   <ItemGroup>

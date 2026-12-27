@@ -8,19 +8,13 @@ namespace CapFrameX.Service.Windows.Platform.Tests;
 public sealed class WindowsSystemInfoProviderTests
 {
     [Theory]
-    [InlineData(ESystemInfoTertiaryStatus.Enabled, ESystemInfoTertiaryStatus.Enabled, ESystemInfoTertiaryStatus.Enabled, "Enabled")]
-    [InlineData(ESystemInfoTertiaryStatus.Enabled, ESystemInfoTertiaryStatus.Enabled, ESystemInfoTertiaryStatus.Disabled, "Partial")]
-    [InlineData(ESystemInfoTertiaryStatus.Enabled, ESystemInfoTertiaryStatus.Error, ESystemInfoTertiaryStatus.Enabled, "Partial")]
-    [InlineData(ESystemInfoTertiaryStatus.Enabled, ESystemInfoTertiaryStatus.Disabled, ESystemInfoTertiaryStatus.Disabled, "Disabled")]
-    [InlineData(ESystemInfoTertiaryStatus.Disabled, ESystemInfoTertiaryStatus.Enabled, ESystemInfoTertiaryStatus.Enabled, "Disabled")]
-    [InlineData(ESystemInfoTertiaryStatus.Error, ESystemInfoTertiaryStatus.Enabled, ESystemInfoTertiaryStatus.Enabled, null)]
-    [InlineData(ESystemInfoTertiaryStatus.Enabled, ESystemInfoTertiaryStatus.Error, ESystemInfoTertiaryStatus.Error, null)]
-    public void Resizable_BAR_reads_as_in_a_capture_of_1_9(
-        ESystemInfoTertiaryStatus hardware, ESystemInfoTertiaryStatus direct3D, ESystemInfoTertiaryStatus vulkan, string? written) =>
-        Assert.Equal(written, WindowsSystemInfoProvider.State(new Pc
-        {
-            ResizableBarHardwareStatus = hardware, ResizableBarD3DStatus = direct3D, ResizableBarVulkanStatus = vulkan,
-        }).ResizableBar);
+    [InlineData(EResizableBarStatus.Enabled, "Enabled")]
+    [InlineData(EResizableBarStatus.Partial, "Partial")]
+    [InlineData(EResizableBarStatus.Disabled, "Disabled")]
+    [InlineData(EResizableBarStatus.NotApplicable, "Not applicable")]
+    [InlineData(EResizableBarStatus.Unknown, null)]
+    public void Resizable_BAR_reads_as_in_a_capture_of_1_9(EResizableBarStatus status, string? written) =>
+        Assert.Equal(written, WindowsSystemInfoProvider.State(new Pc { ResizableBarStatus = status }).ResizableBar);
 
     [Fact]
     public void What_1_9_puts_together_when_it_could_read_nothing_is_left_out()
@@ -62,11 +56,13 @@ public sealed class WindowsSystemInfoProviderTests
 
         public string OperatingSystem { get; init; } = string.Empty;
 
-        public ESystemInfoTertiaryStatus ResizableBarD3DStatus { get; init; } = ESystemInfoTertiaryStatus.Error;
+        public EResizableBarStatus ResizableBarStatus { get; init; }
 
-        public ESystemInfoTertiaryStatus ResizableBarVulkanStatus { get; init; } = ESystemInfoTertiaryStatus.Error;
+        public ESystemInfoTertiaryStatus ResizableBarD3DStatus => ESystemInfoTertiaryStatus.Error;
 
-        public ESystemInfoTertiaryStatus ResizableBarHardwareStatus { get; init; } = ESystemInfoTertiaryStatus.Error;
+        public ESystemInfoTertiaryStatus ResizableBarVulkanStatus => ESystemInfoTertiaryStatus.Error;
+
+        public ESystemInfoTertiaryStatus ResizableBarHardwareStatus => ESystemInfoTertiaryStatus.Error;
 
         public ulong PciBarSizeD3D => 0;
 

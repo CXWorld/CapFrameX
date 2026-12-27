@@ -144,6 +144,9 @@ internal sealed class IntelGclGpu : GenericGpu
 
     public override string DeviceId => Identifier.ToString();
 
+    /// <inheritdoc />
+    public override string PciDeviceId => $@"PCI\VEN_8086&DEV_{_deviceNumber:X4}";
+
     public override HardwareType HardwareType => HardwareType.GpuIntel;
 
     public bool IsValid { get; private set; } = true;

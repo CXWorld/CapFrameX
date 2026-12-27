@@ -169,7 +169,7 @@ namespace CapFrameX.ViewModel
             var oxyColor = hideMode
                 ? OxyColors.Transparent : OxyColor.FromArgb(color.A, color.R, color.G, color.B);
             var solidBrush = hideMode ? Brushes.Transparent : Color;
-            var chartTitle = hideMode
+            var chartTitle = hideMode || !_viewModel.IsContextLegendActive
                 ? string.Empty : _viewModel.GetLegendTitle(this);
 
             // Every chart is updated on its own: they are built lazily per tab, so requiring all

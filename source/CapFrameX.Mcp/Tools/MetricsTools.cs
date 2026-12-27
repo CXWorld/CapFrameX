@@ -32,7 +32,7 @@ namespace CapFrameX.Mcp.Tools
             _config = config;
         }
 
-        [McpServerTool(Name = "cfx_get_metrics",
+        [McpServerTool(Name = "cfx_get_metrics", ReadOnly = true,
             Description = "Computes FPS-based statistical metrics and Animation Error metrics for a record. " +
                 "Available metric names: Average, P99, P95, P5, P1, P0dot2, P0dot1, Median, Min, Max, AdaptiveStd, " +
                 "OnePercentLowAverage, ZerodotOnePercentLowAverage, ZerodotTwoPercentLowAverage, " +

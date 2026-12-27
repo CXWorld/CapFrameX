@@ -63,5 +63,7 @@ cannot send without a preflight. MCP record ids take paths on a drive only (`Mcp
 `POST /api/capture`'s `RecordDirectory` has to lie below the capture root
 (`CaptureController.IsAllowedRecordDirectory`): a UNC path made the elevated app authenticate to that
 host. `cfx_set_config` cannot change the settings that decide access, paths the app opens or writes, or
-the autostart. `scripts\Measure-CpuLoad.ps1` writes its own token into the sandbox and sends it. Tests:
+the autostart. It finds the settings of the interfaces `IAppConfiguration` inherits too, which reflection
+on the interface alone leaves out. `ConfigLimits` refuses values the app cannot handle, for the settings
+listed there. `scripts\Measure-CpuLoad.ps1` writes its own token into the sandbox and sends it. Tests:
 `RemoteAccessTest`, `TileProfileMcpEndpointTest` (`RequestsWithoutTheTokenOrWithoutAJsonBodyAreRefused`).

@@ -180,6 +180,12 @@ public abstract class GenericGpu : Hardware
     protected string WddmDeviceId => _wddmDeviceId;
 
     /// <summary>
+    /// Gets a Windows device identifier containing the PCI vendor and device ID, or <c>null</c>
+    /// if no Windows display adapter could be matched.
+    /// </summary>
+    public virtual string PciDeviceId => _wddmDeviceId;
+
+    /// <summary>
     /// Gets a value indicating whether the GPU is a discrete GPU.
     /// </summary>
     public bool IsDiscreteGpu { get; set; } = true;

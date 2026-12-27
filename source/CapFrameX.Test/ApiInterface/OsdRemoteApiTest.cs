@@ -31,6 +31,23 @@ namespace CapFrameX.Test.ApiInterface
         }
 
         [TestMethod]
+        [DataRow(false, "Status  Ready")]
+        [DataRow(true, "Status  Ready N/A")]
+        public async Task GetOsd_LeavesOutAChosenEntryThatIsUnavailable(bool showAll, string expected)
+        {
+            var overlay = new Mock<IOverlayService>();
+            overlay.SetupGet(x => x.CurrentOverlayEntries).Returns(new IOverlayEntry[]
+            {
+                new OverlayEntryWrapper("CaptureServiceStatus") { GroupName = "Status", ShowOnOverlay = true, Value = "Ready" },
+                new OverlayEntryWrapper("OnlineFrameWarp") { GroupName = "Status", ShowOnOverlay = true, IsEntryEnabled = false, Value = "N/A" }
+            });
+
+            var lines = await new OSDController(overlay.Object, Mock.Of<IRemoteOverlayDemand>()).GetOsd(showAll);
+
+            CollectionAssert.AreEqual(new[] { expected }, lines);
+        }
+
+        [TestMethod]
         public async Task WebsocketConnection_HoldsTheDemandUntilItDisconnects()
         {
             var demand = CreateDemand();

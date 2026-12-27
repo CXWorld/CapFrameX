@@ -7,6 +7,7 @@ using CapFrameX.Data.Session.Contracts;
 using CapFrameX.EventAggregation.Messages;
 using CapFrameX.Extensions;
 using CapFrameX.Extensions.NetStandard;
+using CapFrameX.Statistics.NetStandard;
 using CapFrameX.Statistics.NetStandard.Contracts;
 using GongSolutions.Wpf.DragDrop;
 using Microsoft.Extensions.Logging;
@@ -42,6 +43,8 @@ namespace CapFrameX.ViewModel
         // The records in table order, with the samples their metrics are computed from, so a
         // metric change or the aggregate does not parse every file again.
         private readonly List<AggregatedRecord> _records = new List<AggregatedRecord>();
+        // The records the result line was computed from; null without a result.
+        private List<AggregatedRecord> _resultRecords;
         private bool _showResultString;
         private string _aggregationResultString = string.Empty;
         private bool _supressCollectionChanged;
@@ -269,6 +272,7 @@ namespace CapFrameX.ViewModel
             if (index >= 0)
                 _records.RemoveAt(index);
             AggregationEntries.Remove(entry);
+            ClearResult();
             SetLeftOutRecords([]);
         }
 
@@ -326,7 +330,7 @@ namespace CapFrameX.ViewModel
             if (recordInfo == null) return;
 
             session = session ?? _recordManager.LoadData(recordInfo.FullPath);
-            bool isAdded = AddAggregationRecord(AggregatedRecord.From(recordInfo, session));
+            bool isAdded = AddAggregationRecord(CreateRecord(recordInfo, session));
             SetLeftOutRecords(isAdded ? [] : [recordInfo]);
         }
 
@@ -346,7 +350,7 @@ namespace CapFrameX.ViewModel
             }
 
             var records = await RecordBatchLoader.LoadAsync(recordInfos,
-                recordInfo => AggregatedRecord.From(recordInfo, _recordManager.LoadData(recordInfo.FullPath)), _logger);
+                recordInfo => CreateRecord(recordInfo, _recordManager.LoadData(recordInfo.FullPath)), _logger);
 
             _supressCollectionChanged = true;
             try
@@ -378,6 +382,7 @@ namespace CapFrameX.ViewModel
 
             _records.Add(record);
             AggregationEntries.Add(CreateEntry(record));
+            ClearResult();
             return true;
         }
 
@@ -393,12 +398,15 @@ namespace CapFrameX.ViewModel
                 AggregationEntries.Add(CreateEntry(record));
             _supressCollectionChanged = false;
             OnAggregationEntriesChanged();
+
+            if (_resultRecords != null)
+                UpdateResult();
         }
 
         private AggregationEntry CreateEntry(AggregatedRecord record)
         {
             var metricAnalysis = _statisticProvider
-                .GetMetricAnalysis(record.Frametimes, record.Displaytimes, _appConfiguration.UseDisplayChangeMetrics,
+                .GetMetricAnalysis(record.Samples, _appConfiguration.UseDisplayChangeMetrics,
                     SelectedSecondMetric.ConvertToString(), SelectedThirdMetric.ConvertToString());
 
             return new AggregationEntry()
@@ -419,83 +427,57 @@ namespace CapFrameX.ViewModel
             AggregationEntries.Clear();
             _records.Clear();
             SetLeftOutRecords([]);
+            ClearResult();
+        }
+
+        private void ClearResult()
+        {
+            _resultRecords = null;
             AggregationResultString = string.Empty;
             ShowResultString = false;
         }
 
-        private void OnAggregateInclude()
+        private void OnAggregateInclude() => Aggregate(() => new bool[_records.Count]);
+
+        private void OnAggregateExclude() => Aggregate(() => _statisticProvider
+            .GetOutlierAnalysis(AggregationEntries.Select(analysis => analysis.MetricAnalysis).ToList(),
+                _appConfiguration.RelatedMetricAggregation, _appConfiguration.OutlierPercentageAggregation));
+
+        private void Aggregate(Func<bool[]> getLeftOutFlags)
         {
             try
             {
-                var concatedFrametimesInclude = new List<double>();
-                var concatedDisplaytimesInclude = new List<double>();
-
-                foreach (var record in _records)
-                {
-                    concatedFrametimesInclude.AddRange(record.Frametimes);
-                    concatedDisplaytimesInclude.AddRange(record.Displaytimes);
-                }
-
-                var resultString = _statisticProvider
-                    .GetMetricAnalysis(concatedFrametimesInclude, concatedDisplaytimesInclude,
-                        _appConfiguration.UseDisplayChangeMetrics,
-                        _appConfiguration.SecondMetricAggregation,
-                        _appConfiguration.ThirdMetricAggregation).ResultString;
-
-                AggregationResultString = $"Result: {resultString}";
-                ShowResultString = true;
-
-                WriteAggregatedFileAsync(Enumerable.Repeat(false, _records.Count).ToArray());
+                var leftOutFlags = getLeftOutFlags();
+                _resultRecords = _records.Where((x, i) => !leftOutFlags[i]).ToList();
+                UpdateResult();
+                WriteAggregatedFileAsync(_resultRecords.Select(record => record.RecordInfo).ToList());
             }
             catch
             {
+                _resultRecords = null;
                 AggregationEntries.Clear();
                 AggregationResultString = CxLang.T("AggregationViewModel_ErrorWhileCalculatingResult");
                 ShowResultString = true;
             }
         }
 
-        private void OnAggregateExclude()
+        private void UpdateResult()
         {
-            try
-            {
-                var outlierFlags = _statisticProvider
-                        .GetOutlierAnalysis(AggregationEntries.Select(analysis => analysis.MetricAnalysis).ToList(),
-                        _appConfiguration.RelatedMetricAggregation, _appConfiguration.OutlierPercentageAggregation);
+            var resultString = _statisticProvider
+                .GetMetricAnalysis(MetricSamples.Concat(_resultRecords.Select(record => record.Samples).ToList()),
+                    _appConfiguration.UseDisplayChangeMetrics,
+                    _appConfiguration.SecondMetricAggregation,
+                    _appConfiguration.ThirdMetricAggregation).ResultString;
 
-                var concatedFrametimesExclude = new List<double>();
-                var concatedDisplaytimesExclude = new List<double>();
-
-                foreach (var record in _records.Where((x, i) => !outlierFlags[i]))
-                {
-                    concatedFrametimesExclude.AddRange(record.Frametimes);
-                    concatedDisplaytimesExclude.AddRange(record.Displaytimes);
-                }
-
-                var resultString = _statisticProvider
-                    .GetMetricAnalysis(concatedFrametimesExclude, concatedDisplaytimesExclude,
-                        _appConfiguration.UseDisplayChangeMetrics,
-                        _appConfiguration.SecondMetricAggregation,
-                        _appConfiguration.ThirdMetricAggregation).ResultString;
-
-                AggregationResultString = $"Result: {resultString}";
-                ShowResultString = true;
-
-                WriteAggregatedFileAsync(outlierFlags);
-            }
-            catch
-            {
-                AggregationEntries.Clear();
-                AggregationResultString = CxLang.T("AggregationViewModel_ErrorWhileCalculatingResult");
-                ShowResultString = true;
-            }
+            AggregationResultString = $"Result: {resultString}";
+            ShowResultString = true;
         }
 
-        private void WriteAggregatedFileAsync(bool[] outlierFlags)
+        private void WriteAggregatedFileAsync(IReadOnlyList<IFileRecordInfo> recordInfos)
         {
-            // write aggregated file
-            var filteredFileRecordInfoList = _records.Where((x, i) => !outlierFlags[i])
-                .Select(record => record.RecordInfo).ToList();
+            // The name the records show, which a rename may have changed since they were written. The
+            // game is usually closed by now, so its process cannot give it.
+            string gameName = recordInfos.FirstOrDefault()?.GameName;
             Task.Run(() =>
             {
                 string process = string.Empty;
@@ -504,7 +486,7 @@ namespace CapFrameX.ViewModel
 
                 var runs = new List<ISessionRun>();
 
-                foreach (var recordInfo in filteredFileRecordInfoList)
+                foreach (var recordInfo in recordInfos)
                 {
                     var otherSession = _recordManager.LoadData(recordInfo.FullPath);
                     process = otherSession.Info.ProcessName;
@@ -512,7 +494,7 @@ namespace CapFrameX.ViewModel
                     runs.AddRange(otherSession.Runs);
                 }
 
-                _recordManager.SaveSessionRunsToFile(runs, process, string.Empty, null, hwInfo);
+                _recordManager.SaveSessionRunsToFile(runs, process, string.Empty, null, hwInfo, gameName);
             });
         }
 
@@ -569,29 +551,11 @@ namespace CapFrameX.ViewModel
             }
         }
 
-        private sealed class AggregatedRecord
-        {
-            private AggregatedRecord(IFileRecordInfo recordInfo, double[] frametimes, double[] displaytimes)
-            {
-                RecordInfo = recordInfo;
-                Frametimes = frametimes;
-                Displaytimes = displaytimes;
-            }
+        private sealed record AggregatedRecord(IFileRecordInfo RecordInfo, MetricSamples Samples);
 
-            public IFileRecordInfo RecordInfo { get; }
-            public double[] Frametimes { get; }
-            public double[] Displaytimes { get; }
-
-            // Null for a record without frames.
-            public static AggregatedRecord From(IFileRecordInfo recordInfo, ISession session)
-            {
-                if (recordInfo == null || !ComparisonViewModel.HasFrames(session))
-                    return null;
-
-                return new AggregatedRecord(recordInfo,
-                    session.Runs.SelectMany(r => r.CaptureData.MsBetweenPresents).ToArray(),
-                    session.Runs.SelectMany(r => r.CaptureData.MsBetweenDisplayChange).ToArray());
-            }
-        }
+        // Null for a record without frames.
+        private AggregatedRecord CreateRecord(IFileRecordInfo recordInfo, ISession session)
+            => recordInfo == null || !ComparisonViewModel.HasFrames(session) ? null
+                : new AggregatedRecord(recordInfo, MetricSamples.From(session.Runs, _appConfiguration.UseTBPSim));
     }
 }

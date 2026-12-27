@@ -23,6 +23,17 @@ raw keystrokes in order, since a late hook call reads the modifiers of its own m
 them against `GetAsyncKeyState` only for events it processed within 50 ms, because a key-up on the
 secure desktop (Ctrl+Alt+Del) never reaches it.
 
+The witness takes the keyboard only while another process is in front. Windows does not call a
+process's own low-level keyboard hook while one of its windows is in front and the process has raw
+keyboard input registered (measured on build 26300, with RIDEV_INPUTSINK and RIDEV_EXINPUTSINK, in
+whatever order hook and registration came); without the registration it calls it. From 1.9.2 to 1.9.3
+no hotkey worked in CapFrameX's own windows because of that. So `HotkeyWitness.FollowForeground`
+unregisters (RIDEV_REMOVE) when a window of the process comes to the front and registers again when
+another one does (`EVENT_SYSTEM_FOREGROUND`). It takes the process from the window of the event:
+during the event `GetForegroundWindow` still returns the previous window. Presses in CapFrameX's own
+windows are therefore not witnessed. Test: `HotkeyWitnessIntegrationTest`
+(`PressesAreDispatched_WhileAWindowOfThisProcessIsInFront`).
+
 Every press the hook did not dispatch is a warning (`Hotkey witness: Alt+O (Overlay) was pressed,
 but ...`) with the heartbeat age at the press, the longest hook-thread stall around it and whether
 it re-armed, the last hook installation and its reason, the foreground process and whether the

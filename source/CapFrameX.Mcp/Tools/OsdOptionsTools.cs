@@ -37,7 +37,7 @@ namespace CapFrameX.Mcp.Tools
             _onlineMetricService = onlineMetricService;
         }
 
-        [McpServerTool(Name = "cfx_get_osd_options",
+        [McpServerTool(Name = "cfx_get_osd_options", ReadOnly = true,
             Description = "Returns every option shown in CapFrameX's OSD options UI as one typed snapshot, including renderer, visibility, " +
                 "position, appearance, PresentMon replay buffering, hotkeys, and update intervals. Also reports the underlying renderer flags and RTSS availability so " +
                 "an invalid or unavailable renderer selection can be diagnosed without querying generic AppSettings.")]

@@ -49,17 +49,13 @@ namespace CapFrameX.ViewModel.DataContext
         public ICommand CopyFpsPointsCommand { get; }
         public ICommand CopyGpuActiveFpsValuesCommand { get; }
         public ICommand CopyGpuActiveFpsPointsCommand { get; }
-        public ICommand SavePlotAsSVG { get; }
-        public ICommand SavePlotAsPNG { get; }
-
-
         private readonly FpsGraphPlotBuilder _fpsPlotBuilder;
 
         public FpsGraphDataContext(IRecordDataServer recordDataServer,
                                    IAppConfiguration appConfiguration,
                                    IStatisticProvider frametimesStatisticProvider,
                                    IEventAggregator eventAggregator) :
-            base(appConfiguration, recordDataServer, frametimesStatisticProvider, eventAggregator)
+            base(appConfiguration, recordDataServer, frametimesStatisticProvider, eventAggregator, "fps")
         {
             CopyFpsValuesCommand = new DelegateCommand(OnCopyFpsValues);
             CopyFpsPointsCommand = new DelegateCommand(OnCopyFpsPoints);
@@ -67,8 +63,6 @@ namespace CapFrameX.ViewModel.DataContext
             CopyGpuActiveFpsValuesCommand = new DelegateCommand(OnCopyGpuActiveFpsValues);
             CopyGpuActiveFpsPointsCommand = new DelegateCommand(OnCopyGpuActiveFpsPoints);
 
-            SavePlotAsSVG = new DelegateCommand(() => OnSavePlotAsImage("fps", "svg"));
-            SavePlotAsPNG = new DelegateCommand(() => OnSavePlotAsImage("fps", "png"));
             _fpsPlotBuilder = new FpsGraphPlotBuilder(appConfiguration, frametimesStatisticProvider)
             {
                 Translate = ChartTexts.Translate

@@ -69,27 +69,21 @@ public sealed class WindowsSystemInfoProvider(ILoggerFactory? loggers = null) : 
 
         return new SystemDescription
         {
-            ResizableBar = ResizableBar(system),
+            ResizableBar = ResizableBar(system.ResizableBarStatus),
             GameMode = OnOff(system.GameModeStatus),
             HardwareScheduling = OnOff(system.HardwareAcceleratedGPUSchedulingStatus),
         };
     }
 
-    /// <summary>1.9's rule (<c>RecordManager.SaveSessionRunsToFile</c>): the card offers it, and both or one of the interfaces use it.</summary>
-    private static string? ResizableBar(ISystemInfo system)
+    /// <summary>1.9's words for a capture (<c>RecordManager.DescribeResizableBar</c>). An integrated GPU has no resizable BAR.</summary>
+    private static string? ResizableBar(EResizableBarStatus status) => status switch
     {
-        var (hardware, direct3D, vulkan) = (system.ResizableBarHardwareStatus, system.ResizableBarD3DStatus, system.ResizableBarVulkanStatus);
-
-        if (hardware == ESystemInfoTertiaryStatus.Error
-            || (direct3D == ESystemInfoTertiaryStatus.Error && vulkan == ESystemInfoTertiaryStatus.Error))
-        {
-            return null;
-        }
-
-        var uses = (direct3D == ESystemInfoTertiaryStatus.Enabled ? 1 : 0) + (vulkan == ESystemInfoTertiaryStatus.Enabled ? 1 : 0);
-
-        return hardware != ESystemInfoTertiaryStatus.Enabled || uses == 0 ? "Disabled" : uses == 2 ? "Enabled" : "Partial";
-    }
+        EResizableBarStatus.Enabled => "Enabled",
+        EResizableBarStatus.Partial => "Partial",
+        EResizableBarStatus.Disabled => "Disabled",
+        EResizableBarStatus.NotApplicable => "Not applicable",
+        _ => null,
+    };
 
     private static string? OnOff(ESystemInfoTertiaryStatus status) =>
         status == ESystemInfoTertiaryStatus.Error ? null : OnOff(status == ESystemInfoTertiaryStatus.Enabled);

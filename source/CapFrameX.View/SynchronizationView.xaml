@@ -72,7 +72,7 @@
                         <StackPanel Margin="20 0 0 0" Orientation="Horizontal" HorizontalAlignment="Left">
                             <TextBlock VerticalAlignment="Center" FontSize="14" Text="{loc:Tr SynchronizationView_InputLagOffsetMs}"/>
                             <TextBox FontSize="14" Height="25" Margin="5 0 0 0" Background="{DynamicResource MaterialDesign.Brush.TextBox.FilledBackground}" TextAlignment="Center" Text="{Binding InputLagOffset, UpdateSourceTrigger=LostFocus}" materialDesign:HintAssist.Hint="{loc:Tr SynchronizationView_Offset}" 
-									 PreviewKeyDown="InputLagOffsetTextBox_PreviewKeyDown" ToolTip="{loc:Tr SynchronizationView_OffsetForDisplayAndMouse}"/>
+									 controls:InvalidText.RestoresValue="True" PreviewKeyDown="InputLagOffsetTextBox_PreviewKeyDown" ToolTip="{loc:Tr SynchronizationView_OffsetForDisplayAndMouse}"/>
                         </StackPanel>
                     </Grid>
                     <Grid Grid.Row="2">

@@ -32,7 +32,7 @@ namespace CapFrameX.Mcp.Tools
             _paths = paths;
         }
 
-        [McpServerTool(Name = "cfx_get_capture_timeline",
+        [McpServerTool(Name = "cfx_get_capture_timeline", ReadOnly = true,
             Description = "Returns capture-related log events in chronological order: " +
                 "hotkey presses, PresentMon start/stop, session save/load, errors. " +
                 "Useful when a capture didn't behave as expected and you want to see the sequence of events.")]

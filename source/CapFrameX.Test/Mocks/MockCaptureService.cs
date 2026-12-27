@@ -66,6 +66,7 @@ namespace CapFrameX.Test.Mocks
         private readonly object _lock = new object();
 
         private Timer _emissionTimer;
+        private List<string[]> _heldRows;
         private bool _isRunning;
         private double _currentTimeInSeconds;
         private double _currentQpcTimeMs;
@@ -272,15 +273,37 @@ namespace CapFrameX.Test.Mocks
         /// <param name="cpuBusy">CPU busy time in ms</param>
         /// <param name="gpuBusy">GPU busy time in ms</param>
         public void EmitCustomFrame(string applicationName, int processId, double msBetweenPresents,
-            double? msBetweenDisplayChange = null, double cpuBusy = 5.0, double gpuBusy = 10.0)
+            double? msBetweenDisplayChange = null, double cpuBusy = 5.0, double gpuBusy = 10.0,
+            string swapChain = "0x00000001")
         {
             double displayChange = msBetweenDisplayChange ?? (msBetweenPresents + _random.NextDouble() * 1.0);
             _currentTimeInSeconds += msBetweenPresents / 1000.0;
             AdvanceQpcTime(msBetweenPresents);
 
-            var frameData = CreateFrameData(applicationName, processId, "0x00000001",
+            var frameData = CreateFrameData(applicationName, processId, swapChain,
                 msBetweenPresents, displayChange, cpuBusy, gpuBusy);
-            _frameDataSubject.OnNext(frameData);
+            Deliver(frameData);
+        }
+
+        /// <summary>
+        /// Keeps the rows back until <see cref="ReleaseHeldRows"/>. The rows of PresentMon arrive in
+        /// waves too, seconds after their frames.
+        /// </summary>
+        public void HoldRows() => _heldRows = new List<string[]>();
+
+        public void ReleaseHeldRows()
+        {
+            var rows = _heldRows;
+            _heldRows = null;
+            rows.ForEach(Deliver);
+        }
+
+        private void Deliver(string[] row)
+        {
+            if (_heldRows != null)
+                _heldRows.Add(row);
+            else
+                _frameDataSubject.OnNext(row);
         }
 
         private void AdvanceQpcTime(double frameTime)
@@ -324,7 +347,7 @@ namespace CapFrameX.Test.Mocks
                     cpuBusy,
                     gpuBusy);
 
-                _frameDataSubject.OnNext(frameData);
+                Deliver(frameData);
             }
         }
 

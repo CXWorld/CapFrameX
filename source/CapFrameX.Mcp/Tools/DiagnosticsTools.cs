@@ -24,7 +24,7 @@ namespace CapFrameX.Mcp.Tools
             _paths = paths;
         }
 
-        [McpServerTool(Name = "cfx_diagnose_capture",
+        [McpServerTool(Name = "cfx_diagnose_capture", ReadOnly = true,
             Description = "Analyzes recent CapFrameX log files for capture-related failures. " +
                 "Use when a capture didn't happen, was incomplete, or behaved unexpectedly. " +
                 "Returns structured findings (severity, category, suggestion) plus a brief summary. " +
@@ -37,7 +37,7 @@ namespace CapFrameX.Mcp.Tools
             return Scan(sinceMinutes, processName, maxIssues, focus: FocusCapture);
         }
 
-        [McpServerTool(Name = "cfx_diagnose_general",
+        [McpServerTool(Name = "cfx_diagnose_general", ReadOnly = true,
             Description = "Analyzes recent CapFrameX log files across capture, sensors, and overlay subsystems. " +
                 "Use 'all' to cover everything, or scope to a single subsystem. " +
                 "Returns structured findings with severity, category, and suggestions.")]

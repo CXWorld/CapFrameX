@@ -23,7 +23,7 @@ namespace CapFrameX.Mcp.Tools
             _recordTools = recordTools;
         }
 
-        [McpServerTool(Name = "cfx_get_sensor_summary",
+        [McpServerTool(Name = "cfx_get_sensor_summary", ReadOnly = true,
             Description = "Returns per-sensor aggregates (avg/min/max) for a record run. " +
                 "Includes CPU/GPU/RAM/VRAM channels collected during the capture.")]
         public SensorSummaryResult GetSensorSummary(

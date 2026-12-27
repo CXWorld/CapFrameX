@@ -61,14 +61,14 @@ namespace CapFrameX.Mcp.Tools
             _authoring = authoring;
         }
 
-        [McpServerTool(Name = "cfx_get_tile_design_guide",
+        [McpServerTool(Name = "cfx_get_tile_design_guide", ReadOnly = true,
             Description = "Read this first before creating or changing tile overlay profiles. Returns the authoring guide for the " +
                 "CapFrameX tile overlay (the designs of the tile editor): the workflow, the tile document format, every widget kind " +
                 "(metric, bar, gauge, chart, text, icon, image, group, container, classicRows, runHistory) with its fields and ranges, how keys bind " +
                 "to sensors, the edit operations, and design advice.")]
         public string GetTileDesignGuide() => Authoring.GetDesignGuide();
 
-        [McpServerTool(Name = "cfx_list_tile_profiles",
+        [McpServerTool(Name = "cfx_list_tile_profiles", ReadOnly = true,
             Description = "Lists the saved tile overlay profiles (id, name, layout, tile count, last change) and which one the OSD " +
                 "currently shows, whether a tile profile can be activated with the selected renderer, and the state of the tile " +
                 "editor window (open profile, unsaved changes).")]
@@ -77,7 +77,7 @@ namespace CapFrameX.Mcp.Tools
             return ToJson(await Authoring.GetLibraryAsync().ConfigureAwait(false));
         }
 
-        [McpServerTool(Name = "cfx_list_tile_templates",
+        [McpServerTool(Name = "cfx_list_tile_templates", ReadOnly = true,
             Description = "Lists the tile editor's gallery templates (id, name, category, description, columns, tile count). " +
                 "Pass a template id to cfx_create_tile_profile to start a new profile from it; hardware roles bind to this machine's sensors.")]
         public JObject ListTileTemplates(
@@ -93,7 +93,7 @@ namespace CapFrameX.Mcp.Tools
             };
         }
 
-        [McpServerTool(Name = "cfx_list_tile_sources",
+        [McpServerTool(Name = "cfx_list_tile_sources", ReadOnly = true,
             Description = "Lists the readings a tile can show on this machine: 'key' is the value for a tile's key or secondaryKey, " +
                 "'semanticKey' a portable role (fps, gpuTemp, ...) usable as a key too. Also lists sensor families ('groups', e.g. all " +
                 "CPU core clocks) whose 'key' fills a group tile via groupKey; a family of several CPU core types names them in " +
@@ -129,7 +129,7 @@ namespace CapFrameX.Mcp.Tools
             return result;
         }
 
-        [McpServerTool(Name = "cfx_get_tile_profile",
+        [McpServerTool(Name = "cfx_get_tile_profile", ReadOnly = true,
             Description = "Returns one tile profile as a tile document (see cfx_get_tile_design_guide): document settings and every tile " +
                 "with its path, kind, key, frame and style. Also reports keys that match no reading on this machine.")]
         public async Task<JObject> GetTileProfile(
@@ -254,7 +254,7 @@ namespace CapFrameX.Mcp.Tools
             return ToJson(await Authoring.DeactivateProfileAsync().ConfigureAwait(false));
         }
 
-        [McpServerTool(Name = "cfx_render_tile_profile",
+        [McpServerTool(Name = "cfx_render_tile_profile", ReadOnly = true,
             Description = "Renders a saved tile profile, or an unsaved tile document, with the real OSD renderer and returns a PNG " +
                 "(dark checkerboard = transparent) plus the pixel bounds of every top-level tile. Use it after each change to check " +
                 "layout, clipping, colors and readability. Live mode shows the current sensor readings (a tile without a reading " +

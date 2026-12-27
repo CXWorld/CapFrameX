@@ -27,6 +27,10 @@ namespace CapFrameX.Hotkey
     /// warning; a summary follows every 10 minutes with activity and at exit
     /// (<see cref="LogSessionSummary"/>).
     ///
+    /// While a window of this process is in front, the witness gives the keyboard back: Windows does
+    /// not call a process's own low-level hook then as long as the process takes raw keyboard input, and
+    /// every hotkey would be dead in CapFrameX's own windows.
+    ///
     /// Cost: one WM_INPUT per keystroke, one report per trigger key-down, and a timer that runs
     /// only while a verdict is outstanding.
     /// </summary>
@@ -44,6 +48,9 @@ namespace CapFrameX.Hotkey
 
         private static long _lastHeartbeatMs = HotkeyWitnessLedger.NoHeartbeat;
         private static volatile bool _active;
+
+        /// <summary>Whether keystrokes arrive as raw input; false while a window of this process is in front.</summary>
+        private static volatile bool _registered;
         private static Thread _thread;
 
         /// <summary>Witness thread only.</summary>
@@ -54,12 +61,15 @@ namespace CapFrameX.Hotkey
 
         /// <summary>Witness thread only.</summary>
         private static bool _takeoverReported;
+        /// <summary>Held for the lifetime of the thread: Windows calls it for every foreground change.</summary>
+        private static readonly RawKeyboardInput.ForegroundChanged _foregroundChanged =
+            (_, _, window, _, _, _, _) => Guarded(() => FollowForeground(RawKeyboardInput.GetProcessId(window)));
 
         /// <summary>Raised for every verdict, on the witness thread. Tests observe the witness through it.</summary>
         internal static event Action<WitnessedHotkeyPress> PressResolved;
 
         /// <summary>Whether raw input is registered and the hook's reports are taken in.</summary>
-        internal static bool IsActive => _active;
+        internal static bool IsActive => _registered;
 
         private static ILogger Logger => GlobalHotkeyHook.Logger;
 
@@ -88,7 +98,7 @@ namespace CapFrameX.Hotkey
         internal static void ReportHookKeyDown(int virtualKey, int eventTime, HookKeyOutcome outcome,
             string combination, int hookLatencyMs)
         {
-            if (!_active)
+            if (!_registered)
                 return;
 
             _hookReports.Enqueue(new HookKeyReport
@@ -157,6 +167,15 @@ namespace CapFrameX.Hotkey
             try
             {
                 _window = new WitnessWindow();
+                // Without the notification the registration could not be given back in time.
+                if (!RawKeyboardInput.WatchForeground(_foregroundChanged))
+                {
+                    Logger.LogWarning(
+                        "Hotkey witness: the foreground window cannot be watched; hotkey presses the global hook misses are not reported.");
+                    _window.DestroyHandle();
+                    return;
+                }
+
                 if (!RawKeyboardInput.Register(_window.Handle, out int error))
                 {
                     Logger.LogWarning(
@@ -165,6 +184,8 @@ namespace CapFrameX.Hotkey
                     _window.DestroyHandle();
                     return;
                 }
+
+                _registered = true;
 
                 using (var evaluationTimer = new System.Windows.Forms.Timer { Interval = EvaluationIntervalMs })
                 using (var summaryTimer = new System.Windows.Forms.Timer { Interval = SummaryIntervalMs })
@@ -176,7 +197,8 @@ namespace CapFrameX.Hotkey
 
                     _active = true;
                     Logger.LogInformation(
-                        "Hotkey witness: raw keyboard input registered; every hotkey press the global hook misses is logged.");
+                        "Hotkey witness: raw keyboard input registered; every hotkey press the global hook misses is logged, except in CapFrameX's own windows.");
+                    FollowForeground(RawKeyboardInput.GetForegroundProcessId());
 
                     Application.Run(new ApplicationContext());
                 }
@@ -187,8 +209,35 @@ namespace CapFrameX.Hotkey
             }
             finally
             {
-                _active = false;
+                _active = _registered = false;
             }
+        }
+
+        /// <summary>
+        /// Watches the keyboard while another process is in front and leaves it to the hook while this
+        /// one is. The process comes from the event's window: during the event GetForegroundWindow
+        /// still returns the window that was in front before.
+        /// </summary>
+        private static void FollowForeground(int foregroundProcessId)
+        {
+            bool watch = foregroundProcessId != Environment.ProcessId;
+            if (watch == _registered)
+                return;
+
+            if (watch)
+            {
+                lock (_ledgerLock)
+                    _ledger.ResumeTracking(RawKeyboardInput.IsKeyHeld, HotkeyLatency.NowTick());
+            }
+
+            bool succeeded = watch
+                ? RawKeyboardInput.Register(_window.Handle, out int error)
+                : RawKeyboardInput.Unregister(out error);
+            if (succeeded)
+                _registered = watch;
+            else
+                Logger.LogWarning("Hotkey witness: {action} raw keyboard input failed (Win32 error {error}).",
+                    watch ? "registering" : "giving back", error);
         }
 
         private static void OnRawInput(IntPtr rawInput)
@@ -216,6 +265,10 @@ namespace CapFrameX.Hotkey
                 AsyncModifiers = triggerKeyDown ? ModifierState.Read() : HotkeyModifiers.None,
                 ForegroundProcessId = triggerKeyDown ? RawKeyboardInput.GetForegroundProcessId() : 0
             };
+
+            // An unnoticed foreground change must not cost more than this keystroke, usually the modifier.
+            if (!keystroke.IsBreak && RawKeyboardInput.GetForegroundProcessId() == Environment.ProcessId)
+                FollowForeground(Environment.ProcessId);
 
             WitnessedHotkeyPress[] verdicts;
             lock (_ledgerLock)
@@ -262,7 +315,7 @@ namespace CapFrameX.Hotkey
             if (interval.HasActivity)
                 LogSummary(interval, nowMs, "interval");
 
-            if (!_takeoverReported && !RawKeyboardInput.IsRegisteredTo(_window.Handle))
+            if (!_takeoverReported && _registered && !RawKeyboardInput.IsRegisteredTo(_window.Handle))
             {
                 _takeoverReported = true;
                 Logger.LogWarning(

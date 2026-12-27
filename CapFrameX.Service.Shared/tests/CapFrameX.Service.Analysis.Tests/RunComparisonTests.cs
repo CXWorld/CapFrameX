@@ -19,7 +19,7 @@ public sealed class RunComparisonTests
         var frametimes = AnalysisServiceTests.Uneven();
 
         var measured = Comparison.Measure(frametimes, EMetric.P1, EMetric.P0dot2);
-        var expected = Provider.GetMetricAnalysis(frametimes, frametimes, false, "P1", "P0dot2");
+        var expected = Provider.GetMetricAnalysis(new MetricSamples { Frametimes = frametimes, Displaytimes = frametimes }, false, "P1", "P0dot2");
 
         Assert.Equal(new RunMetrics(expected.Average, expected.Second, expected.Third), measured);
     }

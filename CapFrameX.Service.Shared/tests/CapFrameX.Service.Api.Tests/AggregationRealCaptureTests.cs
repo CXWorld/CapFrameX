@@ -71,8 +71,11 @@ public sealed class AggregationRealCaptureTests(AggregationApiFactory factory)
 
         var entries = sessions
             .Select(session => provider.GetMetricAnalysis(
-                session.Runs.SelectMany(run => run.CaptureData.MsBetweenPresents).ToArray(),
-                session.Runs.SelectMany(run => run.CaptureData.MsBetweenDisplayChange).ToArray(),
+                new MetricSamples
+                {
+                    Frametimes = session.Runs.SelectMany(run => run.CaptureData.MsBetweenPresents).ToArray(),
+                    Displaytimes = session.Runs.SelectMany(run => run.CaptureData.MsBetweenDisplayChange).ToArray(),
+                },
                 false,
                 "P1",
                 "P0dot2"))
@@ -86,7 +89,7 @@ public sealed class AggregationRealCaptureTests(AggregationApiFactory factory)
         Assert.Equal(flags, preview.Runs.Select(run => run.Outlier));
 
         var all = sessions.SelectMany(session => session.Runs).SelectMany(run => run.CaptureData.MsBetweenPresents).ToArray();
-        var together = provider.GetMetricAnalysis(all, all, false, "P1", "P0dot2");
+        var together = provider.GetMetricAnalysis(new MetricSamples { Frametimes = all, Displaytimes = all }, false, "P1", "P0dot2");
         Assert.Equal(together.Average, preview.Result!.Average);
         Assert.Equal(Number(together.Second), preview.Result.Second);
         Assert.Equal(Number(together.Third), preview.Result.Third);

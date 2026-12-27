@@ -39,9 +39,6 @@ namespace CapFrameX.Data
             }
         }
 
-        /// <summary>The newest row, or null while the archive is empty.</summary>
-        public string[] Last => Count == 0 ? null : _rows[(_start + Count - 1) % _rows.Length];
-
         public void Clear()
         {
             Array.Clear(_rows, 0, _rows.Length);

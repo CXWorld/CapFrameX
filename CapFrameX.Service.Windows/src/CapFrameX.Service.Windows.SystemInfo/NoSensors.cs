@@ -1,6 +1,6 @@
 #nullable enable
 
-// The one interface 1.9's SystemInfo asks for names of hardware, with the three members it uses. In the service the names come
+// The one interface 1.9's SystemInfo asks for names of hardware, with the members it uses. In the service the names come
 // from the sensors' catalogue (SystemInformation), so nobody is asked here.
 namespace CapFrameX.Contracts.Sensor
 {
@@ -15,6 +15,12 @@ namespace CapFrameX.Contracts.Sensor
 
         /// <summary>Who made the memory modules.</summary>
         IReadOnlyList<string> GetMemoryManufacturers();
+
+        /// <summary>Completed when the graphics card may be asked for.</summary>
+        TaskCompletionSource<bool>? SensorServiceCompletionSource { get; }
+
+        /// <summary>The graphics card selected in the settings.</summary>
+        SelectedGpu? GetSelectedGpu();
     }
 }
 
@@ -28,5 +34,10 @@ namespace CapFrameX.Service.Windows.SystemInfo
         public string GetGpuName() => "Unknown";
 
         public IReadOnlyList<string> GetMemoryManufacturers() => [];
+
+        /// <summary>Never: the service has no such selection, and without one every card counts and no integrated GPU.</summary>
+        public TaskCompletionSource<bool>? SensorServiceCompletionSource => null;
+
+        public global::CapFrameX.Contracts.Sensor.SelectedGpu? GetSelectedGpu() => null;
     }
 }

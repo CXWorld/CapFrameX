@@ -12,7 +12,8 @@ namespace CapFrameX.Contracts.Data
 		/// directory scan or a drop are read right away.</param>
 		Task<IFileRecordInfo> GetFileRecordInfo(FileInfo fileInfo, bool fileMayStillBeWritten = false);
 
-		Task<bool> SaveSessionRunsToFile(IEnumerable<ISessionRun> runs, string processName, string comment, string recordDirectory, List<ISessionInfo> HWInfo);
+		/// <param name="gameName">The name to store; without one the running process or the process list gives it.</param>
+		Task<bool> SaveSessionRunsToFile(IEnumerable<ISessionRun> runs, string processName, string comment, string recordDirectory, List<ISessionInfo> HWInfo, string gameName = null);
 
 		void UpdateCustomData(IFileRecordInfo recordInfo, string customCpuInfo,
 			string customGpuInfo, string customRamInfo, string customMainboardInfo,
