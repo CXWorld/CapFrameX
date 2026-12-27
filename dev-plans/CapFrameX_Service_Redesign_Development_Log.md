@@ -7169,6 +7169,34 @@ CapFrameX.UpdateServer and is not deployed.
 on a loaded PC on battery (two ran out of time, one measures the frame rate) and passed by themselves.
 
 
+## 2026-12-27 - What 1.9.4 corrected since the 25th, in 2.0
+
+**Scope.** `release/1.9.4` (`53d33425`) merged: 68 commits. The only conflict was the index in `CLAUDE.md`. The services follow three things of it: the statistics take their samples as `MetricSamples`, the overlay status asks whether the overlay is on, and the system information asks for the selected graphics card.
+The hardware code was brought over with `sync-hardware-copy.py apply`. Then every correction was held against 2.0.
+
+**Corrected in 2.0, too.**
+- *"CPU Total" fell to 0 %*, and single threads read up to 43 points wrong. The new `CpuLoad` comes with the hardware copy.
+- *A capture could hold frames of another moment.* `CaptureWindow` chose the swap chain by all frames it had: those from before the start and those that arrive after the stop as well. Only the frames between start and stop count now, and without one there is no run.
+  A pause around the start was taken off the end, and a capture shorter than the pause was lost.
+- *The last frames of a capture could be missing.* PresentMon's frames arrive in waves about a second apart, some up to 4 s late on a Core Ultra X7 358H, and the stop waited 2.5 s. It waits until a frame from after the end is there now, for another 2.5 s at most (`GatherLateFramesLimit`), and no longer once the game has ended.
+- *Resizable BAR of an integrated GPU* read as partial or off. It is "Not applicable" now, by 1.9's rule. 2.0 has no selected card, so all cards count.
+- *A run history that fails* cost the capture. It is saved on its own then.
+- *Settings could get lost.* Two changes at once wrote the same temporary file. A file that could not be read was written over with the first change: it is kept as `ServiceSettings.damaged.json` now, and one that another program holds is tried again for two seconds.
+- *A number field left empty in the capture view* sent 0: no start delay, or a capture until stopped. It shows the stored value again, as the settings page did already.
+- *The L-shape over the frame rate* was called frame time, in ms.
+
+**Taken over.** The row of averages in a report has the number of frames.
+
+**Comes with the code both compile.** An overlay hidden by its hotkey reads as hidden and not as being tried.
+
+**Not a fault of 2.0.** Captures lost beside a program that presents a lot: the service subscribes to the frames of the target alone. The metrics of run history and aggregation that were computed from the wrong data: 2.0 offers only those of frame times. The hotkeys in CapFrameX' own windows, the start during a countdown, closing
+during a capture, limits for delay and capture time, the decimal comma, the black line. The pages of 1.9, its MCP server and its cloud have no counterpart.
+
+**Verification.** Services, setup and Linux project: 3,625 passed, 45 skipped as before the merge on this PC. One test (`IgnoreListExchangeTests`, once a day) failed once in five runs of everything, on a busy PC, and never in 40 runs by itself. The page: lint, 434 unit tests, and the 172 browser tests of capture, analysis, comparison, report and settings; the others were not run.
+The new tests of the capture fail with the former code. The project of 1.9 still builds. Live, the orchestrator with the real PresentMon and a cube at 60 fps: 12 of 12 captures complete, every frame a neighbour in the stream; four waited longer than 2.5 s, the longest 4.1 s. This PC (Arc B390) answers "Not applicable" for resizable BAR.
+
+**Not checked.** The merged service with a real game, and Linux on a PC. A PC with an integrated GPU and a card.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:
