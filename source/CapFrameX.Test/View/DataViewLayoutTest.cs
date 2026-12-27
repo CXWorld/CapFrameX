@@ -6,6 +6,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Threading;
 using CapFrameX.Contracts.Localization;
 using CapFrameX.Test.Localization;
+using CapFrameX.View.Controls;
 using LiveCharts;
 using LiveCharts.Wpf;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -103,6 +104,18 @@ namespace CapFrameX.Test.View
                 window?.Close();
                 CxLang.Instance.SetUiLanguage(previous);
             }
+        }
+
+        [TestMethod]
+        public void GpuBusyDeviation_HasTheTextColorOfTheTheme()
+        {
+            var page = LoadPage();
+            var graphs = RenderedView.Descendants<TabControl>(page).Single(tabs => tabs.Name == "GraphTab");
+            var texts = ((StackPanel)TabHeaderPanel.GetTrailing(graphs)).Children.OfType<TextBlock>().ToList();
+
+            Assert.HasCount(3, texts);
+            foreach (var text in texts)
+                Assert.AreSame(page.FindResource("MaterialDesign.Brush.Foreground"), text.Foreground);
         }
 
         private static PieSeries Slice(string key, string seconds, double percent)
