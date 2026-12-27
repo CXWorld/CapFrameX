@@ -19,11 +19,11 @@ public sealed class ReportAverageTests
     }
 
     [Fact]
-    public void Counts_text_and_times_are_not_averaged()
+    public void Text_and_times_are_not_averaged_and_the_frames_to_a_whole_number()
     {
-        var average = ReportAverage.Of(Columns, [Row(("frames", 6000), ("comment", "a")), Row(("frames", 4000), ("comment", "b"))])!;
+        var average = ReportAverage.Of(Columns, [Row(("frames", 6000), ("comment", "a")), Row(("frames", 4001), ("comment", "b"))])!;
 
-        Assert.False(average.ContainsKey(ReportColumns.Frames));
+        Assert.Equal(5001, average[ReportColumns.Frames]);
         Assert.False(average.ContainsKey(ReportColumns.Comment));
         Assert.False(average.ContainsKey(ReportColumns.Date));
         Assert.False(average.ContainsKey(ReportColumns.Game));
