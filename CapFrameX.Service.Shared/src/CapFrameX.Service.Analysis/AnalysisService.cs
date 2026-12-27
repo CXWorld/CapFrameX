@@ -59,7 +59,8 @@ public sealed class AnalysisService
                 _settings.IntervalAverageWindowTime),
             Percentiles: request.IncludeDetails ? Percentiles(frametimes) : null,
             Timings: request.IncludeDetails ? Timings(scoped, start, end, request.OutlierMethod) : null,
-            InputLag: request.IncludeDetails ? InputLag(scoped, start, end) : null);
+            InputLag: request.IncludeDetails ? InputLag(scoped, start, end) : null,
+            Variances: request.IncludeDetails ? Variances(scoped, start, end) : null);
     }
 
     /// <summary>Returns the curves behind the chart.</summary>
@@ -346,6 +347,57 @@ public sealed class AnalysisService
             data.MsUntilDisplayed?.Length >= presents.Length &&
             data.MsInPresentAPI?.Length >= presents.Length) &&
         runs.Any(run => run.CaptureData.MsUntilDisplayed.Any(value => value > 0));
+
+    /// <summary>
+    /// The groups <see cref="FrametimeStatisticProvider.GetVariancePercentages(IEnumerable{IList{double}})"/>
+    /// sorts the differences into, in its order. It returns shares without saying of what.
+    /// </summary>
+    private static readonly (double From, double? To)[] VarianceGroups =
+        [(0, 2), (2, 4), (4, 8), (8, 12), (12, null)];
+
+    /// <summary>
+    /// How far each frame time lies from the one before it, as 1.x's comparison groups them.
+    /// </summary>
+    /// <remarks>
+    /// The runs are handed over one by one, so the step from the last frame of a run to the first of
+    /// the next is no difference. Outliers are not removed, whatever the request says: taking a frame
+    /// out would put its neighbours side by side and invent a difference nobody recorded.
+    /// </remarks>
+    private IReadOnlyList<VarianceShareDto>? Variances(ISession session, double start, double end)
+    {
+        var runs = (session.Runs ?? new List<ISessionRun>())
+            .Select(run => FrametimesInside(run?.CaptureData, start, end))
+            .ToList();
+
+        if (runs.All(run => run.Count < 2))
+        {
+            return null;
+        }
+
+        var shares = _provider.GetVariancePercentages(runs);
+
+        // Rounded again after the change of unit, which would write 0.0714 as 7.140000000000001.
+        return [.. VarianceGroups.Select((group, at) =>
+            new VarianceShareDto(group.From, group.To, Math.Round(shares[at] * 100, 2)))];
+    }
+
+    /// <summary>A run's frame times inside the window, without the ones 1.x leaves out as no frame time.</summary>
+    private static IList<double> FrametimesInside(ISessionCaptureData? data, double start, double end)
+    {
+        var times = data?.TimeInSeconds ?? [];
+        var values = data?.MsBetweenPresents ?? [];
+        var inside = new List<double>(Math.Min(times.Length, values.Length));
+
+        for (var i = 0; i < times.Length && i < values.Length; i++)
+        {
+            if (times[i] >= start && times[i] <= end && values[i] > 0 && double.IsFinite(values[i]))
+            {
+                inside.Add(values[i]);
+            }
+        }
+
+        return inside;
+    }
 
     private IList<double> GpuActive(ISession session, double start, double end, ERemoveOutlierMethod outliers)
     {

@@ -6,11 +6,12 @@ import { Icon } from '../../ui/icon/icon';
 import { ComparisonChart } from './comparison-chart';
 import { ComparisonData } from './comparison-data';
 import { ExportTable, comparisonCsv, comparisonFileName, comparisonText, localDecimal } from './comparison-export';
+import { varianceRange } from './comparison-format';
 import { SavedSets } from './saved-sets';
 
 /**
  * The header's Export menu: the chart on screen as a picture, the table of every capture by metric
- * as CSV or on the clipboard.
+ * as CSV or on the clipboard, with the variances after the metrics.
  *
  * Everything in it is what the view shows, laid out for another program (`comparison-export.ts`):
  * the captures in the comparison's order, under the labels they have here, with the numbers the
@@ -39,7 +40,7 @@ import { SavedSets } from './saved-sets';
           class="cx-menu-item"
           cdkMenuItem
           [cdkMenuItemDisabled]="!chart()?.drawable()"
-          [attr.title]="chart() ? null : 'This tab has no chart'"
+          [attr.title]="chart() ? null : 'No picture of this tab: the table has its numbers'"
           (cdkMenuItemTriggered)="png()"
         >
           Chart as PNG
@@ -90,6 +91,7 @@ export class ComparisonExportMenu {
 
     return {
       metrics: this.data.metrics().map((metric) => ({ key: metric.key, label: metric.label })),
+      ranges: (this.data.entries().find((entry) => entry.analysis?.variances?.length)?.analysis?.variances ?? []).map(varianceRange),
       captures: this.data.sorted().map((entry) => ({
         label: entry.label,
         game: entry.game,
@@ -98,6 +100,7 @@ export class ComparisonExportMenu {
         values: entry.values,
         stutter: entry.stutter,
         frames: entry.analysis?.window.frameCount ?? null,
+        variances: (entry.analysis?.variances ?? []).map((share) => share.percent),
       })),
     };
   });

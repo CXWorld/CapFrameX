@@ -65,6 +65,21 @@ public sealed class AnalysisEndpointTests(GuardedApiFactory factory) : IClassFix
     }
 
     [Fact]
+    public async Task The_variances_are_sent_under_the_names_the_comparison_reads()
+    {
+        var id = await SeedAsync();
+        using var client = factory.CreateCaller();
+
+        using var analysis = JsonDocument.Parse(await client.GetStringAsync($"/api/records/{id}/analysis"));
+        var groups = analysis.RootElement.GetProperty("variances").EnumerateArray().ToList();
+
+        Assert.Equal([0d, 2, 4, 8, 12], groups.Select(group => group.GetProperty("fromMs").GetDouble()));
+        Assert.Equal(4, groups[1].GetProperty("toMs").GetDouble());
+        Assert.False(groups[^1].TryGetProperty("toMs", out var end) && end.ValueKind != JsonValueKind.Null);
+        Assert.Equal(100, groups.Sum(group => group.GetProperty("percent").GetDouble()), 1);
+    }
+
+    [Fact]
     public async Task The_tiles_can_be_chosen_and_keep_their_order()
     {
         var id = await SeedAsync();

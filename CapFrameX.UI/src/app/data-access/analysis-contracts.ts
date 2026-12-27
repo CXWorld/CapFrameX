@@ -63,7 +63,19 @@ export interface InputLagDto {
   upperBoundMs: number;
 }
 
-/** One analysis, with everything the analysis view draws. */
+/** How many of the frames took a given amount longer or shorter than the one before: one of 1.x's five groups. */
+export interface VarianceShareDto {
+  /** The smallest difference in the group, in milliseconds. */
+  fromMs: number;
+
+  /** Where the next group begins; nothing for the last one, which has no end. */
+  toMs?: number | null;
+
+  /** Its share of all differences, in percent. */
+  percent: number;
+}
+
+/** One analysis, with everything the analysis and the comparison draw. */
 export interface AnalysisDetailsDto extends AnalysisDto {
   metrics: AnalysisMetricDto[];
   thresholds: AnalysisThresholdsDetailsDto;
@@ -73,6 +85,9 @@ export interface AnalysisDetailsDto extends AnalysisDto {
   percentiles?: AnalysisMetricDto[] | null;
   timings?: FrameTimingsDto | null;
   inputLag?: InputLagDto | null;
+
+  /** From the smallest differences to the largest; nothing where there are no two frames to compare. */
+  variances?: VarianceShareDto[] | null;
 }
 
 /** The curves behind the chart, with the ones the analysis view adds. */

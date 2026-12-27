@@ -75,6 +75,17 @@
   --cx-series-7: #c2185b;
   --cx-series-8: #5f6b7a;
 
+  /*
+   * Five steps from little to much, for groups that have an order (the comparison's variances).
+   * One hue, and each step further from the card than the one before, so the order is seen without
+   * the legend; the palette above says who, this one says how much. No skin changes these either.
+   */
+  --cx-step-1: #80aff5;
+  --cx-step-2: #5491f0;
+  --cx-step-3: #2a72dd;
+  --cx-step-4: #0c54b1;
+  --cx-step-5: #08346c;
+
   /* Shape */
   --cx-radius-sm: 6px;
   --cx-radius: 8px;
@@ -236,6 +247,12 @@
     --cx-series-6: #5ccbe0;
     --cx-series-7: #f07aa6;
     --cx-series-8: #9aa5b1;
+
+    --cx-step-1: #3a6fbb;
+    --cx-step-2: #578fdf;
+    --cx-step-3: #7eb0f8;
+    --cx-step-4: #a9ccff;
+    --cx-step-5: #dcebff;
   }
 }
 
@@ -286,4 +303,10 @@
   --cx-series-6: #5ccbe0;
   --cx-series-7: #f07aa6;
   --cx-series-8: #9aa5b1;
+
+  --cx-step-1: #3a6fbb;
+  --cx-step-2: #578fdf;
+  --cx-step-3: #7eb0f8;
+  --cx-step-4: #a9ccff;
+  --cx-step-5: #dcebff;
 }

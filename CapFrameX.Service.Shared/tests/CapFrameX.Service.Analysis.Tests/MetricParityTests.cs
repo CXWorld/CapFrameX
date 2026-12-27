@@ -243,12 +243,18 @@ public sealed class MetricParityTests
                 continue;
             }
 
-            var analysis = service.Analyze(session, new AnalysisRequest());
+            var analysis = service.Analyze(session, new AnalysisRequest { IncludeDetails = true });
 
             foreach (var metric in MetricCatalog.Default)
             {
                 Assert.Equal(Expected(session, metric), Value(analysis, metric));
             }
+
+            // As 1.x's comparison hands them over: run by run, without what is no frame time.
+            var variances = new FrametimeStatisticProvider(Settings).GetVariancePercentages(session.Runs.Select(run =>
+                (IList<double>)[.. run.CaptureData.MsBetweenPresents.Where(value => value > 0 && double.IsFinite(value))]));
+
+            Assert.Equal(variances.Select(share => Math.Round(share * 100, 2)), analysis.Variances!.Select(group => group.Percent));
 
             checkedFiles++;
         }
