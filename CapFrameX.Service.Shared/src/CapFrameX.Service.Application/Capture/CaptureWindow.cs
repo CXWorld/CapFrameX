@@ -6,7 +6,22 @@ namespace CapFrameX.Service.Application.Capture;
 /// <param name="StartSeconds">When the capture started, on the frames' clock.</param>
 /// <param name="ElapsedSeconds">How long it ran between start and stop, measured by the service.</param>
 /// <param name="DefinedSeconds">The capture time it was given; 0 when it ran until stopped.</param>
-public readonly record struct CaptureWindowRequest(double StartSeconds, double ElapsedSeconds, double DefinedSeconds);
+public readonly record struct CaptureWindowRequest(double StartSeconds, double ElapsedSeconds, double DefinedSeconds)
+{
+    /// <summary>When the capture was stopped, on the frames' clock.</summary>
+    public double StopSeconds => StartSeconds + ElapsedSeconds;
+
+    /// <summary>Whether its capture time ended it, and not somebody before that.</summary>
+    public bool EndsByItsTime => DefinedSeconds > 0
+        && !(ElapsedSeconds < DefinedSeconds - CaptureWindow.EarlyStopToleranceSeconds && ElapsedSeconds > 0);
+
+    /// <summary>
+    /// When the last of its frames may start. A capture time counts from the first frame, which can come long after the start.
+    /// </summary>
+    /// <param name="firstFrameSeconds">When the first frame since the start started.</param>
+    public double EndSeconds(double firstFrameSeconds) =>
+        EndsByItsTime ? Math.Max(StopSeconds, firstFrameSeconds + DefinedSeconds) : StopSeconds;
+}
 
 /// <summary>The frames of a capture, or why there are none.</summary>
 /// <param name="Frames">The frames, their times rebased onto the first one.</param>
@@ -30,10 +45,13 @@ public sealed record CaptureWindowResult(
 /// <remarks>
 /// <list type="bullet">
 /// <item>Only the dominant swap chain counts: a process that presents through two (CS2: DXGI and
-/// Vulkan) would otherwise interleave two frame streams.</item>
+/// Vulkan) would otherwise interleave two frame streams. It is the one with the most frames between start and stop:
+/// the frames from before may be those of a swap chain the game has just given up, and the ones that arrive after the
+/// stop those of the next one.</item>
 /// <item>The window starts at the frame in flight at the start request: the last frame that
 /// started before it. With a capture time, it ends that long after the first frame of the
-/// window; stopped by hand or early, it ends as long after the start as the capture ran.</item>
+/// window; stopped by hand or early, it ends at the stop. A game that pauses around the start keeps its capture.</item>
+/// <item>Without a frame between start and stop there is no run: the frames after it would show another moment.</item>
 /// <item>The frames of the window's first start time are dropped: they began before the request,
 /// and under frame generation they are a pair, so dropping one row left the pair's real frame as
 /// the first frame without its partner.</item>
@@ -62,7 +80,16 @@ public static class CaptureWindow
             return new CaptureWindowResult([], "No frames of the target arrived.");
         }
 
-        var (filtered, dropped) = DominantSwapChain(frames);
+        var ofCapture = frames
+            .Where(frame => frame.TimeInSeconds >= request.StartSeconds && frame.TimeInSeconds <= request.StopSeconds)
+            .ToList();
+
+        if (ofCapture.Count == 0)
+        {
+            return new CaptureWindowResult([], "The target showed no frame during the capture.");
+        }
+
+        var (filtered, dropped) = DominantSwapChain(frames, ofCapture);
 
         // The frame in flight at the request is the last one that started before it.
         double? startTime = null;
@@ -81,16 +108,13 @@ public static class CaptureWindow
             return new CaptureWindowResult([], "No frame of the target started before and after the capture start.", dropped);
         }
 
-        var autoTermination = request.DefinedSeconds > 0
-            && !(request.ElapsedSeconds < request.DefinedSeconds - EarlyStopToleranceSeconds && request.ElapsedSeconds > 0);
-
         var interval = new List<FrameSample>();
 
-        if (!autoTermination)
+        if (!request.EndsByItsTime)
         {
             foreach (var frame in filtered)
             {
-                if (frame.TimeInSeconds >= request.StartSeconds && frame.TimeInSeconds - start <= request.ElapsedSeconds)
+                if (frame.TimeInSeconds >= request.StartSeconds && frame.TimeInSeconds <= request.StopSeconds)
                 {
                     interval.Add(frame);
                 }
@@ -102,19 +126,19 @@ public static class CaptureWindow
 
             foreach (var frame in filtered)
             {
+                // The file starts with the first frame after the start time (see
+                // DropFramesOfFirstStartTime), so the defined time counts from it.
+                if (normalizeOffset == 0 && frame.TimeInSeconds > start)
+                {
+                    normalizeOffset = frame.TimeInSeconds - start;
+                }
+
                 var recordTime = Math.Round(frame.TimeInSeconds - start, 3, MidpointRounding.AwayFromZero);
                 var maximum = Math.Round(request.DefinedSeconds + normalizeOffset, 3, MidpointRounding.AwayFromZero);
 
                 if (frame.TimeInSeconds >= start && recordTime <= maximum)
                 {
                     interval.Add(frame);
-
-                    // The file starts with the first frame after the start time (see
-                    // DropFramesOfFirstStartTime), so the defined time counts from it.
-                    if (normalizeOffset == 0 && frame.TimeInSeconds > start)
-                    {
-                        normalizeOffset = frame.TimeInSeconds - start;
-                    }
                 }
             }
         }
@@ -186,11 +210,15 @@ public static class CaptureWindow
         return result;
     }
 
-    private static (IReadOnlyList<FrameSample> Frames, int Dropped) DominantSwapChain(IReadOnlyList<FrameSample> frames)
+    /// <param name="frames">The frames to filter.</param>
+    /// <param name="counted">Those of them that decide.</param>
+    private static (IReadOnlyList<FrameSample> Frames, int Dropped) DominantSwapChain(
+        IReadOnlyList<FrameSample> frames,
+        IReadOnlyList<FrameSample> counted)
     {
         var counts = new Dictionary<ulong, int>();
 
-        foreach (var frame in frames)
+        foreach (var frame in counted)
         {
             if (frame.SwapChainId is { } id)
             {
@@ -198,7 +226,7 @@ public static class CaptureWindow
             }
         }
 
-        if (counts.Count <= 1)
+        if (counts.Count == 0)
         {
             return (frames, 0);
         }

@@ -90,6 +90,73 @@ public sealed class CaptureWindowTests
         Assert.All(cut.Frames, frame => Assert.Equal(1UL, frame.SwapChainId));
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void A_swap_chain_from_before_the_start_does_not_count(double definedSeconds)
+    {
+        // The archive holds 500 frames of the swap chain the game gave up just before the start.
+        var frames = Steady(95, 10, 500, swapChain: 1).Concat(Steady(100, 10, 200, swapChain: 2)).ToList();
+
+        var cut = CaptureWindow.Cut(frames, new CaptureWindowRequest(100.005, 1, definedSeconds));
+
+        Assert.Null(cut.Error);
+        Assert.All(cut.Frames, frame => Assert.Equal(2UL, frame.SwapChainId));
+        Assert.InRange(cut.Frames[^1].TimeInSeconds, 0.97, 1.0);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void A_swap_chain_from_after_the_stop_does_not_count(double definedSeconds)
+    {
+        // Frames arrive for some time after the stop. Counted too, the next swap chain won over that of a short capture.
+        var frames = Steady(99.5, 10, 150, swapChain: 1).Concat(Steady(101.05, 5, 400, swapChain: 2)).ToList();
+
+        var cut = CaptureWindow.Cut(frames, new CaptureWindowRequest(100.005, 1, definedSeconds));
+
+        Assert.Null(cut.Error);
+        Assert.All(cut.Frames, frame => Assert.Equal(1UL, frame.SwapChainId));
+        Assert.InRange(cut.FirstFrameSeconds, 100.005, 100.025);
+        Assert.InRange(cut.Frames[^1].TimeInSeconds, 0.96, 1.0);
+    }
+
+    [Fact]
+    public void A_pause_around_the_start_is_not_taken_off_the_end()
+    {
+        // The frame in flight started at 99.49 s, the next one at 101 s; stopped by hand at 102.005 s.
+        var frames = Steady(99, 10, 50).Concat(Steady(101, 10, 300)).ToList();
+
+        var cut = CaptureWindow.Cut(frames, new CaptureWindowRequest(100, 2.005, 0));
+
+        Assert.Null(cut.Error);
+        Assert.Equal(102.0, cut.FirstFrameSeconds + cut.Frames[^1].TimeInSeconds, 6);
+    }
+
+    [Fact]
+    public void A_capture_shorter_than_the_pause_it_starts_in_has_its_capture_time()
+    {
+        var frames = Steady(99, 10, 50).Concat(Steady(100.4, 10, 300)).ToList();
+
+        var cut = CaptureWindow.Cut(frames, new CaptureWindowRequest(100, 0.5, 0.5));
+
+        Assert.Null(cut.Error);
+        Assert.Equal(100.4, cut.FirstFrameSeconds, 6);
+        Assert.Equal(51, cut.Frames.Count);
+    }
+
+    [Fact]
+    public void Without_a_frame_between_start_and_stop_there_is_no_run()
+    {
+        // The frames after it would show another moment.
+        var frames = Steady(99, 10, 50).Concat(Steady(101, 10, 300)).ToList();
+
+        var cut = CaptureWindow.Cut(frames, new CaptureWindowRequest(100, 0.5, 0.5));
+
+        Assert.Empty(cut.Frames);
+        Assert.Equal("The target showed no frame during the capture.", cut.Error);
+    }
+
     [Fact]
     public void Without_a_frame_before_the_start_there_is_no_window()
     {

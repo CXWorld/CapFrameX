@@ -226,7 +226,7 @@ public sealed class CaptureSensorLoggingTests : IAsyncLifetime
         // No frame arrives.
         _time.Advance(TimeSpan.FromSeconds(1));
         await Eventually.True(() => capture.Status.State == CaptureStates.Processing);
-        _time.Advance(CaptureOrchestrator.GatherLateFrames);
+        _time.Advance(CaptureOrchestrator.GatherLateFrames + CaptureOrchestrator.GatherLateFramesLimit);
         await capture.Work;
 
         Assert.StartsWith("No run was saved", capture.Status.Message);

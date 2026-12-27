@@ -290,6 +290,101 @@ public sealed class CaptureOrchestratorTests : IAsyncLifetime
         Assert.Equal(CaptureStates.Processing, (await _capture.ToggleAsync()).Status.State);
     }
 
+    /// <summary>Frames at 100 fps that the clock moves on by, but which do not arrive yet.</summary>
+    private List<FrameSample> Withhold(int count)
+    {
+        var frames = new List<FrameSample>();
+
+        for (var i = 0; i < count; i++)
+        {
+            _time.Advance(TimeSpan.FromMilliseconds(10));
+            frames.Add(new FrameSample { ProcessId = GamePid, TimeInSeconds = _source.Now, MsBetweenPresents = 10, SwapChainId = 1 });
+        }
+
+        return frames;
+    }
+
+    [Fact]
+    public async Task Frames_that_arrive_later_than_the_usual_wait_are_in_the_capture()
+    {
+        _settings.Set(new CaptureSettingsPatch(CaptureTimeSeconds: 0));
+        await ArmAsync();
+        await PresentAsync(TimeSpan.FromSeconds(1));
+        await _capture.StartAsync();
+        await PresentAsync(TimeSpan.FromSeconds(1));
+        var late = Withhold(100);
+        await _capture.StopAsync();
+        late.AddRange(Withhold(2));
+
+        _time.Advance(CaptureOrchestrator.GatherLateFrames);
+        await Task.Delay(50);
+        Assert.Equal(CaptureStates.Processing, _capture.Status.State);
+
+        late.ForEach(frame => _source.Emit(GamePid, frame));
+        await _capture.Work.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Equal(2.0, Assert.Single(_history.Snapshot().Runs).DurationSeconds, 1);
+    }
+
+    [Fact]
+    public async Task A_capture_time_that_counts_from_a_frame_after_a_pause_is_waited_for()
+    {
+        _settings.Set(new CaptureSettingsPatch(CaptureTimeSeconds: 1));
+        await ArmAsync();
+        await PresentAsync(TimeSpan.FromSeconds(1));
+        await _capture.StartAsync();
+
+        // The first frame comes after 0.71 s, so the capture ends 0.71 s after its time ran out.
+        _time.Advance(TimeSpan.FromMilliseconds(700));
+        await PresentAsync(TimeSpan.FromMilliseconds(500));
+        await Eventually.True(() => _capture.Status.State == CaptureStates.Processing, "the capture time did not stop it");
+        var late = Withhold(60);
+
+        _time.Advance(CaptureOrchestrator.GatherLateFrames);
+        await Task.Delay(50);
+        Assert.Equal(CaptureStates.Processing, _capture.Status.State);
+
+        late.ForEach(frame => _source.Emit(GamePid, frame));
+        await _capture.Work.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Equal(1.0, Assert.Single(_history.Snapshot().Runs).DurationSeconds, 2);
+    }
+
+    [Fact]
+    public async Task A_game_that_shows_no_frame_after_the_end_is_not_waited_for_without_a_limit()
+    {
+        await ArmAsync();
+        await PresentAsync(TimeSpan.FromSeconds(1));
+        await _capture.StartAsync();
+        await PresentAsync(TimeSpan.FromSeconds(2));
+        await _capture.StopAsync();
+
+        _time.Advance(CaptureOrchestrator.GatherLateFrames);
+        await Task.Delay(50);
+        Assert.Equal(CaptureStates.Processing, _capture.Status.State);
+
+        _time.Advance(CaptureOrchestrator.GatherLateFramesLimit);
+        await _capture.Work.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.StartsWith("Run 1 saved", _capture.Status.Message);
+    }
+
+    [Fact]
+    public async Task A_game_that_ends_after_the_stop_is_not_waited_for_any_longer()
+    {
+        await ArmAsync();
+        await PresentAsync(TimeSpan.FromSeconds(1));
+        await _capture.StartAsync();
+        await PresentAsync(TimeSpan.FromSeconds(2));
+        await _capture.StopAsync();
+        _source.Exit(GamePid);
+
+        _time.Advance(CaptureOrchestrator.GatherLateFrames);
+        await _capture.Work.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.StartsWith("Run 1 saved", _capture.Status.Message);
+    }
+
     [Fact]
     public async Task Frames_from_before_the_request_do_not_count()
     {
@@ -320,7 +415,7 @@ public sealed class CaptureOrchestratorTests : IAsyncLifetime
 
         _time.Advance(TimeSpan.FromSeconds(1));
         await Eventually.True(() => _capture.Status.State == CaptureStates.Processing);
-        _time.Advance(CaptureOrchestrator.GatherLateFrames);
+        _time.Advance(CaptureOrchestrator.GatherLateFrames + CaptureOrchestrator.GatherLateFramesLimit);
         await _capture.Work;
 
         Assert.StartsWith("No run was saved", _capture.Status.Message);
