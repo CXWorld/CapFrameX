@@ -302,6 +302,7 @@ test.describe('comparison', () => {
 
     // Back from another view through the rail, the comparison opens on the tab it was left on.
     await page.getByRole('link', { name: 'Analysis' }).click();
+    await expect(page).toHaveURL(/\/analysis/); // a click before that is one within the comparison, which opens the bars
     await page.getByRole('link', { name: 'Compare' }).click();
     await expect(page).toHaveURL(/tab=distribution/);
 
@@ -367,6 +368,92 @@ test.describe('comparison', () => {
 
     await page.getByRole('button', { name: 'Reset the range' }).click();
     await expect(page.locator('cx-comparison-header')).not.toContainText('Range');
+  });
+
+  test('the variances show how far the frame times jump, for every capture and inside the range', async ({ page }, testInfo) => {
+    const service = await comparisonService(page, { desktop: { desktop: 'windows', titleBar: 'custom' } });
+
+    await open(page);
+    await choose(page, 'cmp-1', 'cmp-2', 'cmp-3', 'cmp-4');
+    await page.getByRole('tab', { name: 'Variances' }).click();
+    await expect(page).toHaveURL(/\/comparison\?tab=variances$/);
+
+    const table = page.getByRole('table', { name: 'Variances' });
+    const lines = table.locator('tbody tr');
+    const shares = (line: Locator) =>
+      line.locator('td.num').evaluateAll((cells) => cells.map((cell) => Number(cell.textContent!.replace(' %', ''))));
+
+    await expect(table.locator('thead th.num')).toHaveText(['< 2 ms', '2–4 ms', '4–8 ms', '8–12 ms', '> 12 ms']);
+    await expect(lines.locator('.label')).toHaveText(['8P + 16E', '8P + 8E', '8P + 0E', '6P + 0E']);
+    await expect(lines.first().locator('td.num').first()).toHaveText(/^\d+\.\d\d %$/);
+
+    const whole = await shares(lines.first());
+
+    expect(whole.reduce((sum, share) => sum + share, 0)).toBeCloseTo(100, 1);
+    expect(whole[4]).toBeGreaterThan(0);
+
+    // The bar is as long for every capture, and its steps are as wide as the numbers say; a share
+    // of nothing has no step.
+    for (const line of await lines.all()) {
+      const numbers = (await shares(line)).filter((share) => share > 0);
+      const bar = (await line.locator('.bar').boundingBox())!;
+      const steps = await line.locator('.bar i').evaluateAll((all) => all.map((step) => step.getBoundingClientRect().width));
+
+      expect(steps).toHaveLength(numbers.length);
+      expect(steps[0] / bar.width).toBeCloseTo(numbers[0] / 100, 1);
+      expect(steps.at(-1)).toBeGreaterThanOrEqual(2);
+      expect(steps.reduce((sum, width) => sum + width, 0) + 2 * (steps.length - 1)).toBeCloseTo(bar.width, 0);
+    }
+
+    // The heading of a column has the colour of its step in the bar: it is the legend.
+    const colors = (at: Locator) => at.evaluateAll((all) => all.map((mark) => getComputedStyle(mark).backgroundColor));
+
+    expect(await colors(table.locator('thead .step'))).toHaveLength(5);
+    expect(new Set(await colors(table.locator('thead .step'))).size).toBe(5);
+    expect((await colors(lines.first().locator('.bar i')))[0]).toBe((await colors(table.locator('thead .step')))[0]);
+    await picture(page, testInfo, 'comparison-variances');
+
+    // No frames are read for it beyond the ones of the bars at the start.
+    expect(service.requests.filter((url) => url.pathname.endsWith('/series'))).toHaveLength(4);
+
+    // In the comparison's order, and with nothing to draw a picture of.
+    await page.getByRole('button', { name: /^Sort: / }).click();
+    await page.getByRole('menuitemradio', { name: 'Lowest first' }).click();
+    await page.keyboard.press('Escape');
+    await expect(lines.locator('.label')).toHaveText(['6P + 0E', '8P + 0E', '8P + 8E', '8P + 16E']);
+    await page.getByRole('button', { name: 'Export', exact: true }).click();
+    await expect(page.getByRole('menuitem', { name: 'Chart as PNG' })).toBeDisabled();
+    await page.keyboard.press('Escape');
+
+    // Another range is another answer: before the first long frame nothing jumps by 12 ms.
+    await page.getByRole('tab', { name: 'Frame times' }).click();
+    await expect.poll(() => lastDraw(page).then((draw) => draw?.series)).toBe(4);
+
+    const plot = (await page.locator('cx-comparison-chart .u-over').boundingBox())!;
+
+    await page.mouse.move(plot.x + 1, plot.y + plot.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(plot.x + plot.width * 0.05, plot.y + plot.height / 2, { steps: 5 });
+    await page.mouse.up();
+    await page.getByRole('button', { name: 'Set as range' }).click();
+    await page.getByRole('tab', { name: 'Variances' }).click();
+    await expect(lines.last().locator('td.num').last()).toHaveText('0.00 %');
+    expect(await shares(lines.last())).not.toEqual(whole);
+  });
+
+  test('a capture the service has no variances of keeps its row, without a bar', async ({ page }) => {
+    await comparisonService(page, { desktop: { desktop: 'windows' }, withoutVariances: 'cmp-1' });
+    await open(page);
+    await choose(page, 'cmp-1', 'cmp-2');
+    await page.getByRole('tab', { name: 'Variances' }).click();
+
+    const lines = page.locator('cx-comparison-variances tbody tr');
+
+    // The first chosen has none; the headings come from the one that has.
+    await expect(lines.nth(1).locator('.bar i').first()).toBeVisible();
+    await expect(lines.nth(0).locator('.label')).toHaveText('8P + 16E');
+    await expect(lines.nth(0).locator('td.num')).toHaveText(['—', '—', '—', '—', '—']);
+    await expect(lines.nth(0).locator('.bar i')).toHaveCount(0);
   });
 
   test('the table lists every capture by metric, with the difference to the baseline', async ({ page }, testInfo) => {
@@ -749,7 +836,8 @@ test.describe('comparison export', () => {
 
     expect(download.suggestedFilename()).toMatch(/^comparison_Cyberpunk-2077_\d{4}-\d\d-\d\d_\d{4}\.csv$/);
     expect(lines[0]).toBe(
-      'Capture,Game,Captured,Baseline,Avg (fps),P1 (fps),P0.2 (fps),Avg vs. baseline (%),P1 vs. baseline (%),P0.2 vs. baseline (%),Stutter (%),Frames',
+      'Capture,Game,Captured,Baseline,Avg (fps),P1 (fps),P0.2 (fps),Avg vs. baseline (%),P1 vs. baseline (%),P0.2 vs. baseline (%),Stutter (%),Frames,' +
+        'Variance < 2 ms (%),Variance 2-4 ms (%),Variance 4-8 ms (%),Variance 8-12 ms (%),Variance > 12 ms (%)',
     );
     expect(lines).toHaveLength(4);
 
@@ -764,6 +852,7 @@ test.describe('comparison export', () => {
     expect(cells.map((line) => line[7])).toEqual(shown.map((row) => row.delta.replace(/[+ %]/g, '').replace('−', '-').replace('±', '')));
     expect(cells[2][7]).toBe('');
     expect(Number(cells[0][11])).toBeGreaterThan(1000);
+    expect(cells[0].slice(12).reduce((sum, cell) => sum + Number(cell), 0)).toBeCloseTo(100, 1);
 
     await expect(page.locator('cx-comparison-export .status')).toContainText('Saved comparison_Cyberpunk-2077');
   });
@@ -862,6 +951,17 @@ test.describe('comparison, a narrow window', () => {
       await page.getByRole('tab', { name: 'Table' }).click();
       await expect(page).toHaveURL(/tab=table/);
       await expectTabsReachable(page, 'Comparison views');
+
+      // Bars and numbers of the variances share the width that is left, with nothing cut off.
+      await page.getByRole('tab', { name: 'Variances' }).click();
+      await expect(page.locator('cx-comparison-variances td.num').first()).toBeVisible();
+
+      const cut = await page.locator('cx-comparison-variances .scroll').evaluate((box) => box.scrollWidth - box.clientWidth);
+
+      expect(cut).toBe(0);
+      expect((await page.locator('cx-comparison-variances .bar').first().boundingBox())!.width).toBeGreaterThan(80);
+      await expectNoSidewaysScroll(page);
+      await picture(page, testInfo, `comparison-narrow-variances-${look.desktop}-${look.theme}`);
 
       // A tab without tools has nothing to stack.
       await page.getByRole('tab', { name: 'L-shape' }).click();

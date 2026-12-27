@@ -13,6 +13,7 @@ import { ComparisonNavigator } from './comparison-navigator';
 import { ComparisonRecords } from './comparison-records';
 import { COMPARISON_TABS, ComparisonState, ComparisonTab } from './comparison-state';
 import { ComparisonTable } from './comparison-table';
+import { ComparisonVariances } from './comparison-variances';
 import { CurveTools } from './curve-tools';
 import { LabelMenu } from './label-menu';
 import { MetricChips } from './metric-chips';
@@ -29,8 +30,8 @@ import { SavedSetsList } from './saved-sets-list';
  *
  * The tabs, as the mockup has them: the bars with the frame times and the differences under them;
  * the frame times or the frame rate over time, with an overview to zoom and pan and the range every
- * number is cut to; the L-shape; the distribution; the table of every capture by metric, beyond
- * the eight a chart draws. Which tab is open is in the URL (`ComparisonNavigator`).
+ * number is cut to; the L-shape; the variances from frame to frame; the distribution; the table of
+ * every capture by metric, beyond the eight a chart draws. Which tab is open is in the URL (`ComparisonNavigator`).
  */
 @Component({
   selector: 'cx-comparison-view',
@@ -41,6 +42,7 @@ import { SavedSetsList } from './saved-sets-list';
     ComparisonHeader,
     ComparisonRecords,
     ComparisonTable,
+    ComparisonVariances,
     CurveTools,
     Icon,
     LabelMenu,
@@ -123,6 +125,9 @@ import { SavedSetsList } from './saved-sets-list';
               @case ('table') {
                 <cx-order-tools />
               }
+              @case ('variances') {
+                <cx-order-tools />
+              }
               @case ('frametimes') {
                 <cx-curve-tools />
               }
@@ -139,6 +144,9 @@ import { SavedSetsList } from './saved-sets-list';
           @if (navigator.tab() === 'bars' || navigator.tab() === 'table') {
             <span class="source" title="1.x computes a comparison's numbers over the frames as presented">FPS · source: presents</span>
           }
+          @if (navigator.tab() === 'variances') {
+            <span class="source" title="Computed over the frames as presented, run by run">source: presents</span>
+          }
         </div>
 
         @switch (navigator.tab()) {
@@ -154,6 +162,9 @@ import { SavedSetsList } from './saved-sets-list';
           }
           @case ('lshape') {
             <cx-comparison-chart class="fill" kind="lshape" />
+          }
+          @case ('variances') {
+            <cx-comparison-variances class="table" />
           }
           @case ('distribution') {
             <cx-comparison-chart class="fill" kind="distribution" />

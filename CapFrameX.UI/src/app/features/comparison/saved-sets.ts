@@ -74,6 +74,8 @@ export class SavedSets {
   /** Whether a save is on its way. */
   readonly saving = signal(false);
 
+  private questions = 0;
+
   /** Whether the comparison on screen differs from the open set as it was saved. */
   readonly modified = computed(() => {
     const open = this.open();
@@ -92,11 +94,16 @@ export class SavedSets {
       .subscribe(() => this.reload());
   }
 
-  /** Reads the list again. */
+  /** Reads the list again. Only the answer to the last question counts: one before it may come later. */
   reload(): void {
+    const question = ++this.questions;
+
     this.client.sets().subscribe({
       next: (sets) => {
-        this.sets.set(sets);
+        if (question === this.questions) {
+          this.sets.set(sets);
+        }
+
         this.loaded.set(true);
       },
       error: () => this.loaded.set(true),

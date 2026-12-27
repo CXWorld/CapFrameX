@@ -31,11 +31,17 @@ export interface ExportCapture {
   /** The share of the time lost to stutters, in percent. */
   readonly stutter: number | null;
   readonly frames: number | null;
+
+  /** Its variances in percent, in the order of the table's ranges; empty where there are none. */
+  readonly variances: readonly number[];
 }
 
 /** The comparison as the table of its own shows it. */
 export interface ExportTable {
   readonly metrics: readonly ExportMetric[];
+
+  /** What each of the variances covers ("< 2 ms"). */
+  readonly ranges: readonly string[];
   readonly captures: readonly ExportCapture[];
 }
 
@@ -57,6 +63,8 @@ function lines(table: ExportTable): Cell[][] {
     ...table.metrics.map((metric) => `${metric.label} vs. baseline (%)`),
     'Stutter (%)',
     'Frames',
+    // With a plain hyphen: a spreadsheet that takes the file for its own code page garbles a dash.
+    ...table.ranges.map((range) => `Variance ${range.replace('–', '-')} (%)`),
   ];
 
   const rows = table.captures.map<Cell[]>((capture) => [
@@ -73,6 +81,7 @@ function lines(table: ExportTable): Cell[][] {
     }),
     number(capture.stutter, 1),
     number(capture.frames, 0),
+    ...table.ranges.map((_, at) => number(capture.variances[at], 2)),
   ]);
 
   return [header, ...rows];

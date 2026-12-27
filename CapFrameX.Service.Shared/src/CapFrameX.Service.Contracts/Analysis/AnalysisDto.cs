@@ -87,6 +87,15 @@ public sealed record FrameTimingsDto(double? GpuBusyMs, double? AnimationErrorMs
 /// <param name="UpperBoundMs">From the previous displayed frame's present call until this one was displayed.</param>
 public sealed record InputLagDto(double ExpectedMs, double LowerBoundMs, double UpperBoundMs);
 
+/// <summary>
+/// How many of the frames took a given amount longer or shorter than the frame before them: one of
+/// CapFrameX 1.x's five variance groups.
+/// </summary>
+/// <param name="FromMs">The smallest difference in the group, in milliseconds.</param>
+/// <param name="ToMs">Where the next group begins; <c>null</c> for the last one, which has no end.</param>
+/// <param name="Percent">Its share of all differences, to a hundredth of a percent as 1.x rounds it.</param>
+public sealed record VarianceShareDto(double FromMs, double? ToMs, double Percent);
+
 /// <summary>Input-to-display latency, where the capture recorded it.</summary>
 /// <param name="AverageMs">Mean latency.</param>
 /// <param name="P99Ms">99th percentile.</param>
@@ -131,6 +140,11 @@ public sealed record AnalysisThresholdsDto(
 /// 1.x's input lag estimate, or <c>null</c> where the capture lacks the present and display times
 /// it is computed from; only with the details.
 /// </param>
+/// <param name="Variances">
+/// How far the frame times lie from the one before them, as 1.x's five groups from the smallest
+/// differences to the largest, or <c>null</c> where no run has two frames to compare; only with
+/// the details.
+/// </param>
 public sealed record AnalysisDto(
     IReadOnlyList<MetricDto> Metrics,
     FramePacingDto FramePacing,
@@ -141,4 +155,5 @@ public sealed record AnalysisDto(
     AnalysisThresholdsDto Thresholds,
     IReadOnlyList<MetricDto>? Percentiles = null,
     FrameTimingsDto? Timings = null,
-    InputLagDto? InputLag = null);
+    InputLagDto? InputLag = null,
+    IReadOnlyList<VarianceShareDto>? Variances = null);

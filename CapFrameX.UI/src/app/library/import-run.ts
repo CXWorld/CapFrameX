@@ -1,11 +1,12 @@
 import { HttpErrorResponse, httpResource } from '@angular/common/http';
-import { DestroyRef, Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
+import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Observable, filter, firstValueFrom } from 'rxjs';
 
 import { BridgeEvents } from '../core/bridge/bridge-events';
 import { describeError } from '../core/http/problem-details';
 import { silently } from '../core/http/silent';
+import { rereader } from '../core/reread';
 import { ImportClient } from '../data-access/import-client';
 import { ImportRunDto, ImportSourcesResponse } from '../data-access/import-contracts';
 import { RecordLibraryStore } from './record-library-store';
@@ -50,8 +51,8 @@ export class ImportRun {
   /** The last answer about what there is to import: kept while it is asked again, so that nothing flickers. */
   private readonly answer = computed(() => (this.suggestions.hasValue() ? this.suggestions.value() : null));
 
-  /** Whether something changed while the service was being asked. A resource takes no second request until it has its answer. */
-  private readonly outdated = signal(false);
+  /** Asks again what there is to import: at once, or when the answer to the last question is there, which may be from before the change. */
+  private readonly count = rereader(this.suggestions);
 
   /** How far it is, or what came of the last one. */
   readonly run = signal<ImportRunDto>(NO_IMPORT);
@@ -106,12 +107,6 @@ export class ImportRun {
         takeUntilDestroyed(),
       )
       .subscribe(() => this.count());
-
-    effect(() => {
-      if (this.outdated() && !this.suggestions.isLoading()) {
-        untracked(() => this.count());
-      }
-    });
 
     inject(DestroyRef).onDestroy(() => this.stopAsking());
   }
@@ -187,11 +182,6 @@ export class ImportRun {
       this.library.refresh();
       this.count();
     }
-  }
-
-  /** Asks again what there is to import: at once, or when the answer to the last question is there, which may be from before the change. */
-  private count(): void {
-    this.outdated.set(!this.suggestions.reload() && this.suggestions.isLoading());
   }
 
   private askSoon(): void {

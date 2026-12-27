@@ -9,9 +9,22 @@ import { PAGE_SIZE, RecordLibraryStore } from './record-library-store';
 
 /** jsdom has no EventSource, and the store opens the event stream when it is created. */
 class FakeEventSource {
+  static last: FakeEventSource | null = null;
+
   onopen: (() => void) | null = null;
   onmessage: ((event: MessageEvent<string>) => void) | null = null;
   onerror: (() => void) | null = null;
+
+  constructor() {
+    FakeEventSource.last = this;
+  }
+
+  /** The service says that the library is another one now. */
+  changed(): void {
+    const data = JSON.stringify({ type: 'records.changed', version: 1, sequence: 1, timestamp: '', payload: {} });
+
+    this.onmessage?.({ data, lastEventId: '' } as MessageEvent<string>);
+  }
 
   close(): void {
     // Nothing to close.
@@ -286,6 +299,30 @@ describe('RecordLibraryStore', () => {
 
     store.setGame(null);
     expect((await listRequest()).request.params.has('game')).toBe(false);
+  });
+
+  it('has the game of the last of two captures that come close together', async () => {
+    await answer(await listRequest(), records(3), 3);
+
+    store.loadGames();
+    await TestBed.tick();
+    const games = http.expectOne('/api/records/games');
+
+    // Asked before the second one was there.
+    FakeEventSource.last!.changed();
+    games.flush(['Doom']);
+
+    for (let round = 0; round < 3; round++) {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      await TestBed.tick();
+    }
+
+    http.expectOne('/api/records/games').flush(['Cyberpunk 2077', 'Doom']);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await TestBed.tick();
+    expect(store.games()).toEqual(['Cyberpunk 2077', 'Doom']);
+
+    await answer(await listRequest(), records(3), 3);
   });
 
   describe('choosing several records', () => {

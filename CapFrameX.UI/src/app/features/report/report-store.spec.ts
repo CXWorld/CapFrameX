@@ -204,6 +204,18 @@ describe('ReportStore', () => {
     expect(await answer()).toEqual({ ids: ['r1'], usePmdValues: true });
   });
 
+  it('asks once more where a record changed while the answer was on its way', async () => {
+    chosen.set(['r1']);
+    await settle();
+    const request = http.expectOne('/api/report');
+
+    events.next({ type: 'records.changed' });
+    request.flush(report(['r1']));
+    await answer();
+
+    http.expectNone('/api/report');
+  });
+
   it('copies the table to the clipboard as text', async () => {
     let written = '';
     const clipboard = { writeText: (text: string) => ((written = text), Promise.resolve()) };

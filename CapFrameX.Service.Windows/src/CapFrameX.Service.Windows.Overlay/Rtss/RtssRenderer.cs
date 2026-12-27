@@ -156,7 +156,7 @@ internal sealed class RtssRenderer : IDisposable
             displayTimes = [.. _displayTimes];
         }
 
-        var text = RtssText.Compose(_rows.Value.Rows, OverlayRowValues.Of(picture.Values), picture.Options, game?.Height ?? 0, displayTimes, _server.Background(_target));
+        var text = RtssText.Compose(_rows.Value.Rows, OverlayRowValues.Of(picture.Values), picture.Options, game?.Height ?? 0, displayTimes, _server.Display(_target).Background);
         var writing = _memory.Write(text.Text, text.Objects);
 
         _written |= writing is RtssWriting.Written;
@@ -219,6 +219,10 @@ internal sealed class RtssRenderer : IDisposable
         RtssWriting.NotRunning => new RtssState(OverlayDelivery.Waiting, "RTSS is not running."),
         RtssWriting.TooOld => new RtssState(OverlayDelivery.Failed, TooOld(null)),
         RtssWriting.NoPlace => new RtssState(OverlayDelivery.Failed, "RTSS has no place left for CapFrameX: other programs show their texts in all of them."),
+        // The text is there all the same, and is to be seen as soon as the user switches it on.
+        _ when game is not null && _server.Display(_target).Switch is not RtssSwitch.On and var off => new RtssState(
+            OverlayDelivery.Unreachable,
+            $"RTSS shows nothing: its On-Screen Display is switched off{(off is RtssSwitch.OffForTheGame ? " for this game" : string.Empty)}. Switch it on in RTSS to see the overlay."),
         _ when game is { } there => new RtssState(OverlayDelivery.Drawing, null, there),
         _ when _time.GetElapsedTime(_targetSince) < Patience => new RtssState(OverlayDelivery.Waiting, "RTSS is not in the game yet."),
         _ => new RtssState(

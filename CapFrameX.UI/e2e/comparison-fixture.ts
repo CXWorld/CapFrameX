@@ -57,6 +57,9 @@ export interface FixtureOptions extends StubOptions {
   /** Frames per record instead of the frame rate times the duration, for the chart gate. */
   readonly framesPerRecord?: number;
 
+  /** A record the service answers without variances, as for a capture of a single frame. */
+  readonly withoutVariances?: string;
+
   /** How many records, of the list below and then more of the same. */
   readonly count?: number;
 
@@ -175,6 +178,24 @@ function metricsOf(window: Float64Array): Record<string, number> {
     adaptiveStd: 0.6,
     gpuActiveAverage: fps(mean(sorted)) * 1.4,
   };
+}
+
+/** The differences from frame to frame, in the service's five groups. */
+function variancesOf(window: Float64Array): { fromMs: number; toMs: number | null; percent: number }[] {
+  const limits = [0, 2, 4, 8, 12];
+  const counts = limits.map(() => 0);
+
+  for (let at = 1; at < window.length; at++) {
+    const difference = Math.abs(window[at] - window[at - 1]);
+
+    counts[limits.findLastIndex((limit) => difference >= limit)]++;
+  }
+
+  return limits.map((fromMs, at) => ({
+    fromMs,
+    toMs: limits[at + 1] ?? null,
+    percent: Math.round((counts[at] / (window.length - 1)) * 10_000) / 100,
+  }));
 }
 
 function summaryOf(record: FixtureRecord, frames: Frames, sparkline: number[]) {
@@ -488,6 +509,7 @@ export async function comparisonService(page: Page, options: FixtureOptions = {}
 
           return { x: centre, y: Math.max(0, 12 * Math.exp(-((at - 14) ** 2) / 18)) };
         }),
+        variances: window.length < 2 || record.id === options.withoutVariances ? null : variancesOf(window),
         window: { startSeconds: start, endSeconds: end, frameCount: window.length, run: null },
         thresholds: { stutteringFactor: 2.5, stutteringThreshold: 25, outlierMethod: 'None' },
       });

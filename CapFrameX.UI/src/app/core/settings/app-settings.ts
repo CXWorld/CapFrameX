@@ -6,6 +6,7 @@ import { filter, firstValueFrom } from 'rxjs';
 import { AppSettingsDto, AppSettingsPatch } from '../../data-access/contracts';
 import { BridgeEvents } from '../bridge/bridge-events';
 import { Skin } from '../host/skin';
+import { rereader } from '../reread';
 import { Theme, ThemePreference } from '../theme/theme';
 
 /**
@@ -26,8 +27,11 @@ export class AppSettings {
 
   private readonly resource = httpResource<AppSettingsDto>(() => '/api/settings');
 
+  /** How many changes are on their way: a switch and a number field may be quicker than the service. */
+  private readonly outstanding = signal(0);
+
   /** Whether a change is on its way to the service. */
-  readonly saving = signal(false);
+  readonly saving = computed(() => this.outstanding() > 0);
 
   /** The settings as the service last reported them. */
   readonly settings = computed(() => (this.resource.hasValue() ? this.resource.value() : null));
@@ -49,26 +53,29 @@ export class AppSettings {
       }
     });
 
-    // A change made in another window is announced on the event stream.
+    // A change made in another window is announced on the event stream. While one of ours is on its
+    // way, its answer may be from before that change.
+    const reread = rereader(this.resource, this.saving);
+
     this.bridge.connect();
     this.bridge.events
       .pipe(
         filter((event) => event.type === 'settings.changed'),
         takeUntilDestroyed(),
       )
-      .subscribe(() => this.resource.reload());
+      .subscribe(reread);
   }
 
   /** Sends a patch and keeps what the service answers. */
   async save(patch: AppSettingsPatch): Promise<void> {
-    this.saving.set(true);
+    this.outstanding.update((count) => count + 1);
 
     try {
       // What the service answers is what the settings now are: it validates the patch as a
       // whole, so a value it refused never reaches the form.
       this.resource.set(await firstValueFrom(this.http.patch<AppSettingsDto>('/api/settings', patch)));
     } finally {
-      this.saving.set(false);
+      this.outstanding.update((count) => count - 1);
     }
   }
 }

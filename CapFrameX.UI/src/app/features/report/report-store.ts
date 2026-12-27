@@ -5,6 +5,7 @@ import { filter } from 'rxjs';
 
 import { BridgeEvents } from '../../core/bridge/bridge-events';
 import { saveFile, wordsFor } from '../../core/host/save-file';
+import { rereader } from '../../core/reread';
 import { AppSettings } from '../../core/settings/app-settings';
 import {
   ReportColumnDto,
@@ -198,16 +199,14 @@ export class ReportStore {
     });
 
     // An edit renames a row and a deletion ends one, in this window or another.
+    const reread = rereader(this.resource);
+
     this.bridge.events
       .pipe(
         filter((event) => event.type === 'records.changed'),
         takeUntilDestroyed(),
       )
-      .subscribe(() => {
-        if (this.request()) {
-          this.resource.reload();
-        }
-      });
+      .subscribe(reread);
   }
 
   /** Orders the rows by a column: up first, as 1.x does, then the other way on every repeat. */

@@ -62,9 +62,30 @@ public sealed class RtssRendererTests : IDisposable
         Show();
         Assert.DoesNotContain("<B=", _rtss.TextOf(1));
 
-        _server.Background = "80000000";
+        _server.Display = new RtssDisplay(Background: "80000000");
         Show();
         Assert.Contains("<C=80000000><B=0,0>\b<C>", _rtss.TextOf(1));
+    }
+
+    [Theory]
+    [InlineData(true, "switched off for this game.")]
+    [InlineData(false, "switched off.")]
+    public void A_display_that_is_switched_off_in_rtss_is_said_and_the_text_is_there_for_when_it_is_on_again(bool here, string said)
+    {
+        ItRuns();
+        _rtss.AddGame(0, Game, 1920, 1080);
+        Assert.Equal(OverlayDelivery.Drawing, Show().Delivery);
+
+        _server.Display = new RtssDisplay(here ? RtssSwitch.OffForTheGame : RtssSwitch.Off);
+        _renderer.Refresh();
+        Assert.Equal(OverlayDelivery.Unreachable, _renderer.State.Delivery);
+        Assert.Contains(said, _renderer.State.Detail);
+        Assert.Equal(OverlayDelivery.Unreachable, Show().Delivery);
+        Assert.Contains("<L0>", _rtss.TextOf(1));
+
+        _server.Display = default;
+        _renderer.Refresh();
+        Assert.Equal(OverlayDelivery.Drawing, _renderer.State.Delivery);
     }
 
     [Fact]
