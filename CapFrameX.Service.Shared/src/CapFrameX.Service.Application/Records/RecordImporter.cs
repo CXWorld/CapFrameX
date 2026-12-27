@@ -210,6 +210,63 @@ public sealed class RecordImporter(
         }
     }
 
+    /// <summary>Imports a capture somebody has handed over, which is no file of this PC, and has stored it when it returns.</summary>
+    /// <param name="name">What it was called.</param>
+    /// <param name="text">The capture, as the text of a file of 1.x.</param>
+    /// <param name="cancellationToken">Cancels before it is stored.</param>
+    /// <returns>What became of it, and the record that has it: a new one, or the one that had the same runs before.</returns>
+    /// <exception cref="ImportStoppedException">The database takes nothing more.</exception>
+    public async Task<(RecordImportOutcome Outcome, Guid? Id)> ImportTextAsync(string name, string text, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        cancellationToken.ThrowIfCancellationRequested();
+        context.ChangeTracker.Clear();
+
+        var read = reader.Parse(text, name);
+
+        if (RecordRow.Try(ref read, name, analysis, options.SparklinePoints) is not { Summary.FrameCount: > 0 } row)
+        {
+            return (new RecordImportOutcome(RecordImportStatus.Failed, read.Reason ?? "The capture has no frames.", read.Error), null);
+        }
+
+        try
+        {
+            var packed = StoredRecordFactory.Pack(RecordFileParts.Read(text), read.Session!);
+
+            using var turn = await gate.EnterAsync(cancellationToken);
+
+            if (row.Hash is { } hash && await context.Sessions.AsNoTracking().FirstOrDefaultAsync(session => session.Hash == hash, cancellationToken) is { } same)
+            {
+                return (new RecordImportOutcome(RecordImportStatus.AlreadyKnown), same.Id);
+            }
+
+            // No origin: a name from another PC leads nowhere here. An export calls the file as 1.x would have.
+            var record = new Session { Id = Guid.NewGuid(), SuiteId = await SuiteIdAsync(cancellationToken) };
+            row.WriteTo(record);
+            StoredRecordFactory.Hold(record, packed);
+            context.Sessions.Add(record);
+            await context.SaveChangesAsync(cancellationToken);
+
+            return (new RecordImportOutcome(RecordImportStatus.Added), record.Id);
+        }
+        catch (Exception exception) when (DatabaseProblem.Cause(exception) is { } cause)
+        {
+            if (DatabaseProblem.Of(exception) is { Lasts: true } problem)
+            {
+                throw new ImportStoppedException(problem.Message, exception);
+            }
+
+            logger.LogWarning(exception, "Importing '{Name}' failed.", name);
+
+            return (new RecordImportOutcome(
+                RecordImportStatus.Failed, "The capture could not be stored in the database.", $"'{name}' could not be stored: {cause.Message}"), null);
+        }
+        finally
+        {
+            context.ChangeTracker.Clear();
+        }
+    }
+
     /// <param name="path">The file.</param>
     /// <param name="into">A record to take the capture in although it points at another file, which cannot be read.</param>
     /// <param name="cancellationToken">Cancels before it is stored.</param>
