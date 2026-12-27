@@ -322,7 +322,7 @@ view; the workspace always starts with `cx-page-header` + chips + tabs.
 | **Comparison** | record library with multi-select + "Saved sets" section | bars against a baseline, frame times / FPS with the range of every capture, L-shape, distribution, table; Save / Save As (persistent comparison sets, `/api/comparisons`) - built 2026-12-08; Export (the chart on screen as PNG with its legend, the table as CSV or on the clipboard) and the last open set opened again after a restart (`comparison.lastSetId` of the settings) - built 2026-12-16; Variances - built 2026-12-27; 1.x's choice between presents and display changes not yet | `ComparisonView` | M4 |
 | **Aggregation** | record library, multi-select | run table with outlier flags, aggregate result, save as new record | `AggregationView` | M4 |
 | **Report** | record library, multi-select | metric table, column picker, copy / CSV / clipboard export | `ReportView` | M4 |
-| **Cloud** | own uploads / downloads | upload, download by id, share link | `CloudView` | M5 |
+| **Share** (was Cloud) | record library, multi-select | captures as one file with a title and a note, opening such a file; no server (decided 2026-12-27, 4c) - built 2026-12-27 | `CloudView` | M5 |
 | **Settings** (bottom) | categories | forms (General, Capture, Analysis, Hotkeys, Paths, Updates, Appearance). Built: Appearance, Analysis, Paths and storage, About (2026-12-08); Capture, Aggregation, Report, Sensors (2026-12-16); Updates (2026-12-25), and the status bar names a newer version. Aggregation and Report are not in the mockup's list: each view keeps a section of settings, and its page is named as the view is. The capture's two hotkeys are on the Capture page until Hotkeys has more than those. | `ColorbarView` options | grows from M1 |
 
 Legacy views **not** on the mockup rail:
@@ -432,6 +432,19 @@ of its own.
 
 Whoever was not asked - a user of 2.0 from before the page, or one whose import ended with the service - gets the offer in the
 record list, as before.
+
+## 4c. Captures for somebody else
+
+1.x uploads captures to a server of CapFrameX and hands out a number for them. The owner, 2026-12-27, asked whether captures can be exchanged without a web server, and decided for a file ("Ja, als Datei").
+
+- **The file** ends with `.capframex` and is a ZIP archive: a file of 1.x for each capture, and `about.capframexinfo`, a JSON text with a title, a note, the version that made it, and a comparison. It has a number for its form (1); a file with a higher one asks for an update of CapFrameX. Real captures are 4 to 645 KB packed.
+  Whoever has 1.9 unpacks it.
+- **A comparison** names its captures by their files, since ids are those of one library. It arrives as a saved one, under a name that is free, about those of its captures that are there.
+- **Opening** never imports by itself: a dialog shows what is in the file, which captures are there already and which are damaged. What is new is chosen. Also files of 1.x and archives of an export open, by the button, by dragging one into the window, or by "Open with".
+- **The service takes no path** (route review): it gets the content and gives the content out. It reads what a stranger has made, as an administrator, so nothing is unpacked into a folder, sizes are counted and not believed, and names lead nowhere.
+- **A double click**: the setup registers the ending. The desktop program gets the path, reads the file with the user's rights, and gives the page its content once, at `/host/opened`; the page hears the name and no path. A second start hands its file to the window that is there.
+- **What is gone with the server**: the numbers 1.x has handed out cannot be opened with 2.0, and there is no list of one's uploads. Whether 2.0 should at least download by such a number is open.
+- *Not built:* a folder both sides can see (OneDrive, a NAS) that CapFrameX watches for such files.
 
 ## 5. Backend work the UI needs
 

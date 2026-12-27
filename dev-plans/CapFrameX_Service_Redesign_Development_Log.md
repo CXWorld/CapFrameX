@@ -7128,6 +7128,27 @@ an empty page gets 40 fps. Four faults planted in the page, all found.
 
 **Not checked.** The three frame-rate tests on mains power. The variances in the running application: the browser tests answer for the service. The switch in the real RTSS: which key it is comes from the header of its SDK's profile interface.
 
+## 2026-12-27 - Captures from one user to another, in a file
+
+**The decision** (the owner, 2026-12-27): the exchange of captures without a web server, as a file. What it is and why: UI plan 4c; the routes: route review, "Captures for somebody else".
+
+**Built.** Service: `SharedFile` (the form of the file), `CaptureShare` (writes one, says what is in one, takes captures over), `RecordImporter.ImportTextAsync` for a capture that is no file of this PC, `ShareController`. Page: `src/app/share` (client, dialog, dragging a file into the window), the view Share in the place of
+Cloud, "Share…" in the menu of the list and "Share with its captures…" in that of a comparison. Desktop program: the file it is started with, `cxHost.files.opened`, `/host/opened`. Setup: the ending `.capframex`.
+
+**Found on the way.**
+- *The desktop program would have refused to save the file*: it only saves endings of a list.
+- *The page's first load grew from 382 to 510 KB* when the window itself knew the dialog. What opens a file is loaded when there is one.
+- *`StreamReader` can open files by their name*, so the architecture test refuses it in shared code, also for a stream. The text is counted and decoded without it.
+- *Every view has a list now.* Two browser tests asked for one without, which was Cloud; what they asked is gone with it.
+
+**Verification.** Services, setup and Linux project: 3,610 passed, 33 skipped as before. The page: lint, 431 unit tests, 421 browser tests and 7 of the kit, those for frame rates among them. Files that are damaged, broken off, of a later version, with names that lead out of the archive, with a text that unpacks to 64 MB, with
+a thousand captures too many: refused or harmless. The desktop program with the real service on a desktop that is never shown (`measure.py hidden Q18`): a file at the start, another one while the dialog is open, a program, one that is not there. The setup was built, and the package has the ending.
+
+**Not checked.** The setup itself, for which the trial has an ending of its own and `Test-Setup.ps1` a check. A double click in the Explorer. Dragging a file into the real window: the browser tests do it in Edge. The dialog for saving in the desktop program with this ending. Linux has no desktop program yet, so there it is
+the page in a browser.
+
+**For the owner.** Whether 2.0 should still download captures by a number of 1.x.
+
 ## Documentation Rules For Future Steps
 
 For every meaningful backend/frontend migration step, update this log with:
