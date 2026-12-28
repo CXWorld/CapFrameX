@@ -12,7 +12,9 @@
         Title="{loc:Tr Shell_CapFrameX}"
         Height="768" Width="1488" MinHeight="660" MinWidth="1264" Icon="Icons/cx_icon_BUC.ico"
         Background="{DynamicResource MaterialDesign.Brush.Background}"
-        FontFamily="{materialDesign:MaterialDesignFont}">
+        FontFamily="/MaterialDesignThemes.Wpf;component/Resources/Roboto/#Roboto, Microsoft YaHei UI">
+    <!-- Roboto is the font of Material Design. It has no Chinese characters, and without the second
+         font Windows mixes a Japanese and a Traditional Chinese one in the same word. -->
     <Window.Resources>
         <ResourceDictionary>
             <!-- The left column may grow until the right one reaches its MinWidth (840), the
