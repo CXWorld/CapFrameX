@@ -419,6 +419,7 @@
 				VerticalAlignment="Center"
 				Width="35" Height="35"
 				ToolTip="{loc:Tr ReportView_RemoveAllReportEntries}"
+				ToolTipService.ShowOnDisabled="True"
                 Foreground="White"
                 BorderBrush="Transparent"
 				Command="{Binding RemoveAllReportEntriesCommand}"

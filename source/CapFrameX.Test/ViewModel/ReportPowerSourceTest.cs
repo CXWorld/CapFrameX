@@ -53,6 +53,27 @@ namespace CapFrameX.Test.ViewModel
         }
 
         [TestMethod]
+        [DataRow(false)]
+        [DataRow(true)]
+        public void RemoveAll_NeedsARow(bool averageRow)
+        {
+            using var subscriptions = new CxLangSubscriptions();
+            var report = Report(out var select);
+            report.ReportShowAverageRow = averageRow;
+            Assert.IsFalse(report.RemoveAllReportEntriesCommand.CanExecute(null));
+
+            int changes = 0;
+            report.RemoveAllReportEntriesCommand.CanExecuteChanged += (_, _) => changes++;
+            select(_files.Save("A", Run(cpuPmd: true, gpuPmd: true)));
+            select(_files.Save("B", Run(cpuPmd: true, gpuPmd: true)));
+            Assert.IsTrue(report.RemoveAllReportEntriesCommand.CanExecute(null));
+            Assert.IsGreaterThan(0, changes);
+
+            report.RemoveAllReportEntriesCommand.Execute(null);
+            Assert.IsFalse(report.RemoveAllReportEntriesCommand.CanExecute(null));
+        }
+
+        [TestMethod]
         [DataRow(false, false)]
         [DataRow(true, false)]
         [DataRow(false, true)]

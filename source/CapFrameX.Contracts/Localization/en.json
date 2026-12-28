@@ -439,7 +439,7 @@
     "ColorbarView_Help2": "Help",
     "ColorbarView_HideOSDOnRTSS": "Hide OSD on RTSS",
     "ColorbarView_INFO": "INFO",
-    "ColorbarView_IfCheckedTheOverlayWill": "If checked, the overlay will not be shown on RTSS but will still be accessible through remote API.",
+    "ColorbarView_IfCheckedTheOverlayWill": "If on, the overlay will not be shown on RTSS but will still be accessible through remote API.",
     "ColorbarView_IfSensorDataOfA": "If sensor data of a record contains \"TBP Sim\" values (RDNA + Intel Arc GPUs only), use these for analysis like FPS/W instead of \"GPU Total\".\nFor changes to take effect the analysis and comparison pages have to be reloaded and already inserted records on the report page need to be added again.",
     "ColorbarView_ImportantMessage": "Important message:",
     "ColorbarView_InstallAnyPublishedReleaseFrom": "Install any published release from",
@@ -690,6 +690,7 @@
     "ControlView_GPU2": "GPU",
     "ControlView_GPUDescription": "GPU description",
     "ControlView_Game": "Game",
+    "ControlView_NoRecordsFound": "No records found. Try another word or clear the search.",
     "ControlView_LoadingRecords": "Loading records...",
     "ControlView_MoveRecordingFileS": "Move recording file(s)",
     "ControlView_ObservedDirectoryMissingOpenThe": "Observed directory missing.\nOpen the folder chip above and select a folder.",
@@ -891,6 +892,7 @@
     "DataView_TotalCPULoad": "Total CPU load",
     "DataView_TypeYourTitleHere": "Type your title here...",
     "DataView_Variances": "Variances",
+    "DataView_NoRecordSelected": "Click a record in the list on the left to see its charts here.",
     "DataView_YAxisScale": "Y-axis scale",
 
     // =========================================================================

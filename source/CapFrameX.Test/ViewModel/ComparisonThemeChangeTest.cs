@@ -112,6 +112,24 @@ namespace CapFrameX.Test.ViewModel
         }
 
         [TestMethod]
+        public void RemoveAll_NeedsARecord()
+        {
+            using var subscriptions = new CxLangSubscriptions();
+            var model = CreateViewModel(new EventAggregator(), Configuration(), NullLogger<ComparisonViewModel>.Instance);
+            Assert.IsFalse(model.RemoveAllComparisonsCommand.CanExecute(null));
+
+            int changes = 0;
+            model.RemoveAllComparisonsCommand.CanExecuteChanged += (_, _) => changes++;
+            AddRecord(model);
+            model.HasComparisonItems = true;
+            Assert.IsTrue(model.RemoveAllComparisonsCommand.CanExecute(null));
+            Assert.IsGreaterThan(0, changes);
+
+            model.RemoveAllComparisonsCommand.Execute(null);
+            Assert.IsFalse(model.RemoveAllComparisonsCommand.CanExecute(null));
+        }
+
+        [TestMethod]
         public void MetricSource_FollowsTheLanguage()
         {
             using var subscriptions = new CxLangSubscriptions();

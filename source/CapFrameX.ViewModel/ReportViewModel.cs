@@ -97,7 +97,8 @@ namespace CapFrameX.ViewModel
             _logger = logger;
 
             CopyTableDataCommand = new DelegateCommand(OnCopyTableData);
-            RemoveAllReportEntriesCommand = new DelegateCommand(() => ReportInfoCollection.Clear());
+            RemoveAllReportEntriesCommand = new DelegateCommand(() => ReportInfoCollection.Clear(), () => !HasNoReportItems)
+                .ObservesProperty(() => HasNoReportItems);
             ReportInfoCollection.CollectionChanged += new NotifyCollectionChangedEventHandler
                 ((sender, eventArg) =>
                 {

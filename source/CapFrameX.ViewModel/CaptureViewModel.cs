@@ -493,8 +493,10 @@ namespace CapFrameX.ViewModel
             _rTSSService = rTSSService;
             _logEntryManager = logEntryManager;
 
-            AddToIgonreListCommand = new DelegateCommand(OnAddToIgonreList);
-            AddToProcessListCommand = new DelegateCommand(OnAddToProcessList);
+            AddToIgonreListCommand = new DelegateCommand(OnAddToIgonreList, () => !string.IsNullOrEmpty(SelectedProcessToCapture))
+                .ObservesProperty(() => SelectedProcessToCapture);
+            AddToProcessListCommand = new DelegateCommand(OnAddToProcessList, () => !string.IsNullOrEmpty(SelectedProcessToIgnore))
+                .ObservesProperty(() => SelectedProcessToIgnore);
             ResetPresentMonCommand = new DelegateCommand(OnResetCaptureProcess);
             ShowProcessDetailsCommand = new DelegateCommand(ShowProcessDetails);
             UpdateLogCommand = new DelegateCommand(() => _logEntryManager?.UpdateFilter());

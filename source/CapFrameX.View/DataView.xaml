@@ -32,6 +32,14 @@
             <mvvm:BoolToVisibilityConverter x:Key="TrueToVisibleConverter" FalseValue="Collapsed" TrueValue="Visible"/>
             <Style TargetType="{x:Type TabControl}" BasedOn="{StaticResource CxTabControl}" />
             <Style TargetType="{x:Type TabItem}" BasedOn="{StaticResource CxTabHeaderItem}" />
+            <!--The keyboard does not reach what the hint covers.-->
+            <Style x:Key="CoveredWithoutRecord" TargetType="{x:Type Grid}">
+                <Style.Triggers>
+                    <DataTrigger Binding="{Binding RecordInfo}" Value="{x:Null}">
+                        <Setter Property="KeyboardNavigation.TabNavigation" Value="None"/>
+                    </DataTrigger>
+                </Style.Triggers>
+            </Style>
         </ResourceDictionary>
     </UserControl.Resources>
     <Grid Margin="0 6 0 0">
@@ -48,8 +56,24 @@
                 <ColumnDefinition Width="1*"/>
                 <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
+            <!--Covers the page instead of hiding it: the charts below stay laid out for the first record.-->
+            <Border x:Name="NoRecordHint" Grid.RowSpan="2" Panel.ZIndex="1" Background="{DynamicResource MaterialDesign.Brush.Card.Background}">
+                <Border.Style>
+                    <Style TargetType="{x:Type Border}">
+                        <Setter Property="Visibility" Value="Collapsed"/>
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding RecordInfo}" Value="{x:Null}">
+                                <Setter Property="Visibility" Value="Visible"/>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+                <TextBlock Margin="24" MaxWidth="400" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="16"
+                           TextWrapping="Wrap" TextAlignment="Center" Text="{loc:Tr DataView_NoRecordSelected}"
+                           Foreground="{DynamicResource MaterialDesign.Brush.Foreground}"/>
+            </Border>
             <!--Chart, range slider and statistics grid-->
-            <Grid Grid.Row="0">
+            <Grid Grid.Row="0" Style="{StaticResource CoveredWithoutRecord}">
                 <TextBlock HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0 0 0 8" FontWeight="Bold" FontSize="18" Text="{Binding CurrentGameName}" 
                        Visibility="{Binding IsChecked, Converter={StaticResource TrueToCollapsedConverter}, ElementName=ShowCustomTitleToggleButton}"
 					   Foreground="{DynamicResource MaterialDesign.Brush.Foreground}"/>
@@ -58,7 +82,7 @@
                                  FontWeight="Bold" FontSize="18" PreviewKeyDown="CustomTitle_PreviewKeyDown"
                                  Foreground="{DynamicResource MaterialDesign.Brush.Foreground}"/>
             </Grid>
-            <Grid Grid.Row="1">
+            <Grid x:Name="AnalysisContent" Grid.Row="1" Style="{StaticResource CoveredWithoutRecord}">
                 <!--Both minimums together fit the height of a restored window at 1080p and 150 %
                     (data region about 560). The lower row holds the stuttering pie (165).-->
                 <Grid.RowDefinitions>
