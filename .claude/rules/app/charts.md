@@ -34,6 +34,9 @@ paths:
 - **Axes.** LiveCharts starts the axis of a line chart one step below the lowest value; our `LineAlgorithm`
   stops at 0 while no value is negative. An axis with a fixed `MajorStep` writes its values over each
   other in a low chart. The percentage axis has an `IntervalLength` instead.
+- **Vertical axis titles** are longer than the chart is high in the smallest window. They go on two lines
+  there: `VerticalTitleAxis` on Analysis (only while drawing, since the box of a clicked point shows the
+  title too), `Axis.UpdateTitle` in our LiveCharts for the L-shape charts. `AxisTitleTest` checks every language.
 - **GPU-Busy deviation** stands beside the tabs: over the chart it covered the lines, and a row of its
   own took a quarter of the chart height in the smallest window.
 - **Distribution.** The distribution holds only bins with frames. `FrametimeDistributionLine` adds

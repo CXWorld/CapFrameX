@@ -55,9 +55,7 @@ namespace LiveCharts.Wpf
             SetCurrentValue(ShowLabelsProperty, true);
             SetCurrentValue(SectionsProperty, new SectionsCollection());
             SetCurrentValue(ForegroundProperty, new SolidColorBrush(Color.FromRgb(170, 170, 170)));
-
-            TitleBlock.SetBinding(TextBlock.TextProperty,
-                new Binding {Path = new PropertyPath(TitleProperty), Source = this});
+            TitleBlock.TextAlignment = TextAlignment.Center;
         }
         #endregion
 
@@ -559,16 +557,35 @@ namespace LiveCharts.Wpf
                 chart.View.AddToView(TitleBlock);
             }
 
-            FormattedTitle = new FormattedText(
-                 TitleBlock.Text,
+            // A vertical title longer than the chart is high goes on two lines.
+            FormattedTitle = FormatTitle(Title);
+            if (Math.Abs(rotationAngle) > 1 && FormattedTitle.Width > chart.ControlSize.Height)
+                FormattedTitle = FormatTitle(BreakTitle(Title));
+            TitleBlock.Text = FormattedTitle.Text;
+
+            return string.IsNullOrWhiteSpace(Title)
+                ? new CoreSize()
+                : new CoreSize(TitleBlock.Width, FormattedTitle.Height);
+        }
+
+        [Obsolete]
+        private FormattedText FormatTitle(string title)
+            => new FormattedText(title ?? string.Empty,
                  CultureInfo.CurrentUICulture,
                  FlowDirection.LeftToRight,
                  new Typeface(TitleBlock.FontFamily, TitleBlock.FontStyle, TitleBlock.FontWeight, TitleBlock.FontStretch),
                  TitleBlock.FontSize, Brushes.Black);
 
-            return string.IsNullOrWhiteSpace(Title)
-                ? new CoreSize()
-                : new CoreSize(TitleBlock.Width, FormattedTitle.Height);
+        // At the space nearest to the middle. A line below the title, which keeps the labels away, stays.
+        private static string BreakTitle(string title)
+        {
+            int length = title.IndexOfAny(new[] { '\r', '\n' });
+            if (length < 0) length = title.Length;
+            var spaces = Enumerable.Range(0, length).Where(index => title[index] == ' ').ToList();
+            if (spaces.Count == 0) return title;
+
+            int space = spaces.OrderBy(index => Math.Abs(length - 1 - 2 * index)).First();
+            return title.Substring(0, space) + "\n" + title.Substring(space + 1);
         }
 
         /// <summary>
