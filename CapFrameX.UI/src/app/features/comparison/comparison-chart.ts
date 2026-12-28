@@ -37,7 +37,7 @@ const HEADINGS: Record<ComparisonChartKind, string> = {
       <h4>{{ heading() }}</h4>
       <ul class="legend" aria-label="Legend">
         @for (entry of data.charted(); track entry.id) {
-          <li><i [style.background]="entry.color" aria-hidden="true"></i>{{ entry.name }}</li>
+          <li [attr.title]="entry.name"><i [style.background]="entry.color" aria-hidden="true"></i>{{ entry.name }}</li>
         }
         @if (hidden() > 0) {
           <li class="more">+{{ hidden() }} in the table</li>
@@ -121,7 +121,7 @@ const HEADINGS: Record<ComparisonChartKind, string> = {
 
     .legend li {
       overflow: hidden;
-      max-width: 180px;
+      max-width: min(100%, 420px);
       text-overflow: ellipsis;
       white-space: nowrap;
     }

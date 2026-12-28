@@ -117,7 +117,8 @@ export interface LabelledCapture {
  * The names of captures where only the name tells one from another, as in a legend.
  *
  * Captures of one PC easily have the same label: the same comment, or none and the same processor. As in 1.x those get the
- * game beside it, or, where that is the same too, the time they were taken; to the second where the minute is not enough.
+ * game beside it where they are of several, and the time they were taken where the game is there more than once; to the
+ * second where the minute is not enough.
  */
 export function distinctNames(captures: readonly LabelledCapture[]): readonly string[] {
   return captures.map((capture, at) => {
@@ -127,14 +128,19 @@ export function distinctNames(captures: readonly LabelledCapture[]): readonly st
       return capture.label;
     }
 
-    const tells = [
-      ({ game }: LabelledCapture) => game,
-      ({ createdAt }: LabelledCapture) => formatDateTime(createdAt),
-      ({ createdAt }: LabelledCapture) => formatTimeToTheSecond(createdAt),
-    ].find((tell) => new Set(alike.map(tell)).size === alike.length);
+    const ofTheGame = alike.filter(({ game }) => game === capture.game);
+    const parts = [capture.label, ofTheGame.length < alike.length ? capture.game : ''];
 
-    // Twice the same capture at the same second, such as one that was copied: a number is all there is left.
-    return `${capture.label} · ${tells ? tells(capture) : captures.slice(0, at + 1).filter(({ label }) => label === capture.label).length}`;
+    if (ofTheGame.length > 1) {
+      const tells = [formatDateTime, formatTimeToTheSecond].find(
+        (tell) => new Set(ofTheGame.map(({ createdAt }) => tell(createdAt))).size === ofTheGame.length,
+      );
+
+      // Twice the same capture at the same second, such as one that was copied: a number is all there is left.
+      parts.push(tells ? tells(capture.createdAt) : `${captures.slice(0, at + 1).filter((other) => ofTheGame.includes(other)).length}`);
+    }
+
+    return parts.filter((part) => part !== '').join(' · ');
   });
 }
 

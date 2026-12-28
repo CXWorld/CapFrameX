@@ -51,6 +51,16 @@ describe('distinctNames', () => {
     ]);
   });
 
+  it('says the game of every capture where only one of the games is there twice', () => {
+    const later = '2026-10-27T18:18:05Z';
+    expect(distinctNames([capture('stock', 'A', first), capture('stock', 'B', first), capture('stock', 'A', later)])).toEqual([
+      `stock · A · ${formatDateTime(first)}`,
+      'stock · B',
+      `stock · A · ${formatDateTime(later)}`,
+    ]);
+    expect(distinctNames([capture('stock', 'A', first), capture('stock', 'B', first), capture('stock', 'A', first)])).toEqual(['stock · A · 1', 'stock · B', 'stock · A · 2']);
+  });
+
   it('goes down to the second within a minute, and counts where even that is the same', () => {
     const names = distinctNames([capture('stock', 'A', first), capture('stock', 'A', '2026-10-26T18:18:40Z')]);
     expect(names[0]).toMatch(/^stock · \d\d:18:05$/);

@@ -136,8 +136,16 @@ test.describe('comparison', () => {
   for (const { others, names } of [
     { others: ['cmp-8'], names: ['Core Ultra 9 285K · Cyberpunk 2077', 'Core Ultra 9 285K · Doom: The Dark Ages'] },
     { others: ['cmp-2'], names: [/^Core Ultra 9 285K · 26 Oct 2026, \d\d:\d\d$/, /^Core Ultra 9 285K · 26 Oct 2026, \d\d:\d\d$/] },
+    {
+      others: ['cmp-2', 'cmp-8'],
+      names: [
+        /^Core Ultra 9 285K · Cyberpunk 2077 · 26 Oct 2026, \d\d:\d\d$/,
+        /^Core Ultra 9 285K · Cyberpunk 2077 · 26 Oct 2026, \d\d:\d\d$/,
+        'Core Ultra 9 285K · Doom: The Dark Ages',
+      ],
+    },
   ]) {
-    test(`captures with the same label have a name of their own in the legend: ${others[0]}`, async ({ page }) => {
+    test(`captures with the same label have a name of their own in the legend: ${others.join(', ')}`, async ({ page }, testInfo) => {
       await comparisonService(page, { desktop: { desktop: 'windows' } });
       await open(page);
       await choose(page, 'cmp-1', ...others);
@@ -150,9 +158,12 @@ test.describe('comparison', () => {
       await page.keyboard.press('Escape');
 
       // The rows say game and date below the label; a legend has nothing but the name, and neither has the baseline.
-      await expect(rows(page).locator('b')).toHaveText(['Core Ultra 9 285K', 'Core Ultra 9 285K']);
+      await expect(rows(page).locator('b')).toHaveText(names.map(() => 'Core Ultra 9 285K'));
       await expect(legend).toHaveText(names);
-      expect(new Set(await legend.allTextContents()).size).toBe(2);
+      expect(new Set(await legend.allTextContents()).size).toBe(names.length);
+      // What tells them apart stands at the end, where a name that is too long is cut off.
+      expect(await legend.evaluateAll((entries) => entries.map((entry) => entry.scrollWidth - entry.clientWidth))).toEqual(names.map(() => 0));
+      await picture(page, testInfo, `comparison-legend-${names.length}`);
       await expect(page.getByRole('button', { name: /^Baseline: Core Ultra 9 285K · / })).toBeVisible();
     });
   }
