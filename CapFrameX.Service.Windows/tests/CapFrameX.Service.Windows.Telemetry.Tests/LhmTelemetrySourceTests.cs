@@ -1,8 +1,10 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using CapFrameX.Service.Contracts.Telemetry;
 using CapFrameX.Service.Monitoring.Hardware;
 using CapFrameX.Service.Monitoring.Hardware.Simulation;
 using CapFrameX.Service.Monitoring.Telemetry;
+using Microsoft.Extensions.Logging;
 
 namespace CapFrameX.Service.Monitoring.Tests;
 
@@ -158,6 +160,43 @@ public sealed class LhmTelemetrySourceTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task A_device_that_fails_has_no_values_until_it_can_be_read_again_and_is_logged_once()
+    {
+        Device failing = new("failing"), other = new("other");
+        var log = new Lines();
+        await using var source = new LhmTelemetrySource(
+            config =>
+            {
+                var computer = new Computer(new SimulationConfiguration { Mode = SimulationMode.Enabled }, config);
+                Groups(computer).Add(new Devices(failing, other));
+
+                return computer;
+            },
+            _pawnIo,
+            logger: log);
+        var ids = (await source.GetSensorsAsync()).Where(sensor => sensor.HardwareName is "failing" or "other").Select(sensor => sensor.Id).ToList();
+        Assert.Equal(2, ids.Count);
+
+        async Task<double?[]> Read() => [.. (await source.ReadAsync(ids)).Select(sample => sample.Value)];
+
+        Assert.Equal([1, 1], await Read());
+
+        // The device keeps the value of the read before, which is not one of now.
+        failing.Fails = true;
+        Assert.Equal([null, 2], await Read());
+        Assert.Equal([null, 3], await Read());
+        Assert.Single(log.Warnings, line => line.Contains("failing"));
+
+        failing.Fails = false;
+        Assert.Equal([2, 4], await Read());
+
+        // A second failure is news again.
+        failing.Fails = true;
+        Assert.Equal([null, 5], await Read());
+        Assert.Equal(2, log.Warnings.Count);
+    }
+
+    [Fact]
     public void Privileged_access_says_why_it_is_missing()
     {
         Assert.True(_source.LowLevelAvailability.IsAvailable);
@@ -196,6 +235,74 @@ public sealed class LhmTelemetrySourceTests : IAsyncDisposable
         await _source.DisposeAsync();
 
         await Assert.ThrowsAsync<ObjectDisposedException>(async () => await _source.ReadAsync(["any"]));
+    }
+
+    // The library has no way to add a device of one's own, and the copy of it here stays as it is.
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_groups")]
+    private static extern ref List<IGroup> Groups(Computer computer);
+
+    private sealed class Devices(params IHardware[] devices) : IGroup
+    {
+        public IReadOnlyList<IHardware> Hardware => devices;
+
+        public string GetReport() => string.Empty;
+
+        public void Close()
+        {
+        }
+    }
+
+    /// <summary>A device with one sensor, which counts how often it was read.</summary>
+    private sealed class Device : Hardware.Hardware
+    {
+        private readonly Sensor _reads;
+
+        public Device(string name)
+            : base(name, new Identifier("test", name), new NoSettings())
+        {
+            _reads = new Sensor("Reads", 0, SensorType.Load, this, _settings);
+            ActivateSensor(_reads);
+        }
+
+        public bool Fails { get; set; }
+
+        public override HardwareType HardwareType => HardwareType.Cpu;
+
+        public override void Update() =>
+            _reads.Value = Fails ? throw new InvalidOperationException("The driver does not answer.") : (_reads.Value ?? 0) + 1;
+    }
+
+    private sealed class NoSettings : ISettings
+    {
+        public bool Contains(string name) => false;
+
+        public void SetValue(string name, string value)
+        {
+        }
+
+        public string GetValue(string name, string value) => value;
+
+        public void Remove(string name)
+        {
+        }
+    }
+
+    private sealed class Lines : ILogger<LhmTelemetrySource>
+    {
+        public List<string> Warnings { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            if (logLevel == LogLevel.Warning)
+            {
+                Warnings.Add(formatter(state, exception));
+            }
+        }
     }
 
     private sealed class FakePawnIo : IPawnIoProbe

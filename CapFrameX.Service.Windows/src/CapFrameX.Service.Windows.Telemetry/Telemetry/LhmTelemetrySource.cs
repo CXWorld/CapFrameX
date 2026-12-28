@@ -36,6 +36,9 @@ public sealed class LhmTelemetrySource : ITelemetrySource
     private readonly Lock _gate = new();
     private readonly DemandSensorConfig _config = new();
 
+    // The devices whose last update failed: what their sensors hold is from before it.
+    private readonly HashSet<IHardware> _failing = new(ReferenceEqualityComparer.Instance);
+
     private Computer? _computer;
     private Dictionary<string, ISensor> _sensors = new(StringComparer.Ordinal);
     private IReadOnlyList<SensorDescriptor> _descriptors = [];
@@ -145,6 +148,7 @@ public sealed class LhmTelemetrySource : ITelemetrySource
             _computer?.Close();
             _computer = null;
             _sensors = new(StringComparer.Ordinal);
+            _failing.Clear();
         }
 
         return ValueTask.CompletedTask;
@@ -283,11 +287,19 @@ public sealed class LhmTelemetrySource : ITelemetrySource
                 try
                 {
                     item.Update();
+
+                    if (_failing.Remove(item))
+                    {
+                        _logger.LogInformation("{Hardware} can be read again.", item.Name);
+                    }
                 }
                 catch (Exception exception)
                 {
-                    // One device that fails must not take the others' readings with it.
-                    _logger.LogWarning(exception, "Updating {Hardware} failed.", item.Name);
+                    // One device that fails must not take the others' readings with it. Said once: it is asked several times a second.
+                    if (_failing.Add(item))
+                    {
+                        _logger.LogWarning(exception, "Reading {Hardware} failed. Until it can be read again its sensors have no value.", item.Name);
+                    }
                 }
             }
 
@@ -298,7 +310,7 @@ public sealed class LhmTelemetrySource : ITelemetrySource
     }
 
     private double? Value(string id) =>
-        _sensors.TryGetValue(id, out var sensor) && sensor.Value is { } value && float.IsFinite(value)
+        _sensors.TryGetValue(id, out var sensor) && !_failing.Contains(sensor.Hardware) && sensor.Value is { } value && float.IsFinite(value)
             ? Widen(value)
             : null;
 
