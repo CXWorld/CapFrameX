@@ -2,6 +2,7 @@ import { httpResource } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 
 import { RecordSensorDeviceDto, RecordSensorsResponse } from '../../data-access/sensor-contracts';
+import { NO_CAPTURES_YET } from '../../library/no-captures';
 import { RecordLibraryStore } from '../../library/record-library-store';
 import { SensorRow, SensorTable } from './sensor-table';
 
@@ -17,7 +18,9 @@ import { SensorRow, SensorTable } from './sensor-table';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [SensorTable],
   template: `
-    @if (!library.selected()) {
+    @if (library.empty()) {
+      <p class="empty">{{ noCaptures }}</p>
+    } @else if (!library.selected()) {
       <p class="empty">Select a capture to see what its sensors read.</p>
     } @else if (statistics.isLoading()) {
       <p class="empty">Loading…</p>
@@ -89,6 +92,7 @@ import { SensorRow, SensorTable } from './sensor-table';
 })
 export class CaptureStatistics {
   protected readonly library = inject(RecordLibraryStore);
+  protected readonly noCaptures = NO_CAPTURES_YET;
 
   protected readonly statistics = httpResource<RecordSensorsResponse>(() => {
     const id = this.library.selectedId();

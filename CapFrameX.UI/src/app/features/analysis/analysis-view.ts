@@ -1,6 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, inject, viewChild } from '@angular/core';
 
+import { NO_CAPTURES_YET } from '../../library/no-captures';
 import { RecordLibrary } from '../../library/record-library';
+import { RecordLibraryStore } from '../../library/record-library-store';
 import { TabRow } from '../../ui/tab-row/tab-row';
 import { Tabs } from '../../ui/tabs/tabs';
 import { Workspace } from '../../ui/workspace/workspace';
@@ -70,6 +72,8 @@ import { ANALYSIS_TABS, AnalysisTab, SeriesStore } from './series-store';
         <cx-analysis-cards />
       } @else if (store.loading()) {
         <p class="empty">Loading…</p>
+      } @else if (library.empty()) {
+        <p class="empty">{{ noCaptures }}</p>
       } @else {
         <p class="empty">Select a capture to analyse it.</p>
       }
@@ -90,6 +94,8 @@ import { ANALYSIS_TABS, AnalysisTab, SeriesStore } from './series-store';
 })
 export class AnalysisView {
   protected readonly store = inject(AnalysisStore);
+  protected readonly library = inject(RecordLibraryStore);
+  protected readonly noCaptures = NO_CAPTURES_YET;
   protected readonly series = inject(SeriesStore);
   protected readonly tabs = ANALYSIS_TABS;
 

@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 
+import { RecordLibraryStore } from '../../library/record-library-store';
 import { PageHeader } from '../../ui/page-header/page-header';
 import { ComparisonData } from './comparison-data';
 import { SavedSets } from './saved-sets';
@@ -75,6 +76,7 @@ import { SavedSets } from './saved-sets';
 })
 export class ComparisonHeader {
   private readonly data = inject(ComparisonData);
+  private readonly library = inject(RecordLibraryStore);
   protected readonly sets = inject(SavedSets);
 
   /** The title: the saved set's name where one is open, else what the view is. */
@@ -85,7 +87,7 @@ export class ComparisonHeader {
     const entries = this.data.entries();
 
     if (entries.length === 0) {
-      return 'Choose captures in the list to compare them.';
+      return this.library.empty() ? 'Several captures side by side' : 'Choose captures in the list to compare them.';
     }
 
     const games = new Set(entries.map((entry) => entry.game));

@@ -180,6 +180,19 @@ export class RecordLibraryStore {
   /** Whether a further page is on its way. */
   readonly loadingMore = signal(false);
 
+  /**
+   * Whether the service holds no capture at all, as opposed to none that matches a search or a game: a view then says how to
+   * make one instead of asking for a choice there is not. Not before the service has answered.
+   */
+  readonly empty = computed(
+    () =>
+      !this.loading() &&
+      this.loaded() !== NOTHING &&
+      this.total() === 0 &&
+      this.settledSearch() === '' &&
+      this.game() === null,
+  );
+
   /** Whether every record that matches is in `records`. */
   readonly complete = computed(() => this.records().length >= this.total());
 

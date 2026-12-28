@@ -1,6 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 
+import { NO_CAPTURES_YET } from '../../library/no-captures';
 import { RecordLibrary } from '../../library/record-library';
+import { RecordLibraryStore } from '../../library/record-library-store';
 import { Icon } from '../../ui/icon/icon';
 import { PageHeader } from '../../ui/page-header/page-header';
 import { Workspace } from '../../ui/workspace/workspace';
@@ -69,12 +71,17 @@ import { AggregationStore } from './aggregation-store';
       @if (store.ids().length === 0) {
         <div class="empty">
           <cx-icon name="stack-2" [size]="28" />
-          <p class="lead">Choose the captures to aggregate in the list.</p>
-          <p>
-            Each capture is a run. Choose two or more of one game - a click on a card's box, or Ctrl and Shift with a
-            click - and the runs are measured, their outliers marked and the result shown, ready to be saved as a new
-            record.
-          </p>
+          @if (library.empty()) {
+            <p class="lead">Nothing to aggregate yet.</p>
+            <p>{{ noCaptures }}</p>
+          } @else {
+            <p class="lead">Choose the captures to aggregate in the list.</p>
+            <p>
+              Each capture is a run. Choose two or more of one game - a click on a card's box, or Ctrl and Shift with a
+              click - and the runs are measured, their outliers marked and the result shown, ready to be saved as a new
+              record.
+            </p>
+          }
         </div>
       } @else {
         <div class="grid">
@@ -172,6 +179,8 @@ import { AggregationStore } from './aggregation-store';
 })
 export class AggregationView {
   protected readonly store = inject(AggregationStore);
+  protected readonly library = inject(RecordLibraryStore);
+  protected readonly noCaptures = NO_CAPTURES_YET;
 
   protected readonly heading = computed(() => this.store.preview()?.gameName || 'Aggregation');
 

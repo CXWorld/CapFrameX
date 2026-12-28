@@ -301,6 +301,46 @@ describe('RecordLibraryStore', () => {
     expect((await listRequest()).request.params.has('game')).toBe(false);
   });
 
+  describe('without a capture', () => {
+    it('is empty once the service has said so, and no longer when the first one comes', async () => {
+      expect(store.empty()).toBe(false);
+
+      const request = await listRequest();
+      expect(store.empty()).toBe(false);
+
+      await answer(request, [], 0);
+      expect(store.empty()).toBe(true);
+
+      FakeEventSource.last?.changed();
+      await answer(await listRequest(), records(1), 1);
+      expect(store.empty()).toBe(false);
+    });
+
+    it('is not empty when nothing matches the search or the game', async () => {
+      await answer(await listRequest(), records(1), 1);
+
+      await typeAndWait('nothing like it');
+      await answer(await listRequest(), [], 0);
+      expect(store.records()).toEqual([]);
+      expect(store.empty()).toBe(false);
+
+      await typeAndWait('');
+      await answer(await listRequest(), records(1), 1);
+
+      store.setGame('Another game');
+      await answer(await listRequest(), [], 0);
+      expect(store.empty()).toBe(false);
+    });
+
+    it('does not claim it when the service gave no answer', async () => {
+      (await listRequest()).flush(null, { status: 503, statusText: 'Service Unavailable' });
+      await TestBed.tick();
+
+      expect(store.loading()).toBe(false);
+      expect(store.empty()).toBe(false);
+    });
+  });
+
   it('has the game of the last of two captures that come close together', async () => {
     await answer(await listRequest(), records(3), 3);
 

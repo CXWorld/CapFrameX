@@ -1,6 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, untracked, viewChild } from '@angular/core';
 
+import { NO_CAPTURES_YET } from '../../library/no-captures';
 import { RecordLibrary } from '../../library/record-library';
+import { RecordLibraryStore } from '../../library/record-library-store';
 import { Icon } from '../../ui/icon/icon';
 import { TabRow } from '../../ui/tab-row/tab-row';
 import { Tabs } from '../../ui/tabs/tabs';
@@ -176,10 +178,14 @@ import { SavedSetsList } from './saved-sets-list';
       } @else {
         <div class="empty">
           <p class="lead">Nothing to compare yet.</p>
-          <p>
-            Choose captures in the list: a click chooses one, Ctrl+click or the box in front of a card adds
-            another, Shift+click a range. Each takes the colour it keeps in every chart.
-          </p>
+          @if (library.empty()) {
+            <p>{{ noCaptures }}</p>
+          } @else {
+            <p>
+              Choose captures in the list: a click chooses one, Ctrl+click or the box in front of a card adds
+              another, Shift+click a range. Each takes the colour it keeps in every chart.
+            </p>
+          }
         </div>
       }
     </cx-workspace>
@@ -309,6 +315,8 @@ export class ComparisonView {
   protected readonly state = inject(ComparisonState);
   protected readonly navigator = inject(ComparisonNavigator);
   protected readonly sets = inject(SavedSets);
+  protected readonly library = inject(RecordLibraryStore);
+  protected readonly noCaptures = NO_CAPTURES_YET;
   protected readonly tabs = COMPARISON_TABS;
 
   /** The chart of the open tab, for the export of its picture; the table's tab has none. */

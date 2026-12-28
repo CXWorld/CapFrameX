@@ -1,7 +1,9 @@
 import { CdkMenu, CdkMenuItem, CdkMenuTrigger } from '@angular/cdk/menu';
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 
+import { NO_CAPTURES_YET } from '../../library/no-captures';
 import { RecordLibrary } from '../../library/record-library';
+import { RecordLibraryStore } from '../../library/record-library-store';
 import { Icon } from '../../ui/icon/icon';
 import { PageHeader } from '../../ui/page-header/page-header';
 import { Switch } from '../../ui/switch/switch';
@@ -56,11 +58,16 @@ import { ReportTable } from './report-table';
       @if (store.ids().length === 0) {
         <div class="empty">
           <cx-icon name="file-description" [size]="28" />
-          <p class="lead">Choose the captures to report</p>
-          <p>
-            A click on a capture in the list chooses it, a click on its box or Ctrl+click adds another,
-            Shift+click a range. Each capture becomes a row, in the order you choose them.
-          </p>
+          @if (library.empty()) {
+            <p class="lead">Nothing to report yet</p>
+            <p>{{ noCaptures }}</p>
+          } @else {
+            <p class="lead">Choose the captures to report</p>
+            <p>
+              A click on a capture in the list chooses it, a click on its box or Ctrl+click adds another,
+              Shift+click a range. Each capture becomes a row, in the order you choose them.
+            </p>
+          }
         </div>
       } @else {
         <div class="options">
@@ -166,6 +173,8 @@ import { ReportTable } from './report-table';
 })
 export class ReportView {
   protected readonly store = inject(ReportStore);
+  protected readonly library = inject(RecordLibraryStore);
+  protected readonly noCaptures = NO_CAPTURES_YET;
 
   protected readonly hasRows = computed(() => this.store.lines().length > 0);
 
